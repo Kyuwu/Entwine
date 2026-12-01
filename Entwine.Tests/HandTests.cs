@@ -89,7 +89,7 @@ internal static unsafe class HandTests
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
-        var world = new World { HandsEnabled = true };
+        var world = new World { HandsEnabled = true, PlainHands = true };
         var a = world.Add(one, "One");
         var b = world.Add(two, "Two");
 
@@ -182,7 +182,7 @@ internal static unsafe class HandTests
         // their idle animation. The hands must not take hold and let go over and over.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.685f, 0, 0), 0f);
-        var world = new World { HandsEnabled = true };
+        var world = new World { HandsEnabled = true, PlainHands = true };
         var a = world.Add(one, "One");
         world.Add(two, "Two");
         t.Near("flutter: the hands start right at the 20 cm grab distance", Vector3.Distance(RestGrip(one, "r"), RestGrip(two, "l")), 0.20f, 1e-4f);
@@ -214,7 +214,7 @@ internal static unsafe class HandTests
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-1.20f, 0, 0), 0f);
-        var world = new World { HandsEnabled = true };
+        var world = new World { HandsEnabled = true, PlainHands = true };
         var a = world.Add(one, "One");
         var b = world.Add(two, "Two");
         world.Run(60);
@@ -226,7 +226,7 @@ internal static unsafe class HandTests
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
-        var world = new World { HandsEnabled = true };
+        var world = new World { HandsEnabled = true, PlainHands = true };
         var a = world.Add(one, "One");
         world.Add(two, "Two");
         world.Run(120);
@@ -262,7 +262,7 @@ internal static unsafe class HandTests
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
-        var world = new World { Regenerate = false, HandsEnabled = true };
+        var world = new World { Regenerate = false, HandsEnabled = true, PlainHands = true };
         world.Add(one, "One");
         world.Add(two, "Two");
         world.Run(150);
@@ -288,7 +288,7 @@ internal static unsafe class HandTests
         using var middle = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var onRight = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
         using var onLeft = FakeCharacter.WithSockets(new Vector3(0.60f, 0, 0), 0f);
-        var world = new World { HandsEnabled = true };
+        var world = new World { HandsEnabled = true, PlainHands = true };
         var m = world.Add(middle, "Middle");
         var r = world.Add(onRight, "OnRight");
         var l = world.Add(onLeft, "OnLeft");
@@ -308,7 +308,7 @@ internal static unsafe class HandTests
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var near = FakeCharacter.WithSockets(new Vector3(-0.565f, 0, 0), 0f);
         using var further = FakeCharacter.WithSockets(new Vector3(-0.375f, 0, 0.14f), 180f);
-        var world = new World { HandsEnabled = true };
+        var world = new World { HandsEnabled = true, PlainHands = true };
         var a = world.Add(one, "One");
         var n = world.Add(near, "Near");
         var f = world.Add(further, "Further");
@@ -334,7 +334,7 @@ internal static unsafe class HandTests
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
-        var world = new World();
+        var world = new World { PlainHands = true };
         var a = world.Add(one, "One");
         world.Add(two, "Two");
         world.Run(60);
@@ -364,7 +364,7 @@ internal static unsafe class HandTests
         // Willing to grab from half a metre: the arms come up and stretch toward each other until the hands meet.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-1.00f, 0, 0), 0f);
-        var world = new World { HandsEnabled = true };
+        var world = new World { HandsEnabled = true, PlainHands = true };
         var a = world.Add(one, "One");
         var b = world.Add(two, "Two");
         a.Setup.Hands![Right].GrabDistance = 0.6f;
@@ -407,7 +407,7 @@ internal static unsafe class HandTests
         // put the small one's left palm 10 cm from the tall one's right palm, a little lower as it would be
         small.Place(RestGrip(tall, "r") + new Vector3(-0.10f, -0.03f, 0.01f) - RestGrip(small, "l"), 0f, 0.96f);
 
-        var world = new World { HandsEnabled = true };
+        var world = new World { HandsEnabled = true, PlainHands = true };
         var a = world.Add(tall, "Tall");
         var b = world.Add(small, "Small");
         world.Run(120);

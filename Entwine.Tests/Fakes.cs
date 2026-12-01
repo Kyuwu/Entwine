@@ -256,13 +256,24 @@ internal sealed unsafe class FakeCharacter : IDisposable
             main.Add($"n_hkata_{side}", upper, sign * 0.19f, 1.25f, 0f);
             main.Add($"j_ude_b_{side}", upper, sign * 0.22f, 1.05f, -0.02f);
             var lower = main.Bones.Count - 1;
+            // as in the game: the twist bone hangs on the forearm beside the hand, not above it
             main.Add($"n_hte_{side}", lower, sign * 0.235f, 0.86f, 0.02f);
-            var twist = main.Bones.Count - 1;
-            main.Add($"j_te_{side}", twist, sign * 0.24f, 0.82f, 0.03f);
+            main.Add($"j_te_{side}", lower, sign * 0.24f, 0.82f, 0.03f);
             var hand = main.Bones.Count - 1;
             main.Add($"j_naka_a_{side}", hand, sign * 0.245f, 0.74f, 0.04f);
             main.Add($"j_naka_b_{side}", main.Bones.Count - 1, sign * 0.247f, 0.70f, 0.045f);
+            main.Add($"iv_naka_c_{side}", main.Bones.Count - 1, sign * 0.248f, 0.672f, 0.047f);
             main.Add($"j_oya_a_{side}", hand, sign * 0.22f, 0.79f, 0.06f);
+            main.Add($"j_oya_b_{side}", main.Bones.Count - 1, sign * 0.21f, 0.76f, 0.075f);
+
+            // index in front, little finger behind: a hanging hand with its palm toward the body
+            main.Add($"j_hito_a_{side}", hand, sign * 0.245f, 0.745f, 0.055f);
+            main.Add($"j_hito_b_{side}", main.Bones.Count - 1, sign * 0.246f, 0.705f, 0.058f);
+            main.Add($"iv_hito_c_{side}", main.Bones.Count - 1, sign * 0.247f, 0.680f, 0.060f);
+            main.Add($"j_kusu_a_{side}", hand, sign * 0.245f, 0.745f, 0.025f);
+            main.Add($"j_kusu_b_{side}", main.Bones.Count - 1, sign * 0.246f, 0.707f, 0.027f);
+            main.Add($"j_ko_a_{side}", hand, sign * 0.245f, 0.755f, 0.010f);
+            main.Add($"j_ko_b_{side}", main.Bones.Count - 1, sign * 0.246f, 0.725f, 0.011f);
         }
     }
 
@@ -296,6 +307,9 @@ internal sealed unsafe class World
     public bool Enabled = true;
     /// <summary> Off unless a test is about hands, so bodies standing close for other reasons do not take hold. </summary>
     public bool HandsEnabled;
+
+    /// <summary> Hands hold without turning their palms or closing their fingers: the arm reach on its own. </summary>
+    public bool PlainHands;
     public float BlendTime = 0.25f;
     public TestMotion Test;
 
@@ -307,6 +321,15 @@ internal sealed unsafe class World
     public Member Add(FakeCharacter character, string label, CharacterSetup? setup = null)
     {
         var member = new Member(setup ?? CharacterSetup.CreateDefault(label), label);
+        if (PlainHands)
+        {
+            foreach (var hand in member.Setup.Hands ?? [])
+            {
+                hand.FacePalms = false;
+                hand.FingerCurl = 0f;
+            }
+        }
+
         Characters.Add(character);
         Members.Add(member);
         Editors.Add(new PoseEditor(Members.Count - 1, (ulong)Members.Count));
@@ -343,15 +366,18 @@ internal sealed class T
 {
     public int Passed, Failed;
 
+    /// <summary> Pass "all" on the command line to also list the checks that pass, with the numbers in their names. </summary>
+    public bool ShowPasses;
+
     public void Check(string name, bool ok)
     {
-        if (ok) Passed++;
+        if (ok) { Passed++; if (ShowPasses) Console.WriteLine($"ok    {name}"); }
         else { Failed++; Console.WriteLine($"FAIL  {name}"); }
     }
 
     public void Near(string name, float actual, float expected, float tolerance)
     {
-        if (MathF.Abs(actual - expected) <= tolerance) Passed++;
+        if (MathF.Abs(actual - expected) <= tolerance) { Passed++; if (ShowPasses) Console.WriteLine($"ok    {name}: {actual:G5}"); }
         else { Failed++; Console.WriteLine($"FAIL  {name}: got {actual:G7}, expected {expected:G7} (tolerance {tolerance:G3})"); }
     }
 

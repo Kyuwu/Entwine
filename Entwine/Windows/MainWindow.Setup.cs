@@ -383,6 +383,16 @@ internal sealed partial class MainWindow
 
         Slider("Takes hold within", hand.GrabDistance, 0.02f, 0.6f, "%.2f m", v => hand.GrabDistance = v,
             "How close two hands have to come before they take hold. The hold tightens over the last part of this distance and loosens the same way when they drift apart.");
+        Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", v => hand.FingerCurl = v,
+            "How far the fingers close around the other hand. 0 leaves them as the animation has them.");
+        var facePalms = hand.FacePalms;
+        if (ImGui.Checkbox("Turn the palm toward the other hand", ref facePalms))
+        {
+            hand.FacePalms = facePalms;
+            Config.Save();
+        }
+
+        Help("While holding, the wrist turns so the two palms touch and the hands lie across each other. Both hands need this ticked.");
 
         if (ImGui.SmallButton("Remove this hand"))
             remove = true;

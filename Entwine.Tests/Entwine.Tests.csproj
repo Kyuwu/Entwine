@@ -19,6 +19,7 @@
     <Compile Include="..\Entwine\Deform\Xform.cs" Link="Plugin\Xform.cs" />
     <Compile Include="..\Entwine\Deform\PlugSolver.cs" Link="Plugin\PlugSolver.cs" />
     <Compile Include="..\Entwine\Deform\ReachSolver.cs" Link="Plugin\ReachSolver.cs" />
+    <Compile Include="..\Entwine\Deform\HandShape.cs" Link="Plugin\HandShape.cs" />
     <Compile Include="..\Entwine\Deform\Setups.cs" Link="Plugin\Setups.cs" />
     <Compile Include="..\Entwine\Deform\Templates.cs" Link="Plugin\Templates.cs" />
     <Compile Include="..\Entwine\Bones\BoneTree.cs" Link="Plugin\BoneTree.cs" />

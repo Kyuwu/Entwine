@@ -104,6 +104,76 @@ internal sealed class HandState
     /// <summary> The point in the hand that meets the other hand, in the owner's model space and in the world. </summary>
     public Vector3 GripModel, GripWorld;
 
+    // The game's own hands also have a palm side and fingers. Finger order: thumb, index, middle, ring, little.
+    public const int Thumb = 0, Index = 1, Middle = 2, Ring = 3, Little = 4;
+
+    /// <summary> True when the palm's direction could be read this frame. </summary>
+    public bool HasPalm;
+
+    /// <summary> Unit direction the palm faces as the animation left it, in model space and in the world. </summary>
+    public Vector3 PalmModel, PalmWorld;
+
+    /// <summary> Unit direction from the wrist to the middle finger's base, in model space. </summary>
+    public Vector3 FingersModel;
+
+    /// <summary> Unit direction of the forearm, elbow to wrist, in the world. </summary>
+    public Vector3 ForearmWorld;
+
+    /// <summary> Wrist to the middle finger's base, in world metres: the hand's size. </summary>
+    public float PalmLength;
+
+    /// <summary> Up to three joints for each of the five fingers, base joint first, and how many each has. </summary>
+    public readonly BoneRef[] Fingers = new BoneRef[15];
+    public readonly int[] FingerJoints = new int[5];
+
+    /// <summary> The forearm's twist bone near the wrist, if the body has one. </summary>
+    public BoneRef Twist;
+
+    /// <summary> How the hand was turned this frame, for the fingers to work from. </summary>
+    public Quaternion AppliedTurn = Quaternion.Identity;
+
+    // The arrangement of a held pair, kept on the hand with the lower Id: from this palm to the other, and
+    // which way this hand's and the other hand's fingers point. World directions.
+    public Vector3 Contact, ContactFingers, ContactFingersOther;
+    public HandState? ContactWith;
+    public long ContactStep = -10;
+
+    // Bone names that follow from the hand bone's name, worked out once.
+    private string namedFor = "\0";
+    public bool Standard, IsRight;
+    public readonly string[] FingerNames = new string[15];
+    public string TwistName = string.Empty;
+
+    private static int nextId;
+
+    /// <summary> Tells the two hands of a pair apart the same way every frame. </summary>
+    public readonly int Id = System.Threading.Interlocked.Increment(ref nextId);
+
+    /// <summary> The game names a hand j_te_r or j_te_l, and its fingers and twist bone after it. </summary>
+    public void PrepareNames()
+    {
+        var end = Setup.End ?? string.Empty;
+        if (end == namedFor)
+            return;
+
+        namedFor = end;
+        Standard = end is "j_te_r" or "j_te_l";
+        if (!Standard)
+            return;
+
+        var side = end[^2..];
+        IsRight = side == "_r";
+        string[] stems = ["oya", "hito", "naka", "kusu", "ko"];
+        for (var finger = 0; finger < 5; finger++)
+        {
+            FingerNames[finger * 3] = $"j_{stems[finger]}_a{side}";
+            FingerNames[finger * 3 + 1] = $"j_{stems[finger]}_b{side}";
+            FingerNames[finger * 3 + 2] = $"iv_{stems[finger]}_c{side}";
+        }
+
+        TwistName = "n_hte" + side;
+    }
+
     /// <summary> Where the arm starts, and how far from there the grip point can get with the arm straight. World metres. </summary>
     public Vector3 ShoulderWorld;
     public float ReachWorld;
@@ -222,6 +292,7 @@ internal sealed class LinkEngine
     private readonly List<(float Score, HandState A, HandState B)> handPairs = new();
 
     private float testWeight, testVelocity;
+    private long stepCount;
     private double testPhase;
     private Member? testMover;
 
@@ -243,6 +314,7 @@ internal sealed class LinkEngine
 
     public void Step(IReadOnlyList<Member> members, bool enabled, float blendTime, in TestMotion test, float dt, bool handsEnabled = true)
     {
+        stepCount++;
         foreach (var member in members)
         {
             member.Sync();
@@ -340,7 +412,7 @@ internal sealed class LinkEngine
             if (hand.Found && !was)
             {
                 var reach = Vector3.Distance(hand.RestUpper.Pos, hand.RestLower.Pos) + Vector3.Distance(hand.RestLower.Pos, hand.RestEnd.Pos);
-                Note?.Invoke($"{member.Label}: hand \"{hand.Setup.Name}\" found, arm {reach * editor!.WorldPerModel * 100f:F1} cm from shoulder to wrist");
+                Note?.Invoke($"{member.Label}: hand \"{hand.Setup.Name}\" found, arm {reach * editor!.WorldPerModel * 100f:F1} cm from shoulder to wrist; {DescribePalm(hand, editor)}");
             }
         }
 
@@ -821,6 +893,7 @@ internal sealed class LinkEngine
     {
         hand.Found = false;
         hand.Holding = false;
+        hand.HasPalm = false;
 
         if (editor == null)
         {
@@ -887,8 +960,120 @@ internal sealed class LinkEngine
         hand.ShoulderWorld = editor.ToWorld(hand.RestUpper.Pos);
         hand.ReachWorld = straight * editor.WorldPerModel;
 
+        ReadPalm(hand, editor);
+
+        // A hand that turns at the wrist carries its grip point round with it, so less of that offset can be
+        // counted on. Without this, arms hanging almost straight would come up a little short of each other.
+        if (hand.HasPalm && setup.FacePalms && along > 0f)
+            hand.ReachWorld = (straight - along * 0.3f) * editor.WorldPerModel;
+
         hand.Found = true;
         hand.Problem = string.Empty;
+    }
+
+    /// <summary>
+    /// Works out which way the palm faces and finds the finger bones, for the game's own hands. Any other limb
+    /// set up as a hand simply has no palm: it still holds, without turning or closing.
+    /// </summary>
+    private static void ReadPalm(HandState hand, PoseEditor editor)
+    {
+        Array.Clear(hand.FingerJoints);
+        hand.Twist = BoneRef.None;
+        hand.PrepareNames();
+        if (!hand.Standard)
+            return;
+
+        var index = editor.Find(hand.FingerNames[HandState.Index * 3]);
+        var middle = editor.Find(hand.FingerNames[HandState.Middle * 3]);
+        var little = editor.Find(hand.FingerNames[HandState.Little * 3]);
+        if (!index.Valid || !middle.Valid || !little.Valid)
+            return;
+        if (!editor.TryGet(index, out var indexBone) || !editor.TryGet(middle, out var middleBone) || !editor.TryGet(little, out var littleBone))
+            return;
+
+        // Fingers point from the wrist to the middle finger's base; the index finger lies to one side of the
+        // little finger. Which side tells palm from back, mirrored between a right and a left hand.
+        var wrist = hand.RestEnd.Pos;
+        var toFingers = middleBone.Pos - wrist;
+        var across = indexBone.Pos - littleBone.Pos;
+        if (toFingers.LengthSquared() < 1e-8f || across.LengthSquared() < 1e-8f)
+            return;
+
+        var fingers = Vector3.Normalize(toFingers);
+        var palm = hand.IsRight ? Vector3.Cross(across, fingers) : Vector3.Cross(fingers, across);
+        palm -= fingers * Vector3.Dot(palm, fingers);
+        if (palm.LengthSquared() < 1e-8f)
+            return;
+
+        hand.PalmModel = Vector3.Normalize(palm);
+        hand.FingersModel = fingers;
+        hand.PalmWorld = editor.DirectionToWorld(hand.PalmModel);
+        hand.ForearmWorld = editor.DirectionToWorld(Vector3.Normalize(wrist - hand.RestLower.Pos));
+        hand.PalmLength = toFingers.Length() * editor.WorldPerModel;
+        hand.HasPalm = true;
+
+        for (var finger = 0; finger < 5; finger++)
+        {
+            var joints = 0;
+            for (var k = 0; k < 3; k++)
+            {
+                var bone = editor.Find(hand.FingerNames[finger * 3 + k]);
+                if (!bone.Valid)
+                    break;
+
+                hand.Fingers[finger * 3 + joints++] = bone;
+            }
+
+            hand.FingerJoints[finger] = joints;
+        }
+
+        // The twist bone has to hang on the forearm beside the hand. One that carries the hand itself is left
+        // alone: turning it would turn the hand a second time.
+        var twist = editor.Find(hand.TwistName);
+        if (twist.Valid && twist.Partial == hand.Lower.Partial
+                        && editor.IsDescendant(twist.Partial, twist.Index, hand.Lower.Index)
+                        && !editor.IsDescendant(twist.Partial, hand.End.Index, twist.Index))
+            hand.Twist = twist;
+    }
+
+    /// <summary> For the log: three independent signs of which side of the hand is the palm, to check the reading against. </summary>
+    private static string DescribePalm(HandState hand, PoseEditor editor)
+    {
+        if (!hand.HasPalm)
+            return "no palm found, so it holds without turning or closing";
+
+        var wrist = hand.RestEnd.Pos;
+
+        // A hanging hand's palm faces the body's middle.
+        var toBody = MathF.Abs(wrist.X) > 1e-4f ? -MathF.Sign(wrist.X) * hand.PalmModel.X : 0f;
+
+        // The thumb sits on the palm side of the hand.
+        var thumb = 0f;
+        var thumbJoints = hand.FingerJoints[HandState.Thumb];
+        if (thumbJoints > 0 && editor.TryGet(hand.Fingers[HandState.Thumb * 3 + thumbJoints - 1], out var thumbBone) && (thumbBone.Pos - wrist).LengthSquared() > 1e-8f)
+            thumb = Vector3.Dot(hand.PalmModel, Vector3.Normalize(thumbBone.Pos - wrist));
+
+        // Relaxed fingers bend toward the palm.
+        var curl = 0f;
+        var counted = 0;
+        for (var finger = HandState.Index; finger <= HandState.Little; finger++)
+        {
+            if (hand.FingerJoints[finger] < 2)
+                continue;
+            if (!editor.TryGet(hand.Fingers[finger * 3], out var a) || !editor.TryGet(hand.Fingers[finger * 3 + 1], out var b))
+                continue;
+            if ((b.Pos - a.Pos).LengthSquared() < 1e-8f || (a.Pos - wrist).LengthSquared() < 1e-8f)
+                continue;
+
+            curl += Vector3.Dot(hand.PalmModel, Vector3.Normalize(b.Pos - a.Pos) - Vector3.Normalize(a.Pos - wrist));
+            counted++;
+        }
+
+        if (counted > 0)
+            curl /= counted;
+
+        return $"palm check (positive agrees): faces the body {toBody:+0.00;-0.00}, thumb side {thumb:+0.00;-0.00}, finger bend {curl:+0.00;-0.00}; "
+               + $"finger joints {hand.FingerJoints[1]}/{hand.FingerJoints[2]}/{hand.FingerJoints[3]}/{hand.FingerJoints[4]}, wrist twist bone {(hand.Twist.Valid ? "found" : "not found")}";
     }
 
     /// <summary>
@@ -918,8 +1103,8 @@ internal sealed class LinkEngine
     }
 
     /// <summary>
-    /// Decides which hands should hold which: the closest pairs first, every hand in at most one pair, and a pair
-    /// that already holds is kept unless another is clearly closer.
+    /// Decides which hands should hold which. Two hands that are holding stay together; nobody else can take
+    /// either of them. The rest pair up closest first, every hand in at most one pair.
     /// </summary>
     private void PairHands(IReadOnlyList<Member> members, bool allowed)
     {
@@ -935,13 +1120,31 @@ internal sealed class LinkEngine
             }
         }
 
+        // A hold that is really there is not up for grabs: in a group, a third hand coming closer would
+        // otherwise pull a held hand away, and hands would keep changing partners.
+        foreach (var hand in freeHands)
+        {
+            var partner = hand.Partner;
+            if (partner == null || hand.Wanted != null || partner.Wanted != null || hand.Weight < 0.3f)
+                continue;
+            if (!ReferenceEquals(partner.Partner, hand) || !freeHands.Contains(partner))
+                continue;
+
+            var limit = MathF.Max(hand.Setup.GrabDistance, partner.Setup.GrabDistance) * StayFactor;
+            if (Vector3.Distance(hand.GripWorld, partner.GripWorld) >= limit)
+                continue;
+
+            hand.Wanted = partner;
+            partner.Wanted = hand;
+        }
+
         for (var i = 0; i < freeHands.Count; i++)
         {
             for (var j = i + 1; j < freeHands.Count; j++)
             {
                 var a = freeHands[i];
                 var b = freeHands[j];
-                if (ReferenceEquals(a.Owner, b.Owner))
+                if (ReferenceEquals(a.Owner, b.Owner) || a.Wanted != null || b.Wanted != null)
                     continue;
 
                 // Two hands that already hold stay a pair a little past the grab distance, and count as closer
@@ -967,6 +1170,71 @@ internal sealed class LinkEngine
             a.Wanted = b;
             b.Wanted = a;
         }
+    }
+
+    /// <summary>
+    /// How a pair of hands sits together this frame: which way the first palm faces, and which way each hand's
+    /// fingers point. Worked out once per pair, kept on the first hand, and eased from frame to frame so a change
+    /// of arrangement turns the hands instead of snapping them.
+    /// </summary>
+    private void PairContact(HandState first, HandState second, Vector3 meet, float dt)
+    {
+        if (first.ContactStep == stepCount && ReferenceEquals(first.ContactWith, second))
+            return;
+
+        // Only an unbroken run of frames with the same partner counts as history.
+        var continued = first.ContactStep == stepCount - 1 && ReferenceEquals(first.ContactWith, second);
+        var previous = continued ? first.Contact : Vector3.Zero;
+        var previousFingers = continued ? first.ContactFingers : Vector3.Zero;
+        var previousOther = continued ? first.ContactFingersOther : Vector3.Zero;
+        var share = 1f - MathF.Exp(-MathF.Max(dt, 0f) / 0.075f);
+
+        // What counts is where the arms will be once the hands have met, not where the animation has them.
+        Expect(first, meet, out var forearmA, out var palmA);
+        Expect(second, meet, out var forearmB, out var palmB);
+
+        var contact = HandShape.ContactNormal(forearmA, palmA, forearmB, palmB, second.GripWorld - first.GripWorld, previous);
+        if (continued)
+            contact = Toward(previous, contact, share, Vector3.Zero);
+
+        var fingers = Vector3.Zero;
+        var other = Vector3.Zero;
+        if (HandShape.Crossing(contact, forearmA, forearmB, previousFingers, previousOther, out var wantedA, out var wantedB))
+        {
+            fingers = previousFingers != Vector3.Zero ? Toward(previousFingers, wantedA, share, contact) : wantedA;
+            other = previousOther != Vector3.Zero ? Toward(previousOther, wantedB, share, contact) : wantedB;
+        }
+
+        first.Contact = contact;
+        first.ContactFingers = fingers;
+        first.ContactFingersOther = other;
+        first.ContactWith = second;
+        first.ContactStep = stepCount;
+    }
+
+    /// <summary> A unit direction moved a share of the way to another, kept at a right angle to <paramref name="flatTo"/> when one is given. </summary>
+    private static Vector3 Toward(Vector3 from, Vector3 to, float share, Vector3 flatTo)
+    {
+        var eased = DeformMath.TurnToward(from, to, DeformMath.AngleDegrees(from, to) * share);
+        if (flatTo != Vector3.Zero)
+            eased -= flatTo * Vector3.Dot(eased, flatTo);
+        return eased.LengthSquared() > 1e-4f && float.IsFinite(eased.X + eased.Y + eased.Z) ? Vector3.Normalize(eased) : to;
+    }
+
+    /// <summary> Which way the forearm points and the palm faces once the arm has brought the hand to the meeting point, before any turning of the wrist. </summary>
+    private static void Expect(HandState hand, Vector3 meet, out Vector3 forearm, out Vector3 palm)
+    {
+        var editor = hand.Owner.Editor!;
+        forearm = hand.ForearmWorld;
+        palm = hand.PalmWorld;
+
+        var solve = SolveArm(hand, editor.ToModel(meet), Vector3.Zero, Vector3.Zero, facing: false, 1f);
+        var along = solve.Wrist - solve.Elbow;
+        if (!solve.IsFinite || along.LengthSquared() < 1e-10f)
+            return;
+
+        forearm = editor.DirectionToWorld(Vector3.Normalize(along));
+        palm = editor.DirectionToWorld(Vector3.Normalize(Vector3.Transform(hand.PalmModel, solve.TurnLower)));
     }
 
     private void UpdateHand(HandState hand, float blendTime, float dt)
@@ -1005,22 +1273,66 @@ internal sealed class LinkEngine
         if (hand.Weight <= 0f)
             return;
 
-        // Fading moves the point the hand goes to, so the arm's bones always keep their length.
         var editor = hand.Owner.Editor!;
-        var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(hand.GripWorld, meet, hand.Weight)));
+
+        // Palm against palm: each palm turns to face the other, each hand stays on its own side of the meeting
+        // point by half its thickness so the two touch instead of sitting inside each other, and the hands lie
+        // across each other so the fingers have somewhere to close.
+        var target = meet;
+        var palmTarget = Vector3.Zero;
+        var fingersTarget = Vector3.Zero;
+        var facing = hand.HasPalm && partner.HasPalm && hand.Setup.FacePalms && partner.Setup.FacePalms;
+        if (facing)
+        {
+            var first = hand.Id < partner.Id;
+            var lead = first ? hand : partner;
+            PairContact(lead, first ? partner : hand, meet, dt);
+
+            var mine = first ? lead.Contact : -lead.Contact;
+            target = meet - mine * (HandShape.HalfThickness * hand.PalmLength);
+            palmTarget = editor.DirectionToModel(mine);
+
+            var fingers = first ? lead.ContactFingers : lead.ContactFingersOther;
+            if (fingers != Vector3.Zero)
+                fingersTarget = editor.DirectionToModel(fingers);
+        }
+
+        // Fading moves the point the hand goes to, so the arm's bones always keep their length.
+        var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(hand.GripWorld, target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight);
+
+        if (hand.HasPalm && hand.Setup.FingerCurl > 0f)
+            CurlFingers(hand, Math.Clamp(hand.Setup.FingerCurl, 0f, 1f) * hand.Weight);
 
         hand.Holding = true;
         hand.MeetWorld = meet;
         hand.Shortfall = shortfall * editor.WorldPerModel;
     }
 
-    /// <summary>
-    /// Bends the arm so the grip point lands on a target. The hand keeps its angle to the forearm, and everything
-    /// hanging on the three bones (twist bones, fingers) follows as rigid pieces. Returns how far short it stays.
-    /// </summary>
-    private static float WriteArm(HandState hand, Vector3 gripTarget)
+    /// <summary> An arm worked out but not yet written: where elbow and wrist go and how each part turns. Model space. </summary>
+    private struct ArmSolve
     {
-        var editor = hand.Owner.Editor!;
+        public Vector3 Elbow, Wrist;
+        public Quaternion TurnUpper, TurnLower, HandTurn;
+
+        /// <summary> How far the hand turned around the forearm, in radians. </summary>
+        public float Twist;
+
+        public float Shortfall;
+
+        public readonly bool IsFinite
+            => float.IsFinite(Elbow.X + Elbow.Y + Elbow.Z + Wrist.X + Wrist.Y + Wrist.Z)
+               && float.IsFinite(TurnUpper.X + TurnUpper.Y + TurnUpper.Z + TurnUpper.W)
+               && float.IsFinite(TurnLower.X + TurnLower.Y + TurnLower.Z + TurnLower.W)
+               && float.IsFinite(HandTurn.X + HandTurn.Y + HandTurn.Z + HandTurn.W + Twist);
+    }
+
+    /// <summary>
+    /// Works out the arm that puts the grip point on a target. With <paramref name="facing"/> the hand also turns
+    /// at the wrist so its palm faces <paramref name="palmTarget"/> and, when given, its fingers point along
+    /// <paramref name="fingersTarget"/> as far as a wrist bends sideways. Writes nothing.
+    /// </summary>
+    private static ArmSolve SolveArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight)
+    {
         var shoulder = hand.RestUpper.Pos;
         var elbow = hand.RestLower.Pos;
         var wrist = hand.RestEnd.Pos;
@@ -1029,37 +1341,124 @@ internal sealed class LinkEngine
         var lowerDirection = Vector3.Normalize(wrist - elbow);
         var gripInHand = Vector3.Transform(hand.GripModel - wrist, Quaternion.Conjugate(hand.RestEnd.Rot));
 
-        var handRotation = hand.RestEnd.Rot;
-        var newElbow = elbow;
-        var newWrist = wrist;
-        var turnUpper = Quaternion.Identity;
-        var turnLower = Quaternion.Identity;
-        var shortfall = 0f;
+        var solve = new ArmSolve { Elbow = elbow, Wrist = wrist, TurnUpper = Quaternion.Identity, TurnLower = Quaternion.Identity, HandTurn = Quaternion.Identity };
 
         // The grip point sits off the wrist and turns with the hand, so the wrist target is refined a few times.
-        for (var pass = 0; pass < 4; pass++)
+        for (var pass = 0; pass < 5; pass++)
         {
-            var wristTarget = gripTarget - Vector3.Transform(gripInHand, handRotation);
-            shortfall = ReachSolver.Solve(shoulder, elbow, wrist, wristTarget, out newElbow, out newWrist);
+            var wristTarget = gripTarget - Vector3.Transform(gripInHand, Quaternion.Normalize(solve.HandTurn * hand.RestEnd.Rot));
+            solve.Shortfall = ReachSolver.Solve(shoulder, elbow, wrist, wristTarget, out solve.Elbow, out solve.Wrist);
 
-            turnUpper = DeformMath.FromTo(upperDirection, Vector3.Normalize(newElbow - shoulder));
-            var carried = Vector3.Transform(lowerDirection, turnUpper);
-            turnLower = Quaternion.Normalize(DeformMath.FromTo(carried, Vector3.Normalize(newWrist - newElbow)) * turnUpper);
-            handRotation = Quaternion.Normalize(turnLower * hand.RestEnd.Rot);
+            solve.TurnUpper = DeformMath.FromTo(upperDirection, Vector3.Normalize(solve.Elbow - shoulder));
+            var carried = Vector3.Transform(lowerDirection, solve.TurnUpper);
+            var forearmNow = Vector3.Normalize(solve.Wrist - solve.Elbow);
+            solve.TurnLower = Quaternion.Normalize(DeformMath.FromTo(carried, forearmNow) * solve.TurnUpper);
+            solve.HandTurn = solve.TurnLower;
+            solve.Twist = 0f;
+            if (!facing)
+                continue;
+
+            // The wrist turns the palm the rest of the way, as far as the hold has taken.
+            var palmNow = Vector3.Normalize(Vector3.Transform(hand.PalmModel, solve.TurnLower));
+            var face = Quaternion.Slerp(Quaternion.Identity, HandShape.FaceTurn(palmNow, palmTarget, forearmNow, out var twist), weight);
+            var turned = Quaternion.Normalize(face * solve.TurnLower);
+            solve.Twist = twist * weight;
+
+            // Then it bends sideways, so this hand's fingers lie across the other hand.
+            if (fingersTarget != Vector3.Zero)
+            {
+                var sideways = HandShape.SidewaysTurn(Vector3.Transform(hand.FingersModel, turned), fingersTarget, palmTarget) * weight;
+                turned = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(palmTarget, sideways) * turned);
+            }
+
+            solve.HandTurn = turned;
         }
 
-        if (!float.IsFinite(newElbow.X + newElbow.Y + newElbow.Z + newWrist.X + newWrist.Y + newWrist.Z))
-            return shortfall;
+        return solve;
+    }
 
-        editor.MoveSubtree(hand.Upper, shoulder, shoulder, turnUpper, includeSelf: false, exclude: hand.Lower);
-        editor.Set(hand.Upper, new Xform(shoulder, Quaternion.Normalize(turnUpper * hand.RestUpper.Rot), hand.RestUpper.Scale));
+    /// <summary>
+    /// Bends the arm so the grip point lands on a target, and turns the hand as <see cref="SolveArm"/> says.
+    /// Everything hanging on the three bones (twist bones, fingers) follows as rigid pieces. Returns how far short
+    /// of the target the arm stays.
+    /// </summary>
+    private static float WriteArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight)
+    {
+        var editor = hand.Owner.Editor!;
+        var shoulder = hand.RestUpper.Pos;
+        var elbow = hand.RestLower.Pos;
+        var wrist = hand.RestEnd.Pos;
 
-        editor.MoveSubtree(hand.Lower, elbow, newElbow, turnLower, includeSelf: false, exclude: hand.End);
-        editor.Set(hand.Lower, new Xform(newElbow, Quaternion.Normalize(turnLower * hand.RestLower.Rot), hand.RestLower.Scale));
+        hand.AppliedTurn = Quaternion.Identity;
+        var solve = SolveArm(hand, gripTarget, palmTarget, fingersTarget, facing, weight);
+        if (!solve.IsFinite)
+            return solve.Shortfall;
 
-        editor.MoveSubtree(hand.End, wrist, newWrist, turnLower, includeSelf: false, exclude: BoneRef.None);
-        editor.Set(hand.End, new Xform(newWrist, handRotation, hand.RestEnd.Scale));
-        return shortfall;
+        editor.MoveSubtree(hand.Upper, shoulder, shoulder, solve.TurnUpper, includeSelf: false, exclude: hand.Lower);
+        editor.Set(hand.Upper, new Xform(shoulder, Quaternion.Normalize(solve.TurnUpper * hand.RestUpper.Rot), hand.RestUpper.Scale));
+
+        editor.MoveSubtree(hand.Lower, elbow, solve.Elbow, solve.TurnLower, includeSelf: false, exclude: hand.End);
+        editor.Set(hand.Lower, new Xform(solve.Elbow, Quaternion.Normalize(solve.TurnLower * hand.RestLower.Rot), hand.RestLower.Scale));
+
+        // The forearm's twist bone near the wrist goes half of the way round with the hand, as the skin there
+        // expects: without it the wrist would wring like a towel.
+        if (hand.Twist.Valid && MathF.Abs(solve.Twist) > 1e-4f && editor.TryGet(hand.Twist, out var twist))
+        {
+            var half = Quaternion.CreateFromAxisAngle(Vector3.Normalize(solve.Wrist - solve.Elbow), solve.Twist * 0.5f);
+            editor.MoveSubtree(hand.Twist, twist.Pos, twist.Pos, half, includeSelf: false, exclude: BoneRef.None);
+            editor.Set(hand.Twist, new Xform(twist.Pos, Quaternion.Normalize(half * twist.Rot), twist.Scale));
+        }
+
+        editor.MoveSubtree(hand.End, wrist, solve.Wrist, solve.HandTurn, includeSelf: false, exclude: BoneRef.None);
+        editor.Set(hand.End, new Xform(solve.Wrist, Quaternion.Normalize(solve.HandTurn * hand.RestEnd.Rot), hand.RestEnd.Scale));
+
+        hand.AppliedTurn = solve.HandTurn;
+        return solve.Shortfall;
+    }
+
+    /// <summary>
+    /// Closes the four fingers toward the palm, joint by joint. Called after the hand has been placed, so it
+    /// works on the fingers where they are now. The thumb stays as the animation has it.
+    /// </summary>
+    private static void CurlFingers(HandState hand, float amount)
+    {
+        if (amount <= 0f)
+            return;
+
+        var editor = hand.Owner.Editor!;
+        var palm = Vector3.Normalize(Vector3.Transform(hand.PalmModel, hand.AppliedTurn));
+        if (!float.IsFinite(palm.X + palm.Y + palm.Z))
+            return;
+
+        for (var finger = HandState.Index; finger <= HandState.Little; finger++)
+        {
+            var joints = hand.FingerJoints[finger];
+            var direction = Vector3.Zero;
+
+            for (var k = 0; k < joints; k++)
+            {
+                var bone = hand.Fingers[finger * 3 + k];
+                if (!editor.TryGet(bone, out var joint))
+                    break;
+
+                // Which way this joint's part of the finger points: toward the next joint, or for the last one
+                // the way the part before it points now.
+                if (k + 1 < joints && editor.TryGet(hand.Fingers[finger * 3 + k + 1], out var next) && (next.Pos - joint.Pos).LengthSquared() > 1e-10f)
+                    direction = Vector3.Normalize(next.Pos - joint.Pos);
+                if (direction == Vector3.Zero)
+                    break;
+
+                var axis = Vector3.Cross(direction, palm);
+                var angle = HandShape.FingerCurl[k] * amount * (MathF.PI / 180f);
+                if (axis.LengthSquared() < 1e-8f || angle <= 0f)
+                    continue;
+
+                var turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle);
+                editor.MoveSubtree(bone, joint.Pos, joint.Pos, turn, includeSelf: false, exclude: BoneRef.None);
+                editor.Set(bone, new Xform(joint.Pos, Quaternion.Normalize(turn * joint.Rot), joint.Scale));
+                direction = Vector3.Normalize(Vector3.Transform(direction, turn));
+            }
+        }
     }
 
     // ---- test motion ----

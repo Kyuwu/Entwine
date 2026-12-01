@@ -141,6 +141,12 @@ public class HandSetup
     /// <summary> Hands take hold when they come within this many metres of each other. </summary>
     public float GrabDistance { get; set; } = 0.20f;
 
+    /// <summary> While holding, the palm turns to face the other hand's palm. </summary>
+    public bool FacePalms { get; set; } = true;
+
+    /// <summary> How far the fingers close while holding: 0 leaves them as the animation has them, 1 is a firm grip. </summary>
+    public float FingerCurl { get; set; } = 0.6f;
+
     public static HandSetup Right() => new() { Name = "Right hand", Upper = "j_ude_a_r", Lower = "j_ude_b_r", End = "j_te_r", Grip = "j_naka_a_r" };
 
     public static HandSetup Left() => new() { Name = "Left hand", Upper = "j_ude_a_l", Lower = "j_ude_b_l", End = "j_te_l", Grip = "j_naka_a_l" };
@@ -198,6 +204,7 @@ public class CharacterSetup
             hand.End = Clean(hand.End, 64);
             hand.Grip = Clean(hand.Grip, 64);
             hand.GrabDistance = Range(hand.GrabDistance, 0.02f, 0.6f, 0.20f);
+            hand.FingerCurl = Range(hand.FingerCurl, 0f, 1f, 0.6f);
         }
 
         foreach (var plug in Plugs)

@@ -383,6 +383,16 @@ internal sealed partial class MainWindow
             case HandSetup hand:
                 Slider("Takes hold within", hand.GrabDistance, 0.02f, 0.6f, "%.2f m", v => hand.GrabDistance = v,
                     "How close two hands have to come before they take hold.");
+                Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", v => hand.FingerCurl = v,
+                    "How far the fingers close around the other hand. 0 leaves them as the animation has them.");
+                var facePalms = hand.FacePalms;
+                if (ImGui.Checkbox("Turn the palm toward the other hand", ref facePalms))
+                {
+                    hand.FacePalms = facePalms;
+                    Config.Save();
+                }
+
+                Help("While holding, the wrist turns so the two palms touch and the hands lie across each other. Both hands need this ticked. Off: the hand keeps the angle the animation gave it.");
                 if (!Config.HandsEnabled)
                 {
                     ImGui.TextColored(Warn, "Hands only hold while hand-holding is switched on.");
