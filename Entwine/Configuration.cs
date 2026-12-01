@@ -1,0 +1,111 @@
+using System;
+using System.Collections.Generic;
+using Dalamud.Configuration;
+using Entwine.Bones;
+using Entwine.Deform;
+
+namespace Entwine;
+
+[Serializable]
+public class Configuration : IPluginConfiguration
+{
+    public const int CurrentVersion = 1;
+
+    public int Version { get; set; } = 0;
+
+    public bool WindowOpen { get; set; } = true;
+
+    // ---- the links ----
+
+    /// <summary> The main switch. Off: no bone is ever written. </summary>
+    public bool Enabled { get; set; } = false;
+
+    /// <summary> Seconds to fade an effect in or out. </summary>
+    public float BlendTime { get; set; } = 0.25f;
+
+    /// <summary> Adds the members of the party to the scene automatically. </summary>
+    public bool PartyMode { get; set; } = false;
+
+    /// <summary> Hands of different characters take hold of each other when they come close. </summary>
+    public bool HandsEnabled { get; set; } = false;
+
+    public bool ShowGuides { get; set; } = true;
+
+    /// <summary> One saved setup per character name. Null until first use; see <see cref="Prepare"/>. </summary>
+    public List<CharacterSetup>? Setups { get; set; }
+
+    /// <summary> Characters the user added to the scene, to bring them back after a reload. </summary>
+    public List<string>? SceneNames { get; set; }
+
+    // ---- test motion ----
+
+    public string TestBone { get; set; } = "n_hara";
+    public float TestAmplitude { get; set; } = 0.10f;
+    public float TestPeriod { get; set; } = 3.0f;
+
+    // ---- probe and diagnostics ----
+
+    public string BoneA { get; set; } = "j_kosi";
+    public string BoneB { get; set; } = "j_kosi";
+    public BoneAxis AxisA { get; set; } = BoneAxis.PlusX;
+    public BoneAxis AxisB { get; set; } = BoneAxis.PlusX;
+
+    public bool ShowOverlay { get; set; } = true;
+    public float AxisLength { get; set; } = 0.08f;
+
+    /// <summary> Where in the frame the probe reads. Anything but the render hook is for comparison only. </summary>
+    public SamplePoint SamplePoint { get; set; } = SamplePoint.RenderHook;
+
+    public bool LogStats { get; set; } = false;
+
+    /// <summary>
+    /// Fallback for testing: write the bones just before the hooked game function instead of just after it.
+    /// Before it, the order against Customize+ is no longer guaranteed.
+    /// </summary>
+    public bool WriteEarly { get; set; } = false;
+
+    /// <summary>
+    /// Brings a loaded file up to date and fills in the lists. Lists get no default in their properties: the JSON
+    /// loader would add the saved entries on top of the default ones.
+    /// </summary>
+    public void Prepare()
+    {
+        if (Version < 1)
+        {
+            // Version 0 had one fixed pair of characters and kept its bone settings loose in this file. They were
+            // the defaults the setups now start from. The test motion moves a whole character again.
+            TestBone = "n_hara";
+        }
+
+        Version = CurrentVersion;
+        Setups ??= [];
+        SceneNames ??= [];
+        Setups.RemoveAll(s => s == null);
+        foreach (var setup in Setups)
+            setup.Sanitize();
+
+        BlendTime = float.IsFinite(BlendTime) ? Math.Clamp(BlendTime, 0f, 1.5f) : 0.25f;
+        TestAmplitude = float.IsFinite(TestAmplitude) ? Math.Clamp(TestAmplitude, 0.01f, 0.5f) : 0.10f;
+        TestPeriod = float.IsFinite(TestPeriod) ? Math.Clamp(TestPeriod, 0.5f, 10f) : 3f;
+        if (string.IsNullOrWhiteSpace(TestBone))
+            TestBone = "n_hara";
+    }
+
+    /// <summary> The saved setup for a character, made from the defaults the first time. </summary>
+    public CharacterSetup SetupFor(string name)
+    {
+        Setups ??= [];
+        foreach (var setup in Setups)
+        {
+            if (string.Equals(setup.Name, name, StringComparison.Ordinal))
+                return setup;
+        }
+
+        var created = CharacterSetup.CreateDefault(name);
+        created.Sanitize();
+        Setups.Add(created);
+        return created;
+    }
+
+    public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
+}

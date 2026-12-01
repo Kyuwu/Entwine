@@ -1,0 +1,295 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace Entwine.Deform;
+
+/// <summary> Which way leads into a socket. </summary>
+public enum WayIn
+{
+    /// <summary> Halfway between the plug's line of approach and the direction into the body. </summary>
+    Auto,
+
+    /// <summary> Along the plug's line of approach; the socket has no direction of its own. </summary>
+    Straight,
+
+    /// <summary> From the socket bone toward the bone it hangs on. </summary>
+    IntoBody,
+    PlusX,
+    MinusX,
+    PlusY,
+    MinusY,
+    PlusZ,
+    MinusZ,
+}
+
+public enum SocketKind
+{
+    /// <summary> Has a depth: bones react more the deeper the plug is. </summary>
+    Hole,
+
+    /// <summary> The plug passes through: bones react while something is in it. </summary>
+    Ring,
+}
+
+public enum ReactionShape
+{
+    /// <summary> Grows from nothing at <c>From</c> to full at <c>To</c>, then stays. </summary>
+    Ramp,
+
+    /// <summary> Grows from <c>From</c>, peaks halfway, and is gone again at <c>To</c>: a bulge that travels. </summary>
+    Bump,
+}
+
+/// <summary> One bone on the socket's character that reacts to depth. </summary>
+[Serializable]
+public class Reaction
+{
+    public string Bone { get; set; } = string.Empty;
+
+    /// <summary> Scale at full effect, per axis of the bone; 1 = unchanged. </summary>
+    public Vector3 Scale { get; set; } = Vector3.One;
+
+    /// <summary> Shift at full effect in metres, along the bone's own axes. </summary>
+    public Vector3 Offset { get; set; } = Vector3.Zero;
+
+    /// <summary> Depth, as a share of full depth, where the effect starts. </summary>
+    public float From { get; set; } = 0f;
+
+    /// <summary> Depth, as a share of full depth, where the effect is complete. </summary>
+    public float To { get; set; } = 1f;
+
+    public ReactionShape Shape { get; set; } = ReactionShape.Ramp;
+
+    /// <summary> A thicker plug (wider chain bones) widens the effect, a thinner one narrows it. </summary>
+    public bool FollowGirth { get; set; } = true;
+}
+
+/// <summary> A chain of bones that bends toward sockets. </summary>
+[Serializable]
+public class PlugSetup
+{
+    public string Name { get; set; } = "Plug";
+    public bool Enabled { get; set; } = true;
+
+    /// <summary> Which ready-made part this is, or empty for one the user put together. </summary>
+    public string Template { get; set; } = string.Empty;
+
+    /// <summary> Chain bones, base first, separated by commas. </summary>
+    public string Bones { get; set; } = "iv_ochinko_a, iv_ochinko_b, iv_ochinko_c, iv_ochinko_d, iv_ochinko_e, iv_ochinko_f";
+
+    /// <summary> Length past the last bone, as a multiple of the last segment. </summary>
+    public float TipLength { get; set; } = 1.0f;
+
+    /// <summary> Reach, in chain lengths from the chain's base. </summary>
+    public float Reach { get; set; } = 1.6f;
+
+    /// <summary> Widest angle between where the chain points and the socket. </summary>
+    public float MaxAngle { get; set; } = 70f;
+
+    /// <summary> How far the chain stretches before it lets go while being pulled out; 1 = never. </summary>
+    public float MaxStretch { get; set; } = 1.2f;
+
+    /// <summary> Most bend per joint in degrees. </summary>
+    public float MaxBend { get; set; } = 50f;
+
+    /// <summary> 0 = follows the socket exactly; higher = trails and settles a little, until it is inside. </summary>
+    public float Softness { get; set; } = 0.25f;
+}
+
+/// <summary> A bone that plugs go into. </summary>
+[Serializable]
+public class SocketSetup
+{
+    public string Name { get; set; } = "Socket";
+    public bool Enabled { get; set; } = true;
+
+    /// <summary> Which ready-made part this is, or empty for one the user put together. </summary>
+    public string Template { get; set; } = string.Empty;
+    public string Bone { get; set; } = string.Empty;
+    public WayIn WayIn { get; set; } = WayIn.Auto;
+    public SocketKind Kind { get; set; } = SocketKind.Hole;
+
+    /// <summary> Share of the plug's length that counts as fully in. </summary>
+    public float FullDepth { get; set; } = 1.0f;
+
+    public List<Reaction>? Reactions { get; set; }
+}
+
+/// <summary> An arm whose hand can take hold of another character's hand. </summary>
+[Serializable]
+public class HandSetup
+{
+    public string Name { get; set; } = "Hand";
+    public bool Enabled { get; set; } = true;
+
+    /// <summary> Which ready-made part this is, or empty for one the user put together. </summary>
+    public string Template { get; set; } = string.Empty;
+
+    /// <summary> The upper arm bone. It turns; where it starts stays put. </summary>
+    public string Upper { get; set; } = string.Empty;
+
+    /// <summary> The forearm bone. </summary>
+    public string Lower { get; set; } = string.Empty;
+
+    /// <summary> The hand bone, which sits at the wrist. </summary>
+    public string End { get; set; } = string.Empty;
+
+    /// <summary> A bone further into the hand. The point halfway between it and the wrist is what meets the other hand. Optional. </summary>
+    public string Grip { get; set; } = string.Empty;
+
+    /// <summary> Hands take hold when they come within this many metres of each other. </summary>
+    public float GrabDistance { get; set; } = 0.20f;
+
+    public static HandSetup Right() => new() { Name = "Right hand", Upper = "j_ude_a_r", Lower = "j_ude_b_r", End = "j_te_r", Grip = "j_naka_a_r" };
+
+    public static HandSetup Left() => new() { Name = "Left hand", Upper = "j_ude_a_l", Lower = "j_ude_b_l", End = "j_te_l", Grip = "j_naka_a_l" };
+}
+
+/// <summary> Everything set up for one character, saved under the character's name. </summary>
+[Serializable]
+public class CharacterSetup
+{
+    public string Name { get; set; } = string.Empty;
+    public List<PlugSetup>? Plugs { get; set; }
+    public List<SocketSetup>? Sockets { get; set; }
+    public List<HandSetup>? Hands { get; set; }
+
+    /// <summary>
+    /// A setup that fits any body built on the IVCS skeleton. Parts whose bones a character does not have simply
+    /// stay idle, so the same defaults work for everyone.
+    /// </summary>
+    public static CharacterSetup CreateDefault(string name) => new()
+    {
+        Name = name,
+        Plugs = [PartTemplates.NewPlug(PartTemplates.Plug)],
+        Sockets = [PartTemplates.NewSocket(PartTemplates.Vagina), PartTemplates.NewSocket(PartTemplates.Anus)],
+        Hands = [PartTemplates.NewHand(PartTemplates.RightHand), PartTemplates.NewHand(PartTemplates.LeftHand)],
+    };
+
+    /// <summary>
+    /// Forces every value into a safe range. Run on anything that comes from a file or from a pasted code,
+    /// so a bad setup can at worst look wrong.
+    /// </summary>
+    public void Sanitize()
+    {
+        Name = Clean(Name, 64);
+        Plugs ??= [];
+        Sockets ??= [];
+        if (Plugs.Count > 4)
+            Plugs = Plugs.GetRange(0, 4);
+        if (Sockets.Count > 8)
+            Sockets = Sockets.GetRange(0, 8);
+
+        Plugs.RemoveAll(p => p == null);
+        Sockets.RemoveAll(s => s == null);
+
+        // A setup from before hands existed gets the two standard hands; an emptied list stays empty.
+        Hands ??= [HandSetup.Right(), HandSetup.Left()];
+        if (Hands.Count > 4)
+            Hands = Hands.GetRange(0, 4);
+        Hands.RemoveAll(h => h == null);
+        foreach (var hand in Hands)
+        {
+            hand.Template = Tag(hand.Template, PartKind.Hand, PartTemplates.Infer(hand));
+            hand.Name = Clean(hand.Name, 32);
+            hand.Upper = Clean(hand.Upper, 64);
+            hand.Lower = Clean(hand.Lower, 64);
+            hand.End = Clean(hand.End, 64);
+            hand.Grip = Clean(hand.Grip, 64);
+            hand.GrabDistance = Range(hand.GrabDistance, 0.02f, 0.6f, 0.20f);
+        }
+
+        foreach (var plug in Plugs)
+        {
+            plug.Template = Tag(plug.Template, PartKind.Plug, PartTemplates.Infer(plug));
+            plug.Name = Clean(plug.Name, 32);
+
+            // The ready-made part was first called "Plug"; it carries its plain name now.
+            if (plug.Template == PartTemplates.Plug && plug.Name == "Plug")
+                plug.Name = PartTemplates.Find(PartTemplates.Plug)!.Label;
+            plug.Bones = Clean(plug.Bones, 512);
+            plug.TipLength = Range(plug.TipLength, 0f, 3f, 1f);
+            plug.Reach = Range(plug.Reach, 0.5f, 4f, 1.6f);
+            plug.MaxAngle = Range(plug.MaxAngle, 10f, 150f, 70f);
+            plug.MaxStretch = Range(plug.MaxStretch, 1f, 2f, 1.2f);
+            plug.MaxBend = Range(plug.MaxBend, 5f, 180f, 50f);
+            plug.Softness = Range(plug.Softness, 0f, 1f, 0.25f);
+        }
+
+        foreach (var socket in Sockets)
+        {
+            socket.Template = Tag(socket.Template, PartKind.Socket, PartTemplates.Infer(socket));
+            socket.Name = Clean(socket.Name, 32);
+            socket.Bone = Clean(socket.Bone, 64);
+            socket.FullDepth = Range(socket.FullDepth, 0.1f, 1f, 1f);
+            if (!Enum.IsDefined(socket.WayIn))
+                socket.WayIn = WayIn.Auto;
+            if (!Enum.IsDefined(socket.Kind))
+                socket.Kind = SocketKind.Hole;
+
+            socket.Reactions ??= [];
+            if (socket.Reactions.Count > 12)
+                socket.Reactions = socket.Reactions.GetRange(0, 12);
+            socket.Reactions.RemoveAll(r => r == null);
+
+            foreach (var reaction in socket.Reactions)
+            {
+                reaction.Bone = Clean(reaction.Bone, 64);
+                reaction.Scale = new Vector3(Range(reaction.Scale.X, 0.1f, 4f, 1f), Range(reaction.Scale.Y, 0.1f, 4f, 1f), Range(reaction.Scale.Z, 0.1f, 4f, 1f));
+                reaction.Offset = new Vector3(Range(reaction.Offset.X, -0.2f, 0.2f, 0f), Range(reaction.Offset.Y, -0.2f, 0.2f, 0f), Range(reaction.Offset.Z, -0.2f, 0.2f, 0f));
+                reaction.From = Range(reaction.From, 0f, 1f, 0f);
+                reaction.To = Range(reaction.To, 0f, 1f, 1f);
+                if (!Enum.IsDefined(reaction.Shape))
+                    reaction.Shape = ReactionShape.Ramp;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A part keeps its template name only if that template exists and is of the right kind; a part without one
+    /// gets the name its bones call for, so setups from before templates fit the tick list too.
+    /// </summary>
+    private static string Tag(string? current, PartKind kind, string inferred)
+    {
+        var known = PartTemplates.Find(Clean(current, 32));
+        return known != null && known.Kind == kind ? known.Id : inferred;
+    }
+
+    private static float Range(float value, float min, float max, float fallback)
+        => float.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
+
+    private static string Clean(string? text, int max)
+    {
+        text = (text ?? string.Empty).Trim();
+        return text.Length > max ? text[..max] : text;
+    }
+}
+
+public static class WayInExtensions
+{
+    /// <summary> The bone axis this choice names, or zero when it is not an axis. </summary>
+    public static Vector3 Axis(this WayIn way) => way switch
+    {
+        WayIn.PlusX => Vector3.UnitX,
+        WayIn.MinusX => -Vector3.UnitX,
+        WayIn.PlusY => Vector3.UnitY,
+        WayIn.MinusY => -Vector3.UnitY,
+        WayIn.PlusZ => Vector3.UnitZ,
+        WayIn.MinusZ => -Vector3.UnitZ,
+        _ => Vector3.Zero,
+    };
+
+    public static string Label(this WayIn way) => way switch
+    {
+        WayIn.Auto => "automatic",
+        WayIn.Straight => "straight in",
+        WayIn.IntoBody => "into the body",
+        WayIn.PlusX => "bone +X",
+        WayIn.MinusX => "bone -X",
+        WayIn.PlusY => "bone +Y",
+        WayIn.MinusY => "bone -Y",
+        WayIn.PlusZ => "bone +Z",
+        _ => "bone -Z",
+    };
+}

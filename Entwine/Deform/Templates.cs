@@ -1,0 +1,338 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace Entwine.Deform;
+
+public enum PartKind
+{
+    Plug,
+    Socket,
+    Hand,
+}
+
+/// <summary> A ready-made part: everything needed to use it without knowing a single bone name. </summary>
+public sealed class PartTemplate
+{
+    public string Id { get; init; } = string.Empty;
+    public string Label { get; init; } = string.Empty;
+    public string Description { get; init; } = string.Empty;
+    public PartKind Kind { get; init; }
+
+    /// <summary> Bones a body must have for this part to work on it. </summary>
+    public string[] Needs { get; init; } = [];
+
+    /// <summary> For sockets: widening the socket's own bone makes sense. Not so for a mouth, which opens by expression. </summary>
+    public bool Opens { get; init; } = true;
+
+    /// <summary> Part of a new character's setup from the start. The rest wait until they are ticked. </summary>
+    public bool OnByDefault { get; init; } = true;
+
+    /// <summary> A part that cannot be on together with this one; ticking one unticks the other. </summary>
+    public string Excludes { get; init; } = string.Empty;
+}
+
+/// <summary> Quick choices for a whole character. </summary>
+public enum SetupPreset
+{
+    /// <summary> Every ready-made part, on. Parts the body has no bones for stay idle. </summary>
+    Everything,
+    HandsOnly,
+    Nothing,
+}
+
+/// <summary>
+/// The catalogue of ready-made parts and the plain-worded operations the window offers on a setup: tick a part,
+/// pick a preset, set how far a socket opens. Pure data handling, no game types.
+/// </summary>
+public static class PartTemplates
+{
+    public const string Plug = "plug.ivcs";
+    public const string Vagina = "socket.vagina";
+    public const string Anus = "socket.anus";
+    public const string RightHand = "hand.right";
+    public const string LeftHand = "hand.left";
+    public const string Mouth = "socket.mouth";
+    public const string Tongue = "plug.tongue";
+    public const string SoftPlug = "plug.ivcs.soft";
+
+    private const string SoftPlugBones = "iv_funyachin_phy_a, iv_funyachin_phy_b, iv_funyachin_phy_c, iv_funyachin_phy_d";
+
+    private const string TongueBones = "j_f_bero_01, j_f_bero_02, j_f_bero_03";
+    private const string PlugBones = "iv_ochinko_a, iv_ochinko_b, iv_ochinko_c, iv_ochinko_d, iv_ochinko_e, iv_ochinko_f";
+
+    public static readonly IReadOnlyList<PartTemplate> All =
+    [
+        new PartTemplate
+        {
+            Id = Plug, Label = "Penis", Kind = PartKind.Plug, Excludes = SoftPlug,
+            Description = "The hard one. Bends toward a nearby socket on another character and goes in. Needs a body with the IVCS bones for it.",
+            Needs = ["iv_ochinko_a", "iv_ochinko_b"],
+        },
+        new PartTemplate
+        {
+            Id = SoftPlug, Label = "Penis (soft)", Kind = PartKind.Plug, OnByDefault = false, Excludes = Plug,
+            Description = "The soft, hanging one, which has bones of its own. Tick this instead of the hard one when that is what the character is wearing; only one of the two can be on.",
+            Needs = ["iv_funyachin_phy_a", "iv_funyachin_phy_b"],
+        },
+        new PartTemplate
+        {
+            Id = Vagina, Label = "Vagina", Kind = PartKind.Socket,
+            Description = "A socket that opens as a plug goes in. Needs a body with the IVCS bone for it.",
+            Needs = ["iv_omanko"],
+        },
+        new PartTemplate
+        {
+            Id = Anus, Label = "Anus", Kind = PartKind.Socket,
+            Description = "A socket that opens as a plug goes in. Needs a body with the IVCS bone for it.",
+            Needs = ["iv_koumon"],
+        },
+        new PartTemplate
+        {
+            Id = RightHand, Label = "Right hand", Kind = PartKind.Hand,
+            Description = "Takes hold of another character's hand when the two come close. Every body has the bones for it.",
+            Needs = ["j_ude_a_r", "j_ude_b_r", "j_te_r"],
+        },
+        new PartTemplate
+        {
+            Id = LeftHand, Label = "Left hand", Kind = PartKind.Hand,
+            Description = "Takes hold of another character's hand when the two come close. Every body has the bones for it.",
+            Needs = ["j_ude_a_l", "j_ude_b_l", "j_te_l"],
+        },
+        new PartTemplate
+        {
+            Id = Mouth, Label = "Mouth", Kind = PartKind.Socket, Opens = false, OnByDefault = false,
+            Description = "A socket just behind the lips, leading back along the tongue. Entwine guides a plug in; open the mouth yourself with an expression or a pose.",
+            Needs = ["j_f_bero_02", "j_f_bero_03"],
+        },
+        new PartTemplate
+        {
+            Id = Tongue, Label = "Tongue", Kind = PartKind.Plug, OnByDefault = false,
+            Description = "The tongue as a short plug: it bends toward a socket on another character that comes within a few centimetres.",
+            Needs = ["j_f_bero_01", "j_f_bero_02", "j_f_bero_03"],
+        },
+    ];
+
+    public static PartTemplate? Find(string? id)
+    {
+        foreach (var template in All)
+        {
+            if (template.Id == id)
+                return template;
+        }
+
+        return null;
+    }
+
+    // ---- making parts ----
+
+    public static PlugSetup NewPlug(string id) => new()
+    {
+        Template = id,
+        Name = Find(id)?.Label ?? "Plug",
+        Bones = id == Tongue ? TongueBones : id == SoftPlug ? SoftPlugBones : PlugBones,
+
+        // A hanging one swings; a little more give suits it.
+        Softness = id == SoftPlug ? 0.5f : 0.25f,
+    };
+
+    public static SocketSetup NewSocket(string id)
+    {
+        if (id == Mouth)
+        {
+            // The tongue's tip sits just behind the lips, and the bone it hangs on lies further back in the mouth,
+            // so "into the body" is the way in. Nothing widens: a mouth opens by expression.
+            return new SocketSetup { Template = id, Name = "Mouth", Bone = "j_f_bero_03", WayIn = WayIn.IntoBody, Reactions = [] };
+        }
+
+        var bone = id == Anus ? "iv_koumon" : "iv_omanko";
+        return new SocketSetup
+        {
+            Template = id,
+            Name = Find(id)?.Label ?? "Socket",
+            Bone = bone,
+            Reactions = [new Reaction { Bone = bone, Scale = new Vector3(1.25f) }],
+        };
+    }
+
+    public static HandSetup NewHand(string id)
+    {
+        var hand = id == LeftHand ? HandSetup.Left() : HandSetup.Right();
+        hand.Template = id;
+        return hand;
+    }
+
+    /// <summary> A socket made from one bone the user clicked. </summary>
+    public static SocketSetup SocketOn(string bone, string name) => new()
+    {
+        Name = name,
+        Bone = bone,
+        Reactions = [new Reaction { Bone = bone, Scale = new Vector3(1.25f) }],
+    };
+
+    // ---- recognising parts made before templates had names ----
+
+    public static string Infer(PlugSetup plug)
+    {
+        var bones = Normalise(plug.Bones);
+        if (bones.StartsWith("iv_ochinko_a,iv_ochinko_b", StringComparison.Ordinal))
+            return Plug;
+        if (bones.StartsWith("iv_funyachin_phy_a,iv_funyachin_phy_b", StringComparison.Ordinal))
+            return SoftPlug;
+        return bones.StartsWith("j_f_bero_01,j_f_bero_02", StringComparison.Ordinal) ? Tongue : string.Empty;
+    }
+
+    public static string Infer(SocketSetup socket) => socket.Bone switch
+    {
+        "iv_omanko" => Vagina,
+        "iv_koumon" => Anus,
+        "j_f_bero_03" => Mouth,
+        _ => string.Empty,
+    };
+
+    public static string Infer(HandSetup hand) => hand.End switch
+    {
+        "j_te_r" when hand.Upper == "j_ude_a_r" => RightHand,
+        "j_te_l" when hand.Upper == "j_ude_a_l" => LeftHand,
+        _ => string.Empty,
+    };
+
+    private static string Normalise(string bones)
+        => string.Join(',', (bones ?? string.Empty).Split([',', ';', ' ', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    // ---- what the window does ----
+
+    /// <summary> True when the setup has this ready-made part and it is switched on. </summary>
+    public static bool IsOn(CharacterSetup setup, string id)
+    {
+        foreach (var plug in setup.Plugs ?? [])
+            if (plug.Template == id) return plug.Enabled;
+        foreach (var socket in setup.Sockets ?? [])
+            if (socket.Template == id) return socket.Enabled;
+        foreach (var hand in setup.Hands ?? [])
+            if (hand.Template == id) return hand.Enabled;
+        return false;
+    }
+
+    /// <summary>
+    /// Switches a ready-made part on or off, making it first when the setup does not have it yet. Switching off
+    /// keeps the part and its settings. Lists are replaced, never changed in place.
+    /// </summary>
+    public static void Set(CharacterSetup setup, string id, bool on)
+    {
+        var template = Find(id);
+        if (template == null)
+            return;
+
+        if (on && template.Excludes.Length > 0 && IsOn(setup, template.Excludes))
+            Set(setup, template.Excludes, false);
+
+        switch (template.Kind)
+        {
+            case PartKind.Plug:
+                foreach (var plug in setup.Plugs ?? [])
+                {
+                    if (plug.Template != id)
+                        continue;
+                    plug.Enabled = on;
+                    return;
+                }
+
+                if (on && (setup.Plugs?.Count ?? 0) < 4)
+                    setup.Plugs = new List<PlugSetup>(setup.Plugs ?? []) { NewPlug(id) };
+                return;
+
+            case PartKind.Socket:
+                foreach (var socket in setup.Sockets ?? [])
+                {
+                    if (socket.Template != id)
+                        continue;
+                    socket.Enabled = on;
+                    return;
+                }
+
+                if (on && (setup.Sockets?.Count ?? 0) < 8)
+                    setup.Sockets = new List<SocketSetup>(setup.Sockets ?? []) { NewSocket(id) };
+                return;
+
+            default:
+                foreach (var hand in setup.Hands ?? [])
+                {
+                    if (hand.Template != id)
+                        continue;
+                    hand.Enabled = on;
+                    return;
+                }
+
+                if (on && (setup.Hands?.Count ?? 0) < 4)
+                    setup.Hands = new List<HandSetup>(setup.Hands ?? []) { NewHand(id) };
+                return;
+        }
+    }
+
+    public static void Apply(CharacterSetup setup, SetupPreset preset)
+    {
+        foreach (var plug in setup.Plugs ?? [])
+            plug.Enabled = preset == SetupPreset.Everything;
+        foreach (var socket in setup.Sockets ?? [])
+            socket.Enabled = preset == SetupPreset.Everything;
+        foreach (var hand in setup.Hands ?? [])
+            hand.Enabled = preset != SetupPreset.Nothing;
+
+        if (preset == SetupPreset.Nothing)
+            return;
+
+        // The everyday parts go last, so where two parts exclude each other the everyday one ends up on.
+        foreach (var everyday in new[] { false, true })
+        {
+            foreach (var template in All)
+            {
+                if (template.OnByDefault == everyday && (preset == SetupPreset.Everything || template.Kind == PartKind.Hand))
+                    Set(setup, template.Id, true);
+            }
+        }
+    }
+
+    /// <summary> How far a socket opens at full depth: 0 is not at all, 0.25 is a quarter wider, 1 is twice as wide. </summary>
+    public static float GetOpening(SocketSetup socket)
+    {
+        var reaction = OwnReaction(socket);
+        if (reaction == null)
+            return 0f;
+
+        var scale = reaction.Scale;
+        return Math.Clamp((scale.X + scale.Y + scale.Z) / 3f - 1f, 0f, 1f);
+    }
+
+    public static void SetOpening(SocketSetup socket, float opening)
+    {
+        opening = float.IsFinite(opening) ? Math.Clamp(opening, 0f, 1f) : 0.25f;
+        var reaction = OwnReaction(socket);
+        if (reaction == null)
+        {
+            if (string.IsNullOrWhiteSpace(socket.Bone))
+                return;
+
+            reaction = new Reaction { Bone = socket.Bone };
+            socket.Reactions = new List<Reaction>(socket.Reactions ?? []) { reaction };
+        }
+
+        reaction.Scale = new Vector3(1f + opening);
+    }
+
+    /// <summary> The reaction that widens the socket's own bone, or failing that the first one. </summary>
+    private static Reaction? OwnReaction(SocketSetup socket)
+    {
+        Reaction? first = null;
+        foreach (var reaction in socket.Reactions ?? [])
+        {
+            if (reaction == null)
+                continue;
+            if (reaction.Bone == socket.Bone)
+                return reaction;
+            first ??= reaction;
+        }
+
+        return first;
+    }
+}

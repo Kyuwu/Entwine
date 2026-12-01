@@ -1,0 +1,101 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using Entwine.Deform;
+
+namespace Entwine;
+
+/// <summary>
+/// Turns one character's setup into a line of text and back, so friends can copy each other's setup by hand.
+/// Nothing is sent anywhere: the text travels however the people choose to pass it on.
+/// </summary>
+internal static class ShareCode
+{
+    private const string Prefix = "ENT1:";
+
+    /// <summary> What codes started with while the plugin still went by its working name. Same contents. </summary>
+    private const string OldPrefix = "DVT1:";
+    private const int MaxCodeLength = 40_000;
+    private const int MaxJsonBytes = 200_000;
+
+    private static readonly JsonSerializerOptions Options = new() { IncludeFields = true };
+
+    public static string Encode(CharacterSetup setup)
+    {
+        var json = JsonSerializer.SerializeToUtf8Bytes(setup, Options);
+        using var packed = new MemoryStream();
+        using (var deflate = new DeflateStream(packed, CompressionLevel.SmallestSize, leaveOpen: true))
+            deflate.Write(json, 0, json.Length);
+
+        return Prefix + Convert.ToBase64String(packed.ToArray());
+    }
+
+    /// <summary> Reads a pasted code. Whatever it holds is forced into safe ranges before it is returned. </summary>
+    public static bool TryDecode(string? text, out CharacterSetup setup, out string problem)
+    {
+        setup = new CharacterSetup();
+        text = (text ?? string.Empty).Trim();
+
+        if (text.StartsWith(OldPrefix, StringComparison.Ordinal))
+            text = Prefix + text[OldPrefix.Length..];
+
+        if (!text.StartsWith(Prefix, StringComparison.Ordinal))
+        {
+            problem = "That is not an Entwine setup code.";
+            return false;
+        }
+
+        if (text.Length > MaxCodeLength)
+        {
+            problem = "The code is too long.";
+            return false;
+        }
+
+        try
+        {
+            var packed = Convert.FromBase64String(text[Prefix.Length..]);
+            using var input = new DeflateStream(new MemoryStream(packed), CompressionMode.Decompress);
+            using var json = new MemoryStream();
+
+            // Unpack with a ceiling, so a tiny code cannot blow up into something huge.
+            var buffer = new byte[8192];
+            int read;
+            while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                json.Write(buffer, 0, read);
+                if (json.Length > MaxJsonBytes)
+                {
+                    problem = "The code unpacks to too much data.";
+                    return false;
+                }
+            }
+
+            var decoded = JsonSerializer.Deserialize<CharacterSetup>(json.ToArray(), Options);
+            if (decoded == null)
+            {
+                problem = "The code is empty.";
+                return false;
+            }
+
+            decoded.Sanitize();
+            setup = decoded;
+            problem = string.Empty;
+            return true;
+        }
+        catch (Exception e) when (e is FormatException or JsonException or InvalidDataException or IOException)
+        {
+            problem = "The code is damaged or incomplete.";
+            return false;
+        }
+    }
+
+    /// <summary> For display only: a short reminder of what a code holds. </summary>
+    public static string Describe(CharacterSetup setup)
+    {
+        var text = new StringBuilder();
+        text.Append(setup.Plugs?.Count ?? 0).Append(" plug(s), ").Append(setup.Sockets?.Count ?? 0).Append(" socket(s)");
+        return text.ToString();
+    }
+}

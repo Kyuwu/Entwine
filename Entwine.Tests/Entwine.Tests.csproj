@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Offline checks for the parts of Entwine that can be judged without the game: the solver's maths, and the
+    link engine and bone writer run against made-up skeletons laid out in memory like the game's own.
+    Run with: dotnet run -c Release (project folder: Entwine.Tests)
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DalamudLibPath>$(AppData)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <!-- The plugin's own sources, compiled as they are. -->
+    <Compile Include="..\Entwine\Deform\Xform.cs" Link="Plugin\Xform.cs" />
+    <Compile Include="..\Entwine\Deform\PlugSolver.cs" Link="Plugin\PlugSolver.cs" />
+    <Compile Include="..\Entwine\Deform\ReachSolver.cs" Link="Plugin\ReachSolver.cs" />
+    <Compile Include="..\Entwine\Deform\Setups.cs" Link="Plugin\Setups.cs" />
+    <Compile Include="..\Entwine\Deform\Templates.cs" Link="Plugin\Templates.cs" />
+    <Compile Include="..\Entwine\Bones\BoneTree.cs" Link="Plugin\BoneTree.cs" />
+    <Compile Include="..\Entwine\Deform\PoseEditor.cs" Link="Plugin\PoseEditor.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.cs" Link="Plugin\LinkEngine.cs" />
+    <Compile Include="..\Entwine\ShareCode.cs" Link="Plugin\ShareCode.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="FFXIVClientStructs">
+      <HintPath>$(DalamudLibPath)FFXIVClientStructs.dll</HintPath>
+    </Reference>
+    <Reference Include="InteropGenerator.Runtime">
+      <HintPath>$(DalamudLibPath)InteropGenerator.Runtime.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

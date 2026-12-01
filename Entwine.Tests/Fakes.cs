@@ -1,0 +1,363 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text;
+using Entwine.Deform;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
+using FFXIVClientStructs.Havok.Animation.Rig;
+using FFXIVClientStructs.Havok.Common.Base.Math.QsTransform;
+
+namespace Entwine.Tests;
+
+internal sealed class FakeBone
+{
+    public string Name = string.Empty;
+    public int Parent = -1;
+    public Vector3 Pos;
+    public Quaternion Rot = Quaternion.Identity;
+    public Vector3 Scale = Vector3.One;
+}
+
+internal sealed class FakePartial
+{
+    public readonly List<FakeBone> Bones = new();
+
+    /// <summary> Index of the main-skeleton bone this partial hangs on, as the game records it. </summary>
+    public short ConnectedParent = -1;
+    public short ConnectedBone = -1;
+
+    public FakePartial Add(string name, int parent, float x, float y, float z)
+    {
+        Bones.Add(new FakeBone { Name = name, Parent = parent, Pos = new Vector3(x, y, z) });
+        return this;
+    }
+
+    public int IndexOf(string name) => Bones.FindIndex(b => b.Name == name);
+}
+
+/// <summary>
+/// A character made of plain memory laid out like the game's Skeleton, PartialSkeleton, hkaPose and hkaSkeleton,
+/// so the plugin's real bone reader and writer run against it unchanged.
+/// </summary>
+internal sealed unsafe class FakeCharacter : IDisposable
+{
+    public readonly Skeleton* Skel;
+    public readonly FakePartial[] Partials;
+    private readonly hkaPose*[] poses;
+    private readonly List<nint> blocks = new();
+
+    public FakeCharacter(Vector3 position, float yawDegrees, float scale, params FakePartial[] partials)
+    {
+        Partials = partials;
+        poses = new hkaPose*[partials.Length];
+
+        Skel = (Skeleton*)Alloc(sizeof(Skeleton));
+        Skel->PartialSkeletonCount = (ushort)partials.Length;
+        Skel->PartialSkeletons = (PartialSkeleton*)Alloc(sizeof(PartialSkeleton) * partials.Length);
+        Place(position, yawDegrees, scale);
+
+        for (var p = 0; p < partials.Length; p++)
+        {
+            var bones = partials[p].Bones;
+            var rig = (hkaSkeleton*)Alloc(sizeof(hkaSkeleton));
+            rig->ParentIndices.Data = (short*)Alloc(sizeof(short) * bones.Count);
+            rig->ParentIndices.Length = bones.Count;
+            rig->Bones.Data = (hkaBone*)Alloc(sizeof(hkaBone) * bones.Count);
+            rig->Bones.Length = bones.Count;
+
+            for (var i = 0; i < bones.Count; i++)
+            {
+                rig->ParentIndices.Data[i] = (short)bones[i].Parent;
+                var utf8 = Encoding.UTF8.GetBytes(bones[i].Name + '\0');
+                var text = (byte*)Alloc(utf8.Length);
+                Marshal.Copy(utf8, 0, (nint)text, utf8.Length);
+                rig->Bones.Data[i].Name.StringAndFlag = text;
+            }
+
+            var pose = (hkaPose*)Alloc(sizeof(hkaPose));
+            pose->Skeleton = rig;
+            pose->ModelPose.Data = (hkQsTransformf*)Alloc(sizeof(hkQsTransformf) * bones.Count);
+            pose->ModelPose.Length = bones.Count;
+            pose->LocalPose.Data = (hkQsTransformf*)Alloc(sizeof(hkQsTransformf) * bones.Count);
+            pose->LocalPose.Length = bones.Count;
+            pose->ModelInSync = 1;
+            poses[p] = pose;
+
+            var partial = Skel->PartialSkeletons + p;
+            partial->HavokPoses[0] = (ulong)pose;
+            partial->ConnectedParentBoneIndex = partials[p].ConnectedParent;
+            partial->ConnectedBoneIndex = partials[p].ConnectedBone;
+        }
+
+        ResetPose();
+    }
+
+    public void Place(Vector3 position, float yawDegrees, float scale)
+    {
+        Skel->Transform.Position = position;
+        Skel->Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yawDegrees * MathF.PI / 180f);
+        Skel->Transform.Scale = new Vector3(scale);
+    }
+
+    /// <summary> What the game does every frame: builds the whole pose anew from the animation. </summary>
+    public void ResetPose()
+    {
+        for (var p = 0; p < Partials.Length; p++)
+        {
+            var bones = Partials[p].Bones;
+            for (var i = 0; i < bones.Count; i++)
+                Write(poses[p]->ModelPose.Data + i, bones[i].Pos, bones[i].Rot, bones[i].Scale);
+        }
+    }
+
+    public FakeBone Rest(string name)
+    {
+        foreach (var partial in Partials)
+        {
+            var index = partial.IndexOf(name);
+            if (index >= 0)
+                return partial.Bones[index];
+        }
+
+        throw new ArgumentException($"no bone {name}");
+    }
+
+    /// <summary> The bone as it is in the pose right now, in model space. </summary>
+    public Xform Now(string name, int partial = -1)
+    {
+        for (var p = 0; p < Partials.Length; p++)
+        {
+            if (partial >= 0 && p != partial)
+                continue;
+
+            var index = Partials[p].IndexOf(name);
+            if (index < 0)
+                continue;
+
+            var t = poses[p]->ModelPose.Data + index;
+            return new Xform(
+                new Vector3(t->Translation.X, t->Translation.Y, t->Translation.Z),
+                new Quaternion(t->Rotation.X, t->Rotation.Y, t->Rotation.Z, t->Rotation.W),
+                new Vector3(t->Scale.X, t->Scale.Y, t->Scale.Z));
+        }
+
+        throw new ArgumentException($"no bone {name}");
+    }
+
+    public Vector3 World(Vector3 model)
+    {
+        Vector3 position = Skel->Transform.Position;
+        Quaternion rotation = Skel->Transform.Rotation;
+        Vector3 scale = Skel->Transform.Scale;
+        return position + Vector3.Transform(model * scale, rotation);
+    }
+
+    public Vector3 WorldNow(string name, int partial = -1) => World(Now(name, partial).Pos);
+
+    /// <summary> True when every bone holds exactly its animation value again. </summary>
+    public bool PoseIsUntouched(out string firstDifference)
+    {
+        for (var p = 0; p < Partials.Length; p++)
+        {
+            var bones = Partials[p].Bones;
+            for (var i = 0; i < bones.Count; i++)
+            {
+                var t = poses[p]->ModelPose.Data + i;
+                var pos = new Vector3(t->Translation.X, t->Translation.Y, t->Translation.Z);
+                var rot = new Quaternion(t->Rotation.X, t->Rotation.Y, t->Rotation.Z, t->Rotation.W);
+                var scale = new Vector3(t->Scale.X, t->Scale.Y, t->Scale.Z);
+                if (pos != bones[i].Pos || rot != bones[i].Rot || scale != bones[i].Scale)
+                {
+                    firstDifference = $"{bones[i].Name}: pos {pos} vs {bones[i].Pos}, scale {scale} vs {bones[i].Scale}";
+                    return false;
+                }
+            }
+        }
+
+        firstDifference = string.Empty;
+        return true;
+    }
+
+    private static void Write(hkQsTransformf* t, Vector3 pos, Quaternion rot, Vector3 scale)
+    {
+        t->Translation.X = pos.X; t->Translation.Y = pos.Y; t->Translation.Z = pos.Z; t->Translation.W = 0f;
+        t->Rotation.X = rot.X; t->Rotation.Y = rot.Y; t->Rotation.Z = rot.Z; t->Rotation.W = rot.W;
+        t->Scale.X = scale.X; t->Scale.Y = scale.Y; t->Scale.Z = scale.Z; t->Scale.W = 0f;
+    }
+
+    private void* Alloc(int bytes)
+    {
+        var block = (nint)NativeMemory.AllocZeroed((nuint)Math.Max(bytes, 1));
+        blocks.Add(block);
+        return (void*)block;
+    }
+
+    public void Dispose()
+    {
+        foreach (var block in blocks)
+            NativeMemory.Free((void*)block);
+        blocks.Clear();
+    }
+
+    // ---- ready-made bodies ----
+
+    /// <summary> A body with a six-bone chain pointing forward (+Z), a bone hanging on the chain's base, a face and hair. </summary>
+    public static FakeCharacter WithPlug(Vector3 position, float yaw, float scale = 1f)
+    {
+        var main = new FakePartial()
+            .Add("n_root", -1, 0, 0, 0)
+            .Add("n_hara", 0, 0, 0.90f, 0)
+            .Add("j_kosi", 1, 0, 0.90f, 0)
+            .Add("j_sebo_a", 1, 0, 1.00f, 0)
+            .Add("j_kubi", 3, 0, 1.30f, 0)
+            .Add("j_kao", 4, 0, 1.40f, 0)
+            .Add("iv_ochinko_a", 2, 0, 0.85f, 0.050f)
+            .Add("iv_ochinko_b", 6, 0, 0.85f, 0.075f)
+            .Add("iv_ochinko_c", 7, 0, 0.85f, 0.100f)
+            .Add("iv_ochinko_d", 8, 0, 0.85f, 0.125f)
+            .Add("iv_ochinko_e", 9, 0, 0.85f, 0.150f)
+            .Add("iv_ochinko_f", 10, 0, 0.85f, 0.175f)
+            .Add("iv_kougan_l", 6, 0.02f, 0.83f, 0.06f);
+        AddArms(main);
+        return new FakeCharacter(position, yaw, scale, main, Face(main), Hair(main));
+    }
+
+    /// <summary> A body with a front and a back socket, a bone hanging on the front one, a face and hair. </summary>
+    public static FakeCharacter WithSockets(Vector3 position, float yaw, float scale = 1f)
+    {
+        var main = new FakePartial()
+            .Add("n_root", -1, 0, 0, 0)
+            .Add("n_hara", 0, 0, 0.90f, 0)
+            .Add("j_kosi", 1, 0, 0.90f, 0)
+            .Add("j_sebo_a", 1, 0, 1.00f, 0)
+            .Add("j_kubi", 3, 0, 1.30f, 0)
+            .Add("j_kao", 4, 0, 1.40f, 0)
+            .Add("iv_omanko", 2, 0, 0.80f, 0.03f)
+            .Add("iv_kuritto", 6, 0, 0.80f, 0.05f)
+            .Add("iv_koumon", 2, 0, 0.82f, -0.05f);
+        AddArms(main);
+        return new FakeCharacter(position, yaw, scale, main, Face(main), Hair(main));
+    }
+
+    /// <summary>
+    /// Two arms hanging at the sides, slightly bent: collar bone, upper arm, forearm, a twist bone on each, the
+    /// hand, two bones of the middle finger and a thumb. The character's right is -X, its left +X.
+    /// </summary>
+    private static void AddArms(FakePartial main)
+    {
+        var spine = main.IndexOf("j_sebo_a");
+        foreach (var (side, sign) in new[] { ("r", -1f), ("l", 1f) })
+        {
+            main.Add($"j_sako_{side}", spine, sign * 0.05f, 1.32f, 0f);
+            var collar = main.Bones.Count - 1;
+            main.Add($"j_ude_a_{side}", collar, sign * 0.18f, 1.30f, 0f);
+            var upper = main.Bones.Count - 1;
+            main.Add($"n_hkata_{side}", upper, sign * 0.19f, 1.25f, 0f);
+            main.Add($"j_ude_b_{side}", upper, sign * 0.22f, 1.05f, -0.02f);
+            var lower = main.Bones.Count - 1;
+            main.Add($"n_hte_{side}", lower, sign * 0.235f, 0.86f, 0.02f);
+            var twist = main.Bones.Count - 1;
+            main.Add($"j_te_{side}", twist, sign * 0.24f, 0.82f, 0.03f);
+            var hand = main.Bones.Count - 1;
+            main.Add($"j_naka_a_{side}", hand, sign * 0.245f, 0.74f, 0.04f);
+            main.Add($"j_naka_b_{side}", main.Bones.Count - 1, sign * 0.247f, 0.70f, 0.045f);
+            main.Add($"j_oya_a_{side}", hand, sign * 0.22f, 0.79f, 0.06f);
+        }
+    }
+
+    private static FakePartial Face(FakePartial main)
+    {
+        var face = new FakePartial { ConnectedParent = (short)main.IndexOf("j_kao"), ConnectedBone = 0 };
+        // jaw, and a three-bone tongue ending just behind the lips
+        return face.Add("j_kao", -1, 0, 1.40f, 0).Add("j_f_face", 0, 0, 1.45f, 0.05f)
+            .Add("j_f_ago", 1, 0, 1.43f, 0.02f)
+            .Add("j_f_bero_01", 2, 0, 1.42f, 0.070f)
+            .Add("j_f_bero_02", 3, 0, 1.42f, 0.085f)
+            .Add("j_f_bero_03", 4, 0, 1.42f, 0.100f);
+    }
+
+    private static FakePartial Hair(FakePartial main)
+    {
+        var hair = new FakePartial { ConnectedParent = (short)main.IndexOf("j_kao"), ConnectedBone = 0 };
+        return hair.Add("j_kao", -1, 0, 1.40f, 0).Add("j_kami_a", 0, 0, 1.50f, -0.05f);
+    }
+}
+
+/// <summary> Stands in for the plugin's per-frame driver: begins the editors, steps the engine, ends the editors. </summary>
+internal sealed unsafe class World
+{
+    public readonly List<FakeCharacter> Characters = new();
+    public readonly List<Member> Members = new();
+    public readonly List<PoseEditor> Editors = new();
+    public readonly LinkEngine Engine = new();
+    public readonly List<string> Notes = new();
+
+    public bool Enabled = true;
+    /// <summary> Off unless a test is about hands, so bodies standing close for other reasons do not take hold. </summary>
+    public bool HandsEnabled;
+    public float BlendTime = 0.25f;
+    public TestMotion Test;
+
+    /// <summary> True: the game builds every pose anew each frame. False: poses are kept, as posing tools do. </summary>
+    public bool Regenerate = true;
+
+    public World() => Engine.Note = Notes.Add;
+
+    public Member Add(FakeCharacter character, string label, CharacterSetup? setup = null)
+    {
+        var member = new Member(setup ?? CharacterSetup.CreateDefault(label), label);
+        Characters.Add(character);
+        Members.Add(member);
+        Editors.Add(new PoseEditor(Members.Count - 1, (ulong)Members.Count));
+        return member;
+    }
+
+    public void Frame(float dt = 1f / 60f)
+    {
+        for (var i = 0; i < Characters.Count; i++)
+        {
+            if (Regenerate)
+                Characters[i].ResetPose();
+
+            // Start of frame: undo what is still in place from the frame before.
+            Editors[i].Begin(Characters[i].Skel);
+            Members[i].Editor = Editors[i];
+        }
+
+        if (Enabled || Engine.HasWeight)
+            Engine.Step(Members, Enabled, BlendTime, Test, dt, HandsEnabled);
+
+        foreach (var editor in Editors)
+            editor.End();
+    }
+
+    public void Run(int frames, float dt = 1f / 60f)
+    {
+        for (var k = 0; k < frames; k++)
+            Frame(dt);
+    }
+}
+
+internal sealed class T
+{
+    public int Passed, Failed;
+
+    public void Check(string name, bool ok)
+    {
+        if (ok) Passed++;
+        else { Failed++; Console.WriteLine($"FAIL  {name}"); }
+    }
+
+    public void Near(string name, float actual, float expected, float tolerance)
+    {
+        if (MathF.Abs(actual - expected) <= tolerance) Passed++;
+        else { Failed++; Console.WriteLine($"FAIL  {name}: got {actual:G7}, expected {expected:G7} (tolerance {tolerance:G3})"); }
+    }
+
+    public void NearV(string name, Vector3 actual, Vector3 expected, float tolerance)
+    {
+        if (Vector3.Distance(actual, expected) <= tolerance) Passed++;
+        else { Failed++; Console.WriteLine($"FAIL  {name}: got {actual}, expected {expected} (tolerance {tolerance:G3})"); }
+    }
+}

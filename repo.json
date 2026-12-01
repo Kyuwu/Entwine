@@ -1,0 +1,28 @@
+[
+  {
+    "Author": "Choco",
+    "Name": "Entwine",
+    "Punchline": "Characters that actually touch: hands that hold, parts that fit together.",
+    "Description": "Links characters to each other through their bones. Hands take hold when they come close and let go when they drift apart. Plug and socket parts bend toward each other and react to depth. Works in GPose and in the world, on top of animation, physics, Customize+ and posing tools. Everything is worked out on your own computer from the characters you see; nothing is sent anywhere.",
+    "InternalName": "Entwine",
+    "AssemblyVersion": "0.1.0.0",
+    "TestingAssemblyVersion": "0.1.0.0",
+    "RepoUrl": "https://github.com/Kyuwu/Entwine",
+    "ApplicableVersion": "any",
+    "DalamudApiLevel": 15,
+    "TestingDalamudApiLevel": 15,
+    "Tags": ["gpose", "posing", "bones", "hands", "nsfw"],
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "AcceptsFeedback": false,
+    "DownloadCount": 0,
+    "LastUpdate": 1796166524,
+    "LoadPriority": 0,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "DownloadLinkInstall": "https://github.com/Kyuwu/Entwine/releases/latest/download/latest.zip",
+    "DownloadLinkTesting": "https://github.com/Kyuwu/Entwine/releases/latest/download/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/Kyuwu/Entwine/releases/latest/download/latest.zip"
+  }
+]

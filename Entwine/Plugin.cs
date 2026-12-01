@@ -1,0 +1,208 @@
+using System;
+using Dalamud.Game.Command;
+using Dalamud.Interface.Windowing;
+using Dalamud.IoC;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using Entwine.Bones;
+using Entwine.Deform;
+using Entwine.Interop;
+using Entwine.Windows;
+
+namespace Entwine;
+
+public sealed class Plugin : IDalamudPlugin
+{
+    [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
+    [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
+    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
+    [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
+    [PluginService] internal static ITargetManager Targets { get; private set; } = null!;
+    [PluginService] internal static IPartyList Party { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
+    [PluginService] internal static IGameInteropProvider Interop { get; private set; } = null!;
+    [PluginService] internal static IChatGui Chat { get; private set; } = null!;
+    [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+
+    private const string CommandName = "/entwine";
+
+    internal Configuration Configuration { get; }
+    internal LinkTracker Tracker { get; }
+    internal Deformer Deformer { get; }
+    internal RenderHook RenderHook { get; }
+    internal Overlay Overlay { get; }
+    internal BonePicker Picker { get; }
+
+    private readonly WindowSystem windowSystem = new("Entwine");
+    private readonly MainWindow mainWindow;
+
+    public Plugin()
+    {
+        FileLog.Start(PluginInterface.GetPluginConfigDirectory());
+
+        Configuration = LoadConfiguration();
+        Configuration.Prepare();
+
+        Tracker = new LinkTracker(Configuration);
+        Deformer = new Deformer(this);
+        Overlay = new Overlay(this);
+        Picker = new BonePicker(this);
+        mainWindow = new MainWindow(this) { IsOpen = Configuration.WindowOpen };
+        windowSystem.AddWindow(mainWindow);
+
+        // The hook finds its place in the game by signature. When that fails it stays out of the game entirely
+        // and the plugin only shows why.
+        RenderHook = new RenderHook();
+        RenderHook.BeforeOriginal += OnBeforeOriginal;
+        RenderHook.AfterPoseEdits += OnAfterPoseEdits;
+        Framework.Update += OnFrameworkUpdate;
+
+        CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
+        {
+            HelpMessage = "Open or close the Entwine window. \"/entwine off\" stops all bone changes, \"/entwine on\" allows them again.",
+        });
+
+        // The window and the overlay are meant for GPose, where plugin windows are hidden by default.
+        PluginInterface.UiBuilder.DisableGposeUiHide = true;
+        PluginInterface.UiBuilder.Draw += Draw;
+        PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi += ToggleMainUi;
+
+        FileLog.Write(RenderHook.Failure == null
+            ? $"render hook at ffxiv_dx11.exe+{RenderHook.ModuleOffset:X}; main switch {(Configuration.Enabled ? "on" : "off")}; {Deformer.Scene.Count} character(s) remembered"
+            : $"render hook NOT installed: {RenderHook.Failure}");
+
+        if (RenderHook.Failure != null)
+            Chat.PrintError($"[Entwine] Switched off: {RenderHook.Failure}");
+    }
+
+    /// <summary> A settings file that cannot be read must not keep the plugin from loading. </summary>
+    private static Configuration LoadConfiguration()
+    {
+        try
+        {
+            TakeOverSettingsFromWorkingName();
+            return PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Entwine could not read its settings and starts with fresh ones.");
+            FileLog.Write($"settings could not be read, starting fresh: {e.Message}");
+            return new Configuration();
+        }
+    }
+
+    /// <summary>
+    /// Before it had its name this plugin was called Dovetail. Settings saved under that name are taken over the
+    /// first time, so nobody who used it then has to set their characters up again.
+    /// </summary>
+    private static void TakeOverSettingsFromWorkingName()
+    {
+        var file = PluginInterface.ConfigFile;
+        if (file.Exists || file.DirectoryName == null)
+            return;
+
+        var old = System.IO.Path.Combine(file.DirectoryName, "Dovetail.json");
+        if (!System.IO.File.Exists(old))
+            return;
+
+        // The file names its types by the old name; nothing else in it contains that word.
+        System.IO.File.WriteAllText(file.FullName, System.IO.File.ReadAllText(old).Replace("Dovetail", "Entwine"));
+        FileLog.Write("settings taken over from the working name Dovetail");
+    }
+
+    public void Dispose()
+    {
+        PluginInterface.UiBuilder.Draw -= Draw;
+        PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi -= ToggleMainUi;
+        CommandManager.RemoveHandler(CommandName);
+
+        Framework.Update -= OnFrameworkUpdate;
+        RenderHook.Dispose();
+
+        // After the hook is gone nothing writes any more; put back whatever is still in place.
+        // Poses belong to the game's main thread, so that is where this has to happen.
+        try
+        {
+            if (Framework.IsInFrameworkUpdateThread)
+                Deformer.ReleaseAll();
+            else
+                Framework.RunOnFrameworkThread(Deformer.ReleaseAll).Wait(2000);
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Could not put the bones back while unloading.");
+        }
+
+        windowSystem.RemoveAllWindows();
+        FileLog.Write("---- plugin unloaded ----");
+    }
+
+    private void OnFrameworkUpdate(IFramework framework)
+    {
+        Tracker.OnFrameworkUpdate(framework);
+        try
+        {
+            Deformer.Maintain();
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Entwine scene upkeep failed.");
+        }
+    }
+
+    /// <summary> Runs in the render hook: first the bone changes, then the read the window and overlay show. </summary>
+    private void OnAfterPoseEdits()
+    {
+        if (!Configuration.WriteEarly)
+            Deformer.Run();
+
+        Tracker.OnAfterPoseEdits();
+    }
+
+    /// <summary> The fallback write point, chosen in the diagnostics. </summary>
+    private void OnBeforeOriginal()
+    {
+        if (Configuration.WriteEarly)
+            Deformer.Run();
+    }
+
+    private void Draw()
+    {
+        Overlay.Draw();
+        windowSystem.Draw();
+    }
+
+    private void OnCommand(string command, string args)
+    {
+        switch (args.Trim().ToLowerInvariant())
+        {
+            case "off":
+                SetEnabled(false);
+                break;
+            case "on":
+                SetEnabled(true);
+                break;
+            default:
+                ToggleMainUi();
+                break;
+        }
+    }
+
+    internal void SetEnabled(bool enabled, bool announce = true)
+    {
+        Configuration.Enabled = enabled;
+        if (!enabled)
+            Deformer.TestRunning = false;
+
+        Configuration.Save();
+        FileLog.Write($"main switch {(enabled ? "on" : "off")}");
+        if (announce)
+            Chat.Print($"[Entwine] Bone changes are {(enabled ? "on" : "off")}.");
+    }
+
+    private void ToggleMainUi() => mainWindow.Toggle();
+}

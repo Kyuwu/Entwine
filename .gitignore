@@ -1,0 +1,12 @@
+# Build output
+bin/
+obj/
+
+# Editors
+.vs/
+.idea/
+*.user
+*.suo
+
+# Local settings of tools
+.claude/
