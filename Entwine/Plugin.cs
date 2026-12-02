@@ -7,6 +7,7 @@ using Dalamud.Plugin.Services;
 using Entwine.Bones;
 using Entwine.Deform;
 using Entwine.Interop;
+using Entwine.Pairs;
 using Entwine.Windows;
 
 namespace Entwine;
@@ -34,6 +35,7 @@ public sealed class Plugin : IDalamudPlugin
     internal RenderHook RenderHook { get; }
     internal Overlay Overlay { get; }
     internal BonePicker Picker { get; }
+    internal IpcProvider Ipc { get; }
 
     private readonly WindowSystem windowSystem = new("Entwine");
     private readonly MainWindow mainWindow;
@@ -76,6 +78,10 @@ public sealed class Plugin : IDalamudPlugin
 
         if (RenderHook.Failure != null)
             Chat.PrintError($"[Entwine] Switched off: {RenderHook.Failure}");
+
+        // Last, so that a plugin answering "ready" finds everything in place.
+        Ipc = new IpcProvider(PluginInterface, Deformer);
+        Ipc.AnnounceReady();
     }
 
     /// <summary> A settings file that cannot be read must not keep the plugin from loading. </summary>
@@ -119,6 +125,9 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleMainUi;
         CommandManager.RemoveHandler(CommandName);
+
+        // First, so that no other plugin calls into a plugin that is half gone.
+        Ipc.Dispose();
 
         Framework.Update -= OnFrameworkUpdate;
         RenderHook.Dispose();

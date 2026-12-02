@@ -8,8 +8,9 @@ using Entwine.Deform;
 namespace Entwine;
 
 /// <summary>
-/// Turns one character's setup into a line of text and back, so friends can copy each other's setup by hand.
-/// Nothing is sent anywhere: the text travels however the people choose to pass it on.
+/// Turns one character's setup into a line of text and back. The same line serves two ways of passing a setup
+/// on: copied and pasted by hand, or carried to the user's pairs by a sync plugin (see <c>IpcProvider</c>).
+/// Entwine itself sends nothing anywhere.
 /// </summary>
 internal static class ShareCode
 {
@@ -30,6 +31,23 @@ internal static class ShareCode
             deflate.Write(json, 0, json.Length);
 
         return Prefix + Convert.ToBase64String(packed.ToArray());
+    }
+
+    /// <summary>
+    /// The code that travels to other players through a sync plugin: only the parts that are switched on, and
+    /// without the character's name. A setup with every part off still gives a code; it says "I take no part".
+    /// </summary>
+    public static string EncodeForPairs(CharacterSetup setup)
+    {
+        var trimmed = new CharacterSetup
+        {
+            Name = string.Empty,
+            Plugs = (setup.Plugs ?? []).FindAll(p => p is { Enabled: true }),
+            Sockets = (setup.Sockets ?? []).FindAll(s => s is { Enabled: true }),
+            Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }),
+        };
+
+        return Encode(trimmed);
     }
 
     /// <summary> Reads a pasted code. Whatever it holds is forced into safe ranges before it is returned. </summary>
@@ -95,7 +113,8 @@ internal static class ShareCode
     public static string Describe(CharacterSetup setup)
     {
         var text = new StringBuilder();
-        text.Append(setup.Plugs?.Count ?? 0).Append(" plug(s), ").Append(setup.Sockets?.Count ?? 0).Append(" socket(s)");
+        text.Append(setup.Plugs?.Count ?? 0).Append(" plug(s), ").Append(setup.Sockets?.Count ?? 0).Append(" socket(s), ")
+            .Append(setup.Hands?.Count ?? 0).Append(" hand(s)");
         return text.ToString();
     }
 }

@@ -3,10 +3,24 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using Dalamud.Game.ClientState.Objects.Types;
 using Entwine.Bones;
+using Entwine.Pairs;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using ObjectType = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType;
 
 namespace Entwine.Deform;
+
+/// <summary> Why a character is in the scene. </summary>
+internal enum Origin
+{
+    /// <summary> The user added it. It stays until the user removes it. </summary>
+    ByHand,
+
+    /// <summary> Party mode added it. It leaves with the party. </summary>
+    Party,
+
+    /// <summary> It sent a setup, or it is the user's own character next to one that did. </summary>
+    Pairs,
+}
 
 /// <summary> One character in the scene: who it is, where it is right now, and its working state. </summary>
 internal sealed class SceneMember
@@ -18,13 +32,29 @@ internal sealed class SceneMember
     /// <summary> Added by party mode, and removed by it when the character leaves the party. </summary>
     public bool FromParty;
 
+    /// <summary> Added because of a setup a pair sent, and removed when that setup goes. </summary>
+    public bool FromPairs;
+
+    /// <summary> Added by the plugin rather than by the user. </summary>
+    public bool Automatic => FromParty || FromPairs;
+
     /// <summary> The character is loaded and has a skeleton right now. </summary>
     public bool Present;
 
-    public SceneMember(string name, CharacterSetup setup)
+    /// <summary> Where the setup in use came from. </summary>
+    public SetupSource Source;
+
+    /// <summary> What this character's player sent, whether or not it is the setup in use. </summary>
+    public ReceivedSetup? Received;
+
+    /// <summary> What the character uses while it has no setup: nothing at all. </summary>
+    public readonly CharacterSetup NoSetup;
+
+    public SceneMember(string name)
     {
         Name = name;
-        Runtime = new Member(setup, name);
+        NoSetup = new CharacterSetup { Name = name, Plugs = [], Sockets = [], Hands = [] };
+        Runtime = new Member(NoSetup, name);
     }
 }
 
@@ -48,11 +78,18 @@ internal sealed unsafe class Deformer
 
     private readonly List<SceneMember> scene = new();
 
-    // Party members the user took out of the scene by hand. Party mode leaves them out until they are added
-    // again by hand, party mode is switched off, or they leave the party.
+    // Characters the plugin added by itself and the user then took out by hand. They stay out until they are
+    // added again by hand, or the reason they were added for has gone.
     private readonly HashSet<string> leftOut = new(StringComparer.Ordinal);
+    private readonly HashSet<string> wantedByParty = new(StringComparer.Ordinal);
+    private readonly HashSet<string> wantedByPairs = new(StringComparer.Ordinal);
+    private readonly List<(float Distance, IGameObject Actor, string Name)> nearby = new();
     private long lastTicks;
     private long lastMaintain;
+
+    // The user's own setup as it was last handed out, to tell when it has changed.
+    private volatile bool localDirty = true;
+    private string localCode = string.Empty;
 
     /// <summary> Guards the scene and everything the engine works on. The window takes it while it draws them. </summary>
     public object Gate { get; } = new();
@@ -70,6 +107,169 @@ internal sealed unsafe class Deformer
         }
     }
 
+    // ---- pairs ----
+
+    /// <summary> The setups other players sent for their own characters. Guarded by <see cref="Gate"/>. </summary>
+    public PairSetups Pairs { get; } = new();
+
+    /// <summary> The name of the user's own character, or empty while not logged in. </summary>
+    public string LocalName { get; private set; } = string.Empty;
+
+    /// <summary> Called on the game's main thread when the code a sync plugin should pass on has changed. </summary>
+    public Action<string>? LocalCodeChanged;
+
+    /// <summary> When a sync plugin last asked for the user's setup; zero if none ever did. </summary>
+    public long LastAskedForLocal { get; private set; }
+
+    /// <summary> When a sync plugin last handed over or took away a setup; zero if none ever did. </summary>
+    public long LastReceived { get; private set; }
+
+    /// <summary> Why the last setup a sync plugin handed over was refused, or empty. </summary>
+    public string LastReceiveProblem { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// What a sync plugin gets when it asks for the user's setup: a code, or nothing while sharing is off or
+    /// nobody is logged in. Safe to call from any thread.
+    /// </summary>
+    public string LocalCodeForPairs()
+    {
+        lock (Gate)
+        {
+            LastAskedForLocal = Environment.TickCount64;
+            return CurrentLocalCode();
+        }
+    }
+
+    private string CurrentLocalCode()
+    {
+        var config = plugin.Configuration;
+        if (!config.ShareWithPairs || LocalName.Length == 0)
+            return string.Empty;
+
+        // Read only: this can run on a sync plugin's thread, where the saved list must not grow.
+        var setup = config.SavedSetup(LocalName);
+        if (setup == null)
+        {
+            setup = CharacterSetup.CreateDefault(LocalName);
+            setup.Sanitize();
+        }
+
+        return ShareCode.EncodeForPairs(setup);
+    }
+
+    /// <summary> A sync plugin hands over the setup a pair made for the character at this index. Any thread. </summary>
+    public bool Receive(int objectIndex, string? code)
+    {
+        lock (Gate)
+        {
+            var now = Environment.TickCount64;
+            var ok = Pairs.Set(objectIndex, code, now, out var problem);
+            LastReceived = now;
+            LastReceiveProblem = ok ? string.Empty : problem;
+            if (!ok)
+                FileLog.Write($"pairs: setup for object #{objectIndex} refused: {problem}");
+
+            if (Plugin.Framework.IsInFrameworkUpdateThread)
+                Pairs.Settle(WhoIsAt, now);
+
+            lastMaintain = 0;
+            return ok;
+        }
+    }
+
+    /// <summary> A sync plugin takes a pair's setup away again. Any thread. </summary>
+    public void Forget(int objectIndex)
+    {
+        lock (Gate)
+        {
+            if (Pairs.Clear(objectIndex))
+                LastReceived = Environment.TickCount64;
+
+            lastMaintain = 0;
+        }
+    }
+
+    private static (ulong Id, string Name)? WhoIsAt(int index)
+    {
+        var actor = Plugin.ObjectTable[index];
+        if (actor == null)
+            return null;
+
+        return (actor.GameObjectId, actor.Name.TextValue);
+    }
+
+    /// <summary> Makes the next upkeep run happen right away, after a setting that changes who uses which setup. </summary>
+    public void Refresh()
+    {
+        lock (Gate)
+        {
+            lastMaintain = 0;
+            localDirty = true;
+        }
+    }
+
+    /// <summary> Works out which setup each character uses. Called with the gate held, on the main thread. </summary>
+    private void AssignSetups()
+    {
+        var config = plugin.Configuration;
+        foreach (var member in scene)
+        {
+            var received = Pairs.Find(member.Slot.ObjectIndex, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Name);
+            member.Received = received;
+
+            CharacterSetup setup;
+            if (LocalName.Length > 0 && string.Equals(member.Name, LocalName, StringComparison.Ordinal))
+            {
+                setup = config.SetupFor(member.Name);
+                member.Source = SetupSource.Mine;
+            }
+            else if (received != null && config.AcceptFromPairs && !(config.DebugSetups && config.PrefersOwn(member.Name)))
+            {
+                setup = received.Setup;
+                member.Source = SetupSource.Pair;
+            }
+            else if (config.DebugSetups)
+            {
+                setup = config.SetupFor(member.Name);
+                member.Source = SetupSource.Debug;
+            }
+            else
+            {
+                setup = member.NoSetup;
+                member.Source = SetupSource.None;
+            }
+
+            if (!ReferenceEquals(member.Runtime.Setup, setup))
+            {
+                member.Runtime.Setup = setup;
+                FileLog.Write($"scene: {member.Name} now uses {Describe(member.Source)}");
+            }
+        }
+    }
+
+    private static string Describe(SetupSource source) => source switch
+    {
+        SetupSource.Mine => "your own setup",
+        SetupSource.Pair => "the setup its player sent",
+        SetupSource.Debug => "a setup made by hand here",
+        _ => "no setup",
+    };
+
+    /// <summary> Tells a listening sync plugin when the user's own setup, as it would be sent, has changed. </summary>
+    private void AnnounceLocalChanges()
+    {
+        if (!localDirty)
+            return;
+
+        localDirty = false;
+        var code = CurrentLocalCode();
+        if (string.Equals(code, localCode, StringComparison.Ordinal))
+            return;
+
+        localCode = code;
+        LocalCodeChanged?.Invoke(code);
+    }
+
     /// <summary> Runs the back-and-forth test motion. Not saved: it never starts by itself. </summary>
     public bool TestRunning { get; set; }
 
@@ -84,11 +284,12 @@ internal sealed unsafe class Deformer
     {
         this.plugin = plugin;
         engine.Note = FileLog.Write;
+        plugin.Configuration.Saved += () => localDirty = true;
 
         foreach (var name in plugin.Configuration.SceneNames ?? [])
         {
             if (!string.IsNullOrWhiteSpace(name) && scene.Count < MaxMembers && Find(name) == null)
-                scene.Add(new SceneMember(name, plugin.Configuration.SetupFor(name)));
+                scene.Add(new SceneMember(name));
         }
     }
 
@@ -106,7 +307,7 @@ internal sealed unsafe class Deformer
     }
 
     /// <summary> Adds a character, or returns the entry it already has. Null when the scene is full. </summary>
-    public SceneMember? Add(IGameObject actor, bool fromParty = false)
+    public SceneMember? Add(IGameObject actor, Origin origin = Origin.ByHand)
     {
         var name = actor.Name.TextValue;
         if (string.IsNullOrWhiteSpace(name))
@@ -120,20 +321,24 @@ internal sealed unsafe class Deformer
                 if (scene.Count >= MaxMembers)
                     return null;
 
-                member = new SceneMember(name, plugin.Configuration.SetupFor(name)) { FromParty = fromParty };
+                member = new SceneMember(name) { FromParty = origin == Origin.Party, FromPairs = origin == Origin.Pairs };
                 scene.Add(member);
-                FileLog.Write($"scene: added {name} (object #{actor.ObjectIndex}{(fromParty ? ", from the party" : string.Empty)})");
+                var why = origin switch { Origin.Party => ", from the party", Origin.Pairs => ", through a pair's setup", _ => string.Empty };
+                FileLog.Write($"scene: added {name} (object #{actor.ObjectIndex}{why})");
             }
-            else if (!fromParty)
+            else if (origin == Origin.ByHand)
             {
+                // Added by hand, it stays whatever the party or the pairs do.
                 member.FromParty = false;
+                member.FromPairs = false;
             }
 
-            if (!fromParty)
+            if (origin == Origin.ByHand)
                 leftOut.Remove(name);
 
             member.Slot.Set(actor);
             member.Present = true;
+            AssignSetups();
             RememberScene();
             return member;
         }
@@ -147,7 +352,7 @@ internal sealed unsafe class Deformer
             if (!scene.Remove(member))
                 return;
 
-            if (byUser && member.FromParty)
+            if (byUser && member.Automatic)
                 leftOut.Add(member.Name);
 
             if (ReferenceEquals(TestMover, member))
@@ -166,9 +371,14 @@ internal sealed unsafe class Deformer
         var names = new List<string>();
         foreach (var member in scene)
         {
-            if (!member.FromParty)
+            if (!member.Automatic)
                 names.Add(member.Name);
         }
+
+        // Only by-hand entries are remembered, so the plugin's own coming and going costs no save.
+        var saved = plugin.Configuration.SceneNames;
+        if (saved != null && saved.Count == names.Count && saved.TrueForAll(names.Contains))
+            return;
 
         plugin.Configuration.SceneNames = names;
         plugin.Configuration.Save();
@@ -192,8 +402,8 @@ internal sealed unsafe class Deformer
     }
 
     /// <summary>
-    /// Housekeeping about once a second, on the game's main thread: finds scene characters that were away, and
-    /// keeps the scene in step with the party when party mode is on.
+    /// Housekeeping about once a second, on the game's main thread: finds scene characters that were away, keeps
+    /// the scene in step with the party and the pairs, and settles which setup each character uses.
     /// </summary>
     public void Maintain()
     {
@@ -201,11 +411,20 @@ internal sealed unsafe class Deformer
         if (now - lastMaintain < 1000)
             return;
 
-        lastMaintain = now;
         var inGPose = Plugin.ClientState.IsGPosing;
 
         lock (Gate)
         {
+            lastMaintain = now;
+            var localName = Plugin.ObjectTable.LocalPlayer?.Name.TextValue ?? string.Empty;
+            if (!string.Equals(localName, LocalName, StringComparison.Ordinal))
+            {
+                LocalName = localName;
+                localDirty = true;
+            }
+
+            Pairs.Settle(WhoIsAt, now);
+
             foreach (var member in scene)
             {
                 var actor = member.Slot.Resolve(inGPose, out _);
@@ -224,18 +443,22 @@ internal sealed unsafe class Deformer
                 member.Present = actor != null && HasCharacterModel(actor);
             }
 
-            SyncParty();
+            SyncAutomatic();
+            AssignSetups();
+            AnnounceLocalChanges();
         }
     }
 
-    private void SyncParty()
+    /// <summary> Adds and removes the characters that are in the scene because of the party or of a pair's setup. </summary>
+    private void SyncAutomatic()
     {
-        var partyMode = plugin.Configuration.PartyMode;
-        var party = Plugin.Party;
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var config = plugin.Configuration;
+        wantedByParty.Clear();
+        wantedByPairs.Clear();
 
-        if (partyMode)
+        if (config.PartyMode)
         {
+            var party = Plugin.Party;
             for (var i = 0; i < party.Length; i++)
             {
                 var partyMember = party[i];
@@ -246,26 +469,65 @@ internal sealed unsafe class Deformer
                 if (string.IsNullOrWhiteSpace(name))
                     continue;
 
-                names.Add(name);
-                if (leftOut.Contains(name))
-                    continue;
+                wantedByParty.Add(name);
 
                 // Only characters that are actually here can be added; the others are picked up when they arrive.
-                var actor = partyMember.GameObject;
-                if (actor != null && Find(name) == null && scene.Count < MaxMembers && HasCharacterModel((GameObject*)actor.Address))
-                    Add(actor, fromParty: true);
+                Join(partyMember.GameObject, name, Origin.Party);
             }
         }
 
-        // Someone who left the party, or party mode going off, ends their being left out.
-        leftOut.RemoveWhere(name => !names.Contains(name));
+        if (config.AcceptFromPairs)
+        {
+            var local = Plugin.ObjectTable.LocalPlayer;
+            nearby.Clear();
+            foreach (var received in Pairs.All)
+            {
+                if (!received.Settled || string.IsNullOrWhiteSpace(received.Name))
+                    continue;
+
+                wantedByPairs.Add(received.Name);
+                var actor = Plugin.ObjectTable[received.ObjectIndex];
+                if (actor != null)
+                    nearby.Add((local != null ? System.Numerics.Vector3.DistanceSquared(actor.Position, local.Position) : 0f, actor, received.Name));
+            }
+
+            // A link takes two: next to a pair, the user's own character joins as well, and first, so that a
+            // crowd of pairs cannot fill the scene before it.
+            if (wantedByPairs.Count > 0 && LocalName.Length > 0)
+            {
+                wantedByPairs.Add(LocalName);
+                Join(local, LocalName, Origin.Pairs);
+            }
+
+            // The scene has room for a few; the nearest pairs get it.
+            nearby.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+            foreach (var (_, actor, name) in nearby)
+                Join(actor, name, Origin.Pairs);
+        }
+
+        // Once the reason for adding someone has gone, so has their being left out.
+        leftOut.RemoveWhere(name => !wantedByParty.Contains(name) && !wantedByPairs.Contains(name));
 
         for (var i = scene.Count - 1; i >= 0; i--)
         {
             var member = scene[i];
-            if (member.FromParty && !names.Contains(member.Name))
+            if (!member.Automatic)
+                continue;
+
+            member.FromParty = wantedByParty.Contains(member.Name);
+            member.FromPairs = wantedByPairs.Contains(member.Name);
+            if (!member.Automatic)
                 Remove(member);
         }
+    }
+
+    private void Join(IGameObject? actor, string name, Origin origin)
+    {
+        if (actor == null || leftOut.Contains(name) || Find(name) != null || scene.Count >= MaxMembers)
+            return;
+
+        if (HasCharacterModel((GameObject*)actor.Address))
+            Add(actor, origin);
     }
 
     private static IGameObject? FindByName(string name)

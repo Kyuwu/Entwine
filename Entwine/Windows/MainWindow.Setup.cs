@@ -5,19 +5,19 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary> The advanced part of the Set up tab: every setting of one character's plugs, sockets and hands. </summary>
+/// <summary> The advanced part of a character's setup: every setting of its plugs, sockets and hands. </summary>
 internal sealed partial class MainWindow
 {
     private static readonly WayIn[] WayInChoices = Enum.GetValues<WayIn>();
     private static readonly SocketKind[] KindChoices = Enum.GetValues<SocketKind>();
     private static readonly ReactionShape[] ShapeChoices = Enum.GetValues<ReactionShape>();
 
+    // The character being set up by hand on the Debug tab.
     private string setupName = string.Empty;
-    private bool openSetupTab;
     private string setupMessage = string.Empty;
     private bool setupMessageBad;
 
-    /// <summary> Every setting of every part. Reached through "Every setting (advanced)" on the Set up tab. </summary>
+    /// <summary> Every setting of every part. Reached through "Every setting (advanced)" under a character's parts. </summary>
     private void DrawAdvancedSetup(CharacterSetup setup, SceneMember? sceneMember, Func<List<string>> bones)
     {
         {
@@ -116,11 +116,11 @@ internal sealed partial class MainWindow
         if (ImGui.Button("Copy code"))
         {
             ImGui.SetClipboardText(ShareCode.Encode(setup));
-            Say("Copied. Send the code to a friend any way you like; they paste it into this character's setup on their side.", bad: false);
+            Say("Copied. Keep it as a backup, or send it to a friend any way you like; they paste it into this character's setup on the Debug tab.", bad: false);
         }
 
         if (ImGui.IsItemHovered())
-            Tooltip("Puts this character's whole setup on the clipboard as one line of text. A friend who pastes it sees this character behave the same on their screen. Nothing is sent by the plugin.");
+            Tooltip("Puts this character's whole setup on the clipboard as one line of text. A friend who pastes it sees this character behave the same on their screen. This is the way to pass a setup on without a sync plugin.");
 
         ImGui.SameLine();
         if (ImGui.Button("Paste code"))

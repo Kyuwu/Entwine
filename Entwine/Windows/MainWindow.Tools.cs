@@ -6,24 +6,10 @@ using Entwine.Bones;
 
 namespace Entwine.Windows;
 
-/// <summary> The Tools tab: the two-bone measuring probe and the diagnostics. Nothing here is needed for everyday use. </summary>
+/// <summary> The tools at the end of the Debug tab: the two-bone measuring probe and the diagnostics. </summary>
 internal sealed partial class MainWindow
 {
     private static readonly BoneAxis[] AxisChoices = Enum.GetValues<BoneAxis>();
-
-    private void DrawToolsTab()
-    {
-        var tracker = plugin.Tracker;
-        var snap = tracker.Snapshot;
-        var fresh = snap.Frame == tracker.Frame;
-
-        ImGui.Spacing();
-        if (ImGui.CollapsingHeader("Measure between two bones"))
-            DrawProbe(snap, fresh);
-
-        if (ImGui.CollapsingHeader("Diagnostics"))
-            DrawDiagnostics(snap);
-    }
 
     private void DrawProbe(in LinkSnapshot snap, bool fresh)
     {

@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     public int Version { get; set; } = 0;
 
@@ -33,6 +33,26 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> One saved setup per character name. Null until first use; see <see cref="Prepare"/>. </summary>
     public List<CharacterSetup>? Setups { get; set; }
+
+    // ---- pairs ----
+
+    /// <summary>
+    /// Hands the setup of the user's own character to a sync plugin that asks for it, which passes it on to the
+    /// user's pairs. Off: a sync plugin is told there is nothing to share.
+    /// </summary>
+    public bool ShareWithPairs { get; set; } = false;
+
+    /// <summary> Uses the setups that other players send for their own characters. </summary>
+    public bool AcceptFromPairs { get; set; } = true;
+
+    /// <summary>
+    /// Debug: characters that send no setup use one made by hand on this computer, saved under their name. This
+    /// is how the plugin worked before setups could be sent.
+    /// </summary>
+    public bool DebugSetups { get; set; } = true;
+
+    /// <summary> Debug: characters for which the hand-made setup is used even though they send their own. </summary>
+    public List<string>? PreferOwn { get; set; }
 
     /// <summary> Characters the user added to the scene, to bring them back after a reload. </summary>
     public List<string>? SceneNames { get; set; }
@@ -80,6 +100,8 @@ public class Configuration : IPluginConfiguration
         Version = CurrentVersion;
         Setups ??= [];
         SceneNames ??= [];
+        PreferOwn ??= [];
+        PreferOwn.RemoveAll(string.IsNullOrWhiteSpace);
         Setups.RemoveAll(s => s == null);
         foreach (var setup in Setups)
             setup.Sanitize();
@@ -107,5 +129,37 @@ public class Configuration : IPluginConfiguration
         return created;
     }
 
-    public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
+    /// <summary> The saved setup for a character if there is one; never makes one. </summary>
+    public CharacterSetup? SavedSetup(string name)
+    {
+        foreach (var setup in Setups ?? [])
+        {
+            if (string.Equals(setup.Name, name, StringComparison.Ordinal))
+                return setup;
+        }
+
+        return null;
+    }
+
+    public bool PrefersOwn(string name) => PreferOwn != null && PreferOwn.Contains(name);
+
+    public void SetPrefersOwn(string name, bool prefer)
+    {
+        // Replaced, never changed in place: the render hook may be reading it.
+        var next = new List<string>(PreferOwn ?? []);
+        next.Remove(name);
+        if (prefer)
+            next.Add(name);
+        PreferOwn = next;
+    }
+
+    /// <summary> Raised after every save. Runs on whichever thread saved, so listeners only set a flag. </summary>
+    [field: NonSerialized]
+    public event Action? Saved;
+
+    public void Save()
+    {
+        Plugin.PluginInterface.SavePluginConfig(this);
+        Saved?.Invoke();
+    }
 }

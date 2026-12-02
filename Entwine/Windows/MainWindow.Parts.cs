@@ -8,8 +8,9 @@ using Entwine.Deform;
 namespace Entwine.Windows;
 
 /// <summary>
-/// The Set up tab as most people need it: a list of ready-made parts to tick, one or two plain sliders each, and
-/// a way to add a part of your own by clicking on the body. Every other setting lives under "advanced".
+/// A character's parts as most people need them: a list of ready-made parts to tick, one or two plain sliders
+/// each, and a way to add a part of your own by clicking on the body. Every other setting lives under "advanced".
+/// Shown for the user's own character on the My character tab, and for anyone else on the Debug tab.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -20,105 +21,64 @@ internal sealed partial class MainWindow
     // The part whose "Adjust" panel is open; only one at a time keeps the list short.
     private object? adjusting;
 
-    private void DrawSetupTab()
+    /// <summary>
+    /// The parts of one character: ready-made ones to tick, the user's own, and every setting behind "advanced".
+    /// Called with the deformer's gate held.
+    /// </summary>
+    private void DrawSetupBody(string name)
     {
         var deformer = plugin.Deformer;
-        lock (deformer.Gate)
+        var setup = Config.SetupFor(name);
+        var member = deformer.Find(name);
+
+        // Which bones this body has, so each part can say whether it will work here.
+        HashSet<string>? has = null;
+        if (member != null && deformer.ReadSkeleton(member, setupView))
         {
-            // Which character: the ones in the scene first, then any other with a saved setup.
-            var names = new List<string>();
-            foreach (var sceneMember in deformer.Scene)
-                names.Add(sceneMember.Name);
-            foreach (var saved in Config.Setups ?? [])
-            {
-                if (!names.Contains(saved.Name))
-                    names.Add(saved.Name);
-            }
+            has = setupView.Names;
+            if (setupView.LayoutChanged && bonesLogged.Add($"{member.Name}/{setupView.Tree.Count}"))
+                FileLog.Write($"bones of {member.Name} ({setupView.Tree.Count}): {setupView.DescribeBones()}");
+        }
 
-            if (names.Count == 0)
-            {
-                ImGui.Spacing();
-                ImGui.TextDisabled("Add a character on the Scene tab first.");
-                return;
-            }
+        if (member != null && has == null)
+            ImGui.TextDisabled("This character is not here right now, so its body cannot be checked.");
 
-            if (!names.Contains(setupName))
-                setupName = names[0];
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Quick choice:");
+        ImGui.SameLine();
+        if (ImGui.Button("Everything"))
+            ApplyPreset(setup, SetupPreset.Everything);
+        if (ImGui.IsItemHovered())
+            Tooltip("Switches on every ready-made part. Parts this body has no bones for simply stay idle.");
+        ImGui.SameLine();
+        if (ImGui.Button("Hands only"))
+            ApplyPreset(setup, SetupPreset.HandsOnly);
+        ImGui.SameLine();
+        if (ImGui.Button("Nothing"))
+            ApplyPreset(setup, SetupPreset.Nothing);
+        if (ImGui.IsItemHovered())
+            Tooltip("Switches every part off. This character then takes no part in any link.");
 
-            ImGui.Spacing();
-            ImGui.SetNextItemWidth(220f);
-            if (ImGui.BeginCombo("Character", setupName))
-            {
-                foreach (var name in names)
-                {
-                    var inScene = deformer.Find(name) != null;
-                    if (ImGui.Selectable(inScene ? name : $"{name}  (not in the scene)", name == setupName))
-                    {
-                        setupName = name;
-                        setupMessage = string.Empty;
-                        adjusting = null;
-                    }
-                }
+        ImGui.Spacing();
+        foreach (var template in PartTemplates.All)
+            DrawTemplateRow(setup, member, has, template);
 
-                ImGui.EndCombo();
-            }
+        DrawOwnParts(setup, member, has);
 
-            var setup = Config.SetupFor(setupName);
-            var member = deformer.Find(setupName);
+        ImGui.Separator();
+        DrawAddOwn(setup, member, has != null);
+        ImGui.Separator();
 
-            // Which bones this body has, so each part can say whether it will work here.
-            HashSet<string>? has = null;
-            if (member != null && deformer.ReadSkeleton(member, setupView))
-            {
-                has = setupView.Names;
-                if (setupView.LayoutChanged && bonesLogged.Add($"{member.Name}/{setupView.Tree.Count}"))
-                    FileLog.Write($"bones of {member.Name} ({setupView.Tree.Count}): {setupView.DescribeBones()}");
-            }
+        if (ImGui.TreeNode("Copy or paste as a code, or start over"))
+        {
+            DrawSetupActions(setup);
+            ImGui.TreePop();
+        }
 
-            if (member == null)
-                ImGui.TextDisabled("This character is not in the scene. Add it on the Scene tab to see what its body can do.");
-            else if (has == null)
-                ImGui.TextDisabled("This character is not here right now, so its body cannot be checked.");
-
-            ImGui.Spacing();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted("Quick choice:");
-            ImGui.SameLine();
-            if (ImGui.Button("Everything"))
-                ApplyPreset(setup, SetupPreset.Everything);
-            if (ImGui.IsItemHovered())
-                Tooltip("Switches on every ready-made part. Parts this body has no bones for simply stay idle.");
-            ImGui.SameLine();
-            if (ImGui.Button("Hands only"))
-                ApplyPreset(setup, SetupPreset.HandsOnly);
-            ImGui.SameLine();
-            if (ImGui.Button("Nothing"))
-                ApplyPreset(setup, SetupPreset.Nothing);
-            if (ImGui.IsItemHovered())
-                Tooltip("Switches every part off. This character then takes no part in any link.");
-
-            ImGui.Separator();
-
-            foreach (var template in PartTemplates.All)
-                DrawTemplateRow(setup, member, has, template);
-
-            DrawOwnParts(setup, member, has);
-
-            ImGui.Separator();
-            DrawAddOwn(setup, member, has != null);
-            ImGui.Separator();
-
-            if (ImGui.TreeNode("Share with a friend, or start over"))
-            {
-                DrawSetupActions(setup);
-                ImGui.TreePop();
-            }
-
-            if (ImGui.CollapsingHeader("Every setting (advanced)"))
-            {
-                Func<List<string>> bones = () => member != null ? deformer.BoneNamesOf(member) : [];
-                DrawAdvancedSetup(setup, member, bones);
-            }
+        if (ImGui.CollapsingHeader("Every setting (advanced)"))
+        {
+            Func<List<string>> bones = () => member != null ? deformer.BoneNamesOf(member) : [];
+            DrawAdvancedSetup(setup, member, bones);
         }
     }
 

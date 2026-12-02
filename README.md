@@ -8,6 +8,8 @@ through their bones, on top of whatever animation is playing:
   each other, go in, and react to depth.
 - **Your own parts**: any chain of bones can be a plug, any bone a socket, any limb a hand. You add them by
   clicking on the character's skeleton.
+- **Your character, your choice**: you decide which parts your own character has. A sync plugin that supports
+  Entwine can pass that on to your pairs, and theirs to you.
 
 It works in GPose and in the normal world, and it runs after animation, physics, Customize+ and posing tools, so
 it builds on what they did instead of fighting them.
@@ -27,24 +29,36 @@ This is an adult (18+) plugin.
 
 ## Use
 
-Type `/entwine` to open the window.
+Type `/entwine` to open the window. The switch at the top right turns Entwine on and off.
 
-1. **Scene** tab: add the characters that take part (your target, yourself, or anyone nearby). "Add my party
+1. **My character** tab: tick what your own character has. Every part says whether your body has the bones for
+   it. "Adjust" holds the one or two settings most people touch.
+2. **Scene** tab: add the characters that take part (your target, yourself, or anyone nearby). "Add my party
    automatically" does it for you.
-2. Press the big button so it reads **Entwine is ON**. Parts link to the nearest matching part on another
-   character by themselves.
-3. **Set up** tab: tick what each character has. Every part says whether that body has the bones for it. "Adjust"
-   holds the one or two settings most people touch.
+3. Switch Entwine on. Parts link to the nearest matching part on another character by themselves.
 4. Hand-holding is its own switch on the Scene tab: "Hands hold each other when close".
 
 `/entwine off` stops all bone changes at once; `/entwine on` allows them again.
 
-## With friends
+## With pairs
 
-Everything is worked out on your own computer from the characters you see. Nothing is sent anywhere, so what you
-see is only on your screen. For a friend to see the same, they install Entwine too; each side then works out the
-same links by itself. "Copy code" and "Paste code" on the Set up tab pass a character's setup along as one line
-of text, by whatever means you like.
+Everything is worked out on your own computer from the characters you see, so what you see is only on your
+screen. For somebody else to see the same, they run Entwine too, and both sides need to know what each
+character has. There are two ways to get there.
+
+**Through a sync plugin.** Tick "Share my setup with my pairs" on the My character tab. A sync plugin that
+supports Entwine then picks up the parts you switched on and passes them to your pairs; their Entwine uses them
+for your character, and yours uses theirs. Each player decides for their own character and nobody else's. What
+is passed on: the parts that are on, with their bones and settings. Not your name, and nothing about what your
+character does. It is off until you tick it, and Entwine itself still sends nothing anywhere: without such a
+sync plugin, nothing leaves your computer.
+
+No sync plugin supports this yet. What Entwine offers them is described in [docs/IPC.md](docs/IPC.md).
+
+**By hand.** The Debug tab keeps the way Entwine worked before: with "Set up other characters by hand" ticked
+(it is, to begin with), you decide there what any other character has, saved under its name on your computer.
+"Copy code" and "Paste code" pass a character's setup along as one line of text, by whatever means you like. A
+character that sends its own setup uses that one instead.
 
 ## What it changes
 
@@ -66,8 +80,8 @@ The plugin ends up in `Entwine/bin/Release/`, with `Entwine/latest.zip` next to 
 
 ## Tests
 
-The maths, the link logic and the bone writer are checked offline, the latter two against made-up skeletons laid
-out in memory the way the game lays out its own:
+The maths, the link logic, the bone writer and the handling of setups from pairs are checked offline, the link
+logic and the bone writer against made-up skeletons laid out in memory the way the game lays out its own:
 
 ```
 dotnet build Entwine.Tests/Entwine.Tests.csproj -c Release
@@ -77,4 +91,4 @@ Entwine.Tests/bin/Release/net10.0/Entwine.Tests.exe
 ## Thanks
 
 To the people behind Customize+, Ktisis, Brio and FFXIVClientStructs, whose open work showed where in the frame a
-skeleton can be read and changed safely.
+skeleton can be read and changed safely. The window's colours follow Lightless Sync's palette.
