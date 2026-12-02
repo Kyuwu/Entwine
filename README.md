@@ -16,6 +16,8 @@ it builds on what they did instead of fighting them.
 
 This is an adult (18+) plugin.
 
+Website: https://entwine.kyuwu.com
+
 ## Install
 
 1. In game, type `/xlsettings` and open the **Experimental** tab.
@@ -77,6 +79,11 @@ dotnet build Entwine/Entwine.csproj -c Release
 ```
 
 The plugin ends up in `Entwine/bin/Release/`, with `Entwine/latest.zip` next to it for a release.
+
+## Website
+
+`web/` is the site at https://entwine.kyuwu.com: plain static files, served by `compose.yml` and `Caddyfile`
+in this folder behind the server's Traefik. See [web/README.md](web/README.md).
 
 ## Tests
 
