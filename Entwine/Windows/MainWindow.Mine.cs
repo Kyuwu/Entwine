@@ -55,8 +55,8 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (Ui.SwitchRow("Share my setup with my pairs",
-                "A sync plugin that supports Entwine passes the parts you switched on to your pairs. Not your name, and nothing about what your character does.",
+        if (Ui.SwitchRow("Share my setup through a sync plugin",
+                "A sync plugin that supports Entwine passes the parts you switched on to your pairs there, and nothing about what your character does. Pairs you make in Entwine itself (settings, Pairs page) do not need this.",
                 ref share))
         {
             Config.ShareWithPairs = share;
@@ -81,8 +81,10 @@ internal sealed partial class MainWindow
             }
         }
 
+        DrawOwnPairsLine();
+
         var count = 0;
-        foreach (var received in deformer.Pairs.All)
+        foreach (var received in deformer.AllReceived())
         {
             if (!received.Settled)
                 continue;
@@ -101,5 +103,31 @@ internal sealed partial class MainWindow
         }
 
         Ui.EndCard();
+    }
+
+    /// <summary> One line about the people paired with in Entwine itself, when there are any. </summary>
+    private void DrawOwnPairsLine()
+    {
+        if (!Config.PairingEnabled)
+            return;
+
+        var pairing = plugin.Pairing;
+        var mine = 0;
+        var here = 0;
+        foreach (var link in Config.Links ?? [])
+        {
+            if (pairing.Identity.Length == 0 || !link.IsFor(pairing.Identity))
+                continue;
+
+            mine += link.Share ? 1 : 0;
+            here += pairing.IsHere(link) ? 1 : 0;
+        }
+
+        if (mine == 0 && here == 0)
+            return;
+
+        Ui.Pill("paired", Theme.Good, framed: false);
+        ImGui.SameLine(0f, 8f * Theme.Scale);
+        Ui.Wrapped($"Your setup goes to {Words.Count(mine, "pair")} you made in Entwine{(here > 0 ? $"; {here} of them nearby" : string.Empty)}.");
     }
 }

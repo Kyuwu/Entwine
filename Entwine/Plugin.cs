@@ -7,6 +7,7 @@ using Dalamud.Plugin.Services;
 using Entwine.Bones;
 using Entwine.Deform;
 using Entwine.Interop;
+using Entwine.Pairing;
 using Entwine.Pairs;
 using Entwine.Windows;
 
@@ -37,6 +38,9 @@ public sealed class Plugin : IDalamudPlugin
     internal BonePicker Picker { get; }
     internal IpcProvider Ipc { get; }
 
+    /// <summary> Entwine's own pairing. Does nothing, and connects to nothing, until the user switches it on. </summary>
+    internal PairService Pairing { get; }
+
     private readonly WindowSystem windowSystem = new("Entwine");
     private readonly MainWindow mainWindow;
     private readonly SettingsWindow settingsWindow;
@@ -50,6 +54,7 @@ public sealed class Plugin : IDalamudPlugin
 
         Tracker = new LinkTracker(Configuration);
         Deformer = new Deformer(this);
+        Pairing = new PairService(Configuration, Deformer, typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0");
         Overlay = new Overlay(this);
         Picker = new BonePicker(this);
         Theme.PushIconFont = () => PluginInterface.UiBuilder.IconFontHandle.Push();
@@ -133,6 +138,7 @@ public sealed class Plugin : IDalamudPlugin
 
         // First, so that no other plugin calls into a plugin that is half gone.
         Ipc.Dispose();
+        Pairing.Dispose();
 
         Framework.Update -= OnFrameworkUpdate;
         RenderHook.Dispose();
@@ -165,6 +171,15 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception e)
         {
             Log.Error(e, "Entwine scene upkeep failed.");
+        }
+
+        try
+        {
+            Pairing.Tick();
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Entwine pairing upkeep failed.");
         }
     }
 

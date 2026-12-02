@@ -17,8 +17,10 @@ var codes = t.Passed + t.Failed - solver - scenes - hands;
 PairTests.Run(t);
 var pairs = t.Passed + t.Failed - solver - scenes - hands - codes;
 TreeTests.Run(t);
+var parts = t.Passed + t.Failed - solver - scenes - hands - codes - pairs;
+PairingTests.Run(t);
 
 Console.WriteLine();
-Console.WriteLine($"solver maths: {solver} checks, scenes on made-up skeletons: {scenes} checks, hand-holding: {hands} checks, setup codes: {codes} checks, setups from pairs: {pairs} checks, picking and ready-made parts: {t.Passed + t.Failed - solver - scenes - hands - codes - pairs} checks");
+Console.WriteLine($"solver maths: {solver} checks, scenes on made-up skeletons: {scenes} checks, hand-holding: {hands} checks, setup codes: {codes} checks, setups from pairs: {pairs} checks, picking and ready-made parts: {parts} checks, Entwine's own pairing: {t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts} checks");
 Console.WriteLine($"{t.Passed} passed, {t.Failed} failed");
 return t.Failed == 0 ? 0 : 1;

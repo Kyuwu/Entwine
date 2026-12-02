@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Dalamud.Game.ClientState.Objects.SubKinds;
@@ -10,6 +11,7 @@ using Dalamud.Plugin.Services;
 using Entwine.Bones;
 using Entwine.Deform;
 using Entwine.Interop;
+using Entwine.Pairing;
 using Entwine.Pairs;
 using Entwine.Tests;
 using Entwine.Windows;
@@ -95,6 +97,20 @@ internal sealed unsafe class FakeGame
     /// <summary> The name of the character the user plays, or empty for "not logged in". </summary>
     public string LocalName = string.Empty;
 
+    /// <summary>
+    /// A made-up camera: where on the picture a point in the world is, or null for "not in view". Without one,
+    /// nothing that is drawn onto the game picture shows, as it was before the preview could look at bodies.
+    /// </summary>
+    public Func<Vector3, Vector2?>? Camera;
+
+    // Pairing: the real service, talking to a mailbox in memory about players the preview makes up.
+    public const uint HomeWorld = 73;
+    public const string HomeWorldName = "Twintania";
+    public readonly PairService Pairing;
+    public MemoryMailbox Mailbox = new();
+    public readonly List<Seen> Players = new();
+    public Seen? Target;
+
     private readonly LinkEngine engine = new();
     private readonly List<SceneMember> scene;
 
@@ -102,7 +118,18 @@ internal sealed unsafe class FakeGame
     {
         Service(nameof(Plugin.ClientState), Stand.Make<IClientState>());
         Service(nameof(Plugin.Targets), Stand.Make<ITargetManager>());
-        Service(nameof(Plugin.GameGui), Stand.Make<IGameGui>());
+        Service(nameof(Plugin.GameGui), Stand.Make<IGameGui>((method, args) =>
+        {
+            // Where a point in the world lands on the screen, for as long as the preview has a camera.
+            if (method.Name != nameof(IGameGui.WorldToScreen) || Camera == null || args == null)
+                return null;
+
+            var point = Camera((Vector3)args[0]!);
+            args[1] = point ?? default(Vector2);
+            if (args.Length > 2)
+                args[2] = point != null;
+            return point != null;
+        }));
         Service(nameof(Plugin.Framework), Stand.Make<IFramework>());
         Service(nameof(Plugin.Log), Stand.Make<IPluginLog>());
         Service(nameof(Plugin.Chat), Stand.Make<IChatGui>());
@@ -123,6 +150,15 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Deformer), Deformer);
         Part(nameof(Plugin.Overlay), new Overlay(Plugin));
         Part(nameof(Plugin.Picker), new BonePicker(Plugin));
+
+        Pairing = new PairService(Config, Deformer, "preview")
+        {
+            Me = () => LocalName.Length > 0 ? new Seen(0, 1, LocalName, HomeWorld, HomeWorldName) : null,
+            Players = () => new List<Seen>(Players),
+            Target = () => Target,
+            MailboxFactory = _ => Mailbox,
+        };
+        Part(nameof(Plugin.Pairing), Pairing);
 
         scene = (List<SceneMember>)typeof(Deformer).GetField("scene", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Deformer)!;
         Deformer.SkeletonSource = member =>
@@ -202,6 +238,59 @@ internal sealed unsafe class FakeGame
                 if (body.Member.Present)
                     body.Editor.End();
             }
+        }
+    }
+
+    /// <summary> The user's own character as pairing names it. </summary>
+    public string Identity => PairCrypto.Identity(LocalName, HomeWorld);
+
+    /// <summary> Somebody else's player standing in sight. </summary>
+    public Seen Player(string name, int objectIndex, uint world = HomeWorld, string worldName = HomeWorldName)
+    {
+        var seen = new Seen(objectIndex, (ulong)(1000 + objectIndex), name, world, worldName);
+        Players.Add(seen);
+        return seen;
+    }
+
+    /// <summary>
+    /// As if the user had paired with this player earlier. With a setup, that player's box in the mailbox holds
+    /// it, locked with the pair's secret as their plugin would have.
+    /// </summary>
+    public PairLink Paired(string name, uint world, string worldName, CharacterSetup? theirSetup = null, string? mine = null)
+    {
+        var secret = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+        var identity = PairCrypto.Identity(name, world);
+        var link = new PairLink
+        {
+            Identity = identity,
+            Name = name,
+            World = worldName,
+            Mine = mine ?? Identity,
+            Secret = Convert.ToBase64String(secret),
+            Created = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        };
+        Config.Links = new List<PairLink>(Config.Links ?? []) { link };
+
+        if (theirSetup != null)
+        {
+            var address = PairCrypto.BoxAddress(secret, identity);
+            var content = new BoxContent(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), identity, ShareCode.EncodeForPairs(theirSetup));
+            Mailbox.Plant(MailKind.Box, address, PairCrypto.Seal(secret, identity, address, content));
+        }
+
+        return link;
+    }
+
+    /// <summary> One second of pairing upkeep, as the game would give it, and a moment for the mailbox work behind it. </summary>
+    public void PairingTick(int settleMilliseconds = 0)
+    {
+        typeof(PairService).GetField("lastTick", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(Pairing, 0L);
+        Pairing.Tick();
+        if (settleMilliseconds > 0)
+        {
+            System.Threading.Thread.Sleep(settleMilliseconds);
+            typeof(PairService).GetField("lastTick", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(Pairing, 0L);
+            Pairing.Tick();
         }
     }
 

@@ -8,8 +8,8 @@ through their bones, on top of whatever animation is playing:
   each other, go in, and react to depth.
 - **Your own parts**: any chain of bones can be a plug, any bone a socket, any limb a hand. You add them by
   clicking on the character's skeleton.
-- **Your character, your choice**: you decide which parts your own character has. A sync plugin that supports
-  Entwine can pass that on to your pairs, and theirs to you.
+- **Your character, your choice**: you decide which parts your own character has. Pair with a friend in Entwine
+  itself and your two plugins hand that to each other; a sync plugin that supports Entwine can pass it on too.
 
 It works in GPose and in the normal world, and it runs after animation, physics, Customize+ and posing tools, so
 it builds on what they did instead of fighting them.
@@ -34,7 +34,9 @@ Website: https://entwine.kyuwu.com
 Type `/entwine` to open the window. The switch at the top right turns Entwine on and off.
 
 1. **My character** tab: switch on what your own character has. Every part says whether your body has the bones
-   for it. The sliders button beside a part holds the one or two settings most people touch.
+   for it. The sliders button beside a part holds the one or two settings most people touch, and for sockets and
+   hands three more (X, Y, Z) that move the spot where the part takes hold, its "hitbox", for bodies where the bone
+   does not sit quite where things should meet. While those are on screen, a pink ring on the body shows the spot.
 2. **Scene** tab: "Add character" adds who takes part (your target, yourself, or anyone nearby). The **Party**
    switch adds your party for you.
 3. Switch Entwine on. Parts link to the nearest matching part on another character by themselves.
@@ -48,14 +50,25 @@ Everything that is set once and left alone sits in the settings window: the gear
 
 Everything is worked out on your own computer from the characters you see, so what you see is only on your
 screen. For somebody else to see the same, they run Entwine too, and both sides need to know what each
-character has. There are two ways to get there.
+character has. There are three ways to get there.
 
-**Through a sync plugin.** Switch on "Share my setup with my pairs" on the My character tab. A sync plugin that
-supports Entwine then picks up the parts you switched on and passes them to your pairs; their Entwine uses them
-for your character, and yours uses theirs. Each player decides for their own character and nobody else's. What
-is passed on: the parts that are on, with their bones and settings. Not your name, and nothing about what your
-character does. It is off until you switch it on, and Entwine itself still sends nothing anywhere: without such
-a sync plugin, nothing leaves your computer.
+**Pair in Entwine.** No other plugin needed. Open the settings window, go to the **Pairs** page and switch
+pairing on. Then you and a friend each target the other and press **Pair**. Both of you see three words; if they
+are the same on both screens, press "They match", and from then on your two plugins hand each other the parts
+you chose for your own characters whenever you meet. Each pair can be switched to "share nothing" or removed
+again on the same page.
+
+The two plugins do not talk to each other directly. Each leaves its setup in a small mailbox on the internet,
+locked so that only the other can open it. The mailbox cannot read a setup and is never told a character's name;
+it does see your internet address, as any website does. Pairing is off until you switch it on, and while it is
+off Entwine connects to nothing. How it works, what the mailbox sees, and how to run your own:
+[docs/RELAY.md](docs/RELAY.md).
+
+**Through a sync plugin.** Switch on "Share my setup through a sync plugin" on the My character tab. A sync
+plugin that supports Entwine then picks up the parts you switched on and passes them to your pairs there; their
+Entwine uses them for your character, and yours uses theirs. Each player decides for their own character and
+nobody else's. What is passed on: the parts that are on, with their bones and settings, and nothing about what
+your character does. It is off until you switch it on.
 
 No sync plugin supports this yet. What Entwine offers them is described in [docs/IPC.md](docs/IPC.md).
 
@@ -87,10 +100,17 @@ The plugin ends up in `Entwine/bin/Release/`, with `Entwine/latest.zip` next to 
 `web/` is the site at https://entwine.kyuwu.com: plain static files, served by `compose.yml` and `Caddyfile`
 in this folder behind the server's Traefik. See [web/README.md](web/README.md).
 
+## The mailbox
+
+`Entwine.Relay/` is the mailbox that pairing in Entwine goes through, served by the same `compose.yml` at
+`relay.entwine.kyuwu.com`. See [docs/RELAY.md](docs/RELAY.md).
+
 ## Tests
 
-The maths, the link logic, the bone writer and the handling of setups from pairs are checked offline, the link
-logic and the bone writer against made-up skeletons laid out in memory the way the game lays out its own:
+The maths, the link logic, the bone writer, the handling of setups from pairs and Entwine's own pairing are
+checked offline: the link logic and the bone writer against made-up skeletons laid out in memory the way the
+game lays out its own, pairing between two plugins through a mailbox in memory (with somebody in the middle, too)
+and once through the real mailbox server on the local machine:
 
 ```
 dotnet build Entwine.Tests/Entwine.Tests.csproj -c Release
@@ -101,7 +121,8 @@ Entwine.Tests/bin/Release/net10.0/Entwine.Tests.exe
 
 `Entwine.Preview` draws the plugin's real windows with Dalamud's own ImGui library, on made-up characters that
 the real link engine works on, and saves every tab and page as a picture. A change to the look can be judged
-before anybody loads the plugin:
+before anybody loads the plugin. Before the pictures it pairs two whole plugins with each other and checks whose
+setup ends up on which character:
 
 ```
 dotnet run --project Entwine.Preview/Entwine.Preview.csproj -c Release -- some/folder

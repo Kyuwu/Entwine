@@ -13,11 +13,12 @@ namespace Entwine.Windows;
 /// Everything that is set once and left alone, on pages chosen from a list on the left: how Entwine behaves,
 /// sharing with pairs, setting other characters up by hand, the tools for trying things out, and what this is.
 /// </summary>
-internal sealed class SettingsWindow : Window
+internal sealed partial class SettingsWindow : Window
 {
     public enum Page
     {
         General,
+        Pairs,
         Sharing,
         Others,
         Tools,
@@ -27,7 +28,8 @@ internal sealed class SettingsWindow : Window
     private static readonly (Page Page, string Label, FontAwesomeIcon Icon, string Lead)[] Pages =
     [
         (Page.General, "General", FontAwesomeIcon.SlidersH, "How Entwine behaves, for every character."),
-        (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "Your setup going to your pairs, and theirs coming to you."),
+        (Page.Pairs, "Pairs", FontAwesomeIcon.UserFriends, "Pair with friends in Entwine itself. No other plugin is needed for it."),
+        (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "Your setup going out through a sync plugin, and the setups that come in."),
         (Page.Others, "Other characters", FontAwesomeIcon.UserEdit, "Decide yourself what a character has, when its player sends nothing."),
         (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For trying things out and for finding faults. Nothing here is needed day to day."),
         (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
@@ -101,6 +103,7 @@ internal sealed class SettingsWindow : Window
             switch (page)
             {
                 case Page.General: DrawGeneral(); break;
+                case Page.Pairs: DrawPairs(); break;
                 case Page.Sharing: DrawSharing(); break;
                 case Page.Others: DrawOthers(); break;
                 case Page.Tools: DrawTools(); break;
@@ -280,8 +283,8 @@ internal sealed class SettingsWindow : Window
             if (Ui.BeginCard("sending", Config.ShareWithPairs ? Theme.Pink : null))
             {
                 var share = Config.ShareWithPairs;
-                if (Ui.SwitchRow("Share my setup with my pairs",
-                        "A sync plugin that supports Entwine picks up the parts you switched on and passes them to your pairs, who then see your character with exactly those parts.",
+                if (Ui.SwitchRow("Share my setup through a sync plugin",
+                        "A sync plugin that supports Entwine picks up the parts you switched on and passes them to your pairs there, who then see your character with exactly those parts. The pairs you make in Entwine itself do not need this.",
                         ref share))
                 {
                     Config.ShareWithPairs = share;
@@ -291,7 +294,7 @@ internal sealed class SettingsWindow : Window
 
                 if (!Config.ShareWithPairs)
                 {
-                    Status("off", Theme.Faint, "Nothing about your character leaves this computer.");
+                    Status("off", Theme.Faint, "A sync plugin that asks is told there is nothing to share.");
                 }
                 else if (deformer.LastAskedForLocal == 0)
                 {
@@ -310,7 +313,7 @@ internal sealed class SettingsWindow : Window
             {
                 var accept = Config.AcceptFromPairs;
                 if (Ui.SwitchRow("Use the setups my pairs send",
-                        "A pair who shares a setup joins the scene with the parts they chose for their own character, and your character joins next to them. Off: what they send is ignored.",
+                        "A pair who shares a setup joins the scene with the parts they chose for their own character, and your character joins next to them. This goes for pairs made in Entwine and for pairs in a sync plugin. Off: what they send is ignored.",
                         ref accept, Theme.Blue))
                 {
                     Config.AcceptFromPairs = accept;
@@ -319,7 +322,7 @@ internal sealed class SettingsWindow : Window
                 }
 
                 var count = 0;
-                foreach (var received in deformer.Pairs.All)
+                foreach (var received in deformer.AllReceived())
                 {
                     if (!received.Settled)
                         continue;
@@ -338,7 +341,7 @@ internal sealed class SettingsWindow : Window
                 }
 
                 if (count == 0)
-                    Status("nobody", Theme.Faint, deformer.LastReceived != 0 ? "No pair nearby is sending a setup right now." : "No pair has sent a setup yet.");
+                    Status("nobody", Theme.Faint, deformer.LastReceived != 0 ? "No pair nearby is sending a setup right now." : "No pair nearby has sent a setup yet.");
             }
 
             Ui.EndCard();
@@ -348,8 +351,8 @@ internal sealed class SettingsWindow : Window
         {
             Ui.Heading(FontAwesomeIcon.ShieldAlt, "What is passed on, and what is not");
             Bullet("Only the parts that are switched on, with their bones and settings.");
-            Bullet("Not your name, and nothing about what your character is doing.");
-            Bullet("Entwine sends nothing itself. Without a sync plugin that supports it, nothing leaves this computer.");
+            Bullet("Nothing about what your character is doing.");
+            Bullet("Entwine itself connects to nothing unless you switch pairing on, on the Pairs page. Through a sync plugin, it is that plugin that passes your setup on.");
             Bullet("What a pair sends is used for their own character only, is never saved, and goes when they leave.");
         }
 

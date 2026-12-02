@@ -113,6 +113,12 @@ public class SocketSetup
     /// <summary> Share of the plug's length that counts as fully in. </summary>
     public float FullDepth { get; set; } = 1.0f;
 
+    /// <summary>
+    /// Moves the spot plugs aim for away from the bone, in metres along the bone's own axes, for bodies whose
+    /// bone does not sit exactly at the opening. The way in is still told from the bone itself.
+    /// </summary>
+    public Vector3 Offset { get; set; } = Vector3.Zero;
+
     public List<Reaction>? Reactions { get; set; }
 }
 
@@ -146,6 +152,12 @@ public class HandSetup
 
     /// <summary> How far the fingers close while holding: 0 leaves them as the animation has them, 1 is a firm grip. </summary>
     public float FingerCurl { get; set; } = 0.6f;
+
+    /// <summary>
+    /// Moves the spot that meets the other hand away from where the bones put it, in metres along the hand
+    /// bone's own axes. The spot stays part of the hand and turns with it.
+    /// </summary>
+    public Vector3 Offset { get; set; } = Vector3.Zero;
 
     public static HandSetup Right() => new() { Name = "Right hand", Upper = "j_ude_a_r", Lower = "j_ude_b_r", End = "j_te_r", Grip = "j_naka_a_r" };
 
@@ -205,6 +217,7 @@ public class CharacterSetup
             hand.Grip = Clean(hand.Grip, 64);
             hand.GrabDistance = Range(hand.GrabDistance, 0.02f, 0.6f, 0.20f);
             hand.FingerCurl = Range(hand.FingerCurl, 0f, 1f, 0.6f);
+            hand.Offset = Spot(hand.Offset);
         }
 
         foreach (var plug in Plugs)
@@ -230,6 +243,7 @@ public class CharacterSetup
             socket.Name = Clean(socket.Name, 32);
             socket.Bone = Clean(socket.Bone, 64);
             socket.FullDepth = Range(socket.FullDepth, 0.1f, 1f, 1f);
+            socket.Offset = Spot(socket.Offset);
             if (!Enum.IsDefined(socket.WayIn))
                 socket.WayIn = WayIn.Auto;
             if (!Enum.IsDefined(socket.Kind))
@@ -265,6 +279,12 @@ public class CharacterSetup
 
     private static float Range(float value, float min, float max, float fallback)
         => float.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
+
+    /// <summary> How far a part's spot may be moved off its bone, each way. </summary>
+    public const float SpotLimit = 0.15f;
+
+    private static Vector3 Spot(Vector3 offset)
+        => new(Range(offset.X, -SpotLimit, SpotLimit, 0f), Range(offset.Y, -SpotLimit, SpotLimit, 0f), Range(offset.Z, -SpotLimit, SpotLimit, 0f));
 
     private static string Clean(string? text, int max)
     {

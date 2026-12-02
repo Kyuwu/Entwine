@@ -242,6 +242,9 @@ internal sealed partial class PartsEditor
                 "How much of the plug's length has to be inside for the bones below to react fully.");
         }
 
+        SpotField(socket, socket.Offset, v => socket.Offset = v,
+            "Moves the spot plugs aim for off the bone, in metres along the bone's own X, Y and Z. The way in is still told from the bone itself. While the mouse is on this, the spot shows on the body.");
+
         DrawReactions(socket, bones);
 
         if (Ui.Button("Remove this socket", FontAwesomeIcon.Trash))
@@ -292,12 +295,29 @@ internal sealed partial class PartsEditor
             Config.Save();
         }
 
+        SpotField(hand, hand.Offset, v => hand.Offset = v,
+            "Moves the spot that meets the other hand, in metres along the hand bone's own X, Y and Z. While the mouse is on this, the spot shows on the body.");
+
         if (Ui.Button("Remove this hand", FontAwesomeIcon.Trash))
             remove = true;
 
         ImGui.Unindent();
         ImGui.Spacing();
         return remove;
+    }
+
+    /// <summary> The spot where a part takes hold, as three numbers. It is marked on the body while the mouse is on them. </summary>
+    private void SpotField(object part, Vector3 offset, Action<Vector3> set, string help)
+    {
+        var limit = new Vector3(CharacterSetup.SpotLimit);
+        ImGui.SetNextItemWidth(200f * S);
+        if (ImGui.DragFloat3("Hitbox shift (m)", ref offset, 0.0005f, -CharacterSetup.SpotLimit, CharacterSetup.SpotLimit, "%.4f"))
+            set(Vector3.Clamp(offset, -limit, limit));
+        if (ImGui.IsItemHovered() || ImGui.IsItemActive())
+            plugin.Overlay.ShowSpotOf(part);
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            Config.Save();
+        Ui.Help(help);
     }
 
     /// <summary> A bone name with its picker on one line. </summary>

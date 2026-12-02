@@ -69,7 +69,12 @@ internal sealed class SocketState
     public string Problem = string.Empty;
     public BoneRef Bone;
     public Xform Rest;
+
+    /// <summary> The spot plugs aim for: the bone, moved by the setup's offset. </summary>
     public Vector3 WorldPos;
+
+    /// <summary> The bone itself, which is where the spot is without an offset. </summary>
+    public Vector3 BoneWorld;
     public Vector3 WorldIntoBody;
     public bool HasIntoBody;
     public Quaternion WorldRot = Quaternion.Identity;
@@ -103,6 +108,20 @@ internal sealed class HandState
 
     /// <summary> The point in the hand that meets the other hand, in the owner's model space and in the world. </summary>
     public Vector3 GripModel, GripWorld;
+
+    /// <summary> Where that point is without the setup's offset, and how the hand bone is turned, both in the world. </summary>
+    public Vector3 GripBaseWorld;
+    public Quaternion WristWorldRot = Quaternion.Identity;
+
+    /// <summary> How far the setup moved the point this frame, along the hand bone's own axes. </summary>
+    public Vector3 GripOffset;
+
+    /// <summary>
+    /// The same three on the hand as it is shown this frame: where the animation left it while it is free, where
+    /// the hold has put it while it holds. What is drawn on the body goes by these.
+    /// </summary>
+    public Vector3 ShownGripWorld, ShownGripBaseWorld;
+    public Quaternion ShownWristRot = Quaternion.Identity;
 
     // The game's own hands also have a palm side and fingers. Finger order: thumb, index, middle, ring, little.
     public const int Thumb = 0, Index = 1, Middle = 2, Ring = 3, Little = 4;
@@ -267,6 +286,31 @@ internal sealed class Member
             }
         }
     }
+}
+
+/// <summary>
+/// What is shown on the body while the user moves the spot where a part takes hold, all in the world: the point
+/// the bones give, the bone's own three directions from there (the ones the sliders move along), and the spot.
+/// </summary>
+internal readonly struct SpotMarker
+{
+    /// <summary> How long the three direction lines are, in metres. </summary>
+    public const float AxisLength = 0.04f;
+
+    public readonly Vector3 From, Spot, X, Y, Z;
+
+    private SpotMarker(Vector3 from, Vector3 spot, Quaternion turned)
+    {
+        From = from;
+        Spot = spot;
+        X = from + Vector3.Transform(Vector3.UnitX, turned) * AxisLength;
+        Y = from + Vector3.Transform(Vector3.UnitY, turned) * AxisLength;
+        Z = from + Vector3.Transform(Vector3.UnitZ, turned) * AxisLength;
+    }
+
+    public static SpotMarker Of(SocketState socket) => new(socket.BoneWorld, socket.WorldPos, socket.WorldRot);
+
+    public static SpotMarker Of(HandState hand) => new(hand.ShownGripBaseWorld, hand.ShownGripWorld, hand.ShownWristRot);
 }
 
 internal struct TestMotion
@@ -527,14 +571,20 @@ internal sealed class LinkEngine
         }
 
         socket.Bone = bone;
-        socket.WorldPos = editor.ToWorld(socket.Rest.Pos);
+        socket.BoneWorld = editor.ToWorld(socket.Rest.Pos);
         socket.WorldRot = Quaternion.Normalize(editor.RootRotation * socket.Rest.Rot);
 
-        // The bone a socket hangs on lies inside the body, so the line toward it is the way in.
+        // The spot plugs aim for is the bone, unless the setup moves it: along the bone's own axes, so it
+        // stays where it was put on the body however the body turns.
+        var offset = socket.Setup.Offset;
+        socket.WorldPos = offset == Vector3.Zero ? socket.BoneWorld : editor.ToWorld(socket.Rest.Pos + Vector3.Transform(offset, socket.Rest.Rot));
+
+        // The bone a socket hangs on lies inside the body, so the line toward it is the way in. That is told
+        // from the bone itself: moving the spot sideways should not tilt the way in.
         var parent = editor.ParentOf(bone);
         if (parent.Valid && editor.TryGet(parent, out var parentBone))
         {
-            var into = editor.ToWorld(parentBone.Pos) - socket.WorldPos;
+            var into = editor.ToWorld(parentBone.Pos) - socket.BoneWorld;
             if (into.LengthSquared() > 1e-8f)
             {
                 socket.WorldIntoBody = Vector3.Normalize(into);
@@ -949,7 +999,19 @@ internal sealed class LinkEngine
                 hand.GripModel = (hand.RestEnd.Pos + gripBone.Pos) * 0.5f;
         }
 
+        // The setup can move that point, along the hand bone's own axes: it stays part of the hand.
+        hand.GripBaseWorld = editor.ToWorld(hand.GripModel);
+        hand.WristWorldRot = Quaternion.Normalize(editor.RootRotation * hand.RestEnd.Rot);
+        hand.GripOffset = setup.Offset;
+        if (hand.GripOffset != Vector3.Zero)
+            hand.GripModel += Vector3.Transform(hand.GripOffset, hand.RestEnd.Rot);
+
         hand.GripWorld = editor.ToWorld(hand.GripModel);
+
+        // Until a hold moves the arm, the hand is shown where the animation has it.
+        hand.ShownGripWorld = hand.GripWorld;
+        hand.ShownGripBaseWorld = hand.GripBaseWorld;
+        hand.ShownWristRot = hand.WristWorldRot;
 
         // How far the grip point gets from the shoulder with the arm straight. The hand keeps its angle to the
         // forearm, so only the part of the grip point's offset that runs along the forearm adds to the reach;
@@ -1410,7 +1472,14 @@ internal sealed class LinkEngine
         }
 
         editor.MoveSubtree(hand.End, wrist, solve.Wrist, solve.HandTurn, includeSelf: false, exclude: BoneRef.None);
-        editor.Set(hand.End, new Xform(solve.Wrist, Quaternion.Normalize(solve.HandTurn * hand.RestEnd.Rot), hand.RestEnd.Scale));
+        var turned = Quaternion.Normalize(solve.HandTurn * hand.RestEnd.Rot);
+        editor.Set(hand.End, new Xform(solve.Wrist, turned, hand.RestEnd.Scale));
+
+        // Where the point that meets the other hand has ended up with the hand, for what is drawn on the body.
+        var inHand = Vector3.Transform(hand.GripModel - wrist, Quaternion.Conjugate(hand.RestEnd.Rot));
+        hand.ShownGripWorld = editor.ToWorld(solve.Wrist + Vector3.Transform(inHand, turned));
+        hand.ShownGripBaseWorld = editor.ToWorld(solve.Wrist + Vector3.Transform(inHand - hand.GripOffset, turned));
+        hand.ShownWristRot = Quaternion.Normalize(editor.RootRotation * turned);
 
         hand.AppliedTurn = solve.HandTurn;
         return solve.Shortfall;

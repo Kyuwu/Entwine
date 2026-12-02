@@ -33,6 +33,79 @@ internal static unsafe class RigTests
         ScaledCharacters(t);
         MouthAndTongue(t);
         NoFlutterAtTheEdgeOfReach(t);
+        MovedSpot(t);
+    }
+
+    /// <summary> The spot plugs aim for can be moved off the socket bone, along the bone's own three directions. </summary>
+    private static void MovedSpot(T t)
+    {
+        using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var socketBody = FakeCharacter.WithSockets(SocketBodyAt(0.10f), 180f);
+        var world = new World();
+        var a = world.Add(plugBody, "A");
+        var b = world.Add(socketBody, "B");
+        var bone = new Vector3(0, 0.85f, 0.15f);
+
+        // Not moved: the spot is the bone.
+        world.Frame();
+        var front = b.Sockets[0];
+        t.NearV("moved spot: unmoved, the spot is the bone", front.WorldPos, bone, 1e-5f);
+        t.NearV("moved spot: which is where the test expects it", front.BoneWorld, bone, 1e-5f);
+        var wayIn = front.WorldIntoBody;
+
+        // The body is turned half round, so its own +X is the world's -X and its +Z the world's -Z.
+        b.Setup.Sockets![0].Offset = new Vector3(0.02f, -0.01f, 0.03f);
+        world.Run(120);
+        var spot = bone + new Vector3(-0.02f, -0.01f, -0.03f);
+        t.NearV("moved spot: the spot goes where the three numbers say", front.WorldPos, spot, 1e-5f);
+        t.NearV("moved spot: the bone itself is not moved", front.BoneWorld, bone, 1e-5f);
+        t.NearV("moved spot: nor is anything of it written into the pose", socketBody.WorldNow("iv_omanko"), bone, 1e-5f);
+        t.NearV("moved spot: the way in is still told from the bone", front.WorldIntoBody, wayIn, 1e-6f);
+        t.NearV("moved spot: the other socket stays on its bone", b.Sockets[1].WorldPos, b.Sockets[1].BoneWorld, 0f);
+
+        var plug = a.Plugs[0];
+        t.Check("moved spot: the plug still takes this socket", ReferenceEquals(plug.Target, front) && plug.Weight == 1f);
+        t.Near("moved spot: the distance is to the spot", plug.Distance, Vector3.Distance(plugBody.WorldNow("iv_ochinko_a"), spot), 1e-4f);
+        t.NearV("moved spot: the plug aims for the spot", plug.SocketWorld, spot, 1e-5f);
+        t.Near("moved spot: the chain passes through the spot", DistanceToChain(plugBody, plug, spot), 0f, 0.002f);
+        t.Check($"moved spot: and no longer through the bone ({DistanceToChain(plugBody, plug, bone) * 100f:F1} cm past it)", DistanceToChain(plugBody, plug, bone) > 0.005f);
+
+        // A bone that is turned takes its three directions with it: a quarter turn about its Y puts its X where
+        // its -Z was, which on this body is the world's +Z.
+        socketBody.Rest("iv_omanko").Rot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f);
+        b.Setup.Sockets[0].Offset = new Vector3(0.02f, 0f, 0f);
+        world.Frame();
+        t.NearV("moved spot: a turned bone takes its directions with it", front.WorldPos, bone + new Vector3(0, 0, 0.02f), 1e-5f);
+
+        // What is drawn on the body meanwhile: the bone, its three directions, and the spot out along the X line.
+        var marker = SpotMarker.Of(front);
+        t.NearV("moved spot: the marker starts at the bone", marker.From, bone, 1e-5f);
+        t.NearV("moved spot: and ends on the spot", marker.Spot, front.WorldPos, 0f);
+        t.NearV("moved spot: its X line points the way X moves the spot", marker.X, bone + new Vector3(0, 0, SpotMarker.AxisLength), 1e-5f);
+        t.NearV("moved spot: its Y line points up", marker.Y, bone + new Vector3(0, SpotMarker.AxisLength, 0), 1e-5f);
+        t.NearV("moved spot: its Z line the third way", marker.Z, bone + new Vector3(-SpotMarker.AxisLength, 0, 0), 1e-5f);
+
+        // The numbers are measured on the body: on a half-size body they move the spot half as far.
+        socketBody.Rest("iv_omanko").Rot = Quaternion.Identity;
+        socketBody.Place(SocketBodyAt(0.10f), 180f, 0.5f);
+        b.Setup.Sockets[0].Offset = new Vector3(0f, 0.04f, 0f);
+        world.Frame();
+        t.NearV("moved spot: on a half-size body it moves half as far", front.WorldPos - front.BoneWorld, new Vector3(0, 0.02f, 0), 1e-5f);
+
+        // Back to nothing: exactly the bone again.
+        b.Setup.Sockets[0].Offset = Vector3.Zero;
+        world.Frame();
+        t.NearV("moved spot: put back, it is the bone again", front.WorldPos, front.BoneWorld, 0f);
+
+        // Whatever arrives from elsewhere is kept within reach of the bone.
+        var wild = new CharacterSetup
+        {
+            Sockets = [new SocketSetup { Bone = "s", Offset = new Vector3(9f, float.NaN, -9f) }],
+            Hands = [new HandSetup { Offset = new Vector3(float.PositiveInfinity, 0.01f, -1f) }],
+        };
+        wild.Sanitize();
+        t.Check("moved spot: a wild move is cut down", wild.Sockets![0].Offset == new Vector3(CharacterSetup.SpotLimit, 0f, -CharacterSetup.SpotLimit));
+        t.Check("moved spot: for hands too", wild.Hands![0].Offset == new Vector3(0f, 0.01f, -CharacterSetup.SpotLimit));
     }
 
     /// <summary> Seen in the game with tongues: a plug hovering at the edge of its reach linked and let go many times a second. </summary>

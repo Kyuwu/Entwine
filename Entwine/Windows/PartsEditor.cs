@@ -357,6 +357,8 @@ internal sealed partial class PartsEditor
                         "How much of the plug has to be inside for the socket to be fully open.");
                 }
 
+                DrawSpotSliders(socket, socket.Offset, v => socket.Offset = v, member, bodyHere,
+                    "Moves the spot plugs aim for, away from where the bone sits. For a body where things go in a little beside, above or below the opening.");
                 PickButton("Choose its bone on the body", member, bodyHere, () => PickSocket(setup, member!, socket));
                 break;
 
@@ -385,6 +387,8 @@ internal sealed partial class PartsEditor
                     }
                 }
 
+                DrawSpotSliders(hand, hand.Offset, v => hand.Offset = v, member, bodyHere,
+                    "Moves the spot in this hand that meets the other hand. For hands that meet too far up the wrist, too far into the fingers, or beside each other.");
                 PickButton("Choose the hand on the body", member, bodyHere, () => PickHand(setup, member!, hand));
                 break;
         }
@@ -425,6 +429,68 @@ internal sealed partial class PartsEditor
             Config.Save();
         if (help != null)
             Ui.Help(help);
+    }
+
+    // X, Y and Z in the colours of the three lines drawn on the body.
+    private static readonly (string Name, Vector4 Colour)[] SpotAxes =
+    [
+        ("X", new Vector4(1f, 0.36f, 0.36f, 1f)),
+        ("Y", new Vector4(0.36f, 0.90f, 0.42f, 1f)),
+        ("Z", new Vector4(0.42f, 0.60f, 1f, 1f)),
+    ];
+
+    /// <summary>
+    /// Three sliders that move the spot where a part takes hold (its "hitbox") off the bone, and a mark for that
+    /// spot on the body for as long as they are on screen.
+    /// </summary>
+    private void DrawSpotSliders(object part, Vector3 offset, Action<Vector3> set, SceneMember? member, bool bodyHere, string what)
+    {
+        plugin.Overlay.ShowSpotOf(part);
+
+        ImGui.Spacing();
+        ImGui.TextColored(Theme.Muted, "Hitbox position");
+        Ui.Help(what + " X, Y and Z are the bone's own three directions; the body shows which is which. Ctrl-click a slider to type a number.");
+
+        var limit = CharacterSetup.SpotLimit * 100f;
+        var letter = ImGui.CalcTextSize("X").X + 8f * S;
+        for (var axis = 0; axis < 3; axis++)
+        {
+            ImGui.PushID(axis);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(SpotAxes[axis].Colour, SpotAxes[axis].Name);
+            ImGui.SameLine(0f, 0f);
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + letter - ImGui.CalcTextSize(SpotAxes[axis].Name).X);
+            ImGui.SetNextItemWidth(200f * S - letter);
+
+            var cm = offset[axis] * 100f;
+            if (ImGui.SliderFloat("##cm", ref cm, -limit, limit, "%.1f cm"))
+            {
+                offset[axis] = Math.Clamp(cm, -limit, limit) / 100f;
+                set(offset);
+            }
+
+            if (ImGui.IsItemDeactivatedAfterEdit())
+                Config.Save();
+            ImGui.PopID();
+        }
+
+        ImGui.SameLine(0f, 8f * S);
+        ImGui.BeginDisabled(offset == Vector3.Zero);
+        if (Ui.Button("Reset", FontAwesomeIcon.Undo, tooltip: "Puts the spot back where it is by itself: all three at 0."))
+        {
+            set(Vector3.Zero);
+            Config.Save();
+        }
+
+        ImGui.EndDisabled();
+
+        // Where to look, or why there is nothing to see.
+        if (!Config.Enabled)
+            Ui.Wrapped("Switch Entwine on to see the spot on the body.", Theme.Warn);
+        else if (member == null || !bodyHere)
+            Ui.Wrapped("With the character in the scene, the spot shows on the body.");
+        else
+            Ui.Wrapped("The pink ring on the body is the spot. The red, green and blue lines there are X, Y and Z.");
     }
 
     private void PickButton(string label, SceneMember? member, bool bodyHere, Action start)

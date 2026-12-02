@@ -6,6 +6,7 @@ using System.Reflection;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 using Entwine.Deform;
+using Entwine.Pairing;
 using Entwine.Pairs;
 using Entwine.Tests;
 using Entwine.Windows;
@@ -43,8 +44,14 @@ internal static class Shots
 
         var mineParts = (PartsEditor)typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
         var adjusting = typeof(PartsEditor).GetField("adjusting", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        adjusting.SetValue(mineParts, game.Config.SetupFor("Aria Vale").Hands!.First(hand => hand.Name == "Right hand"));
-        Shoot("main-mine-adjust", main, new Vector2(470, 860));
+        var rightHand = game.Config.SetupFor("Aria Vale").Hands!.First(hand => hand.Name == "Right hand");
+        adjusting.SetValue(mineParts, rightHand);
+        Shoot("main-mine-adjust", main, new Vector2(470, 980));
+
+        // The same with the spot where the hand takes hold moved a little.
+        rightHand.Offset = new Vector3(0.012f, 0f, -0.008f);
+        Shoot("main-mine-adjust-moved", main, new Vector2(470, 980));
+        rightHand.Offset = Vector3.Zero;
 
         adjusting.SetValue(mineParts, null);
 
@@ -68,15 +75,24 @@ internal static class Shots
 
         SetPage(settings, SettingsWindow.Page.Others, "Brio Two");
         var otherParts = typeof(SettingsWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(settings)!;
+
+        // A socket's own settings, with its spot moved.
+        var frontSocket = game.Config.SetupFor("Brio Two").Sockets!.First();
+        frontSocket.Offset = new Vector3(0f, -0.015f, 0.01f);
+        adjusting.SetValue(otherParts, frontSocket);
+        Shoot("settings-others-adjust", settings, new Vector2(800, 900));
+        adjusting.SetValue(otherParts, null);
+        frontSocket.Offset = Vector3.Zero;
+
         typeof(PartsEditor).GetField("showEverySetting", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(otherParts, true);
         Shoot("settings-others-every", settings, new Vector2(800, 1040));
         Shoot("settings-large", settings, new Vector2(800, 760) * 1.5f, 1.5f);
 
         // Every part unfolded, from the last one up so the ones above stay where they are.
-        Shoot("settings-others-every-open", settings, new Vector2(800, 2700), 1f,
+        Shoot("settings-others-every-open", settings, new Vector2(800, 2880), 1f,
             new Vector2(400, 953), new Vector2(400, 919), new Vector2(400, 885), new Vector2(400, 851), new Vector2(400, 817),
             // ...and then the bones that react inside the two sockets, again the lower one first.
-            new Vector2(330, 1728), new Vector2(330, 1435));
+            new Vector2(330, 1790), new Vector2(330, 1487));
         typeof(PartsEditor).GetField("showEverySetting", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(otherParts, false);
 
         // Picking a bone on the body: the banner that explains what to click.
@@ -85,6 +101,9 @@ internal static class Shots
         main.Show(MainWindow.Tab.Mine);
         Shoot("main-picking", main, new Vector2(470, 660));
         game.Plugin.Picker.Cancel();
+
+        Pairs();
+        Spots();
 
         // The main window as somebody sees it the first time, and switched off.
         var fresh = new FakeGame();
@@ -98,6 +117,172 @@ internal static class Shots
         Shoot("main-off", new MainWindow(off.Plugin), new Vector2(470, 620));
 
         return 0;
+    }
+
+    /// <summary> Entwine's own pairing, from switched on to paired, with the real service behind the window. </summary>
+    private static void Pairs()
+    {
+        var game = Populated();
+        var config = game.Config;
+        config.PairingEnabled = true;
+
+        var theirs = CharacterSetup.CreateDefault("Mira Sol");
+        theirs.Sanitize();
+        game.Player("Mira Sol", 12, 42, "Phoenix");
+        game.Target = game.Player("Brio Two", 14);
+        game.Paired("Mira Sol", 42, "Phoenix", theirs);
+        game.Paired("Nym Tavi", FakeGame.HomeWorld, FakeGame.HomeWorldName);
+        game.Paired("Kio Aster", 56, "Lich", mine: PairCrypto.Identity("Tessa Rill", FakeGame.HomeWorld));
+        game.PairingTick(700);
+
+        var settings = new SettingsWindow(game.Plugin);
+        var size = new Vector2(800, 640);
+        SetPage(settings, SettingsWindow.Page.Pairs, "Brio Two");
+        Shoot("settings-pairs-on", settings, size);
+
+        var mine = new MainWindow(game.Plugin);
+        mine.Show(MainWindow.Tab.Mine);
+        Shoot("main-mine-paired", mine, new Vector2(470, 760));
+
+        // Pressed Pair; the other has not yet.
+        PairingSession.Pause = TimeSpan.FromMilliseconds(20);
+        game.Pairing.StartPairing();
+        WaitFor(() => game.Pairing.Session?.Stage == PairingStage.WaitingForThem);
+        Shoot("settings-pairs-waiting", settings, size);
+        game.Pairing.CancelPairing();
+        System.Threading.Thread.Sleep(200);
+
+        // Nobody answered.
+        PairingSession.Patience = TimeSpan.FromMilliseconds(150);
+        game.Pairing.StartPairing();
+        WaitFor(() => game.Pairing.Session?.Stage == PairingStage.Failed);
+        Shoot("settings-pairs-failed", settings, size);
+        game.Pairing.CancelPairing();
+        PairingSession.Patience = TimeSpan.FromMinutes(3);
+        System.Threading.Thread.Sleep(200);
+
+        // Both pressed: the other side is a second plugin's pairing, run here against the same mailbox.
+        game.Pairing.StartPairing();
+        var brio = game.Target!.Value;
+        var other = new PairingSession(game.Mailbox, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), brio.Identity, game.Identity, "Aria Vale", FakeGame.HomeWorldName);
+        using var stop = new System.Threading.CancellationTokenSource();
+        var run = other.RunAsync(stop.Token);
+        WaitFor(() => game.Pairing.Session?.Stage == PairingStage.Compare && other.Stage == PairingStage.Compare);
+        Console.WriteLine($"  words here: {string.Join(" ", game.Pairing.Session?.Words ?? [])}; words there: {string.Join(" ", other.Words)}");
+        Shoot("settings-pairs-words", settings, size);
+
+        game.Pairing.Confirm();
+        other.Confirm();
+        stop.Cancel();
+        run.Wait(2000);
+        game.PairingTick(300);
+        Shoot("settings-pairs-paired", settings, size);
+
+        // The mailbox, folded open.
+        typeof(SettingsWindow).GetField("showMailbox", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
+        Shoot("settings-pairs-mailbox", settings, new Vector2(800, 860));
+
+        // Switched off again, with the pairs still on the list.
+        config.PairingEnabled = false;
+        game.PairingTick(100);
+        typeof(SettingsWindow).GetField("showMailbox", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, false);
+        Shoot("settings-pairs-off-kept", settings, size);
+
+        PairingSession.Pause = TimeSpan.FromSeconds(1.5);
+    }
+
+    /// <summary>
+    /// What is drawn on the body while a part's spot is being moved, seen through a made-up camera: the bodies as
+    /// stick figures, and on them the real overlay.
+    /// </summary>
+    private static void Spots()
+    {
+        var game = Populated();
+        var hand = game.Config.SetupFor("Aria Vale").Hands!.First(h => h.Name == "Right hand");
+        hand.Offset = new Vector3(0.02f, -0.03f, 0.015f);
+        var socket = game.Config.SetupFor("Brio Two").Sockets!.First();
+        socket.Offset = new Vector3(0f, -0.02f, 0.025f);
+        game.Play(120);
+
+        // From in front and a little above, looking back at the two hands that hold each other.
+        BodyShot("body-spot-hand", game, hand, new Vector3(-0.30f, 0.86f, 0.04f), new Vector3(0.45f, -0.35f, -1f), 1700f,
+            "Right hand while it holds: X 2.0, Y -3.0, Z 1.5 cm");
+
+        // From the side: the plug of one body, the socket of the one facing it.
+        BodyShot("body-spot-socket", game, socket, new Vector3(0f, 0.83f, 0.12f), new Vector3(-1f, -0.2f, -0.35f), 2400f,
+            "Socket: Y -2.0, Z 2.5 cm");
+
+        // The same hand with hand-holding off: free, where the animation has it.
+        game.Config.HandsEnabled = false;
+        game.Play(120);
+        BodyShot("body-spot-hand-free", game, hand, new Vector3(-0.24f, 0.80f, 0.04f), new Vector3(0.45f, -0.35f, -1f), 1700f,
+            "Right hand, free: X 2.0, Y -3.0, Z 1.5 cm");
+    }
+
+    private static void BodyShot(string name, FakeGame game, object part, Vector3 lookAt, Vector3 direction, float pixelsPerMetre, string caption)
+    {
+        var size = new Vector2(640, 520);
+        var screen = new Screen((int)size.X, (int)size.Y, fonts);
+
+        var forward = Vector3.Normalize(direction);
+        var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+        var up = Vector3.Cross(right, forward);
+        Vector2 Project(Vector3 point)
+        {
+            var from = point - lookAt;
+            return size * 0.5f + new Vector2(Vector3.Dot(from, right), -Vector3.Dot(from, up)) * pixelsPerMetre;
+        }
+
+        // In the game the list of parts to mark starts afresh every frame; here no frames go by, so it is emptied by hand.
+        ((System.Collections.IList)typeof(Overlay).GetField("spotParts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(game.Plugin.Overlay)!).Clear();
+
+        game.Camera = point => Project(point);
+        for (var frame = 0; frame < 2; frame++)
+        {
+            screen.Frame(() =>
+            {
+                var list = ImGui.GetBackgroundDrawList();
+                foreach (var body in game.Bodies)
+                {
+                    if (!body.Member.Present)
+                        continue;
+
+                    for (var p = 0; p < body.Character.Partials.Length; p++)
+                    {
+                        var bones = body.Character.Partials[p].Bones;
+                        foreach (var bone in bones)
+                        {
+                            if (bone.Parent < 0)
+                                continue;
+
+                            var from = Project(body.Character.WorldNow(bones[bone.Parent].Name, p));
+                            var to = Project(body.Character.WorldNow(bone.Name, p));
+                            list.AddLine(from, to, 0xFFB8B0A8, 2f);
+                            list.AddCircleFilled(to, 2.5f, 0xFFD8D0C8);
+                        }
+                    }
+                }
+
+                game.Plugin.Overlay.ShowSpotOf(part);
+                game.Plugin.Overlay.Draw();
+                list.AddText(new Vector2(14, 12), 0xFFFFFFFF, caption);
+            });
+        }
+
+        game.Camera = null;
+        var file = Path.Combine(output, name + ".png");
+        screen.Save(file);
+        Console.WriteLine(file);
+    }
+
+    private static void WaitFor(Func<bool> until, int milliseconds = 4000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(milliseconds);
+        while (!until() && DateTime.UtcNow < deadline)
+            System.Threading.Thread.Sleep(10);
+
+        if (!until())
+            Console.WriteLine("  (waited in vain for the pairing to get there)");
     }
 
     private static void SetPage(SettingsWindow settings, SettingsWindow.Page page, string character)

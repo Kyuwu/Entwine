@@ -31,5 +31,11 @@ internal static class Program
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int Run(string output, string dalamud, string fonts) => Shots.Run(output, dalamud, fonts);
+    private static int Run(string output, string dalamud, string fonts)
+    {
+        // First the checks that need the whole plugin put together, then the pictures.
+        var failed = PairingChecks.Run();
+        var shots = Shots.Run(output, dalamud, fonts);
+        return failed > 0 ? 1 : shots;
+    }
 }

@@ -1,0 +1,235 @@
+using System;
+using System.Linq;
+using System.Threading;
+using Entwine.Deform;
+using Entwine.Pairing;
+using Entwine.Tests;
+
+namespace Entwine.Preview;
+
+/// <summary>
+/// Pairing checked with the whole plugin put together, twice: two players' plugins, each with its own settings
+/// and scene, sharing one mailbox in memory. The offline tests cover the parts underneath; this covers the part
+/// that runs in the game and decides whose setup ends up on which character.
+/// </summary>
+internal static class PairingChecks
+{
+    private const int MiraAt = 12;
+    private const int AriaAt = 20;
+
+    private static int passed;
+    private static int failed;
+
+    private static void Check(string name, bool ok)
+    {
+        if (ok)
+        {
+            passed++;
+        }
+        else
+        {
+            failed++;
+            Console.WriteLine($"FAIL  {name}");
+        }
+    }
+
+    /// <summary> Lets both plugins live for a while, a second of game time at a go, until something is true. </summary>
+    private static bool Until(FakeGame a, FakeGame b, Func<bool> done, int milliseconds = 5000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(milliseconds);
+        while (DateTime.UtcNow < deadline)
+        {
+            a.PairingTick();
+            b.PairingTick();
+            if (done())
+                return true;
+
+            Thread.Sleep(15);
+        }
+
+        return done();
+    }
+
+    private static void Live(FakeGame a, FakeGame b, int milliseconds) => Until(a, b, () => false, milliseconds);
+
+    private static bool Pair(FakeGame a, FakeGame b)
+    {
+        var started = a.Pairing.StartPairing() & b.Pairing.StartPairing();
+        var words = Until(a, b, () => a.Pairing.Session?.Stage == PairingStage.Compare && b.Pairing.Session?.Stage == PairingStage.Compare)
+                    && a.Pairing.Session!.Words.SequenceEqual(b.Pairing.Session!.Words);
+        return started && words && a.Pairing.Confirm() && b.Pairing.Confirm();
+    }
+
+    public static int Run()
+    {
+        var (pause, round, fetch, early) = (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.FetchEarly);
+        PairingSession.Pause = TimeSpan.FromMilliseconds(15);
+        PairService.RoundEvery = TimeSpan.FromMilliseconds(20);
+        PairSync.FetchEvery = TimeSpan.FromMilliseconds(60);
+        PairSync.FetchEarly = TimeSpan.FromMilliseconds(60);
+        try
+        {
+            Scenario();
+        }
+        finally
+        {
+            (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.FetchEarly) = (pause, round, fetch, early);
+        }
+
+        Console.WriteLine($"pairing, whole plugin twice: {passed} passed, {failed} failed");
+        return failed;
+    }
+
+    private static void Scenario()
+    {
+        // Two players. Aria's plugin sees Mira at one place in the object table, Mira's sees Aria at another.
+        var aria = new FakeGame();
+        aria.LogIn("Aria Vale");
+        var mira = new FakeGame { Mailbox = aria.Mailbox };
+        mira.LogIn("Mira Sol");
+        var box = aria.Mailbox;
+
+        var miraSeen = aria.Player("Mira Sol", MiraAt);
+        var ariaSeen = mira.Player("Aria Vale", AriaAt);
+        aria.Target = miraSeen;
+        mira.Target = ariaSeen;
+
+        // Mira switches her hands off, so the two setups can be told apart.
+        foreach (var hand in mira.Config.SetupFor("Mira Sol").Hands ?? [])
+            hand.Enabled = false;
+        aria.Config.SetupFor("Aria Vale");
+        var ariaCode = aria.Deformer.LocalCodeForLinks();
+        var miraCode = mira.Deformer.LocalCodeForLinks();
+        Check("the two players have different setups to tell apart", ariaCode.Length > 0 && miraCode.Length > 0 && ariaCode != miraCode);
+
+        // Switched off, which is how it starts: not a word to the mailbox, whatever happens in the game.
+        Live(aria, mira, 150);
+        Check("off: nothing at all goes to the mailbox", box.Puts == 0 && box.Reads == 0 && !aria.Pairing.Running && aria.Pairing.State == MailboxState.Off);
+        Check("off: Pair cannot be pressed", aria.Pairing.Candidate(out var whyOff) == null && whyOff.Length > 0 && !aria.Pairing.StartPairing());
+
+        aria.Config.PairingEnabled = true;
+        mira.Config.PairingEnabled = true;
+        Live(aria, mira, 150);
+        Check("on, no pairs yet: still nothing goes to the mailbox", aria.Pairing.Running && box.Puts == 0 && box.Reads == 0);
+        Check("on: the one targeted can be paired with", aria.Pairing.Candidate(out _) is { Name: "Mira Sol" });
+
+        // Things that cannot be paired with.
+        aria.Target = null;
+        Check("no target: Pair says to target somebody", aria.Pairing.Candidate(out var whyNobody) == null && whyNobody.Contains("Target"));
+        aria.Target = new Seen(0, 1, "Aria Vale", FakeGame.HomeWorld, FakeGame.HomeWorldName);
+        Check("own character targeted: Pair says so", aria.Pairing.Candidate(out var whySelf) == null && whySelf.Contains("you"));
+        aria.Target = miraSeen;
+
+        // They pair.
+        Check("both press Pair, see the same words and say so", Pair(aria, mira));
+        var toMira = aria.Config.Links!.Single();
+        var toAria = mira.Config.Links!.Single();
+        Check("each has the other on the list, with the same secret", toMira.Name == "Mira Sol" && toAria.Name == "Aria Vale" && toMira.Secret == toAria.Secret
+                                                                      && toMira.Mine == aria.Identity && toAria.Mine == mira.Identity && toMira.Share && toAria.Share);
+        Check("the attempt is over on both sides", aria.Pairing.Session == null && mira.Pairing.Session == null && aria.Pairing.JustPaired == "Mira Sol");
+
+        // Their setups reach each other, and land on the right character.
+        Check("each plugin gets the other's setup, on the other's character",
+            Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode) && mira.Deformer.HoldsLink(AriaAt, ariaCode)));
+        Check("and on nobody else", aria.Deformer.Links.Count == 1 && mira.Deformer.Links.Count == 1);
+        Check("the window says linked", aria.Pairing.IsHere(toMira) && aria.Pairing.StatusOf(toMira) is { Published: true, Received.Length: > 0 });
+        Check("what a sync plugin would hand over is left alone", aria.Deformer.Pairs.Count == 0);
+
+        // Mira changes her setup: Aria's plugin follows.
+        foreach (var hand in mira.Config.SetupFor("Mira Sol").Hands ?? [])
+            hand.Enabled = true;
+        var miraCode2 = mira.Deformer.LocalCodeForLinks();
+        Check("a change of setup arrives", miraCode2 != miraCode && Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
+
+        // Quiet: nothing is written while nothing changes.
+        var puts = box.Puts;
+        Live(aria, mira, 250);
+        Check($"nothing changes: nothing is written ({box.Puts - puts} writes)", box.Puts == puts);
+
+        // Aria stops using what pairs send: her plugin stops looking, and nothing of Mira's stays in use.
+        aria.Config.AcceptFromPairs = false;
+        Live(aria, mira, 100);
+        var reads = box.Reads;
+        Live(aria, mira, 250);
+        var mirasReads = box.Reads - reads;
+        aria.Config.AcceptFromPairs = true;
+        Check("not using pairs' setups: this side stops looking into boxes", mirasReads > 0 && Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
+
+        // Mira stops sharing with Aria: Aria's plugin lets go of Mira's setup, Mira keeps Aria's.
+        mira.Pairing.SetShare(toAria, false);
+        Check("share switched off: the other side lets go of the setup", Until(aria, mira, () => aria.Deformer.Links.Count == 0) && mira.Deformer.HoldsLink(AriaAt, ariaCode));
+        mira.Pairing.SetShare(toAria, true);
+        Check("share switched on again: it is back", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
+
+        // Mira walks off: her setup goes from Aria's scene at once, and comes back with her.
+        aria.Players.Clear();
+        aria.PairingTick();
+        Check("the pair leaves: their setup goes", aria.Deformer.Links.Count == 0 && !aria.Pairing.IsHere(toMira));
+        aria.Players.Add(miraSeen);
+        Check("the pair comes back: so does their setup", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
+
+        // Somebody else takes Mira's place in the object table: they get nothing.
+        aria.Players.Clear();
+        aria.Player("Some Stranger", MiraAt);
+        aria.PairingTick();
+        Check("a stranger in the same place gets nothing", aria.Deformer.Links.Count == 0);
+        aria.Players.Clear();
+        aria.Players.Add(miraSeen);
+        Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2));
+
+        // Aria logs in on another character: the pair is not that character's.
+        aria.LogIn("Tessa Rill");
+        aria.PairingTick();
+        puts = box.Puts;
+        Live(aria, mira, 200);
+        Check("on another character the pair rests", aria.Deformer.Links.Count == 0 && !aria.Pairing.IsHere(toMira) && box.Puts == puts);
+        aria.LogIn("Aria Vale");
+        Check("back on the first character it carries on", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2) && mira.Deformer.HoldsLink(AriaAt, ariaCode)));
+
+        // Mira removes Aria: both sides let go.
+        mira.Pairing.Remove(toAria);
+        Check("removed: gone from the list and from the scene", mira.Config.Links!.Count == 0 && Until(aria, mira, () => mira.Deformer.Links.Count == 0));
+        Check("removed: the other side lets go as well", Until(aria, mira, () => aria.Deformer.Links.Count == 0));
+        Check("removed: the other side still has them on its list, with nothing coming", aria.Config.Links!.Count == 1 && aria.Pairing.StatusOf(toMira).Received == string.Empty);
+
+        // They pair again; the old pair is replaced, not doubled.
+        Check("pairing again works", Pair(aria, mira));
+        Check("pairing again replaces the old entry", aria.Config.Links!.Count == 1 && mira.Config.Links!.Count == 1 && aria.Config.Links[0].Secret != toMira.Secret);
+        toMira = aria.Config.Links[0];
+        Check("and the setups flow again", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2) && mira.Deformer.HoldsLink(AriaAt, ariaCode)));
+
+        // Aria switches pairing off altogether: her side is clean at once, and Mira's plugin lets go of Aria's setup.
+        aria.Config.PairingEnabled = false;
+        aria.PairingTick();
+        Check("switched off: this side is clean at once", !aria.Pairing.Running && aria.Deformer.Links.Count == 0 && aria.Pairing.State == MailboxState.Off);
+        Check("switched off: the pair stops using the setup", Until(aria, mira, () => mira.Deformer.Links.Count == 0, 8000));
+        Thread.Sleep(150);
+        (puts, reads) = (box.Puts, box.Reads);
+        for (var i = 0; i < 10; i++)
+        {
+            aria.PairingTick();
+            Thread.Sleep(15);
+        }
+
+        Check("switched off: after the last word, nothing more goes out", box.Puts == puts);
+        Check("switched off: the pair stays on the list for later", aria.Config.Links!.Count == 1);
+
+        // On again: everything picks up where it was.
+        aria.Config.PairingEnabled = true;
+        Check("switched on again: the setups flow again", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2) && mira.Deformer.HoldsLink(AriaAt, ariaCode)));
+
+        // A setup that cannot be read is refused once, without a fuss, and what was there goes.
+        var secret = toMira.SecretBytes()!;
+        var address = PairCrypto.BoxAddress(secret, mira.Identity);
+        var junk = new BoxContent(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000, mira.Identity, "ENT1:this-is-not-a-setup");
+        mira.Config.PairingEnabled = false;
+        mira.PairingTick();
+        Thread.Sleep(300);
+        box.Plant(MailKind.Box, address, PairCrypto.Seal(secret, mira.Identity, address, junk));
+        Check("a setup that cannot be read is not used", Until(aria, mira, () => aria.Pairing.StatusOf(toMira).Received == "ENT1:this-is-not-a-setup") && aria.Deformer.Links.Count == 0);
+
+        aria.Pairing.Dispose();
+        mira.Pairing.Dispose();
+        Check("unloading leaves nothing running", !aria.Pairing.Running && !mira.Pairing.Running);
+    }
+}

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    The mailbox Entwine's own pairing uses: a small web service that keeps short pieces of locked data under
+    addresses it cannot make sense of, and hands them back to whoever knows an address. It has no accounts, reads
+    nothing, and forgets everything after a while. See docs/RELAY.md.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>Entwine.Relay</AssemblyName>
+    <RootNamespace>Entwine.Relay</RootNamespace>
+  </PropertyGroup>
+</Project>

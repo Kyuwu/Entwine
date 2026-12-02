@@ -3,7 +3,7 @@
 For authors of sync plugins. Entwine links characters through their bones, and each player decides which parts
 their own character has. These calls let a sync plugin carry that choice from a player to their pairs.
 
-Entwine sends nothing anywhere by itself. A sync plugin asks for the local player's setup, moves it by its own
+Through this interface Entwine sends nothing anywhere by itself. (Its own pairing, which a player has to switch on, is a separate thing: see [RELAY.md](RELAY.md).) A sync plugin asks for the local player's setup, moves it by its own
 means, and hands it to Entwine on the other side for the character it belongs to. It works the same way as the
 Simple Heels and Honorific calls.
 

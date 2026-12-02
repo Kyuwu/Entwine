@@ -1,0 +1,186 @@
+using System;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace Entwine.Pairing;
+
+/// <summary> Where two characters meet on the mailbox while they pair: a box each for a promise, and a box each for a key. </summary>
+internal readonly record struct MeetAddresses(string PromiseMine, string PromiseTheirs, string KeyMine, string KeyTheirs, bool IAmFirst);
+
+/// <summary> What a setup box holds once it is opened. </summary>
+internal readonly record struct BoxContent(long Time, string From, string Setup);
+
+/// <summary>
+/// The arithmetic behind pairing. Pure: no network, no game.
+///
+/// Pairing. Each side makes a one-time key pair and first leaves only a promise (a hash of its public key) at
+/// the meeting place. Once it holds the other side's promise it leaves the key itself. Because both promises are
+/// made before either key is shown, nobody in between can pick a key to suit. The two keys give a secret only the
+/// two plugins know, and three words that are the same on both screens exactly when nobody stood in between.
+///
+/// After that. Each side keeps one box per pair for its own setup. The address of the box and the lock on it
+/// both come from the pair's secret, so the mailbox can neither read a box nor tell whose it is.
+/// </summary>
+internal static class PairCrypto
+{
+    public const int PublicKeyLength = 91;
+    public const int NonceLength = 16;
+    public const int PromiseLength = 32;
+    public const int SecretLength = 32;
+
+    private const byte BoxVersion = 1;
+    private const int GcmNonce = 12;
+    private const int GcmTag = 16;
+
+    private static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);
+
+    /// <summary> How a character is named in all of this: its name and the number of its home world. </summary>
+    public static string Identity(string name, uint world) => $"{name}@{world}";
+
+    /// <summary> A mailbox address: the first half of a hash, as 32 hex digits. </summary>
+    public static string Address(ReadOnlySpan<byte> hash) => Convert.ToHexStringLower(hash[..16]);
+
+    private static byte[] Join(params byte[][] parts)
+    {
+        var length = 0;
+        foreach (var part in parts)
+            length += part.Length + 4;
+
+        // Each piece goes in with its length in front, so two different lists can never read the same.
+        var joined = new byte[length];
+        var at = 0;
+        foreach (var part in parts)
+        {
+            BitConverter.TryWriteBytes(joined.AsSpan(at), part.Length);
+            at += 4;
+            part.CopyTo(joined, at);
+            at += part.Length;
+        }
+
+        return joined;
+    }
+
+    // ---- pairing ----
+
+    public static MeetAddresses Meet(string mine, string theirs)
+    {
+        var first = string.CompareOrdinal(mine, theirs) < 0;
+        var lo = first ? mine : theirs;
+        var hi = first ? theirs : mine;
+        var place = SHA256.HashData(Join(Utf8("entwine/meet/v1"), Utf8(lo), Utf8(hi)));
+
+        string Box(string what) => Address(SHA256.HashData(Join(place, Utf8(what))));
+        var (a, b) = (first ? "first" : "second", first ? "second" : "first");
+        return new MeetAddresses(Box($"promise/{a}"), Box($"promise/{b}"), Box($"key/{a}"), Box($"key/{b}"), first);
+    }
+
+    public static byte[] Promise(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> nonce)
+        => SHA256.HashData(Join(Utf8("entwine/promise/v1"), publicKey.ToArray(), nonce.ToArray()));
+
+    /// <summary>
+    /// Turns the two one-time keys into the pair's secret and the three words to compare. Both sides get the same
+    /// answer; anybody who swapped a key on the way gets two different pairs of answers.
+    /// </summary>
+    public static (byte[] Secret, string[] Words) Agree(ECDiffieHellman mine, byte[] myPublic, byte[] myNonce, byte[] theirPublic, byte[] theirNonce,
+        string myIdentity, string theirIdentity)
+    {
+        using var other = ECDiffieHellman.Create();
+        other.ImportSubjectPublicKeyInfo(theirPublic, out _);
+        var shared = mine.DeriveRawSecretAgreement(other.PublicKey);
+
+        // Everything both sides saw, in an order both sides agree on.
+        var first = string.CompareOrdinal(myIdentity, theirIdentity) < 0;
+        var said = first
+            ? Join(Utf8(myIdentity), Utf8(theirIdentity), myPublic, myNonce, theirPublic, theirNonce)
+            : Join(Utf8(theirIdentity), Utf8(myIdentity), theirPublic, theirNonce, myPublic, myNonce);
+        var master = HKDF.Extract(HashAlgorithmName.SHA256, shared, SHA256.HashData(said));
+        CryptographicOperations.ZeroMemory(shared);
+
+        var secret = HKDF.Expand(HashAlgorithmName.SHA256, master, SecretLength, Utf8("entwine/pair/v1"));
+        var check = HKDF.Expand(HashAlgorithmName.SHA256, master, 4, Utf8("entwine/words/v1"));
+        return (secret, PairWords.From(check));
+    }
+
+    // ---- setup boxes ----
+
+    /// <summary> The address of the box one side of a pair writes its setup to. </summary>
+    public static string BoxAddress(byte[] secret, string sender)
+        => Address(HMACSHA256.HashData(secret, Join(Utf8("entwine/box/v1"), Utf8(sender))));
+
+    private static byte[] BoxKey(byte[] secret, string sender)
+        => HKDF.DeriveKey(HashAlgorithmName.SHA256, secret, 32, Utf8("entwine/boxkey/v1"), Utf8(sender));
+
+    /// <summary> What proves to the mailbox that a later write to a box comes from the one who wrote it first. </summary>
+    public static string WriteToken(byte[] deviceSecret, string address)
+        => Convert.ToHexStringLower(HMACSHA256.HashData(deviceSecret, Utf8("entwine/write/v1|" + address)));
+
+    public static byte[] Seal(byte[] secret, string sender, string address, BoxContent content)
+    {
+        var plain = JsonSerializer.SerializeToUtf8Bytes(new SealedContent { V = 1, T = content.Time, From = content.From, Setup = content.Setup });
+        var blob = new byte[1 + GcmNonce + plain.Length + GcmTag];
+        blob[0] = BoxVersion;
+        var nonce = blob.AsSpan(1, GcmNonce);
+        RandomNumberGenerator.Fill(nonce);
+
+        using var aes = new AesGcm(BoxKey(secret, sender), GcmTag);
+        aes.Encrypt(nonce, plain, blob.AsSpan(1 + GcmNonce, plain.Length), blob.AsSpan(1 + GcmNonce + plain.Length, GcmTag), Utf8(address));
+        return blob;
+    }
+
+    /// <summary> Opens a box. False when it was not locked with this pair's secret for this sender, or was changed on the way. </summary>
+    public static bool TryOpen(byte[] secret, string sender, string address, ReadOnlySpan<byte> blob, out BoxContent content)
+    {
+        content = default;
+        if (blob.Length < 1 + GcmNonce + GcmTag || blob[0] != BoxVersion)
+            return false;
+
+        var plain = new byte[blob.Length - 1 - GcmNonce - GcmTag];
+        try
+        {
+            using var aes = new AesGcm(BoxKey(secret, sender), GcmTag);
+            aes.Decrypt(blob.Slice(1, GcmNonce), blob.Slice(1 + GcmNonce, plain.Length), blob[^GcmTag..], plain, Utf8(address));
+            var read = JsonSerializer.Deserialize<SealedContent>(plain);
+            if (read is not { V: 1 } || read.From == null || read.Setup == null)
+                return false;
+
+            content = new BoxContent(read.T, read.From, read.Setup);
+            return true;
+        }
+        catch (Exception e) when (e is CryptographicException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    private sealed class SealedContent
+    {
+        public int V { get; set; }
+        public long T { get; set; }
+        public string? From { get; set; }
+        public string? Setup { get; set; }
+    }
+}
+
+/// <summary> The words two people compare after pairing. Short, plain, hard to mix up when typed or said. </summary>
+internal static class PairWords
+{
+    public static readonly string[] List =
+    [
+        "apple", "river", "moon", "tiger", "piano", "cloud", "lemon", "candle",
+        "forest", "silver", "rocket", "garden", "button", "feather", "island", "honey",
+        "window", "castle", "pepper", "ribbon", "marble", "lantern", "velvet", "copper",
+        "meadow", "pillow", "comet", "saddle", "violet", "harbor", "walnut", "cotton",
+        "falcon", "pebble", "mirror", "anchor", "basket", "cherry", "dragon", "ember",
+        "fiddle", "glacier", "hammer", "ivory", "jasmine", "kettle", "ladder", "mango",
+        "needle", "orchid", "parrot", "quartz", "raven", "sunset", "thimble", "umbrella",
+        "valley", "willow", "yarn", "zebra", "bridge", "coral", "daisy", "maple",
+    ];
+
+    /// <summary> Three words out of 64: one chance in 262 144 that a stranger's words happen to match. </summary>
+    public static string[] From(ReadOnlySpan<byte> check)
+    {
+        var bits = (check[0] << 16) | (check[1] << 8) | check[2];
+        return [List[bits & 63], List[(bits >> 6) & 63], List[(bits >> 12) & 63]];
+    }
+}

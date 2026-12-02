@@ -54,6 +54,23 @@ public class Configuration : IPluginConfiguration
     /// <summary> Debug: characters for which the hand-made setup is used even though they send their own. </summary>
     public List<string>? PreferOwn { get; set; }
 
+    // ---- Entwine's own pairs ----
+
+    /// <summary>
+    /// Entwine's own pairing. Off, which it is until the user switches it on, Entwine makes no connection of any
+    /// kind. On, it talks to the mailbox below, and only about the people in <see cref="Links"/>.
+    /// </summary>
+    public bool PairingEnabled { get; set; } = false;
+
+    /// <summary> Where the mailbox is. </summary>
+    public string MailboxUrl { get; set; } = Pairing.HttpMailbox.DefaultAddress;
+
+    /// <summary> The characters the user paired with, each with the secret the two plugins agreed on. Replaced, never changed in place. </summary>
+    public List<Pairing.PairLink>? Links { get; set; }
+
+    /// <summary> Random bytes made on this computer the first time pairing is used. They prove to the mailbox that a box is rewritten by whoever wrote it first. </summary>
+    public string? DeviceSecret { get; set; }
+
     /// <summary> Characters the user added to the scene, to bring them back after a reload. </summary>
     public List<string>? SceneNames { get; set; }
 
@@ -102,6 +119,17 @@ public class Configuration : IPluginConfiguration
         SceneNames ??= [];
         PreferOwn ??= [];
         PreferOwn.RemoveAll(string.IsNullOrWhiteSpace);
+        Links ??= [];
+        Links.RemoveAll(link => link == null || string.IsNullOrWhiteSpace(link.Identity) || link.SecretBytes() == null);
+        foreach (var link in Links)
+        {
+            link.Name ??= string.Empty;
+            link.World ??= string.Empty;
+            link.Mine ??= string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(MailboxUrl))
+            MailboxUrl = Pairing.HttpMailbox.DefaultAddress;
         Setups.RemoveAll(s => s == null);
         foreach (var setup in Setups)
             setup.Sanitize();

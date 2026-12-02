@@ -128,6 +128,10 @@ internal sealed class PairSetups
         return true;
     }
 
+    /// <summary> True while exactly this code is held for the index. </summary>
+    public bool Holds(int objectIndex, string code)
+        => byIndex.TryGetValue(objectIndex, out var entry) && string.Equals(entry.Code, code, StringComparison.Ordinal);
+
     public void ClearAll()
     {
         if (byIndex.Count == 0)

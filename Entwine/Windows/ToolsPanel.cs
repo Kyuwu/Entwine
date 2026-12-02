@@ -187,6 +187,9 @@ internal sealed class ToolsPanel
 
             if (deformer.LastReceiveProblem.Length > 0)
                 Ui.Wrapped($"The last setup handed over was refused: {deformer.LastReceiveProblem}", Theme.Warn);
+
+            if (deformer.Links.Count > 0)
+                ImGui.TextColored(Theme.Muted, $"Held besides, from pairs made in Entwine itself: {deformer.Links.Count}");
         }
     }
 

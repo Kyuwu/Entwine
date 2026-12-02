@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Entwine.Bones;
+using Entwine.Deform;
 
 namespace Entwine;
 
@@ -17,13 +19,35 @@ internal sealed class Overlay
     private const uint Cyan = 0xFFFFE040;
     private const uint Orange = 0xFF2090FF;
     private const uint Magenta = 0xFFFF40FF;
+    private const uint SpotPink = 0xFFB67EFF;
 
     private readonly Plugin plugin;
 
     /// <summary> Set by the window each frame its diagnostics are on screen, so the lag probe only runs when someone looks. </summary>
     public long DiagnosticsSeenFrame { get; set; } = -100;
 
+    // The parts whose spot is being moved in a window, and the frame the windows last said so.
+    private readonly List<object> spotParts = new();
+    private long spotFrame = -100;
+
     public Overlay(Plugin plugin) => this.plugin = plugin;
+
+    /// <summary>
+    /// Called by a window each frame it shows the sliders that move a part's spot. While it does, the spot is
+    /// marked on the body, linked or not, so the user can watch it move.
+    /// </summary>
+    public void ShowSpotOf(object part)
+    {
+        var frame = plugin.Tracker.Frame;
+        if (frame != spotFrame)
+        {
+            spotParts.Clear();
+            spotFrame = frame;
+        }
+
+        if (!spotParts.Contains(part))
+            spotParts.Add(part);
+    }
 
     public void Draw()
     {
@@ -45,6 +69,9 @@ internal sealed class Overlay
 
         if (config.ShowGuides)
             DrawGuides(list);
+
+        if (config.Enabled && spotParts.Count > 0 && tracker.Frame - spotFrame <= 1)
+            DrawSpots(list);
 
         if (!config.ShowOverlay)
             return;
@@ -97,6 +124,64 @@ internal sealed class Overlay
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Where a part takes hold, for the parts whose spot is being moved: the bone's three directions in red, green
+    /// and blue (X, Y, Z, as the sliders are marked), and a pink ring on the spot itself.
+    /// </summary>
+    private void DrawSpots(ImDrawListPtr list)
+    {
+        lock (plugin.Deformer.Gate)
+        {
+            foreach (var member in plugin.Deformer.Scene)
+            {
+                if (!member.Present)
+                    continue;
+
+                foreach (var socket in member.Runtime.Sockets)
+                {
+                    if (socket.Found && spotParts.Contains(socket.Setup))
+                        Spot(list, SpotMarker.Of(socket));
+                }
+
+                foreach (var hand in member.Runtime.Hands)
+                {
+                    if (hand.Found && spotParts.Contains(hand.Setup))
+                        Spot(list, SpotMarker.Of(hand));
+                }
+            }
+        }
+    }
+
+    private static void Spot(ImDrawListPtr list, in SpotMarker marker)
+    {
+        Line(list, marker.From, marker.X, Red, 2f);
+        Line(list, marker.From, marker.Y, Green, 2f);
+        Line(list, marker.From, marker.Z, Blue, 2f);
+        Letter(list, marker.X, "X", Red);
+        Letter(list, marker.Y, "Y", Green);
+        Letter(list, marker.Z, "Z", Blue);
+
+        if (Plugin.GameGui.WorldToScreen(marker.From, out var from, out _))
+            list.AddCircleFilled(from, 3f, White);
+
+        Line(list, marker.From, marker.Spot, SpotPink, 2f);
+        if (!Plugin.GameGui.WorldToScreen(marker.Spot, out var spot, out _))
+            return;
+
+        list.AddCircle(spot, 8f, Shadow, 24, 4f);
+        list.AddCircle(spot, 8f, SpotPink, 24, 2f);
+        list.AddCircleFilled(spot, 2.5f, SpotPink);
+    }
+
+    private static void Letter(ImDrawListPtr list, Vector3 at, string letter, uint colour)
+    {
+        if (!Plugin.GameGui.WorldToScreen(at, out var screen, out _))
+            return;
+
+        list.AddText(screen + new Vector2(4f, -7f), Shadow, letter);
+        list.AddText(screen + new Vector2(3f, -8f), colour, letter);
     }
 
     private void RunLagProbe(in LinkSnapshot snap)

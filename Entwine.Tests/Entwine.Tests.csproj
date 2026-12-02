@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Offline checks for the parts of Entwine that can be judged without the game: the solver's maths, and the
-    link engine and bone writer run against made-up skeletons laid out in memory like the game's own.
+    Offline checks for the parts of Entwine that can be judged without the game: the solver's maths, the link
+    engine and bone writer run against made-up skeletons laid out in memory like the game's own, and pairing,
+    run between two plugins through a mailbox in memory and once through the real mailbox server on this computer.
     Run with: dotnet run -c Release (project folder: Entwine.Tests)
   -->
   <PropertyGroup>
@@ -27,6 +28,15 @@
     <Compile Include="..\Entwine\Deform\LinkEngine.cs" Link="Plugin\LinkEngine.cs" />
     <Compile Include="..\Entwine\ShareCode.cs" Link="Plugin\ShareCode.cs" />
     <Compile Include="..\Entwine\Pairs\PairSetups.cs" Link="Plugin\PairSetups.cs" />
+    <Compile Include="..\Entwine\Pairing\PairCrypto.cs" Link="Plugin\PairCrypto.cs" />
+    <Compile Include="..\Entwine\Pairing\Mailbox.cs" Link="Plugin\Mailbox.cs" />
+    <Compile Include="..\Entwine\Pairing\PairingSession.cs" Link="Plugin\PairingSession.cs" />
+    <Compile Include="..\Entwine\Pairing\PairSync.cs" Link="Plugin\PairSync.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The mailbox server itself, so one check can run through the real thing. -->
+    <ProjectReference Include="..\Entwine.Relay\Entwine.Relay.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="FFXIVClientStructs">

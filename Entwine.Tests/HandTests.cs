@@ -27,6 +27,82 @@ internal static unsafe class HandTests
         SwitchedOff(t);
         OutOfArmsReach(t);
         ScaledBodies(t);
+        MovedGrip(t);
+    }
+
+    /// <summary> The spot in a hand that meets the other hand can be moved, along the hand bone's own three directions. </summary>
+    private static void MovedGrip(T t)
+    {
+        using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
+        var world = new World { HandsEnabled = true, PlainHands = true };
+        var a = world.Add(one, "One");
+        var b = world.Add(two, "Two");
+
+        world.Frame();
+        var right = a.Hands[Right];
+        var left = b.Hands[Left];
+        var reach = right.ReachWorld;
+        t.NearV("moved grip: unmoved, the spot is where the bones put it", right.GripWorld, RestGrip(one, "r"), 1e-5f);
+
+        // 2 cm toward the other body and 1 cm forward.
+        var move = new Vector3(-0.02f, 0f, 0.01f);
+        a.Setup.Hands![Right].Offset = move;
+        world.Frame();
+        t.NearV("moved grip: the spot goes where the three numbers say", right.GripWorld, RestGrip(one, "r") + move, 1e-5f);
+        t.NearV("moved grip: the engine keeps where it was", right.GripBaseWorld, RestGrip(one, "r"), 1e-5f);
+        t.NearV("moved grip: the other hand's spot is its own", left.GripWorld, RestGrip(two, "l"), 1e-5f);
+        t.NearV("moved grip: and so is this body's other hand", a.Hands[Left].GripWorld, RestGrip(one, "l"), 1e-5f);
+
+        world.Run(120);
+        t.Check("moved grip: they hold", ReferenceEquals(right.Partner, left) && right.Weight == 1f && left.Weight == 1f);
+
+        // The moved spot is part of the hand: it turned with it, and it is what sits on the other hand now.
+        var wrist = one.Now("j_te_r");
+        var inHand = (one.Rest("j_naka_a_r").Pos - one.Rest("j_te_r").Pos) * 0.5f + move;
+        var spotNow = one.World(wrist.Pos + Vector3.Transform(inHand, wrist.Rot));
+        var palms = Vector3.Distance(Grip(one, "r"), Grip(two, "l"));
+        t.Near("moved grip: the moved spot meets the other hand", Vector3.Distance(spotNow, Grip(two, "l")), 0f, 0.001f);
+        t.Check($"moved grip: so the middles of the palms no longer do ({palms * 100f:F1} cm apart)", palms > 0.015f);
+        t.Check($"moved grip: neither arm is left short ({right.Shortfall * 1000f:F2} mm)", right.Shortfall < 0.0005f && left.Shortfall < 0.0005f);
+        t.Near("moved grip: the forearm keeps its length", Vector3.Distance(one.Now("j_ude_b_r").Pos, one.Now("j_te_r").Pos),
+            Vector3.Distance(one.Rest("j_ude_b_r").Pos, one.Rest("j_te_r").Pos), 1e-5f);
+        t.Check("moved grip: every bone is a valid number", one.Now("j_te_r").IsFinite && one.Now("j_naka_b_r").IsFinite && two.Now("j_te_l").IsFinite);
+
+        // What is drawn on the body sits on the hand as it is shown: on the raised hand while it holds, not where
+        // the animation left it.
+        var held = SpotMarker.Of(right);
+        t.NearV("moved grip: while holding, the marker's ring is on the moved spot of the hand as shown", held.Spot, spotNow, 1e-4f);
+        t.NearV("moved grip: and it starts at the middle of that hand's palm", held.From, Grip(one, "r"), 1e-4f);
+        t.Check($"moved grip: which is not where the animation left the hand ({Vector3.Distance(held.From, RestGrip(one, "r")) * 100f:F1} cm from there)",
+            Vector3.Distance(held.From, RestGrip(one, "r")) > 0.02f);
+        t.Near("moved grip: the ring is as far from the palm's middle as the numbers say", Vector3.Distance(held.Spot, held.From), move.Length(), 1e-5f);
+        t.NearV("moved grip: its X line follows the hand bone as it is now", held.X - held.From, Vector3.Transform(Vector3.UnitX, wrist.Rot) * SpotMarker.AxisLength, 1e-5f);
+
+        // A spot further out along the forearm lets the arm reach that much further.
+        var forearm = Vector3.Normalize(one.Rest("j_te_r").Pos - one.Rest("j_ude_b_r").Pos);
+        a.Setup.Hands[Right].Offset = forearm * 0.03f;
+        world.Frame();
+        t.Near("moved grip: 3 cm further out is 3 cm more reach", right.ReachWorld - reach, 0.03f, 1e-5f);
+
+        // Let go, and turn the hand bone. It takes its three directions with it: a quarter turn about its Z puts
+        // its X where its Y was.
+        world.HandsEnabled = false;
+        world.Run(90);
+        one.Rest("j_te_r").Rot = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
+        a.Setup.Hands[Right].Offset = new Vector3(0.02f, 0f, 0f);
+        world.Frame();
+        t.Check("moved grip: hand-holding off, the hand is free again", right.Weight == 0f && !right.Holding);
+        t.NearV("moved grip: a turned hand takes its directions with it", right.GripWorld - right.GripBaseWorld, new Vector3(0f, 0.02f, 0f), 1e-5f);
+
+        var marker = SpotMarker.Of(right);
+        t.NearV("moved grip: on a free hand the marker starts where the bones put the spot", marker.From, RestGrip(one, "r"), 1e-5f);
+        t.NearV("moved grip: and runs to where the numbers move it", marker.Spot - marker.From, new Vector3(0f, 0.02f, 0f), 1e-5f);
+        t.NearV("moved grip: its X line points the same way", marker.X - marker.From, new Vector3(0f, SpotMarker.AxisLength, 0f), 1e-5f);
+
+        a.Setup.Hands[Right].Offset = Vector3.Zero;
+        world.Frame();
+        t.NearV("moved grip: put back, the spot is where the bones put it", right.GripWorld, right.GripBaseWorld, 0f);
     }
 
     private static Vector3 Grip(FakeCharacter body, string side)

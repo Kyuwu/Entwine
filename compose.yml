@@ -1,6 +1,10 @@
-# entwine.kyuwu.com, live: the static page in ./web behind the Traefik that owns ports 80/443 on this box.
-#   docker compose up -d
-# ./web is mounted as it is, so an edit to a file is live right away (no build, no restart).
+# Entwine's two small services, live, behind the Traefik that owns ports 80/443 on this box.
+#   docker compose up -d --build
+#
+# site:  entwine.kyuwu.com, the static page in ./web. ./web is mounted as it is, so an edit to a file is live
+#        right away (no build, no restart).
+# relay: relay.entwine.kyuwu.com, the mailbox Entwine's own pairing uses. Built from ./Entwine.Relay; after a
+#        change to it, run the line above again. See docs/RELAY.md.
 name: entwine-site
 
 services:
@@ -34,6 +38,39 @@ services:
       - traefik.http.routers.entwine-site.tls.certresolver=letsencrypt
       - traefik.http.routers.entwine-site.service=entwine-site
 
+  relay:
+    build: ./Entwine.Relay
+    image: entwine-relay
+    container_name: entwine-relay
+    restart: unless-stopped
+    environment:
+      # Behind Traefik every request comes from Traefik; the caller's own address is the one Traefik wrote down.
+      - ENTWINE_TRUST_PROXY=1
+      - ENTWINE_DATA=/data/boxes.bin
+    volumes:
+      - relay-data:/data
+    networks:
+      - web
+    # Filled to the brim it holds about 200 MB of boxes; in practice a small fraction of that.
+    mem_limit: 384m
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=web
+      - traefik.http.services.entwine-relay.loadbalancer.server.port=8080
+      # http -> https
+      - traefik.http.routers.entwine-relay-web.rule=Host(`relay.entwine.kyuwu.com`)
+      - traefik.http.routers.entwine-relay-web.entrypoints=web
+      - traefik.http.routers.entwine-relay-web.middlewares=redirect-to-https@file
+      - traefik.http.routers.entwine-relay-web.service=entwine-relay
+      # the mailbox
+      - traefik.http.routers.entwine-relay.rule=Host(`relay.entwine.kyuwu.com`)
+      - traefik.http.routers.entwine-relay.entrypoints=websecure
+      - traefik.http.routers.entwine-relay.tls.certresolver=letsencrypt
+      - traefik.http.routers.entwine-relay.service=entwine-relay
+
 networks:
   web:
     external: true
+
+volumes:
+  relay-data:

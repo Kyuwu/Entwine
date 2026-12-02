@@ -140,14 +140,15 @@ internal sealed unsafe class Deformer
         }
     }
 
-    private string CurrentLocalCode()
+    private string CurrentLocalCode() => plugin.Configuration.ShareWithPairs ? EncodeLocal() : string.Empty;
+
+    private string EncodeLocal()
     {
-        var config = plugin.Configuration;
-        if (!config.ShareWithPairs || LocalName.Length == 0)
+        if (LocalName.Length == 0)
             return string.Empty;
 
         // Read only: this can run on a sync plugin's thread, where the saved list must not grow.
-        var setup = config.SavedSetup(LocalName);
+        var setup = plugin.Configuration.SavedSetup(LocalName);
         if (setup == null)
         {
             setup = CharacterSetup.CreateDefault(LocalName);
@@ -155,6 +156,84 @@ internal sealed unsafe class Deformer
         }
 
         return ShareCode.EncodeForPairs(setup);
+    }
+
+    // ---- Entwine's own pairs ----
+
+    /// <summary>
+    /// The setups that came from the people the user paired with in Entwine itself. Kept apart from what a sync
+    /// plugin hands over, so the two never undo each other; where both have one for a character, this one is used.
+    /// Guarded by <see cref="Gate"/>.
+    /// </summary>
+    public PairSetups Links { get; } = new();
+
+    /// <summary>
+    /// The user's setup as a code for the people they paired with in Entwine itself, or nothing while nobody is
+    /// logged in. Pairing with somebody is the yes to this; the switch for sync plugins plays no part. Any thread.
+    /// </summary>
+    public string LocalCodeForLinks()
+    {
+        lock (Gate)
+            return EncodeLocal();
+    }
+
+    /// <summary> Takes the setup one of the user's own pairs sent for the character at this index. Any thread. </summary>
+    public bool ReceiveFromLink(int objectIndex, string? code, out string problem)
+    {
+        lock (Gate)
+        {
+            var now = Environment.TickCount64;
+            var ok = Links.Set(objectIndex, code, now, out problem);
+            if (Plugin.Framework.IsInFrameworkUpdateThread)
+                Links.Settle(WhoIsAt, now);
+
+            lastMaintain = 0;
+            return ok;
+        }
+    }
+
+    public void ForgetLink(int objectIndex)
+    {
+        lock (Gate)
+        {
+            if (Links.Clear(objectIndex))
+                lastMaintain = 0;
+        }
+    }
+
+    public void ForgetAllLinks()
+    {
+        lock (Gate)
+        {
+            if (Links.Count == 0)
+                return;
+
+            Links.ClearAll();
+            lastMaintain = 0;
+        }
+    }
+
+    /// <summary>
+    /// Every setup held for somebody else's character, whichever way it came; one per character, the one in use
+    /// first. Read with <see cref="Gate"/> held.
+    /// </summary>
+    public IEnumerable<ReceivedSetup> AllReceived()
+    {
+        foreach (var received in Links.All)
+            yield return received;
+
+        foreach (var received in Pairs.All)
+        {
+            if (Links.Find(received.ObjectIndex, received.GameObjectId, string.Empty) == null)
+                yield return received;
+        }
+    }
+
+    /// <summary> True while exactly this code is held for the character at the index. </summary>
+    public bool HoldsLink(int objectIndex, string code)
+    {
+        lock (Gate)
+            return Links.Holds(objectIndex, code);
     }
 
     /// <summary> A sync plugin hands over the setup a pair made for the character at this index. Any thread. </summary>
@@ -214,7 +293,8 @@ internal sealed unsafe class Deformer
         var config = plugin.Configuration;
         foreach (var member in scene)
         {
-            var received = Pairs.Find(member.Slot.ObjectIndex, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Name);
+            var id = member.Slot.IsSet ? member.Slot.GameObjectId : 0;
+            var received = Links.Find(member.Slot.ObjectIndex, id, member.Name) ?? Pairs.Find(member.Slot.ObjectIndex, id, member.Name);
             member.Received = received;
 
             CharacterSetup setup;
@@ -435,6 +515,7 @@ internal sealed unsafe class Deformer
             }
 
             Pairs.Settle(WhoIsAt, now);
+            Links.Settle(WhoIsAt, now);
 
             foreach (var member in scene)
             {
@@ -491,15 +572,17 @@ internal sealed unsafe class Deformer
         {
             var local = Plugin.ObjectTable.LocalPlayer;
             nearby.Clear();
-            foreach (var received in Pairs.All)
+            foreach (var table in (ReadOnlySpan<PairSetups>)[Links, Pairs])
             {
-                if (!received.Settled || string.IsNullOrWhiteSpace(received.Name))
-                    continue;
+                foreach (var received in table.All)
+                {
+                    if (!received.Settled || string.IsNullOrWhiteSpace(received.Name) || !wantedByPairs.Add(received.Name))
+                        continue;
 
-                wantedByPairs.Add(received.Name);
-                var actor = Plugin.ObjectTable[received.ObjectIndex];
-                if (actor != null)
-                    nearby.Add((local != null ? System.Numerics.Vector3.DistanceSquared(actor.Position, local.Position) : 0f, actor, received.Name));
+                    var actor = Plugin.ObjectTable[received.ObjectIndex];
+                    if (actor != null)
+                        nearby.Add((local != null ? System.Numerics.Vector3.DistanceSquared(actor.Position, local.Position) : 0f, actor, received.Name));
+                }
             }
 
             // A link takes two: next to a pair, the user's own character joins as well, and first, so that a
