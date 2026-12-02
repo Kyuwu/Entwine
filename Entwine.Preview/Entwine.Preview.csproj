@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Draws Entwine's windows without the game and saves them as pictures, so a change to the look can be judged
+    before anybody loads the plugin. It compiles the plugin's own sources, puts made-up characters in the scene
+    (the same ones the offline tests use) and runs the real window code through Dalamud's own ImGui library.
+    Run with: dotnet run -c Release, followed by the folder for the pictures (project folder: Entwine.Preview)
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DalamudLibPath>$(AppData)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <!-- The plugin's own sources, compiled as they are. -->
+    <Compile Include="..\Entwine\**\*.cs" Exclude="..\Entwine\bin\**;..\Entwine\obj\**" LinkBase="Plugin" />
+    <!-- The made-up characters of the offline tests. -->
+    <Compile Include="..\Entwine.Tests\Fakes.cs" Link="Tests\Fakes.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Dalamud's libraries are read from where Dalamud lives; nothing of it is copied. -->
+    <Reference Include="Dalamud"><HintPath>$(DalamudLibPath)Dalamud.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Dalamud.Bindings.ImGui"><HintPath>$(DalamudLibPath)Dalamud.Bindings.ImGui.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="FFXIVClientStructs"><HintPath>$(DalamudLibPath)FFXIVClientStructs.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="InteropGenerator.Runtime"><HintPath>$(DalamudLibPath)InteropGenerator.Runtime.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Lumina"><HintPath>$(DalamudLibPath)Lumina.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Lumina.Excel"><HintPath>$(DalamudLibPath)Lumina.Excel.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(DalamudLibPath)Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Serilog"><HintPath>$(DalamudLibPath)Serilog.dll</HintPath><Private>false</Private></Reference>
+    <!-- The one piece that has to sit next to the program: ImGui itself, which is not .NET code. -->
+    <None Include="$(DalamudLibPath)cimgui.dll" Link="cimgui.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

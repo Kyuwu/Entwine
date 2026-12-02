@@ -1,76 +1,34 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Entwine.Bones;
+using Dalamud.Interface;
 using Entwine.Deform;
 using Entwine.Pairs;
 
 namespace Entwine.Windows;
 
-/// <summary> The Scene tab: who takes part, and what each character's plugs and sockets are doing, in plain words. </summary>
+/// <summary> The Scene tab: who takes part, and what each character's parts are doing, in plain words. </summary>
 internal sealed partial class MainWindow
 {
+    private string sceneMessage = string.Empty;
+
     private void DrawSceneTab()
     {
         var deformer = plugin.Deformer;
+        var scale = Theme.Scale;
 
         // The render hook works on the same data; it waits the moment this takes.
         lock (deformer.Gate)
         {
             var scene = deformer.Scene;
-
-            Section("Who takes part");
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted("Add:");
-            ImGui.SameLine();
-            if (CharacterButtons("add") is { } picked)
-            {
-                if (deformer.Add(picked) == null)
-                    sceneMessage = scene.Count >= Deformer.MaxMembers ? $"The scene holds at most {Deformer.MaxMembers} characters." : "That character has no name to remember it by.";
-                else
-                    sceneMessage = string.Empty;
-            }
+            DrawSceneBar(deformer);
 
             if (sceneMessage.Length > 0)
-                ImGui.TextColored(Warn, sceneMessage);
+                Ui.Wrapped(sceneMessage, Theme.Warn);
 
-            if (Tick("Add my party automatically", Config.PartyMode, out var party,
-                    "Party members who are nearby join the scene by themselves and leave it when they leave the party."))
-            {
-                Config.PartyMode = party;
-                Config.Save();
-                deformer.Refresh();
-            }
-
-            if (Tick("Add pairs who send their setup automatically", Config.AcceptFromPairs, out var accept,
-                    "A pair who shares an Entwine setup joins the scene with the parts they chose for their own character, and your character joins next to them. This needs a sync plugin that passes Entwine setups on. Switching it off also stops their setups from being used."))
-            {
-                Config.AcceptFromPairs = accept;
-                Config.Save();
-                deformer.Refresh();
-            }
-
-            if (deformer.LeftOutOfParty.Count > 0)
-            {
-                ImGui.Indent(24f);
-                ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - 90f);
-                ImGui.TextDisabled($"Left out because you removed them: {string.Join(", ", deformer.LeftOutOfParty)}");
-                ImGui.PopTextWrapPos();
-                ImGui.SameLine();
-                if (ImGui.SmallButton("Bring back"))
-                    deformer.BringBackParty();
-                ImGui.Unindent(24f);
-            }
-
-            ImGui.Spacing();
             if (scene.Count == 0)
             {
-                ImGui.PushTextWrapPos(0f);
-                ImGui.TextDisabled("Nobody here yet. Add two characters: target one and press \"My target\", press \"Myself\", or choose from \"Nearby\". Then switch Entwine on at the top. Plugs find the nearest socket on another character by themselves.");
-                ImGui.PopTextWrapPos();
-            }
-            else if (scene.Count == 1)
-            {
-                ImGui.TextDisabled("Add one more character: links form between two different characters.");
+                DrawEmptyScene();
+                return;
             }
 
             SceneMember? remove = null;
@@ -85,24 +43,94 @@ internal sealed partial class MainWindow
             if (remove != null)
                 deformer.Remove(remove, byUser: true);
 
-            Section("Options");
-            if (Tick("Hands hold each other when close", Config.HandsEnabled, out var hands,
-                    "When a hand comes within about 20 cm of another character's hand, the two arms bend so the palms meet, and let go again when they drift apart. Off by default, because it also changes poses where two hands just happen to be near each other."))
-            {
-                Config.HandsEnabled = hands;
-                Config.Save();
-            }
+            if (scene.Count == 1)
+                Ui.Wrapped("Add one more character: links form between two different characters.");
 
-            if (Tick("Show guide lines", Config.ShowGuides, out var guides,
-                    "Drawn over the game while a plug is linked. Cyan: the path the chain aims for. Orange dots: the chain bones. Magenta: the socket and the way into the body."))
+            if (deformer.LeftOutOfParty.Count > 0)
             {
-                Config.ShowGuides = guides;
-                Config.Save();
+                ImGui.Spacing();
+                ImGui.AlignTextToFramePadding();
+                ImGui.PushTextWrapPos(ImGui.GetContentRegionAvail().X - 110f * scale);
+                ImGui.TextColored(Theme.Muted, $"Left out because you removed them: {string.Join(", ", deformer.LeftOutOfParty)}");
+                ImGui.PopTextWrapPos();
+                ImGui.SameLine();
+                if (Ui.Button("Bring back", FontAwesomeIcon.Undo))
+                    deformer.BringBackParty();
             }
         }
     }
 
-    private string sceneMessage = string.Empty;
+    /// <summary> The row above the characters: adding one, and the two things people switch most. </summary>
+    private void DrawSceneBar(Deformer deformer)
+    {
+        var scale = Theme.Scale;
+        if (Ui.Button("Add character", FontAwesomeIcon.Plus, primary: deformer.Scene.Count < 2,
+                tooltip: "Your target, yourself, or anybody nearby. A scene holds up to eight characters."))
+            ImGui.OpenPopup("add");
+
+        if (ImGui.BeginPopup("add"))
+        {
+            if (Pick.Menu() is { } picked)
+            {
+                if (deformer.Add(picked) == null)
+                    sceneMessage = deformer.Scene.Count >= Deformer.MaxMembers ? $"The scene holds at most {Deformer.MaxMembers} characters." : "That character has no name to remember it by.";
+                else
+                    sceneMessage = string.Empty;
+            }
+
+            ImGui.EndPopup();
+        }
+
+        // The two switches sit at the right edge.
+        var hands = Config.HandsEnabled;
+        var party = Config.PartyMode;
+        var handsWidth = Ui.ChipWidth("Hands", FontAwesomeIcon.HandPaper);
+        var partyWidth = Ui.ChipWidth("Party", FontAwesomeIcon.UserFriends);
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - handsWidth - partyWidth - 6f * scale);
+
+        if (Ui.Chip("Hands", FontAwesomeIcon.HandPaper, hands, Theme.Pink,
+                "Hands hold each other when they come close: within about 20 cm the two arms bend so the palms meet, and they let go again when they drift apart."))
+        {
+            Config.HandsEnabled = !hands;
+            Config.Save();
+        }
+
+        ImGui.SameLine(0f, 6f * scale);
+        if (Ui.Chip("Party", FontAwesomeIcon.UserFriends, party, Theme.Blue,
+                "Add my party automatically: party members who are nearby join the scene by themselves and leave it when they leave the party."))
+        {
+            Config.PartyMode = !party;
+            Config.Save();
+            deformer.Refresh();
+        }
+
+        ImGui.Spacing();
+    }
+
+    private void DrawEmptyScene()
+    {
+        var scale = Theme.Scale;
+        var width = ImGui.GetContentRegionAvail().X;
+        ImGui.Dummy(new Vector2(0f, 26f * scale));
+
+        var min = ImGui.GetCursorScreenPos();
+        Ui.Rings(ImGui.GetWindowDrawList(), min + new Vector2(width * 0.5f, 26f * scale), 22f * scale, 5f * scale, 0.55f);
+        ImGui.Dummy(new Vector2(width, 60f * scale));
+
+        Centred("Nobody here yet", Theme.Text);
+        ImGui.Dummy(new Vector2(0f, 2f * scale));
+        Centred("Add two characters with the button above:", Theme.Muted);
+        Centred("your target, yourself, or anybody nearby.", Theme.Muted);
+        Centred(Config.Enabled ? "Parts find each other when they come close." : "Then switch Entwine on at the top.", Theme.Muted);
+    }
+
+    private static void Centred(string text, Vector4 colour)
+    {
+        var width = ImGui.GetContentRegionAvail().X;
+        var size = ImGui.CalcTextSize(text);
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (width - size.X) * 0.5f);
+        ImGui.TextColored(colour, text);
+    }
 
     /// <summary> One character. Returns true when its Remove button was pressed. </summary>
     private bool DrawMemberCard(SceneMember member)
@@ -110,248 +138,217 @@ internal sealed partial class MainWindow
         var remove = false;
         var runtime = member.Runtime;
         var scale = Theme.Scale;
-        var accent = !member.Present ? Dim : member.Source switch
+        var accent = !member.Present ? Theme.Faint : member.Source switch
         {
-            SetupSource.Mine => Theme.Purple,
-            SetupSource.Pair => Theme.PairBlue,
-            SetupSource.Debug => Theme.Orange,
-            _ => Dim,
+            SetupSource.Mine => Theme.Pink,
+            SetupSource.Pair => Theme.Blue,
+            SetupSource.Debug => Theme.Lilac,
+            _ => Theme.Faint,
         };
 
-        BeginCard();
+        if (!Ui.BeginCard("member", accent))
+        {
+            Ui.EndCard();
+            return false;
+        }
 
-        // A dot: green while the character is here, grey while it is away.
-        var origin = ImGui.GetCursorScreenPos();
-        var line = ImGui.GetTextLineHeight();
-        ImGui.GetWindowDrawList().AddCircleFilled(origin + new Vector2(5f * scale, line * 0.5f), 4.5f * scale, ImGui.GetColorU32(member.Present ? Good : Dim));
-        ImGui.Dummy(new Vector2(12f * scale, line));
-        ImGui.SameLine();
-        ImGui.TextUnformatted(member.Name);
-
+        // The first line: here or not, the name, whose setup it uses, and the two buttons.
+        Ui.Dot(member.Present ? Theme.Good : Theme.Faint);
+        ImGui.SameLine(0f, 7f * scale);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(member.Present ? Theme.Text : Theme.Muted, member.Name);
+        ImGui.SameLine(0f, 8f * scale);
         switch (member.Source)
         {
             case SetupSource.Mine:
-                Badge("you", Theme.Purple, "Your own character, with the parts you chose on the My character tab.");
+                Ui.Pill("you", Theme.Pink, "Your own character, with the parts you chose on the My character tab.");
                 break;
             case SetupSource.Pair:
-                Badge("pair", Theme.PairBlue, "Uses the parts this character's own player chose and sent.");
+                Ui.Pill("pair", Theme.Blue, "Uses the parts this character's own player chose and sent.");
                 break;
             case SetupSource.Debug:
-                Badge("by hand", Theme.Orange, member.Received != null
-                    ? "This character sends a setup, but you chose to use the one you made by hand on the Debug tab."
-                    : "Uses a setup you made by hand on this computer (Debug tab). Its player sent none.");
+                Ui.Pill("by hand", Theme.Lilac, member.Received != null
+                    ? "This character sends a setup, but you chose to use the one you made by hand in the settings."
+                    : "Uses a setup you made by hand on this computer. Its player sent none.");
                 break;
             default:
-                Badge("no setup", Dim, "This character sends no setup, so it takes no part.");
+                Ui.Pill("no setup", Theme.Faint, "This character sends no setup, so it takes no part.");
                 break;
         }
 
         if (member.FromParty)
-            Badge("party", Dim, "Added by \"Add my party automatically\".");
+        {
+            ImGui.SameLine(0f, 5f * scale);
+            Ui.Pill("party", Theme.Muted, "Added by the Party switch.");
+        }
 
-        // The buttons sit at the right edge of the card.
         var canSetUp = member.Source == SetupSource.Mine || Config.DebugSetups;
-        var style = ImGui.GetStyle();
-        var removeWidth = ImGui.CalcTextSize("Remove").X + style.FramePadding.X * 2f;
-        var setUpWidth = canSetUp ? ImGui.CalcTextSize("Set up").X + style.FramePadding.X * 2f + style.ItemSpacing.X : 0f;
-        ImGui.SameLine();
-        var room = CardInnerWidth - removeWidth - setUpWidth;
-        if (room > 0f)
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room);
-
+        var frame = ImGui.GetFrameHeight();
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - frame * (canSetUp ? 2f : 1f) - (canSetUp ? 2f * scale : 0f));
         if (canSetUp)
         {
-            if (ImGui.SmallButton("Set up"))
+            if (Ui.IconButton("setup", FontAwesomeIcon.SlidersH,
+                    member.Source == SetupSource.Mine ? "Choose your character's parts." : "Set this character up by hand, in the settings."))
             {
                 if (member.Source == SetupSource.Mine)
-                {
-                    openTab = Tab.Mine;
-                }
+                    tab = Tab.Mine;
                 else
-                {
-                    setupName = member.Name;
-                    openTab = Tab.Debug;
-                }
+                    plugin.OpenSettings(SettingsWindow.Page.Others, member.Name);
             }
 
-            if (ImGui.IsItemHovered())
-                Tooltip(member.Source == SetupSource.Mine ? "Open your character's parts on the My character tab." : "Set this character up by hand on the Debug tab.");
-            ImGui.SameLine();
+            ImGui.SameLine(0f, 2f * scale);
         }
 
-        if (ImGui.SmallButton("Remove"))
+        if (Ui.IconButton("remove", FontAwesomeIcon.Times, "Take this character out of the scene."))
             remove = true;
 
-        ImGui.Indent(18f * scale);
-        if (!member.Present)
-        {
-            ImGui.TextDisabled("Not here right now. It will join again by itself when it appears.");
-        }
-        else if (member.Source == SetupSource.None)
-        {
-            WrapInCard();
-            ImGui.TextDisabled("Sends no setup, so it takes no part. Its player needs Entwine and a sync plugin that passes setups on. To decide its parts yourself, tick \"Set up other characters by hand\" on the Debug tab.");
-            ImGui.PopTextWrapPos();
-        }
-        else if (!Config.Enabled)
-        {
-            ImGui.TextDisabled($"Ready: {Summary(runtime.Setup)}. Switch Entwine on to link.");
-        }
-        else
-        {
-            var shown = 0;
-            foreach (var plug in runtime.Plugs)
-            {
-                if (!plug.Setup.Enabled || (!plug.Found && plug.Problem == "not on this body"))
-                    continue;
-
-                shown++;
-                DrawPlugLine(plug);
-            }
-
-            foreach (var socket in runtime.Sockets)
-            {
-                if (!socket.Setup.Enabled || (!socket.Found && socket.Problem == "not on this body"))
-                    continue;
-
-                shown++;
-                DrawSocketLine(socket);
-            }
-
-            // Hands only get a line while hand-holding is on.
-            var hands = 0;
-            var freeHands = 0;
-            foreach (var hand in runtime.Hands)
-            {
-                if (!hand.Setup.Enabled || (!hand.Found && hand.Problem == "not on this body"))
-                    continue;
-
-                hands++;
-                if (!Config.HandsEnabled)
-                    continue;
-
-                if (!hand.Found)
-                    ImGui.TextColored(Warn, $"{hand.Setup.Name}: {hand.Problem}");
-                else if (hand.Partner != null && hand.Weight > 0.01f)
-                    ImGui.TextColored(Good, $"{hand.Setup.Name}: holding {hand.Partner.Owner.Label}'s {hand.Partner.Setup.Name.ToLowerInvariant()}");
-                else
-                    freeHands++;
-            }
-
-            if (freeHands > 0)
-                ImGui.TextDisabled(freeHands == 1 ? "One hand free." : $"{freeHands} hands free.");
-
-            if (shown == 0 && hands == 0)
-            {
-                WrapInCard();
-                if (member.Source == SetupSource.Pair)
-                    ImGui.TextDisabled("Its player switched every part off, or this body has none of the bones they chose.");
-                else
-                    ImGui.TextColored(Warn, "Nothing to link was found on this body. Press \"Set up\" to choose bones this body has.");
-                ImGui.PopTextWrapPos();
-            }
-            else if (shown == 0 && !Config.HandsEnabled)
-            {
-                WrapInCard();
-                ImGui.TextDisabled("This body has no plug or socket bones. Its hands can hold once hand-holding is ticked below.");
-                ImGui.PopTextWrapPos();
-            }
-        }
-
-        ImGui.Unindent(18f * scale);
-        EndCard(accent);
+        DrawMemberBody(member, runtime);
+        Ui.EndCard();
         return remove;
     }
 
-    /// <summary> What a setup holds, in a few words. </summary>
-    private static string Summary(CharacterSetup setup)
+    private void DrawMemberBody(SceneMember member, Member runtime)
     {
-        var plugs = 0;
-        var sockets = 0;
+        if (!member.Present)
+        {
+            Ui.Wrapped("Not here right now. It joins again by itself when it appears.");
+            return;
+        }
+
+        if (member.Source == SetupSource.None)
+        {
+            Ui.Wrapped("Sends no setup, so it takes no part. Its player needs Entwine and a sync plugin that passes setups on. To decide its parts yourself, switch on \"Set up other characters by hand\" in the settings.");
+            return;
+        }
+
+        if (!Config.Enabled)
+        {
+            Ui.Wrapped($"Ready with {Words.Summary(runtime.Setup)}.");
+            return;
+        }
+
+        var shown = 0;
+        foreach (var plug in runtime.Plugs)
+        {
+            if (!plug.Setup.Enabled || (!plug.Found && plug.Problem == "not on this body"))
+                continue;
+
+            shown++;
+            DrawPlugLine(plug);
+        }
+
+        foreach (var socket in runtime.Sockets)
+        {
+            if (!socket.Setup.Enabled || (!socket.Found && socket.Problem == "not on this body"))
+                continue;
+
+            shown++;
+            DrawSocketLine(socket);
+        }
+
+        // Hands only get a line while hand-holding is on.
         var hands = 0;
-        foreach (var plug in setup.Plugs ?? [])
-            plugs += plug.Enabled ? 1 : 0;
-        foreach (var socket in setup.Sockets ?? [])
-            sockets += socket.Enabled ? 1 : 0;
-        foreach (var hand in setup.Hands ?? [])
-            hands += hand.Enabled ? 1 : 0;
+        var freeHands = 0;
+        foreach (var hand in runtime.Hands)
+        {
+            if (!hand.Setup.Enabled || (!hand.Found && hand.Problem == "not on this body"))
+                continue;
 
-        if (plugs + sockets + hands == 0)
-            return "every part is off";
+            hands++;
+            if (!Config.HandsEnabled)
+                continue;
 
-        return $"{Count(plugs, "plug")}, {Count(sockets, "socket")}, {Count(hands, "hand")}";
+            if (!hand.Found)
+                PartLine(FontAwesomeIcon.HandPaper, hand.Setup.Name, hand.Problem, Theme.Warn, active: false);
+            else if (hand.Partner != null && hand.Weight > 0.01f)
+                PartLine(FontAwesomeIcon.HandPaper, hand.Setup.Name, $"holding {Words.HandLabel(hand.Partner)}", Theme.Text, active: true);
+            else
+                freeHands++;
+        }
+
+        if (freeHands > 0)
+            PartLine(FontAwesomeIcon.HandPaper, freeHands == 1 ? "One hand" : $"{freeHands} hands", "free", Theme.Muted, active: false);
+
+        if (shown == 0 && hands == 0)
+        {
+            if (member.Source == SetupSource.Pair)
+                Ui.Wrapped("Its player switched every part off, or this body has none of the bones they chose.");
+            else
+                Ui.Wrapped("Nothing to link was found on this body. Use the sliders button to choose bones this body has.", Theme.Warn);
+        }
+        else if (shown == 0 && !Config.HandsEnabled)
+        {
+            Ui.Wrapped("This body has no plug or socket bones. Its hands can hold once Hands is switched on above.");
+        }
     }
 
-    private static string Count(int number, string what) => number == 1 ? $"1 {what}" : $"{number} {what}s";
-
-    private static string SocketLabel(SocketState socket) => $"{socket.Owner.Label}, {NameOf(socket.Setup)}";
-
-    private static string NameOf(SocketSetup socket)
-        => socket.Name.Length > 0 ? socket.Name : BoneNames.PlainName(socket.Bone) ?? socket.Bone;
+    /// <summary> One part of a character on one line: what kind, its name, and what it is doing. </summary>
+    private static void PartLine(FontAwesomeIcon icon, string name, string status, Vector4 statusColour, bool active)
+    {
+        var scale = Theme.Scale;
+        var start = ImGui.GetCursorPosX();
+        Ui.Icon(icon, active ? Theme.Blend(0.5f) : Theme.Faint, framed: false);
+        ImGui.SameLine(0f, 6f * scale);
+        ImGui.TextColored(active ? Theme.Text : Theme.Muted, name);
+        ImGui.SameLine(start + 122f * scale);
+        ImGui.PushTextWrapPos(0f);
+        ImGui.TextColored(statusColour, status);
+        ImGui.PopTextWrapPos();
+    }
 
     private void DrawPlugLine(PlugState plug)
     {
-        var name = plug.Setup.Name.Length > 0 ? plug.Setup.Name : "Plug";
+        var name = Words.NameOf(plug.Setup);
+        const FontAwesomeIcon icon = FontAwesomeIcon.LongArrowAltRight;
 
         if (!plug.Found)
         {
-            ImGui.TextColored(Warn, $"{name}: {plug.Problem}");
+            PartLine(icon, name, plug.Problem, Theme.Warn, active: false);
             return;
         }
 
         if (plug.Target != null && plug.Solved && plug.Weight > 0.01f)
         {
-            var target = SocketLabel(plug.Target);
-            if (plug.Depth > 0.0005f)
+            var target = Words.SocketLabel(plug.Target);
+            var inside = plug.Depth > 0.0005f;
+            PartLine(icon, name, inside ? $"in {target}" : $"reaching for {target}", Theme.Text, active: true);
+
+            var indent = 146f * Theme.Scale;
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + indent);
+            Ui.LinkBar(inside ? plug.DepthFraction : 0f, ImGui.GetContentRegionAvail().X,
+                inside ? $"{plug.Depth * 100f:F1} cm deep" : $"{(plug.Distance - plug.Length) * 100f:F1} cm to go");
+            if (plug.BendLimited)
             {
-                ImGui.TextColored(Good, $"{name}: in {target}");
-                ImGui.ProgressBar(plug.DepthFraction, new Vector2(CardInnerWidth, 0f), $"{plug.Depth * 100f:F1} cm deep");
-            }
-            else
-            {
-                ImGui.TextColored(Good, $"{name}: reaching for {target}");
-                ImGui.ProgressBar(0f, new Vector2(CardInnerWidth, 0f), $"{(plug.Distance - plug.Length) * 100f:F1} cm to go");
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + indent);
+                ImGui.TextColored(Theme.Muted, "bending as far as its joints allow");
             }
 
-            if (plug.BendLimited)
-                ImGui.TextDisabled("Bending as far as its joints allow.");
             return;
         }
 
         // Not linked: say why, so it is clear what to change.
-        WrapInCard();
+        string why;
         if (plug.Nearest == null)
-        {
-            ImGui.TextDisabled($"{name}: no socket on another character");
-        }
+            why = "no socket on another character";
         else if (plug.NearestDistance > plug.ReachWorld)
-        {
-            ImGui.TextDisabled($"{name}: too far from {SocketLabel(plug.Nearest)} ({plug.NearestDistance * 100f:F0} cm away, reaches {plug.ReachWorld * 100f:F0} cm)");
-        }
+            why = $"too far from {Words.SocketLabel(plug.Nearest)} ({plug.NearestDistance * 100f:F0} cm away, reaches {plug.ReachWorld * 100f:F0} cm)";
         else if (plug.NearestAngle > plug.Setup.MaxAngle * 0.8f)
-        {
-            ImGui.TextDisabled($"{name}: not pointing at {SocketLabel(plug.Nearest)} ({plug.NearestAngle:F0} degrees off, at most {plug.Setup.MaxAngle:F0})");
-        }
+            why = $"not pointing at {Words.SocketLabel(plug.Nearest)} ({plug.NearestAngle:F0} degrees off, at most {plug.Setup.MaxAngle:F0})";
         else
-        {
-            ImGui.TextDisabled($"{name}: {SocketLabel(plug.Nearest)} is turned away from it");
-        }
+            why = $"{Words.SocketLabel(plug.Nearest)} is turned away from it";
 
-        ImGui.PopTextWrapPos();
+        PartLine(icon, name, why, Theme.Muted, active: false);
     }
 
     private static void DrawSocketLine(SocketState socket)
     {
-        var name = NameOf(socket.Setup);
+        var name = Words.NameOf(socket.Setup);
+        const FontAwesomeIcon icon = FontAwesomeIcon.DotCircle;
         if (!socket.Found)
-        {
-            ImGui.TextColored(Warn, $"{name}: {socket.Problem}");
-            return;
-        }
-
-        if (socket.Occupant != null && socket.Amount > 0.001f)
-            ImGui.TextColored(Good, $"{name}: reacting to {socket.Occupant.Owner.Label} ({socket.Amount * 100f:F0} %)");
+            PartLine(icon, name, socket.Problem, Theme.Warn, active: false);
+        else if (socket.Occupant != null && socket.Amount > 0.001f)
+            PartLine(icon, name, $"reacting to {socket.Occupant.Owner.Label} ({socket.Amount * 100f:F0} %)", Theme.Text, active: true);
         else
-            ImGui.TextDisabled($"{name}: ready");
+            PartLine(icon, name, "ready", Theme.Muted, active: false);
     }
 }

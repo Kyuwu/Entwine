@@ -384,11 +384,22 @@ internal sealed unsafe class Deformer
         plugin.Configuration.Save();
     }
 
+    /// <summary>
+    /// For the offline preview, whose characters are no game objects: gives the skeleton (a Skeleton*) of a scene
+    /// character, or zero. Never set inside the game.
+    /// </summary>
+    internal Func<SceneMember, nint>? SkeletonSource = null;
+
     /// <summary> Reads a scene character's whole skeleton for display. False when the character is not here. </summary>
     public bool ReadSkeleton(SceneMember member, SkeletonView view)
     {
         lock (Gate)
+        {
+            if (SkeletonSource != null)
+                return view.Refresh((FFXIVClientStructs.FFXIV.Client.Graphics.Render.Skeleton*)SkeletonSource(member));
+
             return view.Refresh(member.Slot.Resolve(Plugin.ClientState.IsGPosing, out _));
+        }
     }
 
     /// <summary> Every bone name on a scene character, for the pickers. </summary>

@@ -1,5 +1,6 @@
+using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Entwine.Deform;
+using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
@@ -18,60 +19,66 @@ internal sealed partial class MainWindow
             var name = local?.Name.TextValue ?? string.Empty;
             if (local == null || name.Length == 0)
             {
-                ImGui.Spacing();
-                ImGui.PushTextWrapPos(0f);
-                ImGui.TextDisabled("Log in to a character first. This tab holds the parts of the character you are playing.");
-                ImGui.PopTextWrapPos();
+                ImGui.Dummy(new Vector2(0f, 20f * Theme.Scale));
+                Centred("Not logged in", Theme.Text);
+                Ui.Wrapped("Log in to a character first. This tab holds the parts of the character you are playing.");
                 return;
             }
 
-            Section("Sharing with pairs");
-            if (Tick("Share my setup with my pairs", Config.ShareWithPairs, out var share,
-                    "Lets a sync plugin pick up the parts you switched on below and pass them to your pairs, who then see your character with exactly those parts. Only the parts that are on are passed: their bones and their settings. Not your name, and nothing about what your character does. Entwine itself still sends nothing; without a sync plugin that supports it, nothing leaves this computer."))
+            DrawSharingCard(name);
+
+            if (deformer.Find(name) == null)
             {
-                Config.ShareWithPairs = share;
-                Config.Save();
-                deformer.Refresh();
+                if (Ui.BeginCard("absent", Theme.Warn))
+                {
+                    ImGui.AlignTextToFramePadding();
+                    ImGui.TextColored(Theme.Muted, "Your character is not in the scene, so its body cannot be checked.");
+                    if (Ui.Button("Add myself to the scene", FontAwesomeIcon.Plus, primary: true))
+                        deformer.Add(local);
+                }
+
+                Ui.EndCard();
             }
 
-            DrawSharingStatus(name);
-
-            Section($"{name}'s parts");
-            var member = deformer.Find(name);
-            if (member == null)
-            {
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextDisabled("Your character is not in the scene, so its body cannot be checked.");
-                ImGui.SameLine();
-                if (ImGui.SmallButton("Add myself"))
-                    deformer.Add(local);
-            }
-
-            DrawSetupBody(name);
+            parts.Draw(name, mine: true);
         }
     }
 
-    /// <summary> In plain words: is the user's setup going out, and whose setups came in. </summary>
-    private void DrawSharingStatus(string name)
+    /// <summary> One card: is the user's setup going out, and whose setups came in. </summary>
+    private void DrawSharingCard(string name)
     {
         var deformer = plugin.Deformer;
-        ImGui.Indent(24f * Theme.Scale);
-        ImGui.PushTextWrapPos(0f);
+        var share = Config.ShareWithPairs;
+        if (!Ui.BeginCard("sharing", share ? Theme.Pink : null))
+        {
+            Ui.EndCard();
+            return;
+        }
 
-        if (!Config.ShareWithPairs)
+        if (Ui.SwitchRow("Share my setup with my pairs",
+                "A sync plugin that supports Entwine passes the parts you switched on to your pairs. Not your name, and nothing about what your character does.",
+                ref share))
         {
-            ImGui.TextDisabled("Off. Nothing about your character leaves this computer.");
+            Config.ShareWithPairs = share;
+            Config.Save();
+            deformer.Refresh();
         }
-        else if (deformer.LastAskedForLocal == 0)
+
+        if (Config.ShareWithPairs)
         {
-            ImGui.TextColored(Warn, "Waiting. No sync plugin has asked for your setup yet.");
-            ImGui.TextDisabled("It is passed on as soon as you run a sync plugin that supports Entwine.");
-        }
-        else
-        {
-            var mine = Config.SavedSetup(name);
-            ImGui.TextColored(Good, $"A sync plugin picked up your setup {Ago(deformer.LastAskedForLocal)}.");
-            ImGui.TextDisabled(mine == null ? "It passes on the default parts." : $"It passes on: {Summary(mine)}.");
+            if (deformer.LastAskedForLocal == 0)
+            {
+                Ui.Pill("waiting", Theme.Warn, framed: false);
+                ImGui.SameLine(0f, 8f * Theme.Scale);
+                Ui.Wrapped("No sync plugin has asked for your setup yet. It is passed on as soon as you run one that supports Entwine.");
+            }
+            else
+            {
+                var mine = Config.SavedSetup(name);
+                Ui.Pill("shared", Theme.Good, framed: false);
+                ImGui.SameLine(0f, 8f * Theme.Scale);
+                Ui.Wrapped($"Picked up {Words.Ago(deformer.LastAskedForLocal)}: {(mine == null ? "the default parts" : Words.Summary(mine))}.");
+            }
         }
 
         var count = 0;
@@ -81,14 +88,18 @@ internal sealed partial class MainWindow
                 continue;
 
             if (count++ == 0)
-                ImGui.TextUnformatted(Config.AcceptFromPairs ? "From your pairs right now:" : "Sent by your pairs, but not used (switched off on the Scene tab):");
-            ImGui.BulletText($"{received.Name}: {Summary(received.Setup)}");
+            {
+                Ui.RowLine();
+                ImGui.TextColored(Theme.Muted, Config.AcceptFromPairs ? "From your pairs right now" : "Sent by your pairs, but not used (switched off in the settings)");
+            }
+
+            Ui.Dot(Theme.Blue, framed: false);
+            ImGui.SameLine(0f, 7f * Theme.Scale);
+            ImGui.TextUnformatted(received.Name);
+            ImGui.SameLine(0f, 8f * Theme.Scale);
+            ImGui.TextColored(Theme.Muted, Words.Summary(received.Setup));
         }
 
-        if (count == 0 && deformer.LastReceived != 0)
-            ImGui.TextDisabled("No pair nearby is sending a setup right now.");
-
-        ImGui.PopTextWrapPos();
-        ImGui.Unindent(24f * Theme.Scale);
+        Ui.EndCard();
     }
 }

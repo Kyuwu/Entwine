@@ -10,3 +10,6 @@ obj/
 
 # Local settings of tools
 .claude/
+
+# Pictures from the preview tool
+preview/

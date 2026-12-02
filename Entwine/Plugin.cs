@@ -39,6 +39,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private readonly WindowSystem windowSystem = new("Entwine");
     private readonly MainWindow mainWindow;
+    private readonly SettingsWindow settingsWindow;
 
     public Plugin()
     {
@@ -51,8 +52,11 @@ public sealed class Plugin : IDalamudPlugin
         Deformer = new Deformer(this);
         Overlay = new Overlay(this);
         Picker = new BonePicker(this);
+        Theme.PushIconFont = () => PluginInterface.UiBuilder.IconFontHandle.Push();
         mainWindow = new MainWindow(this) { IsOpen = Configuration.WindowOpen };
+        settingsWindow = new SettingsWindow(this);
         windowSystem.AddWindow(mainWindow);
+        windowSystem.AddWindow(settingsWindow);
 
         // The hook finds its place in the game by signature. When that fails it stays out of the game entirely
         // and the plugin only shows why.
@@ -63,14 +67,14 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open or close the Entwine window. \"/entwine off\" stops all bone changes, \"/entwine on\" allows them again.",
+            HelpMessage = "Open or close the Entwine window. \"/entwine settings\" opens the settings, \"/entwine off\" stops all bone changes, \"/entwine on\" allows them again.",
         });
 
-        // The window and the overlay are meant for GPose, where plugin windows are hidden by default.
+        // The windows and the overlay are meant for GPose, where plugin windows are hidden by default.
         PluginInterface.UiBuilder.DisableGposeUiHide = true;
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
-        PluginInterface.UiBuilder.OpenConfigUi += ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi += OpenSettingsUi;
 
         FileLog.Write(RenderHook.Failure == null
             ? $"render hook at ffxiv_dx11.exe+{RenderHook.ModuleOffset:X}; main switch {(Configuration.Enabled ? "on" : "off")}; {Deformer.Scene.Count} character(s) remembered"
@@ -123,8 +127,9 @@ public sealed class Plugin : IDalamudPlugin
     {
         PluginInterface.UiBuilder.Draw -= Draw;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
-        PluginInterface.UiBuilder.OpenConfigUi -= ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi -= OpenSettingsUi;
         CommandManager.RemoveHandler(CommandName);
+        Theme.PushIconFont = null;
 
         // First, so that no other plugin calls into a plugin that is half gone.
         Ipc.Dispose();
@@ -195,6 +200,10 @@ public sealed class Plugin : IDalamudPlugin
             case "on":
                 SetEnabled(true);
                 break;
+            case "settings":
+            case "config":
+                OpenSettings();
+                break;
             default:
                 ToggleMainUi();
                 break;
@@ -214,4 +223,10 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     private void ToggleMainUi() => mainWindow.Toggle();
+
+    private void OpenSettingsUi() => OpenSettings();
+
+    /// <summary> Opens the settings window on a page; for the Other characters page, on one character. </summary>
+    internal void OpenSettings(SettingsWindow.Page page = SettingsWindow.Page.General, string? character = null)
+        => settingsWindow.Show(page, character);
 }

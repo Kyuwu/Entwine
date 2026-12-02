@@ -33,12 +33,14 @@ Website: https://entwine.kyuwu.com
 
 Type `/entwine` to open the window. The switch at the top right turns Entwine on and off.
 
-1. **My character** tab: tick what your own character has. Every part says whether your body has the bones for
-   it. "Adjust" holds the one or two settings most people touch.
-2. **Scene** tab: add the characters that take part (your target, yourself, or anyone nearby). "Add my party
-   automatically" does it for you.
+1. **My character** tab: switch on what your own character has. Every part says whether your body has the bones
+   for it. The sliders button beside a part holds the one or two settings most people touch.
+2. **Scene** tab: "Add character" adds who takes part (your target, yourself, or anyone nearby). The **Party**
+   switch adds your party for you.
 3. Switch Entwine on. Parts link to the nearest matching part on another character by themselves.
-4. Hand-holding is its own switch on the Scene tab: "Hands hold each other when close".
+4. Hand-holding is its own switch on the Scene tab: **Hands**.
+
+Everything that is set once and left alone sits in the settings window: the gear button, or `/entwine settings`.
 
 `/entwine off` stops all bone changes at once; `/entwine on` allows them again.
 
@@ -48,19 +50,19 @@ Everything is worked out on your own computer from the characters you see, so wh
 screen. For somebody else to see the same, they run Entwine too, and both sides need to know what each
 character has. There are two ways to get there.
 
-**Through a sync plugin.** Tick "Share my setup with my pairs" on the My character tab. A sync plugin that
+**Through a sync plugin.** Switch on "Share my setup with my pairs" on the My character tab. A sync plugin that
 supports Entwine then picks up the parts you switched on and passes them to your pairs; their Entwine uses them
 for your character, and yours uses theirs. Each player decides for their own character and nobody else's. What
 is passed on: the parts that are on, with their bones and settings. Not your name, and nothing about what your
-character does. It is off until you tick it, and Entwine itself still sends nothing anywhere: without such a
-sync plugin, nothing leaves your computer.
+character does. It is off until you switch it on, and Entwine itself still sends nothing anywhere: without such
+a sync plugin, nothing leaves your computer.
 
 No sync plugin supports this yet. What Entwine offers them is described in [docs/IPC.md](docs/IPC.md).
 
-**By hand.** The Debug tab keeps the way Entwine worked before: with "Set up other characters by hand" ticked
-(it is, to begin with), you decide there what any other character has, saved under its name on your computer.
-"Copy code" and "Paste code" pass a character's setup along as one line of text, by whatever means you like. A
-character that sends its own setup uses that one instead.
+**By hand.** The settings window keeps the way Entwine worked before, on its "Other characters" page: with "Set
+up other characters by hand" on (it is, to begin with), you decide there what any other character has, saved
+under its name on your computer. "Copy code" and "Paste code" pass a character's setup along as one line of
+text, by whatever means you like. A character that sends its own setup uses that one instead.
 
 ## What it changes
 
@@ -95,7 +97,18 @@ dotnet build Entwine.Tests/Entwine.Tests.csproj -c Release
 Entwine.Tests/bin/Release/net10.0/Entwine.Tests.exe
 ```
 
+## Seeing the windows without the game
+
+`Entwine.Preview` draws the plugin's real windows with Dalamud's own ImGui library, on made-up characters that
+the real link engine works on, and saves every tab and page as a picture. A change to the look can be judged
+before anybody loads the plugin:
+
+```
+dotnet run --project Entwine.Preview/Entwine.Preview.csproj -c Release -- some/folder
+```
+
 ## Thanks
 
 To the people behind Customize+, Ktisis, Brio and FFXIVClientStructs, whose open work showed where in the frame a
-skeleton can be read and changed safely. The window's colours follow Lightless Sync's palette.
+skeleton can be read and changed safely. The settings window borrows its layout from Lightless Sync: a list of
+pages on the left, the page beside it. The colours are Entwine's own: pink for you, blue for the others.

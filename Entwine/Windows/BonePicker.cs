@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Entwine.Bones;
 using Entwine.Deform;
 
@@ -200,12 +201,18 @@ internal sealed unsafe class BonePicker
         if (!Active || Member == null)
             return;
 
-        ImGui.PushTextWrapPos(0f);
-        ImGui.TextColored(new Vector4(0.4f, 0.85f, 1f, 1f), $"Picking on {Member.Name}: {Prompt}");
+        if (!Ui.BeginCard("picking", Theme.Blue))
+        {
+            Ui.EndCard();
+            return;
+        }
+
+        Ui.Heading(FontAwesomeIcon.Crosshairs, $"Picking on {Member.Name}");
+        Ui.Wrapped(Prompt.Length > 0 ? char.ToUpperInvariant(Prompt[0]) + Prompt[1..] : Prompt, Theme.Text);
         if (!present)
-            ImGui.TextColored(new Vector4(1f, 0.8f, 0.3f, 1f), "This character is not on screen right now, so there is no skeleton to click.");
+            Ui.Wrapped("This character is not on screen right now, so there is no skeleton to click.", Theme.Warn);
         else
-            ImGui.TextDisabled("The dots on the body are its bones. Rest the mouse on one to see its name. The camera works as usual.");
+            Ui.Wrapped("The dots on the body are its bones. Rest the mouse on one to see its name. The camera works as usual.");
 
         if (selected.Count > 0)
         {
@@ -216,33 +223,37 @@ internal sealed unsafe class BonePicker
                     names.Add(Describe(node));
             }
 
-            ImGui.TextUnformatted(Kind == PickKind.Chain ? $"Chain: {string.Join("  >  ", names)}" : $"Picked: {string.Join(", ", names)}");
+            Ui.Wrapped(Kind == PickKind.Chain ? $"Chain: {string.Join("  >  ", names)}" : $"Picked: {string.Join(", ", names)}", Theme.Blue);
         }
 
         if (Message.Length > 0)
-            ImGui.TextColored(MessageBad ? new Vector4(1f, 0.4f, 0.4f, 1f) : new Vector4(0.45f, 0.9f, 0.45f, 1f), Message);
-        ImGui.PopTextWrapPos();
+            Ui.Wrapped(Message, MessageBad ? Theme.Bad : Theme.Good);
 
         if (Kind is PickKind.Chain or PickKind.Bones)
         {
             ImGui.BeginDisabled(!CanFinish);
-            if (ImGui.Button("Done"))
+            if (Ui.Button("Done", FontAwesomeIcon.Check, primary: true))
                 Finish();
             ImGui.EndDisabled();
             ImGui.SameLine();
         }
 
-        if (ImGui.Button("Cancel"))
+        if (Ui.Button("Cancel", FontAwesomeIcon.Times))
             Cancel();
 
-        ImGui.TextDisabled("Show:");
+        // Which bones are shown as dots: the fewer, the easier to hit the right one.
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Faint, "Show");
         for (var group = 0; group < show.Length; group++)
         {
-            ImGui.SameLine();
-            ImGui.Checkbox(GroupLabel[group], ref show[group]);
+            ImGui.SameLine(0f, 5f * Theme.Scale);
+            if (ImGui.GetContentRegionAvail().X < Ui.ChipWidth(GroupLabel[group], FontAwesomeIcon.Eye))
+                ImGui.NewLine();
+            if (Ui.Chip(GroupLabel[group], show[group] ? FontAwesomeIcon.Eye : FontAwesomeIcon.EyeSlash, show[group], Theme.Blue))
+                show[group] = !show[group];
         }
 
-        ImGui.Separator();
+        Ui.EndCard();
     }
 
     // ---- the skeleton over the game ----

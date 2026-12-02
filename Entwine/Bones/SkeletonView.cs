@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using System.Text;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using ObjectType = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType;
 
@@ -49,7 +50,14 @@ internal sealed unsafe class SkeletonView
         if (draw == null || draw->GetObjectType() != ObjectType.CharacterBase)
             return false;
 
-        var skeleton = ((CharacterBase*)draw)->Skeleton;
+        return Refresh(((CharacterBase*)draw)->Skeleton);
+    }
+
+    /// <summary> Reads a skeleton's bones as they are right now. False when there is nothing to read. </summary>
+    public bool Refresh(Skeleton* skeleton)
+    {
+        LayoutChanged = false;
+        HasSkeleton = false;
         if (skeleton == null || skeleton->PartialSkeletons == null || skeleton->PartialSkeletonCount == 0)
             return false;
 

@@ -1,31 +1,51 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Entwine.Bones;
 using Entwine.Deform;
 
 namespace Entwine.Windows;
 
 /// <summary>
-/// A character's parts as most people need them: a list of ready-made parts to tick, one or two plain sliders
-/// each, and a way to add a part of your own by clicking on the body. Every other setting lives under "advanced".
-/// Shown for the user's own character on the My character tab, and for anyone else on the Debug tab.
+/// A character's parts as most people need them: a list of ready-made parts to switch on, one or two plain
+/// sliders each, and a way to add a part of your own by clicking on the body. Every other setting sits behind
+/// "Every setting". Shown for the user's own character in the main window, and for anyone else in the settings.
 /// </summary>
-internal sealed partial class MainWindow
+internal sealed partial class PartsEditor
 {
-    // Which bones the chosen character's body has.
-    private readonly SkeletonView setupView = new();
-    private readonly HashSet<string> bonesLogged = new(StringComparer.Ordinal);
+    private readonly Plugin plugin;
 
-    // The part whose "Adjust" panel is open; only one at a time keeps the list short.
+    // Which bones the chosen character's body has.
+    private readonly SkeletonView view = new();
+    private readonly HashSet<string> bonesLogged = new(StringComparer.Ordinal);
+    private readonly BoneCombo boneCombo = new();
+
+    // The part whose settings are open; only one at a time keeps the list short.
     private object? adjusting;
 
-    /// <summary>
-    /// The parts of one character: ready-made ones to tick, the user's own, and every setting behind "advanced".
-    /// Called with the deformer's gate held.
-    /// </summary>
-    private void DrawSetupBody(string name)
+    private bool showEverySetting;
+    private string message = string.Empty;
+    private bool messageBad;
+
+    public PartsEditor(Plugin plugin) => this.plugin = plugin;
+
+    private Configuration Config => plugin.Configuration;
+
+    private static float S => Theme.Scale;
+
+    /// <summary> Forgets what was open, for when another character is chosen. </summary>
+    public void Reset()
+    {
+        adjusting = null;
+        message = string.Empty;
+    }
+
+    /// <summary> The parts of one character. Called with the deformer's gate held. </summary>
+    /// <param name="mine"> The user's own character, which changes a few words. </param>
+    public void Draw(string name, bool mine)
     {
         var deformer = plugin.Deformer;
         var setup = Config.SetupFor(name);
@@ -33,53 +53,58 @@ internal sealed partial class MainWindow
 
         // Which bones this body has, so each part can say whether it will work here.
         HashSet<string>? has = null;
-        if (member != null && deformer.ReadSkeleton(member, setupView))
+        if (member != null && deformer.ReadSkeleton(member, view))
         {
-            has = setupView.Names;
-            if (setupView.LayoutChanged && bonesLogged.Add($"{member.Name}/{setupView.Tree.Count}"))
-                FileLog.Write($"bones of {member.Name} ({setupView.Tree.Count}): {setupView.DescribeBones()}");
+            has = view.Names;
+            if (view.LayoutChanged && bonesLogged.Add($"{member.Name}/{view.Tree.Count}"))
+                FileLog.Write($"bones of {member.Name} ({view.Tree.Count}): {view.DescribeBones()}");
         }
 
-        if (member != null && has == null)
-            ImGui.TextDisabled("This character is not here right now, so its body cannot be checked.");
+        ImGui.PushID(name);
+        DrawPartsCard(setup, member, has, mine ? "My parts" : $"{name}'s parts");
+        DrawAddCard(setup, member, has != null);
+        DrawFooter(setup, member, mine);
+        ImGui.PopID();
+    }
 
+    // ---- the list ----
+
+    private void DrawPartsCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, string title)
+    {
+        if (!Ui.BeginCard("parts"))
+        {
+            Ui.EndCard();
+            return;
+        }
+
+        // The title, and three quick choices at the right.
+        Ui.Icon(FontAwesomeIcon.PuzzlePiece, Theme.Pink);
+        ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Quick choice:");
-        ImGui.SameLine();
-        if (ImGui.Button("Everything"))
-            ApplyPreset(setup, SetupPreset.Everything);
-        if (ImGui.IsItemHovered())
-            Tooltip("Switches on every ready-made part. Parts this body has no bones for simply stay idle.");
-        ImGui.SameLine();
-        if (ImGui.Button("Hands only"))
-            ApplyPreset(setup, SetupPreset.HandsOnly);
-        ImGui.SameLine();
-        if (ImGui.Button("Nothing"))
-            ApplyPreset(setup, SetupPreset.Nothing);
-        if (ImGui.IsItemHovered())
-            Tooltip("Switches every part off. This character then takes no part in any link.");
+        ImGui.TextUnformatted(title);
 
-        ImGui.Spacing();
+        var everything = Ui.ButtonWidth("Everything");
+        var handsOnly = Ui.ButtonWidth("Hands only");
+        var nothing = Ui.ButtonWidth("Nothing");
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - everything - handsOnly - nothing - 8f * S);
+        if (Ui.Button("Everything", tooltip: "Switches on every ready-made part. Parts this body has no bones for simply stay idle."))
+            ApplyPreset(setup, SetupPreset.Everything);
+        ImGui.SameLine(0f, 4f * S);
+        if (Ui.Button("Hands only", tooltip: "Only the two hands, for holding hands."))
+            ApplyPreset(setup, SetupPreset.HandsOnly);
+        ImGui.SameLine(0f, 4f * S);
+        if (Ui.Button("Nothing", tooltip: "Switches every part off. This character then takes no part in any link."))
+            ApplyPreset(setup, SetupPreset.Nothing);
+
+        if (member != null && has == null)
+            Ui.Wrapped("This character is not here right now, so its body cannot be checked.");
+
+        Ui.RowLine();
         foreach (var template in PartTemplates.All)
             DrawTemplateRow(setup, member, has, template);
 
         DrawOwnParts(setup, member, has);
-
-        ImGui.Separator();
-        DrawAddOwn(setup, member, has != null);
-        ImGui.Separator();
-
-        if (ImGui.TreeNode("Copy or paste as a code, or start over"))
-        {
-            DrawSetupActions(setup);
-            ImGui.TreePop();
-        }
-
-        if (ImGui.CollapsingHeader("Every setting (advanced)"))
-        {
-            Func<List<string>> bones = () => member != null ? deformer.BoneNamesOf(member) : [];
-            DrawAdvancedSetup(setup, member, bones);
-        }
+        Ui.EndCard();
     }
 
     private void ApplyPreset(CharacterSetup setup, SetupPreset preset)
@@ -88,25 +113,11 @@ internal sealed partial class MainWindow
         Config.Save();
     }
 
-    // ---- ready-made parts ----
-
     private void DrawTemplateRow(CharacterSetup setup, SceneMember? member, HashSet<string>? has, PartTemplate template)
     {
         ImGui.PushID(template.Id);
 
         var on = PartTemplates.IsOn(setup, template.Id);
-        if (ImGui.Checkbox("##on", ref on))
-        {
-            PartTemplates.Set(setup, template.Id, on);
-            Config.Save();
-        }
-
-        ImGui.SameLine();
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(template.Label);
-        if (ImGui.IsItemHovered())
-            Tooltip(template.Description);
-
         bool? onBody = has == null ? null : template.Needs.All(has.Contains);
         object? part = template.Kind switch
         {
@@ -115,9 +126,11 @@ internal sealed partial class MainWindow
             _ => (setup.Hands ?? []).FirstOrDefault(h => h.Template == template.Id),
         };
 
-        ImGui.SameLine(130f);
-        DrawPartStatus(member, part, on, onBody, template.Kind);
-        DrawAdjustButton(part, on && part != null);
+        if (DrawRow(template.Label, null, template.Description, ref on, member, part, onBody, template.Kind, on && part != null))
+        {
+            PartTemplates.Set(setup, template.Id, on);
+            Config.Save();
+        }
 
         if (part != null && ReferenceEquals(adjusting, part))
             DrawAdjustPanel(setup, member, has != null, part, own: false);
@@ -125,8 +138,7 @@ internal sealed partial class MainWindow
         ImGui.PopID();
     }
 
-    // ---- parts the user made ----
-
+    /// <summary> Parts the user made by clicking on the body. </summary>
     private void DrawOwnParts(CharacterSetup setup, SceneMember? member, HashSet<string>? has)
     {
         var own = new List<(object Part, string Name, PartKind Kind, bool? OnBody)>();
@@ -151,32 +163,67 @@ internal sealed partial class MainWindow
         if (own.Count == 0)
             return;
 
-        ImGui.Spacing();
-        ImGui.TextDisabled("Your own parts");
+        Ui.RowLine();
+        ImGui.TextColored(Theme.Faint, "Your own parts");
         for (var i = 0; i < own.Count; i++)
         {
             var (part, name, kind, onBody) = own[i];
             ImGui.PushID($"own{i}");
 
             var on = IsEnabled(part);
-            if (ImGui.Checkbox("##on", ref on))
+            if (DrawRow(name.Length > 0 ? name : "Unnamed", kind.ToString().ToLowerInvariant(), null, ref on, member, part, onBody, kind, true))
             {
                 SetEnabled(part, on);
                 Config.Save();
             }
-
-            ImGui.SameLine();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted($"{(name.Length > 0 ? name : "Unnamed")}  ({kind.ToString().ToLowerInvariant()})");
-            ImGui.SameLine(230f);
-            DrawPartStatus(member, part, on, onBody, kind);
-            DrawAdjustButton(part, true);
 
             if (ReferenceEquals(adjusting, part))
                 DrawAdjustPanel(setup, member, has != null, part, own: true);
 
             ImGui.PopID();
         }
+    }
+
+    /// <summary>
+    /// One part on one line: its switch, its name, what it is doing, and the button that opens its settings.
+    /// Returns true when the switch was flipped.
+    /// </summary>
+    private bool DrawRow(string label, string? kindNote, string? description, ref bool on, SceneMember? member, object? part, bool? onBody, PartKind kind, bool adjustable)
+    {
+        var start = ImGui.GetCursorPosX();
+        var flipped = Ui.Switch("##on", ref on, kind == PartKind.Hand ? Theme.Blend(0.5f) : Theme.Pink);
+        ImGui.SameLine(0f, 10f * S);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(on ? Theme.Text : Theme.Muted, label);
+        if (description != null && ImGui.IsItemHovered())
+            Ui.Tooltip(description);
+        if (kindNote != null)
+        {
+            ImGui.SameLine(0f, 6f * S);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Faint, kindNote);
+        }
+
+        // What it is doing, in the room that is left before the button.
+        var frame = ImGui.GetFrameHeight();
+        var buttonX = ImGui.GetContentRegionMax().X - frame;
+        var (status, colour) = Status(member, part, on, onBody, kind);
+        if (status.Length > 0)
+        {
+            ImGui.SameLine(start + 168f * S);
+            ImGui.AlignTextToFramePadding();
+            ImGui.PushTextWrapPos(buttonX - 8f * S);
+            ImGui.TextColored(colour, status);
+            ImGui.PopTextWrapPos();
+        }
+
+        ImGui.SameLine(buttonX);
+        ImGui.BeginDisabled(!adjustable || part == null);
+        var open = part != null && ReferenceEquals(adjusting, part);
+        if (Ui.IconButton("adjust", open ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.SlidersH, open ? "Close" : "Adjust", open ? Theme.Pink : null))
+            adjusting = open ? null : part;
+        ImGui.EndDisabled();
+        return flipped;
     }
 
     private static string FirstBone(string bones)
@@ -200,40 +247,23 @@ internal sealed partial class MainWindow
         }
     }
 
-    // ---- one row's pieces ----
-
     /// <summary> In a few words: does this part work on this body, and what is it doing. </summary>
-    private void DrawPartStatus(SceneMember? member, object? part, bool on, bool? onBody, PartKind kind)
+    private (string Text, Vector4 Colour) Status(SceneMember? member, object? part, bool on, bool? onBody, PartKind kind)
     {
         if (onBody == false)
-        {
-            ImGui.TextDisabled(kind == PartKind.Hand ? "not on this body" : "this body has no bones for it");
-            return;
-        }
+            return (kind == PartKind.Hand ? "not on this body" : "no bones for it on this body", Theme.Faint);
 
         if (!on)
-        {
-            ImGui.TextDisabled("off");
-            return;
-        }
+            return ("off", Theme.Faint);
 
         if (onBody == null || member == null || part == null)
-        {
-            ImGui.TextDisabled(string.Empty);
-            return;
-        }
+            return (string.Empty, Theme.Muted);
 
         if (kind == PartKind.Hand && !Config.HandsEnabled)
-        {
-            ImGui.TextColored(Warn, "hand-holding is switched off");
-            return;
-        }
+            return ("hand-holding is switched off", Theme.Warn);
 
         if (!Config.Enabled)
-        {
-            ImGui.TextColored(Good, "ready");
-            return;
-        }
+            return ("ready", Theme.Good);
 
         // What the engine is doing with it this frame.
         switch (part)
@@ -241,54 +271,46 @@ internal sealed partial class MainWindow
             case PlugSetup plug:
                 var plugState = member.Runtime.Plugs.FirstOrDefault(s => ReferenceEquals(s.Setup, plug));
                 if (plugState == null || !plugState.Found)
-                    ImGui.TextColored(Warn, plugState?.Problem is { Length: > 0 } problem ? problem : "ready");
-                else if (plugState.Target != null && plugState.Weight > 0.01f)
-                    ImGui.TextColored(Good, plugState.Depth > 0.0005f ? $"in {SocketLabel(plugState.Target)}" : $"reaching for {SocketLabel(plugState.Target)}");
-                else
-                    ImGui.TextColored(Good, "ready, nothing in reach");
-                break;
+                    return (plugState?.Problem is { Length: > 0 } problem ? problem : "ready", Theme.Warn);
+                if (plugState.Target != null && plugState.Weight > 0.01f)
+                    return (plugState.Depth > 0.0005f ? $"in {Words.SocketLabel(plugState.Target)}" : $"reaching for {Words.SocketLabel(plugState.Target)}", Theme.Blend(0.5f));
+                return ("ready, nothing in reach", Theme.Good);
 
             case SocketSetup socket:
                 var socketState = member.Runtime.Sockets.FirstOrDefault(s => ReferenceEquals(s.Setup, socket));
                 if (socketState == null || !socketState.Found)
-                    ImGui.TextColored(Warn, socketState?.Problem is { Length: > 0 } problem2 ? problem2 : "ready");
-                else if (socketState.Occupant != null && socketState.Amount > 0.001f)
-                    ImGui.TextColored(Good, $"reacting to {socketState.Occupant.Owner.Label}");
-                else
-                    ImGui.TextColored(Good, "ready");
-                break;
+                    return (socketState?.Problem is { Length: > 0 } problem2 ? problem2 : "ready", Theme.Warn);
+                if (socketState.Occupant != null && socketState.Amount > 0.001f)
+                    return ($"reacting to {socketState.Occupant.Owner.Label}", Theme.Blend(0.5f));
+                return ("ready", Theme.Good);
 
             case HandSetup hand:
                 var handState = member.Runtime.Hands.FirstOrDefault(s => ReferenceEquals(s.Setup, hand));
                 if (handState == null || !handState.Found)
-                    ImGui.TextColored(Warn, handState?.Problem is { Length: > 0 } problem3 ? problem3 : "ready");
-                else if (handState.Partner != null && handState.Weight > 0.01f)
-                    ImGui.TextColored(Good, $"holding {handState.Partner.Owner.Label}'s {handState.Partner.Setup.Name.ToLowerInvariant()}");
-                else
-                    ImGui.TextColored(Good, "ready, free");
-                break;
+                    return (handState?.Problem is { Length: > 0 } problem3 ? problem3 : "ready", Theme.Warn);
+                if (handState.Partner != null && handState.Weight > 0.01f)
+                    return ($"holding {Words.HandLabel(handState.Partner)}", Theme.Blend(0.5f));
+                return ("ready, free", Theme.Good);
         }
+
+        return (string.Empty, Theme.Muted);
     }
 
-    private void DrawAdjustButton(object? part, bool available)
-    {
-        ImGui.SameLine(ImGui.GetContentRegionAvail().X - 52f + ImGui.GetCursorPosX());
-        ImGui.BeginDisabled(!available || part == null);
-        var open = part != null && ReferenceEquals(adjusting, part);
-        if (ImGui.SmallButton(open ? "Close" : "Adjust"))
-            adjusting = open ? null : part;
-        ImGui.EndDisabled();
-    }
+    // ---- one part's own settings ----
 
     /// <summary> The few settings most people touch, plus picking other bones by clicking on the body. </summary>
     private void DrawAdjustPanel(CharacterSetup setup, SceneMember? member, bool bodyHere, object part, bool own)
     {
-        ImGui.Indent(28f);
+        // An inset block with a line down its left side, so it reads as belonging to the row above.
+        var indent = 46f * S;
+        var top = ImGui.GetCursorScreenPos();
+        ImGui.Indent(indent);
+        ImGui.BeginGroup();
 
         if (own)
         {
             var name = part switch { PlugSetup p => p.Name, SocketSetup s => s.Name, HandSetup h => h.Name, _ => string.Empty };
-            ImGui.SetNextItemWidth(180f);
+            ImGui.SetNextItemWidth(200f * S);
             if (ImGui.InputText("Name", ref name, 32))
             {
                 switch (part)
@@ -316,19 +338,17 @@ internal sealed partial class MainWindow
             case SocketSetup socket:
                 if (PartTemplates.Find(socket.Template) is { Opens: false })
                 {
-                    ImGui.PushTextWrapPos(0f);
-                    ImGui.TextDisabled("Entwine guides the plug in. Open the mouth yourself with an expression or a pose.");
-                    ImGui.PopTextWrapPos();
+                    Ui.Wrapped("Entwine guides the plug in. Open the mouth yourself with an expression or a pose.");
                 }
                 else
                 {
                     var opening = PartTemplates.GetOpening(socket) * 100f;
-                    ImGui.SetNextItemWidth(200f);
+                    ImGui.SetNextItemWidth(200f * S);
                     if (ImGui.SliderFloat("Opens", ref opening, 0f, 100f, "%.0f %% wider"))
                         PartTemplates.SetOpening(socket, opening / 100f);
                     if (ImGui.IsItemDeactivatedAfterEdit())
                         Config.Save();
-                    Help("How much wider the socket gets when the plug is fully in. 0 leaves it as it is.");
+                    Ui.Help("How much wider the socket gets when the plug is fully in. 0 leaves it as it is.");
                 }
 
                 if (socket.Kind == SocketKind.Hole)
@@ -346,18 +366,19 @@ internal sealed partial class MainWindow
                 Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", v => hand.FingerCurl = v,
                     "How far the fingers close around the other hand. 0 leaves them as the animation has them.");
                 var facePalms = hand.FacePalms;
-                if (ImGui.Checkbox("Turn the palm toward the other hand", ref facePalms))
+                if (Ui.Switch("Turn the palm toward the other hand", ref facePalms,
+                        "While holding, the wrist turns so the two palms touch and the hands lie across each other. Both hands need this on. Off: the hand keeps the angle the animation gave it."))
                 {
                     hand.FacePalms = facePalms;
                     Config.Save();
                 }
 
-                Help("While holding, the wrist turns so the two palms touch and the hands lie across each other. Both hands need this ticked. Off: the hand keeps the angle the animation gave it.");
                 if (!Config.HandsEnabled)
                 {
-                    ImGui.TextColored(Warn, "Hands only hold while hand-holding is switched on.");
+                    ImGui.AlignTextToFramePadding();
+                    ImGui.TextColored(Theme.Warn, "Hands only hold while hand-holding is on.");
                     ImGui.SameLine();
-                    if (ImGui.SmallButton("Switch it on"))
+                    if (Ui.Button("Switch it on"))
                     {
                         Config.HandsEnabled = true;
                         Config.Save();
@@ -371,7 +392,7 @@ internal sealed partial class MainWindow
         if (own)
         {
             ImGui.SameLine();
-            if (ImGui.SmallButton("Remove this part"))
+            if (Ui.Button("Remove this part", FontAwesomeIcon.Trash))
             {
                 switch (part)
                 {
@@ -385,56 +406,73 @@ internal sealed partial class MainWindow
             }
         }
 
-        ImGui.Unindent(28f);
-        ImGui.Spacing();
+        ImGui.EndGroup();
+        ImGui.Unindent(indent);
+
+        var bottom = ImGui.GetItemRectMax().Y;
+        var x = top.X + 17f * S;
+        ImGui.GetWindowDrawList().AddLine(new Vector2(x, top.Y), new Vector2(x, bottom), Theme.U32(Theme.Pink, 0.55f), 2f * S);
+        ImGui.Dummy(new Vector2(0f, 2f * S));
+    }
+
+    private void Slider(string label, float value, float min, float max, string format, Action<float> set, string? help = null)
+    {
+        ImGui.SetNextItemWidth(200f * S);
+        var v = value;
+        if (ImGui.SliderFloat(label, ref v, min, max, format))
+            set(Math.Clamp(v, min, max));
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            Config.Save();
+        if (help != null)
+            Ui.Help(help);
     }
 
     private void PickButton(string label, SceneMember? member, bool bodyHere, Action start)
     {
         ImGui.BeginDisabled(member == null || !bodyHere);
-        if (ImGui.SmallButton(label))
+        if (Ui.Button(label, FontAwesomeIcon.Crosshairs,
+                tooltip: member == null || !bodyHere
+                    ? "The character has to be in the scene and on screen for this."
+                    : "Shows the skeleton on the body. Click a bone there instead of typing its name."))
             start();
         ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Tooltip(member == null || !bodyHere
-                ? "The character has to be in the scene and on screen for this."
-                : "Shows the skeleton on the body. Click a bone there instead of typing its name.");
     }
 
     // ---- adding a part by clicking on the body ----
 
-    private void DrawAddOwn(CharacterSetup setup, SceneMember? member, bool bodyHere)
+    private void DrawAddCard(CharacterSetup setup, SceneMember? member, bool bodyHere)
     {
-        ImGui.PushTextWrapPos(0f);
-        ImGui.TextUnformatted("Something else? Add it by clicking on the body:");
-        ImGui.PopTextWrapPos();
+        if (!Ui.BeginCard("add"))
+        {
+            Ui.EndCard();
+            return;
+        }
 
+        Ui.Heading(FontAwesomeIcon.Crosshairs, "Something else? Add it by clicking on the body");
         var can = member != null && bodyHere;
+
         ImGui.BeginDisabled(!can || (setup.Sockets?.Count ?? 0) >= 8);
-        if (ImGui.Button("A socket"))
+        if (Ui.Button("A socket", FontAwesomeIcon.DotCircle, tooltip: "Click the one bone where things should go in, for example a mouth or a hand."))
             PickSocket(setup, member!, null);
         ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Tooltip("Click the one bone where things should go in, for example a mouth or a hand.");
 
         ImGui.SameLine();
         ImGui.BeginDisabled(!can || (setup.Plugs?.Count ?? 0) >= 4);
-        if (ImGui.Button("A plug"))
+        if (Ui.Button("A plug", FontAwesomeIcon.LongArrowAltRight,
+                tooltip: "Click the first bone of a chain, for example a tail. The bones below join by themselves; shift-click another bone to end the chain there."))
             PickPlug(setup, member!, null);
         ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Tooltip("Click the first bone of a chain, for example a tail. The bones below join by themselves; shift-click another bone to end the chain there.");
 
         ImGui.SameLine();
         ImGui.BeginDisabled(!can || (setup.Hands?.Count ?? 0) >= 4);
-        if (ImGui.Button("A hand"))
+        if (Ui.Button("A hand", FontAwesomeIcon.HandPaper, tooltip: "Click a hand, or anything at the end of a limb. The two bones above it become its arm."))
             PickHand(setup, member!, null);
         ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Tooltip("Click a hand, or anything at the end of a limb. The two bones above it become its arm.");
 
         if (!can)
-            ImGui.TextDisabled("The character has to be in the scene and on screen for this.");
+            Ui.Wrapped("The character has to be in the scene and on screen for this.");
+
+        Ui.EndCard();
     }
 
     private void PickSocket(CharacterSetup setup, SceneMember member, SocketSetup? existing)
@@ -516,5 +554,68 @@ internal sealed partial class MainWindow
             hand.Grip = names.Count > 3 ? names[3] : string.Empty;
             Config.Save();
         });
+    }
+
+    // ---- the whole setup at once ----
+
+    private void DrawFooter(CharacterSetup setup, SceneMember? member, bool mine)
+    {
+        if (Ui.Button("Copy code", FontAwesomeIcon.Copy,
+                tooltip: "Puts this character's whole setup on the clipboard as one line of text. A friend who pastes it sees this character behave the same on their screen. This is the way to pass a setup on without a sync plugin."))
+        {
+            ImGui.SetClipboardText(ShareCode.Encode(setup));
+            Say("Copied. Keep it as a backup, or send it to a friend any way you like; they paste it under Other characters in their settings.", bad: false);
+        }
+
+        ImGui.SameLine();
+        if (Ui.Button("Paste code", FontAwesomeIcon.Paste,
+                tooltip: "Replaces this character's setup with the code on the clipboard. Every value in it is checked and kept within safe limits."))
+        {
+            if (ShareCode.TryDecode(ImGui.GetClipboardText(), out var pasted, out var problem))
+            {
+                // Same object, new contents: the scene keeps pointing at it.
+                setup.Plugs = pasted.Plugs;
+                setup.Sockets = pasted.Sockets;
+                setup.Hands = pasted.Hands;
+                Config.Save();
+                Say($"Pasted: {ShareCode.Describe(pasted)}.", bad: false);
+            }
+            else
+            {
+                Say(problem, bad: true);
+            }
+        }
+
+        ImGui.SameLine();
+        if (Ui.Button("Defaults", FontAwesomeIcon.Undo, tooltip: "Puts this character back to the parts every new character starts with."))
+        {
+            var fresh = CharacterSetup.CreateDefault(setup.Name);
+            setup.Plugs = fresh.Plugs;
+            setup.Sockets = fresh.Sockets;
+            setup.Hands = fresh.Hands;
+            adjusting = null;
+            Config.Save();
+            Say("Back to the defaults for IVCS bodies.", bad: false);
+        }
+
+        var every = showEverySetting ? "Hide every setting" : "Every setting";
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(every, FontAwesomeIcon.SlidersH));
+        if (Ui.Button(every, FontAwesomeIcon.SlidersH, tooltip: "Every setting of every part, bone names included. Most people never need this."))
+            showEverySetting = !showEverySetting;
+
+        if (message.Length > 0)
+            Ui.Wrapped(message, messageBad ? Theme.Bad : Theme.Good);
+
+        if (showEverySetting)
+        {
+            Func<List<string>> bones = () => member != null ? plugin.Deformer.BoneNamesOf(member) : [];
+            DrawEverySetting(setup, member, bones);
+        }
+    }
+
+    private void Say(string text, bool bad)
+    {
+        message = text;
+        messageBad = bad;
     }
 }

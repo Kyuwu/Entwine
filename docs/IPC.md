@@ -87,5 +87,5 @@ clearSetup.InvokeAction(character.ObjectIndex);
 
 ## Trying it without a sync plugin
 
-Entwine's window has a Debug tab with a section "Pair sharing, tried out here". Its buttons make these same
-calls through the same gates, with the current target standing in for a pair.
+Entwine's settings window (`/entwine settings`) has a Tools page with a section "Pair sharing, tried out here".
+Its buttons make these same calls through the same gates, with the current target standing in for a pair.
