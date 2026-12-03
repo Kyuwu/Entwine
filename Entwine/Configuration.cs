@@ -15,6 +15,9 @@ public class Configuration : IPluginConfiguration
 
     public bool WindowOpen { get; set; } = true;
 
+    /// <summary> The guide opened by itself once already. It does not do so again; the settings and /entwine guide still open it. </summary>
+    public bool GuideShown { get; set; } = false;
+
     // ---- the links ----
 
     /// <summary> The main switch. Off: no bone is ever written. </summary>

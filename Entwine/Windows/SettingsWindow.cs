@@ -217,6 +217,23 @@ internal sealed partial class SettingsWindow : Window
     {
         var deformer = plugin.Deformer;
 
+        if (Ui.BeginCard("guide", Theme.Blend(0.5f)))
+        {
+            Ui.Icon(FontAwesomeIcon.Compass, Theme.Blend(0.5f));
+            ImGui.SameLine(0f, 7f * S);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted("Guide");
+            ImGui.SameLine(0f, 8f * S);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Muted, "Pairing with a friend, in seven short steps");
+            const string start = "Start the guide";
+            ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(start, FontAwesomeIcon.Play));
+            if (Ui.Button(start, FontAwesomeIcon.Play, primary: true))
+                plugin.OpenGuide();
+        }
+
+        Ui.EndCard();
+
         if (Ui.BeginCard("links"))
         {
             var on = Config.Enabled;
@@ -548,6 +565,7 @@ internal sealed partial class SettingsWindow : Window
             Ui.Heading(FontAwesomeIcon.Terminal, "In chat");
             Command("/entwine", "opens or closes the main window");
             Command("/entwine settings", "opens this window");
+            Command("/entwine guide", "walks you through pairing with a friend");
             Command("/entwine on", "allows bone changes");
             Command("/entwine off", "stops every bone change at once");
         }

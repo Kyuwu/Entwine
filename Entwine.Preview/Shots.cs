@@ -118,6 +118,7 @@ internal static class Shots
         game.Plugin.Picker.Cancel();
 
         Pairs();
+        Guide();
         Spots();
 
         // The main window as somebody sees it the first time, and switched off.
@@ -344,6 +345,98 @@ internal static class Shots
     {
         typeof(SettingsWindow).GetField("page", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, page);
         typeof(SettingsWindow).GetField("othersName", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, character);
+    }
+
+    /// <summary>
+    /// The guide, step by step, beside the windows it points into: the real windows and the real outlines, on a
+    /// scene where the user is paired with somebody nearby. And one step on a fresh start, with nothing done yet.
+    /// </summary>
+    private static void Guide()
+    {
+        var game = Populated();
+        var config = game.Config;
+        config.PairingEnabled = true;
+        var theirs = CharacterSetup.CreateDefault("Mira Sol");
+        theirs.Sanitize();
+        game.Player("Mira Sol", 12, 42, "Phoenix");
+        game.Paired("Mira Sol", 42, "Phoenix", theirs);
+        game.PairingTick(700);
+
+        var main = new MainWindow(game.Plugin);
+        var settings = new SettingsWindow(game.Plugin);
+        var guide = new GuideWindow(game.Plugin, main.Show, page => SetPage(settings, page, "Brio Two"));
+        guide.Start();
+
+        var mainAt = (main as Window, new Vector2(20, 20), (Vector2?)new Vector2(470, 700));
+        var settingsLeft = (settings as Window, new Vector2(20, 20), (Vector2?)new Vector2(800, 640));
+        var settingsRight = (settings as Window, new Vector2(510, 20), (Vector2?)new Vector2(800, 640));
+        for (var i = 0; i < guide.StepCount; i++)
+        {
+            guide.Show(i);
+            var inSettings = i is 3 or 4;
+            var both = i == 5;
+            if (both)
+                ShootTogether($"guide-{i + 1}", new Vector2(1790, 740), mainAt, settingsRight, (guide, new Vector2(1330, 150), null));
+            else if (inSettings)
+                ShootTogether($"guide-{i + 1}", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null));
+            else
+                ShootTogether($"guide-{i + 1}", new Vector2(960, 740), mainAt, (guide, new Vector2(510, 150), null));
+        }
+
+        // The very first time: nothing switched on yet, so the steps have nothing to tick.
+        var fresh = new FakeGame();
+        fresh.LogIn("Aria Vale");
+        var freshSettings = new SettingsWindow(fresh.Plugin);
+        var freshGuide = new GuideWindow(fresh.Plugin, _ => { }, page => SetPage(freshSettings, page, "Brio Two"));
+        freshGuide.Start();
+        freshGuide.Show(3);
+        ShootTogether("guide-4-fresh", new Vector2(1300, 700), (freshSettings, new Vector2(20, 20), new Vector2(800, 640)), (freshGuide, new Vector2(840, 150), null));
+        freshGuide.Show(0);
+        ShootTogether("guide-1-alone", new Vector2(480, 420), (freshGuide, new Vector2(20, 20), null));
+
+        GuideMarks.Active = false;
+    }
+
+    /// <summary> Several windows on one screen, each at its place, drawn in this order: the last one lies on top. A size of null lets a window size itself. </summary>
+    private static void ShootTogether(string name, Vector2 screenSize, params (Window Window, Vector2 At, Vector2? Size)[] windows)
+    {
+        var screen = new Screen((int)screenSize.X, (int)screenSize.Y, fonts);
+        Theme.PushIconFont = () =>
+        {
+            ImGui.PushFont(screen.IconFont);
+            return FontPop.Instance;
+        };
+
+        void Frames(int count)
+        {
+            for (var frame = 0; frame < count; frame++)
+            {
+                screen.Frame(() =>
+                {
+                    foreach (var (window, at, size) in windows)
+                    {
+                        window.PreDraw();
+                        ImGui.SetNextWindowPos(at);
+                        if (size is { } fixedSize)
+                            ImGui.SetNextWindowSize(fixedSize);
+                        ImGui.Begin(window.WindowName, window.Flags | ImGuiWindowFlags.NoCollapse);
+                        window.Draw();
+                        ImGui.End();
+                        window.PostDraw();
+                    }
+                });
+            }
+        }
+
+        Frames(8);
+
+        // A step fades in over a fifth of a second.
+        System.Threading.Thread.Sleep(260);
+        Frames(2);
+
+        var file = Path.Combine(output, name + ".png");
+        screen.Save(file);
+        Console.WriteLine(file);
     }
 
     /// <summary> Draws a window for a few frames, so everything in it has settled, and saves the last one. </summary>

@@ -43,6 +43,14 @@ internal sealed partial class MainWindow : Window
 
         TitleBarButtons.Add(new TitleBarButton
         {
+            Icon = FontAwesomeIcon.QuestionCircle,
+            IconOffset = new Vector2(2, 1),
+            Click = _ => plugin.OpenGuide(),
+            ShowTooltip = () => ImGui.SetTooltip("Guide: pairing with a friend, step by step"),
+        });
+
+        TitleBarButtons.Add(new TitleBarButton
+        {
             Icon = FontAwesomeIcon.Cog,
             IconOffset = new Vector2(2, 1),
             Click = _ => plugin.OpenSettings(),
@@ -161,6 +169,9 @@ internal sealed partial class MainWindow : Window
         var frame = ImGui.GetFrameHeight();
         var controls = Ui.SwitchSize.X + 6f * scale + frame;
 
+        // Where the word below shows, for the guide to point at.
+        GuideMarks.Rect("header-status", new Vector2(textX - 1f * scale, min.Y - 2f * scale), new Vector2(min.X + width - controls - 8f * scale, min.Y + height + 2f * scale));
+
         // Beside the title, a word that comes and goes: a change went out to the pairs, or one came in.
         if (SyncFeedback.Now(plugin) is { } word)
         {
@@ -181,6 +192,7 @@ internal sealed partial class MainWindow : Window
         var flipped = on;
         if (Ui.Switch("##main", ref flipped, Vector4.Lerp(Theme.Pink, Theme.Blue, 0.15f)))
             plugin.SetEnabled(flipped, announce: false);
+        GuideMarks.Item("main-switch");
         if (ImGui.IsItemHovered())
             Ui.Tooltip("The main switch. While it is off, Entwine never changes a bone. You can also type /entwine off in chat.");
 

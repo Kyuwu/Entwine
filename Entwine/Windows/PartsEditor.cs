@@ -68,7 +68,7 @@ internal sealed partial class PartsEditor
         }
 
         ImGui.PushID(name);
-        DrawPartsCard(setup, member, has, mine ? "My parts" : $"{name}'s parts");
+        DrawPartsCard(setup, member, has, mine ? "My parts" : $"{name}'s parts", mine ? "mine-parts" : null);
         DrawAddCard(setup, member, has != null);
         DrawFooter(setup, member, mine);
         ImGui.PopID();
@@ -76,9 +76,9 @@ internal sealed partial class PartsEditor
 
     // ---- the list ----
 
-    private void DrawPartsCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, string title)
+    private void DrawPartsCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, string title, string? mark)
     {
-        if (!Ui.BeginCard("parts"))
+        if (!Ui.BeginCard("parts", mark: mark))
         {
             Ui.EndCard();
             return;

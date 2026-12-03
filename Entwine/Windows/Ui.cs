@@ -366,7 +366,7 @@ internal static class Ui
 
     // ---- cards ----
 
-    private readonly record struct OpenCard(uint Key, bool Drawn, Vector4? Accent, float PadBottom, Vector2 SeenMin, Vector2 SeenMax);
+    private readonly record struct OpenCard(uint Key, bool Drawn, Vector4? Accent, float PadBottom, Vector2 SeenMin, Vector2 SeenMax, string? Mark);
 
     private static readonly Dictionary<uint, float> CardHeights = new();
     private static readonly Stack<OpenCard> Cards = new();
@@ -375,7 +375,8 @@ internal static class Ui
     /// Starts a panel that groups what follows, as high as its contents. Always close it with <see cref="EndCard"/>;
     /// when this returns false the panel is out of view and its contents can be skipped.
     /// </summary>
-    public static bool BeginCard(string id, Vector4? accent = null)
+    /// <param name="mark"> A name the guide can point at this panel by; see <see cref="GuideMarks"/>. </param>
+    public static bool BeginCard(string id, Vector4? accent = null, string? mark = null)
     {
         // A panel is a window inside the window, which needs its height before its contents are known. So it is
         // as high as its contents turned out to be the frame before.
@@ -395,7 +396,7 @@ internal static class Ui
         ImGui.PopStyleVar(2);
         ImGui.PopStyleColor();
 
-        Cards.Push(new OpenCard(key, drawn, accent, pad.Y, seenMin, seenMax));
+        Cards.Push(new OpenCard(key, drawn, accent, pad.Y, seenMin, seenMax, mark));
         return drawn;
     }
 
@@ -405,6 +406,8 @@ internal static class Ui
         if (card.Drawn)
         {
             CardHeights[card.Key] = MathF.Ceiling(ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y + card.PadBottom);
+            if (card.Mark != null)
+                GuideMarks.Clipped(card.Mark, ImGui.GetWindowPos(), ImGui.GetWindowPos() + ImGui.GetWindowSize(), card.SeenMin, card.SeenMax);
             if (card.Accent is { } accent)
             {
                 var min = ImGui.GetWindowPos();

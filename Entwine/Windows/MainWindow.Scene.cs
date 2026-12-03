@@ -97,6 +97,7 @@ internal sealed partial class MainWindow
             Config.Save();
         }
 
+        GuideMarks.Item("hands-chip");
         ImGui.SameLine(0f, 6f * scale);
         if (Ui.Chip("Party", FontAwesomeIcon.UserFriends, party, Theme.Blue,
                 "Add my party automatically: party members who are nearby join the scene by themselves and leave it when they leave the party."))

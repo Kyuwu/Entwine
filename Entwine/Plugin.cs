@@ -49,6 +49,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly WindowSystem windowSystem = new("Entwine");
     private readonly MainWindow mainWindow;
     private readonly SettingsWindow settingsWindow;
+    private readonly GuideWindow guideWindow;
 
     public Plugin()
     {
@@ -69,6 +70,10 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(settingsWindow);
 
+        // Last, so it draws after the windows it points into and finds where things are this very frame.
+        guideWindow = new GuideWindow(this, tab => mainWindow.Show(tab), page => settingsWindow.Show(page));
+        windowSystem.AddWindow(guideWindow);
+
         // The hook finds its place in the game by signature. When that fails it stays out of the game entirely
         // and the plugin only shows why.
         RenderHook = new RenderHook();
@@ -78,7 +83,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open or close the Entwine window. \"/entwine settings\" opens the settings, \"/entwine off\" stops all bone changes, \"/entwine on\" allows them again.",
+            HelpMessage = "Open or close the Entwine window. \"/entwine settings\" opens the settings, \"/entwine guide\" walks you through pairing with a friend, \"/entwine off\" stops all bone changes, \"/entwine on\" allows them again.",
         });
 
         // The windows and the overlay are meant for GPose, where plugin windows are hidden by default.
@@ -183,6 +188,10 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(e, "Entwine scene upkeep failed.");
         }
 
+        // The first time a character is logged in with Entwine, the guide shows itself once.
+        if (!Configuration.GuideShown && ClientState.IsLoggedIn && ObjectTable.LocalPlayer != null)
+            guideWindow.Start();
+
         try
         {
             Pairing.Tick();
@@ -230,6 +239,11 @@ public sealed class Plugin : IDalamudPlugin
             case "config":
                 OpenSettings();
                 break;
+            case "guide":
+            case "help":
+            case "tutorial":
+                OpenGuide();
+                break;
             default:
                 ToggleMainUi();
                 break;
@@ -249,6 +263,9 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     private void ToggleMainUi() => mainWindow.Toggle();
+
+    /// <summary> Opens the guide at its first step. </summary>
+    internal void OpenGuide() => guideWindow?.Start();
 
     private void OpenSettingsUi() => OpenSettings();
 

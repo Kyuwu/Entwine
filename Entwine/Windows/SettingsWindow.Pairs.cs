@@ -21,7 +21,7 @@ internal sealed partial class SettingsWindow
         var state = pairing.State;
         var on = Config.PairingEnabled;
 
-        if (Ui.BeginCard("pairing", on ? Theme.Pink : null))
+        if (Ui.BeginCard("pairing", on ? Theme.Pink : null, "pairs-switch"))
         {
             if (Ui.SwitchRow("Pair with people in Entwine",
                     "Right-click a friend and send them a pair request, or target each other and press Pair. Once they accept, your two plugins hand each other the parts you chose for your own characters, locked so that only the two of you can open them. It goes through a small mailbox on the internet. While this is off, Entwine connects to nothing.",
@@ -161,7 +161,7 @@ internal sealed partial class SettingsWindow
             _ => Theme.Blue,
         };
 
-        if (!Ui.BeginCard("pairwith", accent))
+        if (!Ui.BeginCard("pairwith", accent, "pairs-pairwith"))
         {
             Ui.EndCard();
             return;
@@ -278,7 +278,7 @@ internal sealed partial class SettingsWindow
     private void DrawPairList(PairService pairing)
     {
         var links = Config.Links ?? [];
-        if (!Ui.BeginCard("pairlist"))
+        if (!Ui.BeginCard("pairlist", mark: "pairs-list"))
         {
             Ui.EndCard();
             return;
