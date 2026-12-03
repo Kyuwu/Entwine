@@ -20,11 +20,11 @@ away. Only a change to `Caddyfile` needs `docker compose restart`.
 
 ## Keeping it true
 
-Every claim on the page was checked against the plugin's code and README at version 0.1.1.0, the release people
+Every claim on the page was checked against the plugin's code and README at version 0.6.0.0, the release people
 can install. When a feature changes, update the matching text in `index.html`. In particular:
 
-- The box "With friends" says that passing setups to pairs through a sync plugin is on the way. Change it once
-  0.2.0.0 is released, and again once a sync plugin carries it.
+- The box "With friends" says that no sync plugin carries setups yet (Entwine's side is in since 0.2.0.0).
+  Change it once one does. Its "Pair up" line describes pair requests (right-click, Accept), new in 0.6.0.0.
 - The address to install from is the one in the main README. If it ever moves, it is in the page twice: the
   box under the buttons and the first of the three steps (which links to that box).
 - The inline script in `<head>` is allowed by its hash in `Caddyfile`; change one and the other must follow.
