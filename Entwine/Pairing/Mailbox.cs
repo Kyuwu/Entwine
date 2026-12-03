@@ -43,24 +43,39 @@ internal interface IMailbox
     Task<PutResult> PutAsync(MailKind kind, string address, byte[] data, string token, CancellationToken cancel);
 
     /// <summary> Null when the mailbox could not be reached. </summary>
-    Task<MailRead?> ReadAsync(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, CancellationToken cancel);
+    /// <param name="hold">
+    /// How long the mailbox may keep the answer back while nothing in it would be new. It then answers the moment
+    /// one of the boxes is written. A mailbox that cannot do that answers at once, as if nothing had been asked.
+    /// </param>
+    Task<MailRead?> ReadAsync(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, CancellationToken cancel, TimeSpan hold = default);
 }
 
-/// <summary> The mailbox over the internet. Every call is short and gives up quickly; nothing here ever waits on the game. </summary>
+/// <summary>
+/// The mailbox over the internet. Every call gives up quickly, except a read that asked to be held: that one
+/// waits as long as it asked for and a little more. Nothing here ever waits on the game.
+/// </summary>
 internal sealed class HttpMailbox : IMailbox, IDisposable
 {
     public const string DefaultAddress = "https://relay.entwine.kyuwu.com";
     private const string TokenHeader = "X-Write-Token";
 
+    /// <summary> How long a call may take before the mailbox counts as not answering. </summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(8);
+
     private readonly HttpClient http;
     private volatile int answered;
+    private volatile int holdsFor;
+
+    /// <summary> How many seconds this mailbox said it can hold a read, or zero when it cannot or has not said. </summary>
+    public int HoldsFor => holdsFor;
 
     /// <summary> True after the last call got an answer of any kind, false after it got none, null before the first call. </summary>
     public bool? Answered => answered switch { 1 => true, 2 => false, _ => null };
 
     public HttpMailbox(Uri address, string version)
     {
-        http = new HttpClient { BaseAddress = address, Timeout = TimeSpan.FromSeconds(8) };
+        // Each call brings its own limit, because a held read is meant to take long.
+        http = new HttpClient { BaseAddress = address, Timeout = Timeout.InfiniteTimeSpan };
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"Entwine/{version}");
     }
 
@@ -86,15 +101,17 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
     /// <summary> True when an Entwine mailbox answers at the address. </summary>
     public async Task<bool> HelloAsync(CancellationToken cancel)
     {
+        using var limit = Limit(cancel, Patience);
         try
         {
-            using var response = await http.GetAsync(string.Empty, cancel).ConfigureAwait(false);
-            var hello = response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<Hello>(cancel).ConfigureAwait(false) : null;
+            using var response = await http.GetAsync(string.Empty, limit.Token).ConfigureAwait(false);
+            var hello = response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<Hello>(limit.Token).ConfigureAwait(false) : null;
             var isOne = hello is { Name: "entwine-mailbox", Version: 1 };
             answered = isOne ? 1 : 2;
+            holdsFor = isOne ? Math.Clamp(hello!.Wait, 0, 60) : 0;
             return isOne;
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException or System.Text.Json.JsonException)
         {
             cancel.ThrowIfCancellationRequested();
             answered = 2;
@@ -113,22 +130,34 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
 
         [System.Text.Json.Serialization.JsonPropertyName("version")]
         public int Version { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("wait")]
+        public int Wait { get; set; }
+    }
+
+    /// <summary> The way the caller stops a call, with a time limit added to it. </summary>
+    private static CancellationTokenSource Limit(CancellationToken cancel, TimeSpan after)
+    {
+        var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(after);
+        return limit;
     }
 
     public async Task<PutResult> PutAsync(MailKind kind, string address, byte[] data, string token, CancellationToken cancel)
     {
+        using var limit = Limit(cancel, Patience);
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Put, $"v1/{Path(kind)}/{address}") { Content = new ByteArrayContent(data) };
             request.Headers.Add(TokenHeader, token);
-            using var response = await http.SendAsync(request, cancel).ConfigureAwait(false);
+            using var response = await http.SendAsync(request, limit.Token).ConfigureAwait(false);
             Note(response.StatusCode);
             if (response.IsSuccessStatusCode)
                 return PutResult.Stored;
 
             return response.StatusCode == HttpStatusCode.Forbidden ? PutResult.NotYours : PutResult.Refused;
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException)
         {
             cancel.ThrowIfCancellationRequested();
             answered = 2;
@@ -136,16 +165,18 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
         }
     }
 
-    public async Task<MailRead?> ReadAsync(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, CancellationToken cancel)
+    public async Task<MailRead?> ReadAsync(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, CancellationToken cancel, TimeSpan hold = default)
     {
+        var seconds = hold > TimeSpan.Zero ? Math.Max(1, (int)hold.TotalSeconds) : 0;
+        using var limit = Limit(cancel, Patience + TimeSpan.FromSeconds(seconds));
         try
         {
-            using var response = await http.PostAsJsonAsync($"v1/{Path(kind)}/read", new ReadBody { Ids = addresses, Have = have }, cancel).ConfigureAwait(false);
+            using var response = await http.PostAsJsonAsync($"v1/{Path(kind)}/read", new ReadBody { Ids = addresses, Have = have, Wait = seconds }, limit.Token).ConfigureAwait(false);
             Note(response.StatusCode);
             if (!response.IsSuccessStatusCode)
                 return null;
 
-            var answer = await response.Content.ReadFromJsonAsync<ReadAnswer>(cancel).ConfigureAwait(false);
+            var answer = await response.Content.ReadFromJsonAsync<ReadAnswer>(limit.Token).ConfigureAwait(false);
             if (answer == null)
                 return null;
 
@@ -169,7 +200,7 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
                 read.Same.Add(address);
             return read;
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException or System.Text.Json.JsonException)
         {
             cancel.ThrowIfCancellationRequested();
             answered = 2;
@@ -186,6 +217,10 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
 
         [System.Text.Json.Serialization.JsonPropertyName("have")]
         public IReadOnlyDictionary<string, string>? Have { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("wait")]
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public int Wait { get; set; }
     }
 
     private sealed class ReadAnswer

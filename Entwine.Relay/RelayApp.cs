@@ -9,6 +9,12 @@ public sealed class ReadRequest
 {
     public List<string>? Ids { get; set; }
     public Dictionary<string, string>? Have { get; set; }
+
+    /// <summary>
+    /// How many seconds the mailbox may hold the answer while none of the boxes is new to the client. It answers
+    /// the moment one is written, so a change reaches the other side at once instead of at its next look.
+    /// </summary>
+    public int Wait { get; set; }
 }
 
 public sealed class FoundBox
@@ -26,16 +32,22 @@ public sealed class ReadResponse
 
 /// <summary>
 /// The web face of the mailbox. Three things can be asked of it: who are you, write this box, read these boxes.
-/// It keeps no log of addresses or contents.
+/// A read may ask to be held until one of its boxes is written. It keeps no log of addresses or contents.
 /// </summary>
 public static class RelayApp
 {
     public const int MaxIdsPerRead = 64;
     public const string TokenHeader = "X-Write-Token";
 
+    /// <summary> The longest a read is held, in seconds. Told to clients in the greeting. </summary>
+    public const int MaxWaitSeconds = 25;
+
+    /// <summary> How many reads of one address may be held at the same time; one more is answered at once. </summary>
+    private const int MaxWaitsPerCaller = 8;
+
     /// <summary> Requests one address may make: this many at once, and this many more every second after. </summary>
-    private const double Burst = 90;
-    private const double PerSecond = 1.5;
+    private const double Burst = 120;
+    private const double PerSecond = 3;
 
     private sealed class Bucket
     {
@@ -90,7 +102,7 @@ public static class RelayApp
             await next(context);
         });
 
-        app.MapGet("/", () => Results.Json(new { name = "entwine-mailbox", version = 1 }));
+        app.MapGet("/", () => Results.Json(new { name = "entwine-mailbox", version = 1, wait = MaxWaitSeconds }));
 
         app.MapPut("/v1/{kind}/{id}", async (string kind, string id, HttpRequest request, MailboxStore boxes) =>
         {
@@ -123,24 +135,63 @@ public static class RelayApp
             };
         });
 
-        app.MapPost("/v1/{kind}/read", (string kind, ReadRequest body, MailboxStore boxes) =>
+        var held = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        app.MapPost("/v1/{kind}/read", async (string kind, ReadRequest body, MailboxStore boxes, HttpContext context) =>
         {
             if (!TryKind(kind, out var which) || body.Ids is not { Count: > 0 and <= MaxIdsPerRead })
                 return Results.BadRequest();
 
-            var answer = new ReadResponse();
-            foreach (var id in body.Ids)
-            {
-                if (!boxes.TryGet(which, id, out var data, out var tag))
-                    continue;
+            var wait = Math.Clamp(body.Wait, 0, MaxWaitSeconds);
+            if (wait == 0)
+                return Results.Json(Look(boxes, which, body));
 
-                if (body.Have != null && body.Have.TryGetValue(id, out var known) && known == tag)
-                    answer.Same.Add(id);
-                else
-                    answer.Found[id] = new FoundBox { Etag = tag, Data = Convert.ToBase64String(data) };
+            // Held until one of the boxes is written, for as long as was asked. A caller holding many already
+            // is answered at once, and so is everybody while very many are waiting.
+            var caller = Caller(context, trustProxy);
+            lock (held)
+            {
+                held.TryGetValue(caller, out var holding);
+                if (holding >= MaxWaitsPerCaller)
+                    return Results.Json(Look(boxes, which, body));
+
+                held[caller] = holding + 1;
             }
 
-            return Results.Json(answer);
+            try
+            {
+                // Watching begins before the look, so a box written in between is not missed.
+                using var watch = boxes.WatchFor(which, body.Ids);
+                var answer = Look(boxes, which, body);
+                if (answer.Found.Count > 0 || watch == null)
+                    return Results.Json(answer);
+
+                try
+                {
+                    await watch.Written.WaitAsync(TimeSpan.FromSeconds(wait), context.RequestAborted);
+                }
+                catch (TimeoutException)
+                {
+                    // Nothing was written: the answer says so.
+                }
+                catch (OperationCanceledException)
+                {
+                    // The caller went away, and nobody is left to answer.
+                    return Results.Empty;
+                }
+
+                return Results.Json(Look(boxes, which, body));
+            }
+            finally
+            {
+                lock (held)
+                {
+                    if (held.TryGetValue(caller, out var holding) && holding > 1)
+                        held[caller] = holding - 1;
+                    else
+                        held.Remove(caller);
+                }
+            }
         });
 
         // Keeps the place tidy, and the setup boxes on disk when a folder for them is given.
@@ -189,6 +240,24 @@ public static class RelayApp
         });
 
         return app;
+    }
+
+    /// <summary> Looks into the boxes a read asks for: what is new to the client, and what is as it has it. </summary>
+    private static ReadResponse Look(MailboxStore boxes, BoxKind which, ReadRequest body)
+    {
+        var answer = new ReadResponse();
+        foreach (var id in body.Ids!)
+        {
+            if (!boxes.TryGet(which, id, out var data, out var tag))
+                continue;
+
+            if (body.Have != null && body.Have.TryGetValue(id, out var known) && known == tag)
+                answer.Same.Add(id);
+            else
+                answer.Found[id] = new FoundBox { Etag = tag, Data = Convert.ToBase64String(data) };
+        }
+
+        return answer;
     }
 
     private static void TrySave(MailboxStore store, string file, ILogger logger)

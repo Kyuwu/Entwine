@@ -403,8 +403,9 @@ internal static unsafe class HandLookTests
             Watch();
         }
 
+        // The hand's turn trails the hold a little, so at first the wrist has slightly more of the way to go.
         t.Check($"steady: takes hold smoothly (wrist {worstStep * 1000f:F2} mm and {worstTurn:F1} degrees per frame at most, change of pace {worstKick * 1000f:F2} mm, fingertip {worstFinger * 1000f:F2} mm)",
-            worstStep < 0.008f && worstKick < 0.003f && worstTurn < 13f && worstFinger < 0.016f);
+            worstStep < 0.008f && worstKick < 0.004f && worstTurn < 10f && worstFinger < 0.012f);
 
         // Holding while the other body sways and turns a little, as an idle animation does.
         worstStep = worstKick = worstTurn = worstFinger = 0f;

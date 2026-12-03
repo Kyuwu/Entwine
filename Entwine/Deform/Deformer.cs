@@ -121,6 +121,14 @@ internal sealed unsafe class Deformer
     /// <summary> When a sync plugin last asked for the user's setup; zero if none ever did. </summary>
     public long LastAskedForLocal { get; private set; }
 
+    /// <summary>
+    /// When a sync plugin last picked up a setup other than the one it got before; zero if none ever did. Asking
+    /// again for the same setup does not count: this is the moment a change went out.
+    /// </summary>
+    public long LocalPickedUpAt { get; private set; }
+
+    private string? lastGivenLocal;
+
     /// <summary> When a sync plugin last handed over or took away a setup; zero if none ever did. </summary>
     public long LastReceived { get; private set; }
 
@@ -135,8 +143,18 @@ internal sealed unsafe class Deformer
     {
         lock (Gate)
         {
-            LastAskedForLocal = Environment.TickCount64;
-            return CurrentLocalCode();
+            var now = Environment.TickCount64;
+            LastAskedForLocal = now;
+            var code = CurrentLocalCode();
+            if (!string.Equals(code, lastGivenLocal, StringComparison.Ordinal))
+            {
+                // Nothing to give the first time round is not a change going out.
+                if (lastGivenLocal != null || code.Length > 0)
+                    LocalPickedUpAt = now;
+                lastGivenLocal = code;
+            }
+
+            return code;
         }
     }
 

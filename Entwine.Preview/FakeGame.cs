@@ -294,12 +294,16 @@ internal sealed unsafe class FakeGame
         }
     }
 
-    /// <summary> As if a sync plugin had asked for the user's setup this long ago. </summary>
+    /// <summary> As if a sync plugin had picked the user's setup up this long ago. </summary>
     public void SyncPluginAsked(int secondsAgo)
-        => typeof(Deformer).GetProperty(nameof(Deformer.LastAskedForLocal))!.SetValue(Deformer, Environment.TickCount64 - secondsAgo * 1000L);
+    {
+        var when = Environment.TickCount64 - secondsAgo * 1000L;
+        typeof(Deformer).GetProperty(nameof(Deformer.LastAskedForLocal))!.SetValue(Deformer, when);
+        typeof(Deformer).GetProperty(nameof(Deformer.LocalPickedUpAt))!.SetValue(Deformer, when);
+    }
 
-    /// <summary> As if a sync plugin had handed over the setup this character's own player made. </summary>
-    public void Received(Body body, int objectIndex, CharacterSetup setup)
+    /// <summary> As if a sync plugin had handed over the setup this character's own player made, this long ago. </summary>
+    public void Received(Body body, int objectIndex, CharacterSetup setup, int secondsAgo = 60)
     {
         var now = Environment.TickCount64;
         Deformer.Pairs.Set(objectIndex, ShareCode.EncodeForPairs(setup), now, out _);
@@ -311,6 +315,7 @@ internal sealed unsafe class FakeGame
 
             body.Member.Received = received;
             body.Member.Runtime.Setup = received.Setup;
+            received.ChangedAt = now - secondsAgo * 1000L;
         }
 
         typeof(Deformer).GetProperty(nameof(Deformer.LastReceived))!.SetValue(Deformer, now);

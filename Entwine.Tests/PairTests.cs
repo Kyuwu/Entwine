@@ -70,11 +70,13 @@ internal static class PairTests
         store.Set(5, code, 20, out _);
         store.Settle(Who, 20);
         t.Check("pairs: the same code again keeps the same setup", ReferenceEquals(store.Find(5, 0x1005, "Pair One")?.Setup, before));
+        t.Check("pairs: and is no news, though it did arrive", store.Find(5, 0x1005, "Pair One") is { ChangedAt: 0, ReceivedAt: 20 });
 
         store.Set(5, Code(reach: 3f), 30, out _);
         store.Settle(Who, 30);
         var changed = store.Find(5, 0x1005, "Pair One");
         t.Check("pairs: a new code replaces the setup", changed != null && !ReferenceEquals(changed.Setup, before) && changed.Setup.Plugs![0].Reach == 3f);
+        t.Check("pairs: and is news from the moment it came", changed is { ChangedAt: 30, ReceivedAt: 30 });
 
         // What cannot be read never sticks, and takes away what was there: it is no longer known to be right.
         var version = store.Version;

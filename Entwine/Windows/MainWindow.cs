@@ -152,12 +152,27 @@ internal sealed partial class MainWindow : Window
         Ui.Rings(list, min + new Vector2(ringsWidth * 0.5f + 2f * scale, height * 0.5f), ringRadius, 3f * scale, on ? 1f : 0.4f);
 
         var textX = min.X + ringsWidth + 14f * scale;
-        list.AddText(new Vector2(textX, min.Y), Theme.U32(on ? Theme.Text : Theme.Muted), on ? "Entwine is on" : "Entwine is off");
+        var title = on ? "Entwine is on" : "Entwine is off";
+        list.AddText(new Vector2(textX, min.Y), Theme.U32(on ? Theme.Text : Theme.Muted), title);
         list.AddText(new Vector2(textX, min.Y + line + 4f * scale), Theme.U32(Theme.Muted), HeaderStatus());
 
         // The switch and the way to the settings, at the right.
         var frame = ImGui.GetFrameHeight();
         var controls = Ui.SwitchSize.X + 6f * scale + frame;
+
+        // Beside the title, a word that comes and goes: a change went out to the pairs, or one came in.
+        if (SyncFeedback.Now(plugin) is { } word)
+        {
+            var left = textX + ImGui.CalcTextSize(title).X + 10f * scale;
+            var room = min.X + width - controls - 8f * scale - left;
+            var text = Ui.PillWidth(word.Text, word.Icon) <= room ? word.Text : word.Short;
+            if (Ui.PillWidth(text, word.Icon) <= room)
+            {
+                var (from, to) = Ui.PillAt(list, new Vector2(left, min.Y + line * 0.5f), text, word.Colour, word.Strength, word.Icon);
+                if (ImGui.IsMouseHoveringRect(from, to) && word.Tip.Length > 0)
+                    Ui.Tooltip(word.Tip);
+            }
+        }
         ImGui.SetCursorScreenPos(new Vector2(min.X + width - controls, min.Y + (height - frame) * 0.5f));
         if (Ui.IconButton("settings", FontAwesomeIcon.Cog, "Settings"))
             plugin.OpenSettings();

@@ -106,6 +106,14 @@ internal sealed unsafe class Screen
 
     public void Release() => ImGui.GetIO().AddMouseButtonEvent(0, false);
 
+    /// <summary> Turns the mouse wheel with the mouse at a place. Negative scrolls down. </summary>
+    public void Wheel(Vector2 at, float amount)
+    {
+        var io = ImGui.GetIO();
+        io.AddMousePosEvent(at.X, at.Y);
+        io.AddMouseWheelEvent(0f, amount);
+    }
+
     public void Frame(Action draw)
     {
         ImGui.GetIO().DeltaTime = 1f / 60f;

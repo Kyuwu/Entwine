@@ -216,6 +216,38 @@ internal static class Ui
             Tooltip(tooltip);
     }
 
+    /// <summary> How wide <see cref="PillAt"/> will be. </summary>
+    public static float PillWidth(string text, FontAwesomeIcon? icon = null)
+        => ImGui.CalcTextSize(text).X + (icon is { } i ? IconSize(i).X + 5f * S : 0f) + 16f * S;
+
+    /// <summary>
+    /// A small rounded label drawn at a place without taking any room, for a word that comes and goes.
+    /// Returns the two corners of what was drawn.
+    /// </summary>
+    /// <param name="leftMiddle"> Where its left edge is, and the height of its middle. </param>
+    /// <param name="strength"> 1 is fully there; lower fades it out. </param>
+    public static (Vector2 Min, Vector2 Max) PillAt(ImDrawListPtr list, Vector2 leftMiddle, string text, Vector4 colour, float strength = 1f, FontAwesomeIcon? icon = null)
+    {
+        strength = Math.Clamp(strength, 0f, 1f);
+        var textSize = ImGui.CalcTextSize(text);
+        var iconSize = icon is { } i ? IconSize(i) : Vector2.Zero;
+        var gap = icon != null ? 5f * S : 0f;
+        var pad = 8f * S;
+        var size = new Vector2(textSize.X + iconSize.X + gap + pad * 2f, textSize.Y + 2f * S);
+        var min = new Vector2(MathF.Round(leftMiddle.X), MathF.Round(leftMiddle.Y - size.Y * 0.5f));
+        list.AddRectFilled(min, min + size, Theme.U32(colour, 0.17f * strength), size.Y * 0.5f);
+
+        var x = min.X + pad;
+        if (icon is { } shown)
+        {
+            IconAt(list, shown, new Vector2(x + iconSize.X * 0.5f, min.Y + size.Y * 0.5f), Theme.U32(colour, strength));
+            x += iconSize.X + gap;
+        }
+
+        list.AddText(new Vector2(x, min.Y + 1f * S), Theme.U32(colour, strength), text);
+        return (min, min + size);
+    }
+
     /// <summary> A dot that says "here" or "not here", level with text beside it. </summary>
     public static void Dot(Vector4 colour, bool framed = true)
     {
@@ -282,7 +314,7 @@ internal static class Ui
 
     // ---- cards ----
 
-    private readonly record struct OpenCard(uint Key, bool Drawn, Vector4? Accent, float PadBottom);
+    private readonly record struct OpenCard(uint Key, bool Drawn, Vector4? Accent, float PadBottom, Vector2 SeenMin, Vector2 SeenMax);
 
     private static readonly Dictionary<uint, float> CardHeights = new();
     private static readonly Stack<OpenCard> Cards = new();
@@ -299,6 +331,11 @@ internal static class Ui
         var pad = new Vector2(12f, 10f) * S;
         var height = CardHeights.TryGetValue(key, out var known) ? known : 56f * S;
 
+        // What can be seen of whatever holds the panel: a panel may be scrolled half out of it.
+        var outside = ImGui.GetWindowDrawList();
+        var seenMin = outside.GetClipRectMin();
+        var seenMax = outside.GetClipRectMax();
+
         ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.Card);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, pad);
         ImGui.PushStyleVar(ImGuiStyleVar.ChildBorderSize, 1f);
@@ -306,7 +343,7 @@ internal static class Ui
         ImGui.PopStyleVar(2);
         ImGui.PopStyleColor();
 
-        Cards.Push(new OpenCard(key, drawn, accent, pad.Y));
+        Cards.Push(new OpenCard(key, drawn, accent, pad.Y, seenMin, seenMax));
         return drawn;
     }
 
@@ -323,10 +360,17 @@ internal static class Ui
                 var inset = 9f * S;
 
                 // The panel clips what is drawn in it a little inside its edge, and this sits right on the edge.
-                var list = ImGui.GetWindowDrawList();
-                list.PushClipRect(min, min + size, false);
-                list.AddRectFilled(new Vector2(min.X + 1f, min.Y + inset), new Vector2(min.X + 1f + 3f * S, min.Y + size.Y - inset), Theme.U32(accent), 2f * S);
-                list.PopClipRect();
+                // So it is cut off at the panel's own outline instead, and at the edge of whatever the panel
+                // is scrolled out of: without that it shows on top of what lies above the scrolling part.
+                var from = Vector2.Max(min, card.SeenMin);
+                var to = Vector2.Min(min + size, card.SeenMax);
+                if (to.X > from.X && to.Y > from.Y)
+                {
+                    var list = ImGui.GetWindowDrawList();
+                    list.PushClipRect(from, to, false);
+                    list.AddRectFilled(new Vector2(min.X + 1f, min.Y + inset), new Vector2(min.X + 1f + 3f * S, min.Y + size.Y - inset), Theme.U32(accent), 2f * S);
+                    list.PopClipRect();
+                }
             }
         }
 
@@ -335,7 +379,7 @@ internal static class Ui
 
     // ---- rows of settings ----
 
-    /// <summary> One setting on a row: its name and a quiet explanation on the left, a switch at the right edge. </summary>
+    /// <summary> One setting on a row: its name on the left, what it does behind a small sign, a switch at the right edge. </summary>
     public static bool SwitchRow(string label, string description, ref bool value, Vector4? colour = null)
     {
         ImGui.PushID(label);
@@ -371,24 +415,26 @@ internal static class Ui
     /// <summary> True right after the last <see cref="SliderRow"/> was let go: the moment to save. </summary>
     public static bool LastSliderFinished { get; private set; }
 
-    /// <summary> Draws the left part of a setting row and leaves room for a control this wide on the right. </summary>
+    /// <summary>
+    /// Draws the left part of a setting row and leaves room for a control this wide on the right. The row is one
+    /// line: the name of the setting, and what it does behind a small sign for whoever wants to know.
+    /// </summary>
     private static Vector2 RowText(string label, string description, float control, out Vector2 end)
     {
         var start = ImGui.GetCursorPos();
-        var room = ImGui.GetContentRegionAvail().X - control - 18f * S;
-        ImGui.BeginGroup();
+        var sign = description.Length > 0 ? ImGui.GetTextLineHeight() + 6f * S : 0f;
+        var room = ImGui.GetContentRegionAvail().X - control - 18f * S - sign;
+        ImGui.AlignTextToFramePadding();
         ImGui.PushTextWrapPos(start.X + MathF.Max(room, 60f * S));
         ImGui.TextUnformatted(label);
+        ImGui.PopTextWrapPos();
         if (description.Length > 0)
         {
-            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 2f * S));
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 4f * S);
-            ImGui.TextColored(Theme.Muted, description);
-            ImGui.PopStyleVar();
+            if (ImGui.IsItemHovered())
+                Tooltip(description);
+            Help(description);
         }
 
-        ImGui.PopTextWrapPos();
-        ImGui.EndGroup();
         end = ImGui.GetCursorPos();
         ImGui.SetCursorPos(start);
         return start;

@@ -26,6 +26,9 @@ internal static class Shots
     private static string output = string.Empty;
     private static string fonts = string.Empty;
 
+    /// <summary> Set before a picture is taken: the mouse wheel is turned by this much at this place first. </summary>
+    private static (Vector2 At, float Amount)? wheelNext;
+
     public static int Run(string outputFolder, string dalamud, string fontFolder)
     {
         output = outputFolder;
@@ -36,11 +39,18 @@ internal static class Shots
         var main = new MainWindow(game.Plugin);
         Shoot("main-scene", main, new Vector2(470, 660));
 
+        // Scrolled down: the first character is half out of sight, and nothing of it shows above the part that scrolls.
+        wheelNext = (new Vector2(250, 330), -1.2f);
+        Shoot("main-scene-scrolled", main, new Vector2(470, 460));
+
         // The menu behind "Add character".
         Shoot("main-add-menu", main, new Vector2(470, 660), 1f, new Vector2(92, 193));
 
         main.Show(MainWindow.Tab.Mine);
         Shoot("main-mine", main, new Vector2(470, 760));
+
+        wheelNext = (new Vector2(250, 400), -0.35f);
+        Shoot("main-mine-scrolled", main, new Vector2(470, 560));
 
         var mineParts = (PartsEditor)typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
         var adjusting = typeof(PartsEditor).GetField("adjusting", BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -116,6 +126,15 @@ internal static class Shots
         off.Play(60);
         Shoot("main-off", new MainWindow(off.Plugin), new Vector2(470, 620));
 
+        // A pair changed something on their side: for a moment the top of the window and their card say so.
+        var news = Populated();
+        var changed = CharacterSetup.CreateDefault("Mira Sol");
+        changed.Sanitize();
+        changed.Sockets![0].Enabled = false;
+        news.Received(news.Bodies.First(body => body.Name == "Mira Sol"), 12, changed, secondsAgo: 0);
+        news.Play(60);
+        Shoot("main-feedback-updated", new MainWindow(news.Plugin), new Vector2(470, 660));
+
         return 0;
     }
 
@@ -138,11 +157,33 @@ internal static class Shots
         var settings = new SettingsWindow(game.Plugin);
         var size = new Vector2(800, 640);
         SetPage(settings, SettingsWindow.Page.Pairs, "Brio Two");
+
+        // Right after something went to a pair or came from one, their row says so for a moment.
+        Shoot("settings-pairs-just-synced", settings, size);
+        System.Threading.Thread.Sleep((int)SyncFeedback.ShowFor + 200);
         Shoot("settings-pairs-on", settings, size);
 
         var mine = new MainWindow(game.Plugin);
         mine.Show(MainWindow.Tab.Mine);
         Shoot("main-mine-paired", mine, new Vector2(470, 760));
+
+        // A part switched off: for as long as the change is on its way, the top of the window says so...
+        var settle = (PairSync.SettleFor, PairSync.SettleAtMost);
+        PairSync.SettleFor = PairSync.SettleAtMost = TimeSpan.FromSeconds(60);
+        var leftHand = config.SetupFor("Aria Vale").Hands!.First(hand => hand.Name == "Left hand");
+        leftHand.Enabled = false;
+        game.Play(30);
+        game.PairingTick(150);
+        Shoot("main-feedback-sending", mine, new Vector2(470, 760));
+
+        // ...and once it is there, that.
+        (PairSync.SettleFor, PairSync.SettleAtMost) = settle;
+        game.PairingTick(900);
+        Shoot("main-feedback-sent", mine, new Vector2(470, 760));
+        leftHand.Enabled = true;
+        game.Play(30);
+        game.PairingTick(900);
+        System.Threading.Thread.Sleep((int)SyncFeedback.ShowFor + 200);
 
         // Pressed Pair; the other has not yet.
         PairingSession.Pause = TimeSpan.FromMilliseconds(20);
@@ -326,6 +367,15 @@ internal static class Shots
             screen.Press(click);
             Frames(2);
             screen.Release();
+            Frames(4);
+        }
+
+        if (wheelNext is { } wheel)
+        {
+            wheelNext = null;
+            screen.Wheel(wheel.At, wheel.Amount);
+            Frames(4);
+            screen.MoveMouse(new Vector2(-10_000f, -10_000f));
             Frames(4);
         }
 

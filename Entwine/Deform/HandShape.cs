@@ -23,6 +23,16 @@ internal static class HandShape
     /// <summary> The most a wrist bends sideways to get there, in degrees. </summary>
     public const float WristSideways = 30f;
 
+    /// <summary> A held wrist follows where it should be with this much delay, in seconds... </summary>
+    public const float WristSettle = 0.05f;
+
+    /// <summary> ...and never turns faster than this, in degrees per second, whatever the arms do. </summary>
+    public const float WristFastest = 540f;
+
+    /// <summary> The same two for the elbow swinging round the arm's line, and for an arm bone rolling about its own length. </summary>
+    public const float ArmSettle = 0.06f;
+    public const float ArmFastest = 360f;
+
     private const int Directions = 24;
     private const float SwapPenalty = 4f * 180f * 180f;
     private const float KeepBonus = 20000f;
@@ -43,19 +53,11 @@ internal static class HandShape
     /// <param name="palmA"> Unit direction the first palm faces before any turning. </param>
     /// <param name="forearmB"> As above for the second hand. </param>
     /// <param name="palmB"> As above for the second hand. </param>
-    /// <param name="fromAToB"> From the first hand to the second as the animation has them. </param>
-    /// <param name="previous"> Last frame's answer, or zero. A direction close to it is preferred, so the hold does not flip between two equally good arrangements. </param>
+    /// <param name="fromAToB"> From the first hand toward the second: which side of each other they belong on. </param>
+    /// <param name="previous"> The arrangement the hands are in, or zero. A direction close to it is preferred, so the hold does not flip between two equally good arrangements. </param>
     public static Vector3 ContactNormal(Vector3 forearmA, Vector3 palmA, Vector3 forearmB, Vector3 palmB, Vector3 fromAToB, Vector3 previous)
     {
-        // The line the hands turn around: along both forearms when they point the same way, along either when
-        // they point at each other.
-        var around = forearmA + forearmB;
-        if (around.LengthSquared() < 0.36f)
-            around = forearmA - forearmB;
-        if (around.LengthSquared() < 1e-8f)
-            around = Vector3.UnitY;
-        around = Vector3.Normalize(around);
-
+        var around = Around(forearmA, forearmB);
         var helper = MathF.Abs(around.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
         var e1 = Vector3.Normalize(Vector3.Cross(around, helper));
         var e2 = Vector3.Cross(around, e1);
@@ -98,6 +100,47 @@ internal static class HandShape
         var shift = bend > 1e-3f ? Math.Clamp(0.5f * (before - after) / bend, -0.5f, 0.5f) : 0f;
         var angle = (best + shift) * step;
         return e1 * MathF.Cos(angle) + e2 * MathF.Sin(angle);
+    }
+
+    /// <summary>
+    /// The line two held hands turn around: along both forearms when they point the same way, along either when
+    /// they point at each other. Unit length.
+    /// </summary>
+    public static Vector3 Around(Vector3 forearmA, Vector3 forearmB)
+    {
+        var around = forearmA + forearmB;
+        if (around.LengthSquared() < 0.36f)
+            around = forearmA - forearmB;
+        if (around.LengthSquared() < 1e-8f)
+            around = Vector3.UnitY;
+        return Vector3.Normalize(around);
+    }
+
+    /// <summary>
+    /// The direction between two held palms on its way from what it was to what it should be. It goes round the
+    /// line the hands turn around, the way hands turn over: rolling about the forearms. The straight way from one
+    /// arrangement to its opposite could lead anywhere, through a palm facing along its own forearm for one.
+    /// </summary>
+    /// <param name="from"> Last frame's direction, unit length. </param>
+    /// <param name="to"> The direction wanted, unit length. </param>
+    /// <param name="around"> The line the hands turn around, unit length. </param>
+    /// <param name="share"> How much of the way to go, 0 to 1. </param>
+    public static Vector3 RollToward(Vector3 from, Vector3 to, Vector3 around, float share)
+    {
+        var flatFrom = Flat(from, around);
+        var flatTo = Flat(to, around);
+
+        // Directions that lie along the line have no place on the circle around it: those go the straight way.
+        if (flatFrom.LengthSquared() < 0.09f || flatTo.LengthSquared() < 0.09f)
+            return DeformMath.TurnToward(from, to, DeformMath.AngleDegrees(from, to) * share);
+
+        // Round the line by a share of the angle between them, and toward the wanted height above the circle.
+        var swing = Signed(Vector3.Normalize(flatFrom), Vector3.Normalize(flatTo), around);
+        var rise = MathF.Asin(Math.Clamp(Vector3.Dot(from, around), -1f, 1f));
+        var wantedRise = MathF.Asin(Math.Clamp(Vector3.Dot(to, around), -1f, 1f));
+        var height = rise + (wantedRise - rise) * share;
+        var onCircle = Vector3.Transform(Vector3.Normalize(flatFrom), Quaternion.CreateFromAxisAngle(around, swing * share));
+        return Vector3.Normalize(onCircle * MathF.Cos(height) + around * MathF.Sin(height));
     }
 
     /// <summary>
@@ -182,6 +225,196 @@ internal static class HandShape
 
         var angle = Signed(Vector3.Normalize(now), Vector3.Normalize(wanted), palm);
         return Math.Clamp(angle, -WristSideways * Radians, WristSideways * Radians);
+    }
+
+    /// <summary>
+    /// The turn that brings a hand from the way the arm leaves it to the way it is held: its palm facing
+    /// <paramref name="palmWanted"/>, its fingers pointing as near to where they point already as that allows,
+    /// then bent sideways toward <paramref name="fingersWanted"/> as far as a wrist goes.
+    /// </summary>
+    /// <remarks>
+    /// There is exactly one such turn for every arrangement, and it changes smoothly as the arms move. The one
+    /// place the fingers have no direction of their own is a forearm that points straight into the other palm:
+    /// there they keep the direction they had, <paramref name="fingersKept"/>.
+    /// </remarks>
+    /// <param name="palmNow"> Unit direction the palm faces as the arm leaves it. </param>
+    /// <param name="fingersNow"> Unit direction the fingers point as the arm leaves it, at a right angle to the palm's. </param>
+    /// <param name="palmWanted"> Unit direction the palm should face. </param>
+    /// <param name="fingersWanted"> Where the fingers should point to lie across the other hand, or zero. </param>
+    /// <param name="fingersKept"> Where the fingers pointed last frame, or zero. </param>
+    public static Quaternion HeldTurn(Vector3 palmNow, Vector3 fingersNow, Vector3 palmWanted, Vector3 fingersWanted, Vector3 fingersKept)
+    {
+        // Where the fingers point by themselves: where they point now, laid flat against the wanted palm.
+        var natural = Flat(fingersNow, palmWanted);
+        var wanted = Flat(fingersWanted, palmWanted);
+        var kept = Flat(fingersKept, palmWanted);
+
+        // Little is left of that when the hand has to bend far over at the wrist. What it had then counts for more.
+        var lost = 1f - DeformMath.SmoothStep(0.15f, 0.45f, natural.Length());
+        if (lost > 0f)
+        {
+            var fallback = kept.LengthSquared() > 1e-4f ? kept : wanted;
+            if (fallback.LengthSquared() > 1e-4f)
+                natural += Vector3.Normalize(fallback) * (0.5f * lost);
+        }
+
+        if (natural.LengthSquared() < 1e-8f)
+            natural = Flat(MathF.Abs(palmWanted.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX, palmWanted);
+        natural = Vector3.Normalize(natural);
+
+        var fingers = natural;
+        if (wanted.LengthSquared() > 0.01f)
+        {
+            // Fingers wanted the opposite way could be reached round either side, so that asks for no bend at all.
+            var angle = Signed(natural, Vector3.Normalize(wanted), palmWanted);
+            var bend = Math.Clamp(angle, -WristSideways * Radians, WristSideways * Radians)
+                       * (1f - DeformMath.SmoothStep(140f * Radians, 178f * Radians, MathF.Abs(angle)));
+            fingers = Vector3.Transform(natural, Quaternion.CreateFromAxisAngle(palmWanted, bend));
+        }
+
+        return Quaternion.Normalize(Attitude(palmWanted, fingers) * Quaternion.Conjugate(Attitude(palmNow, fingersNow)));
+    }
+
+    /// <summary> A direction with the part along <paramref name="normal"/> taken out. Not unit length. </summary>
+    private static Vector3 Flat(Vector3 direction, Vector3 normal) => direction - normal * Vector3.Dot(direction, normal);
+
+    /// <summary> The turn that puts the X axis along a palm's direction and the Y axis along its fingers. </summary>
+    private static Quaternion Attitude(Vector3 palm, Vector3 fingers)
+    {
+        palm = Vector3.Normalize(palm);
+        fingers = Vector3.Normalize(Flat(fingers, palm));
+        var third = Vector3.Cross(palm, fingers);
+        return Quaternion.CreateFromRotationMatrix(new Matrix4x4(
+            palm.X, palm.Y, palm.Z, 0f,
+            fingers.X, fingers.Y, fingers.Z, 0f,
+            third.X, third.Y, third.Z, 0f,
+            0f, 0f, 0f, 1f));
+    }
+
+    /// <summary>
+    /// A wrist on its way from how it was turned last frame to how it should be turned now. It gets most of the
+    /// way within a few frames and never turns faster than a wrist does, so whatever the arms do under a hold, the
+    /// hand cannot snap from one attitude to another.
+    /// </summary>
+    /// <param name="most"> The most that may be left to go afterwards, in degrees. </param>
+    public static Quaternion Follow(Quaternion from, Quaternion to, float deltaSeconds, float most = 180f)
+    {
+        if (deltaSeconds <= 0f)
+            return most >= 180f ? from : to;
+
+        var dot = Quaternion.Dot(from, to);
+        if (dot < 0f)
+        {
+            to = Quaternion.Negate(to);
+            dot = -dot;
+        }
+
+        var angle = 2f * MathF.Acos(MathF.Min(1f, dot)) / Radians;
+        if (angle < 0.01f)
+            return to;
+
+        var step = MathF.Min(angle * (1f - MathF.Exp(-deltaSeconds / WristSettle)), WristFastest * deltaSeconds);
+        step = MathF.Max(step, angle - MathF.Max(most, 0f));
+        return step >= angle ? to : Quaternion.Normalize(Quaternion.Slerp(from, to, step / angle));
+    }
+
+    /// <summary>
+    /// An arm bone that has to point along <paramref name="direction"/>, rolled about that direction part of the way
+    /// from how it lay last frame to how it would lie by itself. Where the bone points is never touched, only the
+    /// roll, which is the part that has no good answer when an arm is bent far from the pose it came from.
+    /// </summary>
+    /// <param name="before"> The bone's turn last frame. </param>
+    /// <param name="beforeDirection"> Where it pointed then. </param>
+    /// <param name="natural"> The bone's turn as worked out from this frame's pose alone. It points along <paramref name="direction"/>. </param>
+    /// <param name="most"> The most roll that may be left over afterwards, in degrees. </param>
+    public static Quaternion FollowRoll(Quaternion before, Vector3 beforeDirection, Quaternion natural, Vector3 direction, float deltaSeconds, float most)
+    {
+        // Last frame's bone, carried to the new direction the short way. What is then left between it and the
+        // natural one is a turn about the direction itself.
+        var carried = Quaternion.Normalize(DeformMath.FromTo(beforeDirection, direction) * before);
+        var rest = Quaternion.Normalize(natural * Quaternion.Conjugate(carried));
+        var roll = 2f * MathF.Atan2(Vector3.Dot(new Vector3(rest.X, rest.Y, rest.Z), direction), rest.W);
+        if (roll > MathF.PI)
+            roll -= 2f * MathF.PI;
+        else if (roll < -MathF.PI)
+            roll += 2f * MathF.PI;
+
+        var size = MathF.Abs(roll) / Radians;
+        var step = deltaSeconds > 0f ? MathF.Min(size * (1f - MathF.Exp(-deltaSeconds / ArmSettle)), ArmFastest * deltaSeconds) : 0f;
+        var left = MathF.Min(size - step, MathF.Max(most, 0f));
+        if (left < 0.01f || !float.IsFinite(left))
+            return natural;
+
+        return Quaternion.Normalize(Quaternion.CreateFromAxisAngle(direction, -MathF.Sign(roll) * left * Radians) * natural);
+    }
+
+    /// <summary>
+    /// The side the elbow goes to, swung round the arm's line part of the way from where it was last frame to
+    /// where the pose has it. A pose that says little about the side pulls little.
+    /// </summary>
+    /// <param name="before"> The side last frame, unit length. </param>
+    /// <param name="natural"> The side by this frame's pose, unit length, at a right angle to <paramref name="axis"/>. </param>
+    /// <param name="clear"> How much the pose's side is worth, 0 to 1. </param>
+    /// <param name="axis"> Unit direction from the shoulder to where the wrist goes. </param>
+    /// <param name="most"> The most the two may differ afterwards, in degrees. </param>
+    public static Vector3 FollowSide(Vector3 before, Vector3 natural, float clear, Vector3 axis, float deltaSeconds, float most)
+    {
+        var was = Flat(before, axis);
+        if (was.LengthSquared() < 0.01f || deltaSeconds <= 0f)
+            return natural;
+
+        was = Vector3.Normalize(was);
+        var swing = Signed(was, natural, axis);
+        var size = MathF.Abs(swing) / Radians;
+        var pull = DeformMath.SmoothStep(0.03f, 0.3f, clear);
+        var step = MathF.Min(size * (1f - MathF.Exp(-deltaSeconds / ArmSettle)) * pull, ArmFastest * deltaSeconds);
+        var left = MathF.Min(size - step, MathF.Max(most, 0f));
+        if (left < 0.01f || !float.IsFinite(left))
+            return natural;
+
+        return Vector3.Normalize(Vector3.Transform(natural, Quaternion.CreateFromAxisAngle(axis, -MathF.Sign(swing) * left * Radians)));
+    }
+
+    /// <summary>
+    /// A share of a turn, taken along the way the turn itself goes: the long way round, for a turn handed over as
+    /// one. The usual shortest-way blend changes sides the moment a turn passes half a circle.
+    /// </summary>
+    public static Quaternion Part(Quaternion turn, float share)
+    {
+        var w = Math.Clamp(turn.W, -1f, 1f);
+        var size = MathF.Sqrt(MathF.Max(0f, 1f - w * w));
+        if (size < 1e-5f)
+            return Quaternion.Identity;
+
+        var axis = new Vector3(turn.X, turn.Y, turn.Z) / size;
+        return Quaternion.CreateFromAxisAngle(axis, 2f * MathF.Acos(w) * share);
+    }
+
+    /// <summary>
+    /// How much of a turn goes around an axis, in radians, for the forearm's skin to follow. A hand turned right
+    /// round could have got there either way, so the answer fades to nothing toward half a circle instead of
+    /// jumping from one side to the other.
+    /// </summary>
+    public static float TwistAbout(Quaternion turn, Vector3 axis)
+    {
+        var twist = 2f * MathF.Atan2(Vector3.Dot(new Vector3(turn.X, turn.Y, turn.Z), axis), turn.W);
+        if (twist > MathF.PI)
+            twist -= 2f * MathF.PI;
+        else if (twist < -MathF.PI)
+            twist += 2f * MathF.PI;
+
+        return twist * (1f - DeformMath.SmoothStep(90f * Radians, 180f * Radians, MathF.Abs(twist)));
+    }
+
+    /// <summary> An angle on its way from what it was last frame to what it should be now, in radians, as gently as an arm bone rolls. </summary>
+    /// <param name="most"> The most that may be left to go afterwards, in degrees. </param>
+    public static float FollowAngle(float from, float to, float deltaSeconds, float most)
+    {
+        var gap = to - from;
+        var size = MathF.Abs(gap) / Radians;
+        var step = deltaSeconds > 0f ? MathF.Min(size * (1f - MathF.Exp(-deltaSeconds / ArmSettle)), ArmFastest * deltaSeconds) : 0f;
+        var left = MathF.Min(size - step, MathF.Max(most, 0f));
+        return left < 0.01f || !float.IsFinite(left) ? to : to - MathF.Sign(gap) * left * Radians;
     }
 
     /// <summary> The angle from one unit vector to another, counted around an axis both are at a right angle to. </summary>

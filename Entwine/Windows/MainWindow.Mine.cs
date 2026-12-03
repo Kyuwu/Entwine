@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -5,8 +6,8 @@ using Dalamud.Interface;
 namespace Entwine.Windows;
 
 /// <summary>
-/// The My character tab: the parts of the character the user is playing, and whether they are shared with the
-/// user's pairs. This is the setup that is the user's own to decide; everybody else decides theirs.
+/// The My character tab: the parts of the character the user is playing, and one line on who gets them. This is
+/// the setup that is the user's own to decide; everybody else decides theirs.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -21,19 +22,21 @@ internal sealed partial class MainWindow
             {
                 ImGui.Dummy(new Vector2(0f, 20f * Theme.Scale));
                 Centred("Not logged in", Theme.Text);
-                Ui.Wrapped("Log in to a character first. This tab holds the parts of the character you are playing.");
+                Centred("Log in to a character first.", Theme.Muted);
                 return;
             }
 
-            DrawSharingCard(name);
+            DrawSharingCard();
 
             if (deformer.Find(name) == null)
             {
                 if (Ui.BeginCard("absent", Theme.Warn))
                 {
                     ImGui.AlignTextToFramePadding();
-                    ImGui.TextColored(Theme.Muted, "Your character is not in the scene, so its body cannot be checked.");
-                    if (Ui.Button("Add myself to the scene", FontAwesomeIcon.Plus, primary: true))
+                    ImGui.TextColored(Theme.Muted, "You are not in the scene yet.");
+                    const string label = "Add myself";
+                    ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(label, FontAwesomeIcon.Plus));
+                    if (Ui.Button(label, FontAwesomeIcon.Plus, primary: true, tooltip: "Your character joins the scene, so its body can be checked and its parts can link."))
                         deformer.Add(local);
                 }
 
@@ -44,90 +47,97 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary> One card: is the user's setup going out, and whose setups came in. </summary>
-    private void DrawSharingCard(string name)
+    /// <summary>
+    /// One line: who gets the user's setup, and what became of the last change to it. Everything that is set
+    /// once, the switches and the pairs themselves, is a click away in the settings.
+    /// </summary>
+    private void DrawSharingCard()
     {
+        var scale = Theme.Scale;
         var deformer = plugin.Deformer;
-        var share = Config.ShareWithPairs;
-        if (!Ui.BeginCard("sharing", share ? Theme.Pink : null))
+        var pairing = plugin.Pairing;
+
+        // The pairs made in Entwine itself who get the setup, and how many of them are in sight.
+        var pairs = 0;
+        var nearby = 0;
+        if (Config.PairingEnabled && pairing.Identity.Length > 0)
+        {
+            foreach (var link in Config.Links ?? [])
+            {
+                if (!link.IsFor(pairing.Identity) || !link.Share)
+                    continue;
+
+                pairs++;
+                nearby += pairing.IsHere(link) ? 1 : 0;
+            }
+        }
+
+        var throughPlugin = Config.ShareWithPairs;
+        var shared = pairs > 0 || throughPlugin;
+        if (!Ui.BeginCard("sharing", shared ? Theme.Pink : null))
         {
             Ui.EndCard();
             return;
         }
 
-        if (Ui.SwitchRow("Share my setup through a sync plugin",
-                "A sync plugin that supports Entwine passes the parts you switched on to your pairs there, and nothing about what your character does. Pairs you make in Entwine itself (settings, Pairs page) do not need this.",
-                ref share))
+        var right = ImGui.GetContentRegionMax().X;
+        Ui.Icon(FontAwesomeIcon.ShareAlt, shared ? Theme.Pink : Theme.Faint);
+        ImGui.SameLine(0f, 7f * scale);
+        ImGui.AlignTextToFramePadding();
+
+        if (!shared)
         {
-            Config.ShareWithPairs = share;
-            Config.Save();
-            deformer.Refresh();
+            ImGui.TextColored(Theme.Muted, "Not shared with anyone");
+            const string label = "Set up";
+            ImGui.SameLine(right - Ui.ButtonWidth(label));
+            if (Ui.Button(label, tooltip: "Pair with a friend, or share through a sync plugin. Both are in the settings."))
+                plugin.OpenSettings(SettingsWindow.Page.Pairs);
+            Ui.EndCard();
+            return;
         }
 
-        if (Config.ShareWithPairs)
+        ImGui.TextUnformatted("Shared with");
+        if (pairs > 0)
         {
-            if (deformer.LastAskedForLocal == 0)
+            ImGui.SameLine(0f, 8f * scale);
+            var who = Words.Count(pairs, "pair");
+            Ui.Pill(who, nearby > 0 ? Theme.Pink : Theme.Muted, nearby > 0
+                ? $"Your setup goes to {who} you made in Entwine. {nearby} of them {(nearby == 1 ? "is nearby and gets" : "are nearby and get")} every change right away."
+                : $"Your setup goes to {who} you made in Entwine. None of them is nearby: it waits in the mailbox for when you meet.");
+        }
+
+        if (throughPlugin)
+        {
+            ImGui.SameLine(0f, (pairs > 0 ? 5f : 8f) * scale);
+            var asked = deformer.LastAskedForLocal != 0;
+            Ui.Pill("sync plugin", asked ? Theme.Pink : Theme.Warn, asked
+                ? $"A sync plugin picked your setup up {Words.Ago(deformer.LastAskedForLocal)} and passes it on to your pairs there."
+                : "No sync plugin has asked for your setup yet. It is passed on as soon as you run one that supports Entwine.");
+        }
+
+        // What became of the last change, as long as there is room for it.
+        var gear = right - ImGui.GetFrameHeight();
+        var outgoing = SyncFeedback.Out(plugin, Environment.TickCount64);
+        var (note, colour) = outgoing.Stuck ? ("not sent yet", Theme.Warn)
+            : outgoing.Sending > 0 ? ("sending", Theme.Pink)
+            : outgoing.SentAt != 0 ? ($"sent {Words.Ago(outgoing.SentAt)}", Theme.Muted)
+            : (string.Empty, Theme.Muted);
+        if (note.Length > 0)
+        {
+            ImGui.SameLine(0f, 9f * scale);
+            if (ImGui.GetCursorPosX() + ImGui.CalcTextSize(note).X + 6f * scale <= gear)
             {
-                Ui.Pill("waiting", Theme.Warn, framed: false);
-                ImGui.SameLine(0f, 8f * Theme.Scale);
-                Ui.Wrapped("No sync plugin has asked for your setup yet. It is passed on as soon as you run one that supports Entwine.");
-            }
-            else
-            {
-                var mine = Config.SavedSetup(name);
-                Ui.Pill("shared", Theme.Good, framed: false);
-                ImGui.SameLine(0f, 8f * Theme.Scale);
-                Ui.Wrapped($"Picked up {Words.Ago(deformer.LastAskedForLocal)}: {(mine == null ? "the default parts" : Words.Summary(mine))}.");
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(colour, note);
+                if (outgoing.SentTip.Length > 0 && ImGui.IsItemHovered())
+                    Ui.Tooltip(outgoing.SentTip);
             }
         }
 
-        DrawOwnPairsLine();
-
-        var count = 0;
-        foreach (var received in deformer.AllReceived())
-        {
-            if (!received.Settled)
-                continue;
-
-            if (count++ == 0)
-            {
-                Ui.RowLine();
-                ImGui.TextColored(Theme.Muted, Config.AcceptFromPairs ? "From your pairs right now" : "Sent by your pairs, but not used (switched off in the settings)");
-            }
-
-            Ui.Dot(Theme.Blue, framed: false);
-            ImGui.SameLine(0f, 7f * Theme.Scale);
-            ImGui.TextUnformatted(received.Name);
-            ImGui.SameLine(0f, 8f * Theme.Scale);
-            ImGui.TextColored(Theme.Muted, Words.Summary(received.Setup));
-        }
+        ImGui.SameLine(gear);
+        if (Ui.IconButton("sharing-settings", FontAwesomeIcon.Cog, "Who gets your setup, in the settings."))
+            plugin.OpenSettings(pairs > 0 || !throughPlugin ? SettingsWindow.Page.Pairs : SettingsWindow.Page.Sharing);
 
         Ui.EndCard();
-    }
-
-    /// <summary> One line about the people paired with in Entwine itself, when there are any. </summary>
-    private void DrawOwnPairsLine()
-    {
-        if (!Config.PairingEnabled)
-            return;
-
-        var pairing = plugin.Pairing;
-        var mine = 0;
-        var here = 0;
-        foreach (var link in Config.Links ?? [])
-        {
-            if (pairing.Identity.Length == 0 || !link.IsFor(pairing.Identity))
-                continue;
-
-            mine += link.Share ? 1 : 0;
-            here += pairing.IsHere(link) ? 1 : 0;
-        }
-
-        if (mine == 0 && here == 0)
-            return;
-
-        Ui.Pill("paired", Theme.Good, framed: false);
-        ImGui.SameLine(0f, 8f * Theme.Scale);
-        Ui.Wrapped($"Your setup goes to {Words.Count(mine, "pair")} you made in Entwine{(here > 0 ? $"; {here} of them nearby" : string.Empty)}.");
     }
 }

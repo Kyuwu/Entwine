@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -44,7 +45,7 @@ internal sealed partial class MainWindow
                 deformer.Remove(remove, byUser: true);
 
             if (scene.Count == 1)
-                Ui.Wrapped("Add one more character: links form between two different characters.");
+                Ui.Wrapped("Add one more character: links form between two.");
 
             if (deformer.LeftOutOfParty.Count > 0)
             {
@@ -119,9 +120,9 @@ internal sealed partial class MainWindow
 
         Centred("Nobody here yet", Theme.Text);
         ImGui.Dummy(new Vector2(0f, 2f * scale));
-        Centred("Add two characters with the button above:", Theme.Muted);
-        Centred("your target, yourself, or anybody nearby.", Theme.Muted);
-        Centred(Config.Enabled ? "Parts find each other when they come close." : "Then switch Entwine on at the top.", Theme.Muted);
+        Centred("Add yourself and somebody else with the button above.", Theme.Muted);
+        if (!Config.Enabled)
+            Centred("Then switch Entwine on at the top.", Theme.Muted);
     }
 
     private static void Centred(string text, Vector4 colour)
@@ -165,6 +166,14 @@ internal sealed partial class MainWindow
                 break;
             case SetupSource.Pair:
                 Ui.Pill("pair", Theme.Blue, "Uses the parts this character's own player chose and sent.");
+
+                // For a moment after their setup came in changed, so a change on their side shows on this one.
+                if (member.Received is { } got && SyncFeedback.Strength(got.ChangedAt, Environment.TickCount64) is > 0f and var fresh)
+                {
+                    ImGui.SameLine(0f, 5f * scale);
+                    Ui.Pill("updated", Theme.Blue with { W = fresh }, $"Their setup just arrived: {Words.Summary(got.Setup)}.");
+                }
+
                 break;
             case SetupSource.Debug:
                 Ui.Pill("by hand", Theme.Lilac, member.Received != null
@@ -211,13 +220,15 @@ internal sealed partial class MainWindow
     {
         if (!member.Present)
         {
-            Ui.Wrapped("Not here right now. It joins again by itself when it appears.");
+            ImGui.TextColored(Theme.Muted, "Not here right now");
+            Ui.Help("It joins again by itself when it appears.");
             return;
         }
 
         if (member.Source == SetupSource.None)
         {
-            Ui.Wrapped("Sends no setup, so it takes no part. Its player needs Entwine and a sync plugin that passes setups on. To decide its parts yourself, switch on \"Set up other characters by hand\" in the settings.");
+            ImGui.TextColored(Theme.Muted, "Takes no part: its player sends no setup");
+            Ui.Help("Its player needs Entwine, and has to be paired with you: on the Pairs page of the settings, or in a sync plugin that passes setups on. To decide its parts yourself, switch on \"Set up other characters by hand\" in the settings.");
             return;
         }
 
@@ -272,13 +283,20 @@ internal sealed partial class MainWindow
         if (shown == 0 && hands == 0)
         {
             if (member.Source == SetupSource.Pair)
-                Ui.Wrapped("Its player switched every part off, or this body has none of the bones they chose.");
+            {
+                ImGui.TextColored(Theme.Muted, "No parts in use");
+                Ui.Help("Its player switched every part off, or this body has none of the bones they chose.");
+            }
             else
-                Ui.Wrapped("Nothing to link was found on this body. Use the sliders button to choose bones this body has.", Theme.Warn);
+            {
+                ImGui.TextColored(Theme.Warn, "Nothing to link on this body");
+                Ui.Help("None of the parts that are switched on has its bones on this body. Use the sliders button to choose parts this body has.");
+            }
         }
         else if (shown == 0 && !Config.HandsEnabled)
         {
-            Ui.Wrapped("This body has no plug or socket bones. Its hands can hold once Hands is switched on above.");
+            ImGui.TextColored(Theme.Muted, "Only hands, and Hands is off");
+            Ui.Help("This body has no plug or socket bones. Its hands can hold once Hands is switched on above.");
         }
     }
 

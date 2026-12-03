@@ -32,24 +32,25 @@ internal sealed partial class SettingsWindow
                 plugin.Deformer.Refresh();
             }
 
+            // One word on the connection, and more only when something is wrong. While it is off the switch says it all.
             switch (state)
             {
                 case MailboxState.Off:
-                    Status("off", Theme.Faint, "Entwine makes no connection of its own.");
                     break;
                 case MailboxState.BadAddress:
-                    Status("address", Theme.Bad, "The mailbox address is not one Entwine can use. It has to start with https://. See \"The mailbox\" below.");
+                    Status("address", Theme.Bad, "The mailbox address has to start with https://. See \"The mailbox\" below.");
                     break;
                 case MailboxState.Asking:
-                    Status("asking", Theme.Warn, "Looking for the mailbox...");
+                    Ui.Pill("connecting", Theme.Warn, "Looking for the mailbox.", framed: false);
+                    break;
+                case MailboxState.Reachable when pairing.Identity.Length == 0:
+                    Status("connected", Theme.Good, "Log in with a character to pair.");
                     break;
                 case MailboxState.Reachable:
-                    Status("connected", Theme.Good, pairing.Identity.Length > 0
-                        ? "The mailbox answers."
-                        : "The mailbox answers. Log in with a character to pair.");
+                    Ui.Pill("connected", Theme.Good, "The mailbox answers: changes reach your pairs right away.", framed: false);
                     break;
                 default:
-                    Status("no answer", Theme.Bad, "The mailbox cannot be reached right now. Entwine keeps trying. What your pairs sent before stays in use.");
+                    Status("no answer", Theme.Bad, "The mailbox cannot be reached. Entwine keeps trying.");
                     break;
             }
         }
@@ -85,7 +86,7 @@ internal sealed partial class SettingsWindow
         if (session == null)
         {
             Ui.Heading(FontAwesomeIcon.UserPlus, "Pair with someone");
-            Ui.Wrapped("Stand where you can see each other. Each of you targets the other and presses Pair.");
+            Ui.Help("Stand where you can see each other. Each of you targets the other and presses Pair. Then you both get three words to compare.");
 
             var candidate = pairing.Candidate(out var why);
             var label = "Pair";
@@ -119,7 +120,7 @@ internal sealed partial class SettingsWindow
             ImGui.EndDisabled();
 
             if (pairing.JustPaired.Length > 0 && Environment.TickCount64 - pairing.JustPairedAt < 20_000)
-                Status("paired", Theme.Good, $"You and {pairing.JustPaired} are paired. Your setups reach each other within half a minute.");
+                Status("paired", Theme.Good, $"You and {pairing.JustPaired} are paired.");
         }
         else
         {
@@ -131,11 +132,11 @@ internal sealed partial class SettingsWindow
                     ImGui.Dummy(new Vector2(0f, 2f * S));
                     WordChips(session.Words);
                     ImGui.Dummy(new Vector2(0f, 2f * S));
-                    Ui.Wrapped($"Ask {name} which words they see, in chat or out loud. Press \"They match\" only if theirs are these same three. If they see other words, or none, somebody else is in between: press \"They differ\".");
+                    Ui.Wrapped($"Ask {name} which words they see. Press \"They match\" only if theirs are these same three.");
                     if (Ui.Button("They match", FontAwesomeIcon.Check, primary: true))
                         pairing.Confirm();
                     ImGui.SameLine();
-                    if (Ui.Button("They differ", FontAwesomeIcon.Times))
+                    if (Ui.Button("They differ", FontAwesomeIcon.Times, tooltip: "If they see other words, or none, somebody else is in between. This stops the pairing; nothing is shared."))
                         pairing.CancelPairing();
                     break;
 
@@ -150,7 +151,7 @@ internal sealed partial class SettingsWindow
                     Ui.Heading(FontAwesomeIcon.HourglassHalf, $"Pairing with {name}{Dots()}");
                     Ui.Wrapped(session.Stage == PairingStage.Exchanging
                         ? "Found each other. One moment."
-                        : $"Waiting for {name} to target you and press Pair in their Entwine. They have three minutes.");
+                        : $"Waiting for {name} to target you and press Pair. They have three minutes.");
                     if (Ui.Button("Cancel", FontAwesomeIcon.Times))
                         pairing.CancelPairing();
                     break;
@@ -206,13 +207,11 @@ internal sealed partial class SettingsWindow
         Ui.Heading(FontAwesomeIcon.UserFriends, links.Count == 0 ? "Your pairs" : $"Your pairs ({links.Count})");
         if (links.Count == 0)
         {
-            Ui.Wrapped(Config.PairingEnabled
-                ? "Nobody yet. Target a friend who has Entwine and press Pair above; they do the same with you."
-                : "Nobody yet. Switch pairing on above to pair with a friend who has Entwine.");
+            Ui.Wrapped(Config.PairingEnabled ? "Nobody yet." : "Nobody yet. Switch pairing on above first.");
         }
         else if (!Config.PairingEnabled)
         {
-            Ui.Wrapped("Pairing is off, so nothing goes to them or comes from them. They stay on this list for when you switch it on again.");
+            Ui.Help("Pairing is off, so nothing goes to them or comes from them. They stay on this list for when you switch it on again.");
         }
 
         for (var i = 0; i < links.Count; i++)
@@ -272,13 +271,25 @@ internal sealed partial class SettingsWindow
         {
             (pill, colour, tip) = ("here", Theme.Muted, !Config.AcceptFromPairs
                 ? "Nearby. Using the setups of pairs is switched off on the Sharing page."
-                : status.Received == null ? "Nearby. Nothing has arrived from them yet; that takes up to half a minute." : "Nearby. They share no setup with you right now.");
+                : status.Received == null ? "Nearby. Nothing has arrived from them yet; that takes a moment." : "Nearby. They share no setup with you right now.");
         }
         else
         {
             (pill, colour, tip) = ("away", Theme.Faint, status.Published
                 ? "Not nearby. Your setup waits in the mailbox for when you meet."
                 : "Not nearby.");
+        }
+
+        // For a moment after something went to this pair or came from them, the word says that instead.
+        if (mineNow && status.Problem.Length == 0)
+        {
+            var tick = Environment.TickCount64;
+            var sent = SyncFeedback.Strength(status.PublishedAt, tick);
+            var got = SyncFeedback.Strength(status.ReceivedAt, tick);
+            if (got > 0f && (sent <= 0f || status.ReceivedAt >= status.PublishedAt))
+                (pill, colour, tip) = ("received", Theme.Blue with { W = 0.45f + 0.55f * got }, "Their setup just arrived.");
+            else if (sent > 0f)
+                (pill, colour, tip) = ("sent", Theme.Pink with { W = 0.45f + 0.55f * sent }, link.Share ? "Your setup just went to them." : "They were just told you share nothing with them.");
         }
 
         var right = ImGui.GetContentRegionMax().X;
@@ -327,7 +338,7 @@ internal sealed partial class SettingsWindow
     {
         if (BeginFold("mailbox", FontAwesomeIcon.Envelope, "The mailbox", ref showMailbox))
         {
-            Ui.Wrapped("A small server that keeps each pair's locked setup until the other picks it up. Leave the address as it is unless whoever runs your mailbox gave you another.");
+            Ui.Wrapped("A small server that keeps each pair's locked setup until the other picks it up. Leave the address as it is.");
 
             if (!mailboxEditing)
                 mailboxText = Config.MailboxUrl;

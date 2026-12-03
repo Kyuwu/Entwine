@@ -35,6 +35,9 @@ internal sealed class ReceivedSetup
     /// <summary> When it arrived, in milliseconds of <see cref="Environment.TickCount64"/>. </summary>
     public long ReceivedAt;
 
+    /// <summary> When it last arrived different from what was held before: the moment worth a word in the window. </summary>
+    public long ChangedAt;
+
     public bool Settled => GameObjectId != 0;
 }
 
@@ -97,6 +100,7 @@ internal sealed class PairSetups
             {
                 entry.Setup = setup;
                 entry.Code = code;
+                entry.ChangedAt = now;
             }
         }
         else
@@ -107,7 +111,7 @@ internal sealed class PairSetups
                 return false;
             }
 
-            entry = new ReceivedSetup { ObjectIndex = objectIndex, Setup = setup, Code = code };
+            entry = new ReceivedSetup { ObjectIndex = objectIndex, Setup = setup, Code = code, ChangedAt = now };
             byIndex[objectIndex] = entry;
         }
 

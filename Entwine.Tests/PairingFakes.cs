@@ -19,6 +19,9 @@ internal sealed class MemoryMailbox : IMailbox
     public int Puts;
     public int Reads;
 
+    /// <summary> How often it was asked to read, answered or not. </summary>
+    public int Asked;
+
     /// <summary> Lets a test stand in the middle: gets the kind, the address and the stored bytes, returns what the reader is given. </summary>
     public Func<MailKind, string, byte[], byte[]>? OnRead;
 
@@ -42,15 +45,73 @@ internal sealed class MemoryMailbox : IMailbox
 
             var stored = OnPut?.Invoke(kind, address, data) ?? data;
             boxes[key] = ((byte[])stored.Clone(), token, existing.Version + 1);
-            return Task.FromResult(PutResult.Stored);
+        }
+
+        Wrote();
+        return Task.FromResult(PutResult.Stored);
+    }
+
+    /// <summary> Like the real mailbox: a read that asks to be held is kept until one of its boxes is written. Off, it answers at once. </summary>
+    public bool Holds;
+
+    /// <summary> How many reads are being held right now. </summary>
+    public int Holding;
+
+    /// <summary> The longest hold any read asked for. </summary>
+    public TimeSpan LongestHoldAsked;
+
+    private TaskCompletionSource written = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private void Wrote()
+    {
+        TaskCompletionSource was;
+        lock (gate)
+        {
+            was = written;
+            written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        was.TrySetResult();
+    }
+
+    public async Task<MailRead?> ReadAsync(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, CancellationToken cancel, TimeSpan hold = default)
+    {
+        if (hold > LongestHoldAsked)
+            LongestHoldAsked = hold;
+
+        var until = DateTime.UtcNow + hold;
+        while (true)
+        {
+            Task change;
+            lock (gate)
+                change = written.Task;
+
+            var read = Look(kind, addresses, have, cancel);
+            if (read == null || read.Found.Count > 0 || !Holds || DateTime.UtcNow >= until)
+                return read;
+
+            Interlocked.Increment(ref Holding);
+            try
+            {
+                await change.WaitAsync(until - DateTime.UtcNow, cancel).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // Nothing was written in time: the next look says so.
+            }
+            finally
+            {
+                Interlocked.Decrement(ref Holding);
+            }
         }
     }
 
-    public Task<MailRead?> ReadAsync(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, CancellationToken cancel)
+    private MailRead? Look(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
+        Interlocked.Increment(ref Asked);
         if (!Reachable)
-            return Task.FromResult<MailRead?>(null);
+            return null;
 
         var read = new MailRead();
         lock (gate)
@@ -69,7 +130,7 @@ internal sealed class MemoryMailbox : IMailbox
             }
         }
 
-        return Task.FromResult<MailRead?>(read);
+        return read;
     }
 
     /// <summary> What is in a box right now, or null. </summary>
@@ -87,6 +148,8 @@ internal sealed class MemoryMailbox : IMailbox
             boxes.TryGetValue(Key(kind, address), out var existing);
             boxes[Key(kind, address)] = (data, owner, existing.Version + 1);
         }
+
+        Wrote();
     }
 
     public void Remove(MailKind kind, string address)

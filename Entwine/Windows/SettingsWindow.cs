@@ -43,10 +43,13 @@ internal sealed partial class SettingsWindow : Window
     private string othersName = string.Empty;
 
     // Which of the tools are folded open.
-    private bool showTestMotion = true;
+    private bool showTestMotion;
     private bool showPairTest;
     private bool showMeasure;
     private bool showDiagnostics;
+
+    // And whether the small print on the Sharing page is.
+    private bool showWhatIsShared;
 
     public SettingsWindow(Plugin plugin)
         : base("Entwine Settings##EntwineSettings")
@@ -177,7 +180,7 @@ internal sealed partial class SettingsWindow : Window
             Ui.Icon(icon, Theme.Pink, framed: false);
             ImGui.SameLine(0f, 8f * S);
             ImGui.TextUnformatted(label);
-            Ui.Wrapped(lead);
+            Ui.Help(lead);
             Ui.GradientLine(0.8f);
             ImGui.Dummy(new Vector2(0f, 4f * S));
         }
@@ -292,18 +295,15 @@ internal sealed partial class SettingsWindow : Window
                     deformer.Refresh();
                 }
 
-                if (!Config.ShareWithPairs)
+                // While it is off, the switch says it all.
+                if (Config.ShareWithPairs && deformer.LastAskedForLocal == 0)
                 {
-                    Status("off", Theme.Faint, "A sync plugin that asks is told there is nothing to share.");
+                    Status("waiting", Theme.Warn, "No sync plugin has asked for it yet.");
                 }
-                else if (deformer.LastAskedForLocal == 0)
-                {
-                    Status("waiting", Theme.Warn, "No sync plugin has asked for your setup yet. It is passed on as soon as you run one that supports Entwine.");
-                }
-                else
+                else if (Config.ShareWithPairs)
                 {
                     var mine = deformer.LocalName.Length > 0 ? Config.SavedSetup(deformer.LocalName) : null;
-                    Status("shared", Theme.Good, $"A sync plugin picked it up {Words.Ago(deformer.LastAskedForLocal)}: {(mine == null ? "the default parts" : Words.Summary(mine))}.");
+                    Status("shared", Theme.Good, $"Picked up {Words.Ago(deformer.LastAskedForLocal)}: {(mine == null ? "the default parts" : Words.Summary(mine))}");
                 }
             }
 
@@ -330,26 +330,32 @@ internal sealed partial class SettingsWindow : Window
                     if (count++ == 0)
                     {
                         Ui.RowLine();
-                        ImGui.TextColored(Theme.Muted, Config.AcceptFromPairs ? "From your pairs right now" : "Sent by your pairs, but not used");
+                        if (!Config.AcceptFromPairs)
+                            ImGui.TextColored(Theme.Muted, "Sent, but not used");
                     }
 
-                    Ui.Dot(Theme.Blue, framed: false);
+                    var fresh = SyncFeedback.Strength(received.ChangedAt, Environment.TickCount64);
+                    Ui.Dot(Config.AcceptFromPairs ? Theme.Blue : Theme.Faint, framed: false);
                     ImGui.SameLine(0f, 7f * S);
                     ImGui.TextUnformatted(received.Name);
                     ImGui.SameLine(0f, 8f * S);
-                    ImGui.TextColored(Theme.Muted, $"{Words.Summary(received.Setup)}, {Words.Ago(received.ReceivedAt)}");
+                    ImGui.TextColored(Theme.Muted, Words.Summary(received.Setup));
+                    ImGui.SameLine(0f, 8f * S);
+                    if (fresh > 0f)
+                        Ui.Pill("updated", Theme.Blue with { W = fresh }, framed: false);
+                    else
+                        ImGui.TextColored(Theme.Faint, Words.Ago(received.ChangedAt));
                 }
 
                 if (count == 0)
-                    Status("nobody", Theme.Faint, deformer.LastReceived != 0 ? "No pair nearby is sending a setup right now." : "No pair nearby has sent a setup yet.");
+                    Status("nobody", Theme.Faint, "No pair nearby sends a setup.");
             }
 
             Ui.EndCard();
         }
 
-        if (Ui.BeginCard("what"))
+        if (BeginFold("what", FontAwesomeIcon.ShieldAlt, "What is passed on, and what is not", ref showWhatIsShared))
         {
-            Ui.Heading(FontAwesomeIcon.ShieldAlt, "What is passed on, and what is not");
             Bullet("Only the parts that are switched on, with their bones and settings.");
             Bullet("Nothing about what your character is doing.");
             Bullet("Entwine itself connects to nothing unless you switch pairing on, on the Pairs page. Through a sync plugin, it is that plugin that passes your setup on.");

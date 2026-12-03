@@ -117,6 +117,14 @@ public sealed class MailboxStore
 
             tag = TagOf(data);
             boxes[id] = new Entry { Data = data.ToArray(), Owner = owner, Expires = now + limits.Lifetime, Tag = tag };
+
+            // Whoever is waiting for this box hears of it now. They go on by themselves, off this thread.
+            if (watches.TryGetValue((kind, id), out var waiting))
+            {
+                foreach (var watch in waiting)
+                    watch.Signal.TrySetResult();
+            }
+
             return PutOutcome.Stored;
         }
     }
@@ -163,6 +171,95 @@ public sealed class MailboxStore
         foreach (var id in gone)
             boxes.Remove(id);
         return gone.Count;
+    }
+
+    // ---- waiting for a box to be written ----
+
+    /// <summary> How many readers may wait at once, all callers together. Past it a reader is simply answered at once. </summary>
+    public const int MaxWatches = 4000;
+
+    /// <summary> One reader waiting for any of a few boxes to be written. Dispose it when the wait is over, however it ended. </summary>
+    public sealed class Watch : IDisposable
+    {
+        private readonly MailboxStore store;
+        internal readonly BoxKind Kind;
+        internal readonly string[] Ids;
+        internal readonly TaskCompletionSource Signal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal bool Gone;
+
+        internal Watch(MailboxStore store, BoxKind kind, string[] ids)
+        {
+            this.store = store;
+            Kind = kind;
+            Ids = ids;
+        }
+
+        /// <summary> Ends once one of the boxes has been written since the watch began. </summary>
+        public Task Written => Signal.Task;
+
+        public void Dispose() => store.Forget(this);
+    }
+
+    private readonly Dictionary<(BoxKind, string), List<Watch>> watches = new();
+    private int watchCount;
+
+    /// <summary> How many readers are waiting right now. </summary>
+    public int Watching
+    {
+        get
+        {
+            lock (gate)
+                return watchCount;
+        }
+    }
+
+    /// <summary>
+    /// Starts watching some boxes. Begin the watch first and look into the boxes after: a box written in between
+    /// is then never missed. Null when there is nothing to watch or too many are waiting already.
+    /// </summary>
+    public Watch? WatchFor(BoxKind kind, IReadOnlyList<string> ids)
+    {
+        var valid = ids.Where(IsAddress).Distinct(StringComparer.Ordinal).ToArray();
+        if (valid.Length == 0)
+            return null;
+
+        lock (gate)
+        {
+            if (watchCount >= MaxWatches)
+                return null;
+
+            var watch = new Watch(this, kind, valid);
+            foreach (var id in valid)
+            {
+                if (!watches.TryGetValue((kind, id), out var list))
+                    watches[(kind, id)] = list = new List<Watch>(1);
+                list.Add(watch);
+            }
+
+            watchCount++;
+            return watch;
+        }
+    }
+
+    private void Forget(Watch watch)
+    {
+        lock (gate)
+        {
+            if (watch.Gone)
+                return;
+
+            watch.Gone = true;
+            watchCount--;
+            foreach (var id in watch.Ids)
+            {
+                if (!watches.TryGetValue((watch.Kind, id), out var list))
+                    continue;
+
+                list.Remove(watch);
+                if (list.Count == 0)
+                    watches.Remove((watch.Kind, id));
+            }
+        }
     }
 
     // ---- keeping the setup boxes across a restart ----

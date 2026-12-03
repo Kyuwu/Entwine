@@ -33,9 +33,13 @@ Each side keeps one box per pair for its own setup:
 - The **content** is the setup code, the sender's name and the time, locked with AES-256-GCM under a key that
   also comes from the pair's secret. The address is bound into the lock, so a box moved to another address does
   not open.
-- A plugin writes its box when its setup changes, and again every 15 minutes so it does not run out. It looks
-  into a pair's box when that pair's character comes into sight, and every 20 seconds while it stays (every 5
-  seconds during the first minute, as long as nothing has come out of it yet).
+- A plugin writes its box when its setup changes, and again every 15 minutes so it does not run out. For a pair
+  in sight it writes a quarter of a second after the last change, so a slider being dragged is one write, not
+  fifty; for pairs who are away, after eight seconds of quiet.
+- It looks into a pair's box for as long as that pair's character is in sight, and asks the mailbox to hold the
+  question for up to 20 seconds while nothing is new. The answer comes the moment the box is written, so a
+  change shows on the other side well within a second. A mailbox that cannot hold a question is asked every
+  2 seconds instead.
 - A box older than the one already seen is ignored, so an old box played back is not taken for news.
 - Switching "share" off for a pair, removing a pair, or switching pairing off writes an empty setup as a last
   word, so the other side stops using what it had.
@@ -98,9 +102,9 @@ page, "The mailbox".
 
 | Request | Answer |
 | --- | --- |
-| `GET /` | `{"name":"entwine-mailbox","version":1}` |
+| `GET /` | `{"name":"entwine-mailbox","version":1,"wait":25}`. `wait` is how many seconds a read may be held; a mailbox that does not say so is not asked to hold one. |
 | `PUT /v1/meet/{address}` and `PUT /v1/box/{address}`, body: the bytes, header `X-Write-Token` | `{"etag":"..."}`. `403` when somebody else wrote this box first, `413` when it is too large, `507` when the mailbox is full, `400` for anything malformed. |
-| `POST /v1/meet/read` and `POST /v1/box/read`, body `{"ids":[...],"have":{"address":"etag"}}` | `{"found":{"address":{"etag":"...","data":"base64"}},"same":["address"]}`. A box that is not there is in neither list. At most 64 addresses at a time. |
+| `POST /v1/meet/read` and `POST /v1/box/read`, body `{"ids":[...],"have":{"address":"etag"},"wait":20}` | `{"found":{"address":{"etag":"...","data":"base64"}},"same":["address"]}`. A box that is not there is in neither list. At most 64 addresses at a time. With `wait` (seconds, at most 25; left out or 0 for an answer at once) the answer is held while every box asked about is as the caller has it, and sent the moment one of them is written. One caller may have 8 questions held at a time; a ninth is answered at once. |
 
 An address is 32 lowercase hex digits. The write token is any 16 to 128 characters; the first one used for a box
 owns it until the box runs out. Plugins derive theirs from random bytes kept in their own settings.

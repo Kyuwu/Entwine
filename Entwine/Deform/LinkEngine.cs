@@ -8,7 +8,7 @@ namespace Entwine.Deform;
 internal sealed class PlugState
 {
     public readonly Member Owner;
-    public readonly PlugSetup Setup;
+    public PlugSetup Setup;
     public readonly PlugSolver Solver = new();
 
     // This frame's unbent chain.
@@ -62,7 +62,7 @@ internal sealed class PlugState
 internal sealed class SocketState
 {
     public readonly Member Owner;
-    public readonly SocketSetup Setup;
+    public SocketSetup Setup;
 
     // This frame.
     public bool Found;
@@ -98,7 +98,7 @@ internal sealed class SocketState
 internal sealed class HandState
 {
     public readonly Member Owner;
-    public readonly HandSetup Setup;
+    public HandSetup Setup;
 
     // This frame's arm as the animation left it.
     public bool Found;
@@ -156,6 +156,21 @@ internal sealed class HandState
     public Vector3 Contact, ContactFingers, ContactFingersOther;
     public HandState? ContactWith;
     public long ContactStep = -10;
+
+    // The wrist of a held hand as it was shown last frame: how the hand bone was turned against the forearm
+    // bone. And the whole turn the hold asks of the wrist, counted from where the animation has it, which may
+    // go the long way round. Only an unbroken run of frames counts as history.
+    public Quaternion WristJoint = Quaternion.Identity, WristOff = Quaternion.Identity;
+    public long WristStep = -10;
+
+    /// <summary> How far the forearm's twist bone was turned along with the held hand last frame, in radians. </summary>
+    public float WristTwist;
+
+    // The arm of a holding hand as it was written last frame, in model space: which side of the shoulder-to-wrist
+    // line the elbow was on, and how the upper arm and forearm bones were turned. An arm goes on from there.
+    public Vector3 ArmSide;
+    public Quaternion ArmUpper = Quaternion.Identity, ArmLower = Quaternion.Identity;
+    public long ArmStep = -10;
 
     // Bone names that follow from the hand bone's name, worked out once.
     private string namedFor = "\0";
@@ -237,17 +252,25 @@ internal sealed class Member
 
     public bool Ready => Editor is { Ready: true };
 
-    /// <summary> Keeps the working state in step with the setup's lists, without losing state for parts that stay. </summary>
+    /// <summary>
+    /// Keeps the working state in step with the setup's lists, without losing state for parts that stay. A part
+    /// stays when it is the same object, and also when a fresh copy of the setup has the same part in the same
+    /// place on the same bones: a pair's setup arrives as a fresh copy every time they change anything, and a
+    /// hand that is being held should not be dropped and taken again because of it.
+    /// </summary>
     public void Sync()
     {
         var plugs = Setup.Plugs;
-        var sockets = Setup.Sockets;
-
         var same = plugs != null && plugs.Count == Plugs.Count;
         for (var i = 0; same && i < Plugs.Count; i++)
-            same = ReferenceEquals(Plugs[i].Setup, plugs![i]);
+            same = ReferenceEquals(Plugs[i].Setup, plugs![i]) || SameText(Plugs[i].Setup.Bones, plugs[i].Bones);
 
-        if (!same)
+        if (same)
+        {
+            for (var i = 0; i < Plugs.Count; i++)
+                Plugs[i].Setup = plugs![i];
+        }
+        else
         {
             Plugs.Clear();
             if (plugs != null)
@@ -257,11 +280,17 @@ internal sealed class Member
             }
         }
 
+        var sockets = Setup.Sockets;
         same = sockets != null && sockets.Count == Sockets.Count;
         for (var i = 0; same && i < Sockets.Count; i++)
-            same = ReferenceEquals(Sockets[i].Setup, sockets![i]);
+            same = ReferenceEquals(Sockets[i].Setup, sockets![i]) || SameText(Sockets[i].Setup.Bone, sockets[i].Bone);
 
-        if (!same)
+        if (same)
+        {
+            for (var i = 0; i < Sockets.Count; i++)
+                Sockets[i].Setup = sockets![i];
+        }
+        else
         {
             Sockets.Clear();
             if (sockets != null)
@@ -274,9 +303,18 @@ internal sealed class Member
         var hands = Setup.Hands;
         same = hands != null && hands.Count == Hands.Count;
         for (var i = 0; same && i < Hands.Count; i++)
-            same = ReferenceEquals(Hands[i].Setup, hands![i]);
+        {
+            var was = Hands[i].Setup;
+            var now = hands![i];
+            same = ReferenceEquals(was, now) || (SameText(was.Upper, now.Upper) && SameText(was.Lower, now.Lower) && SameText(was.End, now.End));
+        }
 
-        if (!same)
+        if (same)
+        {
+            for (var i = 0; i < Hands.Count; i++)
+                Hands[i].Setup = hands![i];
+        }
+        else
         {
             Hands.Clear();
             if (hands != null)
@@ -286,6 +324,9 @@ internal sealed class Member
             }
         }
     }
+
+    private static bool SameText(string? a, string? b)
+        => string.Equals((a ?? string.Empty).Trim(), (b ?? string.Empty).Trim(), StringComparison.Ordinal);
 }
 
 /// <summary>
@@ -1252,12 +1293,33 @@ internal sealed class LinkEngine
         var share = 1f - MathF.Exp(-MathF.Max(dt, 0f) / 0.075f);
 
         // What counts is where the arms will be once the hands have met, not where the animation has them.
-        Expect(first, meet, out var forearmA, out var palmA);
-        Expect(second, meet, out var forearmB, out var palmB);
+        Expect(first, meet, dt, out var forearmA, out var palmA, out var keptA);
+        Expect(second, meet, dt, out var forearmB, out var palmB, out var keptB);
 
-        var contact = HandShape.ContactNormal(forearmA, palmA, forearmB, palmB, second.GripWorld - first.GripWorld, previous);
+        // What a firm hold keeps is the way the two hands sit together, not a direction in the room: when an arm
+        // swings, the arrangement goes with the hands. Only once the hands have been turned over into a much
+        // worse fit do they turn back. Hands still coming together go by the direction they were given.
+        var firm = DeformMath.SmoothStep(0.5f, 0.95f, MathF.Min(first.Weight, second.Weight));
+        var keep = previous;
+        if (continued && firm > 0f && keptA != Vector3.Zero && keptB != Vector3.Zero && (keptA - keptB).LengthSquared() > 0.25f)
+        {
+            var mixed = Vector3.Lerp(previous, Vector3.Normalize(keptA - keptB), firm);
+            if (mixed.LengthSquared() > 0.25f)
+                keep = Vector3.Normalize(mixed);
+        }
+
+        // Each hand belongs on its own side of the other. Coming together, that is the side the animation has it
+        // on. Held firmly, the animation's hands may be anywhere, under an emote for one, and the side each arm
+        // comes from is what counts: from one shoulder toward the other.
+        var apart = Vector3.Lerp(second.GripWorld - first.GripWorld, second.ShoulderWorld - first.ShoulderWorld, firm);
+
+        var contact = HandShape.ContactNormal(forearmA, palmA, forearmB, palmB, apart, keep);
         if (continued)
-            contact = Toward(previous, contact, share, Vector3.Zero);
+        {
+            // Hands that change over to another arrangement roll over about their forearms.
+            var eased = HandShape.RollToward(previous, contact, HandShape.Around(forearmA, forearmB), share);
+            contact = float.IsFinite(eased.X + eased.Y + eased.Z) && eased.LengthSquared() > 0.25f ? eased : contact;
+        }
 
         var fingers = Vector3.Zero;
         var other = Vector3.Zero;
@@ -1284,19 +1346,27 @@ internal sealed class LinkEngine
     }
 
     /// <summary> Which way the forearm points and the palm faces once the arm has brought the hand to the meeting point, before any turning of the wrist. </summary>
-    private static void Expect(HandState hand, Vector3 meet, out Vector3 forearm, out Vector3 palm)
+    /// <param name="keptPalm"> Which way the palm faces there if the wrist stays turned as it was shown last frame, or zero when it was not held. </param>
+    private void Expect(HandState hand, Vector3 meet, float dt, out Vector3 forearm, out Vector3 palm, out Vector3 keptPalm)
     {
         var editor = hand.Owner.Editor!;
         forearm = hand.ForearmWorld;
         palm = hand.PalmWorld;
+        keptPalm = Vector3.Zero;
 
-        var solve = SolveArm(hand, editor.ToModel(meet), Vector3.Zero, Vector3.Zero, facing: false, 1f);
+        var solve = SolveArm(hand, editor.ToModel(meet), Vector3.Zero, Vector3.Zero, facing: false, 1f, stepCount, dt);
         var along = solve.Wrist - solve.Elbow;
         if (!solve.IsFinite || along.LengthSquared() < 1e-10f)
             return;
 
         forearm = editor.DirectionToWorld(Vector3.Normalize(along));
         palm = editor.DirectionToWorld(Vector3.Normalize(Vector3.Transform(hand.PalmModel, solve.TurnLower)));
+        if (hand.WristStep >= stepCount - 1)
+        {
+            var forearmBone = Quaternion.Normalize(solve.TurnLower * hand.RestLower.Rot);
+            var held = Quaternion.Normalize(forearmBone * hand.WristJoint * Quaternion.Conjugate(hand.RestEnd.Rot));
+            keptPalm = editor.DirectionToWorld(Vector3.Normalize(Vector3.Transform(hand.PalmModel, held)));
+        }
     }
 
     private void UpdateHand(HandState hand, float blendTime, float dt)
@@ -1313,6 +1383,7 @@ internal sealed class LinkEngine
 
             hand.Partner = hand.Wanted;
             hand.Weight = hand.WeightVelocity = 0f;
+            hand.WristStep = hand.ArmStep = -10;
         }
 
         var partner = hand.Partner;
@@ -1360,7 +1431,7 @@ internal sealed class LinkEngine
         }
 
         // Fading moves the point the hand goes to, so the arm's bones always keep their length.
-        var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(hand.GripWorld, target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight);
+        var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(hand.GripWorld, target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt);
 
         if (hand.HasPalm && hand.Setup.FingerCurl > 0f)
             CurlFingers(hand, Math.Clamp(hand.Setup.FingerCurl, 0f, 1f) * hand.Weight);
@@ -1376,8 +1447,14 @@ internal sealed class LinkEngine
         public Vector3 Elbow, Wrist;
         public Quaternion TurnUpper, TurnLower, HandTurn;
 
-        /// <summary> How far the hand turned around the forearm, in radians. </summary>
+        /// <summary> How far the hand turned around the forearm, in radians, as the forearm's skin should follow it. </summary>
         public float Twist;
+
+        /// <summary> The wrist as it is held now, to remember for the next frame. See <see cref="HandState.WristJoint"/>. </summary>
+        public Quaternion Joint, Off;
+
+        /// <summary> The side the elbow went to, unit length. See <see cref="HandState.ArmSide"/>. </summary>
+        public Vector3 Side;
 
         public float Shortfall;
 
@@ -1385,7 +1462,8 @@ internal sealed class LinkEngine
             => float.IsFinite(Elbow.X + Elbow.Y + Elbow.Z + Wrist.X + Wrist.Y + Wrist.Z)
                && float.IsFinite(TurnUpper.X + TurnUpper.Y + TurnUpper.Z + TurnUpper.W)
                && float.IsFinite(TurnLower.X + TurnLower.Y + TurnLower.Z + TurnLower.W)
-               && float.IsFinite(HandTurn.X + HandTurn.Y + HandTurn.Z + HandTurn.W + Twist);
+               && float.IsFinite(HandTurn.X + HandTurn.Y + HandTurn.Z + HandTurn.W + Twist)
+               && float.IsFinite(Joint.X + Joint.Y + Joint.Z + Joint.W + Off.X + Off.Y + Off.Z + Off.W + Side.X + Side.Y + Side.Z);
     }
 
     /// <summary>
@@ -1393,7 +1471,15 @@ internal sealed class LinkEngine
     /// at the wrist so its palm faces <paramref name="palmTarget"/> and, when given, its fingers point along
     /// <paramref name="fingersTarget"/> as far as a wrist bends sideways. Writes nothing.
     /// </summary>
-    private static ArmSolve SolveArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight)
+    /// <remarks>
+    /// Where the hand goes follows from this frame alone. How the arm gets it there does not: which side the elbow
+    /// is on, how each bone is rolled about its own length and how the wrist is turned have no single good answer
+    /// once the arm is bent far from the pose it came from, as under an emote, and working them out afresh every
+    /// frame would have them leap from one answer to another. So with <paramref name="step"/> given, an arm that
+    /// was written last frame goes on from there, at no more than an arm's own speed.
+    /// </remarks>
+    /// <param name="step"> The engine's step, to go on from the arm as it was last frame. Negative: work from this frame alone. </param>
+    private static ArmSolve SolveArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step = -1, float dt = 0f)
     {
         var shoulder = hand.RestUpper.Pos;
         var elbow = hand.RestLower.Pos;
@@ -1403,37 +1489,91 @@ internal sealed class LinkEngine
         var lowerDirection = Vector3.Normalize(wrist - elbow);
         var gripInHand = Vector3.Transform(hand.GripModel - wrist, Quaternion.Conjugate(hand.RestEnd.Rot));
 
-        var solve = new ArmSolve { Elbow = elbow, Wrist = wrist, TurnUpper = Quaternion.Identity, TurnLower = Quaternion.Identity, HandTurn = Quaternion.Identity };
+        var solve = new ArmSolve
+        {
+            Elbow = elbow, Wrist = wrist, TurnUpper = Quaternion.Identity, TurnLower = Quaternion.Identity, HandTurn = Quaternion.Identity,
+            Joint = Quaternion.Identity, Off = Quaternion.Identity,
+        };
+
+        var armContinued = step >= 0 && dt > 0f && hand.ArmStep >= step - 1;
+        var wristContinued = armContinued && hand.WristStep >= step - 1;
+
+        // A hold that has all but let go leaves no room for a difference: the arm ends exactly on its animation.
+        var most = 180f * DeformMath.SmoothStep(0f, 0.3f, weight);
+
+        // Where the animation has the wrist: the hand bone's turn against the forearm bone's.
+        var animated = Quaternion.Normalize(Quaternion.Conjugate(hand.RestLower.Rot) * hand.RestEnd.Rot);
 
         // The grip point sits off the wrist and turns with the hand, so the wrist target is refined a few times.
         for (var pass = 0; pass < 5; pass++)
         {
             var wristTarget = gripTarget - Vector3.Transform(gripInHand, Quaternion.Normalize(solve.HandTurn * hand.RestEnd.Rot));
-            solve.Shortfall = ReachSolver.Solve(shoulder, elbow, wrist, wristTarget, out solve.Elbow, out solve.Wrist);
 
-            solve.TurnUpper = DeformMath.FromTo(upperDirection, Vector3.Normalize(solve.Elbow - shoulder));
+            // The elbow stays on the side the animation has it, swinging there from where it was.
+            var line = ReachSolver.Direction(shoulder, wrist, wristTarget);
+            solve.Side = ReachSolver.Side(shoulder, elbow, line, out var clear);
+            if (armContinued)
+                solve.Side = HandShape.FollowSide(hand.ArmSide, solve.Side, clear, line, dt, most);
+
+            solve.Shortfall = ReachSolver.Solve(shoulder, elbow, wrist, wristTarget, out solve.Elbow, out solve.Wrist, solve.Side);
+
+            var upperNow = Vector3.Normalize(solve.Elbow - shoulder);
+            solve.TurnUpper = DeformMath.FromTo(upperDirection, upperNow);
+            if (armContinued)
+            {
+                var before = Vector3.Transform(Vector3.Transform(upperDirection, Quaternion.Conjugate(hand.RestUpper.Rot)), hand.ArmUpper);
+                var bone = HandShape.FollowRoll(hand.ArmUpper, before, Quaternion.Normalize(solve.TurnUpper * hand.RestUpper.Rot), upperNow, dt, most);
+                solve.TurnUpper = Quaternion.Normalize(bone * Quaternion.Conjugate(hand.RestUpper.Rot));
+            }
+
             var carried = Vector3.Transform(lowerDirection, solve.TurnUpper);
             var forearmNow = Vector3.Normalize(solve.Wrist - solve.Elbow);
             solve.TurnLower = Quaternion.Normalize(DeformMath.FromTo(carried, forearmNow) * solve.TurnUpper);
+            if (armContinued)
+            {
+                var before = Vector3.Transform(Vector3.Transform(lowerDirection, Quaternion.Conjugate(hand.RestLower.Rot)), hand.ArmLower);
+                var bone = HandShape.FollowRoll(hand.ArmLower, before, Quaternion.Normalize(solve.TurnLower * hand.RestLower.Rot), forearmNow, dt, most);
+                solve.TurnLower = Quaternion.Normalize(bone * Quaternion.Conjugate(hand.RestLower.Rot));
+            }
+
             solve.HandTurn = solve.TurnLower;
             solve.Twist = 0f;
             if (!facing)
                 continue;
 
-            // The wrist turns the palm the rest of the way, as far as the hold has taken.
+            // The wrist turns the palm the rest of the way and lays the fingers across the other hand. That is
+            // worked out as one turn of the hand against the forearm, and the wrist goes there from where it was
+            // last frame: an arm swinging through an emote then carries the hand along instead of flinging it.
+            var forearmBone = Quaternion.Normalize(solve.TurnLower * hand.RestLower.Rot);
+            var carriedHand = Quaternion.Normalize(solve.TurnLower * hand.RestEnd.Rot);
             var palmNow = Vector3.Normalize(Vector3.Transform(hand.PalmModel, solve.TurnLower));
-            var face = Quaternion.Slerp(Quaternion.Identity, HandShape.FaceTurn(palmNow, palmTarget, forearmNow, out var twist), weight);
-            var turned = Quaternion.Normalize(face * solve.TurnLower);
-            solve.Twist = twist * weight;
+            var fingersNow = Vector3.Normalize(Vector3.Transform(hand.FingersModel, solve.TurnLower));
+            var kept = wristContinued
+                ? Vector3.Transform(hand.FingersModel, Quaternion.Normalize(forearmBone * hand.WristJoint * Quaternion.Conjugate(hand.RestEnd.Rot)))
+                : Vector3.Zero;
 
-            // Then it bends sideways, so this hand's fingers lie across the other hand.
-            if (fingersTarget != Vector3.Zero)
-            {
-                var sideways = HandShape.SidewaysTurn(Vector3.Transform(hand.FingersModel, turned), fingersTarget, palmTarget) * weight;
-                turned = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(palmTarget, sideways) * turned);
-            }
+            var held = HandShape.HeldTurn(palmNow, fingersNow, palmTarget, fingersTarget, kept);
+            var wanted = Quaternion.Normalize(Quaternion.Conjugate(forearmBone) * held * carriedHand);
 
+            // The hold takes the wrist that far from where the animation has it, by as much as it has taken
+            // hold. A turn of about half a circle can be gone either way round: it keeps the way it was going.
+            var off = Quaternion.Normalize(Quaternion.Conjugate(animated) * wanted);
+            if (off.W < 0f)
+                off = Quaternion.Negate(off);
+            if (wristContinued && Quaternion.Dot(off, hand.WristOff) < 0f && off.W < 0.17f)
+                off = Quaternion.Negate(off);
+            solve.Off = off;
+
+            // And the wrist goes there from where it was last frame, never faster than a wrist turns.
+            var joint = Quaternion.Normalize(animated * HandShape.Part(off, weight));
+            solve.Joint = wristContinued ? HandShape.Follow(hand.WristJoint, joint, dt, most) : joint;
+
+            var turned = Quaternion.Normalize(forearmBone * solve.Joint * Quaternion.Conjugate(hand.RestEnd.Rot));
             solve.HandTurn = turned;
+            // The forearm's skin follows the hand round, more gently still: it has no hurry.
+            solve.Twist = HandShape.TwistAbout(Quaternion.Normalize(turned * Quaternion.Conjugate(solve.TurnLower)), forearmNow);
+            if (wristContinued)
+                solve.Twist = HandShape.FollowAngle(hand.WristTwist, solve.Twist, dt, most);
         }
 
         return solve;
@@ -1444,7 +1584,7 @@ internal sealed class LinkEngine
     /// Everything hanging on the three bones (twist bones, fingers) follows as rigid pieces. Returns how far short
     /// of the target the arm stays.
     /// </summary>
-    private static float WriteArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight)
+    private static float WriteArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step, float dt)
     {
         var editor = hand.Owner.Editor!;
         var shoulder = hand.RestUpper.Pos;
@@ -1452,9 +1592,22 @@ internal sealed class LinkEngine
         var wrist = hand.RestEnd.Pos;
 
         hand.AppliedTurn = Quaternion.Identity;
-        var solve = SolveArm(hand, gripTarget, palmTarget, fingersTarget, facing, weight);
+        var solve = SolveArm(hand, gripTarget, palmTarget, fingersTarget, facing, weight, step, dt);
         if (!solve.IsFinite)
             return solve.Shortfall;
+
+        // What the next frame goes on from.
+        hand.ArmSide = solve.Side;
+        hand.ArmUpper = Quaternion.Normalize(solve.TurnUpper * hand.RestUpper.Rot);
+        hand.ArmLower = Quaternion.Normalize(solve.TurnLower * hand.RestLower.Rot);
+        hand.ArmStep = step;
+        if (facing)
+        {
+            hand.WristJoint = solve.Joint;
+            hand.WristOff = solve.Off;
+            hand.WristTwist = solve.Twist;
+            hand.WristStep = step;
+        }
 
         editor.MoveSubtree(hand.Upper, shoulder, shoulder, solve.TurnUpper, includeSelf: false, exclude: hand.Lower);
         editor.Set(hand.Upper, new Xform(shoulder, Quaternion.Normalize(solve.TurnUpper * hand.RestUpper.Rot), hand.RestUpper.Scale));

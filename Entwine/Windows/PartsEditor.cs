@@ -251,7 +251,7 @@ internal sealed partial class PartsEditor
     private (string Text, Vector4 Colour) Status(SceneMember? member, object? part, bool on, bool? onBody, PartKind kind)
     {
         if (onBody == false)
-            return (kind == PartKind.Hand ? "not on this body" : "no bones for it on this body", Theme.Faint);
+            return ("not on this body", Theme.Faint);
 
         if (!on)
             return ("off", Theme.Faint);
@@ -449,7 +449,7 @@ internal sealed partial class PartsEditor
 
         ImGui.Spacing();
         ImGui.TextColored(Theme.Muted, "Hitbox position");
-        Ui.Help(what + " X, Y and Z are the bone's own three directions; the body shows which is which. Ctrl-click a slider to type a number.");
+        Ui.Help(what + " The pink ring on the body is the spot; the red, green and blue lines there are X, Y and Z, the bone's own three directions. Ctrl-click a slider to type a number.");
 
         var limit = CharacterSetup.SpotLimit * 100f;
         var letter = ImGui.CalcTextSize("X").X + 8f * S;
@@ -484,13 +484,11 @@ internal sealed partial class PartsEditor
 
         ImGui.EndDisabled();
 
-        // Where to look, or why there is nothing to see.
+        // Only when there is nothing to see on the body: why not.
         if (!Config.Enabled)
             Ui.Wrapped("Switch Entwine on to see the spot on the body.", Theme.Warn);
         else if (member == null || !bodyHere)
-            Ui.Wrapped("With the character in the scene, the spot shows on the body.");
-        else
-            Ui.Wrapped("The pink ring on the body is the spot. The red, green and blue lines there are X, Y and Z.");
+            Ui.Wrapped("Add the character to the scene to see the spot on the body.");
     }
 
     private void PickButton(string label, SceneMember? member, bool bodyHere, Action start)

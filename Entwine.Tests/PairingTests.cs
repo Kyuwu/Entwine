@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
@@ -27,6 +28,11 @@ internal static class PairingTests
     {
         PairingSession.Pause = TimeSpan.FromMilliseconds(15);
 
+        // The little waits that are there for real people and a real mailbox: off, except where they are what is tried.
+        var real = (PairSync.SettleFor, PairSync.SettleAtMost, PairSync.AwaySettleFor, PairSync.AwayGap, PairSync.HoldFor, PairSync.FetchRetryAfter, PairSync.FetchEvery);
+        PairSync.SettleFor = PairSync.AwaySettleFor = PairSync.AwayGap = PairSync.HoldFor = PairSync.FetchRetryAfter = TimeSpan.Zero;
+        PairSync.FetchEvery = TimeSpan.FromSeconds(20);
+
         Words(t);
         Arithmetic(t);
         Handshake(t);
@@ -37,6 +43,11 @@ internal static class PairingTests
         SetupsGoWrong(t);
         ServerRules(t);
         ThroughTheRealServer(t);
+
+        (PairSync.SettleFor, PairSync.SettleAtMost, PairSync.AwaySettleFor, PairSync.AwayGap, PairSync.HoldFor, PairSync.FetchRetryAfter, PairSync.FetchEvery) = real;
+        Quickly(t);
+        HeldByTheRealServer(t);
+        (PairSync.SettleFor, PairSync.SettleAtMost, PairSync.AwaySettleFor, PairSync.AwayGap, PairSync.HoldFor, PairSync.FetchRetryAfter, PairSync.FetchEvery) = real;
 
         PairingSession.Pause = TimeSpan.FromSeconds(1.5);
         PairingSession.Patience = TimeSpan.FromMinutes(3);
@@ -403,7 +414,7 @@ internal static class PairingTests
         Round(SetupA, SetupB, together: true);
         t.Check("setups: nearby, each gets the other's setup", aria.ReceivedOf(Mira) == SetupB && mira.ReceivedOf(Aria) == SetupA);
 
-        // Right after pairing the other side may not have written yet: looked for a little more often, for a minute.
+        // Right after pairing the other side may not have written yet: asked about at the usual pace, no faster.
         var early = new MemoryMailbox();
         var earlyClock = new Clock();
         var lonely = new PairSync(early, earlyClock.Read, earlyClock.Read);
@@ -417,7 +428,7 @@ internal static class PairingTests
             earlyClock.Pass(TimeSpan.FromSeconds(1));
         }
 
-        t.Check($"setups: an empty box is looked into more often at first, then at the usual pace ({looks} looks in three minutes)", looks is >= 16 and <= 20);
+        t.Check($"setups: an empty box is asked about at the usual pace ({looks} looks in three minutes)", looks is >= 9 and <= 10);
 
         // Nothing changes: nothing is sent, and looking again waits its turn.
         var (puts, reads) = (box.Puts, box.Reads);
@@ -781,5 +792,323 @@ internal static class PairingTests
         using var lost = new HttpMailbox(nowhere, "test");
         t.Check("no server: writing says unreachable", lost.PutAsync(MailKind.Box, "abcdefabcdefabcdefabcdefabcdefab", [1], "token-of-the-first-writer", CancellationToken.None).Result == PutResult.Unreachable);
         t.Check("no server: reading says unreachable", lost.ReadAsync(MailKind.Box, ["abcdefabcdefabcdefabcdefabcdefab"], null, CancellationToken.None).Result == null);
+    }
+
+    /// <summary> The little waits that make it quick without flooding the mailbox, on a clock that is moved by hand. </summary>
+    private static void Quickly(T t)
+    {
+        var box = new MemoryMailbox();
+        var secret = Pair(box, Aria, Mira, out _)!;
+        var clock = new Clock();
+        var aria = new PairSync(box, clock.Read, clock.Read);
+        var toMira = Link(Mira, secret);
+        var device = Device();
+
+        void Say(string setup, bool inSight) => aria.Update(Aria, setup, [toMira], device, inSight ? [Mira] : []);
+        int Publish()
+        {
+            var before = box.Puts;
+            aria.PublishAsync(CancellationToken.None).Wait();
+            return box.Puts - before;
+        }
+
+        // In sight: a change goes out once it has stood still for a moment.
+        Say("ENT1:one", inSight: true);
+        var atOnce = Publish();
+        var onItsWay = aria.Activity.Sending;
+        clock.Pass(PairSync.SettleFor);
+        Say("ENT1:one", inSight: true);
+        var settled = Publish();
+        var activity = aria.Activity;
+        t.Check("quick: a change waits until it stands still for a moment, then goes out", atOnce == 0 && settled == 1);
+        t.Check($"quick: the window can tell it is on its way, and then that it went ({activity.SentAfter} ms after the change)",
+            onItsWay == 1 && activity.Sending == 0 && activity.SentTo == Mira && activity.SentAt == clock.Now && activity.SentAfter == (long)PairSync.SettleFor.TotalMilliseconds);
+
+        // A slider being dragged: the setup changes every 50 ms for four seconds.
+        var during = 0;
+        for (var step = 0; step < 80; step++)
+        {
+            Say($"ENT1:drag-{step}", inSight: true);
+            during += Publish();
+            clock.Pass(TimeSpan.FromMilliseconds(50));
+        }
+
+        clock.Pass(PairSync.SettleFor);
+        Say("ENT1:drag-79", inSight: true);
+        var letGo = Publish();
+        t.Check($"quick: while a slider is dragged it goes out now and then ({during} times in four seconds), and once more when it is let go", during is >= 2 and <= 3 && letGo == 1);
+
+        // The other side: what came in is news, once.
+        var mira = new PairSync(box, clock.Read, clock.Read);
+        mira.Update(Mira, SetupB, [Link(Aria, secret)], Device(), [Aria]);
+        mira.FetchAsync(CancellationToken.None).Wait();
+        var news = mira.TakeNews();
+        t.Check("quick: what came in is news, once", mira.ReceivedOf(Aria) == "ENT1:drag-79" && news && !mira.TakeNews() && mira.Activity.GotFrom == Aria && mira.Activity.GotAt == clock.Now);
+        clock.Pass(PairSync.FetchEvery);
+        mira.FetchAsync(CancellationToken.None).Wait();
+        t.Check("quick: the same setup again is not news", !mira.TakeNews());
+
+        // Not in sight: no hurry. It goes out once things have stood still for a while.
+        Say("ENT1:away-1", inSight: false);
+        var hurried = Publish();
+        clock.Pass(PairSync.SettleFor + TimeSpan.FromSeconds(1));
+        Say("ENT1:away-1", inSight: false);
+        hurried += Publish();
+        clock.Pass(PairSync.AwaySettleFor);
+        Say("ENT1:away-1", inSight: false);
+        var later = Publish();
+        t.Check("quick: a pair who is not in sight gets a change once it has stood still for a while", hurried == 0 && later == 1 && aria.Activity.SentTo == Mira);
+
+        // ...and without that wait when they walk into sight first.
+        Say("ENT1:away-2", inSight: false);
+        var before = Publish();
+        clock.Pass(PairSync.SettleFor);
+        Say("ENT1:away-2", inSight: true);
+        var onSight = Publish();
+        t.Check("quick: walking into sight brings it right away", before == 0 && onSight == 1);
+
+        // Many pairs who are away: one box after the other, not a burst.
+        var crowdBox = new MemoryMailbox();
+        var crowd = new PairSync(crowdBox, clock.Read, clock.Read);
+        var friends = Enumerable.Range(0, 12).Select(i => Link($"Friend {i}@7", RandomNumberGenerator.GetBytes(PairCrypto.SecretLength))).ToList();
+        crowd.Update(Aria, "ENT1:crowd", friends, device, []);
+        clock.Pass(PairSync.AwaySettleFor);
+        crowd.Update(Aria, "ENT1:crowd", friends, device, []);
+        for (var k = 0; k < 10; k++)
+        {
+            crowd.PublishAsync(CancellationToken.None).Wait();
+            clock.Pass(TimeSpan.FromMilliseconds(100));
+        }
+
+        var firstSecond = crowdBox.Puts;
+        for (var k = 0; k < 120; k++)
+        {
+            crowd.PublishAsync(CancellationToken.None).Wait();
+            clock.Pass(TimeSpan.FromMilliseconds(100));
+        }
+
+        t.Check($"quick: twelve pairs who are away are written one after the other ({firstSecond} in the first second, {crowdBox.Puts} in the end)", firstSecond is >= 1 and <= 2 && crowdBox.Puts == 12);
+
+        // A mailbox that does not answer a question is left alone for a moment, not asked again every round.
+        var down = new MemoryMailbox();
+        var toDown = Link(Mira, Pair(down, Aria, Mira, out _)!);
+        var patient = new PairSync(down, clock.Read, clock.Read);
+        down.Reachable = false;
+        var askedBefore = down.Asked;
+        for (var k = 0; k < 100; k++)
+        {
+            patient.Update(Aria, SetupA, [toDown], device, [Mira]);
+            patient.FetchAsync(CancellationToken.None).Wait();
+            clock.Pass(TimeSpan.FromMilliseconds(100));
+        }
+
+        var asked = down.Asked - askedBefore;
+        var wasDown = patient.Reachable == false;
+        down.Reachable = true;
+        clock.Pass(PairSync.FetchRetryAfter);
+        patient.FetchAsync(CancellationToken.None).Wait();
+        t.Check($"quick: a mailbox that does not answer is asked again only now and then ({asked} times in ten seconds), and found again when it is back", wasDown && asked is >= 2 and <= 3 && patient.Reachable == true);
+
+        // A mailbox that holds the question: the answer comes the moment the other side writes. Real time from here.
+        var holder = new MemoryMailbox { Holds = true };
+        var held = Pair(holder, Aria, Mira, out _)!;
+        var a = new PairSync(holder);
+        var m = new PairSync(holder);
+        var (toM, toA) = (Link(Mira, held), Link(Aria, held));
+        var (deviceA, deviceM) = (Device(), Device());
+        a.Update(Aria, SetupA, [toM], deviceA, [Mira]);
+        m.Update(Mira, SetupB, [toA], deviceM, [Aria]);
+        var asking = m.FetchAsync(CancellationToken.None);
+        var isHeld = Wait(() => holder.Holding == 1, 2000) && !asking.IsCompleted;
+        Thread.Sleep(PairSync.SettleFor + TimeSpan.FromMilliseconds(60));
+        var watch = Stopwatch.StartNew();
+        a.PublishAsync(CancellationToken.None).Wait();
+        var came = asking.Wait(2000);
+        t.Check($"hold: the question is held, and answered the moment the other side writes ({watch.ElapsedMilliseconds} ms)",
+            isHeld && came && watch.ElapsedMilliseconds < 500 && m.ReceivedOf(Aria) == SetupA && m.TakeNews() && holder.LongestHoldAsked == PairSync.HoldFor);
+
+        // While a question is held, the user's own change still goes out.
+        PairSync.FetchEvery = TimeSpan.Zero;
+        var again = m.FetchAsync(CancellationToken.None);
+        var heldAgain = Wait(() => holder.Holding == 1, 2000);
+        m.Update(Mira, "ENT1:mine-changed", [toA], deviceM, [Aria]);
+        Thread.Sleep(PairSync.SettleFor + TimeSpan.FromMilliseconds(60));
+        var wentOut = m.PublishAsync(CancellationToken.None).Wait(2000);
+        t.Check("hold: a held question does not keep the user's own change from going out", heldAgain && wentOut && !again.IsCompleted && m.Activity.Sending == 0 && m.Activity.SentTo == Aria);
+
+        // Somebody else comes into sight: the held question ends and is asked anew, for both.
+        var third = Pair(holder, Mira, Nym, out _)!;
+        var toNym = Link(Nym, third);
+        m.Update(Mira, "ENT1:mine-changed", [toA, toNym], deviceM, [Aria, Nym]);
+        var dropped = again.Wait(2000);
+        t.Check("hold: when somebody else comes into sight the held question ends", dropped && Wait(() => holder.Holding == 0, 1000));
+        var both = m.FetchAsync(CancellationToken.None);
+        var heldForBoth = Wait(() => holder.Holding == 1, 2000);
+        var nym = new PairSync(holder);
+        nym.Update(Nym, "ENT1:nym", [Link(Mira, third)], Device(), [Mira]);
+        Thread.Sleep(PairSync.SettleFor + TimeSpan.FromMilliseconds(60));
+        nym.PublishAsync(CancellationToken.None).Wait();
+        t.Check("hold: and the new question covers everybody in sight", heldForBoth && both.Wait(2000) && m.ReceivedOf(Nym) == "ENT1:nym" && m.ReceivedOf(Aria) == SetupA);
+
+        // Switching off ends a held question.
+        using var stop = new CancellationTokenSource();
+        var last = m.FetchAsync(stop.Token);
+        var heldLast = Wait(() => holder.Holding == 1, 2000);
+        stop.Cancel();
+        bool ended;
+        try
+        {
+            ended = last.Wait(2000) && false;
+        }
+        catch (AggregateException e) when (e.InnerException is OperationCanceledException)
+        {
+            ended = true;
+        }
+
+        t.Check("hold: switching off ends a held question", heldLast && ended && Wait(() => holder.Holding == 0, 1000));
+    }
+
+    /// <summary> The real mailbox server on this computer, holding a read until a box is written. </summary>
+    private static void HeldByTheRealServer(T t)
+    {
+        var store = new MailboxStore();
+        var app = RelayApp.Build(["--urls", "http://127.0.0.1:0"], store);
+        app.StartAsync().Wait();
+        try
+        {
+            HttpMailbox.TryParseAddress(app.Urls.First(), out var address);
+            using var one = new HttpMailbox(address, "test");
+            using var two = new HttpMailbox(address, "test");
+            t.Check("held, real server: its greeting says for how long it can hold a read", one.HelloAsync(CancellationToken.None).Result && one.HoldsFor == RelayApp.MaxWaitSeconds);
+
+            // A box that is not there yet: held until it is written.
+            const string id = "0123456789abcdef0123456789abcdef";
+            const string token = "token-of-the-first-writer";
+            var asking = two.ReadAsync(MailKind.Box, [id], null, CancellationToken.None, TimeSpan.FromSeconds(10));
+            Thread.Sleep(400);
+            var stillHeld = !asking.IsCompleted && store.Watching == 1;
+            var watch = Stopwatch.StartNew();
+            var stored = one.PutAsync(MailKind.Box, id, [1, 2, 3], token, CancellationToken.None).Result == PutResult.Stored;
+            var answered = asking.Wait(3000);
+            var took = watch.ElapsedMilliseconds;
+            t.Check($"held, real server: a read is held until the box is written, then answered at once ({took} ms)", stillHeld && stored && answered && took < 1000 && asking.Result is { Found.Count: 1 });
+
+            // A box that is as the reader has it: held for as long as asked, then "same".
+            var tag = asking.Result!.Found[id].Tag;
+            var have = new Dictionary<string, string> { [id] = tag };
+            watch.Restart();
+            var same = two.ReadAsync(MailKind.Box, [id], have, CancellationToken.None, TimeSpan.FromSeconds(1)).Result;
+            t.Check($"held, real server: with nothing new it says 'same' after the time asked for ({watch.ElapsedMilliseconds} ms)",
+                same is { Found.Count: 0 } && same.Same.Contains(id) && watch.ElapsedMilliseconds is >= 900 and < 3000);
+
+            // Without asking to be held, and when something is new, it answers at once.
+            watch.Restart();
+            var plain = two.ReadAsync(MailKind.Box, [id], have, CancellationToken.None).Result;
+            var fresh = two.ReadAsync(MailKind.Box, [id], null, CancellationToken.None, TimeSpan.FromSeconds(10)).Result;
+            t.Check($"held, real server: a plain read, and one with something new in it, are answered at once ({watch.ElapsedMilliseconds} ms)",
+                plain is { Same.Count: 1 } && fresh is { Found.Count: 1 } && watch.ElapsedMilliseconds < 1000);
+
+            // A changed box wakes a held read that knew the old one.
+            var waiting = two.ReadAsync(MailKind.Box, [id], have, CancellationToken.None, TimeSpan.FromSeconds(10));
+            Thread.Sleep(300);
+            watch.Restart();
+            one.PutAsync(MailKind.Box, id, [4, 5, 6], token, CancellationToken.None).Wait();
+            var woke = waiting.Wait(3000);
+            t.Check($"held, real server: a changed box wakes the read that knew the old one ({watch.ElapsedMilliseconds} ms)",
+                woke && waiting.Result is { Found.Count: 1 } && waiting.Result.Found[id].Data.SequenceEqual(new byte[] { 4, 5, 6 }) && watch.ElapsedMilliseconds < 1000);
+            have[id] = waiting.Result!.Found[id].Tag;
+
+            // The reader walks away: the server lets go of the wait.
+            using (var stop = new CancellationTokenSource())
+            {
+                var leaving = two.ReadAsync(MailKind.Box, [id], have, stop.Token, TimeSpan.FromSeconds(10));
+                var wasWatching = Wait(() => store.Watching == 1, 2000);
+                stop.Cancel();
+                bool cancelled;
+                try
+                {
+                    cancelled = leaving.Wait(2000) && false;
+                }
+                catch (AggregateException e) when (e.InnerException is OperationCanceledException)
+                {
+                    cancelled = true;
+                }
+
+                t.Check("held, real server: a reader who walks away is let go of", wasWatching && cancelled && Wait(() => store.Watching == 0, 3000));
+            }
+
+            // One caller cannot hold more than a few reads: the next is answered at once.
+            var many = Enumerable.Range(0, 8).Select(_ => two.ReadAsync(MailKind.Box, [id], have, CancellationToken.None, TimeSpan.FromSeconds(10))).ToArray();
+            var allHeld = Wait(() => store.Watching == 8, 3000);
+            watch.Restart();
+            var ninth = two.ReadAsync(MailKind.Box, [id], have, CancellationToken.None, TimeSpan.FromSeconds(10)).Result;
+            var ninthTook = watch.ElapsedMilliseconds;
+            one.PutAsync(MailKind.Box, id, [7, 8, 9], token, CancellationToken.None).Wait();
+            var allWoke = Task.WaitAll(many, 3000);
+            t.Check($"held, real server: one caller holds eight reads at most, the ninth is answered at once ({ninthTook} ms), and one write wakes all eight",
+                allHeld && ninth is { Same.Count: 1 } && ninthTook < 1000 && allWoke && many.All(read => read.Result is { Found.Count: 1 }) && Wait(() => store.Watching == 0, 2000));
+
+            // Two plugins through it, with the waits as they are in the game: how long a change takes to arrive.
+            PairingSession.Pause = TimeSpan.FromMilliseconds(15);
+            var a = new PairingSession(one, Device(), Aria, Mira, "Mira Sol", "Twintania");
+            var b = new PairingSession(two, Device(), Mira, Aria, "Aria Vale", "Phoenix");
+            using var pairingStop = new CancellationTokenSource();
+            var runs = new[] { a.RunAsync(pairingStop.Token), b.RunAsync(pairingStop.Token) };
+            var paired = Wait(() => a.Stage == PairingStage.Compare && b.Stage == PairingStage.Compare, 8000);
+            a.Confirm();
+            b.Confirm();
+            pairingStop.Cancel();
+            Task.WaitAll(runs);
+            var secret = a.Secret!;
+            var (deviceA, deviceM) = (Device(), Device());
+            var (toM, toA) = (Link(Mira, secret), Link(Aria, secret));
+            var aria = new PairSync(one);
+            var mira = new PairSync(two);
+            using var loops = new CancellationTokenSource();
+            var setup = "ENT1:first";
+            async Task Loop(PairSync sync, bool asking)
+            {
+                try
+                {
+                    while (!loops.IsCancellationRequested)
+                    {
+                        if (asking)
+                            await sync.FetchAsync(loops.Token);
+                        else
+                            await sync.PublishAsync(loops.Token);
+                        await Task.Delay(20, loops.Token);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    // The end of the check.
+                }
+            }
+
+            aria.Update(Aria, setup, [toM], deviceA, [Mira]);
+            mira.Update(Mira, SetupB, [toA], deviceM, [Aria]);
+            var work = new[] { Loop(aria, false), Loop(aria, true), Loop(mira, false), Loop(mira, true) };
+            var first = Wait(() => mira.ReceivedOf(Aria) == "ENT1:first" && aria.ReceivedOf(Mira) == SetupB, 5000);
+            var slowest = 0L;
+            var arrived = 0;
+            for (var k = 0; k < 5; k++)
+            {
+                Thread.Sleep(350);
+                setup = $"ENT1:change-{k}";
+                watch.Restart();
+                aria.Update(Aria, setup, [toM], deviceA, [Mira]);
+                if (Wait(() => mira.ReceivedOf(Aria) == setup, 5000))
+                    arrived++;
+                slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
+            }
+
+            loops.Cancel();
+            Task.WaitAll(work);
+            t.Check($"held, real server: two plugins, five changes, each there within a second (slowest {slowest} ms)", paired && first && arrived == 5 && slowest < 1000);
+        }
+        finally
+        {
+            app.StopAsync().Wait();
+        }
     }
 }

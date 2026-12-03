@@ -4,6 +4,7 @@ using System.Threading;
 using Entwine.Deform;
 using Entwine.Pairing;
 using Entwine.Tests;
+using Entwine.Windows;
 
 namespace Entwine.Preview;
 
@@ -62,18 +63,19 @@ internal static class PairingChecks
 
     public static int Run()
     {
-        var (pause, round, fetch, early) = (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.FetchEarly);
+        var (pause, round, fetch, settle, away) = (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.SettleFor, PairSync.AwaySettleFor);
         PairingSession.Pause = TimeSpan.FromMilliseconds(15);
         PairService.RoundEvery = TimeSpan.FromMilliseconds(20);
         PairSync.FetchEvery = TimeSpan.FromMilliseconds(60);
-        PairSync.FetchEarly = TimeSpan.FromMilliseconds(60);
+        PairSync.SettleFor = TimeSpan.FromMilliseconds(20);
+        PairSync.AwaySettleFor = TimeSpan.FromMilliseconds(40);
         try
         {
             Scenario();
         }
         finally
         {
-            (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.FetchEarly) = (pause, round, fetch, early);
+            (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.SettleFor, PairSync.AwaySettleFor) = (pause, round, fetch, settle, away);
         }
 
         Console.WriteLine($"pairing, whole plugin twice: {passed} passed, {failed} failed");
@@ -140,6 +142,29 @@ internal static class PairingChecks
             hand.Enabled = true;
         var miraCode2 = mira.Deformer.LocalCodeForLinks();
         Check("a change of setup arrives", miraCode2 != miraCode && Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
+
+        // The windows get a word about it. On the side that changed something: that it is on its way, then that
+        // it went. On the other side: that it came, and when.
+        var beforeChange = Environment.TickCount64;
+        var settleWas = PairSync.SettleFor;
+        PairSync.SettleFor = TimeSpan.FromMilliseconds(400);
+        var curls = (mira.Config.SetupFor("Mira Sol").Hands ?? []).Select(hand => hand.FingerCurl).ToArray();
+        foreach (var hand in mira.Config.SetupFor("Mira Sol").Hands ?? [])
+            hand.FingerCurl = 0.42f;
+        var miraCode3 = mira.Deformer.LocalCodeForLinks();
+        mira.PairingTick();
+        Check("feedback: a change shows as on its way",
+            miraCode3 != miraCode2 && SyncFeedback.Now(mira.Plugin) is { Text: "sending" } && SyncFeedback.Out(mira.Plugin, Environment.TickCount64) is { Sending: 1, Stuck: false });
+        PairSync.SettleFor = settleWas;
+        Check("feedback: and then as sent",
+            Until(aria, mira, () => SyncFeedback.Now(mira.Plugin) is { Text: "sent" }) && SyncFeedback.Out(mira.Plugin, Environment.TickCount64) is { Sending: 0 } sent && sent.SentAt >= beforeChange && sent.SentTip.Contains("Aria Vale"));
+        Check("feedback: the pair's row says when it went", mira.Pairing.StatusOf(toAria).PublishedAt >= beforeChange);
+        Check("feedback: where it arrives, it is marked as news",
+            Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode3)) && aria.Deformer.Links.All.Single().ChangedAt >= beforeChange && aria.Pairing.StatusOf(toMira).ReceivedAt >= beforeChange);
+        var hands = mira.Config.SetupFor("Mira Sol").Hands ?? [];
+        for (var i = 0; i < hands.Count; i++)
+            hands[i].FingerCurl = curls[i];
+        Check("feedback: changed back, it arrives as it was", mira.Deformer.LocalCodeForLinks() == miraCode2 && Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
 
         // Quiet: nothing is written while nothing changes.
         var puts = box.Puts;
@@ -231,5 +256,42 @@ internal static class PairingChecks
         aria.Pairing.Dispose();
         mira.Pairing.Dispose();
         Check("unloading leaves nothing running", !aria.Pairing.Running && !mira.Pairing.Running);
+
+        // The other way a setup travels: a sync plugin asks for it. That it asked again is no news; that it got
+        // something new is.
+        var solo = new FakeGame();
+        solo.LogIn("Aria Vale");
+        solo.Config.SetupFor("Aria Vale");
+        solo.Config.ShareWithPairs = false;
+        Check("sync plugin: nothing to give is no change going out",
+            solo.Deformer.LocalCodeForPairs().Length == 0 && solo.Deformer.LocalPickedUpAt == 0 && solo.Deformer.LastAskedForLocal != 0 && SyncFeedback.Now(solo.Plugin) == null);
+        solo.Config.ShareWithPairs = true;
+        var given = solo.Deformer.LocalCodeForPairs();
+        var pickedUp = solo.Deformer.LocalPickedUpAt;
+        Check("sync plugin: the first pick-up shows as sent", given.Length > 0 && pickedUp != 0 && SyncFeedback.Now(solo.Plugin) is { Text: "sent" });
+        Thread.Sleep(40);
+        Check("sync plugin: asking again for the same is no news", solo.Deformer.LocalCodeForPairs() == given && solo.Deformer.LocalPickedUpAt == pickedUp);
+        solo.Config.SetupFor("Aria Vale").Hands![0].FingerCurl = 0.33f;
+        Check("sync plugin: a changed setup picked up is", solo.Deformer.LocalCodeForPairs() != given && solo.Deformer.LocalPickedUpAt > pickedUp);
+
+        // And a setup that comes in from a pair shows with their name, for as long as a word stays.
+        Thread.Sleep(40);
+        lock (solo.Deformer.Gate)
+        {
+            var arrived = Environment.TickCount64;
+            solo.Deformer.Pairs.Set(MiraAt, miraCode2, arrived, out _);
+            solo.Deformer.Pairs.Settle(index => index == MiraAt ? (1012UL, "Mira Sol") : null, arrived);
+        }
+
+        Check("feedback: a setup that came in shows with the name", SyncFeedback.Now(solo.Plugin) is { Text: "Mira Sol updated", Short: "updated", Strength: 1f });
+        solo.Config.AcceptFromPairs = false;
+        Check("feedback: but not while pairs' setups are not used", SyncFeedback.Now(solo.Plugin) is { Text: "sent" });
+        solo.Config.AcceptFromPairs = true;
+
+        const long at = 1_000_000;
+        Check("feedback: a word is fully there, then fades, then is gone",
+            SyncFeedback.Strength(at, at) == 1f && SyncFeedback.Strength(at, at + SyncFeedback.ShowFor - SyncFeedback.FadeFor) == 1f
+            && SyncFeedback.Strength(at, at + SyncFeedback.ShowFor - SyncFeedback.FadeFor / 2) is > 0.4f and < 0.6f
+            && SyncFeedback.Strength(at, at + SyncFeedback.ShowFor) == 0f && SyncFeedback.Strength(0, at) == 0f && SyncFeedback.Strength(at + 5, at) == 0f);
     }
 }

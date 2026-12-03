@@ -3,6 +3,13 @@ using System.Linq;
 using Entwine.Tests;
 
 // Offline checks. Nothing here needs the game. Add "all" to also list the checks that pass.
+// "emotes" spells out the worst frames of hands held through an emote instead.
+if (args.Contains("emotes"))
+{
+    EmoteTests.Probe();
+    return 0;
+}
+
 var t = new T { ShowPasses = args.Contains("all") };
 
 SolverTests.Run(t);
@@ -11,6 +18,7 @@ RigTests.Run(t);
 var scenes = t.Passed + t.Failed - solver;
 HandTests.Run(t);
 HandLookTests.Run(t);
+EmoteTests.Run(t);
 var hands = t.Passed + t.Failed - solver - scenes;
 ShareTests.Run(t);
 var codes = t.Passed + t.Failed - solver - scenes - hands;

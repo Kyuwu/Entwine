@@ -39,7 +39,10 @@ internal sealed class PairService : IDisposable
     public const int MaxLinks = 48;
 
     /// <summary> The pause between two rounds with the mailbox. Most rounds have nothing to do and send nothing. </summary>
-    public static TimeSpan RoundEvery { get; set; } = TimeSpan.FromSeconds(2);
+    public static TimeSpan RoundEvery { get; set; } = TimeSpan.FromMilliseconds(100);
+
+    /// <summary> How often the game is asked who is in sight and what the user's setup is, in milliseconds. </summary>
+    private const long TickEvery = 250;
 
     private readonly Configuration config;
     private readonly Deformer deformer;
@@ -65,6 +68,8 @@ internal sealed class PairService : IDisposable
     private long lastTick;
     private long lastKnock;
     private bool? lastAnswer;
+    private int lastHolds = -1;
+    private long lastSentAt;
     private string lastIdentity = string.Empty;
 
     private readonly Dictionary<string, Seen> here = new(StringComparer.Ordinal);
@@ -118,11 +123,30 @@ internal sealed class PairService : IDisposable
 
     public PairStatus StatusOf(PairLink link) => link.IsFor(Identity) ? sync?.StatusOf(link.Identity) ?? PairStatus.Nothing : PairStatus.Nothing;
 
-    /// <summary> Once a second on the game's main thread. </summary>
+    /// <summary> What went out to the pairs in sight and came in from them lately, for a word of feedback in the windows. </summary>
+    public SyncActivity Activity => sync?.Activity ?? SyncActivity.Nothing;
+
+    /// <summary> The name the user knows a pair by. </summary>
+    public string NameOf(string identity)
+    {
+        foreach (var link in config.Links ?? [])
+        {
+            if (link.Identity == identity)
+                return link.Name;
+        }
+
+        var at = identity.LastIndexOf('@');
+        return at > 0 ? identity[..at] : identity;
+    }
+
+    /// <summary> Every frame on the game's main thread. Most frames it does nothing; a few times a second it looks around. </summary>
     public void Tick()
     {
         var now = Environment.TickCount64;
-        if (now - lastTick < 1000)
+
+        // What a pair just sent goes on their character now, not at the next look around.
+        var fresh = sync?.TakeNews() == true;
+        if (!fresh && now - lastTick < TickEvery)
             return;
 
         lastTick = now;
@@ -165,8 +189,9 @@ internal sealed class PairService : IDisposable
             }
         }
 
-        // With the setups of pairs switched off there is no reason to look into their boxes.
-        sync!.Update(Identity, deformer.LocalCodeForLinks(), links, device, config.AcceptFromPairs ? here.Keys : []);
+        // With the setups of pairs switched off there is no reason to look into their boxes. A change of the
+        // user's own goes to whoever is in sight first, either way.
+        sync!.Update(Identity, deformer.LocalCodeForLinks(), links, device, config.AcceptFromPairs ? here.Keys : [], here.Keys);
         Reconcile();
 
         var answer = Answer();
@@ -175,6 +200,26 @@ internal sealed class PairService : IDisposable
             lastAnswer = answer;
             if (answer != null)
                 FileLog.Write(answer.Value ? "pairing: the mailbox answers" : "pairing: the mailbox cannot be reached");
+        }
+
+        // Whether a change arrives the moment it is made depends on the mailbox: a newer one holds the question.
+        var holds = (mailbox as HttpMailbox)?.HoldsFor ?? -1;
+        if (answer == true && holds != lastHolds)
+        {
+            lastHolds = holds;
+            if (holds > 0)
+                FileLog.Write($"pairing: this mailbox tells of a change the moment it is made (it holds a question for up to {holds} s)");
+            else if (holds == 0)
+                FileLog.Write($"pairing: this mailbox cannot hold a question, so a pair's box is looked into every {PairSync.FetchEvery.TotalSeconds:0.#} s");
+        }
+
+        var activity = sync.Activity;
+        if (activity.SentAt != lastSentAt)
+        {
+            lastSentAt = activity.SentAt;
+            FileLog.Write(activity.SentAfter is >= 0 and < 60_000
+                ? $"pairing: your setup is in {NameOf(activity.SentTo)}'s box, {activity.SentAfter} ms after you changed it"
+                : $"pairing: your setup is in {NameOf(activity.SentTo)}'s box");
         }
 
         // While the mailbox is silent, knock again now and then; with no pairs nothing else would.
@@ -228,6 +273,8 @@ internal sealed class PairService : IDisposable
         sync = new PairSync(mailbox);
         stop = new CancellationTokenSource();
         lastAnswer = null;
+        lastHolds = -1;
+        lastSentAt = 0;
         lastKnock = Environment.TickCount64;
         knock = true;
         loop = Task.Run(() => LoopAsync(sync, mailbox, stop.Token));
@@ -265,7 +312,7 @@ internal sealed class PairService : IDisposable
 
                 using var brief = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 for (var tries = 0; sayGoodbye && oldSync is { GoodbyesWaiting: > 0 } && tries < 2; tries++)
-                    await oldSync.StepAsync(brief.Token).ConfigureAwait(false);
+                    await oldSync.PublishAsync(brief.Token).ConfigureAwait(false);
             }
             catch (Exception)
             {
@@ -279,7 +326,14 @@ internal sealed class PairService : IDisposable
         });
     }
 
-    private async Task LoopAsync(PairSync work, IMailbox box, CancellationToken cancel)
+    /// <summary>
+    /// Two rounds side by side. Asking about the pairs' boxes is held by the mailbox until something changes, and
+    /// the user's own changes must not wait behind that.
+    /// </summary>
+    private Task LoopAsync(PairSync work, IMailbox box, CancellationToken cancel)
+        => Task.WhenAll(RoundsAsync(work, box, cancel, asking: false), RoundsAsync(work, box, cancel, asking: true));
+
+    private async Task RoundsAsync(PairSync work, IMailbox box, CancellationToken cancel, bool asking)
     {
         var complained = false;
         try
@@ -288,13 +342,20 @@ internal sealed class PairService : IDisposable
             {
                 try
                 {
-                    if (knock && box is HttpMailbox http)
+                    if (asking)
                     {
-                        knock = false;
-                        await http.HelloAsync(cancel).ConfigureAwait(false);
+                        await work.FetchAsync(cancel).ConfigureAwait(false);
                     }
+                    else
+                    {
+                        if (knock && box is HttpMailbox http)
+                        {
+                            knock = false;
+                            await http.HelloAsync(cancel).ConfigureAwait(false);
+                        }
 
-                    await work.StepAsync(cancel).ConfigureAwait(false);
+                        await work.PublishAsync(cancel).ConfigureAwait(false);
+                    }
                 }
                 catch (OperationCanceledException)
                 {
