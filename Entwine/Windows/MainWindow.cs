@@ -59,6 +59,7 @@ internal sealed partial class MainWindow : Window
     public override void PostDraw() => Theme.Pop();
 
     /// <summary> Brings one of the two tabs to the front. </summary>
+    /// <remarks> The preview uses this to take its pictures; the plugin itself opens the window with Toggle. </remarks>
     public void Show(Tab which)
     {
         tab = which;
@@ -207,13 +208,13 @@ internal sealed partial class MainWindow : Window
 
                 foreach (var plug in member.Runtime.Plugs)
                 {
-                    if (plug.Found && plug.Target != null && plug.Solved && plug.Weight > 0.01f)
+                    if (Words.IsLinked(plug))
                         links++;
                 }
 
                 foreach (var hand in member.Runtime.Hands)
                 {
-                    if (hand.Found && hand.Partner != null && hand.Weight > 0.01f)
+                    if (Words.IsHolding(hand))
                         holds++;
                 }
             }

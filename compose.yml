@@ -1,5 +1,8 @@
 # Entwine's two small services, live, behind the Traefik that owns ports 80/443 on this box.
 #   docker compose up -d --build
+# The images follow floating tags (caddy:2-alpine, and .NET 10.0 for the relay), which that line does not
+# refresh. Now and then, to pick up their security fixes:
+#   docker compose pull site && docker compose build --pull relay && docker compose up -d
 #
 # site:  entwine.kyuwu.com, the static page in ./web. ./web is mounted as it is, so an edit to a file is live
 #        right away (no build, no restart).
@@ -18,6 +21,22 @@ services:
     networks:
       - web
     mem_limit: 64m
+    # Caddy only reads files; what it writes for itself (/config, /data) lives in memory.
+    read_only: true
+    tmpfs:
+      - /config
+      - /data
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      # Port 80. The caddy binary carries this capability itself and will not start without it.
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
       interval: 30s
@@ -44,15 +63,31 @@ services:
     container_name: entwine-relay
     restart: unless-stopped
     environment:
-      # Behind Traefik every request comes from Traefik; the caller's own address is the one Traefik wrote down.
-      - ENTWINE_TRUST_PROXY=1
-      - ENTWINE_DATA=/data/boxes.bin
+      # The caller's own address is the one Traefik wrote down. It is believed from Traefik only (its fixed
+      # address on "web", pinned in Traefik's own compose), not from the other containers on that network.
+      - ENTWINE_TRUST_PROXY=172.30.255.254
+    # The setup boxes are kept in /data/boxes.bin (ENTWINE_DATA, set in the Dockerfile).
     volumes:
       - relay-data:/data
     networks:
       - web
-    # Filled to the brim it holds about 200 MB of boxes; in practice a small fraction of that.
-    mem_limit: 384m
+    # Filled to the brim the boxes take about 230 MB. A held read keeps only its small question (bodies are capped
+    # at 16 KB and read whole first), so even 4000 of them add little. .NET keeps its heap to three quarters of
+    # this. In practice it uses a small fraction of that.
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 512
+    # It writes nothing but /data (and the runtime a little in /tmp).
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     labels:
       - traefik.enable=true
       - traefik.docker.network=web

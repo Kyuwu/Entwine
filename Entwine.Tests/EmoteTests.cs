@@ -179,6 +179,28 @@ internal static unsafe class EmoteTests
         second.Setup = other;
         world.Frame();
         t.Check("a pair's setup arriving again: a hand moved to other bones starts over", !ReferenceEquals(second.Hands[0], kept));
+
+        // They switch their other hand off. What they send holds the parts that are on, so the list is one hand
+        // shorter and the held hand now comes first in it. It stays held all the same.
+        var held = second.Hands.First(h => h.Setup.Upper == "j_ude_a_l");
+        takes = world.Notes.Count(n => n.Contains(" takes "));
+        var letsGo = world.Notes.Count(n => n.Contains("lets go"));
+        var leftOnly = CharacterSetup.CreateDefault("Two");
+        leftOnly.Hands = leftOnly.Hands!.FindAll(h => h.End == "j_te_l");
+        second.Setup = leftOnly;
+        before = one.Now("j_te_r");
+        worst = 0f;
+        for (var k = 0; k < 30; k++)
+        {
+            world.Frame();
+            var now = one.Now("j_te_r");
+            worst = MathF.Max(worst, Vector3.Distance(before.Pos, now.Pos));
+            before = now;
+        }
+
+        t.Check($"a pair's setup arriving again: with one hand fewer the other stays held (the wrist moves {worst * 1000f:F2} mm a frame at most)",
+            second.Hands.Count == 1 && ReferenceEquals(second.Hands[0], held) && held.Weight == 1f
+            && world.Notes.Count(n => n.Contains(" takes ")) == takes && world.Notes.Count(n => n.Contains("lets go")) == letsGo && worst < 0.0005f);
     }
 
     /// <summary> For looking into what goes on: every emote, with the worst frames spelled out. </summary>
@@ -196,13 +218,19 @@ internal static unsafe class EmoteTests
         // What counts is how fast a bone goes, so a frame twice as long may hold twice the turn.
         var per = 60f / fps;
         var seen = Watch(name, move, both, verbose: false, fps);
+
+        // Without a hold nothing is written and every check below passes by itself. The hands hold before the
+        // emote starts, and an arm has hardly moved in its first 0.15 seconds, so they must still hold then.
+        t.Check($"emote, {name}: the hands are held as it starts (for its first {seen.Lead / fps:F2} s without a break, {seen.Held:P0} of the time in all)",
+            seen.Lead >= (int)(0.15f * fps));
         t.Check($"emote, {name}: no bone of a held arm flicks one way and back ({seen.Flicks} times in {seen.Frames} frames)", seen.Flicks == 0);
         t.Check($"emote, {name}: nor leaps (most a bone turns in one frame {seen.WorstTurn:F1} degrees, {seen.WorstExtra:F1} more than the arms under the hold; most a joint moves beyond them {seen.WorstShift * 100f:F1} cm)",
             seen.WorstExtra < 20f * per && seen.WorstShift < 0.04f * per);
         t.Check($"emote, {name}: everything stays a valid number", seen.Finite);
     }
 
-    private readonly record struct Seen(int Frames, int Flicks, float WorstTurn, float WorstExtra, float WorstShift, float Held, bool Finite);
+    // Lead: the frames from the start in which the hands held, up to the first in which they did not.
+    private readonly record struct Seen(int Frames, int Flicks, float WorstTurn, float WorstExtra, float WorstShift, float Held, int Lead, bool Finite);
 
     private static readonly string[] Watched = ["j_ude_a", "j_ude_b", "n_hte", "j_te", "j_naka_a", "j_hito_b"];
 
@@ -258,6 +286,8 @@ internal static unsafe class EmoteTests
         var per = 60f / fps;
         var flicks = 0;
         var holding = 0;
+        var lead = 0;
+        var leading = true;
         var finite = true;
         float worstTurn = 0f, worstExtra = 0f, worstShift = 0f;
         var told = 0;
@@ -296,6 +326,9 @@ internal static unsafe class EmoteTests
             var a0 = first.Hands.First(h => h.Setup.End == "j_te_r");
             if (a0.Holding)
                 holding++;
+            leading &= a0.Holding;
+            if (leading)
+                lead++;
 
             for (var i = 0; i < count; i++)
             {
@@ -332,6 +365,6 @@ internal static unsafe class EmoteTests
         var held = holding / (float)frames;
         if (verbose)
             Console.WriteLine($"{name}: flicks {flicks}, worst turn in a frame {worstTurn:F1}, beyond the arms' own {worstExtra:F1}, worst move beyond the arms' own {worstShift * 100f:F1} cm, held {held * 100f:F0}%, {world.Notes.Count(n => n.Contains(" takes "))} takes, {world.Notes.Count(n => n.Contains("lets go"))} lets go");
-        return new Seen(frames, flicks, worstTurn, worstExtra, worstShift, held, finite);
+        return new Seen(frames, flicks, worstTurn, worstExtra, worstShift, held, lead, finite);
     }
 }

@@ -159,6 +159,9 @@ public sealed class Plugin : IDalamudPlugin
 
         windowSystem.RemoveAllWindows();
         FileLog.Write("---- plugin unloaded ----");
+
+        // The log writes on a background task; the last lines reach the disk before the plugin goes away.
+        FileLog.Stop();
     }
 
     private void OnFrameworkUpdate(IFramework framework)

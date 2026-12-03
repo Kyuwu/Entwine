@@ -91,9 +91,9 @@ Settings, as environment variables:
 
 | Name | Meaning |
 | --- | --- |
-| `ASPNETCORE_URLS` | Where it listens, e.g. `http://+:8080`. |
-| `ENTWINE_DATA` | File the setup boxes are saved to every five minutes and on shutdown. Unset: nothing is kept across a restart, and plugins fill their boxes again by themselves within 15 minutes. |
-| `ENTWINE_TRUST_PROXY` | `1` when it runs behind a reverse proxy: the caller is then the last address in `X-Forwarded-For`. Leave it unset when it faces the internet directly. |
+| `ASPNETCORE_URLS` | Where it listens, e.g. `http://+:8080`. The container listens on 8080 without it. |
+| `ENTWINE_DATA` | File the setup boxes are saved to every five minutes (when something changed) and on shutdown. Unset: nothing is kept across a restart, and plugins fill their boxes again by themselves within 15 minutes. |
+| `ENTWINE_TRUST_PROXY` | When it runs behind a reverse proxy: the proxy's own addresses or networks, separated by commas (e.g. `172.30.255.254`), or `1` for any peer. The caller is then the last address in `X-Forwarded-For`, believed only from those. Leave it unset when it faces the internet directly. |
 
 To use another mailbox than Entwine's own, both players of a pair put its address in the settings window: Pairs
 page, "The mailbox".
@@ -110,8 +110,11 @@ An address is 32 lowercase hex digits. The write token is any 16 to 128 characte
 owns it until the box runs out. Plugins derive theirs from random bytes kept in their own settings.
 
 Limits: a meeting box holds 256 bytes and lasts 3 minutes; a setup box holds 4096 bytes and lasts 30 days after
-its last write. One caller may make 90 requests at once and 1.5 per second after that; beyond it the answer is
-`429`. There is room for 20 000 meeting boxes and 50 000 setup boxes, which is about 200 MB at the very most.
+its last write. A request may carry at most 16 KB. One caller (an IPv4 address, or an IPv6 /64) may make 120
+requests at once and 3 per second after that, have at most 32 going at the same time, and make 256 new setup boxes
+a day and 64 new meeting boxes every 3 minutes (writing its own boxes again does not count); beyond any of these
+the answer is `429`. There is room for 20 000 meeting boxes and 50 000 setup boxes, which is about 230 MB at the
+very most.
 
 ## Checked how
 

@@ -194,6 +194,13 @@ internal static class TreeTests
         t.Check("old setups: sockets recognised", old.Sockets![0].Template == PartTemplates.Vagina && old.Sockets[1].Template == PartTemplates.Anus && old.Sockets[2].Template.Length == 0);
         t.Check("old setups: a tag of the wrong kind is replaced", old.Sockets[3].Template == PartTemplates.Vagina);
         t.Check("old setups: hands recognised", old.Hands![0].Template == PartTemplates.RightHand && old.Hands[1].Template == PartTemplates.LeftHand && old.Hands[2].Template.Length == 0);
+        var untidy = new CharacterSetup
+        {
+            Sockets = [new SocketSetup { Bone = " iv_koumon\t" }],
+            Hands = [new HandSetup { Upper = "j_ude_a_r ", Lower = "j_ude_b_r", End = " j_te_r" }],
+        };
+        untidy.Sanitize();
+        t.Check("old setups: bones with spaces round them are recognised on the first pass", untidy.Sockets![0].Template == PartTemplates.Anus && untidy.Hands![0].Template == PartTemplates.RightHand);
 
         // ---- template names travel in setup codes ----
         t.Check("codes: template names survive", ShareCode.TryDecode(ShareCode.Encode(CharacterSetup.CreateDefault("x")), out var back, out _)

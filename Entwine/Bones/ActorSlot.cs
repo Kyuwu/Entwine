@@ -7,9 +7,10 @@ namespace Entwine.Bones;
 /// <summary> One picked character and the bone tracked on it. </summary>
 internal sealed unsafe class ActorSlot
 {
-    // GPose puts its copies of the characters in this part of the object table.
-    private const int GPoseFirst = 200;
-    private const int GPoseLast = 448;
+    // GPose puts its copies of the characters in this part of the object table: from GPoseFirst up to, but not
+    // including, GPoseEnd. Below GPoseFirst sit the characters themselves.
+    internal const int GPoseFirst = 200;
+    internal const int GPoseEnd = 448;
 
     public readonly BoneSlot Bone = new();
 
@@ -29,15 +30,6 @@ internal sealed unsafe class ActorSlot
         ObjectIndex = actor.ObjectIndex;
         GameObjectId = actor.GameObjectId;
         Name = actor.Name.TextValue;
-        gposeCopyIndex = -1;
-        ResolvedIndex = -1;
-        Bone.Invalidate();
-    }
-
-    public void Clear()
-    {
-        IsSet = false;
-        Name = string.Empty;
         gposeCopyIndex = -1;
         ResolvedIndex = -1;
         Bone.Invalidate();
@@ -107,8 +99,8 @@ internal sealed unsafe class ActorSlot
         }
 
         gposeCopyIndex = -1;
-        var last = Math.Min(GPoseLast, objects.Length);
-        for (var i = GPoseFirst; i < last; i++)
+        var end = Math.Min(GPoseEnd, objects.Length);
+        for (var i = GPoseFirst; i < end; i++)
         {
             var candidate = objects[i].Value;
             if (candidate == null || candidate->DrawObject == null || !candidate->Name.SequenceEqual(name))

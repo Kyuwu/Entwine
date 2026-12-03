@@ -28,6 +28,34 @@ internal static unsafe class HandTests
         OutOfArmsReach(t);
         ScaledBodies(t);
         MovedGrip(t);
+        PartnerAway(t);
+    }
+
+    /// <summary>
+    /// The other character stops being drawn for a while and is in the scene without a skeleton. The hand that
+    /// held it lets go at once, and takes hold again once it is back.
+    /// </summary>
+    private static void PartnerAway(T t)
+    {
+        using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
+        var world = new World { HandsEnabled = true, PlainHands = true };
+        var a = world.Add(one, "One");
+        var b = world.Add(two, "Two");
+        world.Run(120);
+        var right = a.Hands[Right];
+        t.Check("away: holding to begin with", ReferenceEquals(right.Partner, b.Hands[Left]) && right.Weight == 1f);
+
+        world.Away.Add(two);
+        world.Frame();
+        t.Check("away: the moment the other goes, the arm is as the animation has it", right.Weight == 0f && one.PoseIsUntouched(out _));
+        world.Run(30);
+        t.Check("away: and the hand is free", right.Partner == null && !b.Hands[Left].Found && one.PoseIsUntouched(out _));
+
+        world.Away.Remove(two);
+        world.Run(120);
+        t.Check("away: back again, they hold again", ReferenceEquals(right.Partner, b.Hands[Left]) && right.Weight == 1f
+                                                    && world.Notes.Count(n => n.StartsWith("One \"Right hand\" takes")) == 2);
     }
 
     /// <summary> The spot in a hand that meets the other hand can be moved, along the hand bone's own three directions. </summary>

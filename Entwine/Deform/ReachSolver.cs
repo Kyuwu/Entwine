@@ -9,8 +9,11 @@ namespace Entwine.Deform;
 /// </summary>
 internal static class ReachSolver
 {
-    /// <summary> The arm never locks quite straight, and never folds quite flat. </summary>
-    private const float AlmostStraight = 0.998f;
+    /// <summary>
+    /// The arm never locks quite straight, and never folds quite flat. How far a hand reaches is worked out with
+    /// the same share of the straight arm, so the two always agree.
+    /// </summary>
+    public const float AlmostStraight = 0.998f;
     private const float AlmostFolded = 1.05f;
 
     /// <summary>

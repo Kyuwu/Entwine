@@ -75,7 +75,6 @@ internal sealed unsafe class BoneSlot
 
         var modelPosition = new Vector3(bone.Translation.X, bone.Translation.Y, bone.Translation.Z);
         var modelRotation = new Quaternion(bone.Rotation.X, bone.Rotation.Y, bone.Rotation.Z, bone.Rotation.W);
-        var modelScale = new Vector3(bone.Scale.X, bone.Scale.Y, bone.Scale.Z);
 
         Vector3 rootPosition = skel->Transform.Position;
         Quaternion rootRotation = skel->Transform.Rotation;
@@ -93,7 +92,6 @@ internal sealed unsafe class BoneSlot
         sample.Status = BoneStatus.Ok;
         sample.Position = position;
         sample.Rotation = Quaternion.Normalize(rotation);
-        sample.Scale = modelScale * rootScale;
         sample.ModelPosition = modelPosition;
         sample.Partial = partial;
         sample.Index = index;

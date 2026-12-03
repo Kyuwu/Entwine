@@ -227,9 +227,13 @@ internal sealed class BoneTree
         return true;
     }
 
+    /// <summary> Bones added by the IVCS skeleton and its Yet Another additions. </summary>
+    public static bool IsIvcs(string name)
+        => name.StartsWith("iv_", StringComparison.Ordinal) || name.StartsWith("ya_", StringComparison.Ordinal);
+
     public static BoneGroup Classify(string name, int partial)
     {
-        if (name.StartsWith("iv_", StringComparison.Ordinal) || name.StartsWith("ya_", StringComparison.Ordinal))
+        if (IsIvcs(name))
             return BoneGroup.Ivcs;
         if (name.StartsWith("j_f_", StringComparison.Ordinal))
             return BoneGroup.Face;

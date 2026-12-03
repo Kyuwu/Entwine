@@ -47,6 +47,9 @@ internal sealed unsafe class FakeCharacter : IDisposable
     private readonly hkaPose*[] poses;
     private readonly List<nint> blocks = new();
 
+    // What lay past the end of a pose when it was shortened, to tell whether anything was written there since.
+    private readonly Dictionary<int, byte[]> pastTheEnd = new();
+
     public FakeCharacter(Vector3 position, float yawDegrees, float scale, params FakePartial[] partials)
     {
         Partials = partials;
@@ -106,9 +109,32 @@ internal sealed unsafe class FakeCharacter : IDisposable
         for (var p = 0; p < Partials.Length; p++)
         {
             var bones = Partials[p].Bones;
-            for (var i = 0; i < bones.Count; i++)
+            for (var i = 0; i < bones.Count && i < poses[p]->ModelPose.Length; i++)
                 Write(poses[p]->ModelPose.Data + i, bones[i].Pos, bones[i].Rot, bones[i].Scale);
         }
+    }
+
+    /// <summary> Takes a partial skeleton's pose away, as while a part of the model is being swapped, or gives it back. </summary>
+    public void PoseMissing(int partial, bool missing)
+        => (Skel->PartialSkeletons + partial)->HavokPoses[0] = missing ? 0UL : (ulong)poses[partial];
+
+    /// <summary>
+    /// Cuts a partial skeleton's pose down to its first bones where it is, as when the model under a posing tool
+    /// changes to one with fewer bones. What lay past the new end is left as it was, and remembered.
+    /// </summary>
+    public void ShortenPose(int partial, int bones)
+    {
+        var pose = poses[partial];
+        pose->ModelPose.Length = bones;
+        pastTheEnd[partial] = new ReadOnlySpan<byte>(pose->ModelPose.Data + bones, (Partials[partial].Bones.Count - bones) * sizeof(hkQsTransformf)).ToArray();
+    }
+
+    /// <summary> True while nothing was written past the end of a shortened pose. </summary>
+    public bool PastTheEndUntouched(int partial)
+    {
+        var pose = poses[partial];
+        var before = pastTheEnd[partial];
+        return new ReadOnlySpan<byte>(pose->ModelPose.Data + pose->ModelPose.Length, before.Length).SequenceEqual(before);
     }
 
     public FakeBone Rest(string name)
@@ -132,7 +158,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
                 continue;
 
             var index = Partials[p].IndexOf(name);
-            if (index < 0)
+            if (index < 0 || index >= poses[p]->ModelPose.Length)
                 continue;
 
             var t = poses[p]->ModelPose.Data + index;
@@ -161,7 +187,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
         for (var p = 0; p < Partials.Length; p++)
         {
             var bones = Partials[p].Bones;
-            for (var i = 0; i < bones.Count; i++)
+            for (var i = 0; i < bones.Count && i < poses[p]->ModelPose.Length; i++)
             {
                 var t = poses[p]->ModelPose.Data + i;
                 var pos = new Vector3(t->Translation.X, t->Translation.Y, t->Translation.Z);
@@ -316,6 +342,12 @@ internal sealed unsafe class World
     /// <summary> True: the game builds every pose anew each frame. False: poses are kept, as posing tools do. </summary>
     public bool Regenerate = true;
 
+    /// <summary>
+    /// Characters that stay in the scene but are not drawn right now, so they have no skeleton: as the plugin does
+    /// for them, their editor forgets everything and they have none this frame.
+    /// </summary>
+    public readonly HashSet<FakeCharacter> Away = new();
+
     public World() => Engine.Note = Notes.Add;
 
     public Member Add(FakeCharacter character, string label, CharacterSetup? setup = null)
@@ -342,6 +374,13 @@ internal sealed unsafe class World
         {
             if (Regenerate)
                 Characters[i].ResetPose();
+
+            if (Away.Contains(Characters[i]))
+            {
+                Editors[i].Begin((Skeleton*)null);
+                Members[i].Editor = null;
+                continue;
+            }
 
             // Start of frame: undo what is still in place from the frame before.
             Editors[i].Begin(Characters[i].Skel);

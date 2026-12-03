@@ -35,6 +35,9 @@ internal sealed unsafe class PoseEditor
     private const int LivePose = 0;
     private const int MaxPartials = 32;
 
+    // Far more names than one character's setup ever looks up, which is a few hundred at most.
+    private const int MaxCachedNames = 1024;
+
     public int ObjectIndex { get; }
     public ulong GameObjectId { get; }
 
@@ -171,7 +174,8 @@ internal sealed unsafe class PoseEditor
         ledger.Clear();
     }
 
-    private static Skeleton* FindSkeleton(GameObject* actor)
+    /// <summary> The character's skeleton, or null while it has no model with one (not drawn, or still loading). </summary>
+    public static Skeleton* FindSkeleton(GameObject* actor)
     {
         if (actor == null)
             return null;
@@ -205,9 +209,14 @@ internal sealed unsafe class PoseEditor
                 found = new BoneRef(p, index);
         }
 
-        // Poses that are still loading are not cached as "missing".
+        // Poses that are still loading are not cached as "missing". The names come from setups that pairs can
+        // replace at will, so once far more have piled up than any one setup asks for, the cache starts over.
         if (found.Valid || AllPosesLoaded())
+        {
+            if (nameCache.Count >= MaxCachedNames)
+                nameCache.Clear();
             nameCache[name] = found;
+        }
 
         return found;
     }
@@ -238,6 +247,12 @@ internal sealed unsafe class PoseEditor
             return -1;
 
         var length = Encoding.UTF8.GetBytes(name, utf8);
+
+        // No bone's name holds a NUL. One inside the name would let the comparison below run on past the end of
+        // the game's own text.
+        if (utf8[..length].IndexOf((byte)0) >= 0)
+            return -1;
+
         utf8[length] = 0;
 
         var count = Math.Min(rig->Bones.Length, pose->ModelPose.Length);
@@ -302,9 +317,6 @@ internal sealed unsafe class PoseEditor
         return parent >= 0 ? new BoneRef(bone.Partial, parent) : BoneRef.None;
     }
 
-    /// <summary> Number of bones that still hold a value this plugin wrote. </summary>
-    public int LedgerCount => ledger.Count;
-
     /// <summary> How many bones were put back so far because the game had kept the pose from the frame before. </summary>
     public long RestoredTotal { get; private set; }
 
@@ -323,6 +335,28 @@ internal sealed unsafe class PoseEditor
             new Vector3(t->Scale.X, t->Scale.Y, t->Scale.Z));
         return value.IsFinite;
     }
+
+    /// <summary>
+    /// The bone as it was before this plugin first wrote it in this frame, which is the bone as it is now when
+    /// nothing has written it yet.
+    /// </summary>
+    public bool TryGetUnwritten(BoneRef bone, out Xform value)
+    {
+        if (!InRange(bone) || !ledger.TryGetValue(Key(bone), out var entry))
+            return TryGet(bone, out value);
+
+        var t = entry.Original;
+        value = new Xform(
+            new Vector3(t.Translation.X, t.Translation.Y, t.Translation.Z),
+            new Quaternion(t.Rotation.X, t.Rotation.Y, t.Rotation.Z, t.Rotation.W),
+            new Vector3(t.Scale.X, t.Scale.Y, t.Scale.Z));
+        return value.IsFinite;
+    }
+
+    /// <summary> True when <see cref="Set"/> takes this value, on a bone that exists. </summary>
+    public static bool CanWrite(in Xform value) => Sane(value);
+
+    private static long Key(BoneRef bone) => ((long)bone.Partial << 32) | (uint)bone.Index;
 
     /// <summary> Writes one bone and nothing else. </summary>
     public void Set(BoneRef bone, in Xform value)
@@ -346,7 +380,7 @@ internal sealed unsafe class PoseEditor
         after.Scale.Y = value.Scale.Y;
         after.Scale.Z = value.Scale.Z;
 
-        var key = ((long)bone.Partial << 32) | (uint)bone.Index;
+        var key = Key(bone);
         if (ledger.TryGetValue(key, out var entry))
         {
             // Written before in this frame: the first value seen stays the original.

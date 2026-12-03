@@ -35,13 +35,10 @@ internal sealed unsafe class SkeletonView
     /// <summary> True when the last <see cref="Refresh"/> found a different skeleton than the one before. </summary>
     public bool LayoutChanged { get; private set; }
 
-    public bool HasSkeleton { get; private set; }
-
     /// <summary> Reads the character's bones as they are right now. False when there is no skeleton to read. </summary>
     public bool Refresh(GameObject* actor)
     {
         LayoutChanged = false;
-        HasSkeleton = false;
 
         if (actor == null)
             return false;
@@ -57,7 +54,6 @@ internal sealed unsafe class SkeletonView
     public bool Refresh(Skeleton* skeleton)
     {
         LayoutChanged = false;
-        HasSkeleton = false;
         if (skeleton == null || skeleton->PartialSkeletons == null || skeleton->PartialSkeletonCount == 0)
             return false;
 
@@ -132,7 +128,6 @@ internal sealed unsafe class SkeletonView
             Valid[node] = true;
         }
 
-        HasSkeleton = true;
         return true;
     }
 

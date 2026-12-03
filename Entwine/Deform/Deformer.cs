@@ -84,6 +84,8 @@ internal sealed unsafe class Deformer
     private readonly HashSet<string> wantedByParty = new(StringComparer.Ordinal);
     private readonly HashSet<string> wantedByPairs = new(StringComparer.Ordinal);
     private readonly List<(float Distance, IGameObject Actor, string Name)> nearby = new();
+    private readonly Dictionary<string, IGameObject> byName = new(StringComparer.Ordinal);
+    private bool byNameGathered;
     private long lastTicks;
     private long lastMaintain;
 
@@ -353,19 +355,22 @@ internal sealed unsafe class Deformer
         _ => "no setup",
     };
 
-    /// <summary> Tells a listening sync plugin when the user's own setup, as it would be sent, has changed. </summary>
-    private void AnnounceLocalChanges()
+    /// <summary>
+    /// The user's own setup as it would be sent, when it has changed since it was last announced; null otherwise.
+    /// Called with the gate held. Telling the sync plugins is left to the caller, once the gate is let go.
+    /// </summary>
+    private string? TakeLocalChange()
     {
         if (!localDirty)
-            return;
+            return null;
 
         localDirty = false;
         var code = CurrentLocalCode();
         if (string.Equals(code, localCode, StringComparison.Ordinal))
-            return;
+            return null;
 
         localCode = code;
-        LocalCodeChanged?.Invoke(code);
+        return code;
     }
 
     /// <summary> Runs the back-and-forth test motion. Not saved: it never starts by itself. </summary>
@@ -521,6 +526,7 @@ internal sealed unsafe class Deformer
             return;
 
         var inGPose = Plugin.ClientState.IsGPosing;
+        string? announce = null;
 
         lock (Gate)
         {
@@ -535,6 +541,7 @@ internal sealed unsafe class Deformer
             Pairs.Settle(WhoIsAt, now);
             Links.Settle(WhoIsAt, now);
 
+            byNameGathered = false;
             foreach (var member in scene)
             {
                 var actor = member.Slot.Resolve(inGPose, out _);
@@ -553,10 +560,17 @@ internal sealed unsafe class Deformer
                 member.Present = actor != null && HasCharacterModel(actor);
             }
 
+            byName.Clear();
+
             SyncAutomatic();
             AssignSetups();
-            AnnounceLocalChanges();
+            announce = TakeLocalChange();
         }
+
+        // Listening plugins run their own code when told. That happens outside the gate: a listener that waits on a
+        // thread of its own, which in turn waits to hand Entwine a setup, can then not stall the game for good.
+        if (announce != null)
+            LocalCodeChanged?.Invoke(announce);
     }
 
     /// <summary> Adds and removes the characters that are in the scene because of the party or of a pair's setup. </summary>
@@ -642,22 +656,30 @@ internal sealed unsafe class Deformer
             Add(actor, origin);
     }
 
-    private static IGameObject? FindByName(string name)
+    /// <summary>
+    /// A character with a model under this name, or null. The object table is looked through once per upkeep run,
+    /// on the first call, for every scene member that is away: names are costly to read.
+    /// </summary>
+    private IGameObject? FindByName(string name)
     {
-        IGameObject? copy = null;
-        foreach (var actor in Plugin.ObjectTable)
+        if (!byNameGathered)
         {
-            if (!HasCharacterModel((GameObject*)actor.Address) || actor.Name.TextValue != name)
-                continue;
+            byNameGathered = true;
+            byName.Clear();
+            foreach (var actor in Plugin.ObjectTable)
+            {
+                if (!HasCharacterModel((GameObject*)actor.Address))
+                    continue;
 
-            // The character itself rather than its GPose copy: the copy is followed automatically while in GPose.
-            if (actor.ObjectIndex < 200)
-                return actor;
-
-            copy ??= actor;
+                // The first character itself rather than its GPose copy: the copy is followed automatically while
+                // in GPose. Failing that, the first copy.
+                var actorName = actor.Name.TextValue;
+                if (!byName.TryGetValue(actorName, out var had) || (had.ObjectIndex >= ActorSlot.GPoseFirst && actor.ObjectIndex < ActorSlot.GPoseFirst))
+                    byName[actorName] = actor;
+            }
         }
 
-        return copy;
+        return byName.TryGetValue(name, out var found) ? found : null;
     }
 
     private static bool HasCharacterModel(GameObject* actor)
@@ -828,8 +850,14 @@ internal sealed unsafe class Deformer
         if (editors.TryGetValue(index, out var existing) && existing.GameObjectId == id)
             return existing.Ready ? existing : null;
 
+        // A character without a skeleton (not drawn, or its model still loading) gets no editor yet: one made now
+        // would only be thrown away again at the end of the frame, every frame until the model is there.
+        var skeleton = PoseEditor.FindSkeleton(actor);
+        if (skeleton == null)
+            return null;
+
         var editor = new PoseEditor(index, id);
         editors[index] = editor;
-        return editor.Begin(actor) ? editor : null;
+        return editor.Begin(skeleton) ? editor : null;
     }
 }

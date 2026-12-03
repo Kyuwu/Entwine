@@ -9,7 +9,7 @@ using ObjectType = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType;
 
 namespace Entwine.Windows;
 
-/// <summary> Things said the same way in every window. </summary>
+/// <summary> Things said, and judged, the same way in every window. </summary>
 internal static class Words
 {
     /// <summary> How long ago something happened, in plain words. </summary>
@@ -20,7 +20,7 @@ internal static class Words
             return "just now";
         if (seconds < 90)
             return $"{seconds} seconds ago";
-        return seconds < 5400 ? $"{seconds / 60} minutes ago" : $"{seconds / 3600} hours ago";
+        return seconds < 5400 ? $"{Count((int)(seconds / 60), "minute")} ago" : $"{Count((int)(seconds / 3600), "hour")} ago";
     }
 
     public static string Count(int number, string what) => number == 1 ? $"1 {what}" : $"{number} {what}s";
@@ -53,6 +53,35 @@ internal static class Words
     public static string SocketLabel(SocketState socket) => $"{socket.Owner.Label}'s {NameOf(socket.Setup).ToLowerInvariant()}";
 
     public static string HandLabel(HandState hand) => $"{hand.Owner.Label}'s {hand.Setup.Name.ToLowerInvariant()}";
+
+    // What a part is doing. The top of the main window, the Scene tab and the list of parts all judge it here, so
+    // they never disagree.
+
+    /// <summary> The plug bends toward a socket, strongly enough to show. </summary>
+    public static bool IsLinked(PlugState plug) => plug.Found && plug.Target != null && plug.Solved && plug.Weight > 0.01f;
+
+    /// <summary> The plug's tip is past the socket's entrance. </summary>
+    public static bool IsInside(PlugState plug) => plug.Depth > 0.0005f;
+
+    /// <summary> The hand holds another hand, strongly enough to show. </summary>
+    public static bool IsHolding(HandState hand) => hand.Found && hand.Partner != null && hand.Weight > 0.01f;
+
+    /// <summary> A plug is in the socket far enough for it to react. </summary>
+    public static bool IsReacting(SocketState socket) => socket.Occupant != null && socket.Amount > 0.001f;
+
+    /// <summary> A linked plug: in the socket, or reaching for it while still outside. </summary>
+    public static string Linked(PlugState plug)
+    {
+        var target = plug.Target;
+        if (target == null)
+            return string.Empty;
+
+        return IsInside(plug) ? $"in {SocketLabel(target)}" : $"reaching for {SocketLabel(target)}";
+    }
+
+    public static string Holding(HandState hand) => hand.Partner is { } partner ? $"holding {HandLabel(partner)}" : string.Empty;
+
+    public static string ReactingTo(SocketState socket) => socket.Occupant is { } plug ? $"reacting to {plug.Owner.Label}" : string.Empty;
 }
 
 /// <summary> Choosing a character from the game. </summary>
@@ -168,9 +197,11 @@ internal sealed class BoneCombo
         }
         else
         {
-            picked = Section("Common", list.Common, current)
-                     ?? Section("IVCS", list.Ivcs, current)
-                     ?? Section("All bones, A to Z", list.All, current);
+            // Every section is drawn, also on the frame one of them is clicked.
+            var common = Section("Common", list.Common, current);
+            var ivcs = Section("IVCS", list.Ivcs, current);
+            var all = Section("All bones, A to Z", list.All, current);
+            picked = common ?? ivcs ?? all;
         }
 
         ImGui.EndCombo();

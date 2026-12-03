@@ -76,7 +76,7 @@ public class PlugSetup
     public string Template { get; set; } = string.Empty;
 
     /// <summary> Chain bones, base first, separated by commas. </summary>
-    public string Bones { get; set; } = "iv_ochinko_a, iv_ochinko_b, iv_ochinko_c, iv_ochinko_d, iv_ochinko_e, iv_ochinko_f";
+    public string Bones { get; set; } = PartTemplates.PlugBones;
 
     /// <summary> Length past the last bone, as a multiple of the last segment. </summary>
     public float TipLength { get; set; } = 1.0f;
@@ -194,27 +194,29 @@ public class CharacterSetup
         Name = Clean(Name, 64);
         Plugs ??= [];
         Sockets ??= [];
+
+        // Empty entries go first, so they cannot take up places that real parts are counted against.
+        Plugs.RemoveAll(p => p == null);
+        Sockets.RemoveAll(s => s == null);
         if (Plugs.Count > 4)
             Plugs = Plugs.GetRange(0, 4);
         if (Sockets.Count > 8)
             Sockets = Sockets.GetRange(0, 8);
 
-        Plugs.RemoveAll(p => p == null);
-        Sockets.RemoveAll(s => s == null);
-
         // A setup from before hands existed gets the two standard hands; an emptied list stays empty.
         Hands ??= [HandSetup.Right(), HandSetup.Left()];
+        Hands.RemoveAll(h => h == null);
         if (Hands.Count > 4)
             Hands = Hands.GetRange(0, 4);
-        Hands.RemoveAll(h => h == null);
         foreach (var hand in Hands)
         {
-            hand.Template = Tag(hand.Template, PartKind.Hand, PartTemplates.Infer(hand));
+            // The names are tidied first, so the ready-made part is recognised by its bones on the first pass.
             hand.Name = Clean(hand.Name, 32);
             hand.Upper = Clean(hand.Upper, 64);
             hand.Lower = Clean(hand.Lower, 64);
             hand.End = Clean(hand.End, 64);
             hand.Grip = Clean(hand.Grip, 64);
+            hand.Template = Tag(hand.Template, PartKind.Hand, PartTemplates.Infer(hand));
             hand.GrabDistance = Range(hand.GrabDistance, 0.02f, 0.6f, 0.20f);
             hand.FingerCurl = Range(hand.FingerCurl, 0f, 1f, 0.6f);
             hand.Offset = Spot(hand.Offset);
@@ -222,13 +224,13 @@ public class CharacterSetup
 
         foreach (var plug in Plugs)
         {
-            plug.Template = Tag(plug.Template, PartKind.Plug, PartTemplates.Infer(plug));
             plug.Name = Clean(plug.Name, 32);
+            plug.Bones = Clean(plug.Bones, 512);
+            plug.Template = Tag(plug.Template, PartKind.Plug, PartTemplates.Infer(plug));
 
             // The ready-made part was first called "Plug"; it carries its plain name now.
             if (plug.Template == PartTemplates.Plug && plug.Name == "Plug")
                 plug.Name = PartTemplates.Find(PartTemplates.Plug)!.Label;
-            plug.Bones = Clean(plug.Bones, 512);
             plug.TipLength = Range(plug.TipLength, 0f, 3f, 1f);
             plug.Reach = Range(plug.Reach, 0.5f, 4f, 1.6f);
             plug.MaxAngle = Range(plug.MaxAngle, 10f, 150f, 70f);
@@ -239,9 +241,9 @@ public class CharacterSetup
 
         foreach (var socket in Sockets)
         {
-            socket.Template = Tag(socket.Template, PartKind.Socket, PartTemplates.Infer(socket));
             socket.Name = Clean(socket.Name, 32);
             socket.Bone = Clean(socket.Bone, 64);
+            socket.Template = Tag(socket.Template, PartKind.Socket, PartTemplates.Infer(socket));
             socket.FullDepth = Range(socket.FullDepth, 0.1f, 1f, 1f);
             socket.Offset = Spot(socket.Offset);
             if (!Enum.IsDefined(socket.WayIn))
@@ -250,14 +252,17 @@ public class CharacterSetup
                 socket.Kind = SocketKind.Hole;
 
             socket.Reactions ??= [];
+            socket.Reactions.RemoveAll(r => r == null);
             if (socket.Reactions.Count > 12)
                 socket.Reactions = socket.Reactions.GetRange(0, 12);
-            socket.Reactions.RemoveAll(r => r == null);
 
             foreach (var reaction in socket.Reactions)
             {
                 reaction.Bone = Clean(reaction.Bone, 64);
-                reaction.Scale = new Vector3(Range(reaction.Scale.X, 0.1f, 4f, 1f), Range(reaction.Scale.Y, 0.1f, 4f, 1f), Range(reaction.Scale.Z, 0.1f, 4f, 1f));
+                reaction.Scale = new Vector3(
+                    Range(reaction.Scale.X, MinReactionScale, MaxReactionScale, 1f),
+                    Range(reaction.Scale.Y, MinReactionScale, MaxReactionScale, 1f),
+                    Range(reaction.Scale.Z, MinReactionScale, MaxReactionScale, 1f));
                 reaction.Offset = new Vector3(Range(reaction.Offset.X, -0.2f, 0.2f, 0f), Range(reaction.Offset.Y, -0.2f, 0.2f, 0f), Range(reaction.Offset.Z, -0.2f, 0.2f, 0f));
                 reaction.From = Range(reaction.From, 0f, 1f, 0f);
                 reaction.To = Range(reaction.To, 0f, 1f, 1f);
@@ -283,14 +288,43 @@ public class CharacterSetup
     /// <summary> How far a part's spot may be moved off its bone, each way. </summary>
     public const float SpotLimit = 0.15f;
 
+    /// <summary> How far a socket's reactions may narrow and widen a bone, on each of its axes. </summary>
+    public const float MinReactionScale = 0.1f, MaxReactionScale = 4f;
+
     private static Vector3 Spot(Vector3 offset)
         => new(Range(offset.X, -SpotLimit, SpotLimit, 0f), Range(offset.Y, -SpotLimit, SpotLimit, 0f), Range(offset.Z, -SpotLimit, SpotLimit, 0f));
 
     private static string Clean(string? text, int max)
     {
-        text = (text ?? string.Empty).Trim();
+        text = WithoutStrays(text ?? string.Empty).Trim();
         return text.Length > max ? text[..max] : text;
     }
+
+    /// <summary>
+    /// The text with every character that has no place in a name turned into a space: control characters (NUL,
+    /// line breaks, tabs and the like), the line and paragraph separators, and the marks that make text run the
+    /// other way. In a list of chain bones a space still keeps two names apart, as a line break or tab did.
+    /// </summary>
+    private static string WithoutStrays(string text)
+    {
+        var first = 0;
+        while (first < text.Length && !Stray(text[first]))
+            first++;
+        if (first == text.Length)
+            return text;
+
+        var chars = text.ToCharArray();
+        for (var i = first; i < chars.Length; i++)
+        {
+            if (Stray(chars[i]))
+                chars[i] = ' ';
+        }
+
+        return new string(chars);
+    }
+
+    private static bool Stray(char c)
+        => char.IsControl(c) || c is '\u2028' or '\u2029' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 }
 
 public static class WayInExtensions

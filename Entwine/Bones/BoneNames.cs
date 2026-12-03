@@ -18,10 +18,6 @@ internal static class BoneNames
 
     public static string? PlainName(string bone) => Plain.GetValueOrDefault(bone);
 
-    /// <summary> Bones added by the IVCS skeleton and its Yet Another additions. </summary>
-    public static bool IsIvcs(string bone)
-        => bone.StartsWith("iv_", StringComparison.Ordinal) || bone.StartsWith("ya_", StringComparison.Ordinal);
-
     public static PickList BuildPickList(List<string> bonesOnCharacter)
     {
         var list = new PickList();
@@ -39,7 +35,7 @@ internal static class BoneNames
         {
             var entry = new PickEntry(bone);
             list.All.Add(entry);
-            if (IsIvcs(bone))
+            if (BoneTree.IsIvcs(bone))
                 list.Ivcs.Add(entry);
         }
 

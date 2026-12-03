@@ -18,7 +18,7 @@ internal static class Ui
 
     private static IDisposable? IconFont() => Theme.PushIconFont?.Invoke();
 
-    public static Vector2 IconSize(FontAwesomeIcon icon)
+    private static Vector2 IconSize(FontAwesomeIcon icon)
     {
         using var font = IconFont();
         return ImGui.CalcTextSize(icon.ToIconString());
@@ -176,7 +176,7 @@ internal static class Ui
     }
 
     /// <summary> A switch with its words beside it; clicking the words flips it too. </summary>
-    public static bool Switch(string label, ref bool on, string? help, Vector4? colour = null)
+    public static bool LabeledSwitch(string label, ref bool on, string? help = null, Vector4? colour = null)
     {
         ImGui.PushID(label);
         var changed = Switch("##switch", ref on, colour);
@@ -193,6 +193,27 @@ internal static class Ui
             Help(help);
         ImGui.PopID();
         return changed;
+    }
+
+    // ---- sliders ----
+
+    /// <summary>
+    /// A slider of the usual width that keeps its value within its range, also when a number is typed in with
+    /// Ctrl-click. A sign with <paramref name="help"/> follows it when given. Returns true the moment it is let go
+    /// after a change, which is the time to save.
+    /// </summary>
+    public static bool Slider(string label, float value, float min, float max, string format, Action<float> set, string? help = null)
+    {
+        ImGui.SetNextItemWidth(200f * S);
+        var v = value;
+
+        // A typed number can be anything, "nan" included, which is no number at all: that one is ignored.
+        if (ImGui.SliderFloat(label, ref v, min, max, format) && !float.IsNaN(v))
+            set(Math.Clamp(v, min, max));
+        var finished = ImGui.IsItemDeactivatedAfterEdit();
+        if (help != null)
+            Help(help);
+        return finished;
     }
 
     // ---- small labels ----
@@ -287,8 +308,6 @@ internal static class Ui
 
     // ---- text ----
 
-    public static void Muted(string text) => ImGui.TextColored(Theme.Muted, text);
-
     /// <summary> Text that wraps at the right edge of whatever it is in. </summary>
     public static void Wrapped(string text, Vector4? colour = null)
     {
@@ -310,6 +329,39 @@ internal static class Ui
     {
         var cut = label.IndexOf("##", StringComparison.Ordinal);
         return cut < 0 ? label : label[..cut];
+    }
+
+    private static readonly Dictionary<(string Text, float Width), string> Shortened = new();
+
+    /// <summary>
+    /// The text as it fits in a width: as it is when it fits, otherwise cut short and ended with "...". What was
+    /// cut is remembered, so a long name does not make new strings frame after frame.
+    /// </summary>
+    public static string Fit(string text, float width)
+    {
+        if (text.Length == 0 || ImGui.CalcTextSize(text).X <= width)
+            return text;
+
+        if (Shortened.TryGetValue((text, width), out var known))
+            return known;
+
+        // The longest start of the text that still leaves room for the dots.
+        var keep = 0;
+        var most = text.Length - 1;
+        while (keep < most)
+        {
+            var middle = (keep + most + 1) / 2;
+            if (ImGui.CalcTextSize(text[..middle] + "...").X <= width)
+                keep = middle;
+            else
+                most = middle - 1;
+        }
+
+        var shown = text[..keep].TrimEnd() + "...";
+        if (Shortened.Count >= 256)
+            Shortened.Clear();
+        Shortened[(text, width)] = shown;
+        return shown;
     }
 
     // ---- cards ----
@@ -393,27 +445,37 @@ internal static class Ui
         return changed;
     }
 
-    /// <summary> One setting on a row with a slider at the right edge. Returns true while it is being dragged. </summary>
-    public static bool SliderRow(string label, string description, ref float value, float min, float max, string format)
+    /// <summary>
+    /// One setting on a row with a slider at the right edge. Returns true when the value changed this frame, typed
+    /// values included. <paramref name="finished"/> is true the moment it is let go after a change: the time to save.
+    /// </summary>
+    public static bool SliderRow(string label, string description, ref float value, float min, float max, string format, out bool finished)
     {
         ImGui.PushID(label);
         var control = 190f * S;
         var start = RowText(label, description, control, out var end);
         ImGui.SetCursorPos(new Vector2(start.X + ImGui.GetContentRegionAvail().X - control, start.Y));
         ImGui.SetNextItemWidth(control);
+        var before = value;
         var changed = ImGui.SliderFloat("##slider", ref value, min, max, format);
-        if (changed)
+
+        // As in Slider: a typed "nan" is no number, and is ignored.
+        if (changed && float.IsNaN(value))
+        {
+            value = before;
+            changed = false;
+        }
+        else if (changed)
+        {
             value = Math.Clamp(value, min, max);
-        var finished = ImGui.IsItemDeactivatedAfterEdit();
+        }
+
+        finished = ImGui.IsItemDeactivatedAfterEdit();
         ImGui.SetCursorPos(end);
         ImGui.Dummy(Vector2.Zero);
         ImGui.PopID();
-        LastSliderFinished = finished;
         return changed;
     }
-
-    /// <summary> True right after the last <see cref="SliderRow"/> was let go: the moment to save. </summary>
-    public static bool LastSliderFinished { get; private set; }
 
     /// <summary>
     /// Draws the left part of a setting row and leaves room for a control this wide on the right. The row is one

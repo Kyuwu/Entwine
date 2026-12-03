@@ -11,8 +11,13 @@ internal static class HandShape
     /// <summary> Half the thickness of a hand, as a share of the distance from the wrist to the middle finger's base. </summary>
     public const float HalfThickness = 0.14f;
 
-    /// <summary> How far each finger joint closes at full grip, base joint first, in degrees. </summary>
-    public static readonly float[] FingerCurl = [35f, 50f, 30f];
+    /// <summary>
+    /// How far a finger joint closes at full grip, in degrees: 0 is the base joint. A hand's own finger setting is
+    /// the share of this it uses.
+    /// </summary>
+    public static float FullGripDegrees(int joint) => FullGrip[joint];
+
+    private static readonly float[] FullGrip = [35f, 50f, 30f];
 
     /// <summary> Held hands lie across each other: their fingers are at least this many degrees apart... </summary>
     public const float CrossAtLeast = 60f;
@@ -36,7 +41,9 @@ internal static class HandShape
     private const int Directions = 24;
     private const float SwapPenalty = 4f * 180f * 180f;
     private const float KeepBonus = 20000f;
-    private const float Radians = MathF.PI / 180f;
+
+    /// <summary> One degree, in radians: 20 degrees is <c>20f * Degree</c>, and an angle in radians over this is in degrees. </summary>
+    private const float Degree = DeformMath.RadiansPerDegree;
 
     /// <summary>
     /// The direction from the first hand's palm to the second hand's palm when the two are held: the first palm
@@ -144,27 +151,6 @@ internal static class HandShape
     }
 
     /// <summary>
-    /// The turn that brings a palm from where it faces to where it should face, done the way a wrist does it: first
-    /// around the forearm as far as that gets, then whatever small tilt is left.
-    /// </summary>
-    /// <param name="twist"> The part of the turn that goes around the forearm, in radians. </param>
-    public static Quaternion FaceTurn(Vector3 palmNow, Vector3 palmWanted, Vector3 forearm, out float twist)
-    {
-        twist = 0f;
-        var flatNow = palmNow - forearm * Vector3.Dot(palmNow, forearm);
-        var flatWanted = palmWanted - forearm * Vector3.Dot(palmWanted, forearm);
-        if (flatNow.LengthSquared() < 0.09f || flatWanted.LengthSquared() < 0.09f)
-            return DeformMath.FromTo(palmNow, palmWanted);
-
-        flatNow = Vector3.Normalize(flatNow);
-        flatWanted = Vector3.Normalize(flatWanted);
-        twist = MathF.Atan2(Vector3.Dot(Vector3.Cross(flatNow, flatWanted), forearm), Vector3.Dot(flatNow, flatWanted));
-        var around = Quaternion.CreateFromAxisAngle(forearm, twist);
-        var tilt = DeformMath.FromTo(Vector3.Normalize(Vector3.Transform(palmNow, around)), palmWanted);
-        return Quaternion.Normalize(tilt * around);
-    }
-
-    /// <summary>
     /// Which way each hand's fingers should point, seen flat on the palms. Hands held palm to palm with their
     /// fingers side by side cannot close: each hand's fingers have to lie across the other hand, so they can
     /// wrap around its edge. The fingers start out along the forearms and are spread, or brought together, until
@@ -195,36 +181,17 @@ internal static class HandShape
         var hasPrevious = previousA.LengthSquared() > 0.25f && previousB.LengthSquared() > 0.25f;
         if (hasPrevious)
             side = Signed(previousA, previousB, contact) < 0f ? -1f : 1f;
-        var clear = hasPrevious ? size > 20f * Radians && size < 160f * Radians : size > 3f * Radians && size < 177f * Radians;
+        var clear = hasPrevious ? size > 20f * Degree && size < 160f * Degree : size > 3f * Degree && size < 177f * Degree;
         if (clear)
             side = angle < 0f ? -1f : 1f;
 
-        var wanted = side * Math.Clamp(size, CrossAtLeast * Radians, CrossAtMost * Radians);
-        var change = wanted - angle;
-        if (change > MathF.PI)
-            change -= 2f * MathF.PI;
-        else if (change < -MathF.PI)
-            change += 2f * MathF.PI;
+        var wanted = side * Math.Clamp(size, CrossAtLeast * Degree, CrossAtMost * Degree);
+        var change = Wrap(wanted - angle);
 
         // Each hand does half of it.
         fingersA = Vector3.Transform(a, Quaternion.CreateFromAxisAngle(contact, -0.5f * change));
         fingersB = Vector3.Transform(b, Quaternion.CreateFromAxisAngle(contact, 0.5f * change));
         return true;
-    }
-
-    /// <summary>
-    /// How far a hand has to turn about its palm's direction for its fingers to point the wanted way, in radians,
-    /// and never more than a wrist bends sideways.
-    /// </summary>
-    public static float SidewaysTurn(Vector3 fingersNow, Vector3 fingersWanted, Vector3 palm)
-    {
-        var now = fingersNow - palm * Vector3.Dot(fingersNow, palm);
-        var wanted = fingersWanted - palm * Vector3.Dot(fingersWanted, palm);
-        if (now.LengthSquared() < 0.01f || wanted.LengthSquared() < 0.01f)
-            return 0f;
-
-        var angle = Signed(Vector3.Normalize(now), Vector3.Normalize(wanted), palm);
-        return Math.Clamp(angle, -WristSideways * Radians, WristSideways * Radians);
     }
 
     /// <summary>
@@ -267,8 +234,8 @@ internal static class HandShape
         {
             // Fingers wanted the opposite way could be reached round either side, so that asks for no bend at all.
             var angle = Signed(natural, Vector3.Normalize(wanted), palmWanted);
-            var bend = Math.Clamp(angle, -WristSideways * Radians, WristSideways * Radians)
-                       * (1f - DeformMath.SmoothStep(140f * Radians, 178f * Radians, MathF.Abs(angle)));
+            var bend = Math.Clamp(angle, -WristSideways * Degree, WristSideways * Degree)
+                       * (1f - DeformMath.SmoothStep(140f * Degree, 178f * Degree, MathF.Abs(angle)));
             fingers = Vector3.Transform(natural, Quaternion.CreateFromAxisAngle(palmWanted, bend));
         }
 
@@ -296,12 +263,9 @@ internal static class HandShape
     /// way within a few frames and never turns faster than a wrist does, so whatever the arms do under a hold, the
     /// hand cannot snap from one attitude to another.
     /// </summary>
-    /// <param name="most"> The most that may be left to go afterwards, in degrees. </param>
-    public static Quaternion Follow(Quaternion from, Quaternion to, float deltaSeconds, float most = 180f)
+    /// <param name="most"> The most that may be left to go afterwards, in degrees. Without time passing, this is all that moves it. </param>
+    public static Quaternion Follow(Quaternion from, Quaternion to, float deltaSeconds, float most)
     {
-        if (deltaSeconds <= 0f)
-            return most >= 180f ? from : to;
-
         var dot = Quaternion.Dot(from, to);
         if (dot < 0f)
         {
@@ -309,11 +273,12 @@ internal static class HandShape
             dot = -dot;
         }
 
-        var angle = 2f * MathF.Acos(MathF.Min(1f, dot)) / Radians;
+        var angle = 2f * MathF.Acos(MathF.Min(1f, dot)) / Degree;
         if (angle < 0.01f)
             return to;
 
-        var step = MathF.Min(angle * (1f - MathF.Exp(-deltaSeconds / WristSettle)), WristFastest * deltaSeconds);
+        var dt = MathF.Max(deltaSeconds, 0f);
+        var step = MathF.Min(angle * (1f - MathF.Exp(-dt / WristSettle)), WristFastest * dt);
         step = MathF.Max(step, angle - MathF.Max(most, 0f));
         return step >= angle ? to : Quaternion.Normalize(Quaternion.Slerp(from, to, step / angle));
     }
@@ -333,19 +298,13 @@ internal static class HandShape
         // natural one is a turn about the direction itself.
         var carried = Quaternion.Normalize(DeformMath.FromTo(beforeDirection, direction) * before);
         var rest = Quaternion.Normalize(natural * Quaternion.Conjugate(carried));
-        var roll = 2f * MathF.Atan2(Vector3.Dot(new Vector3(rest.X, rest.Y, rest.Z), direction), rest.W);
-        if (roll > MathF.PI)
-            roll -= 2f * MathF.PI;
-        else if (roll < -MathF.PI)
-            roll += 2f * MathF.PI;
+        var roll = TwistAngle(rest, direction);
 
-        var size = MathF.Abs(roll) / Radians;
-        var step = deltaSeconds > 0f ? MathF.Min(size * (1f - MathF.Exp(-deltaSeconds / ArmSettle)), ArmFastest * deltaSeconds) : 0f;
-        var left = MathF.Min(size - step, MathF.Max(most, 0f));
+        var left = Left(MathF.Abs(roll) / Degree, deltaSeconds, ArmSettle, ArmFastest, most);
         if (left < 0.01f || !float.IsFinite(left))
             return natural;
 
-        return Quaternion.Normalize(Quaternion.CreateFromAxisAngle(direction, -MathF.Sign(roll) * left * Radians) * natural);
+        return Quaternion.Normalize(Quaternion.CreateFromAxisAngle(direction, -MathF.Sign(roll) * left * Degree) * natural);
     }
 
     /// <summary>
@@ -365,14 +324,12 @@ internal static class HandShape
 
         was = Vector3.Normalize(was);
         var swing = Signed(was, natural, axis);
-        var size = MathF.Abs(swing) / Radians;
         var pull = DeformMath.SmoothStep(0.03f, 0.3f, clear);
-        var step = MathF.Min(size * (1f - MathF.Exp(-deltaSeconds / ArmSettle)) * pull, ArmFastest * deltaSeconds);
-        var left = MathF.Min(size - step, MathF.Max(most, 0f));
+        var left = Left(MathF.Abs(swing) / Degree, deltaSeconds, ArmSettle, ArmFastest, most, pull);
         if (left < 0.01f || !float.IsFinite(left))
             return natural;
 
-        return Vector3.Normalize(Vector3.Transform(natural, Quaternion.CreateFromAxisAngle(axis, -MathF.Sign(swing) * left * Radians)));
+        return Vector3.Normalize(Vector3.Transform(natural, Quaternion.CreateFromAxisAngle(axis, -MathF.Sign(swing) * left * Degree)));
     }
 
     /// <summary>
@@ -397,13 +354,8 @@ internal static class HandShape
     /// </summary>
     public static float TwistAbout(Quaternion turn, Vector3 axis)
     {
-        var twist = 2f * MathF.Atan2(Vector3.Dot(new Vector3(turn.X, turn.Y, turn.Z), axis), turn.W);
-        if (twist > MathF.PI)
-            twist -= 2f * MathF.PI;
-        else if (twist < -MathF.PI)
-            twist += 2f * MathF.PI;
-
-        return twist * (1f - DeformMath.SmoothStep(90f * Radians, 180f * Radians, MathF.Abs(twist)));
+        var twist = TwistAngle(turn, axis);
+        return twist * (1f - DeformMath.SmoothStep(90f * Degree, 180f * Degree, MathF.Abs(twist)));
     }
 
     /// <summary> An angle on its way from what it was last frame to what it should be now, in radians, as gently as an arm bone rolls. </summary>
@@ -411,10 +363,33 @@ internal static class HandShape
     public static float FollowAngle(float from, float to, float deltaSeconds, float most)
     {
         var gap = to - from;
-        var size = MathF.Abs(gap) / Radians;
-        var step = deltaSeconds > 0f ? MathF.Min(size * (1f - MathF.Exp(-deltaSeconds / ArmSettle)), ArmFastest * deltaSeconds) : 0f;
-        var left = MathF.Min(size - step, MathF.Max(most, 0f));
-        return left < 0.01f || !float.IsFinite(left) ? to : to - MathF.Sign(gap) * left * Radians;
+        var left = Left(MathF.Abs(gap) / Degree, deltaSeconds, ArmSettle, ArmFastest, most);
+        return left < 0.01f || !float.IsFinite(left) ? to : to - MathF.Sign(gap) * left * Degree;
+    }
+
+    /// <summary>
+    /// How much of a gap of <paramref name="size"/> degrees is left after one more frame of following: most of it
+    /// goes within a few times <paramref name="settle"/>, never faster than <paramref name="fastest"/> degrees a
+    /// second, and never more than <paramref name="most"/> degrees stays. A pose that says little pulls less.
+    /// </summary>
+    private static float Left(float size, float deltaSeconds, float settle, float fastest, float most, float pull = 1f)
+    {
+        var step = deltaSeconds > 0f ? MathF.Min(size * (1f - MathF.Exp(-deltaSeconds / settle)) * pull, fastest * deltaSeconds) : 0f;
+        return MathF.Min(size - step, MathF.Max(most, 0f));
+    }
+
+    /// <summary> How far a turn goes around an axis, in radians, from minus half a circle to half a circle. </summary>
+    private static float TwistAngle(Quaternion turn, Vector3 axis)
+        => Wrap(2f * MathF.Atan2(Vector3.Dot(new Vector3(turn.X, turn.Y, turn.Z), axis), turn.W));
+
+    /// <summary> An angle in radians brought into the range from minus half a circle to half a circle. </summary>
+    private static float Wrap(float radians)
+    {
+        if (radians > MathF.PI)
+            return radians - 2f * MathF.PI;
+        if (radians < -MathF.PI)
+            return radians + 2f * MathF.PI;
+        return radians;
     }
 
     /// <summary> The angle from one unit vector to another, counted around an axis both are at a right angle to. </summary>

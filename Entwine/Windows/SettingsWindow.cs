@@ -35,6 +35,9 @@ internal sealed partial class SettingsWindow : Window
         (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
     ];
 
+    // Read once: the version cannot change while the plugin runs.
+    private static readonly string VersionText = $"Entwine {typeof(Plugin).Assembly.GetName().Version}";
+
     private readonly Plugin plugin;
     private readonly PartsEditor parts;
     private readonly ToolsPanel tools;
@@ -232,9 +235,9 @@ internal sealed partial class SettingsWindow : Window
 
             Ui.RowLine();
             var fade = Config.BlendTime;
-            if (Ui.SliderRow("Fade time", "How long an effect takes to come in or go out, for every character. Longer is gentler.", ref fade, 0f, 1.5f, "%.2f s"))
+            if (Ui.SliderRow("Fade time", "How long an effect takes to come in or go out, for every character. Longer is gentler.", ref fade, 0f, 1.5f, "%.2f s", out var letGo))
                 Config.BlendTime = fade;
-            if (Ui.LastSliderFinished)
+            if (letGo)
                 Config.Save();
         }
 
@@ -461,7 +464,7 @@ internal sealed partial class SettingsWindow : Window
                 {
                     Ui.Wrapped($"{member.Name}'s player sends their own setup ({Words.Summary(member.Received.Setup)}).", Theme.Blue);
                     var prefer = Config.PrefersOwn(othersName);
-                    if (Ui.Switch("Use the setup below instead of theirs", ref prefer,
+                    if (Ui.LabeledSwitch("Use the setup below instead of theirs", ref prefer,
                             "Their choice is set aside on your screen and the parts you switch on below are used. Only do this to test: what they sent is what they chose for their own character."))
                     {
                         Config.SetPrefersOwn(othersName, prefer);
@@ -518,7 +521,7 @@ internal sealed partial class SettingsWindow : Window
             var textX = radius * 3.24f + 22f * S;
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + textX);
             ImGui.BeginGroup();
-            ImGui.TextUnformatted($"Entwine {typeof(Plugin).Assembly.GetName().Version}");
+            ImGui.TextUnformatted(VersionText);
             ImGui.PushTextWrapPos(0f);
             ImGui.TextColored(Theme.Muted, "Characters that actually touch: hands that hold, parts that fit together. Worked out on your own computer from the characters you see.");
             ImGui.PopTextWrapPos();
@@ -527,7 +530,8 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-        if (Ui.BeginCard("links"))
+        // Not "links": that is the first card on the General page, and the two would share one size.
+        if (Ui.BeginCard("weblinks"))
         {
             LinkRow("Website", "entwine.kyuwu.com", FontAwesomeIcon.Globe, "Open", () => Open("https://entwine.kyuwu.com"));
             Ui.RowLine();
@@ -584,7 +588,8 @@ internal sealed partial class SettingsWindow : Window
 
         try
         {
-            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+            // What was opened carries on by itself; only the handle to it is let go.
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
         }
         catch (Exception e)
         {

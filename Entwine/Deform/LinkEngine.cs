@@ -18,6 +18,9 @@ internal sealed class PlugState
     public bool Found;
     public string Problem = string.Empty;
 
+    /// <summary> The body does not have the chain's first bone: the plug is not on this body at all, which is no fault. </summary>
+    public bool NotOnBody;
+
     private string bonesText = "\0";
     public string[] Names = [];
 
@@ -30,7 +33,7 @@ internal sealed class PlugState
 
     // For the window and the overlay. Lengths in world metres.
     public bool Solved;
-    public float Length, Distance, Angle, Depth, DepthFraction, Stretch, Engage;
+    public float Length, Distance, Depth, DepthFraction, Stretch, Engage;
     public bool BendLimited;
 
     /// <summary> The closest socket on another character, in reach or not, so the window can say why nothing happens. </summary>
@@ -56,6 +59,23 @@ internal sealed class PlugState
         Names = text.Split([',', ';', ' ', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         bonesText = text;
     }
+
+    // A problem is set again every frame for as long as it lasts; its words are only put together again when it
+    // is about other bones.
+    private string? problemBone, problemAbove, problemText;
+
+    /// <summary> "Bone not found" for <paramref name="bone"/>, or with <paramref name="above"/> given, that it does not hang below that one. </summary>
+    public string BoneProblem(string bone, string? above)
+    {
+        if (problemText == null || !ReferenceEquals(bone, problemBone) || !ReferenceEquals(above, problemAbove))
+        {
+            problemBone = bone;
+            problemAbove = above;
+            problemText = above == null ? $"bone {bone} not found" : $"{bone} does not hang below {above}; list the bones from base to tip";
+        }
+
+        return problemText;
+    }
 }
 
 /// <summary> One socket on one character. </summary>
@@ -67,6 +87,9 @@ internal sealed class SocketState
     // This frame.
     public bool Found;
     public string Problem = string.Empty;
+
+    /// <summary> The body does not have the socket's bone: the socket is not on this body at all, which is no fault. </summary>
+    public bool NotOnBody;
     public BoneRef Bone;
     public Xform Rest;
 
@@ -103,6 +126,9 @@ internal sealed class HandState
     // This frame's arm as the animation left it.
     public bool Found;
     public string Problem = string.Empty;
+
+    /// <summary> The body does not have the upper arm bone: the hand is not on this body at all, which is no fault. </summary>
+    public bool NotOnBody;
     public BoneRef Upper, Lower, End;
     public Xform RestUpper, RestLower, RestEnd;
 
@@ -115,6 +141,9 @@ internal sealed class HandState
 
     /// <summary> How far the setup moved the point this frame, along the hand bone's own axes. </summary>
     public Vector3 GripOffset;
+
+    /// <summary> Where that point sits in the hand, counted from the wrist along the hand bone's own axes. It turns with the hand. </summary>
+    public Vector3 GripInHand;
 
     /// <summary>
     /// The same three on the hand as it is shown this frame: where the animation left it while it is free, where
@@ -208,6 +237,20 @@ internal sealed class HandState
         TwistName = "n_hte" + side;
     }
 
+    // As for plugs: "bone not found" is only put into words again when it is about another bone.
+    private string? missingBone, missingText;
+
+    public string Missing(string bone)
+    {
+        if (missingText == null || !ReferenceEquals(bone, missingBone))
+        {
+            missingBone = bone;
+            missingText = $"bone {bone} not found";
+        }
+
+        return missingText;
+    }
+
     /// <summary> Where the arm starts, and how far from there the grip point can get with the arm straight. World metres. </summary>
     public Vector3 ShoulderWorld;
     public float ReachWorld;
@@ -254,75 +297,98 @@ internal sealed class Member
 
     /// <summary>
     /// Keeps the working state in step with the setup's lists, without losing state for parts that stay. A part
-    /// stays when it is the same object, and also when a fresh copy of the setup has the same part in the same
-    /// place on the same bones: a pair's setup arrives as a fresh copy every time they change anything, and a
-    /// hand that is being held should not be dropped and taken again because of it.
+    /// stays when it is the same object, and also when a fresh copy of the setup has a part on the same bones,
+    /// wherever it now sits in the list: a pair's setup arrives as a fresh copy every time they change anything,
+    /// holding only the parts they have switched on, and a hand that is being held should not be dropped and taken
+    /// again because another part was switched on or off.
     /// </summary>
     public void Sync()
     {
-        var plugs = Setup.Plugs;
-        var same = plugs != null && plugs.Count == Plugs.Count;
-        for (var i = 0; same && i < Plugs.Count; i++)
-            same = ReferenceEquals(Plugs[i].Setup, plugs![i]) || SameText(Plugs[i].Setup.Bones, plugs[i].Bones);
+        Match(Setup.Plugs, Plugs, this, static state => state.Setup, static (state, setup) => state.Setup = setup,
+            static (a, b) => SameText(a.Bones, b.Bones), static (owner, setup) => new PlugState(owner, setup));
+        Match(Setup.Sockets, Sockets, this, static state => state.Setup, static (state, setup) => state.Setup = setup,
+            static (a, b) => SameText(a.Bone, b.Bone), static (owner, setup) => new SocketState(owner, setup));
+        Match(Setup.Hands, Hands, this, static state => state.Setup, static (state, setup) => state.Setup = setup,
+            static (a, b) => SameText(a.Upper, b.Upper) && SameText(a.Lower, b.Lower) && SameText(a.End, b.End),
+            static (owner, setup) => new HandState(owner, setup));
+    }
 
-        if (same)
+    /// <summary>
+    /// Brings one list of working states in line with the setup's list of parts, in the same order. Each part
+    /// takes over the state that has it already, or failing that a state on the same bones whose own part has
+    /// gone; only a part that matches neither starts afresh, and states left over at the end are dropped.
+    /// </summary>
+    private static void Match<TSetup, TState>(List<TSetup>? setups, List<TState> states, Member owner, Func<TState, TSetup> setupOf,
+        Action<TState, TSetup> assign, Func<TSetup, TSetup, bool> sameBones, Func<Member, TSetup, TState> create)
+        where TSetup : class
+    {
+        if (setups == null)
         {
-            for (var i = 0; i < Plugs.Count; i++)
-                Plugs[i].Setup = plugs![i];
+            states.Clear();
+            return;
         }
-        else
+
+        // Nothing changed, as on almost every frame.
+        if (setups.Count == states.Count)
         {
-            Plugs.Clear();
-            if (plugs != null)
+            var same = true;
+            for (var i = 0; same && i < setups.Count; i++)
+                same = ReferenceEquals(setupOf(states[i]), setups[i]);
+
+            if (same)
+                return;
+        }
+
+        for (var i = 0; i < setups.Count; i++)
+        {
+            var setup = setups[i];
+
+            // The states before i are spoken for, so each of the others is taken once at most.
+            var found = -1;
+            for (var j = i; j < states.Count && found < 0; j++)
             {
-                foreach (var plug in plugs)
-                    Plugs.Add(new PlugState(this, plug));
+                if (ReferenceEquals(setupOf(states[j]), setup))
+                    found = j;
             }
-        }
 
-        var sockets = Setup.Sockets;
-        same = sockets != null && sockets.Count == Sockets.Count;
-        for (var i = 0; same && i < Sockets.Count; i++)
-            same = ReferenceEquals(Sockets[i].Setup, sockets![i]) || SameText(Sockets[i].Setup.Bone, sockets[i].Bone);
-
-        if (same)
-        {
-            for (var i = 0; i < Sockets.Count; i++)
-                Sockets[i].Setup = sockets![i];
-        }
-        else
-        {
-            Sockets.Clear();
-            if (sockets != null)
+            for (var j = i; j < states.Count && found < 0; j++)
             {
-                foreach (var socket in sockets)
-                    Sockets.Add(new SocketState(this, socket));
+                var had = setupOf(states[j]);
+                if (sameBones(had, setup) && !Holds(setups, had, i + 1))
+                    found = j;
             }
-        }
 
-        var hands = Setup.Hands;
-        same = hands != null && hands.Count == Hands.Count;
-        for (var i = 0; same && i < Hands.Count; i++)
-        {
-            var was = Hands[i].Setup;
-            var now = hands![i];
-            same = ReferenceEquals(was, now) || (SameText(was.Upper, now.Upper) && SameText(was.Lower, now.Lower) && SameText(was.End, now.End));
-        }
-
-        if (same)
-        {
-            for (var i = 0; i < Hands.Count; i++)
-                Hands[i].Setup = hands![i];
-        }
-        else
-        {
-            Hands.Clear();
-            if (hands != null)
+            if (found < 0)
             {
-                foreach (var hand in hands)
-                    Hands.Add(new HandState(this, hand));
+                states.Insert(i, create(owner, setup));
+                continue;
             }
+
+            var state = states[found];
+            if (found != i)
+            {
+                states.RemoveAt(found);
+                states.Insert(i, state);
+            }
+
+            assign(state, setup);
         }
+
+        if (states.Count > setups.Count)
+            states.RemoveRange(setups.Count, states.Count - setups.Count);
+    }
+
+    /// <summary> True when the list has this very object at <paramref name="from"/> or after. </summary>
+    private static bool Holds<T>(List<T> list, T item, int from)
+        where T : class
+    {
+        for (var k = from; k < list.Count; k++)
+        {
+            if (ReferenceEquals(list[k], item))
+                return true;
+        }
+
+        return false;
     }
 
     private static bool SameText(string? a, string? b)
@@ -369,8 +435,13 @@ internal struct TestMotion
 /// </summary>
 internal sealed class LinkEngine
 {
-    /// <summary> A pair of hands stays a pair up to this many grab distances apart. </summary>
+    /// <summary>
+    /// A link holds on a little past where it would be made: a pair of hands stays a pair up to this many grab
+    /// distances apart, and a plug keeps its socket up to this many times its reach away. Both use this one value.
+    /// </summary>
     private const float StayFactor = 1.25f;
+
+    private static readonly string TooManyBones = $"at most {PlugSolver.MaxBones} chain bones";
 
     private readonly PlugSolver scratch = new();
     private readonly List<HandState> freeHands = new();
@@ -528,6 +599,7 @@ internal sealed class LinkEngine
     private static void ReadPlug(PlugState plug, PoseEditor? editor)
     {
         plug.Found = false;
+        plug.NotOnBody = false;
         plug.Count = 0;
         plug.Solved = false;
 
@@ -547,7 +619,7 @@ internal sealed class LinkEngine
 
         if (names.Length > PlugSolver.MaxBones)
         {
-            plug.Problem = $"at most {PlugSolver.MaxBones} chain bones";
+            plug.Problem = TooManyBones;
             return;
         }
 
@@ -556,13 +628,14 @@ internal sealed class LinkEngine
             var bone = editor.Find(names[i]);
             if (!bone.Valid)
             {
-                plug.Problem = i == 0 ? "not on this body" : $"bone {names[i]} not found";
+                plug.NotOnBody = i == 0;
+                plug.Problem = i == 0 ? "not on this body" : plug.BoneProblem(names[i], null);
                 return;
             }
 
             if (i > 0 && (bone.Partial != plug.Chain[i - 1].Partial || !editor.IsDescendant(bone.Partial, bone.Index, plug.Chain[i - 1].Index)))
             {
-                plug.Problem = $"{names[i]} does not hang below {names[i - 1]}; list the bones from base to tip";
+                plug.Problem = plug.BoneProblem(names[i], names[i - 1]);
                 return;
             }
 
@@ -575,6 +648,17 @@ internal sealed class LinkEngine
             plug.Chain[i] = bone;
         }
 
+        // A chain squeezed into one spot, as a part hidden by scaling it to nothing is, has no way to bend. Said
+        // here, where it shows, rather than left to every socket refusing it.
+        for (var i = 0; i + 1 < names.Length; i++)
+        {
+            if (!(Vector3.Distance(plug.Rest[i].Pos, plug.Rest[i + 1].Pos) > 1e-5f))
+            {
+                plug.Problem = "two chain bones sit at the same place";
+                return;
+            }
+        }
+
         plug.Count = names.Length;
         plug.Found = true;
         plug.Problem = string.Empty;
@@ -583,6 +667,7 @@ internal sealed class LinkEngine
     private static void ReadSocket(SocketState socket, PoseEditor? editor)
     {
         socket.Found = false;
+        socket.NotOnBody = false;
         socket.HasIntoBody = false;
 
         if (editor == null)
@@ -598,9 +683,12 @@ internal sealed class LinkEngine
             return;
         }
 
-        var bone = editor.Find(name.Trim());
+        // Bone names arrive trimmed, as every part's do: Sanitize and the editor see to that, so they are looked up
+        // as they are.
+        var bone = editor.Find(name);
         if (!bone.Valid)
         {
+            socket.NotOnBody = true;
             socket.Problem = "not on this body";
             return;
         }
@@ -751,8 +839,10 @@ internal sealed class LinkEngine
                     if (!socket.Setup.Enabled || !socket.Found)
                         continue;
 
+                    // Choosing needs only how far, how far off the line and how strongly; the chain itself is only
+                    // bent for the socket it goes to, further down.
                     var target = TargetFor(plug, socket, owner.Editor!.ToModel(socket.WorldPos));
-                    if (!scratch.Solve(rest, target, settings))
+                    if (!scratch.Assess(rest, target, settings))
                         continue;
 
                     if (scratch.Distance * metresPerUnit < plug.NearestDistance)
@@ -858,7 +948,6 @@ internal sealed class LinkEngine
         var metres = editor.WorldPerModel;
         plug.Length = solver.Length * metres;
         plug.Distance = solver.Distance * metres;
-        plug.Angle = solver.AngleDegrees;
         plug.Depth = solver.Depth * metres;
         plug.DepthFraction = depthFraction;
         plug.Stretch = solver.Stretch;
@@ -866,7 +955,7 @@ internal sealed class LinkEngine
         for (var k = 0; k < PlugSolver.PathPoints; k++)
             plug.PathWorld[k] = editor.ToWorld(solver.Path[k]);
         for (var i = 0; i < plug.Count; i++)
-            plug.ChainWorld[i] = editor.ToWorld(Xform.Blend(plug.Rest[i], solver.Bones[i], plug.Weight).Pos);
+            plug.ChainWorld[i] = editor.ToWorld(Vector3.Lerp(plug.Rest[i].Pos, solver.Bones[i].Pos, plug.Weight));
         plug.ChainWorld[plug.Count] = editor.ToWorld(Vector3.Lerp(RestTip(plug), solver.TipEnd, plug.Weight));
         plug.SocketWorld = active.WorldPos;
         plug.InwardWorld = active.HasIntoBody ? active.WorldIntoBody : Vector3.Normalize(active.WorldPos - editor.ToWorld(plug.Rest[0].Pos));
@@ -952,14 +1041,30 @@ internal sealed class LinkEngine
             if (strength <= 0f)
                 continue;
 
-            var bone = editor.Find(reaction.Bone.Trim());
+            var bone = editor.Find(reaction.Bone);
             if (!bone.Valid || !editor.TryGet(bone, out var before))
                 continue;
 
+            // A thicker plug widens a widening reaction further and narrows a narrowing one further, but never past
+            // what one reaction may ask for: a narrowing one would otherwise shrink the bone to nothing and beyond.
             var full = reaction.FollowGirth ? Vector3.One + (reaction.Scale - Vector3.One) * girth : reaction.Scale;
+            full = Vector3.Clamp(full, new Vector3(CharacterSetup.MinReactionScale), new Vector3(CharacterSetup.MaxReactionScale));
             var after = before;
             after.Scale = before.Scale * Vector3.Lerp(Vector3.One, full, strength);
             after.Pos = before.Pos + Vector3.Transform(reaction.Offset * strength, before.Rot);
+
+            // Reactions on the same bone build on one another. Together they stay within that range too, measured
+            // from the bone as it was before anything wrote it this frame.
+            if (editor.TryGetUnwritten(bone, out var unwritten))
+            {
+                var least = unwritten.Scale * CharacterSetup.MinReactionScale;
+                var most = unwritten.Scale * CharacterSetup.MaxReactionScale;
+                after.Scale = Vector3.Clamp(after.Scale, Vector3.Min(least, most), Vector3.Max(least, most));
+            }
+
+            // A bone that would refuse the value keeps the bones hanging on it where they are as well.
+            if (!PoseEditor.CanWrite(after))
+                continue;
 
             editor.MoveSubtree(bone, before.Pos, after.Pos, Quaternion.Identity, includeSelf: false, exclude: BoneRef.None);
             editor.Set(bone, after);
@@ -983,6 +1088,7 @@ internal sealed class LinkEngine
     private static void ReadHand(HandState hand, PoseEditor? editor)
     {
         hand.Found = false;
+        hand.NotOnBody = false;
         hand.Holding = false;
         hand.HasPalm = false;
 
@@ -996,7 +1102,8 @@ internal sealed class LinkEngine
         var upper = editor.Find(setup.Upper);
         if (!upper.Valid)
         {
-            hand.Problem = string.IsNullOrWhiteSpace(setup.Upper) ? "no upper arm bone chosen" : "not on this body";
+            hand.NotOnBody = !string.IsNullOrWhiteSpace(setup.Upper);
+            hand.Problem = hand.NotOnBody ? "not on this body" : "no upper arm bone chosen";
             return;
         }
 
@@ -1004,7 +1111,7 @@ internal sealed class LinkEngine
         var end = editor.Find(setup.End);
         if (!lower.Valid || !end.Valid)
         {
-            hand.Problem = $"bone {(lower.Valid ? setup.End : setup.Lower)} not found";
+            hand.Problem = hand.Missing(lower.Valid ? setup.End : setup.Lower);
             return;
         }
 
@@ -1035,7 +1142,7 @@ internal sealed class LinkEngine
         hand.GripModel = hand.RestEnd.Pos;
         if (!string.IsNullOrWhiteSpace(setup.Grip))
         {
-            var grip = editor.Find(setup.Grip.Trim());
+            var grip = editor.Find(setup.Grip);
             if (grip.Valid && editor.TryGet(grip, out var gripBone))
                 hand.GripModel = (hand.RestEnd.Pos + gripBone.Pos) * 0.5f;
         }
@@ -1048,6 +1155,7 @@ internal sealed class LinkEngine
             hand.GripModel += Vector3.Transform(hand.GripOffset, hand.RestEnd.Rot);
 
         hand.GripWorld = editor.ToWorld(hand.GripModel);
+        hand.GripInHand = Vector3.Transform(hand.GripModel - hand.RestEnd.Pos, Quaternion.Conjugate(hand.RestEnd.Rot));
 
         // Until a hold moves the arm, the hand is shown where the animation has it.
         hand.ShownGripWorld = hand.GripWorld;
@@ -1059,7 +1167,7 @@ internal sealed class LinkEngine
         // the part across it points wherever the arm's turn leaves it and cannot be counted on.
         var forearm = Vector3.Normalize(hand.RestEnd.Pos - hand.RestLower.Pos);
         var along = Vector3.Dot(hand.GripModel - hand.RestEnd.Pos, forearm);
-        var straight = (Vector3.Distance(hand.RestUpper.Pos, hand.RestLower.Pos) + Vector3.Distance(hand.RestLower.Pos, hand.RestEnd.Pos)) * 0.998f + along;
+        var straight = (Vector3.Distance(hand.RestUpper.Pos, hand.RestLower.Pos) + Vector3.Distance(hand.RestLower.Pos, hand.RestEnd.Pos)) * ReachSolver.AlmostStraight + along;
         hand.ShoulderWorld = editor.ToWorld(hand.RestUpper.Pos);
         hand.ReachWorld = straight * editor.WorldPerModel;
 
@@ -1487,7 +1595,7 @@ internal sealed class LinkEngine
 
         var upperDirection = Vector3.Normalize(elbow - shoulder);
         var lowerDirection = Vector3.Normalize(wrist - elbow);
-        var gripInHand = Vector3.Transform(hand.GripModel - wrist, Quaternion.Conjugate(hand.RestEnd.Rot));
+        var gripInHand = hand.GripInHand;
 
         var solve = new ArmSolve
         {
@@ -1629,7 +1737,7 @@ internal sealed class LinkEngine
         editor.Set(hand.End, new Xform(solve.Wrist, turned, hand.RestEnd.Scale));
 
         // Where the point that meets the other hand has ended up with the hand, for what is drawn on the body.
-        var inHand = Vector3.Transform(hand.GripModel - wrist, Quaternion.Conjugate(hand.RestEnd.Rot));
+        var inHand = hand.GripInHand;
         hand.ShownGripWorld = editor.ToWorld(solve.Wrist + Vector3.Transform(inHand, turned));
         hand.ShownGripBaseWorld = editor.ToWorld(solve.Wrist + Vector3.Transform(inHand - hand.GripOffset, turned));
         hand.ShownWristRot = Quaternion.Normalize(editor.RootRotation * turned);
@@ -1671,7 +1779,7 @@ internal sealed class LinkEngine
                     break;
 
                 var axis = Vector3.Cross(direction, palm);
-                var angle = HandShape.FingerCurl[k] * amount * (MathF.PI / 180f);
+                var angle = HandShape.FullGripDegrees(k) * amount * DeformMath.RadiansPerDegree;
                 if (axis.LengthSquared() < 1e-8f || angle <= 0f)
                     continue;
 

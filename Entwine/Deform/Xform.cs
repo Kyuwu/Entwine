@@ -39,6 +39,9 @@ internal struct Xform
 
 internal static class DeformMath
 {
+    /// <summary> Radians in one degree: degrees times this are radians, radians divided by it are degrees. </summary>
+    public const float RadiansPerDegree = MathF.PI / 180f;
+
     /// <summary> The smallest rotation that turns unit vector <paramref name="from"/> into unit vector <paramref name="to"/>. </summary>
     public static Quaternion FromTo(Vector3 from, Vector3 to)
     {
@@ -58,9 +61,15 @@ internal static class DeformMath
         return Quaternion.Normalize(new Quaternion(cross.X, cross.Y, cross.Z, 1f + dot));
     }
 
-    /// <summary> Unit vector <paramref name="from"/> turned toward unit vector <paramref name="to"/> by at most <paramref name="degrees"/>. </summary>
+    /// <summary>
+    /// Unit vector <paramref name="from"/> turned toward unit vector <paramref name="to"/> by at most
+    /// <paramref name="degrees"/>: by that much, or all the way to <paramref name="to"/> when it is no further.
+    /// </summary>
     public static Vector3 TurnToward(Vector3 from, Vector3 to, float degrees)
     {
+        if (AngleDegrees(from, to) <= degrees)
+            return to;
+
         var axis = Vector3.Cross(from, to);
         if (axis.LengthSquared() < 1e-12f)
         {
@@ -69,7 +78,7 @@ internal static class DeformMath
             axis = Vector3.Cross(from, helper);
         }
 
-        var turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), degrees * (MathF.PI / 180f));
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), degrees * RadiansPerDegree);
         return Vector3.Normalize(Vector3.Transform(from, turn));
     }
 

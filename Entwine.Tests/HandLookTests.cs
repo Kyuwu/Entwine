@@ -18,7 +18,7 @@ internal static unsafe class HandLookTests
     public static void Run(T t)
     {
         ContactMaths(t);
-        FaceTurnMaths(t);
+        HeldTurnMaths(t);
         CrossingMaths(t);
         PalmReading(t);
         SideBySide(t);
@@ -135,31 +135,40 @@ internal static unsafe class HandLookTests
         t.Check($"contact: a noisy tie never flips ({flips} flips in 300 frames)", flips == 0);
     }
 
-    private static void FaceTurnMaths(T t)
+    /// <summary> The turn the plugin gives a held hand: its palm where it should face, its fingers bent sideways no further than a wrist goes. </summary>
+    private static void HeldTurnMaths(T t)
     {
+        // Fingers pointing down a palm that faces forward, asked to point a little to one side.
+        var palm = Vector3.UnitZ;
+        var down = -Vector3.UnitY;
+        Vector3 At(float degrees) => Vector3.Transform(down, Quaternion.CreateFromAxisAngle(palm, degrees / Degrees));
+        float Bent(float wanted) => HandShape.Signed(down, Vector3.Transform(down, HandShape.HeldTurn(palm, down, palm, At(wanted), Vector3.Zero)), palm) * Degrees;
+
+        t.Near("held turn: a wrist bends 10 degrees sideways when asked", Bent(10f), 10f, 0.01f);
+        t.Near("held turn: and no further than a wrist goes", Bent(50f), HandShape.WristSideways, 0.01f);
+        t.Near("held turn: either way", Bent(-50f), -HandShape.WristSideways, 0.01f);
+
         var rng = new Random(23);
         Vector3 Any() => Vector3.Normalize(new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f));
 
-        float worstMiss = 0f, worstForearm = 0f, worstTwist = 0f;
+        float worstPalm = 0f, worstBend = 0f;
         for (var k = 0; k < 1000; k++)
         {
-            var forearm = Any();
-            var now = Any();
-            var wanted = Any();
-            var turn = HandShape.FaceTurn(now, wanted, forearm, out _);
-            worstMiss = MathF.Max(worstMiss, Vector3.Distance(Vector3.Transform(now, turn), wanted));
+            var palmNow = Any();
+            var fingersNow = Flat(Any(), palmNow);
+            var palmWanted = Any();
+            var turn = HandShape.HeldTurn(palmNow, fingersNow, palmWanted, Flat(Any(), palmWanted), Vector3.Zero);
+            worstPalm = MathF.Max(worstPalm, Vector3.Distance(Vector3.Transform(palmNow, turn), palmWanted));
 
-            // Palms at a right angle to the forearm, as a straight wrist has them: the turn is all around the forearm.
-            var flatNow = Flat(now, forearm);
-            var flatWanted = Flat(wanted, forearm);
-            var twistOnly = HandShape.FaceTurn(flatNow, flatWanted, forearm, out var twist);
-            worstForearm = MathF.Max(worstForearm, Vector3.Distance(Vector3.Transform(forearm, twistOnly), forearm));
-            worstTwist = MathF.Max(worstTwist, MathF.Abs(MathF.Abs(twist) * Degrees - Between(flatNow, flatWanted)));
+            // Where the fingers point by themselves is where they point now, laid flat on the wanted palm. A hand
+            // turned far over keeps little of that, and the hold goes by other signs then.
+            var natural = fingersNow - palmWanted * Vector3.Dot(fingersNow, palmWanted);
+            if (natural.Length() >= 0.45f)
+                worstBend = MathF.Max(worstBend, Between(Vector3.Transform(fingersNow, turn), Vector3.Normalize(natural)));
         }
 
-        t.Check($"face turn: the palm ends up facing where it should (worst {worstMiss:E1})", worstMiss < 2e-3f);
-        t.Check($"face turn: a straight wrist only turns around the forearm (worst {worstForearm:E1})", worstForearm < 2e-3f);
-        t.Check($"face turn: and reports by how much (worst {worstTwist:F3} degrees off)", worstTwist < 0.2f);
+        t.Check($"held turn: the palm ends up facing where it should (worst {worstPalm:E1})", worstPalm < 2e-3f);
+        t.Check($"held turn: the fingers bend no further sideways than a wrist goes (worst {worstBend:F2} degrees)", worstBend < HandShape.WristSideways + 0.05f);
     }
 
     private static void CrossingMaths(T t)
@@ -192,10 +201,6 @@ internal static unsafe class HandLookTests
 
         t.Check("crossing: a forearm pointing straight into the palm gives no answer", !HandShape.Crossing(contact, contact, down, Vector3.Zero, Vector3.Zero, out _, out _));
         t.Check("crossing: the answers lie flat on the palms", MathF.Abs(Vector3.Dot(a, contact)) < 1e-5f && MathF.Abs(Vector3.Dot(b, contact)) < 1e-5f);
-
-        t.Near("sideways: a wrist bends 10 degrees when asked", HandShape.SidewaysTurn(down, At(10f), contact) * Degrees, 10f, 0.01f);
-        t.Near("sideways: and no further than 30", HandShape.SidewaysTurn(down, At(50f), contact) * Degrees, 30f, 0.01f);
-        t.Near("sideways: either way", HandShape.SidewaysTurn(down, At(-50f), contact) * Degrees, -30f, 0.01f);
     }
 
     // ---- on made-up bodies ----

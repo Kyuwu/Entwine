@@ -18,9 +18,6 @@ internal enum PickKind
 
     /// <summary> A hand; the arm above it comes along. The first click finishes. </summary>
     Hand,
-
-    /// <summary> Any number of bones; clicks add and remove. </summary>
-    Bones,
 }
 
 /// <summary>
@@ -31,18 +28,25 @@ internal sealed unsafe class BonePicker
 {
     private const float HoverRadius = 11f;
 
-    // ImGui packs colours as 0xAABBGGRR.
-    private static readonly uint[] GroupColour = [0xFFFFFFFF, 0xFFE070FF, 0xFFFFE060, 0xFF70B0FF, 0xFFB0B0B0];
+    // Each group of bones in the order of BoneGroup: what it is called, its colour, and whether its dots show at
+    // first. ImGui packs colours as 0xAABBGGRR.
+    private static readonly (string Label, uint Colour, bool Shown)[] Groups =
+    [
+        ("Body", 0xFFFFFFFF, true),
+        ("IVCS", 0xFFE070FF, true),
+        ("Face", 0xFFFFE060, false),
+        ("Hair", 0xFF70B0FF, false),
+        ("Clothes and gear", 0xFFB0B0B0, false),
+    ];
+
     private const uint LineColour = 0x60FFFFFF;
     private const uint SelectedColour = 0xFF20E0FF;
     private const uint Outline = 0xFF000000;
 
-    private static readonly string[] GroupLabel = ["Body", "IVCS", "Face", "Hair", "Clothes and gear"];
-
     private readonly Plugin plugin;
     private readonly SkeletonView view = new();
     private readonly List<int> selected = new();
-    private readonly bool[] show = [true, true, false, false, false];
+    private readonly bool[] show = Array.ConvertAll(Groups, group => group.Shown);
 
     private Vector2[] screen = [];
     private bool[] visible = [];
@@ -50,6 +54,10 @@ internal sealed unsafe class BonePicker
     private Action<List<string>>? apply;
     private int hovered = -1;
     private bool present;
+
+    // The frame a window last showed the banner in. The skeleton is only drawn, and only takes clicks, while the
+    // banner with its way out is on screen.
+    private long bannerFrame = -100;
 
     public bool Active { get; private set; }
     public SceneMember? Member { get; private set; }
@@ -61,7 +69,7 @@ internal sealed unsafe class BonePicker
     public BonePicker(Plugin plugin) => this.plugin = plugin;
 
     /// <summary> Shows the skeleton and waits for clicks. <paramref name="apply"/> gets the picked bone names. </summary>
-    /// <remarks> Socket: one name. Chain: base to tip. Hand: upper arm, forearm, hand, palm bone (may be empty). Bones: any. </remarks>
+    /// <remarks> Socket: one name. Chain: base to tip. Hand: upper arm, forearm, hand, palm bone (may be empty). </remarks>
     public void Start(SceneMember member, PickKind kind, string prompt, Action<List<string>> apply, IEnumerable<string>? preselect = null)
     {
         Active = true;
@@ -89,12 +97,8 @@ internal sealed unsafe class BonePicker
         hovered = -1;
     }
 
-    public bool CanFinish => Kind switch
-    {
-        PickKind.Chain => selected.Count >= 2 && selected.Count <= PlugSolver.MaxBones,
-        PickKind.Bones => selected.Count >= 1,
-        _ => false,
-    };
+    /// <summary> Only a chain waits for Done; the other kinds finish with their click. </summary>
+    public bool CanFinish => Kind == PickKind.Chain && selected.Count >= 2 && selected.Count <= PlugSolver.MaxBones;
 
     public void Finish()
     {
@@ -108,7 +112,7 @@ internal sealed unsafe class BonePicker
         var done = apply;
         Cancel();
 
-        // The render hook works on the same setups.
+        // The callbacks change a setup, and a sync plugin may be reading the user's setup from its own thread.
         lock (plugin.Deformer.Gate)
             done(names);
     }
@@ -178,12 +182,6 @@ internal sealed unsafe class BonePicker
                     ? $"{selected.Count} bones, base first. Shift-click a bone to end the chain there, or press Done."
                     : "One bone so far. Shift-click the bone where the chain should end.");
                 break;
-
-            default:
-                if (!selected.Remove(node))
-                    selected.Add(node);
-                Say(selected.Count == 0 ? string.Empty : $"{selected.Count} picked. Click more to add, click one again to take it out.");
-                break;
         }
     }
 
@@ -194,6 +192,9 @@ internal sealed unsafe class BonePicker
         return plain != null ? $"{plain} ({name})" : name;
     }
 
+    /// <summary> Where a bone's group sits in <see cref="Groups"/>. A group added later without its own entry there counts as the last one. </summary>
+    private static int GroupOf(BoneGroup group) => Math.Clamp((int)group, 0, Groups.Length - 1);
+
     // ---- the banner in the window ----
 
     public void DrawBanner()
@@ -201,6 +202,8 @@ internal sealed unsafe class BonePicker
         if (!Active || Member == null)
             return;
 
+        // Noted before the card, which may be scrolled out of sight: what counts is that a window with the banner is open.
+        bannerFrame = ImGui.GetFrameCount();
         if (!Ui.BeginCard("picking", Theme.Blue))
         {
             Ui.EndCard();
@@ -229,7 +232,7 @@ internal sealed unsafe class BonePicker
         if (Message.Length > 0)
             Ui.Wrapped(Message, MessageBad ? Theme.Bad : Theme.Good);
 
-        if (Kind is PickKind.Chain or PickKind.Bones)
+        if (Kind == PickKind.Chain)
         {
             ImGui.BeginDisabled(!CanFinish);
             if (Ui.Button("Done", FontAwesomeIcon.Check, primary: true))
@@ -246,10 +249,11 @@ internal sealed unsafe class BonePicker
         ImGui.TextColored(Theme.Faint, "Show");
         for (var group = 0; group < show.Length; group++)
         {
+            var label = Groups[group].Label;
             ImGui.SameLine(0f, 5f * Theme.Scale);
-            if (ImGui.GetContentRegionAvail().X < Ui.ChipWidth(GroupLabel[group], FontAwesomeIcon.Eye))
+            if (ImGui.GetContentRegionAvail().X < Ui.ChipWidth(label, FontAwesomeIcon.Eye))
                 ImGui.NewLine();
-            if (Ui.Chip(GroupLabel[group], show[group] ? FontAwesomeIcon.Eye : FontAwesomeIcon.EyeSlash, show[group], Theme.Blue))
+            if (Ui.Chip(label, show[group] ? FontAwesomeIcon.Eye : FontAwesomeIcon.EyeSlash, show[group], Theme.Blue))
                 show[group] = !show[group];
         }
 
@@ -262,6 +266,15 @@ internal sealed unsafe class BonePicker
     {
         if (!Active || Member == null)
             return;
+
+        // The windows are drawn after this, so a banner from the frame before counts. Without one, every window that
+        // shows it is closed or folded away, and the dots would go on taking clicks meant for the game with nothing
+        // on screen to say why. The pick waits until a window shows the banner again.
+        if (ImGui.GetFrameCount() - bannerFrame > 1)
+        {
+            hovered = -1;
+            return;
+        }
 
         lock (plugin.Deformer.Gate)
         {
@@ -309,7 +322,7 @@ internal sealed unsafe class BonePicker
             visible[node] = false;
             if (!view.Valid[node] || tree.IsRepeat(node) || tree[node].Name.Length == 0)
                 continue;
-            if (!show[(int)tree[node].Group] && !selected.Contains(node))
+            if (!show[GroupOf(tree[node].Group)] && !selected.Contains(node))
                 continue;
             if (!Plugin.GameGui.WorldToScreen(view.World[node], out screen[node], out var inView) || !inView)
                 continue;
@@ -348,7 +361,7 @@ internal sealed unsafe class BonePicker
                 continue;
 
             var order = selected.IndexOf(node);
-            var colour = GroupColour[(int)tree[node].Group];
+            var colour = Groups[GroupOf(tree[node].Group)].Colour;
             if (choosingEnd && order < 0 && !tree.IsDescendant(node, selected[0]) && !tree.IsDescendant(selected[0], node))
                 colour = (colour & 0x00FFFFFF) | 0x50000000;
 
@@ -405,8 +418,7 @@ internal sealed unsafe class BonePicker
                 {
                     PickKind.Socket => "Click to use this bone.",
                     PickKind.Hand => "Click a hand to use its arm.",
-                    PickKind.Chain => selected.Count == 0 ? "Click to start the chain here." : "Click: start here instead. Shift-click: end the chain here.",
-                    _ => "Click to add or take out.",
+                    _ => selected.Count == 0 ? "Click to start the chain here." : "Click: start here instead. Shift-click: end the chain here.",
                 });
                 ImGui.EndTooltip();
             }

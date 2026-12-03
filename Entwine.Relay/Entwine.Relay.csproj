@@ -12,4 +12,8 @@
     <AssemblyName>Entwine.Relay</AssemblyName>
     <RootNamespace>Entwine.Relay</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The offline checks look at who counts as one caller directly. -->
+    <InternalsVisibleTo Include="Entwine.Tests" />
+  </ItemGroup>
 </Project>

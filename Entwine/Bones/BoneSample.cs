@@ -1,4 +1,5 @@
 using System.Numerics;
+using Entwine.Deform;
 
 namespace Entwine.Bones;
 
@@ -40,7 +41,6 @@ internal struct BoneSample
     public BoneStatus Status;
     public Vector3 Position;
     public Quaternion Rotation;
-    public Vector3 Scale;
 
     // For the diagnostics display.
     public Vector3 ModelPosition;
@@ -85,17 +85,12 @@ internal static class BoneMath
         _ => "-Z",
     };
 
-    /// <summary> Angle between two directions in degrees, or NaN when either has no length. </summary>
+    /// <summary>
+    /// Angle between two directions in degrees, worked out as DeformMath.AngleDegrees does, except that it is NaN
+    /// rather than 0 when either has no length: for showing, where no number is better than a made-up one.
+    /// </summary>
     public static float AngleDegrees(Vector3 u, Vector3 v)
-    {
-        var lu = u.Length();
-        var lv = v.Length();
-        if (lu < 1e-6f || lv < 1e-6f)
-            return float.NaN;
-
-        var cos = System.Math.Clamp(Vector3.Dot(u, v) / (lu * lv), -1f, 1f);
-        return System.MathF.Acos(cos) * (180f / System.MathF.PI);
-    }
+        => u.Length() < 1e-6f || v.Length() < 1e-6f ? float.NaN : DeformMath.AngleDegrees(u, v);
 
     /// <summary> Size of the rotation that turns one orientation into the other, in degrees. </summary>
     public static float RotationDegrees(Quaternion a, Quaternion b)

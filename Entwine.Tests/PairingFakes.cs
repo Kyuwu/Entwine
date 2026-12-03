@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Entwine.Pairing;
@@ -8,7 +9,7 @@ namespace Entwine.Tests;
 
 /// <summary>
 /// A mailbox that lives in memory, with the same rule as the real one: whoever writes a box first is the only
-/// one who may write it again. It can also be made to go silent, or to meddle with what passes through it.
+/// one who may write it again. It can also be made to go silent, to say no, or to meddle with what passes through it.
 /// </summary>
 internal sealed class MemoryMailbox : IMailbox
 {
@@ -25,8 +26,8 @@ internal sealed class MemoryMailbox : IMailbox
     /// <summary> Lets a test stand in the middle: gets the kind, the address and the stored bytes, returns what the reader is given. </summary>
     public Func<MailKind, string, byte[], byte[]>? OnRead;
 
-    /// <summary> Lets a test change what is stored when somebody writes. </summary>
-    public Func<MailKind, string, byte[], byte[]>? OnPut;
+    /// <summary> Lets a test answer a write in the mailbox's place: gets the kind and the address, and what it returns is the answer, with nothing stored. Null: as usual. </summary>
+    public Func<MailKind, string, PutResult?>? PutAnswer;
 
     private static string Key(MailKind kind, string address) => $"{kind}/{address}";
 
@@ -39,12 +40,14 @@ internal sealed class MemoryMailbox : IMailbox
         lock (gate)
         {
             Puts++;
+            if (PutAnswer?.Invoke(kind, address) is { } answer)
+                return Task.FromResult(answer);
+
             var key = Key(kind, address);
             if (boxes.TryGetValue(key, out var existing) && existing.Owner != token)
                 return Task.FromResult(PutResult.NotYours);
 
-            var stored = OnPut?.Invoke(kind, address, data) ?? data;
-            boxes[key] = ((byte[])stored.Clone(), token, existing.Version + 1);
+            boxes[key] = ((byte[])data.Clone(), token, existing.Version + 1);
         }
 
         Wrote();
@@ -79,21 +82,23 @@ internal sealed class MemoryMailbox : IMailbox
         if (hold > LongestHoldAsked)
             LongestHoldAsked = hold;
 
-        var until = DateTime.UtcNow + hold;
+        var held = Stopwatch.StartNew();
         while (true)
         {
             Task change;
             lock (gate)
                 change = written.Task;
 
+            // What is left of the hold is worked out once: worked out a second time, it could already be below nothing.
             var read = Look(kind, addresses, have, cancel);
-            if (read == null || read.Found.Count > 0 || !Holds || DateTime.UtcNow >= until)
+            var left = hold - held.Elapsed;
+            if (read == null || read.Found.Count > 0 || !Holds || left < TimeSpan.FromMilliseconds(1))
                 return read;
 
             Interlocked.Increment(ref Holding);
             try
             {
-                await change.WaitAsync(until - DateTime.UtcNow, cancel).ConfigureAwait(false);
+                await change.WaitAsync(left, cancel).ConfigureAwait(false);
             }
             catch (TimeoutException)
             {
@@ -146,7 +151,7 @@ internal sealed class MemoryMailbox : IMailbox
         lock (gate)
         {
             boxes.TryGetValue(Key(kind, address), out var existing);
-            boxes[Key(kind, address)] = (data, owner, existing.Version + 1);
+            boxes[Key(kind, address)] = ((byte[])data.Clone(), owner, existing.Version + 1);
         }
 
         Wrote();
@@ -156,14 +161,5 @@ internal sealed class MemoryMailbox : IMailbox
     {
         lock (gate)
             boxes.Remove(Key(kind, address));
-    }
-
-    public int Count
-    {
-        get
-        {
-            lock (gate)
-                return boxes.Count;
-        }
     }
 }

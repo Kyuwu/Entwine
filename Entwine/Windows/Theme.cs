@@ -16,8 +16,6 @@ internal static class Theme
     public static readonly Vector4 PinkBright = Rgb(0xFF, 0xA3, 0xCC);
     public static readonly Vector4 PinkDeep = Rgb(0xD9, 0x4F, 0x8F);
     public static readonly Vector4 Blue = Rgb(0x6C, 0xC6, 0xFF);
-    public static readonly Vector4 BlueBright = Rgb(0x9A, 0xD9, 0xFF);
-    public static readonly Vector4 BlueDeep = Rgb(0x3A, 0x94, 0xD6);
     public static readonly Vector4 Lilac = Rgb(0xB9, 0xA4, 0xFF);
 
     // Signals.

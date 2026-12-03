@@ -40,6 +40,12 @@ internal sealed class PairingSession
 
     public static TimeSpan Pause { get; set; } = TimeSpan.FromSeconds(1.5);
 
+    /// <summary> How often this side writes its promise again. Meeting boxes run out three minutes after they were last written. </summary>
+    public static TimeSpan KeepEvery { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary> How long the keys have to cross once the other side's promise is in, however late it came. </summary>
+    private static readonly TimeSpan KeysWithin = TimeSpan.FromSeconds(30);
+
     private readonly IMailbox mailbox;
     private readonly byte[] deviceSecret;
     private readonly MeetAddresses meet;
@@ -131,13 +137,18 @@ internal sealed class PairingSession
         {
             await ExchangeAsync(cancel).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
             // Ended by the user, or the plugin is going away.
         }
         catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException)
         {
             Set(PairingStage.Failed, "What came back from the mailbox made no sense. Press Pair again.");
+        }
+        catch (Exception e)
+        {
+            // Whatever else stops it, the attempt is over, and the window must not wait on it for ever.
+            Set(PairingStage.Failed, $"Something unexpected went wrong ({e.GetType().Name}). Press Pair again.");
         }
         finally
         {
@@ -151,33 +162,37 @@ internal sealed class PairingSession
         var publicKey = key.ExportSubjectPublicKeyInfo();
         var nonce = RandomNumberGenerator.GetBytes(PairCrypto.NonceLength);
         var promise = PairCrypto.Promise(publicKey, nonce);
-        var deadline = DateTime.UtcNow + Patience;
 
-        // First the promise, and an empty key box so nothing from an earlier attempt can be taken for this one.
+        // Times on a clock that only goes forward, so setting the computer's clock cannot end the attempt early or late.
+        var deadline = Environment.TickCount64 + (long)Patience.TotalMilliseconds;
+
+        // First a Gone mark in the key box, so nothing from an earlier attempt can be taken for this one, then the promise.
         if (!await PutAsync(meet.KeyMine, Gone, deadline, cancel).ConfigureAwait(false)
             || !await PutAsync(meet.PromiseMine, promise, deadline, cancel).ConfigureAwait(false))
             return;
 
+        var kept = Environment.TickCount64;
         Set(PairingStage.WaitingForThem);
         byte[]? theirPromise = null;
         var shown = false;
         var theyAgreed = false;
-        var lastKept = DateTime.UtcNow;
 
         while (true)
         {
             cancel.ThrowIfCancellationRequested();
-            if (DateTime.UtcNow > deadline)
+            var now = Environment.TickCount64;
+            if (now > deadline)
             {
                 Set(PairingStage.Failed, shown ? "The words were up too long. Press Pair again."
                     : theirPromise == null ? "They did not press Pair in time." : "The mailbox took too long. Press Pair again.");
                 return;
             }
 
-            // Meeting boxes run out after a few minutes; while the words are being compared this one is kept alive.
-            if (shown && DateTime.UtcNow - lastKept > TimeSpan.FromSeconds(60))
+            // Meeting boxes run out a few minutes after they were last written. The promise is written again now and
+            // then for as long as this side is here, so the other side never finds it gone, however late they came.
+            if (now - kept > (long)KeepEvery.TotalMilliseconds)
             {
-                lastKept = DateTime.UtcNow;
+                kept = now;
                 await mailbox.PutAsync(MailKind.Meet, meet.PromiseMine, promise, Token(meet.PromiseMine), cancel).ConfigureAwait(false);
             }
 
@@ -205,8 +220,10 @@ internal sealed class PairingSession
 
                 if (theirPromise == null && promiseNow != null)
                 {
-                    // Their promise is fixed now. Only after this may the key be shown.
+                    // Their promise is fixed now. Only after this may the key be shown, and the keys get time to cross,
+                    // however late the promise came.
                     theirPromise = promiseNow;
+                    deadline = Math.Max(deadline, Environment.TickCount64 + (long)KeysWithin.TotalMilliseconds);
                     Set(PairingStage.Exchanging);
                     var mine = new byte[publicKey.Length + nonce.Length];
                     publicKey.CopyTo(mine, 0);
@@ -225,6 +242,13 @@ internal sealed class PairingSession
                         return;
                     }
 
+                    // A key of another sort, or this side's own played back to it, can only come from somebody in between.
+                    if (!PairCrypto.CanAgree(theirPublic, publicKey))
+                    {
+                        Set(PairingStage.Failed, "The key that arrived is not one to pair with. Somebody may be interfering; do not pair right now.");
+                        return;
+                    }
+
                     var (agreed, compare) = PairCrypto.Agree(key, publicKey, nonce, theirPublic, theirNonce, Mine, Theirs);
                     lock (gate)
                     {
@@ -235,8 +259,7 @@ internal sealed class PairingSession
                     }
 
                     shown = true;
-                    deadline = DateTime.UtcNow + CompareTime;
-                    lastKept = DateTime.UtcNow;
+                    deadline = Environment.TickCount64 + (long)CompareTime.TotalMilliseconds;
                 }
             }
 
@@ -245,7 +268,7 @@ internal sealed class PairingSession
     }
 
     /// <summary> Writes a meeting box, trying again while the mailbox cannot be reached. False when it is over. </summary>
-    private async Task<bool> PutAsync(string address, byte[] data, DateTime deadline, CancellationToken cancel)
+    private async Task<bool> PutAsync(string address, byte[] data, long deadline, CancellationToken cancel)
     {
         while (true)
         {
@@ -257,11 +280,11 @@ internal sealed class PairingSession
                     Set(PairingStage.Failed, "Somebody else is pairing under your character's name with this character right now. Wait a few minutes and try again.");
                     return false;
                 case PutResult.Refused:
-                    Set(PairingStage.Failed, "The mailbox refused. It may be too busy; try again in a little while.");
+                    Set(PairingStage.Failed, "The mailbox refused. It may be full; try again in a little while.");
                     return false;
             }
 
-            if (DateTime.UtcNow > deadline)
+            if (Environment.TickCount64 > deadline)
             {
                 Set(PairingStage.Failed, "The mailbox cannot be reached.");
                 return false;

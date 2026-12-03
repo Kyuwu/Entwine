@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Entwine.Deform;
 
 namespace Entwine.Windows;
 
@@ -35,9 +36,14 @@ internal sealed partial class MainWindow
                     ImGui.AlignTextToFramePadding();
                     ImGui.TextColored(Theme.Muted, "You are not in the scene yet.");
                     const string label = "Add myself";
+                    var full = deformer.Scene.Count >= Deformer.MaxMembers;
                     ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(label, FontAwesomeIcon.Plus));
-                    if (Ui.Button(label, FontAwesomeIcon.Plus, primary: true, tooltip: "Your character joins the scene, so its body can be checked and its parts can link."))
+                    ImGui.BeginDisabled(full);
+                    if (Ui.Button(label, FontAwesomeIcon.Plus, primary: !full, tooltip: full
+                            ? $"The scene holds at most {Deformer.MaxMembers} characters. Take one out on the Scene tab to make room."
+                            : "Your character joins the scene, so its body can be checked and its parts can link."))
                         deformer.Add(local);
+                    ImGui.EndDisabled();
                 }
 
                 Ui.EndCard();
@@ -101,18 +107,28 @@ internal sealed partial class MainWindow
         {
             ImGui.SameLine(0f, 8f * scale);
             var who = Words.Count(pairs, "pair");
-            Ui.Pill(who, nearby > 0 ? Theme.Pink : Theme.Muted, nearby > 0
-                ? $"Your setup goes to {who} you made in Entwine. {nearby} of them {(nearby == 1 ? "is nearby and gets" : "are nearby and get")} every change right away."
-                : $"Your setup goes to {who} you made in Entwine. None of them is nearby: it waits in the mailbox for when you meet.");
+            Ui.Pill(who, nearby > 0 ? Theme.Pink : Theme.Muted);
+
+            // The words under the mouse are only put together while the mouse is there.
+            if (ImGui.IsItemHovered())
+            {
+                Ui.Tooltip(nearby > 0
+                    ? $"Your setup goes to {who} you made in Entwine. {nearby} of them {(nearby == 1 ? "is nearby and gets" : "are nearby and get")} every change right away."
+                    : $"Your setup goes to {who} you made in Entwine. None of them is nearby: it waits in the mailbox for when you meet.");
+            }
         }
 
         if (throughPlugin)
         {
             ImGui.SameLine(0f, (pairs > 0 ? 5f : 8f) * scale);
             var asked = deformer.LastAskedForLocal != 0;
-            Ui.Pill("sync plugin", asked ? Theme.Pink : Theme.Warn, asked
-                ? $"A sync plugin picked your setup up {Words.Ago(deformer.LastAskedForLocal)} and passes it on to your pairs there."
-                : "No sync plugin has asked for your setup yet. It is passed on as soon as you run one that supports Entwine.");
+            Ui.Pill("sync plugin", asked ? Theme.Pink : Theme.Warn);
+            if (ImGui.IsItemHovered())
+            {
+                Ui.Tooltip(asked
+                    ? $"A sync plugin picked your setup up {Words.Ago(deformer.LastAskedForLocal)} and passes it on to your pairs there."
+                    : "No sync plugin has asked for your setup yet. It is passed on as soon as you run one that supports Entwine.");
+            }
         }
 
         // What became of the last change, as long as there is room for it.

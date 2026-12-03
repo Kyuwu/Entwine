@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,7 +7,7 @@ using System.Text.Json;
 namespace Entwine.Pairing;
 
 /// <summary> Where two characters meet on the mailbox while they pair: a box each for a promise, and a box each for a key. </summary>
-internal readonly record struct MeetAddresses(string PromiseMine, string PromiseTheirs, string KeyMine, string KeyTheirs, bool IAmFirst);
+internal readonly record struct MeetAddresses(string PromiseMine, string PromiseTheirs, string KeyMine, string KeyTheirs);
 
 /// <summary> What a setup box holds once it is opened. </summary>
 internal readonly record struct BoxContent(long Time, string From, string Setup);
@@ -33,6 +34,9 @@ internal static class PairCrypto
     private const int GcmNonce = 12;
     private const int GcmTag = 16;
 
+    // The end of every public key: the point itself. What comes before it says what sort of key it is.
+    private const int PointLength = 64;
+
     private static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);
 
     /// <summary> How a character is named in all of this: its name and the number of its home world. </summary>
@@ -47,12 +51,13 @@ internal static class PairCrypto
         foreach (var part in parts)
             length += part.Length + 4;
 
-        // Each piece goes in with its length in front, so two different lists can never read the same.
+        // Each piece goes in with its length in front, so two different lists can never read the same. The length is
+        // written lowest byte first, as every Windows PC has always written it: both sides must hash the same bytes.
         var joined = new byte[length];
         var at = 0;
         foreach (var part in parts)
         {
-            BitConverter.TryWriteBytes(joined.AsSpan(at), part.Length);
+            BinaryPrimitives.WriteInt32LittleEndian(joined.AsSpan(at), part.Length);
             at += 4;
             part.CopyTo(joined, at);
             at += part.Length;
@@ -72,11 +77,19 @@ internal static class PairCrypto
 
         string Box(string what) => Address(SHA256.HashData(Join(place, Utf8(what))));
         var (a, b) = (first ? "first" : "second", first ? "second" : "first");
-        return new MeetAddresses(Box($"promise/{a}"), Box($"promise/{b}"), Box($"key/{a}"), Box($"key/{b}"), first);
+        return new MeetAddresses(Box($"promise/{a}"), Box($"promise/{b}"), Box($"key/{a}"), Box($"key/{b}"));
     }
 
     public static byte[] Promise(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> nonce)
         => SHA256.HashData(Join(Utf8("entwine/promise/v1"), publicKey.ToArray(), nonce.ToArray()));
+
+    /// <summary>
+    /// Whether a key the other side showed is one to agree on: of the same sort as this side's own, so that all but
+    /// the point at its end reads the same, and not this side's own key played back to it.
+    /// </summary>
+    public static bool CanAgree(ReadOnlySpan<byte> theirPublic, ReadOnlySpan<byte> myPublic)
+        => theirPublic.Length == PublicKeyLength && myPublic.Length == PublicKeyLength
+           && theirPublic[..^PointLength].SequenceEqual(myPublic[..^PointLength]) && !theirPublic.SequenceEqual(myPublic);
 
     /// <summary>
     /// Turns the two one-time keys into the pair's secret and the three words to compare. Both sides get the same
@@ -86,8 +99,12 @@ internal static class PairCrypto
         string myIdentity, string theirIdentity)
     {
         using var other = ECDiffieHellman.Create();
-        other.ImportSubjectPublicKeyInfo(theirPublic, out _);
-        var shared = mine.DeriveRawSecretAgreement(other.PublicKey);
+        other.ImportSubjectPublicKeyInfo(theirPublic, out var read);
+        if (read != theirPublic.Length)
+            throw new CryptographicException("There is more to the other side's key than the key.");
+
+        using var theirKey = other.PublicKey;
+        var shared = mine.DeriveRawSecretAgreement(theirKey);
 
         // Everything both sides saw, in an order both sides agree on.
         var first = string.CompareOrdinal(myIdentity, theirIdentity) < 0;
@@ -97,8 +114,10 @@ internal static class PairCrypto
         var master = HKDF.Extract(HashAlgorithmName.SHA256, shared, SHA256.HashData(said));
         CryptographicOperations.ZeroMemory(shared);
 
+        // The words need three bytes (see PairWords.From). They are the same three a longer check would start with.
         var secret = HKDF.Expand(HashAlgorithmName.SHA256, master, SecretLength, Utf8("entwine/pair/v1"));
-        var check = HKDF.Expand(HashAlgorithmName.SHA256, master, 4, Utf8("entwine/words/v1"));
+        var check = HKDF.Expand(HashAlgorithmName.SHA256, master, 3, Utf8("entwine/words/v1"));
+        CryptographicOperations.ZeroMemory(master);
         return (secret, PairWords.From(check));
     }
 
@@ -177,7 +196,10 @@ internal static class PairWords
         "valley", "willow", "yarn", "zebra", "bridge", "coral", "daisy", "maple",
     ];
 
-    /// <summary> Three words out of 64: one chance in 262 144 that a stranger's words happen to match. </summary>
+    /// <summary>
+    /// Three words out of 64: one chance in 262 144 that a stranger's words happen to match. They take 18 bits of the
+    /// check: all of its second and third bytes, and the lowest two bits of its first.
+    /// </summary>
     public static string[] From(ReadOnlySpan<byte> check)
     {
         var bits = (check[0] << 16) | (check[1] << 8) | check[2];

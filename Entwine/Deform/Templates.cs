@@ -59,7 +59,14 @@ public static class PartTemplates
     private const string SoftPlugBones = "iv_funyachin_phy_a, iv_funyachin_phy_b, iv_funyachin_phy_c, iv_funyachin_phy_d";
 
     private const string TongueBones = "j_f_bero_01, j_f_bero_02, j_f_bero_03";
-    private const string PlugBones = "iv_ochinko_a, iv_ochinko_b, iv_ochinko_c, iv_ochinko_d, iv_ochinko_e, iv_ochinko_f";
+
+    /// <summary> The IVCS chain, base first. Also what a plug made from scratch starts with. </summary>
+    internal const string PlugBones = "iv_ochinko_a, iv_ochinko_b, iv_ochinko_c, iv_ochinko_d, iv_ochinko_e, iv_ochinko_f";
+
+    // The bone each ready-made socket sits on: what it needs, what it is made with, and what it is known by.
+    private const string VaginaBone = "iv_omanko";
+    private const string AnusBone = "iv_koumon";
+    private const string MouthBone = "j_f_bero_03";
 
     public static readonly IReadOnlyList<PartTemplate> All =
     [
@@ -79,13 +86,13 @@ public static class PartTemplates
         {
             Id = Vagina, Label = "Vagina", Kind = PartKind.Socket,
             Description = "A socket that opens as a plug goes in. Needs a body with the IVCS bone for it.",
-            Needs = ["iv_omanko"],
+            Needs = [VaginaBone],
         },
         new PartTemplate
         {
             Id = Anus, Label = "Anus", Kind = PartKind.Socket,
             Description = "A socket that opens as a plug goes in. Needs a body with the IVCS bone for it.",
-            Needs = ["iv_koumon"],
+            Needs = [AnusBone],
         },
         new PartTemplate
         {
@@ -103,7 +110,7 @@ public static class PartTemplates
         {
             Id = Mouth, Label = "Mouth", Kind = PartKind.Socket, Opens = false, OnByDefault = false,
             Description = "A socket just behind the lips, leading back along the tongue. Entwine guides a plug in; open the mouth yourself with an expression or a pose.",
-            Needs = ["j_f_bero_02", "j_f_bero_03"],
+            Needs = ["j_f_bero_02", MouthBone],
         },
         new PartTemplate
         {
@@ -142,17 +149,13 @@ public static class PartTemplates
         {
             // The tongue's tip sits just behind the lips, and the bone it hangs on lies further back in the mouth,
             // so "into the body" is the way in. Nothing widens: a mouth opens by expression.
-            return new SocketSetup { Template = id, Name = "Mouth", Bone = "j_f_bero_03", WayIn = WayIn.IntoBody, Reactions = [] };
+            return new SocketSetup { Template = id, Name = "Mouth", Bone = MouthBone, WayIn = WayIn.IntoBody, Reactions = [] };
         }
 
-        var bone = id == Anus ? "iv_koumon" : "iv_omanko";
-        return new SocketSetup
-        {
-            Template = id,
-            Name = Find(id)?.Label ?? "Socket",
-            Bone = bone,
-            Reactions = [new Reaction { Bone = bone, Scale = new Vector3(1.25f) }],
-        };
+        // The others are sockets on one bone like any the user makes, that know which ready-made part they are.
+        var socket = SocketOn(id == Anus ? AnusBone : VaginaBone, Find(id)?.Label ?? "Socket");
+        socket.Template = id;
+        return socket;
     }
 
     public static HandSetup NewHand(string id)
@@ -184,9 +187,9 @@ public static class PartTemplates
 
     public static string Infer(SocketSetup socket) => socket.Bone switch
     {
-        "iv_omanko" => Vagina,
-        "iv_koumon" => Anus,
-        "j_f_bero_03" => Mouth,
+        VaginaBone => Vagina,
+        AnusBone => Anus,
+        MouthBone => Mouth,
         _ => string.Empty,
     };
 

@@ -13,6 +13,16 @@ internal sealed unsafe class Texture
     public uint* Pixels;
 }
 
+/// <summary> ImGui's growing array as it lies in memory: how many there are, how many fit, and where they start. </summary>
+internal unsafe struct RawVector
+{
+#pragma warning disable CS0649 // filled by ImGui, read through a pointer
+    public int Size;
+    public int Capacity;
+    public void* Data;
+#pragma warning restore CS0649
+}
+
 /// <summary>
 /// Turns what ImGui wants drawn into pixels, on the processor. ImGui hands over triangles with a colour and a
 /// texture position at every corner; this fills them the way a graphics card would, slowly but with no window,
@@ -33,17 +43,6 @@ internal sealed unsafe class Raster
         colour = new float[width * height * 4];
     }
 
-    public void Clear(Vector4 with)
-    {
-        for (var i = 0; i < colour.Length; i += 4)
-        {
-            colour[i] = with.X;
-            colour[i + 1] = with.Y;
-            colour[i + 2] = with.Z;
-            colour[i + 3] = with.W;
-        }
-    }
-
     /// <summary> A soft two-colour backdrop, so translucent windows show what they would look like over a game. </summary>
     public void Backdrop(Vector3 top, Vector3 bottom)
     {
@@ -60,16 +59,6 @@ internal sealed unsafe class Raster
                 colour[at + 3] = 1f;
             }
         }
-    }
-
-    // ImGui's growing array as it lies in memory.
-    private struct RawVector
-    {
-#pragma warning disable CS0649 // filled by ImGui, read through a pointer
-        public int Size;
-        public int Capacity;
-        public void* Data;
-#pragma warning restore CS0649
     }
 
     public void Draw(ImDrawDataPtr data, IReadOnlyDictionary<nint, Texture> textures)

@@ -33,16 +33,6 @@ internal sealed class ToolsPanel
 
     private static float S => Theme.Scale;
 
-    private void Slider(string label, float value, float min, float max, string format, Action<float> set)
-    {
-        ImGui.SetNextItemWidth(200f * S);
-        var v = value;
-        if (ImGui.SliderFloat(label, ref v, min, max, format))
-            set(Math.Clamp(v, min, max));
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            Config.Save();
-    }
-
     // ---- test motion ----
 
     /// <summary> Called with the deformer's gate held. </summary>
@@ -74,8 +64,10 @@ internal sealed class ToolsPanel
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, !Config.Enabled ? "switch Entwine on first" : deformer.TestMover == null ? "choose who moves" : deformer.TestStatus);
 
-        Slider("Travel", Config.TestAmplitude, 0.01f, 0.5f, "%.2f m", v => Config.TestAmplitude = v);
-        Slider("One cycle", Config.TestPeriod, 0.5f, 10f, "%.1f s", v => Config.TestPeriod = v);
+        if (Ui.Slider("Travel", Config.TestAmplitude, 0.01f, 0.5f, "%.2f m", v => Config.TestAmplitude = v))
+            Config.Save();
+        if (Ui.Slider("One cycle", Config.TestPeriod, 0.5f, 10f, "%.1f s", v => Config.TestPeriod = v))
+            Config.Save();
 
         var bone = Config.TestBone;
         ImGui.SetNextItemWidth(200f * S);
@@ -145,7 +137,7 @@ internal sealed class ToolsPanel
             Call(() =>
             {
                 ipcClear.InvokeAction(target!.ObjectIndex);
-                return $"Entwine.ClearSetup({target.ObjectIndex}) called.";
+                return ($"Entwine.ClearSetup({target.ObjectIndex}) called.", false);
             });
         ImGui.EndDisabled();
 
@@ -171,9 +163,9 @@ internal sealed class ToolsPanel
             Call(() =>
             {
                 var code = ipcGetLocal.InvokeFunc();
-                return code.Length == 0
+                return (code.Length == 0
                     ? "Entwine.GetLocalSetup answers nothing: sharing is off, or nobody is logged in."
-                    : $"Entwine.GetLocalSetup answers a code of {code.Length} characters.";
+                    : $"Entwine.GetLocalSetup answers a code of {code.Length} characters.", false);
             });
 
         lock (deformer.Gate)
@@ -194,25 +186,22 @@ internal sealed class ToolsPanel
     }
 
     /// <summary> What to say after handing a setup over: the good news, unless Entwine refused it. </summary>
-    private string Outcome(string good)
+    private (string Message, bool Bad) Outcome(string good)
     {
         var problem = plugin.Deformer.LastReceiveProblem;
-        if (problem.Length > 0)
-            throw new InvalidOperationException($"Entwine refused the setup. {problem}");
-
-        return good;
+        return problem.Length > 0 ? ($"Entwine refused the setup. {problem}", true) : (good, false);
     }
 
-    private void Call(Func<string> call)
+    /// <summary> Makes a call and shows what came of it. Only a call that throws counts as failed. </summary>
+    private void Call(Func<(string Message, bool Bad)> call)
     {
         try
         {
-            ipcMessage = call();
-            ipcMessageBad = false;
+            (ipcMessage, ipcMessageBad) = call();
         }
         catch (Exception e)
         {
-            ipcMessage = e is InvalidOperationException ? e.Message : $"The call failed: {e.Message}";
+            ipcMessage = $"The call failed: {e.Message}";
             ipcMessageBad = true;
         }
     }
@@ -249,17 +238,13 @@ internal sealed class ToolsPanel
         }
 
         var show = Config.ShowOverlay;
-        if (Ui.Switch("Draw line and bone axes", ref show, "Axes: red X, green Y, blue Z. Yellow: the line from A to B."))
+        if (Ui.LabeledSwitch("Draw line and bone axes", ref show, "Axes: red X, green Y, blue Z. Yellow: the line from A to B."))
         {
             Config.ShowOverlay = show;
             Config.Save();
         }
 
-        ImGui.SetNextItemWidth(200f * S);
-        var length = Config.AxisLength;
-        if (ImGui.SliderFloat("Axis length", ref length, 0.01f, 0.5f, "%.2f m"))
-            Config.AxisLength = length;
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        if (Ui.Slider("Axis length", Config.AxisLength, 0.01f, 0.5f, "%.2f m", v => Config.AxisLength = v))
             Config.Save();
     }
 
@@ -359,14 +344,14 @@ internal sealed class ToolsPanel
         ImGui.TextUnformatted($"Frames: {w.Frames}, without a read: {w.StaleFrames}");
 
         var log = Config.LogStats;
-        if (Ui.Switch("Write these numbers to the plugin log once per second", ref log, "For comparing the two ways of reading over a longer time."))
+        if (Ui.LabeledSwitch("Write these numbers to the plugin log once per second", ref log, "For comparing the two ways of reading over a longer time."))
         {
             Config.LogStats = log;
             Config.Save();
         }
 
         var early = Config.WriteEarly;
-        if (Ui.Switch("Write bones just before the game's function instead of after", ref early,
+        if (Ui.LabeledSwitch("Write bones just before the game's function instead of after", ref early,
                 "Leave this off. Try it only if bends do not show at all or trail a frame behind; with it on, Customize+ may overwrite them."))
         {
             Config.WriteEarly = early;

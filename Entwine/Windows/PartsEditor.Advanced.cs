@@ -31,7 +31,8 @@ internal sealed partial class PartsEditor
             ImGui.PushID($"plug{i}");
             if (DrawPlug(plugs[i], sceneMember, bones, i))
             {
-                // The render hook may be walking the list, so it is replaced, never changed in place.
+                // Replaced, never changed in place, as every list in a setup is. The gate, held while this is drawn,
+                // is what keeps a sync plugin that reads the setup from its own thread from seeing it half changed.
                 var next = new List<PlugSetup>(plugs);
                 next.RemoveAt(i);
                 setup.Plugs = next;
@@ -78,7 +79,7 @@ internal sealed partial class PartsEditor
         }
 
         ImGui.Spacing();
-        ImGui.BeginDisabled((setup.Plugs?.Count ?? 0) >= 4);
+        ImGui.BeginDisabled((setup.Plugs?.Count ?? 0) >= MaxPlugs);
         if (Ui.Button("Add a plug", FontAwesomeIcon.Plus))
         {
             setup.Plugs = new List<PlugSetup>(setup.Plugs ?? []) { new() { Name = "New plug", Bones = string.Empty } };
@@ -87,7 +88,7 @@ internal sealed partial class PartsEditor
 
         ImGui.EndDisabled();
         ImGui.SameLine();
-        ImGui.BeginDisabled((setup.Sockets?.Count ?? 0) >= 8);
+        ImGui.BeginDisabled((setup.Sockets?.Count ?? 0) >= MaxSockets);
         if (Ui.Button("Add a socket", FontAwesomeIcon.Plus))
         {
             setup.Sockets = new List<SocketSetup>(setup.Sockets ?? []) { new() { Name = "New socket", Reactions = [] } };
@@ -96,7 +97,7 @@ internal sealed partial class PartsEditor
 
         ImGui.EndDisabled();
         ImGui.SameLine();
-        ImGui.BeginDisabled((setup.Hands?.Count ?? 0) >= 4);
+        ImGui.BeginDisabled((setup.Hands?.Count ?? 0) >= MaxHands);
         if (Ui.Button("Add a hand", FontAwesomeIcon.Plus))
         {
             setup.Hands = new List<HandSetup>(setup.Hands ?? []) { new() { Name = "New hand" } };
@@ -120,7 +121,7 @@ internal sealed partial class PartsEditor
         ImGui.SameLine();
         var text = name;
         ImGui.SetNextItemWidth(170f * S);
-        if (ImGui.InputText("Name", ref text, 32))
+        if (ImGui.InputText("Name", ref text, NameLength))
             setName(text);
         if (ImGui.IsItemDeactivatedAfterEdit())
             Config.Save();
@@ -138,7 +139,7 @@ internal sealed partial class PartsEditor
 
         var chain = plug.Bones;
         ImGui.SetNextItemWidth(-110f * S);
-        if (ImGui.InputText("##bones", ref chain, 512))
+        if (ImGui.InputText("##bones", ref chain, ChainLength))
             plug.Bones = chain;
         if (ImGui.IsItemDeactivatedAfterEdit())
             Config.Save();
@@ -158,7 +159,7 @@ internal sealed partial class PartsEditor
             if (state.Found)
                 ImGui.TextColored(Theme.Good, $"Found on this body: {state.Count} bones.");
             else if (plug.Enabled)
-                Ui.Wrapped(state.Problem == "not on this body" ? "This body does not have the first bone, so the plug stays idle." : state.Problem, Theme.Warn);
+                Ui.Wrapped(state.NotOnBody ? "This body does not have the first bone, so the plug stays idle." : state.Problem, Theme.Warn);
         }
 
         Slider("Reach", plug.Reach, 0.5f, 4f, "%.2f x its length", v => plug.Reach = v,
@@ -199,7 +200,7 @@ internal sealed partial class PartsEditor
             if (state.Found)
                 ImGui.TextColored(Theme.Good, "Found on this body.");
             else
-                Ui.Wrapped(state.Problem == "not on this body" ? "This body does not have that bone, so the socket stays idle." : state.Problem, Theme.Warn);
+                Ui.Wrapped(state.NotOnBody ? "This body does not have that bone, so the socket stays idle." : state.Problem, Theme.Warn);
         }
 
         ImGui.SetNextItemWidth(170f * S);
@@ -280,7 +281,7 @@ internal sealed partial class PartsEditor
             if (state.Found)
                 ImGui.TextColored(Theme.Good, "Found on this body.");
             else
-                Ui.Wrapped(state.Problem == "not on this body" ? "This body does not have that upper arm bone, so the hand stays idle." : state.Problem, Theme.Warn);
+                Ui.Wrapped(state.NotOnBody ? "This body does not have that upper arm bone, so the hand stays idle." : state.Problem, Theme.Warn);
         }
 
         Slider("Takes hold within", hand.GrabDistance, 0.02f, 0.6f, "%.2f m", v => hand.GrabDistance = v,
@@ -288,7 +289,7 @@ internal sealed partial class PartsEditor
         Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", v => hand.FingerCurl = v,
             "How far the fingers close around the other hand. 0 leaves them as the animation has them.");
         var facePalms = hand.FacePalms;
-        if (Ui.Switch("Turn the palm toward the other hand", ref facePalms,
+        if (Ui.LabeledSwitch("Turn the palm toward the other hand", ref facePalms,
                 "While holding, the wrist turns so the two palms touch and the hands lie across each other. Both hands need this on."))
         {
             hand.FacePalms = facePalms;
@@ -326,7 +327,7 @@ internal sealed partial class PartsEditor
         ImGui.PushID(label);
         var text = value;
         ImGui.SetNextItemWidth(170f * S);
-        if (ImGui.InputText(label, ref text, 64))
+        if (ImGui.InputText(label, ref text, BoneLength))
             set(text.Trim());
         if (ImGui.IsItemDeactivatedAfterEdit())
             Config.Save();
@@ -356,7 +357,7 @@ internal sealed partial class PartsEditor
 
             var bone = reaction.Bone;
             ImGui.SetNextItemWidth(160f * S);
-            if (ImGui.InputText("##bone", ref bone, 64))
+            if (ImGui.InputText("##bone", ref bone, BoneLength))
                 reaction.Bone = bone.Trim();
             if (ImGui.IsItemDeactivatedAfterEdit())
                 Config.Save();
@@ -373,8 +374,8 @@ internal sealed partial class PartsEditor
 
             var scale = reaction.Scale;
             ImGui.SetNextItemWidth(200f * S);
-            if (ImGui.DragFloat3("Size", ref scale, 0.01f, 0.1f, 4f, "%.2f"))
-                reaction.Scale = Vector3.Clamp(scale, new Vector3(0.1f), new Vector3(4f));
+            if (ImGui.DragFloat3("Size", ref scale, 0.01f, CharacterSetup.MinReactionScale, CharacterSetup.MaxReactionScale, "%.2f"))
+                reaction.Scale = Vector3.Clamp(scale, new Vector3(CharacterSetup.MinReactionScale), new Vector3(CharacterSetup.MaxReactionScale));
             if (ImGui.IsItemDeactivatedAfterEdit())
                 Config.Save();
             Ui.Help("The bone's size at full effect, along its own X, Y and Z. 1 leaves it as it is.");
@@ -421,7 +422,7 @@ internal sealed partial class PartsEditor
             }
 
             var girth = reaction.FollowGirth;
-            if (Ui.Switch("More for a thicker plug", ref girth,
+            if (Ui.LabeledSwitch("More for a thicker plug", ref girth,
                     "Scales the size change by how thick the plug is where it enters, read from the scale of its chain bones. A plug made thicker with Customize+ then opens the socket further."))
             {
                 reaction.FollowGirth = girth;
@@ -440,7 +441,7 @@ internal sealed partial class PartsEditor
             Config.Save();
         }
 
-        ImGui.BeginDisabled(reactions.Count >= 12);
+        ImGui.BeginDisabled(reactions.Count >= MaxReactions);
         if (Ui.Button("Add a bone", FontAwesomeIcon.Plus))
         {
             socket.Reactions = new List<Reaction>(socket.Reactions ?? []) { new() { Bone = socket.Bone } };

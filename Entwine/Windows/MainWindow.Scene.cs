@@ -17,7 +17,8 @@ internal sealed partial class MainWindow
         var deformer = plugin.Deformer;
         var scale = Theme.Scale;
 
-        // The render hook works on the same data; it waits the moment this takes.
+        // A sync plugin's calls come in on its own thread and change the setups pairs sent, which this shows; they
+        // wait the moment this takes.
         lock (deformer.Gate)
         {
             var scene = deformer.Scene;
@@ -241,7 +242,7 @@ internal sealed partial class MainWindow
         var shown = 0;
         foreach (var plug in runtime.Plugs)
         {
-            if (!plug.Setup.Enabled || (!plug.Found && plug.Problem == "not on this body"))
+            if (!plug.Setup.Enabled || (!plug.Found && plug.NotOnBody))
                 continue;
 
             shown++;
@@ -250,7 +251,7 @@ internal sealed partial class MainWindow
 
         foreach (var socket in runtime.Sockets)
         {
-            if (!socket.Setup.Enabled || (!socket.Found && socket.Problem == "not on this body"))
+            if (!socket.Setup.Enabled || (!socket.Found && socket.NotOnBody))
                 continue;
 
             shown++;
@@ -262,7 +263,7 @@ internal sealed partial class MainWindow
         var freeHands = 0;
         foreach (var hand in runtime.Hands)
         {
-            if (!hand.Setup.Enabled || (!hand.Found && hand.Problem == "not on this body"))
+            if (!hand.Setup.Enabled || (!hand.Found && hand.NotOnBody))
                 continue;
 
             hands++;
@@ -271,8 +272,8 @@ internal sealed partial class MainWindow
 
             if (!hand.Found)
                 PartLine(FontAwesomeIcon.HandPaper, hand.Setup.Name, hand.Problem, Theme.Warn, active: false);
-            else if (hand.Partner != null && hand.Weight > 0.01f)
-                PartLine(FontAwesomeIcon.HandPaper, hand.Setup.Name, $"holding {Words.HandLabel(hand.Partner)}", Theme.Text, active: true);
+            else if (Words.IsHolding(hand))
+                PartLine(FontAwesomeIcon.HandPaper, hand.Setup.Name, Words.Holding(hand), Theme.Text, active: true);
             else
                 freeHands++;
         }
@@ -307,7 +308,12 @@ internal sealed partial class MainWindow
         var start = ImGui.GetCursorPosX();
         Ui.Icon(icon, active ? Theme.Blend(0.5f) : Theme.Faint, framed: false);
         ImGui.SameLine(0f, 6f * scale);
-        ImGui.TextColored(active ? Theme.Text : Theme.Muted, name);
+
+        // A name too long for its column is cut short, and shown whole under the mouse.
+        var shown = Ui.Fit(name, start + 116f * scale - ImGui.GetCursorPosX());
+        ImGui.TextColored(active ? Theme.Text : Theme.Muted, shown);
+        if (!ReferenceEquals(shown, name) && ImGui.IsItemHovered())
+            Ui.Tooltip(name);
         ImGui.SameLine(start + 122f * scale);
         ImGui.PushTextWrapPos(0f);
         ImGui.TextColored(statusColour, status);
@@ -325,11 +331,10 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (plug.Target != null && plug.Solved && plug.Weight > 0.01f)
+        if (Words.IsLinked(plug))
         {
-            var target = Words.SocketLabel(plug.Target);
-            var inside = plug.Depth > 0.0005f;
-            PartLine(icon, name, inside ? $"in {target}" : $"reaching for {target}", Theme.Text, active: true);
+            var inside = Words.IsInside(plug);
+            PartLine(icon, name, Words.Linked(plug), Theme.Text, active: true);
 
             var indent = 146f * Theme.Scale;
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + indent);
@@ -364,8 +369,8 @@ internal sealed partial class MainWindow
         const FontAwesomeIcon icon = FontAwesomeIcon.DotCircle;
         if (!socket.Found)
             PartLine(icon, name, socket.Problem, Theme.Warn, active: false);
-        else if (socket.Occupant != null && socket.Amount > 0.001f)
-            PartLine(icon, name, $"reacting to {socket.Occupant.Owner.Label} ({socket.Amount * 100f:F0} %)", Theme.Text, active: true);
+        else if (Words.IsReacting(socket))
+            PartLine(icon, name, $"{Words.ReactingTo(socket)} ({socket.Amount * 100f:F0} %)", Theme.Text, active: true);
         else
             PartLine(icon, name, "ready", Theme.Muted, active: false);
     }

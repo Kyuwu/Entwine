@@ -26,6 +26,9 @@ internal sealed class Overlay
     /// <summary> Set by the window each frame its diagnostics are on screen, so the lag probe only runs when someone looks. </summary>
     public long DiagnosticsSeenFrame { get; set; } = -100;
 
+    // The frame the lag probe last ran in. After a pause it starts afresh instead of measuring across the gap.
+    private long lagProbeFrame = -100;
+
     // The parts whose spot is being moved in a window, and the frame the windows last said so.
     private readonly List<object> spotParts = new();
     private long spotFrame = -100;
@@ -187,6 +190,10 @@ internal sealed class Overlay
     private void RunLagProbe(in LinkSnapshot snap)
     {
         var tracker = plugin.Tracker;
+        if (tracker.Frame - lagProbeFrame > 1)
+            tracker.Lag.Reset();
+        lagProbeFrame = tracker.Frame;
+
         var live = tracker.ReadNow();
         if (!tracker.Lag.Update(snap, live, tracker.Frame) || !plugin.Configuration.LogStats)
             return;

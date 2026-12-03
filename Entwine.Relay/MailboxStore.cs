@@ -20,6 +20,9 @@ public enum PutOutcome
     TooLarge,
     Full,
     Invalid,
+
+    /// <summary> The writer has made as many new boxes as it may for a while. Writing its own boxes again still goes. </summary>
+    TooMany,
 }
 
 /// <summary> How much one sort of box may hold, for how long, and how many of them there may be. </summary>
@@ -35,6 +38,8 @@ public sealed class MailboxStore
     public static readonly BoxLimits DefaultMeet = new(256, TimeSpan.FromMinutes(3), 20_000);
     public static readonly BoxLimits DefaultBox = new(4096, TimeSpan.FromDays(30), 50_000);
 
+    private const int AddressLength = 32;
+
     private sealed class Entry
     {
         public required byte[] Data;
@@ -49,6 +54,14 @@ public sealed class MailboxStore
     private readonly Func<DateTimeOffset> clock;
     private readonly BoxLimits meetLimits;
     private readonly BoxLimits boxLimits;
+
+    // When a full sort of box was last searched for room, by kind.
+    private readonly DateTimeOffset[] lookedForRoom = new DateTimeOffset[2];
+
+    // Writes to setup boxes so far, and how many of them the file on disk has seen.
+    private long changes;
+    private long savedChanges;
+    private readonly object saveGate = new();
 
     public MailboxStore(Func<DateTimeOffset>? clock = null, BoxLimits? meetLimits = null, BoxLimits? boxLimits = null)
     {
@@ -70,7 +83,7 @@ public sealed class MailboxStore
     /// <summary> An address is 32 lowercase hex digits: half of a hash, which is all a client ever shows of what it stands for. </summary>
     public static bool IsAddress(string? id)
     {
-        if (id is not { Length: 32 })
+        if (id is not { Length: AddressLength })
             return false;
 
         foreach (var c in id)
@@ -88,8 +101,11 @@ public sealed class MailboxStore
 
     private static string TagOf(ReadOnlySpan<byte> data) => Convert.ToHexStringLower(SHA256.HashData(data)[..8]);
 
-    /// <summary> Writes a box. The token is the writer's own secret for this box; the first one used owns the box. </summary>
-    public PutOutcome Put(BoxKind kind, string id, ReadOnlySpan<byte> data, string token, out string tag)
+    /// <summary>
+    /// Writes a box. The token is the writer's own secret for this box; the first one used owns the box. Before a
+    /// box is made that is not there yet, <paramref name="mayMake"/> is asked, and it can say no.
+    /// </summary>
+    public PutOutcome Put(BoxKind kind, string id, ReadOnlySpan<byte> data, string token, out string tag, Func<bool>? mayMake = null)
     {
         tag = string.Empty;
         var limits = Limits(kind);
@@ -108,15 +124,31 @@ public sealed class MailboxStore
                 if (!CryptographicOperations.FixedTimeEquals(existing.Owner, owner))
                     return PutOutcome.NotYours;
             }
-            else if (boxes.Count >= limits.MaxEntries)
+            else
             {
-                SweepLocked(boxes, now);
                 if (boxes.Count >= limits.MaxEntries)
-                    return PutOutcome.Full;
+                {
+                    // Full is full, once what has run out is thrown away. Finding that means looking at every box,
+                    // so a full mailbox looks at most once a second, however many writes it turns away meanwhile.
+                    var last = lookedForRoom[(int)kind];
+                    if (now - last >= TimeSpan.FromSeconds(1) || now < last)
+                    {
+                        lookedForRoom[(int)kind] = now;
+                        SweepLocked(boxes, now);
+                    }
+
+                    if (boxes.Count >= limits.MaxEntries)
+                        return PutOutcome.Full;
+                }
+
+                if (mayMake != null && !mayMake())
+                    return PutOutcome.TooMany;
             }
 
             tag = TagOf(data);
             boxes[id] = new Entry { Data = data.ToArray(), Owner = owner, Expires = now + limits.Lifetime, Tag = tag };
+            if (kind == BoxKind.Box)
+                changes++;
 
             // Whoever is waiting for this box hears of it now. They go on by themselves, off this thread.
             if (watches.TryGetValue((kind, id), out var waiting))
@@ -266,55 +298,91 @@ public sealed class MailboxStore
 
     private const uint FileMark = 0x31584245; // "EBX1"
 
-    /// <summary> Writes the setup boxes to a file. Meeting boxes are not kept: they last minutes. </summary>
+    /// <summary>
+    /// Writes the setup boxes to a file, unless nothing was written to them since the last time. Meeting boxes are
+    /// not kept: they last minutes.
+    /// </summary>
     public void Save(string path)
     {
-        var temporary = path + ".new";
-        lock (gate)
+        // One save at a time. The boxes are held still only while they are counted, not while they go to disk;
+        // a box is never changed in place, only replaced, so the ones counted can be written at leisure.
+        lock (saveGate)
         {
-            using var file = File.Create(temporary);
-            using var writer = new BinaryWriter(file, Encoding.ASCII);
-            writer.Write(FileMark);
-            writer.Write(box.Count);
-            foreach (var (id, entry) in box)
+            KeyValuePair<string, Entry>[] boxes;
+            long upTo;
+            lock (gate)
             {
-                writer.Write(Encoding.ASCII.GetBytes(id));
-                writer.Write(entry.Expires.ToUnixTimeSeconds());
-                writer.Write(entry.Owner);
-                writer.Write(entry.Data.Length);
-                writer.Write(entry.Data);
-            }
-        }
+                upTo = changes;
+                if (upTo == savedChanges)
+                    return;
 
-        File.Move(temporary, path, overwrite: true);
+                boxes = box.ToArray();
+            }
+
+            var temporary = path + ".new";
+            using (var file = File.Create(temporary))
+            using (var writer = new BinaryWriter(file, Encoding.ASCII))
+            {
+                writer.Write(FileMark);
+                writer.Write(boxes.Length);
+                foreach (var (id, entry) in boxes)
+                {
+                    writer.Write(Encoding.ASCII.GetBytes(id));
+                    writer.Write(entry.Expires.ToUnixTimeSeconds());
+                    writer.Write(entry.Owner);
+                    writer.Write(entry.Data.Length);
+                    writer.Write(entry.Data);
+                }
+
+                // On the disk before it takes the old file's place, so a power cut leaves one or the other whole.
+                writer.Flush();
+                file.Flush(flushToDisk: true);
+            }
+
+            File.Move(temporary, path, overwrite: true);
+            savedChanges = upTo;
+        }
     }
 
-    /// <summary> Reads the boxes a <see cref="Save"/> left. A file that cannot be read is ignored: clients fill the boxes again by themselves. </summary>
-    public int Load(string path)
+    /// <summary> Reads the boxes a <see cref="Save"/> left, and returns how many it took. </summary>
+    public int Load(string path) => Load(path, out _);
+
+    /// <summary>
+    /// Reads the boxes a <see cref="Save"/> left, and returns how many it took. A file, or the part of one, that
+    /// cannot be read is left out, and <paramref name="problem"/> says why: clients fill the boxes again by themselves.
+    /// </summary>
+    public int Load(string path, out string? problem)
     {
+        problem = null;
         if (!File.Exists(path))
             return 0;
 
+        var loaded = 0;
         try
         {
             using var file = File.OpenRead(path);
             using var reader = new BinaryReader(file, Encoding.ASCII);
             if (reader.ReadUInt32() != FileMark)
+            {
+                problem = "it is not a box file";
                 return 0;
+            }
 
             var count = reader.ReadInt32();
             var now = clock();
-            var loaded = 0;
             lock (gate)
             {
                 for (var i = 0; i < count && box.Count < boxLimits.MaxEntries; i++)
                 {
-                    var id = Encoding.ASCII.GetString(reader.ReadBytes(32));
+                    var id = Encoding.ASCII.GetString(reader.ReadBytes(AddressLength));
                     var expires = DateTimeOffset.FromUnixTimeSeconds(reader.ReadInt64());
-                    var owner = reader.ReadBytes(32);
+                    var owner = reader.ReadBytes(SHA256.HashSizeInBytes);
                     var length = reader.ReadInt32();
-                    if (length <= 0 || length > boxLimits.MaxBytes || owner.Length != 32)
+                    if (length <= 0 || length > boxLimits.MaxBytes || owner.Length != SHA256.HashSizeInBytes)
+                    {
+                        problem = "it is damaged";
                         break;
+                    }
 
                     var data = reader.ReadBytes(length);
                     if (data.Length != length || !IsAddress(id) || expires <= now)
@@ -327,9 +395,11 @@ public sealed class MailboxStore
 
             return loaded;
         }
-        catch (Exception e) when (e is IOException or EndOfStreamException or ArgumentException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            return 0;
+            // What was read before the trouble stays; the rest is left out.
+            problem = e.Message;
+            return loaded;
         }
     }
 }

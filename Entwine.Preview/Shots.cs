@@ -29,10 +29,15 @@ internal static class Shots
     /// <summary> Set before a picture is taken: the mouse wheel is turned by this much at this place first. </summary>
     private static (Vector2 At, float Amount)? wheelNext;
 
+    /// <summary> How often the pairing did not get where a picture needed it in time, so that picture shows the wrong moment. </summary>
+    private static int waitedInVain;
+
+    /// <summary> Takes every picture. Returns 1 when one of them may show the wrong moment, 0 when all went as planned. </summary>
     public static int Run(string outputFolder, string dalamud, string fontFolder)
     {
         output = outputFolder;
         fonts = fontFolder;
+        waitedInVain = 0;
 
         // The main window.
         var game = Populated();
@@ -135,7 +140,11 @@ internal static class Shots
         news.Play(60);
         Shoot("main-feedback-updated", new MainWindow(news.Plugin), new Vector2(470, 660));
 
-        return 0;
+        if (waitedInVain == 0)
+            return 0;
+
+        Console.WriteLine($"  {waitedInVain} time(s) the pairing did not get there in time: the pictures after those waits may show the wrong moment.");
+        return 1;
     }
 
     /// <summary> Entwine's own pairing, from switched on to paired, with the real service behind the window. </summary>
@@ -322,8 +331,12 @@ internal static class Shots
         while (!until() && DateTime.UtcNow < deadline)
             System.Threading.Thread.Sleep(10);
 
-        if (!until())
-            Console.WriteLine("  (waited in vain for the pairing to get there)");
+        if (until())
+            return;
+
+        // The pictures are still taken, but the run no longer counts as a success.
+        waitedInVain++;
+        Console.WriteLine("  (waited in vain for the pairing to get there)");
     }
 
     private static void SetPage(SettingsWindow settings, SettingsWindow.Page page, string character)

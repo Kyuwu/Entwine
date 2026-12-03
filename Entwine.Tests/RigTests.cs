@@ -34,6 +34,154 @@ internal static unsafe class RigTests
         MouthAndTongue(t);
         NoFlutterAtTheEdgeOfReach(t);
         MovedSpot(t);
+        ReactionsStayInRange(t);
+        PairSwitchesParts(t);
+        SomeoneAway(t);
+        KeptPoseShrinks(t);
+    }
+
+    /// <summary>
+    /// However a socket's reactions are set, and however thick the plug, the bone they work on never shrinks to
+    /// nothing, turns inside out, or grows past what one reaction may ask for.
+    /// </summary>
+    private static void ReactionsStayInRange(T t)
+    {
+        // The chain arrives half as thick again, as Customize+ can leave it, so every reaction follows it further.
+        using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        foreach (var name in ChainNames)
+            plugBody.Rest(name).Scale = new Vector3(1.5f, 1.5f, 1f);
+
+        using var socketBody = FakeCharacter.WithSockets(SocketBodyAt(0.10f), 180f);
+        var world = new World();
+        world.Add(plugBody, "A");
+        var b = world.Add(socketBody, "B");
+
+        // Fully in from the first centimetres, so every reaction works at full strength.
+        var front = b.Setup.Sockets![0];
+        front.FullDepth = 0.1f;
+
+        // Narrowing to 0.3, for a plug 1.5 times as thick, would go past nothing.
+        front.Reactions = [new Reaction { Bone = "iv_omanko", Scale = new Vector3(0.3f) }];
+        var least = float.MaxValue;
+        for (var k = 0; k < 120; k++)
+        {
+            world.Frame();
+            least = MathF.Min(least, MathF.Min(socketBody.Now("iv_omanko").Scale.X, socketBody.Now("iv_omanko").Scale.Y));
+        }
+
+        var socket = b.Sockets[0];
+        t.Check($"reaction range: all the way in, with the thicker plug ({socket.Amount:F2} in, girth {socket.Girth:F2})", socket.Amount > 0.99f && MathF.Abs(socket.Girth - 1.5f) < 1e-3f);
+        t.Near("reaction range: a narrowing one stops at a tenth", least, CharacterSetup.MinReactionScale, 1e-4f);
+
+        // Two that widen the same bone four times each, followed by the thicker plug, would make it 16 times or more.
+        front.Reactions = [new Reaction { Bone = "iv_omanko", Scale = new Vector3(4f) }, new Reaction { Bone = "iv_omanko", Scale = new Vector3(4f) }];
+        var most = 0f;
+        for (var k = 0; k < 60; k++)
+        {
+            world.Frame();
+            most = MathF.Max(most, socketBody.Now("iv_omanko").Scale.X);
+        }
+
+        t.Near("reaction range: reactions on one bone stop at four times, together", most, CharacterSetup.MaxReactionScale, 1e-3f);
+        t.NearV("reaction range: and the bone hanging on it stays where it is", socketBody.Now("iv_kuritto").Pos, socketBody.Rest("iv_kuritto").Pos, 1e-6f);
+    }
+
+    /// <summary>
+    /// A pair's setup comes as a fresh copy holding only the parts they have switched on. Switching another part on
+    /// or off moves the others about in that list; a plug that is in one of their sockets stays in, undisturbed.
+    /// </summary>
+    private static void PairSwitchesParts(T t)
+    {
+        using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var socketBody = FakeCharacter.WithSockets(SocketBodyAt(0.10f), 180f);
+        var world = new World();
+        var a = world.Add(plugBody, "A");
+        var b = world.Add(socketBody, "B");
+        world.Run(120);
+
+        var plug = a.Plugs[0];
+        var front = b.Sockets[0];
+        t.Check("pair switches parts: in to begin with", ReferenceEquals(plug.Target, front) && plug.Weight == 1f);
+
+        var links = world.Notes.Count(n => n.Contains("->"));
+        var worst = 0f;
+        var last = plugBody.Now("iv_ochinko_f").Pos;
+        void Arrives(CharacterSetup fresh)
+        {
+            b.Setup = fresh;
+            for (var k = 0; k < 30; k++)
+            {
+                world.Frame();
+                var now = plugBody.Now("iv_ochinko_f").Pos;
+                worst = MathF.Max(worst, Vector3.Distance(now, last));
+                last = now;
+            }
+        }
+
+        // They tick the mouth: one socket more, after the two there were.
+        var withMouth = CharacterSetup.CreateDefault("B");
+        PartTemplates.Set(withMouth, PartTemplates.Mouth, true);
+        Arrives(withMouth);
+        t.Check("pair switches parts: with a socket more the plug stays in", b.Sockets.Count == 3 && ReferenceEquals(b.Sockets[0], front) && ReferenceEquals(plug.Target, front) && plug.Weight == 1f);
+
+        // They untick the back one: one socket fewer, and the mouth moves up the list.
+        var withoutBack = CharacterSetup.CreateDefault("B");
+        PartTemplates.Set(withoutBack, PartTemplates.Mouth, true);
+        withoutBack.Sockets = withoutBack.Sockets!.FindAll(s => s.Template != PartTemplates.Anus);
+        Arrives(withoutBack);
+        t.Check("pair switches parts: with a socket fewer too", b.Sockets.Count == 2 && ReferenceEquals(b.Sockets[0], front) && ReferenceEquals(front.Setup, withoutBack.Sockets[0])
+                                                               && ReferenceEquals(b.Sockets[1].Setup, withoutBack.Sockets[1]) && ReferenceEquals(plug.Target, front) && plug.Weight == 1f);
+        t.Check($"pair switches parts: no link made or dropped meanwhile, and the tip held still (at most {worst * 1000f:F3} mm a frame)",
+            world.Notes.Count(n => n.Contains("->")) == links && world.Notes.All(n => !n.Contains("let go")) && worst < 0.0005f);
+    }
+
+    /// <summary>
+    /// A character the game stops drawing for a while (round a corner, or past the display limit) stays in the
+    /// scene without a skeleton. Whoever was linked with it lets go at once, and links again once it is back.
+    /// </summary>
+    private static void SomeoneAway(T t)
+    {
+        using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var socketBody = FakeCharacter.WithSockets(SocketBodyAt(0.10f), 180f);
+        var world = new World();
+        var a = world.Add(plugBody, "A");
+        var b = world.Add(socketBody, "B");
+        world.Run(120);
+        var plug = a.Plugs[0];
+        t.Check("away: linked to begin with", ReferenceEquals(plug.Target, b.Sockets[0]) && plug.Weight == 1f);
+
+        world.Away.Add(socketBody);
+        world.Frame();
+        t.Check("away: the moment the other goes, the plug is as the animation has it", plug.Weight == 0f && plugBody.PoseIsUntouched(out _));
+        world.Run(30);
+        t.Check("away: and has let go", plug.Target == null && !b.Sockets[0].Found && b.Sockets[0].Problem == "character not here" && plugBody.PoseIsUntouched(out _));
+
+        world.Away.Remove(socketBody);
+        world.Run(120);
+        t.Check($"away: back again, they link again ({world.Notes.Count(n => n.Contains("->"))} links in all)",
+            ReferenceEquals(plug.Target, b.Sockets[0]) && plug.Weight == 1f && world.Notes.Count(n => n.Contains("->")) == 2);
+    }
+
+    /// <summary>
+    /// A posing tool keeps the pose, and the model under it changes to one with fewer bones, in the same pose. What
+    /// was written the frame before is put back only where bones still are, and nothing is written past the end.
+    /// </summary>
+    private static void KeptPoseShrinks(T t)
+    {
+        using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var socketBody = FakeCharacter.WithSockets(SocketBodyAt(0.08f, sideways: 0.05f), 180f);
+        var world = new World { Regenerate = false };
+        var a = world.Add(plugBody, "A");
+        world.Add(socketBody, "B");
+        world.Run(150);
+        t.Check("shrinking pose: bent to begin with", a.Plugs[0].Weight == 1f && Vector3.Distance(plugBody.Now("iv_ochinko_f").Pos, plugBody.Rest("iv_ochinko_f").Pos) > 0.01f);
+
+        // Everything from the chain's third bone on is cut off, while it still holds what was written.
+        plugBody.ShortenPose(0, plugBody.Partials[0].IndexOf("iv_ochinko_c"));
+        world.Run(30);
+        t.Check("shrinking pose: nothing is put back or written past the new end", plugBody.PastTheEndUntouched(0));
+        t.Check("shrinking pose: the plug, short of bones now, stays quiet", !a.Plugs[0].Found && a.Plugs[0].Weight == 0f);
+        t.Check("shrinking pose: and the bones that are left are as the posing tool had them", plugBody.PoseIsUntouched(out _));
     }
 
     /// <summary> The spot plugs aim for can be moved off the socket bone, along the bone's own three directions. </summary>
@@ -172,6 +320,15 @@ internal static unsafe class RigTests
         t.NearV("mouth: the tongue's root stays", one.Now("j_f_bero_01").Pos, one.Rest("j_f_bero_01").Pos, 1e-6f);
         t.NearV("mouth: the head is untouched", one.Now("j_kao").Pos, one.Rest("j_kao").Pos, 0f);
         t.Check("mouth: the main plug is left alone", a.Plugs[0].Target == null && one.Now("iv_ochinko_f").Pos == one.Rest("iv_ochinko_f").Pos);
+
+        // The face's pose goes missing for a moment, as while a part of the model is swapped: the tongue lets go
+        // quietly and nothing else is touched. Once the pose is back, it goes in again.
+        one.PoseMissing(1, true);
+        world.Run(30);
+        t.Check("mouth: with the face's pose gone the tongue lets go quietly", !tongue.Found && tongue.Target == null && one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _));
+        one.PoseMissing(1, false);
+        world.Run(120);
+        t.Check("mouth: and goes in again once it is back", ReferenceEquals(tongue.Target, mouth) && tongue.Weight == 1f);
 
         // Too far for a tongue: nothing.
         two.Place(new Vector3(0, 0, 0.40f), 180f, 1f);
@@ -565,6 +722,15 @@ internal static unsafe class RigTests
         world.Run(5);
         t.Check("missing: one bone is not a chain", !wrong.Plugs[0].Found && wrong.Plugs[0].Problem.Contains("at least two"));
         t.Check("missing: still nothing written", plugBody.PoseIsUntouched(out _));
+
+        // A plug hidden by scaling it to nothing: all its bones sit at its base. It says so, instead of looking
+        // for a socket it could never bend toward.
+        using var hidden = FakeCharacter.WithPlug(new Vector3(0, 0, -0.2f), 0f);
+        foreach (var name in ChainNames)
+            hidden.Rest(name).Pos = hidden.Rest("iv_ochinko_a").Pos;
+        var squeezed = world.Add(hidden, "Hidden");
+        world.Run(5);
+        t.Check("missing: a chain squeezed into one spot says so", !squeezed.Plugs[0].Found && squeezed.Plugs[0].Problem == "two chain bones sit at the same place" && hidden.PoseIsUntouched(out _));
     }
 
     private static void ScaledCharacters(T t)

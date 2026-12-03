@@ -9,12 +9,15 @@ using System.Threading.Tasks;
 using Entwine.Deform;
 using Entwine.Pairing;
 using Entwine.Relay;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Logging;
 
 namespace Entwine.Tests;
 
 /// <summary>
 /// Entwine's own pairing: the arithmetic, two plugins pairing through a mailbox, setups travelling between them,
-/// people and mailboxes that misbehave, the mailbox server's own rules, and one round through the real server.
+/// people and mailboxes that misbehave, the mailbox server's own rules, one round through the real server, and a
+/// server that is no proper mailbox at all.
 /// </summary>
 internal static class PairingTests
 {
@@ -43,6 +46,7 @@ internal static class PairingTests
         SetupsGoWrong(t);
         ServerRules(t);
         ThroughTheRealServer(t);
+        Hostile(t);
 
         (PairSync.SettleFor, PairSync.SettleAtMost, PairSync.AwaySettleFor, PairSync.AwayGap, PairSync.HoldFor, PairSync.FetchRetryAfter, PairSync.FetchEvery) = real;
         Quickly(t);
@@ -62,8 +66,8 @@ internal static class PairingTests
 
     private static bool Wait(Func<bool> until, int milliseconds = 4000)
     {
-        var deadline = DateTime.UtcNow.AddMilliseconds(milliseconds);
-        while (DateTime.UtcNow < deadline)
+        var waited = Stopwatch.StartNew();
+        while (waited.ElapsedMilliseconds < milliseconds)
         {
             if (until())
                 return true;
@@ -73,12 +77,27 @@ internal static class PairingTests
         return until();
     }
 
+    /// <summary> Runs an attempt until it ends by itself, for four seconds at most. False when something escaped it. </summary>
+    private static bool RunToEnd(PairingSession session)
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        try
+        {
+            session.RunAsync(stop.Token).Wait();
+            return true;
+        }
+        catch (AggregateException)
+        {
+            return false;
+        }
+    }
+
     private static void Words(T t)
     {
         t.Check("words: 64 of them, all different", PairWords.List.Length == 64 && PairWords.List.Distinct().Count() == 64);
         t.Check("words: short and plain", PairWords.List.All(word => word.Length is >= 4 and <= 8 && word.All(c => c is >= 'a' and <= 'z')));
         var words = PairWords.From([0x12, 0x34, 0x56, 0x78]);
-        t.Check("words: three from four bytes, the same every time", words.Length == 3 && words.SequenceEqual(PairWords.From([0x12, 0x34, 0x56, 0x99])));
+        t.Check("words: three from the first three bytes, the same every time", words.Length == 3 && words.SequenceEqual(PairWords.From([0x12, 0x34, 0x56, 0x99])));
         t.Check("words: other bytes give other words", !words.SequenceEqual(PairWords.From([0x12, 0x35, 0x56, 0x78])));
     }
 
@@ -94,7 +113,12 @@ internal static class PairingTests
         t.Check("meet: four different boxes", new[] { a.PromiseMine, a.PromiseTheirs, a.KeyMine, a.KeyTheirs }.Distinct().Count() == 4);
         t.Check("meet: addresses are 32 hex digits", MailboxStore.IsAddress(a.PromiseMine) && MailboxStore.IsAddress(a.KeyTheirs));
         t.Check("meet: another pair of characters meets somewhere else", PairCrypto.Meet(Aria, Nym).PromiseMine != a.PromiseMine);
-        t.Check("meet: exactly one of the two goes first", a.IAmFirst != b.IAmFirst);
+
+        // Worked out once outside the plugin: plugins of every version have to meet in the same place.
+        t.Check("meet: the same four boxes as in every earlier version",
+            a == new MeetAddresses("a1f6a6ad000d11f98c6769300f84b8d2", "d039d0f4eecab0a06695de19176a9ffc", "67ae7158a3088671f45299dd88789619", "ba3cff2e1448f0426519d1ce9c34e2a9"));
+        t.Check("meet: a key with its nonce, and a promise, fit in a meeting box",
+            PairCrypto.PublicKeyLength + PairCrypto.NonceLength <= MailboxStore.DefaultMeet.MaxBytes && PairCrypto.PromiseLength <= MailboxStore.DefaultMeet.MaxBytes);
 
         // Agreeing: both sides the same answer, anybody else a different one.
         using var keyA = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
@@ -114,6 +138,31 @@ internal static class PairingTests
         var (secretOther, _) = PairCrypto.Agree(keyA, pubA, nonceA, pubB, nonceB, Aria, Nym);
         t.Check("agree: the same keys under other names give another secret", !secretOther.SequenceEqual(secretA));
         _ = wordsAC;
+        t.Check("agree: only a key of the same sort is one to agree on, and not its own played back",
+            PairCrypto.CanAgree(pubB, pubA) && !PairCrypto.CanAgree(pubA, pubA) && !PairCrypto.CanAgree(RandomNumberGenerator.GetBytes(PairCrypto.PublicKeyLength), pubA)
+            && !PairCrypto.CanAgree(pubB[..^1], pubA));
+
+        // The same arithmetic as in every earlier version, from two keys and nonces fixed here, worked out once outside
+        // the plugin: plugins of different versions have to agree on the same secret and the same words.
+        static ECDiffieHellman Known(string d, string x, string y) => ECDiffieHellman.Create(new ECParameters
+        {
+            Curve = ECCurve.NamedCurves.nistP256,
+            D = Convert.FromHexString(d),
+            Q = new ECPoint { X = Convert.FromHexString(x), Y = Convert.FromHexString(y) },
+        });
+
+        using var knownA = Known("3559cf303a541226d462851367d41be06699e4a98d9202ca6455f136bed842d1",
+            "d1d9c79bd72d5e5d4814812a15bcc720ff56d4bfb9732839239ca7db1678cfe0", "a87f4e83b000a3face711ab1f8e66f69de93a9a86036a1b9b98401cb73b1c61b");
+        using var knownB = Known("0e548d7e9d887102f00dad25dac09428669006ce3b9698a7e0100bcbf1c2f129",
+            "912baa5c1f4d1238c3f6c6b380eb4ba7ead61a97e4db309072819bfae77a947f", "ad64829174fba6a414921d370f9a56b876663b655a1682bd439f7339fbdd1a18");
+        var (knownPubA, knownPubB) = (knownA.ExportSubjectPublicKeyInfo(), knownB.ExportSubjectPublicKeyInfo());
+        var (knownNonceA, knownNonceB) = (Convert.FromHexString("000102030405060708090a0b0c0d0e0f"), Convert.FromHexString("101112131415161718191a1b1c1d1e1f"));
+        var (knownSecret, knownWords) = PairCrypto.Agree(knownA, knownPubA, knownNonceA, knownPubB, knownNonceB, Aria, Mira);
+        var (knownSecretB, knownWordsB) = PairCrypto.Agree(knownB, knownPubB, knownNonceB, knownPubA, knownNonceA, Mira, Aria);
+        t.Check($"agree: the same promise, secret and words as in every earlier version ({string.Join(" ", knownWords)})",
+            Convert.ToHexStringLower(PairCrypto.Promise(knownPubA, knownNonceA)) == "ab97fb1a493a4a6174e89ce117ecff28b325784cb7169e43952dc342f9a63aa8"
+            && Convert.ToHexStringLower(knownSecret) == "f031703505117e53b79bb9a315aa7b86a85ea674c7f31344d4b9f37bc9e04ef3" && knownSecretB.SequenceEqual(knownSecret)
+            && knownWords.SequenceEqual(new[] { "kettle", "sunset", "pebble" }) && knownWordsB.SequenceEqual(knownWords));
 
         var promise = PairCrypto.Promise(pubA, nonceA);
         t.Check("promise: 32 bytes, tied to key and nonce", promise.Length == 32 && !promise.SequenceEqual(PairCrypto.Promise(pubA, nonceB)) && !promise.SequenceEqual(PairCrypto.Promise(pubB, nonceA)));
@@ -177,6 +226,17 @@ internal static class PairingTests
         t.Check("token: one per box, per computer", PairCrypto.WriteToken(device, boxA) != PairCrypto.WriteToken(device, boxM)
                                                     && PairCrypto.WriteToken(device, boxA) != PairCrypto.WriteToken(Device(), boxA)
                                                     && MailboxStore.IsToken(PairCrypto.WriteToken(device, boxA)));
+
+        // The boxes as in every earlier version, from a secret fixed here: the same addresses and write token, and a
+        // box locked once outside the plugin still opens.
+        var fixedSecret = Convert.FromHexString("8e8e1885d282b3090b917cb3348bd8fa85362efca0aa219772a6cd8851a4327b");
+        var fixedBox = PairCrypto.BoxAddress(fixedSecret, Aria);
+        var lockedElsewhere = Convert.FromHexString("01a0a1a2a3a4a5a6a7a8a9aaab5addf5c1ed5d03ad52491acab5b3b1dc3f503be583c96c833b47fbb7cea3d117b71d0ae31ed16db"
+                                                    + "0868d7b00965b5244ad1e7f865077b44a3f0988620cd021f414ab6141d868a369b75a700accaeacb004");
+        t.Check("box: the same addresses, write token and lock as in every earlier version",
+            fixedBox == "f26e03b9808f2463145548252d7b25a5" && PairCrypto.BoxAddress(fixedSecret, Mira) == "9d46586b4d3991928c7d096214853c6e"
+            && PairCrypto.WriteToken(Enumerable.Repeat((byte)0x42, 32).ToArray(), fixedBox) == "b18fc0ea0c1544691b977c883d2f95a4b1282cc8b8d076f66c514a28c2bde7d7"
+            && PairCrypto.TryOpen(fixedSecret, Aria, fixedBox, lockedElsewhere, out var openedElsewhere) && openedElsewhere == new BoxContent(1000, Aria, SetupA));
     }
 
     /// <summary> Two plugins pair. Returns the secret they agreed on. </summary>
@@ -287,6 +347,59 @@ internal static class PairingTests
         blocked.RunAsync(CancellationToken.None).Wait();
         t.Check("pairing, name taken: refuses instead of pairing with whoever sits there", blocked.Stage == PairingStage.Failed && blocked.Problem.Contains("Somebody else"));
 
+        // The mailbox says no to a meeting box for good: said at once, not tried again until time runs out.
+        var refusing = new MemoryMailbox { PutAnswer = (kind, _) => kind == MailKind.Meet ? PutResult.Refused : (PutResult?)null };
+        var turnedAway = new PairingSession(refusing, Device(), Aria, Mira, "Mira Sol", "Twintania");
+        t.Check("pairing, refused: says so at once", RunToEnd(turnedAway) && turnedAway.Stage == PairingStage.Failed && turnedAway.Problem.Contains("refused") && turnedAway.Secret == null);
+
+        // Something nobody thought of goes wrong: the attempt ends as failed instead of hanging, and nothing escapes it.
+        var odd = new MemoryMailbox { OnRead = (_, _, _) => throw new InvalidOperationException("Something odd.") };
+        odd.Plant(MailKind.Meet, meet.PromiseTheirs, new byte[PairCrypto.PromiseLength]);
+        var oddOne = new PairingSession(odd, Device(), Aria, Mira, "Mira Sol", "Twintania");
+        t.Check("pairing, something unexpected: ends as failed, and nothing escapes", RunToEnd(oddOne) && oddOne.Stage == PairingStage.Failed && oddOne.Problem.Length > 0 && oddOne.Secret == null);
+
+        // While it waits for the other side, the promise is written again now and then: however late they come, it is still there.
+        PairingSession.KeepEvery = TimeSpan.FromMilliseconds(40);
+        var quiet = new MemoryMailbox();
+        var patient = new PairingSession(quiet, Device(), Aria, Mira, "Mira Sol", "Twintania");
+        using (var stopPatient = new CancellationTokenSource())
+        {
+            var runPatient = patient.RunAsync(stopPatient.Token);
+            var waiting = Wait(() => patient.Stage == PairingStage.WaitingForThem);
+            var putsBefore = quiet.Puts;
+            Thread.Sleep(300);
+            var rewritten = quiet.Puts - putsBefore;
+            var stillWaiting = patient.Stage == PairingStage.WaitingForThem;
+            stopPatient.Cancel();
+            runPatient.Wait();
+            t.Check($"pairing: while it waits, the promise is written again now and then ({rewritten} times in 300 ms)", waiting && stillWaiting && rewritten >= 2);
+        }
+
+        PairingSession.KeepEvery = TimeSpan.FromSeconds(60);
+
+        // The other side presses at the very last moment: the keys still get time to cross, though the wait is over.
+        PairingSession.Patience = TimeSpan.FromMilliseconds(300);
+        using (var lateKey = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256))
+        using (var stopLate = new CancellationTokenSource())
+        {
+            var latePublic = lateKey.ExportSubjectPublicKeyInfo();
+            var lateNonce = RandomNumberGenerator.GetBytes(PairCrypto.NonceLength);
+            var lateBox = new MemoryMailbox();
+            lateBox.Plant(MailKind.Meet, meet.PromiseTheirs, PairCrypto.Promise(latePublic, lateNonce));
+            var late = new PairingSession(lateBox, Device(), Aria, Mira, "Mira Sol", "Twintania");
+            var runLate = late.RunAsync(stopLate.Token);
+            var exchanging = Wait(() => late.Stage == PairingStage.Exchanging);
+            Thread.Sleep(600);
+            var stillExchanging = late.Stage == PairingStage.Exchanging;
+            lateBox.Plant(MailKind.Meet, meet.KeyTheirs, latePublic.Concat(lateNonce).ToArray());
+            var crossed = Wait(() => late.Stage == PairingStage.Compare);
+            stopLate.Cancel();
+            runLate.Wait();
+            t.Check("pairing, they press at the last moment: the keys still get time to cross", exchanging && stillExchanging && crossed);
+        }
+
+        PairingSession.Patience = TimeSpan.FromSeconds(8);
+
         // The other one walks away while the words are up.
         var shared = new MemoryMailbox();
         var a = new PairingSession(shared, Device(), Aria, Mira, "Mira Sol", "Twintania");
@@ -371,6 +484,41 @@ internal static class PairingTests
         }
 
         t.Check($"in the middle: 400 attempts, the words matched {matches} times", matches == 0);
+
+        // Keys that are no keys, left as the other side's together with a promise that fits them.
+        PairingSession Against(byte[] key)
+        {
+            var nonce = RandomNumberGenerator.GetBytes(PairCrypto.NonceLength);
+            var planted = new MemoryMailbox();
+            planted.Plant(MailKind.Meet, meet.PromiseTheirs, PairCrypto.Promise(key, nonce));
+            planted.Plant(MailKind.Meet, meet.KeyTheirs, key.Concat(nonce).ToArray());
+            return new PairingSession(planted, Device(), Aria, Mira, "Mira Sol", "Twintania");
+        }
+
+        // Junk, or a real key under the name of a curve nobody uses: somebody is in between, and it says so.
+        using var genuine = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var otherCurve = genuine.ExportSubjectPublicKeyInfo();
+        otherCurve[22] ^= 0x7f;
+        var junk = Against(RandomNumberGenerator.GetBytes(PairCrypto.PublicKeyLength));
+        var foreign = Against(otherCurve);
+        t.Check("in the middle, a key of another sort: refused as somebody in between, and nothing escapes",
+            RunToEnd(junk) && RunToEnd(foreign) && new[] { junk, foreign }.All(session => session.Stage == PairingStage.Failed && session.Problem.Contains("interfering") && session.Secret == null));
+
+        // A key of the right sort whose point is not on the curve: it makes no sense, and that is all.
+        var offCurve = Against(genuine.ExportSubjectPublicKeyInfo()[..^64].Concat(RandomNumberGenerator.GetBytes(64)).ToArray());
+        t.Check("in the middle, a key that does not hold together: made no sense, and nothing escapes",
+            RunToEnd(offCurve) && offCurve.Stage == PairingStage.Failed && offCurve.Problem.Contains("made no sense") && offCurve.Secret == null);
+
+        // Its own promise and key played back to it as the other side's. Nobody could use what that gives, and still
+        // it is refused: somebody is in between.
+        var echoing = new MemoryMailbox();
+        echoing.Plant(MailKind.Meet, meet.PromiseTheirs, new byte[PairCrypto.PromiseLength]);
+        echoing.Plant(MailKind.Meet, meet.KeyTheirs, [0]);
+        echoing.OnRead = (kind, address, data) => address == meet.PromiseTheirs ? echoing.Peek(kind, meet.PromiseMine) ?? data
+            : address == meet.KeyTheirs ? echoing.Peek(kind, meet.KeyMine) ?? data : data;
+        var echoed = new PairingSession(echoing, Device(), Aria, Mira, "Mira Sol", "Twintania");
+        t.Check("in the middle, its own key played back to it: refused as somebody in between",
+            RunToEnd(echoed) && echoed.Stage == PairingStage.Failed && echoed.Problem.Contains("interfering") && echoed.Secret == null);
     }
 
     private sealed class Clock
@@ -613,6 +761,12 @@ internal static class PairingTests
         Round("ENT1:newer");
         t.Check("faults: an old box played back is not taken for news", mira.ReceivedOf(Aria) == "ENT1:newer");
 
+        // A box locked with the pair's secret, at the right address, that says it comes from somebody else.
+        var impostor = new BoxContent(clock.Now + 60_000, Nym, "ENT1:not-from-aria");
+        box.Plant(MailKind.Box, ariaBox, PairCrypto.Seal(secret, Aria, ariaBox, impostor), PairCrypto.WriteToken(deviceA, ariaBox));
+        Round("ENT1:newer");
+        t.Check("faults: a box that says it comes from somebody else is not taken", mira.ReceivedOf(Aria) == "ENT1:newer" && mira.StatusOf(Aria).Problem.Length > 0);
+
         // The mailbox changes a box.
         Round("ENT1:third");
         var bent = (byte[])box.Peek(MailKind.Box, ariaBox)!.Clone();
@@ -658,6 +812,21 @@ internal static class PairingTests
         broken.Update(Aria, SetupA, [new PairLink { Identity = Mira, Secret = "not base64!" }], deviceA, [Mira]);
         broken.StepAsync(CancellationToken.None).Wait();
         t.Check("faults: a pair with a damaged secret is left alone", quiet.Puts == 0 && quiet.Reads == 0);
+
+        // The mailbox does not take a setup: said on the pair, and tried again a while later, not at once.
+        var picky = new MemoryMailbox { PutAnswer = (_, _) => PutResult.Refused };
+        var pickyClock = new Clock();
+        var turnedAway = new PairSync(picky, pickyClock.Read, pickyClock.Read);
+        turnedAway.Update(Aria, SetupA, [Link(Mira, secret)], deviceA, []);
+        turnedAway.StepAsync(CancellationToken.None).Wait();
+        var said = !turnedAway.StatusOf(Mira).Published && turnedAway.StatusOf(Mira).Problem.Length > 0;
+        picky.PutAnswer = null;
+        turnedAway.StepAsync(CancellationToken.None).Wait();
+        var notAtOnce = !turnedAway.StatusOf(Mira).Published;
+        pickyClock.Pass(PairSync.RetryAfter + TimeSpan.FromSeconds(1));
+        turnedAway.StepAsync(CancellationToken.None).Wait();
+        t.Check("faults: a setup the mailbox does not take is said on the pair, and tried again a while later",
+            said && notAtOnce && turnedAway.StatusOf(Mira).Published && turnedAway.StatusOf(Mira).Problem.Length == 0);
     }
 
     private static void ServerRules(T t)
@@ -792,6 +961,128 @@ internal static class PairingTests
         using var lost = new HttpMailbox(nowhere, "test");
         t.Check("no server: writing says unreachable", lost.PutAsync(MailKind.Box, "abcdefabcdefabcdefabcdefabcdefab", [1], "token-of-the-first-writer", CancellationToken.None).Result == PutResult.Unreachable);
         t.Check("no server: reading says unreachable", lost.ReadAsync(MailKind.Box, ["abcdefabcdefabcdefabcdefabcdefab"], null, CancellationToken.None).Result == null);
+    }
+
+    /// <summary>
+    /// A server at the mailbox's address that is no proper mailbox, as any address a user is talked into could be:
+    /// answers far too large, answers that make no sense, a greeting that tells tales, one that sends the plugin
+    /// elsewhere, and what each answer to a write means.
+    /// </summary>
+    private static void Hostile(T t)
+    {
+        const string asked = "0123456789abcdef0123456789abcdef";
+        const string alsoAsked = "11111111111111111111111111111111";
+        const string notAsked = "ffffffffffffffffffffffffffffffff";
+        const string greeting = "{\"name\":\"entwine-mailbox\",\"version\":1,\"wait\":25}";
+        static byte[] Utf8(string text) => System.Text.Encoding.UTF8.GetBytes(text);
+
+        // What it answers next: a status, and a body of a head, so many filler bytes, and a tail.
+        var (status, type, head, fill, filler, tail) = (200, "application/json", string.Empty, 0, ' ', string.Empty);
+        void Next(int code, string text = "", string kind = "application/json", int pad = 0, char padWith = ' ', string end = "")
+            => (status, type, head, fill, filler, tail) = (code, kind, text, pad, padWith, end);
+
+        var elsewhere = 0;
+        var builder = WebApplication.CreateBuilder(["--urls", "http://127.0.0.1:0"]);
+        builder.Logging.ClearProviders();
+        var app = builder.Build();
+        app.Run(async context =>
+        {
+            var response = context.Response;
+            if (context.Request.Path.Value == "/elsewhere")
+            {
+                // Where it sends the plugin: a mailbox in every way, but not the one the user gave.
+                Interlocked.Increment(ref elsewhere);
+                response.ContentType = "application/json";
+                await response.Body.WriteAsync(Utf8(greeting));
+                return;
+            }
+
+            response.StatusCode = status;
+            if (status == 307)
+                response.Headers.Location = "/elsewhere";
+            response.ContentType = type;
+            try
+            {
+                await response.Body.WriteAsync(Utf8(head), context.RequestAborted);
+                var chunk = Utf8(new string(filler, 64 * 1024));
+                for (var left = fill; left > 0; left -= chunk.Length)
+                    await response.Body.WriteAsync(chunk.AsMemory(0, Math.Min(left, chunk.Length)), context.RequestAborted);
+                await response.Body.WriteAsync(Utf8(tail), context.RequestAborted);
+            }
+            catch (Exception e) when (e is System.IO.IOException or OperationCanceledException)
+            {
+                // The plugin hung up halfway, as it should on an answer that large.
+            }
+        });
+
+        app.StartAsync().Wait();
+        try
+        {
+            HttpMailbox.TryParseAddress(app.Urls.First(), out var address);
+            using var mailbox = new HttpMailbox(address, "test");
+            MailRead? Read() => mailbox.ReadAsync(MailKind.Box, [asked, alsoAsked], null, CancellationToken.None).Result;
+            PutResult Put() => mailbox.PutAsync(MailKind.Box, asked, [1, 2, 3], "token-of-the-first-writer", CancellationToken.None).Result;
+            bool Hello() => mailbox.HelloAsync(CancellationToken.None).Result;
+
+            // Far larger than any answer a mailbox gives: given up on as it comes in, not kept in the game.
+            Next(200, $"{{\"found\":{{\"{asked}\":{{\"etag\":\"x\",\"data\":\"", pad: 5 << 20, padWith: 'A', end: "\"}}}");
+            var hugeRead = Read();
+            Next(200, greeting, pad: 5 << 20);
+            var hugeHello = Hello();
+            t.Check("hostile mailbox: an answer far larger than any mailbox gives is given up on", hugeRead == null && !hugeHello && mailbox.Answered == false);
+
+            // Answers that make no sense are no answers; of one that is half right, only what was asked about and can be read counts.
+            Next(200, "{\"found\":{");
+            var cutShort = Read();
+            Next(200, "{\"found\":[]}");
+            var wrongShape = Read();
+            Next(200, "<html><body>Welcome!</body></html>", "text/html");
+            var page = Read();
+            var pageGreets = Hello();
+            Next(200, $"{{\"found\":{{\"{asked}\":{{\"etag\":\"a\",\"data\":\"AQID\"}},\"{alsoAsked}\":{{\"etag\":\"b\",\"data\":\"not base64!\"}},"
+                      + $"\"{notAsked}\":{{\"etag\":\"c\",\"data\":\"AQID\"}}}},\"same\":[\"{alsoAsked}\",\"{notAsked}\",null]}}");
+            var mixed = Read();
+            t.Check("hostile mailbox: answers that make no sense are none, and of a half-right one only what was asked about and can be read is taken",
+                cutShort == null && wrongShape == null && page == null && !pageGreets
+                && mixed is { Found.Count: 1 } && mixed.Found[asked].Data.SequenceEqual(new byte[] { 1, 2, 3 }) && mixed.Same.Count == 1 && mixed.Same.Contains(alsoAsked));
+
+            // A greeting that says it can hold a read for ever is believed for a minute at most.
+            Next(200, $"{{\"name\":\"entwine-mailbox\",\"version\":1,\"wait\":{int.MaxValue}}}");
+            t.Check("hostile mailbox: a greeting that says it holds a read for ever is believed for a minute at most", Hello() && mailbox.HoldsFor == 60);
+
+            // One that sends the plugin elsewhere is not followed: no box and no write token goes anywhere else.
+            Next(307);
+            var sentAway = Put();
+            var greetedAway = Hello();
+            t.Check("hostile mailbox: one that sends the plugin elsewhere is not followed there", sentAway == PutResult.Unreachable && !greetedAway && elsewhere == 0);
+
+            // What each answer to a write means. The mailbox's own no is final; being told to wait, or what answers in
+            // its place while it restarts, is tried again later.
+            var meanings = new (int Status, PutResult Means)[]
+            {
+                (200, PutResult.Stored), (403, PutResult.NotYours), (400, PutResult.Refused), (413, PutResult.Refused), (507, PutResult.Refused),
+                (429, PutResult.Unreachable), (404, PutResult.Unreachable), (502, PutResult.Unreachable), (503, PutResult.Unreachable),
+            };
+            var misread = new List<int>();
+            foreach (var (given, means) in meanings)
+            {
+                Next(given);
+                if (Put() != means)
+                    misread.Add(given);
+            }
+
+            Next(429);
+            var waitIsAnAnswer = Put() == PutResult.Unreachable && mailbox.Answered == true;
+            Next(502);
+            var standInIsNone = Put() == PutResult.Unreachable && mailbox.Answered == false;
+            t.Check($"hostile mailbox: its own no is final, and being told to wait or a stand-in's answer is tried again{(misread.Count > 0 ? $" (misread: {string.Join(", ", misread)})" : string.Empty)}",
+                misread.Count == 0 && waitIsAnAnswer && standInIsNone);
+        }
+        finally
+        {
+            app.StopAsync().Wait();
+            app.DisposeAsync().AsTask().Wait();
+        }
     }
 
     /// <summary> The little waits that make it quick without flooding the mailbox, on a clock that is moved by hand. </summary>

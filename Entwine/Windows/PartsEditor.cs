@@ -16,12 +16,19 @@ namespace Entwine.Windows;
 /// </summary>
 internal sealed partial class PartsEditor
 {
+    // As many parts of each kind as a setup holds, and the longest names, as CharacterSetup.Sanitize keeps them.
+    private const int MaxPlugs = 4, MaxSockets = 8, MaxHands = 4, MaxReactions = 12;
+    private const int NameLength = 32, BoneLength = 64, ChainLength = 512;
+
     private readonly Plugin plugin;
 
     // Which bones the chosen character's body has.
     private readonly SkeletonView view = new();
     private readonly HashSet<string> bonesLogged = new(StringComparer.Ordinal);
     private readonly BoneCombo boneCombo = new();
+
+    // The ready-made parts the rows at the top stand for, while the list below is put together.
+    private readonly HashSet<string> templatesShown = new(StringComparer.Ordinal);
 
     // The part whose settings are open; only one at a time keeps the list short.
     private object? adjusting;
@@ -118,13 +125,8 @@ internal sealed partial class PartsEditor
         ImGui.PushID(template.Id);
 
         var on = PartTemplates.IsOn(setup, template.Id);
-        bool? onBody = has == null ? null : template.Needs.All(has.Contains);
-        object? part = template.Kind switch
-        {
-            PartKind.Plug => (setup.Plugs ?? []).FirstOrDefault(p => p.Template == template.Id),
-            PartKind.Socket => (setup.Sockets ?? []).FirstOrDefault(s => s.Template == template.Id),
-            _ => (setup.Hands ?? []).FirstOrDefault(h => h.Template == template.Id),
-        };
+        bool? onBody = has == null ? null : HasAll(has, template.Needs);
+        var part = TemplatePart(setup, template);
 
         if (DrawRow(template.Label, null, template.Description, ref on, member, part, onBody, template.Kind, on && part != null))
         {
@@ -141,22 +143,25 @@ internal sealed partial class PartsEditor
     /// <summary> Parts the user made by clicking on the body. </summary>
     private void DrawOwnParts(CharacterSetup setup, SceneMember? member, HashSet<string>? has)
     {
+        // A part made on the bones of a ready-made one is taken for that part when the setup is loaded again. The
+        // row at the top stands for the first of them only, so every further one stays in this list.
+        templatesShown.Clear();
         var own = new List<(object Part, string Name, PartKind Kind, bool? OnBody)>();
         foreach (var plug in setup.Plugs ?? [])
         {
-            if (plug.Template.Length == 0)
+            if (plug.Template.Length == 0 || !templatesShown.Add(plug.Template))
                 own.Add((plug, plug.Name, PartKind.Plug, has == null ? null : FirstBone(plug.Bones) is { Length: > 0 } first && has.Contains(first)));
         }
 
         foreach (var socket in setup.Sockets ?? [])
         {
-            if (socket.Template.Length == 0)
+            if (socket.Template.Length == 0 || !templatesShown.Add(socket.Template))
                 own.Add((socket, socket.Name, PartKind.Socket, has?.Contains(socket.Bone)));
         }
 
         foreach (var hand in setup.Hands ?? [])
         {
-            if (hand.Template.Length == 0)
+            if (hand.Template.Length == 0 || !templatesShown.Add(hand.Template))
                 own.Add((hand, hand.Name, PartKind.Hand, has == null ? null : has.Contains(hand.Upper) && has.Contains(hand.Lower) && has.Contains(hand.End)));
         }
 
@@ -171,7 +176,7 @@ internal sealed partial class PartsEditor
             ImGui.PushID($"own{i}");
 
             var on = IsEnabled(part);
-            if (DrawRow(name.Length > 0 ? name : "Unnamed", kind.ToString().ToLowerInvariant(), null, ref on, member, part, onBody, kind, true))
+            if (DrawRow(name.Length > 0 ? name : "Unnamed", KindWord(kind), null, ref on, member, part, onBody, kind, true))
             {
                 SetEnabled(part, on);
                 Config.Save();
@@ -193,41 +198,142 @@ internal sealed partial class PartsEditor
         var start = ImGui.GetCursorPosX();
         var flipped = Ui.Switch("##on", ref on, kind == PartKind.Hand ? Theme.Blend(0.5f) : Theme.Pink);
         ImGui.SameLine(0f, 10f * S);
+
+        // What it is doing has a column of its own, in the room that is left before the button. A name too long to
+        // end before that column is cut short and shown whole under the mouse; the kind of part only follows the
+        // name while there is room for both.
+        var frame = ImGui.GetFrameHeight();
+        var buttonX = ImGui.GetContentRegionMax().X - frame;
+        var statusX = start + 168f * S;
+        var (status, colour) = Status(member, part, on, onBody, kind);
+        var room = (status.Length > 0 ? statusX : buttonX) - 8f * S - ImGui.GetCursorPosX();
+        var shown = Ui.Fit(label, room);
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(on ? Theme.Text : Theme.Muted, label);
-        if (description != null && ImGui.IsItemHovered())
-            Ui.Tooltip(description);
-        if (kindNote != null)
+        ImGui.TextColored(on ? Theme.Text : Theme.Muted, shown);
+        if (ImGui.IsItemHovered() && (description != null || !ReferenceEquals(shown, label)))
+            Ui.Tooltip(description ?? label);
+        if (kindNote != null && ImGui.CalcTextSize(label).X + 6f * S + ImGui.CalcTextSize(kindNote).X <= room)
         {
             ImGui.SameLine(0f, 6f * S);
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Theme.Faint, kindNote);
         }
 
-        // What it is doing, in the room that is left before the button.
-        var frame = ImGui.GetFrameHeight();
-        var buttonX = ImGui.GetContentRegionMax().X - frame;
-        var (status, colour) = Status(member, part, on, onBody, kind);
         if (status.Length > 0)
         {
-            ImGui.SameLine(start + 168f * S);
+            ImGui.SameLine(statusX);
             ImGui.AlignTextToFramePadding();
             ImGui.PushTextWrapPos(buttonX - 8f * S);
             ImGui.TextColored(colour, status);
             ImGui.PopTextWrapPos();
         }
 
+        // An open panel can always be closed again, also once its part is switched off.
         ImGui.SameLine(buttonX);
-        ImGui.BeginDisabled(!adjustable || part == null);
         var open = part != null && ReferenceEquals(adjusting, part);
+        ImGui.BeginDisabled(part == null || (!adjustable && !open));
         if (Ui.IconButton("adjust", open ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.SlidersH, open ? "Close" : "Adjust", open ? Theme.Pink : null))
             adjusting = open ? null : part;
         ImGui.EndDisabled();
         return flipped;
     }
 
+    /// <summary> A plug's chain bones one by one, split the way the link engine splits them. </summary>
+    private static string[] ChainBones(string? bones)
+        => (bones ?? string.Empty).Split([',', ';', ' ', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     private static string FirstBone(string bones)
-        => (bones ?? string.Empty).Split([',', ';', ' ', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? string.Empty;
+    {
+        var names = ChainBones(bones);
+        return names.Length > 0 ? names[0] : string.Empty;
+    }
+
+    private static string KindWord(PartKind kind) => kind switch
+    {
+        PartKind.Plug => "plug",
+        PartKind.Socket => "socket",
+        _ => "hand",
+    };
+
+    private static bool HasAll(HashSet<string> has, string[] needs)
+    {
+        foreach (var need in needs)
+        {
+            if (!has.Contains(need))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary> The part a ready-made part's row stands for: the first one made from it, as PartTemplates takes it too. </summary>
+    private static object? TemplatePart(CharacterSetup setup, PartTemplate template)
+    {
+        switch (template.Kind)
+        {
+            case PartKind.Plug:
+                foreach (var plug in setup.Plugs ?? [])
+                {
+                    if (plug.Template == template.Id)
+                        return plug;
+                }
+
+                return null;
+
+            case PartKind.Socket:
+                foreach (var socket in setup.Sockets ?? [])
+                {
+                    if (socket.Template == template.Id)
+                        return socket;
+                }
+
+                return null;
+
+            default:
+                foreach (var hand in setup.Hands ?? [])
+                {
+                    if (hand.Template == template.Id)
+                        return hand;
+                }
+
+                return null;
+        }
+    }
+
+    // What the engine made of one part this frame.
+
+    private static PlugState? StateOf(Member runtime, PlugSetup plug)
+    {
+        foreach (var state in runtime.Plugs)
+        {
+            if (ReferenceEquals(state.Setup, plug))
+                return state;
+        }
+
+        return null;
+    }
+
+    private static SocketState? StateOf(Member runtime, SocketSetup socket)
+    {
+        foreach (var state in runtime.Sockets)
+        {
+            if (ReferenceEquals(state.Setup, socket))
+                return state;
+        }
+
+        return null;
+    }
+
+    private static HandState? StateOf(Member runtime, HandSetup hand)
+    {
+        foreach (var state in runtime.Hands)
+        {
+            if (ReferenceEquals(state.Setup, hand))
+                return state;
+        }
+
+        return null;
+    }
 
     private static bool IsEnabled(object part) => part switch
     {
@@ -269,27 +375,27 @@ internal sealed partial class PartsEditor
         switch (part)
         {
             case PlugSetup plug:
-                var plugState = member.Runtime.Plugs.FirstOrDefault(s => ReferenceEquals(s.Setup, plug));
+                var plugState = StateOf(member.Runtime, plug);
                 if (plugState == null || !plugState.Found)
                     return (plugState?.Problem is { Length: > 0 } problem ? problem : "ready", Theme.Warn);
-                if (plugState.Target != null && plugState.Weight > 0.01f)
-                    return (plugState.Depth > 0.0005f ? $"in {Words.SocketLabel(plugState.Target)}" : $"reaching for {Words.SocketLabel(plugState.Target)}", Theme.Blend(0.5f));
+                if (Words.IsLinked(plugState))
+                    return (Words.Linked(plugState), Theme.Blend(0.5f));
                 return ("ready, nothing in reach", Theme.Good);
 
             case SocketSetup socket:
-                var socketState = member.Runtime.Sockets.FirstOrDefault(s => ReferenceEquals(s.Setup, socket));
+                var socketState = StateOf(member.Runtime, socket);
                 if (socketState == null || !socketState.Found)
                     return (socketState?.Problem is { Length: > 0 } problem2 ? problem2 : "ready", Theme.Warn);
-                if (socketState.Occupant != null && socketState.Amount > 0.001f)
-                    return ($"reacting to {socketState.Occupant.Owner.Label}", Theme.Blend(0.5f));
+                if (Words.IsReacting(socketState))
+                    return (Words.ReactingTo(socketState), Theme.Blend(0.5f));
                 return ("ready", Theme.Good);
 
             case HandSetup hand:
-                var handState = member.Runtime.Hands.FirstOrDefault(s => ReferenceEquals(s.Setup, hand));
+                var handState = StateOf(member.Runtime, hand);
                 if (handState == null || !handState.Found)
                     return (handState?.Problem is { Length: > 0 } problem3 ? problem3 : "ready", Theme.Warn);
-                if (handState.Partner != null && handState.Weight > 0.01f)
-                    return ($"holding {Words.HandLabel(handState.Partner)}", Theme.Blend(0.5f));
+                if (Words.IsHolding(handState))
+                    return (Words.Holding(handState), Theme.Blend(0.5f));
                 return ("ready, free", Theme.Good);
         }
 
@@ -311,7 +417,7 @@ internal sealed partial class PartsEditor
         {
             var name = part switch { PlugSetup p => p.Name, SocketSetup s => s.Name, HandSetup h => h.Name, _ => string.Empty };
             ImGui.SetNextItemWidth(200f * S);
-            if (ImGui.InputText("Name", ref name, 32))
+            if (ImGui.InputText("Name", ref name, NameLength))
             {
                 switch (part)
                 {
@@ -368,7 +474,7 @@ internal sealed partial class PartsEditor
                 Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", v => hand.FingerCurl = v,
                     "How far the fingers close around the other hand. 0 leaves them as the animation has them.");
                 var facePalms = hand.FacePalms;
-                if (Ui.Switch("Turn the palm toward the other hand", ref facePalms,
+                if (Ui.LabeledSwitch("Turn the palm toward the other hand", ref facePalms,
                         "While holding, the wrist turns so the two palms touch and the hands lie across each other. Both hands need this on. Off: the hand keeps the angle the animation gave it."))
                 {
                     hand.FacePalms = facePalms;
@@ -421,17 +527,11 @@ internal sealed partial class PartsEditor
 
     private void Slider(string label, float value, float min, float max, string format, Action<float> set, string? help = null)
     {
-        ImGui.SetNextItemWidth(200f * S);
-        var v = value;
-        if (ImGui.SliderFloat(label, ref v, min, max, format))
-            set(Math.Clamp(v, min, max));
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        if (Ui.Slider(label, value, min, max, format, set, help))
             Config.Save();
-        if (help != null)
-            Ui.Help(help);
     }
 
-    // X, Y and Z in the colours of the three lines drawn on the body.
+    // X, Y and Z in the colours of the three lines drawn on the body, a little lighter so they read on the dark window.
     private static readonly (string Name, Vector4 Colour)[] SpotAxes =
     [
         ("X", new Vector4(1f, 0.36f, 0.36f, 1f)),
@@ -515,20 +615,20 @@ internal sealed partial class PartsEditor
         Ui.Heading(FontAwesomeIcon.Crosshairs, "Something else? Add it by clicking on the body");
         var can = member != null && bodyHere;
 
-        ImGui.BeginDisabled(!can || (setup.Sockets?.Count ?? 0) >= 8);
+        ImGui.BeginDisabled(!can || (setup.Sockets?.Count ?? 0) >= MaxSockets);
         if (Ui.Button("A socket", FontAwesomeIcon.DotCircle, tooltip: "Click the one bone where things should go in, for example a mouth or a hand."))
             PickSocket(setup, member!, null);
         ImGui.EndDisabled();
 
         ImGui.SameLine();
-        ImGui.BeginDisabled(!can || (setup.Plugs?.Count ?? 0) >= 4);
+        ImGui.BeginDisabled(!can || (setup.Plugs?.Count ?? 0) >= MaxPlugs);
         if (Ui.Button("A plug", FontAwesomeIcon.LongArrowAltRight,
                 tooltip: "Click the first bone of a chain, for example a tail. The bones below join by themselves; shift-click another bone to end the chain there."))
             PickPlug(setup, member!, null);
         ImGui.EndDisabled();
 
         ImGui.SameLine();
-        ImGui.BeginDisabled(!can || (setup.Hands?.Count ?? 0) >= 4);
+        ImGui.BeginDisabled(!can || (setup.Hands?.Count ?? 0) >= MaxHands);
         if (Ui.Button("A hand", FontAwesomeIcon.HandPaper, tooltip: "Click a hand, or anything at the end of a limb. The two bones above it become its arm."))
             PickHand(setup, member!, null);
         ImGui.EndDisabled();
@@ -539,12 +639,24 @@ internal sealed partial class PartsEditor
         Ui.EndCard();
     }
 
+    // A pick waits for a click on the body, and meanwhile the setup can change under it: the part can be removed or
+    // replaced by a pasted code or the defaults, and parts can be added. The callbacks check again before they write.
+    private const string PartGone = "That part was removed or replaced while you were picking, so nothing changed.";
+
+    private static string Full(int most, string kind) => $"This character has {most} {kind} already, as many as it can have. Nothing was added.";
+
     private void PickSocket(CharacterSetup setup, SceneMember member, SocketSetup? existing)
     {
         plugin.Picker.Start(member, PickKind.Socket, "click the bone where things should go in.", names =>
         {
             if (names.Count == 0 || names[0].Length == 0)
                 return;
+
+            if (existing != null ? setup.Sockets?.Contains(existing) != true : (setup.Sockets?.Count ?? 0) >= MaxSockets)
+            {
+                Say(existing != null ? PartGone : Full(MaxSockets, "sockets"), bad: true);
+                return;
+            }
 
             var bone = names[0];
             if (existing != null)
@@ -571,7 +683,7 @@ internal sealed partial class PartsEditor
 
     private void PickPlug(CharacterSetup setup, SceneMember member, PlugSetup? existing)
     {
-        var current = existing?.Bones.Split([',', ';', ' ', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var current = existing != null ? ChainBones(existing.Bones) : null;
         plugin.Picker.Start(member, PickKind.Chain,
             "click the first bone of the chain. The bones below it join by themselves; shift-click another bone to end the chain there.",
             names =>
@@ -579,6 +691,12 @@ internal sealed partial class PartsEditor
                 names.RemoveAll(n => n.Length == 0);
                 if (names.Count < 2)
                     return;
+
+                if (existing != null ? setup.Plugs?.Contains(existing) != true : (setup.Plugs?.Count ?? 0) >= MaxPlugs)
+                {
+                    Say(existing != null ? PartGone : Full(MaxPlugs, "plugs"), bad: true);
+                    return;
+                }
 
                 var bones = string.Join(", ", names);
                 if (existing != null)
@@ -603,6 +721,12 @@ internal sealed partial class PartsEditor
         {
             if (names.Count < 3 || names[0].Length == 0 || names[1].Length == 0 || names[2].Length == 0)
                 return;
+
+            if (existing != null ? setup.Hands?.Contains(existing) != true : (setup.Hands?.Count ?? 0) >= MaxHands)
+            {
+                Say(existing != null ? PartGone : Full(MaxHands, "hands"), bad: true);
+                return;
+            }
 
             var hand = existing;
             if (hand == null)

@@ -17,7 +17,7 @@ internal struct PlugSettings
     /// <summary> How far the chain may stretch right now to reach the socket; 1 = not at all. </summary>
     public float MaxStretch;
 
-    /// <summary> Most bend per joint in degrees; 180 or more means no limit. </summary>
+    /// <summary> Most bend per joint in degrees; 179 or more, or 0 or less, means no limit. </summary>
     public float MaxBendDegrees;
 }
 
@@ -101,7 +101,12 @@ internal sealed class PlugSolver
 
     private Vector3 p0, p1, p2, p3, inward;
 
-    public bool Solve(ReadOnlySpan<Xform> rest, in SocketTarget socket, in PlugSettings settings)
+    /// <summary>
+    /// The first part of <see cref="Solve"/> on its own: how long the chain is, how far away and how far off its
+    /// line the socket lies, and how strongly the plug would react to it. Enough to choose between sockets. Nothing
+    /// is bent: the bones and the path keep what the last full solve left in them.
+    /// </summary>
+    public bool Assess(ReadOnlySpan<Xform> rest, in SocketTarget socket, in PlugSettings settings)
     {
         Valid = false;
         Engage = 0f;
@@ -136,9 +141,6 @@ internal sealed class PlugSolver
         length += tip;
         Length = length;
 
-        for (var i = 0; i < n; i++)
-            lengthAxis[i] = DeformMath.DominantAxis(Vector3.Transform(restDir[i], Quaternion.Conjugate(rest[i].Rot)));
-
         var root = rest[0].Pos;
         var toSocket = socket.Pos - root;
         var distance = toSocket.Length();
@@ -161,6 +163,22 @@ internal sealed class PlugSolver
             byApproach = 1f - DeformMath.SmoothStep(95f, 125f, DeformMath.AngleDegrees(approach, socket.Accept));
 
         Engage = byDistance * byAngle * byApproach;
+        return true;
+    }
+
+    public bool Solve(ReadOnlySpan<Xform> rest, in SocketTarget socket, in PlugSettings settings)
+    {
+        if (!Assess(rest, socket, settings))
+            return false;
+
+        var n = rest.Length;
+        var length = Length;
+        var root = rest[0].Pos;
+        var distance = Distance;
+        var approach = distance > 1e-5f ? (socket.Pos - root) / distance : restDir[0];
+
+        for (var i = 0; i < n; i++)
+            lengthAxis[i] = DeformMath.DominantAxis(Vector3.Transform(restDir[i], Quaternion.Conjugate(rest[i].Rot)));
 
         // The path.
         inward = socket.HasInward && socket.Inward.LengthSquared() > 1e-8f ? Vector3.Normalize(socket.Inward) : approach;

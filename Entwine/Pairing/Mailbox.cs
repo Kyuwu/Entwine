@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -24,9 +26,10 @@ internal enum PutResult
     /// <summary> Somebody else holds that box. </summary>
     NotYours,
 
-    /// <summary> The mailbox answered, and said no for another reason. </summary>
+    /// <summary> The mailbox answered, and said no for another reason that asking again soon would not change: malformed, too large, or no room. </summary>
     Refused,
 
+    /// <summary> No answer that settles it: the mailbox could not be reached, said to wait a moment, or something else answered in its place. Worth trying again. </summary>
     Unreachable,
 }
 
@@ -62,6 +65,12 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
     /// <summary> How long a call may take before the mailbox counts as not answering. </summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(8);
 
+    /// <summary>
+    /// The most an answer may hold. The largest a mailbox gives is a read of 64 full boxes, about 400 KB; anything
+    /// larger is given up on as it comes in, before it can fill the game's memory.
+    /// </summary>
+    private const int MaxAnswerBytes = 1 << 20;
+
     private readonly HttpClient http;
     private volatile int answered;
     private volatile int holdsFor;
@@ -74,8 +83,14 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
 
     public HttpMailbox(Uri address, string version)
     {
-        // Each call brings its own limit, because a held read is meant to take long.
-        http = new HttpClient { BaseAddress = address, Timeout = Timeout.InfiniteTimeSpan };
+        // Each call brings its own limit, because a held read is meant to take long. A mailbox that sends the plugin
+        // elsewhere is not followed: boxes and their write tokens go to the address the user gave, and nowhere else.
+        http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None })
+        {
+            BaseAddress = address,
+            Timeout = Timeout.InfiniteTimeSpan,
+            MaxResponseContentBufferSize = MaxAnswerBytes,
+        };
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"Entwine/{version}");
     }
 
@@ -111,7 +126,7 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
             holdsFor = isOne ? Math.Clamp(hello!.Wait, 0, 60) : 0;
             return isOne;
         }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException or JsonException)
         {
             cancel.ThrowIfCancellationRequested();
             answered = 2;
@@ -125,13 +140,13 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
 
     private sealed class Hello
     {
-        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        [JsonPropertyName("name")]
         public string? Name { get; set; }
 
-        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        [JsonPropertyName("version")]
         public int Version { get; set; }
 
-        [System.Text.Json.Serialization.JsonPropertyName("wait")]
+        [JsonPropertyName("wait")]
         public int Wait { get; set; }
     }
 
@@ -150,12 +165,20 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
         {
             using var request = new HttpRequestMessage(HttpMethod.Put, $"v1/{Path(kind)}/{address}") { Content = new ByteArrayContent(data) };
             request.Headers.Add(TokenHeader, token);
-            using var response = await http.SendAsync(request, limit.Token).ConfigureAwait(false);
-            Note(response.StatusCode);
-            if (response.IsSuccessStatusCode)
-                return PutResult.Stored;
 
-            return response.StatusCode == HttpStatusCode.Forbidden ? PutResult.NotYours : PutResult.Refused;
+            // Only the status counts; whatever comes with it is left unread.
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
+            Note(response.StatusCode);
+
+            // The mailbox's own no is final: not this computer's box, malformed, too large, or no room. Being told to
+            // wait, and whatever answers in its place while it restarts, count as not reached: the write is tried again.
+            return (int)response.StatusCode switch
+            {
+                >= 200 and < 300 => PutResult.Stored,
+                403 => PutResult.NotYours,
+                400 or 413 or 507 => PutResult.Refused,
+                _ => PutResult.Unreachable,
+            };
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException)
         {
@@ -180,10 +203,12 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
             if (answer == null)
                 return null;
 
+            // Only the boxes that were asked about: whatever else an answer holds is left out.
+            var asked = new HashSet<string>(addresses, StringComparer.Ordinal);
             var read = new MailRead();
             foreach (var (address, box) in answer.Found ?? [])
             {
-                if (box?.Data == null || box.Etag == null)
+                if (!asked.Contains(address) || box?.Data == null || box.Etag == null)
                     continue;
 
                 try
@@ -197,10 +222,14 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
             }
 
             foreach (var address in answer.Same ?? [])
-                read.Same.Add(address);
+            {
+                if (asked.Contains(address))
+                    read.Same.Add(address);
+            }
+
             return read;
         }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException or JsonException)
         {
             cancel.ThrowIfCancellationRequested();
             answered = 2;
@@ -212,32 +241,32 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
 
     private sealed class ReadBody
     {
-        [System.Text.Json.Serialization.JsonPropertyName("ids")]
+        [JsonPropertyName("ids")]
         public IReadOnlyList<string>? Ids { get; set; }
 
-        [System.Text.Json.Serialization.JsonPropertyName("have")]
+        [JsonPropertyName("have")]
         public IReadOnlyDictionary<string, string>? Have { get; set; }
 
-        [System.Text.Json.Serialization.JsonPropertyName("wait")]
-        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        [JsonPropertyName("wait")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int Wait { get; set; }
     }
 
     private sealed class ReadAnswer
     {
-        [System.Text.Json.Serialization.JsonPropertyName("found")]
+        [JsonPropertyName("found")]
         public Dictionary<string, AnswerBox?>? Found { get; set; }
 
-        [System.Text.Json.Serialization.JsonPropertyName("same")]
+        [JsonPropertyName("same")]
         public List<string>? Same { get; set; }
     }
 
     private sealed class AnswerBox
     {
-        [System.Text.Json.Serialization.JsonPropertyName("etag")]
+        [JsonPropertyName("etag")]
         public string? Etag { get; set; }
 
-        [System.Text.Json.Serialization.JsonPropertyName("data")]
+        [JsonPropertyName("data")]
         public string? Data { get; set; }
     }
 }

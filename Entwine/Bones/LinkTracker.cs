@@ -12,6 +12,10 @@ internal sealed unsafe class LinkTracker
 
     private LinkSnapshot snapshot;
 
+    // Set when reading the bones failed. The probe then stays off until the plugin is loaded again, so an error in
+    // it can never reach the render hook and stop the bone changes along with it.
+    private bool failed;
+
     public readonly ActorSlot A = new();
     public readonly ActorSlot B = new();
 
@@ -51,16 +55,28 @@ internal sealed unsafe class LinkTracker
 
     private void Sample(SamplePoint point)
     {
-        var inGPose = Plugin.ClientState.IsGPosing;
-        lock (gate)
+        if (failed)
+            return;
+
+        try
         {
-            snapshot = new LinkSnapshot
+            var inGPose = Plugin.ClientState.IsGPosing;
+            lock (gate)
             {
-                A = A.Read(inGPose),
-                B = B.Read(inGPose),
-                Frame = Frame,
-                Point = point,
-            };
+                snapshot = new LinkSnapshot
+                {
+                    A = A.Read(inGPose),
+                    B = B.Read(inGPose),
+                    Frame = Frame,
+                    Point = point,
+                };
+            }
+        }
+        catch (System.Exception e)
+        {
+            failed = true;
+            Plugin.Log.Error(e, "The bone probe stopped after an error.");
+            FileLog.Write($"ERROR, bone probe stopped: {e}");
         }
     }
 
@@ -95,17 +111,6 @@ internal sealed unsafe class LinkTracker
             slot.Bone.Name = name;
     }
 
-    /// <summary> The two picked characters as they exist right now; null where there is none. For use within one frame only. </summary>
-    public void ResolveActors(out FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject* a, out FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject* b)
-    {
-        var inGPose = Plugin.ClientState.IsGPosing;
-        lock (gate)
-        {
-            a = A.Resolve(inGPose, out _);
-            b = B.Resolve(inGPose, out _);
-        }
-    }
-
     public void Pick(ActorSlot slot, Dalamud.Game.ClientState.Objects.Types.IGameObject actor)
     {
         lock (gate)
@@ -138,6 +143,17 @@ internal sealed class LagProbe
 
     /// <summary> The last finished one-second window. </summary>
     public Window Last { get; private set; }
+
+    /// <summary>
+    /// Forgets the window under way and the positions it compares with. For when probing starts again after a pause,
+    /// so the first frame is not measured against a pose from long before.
+    /// </summary>
+    public void Reset()
+    {
+        current = default;
+        hasLastA = hasLastB = false;
+        windowStart = 0;
+    }
 
     /// <summary> True once per finished window, so the caller can log it. </summary>
     public bool Update(in LinkSnapshot snap, in LinkSnapshot live, long frame)

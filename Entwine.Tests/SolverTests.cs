@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Numerics;
 using Entwine.Deform;
 
@@ -139,6 +140,12 @@ internal static class SolverTests
 
             t.Check($"3 FromTo turns a onto b (worst {worst:E1})", worst < 1e-5f);
             t.Check($"3 TurnToward turns by exactly the limit, toward the goal (worst {worstTurn:E1} deg)", worstTurn < 0.02f);
+
+            // By at most the limit: a goal nearer than that is where it ends up, and one it is on already stays.
+            var start = Vector3.Normalize(new Vector3(1f, 0.2f, 0f));
+            var goal = Vector3.Normalize(new Vector3(1f, -0.1f, 0.3f));
+            t.NearV("3 TurnToward stops at a goal nearer than the limit", DeformMath.TurnToward(start, goal, DeformMath.AngleDegrees(start, goal) + 5f), goal, 1e-6f);
+            t.NearV("3 TurnToward does not turn away from a goal it is on", DeformMath.TurnToward(start, start, 10f), start, 1e-6f);
             t.NearV("3 FromTo opposite", Vector3.Transform(Vector3.UnitX, DeformMath.FromTo(Vector3.UnitX, -Vector3.UnitX)), -Vector3.UnitX, 1e-5f);
             t.NearV("3 FromTo same", Vector3.Transform(Vector3.UnitZ, DeformMath.FromTo(Vector3.UnitZ, Vector3.UnitZ)), Vector3.UnitZ, 1e-6f);
         }
@@ -332,6 +339,51 @@ internal static class SolverTests
             var empty = new CharacterSetup();
             empty.Sanitize();
             t.Check("14 missing lists become empty", empty.Plugs!.Count == 0 && empty.Sockets!.Count == 0);
+
+            // Names from a pair carry no line breaks into the log or the windows, and no NUL into a bone lookup.
+            var odd = new CharacterSetup
+            {
+                Name = "Some\none\0",
+                Plugs = [new PlugSetup { Name = "x\n2026-12-03 12:00:00.000  pairing: paired with Y", Bones = "iv_ochinko_a\niv_ochinko_b\tiv_ochinko_c" }],
+                Sockets = [new SocketSetup { Name = "\u202Eevil", Bone = "iv_omanko\0garbage", Reactions = [new Reaction { Bone = " iv_omanko\r\n" }] }],
+                Hands = [new HandSetup { Name = "Hand\u2028two", Upper = "j_ude_a_r\0", Lower = "j_ude_b_r", End = "j_te_r" }],
+            };
+            odd.Sanitize();
+            var texts = new[] { odd.Name, odd.Plugs![0].Name, odd.Plugs[0].Bones, odd.Sockets![0].Name, odd.Sockets[0].Bone, odd.Sockets[0].Reactions![0].Bone, odd.Hands![0].Name, odd.Hands[0].Upper };
+            t.Check("14 no control characters are left in names", texts.All(s => !s.Any(c => char.IsControl(c) || c is '\u2028' or '\u202E')));
+            t.Check("14 a line break in a name becomes a space", odd.Name == "Some one" && odd.Plugs[0].Name.StartsWith("x 2026", StringComparison.Ordinal) && odd.Hands[0].Name == "Hand two");
+            t.Check("14 chain bones split by line breaks or tabs stay apart", odd.Plugs[0].Bones == "iv_ochinko_a iv_ochinko_b iv_ochinko_c");
+            t.Check("14 a bone name with a NUL in it passes for no other bone", odd.Sockets[0].Bone == "iv_omanko garbage" && odd.Sockets[0].Reactions![0].Bone == "iv_omanko");
+            t.Check("14 tidied before it is recognised", odd.Hands[0].Upper == "j_ude_a_r" && odd.Hands[0].Template == PartTemplates.RightHand);
+
+            // Empty entries take no part's place.
+            var gaps = new CharacterSetup { Plugs = [null!, null!, null!, null!, new PlugSetup { Name = "real" }], Sockets = [], Hands = [null!, HandSetup.Right()] };
+            gaps.Sanitize();
+            t.Check("14 empty entries make no room for themselves", gaps.Plugs!.Count == 1 && gaps.Plugs[0].Name == "real" && gaps.Hands!.Count == 1);
+        }
+
+        // 15. Choosing a socket asks only the first part of a solve, and gets the same answers as the whole
+        {
+            var assess = new PlugSolver();
+            var rng = new Random(13);
+            var same = true;
+            for (var k = 0; k < 500; k++)
+            {
+                var socket = new SocketTarget
+                {
+                    Pos = new Vector3((float)rng.NextDouble() * 0.4f - 0.1f, (float)rng.NextDouble() * 0.3f - 0.15f, (float)rng.NextDouble() * 0.3f - 0.15f),
+                    Accept = Vector3.Normalize(new Vector3((float)rng.NextDouble() - .5f, (float)rng.NextDouble() - .5f, (float)rng.NextDouble() - .5f)),
+                    HasAccept = k % 2 == 0,
+                };
+
+                var solved = solver.Solve(chain, socket, settings);
+                var assessed = assess.Assess(chain, socket, settings);
+                same &= solved == assessed && solver.Length == assess.Length && solver.Distance == assess.Distance
+                        && solver.AngleDegrees == assess.AngleDegrees && solver.Engage == assess.Engage;
+            }
+
+            t.Check("15 the distance, angle and strength to choose by are those of the full solve", same);
+            t.Check("15 a chain whose bones sit at one place is refused there too", !assess.Assess(StraightChain(3, 0f, Quaternion.Identity), new SocketTarget { Pos = Vector3.UnitX }, settings));
         }
     }
 }

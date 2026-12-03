@@ -31,8 +31,6 @@ internal sealed class RenderHook : IDisposable
     /// <summary> Null while the hook works. Otherwise the reason the plugin has switched itself off. </summary>
     public string? Failure { get; private set; }
 
-    public bool Active => hook is { IsEnabled: true } && !faulted;
-
     /// <summary> Address of the hooked function relative to the game module, for the diagnostics display. </summary>
     public long ModuleOffset { get; private set; }
 
@@ -99,6 +97,7 @@ internal sealed class RenderHook : IDisposable
                 faulted = true;
                 Fail($"an error occurred before the game's function ({e.GetType().Name}: {e.Message}).");
                 Plugin.Log.Error(e, "Exception in the early render hook callback.");
+                FileLog.Write($"ERROR, render hook stopped: {e}");
             }
         }
 
@@ -118,6 +117,7 @@ internal sealed class RenderHook : IDisposable
             faulted = true;
             Fail($"an error occurred while reading bones ({e.GetType().Name}: {e.Message}).");
             Plugin.Log.Error(e, "Exception in the render hook callback.");
+            FileLog.Write($"ERROR, render hook stopped: {e}");
         }
 
         return result;
