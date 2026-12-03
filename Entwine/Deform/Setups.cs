@@ -4,6 +4,32 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
+/// <summary> Who the parts of the user's own character may link with. Between two other characters, their own setups decide. </summary>
+public enum LinkWith
+{
+    /// <summary> Everybody in the scene: whoever the user added, the party, and pairs. </summary>
+    Everyone,
+
+    /// <summary> Pairs, and the members of the user's party. </summary>
+    PairsAndParty,
+
+    /// <summary> Only characters whose own player sent their setup: the user's pairs. </summary>
+    PairsOnly,
+}
+
+/// <summary> What a character in the scene is to the user. </summary>
+public enum Kin
+{
+    /// <summary> Neither a pair nor in the party: added by hand, set up by hand. </summary>
+    Other,
+
+    /// <summary> In the user's party. </summary>
+    Party,
+
+    /// <summary> Its own player sent its setup: a pair, in Entwine or in a sync plugin. </summary>
+    Pair,
+}
+
 /// <summary> Which way leads into a socket. </summary>
 public enum WayIn
 {

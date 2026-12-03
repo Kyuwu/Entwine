@@ -32,6 +32,9 @@ internal sealed class SceneMember
     /// <summary> Added by party mode, and removed by it when the character leaves the party. </summary>
     public bool FromParty;
 
+    /// <summary> In the user's party right now, however it came into the scene. Kept up on the game's main thread. </summary>
+    public bool InParty;
+
     /// <summary> Added because of a setup a pair sent, and removed when that setup goes. </summary>
     public bool FromPairs;
 
@@ -82,6 +85,7 @@ internal sealed unsafe class Deformer
     // added again by hand, or the reason they were added for has gone.
     private readonly HashSet<string> leftOut = new(StringComparer.Ordinal);
     private readonly HashSet<string> wantedByParty = new(StringComparer.Ordinal);
+    private readonly HashSet<string> partyNames = new(StringComparer.Ordinal);
     private readonly HashSet<string> wantedByPairs = new(StringComparer.Ordinal);
     private readonly List<(float Distance, IGameObject Actor, string Name)> nearby = new();
     private readonly Dictionary<string, IGameObject> byName = new(StringComparer.Ordinal);
@@ -580,6 +584,18 @@ internal sealed unsafe class Deformer
         wantedByParty.Clear();
         wantedByPairs.Clear();
 
+        // Who is in the party, for "Who can link with me", whether or not the party joins the scene by itself.
+        partyNames.Clear();
+        var everyone = Plugin.Party;
+        for (var i = 0; i < everyone.Length; i++)
+        {
+            if (everyone[i]?.Name.TextValue is { Length: > 0 } partyName)
+                partyNames.Add(partyName);
+        }
+
+        foreach (var sceneMember in scene)
+            sceneMember.InParty = partyNames.Contains(sceneMember.Name);
+
         if (config.PartyMode)
         {
             var party = Plugin.Party;
@@ -790,9 +806,13 @@ internal sealed unsafe class Deformer
 
             member.Runtime.Editor = editor;
             member.Runtime.Label = member.Name;
+            member.Runtime.IsLocal = LocalName.Length > 0 && member.Name == LocalName;
+            member.Runtime.Kin = member.Received != null || member.Source == SetupSource.Pair ? Kin.Pair : member.InParty ? Kin.Party : Kin.Other;
             member.Present = editor != null;
             stepping.Add(member.Runtime);
         }
+
+        engine.LinkWith = config.LinkWith;
 
         var test = new TestMotion
         {

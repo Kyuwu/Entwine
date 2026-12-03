@@ -26,6 +26,10 @@ internal sealed class PlugState
 
     // Carried from frame to frame.
     public SocketState? Target;
+
+    // A socket that came into reach and how long it has stayed there: it is only taken once that is long enough.
+    public SocketState? Candidate;
+    public float CandidateFor;
     public float Weight, WeightVelocity;
     public Vector3 SpringPos, SpringVel;
     public bool SpringValid;
@@ -199,6 +203,9 @@ internal sealed class HandState
     // line the elbow was on, and how the upper arm and forearm bones were turned. An arm goes on from there.
     public Vector3 ArmSide;
     public Quaternion ArmUpper = Quaternion.Identity, ArmLower = Quaternion.Identity;
+
+    /// <summary> How far the hold turned the upper arm from where the animation has it last frame, in degrees. </summary>
+    public float Swing;
     public long ArmStep = -10;
 
     // Bone names that follow from the hand bone's name, worked out once.
@@ -267,6 +274,19 @@ internal sealed class HandState
     public Vector3 MeetWorld;
     public float Gap, Shortfall;
 
+    /// <summary>
+    /// How far apart the hold takes the two hands to be, in metres; negative while there is no hold. It follows the
+    /// distance the animation puts between them at once when that shrinks, but grows only slowly, unless the two
+    /// characters themselves move apart. See <see cref="LinkEngine.HeldGapGrowth"/>.
+    /// </summary>
+    public float HeldGap = -1f;
+
+    /// <summary> How far apart the two shoulders were last frame, in metres. </summary>
+    public float LastShoulders;
+
+    /// <summary> How far the hold took the hand from where the animation has it last frame, in metres. </summary>
+    public float Pull;
+
     public HandState(Member owner, HandSetup setup)
     {
         Owner = owner;
@@ -282,6 +302,12 @@ internal sealed class Member
 
     /// <summary> Set by the host every frame; null while the character is not there. </summary>
     public PoseEditor? Editor;
+
+    /// <summary> The character the user plays. Set by the host. </summary>
+    public bool IsLocal;
+
+    /// <summary> What this character is to the user. Set by the host. </summary>
+    public Kin Kin;
 
     public readonly List<PlugState> Plugs = new();
     public readonly List<SocketState> Sockets = new();
@@ -457,6 +483,43 @@ internal sealed class LinkEngine
     /// <summary> Called for things worth writing down: a part found, a link made or dropped. Never per frame. </summary>
     public Action<string>? Note;
 
+    /// <summary> Who the user's own character may link with. Links between two other characters are not affected. </summary>
+    public LinkWith LinkWith { get; set; } = LinkWith.Everyone;
+
+    /// <summary>
+    /// How long two parts have to stay close before they link, in seconds. Somebody who walks past is gone
+    /// before then, and a hand swinging by in an animation does not catch.
+    /// </summary>
+    public const float TakeAfter = 0.3f;
+
+    /// <summary>
+    /// How fast a hold takes in that the animation swings the two hands apart, in grab distances a second. An
+    /// emote throwing an arm out for a moment is over before the hold notices; hands that stay apart loosen it
+    /// gradually. Characters that walk apart loosen it as fast as they walk, as before.
+    /// </summary>
+    public const float HeldGapGrowth = 0.5f;
+
+    /// <summary> How far a hold kept through a swing may drag a hand from where the animation has it, in metres. </summary>
+    public const float DragMost = 0.4f;
+
+    // How long each pair of free hands has been within reach of each other, and the step that was last seen.
+    private readonly Dictionary<(int, int), (float Seconds, long Step)> handsNear = new();
+
+    /// <summary> True when these two characters may link, as far as the user's choice goes. </summary>
+    public bool MayLink(Member a, Member b)
+    {
+        if (a.IsLocal == b.IsLocal)
+            return true;
+
+        var other = a.IsLocal ? b : a;
+        return LinkWith switch
+        {
+            LinkWith.PairsOnly => other.Kin == Kin.Pair,
+            LinkWith.PairsAndParty => other.Kin is Kin.Pair or Kin.Party,
+            _ => true,
+        };
+    }
+
     /// <summary> True while anything still has an effect that needs fading out. </summary>
     public bool HasWeight { get; private set; }
 
@@ -506,7 +569,7 @@ internal sealed class LinkEngine
                 UpdatePlug(plug, members, enabled, blendTime, dt);
         }
 
-        PairHands(members, enabled && handsEnabled);
+        PairHands(members, enabled && handsEnabled, dt);
 
         var any = testWeight > 0f;
         foreach (var member in members)
@@ -831,7 +894,7 @@ internal sealed class LinkEngine
             var metresPerUnit = owner.Editor!.WorldPerModel;
             foreach (var other in members)
             {
-                if (ReferenceEquals(other, owner) || !other.Ready)
+                if (ReferenceEquals(other, owner) || !other.Ready || !MayLink(owner, other))
                     continue;
 
                 foreach (var socket in other.Sockets)
@@ -881,6 +944,22 @@ internal sealed class LinkEngine
             // hovers at the edge of its reach would otherwise link and let go with every sway of the animation.
             if (best == null && currentStillNear)
                 best = plug.Target;
+        }
+
+        // A socket that has only just come into reach is taken once it has stayed there a moment.
+        if (best != null && plug.Target == null)
+        {
+            if (ReferenceEquals(best, plug.Candidate))
+                plug.CandidateFor += dt;
+            else
+                (plug.Candidate, plug.CandidateFor) = (best, 0f);
+
+            if (plug.CandidateFor < TakeAfter)
+                best = null;
+        }
+        else
+        {
+            (plug.Candidate, plug.CandidateFor) = (null, 0f);
         }
 
         // Changing sockets: fade out of the old one first, then take the new one.
@@ -1304,6 +1383,10 @@ internal sealed class LinkEngine
         return meet;
     }
 
+    /// <summary> How far apart a hold takes its two hands to be: see <see cref="HandState.HeldGap"/>. Without a hold, how far apart they are. </summary>
+    private static float HeldGapOf(HandState a, HandState b)
+        => a.HeldGap >= 0f && ReferenceEquals(a.Partner, b) ? a.HeldGap : Vector3.Distance(a.GripWorld, b.GripWorld);
+
     /// <summary> The point itself when the hand can get there, otherwise the nearest point it can get to. </summary>
     private static Vector3 Pull(Vector3 point, HandState hand)
     {
@@ -1317,7 +1400,7 @@ internal sealed class LinkEngine
     /// Decides which hands should hold which. Two hands that are holding stay together; nobody else can take
     /// either of them. The rest pair up closest first, every hand in at most one pair.
     /// </summary>
-    private void PairHands(IReadOnlyList<Member> members, bool allowed)
+    private void PairHands(IReadOnlyList<Member> members, bool allowed, float dt)
     {
         freeHands.Clear();
         handPairs.Clear();
@@ -1338,11 +1421,12 @@ internal sealed class LinkEngine
             var partner = hand.Partner;
             if (partner == null || hand.Wanted != null || partner.Wanted != null || hand.Weight < 0.3f)
                 continue;
-            if (!ReferenceEquals(partner.Partner, hand) || !freeHands.Contains(partner))
+            if (!ReferenceEquals(partner.Partner, hand) || !freeHands.Contains(partner) || !MayLink(hand.Owner, partner.Owner))
                 continue;
 
+            // As far apart as the hold takes them to be: hands swung apart for a moment are still a pair.
             var limit = MathF.Max(hand.Setup.GrabDistance, partner.Setup.GrabDistance) * StayFactor;
-            if (Vector3.Distance(hand.GripWorld, partner.GripWorld) >= limit)
+            if (HeldGapOf(hand, partner) >= limit)
                 continue;
 
             hand.Wanted = partner;
@@ -1355,7 +1439,7 @@ internal sealed class LinkEngine
             {
                 var a = freeHands[i];
                 var b = freeHands[j];
-                if (ReferenceEquals(a.Owner, b.Owner) || a.Wanted != null || b.Wanted != null)
+                if (ReferenceEquals(a.Owner, b.Owner) || a.Wanted != null || b.Wanted != null || !MayLink(a.Owner, b.Owner))
                     continue;
 
                 // Two hands that already hold stay a pair a little past the grab distance, and count as closer
@@ -1363,12 +1447,32 @@ internal sealed class LinkEngine
                 // swap partners with every small movement of the animation. Past the grab distance the hold has
                 // no strength left, so staying a pair there changes nothing that can be seen.
                 var holding = ReferenceEquals(a.Partner, b) && ReferenceEquals(b.Partner, a);
-                var gap = Vector3.Distance(a.GripWorld, b.GripWorld);
+                var gap = holding ? HeldGapOf(a, b) : Vector3.Distance(a.GripWorld, b.GripWorld);
                 var limit = MathF.Max(a.Setup.GrabDistance, b.Setup.GrabDistance) * (holding ? StayFactor : 1f);
                 if (gap >= limit)
                     continue;
 
+                // Two hands that have only just come close take hold once they have stayed close a moment.
+                if (!holding)
+                {
+                    var key = a.Id < b.Id ? (a.Id, b.Id) : (b.Id, a.Id);
+                    var seconds = handsNear.TryGetValue(key, out var near) && near.Step == stepCount - 1 ? near.Seconds + dt : 0f;
+                    handsNear[key] = (seconds, stepCount);
+                    if (seconds < TakeAfter)
+                        continue;
+                }
+
                 handPairs.Add((holding ? gap * 0.5f : gap, a, b));
+            }
+        }
+
+        // Pairs no longer close are forgotten.
+        if (handsNear.Count > 32)
+        {
+            foreach (var key in new List<(int, int)>(handsNear.Keys))
+            {
+                if (handsNear[key].Step < stepCount)
+                    handsNear.Remove(key);
             }
         }
 
@@ -1490,6 +1594,7 @@ internal sealed class LinkEngine
                 Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\" lets go of {hand.Partner.Owner.Label} \"{hand.Partner.Setup.Name}\"");
 
             hand.Partner = hand.Wanted;
+            hand.HeldGap = -1f;
             hand.Weight = hand.WeightVelocity = 0f;
             hand.WristStep = hand.ArmStep = -10;
         }
@@ -1507,9 +1612,39 @@ internal sealed class LinkEngine
         var agreed = ReferenceEquals(partner.Partner, hand) && ReferenceEquals(hand.Wanted, partner);
         var meet = MeetingPoint(hand, partner, out var outOfReach);
 
+        // The hold loosens as the hands get further apart than it allows. How far apart counts follows the
+        // animation at once when the hands come closer, but takes in only slowly that an arm swings away: an
+        // emote throwing an arm out for a moment does not drop the hold. When the two characters move apart,
+        // that counts straight away.
+        var shoulders = Vector3.Distance(hand.ShoulderWorld, partner.ShoulderWorld);
+        if (!agreed || hand.HeldGap < 0f)
+        {
+            hand.HeldGap = gap;
+        }
+        else
+        {
+            var growth = grab * HeldGapGrowth * dt + MathF.Max(0f, shoulders - hand.LastShoulders);
+            hand.HeldGap = MathF.Min(gap, hand.HeldGap + growth);
+        }
+
+        hand.LastShoulders = shoulders;
+        var stretch = 1f - DeformMath.SmoothStep(grab * 0.85f, grab, hand.HeldGap);
+
+        // But not past what an arm can be dragged from where the animation has it and still look like an arm: not
+        // too far, and not turned round against the pose, as an arm raised overhead pulled down to a hand below.
+        if (hand.HeldGap < gap)
+        {
+            var dragged = MathF.Max(DeformMath.SmoothStep(DragMost * 0.7f, DragMost, hand.Pull), DeformMath.SmoothStep(90f, 130f, hand.Swing));
+            stretch = MathF.Min(stretch, MathF.Max(1f - DeformMath.SmoothStep(grab * 0.85f, grab, gap), 1f - dragged));
+        }
+
         // No straining: where the arms cannot bring the hands together, they do not try.
-        var desired = agreed ? (1f - DeformMath.SmoothStep(grab * 0.85f, grab, gap)) * (1f - DeformMath.SmoothStep(0.02f, 0.08f, outOfReach)) : 0f;
-        hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, blendTime);
+        var desired = agreed ? stretch * (1f - DeformMath.SmoothStep(0.02f, 0.08f, outOfReach)) : 0f;
+
+        // Letting go of a hand held far from where the animation has it takes longer, so the arm swings back to
+        // the animation instead of snapping to it.
+        var fade = desired < hand.Weight ? blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f) : blendTime;
+        hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, fade);
         hand.Gap = gap;
         if (hand.Weight <= 0f)
             return;
@@ -1538,6 +1673,8 @@ internal sealed class LinkEngine
                 fingersTarget = editor.DirectionToModel(fingers);
         }
 
+        hand.Pull = Vector3.Distance(hand.GripWorld, target) * hand.Weight;
+
         // Fading moves the point the hand goes to, so the arm's bones always keep their length.
         var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(hand.GripWorld, target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt);
 
@@ -1563,6 +1700,9 @@ internal sealed class LinkEngine
 
         /// <summary> The side the elbow went to, unit length. See <see cref="HandState.ArmSide"/>. </summary>
         public Vector3 Side;
+
+        /// <summary> How far the upper arm turned from where the animation has it, in degrees. </summary>
+        public float Swing;
 
         public float Shortfall;
 
@@ -1631,12 +1771,22 @@ internal sealed class LinkEngine
             {
                 var before = Vector3.Transform(Vector3.Transform(upperDirection, Quaternion.Conjugate(hand.RestUpper.Rot)), hand.ArmUpper);
                 var bone = HandShape.FollowRoll(hand.ArmUpper, before, Quaternion.Normalize(solve.TurnUpper * hand.RestUpper.Rot), upperNow, dt, most);
+                solve.Swing = DeformMath.AngleDegrees(upperDirection, upperNow);
                 solve.TurnUpper = Quaternion.Normalize(bone * Quaternion.Conjugate(hand.RestUpper.Rot));
             }
 
             var carried = Vector3.Transform(lowerDirection, solve.TurnUpper);
             var forearmNow = Vector3.Normalize(solve.Wrist - solve.Elbow);
-            solve.TurnLower = Quaternion.Normalize(DeformMath.FromTo(carried, forearmNow) * solve.TurnUpper);
+
+            // The shortest turn for the forearm, except where it is close to half a circle: there it has no
+            // settled axis, so the forearm swings about the elbow's hinge instead, at a right angle to the
+            // shoulder-to-wrist line and the side the elbow went to, which stays settled however far it folds.
+            var lowerTurn = DeformMath.FromTo(carried, forearmNow);
+            var folded = DeformMath.SmoothStep(140f, 165f, DeformMath.AngleDegrees(carried, forearmNow));
+            var hinge = Vector3.Cross(Vector3.Normalize(solve.Wrist - shoulder), solve.Side);
+            if (folded > 0f && hinge.LengthSquared() > 0.04f)
+                lowerTurn = Quaternion.Slerp(lowerTurn, HandShape.BendTurn(carried, forearmNow, Vector3.Normalize(hinge)), folded);
+            solve.TurnLower = Quaternion.Normalize(lowerTurn * solve.TurnUpper);
             if (armContinued)
             {
                 var before = Vector3.Transform(Vector3.Transform(lowerDirection, Quaternion.Conjugate(hand.RestLower.Rot)), hand.ArmLower);
@@ -1668,7 +1818,7 @@ internal sealed class LinkEngine
             var off = Quaternion.Normalize(Quaternion.Conjugate(animated) * wanted);
             if (off.W < 0f)
                 off = Quaternion.Negate(off);
-            if (wristContinued && Quaternion.Dot(off, hand.WristOff) < 0f && off.W < 0.17f)
+            if (wristContinued && Quaternion.Dot(off, hand.WristOff) < 0f && off.W < 0.3f)
                 off = Quaternion.Negate(off);
             solve.Off = off;
 
@@ -1708,6 +1858,7 @@ internal sealed class LinkEngine
         hand.ArmSide = solve.Side;
         hand.ArmUpper = Quaternion.Normalize(solve.TurnUpper * hand.RestUpper.Rot);
         hand.ArmLower = Quaternion.Normalize(solve.TurnLower * hand.RestLower.Rot);
+        hand.Swing = solve.Swing;
         hand.ArmStep = step;
         if (facing)
         {

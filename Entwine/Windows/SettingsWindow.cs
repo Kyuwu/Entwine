@@ -5,6 +5,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Windowing;
+using Entwine.Deform;
 using Entwine.Pairs;
 
 namespace Entwine.Windows;
@@ -34,6 +35,9 @@ internal sealed partial class SettingsWindow : Window
         (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For trying things out and for finding faults. Nothing here is needed day to day."),
         (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
     ];
+
+    // In the order of the LinkWith values.
+    private static readonly string[] LinkWithChoices = ["Everyone in my scene", "My pairs and party", "Only my pairs"];
 
     // Read once: the version cannot change while the plugin runs.
     private static readonly string VersionText = $"Entwine {typeof(Plugin).Assembly.GetName().Version}";
@@ -247,6 +251,16 @@ internal sealed partial class SettingsWindow : Window
                     ref hands, Theme.Blend(0.5f)))
             {
                 Config.HandsEnabled = hands;
+                Config.Save();
+            }
+
+            Ui.RowLine();
+            var whom = (int)Config.LinkWith;
+            if (Ui.ChoiceRow("Who can link with me",
+                    "Who your hands and parts can link with. Pairs are people whose own setup reaches you, in Entwine or through a sync plugin. Anybody else in your scene simply passes by. Between two other characters, their own setups decide.",
+                    ref whom, LinkWithChoices))
+            {
+                Config.LinkWith = (LinkWith)whom;
                 Config.Save();
             }
 

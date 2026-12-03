@@ -32,6 +32,9 @@ public class Configuration : IPluginConfiguration
     /// <summary> Hands of different characters take hold of each other when they come close. </summary>
     public bool HandsEnabled { get; set; } = false;
 
+    /// <summary> Who the parts of the user's own character may link with. Everybody in the scene, as before this setting. </summary>
+    public LinkWith LinkWith { get; set; } = LinkWith.Everyone;
+
     public bool ShowGuides { get; set; } = true;
 
     /// <summary> One saved setup per character name. Null until first use; see <see cref="Prepare"/>. </summary>

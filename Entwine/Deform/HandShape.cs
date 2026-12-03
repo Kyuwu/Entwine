@@ -245,6 +245,25 @@ internal static class HandShape
     /// <summary> A direction with the part along <paramref name="normal"/> taken out. Not unit length. </summary>
     private static Vector3 Flat(Vector3 direction, Vector3 normal) => direction - normal * Vector3.Dot(direction, normal);
 
+    /// <summary>
+    /// The turn that brings a forearm from one direction to another the way an elbow does it: about the elbow's
+    /// hinge, then what little is left. The shortest turn would do the same for an elbow that bends a little, but
+    /// for one folded almost shut it has no settled axis, and the roll it gives the forearm spins.
+    /// </summary>
+    /// <param name="from"> The forearm's direction before, unit length. </param>
+    /// <param name="to"> Where it should point, unit length. </param>
+    /// <param name="hinge"> The elbow's hinge, unit length: at a right angle to the plane the arm bends in. </param>
+    public static Quaternion BendTurn(Vector3 from, Vector3 to, Vector3 hinge)
+    {
+        var flatFrom = Flat(from, hinge);
+        var flatTo = Flat(to, hinge);
+        if (flatFrom.LengthSquared() < 0.04f || flatTo.LengthSquared() < 0.04f)
+            return DeformMath.FromTo(from, to);
+
+        var bend = Quaternion.CreateFromAxisAngle(hinge, Signed(Vector3.Normalize(flatFrom), Vector3.Normalize(flatTo), hinge));
+        return Quaternion.Normalize(DeformMath.FromTo(Vector3.Normalize(Vector3.Transform(from, bend)), to) * bend);
+    }
+
     /// <summary> The turn that puts the X axis along a palm's direction and the Y axis along its fingers. </summary>
     private static Quaternion Attitude(Vector3 palm, Vector3 fingers)
     {
@@ -300,7 +319,10 @@ internal static class HandShape
         var rest = Quaternion.Normalize(natural * Quaternion.Conjugate(carried));
         var roll = TwistAngle(rest, direction);
 
-        var left = Left(MathF.Abs(roll) / Degree, deltaSeconds, ArmSettle, ArmFastest, most);
+        // About half a circle either way is no direction at all: the bone stays as it was rather than pick one
+        // way this frame and the other the next.
+        var size = MathF.Abs(roll) / Degree;
+        var left = size > Undecided ? MathF.Min(size, MathF.Max(most, 0f)) : Left(size, deltaSeconds, ArmSettle, ArmFastest, most);
         if (left < 0.01f || !float.IsFinite(left))
             return natural;
 
@@ -325,7 +347,10 @@ internal static class HandShape
         was = Vector3.Normalize(was);
         var swing = Signed(was, natural, axis);
         var pull = DeformMath.SmoothStep(0.03f, 0.3f, clear);
-        var left = Left(MathF.Abs(swing) / Degree, deltaSeconds, ArmSettle, ArmFastest, most, pull);
+
+        // As with the roll: the other side of the arm is no direction to go round in.
+        var size = MathF.Abs(swing) / Degree;
+        var left = size > Undecided ? MathF.Min(size, MathF.Max(most, 0f)) : Left(size, deltaSeconds, ArmSettle, ArmFastest, most, pull);
         if (left < 0.01f || !float.IsFinite(left))
             return natural;
 
@@ -360,6 +385,9 @@ internal static class HandShape
 
     /// <summary> An angle on its way from what it was last frame to what it should be now, in radians, as gently as an arm bone rolls. </summary>
     /// <param name="most"> The most that may be left to go afterwards, in degrees. </param>
+    /// <summary> A turn this close to half a circle, in degrees, could go either way round, so it is not begun. </summary>
+    private const float Undecided = 160f;
+
     public static float FollowAngle(float from, float to, float deltaSeconds, float most)
     {
         var gap = to - from;

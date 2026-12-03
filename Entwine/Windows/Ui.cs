@@ -510,6 +510,36 @@ internal static class Ui
         return changed;
     }
 
+    /// <summary> One setting on a row with a choice of a few at the right edge. Returns true when another was chosen. </summary>
+    public static bool ChoiceRow(string label, string description, ref int value, string[] choices)
+    {
+        ImGui.PushID(label);
+        var control = 190f * S;
+        var start = RowText(label, description, control, out var end);
+        ImGui.SetCursorPos(new Vector2(start.X + ImGui.GetContentRegionAvail().X - control, start.Y));
+        ImGui.SetNextItemWidth(control);
+        var changed = false;
+        var shown = value >= 0 && value < choices.Length ? choices[value] : string.Empty;
+        if (ImGui.BeginCombo("##choice", shown))
+        {
+            for (var i = 0; i < choices.Length; i++)
+            {
+                if (ImGui.Selectable(choices[i], i == value) && i != value)
+                {
+                    value = i;
+                    changed = true;
+                }
+            }
+
+            ImGui.EndCombo();
+        }
+
+        ImGui.SetCursorPos(end);
+        ImGui.Dummy(Vector2.Zero);
+        ImGui.PopID();
+        return changed;
+    }
+
     /// <summary>
     /// Draws the left part of a setting row and leaves room for a control this wide on the right. The row is one
     /// line: the name of the setting, and what it does behind a small sign for whoever wants to know.
