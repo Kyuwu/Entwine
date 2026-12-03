@@ -16,12 +16,12 @@
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preload" href="site/fredoka-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="site/site.css?v=1">
+<link rel="stylesheet" href="site/site.css?v=2">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
 <defs>
 <linearGradient id="mb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ccbaff"/><stop offset="1" stop-color="#785cee"/></linearGradient>
 <linearGradient id="mr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff6de"/><stop offset="1" stop-color="#9676ff"/></linearGradient>
@@ -82,13 +82,11 @@
 <section class="hero">
   <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="sparkles" aria-hidden="true">
-    <i style="--x:0%;--y:4%;--s:14px;--d:0s"></i><i style="--x:30%;--y:95%;--s:9px;--d:.9s"></i><i style="--x:46%;--y:3%;--s:8px;--d:1.6s"></i>
-    <i style="--x:55%;--y:86%;--s:12px;--d:.4s"></i><i style="--x:91%;--y:12%;--s:16px;--d:1.2s"></i><i style="--x:97%;--y:64%;--s:9px;--d:2s"></i>
-    <i style="--x:70%;--y:5%;--s:7px;--d:2.4s"></i><i style="--x:-2%;--y:70%;--s:7px;--d:1.9s"></i>
+    <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
   </div>
 
   <div class="hero-copy">
-    <p class="pill"><span class="dot" style="background:#ff80bc;color:#ff80bc"></span>18+ · a Dalamud plugin for FFXIV</p>
+    <p class="pill"><span class="dot"></span>18+ · a Dalamud plugin for FFXIV</p>
     <h1>Characters that<br><span class="shine">actually touch.</span></h1>
     <p class="lead">Entwine links characters to each other through their bones, on top of whatever animation is playing. Hands take hold when they come close and let go when they drift apart, and parts fit together.</p>
     <div class="actions">
@@ -99,7 +97,7 @@
     <div id="get" class="get">
       <div class="hint">
         <p>In game, type <code>/xlsettings</code>, open Experimental and add this address under Custom Plugin Repositories:</p>
-        <div class="copyline"><code id="repo-url">https://raw.githubusercontent.com/<wbr>Kyuwu/Entwine/main/repo.json</code><button class="copy" type="button" data-copy="#repo-url">Copy</button></div>
+        <div class="copyline"><code id="repo-url">https://raw.githubusercontent.com/<wbr>Kyuwu/Entwine/main/repo.json</code><button class="copy" type="button" data-copy="#repo-url" aria-live="polite">Copy</button></div>
         <p>Save, then type <code>/xlplugins</code> and install Entwine.</p>
       </div>
     </div>
@@ -138,7 +136,7 @@
           <span>Palms meet, fingers close.</span>
         </div>
       </div>
-      <div class="float near"><span>🤝</span><div><strong>Within 20 cm</strong><span>Hands find each other</span></div></div>
+      <div class="float near"><span aria-hidden="true">🤝</span><div><strong>Within 20 cm</strong><span>Hands find each other</span></div></div>
       <svg class="float buddy" aria-hidden="true"><use href="#knot"/></svg>
     </div>
   </div>
@@ -146,8 +144,8 @@
 
 <section class="marquee" aria-label="What Entwine works with and what it offers">
   <div class="track">
-    <span>Hand-holding</span><span>GPose</span><span>The open world</span><span>IVCS bodies</span><span>Your own parts</span><span>Customize+ friendly</span><span>Posing tools</span><span>Party mode</span><span>Setup codes</span><span>Guide lines</span><span>Test motion</span><span>/entwine off</span><span>Nothing sent anywhere</span>
-    <span aria-hidden="true">Hand-holding</span><span aria-hidden="true">GPose</span><span aria-hidden="true">The open world</span><span aria-hidden="true">IVCS bodies</span><span aria-hidden="true">Your own parts</span><span aria-hidden="true">Customize+ friendly</span><span aria-hidden="true">Posing tools</span><span aria-hidden="true">Party mode</span><span aria-hidden="true">Setup codes</span><span aria-hidden="true">Guide lines</span><span aria-hidden="true">Test motion</span><span aria-hidden="true">/entwine off</span><span aria-hidden="true">Nothing sent anywhere</span>
+    <span>Hand-holding</span><span>GPose</span><span>The open world</span><span>IVCS bodies</span><span>Your own parts</span><span>Customize+ friendly</span><span>Posing tools</span><span>Party mode</span><span>Setup codes</span><span>Guide lines</span><span>Test motion</span><span>/entwine off</span><span>Nothing sent until pairing is on</span>
+    <span aria-hidden="true">Hand-holding</span><span aria-hidden="true">GPose</span><span aria-hidden="true">The open world</span><span aria-hidden="true">IVCS bodies</span><span aria-hidden="true">Your own parts</span><span aria-hidden="true">Customize+ friendly</span><span aria-hidden="true">Posing tools</span><span aria-hidden="true">Party mode</span><span aria-hidden="true">Setup codes</span><span aria-hidden="true">Guide lines</span><span aria-hidden="true">Test motion</span><span aria-hidden="true">/entwine off</span><span aria-hidden="true">Nothing sent until pairing is on</span>
   </div>
 </section>
 
@@ -259,14 +257,14 @@
 <section class="grid-wrap">
   <h2 class="center reveal">And a few more things</h2>
   <div class="grid">
-    <div class="tile reveal"><span>👥</span><h3>Party mode</h3><p>Party members who are nearby join the scene by themselves.</p></div>
-    <div class="tile reveal"><span>🔑</span><h3>Setup codes</h3><p>Copy a character's setup as one line of text and paste it at a friend's.</p></div>
-    <div class="tile reveal"><span>📐</span><h3>Guide lines</h3><p>See the path a chain aims for, its bones and the way in, drawn over the game.</p></div>
-    <div class="tile reveal"><span>▶️</span><h3>Test motion</h3><p>Slides one character toward its partner and back, so you can watch a link without posing.</p></div>
-    <div class="tile reveal"><span>🏠</span><h3>Stays on your computer</h3><p>Everything is worked out from the characters you see. Entwine connects to nothing unless you switch pairing on.</p></div>
-    <div class="tile reveal"><span>🍃</span><h3>Gentle by default</h3><p>Effects fade in and out, and a plug can trail and settle, which reads as weight.</p></div>
-    <div class="tile reveal"><span>✋</span><h3>One command off</h3><p>Type <code>/entwine off</code> and every bone change stops at once.</p></div>
-    <div class="tile reveal"><span>🩹</span><h3>Careful after patches</h3><p>If a game patch moves what it hooks, it switches itself off and says so instead of guessing.</p></div>
+    <div class="tile reveal"><span aria-hidden="true">👥</span><h3>Party mode</h3><p>Party members who are nearby join the scene by themselves.</p></div>
+    <div class="tile reveal"><span aria-hidden="true">🔑</span><h3>Setup codes</h3><p>Copy a character's setup as one line of text and paste it at a friend's.</p></div>
+    <div class="tile reveal"><span aria-hidden="true">📐</span><h3>Guide lines</h3><p>See the path a chain aims for, its bones and the way in, drawn over the game.</p></div>
+    <div class="tile reveal"><span aria-hidden="true">▶️</span><h3>Test motion</h3><p>Slides one character toward its partner and back, so you can watch a link without posing.</p></div>
+    <div class="tile reveal"><span aria-hidden="true">🏠</span><h3>Stays on your computer</h3><p>Everything is worked out from the characters you see. Entwine connects to nothing unless you switch pairing on.</p></div>
+    <div class="tile reveal"><span aria-hidden="true">🍃</span><h3>Gentle by default</h3><p>Effects fade in and out, and a plug can trail and settle, which reads as weight.</p></div>
+    <div class="tile reveal"><span aria-hidden="true">✋</span><h3>One command off</h3><p>Type <code>/entwine off</code> and every bone change stops at once.</p></div>
+    <div class="tile reveal"><span aria-hidden="true">🩹</span><h3>Careful after patches</h3><p>If a game patch moves what it hooks, it switches itself off and says so instead of guessing.</p></div>
   </div>
   <p class="hint note-18 reveal">Entwine is an adult (18+) plugin. Hand-holding works on any body; plugs and sockets are for bodies built on the IVCS skeleton.</p>
 </section>
@@ -306,6 +304,6 @@
   <p class="legal">Entwine is a fan-made tool for adults and is not affiliated with or endorsed by Square Enix. FINAL FANTASY XIV © SQUARE ENIX CO., LTD.</p>
 </footer>
 
-<script src="site/site.js?v=1" defer></script>
+<script src="site/site.js?v=2" defer></script>
 </body>
 </html>

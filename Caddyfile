@@ -13,10 +13,13 @@
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy same-origin
 		# Everything comes from this site. The hash is the one-line inline script in index.html's <head>;
-		# change that line and this hash must change too. 'unsafe-inline' styles: the sparkles use style="".
-		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'sha256-/x7W7R75k8Roq0WaVRQX9blP4OufE5xbAdzklGxsgpw='; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-		Strict-Transport-Security "max-age=31536000"
+		# change that line and this hash must change too. No inline styles at all: a style="" attribute on
+		# the page is ignored, so every style goes in site/site.css.
+		Content-Security-Policy "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self' 'sha256-/x7W7R75k8Roq0WaVRQX9blP4OufE5xbAdzklGxsgpw='; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		# Subdomains too: relay.entwine.kyuwu.com is https only as well.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		-Server
 	}
 
@@ -25,15 +28,18 @@
 	@page path / /index.html
 	header @page Cache-Control "no-cache"
 
-	# The notes for whoever edits the site are not part of it.
-	@notes path /README.md
-	respond @notes 404
+	# Dotfiles, editor leftovers (a vim swap file names the user and the machine) and the notes for whoever
+	# edits the site are not part of it. They answer like any other missing file.
+	file_server {
+		hide .* *~ *.swp *.swo README.md
+	}
 
-	file_server
-
-	# Anything that isn't a file goes home.
+	# Anything that isn't a file goes home, but a missing piece of the page (under /site/) stays a plain 404:
+	# a redirect would hand the browser the page in place of a script or style sheet. Nothing that went wrong
+	# is kept in a cache.
 	handle_errors {
-		@missing expression `{err.status_code} == 404`
+		header Cache-Control no-store
+		@missing expression `{err.status_code} == 404 && !{path}.startsWith("/site/")`
 		redir @missing / 302
 	}
 }

@@ -19,6 +19,8 @@
   --gold: #ffe8a0;
   --brand: Fredoka, ui-rounded, 'Segoe UI', system-ui, sans-serif;
   --wrap: 1120px;
+  /* the four-pointed sparkle, for clip-path */
+  --star: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
 }
 
 * {
@@ -27,6 +29,8 @@
 
 html {
   scroll-behavior: smooth;
+  /* a link to #get and the rest lands below the sticky nav (about 65px), not under it */
+  scroll-padding-top: 80px;
 }
 
 body {
@@ -85,10 +89,6 @@ code {
 main {
   overflow-x: hidden;
   overflow-x: clip;
-}
-
-.ff {
-  letter-spacing: 0.06em;
 }
 
 .shine {
@@ -174,8 +174,9 @@ main {
   transform: translateY(-2px);
 }
 
+/* deep enough for white text: 5:1 at both ends, and still 4.5:1 while hovered */
 .btn.primary {
-  background: linear-gradient(135deg, #8b5cf6, #6366f1);
+  background: linear-gradient(135deg, #7d48f5, #5558f0);
   color: #fff;
   box-shadow: 0 10px 34px -10px rgba(124, 92, 246, 0.9);
 }
@@ -325,7 +326,7 @@ main {
   width: var(--s);
   height: var(--s);
   background: #fff;
-  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  clip-path: var(--star);
   animation: twinkle 3.2s ease-in-out infinite;
   animation-delay: var(--d);
 }
@@ -453,7 +454,8 @@ main {
   text-transform: uppercase;
 }
 
-.row-copy ul {
+.row-copy ul,
+.later ul {
   display: grid;
   gap: 8px;
   margin: 4px 0 0;
@@ -462,12 +464,14 @@ main {
   color: #d5cff0;
 }
 
-.row-copy li {
+.row-copy li,
+.later li {
   position: relative;
   padding-left: 26px;
 }
 
-.row-copy li::before {
+.row-copy li::before,
+.later li::before {
   content: '';
   position: absolute;
   left: 2px;
@@ -475,7 +479,7 @@ main {
   width: 13px;
   height: 13px;
   background: var(--cyan);
-  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  clip-path: var(--star);
 }
 
 .grid-wrap,
@@ -607,8 +611,8 @@ main {
 }
 
 .cta-mascot {
-  width: 132px;
-  height: 132px;
+  width: 210px;
+  height: 143px;
   filter: drop-shadow(0 0 18px rgba(150, 118, 255, 0.55));
   animation: bob 3.8s ease-in-out infinite;
 }
@@ -628,7 +632,8 @@ footer {
   max-width: 620px;
   margin: 10px auto 0;
   font-size: 12px;
-  opacity: 0.7;
+  /* dimmer than the line above, yet 5.4:1 on the page: text this small needs at least 4.5:1 */
+  opacity: 0.8;
 }
 
 .js .reveal {
@@ -640,6 +645,13 @@ footer {
 .js .reveal.in {
   opacity: 1;
   transform: none;
+}
+
+/* site.js shows these as they scroll into view, and puts .ready on <html> once it watches them. If it never gets
+   that far (it didn't load, or the browser can't run it), they show by themselves after 3 s. site.js counts on
+   that delay too. */
+.js:not(.ready) .reveal {
+  animation: reveal 0.7s 3s ease forwards;
 }
 
 .grid .reveal:nth-child(2),
@@ -708,19 +720,10 @@ footer {
   }
 }
 
-@keyframes ring {
-  0%,
-  60%,
-  100% {
-    rotate: 0deg;
-  }
-  10%,
-  30% {
-    rotate: -16deg;
-  }
-  20%,
-  40% {
-    rotate: 16deg;
+@keyframes reveal {
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -830,20 +833,95 @@ footer {
   }
 }
 
+/* on paper, the parts never scrolled to are there too */
+@media print {
+  .js .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
 /* ---------- Entwine's own pieces ---------- */
 
 .get {
   max-width: 33em;
 }
 
-.hint p + .copyline {
-  margin-top: 8px;
-}
-
 .hint a,
 .later a,
 footer a {
   color: #d9ccff;
+}
+
+/* The page has no style="" attributes (the Content-Security-Policy in Caddyfile allows none), so what used to
+   sit in them is here. */
+
+/* the drawings the page reuses with <use href="#..."> take no room */
+.sprite {
+  position: absolute;
+}
+
+.pill .dot {
+  background: var(--pink);
+  color: var(--pink);
+}
+
+/* where each sparkle in the hero sits, how big it is and when it twinkles */
+.sparkles i:nth-child(1) {
+  --x: 0%;
+  --y: 4%;
+  --s: 14px;
+  --d: 0s;
+}
+
+.sparkles i:nth-child(2) {
+  --x: 30%;
+  --y: 95%;
+  --s: 9px;
+  --d: 0.9s;
+}
+
+.sparkles i:nth-child(3) {
+  --x: 46%;
+  --y: 3%;
+  --s: 8px;
+  --d: 1.6s;
+}
+
+.sparkles i:nth-child(4) {
+  --x: 55%;
+  --y: 86%;
+  --s: 12px;
+  --d: 0.4s;
+}
+
+.sparkles i:nth-child(5) {
+  --x: 91%;
+  --y: 12%;
+  --s: 16px;
+  --d: 1.2s;
+}
+
+.sparkles i:nth-child(6) {
+  --x: 97%;
+  --y: 64%;
+  --s: 9px;
+  --d: 2s;
+}
+
+.sparkles i:nth-child(7) {
+  --x: 70%;
+  --y: 5%;
+  --s: 7px;
+  --d: 2.4s;
+}
+
+.sparkles i:nth-child(8) {
+  --x: -2%;
+  --y: 70%;
+  --s: 7px;
+  --d: 1.9s;
 }
 
 .poster {
@@ -1044,8 +1122,9 @@ footer a {
   font: 500 15.5px/1.3 var(--brand);
 }
 
+/* the colours of .btn.primary, for the same white text */
 .stack li.top {
-  background: linear-gradient(135deg, #8b5cf6, #6366f1);
+  background: linear-gradient(135deg, #7d48f5, #5558f0);
   border-color: transparent;
   color: #fff;
   font-weight: 600;
@@ -1092,34 +1171,13 @@ footer a {
   color: #c4bee0;
 }
 
+/* the rest of the list is styled with .row-copy's */
 .later ul {
-  display: grid;
-  gap: 8px;
-  margin: 16px 0 0;
-  padding: 0;
-  list-style: none;
-  color: #d5cff0;
-}
-
-.later li {
-  position: relative;
-  padding-left: 26px;
+  margin-top: 16px;
 }
 
 .later li::before {
-  content: '';
-  position: absolute;
-  left: 2px;
-  top: 0.42em;
-  width: 13px;
-  height: 13px;
   background: var(--pink);
-  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
-}
-
-.cta-mascot {
-  width: 210px;
-  height: 143px;
 }
 
 @keyframes beat {
