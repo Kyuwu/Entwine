@@ -27,6 +27,8 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IGameInteropProvider Interop { get; private set; } = null!;
     [PluginService] internal static IChatGui Chat { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+    [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
+    [PluginService] internal static INotificationManager Notifications { get; private set; } = null!;
 
     private const string CommandName = "/entwine";
 
@@ -40,6 +42,9 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary> Entwine's own pairing. Does nothing, and connects to nothing, until the user switches it on. </summary>
     internal PairService Pairing { get; }
+
+    /// <summary> Pairing in the game itself: the menu entry on players, and the notifications for requests. </summary>
+    internal PairPrompts Prompts { get; }
 
     private readonly WindowSystem windowSystem = new("Entwine");
     private readonly MainWindow mainWindow;
@@ -55,6 +60,7 @@ public sealed class Plugin : IDalamudPlugin
         Tracker = new LinkTracker(Configuration);
         Deformer = new Deformer(this);
         Pairing = new PairService(Configuration, Deformer, typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0");
+        Prompts = new PairPrompts(this);
         Overlay = new Overlay(this);
         Picker = new BonePicker(this);
         Theme.PushIconFont = () => PluginInterface.UiBuilder.IconFontHandle.Push();
@@ -138,6 +144,7 @@ public sealed class Plugin : IDalamudPlugin
 
         // First, so that no other plugin calls into a plugin that is half gone.
         Ipc.Dispose();
+        Prompts.Dispose();
         Pairing.Dispose();
 
         Framework.Update -= OnFrameworkUpdate;
@@ -179,6 +186,7 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             Pairing.Tick();
+            Prompts.Tick();
         }
         catch (Exception e)
         {

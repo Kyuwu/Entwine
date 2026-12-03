@@ -24,7 +24,7 @@ internal sealed partial class SettingsWindow
         if (Ui.BeginCard("pairing", on ? Theme.Pink : null))
         {
             if (Ui.SwitchRow("Pair with people in Entwine",
-                    "You and a friend each target the other and press Pair. From then on your two plugins hand each other the parts you chose for your own characters, locked so that only the two of you can open them. It goes through a small mailbox on the internet. While this is off, Entwine connects to nothing.",
+                    "Right-click a friend and send them a pair request, or target each other and press Pair. Once they accept, your two plugins hand each other the parts you chose for your own characters, locked so that only the two of you can open them. It goes through a small mailbox on the internet. While this is off, Entwine connects to nothing.",
                     ref on))
             {
                 Config.PairingEnabled = on;
@@ -58,10 +58,94 @@ internal sealed partial class SettingsWindow
         Ui.EndCard();
 
         if (Config.PairingEnabled)
+        {
             DrawPairWithSomeone(pairing);
+            DrawRequests(pairing);
+        }
 
         DrawPairList(pairing);
         DrawMailbox(pairing, state);
+    }
+
+    // ---- requests, and being found ----
+
+    private void DrawRequests(PairService pairing)
+    {
+        if (!Ui.BeginCard("requests"))
+        {
+            Ui.EndCard();
+            return;
+        }
+
+        var take = Config.AcceptPairRequests;
+        if (Ui.SwitchRow("Accept pair requests",
+                "Players near you can ask to pair: they right-click your character and choose Send Entwine Pair Request, and you get a notification with Accept and Decline. To notice a request, Entwine asks the mailbox about the players near you, so whoever runs the mailbox could tell who is near you while this is on.",
+                ref take))
+        {
+            Config.AcceptPairRequests = take;
+            Config.Save();
+        }
+
+        var find = Config.Findable;
+        if (Ui.SwitchRow("Let nearby Entwine users find me",
+                "Players near you who have this on too see you in their list below, and you see them in yours. While it is on, a mark under your character's name sits on the mailbox: anybody who knows your name could look up that you use Entwine.",
+                ref find))
+        {
+            Config.Findable = find;
+            Config.Save();
+        }
+
+        if (Config.Findable)
+        {
+            Ui.RowLine();
+            DrawFound(pairing);
+        }
+
+        Ui.EndCard();
+    }
+
+    /// <summary> The players nearby who can be found, each with a button to ask them to pair. </summary>
+    private void DrawFound(PairService pairing)
+    {
+        ImGui.TextColored(Theme.Muted, "Nearby with Entwine");
+        var found = pairing.Found;
+        if (found.Count == 0)
+        {
+            Ui.Help(pairing.Identity.Length == 0 ? "Log in with a character first." : "Nobody near you lets themselves be found right now.");
+            return;
+        }
+
+        var label = "Ask to pair";
+        var width = Ui.ButtonWidth(label, FontAwesomeIcon.UserPlus);
+        for (var i = 0; i < found.Count; i++)
+        {
+            var player = found[i];
+            ImGui.PushID(i);
+            var paired = pairing.IsPaired(player.Identity);
+            Ui.Dot(paired ? Theme.Blue : Theme.Pink);
+            ImGui.SameLine(0f, 7f * S);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(player.Name);
+            if (player.WorldName.Length > 0)
+            {
+                ImGui.SameLine(0f, 6f * S);
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Faint, player.WorldName);
+            }
+
+            var seen = pairing.NearbyOf(player.Identity);
+            var why = string.Empty;
+            var can = player.TakesRequests && seen is { } them && pairing.CanAsk(them, out why);
+            if (!player.TakesRequests)
+                why = $"{player.Name} has pair requests switched off.";
+
+            ImGui.SameLine(ImGui.GetContentRegionMax().X - width);
+            ImGui.BeginDisabled(!can);
+            if (Ui.Button(label, FontAwesomeIcon.UserPlus, tooltip: can ? $"Send {player.Name} a pair request." : why) && seen is { } asked)
+                plugin.Prompts.Ask(asked);
+            ImGui.EndDisabled();
+            ImGui.PopID();
+        }
     }
 
     // ---- pairing with somebody ----
@@ -86,7 +170,7 @@ internal sealed partial class SettingsWindow
         if (session == null)
         {
             Ui.Heading(FontAwesomeIcon.UserPlus, "Pair with someone");
-            Ui.Help("Stand where you can see each other. Each of you targets the other and presses Pair. Then you both get three words to compare.");
+            Ui.Help("Right-click a player near you and choose Send Entwine Pair Request, or target them and press Pair. You are paired the moment they accept.");
 
             var candidate = pairing.Candidate(out var why);
             var label = "Pair";
@@ -119,27 +203,23 @@ internal sealed partial class SettingsWindow
                 pairing.StartPairing();
             ImGui.EndDisabled();
 
-            if (pairing.JustPaired.Length > 0 && Environment.TickCount64 - pairing.JustPairedAt < 20_000)
+            // For a minute after a pair is made, the three words, for whoever wants to make sure nobody stood in between.
+            if (pairing.JustPaired.Length > 0 && Environment.TickCount64 - pairing.JustPairedAt < 60_000)
+            {
                 Status("paired", Theme.Good, $"You and {pairing.JustPaired} are paired.");
+                if (pairing.JustPairedWords.Length == 3)
+                {
+                    ImGui.Dummy(new Vector2(0f, 2f * S));
+                    WordChips(pairing.JustPairedWords);
+                    Ui.Help($"To make sure, you can ask {pairing.JustPaired} which three words they see. If theirs differ, somebody stood in between: remove the pair below and pair again.");
+                }
+            }
         }
         else
         {
             var name = session.TheirName;
             switch (session.Stage)
             {
-                case PairingStage.Compare:
-                    Ui.Heading(FontAwesomeIcon.Key, $"Do you and {name} see the same three words?");
-                    ImGui.Dummy(new Vector2(0f, 2f * S));
-                    WordChips(session.Words);
-                    ImGui.Dummy(new Vector2(0f, 2f * S));
-                    Ui.Wrapped($"Ask {name} which words they see. Press \"They match\" only if theirs are these same three.");
-                    if (Ui.Button("They match", FontAwesomeIcon.Check, primary: true))
-                        pairing.Confirm();
-                    ImGui.SameLine();
-                    if (Ui.Button("They differ", FontAwesomeIcon.Times, tooltip: "If they see other words, or none, somebody else is in between. This stops the pairing; nothing is shared."))
-                        pairing.CancelPairing();
-                    break;
-
                 case PairingStage.Failed:
                     Ui.Heading(FontAwesomeIcon.ExclamationTriangle, $"Pairing with {name} did not work");
                     Ui.Wrapped(session.Problem, Theme.Text);
@@ -149,9 +229,9 @@ internal sealed partial class SettingsWindow
 
                 default:
                     Ui.Heading(FontAwesomeIcon.HourglassHalf, $"Pairing with {name}{Dots()}");
-                    Ui.Wrapped(session.Stage == PairingStage.Exchanging
-                        ? "Found each other. One moment."
-                        : $"Waiting for {name} to target you and press Pair. They have three minutes.");
+                    Ui.Wrapped(session.Stage == PairingStage.WaitingForThem || session.Stage == PairingStage.Starting
+                        ? $"Asked {name} to pair. Waiting for them to accept; they have three minutes."
+                        : "Found each other. One moment.");
                     if (Ui.Button("Cancel", FontAwesomeIcon.Times))
                         pairing.CancelPairing();
                     break;
@@ -369,6 +449,7 @@ internal sealed partial class SettingsWindow
             ImGui.TextColored(Theme.Muted, "What the mailbox gets to see");
             Bullet("Locked boxes under addresses that mean nothing to it. It cannot open a box, and it is never told a character's name.");
             Bullet("Your internet address, like every website you visit, and when you write or read a box.");
+            Bullet("With pair requests or being found on: which addresses you look up for the players near you. Those are worked out from names, so whoever runs the mailbox and has a list of names could tell who is near you.");
             Bullet("Nothing at all while pairing is switched off.");
         }
 

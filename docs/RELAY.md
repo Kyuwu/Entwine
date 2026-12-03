@@ -10,19 +10,31 @@ connection to the mailbox or to anything else.
 
 ## How pairing works
 
-1. Two players stand in sight of each other. Each targets the other and presses **Pair**.
-2. Each plugin makes a one-time key pair and leaves a *promise* (a hash of its public key) at a meeting place on
+1. One player asks: they right-click the other's character and choose **Send Entwine Pair Request**, or target
+   them and press **Pair** on the Pairs page.
+2. Their plugin makes a one-time key pair and leaves a *promise* (a hash of its public key) at a meeting place on
    the mailbox. The address of the meeting place is a hash of the two characters' names and home worlds, so both
    plugins find it without being told.
-3. Once a plugin holds the other's promise, it leaves its key. Because both promises are made before either key
-   is shown, nobody in between can choose a key to suit.
-4. From the two keys each plugin works out the same secret (ECDH on P-256, then HKDF over everything both sides
-   said), and from it three words. Both players see three words and compare them, in chat or out loud.
-5. Same words: both press **They match**, and each plugin saves the secret. Different words, or the other player
-   sees none: somebody else was at the meeting place, and the pair is not made.
+3. With **Accept pair requests** on, the other player's plugin looks into the meeting places of the players near
+   it every few seconds, finds the promise, and shows a notification with **Accept** and **Decline**. Pressing Pair
+   at each other works as well, and is how older versions pair.
+4. Accept: that plugin leaves its own promise, and once a plugin holds the other's promise it leaves its key.
+   Because both promises are made before either key is shown, nobody in between can choose a key to suit.
+   Decline: it leaves a "no" in its own box at the meeting place, and the asking side stops at once.
+5. From the two keys each plugin works out the same secret (ECDH on P-256, then HKDF over everything both sides
+   said) and saves it: asking and accepting were the yes. Both also get the same three words.
 
-The three words are what ties the pair to the two people. The mailbox cannot know who is who, and a stranger who
-pretends to be the other character ends up with words the real one does not have.
+The three words are the check that nobody stood in between. Pairing does not wait for them, so comparing them is
+up to the two players, in chat or out loud: without that check, whoever runs the mailbox could pair with each side
+under the other's name, and so could somebody who knows both names and gets to the meeting place first. Different
+words: remove the pair and pair again.
+
+**Being found** is a separate switch, off until a player turns it on. While it is on, the plugin leaves a small
+mark under its own character's name and home world (a hash of them), writes it again every minute, and takes it
+back when the switch goes off. It also looks for the marks of the players near it, and lists who has the switch on
+too. Only players near you are looked up, and only while your own switch is on. A mark is no proof: its address
+is public and the first writer owns the box, so somebody else could put one up under a name, or take the place of
+one. Players who already had pairing on before requests came keep requests off until they switch them on.
 
 ## After pairing
 
@@ -53,6 +65,11 @@ Each side keeps one box per pair for its own setup:
 - While two players pair, the address of their meeting place. It is a hash of the two characters' names and home
   worlds. Names cannot be read out of it, but somebody who runs the mailbox and already suspects which two
   characters are pairing could check that guess against it. Meeting places are gone after three minutes.
+- With pair requests on: the meeting-place addresses a plugin looks up for the players near it, every few
+  seconds. They are hashes of pairs of names, so whoever runs the mailbox and has a list of names could work out
+  who was near whom.
+- With being found on: the mark under the character's name. Anybody, not only the mailbox, who knows the name and
+  home world can look up whether that character uses Entwine and has the switch on.
 - It keeps no log of addresses or contents. The only thing it writes to disk is the setup boxes themselves, so
   a restart does not empty them.
 

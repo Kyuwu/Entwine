@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     public int Version { get; set; } = 0;
 
@@ -58,9 +58,22 @@ public class Configuration : IPluginConfiguration
 
     /// <summary>
     /// Entwine's own pairing. Off, which it is until the user switches it on, Entwine makes no connection of any
-    /// kind. On, it talks to the mailbox below, and only about the people in <see cref="Links"/>.
+    /// kind. On, it talks to the mailbox below: about the people in <see cref="Links"/>, and with the two switches
+    /// below about the players near the user.
     /// </summary>
     public bool PairingEnabled { get; set; } = false;
+
+    /// <summary>
+    /// While pairing is on, players nearby may ask to pair, from the game's menu on the user's character, and get a
+    /// notification with Accept and Decline. To notice them, the meeting places of the players nearby are looked into.
+    /// </summary>
+    public bool AcceptPairRequests { get; set; } = true;
+
+    /// <summary>
+    /// While pairing is on, a mark under the user's character name lets nearby Entwine users find them, and the
+    /// marks of the players nearby are looked for. Off until the user switches it on.
+    /// </summary>
+    public bool Findable { get; set; } = false;
 
     /// <summary> Where the mailbox is. </summary>
     public string MailboxUrl { get; set; } = Pairing.HttpMailbox.DefaultAddress;
@@ -112,6 +125,13 @@ public class Configuration : IPluginConfiguration
             // Version 0 had one fixed pair of characters and kept its bone settings loose in this file. They were
             // the defaults the setups now start from. The test motion moves a whole character again.
             TestBone = "n_hara";
+        }
+
+        if (Version < 3 && PairingEnabled)
+        {
+            // Pairing was switched on when it only talked about the user's pairs. Taking requests means looking up
+            // the players nearby, so it waits until the user switches it on themselves.
+            AcceptPairRequests = false;
         }
 
         Version = CurrentVersion;

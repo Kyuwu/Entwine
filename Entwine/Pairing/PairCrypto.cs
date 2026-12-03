@@ -80,6 +80,13 @@ internal static class PairCrypto
         return new MeetAddresses(Box($"promise/{a}"), Box($"promise/{b}"), Box($"key/{a}"), Box($"key/{b}"));
     }
 
+    /// <summary>
+    /// Where a character that lets nearby Entwine users find it leaves its mark: a hash of its name and home world.
+    /// Anybody who knows both can work it out; that is what makes it findable, and it is all the mark gives away.
+    /// </summary>
+    public static string Here(string identity)
+        => Address(SHA256.HashData(Join(Utf8("entwine/here/v1"), Utf8(identity))));
+
     public static byte[] Promise(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> nonce)
         => SHA256.HashData(Join(Utf8("entwine/promise/v1"), publicKey.ToArray(), nonce.ToArray()));
 

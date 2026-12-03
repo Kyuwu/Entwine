@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,8 +9,8 @@ using Entwine.Deform;
 
 namespace Entwine.Pairing;
 
-/// <summary> A player in sight, with what pairing needs to know of them. </summary>
-internal readonly record struct Seen(int ObjectIndex, ulong GameObjectId, string Name, uint World, string WorldName)
+/// <summary> A player in sight, with what pairing needs to know of them: how far from the user they stand, and whether they target the user. </summary>
+internal readonly record struct Seen(int ObjectIndex, ulong GameObjectId, string Name, uint World, string WorldName, float Distance = 0f, bool TargetsMe = false)
 {
     public string Identity => PairCrypto.Identity(Name, World);
 }
@@ -44,6 +45,9 @@ internal sealed class PairService : IDisposable
     /// <summary> How often the game is asked who is in sight and what the user's setup is, in milliseconds. </summary>
     private const long TickEvery = 250;
 
+    /// <summary> Players further away than this, in yalms, are not looked up for requests or marks. </summary>
+    private const float NearEnough = 50f;
+
     private readonly Configuration config;
     private readonly Deformer deformer;
     private readonly string version;
@@ -61,6 +65,7 @@ internal sealed class PairService : IDisposable
     private IMailbox? mailbox;
     private string mailboxAddress = string.Empty;
     private PairSync? sync;
+    private PairRequests? requests;
     private CancellationTokenSource? stop;
     private Task? loop;
     private volatile bool knock;
@@ -76,8 +81,16 @@ internal sealed class PairService : IDisposable
     private readonly Dictionary<int, Applied> applied = new();
     private readonly List<int> stale = new();
 
+    // The players near the user, nearest first, as requests and marks are looked up for them.
+    private readonly Dictionary<string, Seen> near = new(StringComparer.Ordinal);
+    private readonly List<NearbyPlayer> nearList = new();
+
     private CancellationTokenSource? sessionStop;
     private bool sessionFailureLogged;
+
+    // The attempt whose keys have crossed and which waits a moment before the pair is made, and since when.
+    private PairingSession? settling;
+    private long settlingSince;
 
     public PairService(Configuration config, Deformer deformer, string version)
     {
@@ -93,6 +106,21 @@ internal sealed class PairService : IDisposable
     public string JustPaired { get; private set; } = string.Empty;
 
     public long JustPairedAt { get; private set; }
+
+    /// <summary> The three words of the pair just made. Both sides see the same ones, for whoever wants to check. </summary>
+    public string[] JustPairedWords { get; private set; } = [];
+
+    /// <summary> Who is asking to pair right now, oldest first. </summary>
+    public List<PairRequest> Requests => requests?.Requests ?? [];
+
+    /// <summary> True once after a request came or went. </summary>
+    public bool TakeRequestNews() => requests?.TakeNews() == true;
+
+    /// <summary> The players nearby who let Entwine users find them, nearest first; empty unless the user can be found too. </summary>
+    public List<FoundPlayer> Found => requests?.Found ?? [];
+
+    /// <summary> A player near the user as last seen, or null. </summary>
+    public Seen? NearbyOf(string identity) => near.TryGetValue(identity, out var seen) ? seen : null;
 
     /// <summary> The user's own character as pairing knows it, or empty while nobody is logged in. </summary>
     public string Identity { get; private set; } = string.Empty;
@@ -169,10 +197,12 @@ internal sealed class PairService : IDisposable
             lastIdentity = Identity;
 
         var links = config.Links ?? [];
+        var asking = config.AcceptPairRequests || config.Findable;
+        var players = me != null && (links.Count > 0 || asking) ? Players() : null;
         here.Clear();
-        if (me != null && links.Count > 0)
+        if (players != null && links.Count > 0)
         {
-            foreach (var seen in Players())
+            foreach (var seen in players)
             {
                 var who = seen.Identity;
                 if (who == Identity || here.ContainsKey(who))
@@ -193,6 +223,23 @@ internal sealed class PairService : IDisposable
         // user's own goes to whoever is in sight first, either way.
         sync!.Update(Identity, deformer.LocalCodeForLinks(), links, device, config.AcceptFromPairs ? here.Keys : [], here.Keys);
         Reconcile();
+        LookAround(asking ? players : null);
+
+        // Pressing Pair, sending a request or accepting one is the yes. Once the keys have crossed, this side's boxes
+        // stay up a moment longer so the other side can read its key too; then the pair is made. A side that left
+        // at once would leave the slower one without the key, and its attempt would fail.
+        if (Session is { Stage: PairingStage.Compare } settled)
+        {
+            // Not confirmed yet: should the user cancel meanwhile, the other side is told no, not yes.
+            if (!ReferenceEquals(settling, settled))
+            {
+                settling = settled;
+                settlingSince = now;
+            }
+
+            if (settled.TheyAgreed || now - settlingSince >= (long)PairingSession.SettleTime.TotalMilliseconds)
+                Confirm();
+        }
 
         var answer = Answer();
         if (answer != lastAnswer)
@@ -234,6 +281,32 @@ internal sealed class PairService : IDisposable
         }
     }
 
+    /// <summary> Tells the requests and marks who is near: the nearest players first, the user left out. </summary>
+    private void LookAround(List<Seen>? players)
+    {
+        near.Clear();
+        nearList.Clear();
+        if (players != null)
+        {
+            // Whoever targets the user comes first, however crowded it is: that is how a request is usually sent.
+            players.Sort(static (a, b) => a.TargetsMe != b.TargetsMe ? (a.TargetsMe ? -1 : 1) : a.Distance.CompareTo(b.Distance));
+            foreach (var seen in players)
+            {
+                if (nearList.Count >= PairRequests.MaxNearby || seen.Distance > NearEnough)
+                    break;
+
+                var who = seen.Identity;
+                if (who == Identity || !near.TryAdd(who, seen))
+                    continue;
+
+                nearList.Add(new NearbyPlayer(who, seen.Name, seen.WorldName));
+            }
+        }
+
+        var busyWith = Session is { Stage: not PairingStage.Failed } session ? session.Theirs : string.Empty;
+        requests!.Update(Identity, device, nearList, config.AcceptPairRequests, config.Findable, busyWith);
+    }
+
     /// <summary> Puts what the pairs in sight sent on their characters, and takes away what no longer holds. </summary>
     private void Reconcile()
     {
@@ -271,13 +344,15 @@ internal sealed class PairService : IDisposable
         mailboxAddress = address.ToString();
         mailbox = MailboxFactory?.Invoke(address) ?? new HttpMailbox(address, version);
         sync = new PairSync(mailbox);
+        requests = new PairRequests(mailbox);
         stop = new CancellationTokenSource();
         lastAnswer = null;
         lastHolds = -1;
         lastSentAt = 0;
         lastKnock = Environment.TickCount64;
         knock = true;
-        loop = Task.Run(() => LoopAsync(sync, mailbox, stop.Token));
+        var (work, asks, box, token) = (sync, requests, mailbox, stop.Token);
+        loop = Task.Run(() => LoopAsync(work, asks, box, token));
         FileLog.Write($"pairing: switched on, mailbox {address.Host}, {Windows.Words.Count((config.Links ?? []).Count, "pair")}");
     }
 
@@ -285,20 +360,26 @@ internal sealed class PairService : IDisposable
     private void Stop(bool sayGoodbye)
     {
         EndSession();
-        var (oldSync, oldMailbox, oldStop, oldLoop) = (sync, mailbox, stop, loop);
+        var (oldSync, oldRequests, oldMailbox, oldStop, oldLoop) = (sync, requests, mailbox, stop, loop);
         sync = null;
+        requests = null;
         mailbox = null;
         stop = null;
         loop = null;
         mailboxAddress = string.Empty;
         Identity = string.Empty;
         here.Clear();
+        near.Clear();
+        nearList.Clear();
         applied.Clear();
         deformer.ForgetAllLinks();
         oldStop?.Cancel();
 
         if (sayGoodbye && oldSync != null)
             oldSync.Update(lastIdentity, string.Empty, [], device, []);
+
+        // Being found ends with pairing: the mark is taken back, and noes still owed are said.
+        oldRequests?.Update(lastIdentity, device, [], acceptRequests: false, letFind: false, busyWith: string.Empty);
 
         FileLog.Write(sayGoodbye ? "pairing: switched off" : "pairing: stopped");
 
@@ -313,6 +394,9 @@ internal sealed class PairService : IDisposable
                 using var brief = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 for (var tries = 0; sayGoodbye && oldSync is { GoodbyesWaiting: > 0 } && tries < 2; tries++)
                     await oldSync.PublishAsync(brief.Token).ConfigureAwait(false);
+
+                if (oldRequests != null)
+                    await oldRequests.FinishAsync(brief.Token).ConfigureAwait(false);
             }
             catch (Exception)
             {
@@ -327,13 +411,25 @@ internal sealed class PairService : IDisposable
     }
 
     /// <summary>
-    /// Two rounds side by side. Asking about the pairs' boxes is held by the mailbox until something changes, and
-    /// the user's own changes must not wait behind that.
+    /// Three rounds side by side. Asking about the pairs' boxes is held by the mailbox until something changes, and
+    /// neither the user's own changes nor the look for requests must wait behind that.
     /// </summary>
-    private Task LoopAsync(PairSync work, IMailbox box, CancellationToken cancel)
-        => Task.WhenAll(RoundsAsync(work, box, cancel, asking: false), RoundsAsync(work, box, cancel, asking: true));
+    private Task LoopAsync(PairSync work, PairRequests asks, IMailbox box, CancellationToken cancel)
+        => Task.WhenAll(
+            RoundsAsync(async token =>
+            {
+                if (knock && box is HttpMailbox http)
+                {
+                    knock = false;
+                    await http.HelloAsync(token).ConfigureAwait(false);
+                }
 
-    private async Task RoundsAsync(PairSync work, IMailbox box, CancellationToken cancel, bool asking)
+                await work.PublishAsync(token).ConfigureAwait(false);
+            }, cancel),
+            RoundsAsync(work.FetchAsync, cancel),
+            RoundsAsync(asks.StepAsync, cancel));
+
+    private async Task RoundsAsync(Func<CancellationToken, Task> round, CancellationToken cancel)
     {
         var complained = false;
         try
@@ -342,20 +438,7 @@ internal sealed class PairService : IDisposable
             {
                 try
                 {
-                    if (asking)
-                    {
-                        await work.FetchAsync(cancel).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        if (knock && box is HttpMailbox http)
-                        {
-                            knock = false;
-                            await http.HelloAsync(cancel).ConfigureAwait(false);
-                        }
-
-                        await work.PublishAsync(cancel).ConfigureAwait(false);
-                    }
+                    await round(cancel).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -438,44 +521,135 @@ internal sealed class PairService : IDisposable
             return null;
         }
 
+        return HasRoom(me.Value.Identity, target.Value.Identity, out why) ? target : null;
+    }
+
+    /// <summary> Whether a pair with this player fits: pairing again with somebody always does. </summary>
+    private bool HasRoom(string mine, string theirs, out string why)
+    {
+        why = string.Empty;
         var count = 0;
-        var known = false;
         foreach (var link in config.Links ?? [])
         {
             count++;
-            known |= link.Identity == target.Value.Identity && link.Mine == me.Value.Identity;
+            if (link.Identity == theirs && link.Mine == mine)
+                return true;
         }
 
-        if (!known && count >= MaxLinks)
-        {
-            why = $"You have {MaxLinks} pairs, which is as many as fit. Remove one first.";
-            return null;
-        }
+        if (count < MaxLinks)
+            return true;
 
-        return target;
+        why = $"You have {MaxLinks} pairs, which is as many as fit. Remove one first.";
+        return false;
     }
 
-    /// <summary> Starts pairing with the targeted player. Both have to do this, each with the other targeted. </summary>
+    /// <summary> True when the user already has a pair with this player, for the character logged in. </summary>
+    public bool IsPaired(string identity)
+    {
+        foreach (var link in config.Links ?? [])
+        {
+            if (link.Identity == identity && link.IsFor(Identity))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary> Whether the user can ask this player to pair right now, and if not, why not. </summary>
+    public bool CanAsk(Seen them, out string why)
+    {
+        why = string.Empty;
+        var me = Me();
+        if (!Running || me == null)
+        {
+            why = !Running ? "Switch pairing on first." : "Log in with a character first.";
+            return false;
+        }
+
+        if (them.Identity == me.Value.Identity)
+        {
+            why = "That is you.";
+            return false;
+        }
+
+        if (IsPaired(them.Identity))
+        {
+            why = $"You and {them.Name} are paired already.";
+            return false;
+        }
+
+        if (Session is { Stage: not PairingStage.Failed } session && session.Theirs == them.Identity)
+        {
+            why = $"Already asking {them.Name}.";
+            return false;
+        }
+
+        return HasRoom(me.Value.Identity, them.Identity, out why);
+    }
+
+    /// <summary> Starts pairing with the targeted player: it reaches them as a request, or meets their own press of Pair. </summary>
     public bool StartPairing()
     {
         var them = Candidate(out _);
+        return them != null && Begin(them.Value, "asked");
+    }
+
+    /// <summary> Asks a player nearby to pair: from the game's menu on them, or the list of players who can be found. </summary>
+    public bool Ask(Seen them) => CanAsk(them, out _) && Begin(them, "asked");
+
+    /// <summary> Says yes to a request: pairing starts back, and the pair is made once the keys have crossed. </summary>
+    public bool Accept(string identity)
+    {
+        if (requests == null)
+            return false;
+
+        // Already pairing with them: the attempt under way is the answer.
+        if (Session is { Stage: not PairingStage.Failed } session && session.Theirs == identity)
+        {
+            requests.Ignore(identity);
+            return true;
+        }
+
+        if (!near.TryGetValue(identity, out var them) || !HasRoom(Identity, identity, out _))
+        {
+            requests.Ignore(identity);
+            return false;
+        }
+
+        // Only a request still waiting can be accepted: a second click, or one after a no, changes nothing.
+        return requests.Accept(identity) && Begin(them, "accepted the request of");
+    }
+
+    /// <summary> Says no to a request. The one who asked hears of it at once. </summary>
+    public void Decline(string identity)
+    {
+        requests?.Decline(identity);
+        FileLog.Write($"pairing: said no to {NameOf(identity)}");
+    }
+
+    /// <summary> Lets a request be without an answer: it is not shown again, and the one who asked just waits. </summary>
+    public void Ignore(string identity) => requests?.Ignore(identity);
+
+    private bool Begin(Seen them, string how)
+    {
         var me = Me();
-        if (them == null || me == null || mailbox == null)
+        if (me == null || mailbox == null || them.Identity == me.Value.Identity)
             return false;
 
         EndSession();
-        var session = new PairingSession(mailbox, device, me.Value.Identity, them.Value.Identity, them.Value.Name, them.Value.WorldName);
+        var session = new PairingSession(mailbox, device, me.Value.Identity, them.Identity, them.Name, them.WorldName);
         var cancel = new CancellationTokenSource();
         sessionStop = cancel;
         sessionFailureLogged = false;
         Session = session;
         JustPaired = string.Empty;
+        JustPairedWords = [];
         Task.Run(() => session.RunAsync(cancel.Token)).ContinueWith(_ => cancel.Dispose(), TaskScheduler.Default);
-        FileLog.Write($"pairing: started with {them.Value.Name}");
+        FileLog.Write($"pairing: {how} {them.Name}");
         return true;
     }
 
-    /// <summary> The user says the words are the same on both screens: the pair is made and saved. </summary>
+    /// <summary> The keys have crossed: the pair is made and saved. Called by itself, since pressing Pair or accepting was the yes. </summary>
     public bool Confirm()
     {
         var session = Session;
@@ -503,6 +677,7 @@ internal sealed class PairService : IDisposable
         session.Confirm();
         EndSession();
         JustPaired = link.Name;
+        JustPairedWords = session.Words;
         JustPairedAt = Environment.TickCount64;
         lastTick = 0;
         FileLog.Write($"pairing: paired with {link.Name}");
@@ -520,6 +695,10 @@ internal sealed class PairService : IDisposable
 
     private void EndSession()
     {
+        // The other side's promise belonged to this attempt. Whatever it stays up for, it is no request.
+        if (Session is { TheirPromise: { } promise } ended)
+            requests?.Settled(ended.Theirs, promise);
+
         try
         {
             sessionStop?.Cancel();
@@ -531,6 +710,7 @@ internal sealed class PairService : IDisposable
 
         sessionStop = null;
         Session = null;
+        settling = null;
     }
 
     public void Remove(PairLink link)
@@ -561,8 +741,12 @@ internal sealed class PairService : IDisposable
 
     // ---- asking the game ----
 
-    private static Seen See(IPlayerCharacter player)
-        => new(player.ObjectIndex, player.GameObjectId, player.Name.TextValue, player.HomeWorld.RowId, player.HomeWorld.ValueNullable?.Name.ExtractText() ?? string.Empty);
+    /// <summary> A player as pairing knows them; given the user's own character, also how far away they are and whether they target the user. </summary>
+    internal static Seen See(IPlayerCharacter player, IPlayerCharacter? me = null)
+        => new(player.ObjectIndex, player.GameObjectId, player.Name.TextValue, player.HomeWorld.RowId,
+            player.HomeWorld.ValueNullable?.Name.ExtractText() ?? string.Empty,
+            me != null ? Vector3.Distance(me.Position, player.Position) : 0f,
+            me != null && player.TargetObjectId == me.GameObjectId);
 
     private static Seen? GameMe()
     {
@@ -573,14 +757,15 @@ internal sealed class PairService : IDisposable
     private static List<Seen> GamePlayers()
     {
         var players = new List<Seen>();
+        var me = Plugin.ObjectTable.LocalPlayer;
         foreach (var actor in Plugin.ObjectTable)
         {
-            // From 200 on sit the copies GPose makes; the characters themselves come before.
-            if (actor.ObjectIndex >= 200)
+            // From GPoseFirst on sit the copies GPose makes; the characters themselves come before.
+            if (actor.ObjectIndex >= Bones.ActorSlot.GPoseFirst)
                 continue;
 
             if (actor is IPlayerCharacter player && player.Name.TextValue.Length > 0 && player.HomeWorld.RowId != 0)
-                players.Add(See(player));
+                players.Add(See(player, me));
         }
 
         return players;
@@ -588,7 +773,7 @@ internal sealed class PairService : IDisposable
 
     private static Seen? GameTarget()
     {
-        if (Plugin.Targets.Target is IPlayerCharacter { ObjectIndex: < 200 } player && player.HomeWorld.RowId != 0)
+        if (Plugin.Targets.Target is IPlayerCharacter { ObjectIndex: < Bones.ActorSlot.GPoseFirst } player && player.HomeWorld.RowId != 0)
             return See(player);
 
         // In GPose the target is a copy; the character it was made from carries the same name.

@@ -40,6 +40,8 @@ internal static class PairingTests
         Arithmetic(t);
         Handshake(t);
         HandshakeGoesWrong(t);
+        Requests(t);
+        BeingFound(t);
         SomebodyInTheMiddle(t);
         Setups(t);
         ComingAndGoing(t);
@@ -323,6 +325,301 @@ internal static class PairingTests
         return false;
     }
 
+    private static NearbyPlayer Near(string identity) => new(identity, identity[..identity.IndexOf('@')], "World");
+
+    private static void Step(PairRequests requests) => requests.StepAsync(CancellationToken.None).Wait();
+
+    /// <summary> Starts an attempt in the background and waits until its promise is up, as a request is. </summary>
+    private static (PairingSession Session, CancellationTokenSource Stop, Task Run) Asking(IMailbox box, string from, string to)
+    {
+        var session = new PairingSession(box, DeviceOf(from), from, to, to[..to.IndexOf('@')], "World");
+        var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var run = session.RunAsync(stop.Token);
+        Wait(() => session.Stage == PairingStage.WaitingForThem);
+        return (session, stop, run);
+    }
+
+    private static void Done((PairingSession Session, CancellationTokenSource Stop, Task Run) attempt)
+    {
+        attempt.Stop.Cancel();
+        attempt.Run.Wait(4000);
+        attempt.Stop.Dispose();
+    }
+
+    /// <summary>
+    /// Pair requests: a promise waiting at the place two characters meet is a request, from an older plugin's press
+    /// of Pair as much as from the game's menu. Yes is pairing back, no ends the other side's attempt, and an
+    /// answer is not asked again.
+    /// </summary>
+    private static void Requests(T t)
+    {
+        var real = (PairRequests.LookEvery, PairRequests.MarkEvery, PairRequests.RetryAfter, PairingSession.Patience);
+        PairRequests.LookEvery = PairRequests.RetryAfter = TimeSpan.Zero;
+        PairingSession.Patience = TimeSpan.FromSeconds(8);
+        try
+        {
+            var box = new MemoryMailbox();
+            var mira = new PairRequests(box);
+            void Look(bool accept = true, string busyWith = "", params string[] near)
+            {
+                var players = new List<NearbyPlayer>();
+                foreach (var who in near.Length > 0 ? near : [Aria])
+                    players.Add(Near(who));
+                mira.Update(Mira, DeviceOf(Mira), players, accept, letFind: false, busyWith);
+                Step(mira);
+            }
+
+            Look();
+            t.Check("requests: nobody asked, nothing shown", mira.Requests.Count == 0 && !mira.TakeNews());
+
+            var first = Asking(box, Aria, Mira);
+            Look();
+            var asked = mira.Requests;
+            t.Check("requests: a promise waiting at the meeting place is a request, with who sent it",
+                asked.Count == 1 && asked[0].Identity == Aria && asked[0].Name == "Aria Vale" && mira.TakeNews() && !mira.TakeNews());
+
+            Look(accept: false);
+            var whileOff = mira.Requests.Count;
+            mira.Update(Mira, DeviceOf(Mira), [], acceptRequests: true, letFind: false, busyWith: string.Empty);
+            Step(mira);
+            var whileAway = mira.Requests.Count;
+            Look();
+            t.Check("requests: none while requests are off or the one who asked is not near; back once both hold",
+                whileOff == 0 && whileAway == 0 && mira.Requests.Count == 1);
+
+            Look(busyWith: Aria);
+            var whileBusy = mira.Requests.Count;
+            Look();
+            t.Check("requests: the promise of somebody the user is pairing with already is no request", whileBusy == 0 && mira.Requests.Count == 1);
+
+            // Yes: pairing back.
+            mira.Accept(Aria);
+            var back = new PairingSession(box, DeviceOf(Mira), Mira, Aria, "Aria Vale", "World");
+            using (var stopBack = new CancellationTokenSource(TimeSpan.FromSeconds(8)))
+            {
+                var runBack = back.RunAsync(stopBack.Token);
+                Wait(() => first.Session.Stage == PairingStage.Compare && back.Stage == PairingStage.Compare);
+                t.Check("requests: accepting is pairing back: both sides get the same secret and the same words",
+                    first.Session.Secret != null && back.Secret != null && first.Session.Secret.SequenceEqual(back.Secret) && first.Session.Words.SequenceEqual(back.Words));
+
+                Look();
+                t.Check("requests: an answered request is not shown again while its promise is still up", mira.Requests.Count == 0);
+                first.Session.Confirm();
+                back.Confirm();
+                stopBack.Cancel();
+                runBack.Wait(4000);
+            }
+
+            Done(first);
+
+            // No: the other side hears of it at once.
+            var second = Asking(box, Aria, Mira);
+            Look();
+            var askedAgain = mira.Requests.Count == 1;
+            mira.Decline(Aria);
+            Step(mira);
+            Wait(() => second.Session.Stage == PairingStage.Failed);
+            t.Check("requests: asking again with a new promise is a new request", askedAgain);
+            t.Check("requests: a no ends the other side's attempt at once, and says so",
+                second.Session.Stage == PairingStage.Failed && second.Session.Problem.Contains("said no", StringComparison.Ordinal) && mira.NoesWaiting == 0 && mira.Requests.Count == 0);
+            Done(second);
+
+            // The one who said no can still ask, and the mark of their no is gone with it.
+            var aria = new PairRequests(box);
+            aria.Update(Aria, DeviceOf(Aria), [Near(Mira)], acceptRequests: true, letFind: false, busyWith: string.Empty);
+            var third = Asking(box, Mira, Aria);
+            Step(aria);
+            t.Check("requests: after saying no, the one who said it can still send a request themselves",
+                aria.Requests is [{ Identity: Mira }]);
+            Done(third);
+
+            // Let be: not shown again, and nobody is told no.
+            var fourth = Asking(box, Aria, Mira);
+            Look();
+            var letBe = mira.Requests.Count == 1;
+            mira.Ignore(Aria);
+            Look();
+            Thread.Sleep(100);
+            t.Check("requests: a request let be is not shown again, and the one who asked is not told no",
+                letBe && mira.Requests.Count == 0 && mira.NoesWaiting == 0 && fourth.Session.Stage == PairingStage.WaitingForThem);
+            Done(fourth);
+
+            // A mailbox that does not answer changes nothing, and nothing escapes.
+            var fifth = Asking(box, Aria, Mira);
+            Look();
+            box.Reachable = false;
+            var survived = true;
+            try
+            {
+                Look();
+            }
+            catch (AggregateException)
+            {
+                survived = false;
+            }
+
+            box.Reachable = true;
+            t.Check("requests: a mailbox that does not answer leaves the requests as they were", survived && mira.Requests.Count == 1);
+
+            // A second click on Accept, or one after the request went, starts nothing.
+            t.Check("requests: a request is accepted once; a second answer finds nothing waiting", mira.Accept(Aria) && !mira.Accept(Aria) && !mira.Decline(Aria));
+            Done(fifth);
+
+            // Pairing with somebody after all takes back a no to them that could not be said yet.
+            var sixth = Asking(box, Aria, Mira);
+            Look();
+            box.Reachable = false;
+            mira.Decline(Aria);
+            Look();
+            var owed = mira.NoesWaiting == 1;
+            box.Reachable = true;
+            Look(busyWith: Aria);
+            t.Check("requests: a no still owed is dropped once the user pairs with them after all", owed && mira.NoesWaiting == 0);
+            Done(sixth);
+
+            mira.Update(Nym, DeviceOf(Nym), [Near(Aria)], acceptRequests: true, letFind: false, busyWith: string.Empty);
+            t.Check("requests: another character logging in starts afresh", mira.Requests.Count == 0);
+
+            // The promise of somebody just paired with stays up a while (an older plugin keeps it while its user
+            // compares words). It belonged to that attempt and is no request.
+            var paired = new PairRequests(box);
+            var seventh = Asking(box, Aria, Mira);
+            paired.Update(Mira, DeviceOf(Mira), [Near(Aria)], acceptRequests: true, letFind: false, busyWith: string.Empty);
+            paired.Settled(Aria, box.Peek(MailKind.Meet, PairCrypto.Meet(Mira, Aria).PromiseTheirs)!);
+            Step(paired);
+            t.Check("requests: the promise from an attempt that just ended is not taken for a request", paired.Requests.Count == 0);
+
+            // In a crowd that shifts, a request outlasts its asker dropping out of those looked up for a moment.
+            var shifting = new PairRequests(box);
+            shifting.Update(Mira, DeviceOf(Mira), [Near(Aria)], acceptRequests: true, letFind: false, busyWith: string.Empty);
+            Step(shifting);
+            shifting.Update(Mira, DeviceOf(Mira), [Near(Nym)], acceptRequests: true, letFind: false, busyWith: string.Empty);
+            var stays = shifting.Requests.Count == 1;
+            var grace = PairRequests.NearGrace;
+            PairRequests.NearGrace = TimeSpan.Zero;
+            Thread.Sleep(30);
+            shifting.Update(Mira, DeviceOf(Mira), [Near(Nym)], acceptRequests: true, letFind: false, busyWith: string.Empty);
+            PairRequests.NearGrace = grace;
+            t.Check("requests: a request outlasts a moment out of sight, and goes once the asker is gone for good", stays && shifting.Requests.Count == 0);
+            Done(seventh);
+        }
+        finally
+        {
+            (PairRequests.LookEvery, PairRequests.MarkEvery, PairRequests.RetryAfter, PairingSession.Patience) = real;
+        }
+
+        Settling(t);
+    }
+
+    /// <summary> A mailbox whose answers come late and stale: the other side of a pair that looks less often, or sits further away. </summary>
+    private sealed class SlowReads(IMailbox inner, int milliseconds) : IMailbox
+    {
+        public Task<PutResult> PutAsync(MailKind kind, string address, byte[] data, string token, CancellationToken cancel)
+            => inner.PutAsync(kind, address, data, token, cancel);
+
+        public async Task<MailRead?> ReadAsync(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, CancellationToken cancel, TimeSpan hold = default)
+        {
+            var read = await inner.ReadAsync(kind, addresses, have, cancel, hold).ConfigureAwait(false);
+            await Task.Delay(milliseconds, cancel).ConfigureAwait(false);
+            return read;
+        }
+    }
+
+    /// <summary>
+    /// One-tap pairing: the side whose keys cross first keeps its boxes up for the settle time before it says yes and
+    /// leaves, as PairService does, so a slower side still reads its key, finishes, and sees the yes.
+    /// </summary>
+    private static void Settling(T t)
+    {
+        var patience = PairingSession.Patience;
+        PairingSession.Patience = TimeSpan.FromSeconds(8);
+        var shared = new MemoryMailbox();
+        var fast = new PairingSession(shared, Device(), Aria, Mira, "Mira Sol", "World");
+        var slow = new PairingSession(new SlowReads(shared, 250), Device(), Mira, Aria, "Aria Vale", "World");
+        using var stopFast = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var stopSlow = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var runFast = fast.RunAsync(stopFast.Token);
+        var runSlow = slow.RunAsync(stopSlow.Token);
+
+        var crossed = Wait(() => fast.Stage == PairingStage.Compare);
+        Thread.Sleep(PairingSession.SettleTime);
+        fast.Confirm();
+        stopFast.Cancel();
+        runFast.Wait(4000);
+
+        var finished = Wait(() => slow.Stage == PairingStage.Failed || (slow.Stage == PairingStage.Compare && slow.TheyAgreed), 3000);
+        t.Check("one tap: a side that stays up for the settle time lets a slower side finish, see the yes, and hold the same secret",
+            crossed && finished && slow.Stage == PairingStage.Compare && slow.TheyAgreed
+            && fast.Secret != null && slow.Secret != null && fast.Secret.SequenceEqual(slow.Secret)
+            && fast.TheirPromise is { Length: PairCrypto.PromiseLength });
+
+        stopSlow.Cancel();
+        runSlow.Wait(4000);
+        PairingSession.Patience = patience;
+    }
+
+    /// <summary> Being found: a mark under a character's name, seen by players nearby who can be found too, and taken back when it goes off. </summary>
+    private static void BeingFound(T t)
+    {
+        var real = (PairRequests.LookEvery, PairRequests.MarkEvery, PairRequests.RetryAfter);
+        PairRequests.LookEvery = PairRequests.RetryAfter = TimeSpan.Zero;
+        PairRequests.MarkEvery = TimeSpan.FromMinutes(1);
+        try
+        {
+            t.Check("found: a mark's address comes from the name alone, and differs per character",
+                PairCrypto.Here(Aria) == PairCrypto.Here(Aria) && PairCrypto.Here(Aria) != PairCrypto.Here(Mira) && MailboxStore.IsAddress(PairCrypto.Here(Aria)));
+
+            var box = new MemoryMailbox();
+            var aria = new PairRequests(box);
+            var mira = new PairRequests(box);
+            aria.Update(Aria, DeviceOf(Aria), [Near(Mira)], acceptRequests: true, letFind: true, busyWith: string.Empty);
+            mira.Update(Mira, DeviceOf(Mira), [Near(Aria)], acceptRequests: false, letFind: true, busyWith: string.Empty);
+            Step(aria);
+            Step(mira);
+            Step(aria);
+            t.Check("found: two players who let themselves be found see each other, and whether each takes requests",
+                aria.Found is [{ Identity: Mira, Name: "Mira Sol", TakesRequests: false }] && mira.Found is [{ Identity: Aria, TakesRequests: true }]);
+
+            var shy = new PairRequests(box);
+            shy.Update(Nym, DeviceOf(Nym), [Near(Aria), Near(Mira)], acceptRequests: false, letFind: false, busyWith: string.Empty);
+            Step(shy);
+            t.Check("found: who does not let themselves be found sees nobody and leaves no mark",
+                shy.Found.Count == 0 && box.Peek(MailKind.Meet, PairCrypto.Here(Nym)) == null);
+
+            aria.Update(Aria, DeviceOf(Aria), [Near(Mira)], acceptRequests: false, letFind: true, busyWith: string.Empty);
+            Step(aria);
+            Step(mira);
+            t.Check("found: the mark tells at once when requests are switched off, without waiting for its minute",
+                mira.Found is [{ Identity: Aria, TakesRequests: false }]);
+
+            mira.Update(Mira, DeviceOf(Mira), [Near(Aria)], acceptRequests: false, letFind: false, busyWith: string.Empty);
+            Step(mira);
+            Step(aria);
+            t.Check("found: switching it off takes the mark back, and the others no longer find you",
+                aria.Found.Count == 0 && mira.Found.Count == 0 && box.Peek(MailKind.Meet, PairCrypto.Here(Mira)) is [0]);
+
+            // In a crowd only the nearest are looked up.
+            var crowd = new List<NearbyPlayer>();
+            for (var i = 0; i < 30; i++)
+            {
+                var who = $"Crowd Member{i:00}@7";
+                crowd.Add(Near(who));
+                box.Plant(MailKind.Meet, PairCrypto.Here(who), [1, 1]);
+            }
+
+            var busy = new PairRequests(box);
+            busy.Update(Nym, DeviceOf(Nym), crowd, acceptRequests: true, letFind: true, busyWith: string.Empty);
+            Step(busy);
+            var seen = busy.Found;
+            t.Check($"found: in a crowd only the nearest {PairRequests.MaxNearby} are looked up, nearest first",
+                seen.Count == PairRequests.MaxNearby && seen[0].Identity == crowd[0].Identity && seen[^1].Identity == crowd[PairRequests.MaxNearby - 1].Identity);
+        }
+        finally
+        {
+            (PairRequests.LookEvery, PairRequests.MarkEvery, PairRequests.RetryAfter) = real;
+        }
+    }
+
     private static void HandshakeGoesWrong(T t)
     {
         // Nobody answers.
@@ -330,7 +627,7 @@ internal static class PairingTests
         var box = new MemoryMailbox();
         var alone = new PairingSession(box, Device(), Aria, Mira, "Mira Sol", "Twintania");
         alone.RunAsync(CancellationToken.None).Wait();
-        t.Check("pairing, alone: gives up when the other never presses", alone.Stage == PairingStage.Failed && alone.Problem.Contains("did not press") && alone.Secret == null);
+        t.Check("pairing, alone: gives up when the other never answers, and says who", alone.Stage == PairingStage.Failed && alone.Problem.Contains("No answer from Mira Sol") && alone.Secret == null);
 
         // The mailbox cannot be reached.
         var dead = new MemoryMailbox { Reachable = false };

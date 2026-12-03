@@ -32,6 +32,7 @@
     <Compile Include="..\Entwine\Pairing\Mailbox.cs" Link="Plugin\Mailbox.cs" />
     <Compile Include="..\Entwine\Pairing\PairingSession.cs" Link="Plugin\PairingSession.cs" />
     <Compile Include="..\Entwine\Pairing\PairSync.cs" Link="Plugin\PairSync.cs" />
+    <Compile Include="..\Entwine\Pairing\PairRequests.cs" Link="Plugin\PairRequests.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The mailbox server itself, so one check can run through the real thing. -->

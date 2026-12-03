@@ -53,14 +53,17 @@ screen. For somebody else to see the same, they run Entwine too, and both sides 
 character has. There are three ways to get there.
 
 **Pair in Entwine.** No other plugin needed. Open the settings window, go to the **Pairs** page and switch
-pairing on. Then you and a friend each target the other and press **Pair**. Both of you see three words; if they
-are the same on both screens, press "They match", and from then on your two plugins hand each other the parts
-you chose for your own characters whenever you meet. Each pair can be switched to "share nothing" or removed
-again on the same page.
+pairing on. Then right-click a friend's character and choose **Send Entwine Pair Request** (or target them and
+press **Pair**). They get a notification with Accept and Decline, and once they accept, your two plugins hand each
+other the parts you chose for your own characters whenever you meet. Afterwards both of you see the same three
+words: compare them if you want to be sure nobody stood in between. Each pair can be switched to "share nothing"
+or removed again on the same page, where you can also switch pair requests off, or let nearby Entwine users find
+you.
 
 The two plugins do not talk to each other directly. Each leaves its setup in a small mailbox on the internet,
 locked so that only the other can open it. The mailbox cannot read a setup and is never told a character's name;
-it does see your internet address, as any website does. Pairing is off until you switch it on, and while it is
+it does see your internet address, as any website does, and with pair requests or being found on, addresses
+worked out from the names of the players near you. Pairing is off until you switch it on, and while it is
 off Entwine connects to nothing. How it works, what the mailbox sees, and how to run your own:
 [docs/RELAY.md](docs/RELAY.md).
 

@@ -55,10 +55,11 @@ internal static class PairingChecks
 
     private static bool Pair(FakeGame a, FakeGame b)
     {
+        // Pressing Pair is the yes: once the keys have crossed, each side makes the pair by itself.
         var started = a.Pairing.StartPairing() & b.Pairing.StartPairing();
-        var words = Until(a, b, () => a.Pairing.Session?.Stage == PairingStage.Compare && b.Pairing.Session?.Stage == PairingStage.Compare)
-                    && a.Pairing.Session!.Words.SequenceEqual(b.Pairing.Session!.Words);
-        return started && words && a.Pairing.Confirm() && b.Pairing.Confirm();
+        return started
+               && Until(a, b, () => a.Pairing.JustPaired.Length > 0 && b.Pairing.JustPaired.Length > 0)
+               && a.Pairing.JustPairedWords.Length == 3 && a.Pairing.JustPairedWords.SequenceEqual(b.Pairing.JustPairedWords);
     }
 
     public static int Run()

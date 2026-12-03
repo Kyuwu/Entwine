@@ -211,7 +211,7 @@ internal static class Shots
         PairingSession.Patience = TimeSpan.FromMinutes(3);
         System.Threading.Thread.Sleep(200);
 
-        // Both pressed: the other side is a second plugin's pairing, run here against the same mailbox.
+        // Both pressed: the other side is a bare attempt against the same mailbox, as an older plugin's would be.
         game.Pairing.StartPairing();
         var brio = game.Target!.Value;
         var other = new PairingSession(game.Mailbox, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), brio.Identity, game.Identity, "Aria Vale", FakeGame.HomeWorldName);
@@ -219,10 +219,11 @@ internal static class Shots
         var run = other.RunAsync(stop.Token);
         WaitFor(() => game.Pairing.Session?.Stage == PairingStage.Compare && other.Stage == PairingStage.Compare);
         Console.WriteLine($"  words here: {string.Join(" ", game.Pairing.Session?.Words ?? [])}; words there: {string.Join(" ", other.Words)}");
-        Shoot("settings-pairs-words", settings, size);
 
-        game.Pairing.Confirm();
+        // Pressing Pair was the yes: the next look around makes the pair by itself, with the words to check after.
         other.Confirm();
+        game.PairingTick();
+        WaitFor(() => game.Pairing.JustPaired.Length > 0);
         stop.Cancel();
         run.Wait(2000);
         game.PairingTick(300);

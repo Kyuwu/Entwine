@@ -34,7 +34,7 @@ internal static class PairTests
         t.Check("pairs: the code to send reads back", ShareCode.TryDecode(code, out var sent, out _));
         t.Check("pairs: it does not carry the character's name", sent.Name.Length == 0 && !Unpacked(code).Contains("My Name"));
         t.Check("pairs: parts that are off stay home", sent.Plugs!.Count == 1 && sent.Sockets!.Count == 1 && sent.Hands!.Count == 1);
-        t.Check("pairs: parts that are on arrive as they are", sent.Plugs[0].Reach == 2.5f && sent.Sockets[0].Template == PartTemplates.Vagina && sent.Hands[0].Template == PartTemplates.LeftHand);
+        t.Check("pairs: parts that are on arrive as they are", sent.Plugs[0].Reach == 2.5f && sent.Sockets![0].Template == PartTemplates.Vagina && sent.Hands![0].Template == PartTemplates.LeftHand);
         t.Check("pairs: sending leaves the user's own setup alone", mine.Name == "My Name" && mine.Sockets.Count == 2 && mine.Hands.Count == 2);
         t.Check("pairs: the same setup gives the same code, so a change can be told", code == ShareCode.EncodeForPairs(mine));
 

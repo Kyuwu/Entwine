@@ -32,6 +32,12 @@ internal sealed class PairingSession
     private static readonly byte[] Gone = [0];
     private static readonly byte[] Agreed = [1];
 
+    /// <summary>
+    /// What a side leaves in its promise box to say no to a request: the other side's attempt then ends at once
+    /// instead of waiting its three minutes. Older versions do not know it and simply wait.
+    /// </summary>
+    internal static readonly byte[] Declined = [2];
+
     /// <summary> How long to wait for the other side to press Pair. </summary>
     public static TimeSpan Patience { get; set; } = TimeSpan.FromMinutes(3);
 
@@ -55,7 +61,16 @@ internal sealed class PairingSession
     private string problem = string.Empty;
     private string[] words = [];
     private byte[]? secret;
+    private byte[]? promiseOfTheirs;
     private volatile bool confirmed;
+    private volatile bool theyAgreed;
+
+    /// <summary>
+    /// How long a side keeps its boxes up once the keys have crossed, before it says yes and leaves: long enough for
+    /// the other side, which looks only every <see cref="Pause"/>, to read this side's key too. Leaving at once would
+    /// leave the slower side without the key, and its attempt would fail.
+    /// </summary>
+    public static TimeSpan SettleTime => TimeSpan.FromMilliseconds(Math.Max(1000, Pause.TotalMilliseconds * 2.5 + 500));
 
     public string Mine { get; }
     public string Theirs { get; }
@@ -112,6 +127,19 @@ internal sealed class PairingSession
                 return secret;
         }
     }
+
+    /// <summary> The other side's promise once it is fixed; null before. </summary>
+    public byte[]? TheirPromise
+    {
+        get
+        {
+            lock (gate)
+                return promiseOfTheirs;
+        }
+    }
+
+    /// <summary> True once the other side said yes and left, after this side had its key. </summary>
+    public bool TheyAgreed => theyAgreed;
 
     /// <summary> The user said the words match. Call before cancelling the run, so the other side learns it was a yes. </summary>
     public void Confirm() => confirmed = true;
@@ -175,7 +203,6 @@ internal sealed class PairingSession
         Set(PairingStage.WaitingForThem);
         byte[]? theirPromise = null;
         var shown = false;
-        var theyAgreed = false;
 
         while (true)
         {
@@ -184,7 +211,8 @@ internal sealed class PairingSession
             if (now > deadline)
             {
                 Set(PairingStage.Failed, shown ? "The words were up too long. Press Pair again."
-                    : theirPromise == null ? "They did not press Pair in time." : "The mailbox took too long. Press Pair again.");
+                    : theirPromise == null ? $"No answer from {TheirName}. They need pairing switched on in Entwine, with pair requests on or pressing Pair too."
+                    : "The mailbox took too long. Press Pair again.");
                 return;
             }
 
@@ -202,6 +230,13 @@ internal sealed class PairingSession
                 read.Found.TryGetValue(meet.PromiseTheirs, out var promiseBox);
                 read.Found.TryGetValue(meet.KeyTheirs, out var keyBox);
                 var promiseNow = promiseBox.Data is { Length: PairCrypto.PromiseLength } ? promiseBox.Data : null;
+
+                // Asked and told no. Only before their promise counts: after it, the place is theirs to answer in.
+                if (theirPromise == null && promiseBox.Data is { Length: 1 } answer && answer[0] == Declined[0])
+                {
+                    Set(PairingStage.Failed, $"{TheirName} said no. If that was a slip, they can send you a request instead.");
+                    return;
+                }
 
                 if (theirPromise != null && (promiseNow == null || !CryptographicOperations.FixedTimeEquals(promiseNow, theirPromise)))
                 {
@@ -223,6 +258,8 @@ internal sealed class PairingSession
                     // Their promise is fixed now. Only after this may the key be shown, and the keys get time to cross,
                     // however late the promise came.
                     theirPromise = promiseNow;
+                    lock (gate)
+                        promiseOfTheirs = promiseNow;
                     deadline = Math.Max(deadline, Environment.TickCount64 + (long)KeysWithin.TotalMilliseconds);
                     Set(PairingStage.Exchanging);
                     var mine = new byte[publicKey.Length + nonce.Length];
