@@ -20,6 +20,7 @@ HandTests.Run(t);
 HandLookTests.Run(t);
 EmoteTests.Run(t);
 StayTests.Run(t);
+TouchTests.Run(t);
 var hands = t.Passed + t.Failed - solver - scenes;
 ShareTests.Run(t);
 var codes = t.Passed + t.Failed - solver - scenes - hands;

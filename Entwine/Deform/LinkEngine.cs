@@ -82,6 +82,35 @@ internal sealed class PlugState
     }
 }
 
+/// <summary> One place on one character's body that another character's hand may rest on. </summary>
+internal sealed class SpotState
+{
+    private static int nextId;
+
+    public readonly Member Owner;
+    public SpotSetup Setup;
+    public readonly int Id = System.Threading.Interlocked.Increment(ref nextId);
+
+    // This frame.
+    public bool Found;
+    public string Problem = string.Empty;
+
+    /// <summary> The body does not have the spot's bones: the spot is not on this body at all, which is no fault. </summary>
+    public bool NotOnBody;
+
+    /// <summary> The point on the skin, and the way the skin faces there, in the world. </summary>
+    public Vector3 WorldPos, WorldOut;
+
+    /// <summary> The hand that is to rest on it this frame, if any. </summary>
+    public HandState? Wanted;
+
+    public SpotState(Member owner, SpotSetup setup)
+    {
+        Owner = owner;
+        Setup = setup;
+    }
+}
+
 /// <summary> One socket on one character. </summary>
 internal sealed class SocketState
 {
@@ -267,6 +296,9 @@ internal sealed class HandState
 
     // Carried from frame to frame.
     public HandState? Partner;
+
+    /// <summary> The spot this hand is to rest on this frame, and the one it rests on, when it touches instead of holding. </summary>
+    public SpotState? WantedSpot, Spot;
     public float Weight, WeightVelocity;
 
     // For the window and the overlay. Lengths in world metres.
@@ -312,6 +344,7 @@ internal sealed class Member
     public readonly List<PlugState> Plugs = new();
     public readonly List<SocketState> Sockets = new();
     public readonly List<HandState> Hands = new();
+    public readonly List<SpotState> Spots = new();
 
     public Member(CharacterSetup setup, string label)
     {
@@ -337,6 +370,9 @@ internal sealed class Member
         Match(Setup.Hands, Hands, this, static state => state.Setup, static (state, setup) => state.Setup = setup,
             static (a, b) => SameText(a.Upper, b.Upper) && SameText(a.Lower, b.Lower) && SameText(a.End, b.End),
             static (owner, setup) => new HandState(owner, setup));
+        Match(Setup.Spots, Spots, this, static state => state.Setup, static (state, setup) => state.Setup = setup,
+            static (a, b) => SameText(a.Bone, b.Bone) && SameText(a.Toward, b.Toward) && SameText(a.Name, b.Name),
+            static (owner, setup) => new SpotState(owner, setup));
     }
 
     /// <summary>
@@ -502,8 +538,15 @@ internal sealed class LinkEngine
     /// <summary> How far a hold kept through a swing may drag a hand from where the animation has it, in metres. </summary>
     public const float DragMost = 0.4f;
 
+    /// <summary> How far the fingers of a hand resting on a body close, at most, 0 to 1. </summary>
+    public const float TouchCurl = 0.3f;
+
     // How long each pair of free hands has been within reach of each other, and the step that was last seen.
     private readonly Dictionary<(int, int), (float Seconds, long Step)> handsNear = new();
+
+    // The same for a hand and a spot it could rest on.
+    private readonly Dictionary<(int, int), (float Seconds, long Step)> spotsNear = new();
+    private readonly List<(float Score, HandState Hand, SpotState Spot)> spotPairs = new();
 
     /// <summary> True when these two characters may link, as far as the user's choice goes. </summary>
     public bool MayLink(Member a, Member b)
@@ -570,6 +613,7 @@ internal sealed class LinkEngine
         }
 
         PairHands(members, enabled && handsEnabled, dt);
+        PairSpots(members, enabled && handsEnabled, dt);
 
         var any = testWeight > 0f;
         foreach (var member in members)
@@ -585,7 +629,11 @@ internal sealed class LinkEngine
 
             foreach (var hand in member.Hands)
             {
-                UpdateHand(hand, blendTime, dt);
+                // A hand rests on a spot, or holds a hand, never both: it lets go of the one before it takes the other.
+                if (hand.Spot != null || (hand.Partner == null && hand.WantedSpot != null))
+                    UpdateTouch(hand, blendTime, dt);
+                else
+                    UpdateHand(hand, blendTime, dt);
                 any |= hand.Weight > 0f;
             }
         }
@@ -633,6 +681,14 @@ internal sealed class LinkEngine
                 var reach = Vector3.Distance(hand.RestUpper.Pos, hand.RestLower.Pos) + Vector3.Distance(hand.RestLower.Pos, hand.RestEnd.Pos);
                 Note?.Invoke($"{member.Label}: hand \"{hand.Setup.Name}\" found, arm {reach * editor!.WorldPerModel * 100f:F1} cm from shoulder to wrist; {DescribePalm(hand, editor)}");
             }
+        }
+
+        foreach (var spot in member.Spots)
+        {
+            var was = spot.Found;
+            ReadSpot(spot, ready ? editor : null);
+            if (spot.Found && !was)
+                Note?.Invoke($"{member.Label}: spot \"{spot.Setup.Name}\" found");
         }
 
         foreach (var socket in member.Sockets)
@@ -727,6 +783,61 @@ internal sealed class LinkEngine
         plug.Problem = string.Empty;
     }
 
+    /// <summary> Where a spot is on its body this frame: by its bone, or between its two, out to the skin. </summary>
+    private static void ReadSpot(SpotState spot, PoseEditor? editor)
+    {
+        spot.Found = false;
+        spot.NotOnBody = false;
+        if (editor == null)
+        {
+            spot.Problem = "character not here";
+            return;
+        }
+
+        var bone = editor.Find(spot.Setup.Bone);
+        var toward = spot.Setup.Toward.Length > 0 ? editor.Find(spot.Setup.Toward) : BoneRef.None;
+        if (!bone.Valid || (spot.Setup.Toward.Length > 0 && !toward.Valid))
+        {
+            spot.NotOnBody = true;
+            spot.Problem = "not on this body";
+            return;
+        }
+
+        if (!editor.TryGet(bone, out var at))
+        {
+            spot.Problem = "pose not ready";
+            return;
+        }
+
+        var outward = spot.Setup.Out.LengthSquared() > 1e-6f ? Vector3.Normalize(spot.Setup.Out) : Vector3.UnitZ;
+        var anchor = at.Pos;
+        if (toward.Valid)
+        {
+            if (!editor.TryGet(toward, out var end))
+            {
+                spot.Problem = "pose not ready";
+                return;
+            }
+
+            // On a limb the skin faces away from the limb's line, whichever way the limb points just now.
+            anchor = Vector3.Lerp(at.Pos, end.Pos, spot.Setup.Along);
+            var line = end.Pos - at.Pos;
+            if (line.LengthSquared() > 1e-8f)
+            {
+                line = Vector3.Normalize(line);
+                var across = outward - line * Vector3.Dot(outward, line);
+                if (across.LengthSquared() > 0.04f)
+                    outward = Vector3.Normalize(across);
+            }
+        }
+
+        var point = anchor + spot.Setup.Shift + outward * spot.Setup.Depth + spot.Setup.Offset;
+        spot.WorldPos = editor.ToWorld(point);
+        spot.WorldOut = Vector3.Normalize(editor.DirectionToWorld(outward));
+        spot.Found = float.IsFinite(spot.WorldPos.X + spot.WorldPos.Y + spot.WorldPos.Z);
+        spot.Problem = spot.Found ? string.Empty : "pose not ready";
+    }
+
     private static void ReadSocket(SocketState socket, PoseEditor? editor)
     {
         socket.Found = false;
@@ -811,6 +922,13 @@ internal sealed class LinkEngine
                 if (partner != null && (!Contains(members, partner.Owner) || !partner.Owner.Hands.Contains(partner)))
                 {
                     hand.Partner = null;
+                    hand.Weight = hand.WeightVelocity = 0f;
+                }
+
+                var spot = hand.Spot;
+                if (spot != null && (!Contains(members, spot.Owner) || !spot.Owner.Spots.Contains(spot)))
+                {
+                    hand.Spot = null;
                     hand.Weight = hand.WeightVelocity = 0f;
                 }
             }
@@ -1579,6 +1697,172 @@ internal sealed class LinkEngine
             var held = Quaternion.Normalize(forearmBone * hand.WristJoint * Quaternion.Conjugate(hand.RestEnd.Rot));
             keptPalm = editor.DirectionToWorld(Vector3.Normalize(Vector3.Transform(hand.PalmModel, held)));
         }
+    }
+
+    /// <summary>
+    /// Decides which free hands rest on which spots. A hand that holds another hand, or is about to, is not free:
+    /// holding wins. A hand reaches only for spots on characters it may link with, within its reach and on the side
+    /// the skin faces, one hand to a spot, closest first; and only once it has stayed close a moment.
+    /// </summary>
+    private void PairSpots(IReadOnlyList<Member> members, bool allowed, float dt)
+    {
+        foreach (var member in members)
+        {
+            foreach (var spot in member.Spots)
+                spot.Wanted = null;
+            foreach (var hand in member.Hands)
+                hand.WantedSpot = null;
+        }
+
+        if (!allowed)
+            return;
+
+        spotPairs.Clear();
+        foreach (var member in members)
+        {
+            if (!member.Ready)
+                continue;
+
+            foreach (var hand in member.Hands)
+            {
+                if (!hand.Setup.Enabled || !hand.Setup.Touch || !hand.Found || hand.Wanted != null)
+                    continue;
+
+                var reach = MathF.Max(hand.Setup.TouchDistance, 0.05f);
+                foreach (var other in members)
+                {
+                    if (ReferenceEquals(other, member) || !other.Ready || !MayLink(member, other))
+                        continue;
+
+                    foreach (var spot in other.Spots)
+                    {
+                        if (!spot.Setup.Enabled || !spot.Found)
+                            continue;
+
+                        var touching = ReferenceEquals(hand.Spot, spot);
+                        var gap = touching && hand.HeldGap >= 0f ? hand.HeldGap : Vector3.Distance(hand.GripWorld, spot.WorldPos);
+                        if (gap >= reach * (touching ? StayFactor : 1f))
+                            continue;
+
+                        // An arm cannot rest a hand where it cannot reach, nor on the far side of a body.
+                        if (Vector3.Distance(hand.ShoulderWorld, spot.WorldPos) > hand.ReachWorld * (touching ? 1.05f : 0.98f))
+                            continue;
+                        if (Vector3.Dot(spot.WorldOut, hand.ShoulderWorld - spot.WorldPos) < (touching ? -0.15f : 0f))
+                            continue;
+
+                        if (!touching)
+                        {
+                            var key = (hand.Id, spot.Id);
+                            var seconds = spotsNear.TryGetValue(key, out var near) && near.Step == stepCount - 1 ? near.Seconds + dt : 0f;
+                            spotsNear[key] = (seconds, stepCount);
+                            if (seconds < TakeAfter)
+                                continue;
+                        }
+
+                        spotPairs.Add((touching ? gap * 0.5f : gap, hand, spot));
+                    }
+                }
+            }
+        }
+
+        spotPairs.Sort(static (x, y) => x.Score.CompareTo(y.Score));
+        foreach (var (_, hand, spot) in spotPairs)
+        {
+            if (hand.WantedSpot != null || spot.Wanted != null)
+                continue;
+
+            hand.WantedSpot = spot;
+            spot.Wanted = hand;
+        }
+
+        if (spotsNear.Count > 64)
+        {
+            foreach (var key in new List<(int, int)>(spotsNear.Keys))
+            {
+                if (spotsNear[key].Step < stepCount)
+                    spotsNear.Remove(key);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A hand resting on a spot: the palm flat against the skin, the fingers pointing on the way the arm reached,
+    /// closed a little over the body. It takes hold and lets go as a hold does, through the same arm.
+    /// </summary>
+    private void UpdateTouch(HandState hand, float blendTime, float dt)
+    {
+        hand.Holding = false;
+
+        // Changing spots: lift the hand off the old one first, then rest it on the new one.
+        if (!ReferenceEquals(hand.Spot, hand.WantedSpot) && (hand.Weight <= 0.02f || hand.Spot == null))
+        {
+            if (hand.WantedSpot != null)
+                Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\" touches {hand.WantedSpot.Owner.Label} \"{hand.WantedSpot.Setup.Name}\"");
+            else if (hand.Spot != null)
+                Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\" stops touching {hand.Spot.Owner.Label} \"{hand.Spot.Setup.Name}\"");
+
+            hand.Spot = hand.WantedSpot;
+            hand.Weight = hand.WeightVelocity = 0f;
+            hand.WristStep = hand.ArmStep = -10;
+            hand.HeldGap = -1f;
+        }
+
+        var spot = hand.Spot;
+        if (spot == null || !hand.Found || !spot.Found || !hand.Owner.Ready || !spot.Owner.Ready)
+        {
+            hand.Weight = hand.WeightVelocity = 0f;
+            return;
+        }
+
+        var gap = Vector3.Distance(hand.GripWorld, spot.WorldPos);
+        var reach = MathF.Max(hand.Setup.TouchDistance, 0.05f);
+        var agreed = ReferenceEquals(hand.WantedSpot, spot);
+
+        // As with a hold: a swing of the arm counts only slowly, the other character moving away at once.
+        var apart = Vector3.Distance(hand.ShoulderWorld, spot.WorldPos);
+        if (!agreed || hand.HeldGap < 0f)
+            hand.HeldGap = gap;
+        else
+            hand.HeldGap = MathF.Min(gap, hand.HeldGap + reach * HeldGapGrowth * dt + MathF.Max(0f, apart - hand.LastShoulders));
+        hand.LastShoulders = apart;
+
+        var outOfReach = MathF.Max(0f, apart - hand.ReachWorld * 0.99f);
+        var stretch = 1f - DeformMath.SmoothStep(reach * 0.85f, reach, hand.HeldGap);
+        var desired = agreed ? stretch * (1f - DeformMath.SmoothStep(0.02f, 0.08f, outOfReach)) : 0f;
+        var fade = desired < hand.Weight ? blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f) : blendTime;
+        hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, fade);
+        hand.Gap = gap;
+        if (hand.Weight <= 0f)
+            return;
+
+        var editor = hand.Owner.Editor!;
+
+        // The palm against the skin: the hand stops half its thickness out from it, palm facing in.
+        var target = spot.WorldPos + spot.WorldOut * (HandShape.HalfThickness * hand.PalmLength);
+        var palmTarget = Vector3.Zero;
+        var fingersTarget = Vector3.Zero;
+        var facing = hand.HasPalm;
+        if (facing)
+        {
+            palmTarget = editor.DirectionToModel(-spot.WorldOut);
+
+            // The fingers go on the way the arm reached, laid flat on the skin.
+            var on = spot.WorldPos - hand.ShoulderWorld;
+            var flat = on - spot.WorldOut * Vector3.Dot(on, spot.WorldOut);
+            if (flat.LengthSquared() > 1e-6f)
+                fingersTarget = editor.DirectionToModel(Vector3.Normalize(flat));
+        }
+
+        hand.Pull = Vector3.Distance(hand.GripWorld, target) * hand.Weight;
+        var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(hand.GripWorld, target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt);
+
+        // Fingers resting on a body close only a little.
+        if (hand.HasPalm && hand.Setup.FingerCurl > 0f)
+            CurlFingers(hand, MathF.Min(Math.Clamp(hand.Setup.FingerCurl, 0f, 1f), TouchCurl) * hand.Weight);
+
+        hand.Holding = true;
+        hand.MeetWorld = target;
+        hand.Shortfall = shortfall * editor.WorldPerModel;
     }
 
     private void UpdateHand(HandState hand, float blendTime, float dt)

@@ -4,6 +4,8 @@ A Dalamud plugin for Final Fantasy XIV that lets characters actually touch. It l
 through their bones, on top of whatever animation is playing:
 
 - **Hands** take hold of another character's hand when the two come close, and let go when they drift apart.
+- **Touch**: a hand can rest on a shoulder, a waist, the back, the top of a head and more. Everyone switches on
+  the places on their own body that others may touch, and whether their own hands reach out.
 - **Plugs and sockets** (the adult parts of bodies built on the IVCS skeleton, plus mouth and tongue) bend toward
   each other, go in, and react to depth.
 - **Your own parts**: any chain of bones can be a plug, any bone a socket, any limb a hand. You add them by

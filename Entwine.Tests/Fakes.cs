@@ -246,6 +246,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
             .Add("iv_ochinko_f", 10, 0, 0.85f, 0.175f)
             .Add("iv_kougan_l", 6, 0.02f, 0.83f, 0.06f);
         AddArms(main);
+        AddBackAndLegs(main);
         return new FakeCharacter(position, yaw, scale, main, Face(main), Hair(main));
     }
 
@@ -263,7 +264,20 @@ internal sealed unsafe class FakeCharacter : IDisposable
             .Add("iv_kuritto", 6, 0, 0.80f, 0.05f)
             .Add("iv_koumon", 2, 0, 0.82f, -0.05f);
         AddArms(main);
+        AddBackAndLegs(main);
         return new FakeCharacter(position, yaw, scale, main, Face(main), Hair(main));
+    }
+
+    /// <summary> The upper back, and two legs from the hips to the knees, for the places a hand can rest on. </summary>
+    private static void AddBackAndLegs(FakePartial main)
+    {
+        main.Add("j_sebo_b", main.IndexOf("j_sebo_a"), 0, 1.15f, 0f);
+        var hips = main.IndexOf("j_kosi");
+        foreach (var (side, sign) in new[] { ("r", -1f), ("l", 1f) })
+        {
+            main.Add($"j_asi_a_{side}", hips, sign * 0.09f, 0.86f, 0f);
+            main.Add($"j_asi_b_{side}", main.Bones.Count - 1, sign * 0.10f, 0.48f, 0.01f);
+        }
     }
 
     /// <summary>
@@ -311,7 +325,9 @@ internal sealed unsafe class FakeCharacter : IDisposable
             .Add("j_f_ago", 1, 0, 1.43f, 0.02f)
             .Add("j_f_bero_01", 2, 0, 1.42f, 0.070f)
             .Add("j_f_bero_02", 3, 0, 1.42f, 0.085f)
-            .Add("j_f_bero_03", 4, 0, 1.42f, 0.100f);
+            .Add("j_f_bero_03", 4, 0, 1.42f, 0.100f)
+            .Add("j_f_hoho_l", 1, 0.045f, 1.44f, 0.07f)
+            .Add("j_f_hoho_r", 1, -0.045f, 1.44f, 0.07f);
     }
 
     private static FakePartial Hair(FakePartial main)

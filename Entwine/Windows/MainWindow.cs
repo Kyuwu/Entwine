@@ -228,6 +228,8 @@ internal sealed partial class MainWindow : Window
                 {
                     if (Words.IsHolding(hand))
                         holds++;
+                    else if (Words.IsTouching(hand))
+                        links++;
                 }
             }
 

@@ -123,6 +123,45 @@ public class PlugSetup
     public float Softness { get; set; } = 0.25f;
 }
 
+/// <summary>
+/// A place on the body that another character's hand may rest on: a shoulder, the waist, the top of the head.
+/// It sits by a bone, or on the line between two, and lies out from there by the depth of the body, on the side
+/// the skin faces. Whoever owns the body decides which places are on.
+/// </summary>
+[Serializable]
+public class SpotSetup
+{
+    public string Name { get; set; } = "Spot";
+    public bool Enabled { get; set; } = true;
+
+    /// <summary> Which ready-made spot this is. Spots come only ready-made for now. </summary>
+    public string Template { get; set; } = string.Empty;
+
+    /// <summary> The bone the spot sits by. </summary>
+    public string Bone { get; set; } = string.Empty;
+
+    /// <summary> A second bone, for a spot on a limb: the spot sits on the line between the two. Empty for none. </summary>
+    public string Toward { get; set; } = string.Empty;
+
+    /// <summary> How far along that line, 0 at the first bone and 1 at the second. </summary>
+    public float Along { get; set; }
+
+    /// <summary>
+    /// Which way the skin faces there, in the character's own directions: +X its left, +Y up, +Z its front. On a
+    /// limb, only the part across the limb counts.
+    /// </summary>
+    public Vector3 Out { get; set; } = Vector3.UnitZ;
+
+    /// <summary> How far the skin lies out from the bone, in metres. </summary>
+    public float Depth { get; set; } = 0.08f;
+
+    /// <summary> Where the spot sits next to the bone before that, in the character's own directions, metres. </summary>
+    public Vector3 Shift { get; set; } = Vector3.Zero;
+
+    /// <summary> Moved by the user, in the character's own directions, metres. </summary>
+    public Vector3 Offset { get; set; } = Vector3.Zero;
+}
+
 /// <summary> A bone that plugs go into. </summary>
 [Serializable]
 public class SocketSetup
@@ -185,6 +224,12 @@ public class HandSetup
     /// </summary>
     public Vector3 Offset { get; set; } = Vector3.Zero;
 
+    /// <summary> The hand reaches out to rest on a spot another character offers: a shoulder, the waist. </summary>
+    public bool Touch { get; set; }
+
+    /// <summary> How far the hand reaches out from where the animation has it to touch a spot, in metres. </summary>
+    public float TouchDistance { get; set; } = 0.35f;
+
     public static HandSetup Right() => new() { Name = "Right hand", Upper = "j_ude_a_r", Lower = "j_ude_b_r", End = "j_te_r", Grip = "j_naka_a_r" };
 
     public static HandSetup Left() => new() { Name = "Left hand", Upper = "j_ude_a_l", Lower = "j_ude_b_l", End = "j_te_l", Grip = "j_naka_a_l" };
@@ -198,6 +243,9 @@ public class CharacterSetup
     public List<PlugSetup>? Plugs { get; set; }
     public List<SocketSetup>? Sockets { get; set; }
     public List<HandSetup>? Hands { get; set; }
+
+    /// <summary> Places on this body other characters' hands may rest on. Older setups have none. </summary>
+    public List<SpotSetup>? Spots { get; set; }
 
     /// <summary>
     /// A setup that fits any body built on the IVCS skeleton. Parts whose bones a character does not have simply
@@ -246,6 +294,25 @@ public class CharacterSetup
             hand.GrabDistance = Range(hand.GrabDistance, 0.02f, 0.6f, 0.20f);
             hand.FingerCurl = Range(hand.FingerCurl, 0f, 1f, 0.6f);
             hand.Offset = Spot(hand.Offset);
+            hand.TouchDistance = Range(hand.TouchDistance, 0.05f, 0.8f, 0.35f);
+        }
+
+        Spots ??= [];
+        Spots.RemoveAll(s => s == null);
+        if (Spots.Count > 16)
+            Spots = Spots.GetRange(0, 16);
+        foreach (var spot in Spots)
+        {
+            spot.Name = Clean(spot.Name, 32);
+            spot.Template = Tag(spot.Template, PartKind.Spot, string.Empty);
+            spot.Bone = Clean(spot.Bone, 64);
+            spot.Toward = Clean(spot.Toward, 64);
+            spot.Along = Range(spot.Along, 0f, 1f, 0f);
+            spot.Depth = Range(spot.Depth, 0f, 0.4f, 0.08f);
+            spot.Shift = new Vector3(Range(spot.Shift.X, -0.3f, 0.3f, 0f), Range(spot.Shift.Y, -0.3f, 0.3f, 0f), Range(spot.Shift.Z, -0.3f, 0.3f, 0f));
+            spot.Offset = Spot(spot.Offset);
+            var outward = new Vector3(Range(spot.Out.X, -1f, 1f, 0f), Range(spot.Out.Y, -1f, 1f, 0f), Range(spot.Out.Z, -1f, 1f, 1f));
+            spot.Out = outward.LengthSquared() > 1e-4f ? Vector3.Normalize(outward) : Vector3.UnitZ;
         }
 
         foreach (var plug in Plugs)

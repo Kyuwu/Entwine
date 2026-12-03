@@ -120,6 +120,7 @@ internal static class Shots
         Pairs();
         Guide();
         Spots();
+        Touch();
 
         // The main window as somebody sees it the first time, and switched off.
         var fresh = new FakeGame();
@@ -395,6 +396,44 @@ internal static class Shots
         ShootTogether("guide-1-alone", new Vector2(480, 420), (freshGuide, new Vector2(20, 20), null));
 
         GuideMarks.Active = false;
+    }
+
+    /// <summary> A hand resting on a pair's waist: the scene, the Touch card, and the two bodies seen from the front. </summary>
+    private static void Touch()
+    {
+        var game = new FakeGame();
+        game.LogIn("Aria Vale");
+        game.Config.Enabled = true;
+        game.Config.HandsEnabled = true;
+
+        var mine = game.Config.SetupFor("Aria Vale");
+        foreach (var hand in mine.Hands!)
+            hand.Touch = true;
+        PartTemplates.Set(mine, PartTemplates.Shoulders, true);
+        PartTemplates.Set(mine, PartTemplates.Head, true);
+        game.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
+
+        // Her pair offers her waist and her back, and keeps her own hands to herself.
+        var theirs = CharacterSetup.CreateDefault("Mira Sol");
+        foreach (var hand in theirs.Hands!)
+            hand.Enabled = false;
+        PartTemplates.Set(theirs, PartTemplates.Waist, true);
+        PartTemplates.Set(theirs, PartTemplates.Back, true);
+        theirs.Sanitize();
+        var pair = game.Add("Mira Sol", FakeCharacter.WithSockets(new Vector3(-0.50f, 0, 0), 0f), SetupSource.Pair, theirs);
+        game.Received(pair, 12, theirs);
+        game.Play(240);
+
+        var main = new MainWindow(game.Plugin);
+        Shoot("main-touch-scene", main, new Vector2(470, 520));
+        main.Show(MainWindow.Tab.Mine);
+        Shoot("main-touch-mine", main, new Vector2(470, 900));
+
+        // From in front, both bodies in view from the knees up; nothing marked, only the bodies.
+        BodyShot("body-touch-waist", game, new object(), new Vector3(-0.25f, 1.0f, 0f), new Vector3(0f, -0.15f, -1f), 520f,
+            "Aria's right hand on Mira's waist, from the front");
+        BodyShot("body-touch-waist-above", game, new object(), new Vector3(-0.25f, 1.0f, 0f), new Vector3(0.05f, -1f, -0.25f), 600f,
+            "The same from above");
     }
 
     /// <summary> Several windows on one screen, each at its place, drawn in this order: the last one lies on top. A size of null lets a window size itself. </summary>

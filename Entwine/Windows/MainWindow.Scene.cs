@@ -275,6 +275,8 @@ internal sealed partial class MainWindow
                 PartLine(FontAwesomeIcon.HandPaper, hand.Setup.Name, hand.Problem, Theme.Warn, active: false);
             else if (Words.IsHolding(hand))
                 PartLine(FontAwesomeIcon.HandPaper, hand.Setup.Name, Words.Holding(hand), Theme.Text, active: true);
+            else if (Words.IsTouching(hand))
+                PartLine(FontAwesomeIcon.HandPaper, hand.Setup.Name, $"on {Words.SpotLabel(hand.Spot!)}", Theme.Text, active: true);
             else
                 freeHands++;
         }

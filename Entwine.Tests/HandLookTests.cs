@@ -40,7 +40,7 @@ internal static unsafe class HandLookTests
         => body.World((body.Rest($"j_te_{side}").Pos + body.Rest($"j_naka_a_{side}").Pos) * 0.5f);
 
     /// <summary> Which way the palm faces right now, in the world, read off the finger bones. </summary>
-    private static Vector3 Palm(FakeCharacter body, string side)
+    internal static Vector3 Palm(FakeCharacter body, string side)
     {
         var fingers = Vector3.Normalize(body.Now($"j_naka_a_{side}").Pos - body.Now($"j_te_{side}").Pos);
         var across = body.Now($"j_hito_a_{side}").Pos - body.Now($"j_ko_a_{side}").Pos;
@@ -48,7 +48,7 @@ internal static unsafe class HandLookTests
         return Direction(body, Vector3.Normalize(palm));
     }
 
-    private static Vector3 Fingers(FakeCharacter body, string side)
+    internal static Vector3 Fingers(FakeCharacter body, string side)
         => Direction(body, body.Now($"j_naka_a_{side}").Pos - body.Now($"j_te_{side}").Pos);
 
     private static Vector3 Forearm(FakeCharacter body, string side)

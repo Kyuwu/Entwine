@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 
 namespace Entwine.Deform;
@@ -9,6 +10,9 @@ public enum PartKind
     Plug,
     Socket,
     Hand,
+
+    /// <summary> A place on the body other characters' hands may rest on. One ready-made part can be two spots, left and right. </summary>
+    Spot,
 }
 
 /// <summary> A ready-made part: everything needed to use it without knowing a single bone name. </summary>
@@ -55,6 +59,15 @@ public static class PartTemplates
     public const string Mouth = "socket.mouth";
     public const string Tongue = "plug.tongue";
     public const string SoftPlug = "plug.ivcs.soft";
+
+    public const string Shoulders = "spot.shoulders";
+    public const string UpperArms = "spot.upperarms";
+    public const string Waist = "spot.waist";
+    public const string Hips = "spot.hips";
+    public const string Back = "spot.back";
+    public const string Head = "spot.head";
+    public const string Cheeks = "spot.cheeks";
+    public const string Thighs = "spot.thighs";
 
     private const string SoftPlugBones = "iv_funyachin_phy_a, iv_funyachin_phy_b, iv_funyachin_phy_c, iv_funyachin_phy_d";
 
@@ -120,8 +133,38 @@ public static class PartTemplates
         },
     ];
 
+    /// <summary>
+    /// The places on the body other characters' hands may rest on, in the order the window shows them. None is
+    /// on by default: whose body it is decides.
+    /// </summary>
+    public static readonly IReadOnlyList<PartTemplate> Spots =
+    [
+        new PartTemplate { Id = Shoulders, Label = "Shoulders", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_ude_a_l", "j_ude_a_r"],
+            Description = "A hand on top of either shoulder." },
+        new PartTemplate { Id = UpperArms, Label = "Upper arms", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_ude_a_l", "j_ude_b_l", "j_ude_a_r", "j_ude_b_r"],
+            Description = "A hand on the outside of the upper arm, as when walking arm in arm." },
+        new PartTemplate { Id = Waist, Label = "Waist", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_sebo_a"],
+            Description = "A hand on either side of the waist." },
+        new PartTemplate { Id = Hips, Label = "Hips", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_kosi"],
+            Description = "A hand on either hip." },
+        new PartTemplate { Id = Back, Label = "Back", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_sebo_b"],
+            Description = "A hand on the back, either side of the spine." },
+        new PartTemplate { Id = Head, Label = "Head", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_kao"],
+            Description = "A hand on top of the head: a pat." },
+        new PartTemplate { Id = Cheeks, Label = "Cheeks", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_f_hoho_l", "j_f_hoho_r"],
+            Description = "A hand against either cheek." },
+        new PartTemplate { Id = Thighs, Label = "Thighs", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_asi_a_l", "j_asi_b_l", "j_asi_a_r", "j_asi_b_r"],
+            Description = "A hand on the outside of either thigh." },
+    ];
+
     public static PartTemplate? Find(string? id)
     {
+        foreach (var template in Spots)
+        {
+            if (template.Id == id)
+                return template;
+        }
+
         foreach (var template in All)
         {
             if (template.Id == id)
@@ -156,6 +199,60 @@ public static class PartTemplates
         var socket = SocketOn(id == Anus ? AnusBone : VaginaBone, Find(id)?.Label ?? "Socket");
         socket.Template = id;
         return socket;
+    }
+
+    /// <summary>
+    /// The spots a ready-made spot part is made of: one in the middle, or one on each side. Sides are named from
+    /// the character's own left and right. Distances are for a body of usual build; the user can move each spot.
+    /// </summary>
+    public static List<SpotSetup> NewSpots(string id)
+    {
+        var label = Find(id)?.Label ?? "Spot";
+        SpotSetup Make(string name, string bone, Vector3 outward, float depth, Vector3 shift = default, string toward = "", float along = 0f) => new()
+        {
+            Name = name,
+            Template = id,
+            Bone = bone,
+            Toward = toward,
+            Along = along,
+            Out = Vector3.Normalize(outward),
+            Depth = depth,
+            Shift = shift,
+        };
+
+        var spots = new List<SpotSetup>();
+        foreach (var (side, sign, word) in new[] { ("l", 1f, "Left"), ("r", -1f, "Right") })
+        {
+            switch (id)
+            {
+                case Shoulders:
+                    spots.Add(Make($"{word} shoulder", $"j_ude_a_{side}", Vector3.UnitY, 0.055f, new Vector3(-sign * 0.035f, 0f, 0f)));
+                    break;
+                case UpperArms:
+                    spots.Add(Make($"{word} upper arm", $"j_ude_a_{side}", new Vector3(sign, 0f, 0f), 0.045f, toward: $"j_ude_b_{side}", along: 0.45f));
+                    break;
+                case Waist:
+                    spots.Add(Make($"{word} side of the waist", "j_sebo_a", new Vector3(sign, 0f, 0.15f), 0.115f));
+                    break;
+                case Hips:
+                    spots.Add(Make($"{word} hip", "j_kosi", new Vector3(sign, 0f, 0f), 0.15f, new Vector3(0f, -0.05f, 0f)));
+                    break;
+                case Back:
+                    spots.Add(Make($"Back, {word.ToLowerInvariant()} side", "j_sebo_b", -Vector3.UnitZ, 0.11f, new Vector3(sign * 0.07f, 0f, 0f)));
+                    break;
+                case Cheeks:
+                    spots.Add(Make($"{word} cheek", $"j_f_hoho_{side}", new Vector3(sign * 0.75f, 0f, 0.66f), 0.015f));
+                    break;
+                case Thighs:
+                    spots.Add(Make($"{word} thigh", $"j_asi_a_{side}", new Vector3(sign, 0f, 0.35f), 0.075f, toward: $"j_asi_b_{side}", along: 0.4f));
+                    break;
+            }
+        }
+
+        if (id == Head)
+            spots.Add(Make(label, "j_kao", Vector3.UnitY, 0.17f, new Vector3(0f, 0f, 0.01f)));
+
+        return spots;
     }
 
     public static HandSetup NewHand(string id)
@@ -214,6 +311,8 @@ public static class PartTemplates
             if (socket.Template == id) return socket.Enabled;
         foreach (var hand in setup.Hands ?? [])
             if (hand.Template == id) return hand.Enabled;
+        foreach (var spot in setup.Spots ?? [])
+            if (spot.Template == id) return spot.Enabled;
         return false;
     }
 
@@ -243,6 +342,25 @@ public static class PartTemplates
 
                 if (on && (setup.Plugs?.Count ?? 0) < 4)
                     setup.Plugs = new List<PlugSetup>(setup.Plugs ?? []) { NewPlug(id) };
+                return;
+
+            case PartKind.Spot:
+                var found = false;
+                foreach (var spot in setup.Spots ?? [])
+                {
+                    if (spot.Template != id)
+                        continue;
+                    spot.Enabled = on;
+                    found = true;
+                }
+
+                if (!found && on)
+                {
+                    var made = NewSpots(id);
+                    if ((setup.Spots?.Count ?? 0) + made.Count <= 16)
+                        setup.Spots = new List<SpotSetup>(setup.Spots ?? []).Concat(made).ToList();
+                }
+
                 return;
 
             case PartKind.Socket:

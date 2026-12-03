@@ -66,6 +66,12 @@ internal static class Words
     /// <summary> The hand holds another hand, strongly enough to show. </summary>
     public static bool IsHolding(HandState hand) => hand.Found && hand.Partner != null && hand.Weight > 0.01f;
 
+    /// <summary> A hand rests on a spot on another character. </summary>
+    public static bool IsTouching(HandState hand) => hand.Found && hand.Spot != null && hand.Weight > 0.01f;
+
+    /// <summary> Somebody else's spot, named so it is clear whose it is: "Emi's left side of the waist". </summary>
+    public static string SpotLabel(SpotState spot) => $"{spot.Owner.Label}'s {spot.Setup.Name.ToLowerInvariant()}";
+
     /// <summary> A plug is in the socket far enough for it to react. </summary>
     public static bool IsReacting(SocketState socket) => socket.Occupant != null && socket.Amount > 0.001f;
 

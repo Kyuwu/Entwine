@@ -69,6 +69,7 @@ internal sealed partial class PartsEditor
 
         ImGui.PushID(name);
         DrawPartsCard(setup, member, has, mine ? "My parts" : $"{name}'s parts", mine ? "mine-parts" : null);
+        DrawTouchCard(setup, member, has, mine);
         DrawAddCard(setup, member, has != null);
         DrawFooter(setup, member, mine);
         ImGui.PopID();
@@ -396,6 +397,8 @@ internal sealed partial class PartsEditor
                     return (handState?.Problem is { Length: > 0 } problem3 ? problem3 : "ready", Theme.Warn);
                 if (Words.IsHolding(handState))
                     return (Words.Holding(handState), Theme.Blend(0.5f));
+                if (Words.IsTouching(handState))
+                    return ($"on {Words.SpotLabel(handState.Spot!)}", Theme.Blend(0.5f));
                 return ("ready, free", Theme.Good);
         }
 

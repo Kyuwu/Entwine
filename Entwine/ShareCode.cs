@@ -45,6 +45,7 @@ internal static class ShareCode
             Plugs = (setup.Plugs ?? []).FindAll(p => p is { Enabled: true }),
             Sockets = (setup.Sockets ?? []).FindAll(s => s is { Enabled: true }),
             Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }),
+            Spots = (setup.Spots ?? []).FindAll(s => s is { Enabled: true }),
         };
 
         return Encode(trimmed);
