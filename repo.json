@@ -8,6 +8,7 @@
     "AssemblyVersion": "0.5.0.0",
     "TestingAssemblyVersion": "0.5.0.0",
     "RepoUrl": "https://github.com/Kyuwu/Entwine",
+    "IconUrl": "https://raw.githubusercontent.com/Kyuwu/Entwine/main/Entwine/images/icon.png",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "TestingDalamudApiLevel": 15,
