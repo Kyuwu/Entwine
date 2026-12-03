@@ -221,9 +221,10 @@ internal static class Ui
     /// <summary> A small rounded label. It takes the height of a framed control unless told otherwise, so it sits level with text and buttons. </summary>
     public static void Pill(string text, Vector4 colour, string? tooltip = null, bool framed = true)
     {
+        text = PillText(text);
         var textSize = ImGui.CalcTextSize(text);
         var pad = 8f * S;
-        var height = textSize.Y + 2f * S;
+        var height = PillHeight(textSize.Y);
         var box = new Vector2(textSize.X + pad * 2f, framed ? ImGui.GetFrameHeight() : ImGui.GetTextLineHeight());
         var corner = ImGui.GetCursorScreenPos();
         ImGui.Dummy(box);
@@ -231,7 +232,7 @@ internal static class Ui
         var min = corner + new Vector2(0f, MathF.Round((box.Y - height) * 0.5f));
         var list = ImGui.GetWindowDrawList();
         list.AddRectFilled(min, min + new Vector2(box.X, height), Theme.U32(colour, 0.17f), height * 0.5f);
-        list.AddText(min + new Vector2(pad, 1f * S), Theme.U32(colour), text);
+        list.AddText(new Vector2(min.X + pad, PillTextTop(min.Y, height, textSize.Y)), Theme.U32(colour), text);
 
         if (tooltip != null && ImGui.IsItemHovered())
             Tooltip(tooltip);
@@ -239,7 +240,35 @@ internal static class Ui
 
     /// <summary> How wide <see cref="PillAt"/> will be. </summary>
     public static float PillWidth(string text, FontAwesomeIcon? icon = null)
-        => ImGui.CalcTextSize(text).X + (icon is { } i ? IconSize(i).X + 5f * S : 0f) + 16f * S;
+        => ImGui.CalcTextSize(PillText(text)).X + (icon is { } i ? IconSize(i).X + 5f * S : 0f) + 16f * S;
+
+    private static readonly Dictionary<string, string> Capitalised = new(StringComparer.Ordinal);
+
+    /// <summary> A pill's word as it is shown: with a capital first letter. Made once per word, not every frame. </summary>
+    private static string PillText(string text)
+    {
+        if (text.Length == 0 || !char.IsLower(text[0]))
+            return text;
+
+        if (Capitalised.TryGetValue(text, out var known))
+            return known;
+
+        var shown = char.ToUpperInvariant(text[0]) + text[1..];
+        if (Capitalised.Count >= 256)
+            Capitalised.Clear();
+        Capitalised[text] = shown;
+        return shown;
+    }
+
+    /// <summary> How high a pill is: the line of text with a little room above and below. </summary>
+    private static float PillHeight(float line) => MathF.Round(line + 4f * S);
+
+    /// <summary>
+    /// Where a pill's text starts, from the top. A line of text keeps room above its capitals for accents and
+    /// little below for the tails of y and g, so text centred by its line sits low; a pixel higher, the letters
+    /// themselves are in the middle.
+    /// </summary>
+    private static float PillTextTop(float top, float height, float line) => MathF.Round(top + (height - line) * 0.5f - 1f * S);
 
     /// <summary>
     /// A small rounded label drawn at a place without taking any room, for a word that comes and goes.
@@ -250,11 +279,12 @@ internal static class Ui
     public static (Vector2 Min, Vector2 Max) PillAt(ImDrawListPtr list, Vector2 leftMiddle, string text, Vector4 colour, float strength = 1f, FontAwesomeIcon? icon = null)
     {
         strength = Math.Clamp(strength, 0f, 1f);
+        text = PillText(text);
         var textSize = ImGui.CalcTextSize(text);
         var iconSize = icon is { } i ? IconSize(i) : Vector2.Zero;
         var gap = icon != null ? 5f * S : 0f;
         var pad = 8f * S;
-        var size = new Vector2(textSize.X + iconSize.X + gap + pad * 2f, textSize.Y + 2f * S);
+        var size = new Vector2(textSize.X + iconSize.X + gap + pad * 2f, PillHeight(textSize.Y));
         var min = new Vector2(MathF.Round(leftMiddle.X), MathF.Round(leftMiddle.Y - size.Y * 0.5f));
         list.AddRectFilled(min, min + size, Theme.U32(colour, 0.17f * strength), size.Y * 0.5f);
 
@@ -265,7 +295,7 @@ internal static class Ui
             x += iconSize.X + gap;
         }
 
-        list.AddText(new Vector2(x, min.Y + 1f * S), Theme.U32(colour, strength), text);
+        list.AddText(new Vector2(x, PillTextTop(min.Y, size.Y, textSize.Y)), Theme.U32(colour, strength), text);
         return (min, min + size);
     }
 

@@ -376,7 +376,7 @@ internal sealed partial class SettingsWindow
         var side = ImGui.GetFrameHeight();
         var switchWidth = Ui.SwitchSize.X;
         var gap = 10f * S;
-        var pillWidth = ImGui.CalcTextSize(pill).X + 16f * S;
+        var pillWidth = Ui.PillWidth(pill);
 
         ImGui.SameLine(right - side - gap - switchWidth - gap - pillWidth);
         Ui.Pill(pill, colour, tip);
