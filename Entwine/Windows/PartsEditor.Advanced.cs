@@ -25,8 +25,10 @@ internal sealed partial class PartsEditor
         Ui.Heading(FontAwesomeIcon.SlidersH, "Every setting");
         Ui.Wrapped("Parts whose bones this body does not have simply stay idle, so there is no need to remove them.");
 
+        // Plugs and sockets only with adult content on.
+        var adult = Config.AdultContent;
         var plugs = setup.Plugs ??= [];
-        for (var i = 0; i < plugs.Count; i++)
+        for (var i = 0; adult && i < plugs.Count; i++)
         {
             ImGui.PushID($"plug{i}");
             if (DrawPlug(plugs[i], sceneMember, bones, i))
@@ -45,7 +47,7 @@ internal sealed partial class PartsEditor
         }
 
         var sockets = setup.Sockets ??= [];
-        for (var i = 0; i < sockets.Count; i++)
+        for (var i = 0; adult && i < sockets.Count; i++)
         {
             ImGui.PushID($"socket{i}");
             if (DrawSocket(sockets[i], sceneMember, bones, i))
@@ -79,24 +81,28 @@ internal sealed partial class PartsEditor
         }
 
         ImGui.Spacing();
-        ImGui.BeginDisabled((setup.Plugs?.Count ?? 0) >= MaxPlugs);
-        if (Ui.Button("Add a plug", FontAwesomeIcon.Plus))
+        if (adult)
         {
-            setup.Plugs = new List<PlugSetup>(setup.Plugs ?? []) { new() { Name = "New plug", Bones = string.Empty } };
-            Config.Save();
+            ImGui.BeginDisabled((setup.Plugs?.Count ?? 0) >= MaxPlugs);
+            if (Ui.Button("Add a plug", FontAwesomeIcon.Plus))
+            {
+                setup.Plugs = new List<PlugSetup>(setup.Plugs ?? []) { new() { Name = "New plug", Bones = string.Empty } };
+                Config.Save();
+            }
+
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.BeginDisabled((setup.Sockets?.Count ?? 0) >= MaxSockets);
+            if (Ui.Button("Add a socket", FontAwesomeIcon.Plus))
+            {
+                setup.Sockets = new List<SocketSetup>(setup.Sockets ?? []) { new() { Name = "New socket", Reactions = [] } };
+                Config.Save();
+            }
+
+            ImGui.EndDisabled();
+            ImGui.SameLine();
         }
 
-        ImGui.EndDisabled();
-        ImGui.SameLine();
-        ImGui.BeginDisabled((setup.Sockets?.Count ?? 0) >= MaxSockets);
-        if (Ui.Button("Add a socket", FontAwesomeIcon.Plus))
-        {
-            setup.Sockets = new List<SocketSetup>(setup.Sockets ?? []) { new() { Name = "New socket", Reactions = [] } };
-            Config.Save();
-        }
-
-        ImGui.EndDisabled();
-        ImGui.SameLine();
         ImGui.BeginDisabled((setup.Hands?.Count ?? 0) >= MaxHands);
         if (Ui.Button("Add a hand", FontAwesomeIcon.Plus))
         {

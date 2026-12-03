@@ -5,9 +5,14 @@ through their bones, on top of whatever animation is playing:
 
 - **Hands** take hold of another character's hand when the two come close, and let go when they drift apart.
 - **Touch**: a hand can rest on a shoulder, a waist, the back, the top of a head and more. Everyone switches on
-  the places on their own body that others may touch, and whether their own hands reach out.
+  the places on their own body that others may touch, and whether their own hands reach out. You can also drag
+  one of your hands onto a place in the game, where it stays whenever the two of you are close enough.
+- **Hugs**: stand face to face close for a moment and the arms go round each other, one pair over the shoulders
+  and the other round the waist, with the upper bodies leaning in. Both sides switch it on.
 - **Plugs and sockets** (the adult parts of bodies built on the IVCS skeleton, plus mouth and tongue) bend toward
-  each other, go in, and react to depth.
+  each other, go in, and react to depth. Adult content only.
+- **Toys** (adult content only): your toys follow what your own character feels, through Intiface Central on
+  your own computer.
 - **Your own parts**: any chain of bones can be a plug, any bone a socket, any limb a hand. You add them by
   clicking on the character's skeleton.
 - **Your character, your choice**: you decide which parts your own character has. Pair with a friend in Entwine
@@ -16,7 +21,9 @@ through their bones, on top of whatever animation is playing:
 It works in GPose and in the normal world, and it runs after animation, physics, Customize+ and posing tools, so
 it builds on what they did instead of fighting them.
 
-This is an adult (18+) plugin.
+This is an adult (18+) plugin. Everything for adults sits behind one switch, **Adult content (18+)** on the
+General page of the settings window. It is off for new installs: then Entwine is hands, touch and hugs, nothing
+adult shows or does anything, and nothing adult is sent to your pairs.
 
 Website: https://entwine.kyuwu.com
 
@@ -48,6 +55,20 @@ Everything that is set once and left alone sits in the settings window: the gear
 
 `/entwine off` stops all bone changes at once; `/entwine on` allows them again.
 
+`/entwine guide` shows the short guide again.
+
+## Toys
+
+With adult content on, the **Toys** page of the settings window connects to
+[Intiface Central](https://intiface.com/central/) running on your own computer, and only there: Entwine refuses
+any address that is not on this computer. Your toys then follow what your own character feels: being entered,
+entering, being touched, holding hands or being hugged. Each toy has its own start, maximum and curve, and one
+ceiling holds for all of them. Nobody else can drive your toys, and nothing about them leaves your computer.
+
+"Stop all toys" on that page, or `/entwine toys stop`, stops every toy at once. They also go still when you
+change area or log out, when Entwine or adult content is switched off, after an error, and in combat unless you
+say otherwise. The toy link is off until you switch it on.
+
 ## With pairs
 
 Everything is worked out on your own computer from the characters you see, so what you see is only on your
@@ -66,7 +87,7 @@ The two plugins do not talk to each other directly. Each leaves its setup in a s
 locked so that only the other can open it. The mailbox cannot read a setup and is never told a character's name;
 it does see your internet address, as any website does, and with pair requests or being found on, addresses
 worked out from the names of the players near you. Pairing is off until you switch it on, and while it is
-off Entwine connects to nothing. How it works, what the mailbox sees, and how to run your own:
+off Entwine connects to nothing on the internet. How it works, what the mailbox sees, and how to run your own:
 [docs/RELAY.md](docs/RELAY.md).
 
 **Through a sync plugin.** Switch on "Share my setup through a sync plugin" on the My character tab. A sync

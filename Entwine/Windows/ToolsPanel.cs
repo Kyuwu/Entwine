@@ -174,7 +174,7 @@ internal sealed class ToolsPanel
             foreach (var received in deformer.Pairs.All)
             {
                 var who = received.Settled ? received.Name : "waiting for its character";
-                ImGui.BulletText($"#{received.ObjectIndex} {who}: {Words.Summary(received.Setup)}, {Words.Ago(received.ReceivedAt)}");
+                ImGui.BulletText($"#{received.ObjectIndex} {who}: {Words.Summary(received.Setup, plugin.Configuration.AdultContent)}, {Words.Ago(received.ReceivedAt)}");
             }
 
             if (deformer.LastReceiveProblem.Length > 0)

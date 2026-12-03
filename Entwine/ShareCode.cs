@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.IO.Compression;
-using System.Text;
 using System.Text.Json;
 using Entwine.Deform;
 
@@ -37,21 +36,34 @@ internal static class ShareCode
     /// The code that travels to other players through a sync plugin: only the parts that are switched on, and
     /// without the character's name. A setup with every part off still gives a code; it says "I take no part".
     /// </summary>
-    public static string EncodeForPairs(CharacterSetup setup)
+    /// <param name="adult"> Adult content is on. Off, no plug, socket or adult place goes out at all. </param>
+    public static string EncodeForPairs(CharacterSetup setup, bool adult = true)
     {
         var trimmed = new CharacterSetup
         {
             Name = string.Empty,
-            Plugs = (setup.Plugs ?? []).FindAll(p => p is { Enabled: true }),
-            Sockets = (setup.Sockets ?? []).FindAll(s => s is { Enabled: true }),
-            Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }),
-            Spots = (setup.Spots ?? []).FindAll(s => s is { Enabled: true }),
+            Plugs = adult ? (setup.Plugs ?? []).FindAll(p => p is { Enabled: true }) : [],
+            Sockets = adult ? (setup.Sockets ?? []).FindAll(s => s is { Enabled: true }) : [],
+            Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }).ConvertAll(h => adult || !h.PinAdult ? h : WithoutPin(h)),
+            Spots = (setup.Spots ?? []).FindAll(s => s is { Enabled: true } && (adult || !Deform.PartTemplates.IsAdult(s.Template))),
+            Adult = adult,
+            Hugs = setup.Hugs,
+            HugArms = setup.HugArms,
         };
 
         return Encode(trimmed);
     }
 
     /// <summary> Reads a pasted code. Whatever it holds is forced into safe ranges before it is returned. </summary>
+    /// <summary> A hand as it goes out while adult content is off: where it was put on an adult place is left out. The saved one is not changed. </summary>
+    private static HandSetup WithoutPin(HandSetup hand)
+    {
+        var copy = hand.Copy();
+        copy.PinTo = copy.PinSpot = string.Empty;
+        copy.PinAdult = false;
+        return copy;
+    }
+
     public static bool TryDecode(string? text, out CharacterSetup setup, out string problem)
     {
         setup = new CharacterSetup();
@@ -108,14 +120,5 @@ internal static class ShareCode
             problem = "The code is damaged or incomplete.";
             return false;
         }
-    }
-
-    /// <summary> For display only: a short reminder of what a code holds. </summary>
-    public static string Describe(CharacterSetup setup)
-    {
-        var text = new StringBuilder();
-        text.Append(setup.Plugs?.Count ?? 0).Append(" plug(s), ").Append(setup.Sockets?.Count ?? 0).Append(" socket(s), ")
-            .Append(setup.Hands?.Count ?? 0).Append(" hand(s)");
-        return text.ToString();
     }
 }

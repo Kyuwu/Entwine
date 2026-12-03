@@ -134,12 +134,16 @@ internal sealed unsafe class FakeGame
         Service(nameof(Plugin.Log), Stand.Make<IPluginLog>());
         Service(nameof(Plugin.Chat), Stand.Make<IChatGui>());
         Service(nameof(Plugin.Party), Stand.Make<IPartyList>());
+        Service(nameof(Plugin.Condition), Stand.Make<ICondition>());
         Service(nameof(Plugin.PluginInterface), Stand.Make<IDalamudPluginInterface>());
         Service(nameof(Plugin.ObjectTable), Stand.Make<IObjectTable>((method, _) =>
             method.Name == "get_LocalPlayer" && LocalName.Length > 0 ? LocalPlayer() : null));
 
         Config = new Configuration();
         Config.Prepare();
+
+        // The pictures show somebody who uses everything, as the user does; the ones without adult content say so.
+        Config.AdultContent = true;
 
         // The plugin object itself is never started: starting it is what hooks into the game.
         Plugin = (Plugin)RuntimeHelpers.GetUninitializedObject(typeof(Plugin));
@@ -150,6 +154,8 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Deformer), Deformer);
         Part(nameof(Plugin.Overlay), new Overlay(Plugin));
         Part(nameof(Plugin.Picker), new BonePicker(Plugin));
+        Part(nameof(Plugin.Placer), new HandPlacer(Plugin));
+        Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
 
         Pairing = new PairService(Config, Deformer, "preview")
         {
@@ -231,6 +237,9 @@ internal sealed unsafe class FakeGame
                 members.Add(body.Member.Runtime);
             }
 
+            // As the deformer does before every step.
+            engine.AllowAdult = Config.AdultContent;
+            engine.LinkWith = Config.LinkWith;
             engine.Step(members, Config.Enabled, Config.BlendTime, default, 1f / 60f, Config.HandsEnabled);
 
             foreach (var body in Bodies)

@@ -220,9 +220,13 @@ internal sealed partial class MainWindow : Window
 
                 foreach (var plug in member.Runtime.Plugs)
                 {
-                    if (Words.IsLinked(plug))
+                    if (Config.AdultContent && Words.IsLinked(plug))
                         links++;
                 }
+
+                // Each hug shows up once on either character, as each hold does on either hand.
+                if (member.Runtime.HugPartner != null && member.Runtime.HugWeight > 0.01f)
+                    holds++;
 
                 foreach (var hand in member.Runtime.Hands)
                 {

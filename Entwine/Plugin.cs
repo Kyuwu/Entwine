@@ -29,6 +29,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
     [PluginService] internal static INotificationManager Notifications { get; private set; } = null!;
+    [PluginService] internal static ICondition Condition { get; private set; } = null!;
 
     private const string CommandName = "/entwine";
 
@@ -38,6 +39,9 @@ public sealed class Plugin : IDalamudPlugin
     internal RenderHook RenderHook { get; }
     internal Overlay Overlay { get; }
     internal BonePicker Picker { get; }
+
+    /// <summary> Putting the user's hands on others by dragging them there. </summary>
+    internal HandPlacer Placer { get; }
     internal IpcProvider Ipc { get; }
 
     /// <summary> Entwine's own pairing. Does nothing, and connects to nothing, until the user switches it on. </summary>
@@ -45,6 +49,9 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary> Pairing in the game itself: the menu entry on players, and the notifications for requests. </summary>
     internal PairPrompts Prompts { get; }
+
+    /// <summary> The toy link to Intiface Central. Connects to nothing until the user switches it on. </summary>
+    internal Toys.ToyService Toys { get; }
 
     private readonly WindowSystem windowSystem = new("Entwine");
     private readonly MainWindow mainWindow;
@@ -62,8 +69,10 @@ public sealed class Plugin : IDalamudPlugin
         Deformer = new Deformer(this);
         Pairing = new PairService(Configuration, Deformer, typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0");
         Prompts = new PairPrompts(this);
+        Toys = new Toys.ToyService(this);
         Overlay = new Overlay(this);
         Picker = new BonePicker(this);
+        Placer = new HandPlacer(this);
         Theme.PushIconFont = () => PluginInterface.UiBuilder.IconFontHandle.Push();
         mainWindow = new MainWindow(this) { IsOpen = Configuration.WindowOpen };
         settingsWindow = new SettingsWindow(this);
@@ -147,6 +156,9 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(CommandName);
         Theme.PushIconFont = null;
 
+        // The toys before anything else: a toy left running is the one thing that must not happen.
+        Toys.Dispose();
+
         // First, so that no other plugin calls into a plugin that is half gone.
         Ipc.Dispose();
         Prompts.Dispose();
@@ -191,6 +203,16 @@ public sealed class Plugin : IDalamudPlugin
         // The first time a character is logged in with Entwine, the guide shows itself once.
         if (!Configuration.GuideShown && ClientState.IsLoggedIn && ObjectTable.LocalPlayer != null)
             guideWindow.Start();
+
+        try
+        {
+            Toys.Tick();
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Entwine toy link upkeep failed.");
+            Toys.Link.StopAll();
+        }
 
         try
         {
@@ -243,6 +265,11 @@ public sealed class Plugin : IDalamudPlugin
             case "help":
             case "tutorial":
                 OpenGuide();
+                break;
+            case "toys stop":
+            case "stop toys":
+                Toys.StopEverything();
+                Chat.Print("[Entwine] Every toy is stopped and the toy link is off.");
                 break;
             default:
                 ToggleMainUi();

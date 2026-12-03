@@ -26,14 +26,15 @@ internal static class Words
     public static string Count(int number, string what) => number == 1 ? $"1 {what}" : $"{number} {what}s";
 
     /// <summary> What a setup holds, in a few words. </summary>
-    public static string Summary(CharacterSetup setup)
+    /// <param name="adult"> Adult content is on; off, plugs and sockets are not counted, as they are not there. </param>
+    public static string Summary(CharacterSetup setup, bool adult)
     {
         var plugs = 0;
         var sockets = 0;
         var hands = 0;
-        foreach (var plug in setup.Plugs ?? [])
+        foreach (var plug in adult ? setup.Plugs ?? [] : [])
             plugs += plug.Enabled ? 1 : 0;
-        foreach (var socket in setup.Sockets ?? [])
+        foreach (var socket in adult ? setup.Sockets ?? [] : [])
             sockets += socket.Enabled ? 1 : 0;
         foreach (var hand in setup.Hands ?? [])
             hands += hand.Enabled ? 1 : 0;
@@ -41,7 +42,7 @@ internal static class Words
         if (plugs + sockets + hands == 0)
             return "every part is off";
 
-        return $"{Count(plugs, "plug")}, {Count(sockets, "socket")}, {Count(hands, "hand")}";
+        return adult ? $"{Count(plugs, "plug")}, {Count(sockets, "socket")}, {Count(hands, "hand")}" : Count(hands, "hand");
     }
 
     public static string NameOf(SocketSetup socket)

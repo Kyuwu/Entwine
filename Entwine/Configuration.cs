@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     public int Version { get; set; } = 0;
 
@@ -31,6 +31,29 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> Hands of different characters take hold of each other when they come close. </summary>
     public bool HandsEnabled { get; set; } = false;
+
+    /// <summary>
+    /// Adult content: plugs and sockets, the adult places to touch, and anything else for adults. Off, which it is
+    /// until the user switches it on, all of it is hidden, does nothing, and is not passed on to pairs.
+    /// </summary>
+    public bool AdultContent { get; set; } = false;
+
+    // ---- toys ----
+
+    /// <summary> The toy link to Intiface Central on this computer. Off until the user switches it on; needs adult content. </summary>
+    public bool ToysEnabled { get; set; } = false;
+
+    /// <summary> Where Intiface Central listens: a ws:// address on this computer. </summary>
+    public string ToyAddress { get; set; } = Toys.ToyLink.DefaultAddress;
+
+    /// <summary> The strongest any toy runs, 0 to 1, whatever its own settings say. </summary>
+    public float ToyMost { get; set; } = 0.7f;
+
+    /// <summary> Toys stay still while the user is in combat. </summary>
+    public bool ToysPauseInCombat { get; set; } = true;
+
+    /// <summary> How each toy is driven, by its name. </summary>
+    public List<Toys.ToySetting>? ToySettings { get; set; }
 
     /// <summary> Who the parts of the user's own character may link with. Everybody in the scene, as before this setting. </summary>
     public LinkWith LinkWith { get; set; } = LinkWith.Everyone;
@@ -140,7 +163,20 @@ public class Configuration : IPluginConfiguration
             AcceptPairRequests = false;
         }
 
+        if (Version is > 0 and < 4)
+        {
+            // Settings from before the switch existed: the adult parts were simply there, and in use. They stay so.
+            AdultContent = true;
+        }
+
         Version = CurrentVersion;
+        ToySettings ??= [];
+        ToySettings.RemoveAll(setting => setting == null);
+        foreach (var setting in ToySettings)
+            setting.Sanitize();
+        ToyMost = float.IsFinite(ToyMost) ? Math.Clamp(ToyMost, 0f, 1f) : 0.7f;
+        if (!Toys.ToyLink.TryParse(ToyAddress, out _))
+            ToyAddress = Toys.ToyLink.DefaultAddress;
         Setups ??= [];
         SceneNames ??= [];
         PreferOwn ??= [];

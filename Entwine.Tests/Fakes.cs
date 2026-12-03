@@ -272,6 +272,9 @@ internal sealed unsafe class FakeCharacter : IDisposable
     private static void AddBackAndLegs(FakePartial main)
     {
         main.Add("j_sebo_b", main.IndexOf("j_sebo_a"), 0, 1.15f, 0f);
+        var chest = main.Bones.Count - 1;
+        main.Add("j_mune_r", chest, -0.07f, 1.20f, 0.08f);
+        main.Add("j_mune_l", chest, 0.07f, 1.20f, 0.08f);
         var hips = main.IndexOf("j_kosi");
         foreach (var (side, sign) in new[] { ("r", -1f), ("l", 1f) })
         {

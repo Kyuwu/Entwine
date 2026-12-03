@@ -34,6 +34,15 @@ public sealed class PartTemplate
 
     /// <summary> A part that cannot be on together with this one; ticking one unticks the other. </summary>
     public string Excludes { get; init; } = string.Empty;
+
+    /// <summary> Shown, and working, only while adult content is switched on. Every plug and socket is. </summary>
+    public bool Adult
+    {
+        get => adult || Kind is PartKind.Plug or PartKind.Socket;
+        init => adult = value;
+    }
+
+    private readonly bool adult;
 }
 
 /// <summary> Quick choices for a whole character. </summary>
@@ -68,6 +77,10 @@ public static class PartTemplates
     public const string Head = "spot.head";
     public const string Cheeks = "spot.cheeks";
     public const string Thighs = "spot.thighs";
+    public const string Chest = "spot.chest";
+    public const string Butt = "spot.butt";
+    public const string Crotch = "spot.crotch";
+    public const string InnerThighs = "spot.innerthighs";
 
     private const string SoftPlugBones = "iv_funyachin_phy_a, iv_funyachin_phy_b, iv_funyachin_phy_c, iv_funyachin_phy_d";
 
@@ -155,7 +168,20 @@ public static class PartTemplates
             Description = "A hand against either cheek." },
         new PartTemplate { Id = Thighs, Label = "Thighs", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_asi_a_l", "j_asi_b_l", "j_asi_a_r", "j_asi_b_r"],
             Description = "A hand on the outside of either thigh." },
+
+        // Only with adult content on.
+        new PartTemplate { Id = Chest, Label = "Chest", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_mune_l", "j_mune_r"],
+            Description = "A hand on either side of the chest." },
+        new PartTemplate { Id = Butt, Label = "Butt", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_kosi"],
+            Description = "A hand on either buttock." },
+        new PartTemplate { Id = Crotch, Label = "Crotch", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_kosi"],
+            Description = "A hand between the legs, from the front." },
+        new PartTemplate { Id = InnerThighs, Label = "Inner thighs", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_asi_a_l", "j_asi_b_l", "j_asi_a_r", "j_asi_b_r"],
+            Description = "A hand on the inside of either thigh, high up." },
     ];
+
+    /// <summary> True for a ready-made part that is for adults only; see <see cref="PartTemplate.Adult"/>. </summary>
+    public static bool IsAdult(string? id) => Find(id) is { Adult: true };
 
     public static PartTemplate? Find(string? id)
     {
@@ -246,11 +272,22 @@ public static class PartTemplates
                 case Thighs:
                     spots.Add(Make($"{word} thigh", $"j_asi_a_{side}", new Vector3(sign, 0f, 0.35f), 0.075f, toward: $"j_asi_b_{side}", along: 0.4f));
                     break;
+                case Chest:
+                    spots.Add(Make($"{word} side of the chest", $"j_mune_{side}", new Vector3(sign * 0.35f, 0.1f, 1f), 0.06f));
+                    break;
+                case Butt:
+                    spots.Add(Make($"{word} buttock", "j_kosi", new Vector3(sign * 0.3f, -0.1f, -1f), 0.12f, new Vector3(sign * 0.075f, -0.09f, 0f)));
+                    break;
+                case InnerThighs:
+                    spots.Add(Make($"Inside of the {word.ToLowerInvariant()} thigh", $"j_asi_a_{side}", new Vector3(-sign * 0.7f, 0f, 0.7f), 0.06f, toward: $"j_asi_b_{side}", along: 0.25f));
+                    break;
             }
         }
 
         if (id == Head)
             spots.Add(Make(label, "j_kao", Vector3.UnitY, 0.17f, new Vector3(0f, 0f, 0.01f)));
+        if (id == Crotch)
+            spots.Add(Make(label, "j_kosi", new Vector3(0f, -0.2f, 1f), 0.075f, new Vector3(0f, -0.11f, 0f)));
 
         return spots;
     }
@@ -357,7 +394,7 @@ public static class PartTemplates
                 if (!found && on)
                 {
                     var made = NewSpots(id);
-                    if ((setup.Spots?.Count ?? 0) + made.Count <= 16)
+                    if ((setup.Spots?.Count ?? 0) + made.Count <= CharacterSetup.MaxSpots)
                         setup.Spots = new List<SpotSetup>(setup.Spots ?? []).Concat(made).ToList();
                 }
 
@@ -400,8 +437,12 @@ public static class PartTemplates
         foreach (var hand in setup.Hands ?? [])
             hand.Enabled = preset != SetupPreset.Nothing;
 
+        // Nothing is nothing: no hugs either.
         if (preset == SetupPreset.Nothing)
+        {
+            setup.Hugs = false;
             return;
+        }
 
         // The everyday parts go last, so where two parts exclude each other the everyday one ends up on.
         foreach (var everyday in new[] { false, true })

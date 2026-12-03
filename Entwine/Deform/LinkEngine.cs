@@ -101,8 +101,17 @@ internal sealed class SpotState
     /// <summary> The point on the skin, and the way the skin faces there, in the world. </summary>
     public Vector3 WorldPos, WorldOut;
 
+    /// <summary> Where the spot sits inside the body before it goes out to the skin, in the world. </summary>
+    public Vector3 AnchorWorld;
+
+    /// <summary> How the character is turned: its own left, up and front, which a spot's offset goes along. </summary>
+    public Quaternion FrameRot = Quaternion.Identity;
+
     /// <summary> The hand that is to rest on it this frame, if any. </summary>
     public HandState? Wanted;
+
+    /// <summary> A place for adults only, which takes part only while adult content is on. </summary>
+    public bool Adult => PartTemplates.IsAdult(Setup.Template);
 
     public SpotState(Member owner, SpotSetup setup)
     {
@@ -299,6 +308,12 @@ internal sealed class HandState
 
     /// <summary> The spot this hand is to rest on this frame, and the one it rests on, when it touches instead of holding. </summary>
     public SpotState? WantedSpot, Spot;
+
+    /// <summary> The hand was round somebody in a hug last frame. </summary>
+    public bool Hugging;
+
+    /// <summary> The hand rests where the user put it by dragging, this frame. </summary>
+    public bool Pinned;
     public float Weight, WeightVelocity;
 
     // For the window and the overlay. Lengths in world metres.
@@ -340,6 +355,18 @@ internal sealed class Member
 
     /// <summary> What this character is to the user. Set by the host. </summary>
     public Kin Kin;
+
+    private static int nextId;
+    public readonly int Id = System.Threading.Interlocked.Increment(ref nextId);
+
+    /// <summary> Who this character is to hug this frame, and who it hugs. </summary>
+    public Member? HugWanted, HugPartner;
+
+    /// <summary> How far the hug has gone, 0 to 1, and how fast that changes. </summary>
+    public float HugWeight, HugVelocity;
+
+    /// <summary> This character's arms go over the other's shoulders; otherwise round the waist. Settled when the hug starts. </summary>
+    public bool HugHigh;
 
     public readonly List<PlugState> Plugs = new();
     public readonly List<SocketState> Sockets = new();
@@ -480,6 +507,9 @@ internal readonly struct SpotMarker
     public static SpotMarker Of(SocketState socket) => new(socket.BoneWorld, socket.WorldPos, socket.WorldRot);
 
     public static SpotMarker Of(HandState hand) => new(hand.ShownGripBaseWorld, hand.ShownGripWorld, hand.ShownWristRot);
+
+    /// <summary> A place hands rest on: from inside the body out to the skin, along the character's own directions. </summary>
+    public static SpotMarker Of(SpotState spot) => new(spot.AnchorWorld, spot.WorldPos, spot.FrameRot);
 }
 
 internal struct TestMotion
@@ -522,6 +552,9 @@ internal sealed class LinkEngine
     /// <summary> Who the user's own character may link with. Links between two other characters are not affected. </summary>
     public LinkWith LinkWith { get; set; } = LinkWith.Everyone;
 
+    /// <summary> Adult parts take part: plugs and sockets, and the adult places to touch. Off, they are left alone entirely. </summary>
+    public bool AllowAdult { get; set; } = true;
+
     /// <summary>
     /// How long two parts have to stay close before they link, in seconds. Somebody who walks past is gone
     /// before then, and a hand swinging by in an animation does not catch.
@@ -540,6 +573,25 @@ internal sealed class LinkEngine
 
     /// <summary> How far the fingers of a hand resting on a body close, at most, 0 to 1. </summary>
     public const float TouchCurl = 0.3f;
+
+    /// <summary> How close two chests have to be for a hug, in metres. </summary>
+    public const float HugDistance = 0.5f;
+
+    /// <summary> How far the two chests are apart when they touch, in metres: the depth of two bodies at the chest. </summary>
+    public const float HugTouching = 0.24f;
+
+    /// <summary> How far an upper body leans in at most, and how far the head turns aside, in degrees. </summary>
+    public const float HugLeanMost = 15f, HugHeadTurn = 22f;
+
+    // The places put-on hands get this frame, in the order they get them.
+    private readonly HashSet<SpotState> pinClaims = new();
+
+    // Where each chest was before the lean of this frame, for both of two characters to lean from.
+    private readonly Dictionary<Member, Vector3> chestsBefore = new();
+
+    // How long each pair of characters has stood facing each other close, as for hands.
+    private readonly Dictionary<(int, int), (float Seconds, long Step)> hugsNear = new();
+    private readonly List<(float Score, Member A, Member B)> hugPairs = new();
 
     // How long each pair of free hands has been within reach of each other, and the step that was last seen.
     private readonly Dictionary<(int, int), (float Seconds, long Step)> handsNear = new();
@@ -590,7 +642,7 @@ internal sealed class LinkEngine
             testMover = test.Mover;
 
         var moverPresent = testMover != null && Contains(members, testMover);
-        testWeight = DeformMath.Ease(testWeight, enabled && test.Active && moverPresent ? 1f : 0f, ref testVelocity, dt, 0.5f);
+        testWeight = DeformMath.Ease(testWeight, enabled && AllowAdult && test.Active && moverPresent ? 1f : 0f, ref testVelocity, dt, 0.5f);
         if (testWeight > 0f && moverPresent)
         {
             if (ApplyTestMotion(members, testMover!, test, dt))
@@ -601,9 +653,20 @@ internal sealed class LinkEngine
         }
         else
         {
-            TestStatus = test.Active ? "waiting" : "off";
+            TestStatus = !AllowAdult && test.Active ? "needs adult content" : test.Active ? "waiting" : "off";
             if (testWeight <= 0f && !test.Active)
                 testMover = null;
+        }
+
+        // Hugs first: leaning in moves the arms, and everything after works from where they are then.
+        PairHugs(members, enabled && handsEnabled, blendTime, dt);
+        if (LeanForHugs(members))
+        {
+            foreach (var member in members)
+            {
+                if (member.HugWeight > 0f)
+                    Read(member);
+            }
         }
 
         foreach (var member in members)
@@ -630,12 +693,18 @@ internal sealed class LinkEngine
             foreach (var hand in member.Hands)
             {
                 // A hand rests on a spot, or holds a hand, never both: it lets go of the one before it takes the other.
-                if (hand.Spot != null || (hand.Partner == null && hand.WantedSpot != null))
+                // In a hug both of the game's hands go round the other, once they are free.
+                if (InHug(hand))
+                    UpdateHugHand(hand, dt);
+                else if (hand.Spot != null || (hand.Partner == null && hand.WantedSpot != null))
                     UpdateTouch(hand, blendTime, dt);
                 else
                     UpdateHand(hand, blendTime, dt);
                 any |= hand.Weight > 0f;
             }
+
+            // A hug fades out too, also between characters whose hands take no part.
+            any |= member.HugWeight > 0f;
         }
 
         HasWeight = any;
@@ -832,6 +901,8 @@ internal sealed class LinkEngine
         }
 
         var point = anchor + spot.Setup.Shift + outward * spot.Setup.Depth + spot.Setup.Offset;
+        spot.AnchorWorld = editor.ToWorld(anchor);
+        spot.FrameRot = editor.RootRotation;
         spot.WorldPos = editor.ToWorld(point);
         spot.WorldOut = Vector3.Normalize(editor.DirectionToWorld(outward));
         spot.Found = float.IsFinite(spot.WorldPos.X + spot.WorldPos.Y + spot.WorldPos.Z);
@@ -996,7 +1067,7 @@ internal sealed class LinkEngine
     private void UpdatePlug(PlugState plug, IReadOnlyList<Member> members, bool enabled, float blendTime, float dt)
     {
         var owner = plug.Owner;
-        var want = enabled && plug.Setup.Enabled && plug.Found && owner.Ready;
+        var want = enabled && AllowAdult && plug.Setup.Enabled && plug.Found && owner.Ready;
         var settings = SettingsFor(plug);
         var rest = plug.Rest.AsSpan(0, plug.Count);
 
@@ -1522,13 +1593,21 @@ internal sealed class LinkEngine
     {
         freeHands.Clear();
         handPairs.Clear();
+        pinClaims.Clear();
         foreach (var member in members)
         {
             foreach (var hand in member.Hands)
             {
                 hand.Wanted = null;
-                if (allowed && member.Ready && hand.Setup.Enabled && hand.Found)
-                    freeHands.Add(hand);
+                if (!allowed || !member.Ready || !hand.Setup.Enabled || !hand.Found || Hugs(hand))
+                    continue;
+
+                // A hand put on a place gets it, unless an earlier hand has that place already: that one goes on
+                // holding hands as usual. The same order as in PairSpots, which gives the places out.
+                if (PinTarget(hand, members) is { } pin && pinClaims.Add(pin))
+                    continue;
+
+                freeHands.Add(hand);
             }
         }
 
@@ -1699,6 +1778,334 @@ internal sealed class LinkEngine
         }
     }
 
+    // ---- hugs ----
+
+    /// <summary>
+    /// The place the user put this hand on by dragging it there, when that place is here, offered, and within the
+    /// arm's reach; otherwise null, and the hand does as it would without.
+    /// </summary>
+    private SpotState? PinTarget(HandState hand, IReadOnlyList<Member> members)
+    {
+        var setup = hand.Setup;
+        if (setup.PinTo.Length == 0 || setup.PinSpot.Length == 0 || !hand.Found || !hand.Owner.Ready)
+            return null;
+
+        foreach (var other in members)
+        {
+            if (ReferenceEquals(other, hand.Owner) || !other.Ready || !string.Equals(other.Label, setup.PinTo, StringComparison.Ordinal) || !MayLink(hand.Owner, other))
+                continue;
+
+            foreach (var spot in other.Spots)
+            {
+                if (!spot.Setup.Enabled || !spot.Found || !string.Equals(spot.Setup.Name, setup.PinSpot, StringComparison.Ordinal))
+                    continue;
+
+                // An adult place takes a hand only with adult content on here, on the hand's player's side, and
+                // when the hand was put there as on an adult place.
+                if (spot.Adult && (!AllowAdult || !hand.Owner.Setup.Adult || !setup.PinAdult))
+                    return null;
+
+                // Within reach of the arm, and not on the far side of the body: there the hand comes away.
+                var held = ReferenceEquals(hand.Spot, spot);
+                if (Vector3.Distance(hand.ShoulderWorld, spot.WorldPos) > hand.ReachWorld * (held ? 1.08f : 1.02f))
+                    return null;
+                if (FarSide(spot, hand, -0.25f))
+                    return null;
+
+                return spot;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// True when a hand would have to reach through the body to a place: the place faces away from the hand's
+    /// shoulder by more than <paramref name="margin"/> metres. A place on top, such as the head or a shoulder, is
+    /// reached over and never counts as the far side, also from below.
+    /// </summary>
+    private static bool FarSide(SpotState spot, HandState hand, float margin)
+    {
+        var up = Vector3.Transform(Vector3.UnitY, spot.FrameRot);
+        if (Vector3.Dot(spot.WorldOut, up) > 0.7f)
+            return false;
+
+        return Vector3.Dot(spot.WorldOut, hand.ShoulderWorld - spot.WorldPos) < margin;
+    }
+
+    /// <summary> One of the game's own hands of a character that is in a hug, or about to be: not free for anything else. </summary>
+    private static bool Hugs(HandState hand) => hand.Standard && hand.Owner.HugWanted != null;
+
+    /// <summary> This hand goes round somebody this frame: its character hugs, and it holds and touches nothing. </summary>
+    private static bool InHug(HandState hand)
+        => hand.Standard && hand.Setup.Enabled && hand.Found && hand.Owner.HugPartner != null && hand.Owner.HugWeight > 0f && hand.Partner == null && hand.Spot == null;
+
+    /// <summary> A body's chest, its front and its up, in the world; false when the body has no spine to tell. </summary>
+    private static bool Chest(Member member, out Vector3 chest, out Vector3 front, out Vector3 up, out float height)
+    {
+        chest = front = up = default;
+        height = 0f;
+        var editor = member.Editor;
+        if (editor == null || !member.Ready)
+            return false;
+
+        var bone = editor.Find("j_sebo_b");
+        if (!bone.Valid)
+            bone = editor.Find("j_sebo_a");
+        if (!bone.Valid || !editor.TryGet(bone, out var at))
+            return false;
+
+        chest = editor.ToWorld(at.Pos);
+        front = Vector3.Normalize(editor.DirectionToWorld(Vector3.UnitZ));
+        up = Vector3.Normalize(editor.DirectionToWorld(Vector3.UnitY));
+        height = chest.Y;
+        return true;
+    }
+
+    /// <summary>
+    /// Decides who hugs whom: two characters who both have hugs on, facing each other with their chests close, for
+    /// a moment. Each character hugs one other at most, closest first. Then each hug comes in, or goes, gently; it
+    /// only comes in once the character's hands have let go of whatever they held.
+    /// </summary>
+    private void PairHugs(IReadOnlyList<Member> members, bool allowed, float blendTime, float dt)
+    {
+        foreach (var member in members)
+            member.HugWanted = null;
+
+        if (allowed)
+        {
+            hugPairs.Clear();
+            for (var i = 0; i < members.Count; i++)
+            {
+                var a = members[i];
+                if (!a.Setup.Hugs || !Chest(a, out var chestA, out var frontA, out _, out _))
+                    continue;
+
+                for (var j = i + 1; j < members.Count; j++)
+                {
+                    var b = members[j];
+                    if (!b.Setup.Hugs || !MayLink(a, b) || !Chest(b, out var chestB, out var frontB, out _, out _))
+                        continue;
+
+                    var hugging = ReferenceEquals(a.HugPartner, b) && ReferenceEquals(b.HugPartner, a);
+                    var between = chestB - chestA;
+                    var distance = between.Length();
+                    if (distance >= HugDistance * (hugging ? StayFactor : 1f) || distance < 1e-4f)
+                        continue;
+
+                    // Facing each other, more or less: a hug from behind is another thing.
+                    var toward = between / distance;
+                    var facing = hugging ? 0.25f : 0.5f;
+                    if (Vector3.Dot(frontA, toward) < facing || Vector3.Dot(frontB, -toward) < facing)
+                        continue;
+
+                    if (!hugging)
+                    {
+                        var key = a.Id < b.Id ? (a.Id, b.Id) : (b.Id, a.Id);
+                        var seconds = hugsNear.TryGetValue(key, out var near) && near.Step == stepCount - 1 ? near.Seconds + dt : 0f;
+                        hugsNear[key] = (seconds, stepCount);
+                        if (seconds < TakeAfter)
+                            continue;
+                    }
+
+                    hugPairs.Add((hugging ? distance * 0.5f : distance, a, b));
+                }
+            }
+
+            hugPairs.Sort(static (x, y) => x.Score.CompareTo(y.Score));
+            foreach (var (_, a, b) in hugPairs)
+            {
+                if (a.HugWanted != null || b.HugWanted != null)
+                    continue;
+
+                a.HugWanted = b;
+                b.HugWanted = a;
+            }
+
+            if (hugsNear.Count > 32)
+            {
+                foreach (var key in new List<(int, int)>(hugsNear.Keys))
+                {
+                    if (hugsNear[key].Step < stepCount)
+                        hugsNear.Remove(key);
+                }
+            }
+        }
+
+        foreach (var member in members)
+        {
+            // Changing whom it hugs: out of the old hug first, then into the new one.
+            if (!ReferenceEquals(member.HugPartner, member.HugWanted) && (member.HugWeight <= 0.02f || member.HugPartner == null))
+            {
+                if (member.HugWanted != null)
+                    Note?.Invoke($"{member.Label} hugs {member.HugWanted.Label}");
+                else if (member.HugPartner != null)
+                    Note?.Invoke($"{member.Label} lets go of the hug with {member.HugPartner.Label}");
+
+                member.HugPartner = member.HugWanted;
+                member.HugWeight = member.HugVelocity = 0f;
+                if (member.HugPartner is { } partner)
+                    member.HugHigh = HugsHigh(member, partner);
+            }
+
+            var other = member.HugPartner;
+            var ready = other != null && member.Ready && other.Ready;
+            var free = true;
+            foreach (var hand in member.Hands)
+            {
+                if (hand.Standard && (hand.Partner != null || hand.Spot != null))
+                    free = false;
+            }
+
+            var desired = ready && ReferenceEquals(member.HugWanted, other) && free ? 1f : 0f;
+            if (!ready)
+                member.HugWeight = member.HugVelocity = 0f;
+            else
+                member.HugWeight = DeformMath.Ease(member.HugWeight, desired, ref member.HugVelocity, dt, MathF.Max(blendTime, 0.1f) * 2f);
+        }
+    }
+
+    /// <summary> Whether a character's arms go over the other's shoulders: as chosen, or the taller one does. </summary>
+    private static bool HugsHigh(Member member, Member partner)
+    {
+        switch (member.Setup.HugArms)
+        {
+            case HugArms.High:
+                return true;
+            case HugArms.Low:
+                return false;
+        }
+
+        Chest(member, out _, out _, out _, out var mine);
+        Chest(partner, out _, out _, out _, out var theirs);
+        return MathF.Abs(mine - theirs) > 0.01f ? mine > theirs : member.Id < partner.Id;
+    }
+
+    /// <summary>
+    /// Leans the upper bodies of characters in a hug toward each other until the chests meet, and turns each head
+    /// to its own right, so the two faces go past each other. Returns true when any body was moved.
+    /// </summary>
+    private bool LeanForHugs(IReadOnlyList<Member> members)
+    {
+        // Every chest as it was before anybody leaned this frame: each of the two leans half the way, whichever
+        // of them comes first in the scene.
+        chestsBefore.Clear();
+        foreach (var member in members)
+        {
+            if (member.HugPartner != null && member.HugWeight > 0f && Chest(member, out var at, out _, out _, out _))
+                chestsBefore[member] = at;
+        }
+
+        var moved = false;
+        foreach (var member in members)
+        {
+            var partner = member.HugPartner;
+            if (partner == null || member.HugWeight <= 0f || !Chest(member, out var chest, out _, out var up, out _))
+                continue;
+            if (!chestsBefore.TryGetValue(partner, out var theirs) && !Chest(partner, out theirs, out _, out _, out _))
+                continue;
+            if (chestsBefore.TryGetValue(member, out var mineBefore))
+                chest = mineBefore;
+
+            var editor = member.Editor!;
+            var leaned = Quaternion.Identity;
+            var spine = editor.Find("j_sebo_a");
+            if (spine.Valid && editor.TryGet(spine, out var lower))
+            {
+                // Each leans half the way the two chests are apart beyond touching, about the lower spine.
+                var between = theirs - chest;
+                var flat = between - up * Vector3.Dot(between, up);
+                var height = Vector3.Distance(editor.ToWorld(lower.Pos), chest);
+                if (flat.LengthSquared() > 1e-6f && height > 0.02f)
+                {
+                    var gap = MathF.Max(0f, flat.Length() - HugTouching) * 0.5f;
+                    var angle = MathF.Min(MathF.Atan2(gap, height), HugLeanMost * MathF.PI / 180f) * member.HugWeight;
+                    var toward = editor.DirectionToModel(Vector3.Normalize(flat));
+                    var axis = Vector3.Cross(Vector3.UnitY, toward);
+                    if (axis.LengthSquared() > 1e-6f && angle > 1e-4f)
+                    {
+                        leaned = Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle);
+                        editor.MoveSubtree(spine, lower.Pos, lower.Pos, leaned, includeSelf: true, exclude: BoneRef.None);
+                        moved = true;
+                    }
+                }
+            }
+
+            // The head turns to its own right, its front toward -X, about the leaned body's up.
+            var head = editor.Find("j_kao");
+            if (head.Valid && editor.TryGet(head, out var face))
+            {
+                var turn = Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitY, leaned), -HugHeadTurn * MathF.PI / 180f * member.HugWeight);
+                editor.MoveSubtree(head, face.Pos, face.Pos, turn, includeSelf: true, exclude: BoneRef.None);
+                moved = true;
+            }
+        }
+
+        return moved;
+    }
+
+    /// <summary>
+    /// One of the game's hands of a character in a hug: round the other's back, high or low, on the side of the
+    /// other that is on this hand's side, palm flat against the back. The elbow goes round the outside of the other
+    /// body, not through it.
+    /// </summary>
+    private void UpdateHugHand(HandState hand, float dt)
+    {
+        var member = hand.Owner;
+        var partner = member.HugPartner!;
+        var editor = member.Editor!;
+        var theirs = partner.Editor!;
+        if (!hand.Hugging)
+        {
+            hand.WristStep = hand.ArmStep = -10;
+            hand.Hugging = true;
+        }
+
+        hand.Weight = member.HugWeight;
+        hand.Holding = false;
+        if (hand.Weight <= 0f)
+            return;
+
+        var bone = member.HugHigh ? theirs.Find("j_sebo_c") : theirs.Find("j_sebo_a");
+        if (member.HugHigh && !bone.Valid)
+            bone = theirs.Find("j_sebo_b");
+        if (!bone.Valid || !theirs.TryGet(bone, out var at))
+            return;
+
+        // The other's side that is on this hand's side, and their back.
+        var mySide = editor.DirectionToWorld(hand.IsRight ? -Vector3.UnitX : Vector3.UnitX);
+        var theirLeft = theirs.DirectionToWorld(Vector3.UnitX);
+        var side = Vector3.Dot(theirLeft, mySide) >= 0f ? theirLeft : -theirLeft;
+        var back = theirs.DirectionToWorld(-Vector3.UnitZ);
+        var scale = theirs.WorldPerModel;
+        var spot = theirs.ToWorld(at.Pos) + side * (0.11f * scale) + back * (0.07f * scale);
+        var outward = Vector3.Normalize(back * 0.85f + side * 0.5f);
+        var target = spot + outward * (HandShape.HalfThickness * hand.PalmLength);
+
+        var palmTarget = Vector3.Zero;
+        var fingersTarget = Vector3.Zero;
+        var facing = hand.HasPalm;
+        if (facing)
+        {
+            palmTarget = editor.DirectionToModel(-outward);
+            var on = spot - hand.ShoulderWorld;
+            var flat = on - outward * Vector3.Dot(on, outward);
+            if (flat.LengthSquared() > 1e-6f)
+                fingersTarget = editor.DirectionToModel(Vector3.Normalize(flat));
+        }
+
+        // The elbow out to this arm's side and a little down, round the other body.
+        var sideHint = new Vector3(hand.IsRight ? -1f : 1f, -0.35f, -0.1f);
+        hand.Pull = Vector3.Distance(hand.GripWorld, target) * hand.Weight;
+        var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(hand.GripWorld, target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt, sideHint);
+        if (hand.HasPalm && hand.Setup.FingerCurl > 0f)
+            CurlFingers(hand, MathF.Min(Math.Clamp(hand.Setup.FingerCurl, 0f, 1f), TouchCurl) * hand.Weight);
+
+        hand.Holding = true;
+        hand.MeetWorld = target;
+        hand.Shortfall = shortfall * editor.WorldPerModel;
+    }
+
     /// <summary>
     /// Decides which free hands rest on which spots. A hand that holds another hand, or is about to, is not free:
     /// holding wins. A hand reaches only for spots on characters it may link with, within its reach and on the side
@@ -1714,8 +2121,28 @@ internal sealed class LinkEngine
                 hand.WantedSpot = null;
         }
 
+        foreach (var member in members)
+        {
+            foreach (var hand in member.Hands)
+                hand.Pinned = false;
+        }
+
         if (!allowed)
             return;
+
+        // A hand put somewhere by the user goes there first, and that place is taken.
+        foreach (var member in members)
+        {
+            foreach (var hand in member.Hands)
+            {
+                if (hand.Wanted != null || Hugs(hand) || !hand.Setup.Enabled || !hand.Found || PinTarget(hand, members) is not { } pinned || pinned.Wanted != null)
+                    continue;
+
+                hand.WantedSpot = pinned;
+                hand.Pinned = true;
+                pinned.Wanted = hand;
+            }
+        }
 
         spotPairs.Clear();
         foreach (var member in members)
@@ -1725,7 +2152,7 @@ internal sealed class LinkEngine
 
             foreach (var hand in member.Hands)
             {
-                if (!hand.Setup.Enabled || !hand.Setup.Touch || !hand.Found || hand.Wanted != null)
+                if (!hand.Setup.Enabled || !hand.Setup.Touch || !hand.Found || hand.Wanted != null || Hugs(hand) || hand.Pinned)
                     continue;
 
                 var reach = MathF.Max(hand.Setup.TouchDistance, 0.05f);
@@ -1736,7 +2163,7 @@ internal sealed class LinkEngine
 
                     foreach (var spot in other.Spots)
                     {
-                        if (!spot.Setup.Enabled || !spot.Found)
+                        if (!spot.Setup.Enabled || !spot.Found || spot.Wanted != null || (spot.Adult && (!AllowAdult || !member.Setup.Adult)))
                             continue;
 
                         var touching = ReferenceEquals(hand.Spot, spot);
@@ -1747,7 +2174,7 @@ internal sealed class LinkEngine
                         // An arm cannot rest a hand where it cannot reach, nor on the far side of a body.
                         if (Vector3.Distance(hand.ShoulderWorld, spot.WorldPos) > hand.ReachWorld * (touching ? 1.05f : 0.98f))
                             continue;
-                        if (Vector3.Dot(spot.WorldOut, hand.ShoulderWorld - spot.WorldPos) < (touching ? -0.15f : 0f))
+                        if (FarSide(spot, hand, touching ? -0.15f : 0f))
                             continue;
 
                         if (!touching)
@@ -1792,6 +2219,7 @@ internal sealed class LinkEngine
     private void UpdateTouch(HandState hand, float blendTime, float dt)
     {
         hand.Holding = false;
+        hand.Hugging = false;
 
         // Changing spots: lift the hand off the old one first, then rest it on the new one.
         if (!ReferenceEquals(hand.Spot, hand.WantedSpot) && (hand.Weight <= 0.02f || hand.Spot == null))
@@ -1815,7 +2243,7 @@ internal sealed class LinkEngine
         }
 
         var gap = Vector3.Distance(hand.GripWorld, spot.WorldPos);
-        var reach = MathF.Max(hand.Setup.TouchDistance, 0.05f);
+        var reach = hand.Pinned ? 10f : MathF.Max(hand.Setup.TouchDistance, 0.05f);
         var agreed = ReferenceEquals(hand.WantedSpot, spot);
 
         // As with a hold: a swing of the arm counts only slowly, the other character moving away at once.
@@ -1868,6 +2296,7 @@ internal sealed class LinkEngine
     private void UpdateHand(HandState hand, float blendTime, float dt)
     {
         hand.Holding = false;
+        hand.Hugging = false;
 
         // Changing partners: let go of the old hand first, then take the new one.
         if (!ReferenceEquals(hand.Partner, hand.Wanted) && (hand.Weight <= 0.02f || hand.Partner == null))
@@ -2011,7 +2440,8 @@ internal sealed class LinkEngine
     /// was written last frame goes on from there, at no more than an arm's own speed.
     /// </remarks>
     /// <param name="step"> The engine's step, to go on from the arm as it was last frame. Negative: work from this frame alone. </param>
-    private static ArmSolve SolveArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step = -1, float dt = 0f)
+    /// <param name="sideHint"> Where the elbow should go instead of the side the animation has it, in model space; zero for the animation's. </param>
+    private static ArmSolve SolveArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step = -1, float dt = 0f, Vector3 sideHint = default)
     {
         var shoulder = hand.RestUpper.Pos;
         var elbow = hand.RestLower.Pos;
@@ -2044,6 +2474,21 @@ internal sealed class LinkEngine
             // The elbow stays on the side the animation has it, swinging there from where it was.
             var line = ReachSolver.Direction(shoulder, wrist, wristTarget);
             solve.Side = ReachSolver.Side(shoulder, elbow, line, out var clear);
+            if (sideHint != Vector3.Zero)
+            {
+                var across = sideHint - line * Vector3.Dot(sideHint, line);
+                if (across.LengthSquared() > 1e-4f)
+                {
+                    // Turned round the shoulder-to-wrist line toward the hint as far as the hold has come, so at no
+                    // strength the elbow is where the animation has it, at the start of a hug and at its end.
+                    var share = DeformMath.SmoothStep(0f, 0.3f, weight);
+                    var angle = HandShape.Signed(solve.Side, Vector3.Normalize(across), line) * share;
+                    if (float.IsFinite(angle))
+                        solve.Side = Vector3.Normalize(Vector3.Transform(solve.Side, Quaternion.CreateFromAxisAngle(line, angle)));
+                    clear += (1f - clear) * share;
+                }
+            }
+
             if (armContinued)
                 solve.Side = HandShape.FollowSide(hand.ArmSide, solve.Side, clear, line, dt, most);
 
@@ -2126,7 +2571,7 @@ internal sealed class LinkEngine
     /// Everything hanging on the three bones (twist bones, fingers) follows as rigid pieces. Returns how far short
     /// of the target the arm stays.
     /// </summary>
-    private static float WriteArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step, float dt)
+    private static float WriteArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step, float dt, Vector3 sideHint = default)
     {
         var editor = hand.Owner.Editor!;
         var shoulder = hand.RestUpper.Pos;
@@ -2134,7 +2579,7 @@ internal sealed class LinkEngine
         var wrist = hand.RestEnd.Pos;
 
         hand.AppliedTurn = Quaternion.Identity;
-        var solve = SolveArm(hand, gripTarget, palmTarget, fingersTarget, facing, weight, step, dt);
+        var solve = SolveArm(hand, gripTarget, palmTarget, fingersTarget, facing, weight, step, dt, sideHint);
         if (!solve.IsFinite)
             return solve.Shortfall;
 

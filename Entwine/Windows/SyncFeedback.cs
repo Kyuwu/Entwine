@@ -106,7 +106,7 @@ internal static class SyncFeedback
 
                     gotAt = received.ChangedAt;
                     gotName = received.Name;
-                    gotWhat = Words.Summary(received.Setup);
+                    gotWhat = Words.Summary(received.Setup, plugin.Configuration.AdultContent);
                 }
             }
         }

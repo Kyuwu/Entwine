@@ -179,7 +179,7 @@ internal sealed unsafe class Deformer
             setup.Sanitize();
         }
 
-        return ShareCode.EncodeForPairs(setup);
+        return ShareCode.EncodeForPairs(setup, plugin.Configuration.AdultContent);
     }
 
     // ---- Entwine's own pairs ----
@@ -386,6 +386,12 @@ internal sealed unsafe class Deformer
 
     /// <summary> Set when the deformer hit an error and switched itself off. </summary>
     public string? Fault { get; private set; }
+
+    /// <summary>
+    /// When the engine last worked out a frame, in milliseconds of <see cref="Environment.TickCount64"/>; zero
+    /// after everything was released. Whatever reads the scene's state can tell from it that the state is current.
+    /// </summary>
+    public long LastStepAt { get; private set; }
 
     public Deformer(Plugin plugin)
     {
@@ -756,7 +762,14 @@ internal sealed unsafe class Deformer
                 member.Runtime.Plugs.Clear();
                 member.Runtime.Sockets.Clear();
                 member.Runtime.Hands.Clear();
+
+                // Hugs and the places hands rest on, too: nothing is to look as if it still goes on.
+                member.Runtime.Spots.Clear();
+                member.Runtime.HugWanted = member.Runtime.HugPartner = null;
+                member.Runtime.HugWeight = member.Runtime.HugVelocity = 0f;
             }
+
+            LastStepAt = 0;
         }
     }
 
@@ -813,6 +826,7 @@ internal sealed unsafe class Deformer
         }
 
         engine.LinkWith = config.LinkWith;
+        engine.AllowAdult = config.AdultContent;
 
         var test = new TestMotion
         {
@@ -824,6 +838,7 @@ internal sealed unsafe class Deformer
         };
 
         engine.Step(stepping, enabled, config.BlendTime, test, dt, config.HandsEnabled);
+        LastStepAt = Environment.TickCount64;
         Finish();
     }
 

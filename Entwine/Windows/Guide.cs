@@ -68,7 +68,7 @@ internal static class GuideMarks
 }
 
 /// <summary>
-/// A short guide in seven steps: what Entwine does, and how to get paired with a friend. Each step opens the
+/// A short guide in eight steps: what Entwine does, how to get paired with a friend, and where the adult switch is. Each step opens the
 /// window it is about, draws a glowing outline around the switch or panel it means, and ticks off what is done.
 /// It opens by itself the first time a character is logged in, and from the settings or /entwine guide after that.
 /// </summary>
@@ -144,6 +144,14 @@ internal sealed class GuideWindow : Window
                 "Hands take hold when they come close and let go when they drift apart. The switch at the top stops everything at once.",
                 ["main-switch"], () => showMain(MainWindow.Tab.Scene), null,
                 "Find this guide again in Settings, General, or type /entwine guide."),
+
+            new(FontAwesomeIcon.PepperHot, "One more thing... for grown-ups",
+                "You did install a plugin tagged NSFW. If you are 18 or over and know exactly why, the switch is right here. We will not tell anyone.",
+                ["adult-switch"], () => showSettings(SettingsWindow.Page.General), () =>
+                [
+                    new("Adult content is on. Have fun, be nice", "Adult content is off: wholesome mode", Config.AdultContent),
+                ],
+                "Leaving it off is perfectly fine: hands, head pats and hugs stay, and nothing adult ever goes to your pairs."),
         ];
     }
 
@@ -483,7 +491,7 @@ internal sealed class GuideWindow : Window
             return [new("", "Log in with a character", false)];
 
         var setup = Config.SavedSetup(name);
-        var summary = setup == null ? "the ready-made parts" : Words.Summary(setup);
+        var summary = setup == null ? "the ready-made parts" : Words.Summary(setup, Config.AdultContent);
         return [new($"Your parts: {summary}", "Every part is off", setup == null || summary != "every part is off")];
     }
 

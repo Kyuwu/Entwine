@@ -17,6 +17,19 @@ public enum LinkWith
     PairsOnly,
 }
 
+/// <summary> Where a character's arms go in a hug. </summary>
+public enum HugArms
+{
+    /// <summary> The taller of the two goes over the shoulders, the other round the waist. </summary>
+    Automatic,
+
+    /// <summary> Over the other's shoulders, round the upper back. </summary>
+    High,
+
+    /// <summary> Round the other's waist. </summary>
+    Low,
+}
+
 /// <summary> What a character in the scene is to the user. </summary>
 public enum Kin
 {
@@ -230,6 +243,21 @@ public class HandSetup
     /// <summary> How far the hand reaches out from where the animation has it to touch a spot, in metres. </summary>
     public float TouchDistance { get; set; } = 0.35f;
 
+    /// <summary>
+    /// The character this hand was put on by dragging it there, by name; empty for none. It rests on <see cref="PinSpot"/>
+    /// of that character whenever the two are near enough, however far the animation has the hand.
+    /// </summary>
+    public string PinTo { get; set; } = string.Empty;
+
+    /// <summary> The place on that character, by its name. </summary>
+    public string PinSpot { get; set; } = string.Empty;
+
+    /// <summary> That place is one for adults. Such a pin goes nowhere, and shows nowhere, while adult content is off. </summary>
+    public bool PinAdult { get; set; }
+
+    /// <summary> A copy to change without changing this one: every value in it is a plain value. </summary>
+    public HandSetup Copy() => (HandSetup)MemberwiseClone();
+
     public static HandSetup Right() => new() { Name = "Right hand", Upper = "j_ude_a_r", Lower = "j_ude_b_r", End = "j_te_r", Grip = "j_naka_a_r" };
 
     public static HandSetup Left() => new() { Name = "Left hand", Upper = "j_ude_a_l", Lower = "j_ude_b_l", End = "j_te_l", Grip = "j_naka_a_l" };
@@ -246,6 +274,22 @@ public class CharacterSetup
 
     /// <summary> Places on this body other characters' hands may rest on. Older setups have none. </summary>
     public List<SpotSetup>? Spots { get; set; }
+
+    /// <summary> As many places as a setup holds: every ready-made one, with room to spare. </summary>
+    public const int MaxSpots = 24;
+
+    /// <summary>
+    /// Whoever sent this setup has adult content on. A pair's plugin keeps that player's hands off adult places
+    /// when it is off. Setups from before the switch, and every setup made on this computer, count as on: this
+    /// computer's own switch looks after those.
+    /// </summary>
+    public bool Adult { get; set; } = true;
+
+    /// <summary> This character hugs, and may be hugged, by somebody who has hugs on too. Off to begin with. </summary>
+    public bool Hugs { get; set; }
+
+    /// <summary> Where this character's arms go in a hug. </summary>
+    public HugArms HugArms { get; set; } = HugArms.Automatic;
 
     /// <summary>
     /// A setup that fits any body built on the IVCS skeleton. Parts whose bones a character does not have simply
@@ -295,12 +339,22 @@ public class CharacterSetup
             hand.FingerCurl = Range(hand.FingerCurl, 0f, 1f, 0.6f);
             hand.Offset = Spot(hand.Offset);
             hand.TouchDistance = Range(hand.TouchDistance, 0.05f, 0.8f, 0.35f);
+            hand.PinTo = Clean(hand.PinTo, 64);
+            hand.PinSpot = Clean(hand.PinSpot, 32);
+            if (hand.PinTo.Length == 0 || hand.PinSpot.Length == 0)
+            {
+                hand.PinTo = hand.PinSpot = string.Empty;
+                hand.PinAdult = false;
+            }
         }
+
+        if (!Enum.IsDefined(HugArms))
+            HugArms = HugArms.Automatic;
 
         Spots ??= [];
         Spots.RemoveAll(s => s == null);
-        if (Spots.Count > 16)
-            Spots = Spots.GetRange(0, 16);
+        if (Spots.Count > MaxSpots)
+            Spots = Spots.GetRange(0, MaxSpots);
         foreach (var spot in Spots)
         {
             spot.Name = Clean(spot.Name, 32);

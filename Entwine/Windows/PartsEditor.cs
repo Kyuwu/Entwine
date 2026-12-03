@@ -91,13 +91,19 @@ internal sealed partial class PartsEditor
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(title);
 
-        var everything = Ui.ButtonWidth("Everything");
+        // With adult content off there is nothing but hands to choose between.
+        var adult = Config.AdultContent;
+        var everything = adult ? Ui.ButtonWidth("Everything") + 4f * S : 0f;
         var handsOnly = Ui.ButtonWidth("Hands only");
         var nothing = Ui.ButtonWidth("Nothing");
-        ImGui.SameLine(ImGui.GetContentRegionMax().X - everything - handsOnly - nothing - 8f * S);
-        if (Ui.Button("Everything", tooltip: "Switches on every ready-made part. Parts this body has no bones for simply stay idle."))
-            ApplyPreset(setup, SetupPreset.Everything);
-        ImGui.SameLine(0f, 4f * S);
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - everything - handsOnly - nothing - 4f * S);
+        if (adult)
+        {
+            if (Ui.Button("Everything", tooltip: "Switches on every ready-made part. Parts this body has no bones for simply stay idle."))
+                ApplyPreset(setup, SetupPreset.Everything);
+            ImGui.SameLine(0f, 4f * S);
+        }
+
         if (Ui.Button("Hands only", tooltip: "Only the two hands, for holding hands."))
             ApplyPreset(setup, SetupPreset.HandsOnly);
         ImGui.SameLine(0f, 4f * S);
@@ -109,7 +115,10 @@ internal sealed partial class PartsEditor
 
         Ui.RowLine();
         foreach (var template in PartTemplates.All)
-            DrawTemplateRow(setup, member, has, template);
+        {
+            if (adult || !template.Adult)
+                DrawTemplateRow(setup, member, has, template);
+        }
 
         DrawOwnParts(setup, member, has);
         Ui.EndCard();
@@ -148,13 +157,14 @@ internal sealed partial class PartsEditor
         // row at the top stands for the first of them only, so every further one stays in this list.
         templatesShown.Clear();
         var own = new List<(object Part, string Name, PartKind Kind, bool? OnBody)>();
-        foreach (var plug in setup.Plugs ?? [])
+        var adult = Config.AdultContent;
+        foreach (var plug in adult ? setup.Plugs ?? [] : [])
         {
             if (plug.Template.Length == 0 || !templatesShown.Add(plug.Template))
                 own.Add((plug, plug.Name, PartKind.Plug, has == null ? null : FirstBone(plug.Bones) is { Length: > 0 } first && has.Contains(first)));
         }
 
-        foreach (var socket in setup.Sockets ?? [])
+        foreach (var socket in adult ? setup.Sockets ?? [] : [])
         {
             if (socket.Template.Length == 0 || !templatesShown.Add(socket.Template))
                 own.Add((socket, socket.Name, PartKind.Socket, has?.Contains(socket.Bone)));
@@ -395,6 +405,8 @@ internal sealed partial class PartsEditor
                 var handState = StateOf(member.Runtime, hand);
                 if (handState == null || !handState.Found)
                     return (handState?.Problem is { Length: > 0 } problem3 ? problem3 : "ready", Theme.Warn);
+                if (handState.Standard && hand.Enabled && member.Runtime.HugPartner is { } hugged && member.Runtime.HugWeight > 0.01f)
+                    return ($"hugging {hugged.Label}", Theme.Blend(0.5f));
                 if (Words.IsHolding(handState))
                     return (Words.Holding(handState), Theme.Blend(0.5f));
                 if (Words.IsTouching(handState))
@@ -546,13 +558,16 @@ internal sealed partial class PartsEditor
     /// Three sliders that move the spot where a part takes hold (its "hitbox") off the bone, and a mark for that
     /// spot on the body for as long as they are on screen.
     /// </summary>
-    private void DrawSpotSliders(object part, Vector3 offset, Action<Vector3> set, SceneMember? member, bool bodyHere, string what)
+    /// <param name="axes"> What X, Y and Z are, in words. </param>
+    /// <param name="title"> The words above the sliders. </param>
+    private void DrawSpotSliders(object part, Vector3 offset, Action<Vector3> set, SceneMember? member, bool bodyHere, string what,
+        string axes = "the bone's own three directions", string title = "Hitbox position")
     {
         plugin.Overlay.ShowSpotOf(part);
 
         ImGui.Spacing();
-        ImGui.TextColored(Theme.Muted, "Hitbox position");
-        Ui.Help(what + " The pink ring on the body is the spot; the red, green and blue lines there are X, Y and Z, the bone's own three directions. Ctrl-click a slider to type a number.");
+        ImGui.TextColored(Theme.Muted, title);
+        Ui.Help($"{what} The pink ring on the body is the spot; the red, green and blue lines there are X, Y and Z, {axes}. Ctrl-click a slider to type a number.");
 
         var limit = CharacterSetup.SpotLimit * 100f;
         var letter = ImGui.CalcTextSize("X").X + 8f * S;
@@ -618,19 +633,22 @@ internal sealed partial class PartsEditor
         Ui.Heading(FontAwesomeIcon.Crosshairs, "Something else? Add it by clicking on the body");
         var can = member != null && bodyHere;
 
-        ImGui.BeginDisabled(!can || (setup.Sockets?.Count ?? 0) >= MaxSockets);
-        if (Ui.Button("A socket", FontAwesomeIcon.DotCircle, tooltip: "Click the one bone where things should go in, for example a mouth or a hand."))
-            PickSocket(setup, member!, null);
-        ImGui.EndDisabled();
+        if (Config.AdultContent)
+        {
+            ImGui.BeginDisabled(!can || (setup.Sockets?.Count ?? 0) >= MaxSockets);
+            if (Ui.Button("A socket", FontAwesomeIcon.DotCircle, tooltip: "Click the one bone where things should go in, for example a mouth or a hand."))
+                PickSocket(setup, member!, null);
+            ImGui.EndDisabled();
 
-        ImGui.SameLine();
-        ImGui.BeginDisabled(!can || (setup.Plugs?.Count ?? 0) >= MaxPlugs);
-        if (Ui.Button("A plug", FontAwesomeIcon.LongArrowAltRight,
-                tooltip: "Click the first bone of a chain, for example a tail. The bones below join by themselves; shift-click another bone to end the chain there."))
-            PickPlug(setup, member!, null);
-        ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!can || (setup.Plugs?.Count ?? 0) >= MaxPlugs);
+            if (Ui.Button("A plug", FontAwesomeIcon.LongArrowAltRight,
+                    tooltip: "Click the first bone of a chain, for example a tail. The bones below join by themselves; shift-click another bone to end the chain there."))
+                PickPlug(setup, member!, null);
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+        }
 
-        ImGui.SameLine();
         ImGui.BeginDisabled(!can || (setup.Hands?.Count ?? 0) >= MaxHands);
         if (Ui.Button("A hand", FontAwesomeIcon.HandPaper, tooltip: "Click a hand, or anything at the end of a limb. The two bones above it become its arm."))
             PickHand(setup, member!, null);
@@ -768,8 +786,13 @@ internal sealed partial class PartsEditor
                 setup.Plugs = pasted.Plugs;
                 setup.Sockets = pasted.Sockets;
                 setup.Hands = pasted.Hands;
+                setup.Spots = pasted.Spots;
+                setup.Hugs = pasted.Hugs;
+                setup.HugArms = pasted.HugArms;
+                adjusting = null;
+                adjustingPlace = null;
                 Config.Save();
-                Say($"Pasted: {ShareCode.Describe(pasted)}.", bad: false);
+                Say($"Pasted: {Words.Summary(pasted, Config.AdultContent)}.", bad: false);
             }
             else
             {
@@ -784,7 +807,11 @@ internal sealed partial class PartsEditor
             setup.Plugs = fresh.Plugs;
             setup.Sockets = fresh.Sockets;
             setup.Hands = fresh.Hands;
+            setup.Spots = [];
+            setup.Hugs = fresh.Hugs;
+            setup.HugArms = fresh.HugArms;
             adjusting = null;
+            adjustingPlace = null;
             Config.Save();
             Say("Back to the defaults for IVCS bodies.", bad: false);
         }

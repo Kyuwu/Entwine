@@ -121,12 +121,23 @@ internal static class Shots
         Guide();
         Spots();
         Touch();
+        Hug();
+        Toys();
 
         // The main window as somebody sees it the first time, and switched off.
         var fresh = new FakeGame();
         fresh.LogIn("Aria Vale");
         var first = new MainWindow(fresh.Plugin);
         Shoot("main-empty", first, new Vector2(470, 520));
+
+        // Adult content off: only hands, and the everyday places to touch.
+        var everyday = Populated();
+        everyday.Config.AdultContent = false;
+        everyday.Play(30);
+        var everydayMain = new MainWindow(everyday.Plugin);
+        Shoot("main-scene-everyday", everydayMain, new Vector2(470, 560));
+        everydayMain.Show(MainWindow.Tab.Mine);
+        Shoot("main-mine-everyday", everydayMain, new Vector2(470, 760));
 
         var off = Populated();
         off.Config.Enabled = false;
@@ -317,6 +328,8 @@ internal static class Shots
                 }
 
                 game.Plugin.Overlay.ShowSpotOf(part);
+                if (game.Plugin.Placer.Active)
+                    game.Plugin.Placer.MarkShown();
                 game.Plugin.Overlay.Draw();
                 list.AddText(new Vector2(14, 12), 0xFFFFFFFF, caption);
             });
@@ -374,7 +387,7 @@ internal static class Shots
         for (var i = 0; i < guide.StepCount; i++)
         {
             guide.Show(i);
-            var inSettings = i is 3 or 4;
+            var inSettings = i is 3 or 4 or 7;
             var both = i == 5;
             if (both)
                 ShootTogether($"guide-{i + 1}", new Vector2(1790, 740), mainAt, settingsRight, (guide, new Vector2(1330, 150), null));
@@ -396,6 +409,56 @@ internal static class Shots
         ShootTogether("guide-1-alone", new Vector2(480, 420), (freshGuide, new Vector2(20, 20), null));
 
         GuideMarks.Active = false;
+    }
+
+    /// <summary> The Toys page, as if Intiface Central were running with two toys, and the settings without adult content. </summary>
+    private static void Toys()
+    {
+        var game = Populated();
+        game.Config.ToysEnabled = true;
+        var toys = game.Plugin.Toys;
+        toys.Link.Pretend(Entwine.Toys.ToyState.Connected,
+        [
+            new Entwine.Toys.ToyDevice(0, "Lovense Lush", [0], ["Vibrate"]),
+            new Entwine.Toys.ToyDevice(1, "We-Vibe Sync", [0, 1], ["Vibrate", "Vibrate"]),
+        ]);
+        toys.SettingFor("We-Vibe Sync").Source = Entwine.Toys.ToySource.Touched;
+
+        var settings = new SettingsWindow(game.Plugin);
+        SetPage(settings, SettingsWindow.Page.Toys, "Brio Two");
+        Shoot("settings-toys", settings, new Vector2(800, 1100));
+
+        // Without adult content there is no Toys page at all.
+        game.Config.AdultContent = false;
+        SetPage(settings, SettingsWindow.Page.General, "Brio Two");
+        Shoot("settings-general-everyday", settings, new Vector2(800, 640));
+    }
+
+    /// <summary> Two characters face to face in a hug: the scene, the Touch card with hugs on, and the two bodies from the side. </summary>
+    private static void Hug()
+    {
+        var game = new FakeGame();
+        game.LogIn("Aria Vale");
+        game.Config.Enabled = true;
+        game.Config.HandsEnabled = true;
+        var mine = game.Config.SetupFor("Aria Vale");
+        mine.Hugs = true;
+        game.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
+
+        var theirs = CharacterSetup.CreateDefault("Mira Sol");
+        theirs.Hugs = true;
+        theirs.Sanitize();
+        var pair = game.Add("Mira Sol", FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f), SetupSource.Pair, theirs);
+        game.Received(pair, 12, theirs);
+        game.Play(240);
+
+        var main = new MainWindow(game.Plugin);
+        Shoot("main-hug-scene", main, new Vector2(470, 440));
+        main.Show(MainWindow.Tab.Mine);
+        Shoot("main-hug-mine", main, new Vector2(470, 980));
+
+        BodyShot("body-hug-side", game, new object(), new Vector3(0f, 1.1f, 0.2f), new Vector3(-1f, -0.1f, 0f), 520f, "Aria and Mira in a hug, from the side");
+        BodyShot("body-hug-above", game, new object(), new Vector3(0f, 1.1f, 0.2f), new Vector3(0.05f, -1f, 0.1f), 700f, "The same from above");
     }
 
     /// <summary> A hand resting on a pair's waist: the scene, the Touch card, and the two bodies seen from the front. </summary>
@@ -429,11 +492,32 @@ internal static class Shots
         main.Show(MainWindow.Tab.Mine);
         Shoot("main-touch-mine", main, new Vector2(470, 900));
 
+        // Moving a place: the panel under the chips, and the place marked on the body.
+        var touchParts = (PartsEditor)typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
+        typeof(PartsEditor).GetField("adjustingPlace", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(touchParts, PartTemplates.Shoulders);
+        mine.Spots!.First(s => s.Name == "Right shoulder").Offset = new Vector3(0f, 0.01f, -0.015f);
+        mine.Spots!.First(s => s.Name == "Left shoulder").Offset = new Vector3(0f, 0.01f, -0.015f);
+        game.Play(10);
+        Shoot("main-touch-adjust", main, new Vector2(470, 1060));
+        BodyShot("body-spot-shoulder", game, mine.Spots!.First(s => s.Name == "Right shoulder"), new Vector3(-0.15f, 1.32f, 0f), new Vector3(-0.35f, -0.4f, -1f), 1500f,
+            "Right shoulder: Y 1.0, Z -1.5 cm");
+        typeof(PartsEditor).GetField("adjustingPlace", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(touchParts, null);
+
         // From in front, both bodies in view from the knees up; nothing marked, only the bodies.
         BodyShot("body-touch-waist", game, new object(), new Vector3(-0.25f, 1.0f, 0f), new Vector3(0f, -0.15f, -1f), 520f,
             "Aria's right hand on Mira's waist, from the front");
         BodyShot("body-touch-waist-above", game, new object(), new Vector3(-0.25f, 1.0f, 0f), new Vector3(0.05f, -1f, -0.25f), 600f,
             "The same from above");
+
+        // Placing a hand by dragging: the handles on her hands and the rings on Mira's places, and the card.
+        mine.Hands![1].PinTo = "Mira Sol";
+        mine.Hands![1].PinSpot = "Back, left side";
+        game.Play(30);
+        game.Plugin.Placer.Toggle();
+        BodyShot("body-place-hands", game, new object(), new Vector3(-0.25f, 1.0f, 0f), new Vector3(0f, -0.15f, -1f), 520f,
+            "Placing hands: pink handles on Aria's hands, blue rings on Mira's places");
+        Shoot("main-place-hands", main, new Vector2(470, 1020));
+        game.Plugin.Placer.Toggle();
     }
 
     /// <summary> Several windows on one screen, each at its place, drawn in this order: the last one lies on top. A size of null lets a window size itself. </summary>

@@ -22,6 +22,7 @@ internal sealed partial class SettingsWindow : Window
         Pairs,
         Sharing,
         Others,
+        Toys,
         Tools,
         About,
     }
@@ -32,6 +33,7 @@ internal sealed partial class SettingsWindow : Window
         (Page.Pairs, "Pairs", FontAwesomeIcon.UserFriends, "Pair with friends in Entwine itself. No other plugin is needed for it."),
         (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "Your setup going out through a sync plugin, and the setups that come in."),
         (Page.Others, "Other characters", FontAwesomeIcon.UserEdit, "Decide yourself what a character has, when its player sends nothing."),
+        (Page.Toys, "Toys", FontAwesomeIcon.Bolt, "Toys through Intiface Central on this computer, driven by what your own character feels. Only with adult content on."),
         (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For trying things out and for finding faults. Nothing here is needed day to day."),
         (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
     ];
@@ -116,6 +118,8 @@ internal sealed partial class SettingsWindow : Window
                 case Page.Pairs: DrawPairs(); break;
                 case Page.Sharing: DrawSharing(); break;
                 case Page.Others: DrawOthers(); break;
+                case Page.Toys when Config.AdultContent: DrawToys(); break;
+                case Page.Toys: DrawGeneral(); break;
                 case Page.Tools: DrawTools(); break;
                 default: DrawAbout(); break;
             }
@@ -147,6 +151,10 @@ internal sealed partial class SettingsWindow : Window
             var inner = ImGui.GetContentRegionAvail().X;
             foreach (var (which, label, icon, _) in Pages)
             {
+                // Toys only with adult content on.
+                if (which == Page.Toys && !Config.AdultContent)
+                    continue;
+
                 if (Ui.NavItem(label, icon, page == which, inner))
                     page = which;
             }
@@ -229,7 +237,7 @@ internal sealed partial class SettingsWindow : Window
             ImGui.TextUnformatted("Guide");
             ImGui.SameLine(0f, 8f * S);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "Pairing with a friend, in seven short steps");
+            ImGui.TextColored(Theme.Muted, "Pairing with a friend, in eight short steps");
             const string start = "Start the guide";
             ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(start, FontAwesomeIcon.Play));
             if (Ui.Button(start, FontAwesomeIcon.Play, primary: true))
@@ -270,6 +278,27 @@ internal sealed partial class SettingsWindow : Window
                 Config.BlendTime = fade;
             if (letGo)
                 Config.Save();
+        }
+
+        Ui.EndCard();
+
+        if (Ui.BeginCard("adult", Config.AdultContent ? Theme.Pink : null, "adult-switch"))
+        {
+            var adult = Config.AdultContent;
+            if (Ui.SwitchRow("Adult content (18+)",
+                    "Plugs and sockets, the adult places to touch, and everything else for adults. Off: all of it is hidden, does nothing on anyone, and none of it is passed on to your pairs. Holding hands and ordinary touch stay.",
+                    ref adult))
+            {
+                Config.AdultContent = adult;
+                Config.Save();
+                if (!adult)
+                {
+                    lock (deformer.Gate)
+                        deformer.TestRunning = false;
+                }
+
+                deformer.Refresh();
+            }
         }
 
         Ui.EndCard();
@@ -337,7 +366,7 @@ internal sealed partial class SettingsWindow : Window
                 else if (Config.ShareWithPairs)
                 {
                     var mine = deformer.LocalName.Length > 0 ? Config.SavedSetup(deformer.LocalName) : null;
-                    Status("shared", Theme.Good, $"Picked up {Words.Ago(deformer.LastAskedForLocal)}: {(mine == null ? "the default parts" : Words.Summary(mine))}");
+                    Status("shared", Theme.Good, $"Picked up {Words.Ago(deformer.LastAskedForLocal)}: {(mine == null ? "the default parts" : Words.Summary(mine, Config.AdultContent))}");
                 }
             }
 
@@ -373,7 +402,7 @@ internal sealed partial class SettingsWindow : Window
                     ImGui.SameLine(0f, 7f * S);
                     ImGui.TextUnformatted(received.Name);
                     ImGui.SameLine(0f, 8f * S);
-                    ImGui.TextColored(Theme.Muted, Words.Summary(received.Setup));
+                    ImGui.TextColored(Theme.Muted, Words.Summary(received.Setup, Config.AdultContent));
                     ImGui.SameLine(0f, 8f * S);
                     if (fresh > 0f)
                         Ui.Pill("updated", Theme.Blue with { W = fresh }, framed: false);
@@ -493,7 +522,7 @@ internal sealed partial class SettingsWindow : Window
                 }
                 else if (member.Received != null)
                 {
-                    Ui.Wrapped($"{member.Name}'s player sends their own setup ({Words.Summary(member.Received.Setup)}).", Theme.Blue);
+                    Ui.Wrapped($"{member.Name}'s player sends their own setup ({Words.Summary(member.Received.Setup, Config.AdultContent)}).", Theme.Blue);
                     var prefer = Config.PrefersOwn(othersName);
                     if (Ui.LabeledSwitch("Use the setup below instead of theirs", ref prefer,
                             "Their choice is set aside on your screen and the parts you switch on below are used. Only do this to test: what they sent is what they chose for their own character."))

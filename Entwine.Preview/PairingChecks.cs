@@ -79,6 +79,15 @@ internal static class PairingChecks
             (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.SettleFor, PairSync.AwaySettleFor) = (pause, round, fetch, settle, away);
         }
 
+        // Not pairing, but the whole plugin's settings: adult content is off for a new user, and stays on for one
+        // whose settings are from before the switch.
+        var fresh = new Configuration();
+        fresh.Prepare();
+        var older = new Configuration { Version = 3 };
+        older.Prepare();
+        Check("settings: adult content starts off for a new user", !fresh.AdultContent);
+        Check("settings: and is on for settings from before the switch, so nothing in use stops", older.AdultContent && older.Version == Configuration.CurrentVersion);
+
         Console.WriteLine($"pairing, whole plugin twice: {passed} passed, {failed} failed");
         return failed;
     }

@@ -173,7 +173,7 @@ internal sealed partial class MainWindow
                 if (member.Received is { } got && SyncFeedback.Strength(got.ChangedAt, Environment.TickCount64) is > 0f and var fresh)
                 {
                     ImGui.SameLine(0f, 5f * scale);
-                    Ui.Pill("updated", Theme.Blue with { W = fresh }, $"Their setup just arrived: {Words.Summary(got.Setup)}.");
+                    Ui.Pill("updated", Theme.Blue with { W = fresh }, $"Their setup just arrived: {Words.Summary(got.Setup, Config.AdultContent)}.");
                 }
 
                 break;
@@ -236,12 +236,13 @@ internal sealed partial class MainWindow
 
         if (!Config.Enabled)
         {
-            Ui.Wrapped($"Ready with {Words.Summary(runtime.Setup)}.");
+            Ui.Wrapped($"Ready with {Words.Summary(runtime.Setup, Config.AdultContent)}.");
             return;
         }
 
+        // Plugs and sockets only with adult content on.
         var shown = 0;
-        foreach (var plug in runtime.Plugs)
+        foreach (var plug in Config.AdultContent ? runtime.Plugs : [])
         {
             if (!plug.Setup.Enabled || (!plug.Found && plug.NotOnBody))
                 continue;
@@ -250,7 +251,7 @@ internal sealed partial class MainWindow
             DrawPlugLine(plug);
         }
 
-        foreach (var socket in runtime.Sockets)
+        foreach (var socket in Config.AdultContent ? runtime.Sockets : [])
         {
             if (!socket.Setup.Enabled || (!socket.Found && socket.NotOnBody))
                 continue;
@@ -258,6 +259,11 @@ internal sealed partial class MainWindow
             shown++;
             DrawSocketLine(socket);
         }
+
+        // In a hug, the arms say so once, instead of each hand.
+        var hugging = Config.HandsEnabled && runtime.HugPartner != null && runtime.HugWeight > 0.01f;
+        if (hugging)
+            PartLine(FontAwesomeIcon.HandHoldingHeart, "Arms", $"hugging {runtime.HugPartner!.Label}", Theme.Text, active: true);
 
         // Hands only get a line while hand-holding is on.
         var hands = 0;
@@ -268,7 +274,7 @@ internal sealed partial class MainWindow
                 continue;
 
             hands++;
-            if (!Config.HandsEnabled)
+            if (!Config.HandsEnabled || (hugging && hand.Standard))
                 continue;
 
             if (!hand.Found)
@@ -300,7 +306,7 @@ internal sealed partial class MainWindow
         else if (shown == 0 && !Config.HandsEnabled)
         {
             ImGui.TextColored(Theme.Muted, "Only hands, and Hands is off");
-            Ui.Help("This body has no plug or socket bones. Its hands can hold once Hands is switched on above.");
+            Ui.Help(Config.AdultContent ? "This body has no plug or socket bones. Its hands can hold once Hands is switched on above." : "Its hands can hold once Hands is switched on above.");
         }
     }
 

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.7.0.0</Version>
+    <Version>0.8.0.0</Version>
     <!-- Manifest fields, read by DalamudPackager -->
     <Author>Choco</Author>
     <Name>Entwine</Name>
     <Punchline>Characters that actually touch: hands that hold, parts that fit together.</Punchline>
-    <Description>Links characters to each other through their bones. Hands take hold when they come close and let go when they drift apart, or rest on a shoulder, a waist or a head where the other person allows it. Plug and socket parts bend toward each other and react to depth. Works in GPose and in the world, on top of animation, physics, Customize+ and posing tools. Everything is worked out on your own computer from the characters you see. Entwine connects to nothing by itself. If you switch pairing on, you and a friend can pair in Entwine and your plugins hand each other the parts you chose for your own characters, locked so only the two of you can read them; a sync plugin that supports Entwine can pass them on as well.</Description>
+    <Description>Links characters to each other through their bones. Hands take hold when they come close and let go when they drift apart, rest on a shoulder, a waist or a head where the other person allows it, and go round each other in a hug. With adult content switched on, plug and socket parts bend toward each other and react to depth. Works in GPose and in the world, on top of animation, physics, Customize+ and posing tools. Everything is worked out on your own computer from the characters you see. Entwine connects to nothing by itself. If you switch pairing on, you and a friend can pair in Entwine and your plugins hand each other the parts you chose for your own characters, locked so only the two of you can read them; a sync plugin that supports Entwine can pass them on as well. If you switch toys on, Entwine talks only to Intiface Central on your own computer.</Description>
     <RepoUrl>https://github.com/Kyuwu/Entwine</RepoUrl>
     <IconUrl>https://raw.githubusercontent.com/Kyuwu/Entwine/main/Entwine/images/icon.png</IconUrl>
     <Tags>gpose;posing;bones;hands;nsfw</Tags>
