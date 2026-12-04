@@ -34,6 +34,8 @@
     <Compile Include="..\Entwine\Pairing\PairingSession.cs" Link="Plugin\PairingSession.cs" />
     <Compile Include="..\Entwine\Pairing\PairSync.cs" Link="Plugin\PairSync.cs" />
     <Compile Include="..\Entwine\Pairing\PairRequests.cs" Link="Plugin\PairRequests.cs" />
+    <Compile Include="..\Entwine\Pairing\AutoPairs.cs" Link="Plugin\AutoPairs.cs" />
+    <Compile Include="..\Entwine\Pairing\SyncPlugins.cs" Link="Plugin\SyncPlugins.cs" />
     <Compile Include="..\Entwine\Toys\ToyMapping.cs" Link="Plugin\ToyMapping.cs" />
     <Compile Include="..\Entwine\Toys\ToyLink.cs" Link="Plugin\ToyLink.cs" />
   </ItemGroup>

@@ -111,6 +111,12 @@ internal sealed unsafe class FakeGame
     public readonly List<Seen> Players = new();
     public Seen? Target;
 
+    /// <summary> The sync plugins on this made-up computer, by the name of their IPC function: what each answers when asked. Missing: not there. </summary>
+    public readonly Dictionary<string, Func<IReadOnlyList<nint>?>> SyncPlugins = new(StringComparer.Ordinal);
+
+    /// <summary> How often a sync plugin was asked. </summary>
+    public int SyncAsked;
+
     private readonly LinkEngine engine = new();
     private readonly List<SceneMember> scene;
 
@@ -164,6 +170,11 @@ internal sealed unsafe class FakeGame
             Players = () => new List<Seen>(Players),
             Target = () => Target,
             MailboxFactory = _ => Mailbox,
+            AskSyncPlugin = function =>
+            {
+                SyncAsked++;
+                return SyncPlugins.TryGetValue(function, out var answer) ? answer() : null;
+            },
         };
         Part(nameof(Plugin.Pairing), Pairing);
 
@@ -282,10 +293,13 @@ internal sealed unsafe class FakeGame
     /// <summary> The user's own character as pairing names it. </summary>
     public string Identity => PairCrypto.Identity(LocalName, HomeWorld);
 
+    /// <summary> Where the character at a place in the object table sits in the made-up game's memory, as a sync plugin names it. </summary>
+    public static nint AddressAt(int objectIndex) => (nint)(0x7F000000 + objectIndex * 0x1000);
+
     /// <summary> Somebody else's player standing in sight. </summary>
     public Seen Player(string name, int objectIndex, uint world = HomeWorld, string worldName = HomeWorldName)
     {
-        var seen = new Seen(objectIndex, (ulong)(1000 + objectIndex), name, world, worldName);
+        var seen = new Seen(objectIndex, (ulong)(1000 + objectIndex), name, world, worldName, Address: AddressAt(objectIndex));
         Players.Add(seen);
         return seen;
     }

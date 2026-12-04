@@ -95,8 +95,10 @@ var pairs = t.Passed + t.Failed - solver - scenes - hands - codes;
 TreeTests.Run(t);
 var parts = t.Passed + t.Failed - solver - scenes - hands - codes - pairs;
 PairingTests.Run(t);
+AutoPairTests.Run(t);
 var pairing = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts;
 RelayTests.Run(t);
+OnlineTests.Run(t);
 
 Console.WriteLine();
 Console.WriteLine($"solver maths: {solver} checks, scenes on made-up skeletons: {scenes} checks, hand-holding: {hands} checks, setup codes: {codes} checks, setups from pairs: {pairs} checks, picking and ready-made parts: {parts} checks, Entwine's own pairing: {pairing} checks, the mailbox's own limits: {t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing} checks");

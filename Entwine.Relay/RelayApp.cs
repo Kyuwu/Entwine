@@ -32,9 +32,17 @@ public sealed class ReadResponse
     public List<string> Same { get; set; } = new();
 }
 
+/// <summary> What a plugin with pairing on sends about once a minute: its random token, or that it is going. </summary>
+public sealed class OnlineRequest
+{
+    public string? Token { get; set; }
+    public bool Gone { get; set; }
+}
+
 /// <summary>
-/// The web face of the mailbox. Three things can be asked of it: who are you, write this box, read these boxes.
-/// A read may ask to be held until one of its boxes is written. It keeps no log of addresses or contents.
+/// The web face of the mailbox. Four things can be asked of it: who are you, write this box, read these boxes,
+/// and how many are online. A read may ask to be held until one of its boxes is written. It keeps no log of
+/// addresses or contents.
 /// </summary>
 public static class RelayApp
 {
@@ -73,8 +81,12 @@ public static class RelayApp
     /// <summary> How often, at most, it says that it is full. </summary>
     private const long FullSaidEveryMs = 60 * 60 * 1000;
 
-    // Where a request's caller is kept for the endpoints, once the door has let it in.
+    // Where a request's caller is kept for the endpoints, once the door has let it in: its allowances, and its name.
     private static readonly object CallerItem = new();
+    private static readonly object CallerKeyItem = new();
+
+    /// <summary> The most a check-in may carry: a token and a word. </summary>
+    private const int MaxOnlineBytes = 256;
 
     /// <summary> What one caller may still do. Each allowance fills up again by itself, at its own pace. </summary>
     private sealed class Bucket
@@ -135,7 +147,8 @@ public static class RelayApp
     /// Whose X-Forwarded-For is believed: "1" for any peer, or the reverse proxy's own addresses or networks,
     /// separated by commas. Null believes nobody's.
     /// </param>
-    public static WebApplication Build(string[] args, MailboxStore? store = null, string? dataFile = null, string? trustProxy = null)
+    /// <param name="presence"> Who is online; the tests hand in one with a clock of their own. </param>
+    public static WebApplication Build(string[] args, MailboxStore? store = null, string? dataFile = null, string? trustProxy = null, Presence? presence = null)
     {
         var builder = WebApplication.CreateBuilder(args);
         builder.Logging.ClearProviders();
@@ -151,6 +164,7 @@ public static class RelayApp
         });
 
         store ??= new MailboxStore();
+        presence ??= new Presence();
         builder.Services.AddSingleton(store);
         var app = builder.Build();
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LogCategory);
@@ -184,6 +198,7 @@ public static class RelayApp
             }
 
             context.Items[CallerItem] = bucket;
+            context.Items[CallerKeyItem] = caller;
             context.Response.Headers.CacheControl = "no-store";
             context.Response.Headers.XContentTypeOptions = "nosniff";
             try
@@ -197,7 +212,42 @@ public static class RelayApp
             }
         });
 
-        app.MapGet("/", () => Results.Json(new { name = "entwine-mailbox", version = 1, wait = MaxWaitSeconds }));
+        // "online": 1 says it counts who is online (POST /v1/online). An older mailbox does not say so, and is not asked.
+        app.MapGet("/", () => Results.Json(new { name = "entwine-mailbox", version = 1, wait = MaxWaitSeconds, online = 1 }));
+
+        // A plugin with pairing on checks in about once a minute with a random token, and is told how many are online.
+        // The token is kept in memory for a few minutes, with the caller's name only to limit how many one caller adds.
+        app.MapPost("/v1/online", async (HttpRequest request) =>
+        {
+            if (!request.HasJsonContentType())
+                return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+            if (request.ContentLength > MaxOnlineBytes)
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+
+            var buffer = new byte[MaxOnlineBytes + 1];
+            var (read, failed) = await ReadBodyAsync(request, buffer);
+            if (failed is { } refusal)
+                return refusal;
+            if (read > MaxOnlineBytes)
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+
+            OnlineRequest? body;
+            try
+            {
+                body = JsonSerializer.Deserialize<OnlineRequest>(buffer.AsSpan(0, read), JsonSerializerOptions.Web);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest();
+            }
+
+            if (body?.Token is not { } token || !MailboxStore.IsAddress(token))
+                return Results.BadRequest();
+
+            var caller = request.HttpContext.Items.TryGetValue(CallerKeyItem, out var key) && key is string name ? name : "unknown";
+            var online = body.Gone ? presence.Gone(token, caller) : presence.Seen(token, caller);
+            return Results.Json(new { online });
+        });
 
         // Now and then, while the mailbox is full, it says so, without saying whose write it turned away.
         var saidFullAt = -FullSaidEveryMs;
@@ -345,6 +395,7 @@ public static class RelayApp
                 try
                 {
                     store.Sweep();
+                    presence.Sweep();
 
                     // A caller who may do everything again that a new one may is no different from a new one.
                     foreach (var (caller, bucket) in buckets)

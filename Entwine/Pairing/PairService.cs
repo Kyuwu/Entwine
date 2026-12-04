@@ -4,13 +4,18 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Linq;
 using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Plugin.Ipc;
 using Entwine.Deform;
 
 namespace Entwine.Pairing;
 
-/// <summary> A player in sight, with what pairing needs to know of them: how far from the user they stand, and whether they target the user. </summary>
-internal readonly record struct Seen(int ObjectIndex, ulong GameObjectId, string Name, uint World, string WorldName, float Distance = 0f, bool TargetsMe = false)
+/// <summary>
+/// A player in sight, with what pairing needs to know of them: how far from the user they stand, whether they target
+/// the user, and where their character is in the game's memory (which is how a sync plugin names who it syncs).
+/// </summary>
+internal readonly record struct Seen(int ObjectIndex, ulong GameObjectId, string Name, uint World, string WorldName, float Distance = 0f, bool TargetsMe = false, nint Address = 0)
 {
     public string Identity => PairCrypto.Identity(Name, World);
 }
@@ -48,6 +53,18 @@ internal sealed class PairService : IDisposable
     /// <summary> Players further away than this, in yalms, are not looked up for requests or marks. </summary>
     private const float NearEnough = 50f;
 
+    /// <summary> At most this many auto-pairs, so there is always room for pairs made by asking. </summary>
+    public const int MaxAutoLinks = 24;
+
+    /// <summary> How long the user is not asked again about auto-pairing with somebody after an accepted attempt with them failed or was cancelled. </summary>
+    public static TimeSpan AutoRetryAfter { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary> How often the mailbox's count of who is online is checked in with. </summary>
+    public static TimeSpan OnlineEvery { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary> How long a count stays on screen without a new one. </summary>
+    private const long OnlineShownFor = 3 * 60_000;
+
     private readonly Configuration config;
     private readonly Deformer deformer;
     private readonly string version;
@@ -56,6 +73,9 @@ internal sealed class PairService : IDisposable
     internal Func<Seen?> Me = GameMe;
     internal Func<List<Seen>> Players = GamePlayers;
     internal Func<Seen?> Target = GameTarget;
+
+    /// <summary> Asks one sync plugin, by the name of its IPC function, for the characters it syncs. The offline preview puts its own answers here. </summary>
+    internal Func<string, IReadOnlyList<nint>?> AskSyncPlugin = GameAskSyncPlugin;
 
     /// <summary> Makes the mailbox for an address. Only the offline preview and the tests set this. </summary>
     internal Func<Uri, IMailbox>? MailboxFactory = null;
@@ -66,6 +86,8 @@ internal sealed class PairService : IDisposable
     private string mailboxAddress = string.Empty;
     private PairSync? sync;
     private PairRequests? requests;
+    private AutoPairs? autos;
+    private SyncPlugins? syncPlugins;
     private CancellationTokenSource? stop;
     private Task? loop;
     private volatile bool knock;
@@ -92,6 +114,25 @@ internal sealed class PairService : IDisposable
     private PairingSession? settling;
     private long settlingSince;
 
+    // Auto-pairing: the players nearby a sync plugin syncs the user with (nearest first), those the user would like
+    // to be auto-paired with, whose plain requests are not shown because they come as auto-pair requests instead,
+    // the auto-pair requests waiting for the user's yes, and when an accepted attempt with somebody last failed.
+    private readonly List<string> autoWatch = new();
+    private readonly HashSet<string> autoWant = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Seen> autoSeen = new(StringComparer.Ordinal);
+    private HashSet<string> autoHidden = new(StringComparer.Ordinal);
+    private HashSet<string> autoHiddenNext = new(StringComparer.Ordinal);
+    private Dictionary<string, PairRequest> autoAsking = new(StringComparer.Ordinal);
+    private Dictionary<string, PairRequest> autoAskingNext = new(StringComparer.Ordinal);
+    private bool autoHiddenNews;
+    private readonly Dictionary<string, long> autoFailedAt = new(StringComparer.Ordinal);
+
+    // The count of who is online: the random token this session checks in with, when it is due next, and the last answer.
+    private string onlineToken = string.Empty;
+    private long onlineDue;
+    private volatile int onlineCount = -1;
+    private long onlineAt;
+
     public PairService(Configuration config, Deformer deformer, string version)
     {
         this.config = config;
@@ -110,11 +151,62 @@ internal sealed class PairService : IDisposable
     /// <summary> The three words of the pair just made; both sides get the same ones. Checked offline, no longer shown. </summary>
     public string[] JustPairedWords { get; private set; } = [];
 
-    /// <summary> Who is asking to pair right now, oldest first. </summary>
-    public List<PairRequest> Requests => requests?.Requests ?? [];
+    /// <summary>
+    /// Who is asking to pair right now, oldest first, then the synced players auto-pairing asks the user about (marked
+    /// <see cref="PairRequest.Auto"/>), on either side. A plain request of a player auto-pairing takes care of is left
+    /// out: theirs comes as an auto-pair request.
+    /// </summary>
+    public List<PairRequest> Requests
+    {
+        get
+        {
+            var list = requests?.Requests ?? [];
+            if (autoHidden.Count > 0)
+                list.RemoveAll(request => autoHidden.Contains(request.Identity));
+            if (autoAsking.Count > 0)
+            {
+                list.RemoveAll(request => autoAsking.ContainsKey(request.Identity));
+                var auto = new List<PairRequest>(autoAsking.Values);
+                auto.Sort(static (a, b) => a.Since.CompareTo(b.Since));
+                list.AddRange(auto);
+            }
+
+            return list;
+        }
+    }
 
     /// <summary> True once after a request came or went. </summary>
-    public bool TakeRequestNews() => requests?.TakeNews() == true;
+    public bool TakeRequestNews()
+    {
+        var news = requests?.TakeNews() == true;
+        news |= autoHiddenNews;
+        autoHiddenNews = false;
+        return news;
+    }
+
+    /// <summary> How many Entwine users have pairing on right now, as the mailbox counts them; null while it does not say. </summary>
+    public int? Online
+    {
+        get
+        {
+            var count = onlineCount;
+            return Running && count >= 0 && Answer() == true && Environment.TickCount64 - Interlocked.Read(ref onlineAt) < OnlineShownFor ? count : null;
+        }
+    }
+
+    private SyncPlugins Sync => syncPlugins ??= new SyncPlugins(function => AskSyncPlugin(function));
+
+    /// <summary> The sync plugins that answered when last asked, by name; empty while auto-pairing is off. </summary>
+    public IReadOnlyList<string> SyncPluginsFound => Sync.Found;
+
+    /// <summary> Asks the sync plugins which of them are there, when that is due; from the game's main thread (the Pairs page). </summary>
+    public void LookForSyncPlugins() => Sync.Poll();
+
+    /// <summary> How many players nearby a sync plugin syncs the user with, as auto-pairing last looked. </summary>
+    public int AutoNearby => autoWatch.Count;
+
+    /// <summary> Who the user was auto-paired with last in this session; checked offline. </summary>
+    public string JustAutoPaired { get; private set; } = string.Empty;
 
     /// <summary> The players nearby who let Entwine users find them, nearest first; empty unless the user can be found too. </summary>
     public List<FoundPlayer> Found => requests?.Found ?? [];
@@ -179,6 +271,10 @@ internal sealed class PairService : IDisposable
 
         lastTick = now;
 
+        // Auto-pairing switched off: the pairs it made go, whichever way it was switched.
+        if (!config.AutoPair)
+            DropAutoPairs();
+
         if (!config.PairingEnabled || !HttpMailbox.TryParseAddress(config.MailboxUrl, out var address))
         {
             if (Running)
@@ -198,7 +294,7 @@ internal sealed class PairService : IDisposable
 
         var links = config.Links ?? [];
         var asking = config.AcceptPairRequests || config.Findable;
-        var players = me != null && (links.Count > 0 || asking) ? Players() : null;
+        var players = me != null && (links.Count > 0 || asking || config.AutoPair) ? Players() : null;
         here.Clear();
         if (players != null && links.Count > 0)
         {
@@ -240,6 +336,8 @@ internal sealed class PairService : IDisposable
             if (settled.TheyAgreed || now - settlingSince >= (long)PairingSession.SettleTime.TotalMilliseconds)
                 Confirm();
         }
+
+        AutoTick(players, now);
 
         var answer = Answer();
         if (answer != lastAnswer)
@@ -345,14 +443,18 @@ internal sealed class PairService : IDisposable
         mailbox = MailboxFactory?.Invoke(address) ?? new HttpMailbox(address, version);
         sync = new PairSync(mailbox);
         requests = new PairRequests(mailbox);
+        autos = new AutoPairs(mailbox);
+        onlineToken = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        onlineDue = 0;
+        onlineCount = -1;
         stop = new CancellationTokenSource();
         lastAnswer = null;
         lastHolds = -1;
         lastSentAt = 0;
         lastKnock = Environment.TickCount64;
         knock = true;
-        var (work, asks, box, token) = (sync, requests, mailbox, stop.Token);
-        loop = Task.Run(() => LoopAsync(work, asks, box, token));
+        var (work, asks, auto, box, token) = (sync, requests, autos, mailbox, stop.Token);
+        loop = Task.Run(() => LoopAsync(work, asks, auto, box, token));
         FileLog.Write($"pairing: switched on, mailbox {address.Host}, {Windows.Words.Count((config.Links ?? []).Count, "pair")}");
     }
 
@@ -360,9 +462,13 @@ internal sealed class PairService : IDisposable
     private void Stop(bool sayGoodbye)
     {
         EndSession();
-        var (oldSync, oldRequests, oldMailbox, oldStop, oldLoop) = (sync, requests, mailbox, stop, loop);
+        var (oldSync, oldRequests, oldAutos, oldMailbox, oldStop, oldLoop) = (sync, requests, autos, mailbox, stop, loop);
+        var (oldToken, counted) = (onlineToken, onlineCount >= 0);
         sync = null;
         requests = null;
+        autos = null;
+        onlineCount = -1;
+        onlineToken = string.Empty;
         mailbox = null;
         stop = null;
         loop = null;
@@ -372,6 +478,12 @@ internal sealed class PairService : IDisposable
         near.Clear();
         nearList.Clear();
         applied.Clear();
+        autoWatch.Clear();
+        autoWant.Clear();
+        autoSeen.Clear();
+        autoHiddenNews |= autoHidden.Count > 0 || autoAsking.Count > 0;
+        autoHidden = new HashSet<string>(StringComparer.Ordinal);
+        autoAsking = new Dictionary<string, PairRequest>(StringComparer.Ordinal);
         deformer.ForgetAllLinks();
         oldStop?.Cancel();
 
@@ -397,6 +509,12 @@ internal sealed class PairService : IDisposable
 
                 if (oldRequests != null)
                     await oldRequests.FinishAsync(brief.Token).ConfigureAwait(false);
+
+                // The auto-pair marks come down, and the count of who is online is told this one is gone.
+                if (oldAutos != null)
+                    await oldAutos.FinishAsync(brief.Token).ConfigureAwait(false);
+                if (counted && oldMailbox is IOnlineCount counter)
+                    await counter.OnlineAsync(oldToken, gone: true, brief.Token).ConfigureAwait(false);
             }
             catch (Exception)
             {
@@ -411,10 +529,10 @@ internal sealed class PairService : IDisposable
     }
 
     /// <summary>
-    /// Three rounds side by side. Asking about the pairs' boxes is held by the mailbox until something changes, and
-    /// neither the user's own changes nor the look for requests must wait behind that.
+    /// Four rounds side by side. Asking about the pairs' boxes is held by the mailbox until something changes, and
+    /// neither the user's own changes nor the look for requests and auto-pairs must wait behind that.
     /// </summary>
-    private Task LoopAsync(PairSync work, PairRequests asks, IMailbox box, CancellationToken cancel)
+    private Task LoopAsync(PairSync work, PairRequests asks, AutoPairs auto, IMailbox box, CancellationToken cancel)
         => Task.WhenAll(
             RoundsAsync(async token =>
             {
@@ -424,10 +542,30 @@ internal sealed class PairService : IDisposable
                     await http.HelloAsync(token).ConfigureAwait(false);
                 }
 
+                await CountOnlineAsync(box, token).ConfigureAwait(false);
                 await work.PublishAsync(token).ConfigureAwait(false);
             }, cancel),
             RoundsAsync(work.FetchAsync, cancel),
-            RoundsAsync(asks.StepAsync, cancel));
+            RoundsAsync(asks.StepAsync, cancel),
+            RoundsAsync(auto.StepAsync, cancel));
+
+    /// <summary>
+    /// Checks in with the mailbox's count of who is online, about once a minute, when the mailbox says it counts. An
+    /// older mailbox is never asked, and a check-in that goes wrong is simply no number: no word in the log.
+    /// </summary>
+    private async Task CountOnlineAsync(IMailbox box, CancellationToken cancel)
+    {
+        var now = Environment.TickCount64;
+        if (box is not IOnlineCount counter || !counter.CountsOnline || now < onlineDue || onlineToken.Length == 0)
+            return;
+
+        onlineDue = now + (long)OnlineEvery.TotalMilliseconds;
+        if (await counter.OnlineAsync(onlineToken, gone: false, cancel).ConfigureAwait(false) is { } count)
+        {
+            onlineCount = count;
+            Interlocked.Exchange(ref onlineAt, Environment.TickCount64);
+        }
+    }
 
     private async Task RoundsAsync(Func<CancellationToken, Task> round, CancellationToken cancel)
     {
@@ -646,6 +784,16 @@ internal sealed class PairService : IDisposable
             return true;
         }
 
+        // An auto-pair request: the click on its toast is the yes, on either side, and the only way an auto-pair is
+        // started or answered. Somebody the user already holds a pair with that stands is never paired anew.
+        if (TakeAutoRequest(identity))
+        {
+            if (!config.AutoPair || !autoSeen.TryGetValue(identity, out var synced) || !autoWant.Contains(identity) || !HasRoom(Identity, identity, out _))
+                return false;
+
+            return Begin(synced, AutoPairs.Asks(Identity, identity) ? "accepted auto-pairing with" : "accepted the auto-pair request of", auto: true, accepted: true);
+        }
+
         if (!near.TryGetValue(identity, out var them) || !HasRoom(Identity, identity, out _))
         {
             requests.Ignore(identity);
@@ -656,24 +804,76 @@ internal sealed class PairService : IDisposable
         return requests.Accept(identity) && Begin(them, "accepted the request of");
     }
 
-    /// <summary> Says no to a request. The one who asked hears of it at once. </summary>
+    /// <summary> Says no to a request. The one who asked hears of it at once. An auto-pair request is not shown again until auto-pair goes off and on. </summary>
     public void Decline(string identity)
     {
+        // An auto-pair request: this side's mark for them comes down, which ends their attempt within a few seconds
+        // if they had started one, and is never asked about on their side otherwise.
+        // No "no" is left in the meeting box: it would stay there for minutes and spoil the next ask after the switch
+        // went off and on.
+        if (TakeAutoRequest(identity))
+        {
+            KeepAway(identity);
+            FileLog.Write($"pairing: said no to auto-pairing with {NameOf(identity)}");
+            return;
+        }
+
         requests?.Decline(identity);
         FileLog.Write($"pairing: said no to {NameOf(identity)}");
     }
 
-    /// <summary> Lets a request be without an answer: it is not shown again, and the one who asked just waits. </summary>
-    public void Ignore(string identity) => requests?.Ignore(identity);
-
-    private bool Begin(Seen them, string how)
+    /// <summary>
+    /// Lets a request be without an answer: it is not shown again, and the one who asked just waits. An auto-pair
+    /// request left to run out is not shown again until auto-pair goes off and on.
+    /// </summary>
+    public void Ignore(string identity)
     {
+        if (TakeAutoRequest(identity))
+        {
+            KeepAway(identity);
+            FileLog.Write($"pairing: the auto-pair request of {NameOf(identity)} ran out");
+            return;
+        }
+
+        requests?.Ignore(identity);
+    }
+
+    /// <summary>
+    /// Takes an auto-pair request off the list, once answered: true when there was one. Its promise is remembered as
+    /// answered, so it does not come back as a plain request either.
+    /// </summary>
+    private bool TakeAutoRequest(string identity)
+    {
+        if (!autoAsking.Remove(identity))
+            return false;
+
+        autoHiddenNews = true;
+        if (autos?.PromiseOf(identity) is { } promise)
+            requests?.Settled(identity, promise);
+        requests?.Ignore(identity);
+        return true;
+    }
+
+    /// <summary> Keeps a player away from auto-pairing until the switch goes off and on: a no, or an auto-pair removed by hand. </summary>
+    private void KeepAway(string identity)
+    {
+        if (!config.AutoPair || (config.AutoPairSkip ?? []).Contains(identity))
+            return;
+
+        config.AutoPairSkip = new List<string>(config.AutoPairSkip ?? []) { identity };
+        config.Save();
+        lastTick = 0;
+    }
+
+    private bool Begin(Seen them, string how, bool auto = false, bool accepted = false)
+    {
+        // An auto-pair is only ever started after the user's own click on its toast.
         var me = Me();
-        if (me == null || mailbox == null || them.Identity == me.Value.Identity)
+        if (me == null || mailbox == null || them.Identity == me.Value.Identity || (auto && !accepted))
             return false;
 
         EndSession();
-        var session = new PairingSession(mailbox, device, me.Value.Identity, them.Identity, them.Name, them.WorldName);
+        var session = new PairingSession(mailbox, device, me.Value.Identity, them.Identity, them.Name, them.WorldName) { Auto = auto, Accepted = accepted };
         var cancel = new CancellationTokenSource();
         sessionStop = cancel;
         sessionFailureLogged = false;
@@ -690,7 +890,7 @@ internal sealed class PairService : IDisposable
     {
         var session = Session;
         var secret = session?.Secret;
-        if (session is not { Stage: PairingStage.Compare } || secret == null)
+        if (session is not { Stage: PairingStage.Compare } || secret == null || (session.Auto && !session.Accepted))
             return false;
 
         var link = new PairLink
@@ -702,6 +902,7 @@ internal sealed class PairService : IDisposable
             Secret = Convert.ToBase64String(secret),
             Share = true,
             Created = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            Auto = session.Auto,
         };
 
         var next = new List<PairLink>(config.Links ?? []);
@@ -712,10 +913,18 @@ internal sealed class PairService : IDisposable
 
         session.Confirm();
         EndSession();
+        lastTick = 0;
+        if (session.Auto)
+        {
+            // Both sides said yes on a toast, so both get the word, as for any request accepted.
+            autoFailedAt.Remove(link.Identity);
+            JustAutoPaired = link.Name;
+            FileLog.Write($"pairing: auto-paired with {link.Name}");
+        }
+
         JustPaired = link.Name;
         JustPairedWords = session.Words;
         JustPairedAt = Environment.TickCount64;
-        lastTick = 0;
         FileLog.Write($"pairing: paired with {link.Name}");
         return true;
     }
@@ -725,6 +934,10 @@ internal sealed class PairService : IDisposable
     {
         if (Session is { Stage: not PairingStage.Failed } session)
             FileLog.Write($"pairing: with {session.TheirName} cancelled");
+
+        // An auto-pair the user cancels is not asked about again for a while.
+        if (Session is { Auto: true } auto)
+            autoFailedAt[auto.Theirs] = Environment.TickCount64;
 
         EndSession();
     }
@@ -756,9 +969,196 @@ internal sealed class PairService : IDisposable
             return;
 
         config.Links = next;
+
+        // An auto-pair removed by hand does not come straight back: not until auto-pairing goes off and on again.
+        if (link.Auto && config.AutoPair && !(config.AutoPairSkip ?? []).Contains(link.Identity))
+            config.AutoPairSkip = new List<string>(config.AutoPairSkip ?? []) { link.Identity };
+
         config.Save();
         lastTick = 0;
-        FileLog.Write($"pairing: {link.Name} removed");
+        FileLog.Write(link.Auto ? $"pairing: auto-pair with {link.Name} removed" : $"pairing: {link.Name} removed");
+    }
+
+    /// <summary>
+    /// Switches auto-pairing on or off. Off, the pairs it made are removed at once (each told, as a last word, that it
+    /// gets nothing more), and so is the list of auto-pairs removed by hand.
+    /// </summary>
+    public void SetAutoPair(bool on)
+    {
+        if (config.AutoPair == on)
+            return;
+
+        config.AutoPair = on;
+        if (!on)
+            DropAutoPairs();
+        config.Save();
+        lastTick = 0;
+        FileLog.Write(on ? "pairing: auto-pair switched on" : "pairing: auto-pair switched off");
+    }
+
+    /// <summary> Removes every auto-pair and forgets the ones removed by hand; does nothing when there are none. </summary>
+    private void DropAutoPairs()
+    {
+        if (Session is { Auto: true })
+            EndSession();
+
+        autoFailedAt.Clear();
+        var links = config.Links ?? [];
+        var autoCount = links.Count(link => link.Auto);
+        if (autoCount == 0 && (config.AutoPairSkip ?? []).Count == 0)
+            return;
+
+        config.Links = links.Where(link => !link.Auto).ToList();
+        config.AutoPairSkip = [];
+        config.Save();
+        lastTick = 0;
+        if (autoCount > 0)
+            FileLog.Write($"pairing: auto-pair is off, so its {Windows.Words.Count(autoCount, "pair")} went");
+    }
+
+    /// <summary>
+    /// Auto-pairing, every look around: which players nearby a sync plugin syncs the user with, which of them the
+    /// user would like to be auto-paired with, and whom to ask the user about. Both sides need it on: each puts up a
+    /// mark for the other. When both marks are up, the side whose name comes first asks its user; only after a click
+    /// on Accept does it start pairing, which reaches the other side as an auto-pair request that pairs only when
+    /// that user clicks Accept too. Each side asks only about somebody its own sync plugin syncs it with, and only
+    /// while its own switch is on.
+    /// </summary>
+    private void AutoTick(List<Seen>? players, long now)
+    {
+        autoWatch.Clear();
+        autoWant.Clear();
+        autoSeen.Clear();
+        var on = config.AutoPair && Identity.Length > 0;
+        if (on && players != null)
+        {
+            // From the game's main thread, every few seconds.
+            Sync.Poll();
+            var skip = config.AutoPairSkip ?? [];
+            foreach (var seen in players)
+            {
+                if (autoWatch.Count >= AutoPairs.MaxWatched)
+                    break;
+
+                var who = seen.Identity;
+                if (seen.Distance > NearEnough || who == Identity || autoSeen.ContainsKey(who) || !Sync.Handles(seen.Address) || skip.Contains(who))
+                    continue;
+
+                // A pair made by asking stays as it is.
+                var link = LinkWith(who);
+                if (link is { Auto: false })
+                    continue;
+
+                autoSeen[who] = seen;
+                autoWatch.Add(who);
+                if (WantsAutoPair(who, link))
+                    autoWant.Add(who);
+            }
+        }
+
+        autos?.Update(Identity, device, autoWatch, autoWant);
+
+        // A plain request of somebody auto-pairing takes care of is not shown as one: it comes as an auto-pair request.
+        autoHiddenNext.Clear();
+        foreach (var who in autoWatch)
+        {
+            if (autoWant.Contains(who) && autos?.TheirMark(who) != false)
+                autoHiddenNext.Add(who);
+        }
+
+        if (!autoHidden.SetEquals(autoHiddenNext))
+        {
+            (autoHidden, autoHiddenNext) = (autoHiddenNext, autoHidden);
+            autoHiddenNews = true;
+        }
+
+        // An attempt of auto-pairing ends quietly: when it failed, the user is not asked about that player for a while.
+        // Before the questions below, so a failed attempt never brings its question back for a moment.
+        var session = Session;
+        if (session is { Auto: true })
+        {
+            if (session.Stage == PairingStage.Failed)
+            {
+                autoFailedAt[session.Theirs] = now;
+                FileLog.Write($"pairing: auto-pairing with {session.TheirName} did not work: {session.Problem}");
+                EndSession();
+            }
+            else if ((session.Stage != PairingStage.Compare && !autoWant.Contains(session.Theirs))
+                     || (session.Stage is PairingStage.Starting or PairingStage.WaitingForThem && autos?.TheirMark(session.Theirs) == false))
+            {
+                // They walked away, or switched auto-pair off before they answered: nothing to wait for.
+                FileLog.Write($"pairing: auto-pairing with {session.TheirName} stopped");
+                EndSession();
+            }
+        }
+
+        // Whom the user is asked about: a player this side's own sync plugin syncs it with, who has the switch on too.
+        // Shown as a request with Accept and Decline, also with plain requests off, on both sides: the side whose
+        // name comes first is asked as soon as both marks are up, and starts pairing only once its user accepts; the
+        // other side is asked once that attempt has reached it. Nothing starts or is answered without a click, since
+        // anybody who knows both names could put up a mark, and ask, under one of them.
+        autoAskingNext.Clear();
+        var busyWith = Session is { Stage: not PairingStage.Failed } busy ? busy.Theirs : string.Empty;
+        foreach (var who in autoWatch)
+        {
+            if (!autoWant.Contains(who) || who == busyWith || autos?.TheirMark(who) != true)
+                continue;
+
+            if (AutoPairs.Asks(Identity, who))
+            {
+                // An attempt the user accepted that failed, or that they cancelled, is not asked about again at once.
+                if (autoFailedAt.TryGetValue(who, out var failed) && now - failed < (long)AutoRetryAfter.TotalMilliseconds)
+                    continue;
+            }
+            else if (!autos.TheirPromise(who))
+            {
+                continue;
+            }
+
+            var seen = autoSeen[who];
+            autoAskingNext[who] = autoAsking.TryGetValue(who, out var was) ? was
+                : new PairRequest(who, seen.Name, seen.WorldName, now, Auto: true, Via: Sync.WhoHandles(seen.Address));
+        }
+
+        if (autoAskingNext.Count != autoAsking.Count || autoAskingNext.Keys.Any(who => !autoAsking.ContainsKey(who)))
+            autoHiddenNews = true;
+        (autoAsking, autoAskingNext) = (autoAskingNext, autoAsking);
+    }
+
+    /// <summary>
+    /// Whether the user would like an auto-pair with this player, so that this side's mark goes up for them: one with
+    /// no pair yet, or whose auto-pair has come apart (they left it, or its box no longer works). A pair that stands
+    /// is never made again by itself, and one that is paused stays paused. Either way nothing is made without a click.
+    /// </summary>
+    private bool WantsAutoPair(string who, PairLink? link)
+    {
+        if (link == null)
+            return AutoPairCount() < MaxAutoLinks && HasRoom(Identity, who, out _);
+
+        return link.Auto && link.Share && PairBroken(who);
+    }
+
+    private PairLink? LinkWith(string identity)
+    {
+        foreach (var link in config.Links ?? [])
+        {
+            if (link.Identity == identity && link.IsFor(Identity))
+                return link;
+        }
+
+        return null;
+    }
+
+    private int AutoPairCount()
+    {
+        var count = 0;
+        foreach (var link in config.Links ?? [])
+        {
+            if (link.Auto && link.IsFor(Identity))
+                count++;
+        }
+
+        return count;
     }
 
     public void SetShare(PairLink link, bool share)
@@ -782,7 +1182,23 @@ internal sealed class PairService : IDisposable
         => new(player.ObjectIndex, player.GameObjectId, player.Name.TextValue, player.HomeWorld.RowId,
             player.HomeWorld.ValueNullable?.Name.ExtractText() ?? string.Empty,
             me != null ? Vector3.Distance(me.Position, player.Position) : 0f,
-            me != null && player.TargetObjectId == me.GameObjectId);
+            me != null && player.TargetObjectId == me.GameObjectId,
+            player.Address);
+
+    // The sync plugins' IPC functions, each asked through one subscriber made the first time.
+    private static readonly Dictionary<string, ICallGateSubscriber<List<nint>>> SyncGates = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Asks a sync plugin which characters it syncs, from the game's main thread. Not there: null. Whatever else goes
+    /// wrong (another signature, it throws) is thrown on, and counts as syncing nobody.
+    /// </summary>
+    private static IReadOnlyList<nint>? GameAskSyncPlugin(string function)
+    {
+        if (!SyncGates.TryGetValue(function, out var gate))
+            SyncGates[function] = gate = Plugin.PluginInterface.GetIpcSubscriber<List<nint>>(function);
+
+        return gate.HasFunction ? gate.InvokeFunc() : null;
+    }
 
     private static Seen? GameMe()
     {

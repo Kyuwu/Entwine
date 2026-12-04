@@ -80,6 +80,12 @@ internal sealed class PairingSession
 
     public string TheirWorld { get; }
 
+    /// <summary> Started from an auto-pair toast: a failure goes quietly, and the pair it makes is an auto-pair. </summary>
+    public bool Auto { get; init; }
+
+    /// <summary> The user said yes on the auto-pair toast, on either side. An auto-pair attempt without it is never started or confirmed. </summary>
+    public bool Accepted { get; init; }
+
     public PairingSession(IMailbox mailbox, byte[] deviceSecret, string mine, string theirs, string theirName, string theirWorld)
     {
         this.mailbox = mailbox;

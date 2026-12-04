@@ -70,15 +70,31 @@ internal static class PairCrypto
 
     public static MeetAddresses Meet(string mine, string theirs)
     {
+        var (place, a, b) = Place(mine, theirs);
+        return new MeetAddresses(PlaceBox(place, $"promise/{a}"), PlaceBox(place, $"promise/{b}"), PlaceBox(place, $"key/{a}"), PlaceBox(place, $"key/{b}"));
+    }
+
+    /// <summary>
+    /// Where each side of two characters says it would like to be auto-paired with the other: one more box each at
+    /// the place the two meet, so it gives away no more than the meeting place itself does.
+    /// </summary>
+    public static (string Mine, string Theirs) AutoMark(string mine, string theirs)
+    {
+        var (place, a, b) = Place(mine, theirs);
+        return (PlaceBox(place, $"auto/{a}"), PlaceBox(place, $"auto/{b}"));
+    }
+
+    /// <summary> The meeting place of two characters, and which of the two this side is there. </summary>
+    private static (byte[] Place, string Mine, string Theirs) Place(string mine, string theirs)
+    {
         var first = string.CompareOrdinal(mine, theirs) < 0;
         var lo = first ? mine : theirs;
         var hi = first ? theirs : mine;
         var place = SHA256.HashData(Join(Utf8("entwine/meet/v1"), Utf8(lo), Utf8(hi)));
-
-        string Box(string what) => Address(SHA256.HashData(Join(place, Utf8(what))));
-        var (a, b) = (first ? "first" : "second", first ? "second" : "first");
-        return new MeetAddresses(Box($"promise/{a}"), Box($"promise/{b}"), Box($"key/{a}"), Box($"key/{b}"));
+        return (place, first ? "first" : "second", first ? "second" : "first");
     }
+
+    private static string PlaceBox(byte[] place, string what) => Address(SHA256.HashData(Join(place, Utf8(what))));
 
     /// <summary>
     /// Where a character that lets nearby Entwine users find it leaves its mark: a hash of its name and home world.

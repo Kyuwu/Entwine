@@ -27,8 +27,9 @@ internal sealed class PairPrompts : IDisposable
 
     private readonly Plugin plugin;
 
-    // The toasts on screen, one per player who asked: the player's identity and the toast's id.
-    private readonly Dictionary<string, string> asking = new(StringComparer.Ordinal);
+    // The toasts on screen, one per player who asked: the player's identity, the toast's id, and whether it is an
+    // auto-pair request.
+    private readonly Dictionary<string, (string Id, bool Auto)> asking = new(StringComparer.Ordinal);
     private readonly List<string> gone = new();
 
     private long pairedAt;
@@ -44,7 +45,7 @@ internal sealed class PairPrompts : IDisposable
     public void Dispose()
     {
         Plugin.ContextMenu.OnMenuOpened -= OnMenuOpened;
-        foreach (var id in asking.Values)
+        foreach (var (id, _) in asking.Values)
             plugin.Toasts.Dismiss(id);
         asking.Clear();
     }
@@ -74,8 +75,8 @@ internal sealed class PairPrompts : IDisposable
                 Say("Paired", $"You and {pairing.JustPaired} are paired in Entwine.", ToastKind.Success, TimeSpan.FromSeconds(8));
         }
 
-        // An attempt that ended without a pair.
-        if (pairing.Session is { Stage: PairingStage.Failed } session && !ReferenceEquals(session, toldFailure))
+        // An attempt that ended without a pair. One of auto-pairing ends quietly; the user is asked again a while later.
+        if (pairing.Session is { Stage: PairingStage.Failed, Auto: false } session && !ReferenceEquals(session, toldFailure))
         {
             toldFailure = session;
             Say("Pairing did not work", session.Problem, ToastKind.Warning, TimeSpan.FromSeconds(10));
@@ -88,10 +89,21 @@ internal sealed class PairPrompts : IDisposable
     private void ShowRequests(PairService pairing)
     {
         var requests = pairing.Requests;
+        gone.Clear();
+        foreach (var (identity, shown) in asking)
+        {
+            // Gone, or turned from a plain request into an auto-pair request (or back): its toast goes.
+            if (!requests.Exists(request => request.Identity == identity && request.Auto == shown.Auto))
+                gone.Add(identity);
+        }
+
+        foreach (var identity in gone)
+            Close(identity);
+
         foreach (var request in requests)
         {
             if (!asking.ContainsKey(request.Identity))
-                asking[request.Identity] = Show(request);
+                asking[request.Identity] = (Show(request), request.Auto);
         }
 
         gone.Clear();
@@ -109,11 +121,16 @@ internal sealed class PairPrompts : IDisposable
     {
         var from = request.WorldName.Length > 0 ? $"{request.Name} from {request.WorldName}" : request.Name;
         var identity = request.Identity;
+
+        // An auto-pair request is about a player the user's sync plugin syncs them with, who has auto-pair on too; it
+        // comes on both sides. Accepting is the only way an auto-pair is started or made on this side; a no, or
+        // letting it run out, keeps them away until auto-pair goes off and on.
+        var via = request.Via.Length > 0 ? request.Via : "your sync plugin";
         var toast = plugin.Toasts.Show(new Toast
         {
-            Id = $"pair_request_{identity}",
-            Title = "Pair Request Received",
-            Message = $"{from} wants to pair with you in Entwine.",
+            Id = request.Auto ? $"auto_pair_request_{identity}" : $"pair_request_{identity}",
+            Title = request.Auto ? "Auto-pair" : "Pair Request Received",
+            Message = request.Auto ? AutoText(request.Name, via) : $"{from} wants to pair with you in Entwine.",
             Kind = ToastKind.Request,
             Duration = RequestShownFor,
             Actions =
@@ -130,9 +147,12 @@ internal sealed class PairPrompts : IDisposable
             },
         });
 
-        FileLog.Write($"pairing: {request.Name} asks to pair");
+        FileLog.Write(request.Auto ? $"pairing: asked whether to auto-pair with {request.Name} (synced through {via})" : $"pairing: {request.Name} asks to pair");
         return toast.Id;
     }
+
+    /// <summary> What an auto-pair toast says, the same on the side that asks and the side that is asked. </summary>
+    internal static string AutoText(string name, string via) => $"{name} (synced through {via}) also uses Entwine. Pair with them?";
 
     private void Accept(string identity)
     {
@@ -152,8 +172,8 @@ internal sealed class PairPrompts : IDisposable
     /// <summary> Takes a request's toast away; what happens to the request itself is up to the caller. </summary>
     private void Close(string identity)
     {
-        if (asking.Remove(identity, out var id))
-            plugin.Toasts.Dismiss(id);
+        if (asking.Remove(identity, out var shown))
+            plugin.Toasts.Dismiss(shown.Id);
     }
 
     // ---- the user asks ----

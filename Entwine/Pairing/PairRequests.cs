@@ -8,8 +8,12 @@ namespace Entwine.Pairing;
 /// <summary> A player near the user, as pair requests and being found need to know them. </summary>
 internal readonly record struct NearbyPlayer(string Identity, string Name, string WorldName);
 
-/// <summary> Somebody nearby who asked to pair: their promise waits at the place the two of you meet. </summary>
-internal sealed record PairRequest(string Identity, string Name, string WorldName, long Since);
+/// <summary>
+/// Somebody nearby who asked to pair: their promise waits at the place the two of you meet. <paramref name="Auto"/>:
+/// a player the user's sync plugin (<paramref name="Via"/>) syncs them with, asking through auto-pair; accepting
+/// makes an auto-pair.
+/// </summary>
+internal sealed record PairRequest(string Identity, string Name, string WorldName, long Since, bool Auto = false, string Via = "");
 
 /// <summary> Somebody nearby who lets Entwine users find them. </summary>
 internal readonly record struct FoundPlayer(string Identity, string Name, string WorldName, bool TakesRequests);

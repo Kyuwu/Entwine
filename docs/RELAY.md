@@ -36,6 +36,40 @@ too. Only players near you are looked up, and only while your own switch is on. 
 is public and the first writer owns the box, so somebody else could put one up under a name, or take the place of
 one. Players who already had pairing on before requests came keep requests off until they switch them on.
 
+**Auto-pair with people my sync plugin syncs me with** is a third switch, off until a player turns it on. It
+notices the players near you that Lightless, Snowcloak, PlayerSync (or a Mare fork) syncs you with, as a pair or
+through a syncshell, if they have the switch on too, and asks each of you once whether to pair: one click on each
+side the first time, and nothing is paired without both:
+
+1. A few seconds apart, the plugin asks each sync plugin over Dalamud IPC which characters it syncs
+   (`<Plugin>.GetHandledAddresses`). A sync plugin that is not there, or answers wrongly, counts as syncing nobody.
+2. For each of those players near you who is not paired with you yet, the plugin leaves a small mark at the
+   meeting place of your two names (one more box there, next to the promise and key boxes), writes it again every
+   minute, and takes it back once it no longer wants to pair. It looks every few seconds at the same place for the
+   other side's mark. No mark goes up for a player you are already paired with, unless that pair has come apart
+   (the other side's last word was an empty setup, or the pair's box no longer opens or is held elsewhere).
+3. When both marks are up, the side whose name comes first in an ordinal comparison shows an "Auto-pair"
+   notification with Accept and Decline ("Emi Ouroboros (synced through Lightless) also uses Entwine. Pair with
+   them?"), even with pair requests off. Nothing starts by itself: only after a click on Accept does it send a
+   request, which is the normal keyed handshake above.
+4. The other side shows that request as the same notification, again only while its own switch is on and only for
+   a player its own sync plugin syncs it with. It never answers by itself: only a click on Accept pairs.
+5. On either side, declining, or letting the notification run out, takes that side's mark down (which ends an
+   attempt the other side had started) and keeps that player away until the switch goes off and on. An accepted
+   attempt that fails, or that its user cancels, is asked about again after a few minutes, with a new click.
+6. Auto-pairs are saved like other pairs, so meeting again needs no new handshake (the clicks are needed once), and
+   show apart on the Pairs page, where each can be paused (it then gets nothing from you) or removed. A pair that
+   stands is never made again by itself; one that has come apart is only made anew through a fresh notification
+   that both sides accept. A removed one is not asked about again until the switch goes off and on. Switching it
+   off removes every auto-pair at once, each told as a last word that it gets nothing more; pairs made by asking
+   stay. A pair made by asking is never turned into an auto-pair, nor doubled by one.
+
+The mark proves nothing either: anybody who knows both names could put one up, and ask under one of them. That is
+why neither side starts or answers without its user's click. A notification that names a synced player still
+leads to whoever answers at the meeting place: the mailbox, or somebody who knows both names and gets there
+first, could pose as that player, on either side, exactly as with a plain request (see above). Accept only
+someone you expect.
+
 ## After pairing
 
 Each side keeps one box per pair for its own setup:
@@ -70,8 +104,17 @@ Each side keeps one box per pair for its own setup:
   who was near whom.
 - With being found on: the mark under the character's name. Anybody, not only the mailbox, who knows the name and
   home world can look up whether that character uses Entwine and has the switch on.
+- With auto-pair on: every few seconds a look at your two names' meeting place for each player near you that a
+  sync plugin syncs you with, and a mark there for each of them you are not paired with yet (or whose pair with you has come apart, or was paused on their side). Like the meeting places themselves, these are hashes
+  of pairs of names: whoever runs the mailbox and has a list of names could work out who was near whom, and that
+  the two use a sync plugin together. Which sync plugin, or what it syncs, never leaves your computer.
+- While pairing is on, about once a minute: a random token the plugin makes each time pairing goes on (so after
+  every start of the game, too), to count how many are online. The mailbox keeps each token in memory only, for
+  two and a half minutes after it was last sent, next to the caller's internet address (only to limit how many
+  one address can add), and then forgets it. It is not tied to any box or name, and never written to disk. From
+  it, whoever runs the mailbox could tell how long one internet address had pairing on.
 - It keeps no log of addresses or contents. The only thing it writes to disk is the setup boxes themselves, so
-  a restart does not empty them.
+  a restart does not empty them. The online tokens are never written anywhere.
 
 What it cannot do, between two players who really are paired with each other: read a setup, change one without
 the receiver noticing, or write into a box somebody else wrote first. What it could do while two players pair is
@@ -120,11 +163,12 @@ page, "The mailbox".
 
 | Request | Answer |
 | --- | --- |
-| `GET /` | `{"name":"entwine-mailbox","version":1,"wait":25}`. `wait` is how many seconds a read may be held; a mailbox that does not say so is not asked to hold one. |
+| `GET /` | `{"name":"entwine-mailbox","version":1,"wait":25,"online":1}`. `wait` is how many seconds a read may be held; a mailbox that does not say so is not asked to hold one. `"online":1` says it counts who is online; a mailbox that does not say so (an older one) is never asked, and the plugins simply show no number. |
 | `PUT /v1/meet/{address}` and `PUT /v1/box/{address}`, body: the bytes, header `X-Write-Token` | `{"etag":"..."}`. `403` when somebody else wrote this box first, `413` when it is too large, `507` when the mailbox is full, `400` for anything malformed. |
 | `POST /v1/meet/read` and `POST /v1/box/read`, body `{"ids":[...],"have":{"address":"etag"},"wait":20}` | `{"found":{"address":{"etag":"...","data":"base64"}},"same":["address"]}`. A box that is not there is in neither list. At most 64 addresses at a time. With `wait` (seconds, at most 25; left out or 0 for an answer at once) the answer is held while every box asked about is as the caller has it, and sent the moment one of them is written. One caller may have 8 questions held at a time; a ninth is answered at once. |
+| `POST /v1/online`, body `{"token":"..."}` or `{"token":"...","gone":true}` | `{"online":37}`: how many tokens were sent in the last two and a half minutes, this one included. A token stays with the address that sent it first; the same token from another address counts as a new one there, under that address's own limit. `gone` takes the token off at once (only what that address itself sent). `400` for anything malformed. |
 
-An address is 32 lowercase hex digits. The write token is any 16 to 128 characters; the first one used for a box
+An address, and an online token, is 32 lowercase hex digits. The write token is any 16 to 128 characters; the first one used for a box
 owns it until the box runs out. Plugins derive theirs from random bytes kept in their own settings.
 
 Limits: a meeting box holds 256 bytes and lasts 3 minutes; a setup box holds 4096 bytes and lasts 30 days after
@@ -132,11 +176,19 @@ its last write. A request may carry at most 16 KB. One caller (an IPv4 address, 
 requests at once and 3 per second after that, have at most 32 going at the same time, and make 256 new setup boxes
 a day and 64 new meeting boxes every 3 minutes (writing its own boxes again does not count); beyond any of these
 the answer is `429`. There is room for 20 000 meeting boxes and 50 000 setup boxes, which is about 230 MB at the
-very most.
+very most. One caller counts at most 16 online tokens at a time, and the mailbox at most 200 000.
 
 ## Checked how
 
 `Entwine.Tests` runs pairing between two plugins through a mailbox in memory: the arithmetic, the exchange,
 somebody in the middle who swaps keys or plays both sides, boxes that are changed, played back or moved, and the
-server's own rules. One round goes through the real server on the local machine. `Entwine.Preview` then pairs
-two whole plugins (settings, scene and all) and checks whose setup ends up on which character.
+server's own rules. One round goes through the real server on the local machine. It also checks the online count
+(tokens counted once, run out, capped per caller, two addresses never more than twice the cap however they share
+tokens; through the real server; and an older mailbox, which is never asked), and auto-pairing's marks and the
+asking of sync plugins that are missing, throw or answer wrongly. `Entwine.Preview` then pairs two whole plugins
+(settings, scene and all) and checks whose setup ends up on which character, and auto-pairs whole plugins: both on,
+each side is asked once and nothing pairs until both accept, then exactly once; a request declined or left to
+run out keeps that player away until the switch goes off and on; one side off or somebody not in the sync plugin's
+list is never asked; a broken or missing sync plugin, a pair that already exists, pausing, removing, and the switch
+going off; and a stranger who poses as a synced player, in either order of the two names, first or with the real
+player on too, gets only a request shown, never a pair without a click, and never takes over a pair that exists.

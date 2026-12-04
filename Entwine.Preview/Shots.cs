@@ -205,6 +205,9 @@ internal static class Shots
         game.Paired("Mira Sol", 42, "Phoenix", theirs);
         game.Paired("Nym Tavi", FakeGame.HomeWorld, FakeGame.HomeWorldName);
         game.Paired("Kio Aster", 56, "Lich", mine: PairCrypto.Identity("Tessa Rill", FakeGame.HomeWorld));
+
+        // The mailbox counts who is online: 36 others and this plugin.
+        game.Mailbox.Online = 36;
         game.PairingTick(700);
 
         var settings = new SettingsWindow(game.Plugin);
@@ -273,9 +276,65 @@ internal static class Shots
         game.PairingTick(300);
         Shoot("settings-pairs-paired", settings, size);
 
+        // Auto-pair on, with Lightless syncing the user with two players near her who were auto-paired, one paused.
+        var lilu = game.Player("Lilu Moon", 26, 42, "Phoenix");
+        var sora = game.Player("Sora Kel", 28);
+        game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { lilu.Address, sora.Address };
+        game.Paired("Lilu Moon", 42, "Phoenix", theirs).Auto = true;
+        var paused = game.Paired("Sora Kel", FakeGame.HomeWorld, FakeGame.HomeWorldName);
+        (paused.Auto, paused.Share) = (true, false);
+        var askEvery = SyncPlugins.AskEvery;
+        SyncPlugins.AskEvery = TimeSpan.Zero;
+        game.Pairing.SetAutoPair(true);
+        game.PairingTick(700);
+        System.Threading.Thread.Sleep((int)SyncFeedback.ShowFor + 200);
+        game.PairingTick();
+        Shoot("settings-pairs-auto", settings, new Vector2(800, 760));
+        typeof(SettingsWindow).GetField("showAutoPairs", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
+        Shoot("settings-pairs-auto-open", settings, new Vector2(800, 900));
+        typeof(SettingsWindow).GetField("showAutoPairs", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, false);
+
+        // Another synced player near her has auto-pair on too. Aria's name comes first, so she is asked first; once she
+        // accepts, she waits for them to click Accept too: an auto-pair is never started or answered without a click.
+        var (autoLook, autoIdle) = (AutoPairs.LookEvery, AutoPairs.LookIdleEvery);
+        AutoPairs.LookEvery = AutoPairs.LookIdleEvery = TimeSpan.FromMilliseconds(30);
+        var emi = game.Player("Emi Ouroboros", 30);
+        game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { lilu.Address, sora.Address, emi.Address };
+        var emiMark = PairCrypto.AutoMark(emi.Identity, game.Identity).Mine;
+        game.Mailbox.PutAsync(MailKind.Meet, emiMark, AutoPairs.On, PairCrypto.WriteToken(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), emiMark), default).Wait();
+        WaitFor(() =>
+        {
+            game.PairingTick();
+            return game.Pairing.Requests.Exists(request => request.Auto && request.Identity == emi.Identity);
+        });
+        game.Pairing.Accept(emi.Identity);
+        WaitFor(() =>
+        {
+            game.PairingTick();
+            return game.Pairing.Session is { Auto: true, Stage: PairingStage.WaitingForThem };
+        });
+        Shoot("settings-pairs-auto-asking", settings, new Vector2(800, 760));
+        game.Pairing.CancelPairing();
+        game.Players.Remove(emi);
+        game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { lilu.Address, sora.Address };
+        (AutoPairs.LookEvery, AutoPairs.LookIdleEvery) = (autoLook, autoIdle);
+        game.PairingTick(100);
+
+        // No sync plugin there: the line under the switch says so.
+        game.SyncPlugins.Clear();
+        game.PairingTick(100);
+        Shoot("settings-pairs-auto-nosync", settings, new Vector2(800, 760));
+        SyncPlugins.AskEvery = askEvery;
+
+        // The main window, with the count of who is online at the right of the title, at its usual and its narrowest.
+        var top = new MainWindow(game.Plugin);
+        top.Show(MainWindow.Tab.Scene);
+        Shoot("main-online", top, new Vector2(470, 660));
+        Shoot("main-online-narrow", top, new Vector2(430, 500));
+
         // The mailbox, folded open.
         typeof(SettingsWindow).GetField("showMailbox", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
-        Shoot("settings-pairs-mailbox", settings, new Vector2(800, 860));
+        Shoot("settings-pairs-mailbox", settings, new Vector2(800, 1120));
 
         // Switched off again, with the pairs still on the list.
         config.PairingEnabled = false;
@@ -1074,6 +1133,25 @@ internal static class Shots
         }
 
         ShootTogether("toasts", new Vector2(420, 360), (toasts, new Vector2(30, 20), null));
+
+        // An auto-pair request, as PairPrompts shows it for a player the user's sync plugin syncs them with.
+        var autoToasts = new ToastWindow();
+        var auto = autoToasts.Show(new Toast
+        {
+            Id = "auto_pair_request_Emi Ouroboros@73",
+            Title = "Auto-pair",
+            Message = PairPrompts.AutoText("Emi Ouroboros", "Lightless"),
+            Kind = ToastKind.Request,
+            Duration = TimeSpan.FromMinutes(3),
+            Actions =
+            [
+                new ToastAction { Label = "Accept", Icon = Dalamud.Interface.FontAwesomeIcon.Check, Colour = new Vector4(0x7C / 255f, 0xD6 / 255f, 0x8A / 255f, 1f), OnClick = () => { } },
+                new ToastAction { Label = "Decline", Icon = Dalamud.Interface.FontAwesomeIcon.Times, Colour = new Vector4(0xD4 / 255f, 0x44 / 255f, 0x44 / 255f, 1f), OnClick = () => { } },
+            ],
+        });
+        auto.Shown = 1f;
+        auto.CreatedAt = DateTime.UtcNow - TimeSpan.FromSeconds(20);
+        ShootTogether("toasts-auto", new Vector2(420, 200), (autoToasts, new Vector2(30, 20), null));
     }
 
     /// <summary> Several windows on one screen, each at its place, drawn in this order: the last one lies on top. A size of null lets a window size itself. </summary>

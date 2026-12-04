@@ -83,12 +83,26 @@ pairing on. Then right-click a friend's character and choose **Send Entwine Pair
 press **Pair**). They get a notification with Accept and Decline, and once they accept, your two plugins hand each
 other the parts you chose for your own characters whenever you meet. Each pair can be switched to "share
 nothing" or removed again on the same page, where you can also switch pair requests off, or let nearby Entwine users find
-you.
+you. Next to "Connected" it says how many Entwine users have pairing on right now, and the main window shows the
+same number small at the top right.
+
+**Auto-pair.** With "Auto-pair with people my sync plugin syncs me with" on (Pairs page, off to begin with),
+Entwine notices the players near you that Lightless, Snowcloak or PlayerSync syncs you with, if they have the
+switch on too; nobody else is ever asked about. The first time, each of you gets an "Auto-pair" notification
+("Emi Ouroboros (synced through Lightless) also uses Entwine. Pair with them?") and accepts it once, even with pair
+requests off: one click on each side. After that the pair is remembered and never made again by itself; only if it
+comes apart (the other side switched auto-pair off and on again, say) can a new notification come, and again it takes both clicks. Nothing
+is paired without your own click on Accept. Declining, or letting it run out, keeps that player away until you
+switch auto-pair off and on. As with any pair request, the mailbox or someone who knows both names could pose as a
+synced player, so accept only someone you expect. Auto-pairs show in their own folded group, where each can be
+paused or removed (a removed one stays away until you switch auto-pair off and on). Switching it off removes all
+auto-pairs; pairs made by asking stay.
 
 The two plugins do not talk to each other directly. Each leaves its setup in a small mailbox on the internet,
 locked so that only the other can open it. The mailbox cannot read a setup and is never told a character's name;
-it does see your internet address, as any website does, and with pair requests or being found on, addresses
-worked out from the names of the players near you. Pairing is off until you switch it on, and while it is
+it does see your internet address, as any website does, with pair requests, being found or auto-pair on,
+addresses worked out from the names of the players near you, and once a minute a random token that only serves
+to count who is online. Pairing is off until you switch it on, and while it is
 off Entwine connects to nothing on the internet. How it works, what the mailbox sees, and how to run your own:
 [docs/RELAY.md](docs/RELAY.md).
 

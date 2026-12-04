@@ -105,6 +105,19 @@ public class Configuration : IPluginConfiguration
     /// </summary>
     public bool Findable { get; set; } = false;
 
+    /// <summary>
+    /// While pairing is on, the people a sync plugin (Lightless, Snowcloak, PlayerSync) syncs the user with are
+    /// asked about while they are near, if they have this on as well; each side accepts once with a click, and nothing
+    /// is paired without it. Off until the user switches it on; switching it off removes the pairs it made.
+    /// </summary>
+    public bool AutoPair { get; set; } = false;
+
+    /// <summary>
+    /// Characters whose auto-pair the user removed, or whose auto-pair request the user declined or let run out:
+    /// not auto-paired or asked about again until auto-pairing goes off and on.
+    /// </summary>
+    public List<string>? AutoPairSkip { get; set; }
+
     /// <summary> Where the mailbox is. </summary>
     public string MailboxUrl { get; set; } = Pairing.HttpMailbox.DefaultAddress;
 
@@ -190,6 +203,8 @@ public class Configuration : IPluginConfiguration
         PreferOwn ??= [];
         PreferOwn.RemoveAll(string.IsNullOrWhiteSpace);
         Links ??= [];
+        AutoPairSkip ??= [];
+        AutoPairSkip.RemoveAll(string.IsNullOrWhiteSpace);
         Links.RemoveAll(link => link == null || string.IsNullOrWhiteSpace(link.Identity) || link.SecretBytes() == null);
         foreach (var link in Links)
         {

@@ -54,10 +54,23 @@ internal interface IMailbox
 }
 
 /// <summary>
+/// A mailbox that counts the plugins with pairing on that checked in lately. Each plugin sends a random token made
+/// when pairing went on; no name, no box, nothing else.
+/// </summary>
+internal interface IOnlineCount
+{
+    /// <summary> True when this mailbox said it counts; an older one does not, and is never asked. </summary>
+    bool CountsOnline { get; }
+
+    /// <summary> Checks in (or, with <paramref name="gone"/>, checks out) and returns how many are online, or null for no answer. Never throws but for cancelling. </summary>
+    Task<int?> OnlineAsync(string token, bool gone, CancellationToken cancel);
+}
+
+/// <summary>
 /// The mailbox over the internet. Every call gives up quickly, except a read that asked to be held: that one
 /// waits as long as it asked for and a little more. Nothing here ever waits on the game.
 /// </summary>
-internal sealed class HttpMailbox : IMailbox, IDisposable
+internal sealed class HttpMailbox : IMailbox, IOnlineCount, IDisposable
 {
     public const string DefaultAddress = "https://relay.entwine.kyuwu.com";
     private const string TokenHeader = "X-Write-Token";
@@ -74,6 +87,13 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
     private readonly HttpClient http;
     private volatile int answered;
     private volatile int holdsFor;
+    private volatile bool countsOnline;
+
+    /// <summary> The most the online count is believed to be; anything above is no count. </summary>
+    private const int MostOnline = 10_000_000;
+
+    /// <summary> True when the greeting said this mailbox counts who is online. </summary>
+    public bool CountsOnline => countsOnline;
 
     /// <summary> How many seconds this mailbox said it can hold a read, or zero when it cannot or has not said. </summary>
     public int HoldsFor => holdsFor;
@@ -124,14 +144,58 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
             var isOne = hello is { Name: "entwine-mailbox", Version: 1 };
             answered = isOne ? 1 : 2;
             holdsFor = isOne ? Math.Clamp(hello!.Wait, 0, 60) : 0;
+            countsOnline = isOne && hello!.Online == 1;
             return isOne;
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException or JsonException)
         {
             cancel.ThrowIfCancellationRequested();
             answered = 2;
+            countsOnline = false;
             return false;
         }
+    }
+
+    /// <summary>
+    /// Checks in with the mailbox's count of who is online. Whatever goes wrong is simply no number: it says nothing
+    /// about whether the mailbox can be reached, and nothing goes in the log.
+    /// </summary>
+    public async Task<int?> OnlineAsync(string token, bool gone, CancellationToken cancel)
+    {
+        if (!countsOnline)
+            return null;
+
+        using var limit = Limit(cancel, Patience);
+        try
+        {
+            using var response = await http.PostAsJsonAsync("v1/online", new OnlineBody { Token = token, Gone = gone }, limit.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            var answer = await response.Content.ReadFromJsonAsync<OnlineAnswer>(limit.Token).ConfigureAwait(false);
+            return answer?.Online is >= 0 and <= MostOnline ? answer.Online : null;
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException or JsonException or NotSupportedException)
+        {
+            cancel.ThrowIfCancellationRequested();
+            return null;
+        }
+    }
+
+    private sealed class OnlineBody
+    {
+        [JsonPropertyName("token")]
+        public string Token { get; set; } = string.Empty;
+
+        [JsonPropertyName("gone")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Gone { get; set; }
+    }
+
+    private sealed class OnlineAnswer
+    {
+        [JsonPropertyName("online")]
+        public int? Online { get; set; }
     }
 
     /// <summary> Whether an answer is one a mailbox gives, as opposed to whatever else may sit at the address. </summary>
@@ -148,6 +212,9 @@ internal sealed class HttpMailbox : IMailbox, IDisposable
 
         [JsonPropertyName("wait")]
         public int Wait { get; set; }
+
+        [JsonPropertyName("online")]
+        public int Online { get; set; }
     }
 
     /// <summary> The way the caller stops a call, with a time limit added to it. </summary>

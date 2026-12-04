@@ -30,6 +30,12 @@ public class PairLink
     /// <summary> When the pair was made, in seconds since 1970. </summary>
     public long Created { get; set; }
 
+    /// <summary>
+    /// Made by auto-pairing with somebody a sync plugin syncs the user with, not by asking. Shown apart from the
+    /// other pairs, and removed when auto-pairing is switched off.
+    /// </summary>
+    public bool Auto { get; set; }
+
     /// <summary> The secret as bytes, or null when the saved text is not one. </summary>
     public byte[]? SecretBytes()
     {

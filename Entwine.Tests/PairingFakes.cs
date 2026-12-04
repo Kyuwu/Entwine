@@ -10,9 +10,36 @@ namespace Entwine.Tests;
 /// <summary>
 /// A mailbox that lives in memory, with the same rule as the real one: whoever writes a box first is the only
 /// one who may write it again. It can also be made to go silent, to say no, or to meddle with what passes through it.
+/// With <see cref="Online"/> set it also counts who is online, as a newer mailbox does; left null it is an older one.
 /// </summary>
-internal sealed class MemoryMailbox : IMailbox
+internal sealed class MemoryMailbox : IMailbox, IOnlineCount
 {
+    /// <summary> How many it says are online, besides those who checked in; null: it does not count, as an older mailbox. </summary>
+    public int? Online { get; set; }
+
+    /// <summary> The tokens that checked in and have not checked out, and how often anybody checked in or out. </summary>
+    public readonly HashSet<string> CheckedIn = new(StringComparer.Ordinal);
+    public int CheckIns;
+
+    public bool CountsOnline => Online != null;
+
+    public Task<int?> OnlineAsync(string token, bool gone, CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        if (Online is not { } others || !Reachable)
+            return Task.FromResult<int?>(null);
+
+        lock (gate)
+        {
+            CheckIns++;
+            if (gone)
+                CheckedIn.Remove(token);
+            else
+                CheckedIn.Add(token);
+            return Task.FromResult<int?>(others + CheckedIn.Count);
+        }
+    }
+
     private readonly Dictionary<string, (byte[] Data, string Owner, int Version)> boxes = new(StringComparer.Ordinal);
     private readonly object gate = new();
 

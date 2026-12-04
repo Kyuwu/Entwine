@@ -172,11 +172,28 @@ internal sealed partial class MainWindow : Window
         // Where the word below shows, for the guide to point at.
         GuideMarks.Rect("header-status", new Vector2(textX - 1f * scale, min.Y - 2f * scale), new Vector2(min.X + width - controls - 8f * scale, min.Y + height + 2f * scale));
 
+        // At the right of the title line, small and faint: how many Entwine users have pairing on right now. Only
+        // when the mailbox says, and only when it fits beside the title.
+        var right = min.X + width - controls - 8f * scale;
+        var titleEnd = textX + ImGui.CalcTextSize(title).X + 10f * scale;
+        if (OnlineText() is { } online)
+        {
+            var size = ImGui.CalcTextSize(online);
+            var at = new Vector2(right - size.X, min.Y);
+            if (at.X > titleEnd)
+            {
+                list.AddText(at, Theme.U32(Theme.Faint), online);
+                if (ImGui.IsMouseHoveringRect(at, at + size))
+                    Ui.Tooltip("How many Entwine users have pairing on right now, you included, as the mailbox counts them.");
+                right = at.X - 10f * scale;
+            }
+        }
+
         // Beside the title, a word that comes and goes: a change went out to the pairs, or one came in.
         if (SyncFeedback.Now(plugin) is { } word)
         {
-            var left = textX + ImGui.CalcTextSize(title).X + 10f * scale;
-            var room = min.X + width - controls - 8f * scale - left;
+            var left = titleEnd;
+            var room = right - left;
             var text = Ui.PillWidth(word.Text, word.Icon) <= room ? word.Text : word.Short;
             if (Ui.PillWidth(text, word.Icon) <= room)
             {
@@ -200,6 +217,24 @@ internal sealed partial class MainWindow : Window
         ImGui.Dummy(new Vector2(width, height));
         ImGui.Dummy(new Vector2(0f, 1f * scale));
         Ui.GradientLine(on ? 0.9f : 0.3f);
+    }
+
+    // The count of who is online as it was last shown, so the same number does not make a new string every frame.
+    private int onlineShown = -1;
+    private string onlineWords = string.Empty;
+
+    private string? OnlineText()
+    {
+        if (!Config.PairingEnabled || plugin.Pairing.Online is not { } count)
+            return null;
+
+        if (count != onlineShown)
+        {
+            onlineShown = count;
+            onlineWords = $"{count} online";
+        }
+
+        return onlineWords;
     }
 
     private string HeaderStatus()

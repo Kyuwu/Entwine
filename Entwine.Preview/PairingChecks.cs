@@ -13,7 +13,7 @@ namespace Entwine.Preview;
 /// and scene, sharing one mailbox in memory. The offline tests cover the parts underneath; this covers the part
 /// that runs in the game and decides whose setup ends up on which character.
 /// </summary>
-internal static class PairingChecks
+internal static partial class PairingChecks
 {
     private const int MiraAt = 12;
     private const int AriaAt = 20;
@@ -70,13 +70,22 @@ internal static class PairingChecks
         PairSync.FetchEvery = TimeSpan.FromMilliseconds(60);
         PairSync.SettleFor = TimeSpan.FromMilliseconds(20);
         PairSync.AwaySettleFor = TimeSpan.FromMilliseconds(40);
+        var (look, idle, ask, retry, mark) = (AutoPairs.LookEvery, AutoPairs.LookIdleEvery, SyncPlugins.AskEvery, PairService.AutoRetryAfter, AutoPairs.MarkEvery);
+        AutoPairs.LookEvery = TimeSpan.FromMilliseconds(30);
+        AutoPairs.LookIdleEvery = TimeSpan.FromMilliseconds(60);
+        SyncPlugins.AskEvery = TimeSpan.FromMilliseconds(30);
+        PairService.AutoRetryAfter = TimeSpan.FromMilliseconds(400);
         try
         {
             Scenario();
+            AutoScenario();
+            SpoofScenario();
+            OnlineScenario();
         }
         finally
         {
             (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.SettleFor, PairSync.AwaySettleFor) = (pause, round, fetch, settle, away);
+            (AutoPairs.LookEvery, AutoPairs.LookIdleEvery, SyncPlugins.AskEvery, PairService.AutoRetryAfter, AutoPairs.MarkEvery) = (look, idle, ask, retry, mark);
         }
 
         // Not pairing, but the whole plugin's settings: adult content is off for a new user, and stays on for one
