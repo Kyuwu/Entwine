@@ -22,12 +22,18 @@ internal sealed class HandPlacer
 
     private const uint HandColour = 0xFFB67EFF;   // pink, as 0xAABBGGRR
     private const uint RingColour = 0xFFFFC66C;   // blue
+    private const uint FaintRing = 0xA0FFC66C;    // the same blue, see-through
     private const uint PinnedColour = 0xFFFFFFFF;
+    private const string NoPlaces = "no places";
     private const uint Outline = 0xC0000000;
+    private const uint FaintOutline = 0x60000000;
 
     private readonly Plugin plugin;
-    private readonly List<(HandSetup Hand, Vector2 At, bool Pinned)> handles = new();
-    private readonly List<(string Owner, string Spot, bool Adult, Vector2 At)> rings = new();
+    private readonly List<(HandSetup Hand, Vector2 At, bool Pinned, Vector3 Shoulder, float Reach)> handles = new();
+    private readonly List<(string Owner, string Spot, bool Adult, Vector2 At, Vector3 World)> rings = new();
+
+    // Characters here a hand could be put on that offer no place at all, and where to say so on screen.
+    private readonly List<Vector2> bare = new();
 
     private HandSetup? dragging;
     private Vector2 dragFrom;
@@ -72,21 +78,47 @@ internal sealed class HandPlacer
         if (dragging != null)
             snapped = Nearest(rings, mouse, SnapRadius);
 
+        // The arm the rings are weighed against: the hand being dragged, or else the one under the mouse. Rings it
+        // can reach show in full; the rest stay small and faint, so a scene full of places does not cover the
+        // bodies. A faint ring still takes a hand, which then waits there until it is near enough.
+        hoveredHandle = dragging == null ? Nearest(handles, mouse, GrabRadius) : -1;
+        var arm = dragging != null ? handles.FindIndex(h => ReferenceEquals(h.Hand, dragging)) : hoveredHandle;
         for (var i = 0; i < rings.Count; i++)
         {
-            var (_, spot, _, at) = rings[i];
-            var hot = i == snapped;
-            list.AddCircle(at, hot ? 12f : 8f, Outline, 24, hot ? 5f : 4f);
-            list.AddCircle(at, hot ? 12f : 8f, RingColour, 24, hot ? 3f : 2f);
-            list.AddCircleFilled(at, 2.5f, RingColour);
-            if (hot)
+            var (_, spot, _, at, world) = rings[i];
+            if (i == snapped)
+            {
+                list.AddCircle(at, 12f, Outline, 24, 5f);
+                list.AddCircle(at, 12f, RingColour, 24, 3f);
+                list.AddCircleFilled(at, 2.5f, RingColour);
                 Label(list, at + new Vector2(16f, -9f), spot);
+            }
+            else if (arm >= 0 && Vector3.Distance(handles[arm].Shoulder, world) <= handles[arm].Reach * 1.02f)
+            {
+                list.AddCircle(at, 8f, Outline, 24, 4f);
+                list.AddCircle(at, 8f, RingColour, 24, 2f);
+                list.AddCircleFilled(at, 2.5f, RingColour);
+            }
+            else
+            {
+                list.AddCircle(at, 5f, FaintOutline, 16, 2.5f);
+                list.AddCircle(at, 5f, FaintRing, 16, 1.5f);
+            }
         }
 
-        hoveredHandle = dragging == null ? Nearest(handles, mouse, GrabRadius) : -1;
+        // Over somebody who allows no places, a faint word, so an empty body is not taken for a fault; the card says
+        // more.
+        foreach (var at in bare)
+        {
+            var size = ImGui.CalcTextSize(NoPlaces);
+            var corner = at - new Vector2(size.X * 0.5f, size.Y * 0.5f);
+            list.AddText(corner + new Vector2(1f, 1f), FaintOutline, NoPlaces);
+            list.AddText(corner, FaintRing, NoPlaces);
+        }
+
         for (var i = 0; i < handles.Count; i++)
         {
-            var (_, at, pinned) = handles[i];
+            var (_, at, pinned, _, _) = handles[i];
             var hot = i == hoveredHandle || ReferenceEquals(handles[i].Hand, dragging);
             list.AddCircleFilled(at, hot ? 10f : 8f, Outline, 20);
             list.AddCircleFilled(at, hot ? 8.5f : 6.5f, HandColour, 20);
@@ -169,6 +201,7 @@ internal sealed class HandPlacer
     {
         handles.Clear();
         rings.Clear();
+        bare.Clear();
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
@@ -187,23 +220,32 @@ internal sealed class HandPlacer
                     continue;
 
                 // A hand put on an adult place shows as free while adult content is off; the place is kept.
-                handles.Add((hand.Setup, at, hand.Setup.PinTo.Length > 0 && (!hand.Setup.PinAdult || plugin.Configuration.AdultContent)));
+                handles.Add((hand.Setup, at, hand.Setup.PinTo.Length > 0 && (!hand.Setup.PinAdult || plugin.Configuration.AdultContent), hand.ShoulderWorld, hand.ReachWorld));
             }
 
+            // Only on characters the user's hands may link with: a hand put anywhere else would never go there.
             foreach (var other in deformer.Scene)
             {
-                if (ReferenceEquals(other, mine) || !other.Present)
+                if (ReferenceEquals(other, mine) || !other.Present || !deformer.MayLink(mine, other))
                     continue;
 
+                var offers = false;
                 foreach (var spot in other.Runtime.Spots)
                 {
                     if (!spot.Setup.Enabled || !spot.Found || (spot.Adult && !plugin.Configuration.AdultContent))
                         continue;
+
+                    offers = true;
                     if (!Plugin.GameGui.WorldToScreen(spot.WorldPos, out var at, out var inView) || !inView)
                         continue;
 
-                    rings.Add((other.Name, spot.Setup.Name, spot.Adult, at));
+                    rings.Add((other.Name, spot.Setup.Name, spot.Adult, at, spot.WorldPos));
                 }
+
+                // About chest high on a body that offers nothing.
+                if (!offers && other.Runtime.Editor is { } editor
+                    && Plugin.GameGui.WorldToScreen(editor.RootPosition + Vector3.UnitY * (1.15f * editor.RootScale.Y), out var middle, out var shown) && shown)
+                    bare.Add(middle);
             }
         }
     }

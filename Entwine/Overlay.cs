@@ -71,8 +71,10 @@ internal sealed class Overlay
 
         var list = ImGui.GetBackgroundDrawList();
 
+        // The lines of the hands are for finding faults, so only while the diagnostics are on screen: in a hug they
+        // would cross both bodies, and they are drawn for every hand that is moved.
         if (config.ShowGuides)
-            DrawGuides(list);
+            DrawGuides(list, hands: tracker.Frame - DiagnosticsSeenFrame <= 1);
 
         if (config.Enabled && spotParts.Count > 0 && tracker.Frame - spotFrame <= 1)
             DrawSpots(list);
@@ -91,7 +93,8 @@ internal sealed class Overlay
     }
 
     /// <summary> Cyan: the path a chain aims for. Orange: the chain bones as written. Magenta: the socket and the way in. </summary>
-    private void DrawGuides(ImDrawListPtr list)
+    /// <param name="hands"> Also a line for each hand that is moved, from where the animation has it to where it goes. </param>
+    private void DrawGuides(ImDrawListPtr list, bool hands)
     {
         lock (plugin.Deformer.Gate)
         {
@@ -117,7 +120,7 @@ internal sealed class Overlay
                 }
 
                 // Hands: a line from where the hand would hang to where the two meet.
-                foreach (var hand in member.Runtime.Hands)
+                foreach (var hand in hands ? member.Runtime.Hands : [])
                 {
                     if (!hand.Holding)
                         continue;

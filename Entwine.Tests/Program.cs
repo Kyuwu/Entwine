@@ -10,6 +10,42 @@ if (args.Contains("emotes"))
     return 0;
 }
 
+// "pins" prints, frame by frame, how put-on hands and holding hands share a hand; "pinscan" tries a range of
+// distances and sways.
+if (args.Contains("pins"))
+{
+    PinTests.Probe();
+    return 0;
+}
+
+if (args.Contains("pinscan"))
+{
+    PinTests.Scan();
+    return 0;
+}
+
+// "faces" prints where the two faces go in a hug, for bodies of the same and of different heights.
+if (args.Contains("faces"))
+{
+    HugFaceTests.Probe();
+    var (step, jolt, still, sweep, sweepJolt) = HugFaceTests.Steadiness();
+    Console.WriteLine();
+    Console.WriteLine($"nose of the large body: coming in at most {step * 1000f:F1} mm a frame (changing by {jolt * 1000f:F2}), in {still * 1000f:F2}, stepping closer {sweep * 1000f:F1} (changing by {sweepJolt * 1000f:F2})");
+    return 0;
+}
+
+// "owners" prints, frame by frame, who has which hand through an evening like the one in the field.
+if (args.Contains("owners"))
+{
+    OwnerTests.Probe();
+    return 0;
+}
+
+// "hugs" tells the story of each hug hand-over case as it runs the checks; "steady" that of each case of hugs
+// turning away, the other not drawn, and walking up.
+HugHandOverTests.Verbose = args.Contains("hugs");
+HugSteadyTests.Verbose = args.Contains("steady");
+
 var t = new T { ShowPasses = args.Contains("all") };
 
 SolverTests.Run(t);
@@ -21,7 +57,16 @@ HandLookTests.Run(t);
 EmoteTests.Run(t);
 StayTests.Run(t);
 TouchTests.Run(t);
+PinTests.Run(t);
 HugTests.Run(t);
+HugHandOverTests.Run(t);
+HugFaceTests.Run(t);
+HugSteadyTests.Run(t);
+HugReturnTests.Run(t);
+OwnerTests.Run(t);
+PlacedHandTests.Run(t);
+PlacedRedrawTests.Run(t);
+ShoulderFoldTests.Run(t);
 ToyTests.Run(t);
 var hands = t.Passed + t.Failed - solver - scenes;
 ShareTests.Run(t);

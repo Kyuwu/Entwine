@@ -109,16 +109,16 @@ internal static class Ui
     }
 
     /// <summary> How wide <see cref="Chip"/> will be, for placing it against the right edge. </summary>
-    public static float ChipWidth(string label, FontAwesomeIcon icon)
-        => ImGui.CalcTextSize(Visible(label)).X + IconSize(icon).X + 6f * S + 20f * S;
+    public static float ChipWidth(string label, FontAwesomeIcon? icon)
+        => ImGui.CalcTextSize(Visible(label)).X + (icon is { } i ? IconSize(i).X + 6f * S : 0f) + 20f * S;
 
-    /// <summary> A rounded label that switches something on and off, for a toolbar. </summary>
-    public static bool Chip(string label, FontAwesomeIcon icon, bool on, Vector4 colour, string? tooltip = null)
+    /// <summary> A rounded label that switches something on and off, for a toolbar. Without an icon it is only its words. </summary>
+    public static bool Chip(string label, FontAwesomeIcon? icon, bool on, Vector4 colour, string? tooltip = null)
     {
         var shown = Visible(label);
         var textSize = ImGui.CalcTextSize(shown);
-        var iconSize = IconSize(icon);
-        var gap = 6f * S;
+        var iconSize = icon is { } i ? IconSize(i) : Vector2.Zero;
+        var gap = icon != null ? 6f * S : 0f;
         var pad = 10f * S;
         var size = new Vector2(textSize.X + iconSize.X + gap + pad * 2f, ImGui.GetFrameHeight());
 
@@ -139,7 +139,8 @@ internal static class Ui
         }
 
         var ink = Theme.U32(on ? colour : Theme.Muted);
-        IconAt(list, icon, new Vector2(min.X + pad + iconSize.X * 0.5f, min.Y + size.Y * 0.5f), ink);
+        if (icon is { } shownIcon)
+            IconAt(list, shownIcon, new Vector2(min.X + pad + iconSize.X * 0.5f, min.Y + size.Y * 0.5f), ink);
         list.AddText(new Vector2(min.X + pad + iconSize.X + gap, min.Y + (size.Y - textSize.Y) * 0.5f), Theme.U32(on ? Theme.Text : Theme.Muted), shown);
 
         if (tooltip != null && hovered)

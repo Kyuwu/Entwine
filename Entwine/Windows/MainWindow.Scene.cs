@@ -260,10 +260,14 @@ internal sealed partial class MainWindow
             DrawSocketLine(socket);
         }
 
-        // In a hug, the arms say so once, instead of each hand.
+        // In a hug, the arms say so once, instead of each hand; a hand put on a place says where it is. With no arm
+        // round the other (both hands placed, say) the two only lean in together, which is said in muted words, so
+        // nothing reads as two things having the same hands.
         var hugging = Config.HandsEnabled && runtime.HugPartner != null && runtime.HugWeight > 0.01f;
-        if (hugging)
+        if (hugging && runtime.Hands.Exists(Words.IsHugging))
             PartLine(FontAwesomeIcon.HandHoldingHeart, "Arms", $"hugging {runtime.HugPartner!.Label}", Theme.Text, active: true);
+        else if (hugging)
+            PartLine(FontAwesomeIcon.HandHoldingHeart, "Hug", $"leaning in with {runtime.HugPartner!.Label}{(runtime.Hands.Exists(h => h.Use == HandUse.Placed) ? " (hands placed)" : string.Empty)}", Theme.Muted, active: false);
 
         // Hands only get a line while hand-holding is on.
         var hands = 0;
@@ -274,7 +278,7 @@ internal sealed partial class MainWindow
                 continue;
 
             hands++;
-            if (!Config.HandsEnabled || (hugging && hand.Standard))
+            if (!Config.HandsEnabled || (hugging && hand.Standard && (Words.IsHugging(hand) || hand.Use == HandUse.None)))
                 continue;
 
             if (!hand.Found)

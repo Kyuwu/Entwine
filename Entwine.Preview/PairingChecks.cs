@@ -147,6 +147,11 @@ internal static class PairingChecks
         Check("the window says linked", aria.Pairing.IsHere(toMira) && aria.Pairing.StatusOf(toMira) is { Published: true, Received.Length: > 0 });
         Check("what a sync plugin would hand over is left alone", aria.Deformer.Pairs.Count == 0);
 
+        // Seen in the game: Pair was still offered for somebody already paired, and pressing it paired the two again.
+        Check("paired and working: Pair is not offered again",
+            aria.Pairing.Candidate(out var whyPaired) == null && whyPaired.Contains("paired already") && !aria.Pairing.StartPairing() && aria.Pairing.Session == null
+            && aria.Pairing.PairedTarget() is { Name: "Mira Sol" });
+
         // Mira changes her setup: Aria's plugin follows.
         foreach (var hand in mira.Config.SetupFor("Mira Sol").Hands ?? [])
             hand.Enabled = true;

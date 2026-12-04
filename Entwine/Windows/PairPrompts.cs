@@ -62,18 +62,12 @@ internal sealed class PairPrompts : IDisposable
                 Close(identity);
         }
 
-        // A pair made: say so, with the three words for whoever wants to make sure.
+        // A pair made: say so.
         if (pairing.JustPairedAt != pairedAt)
         {
             pairedAt = pairing.JustPairedAt;
             if (pairing.JustPaired.Length > 0)
-            {
-                var words = pairing.JustPairedWords;
-                Say("Paired", words.Length == 3
-                        ? $"You and {pairing.JustPaired} are paired in Entwine. To make sure, you can check that you both see: {string.Join(" · ", words)}."
-                        : $"You and {pairing.JustPaired} are paired in Entwine.",
-                    NotificationType.Success, TimeSpan.FromSeconds(12));
-            }
+                Say("Paired", $"You and {pairing.JustPaired} are paired in Entwine.", NotificationType.Success, TimeSpan.FromSeconds(8));
         }
 
         // An attempt that ended without a pair.

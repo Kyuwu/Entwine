@@ -133,6 +133,14 @@ internal sealed partial class SettingsWindow
                 ImGui.TextColored(Theme.Faint, player.WorldName);
             }
 
+            if (paired)
+            {
+                ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.PillWidth("Paired"));
+                Ui.Pill("Paired", Theme.Blue, $"You and {player.Name} are paired.");
+                ImGui.PopID();
+                continue;
+            }
+
             var seen = pairing.NearbyOf(player.Identity);
             var why = string.Empty;
             var can = player.TakesRequests && seen is { } them && pairing.CanAsk(them, out why);
@@ -173,10 +181,13 @@ internal sealed partial class SettingsWindow
             Ui.Help("Right-click a player near you and choose Send Entwine Pair Request, or target them and press Pair. You are paired the moment they accept.");
 
             var candidate = pairing.Candidate(out var why);
+
+            // Somebody the user is paired with already: their name and "Paired", as in the lists below, and no button.
+            var friend = candidate == null ? pairing.PairedTarget() : null;
             var label = "Pair";
             var width = Ui.ButtonWidth(label, FontAwesomeIcon.Link);
             ImGui.AlignTextToFramePadding();
-            if (candidate is { } them)
+            if ((candidate ?? friend) is { } them)
             {
                 Ui.Dot(Theme.Blue);
                 ImGui.SameLine(0f, 7f * S);
@@ -197,23 +208,23 @@ internal sealed partial class SettingsWindow
                 ImGui.TextColored(Theme.Muted, why);
             }
 
-            ImGui.SameLine(ImGui.GetContentRegionMax().X - width);
-            ImGui.BeginDisabled(candidate == null);
-            if (Ui.Button(label, FontAwesomeIcon.Link, primary: candidate != null))
-                pairing.StartPairing();
-            ImGui.EndDisabled();
-
-            // For a minute after a pair is made, the three words, for whoever wants to make sure nobody stood in between.
-            if (pairing.JustPaired.Length > 0 && Environment.TickCount64 - pairing.JustPairedAt < 60_000)
+            if (friend is { } paired)
             {
-                Status("paired", Theme.Good, $"You and {pairing.JustPaired} are paired.");
-                if (pairing.JustPairedWords.Length == 3)
-                {
-                    ImGui.Dummy(new Vector2(0f, 2f * S));
-                    WordChips(pairing.JustPairedWords);
-                    Ui.Help($"To make sure, you can ask {pairing.JustPaired} which three words they see. If theirs differ, somebody stood in between: remove the pair below and pair again.");
-                }
+                ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.PillWidth("Paired"));
+                Ui.Pill("Paired", Theme.Blue, $"You and {paired.Name} are paired.");
             }
+            else
+            {
+                ImGui.SameLine(ImGui.GetContentRegionMax().X - width);
+                ImGui.BeginDisabled(candidate == null);
+                if (Ui.Button(label, FontAwesomeIcon.Link, primary: candidate != null))
+                    pairing.StartPairing();
+                ImGui.EndDisabled();
+            }
+
+            // For a minute after a pair is made, a word that it worked, unless the row above says so already.
+            if (pairing.JustPaired.Length > 0 && Environment.TickCount64 - pairing.JustPairedAt < 60_000 && friend?.Name != pairing.JustPaired)
+                Status("paired", Theme.Good, $"You and {pairing.JustPaired} are paired.");
         }
         else
         {
@@ -243,35 +254,6 @@ internal sealed partial class SettingsWindow
 
     /// <summary> One to three dots that come and go, to show that something is still going on. </summary>
     private static string Dots() => new('.', 1 + (int)(Environment.TickCount64 / 500 % 3));
-
-    /// <summary> The three words to compare, side by side in the middle, from pink to blue. </summary>
-    private static void WordChips(string[] words)
-    {
-        var pad = new Vector2(18f, 9f) * S;
-        var gap = 10f * S;
-        var total = gap * Math.Max(0, words.Length - 1);
-        foreach (var word in words)
-            total += ImGui.CalcTextSize(word).X + pad.X * 2f;
-
-        var corner = ImGui.GetCursorScreenPos();
-        var room = ImGui.GetContentRegionAvail().X;
-        var height = ImGui.GetTextLineHeight() + pad.Y * 2f;
-        var x = corner.X + MathF.Max(0f, MathF.Round((room - total) * 0.5f));
-        var list = ImGui.GetWindowDrawList();
-        for (var i = 0; i < words.Length; i++)
-        {
-            var width = ImGui.CalcTextSize(words[i]).X + pad.X * 2f;
-            var colour = Theme.Blend(words.Length > 1 ? i / (float)(words.Length - 1) : 0f);
-            var min = new Vector2(x, corner.Y);
-            var max = new Vector2(x + width, corner.Y + height);
-            list.AddRectFilled(min, max, Theme.U32(colour, 0.16f), height * 0.5f);
-            list.AddRect(min, max, Theme.U32(colour, 0.65f), height * 0.5f);
-            list.AddText(min + pad, Theme.U32(Theme.Text), words[i]);
-            x += width + gap;
-        }
-
-        ImGui.Dummy(new Vector2(room, height));
-    }
 
     // ---- the people paired with ----
 

@@ -70,6 +70,9 @@ internal static class Words
     /// <summary> A hand rests on a spot on another character. </summary>
     public static bool IsTouching(HandState hand) => hand.Found && hand.Spot != null && hand.Weight > 0.01f;
 
+    /// <summary> One of the game's hands goes round somebody in a hug, as the link engine moved it this frame. </summary>
+    public static bool IsHugging(HandState hand) => hand.Use == HandUse.Hug;
+
     /// <summary> Somebody else's spot, named so it is clear whose it is: "Emi's left side of the waist". </summary>
     public static string SpotLabel(SpotState spot) => $"{spot.Owner.Label}'s {spot.Setup.Name.ToLowerInvariant()}";
 

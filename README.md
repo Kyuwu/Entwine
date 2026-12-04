@@ -8,7 +8,10 @@ through their bones, on top of whatever animation is playing:
   the places on their own body that others may touch, and whether their own hands reach out. You can also drag
   one of your hands onto a place in the game, where it stays whenever the two of you are close enough.
 - **Hugs**: stand face to face close for a moment and the arms go round each other, one pair over the shoulders
-  and the other round the waist, with the upper bodies leaning in. Both sides switch it on.
+  and the other round the waist, with the upper bodies leaning in and the heads beside each other. Both sides
+  switch it on.
+- **One thing at a time**: each hand does one thing at once. A hand you placed comes first, then a hug, then
+  holding hands, then reaching out on its own.
 - **Plugs and sockets** (the adult parts of bodies built on the IVCS skeleton, plus mouth and tongue) bend toward
   each other, go in, and react to depth. Adult content only.
 - **Toys** (adult content only): your toys follow what your own character feels, through Intiface Central on
@@ -78,9 +81,8 @@ character has. There are three ways to get there.
 **Pair in Entwine.** No other plugin needed. Open the settings window, go to the **Pairs** page and switch
 pairing on. Then right-click a friend's character and choose **Send Entwine Pair Request** (or target them and
 press **Pair**). They get a notification with Accept and Decline, and once they accept, your two plugins hand each
-other the parts you chose for your own characters whenever you meet. Afterwards both of you see the same three
-words: compare them if you want to be sure nobody stood in between. Each pair can be switched to "share nothing"
-or removed again on the same page, where you can also switch pair requests off, or let nearby Entwine users find
+other the parts you chose for your own characters whenever you meet. Each pair can be switched to "share
+nothing" or removed again on the same page, where you can also switch pair requests off, or let nearby Entwine users find
 you.
 
 The two plugins do not talk to each other directly. Each leaves its setup in a small mailbox on the internet,

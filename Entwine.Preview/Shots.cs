@@ -29,6 +29,9 @@ internal static class Shots
     /// <summary> Set before a picture is taken: the mouse wheel is turned by this much at this place first. </summary>
     private static (Vector2 At, float Amount)? wheelNext;
 
+    /// <summary> Set before a picture is taken: the mouse rests here last, to show what it shows under it. </summary>
+    private static Vector2? hoverNext;
+
     /// <summary> How often the pairing did not get where a picture needed it in time, so that picture shows the wrong moment. </summary>
     private static int waitedInVain;
 
@@ -38,6 +41,15 @@ internal static class Shots
         output = outputFolder;
         fonts = fontFolder;
         waitedInVain = 0;
+
+        // ENTWINE_ONLY=touch takes only the pictures of the Touch card's placed hands and of the Other characters page.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "touch")
+        {
+            PlacedCard();
+            OthersPage();
+            LongNames();
+            return 0;
+        }
 
         // The main window.
         var game = Populated();
@@ -122,6 +134,10 @@ internal static class Shots
         Spots();
         Touch();
         Hug();
+        HugPlace();
+        PlacedCard();
+        OthersPage();
+        LongNames();
         Toys();
 
         // The main window as somebody sees it the first time, and switched off.
@@ -283,7 +299,8 @@ internal static class Shots
             "Right hand, free: X 2.0, Y -3.0, Z 1.5 cm");
     }
 
-    private static void BodyShot(string name, FakeGame game, object part, Vector3 lookAt, Vector3 direction, float pixelsPerMetre, string caption)
+    /// <param name="drag"> A hand dragged with the mouse while the picture is taken: from one place in the world toward another, the button still held. </param>
+    private static void BodyShot(string name, FakeGame game, object part, Vector3 lookAt, Vector3 direction, float pixelsPerMetre, string caption, (Vector3 From, Vector3 To)? drag = null)
     {
         var size = new Vector2(640, 520);
         var screen = new Screen((int)size.X, (int)size.Y, fonts);
@@ -301,10 +318,23 @@ internal static class Shots
         ((System.Collections.IList)typeof(Overlay).GetField("spotParts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(game.Plugin.Overlay)!).Clear();
 
         game.Camera = point => Project(point);
-        for (var frame = 0; frame < 2; frame++)
+        for (var frame = 0; frame < (drag == null ? 2 : 6); frame++)
         {
+            // Over the handle, then the button down on it, then on the way to where it goes. It is never let go,
+            // which would put the hand there.
+            if (drag is { } d)
+            {
+                if (frame == 0)
+                    screen.MoveMouse(Project(d.From));
+                else if (frame == 2)
+                    screen.Press(Project(d.From));
+                else if (frame == 4)
+                    screen.MoveMouse(Project(d.To));
+            }
+
             screen.Frame(() =>
             {
+                game.Stepped();
                 var list = ImGui.GetBackgroundDrawList();
                 foreach (var body in game.Bodies)
                 {
@@ -459,6 +489,380 @@ internal static class Shots
 
         BodyShot("body-hug-side", game, new object(), new Vector3(0f, 1.1f, 0.2f), new Vector3(-1f, -0.1f, 0f), 520f, "Aria and Mira in a hug, from the side");
         BodyShot("body-hug-above", game, new object(), new Vector3(0f, 1.1f, 0.2f), new Vector3(0.05f, -1f, 0.1f), 700f, "The same from above");
+        BodyShot("body-hug-heads", game, new object(), new Vector3(0f, 1.42f, 0.2f), new Vector3(0f, -0.15f, 1f), 1400f,
+            "The two heads in the hug, seen from behind Aria: the faces pass beside each other");
+    }
+
+    /// <summary>
+    /// The scene the user tested: both have hugs on, the pair offers six places, the user's hands reach out and
+    /// are put on her waist and hip, one hand takes hold from 60 cm, and the user places hands while the two hug.
+    /// What is drawn over the game, and the Touch card at that moment.
+    /// </summary>
+    private static void HugPlace()
+    {
+        var game = new FakeGame();
+        game.LogIn("Aria Vale");
+        game.Config.Enabled = true;
+        game.Config.HandsEnabled = true;
+        var mine = game.Config.SetupFor("Aria Vale");
+        mine.Hugs = true;
+        foreach (var hand in mine.Hands!)
+        {
+            hand.Touch = true;
+            hand.TouchDistance = 0.2f;
+        }
+
+        var right = mine.Hands!.First(h => h.Name == "Right hand");
+        var left = mine.Hands!.First(h => h.Name == "Left hand");
+        right.GrabDistance = 0.6f;
+        left.GrabDistance = 0.2f;
+        (left.PinTo, left.PinSpot) = ("Mira Sol", "Right side of the waist");
+        (right.PinTo, right.PinSpot) = ("Mira Sol", "Left hip");
+        game.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
+
+        var theirs = CharacterSetup.CreateDefault("Mira Sol");
+        theirs.Hugs = true;
+        foreach (var id in new[] { PartTemplates.Thighs, PartTemplates.Cheeks, PartTemplates.Head, PartTemplates.Shoulders, PartTemplates.Waist, PartTemplates.Hips })
+            PartTemplates.Set(theirs, id, true);
+        theirs.Sanitize();
+        var pair = game.Add("Mira Sol", FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f), SetupSource.Pair, theirs);
+        game.Received(pair, 12, theirs);
+        game.Play(240);
+
+        var main = new MainWindow(game.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        game.Plugin.Placer.Toggle();
+        BodyShot("body-hug-place", game, new object(), new Vector3(0f, 1.1f, 0.2f), new Vector3(-1f, -0.2f, 0.35f), 520f,
+            "Placing hands while the two hug: everything drawn over the game");
+
+        // Dragging the left hand toward her head: the places that hand can reach show in full.
+        var leftState = game.Bodies[0].Member.Runtime.Hands.First(h => h.Setup.Name == "Left hand");
+        var head = game.Bodies[1].Member.Runtime.Spots.First(s => s.Setup.Name == "Head");
+        BodyShot("body-hug-place-drag", game, new object(), new Vector3(0f, 1.1f, 0.2f), new Vector3(-1f, -0.2f, 0.35f), 520f,
+            "Dragging the left hand toward her head", (leftState.ShownGripWorld, head.WorldPos + new Vector3(0f, 0.04f, 0f)));
+        Shoot("main-hug-place", main, new Vector2(470, 1020));
+        game.Plugin.Placer.Toggle();
+        Shoot("main-hug-place-done", main, new Vector2(470, 1020));
+
+        // The sliders of the holding row open: how close each hand takes hold, right where the order is.
+        var parts = typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
+        var touchAdjust = typeof(PartsEditor).GetField("touchAdjust", BindingFlags.NonPublic | BindingFlags.Instance);
+        if (touchAdjust != null)
+        {
+            touchAdjust.SetValue(parts, Enum.Parse(Nullable.GetUnderlyingType(touchAdjust.FieldType)!, "Holding"));
+            Shoot("main-touch-row-adjust", main, new Vector2(470, 1020));
+            touchAdjust.SetValue(parts, null);
+        }
+    }
+
+    /// <summary>
+    /// The scene of the Touch card's own pictures: the user facing a pair with long names, who offers six places, and
+    /// standing close; reaching out off, so every hand that rests somewhere was put there. Optionally another pair
+    /// beside them who offers no place at all.
+    /// </summary>
+    private static FakeGame PlacedScene(bool hugs, Action<CharacterSetup>? mine = null, Action<CharacterSetup>? emi = null, bool dui = false, bool emiHere = true, int frames = 240)
+    {
+        var game = new FakeGame();
+        game.LogIn("Aria Vale");
+        game.Config.Enabled = true;
+        game.Config.HandsEnabled = true;
+        game.Config.AdultContent = false;
+        var setup = game.Config.SetupFor("Aria Vale");
+        setup.Hugs = hugs;
+        foreach (var hand in setup.Hands!)
+            hand.Touch = false;
+        mine?.Invoke(setup);
+        game.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
+
+        var theirs = CharacterSetup.CreateDefault(Emi);
+        theirs.Hugs = hugs;
+        foreach (var id in new[] { PartTemplates.Thighs, PartTemplates.Cheeks, PartTemplates.Head, PartTemplates.Shoulders, PartTemplates.Waist, PartTemplates.Hips })
+            PartTemplates.Set(theirs, id, true);
+        emi?.Invoke(theirs);
+        theirs.Sanitize();
+        var pair = game.Add(Emi, emiHere ? FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f, 0.94f) : null, SetupSource.Pair, theirs);
+        game.Received(pair, 12, theirs);
+
+        if (dui)
+        {
+            // Plays Entwine and pairs, but switched on no place on their own body.
+            var duis = CharacterSetup.CreateDefault(Dui);
+            foreach (var template in PartTemplates.Spots)
+                PartTemplates.Set(duis, template.Id, false);
+            duis.Sanitize();
+            var body = game.Add(Dui, FakeCharacter.WithSockets(new Vector3(0.75f, 0f, 0.55f), 235f), SetupSource.Pair, duis);
+            game.Received(body, 14, duis);
+        }
+
+        game.Play(frames);
+        return game;
+    }
+
+    private const string Emi = "Emi Ouroboros", Dui = "Dui Cat";
+
+    /// <summary>
+    /// The Touch card's placed row and the list under it, at the narrowest main window and with long names: one
+    /// hand placed, both placed in a hug, placing with somebody who allows no places, and each reason a hand waits.
+    /// </summary>
+    private static void PlacedCard()
+    {
+        var narrow = new Vector2(430, 1000);
+        var wide = new Vector2(470, 1000);
+
+        // One hand on her left shoulder: the place by its own name, side and all.
+        var one = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder"));
+        var main = new MainWindow(one.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        Shoot("touch-430-one-placed", main, narrow);
+        Shoot("touch-470-one-placed", main, wide);
+        hoverNext = new Vector2(250, 450);
+        Shoot("touch-430-one-placed-hover", main, narrow);
+
+        // Both hands on her shoulders while the two hug: a count and the first hand's place; the hug only leans in.
+        var both = PlacedScene(hugs: true, mine: m =>
+        {
+            (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder");
+            (m.Hands[1].PinTo, m.Hands[1].PinSpot) = (Emi, "Right shoulder");
+        });
+        main = new MainWindow(both.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        Shoot("touch-430-both-placed-hug", main, narrow);
+        Shoot("touch-470-both-placed-hug", main, wide);
+        hoverNext = new Vector2(265, 462);
+        Shoot("touch-430-both-placed-hover", main, narrow);
+        both.Plugin.Placer.Toggle();
+        Shoot("touch-430-both-placed-placing", main, narrow);
+        both.Plugin.Placer.Toggle();
+        main.Show(MainWindow.Tab.Scene);
+        Shoot("scene-430-both-placed-hug", main, new Vector2(430, 520));
+
+        // Placing, nothing put anywhere yet, and Dui Cat beside them offers no place: one line says so.
+        var placing = PlacedScene(hugs: false, dui: true);
+        main = new MainWindow(placing.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        placing.Plugin.Placer.Toggle();
+        Shoot("touch-430-placing-nobody", main, narrow);
+        BodyShot("body-placing-no-places", placing, new object(), new Vector3(0.3f, 1.0f, 0.3f), new Vector3(0.1f, -0.25f, 1f), 360f,
+            "Placing hands: Dui Cat allows no places, so there are no rings on them");
+        placing.Plugin.Placer.Toggle();
+
+        // Placing with both hands put somewhere: the list, shortened where it has to be, and why a hand waits.
+        var waiting = PlacedScene(hugs: false, mine: m =>
+        {
+            (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left side of the waist");
+            (m.Hands[1].PinTo, m.Hands[1].PinSpot) = (Emi, "Right shoulder");
+            m.Hands[1].Enabled = false;
+        }, emi: t => PartTemplates.Set(t, PartTemplates.Waist, false));
+        main = new MainWindow(waiting.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        Shoot("touch-430-waiting-done", main, narrow);
+        waiting.Plugin.Placer.Toggle();
+        Shoot("touch-430-waiting-placing", main, narrow);
+        waiting.Plugin.Placer.Toggle();
+
+        // Not linking with her: "Who can link with me" is set to pairs only and she is not one.
+        var linking = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder"));
+        linking.Bodies[0].Member.Runtime.IsLocal = true;
+        linking.Bodies[1].Member.Runtime.Kin = Kin.Other;
+        linking.Config.LinkWith = LinkWith.PairsOnly;
+        var engine = (LinkEngine)typeof(Deformer).GetField("engine", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(linking.Deformer)!;
+        engine.LinkWith = LinkWith.PairsOnly;
+        linking.Play(120);
+        main = new MainWindow(linking.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        linking.Plugin.Placer.Toggle();
+        Shoot("touch-430-waiting-not-linking", main, narrow);
+        linking.Plugin.Placer.Toggle();
+        engine.LinkWith = LinkWith.Everyone;
+
+        // Another hand has the place: Dui Cat's own hand rests on her left shoulder, where the user put a hand too.
+        var taken = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder"), dui: true, frames: 1);
+        var duiSetup = taken.Bodies.First(b => b.Name == Dui).Member.Runtime.Setup;
+        (duiSetup.Hands![1].PinTo, duiSetup.Hands[1].PinSpot) = (Emi, "Left shoulder");
+        taken.Bodies.First(b => b.Name == Dui).Character.Place(new Vector3(0.30f, 0f, 0.62f), 215f, 1f);
+        taken.Bodies.First(b => b.Name == "Aria Vale").Character.Place(new Vector3(-0.15f, 0f, -0.25f), 0f, 1f);
+        taken.Play(240);
+        main = new MainWindow(taken.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        taken.Plugin.Placer.Toggle();
+        Shoot("touch-430-waiting-taken", main, narrow);
+        taken.Plugin.Placer.Toggle();
+
+        // She is not here.
+        var away = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder"), emiHere: false);
+        main = new MainWindow(away.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        Shoot("touch-430-waiting-away", main, narrow);
+    }
+
+    /// <summary>
+    /// The Other characters page: for a player who sends their own setup there is nothing to edit until the user sets
+    /// it aside; then, as for a character set up by hand, the cards say whose they are and use the name.
+    /// </summary>
+    private static void OthersPage()
+    {
+        var game = PlacedScene(hugs: true, dui: true);
+        game.Config.DebugSetups = true;
+        var settings = new SettingsWindow(game.Plugin);
+        SetPage(settings, SettingsWindow.Page.Others, Dui);
+        Shoot("settings-others-theirs", settings, new Vector2(800, 520));
+
+        game.Config.SetPrefersOwn(Dui, true);
+        game.Assign();
+        Shoot("settings-others-set-aside", settings, new Vector2(800, 1120));
+
+        // The rarely used setting of the hug row open: the arms by name.
+        var parts = typeof(SettingsWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(settings)!;
+        var touchAdjust = typeof(PartsEditor).GetField("touchAdjust", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        touchAdjust.SetValue(parts, Enum.Parse(Nullable.GetUnderlyingType(touchAdjust.FieldType)!, "Hug"));
+        Shoot("settings-others-set-aside-hug", settings, new Vector2(660, 1120));
+        touchAdjust.SetValue(parts, null);
+        game.Config.SetPrefersOwn(Dui, false);
+        game.Assign();
+    }
+
+    private const string Long = "Emerentiana Ouroboros";
+
+    /// <summary>
+    /// The user beside <see cref="Long"/>, a pair who offers six places, and any others given, who offer none; the
+    /// user's hands reach out to nothing on their own.
+    /// </summary>
+    private static FakeGame LongScene(Action<CharacterSetup>? mine, bool hugs, Action<CharacterSetup>? hers = null, bool adult = false, params (string Name, Vector3 At, float Yaw)[] bare)
+    {
+        var game = new FakeGame();
+        game.LogIn("Aria Vale");
+        game.Config.Enabled = true;
+        game.Config.HandsEnabled = true;
+        game.Config.AdultContent = adult;
+        var setup = game.Config.SetupFor("Aria Vale");
+        setup.Hugs = hugs;
+        foreach (var hand in setup.Hands!)
+            hand.Touch = false;
+        mine?.Invoke(setup);
+        game.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
+
+        var theirs = CharacterSetup.CreateDefault(Long);
+        theirs.Hugs = hugs;
+        foreach (var id in new[] { PartTemplates.Thighs, PartTemplates.Cheeks, PartTemplates.Head, PartTemplates.Shoulders, PartTemplates.Waist, PartTemplates.Hips })
+            PartTemplates.Set(theirs, id, true);
+        hers?.Invoke(theirs);
+        theirs.Sanitize();
+        var pair = game.Add(Long, FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f), SetupSource.Pair, theirs);
+        game.Received(pair, 12, theirs);
+
+        var index = 14;
+        foreach (var (name, at, yaw) in bare)
+        {
+            var none = CharacterSetup.CreateDefault(name);
+            foreach (var template in PartTemplates.Spots)
+                PartTemplates.Set(none, template.Id, false);
+            none.Sanitize();
+            var body = game.Add(name, FakeCharacter.WithSockets(at, yaw), SetupSource.Pair, none);
+            game.Received(body, index++, none);
+        }
+
+        game.Play(240);
+        return game;
+    }
+
+    /// <summary> The same window at the narrowest main window, and with text half as large again. </summary>
+    private static void Narrow(string name, Window window, float height = 1000f)
+    {
+        Shoot($"{name}-430", window, new Vector2(430, height));
+        Shoot($"{name}-big", window, new Vector2(430, height) * 1.5f, 1.5f);
+    }
+
+    /// <summary>
+    /// Long names everywhere the second review found them cut or hidden: one hand resting while the other waits, two
+    /// hands on places with long names, who allows no places while placing, the Other characters page with "Use the
+    /// setups my pairs send" off, and another character's parts card at the narrowest settings window.
+    /// </summary>
+    private static void LongNames()
+    {
+        // One hand on her shoulder, the other put on her waist, which she has switched off: the row says one waits,
+        // and under the mouse both hands, with why.
+        var mixed = LongScene(m =>
+        {
+            (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Long, "Left shoulder");
+            (m.Hands[1].PinTo, m.Hands[1].PinSpot) = (Long, "Right side of the waist");
+        }, hugs: false, hers: t => PartTemplates.Set(t, PartTemplates.Waist, false));
+        var main = new MainWindow(mixed.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        Narrow("long-mixed", main);
+        hoverNext = new Vector2(260, 450);
+        Shoot("long-mixed-hover-430", main, new Vector2(430, 1000));
+        mixed.Plugin.Placer.Toggle();
+        Narrow("long-mixed-placing", main);
+        mixed.Plugin.Placer.Toggle();
+
+        // Both hands on the sides of her waist in a hug: where "2 hands: left side of the waist" does not fit, the
+        // places go on a line of their own under the row instead of a count alone.
+        var both = LongScene(m =>
+        {
+            (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Long, "Left side of the waist");
+            (m.Hands[1].PinTo, m.Hands[1].PinSpot) = (Long, "Right side of the waist");
+        }, hugs: true);
+        main = new MainWindow(both.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        Narrow("long-both", main);
+        hoverNext = new Vector2(300, 492);
+        Shoot("long-both-hover-430", main, new Vector2(430, 1000));
+
+        // Placing, with two and with three characters here who allow no places, with long names.
+        var nobody = LongScene(null, hugs: false, bare: [("Kyokushin Abernathy", new Vector3(0.75f, 0f, 0.55f), 235f), ("Seraphinette Valoria", new Vector3(-0.75f, 0f, 0.55f), 135f)]);
+        main = new MainWindow(nobody.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        nobody.Plugin.Placer.Toggle();
+        Narrow("long-nobody2", main);
+        nobody.Plugin.Placer.Toggle();
+
+        var three = LongScene(null, hugs: false, bare: [("Dui Cat", new Vector3(0.75f, 0f, 0.55f), 235f), ("Mira Sol", new Vector3(-0.75f, 0f, 0.55f), 135f), ("Kyokushin Abernathy", new Vector3(1.2f, 0f, 0.1f), 270f)]);
+        main = new MainWindow(three.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        three.Plugin.Placer.Toggle();
+        Narrow("long-nobody3", main);
+        three.Plugin.Placer.Toggle();
+
+        // Three long names: too long for a list, the line keeps its meaning and the names are under the mouse.
+        var longer = LongScene(null, hugs: false, bare: [("Kyokushin Abernathy", new Vector3(0.75f, 0f, 0.55f), 235f), ("Seraphinette Valoria", new Vector3(-0.75f, 0f, 0.55f), 135f), ("Bartholomew Quillfeather", new Vector3(1.2f, 0f, 0.1f), 270f)]);
+        main = new MainWindow(longer.Plugin);
+        main.Show(MainWindow.Tab.Mine);
+        longer.Plugin.Placer.Toggle();
+        Narrow("long-nobody3long", main);
+        hoverNext = new Vector2(180, 495);
+        Shoot("long-nobody3long-hover-430", main, new Vector2(430, 1000));
+        longer.Plugin.Placer.Toggle();
+
+        // The Other characters page with "Use the setups my pairs send" off: what she sent is not in use, the setup
+        // made here is, so its cards are shown, with the line that they change only what the user sees.
+        var accept = LongScene(null, hugs: true);
+        accept.Config.DebugSetups = true;
+        accept.Config.AcceptFromPairs = false;
+        accept.Assign();
+        accept.Play(30);
+        var settings = new SettingsWindow(accept.Plugin);
+        SetPage(settings, SettingsWindow.Page.Others, Long);
+        Shoot("long-accept-off-660", settings, new Vector2(660, 1200));
+        Shoot("long-accept-off-big", settings, new Vector2(660, 1200) * 1.5f, 1.5f);
+
+        // And with it on again: her choice is in use, nothing to edit.
+        accept.Config.AcceptFromPairs = true;
+        accept.Assign();
+        accept.Play(30);
+        Shoot("long-accept-on-660", settings, new Vector2(660, 560));
+
+        // Her setup set aside, adult content on: the parts card's title with three buttons beside it, at the
+        // narrowest settings window and with text half as large again.
+        accept.Config.AdultContent = true;
+        accept.Config.SetPrefersOwn(Long, true);
+        accept.Assign();
+        accept.Play(30);
+        Shoot("long-others-adult-660", settings, new Vector2(660, 1300));
+        hoverNext = new Vector2(350, 351);
+        Shoot("long-others-adult-hover-660", settings, new Vector2(660, 1300));
+        Shoot("long-others-adult-big", settings, new Vector2(660, 1300) * 1.5f, 1.5f);
+        accept.Config.SetPrefersOwn(Long, false);
+        accept.Assign();
     }
 
     /// <summary> A hand resting on a pair's waist: the scene, the Touch card, and the two bodies seen from the front. </summary>
@@ -606,6 +1010,13 @@ internal static class Shots
             screen.Wheel(wheel.At, wheel.Amount);
             Frames(4);
             screen.MoveMouse(new Vector2(-10_000f, -10_000f));
+            Frames(4);
+        }
+
+        if (hoverNext is { } hover)
+        {
+            hoverNext = null;
+            screen.MoveMouse(hover);
             Frames(4);
         }
 

@@ -22,12 +22,12 @@ connection to the mailbox or to anything else.
    Because both promises are made before either key is shown, nobody in between can choose a key to suit.
    Decline: it leaves a "no" in its own box at the meeting place, and the asking side stops at once.
 5. From the two keys each plugin works out the same secret (ECDH on P-256, then HKDF over everything both sides
-   said) and saves it: asking and accepting were the yes. Both also get the same three words.
+   said) and saves it: asking and accepting were the yes.
 
-The three words are the check that nobody stood in between. Pairing does not wait for them, so comparing them is
-up to the two players, in chat or out loud: without that check, whoever runs the mailbox could pair with each side
-under the other's name, and so could somebody who knows both names and gets to the meeting place first. Different
-words: remove the pair and pair again.
+Once two plugins really are paired with each other, nobody else can read or change what they send. What the two
+players cannot check is that they did pair with each other: earlier versions showed three words for them to
+compare, and Entwine no longer does. So whoever runs the mailbox could pair with each side under the other's name,
+and so could somebody who knows both names and gets to the meeting place first. Pair through a mailbox you trust.
 
 **Being found** is a separate switch, off until a player turns it on. While it is on, the plugin leaves a small
 mark under its own character's name and home world (a hash of them), writes it again every minute, and takes it
@@ -73,8 +73,9 @@ Each side keeps one box per pair for its own setup:
 - It keeps no log of addresses or contents. The only thing it writes to disk is the setup boxes themselves, so
   a restart does not empty them.
 
-What it cannot do: read a setup, change one without the receiver noticing, write into a box somebody else wrote
-first, or pair two players with itself in the middle without their three words differing.
+What it cannot do, between two players who really are paired with each other: read a setup, change one without
+the receiver noticing, or write into a box somebody else wrote first. What it could do while two players pair is
+said above: stand in between them.
 
 What it can do: refuse service, delete boxes, or keep someone from pairing by sitting at their meeting place.
 None of that reveals anything; pairing then simply does not work.

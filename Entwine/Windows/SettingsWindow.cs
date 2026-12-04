@@ -495,6 +495,13 @@ internal sealed partial class SettingsWindow : Window
             }
 
             var member = deformer.Find(othersName);
+
+            // A player who sends their own setup has chosen for their own character: while their choice is the one in
+            // use, there is nothing here to edit until the user deliberately sets it aside. Before, the same cards as
+            // one's own were shown for them, and a friend edited them thinking they were their own. Whether it is in
+            // use is what the scene says, not only whether something was sent: with "Use the setups my pairs send" off
+            // on the Sharing page, what they sent is ignored and the setup made here is the one in use.
+            var theirOwn = member?.Source == SetupSource.Pair;
             if (Ui.BeginCard("who"))
             {
                 ImGui.AlignTextToFramePadding();
@@ -520,25 +527,32 @@ internal sealed partial class SettingsWindow : Window
                 {
                     Ui.Wrapped("This character is not in the scene. Add it on the Scene tab to see what its body can do.");
                 }
+                else if (member.Received != null && !Config.AcceptFromPairs)
+                {
+                    // What they sent is not used at all while that switch is off: the setup made here is.
+                    Ui.Wrapped($"{member.Name}'s player sends their own setup, but \"Use the setups my pairs send\" is off on the Sharing page: below is what you see instead.", Theme.Blue);
+                }
                 else if (member.Received != null)
                 {
-                    Ui.Wrapped($"{member.Name}'s player sends their own setup ({Words.Summary(member.Received.Setup, Config.AdultContent)}).", Theme.Blue);
                     var prefer = Config.PrefersOwn(othersName);
-                    if (Ui.LabeledSwitch("Use the setup below instead of theirs", ref prefer,
-                            "Their choice is set aside on your screen and the parts you switch on below are used. Only do this to test: what they sent is what they chose for their own character."))
+                    Ui.Wrapped(prefer
+                        ? $"{member.Name}'s player sends their own setup, but you set it aside: below is what you see instead."
+                        : $"{member.Name}'s player sends their own setup ({Words.Summary(member.Received.Setup, Config.AdultContent)}), and their choice is in use. There is nothing to set here.",
+                        Theme.Blue);
+                    if (Ui.LabeledSwitch($"Set {member.Name} up myself instead", ref prefer,
+                            "Their choice is set aside on your screen only, and parts you choose are used instead. Only do this to test: what they sent is what they chose for their own character. Your own character is set up in the main window, on My character."))
                     {
                         Config.SetPrefersOwn(othersName, prefer);
                         Config.Save();
                         deformer.Refresh();
+                        theirOwn = !prefer;
                     }
-
-                    if (member.Source == SetupSource.Pair)
-                        ImGui.TextColored(Theme.Muted, "The parts below are not in use right now.");
                 }
             }
 
             Ui.EndCard();
-            parts.Draw(othersName, mine: false);
+            if (!theirOwn)
+                parts.Draw(othersName, mine: false);
         }
     }
 

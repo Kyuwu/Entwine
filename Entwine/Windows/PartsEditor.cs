@@ -68,8 +68,18 @@ internal sealed partial class PartsEditor
         }
 
         ImGui.PushID(name);
-        DrawPartsCard(setup, member, has, mine ? "My parts" : $"{name}'s parts", mine ? "mine-parts" : null);
-        DrawTouchCard(setup, member, has, mine);
+
+        // Another character's cards look like one's own: one line says whose they are, and that they change only
+        // what the user sees.
+        if (!mine)
+        {
+            Ui.Icon(FontAwesomeIcon.InfoCircle, Theme.Faint, framed: false);
+            ImGui.SameLine(0f, 6f * S);
+            Ui.Wrapped($"Only changes what you see, never what {name} sees.");
+        }
+
+        DrawPartsCard(setup, member, has, mine ? null : name, mine ? "mine-parts" : null);
+        DrawTouchCard(setup, member, has, mine, name);
         DrawAddCard(setup, member, has != null);
         DrawFooter(setup, member, mine);
         ImGui.PopID();
@@ -77,7 +87,8 @@ internal sealed partial class PartsEditor
 
     // ---- the list ----
 
-    private void DrawPartsCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, string title, string? mark)
+    /// <param name="name"> Whose parts these are, for another character; null for the user's own. </param>
+    private void DrawPartsCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, string? name, string? mark)
     {
         if (!Ui.BeginCard("parts", mark: mark))
         {
@@ -85,18 +96,42 @@ internal sealed partial class PartsEditor
             return;
         }
 
-        // The title, and three quick choices at the right.
-        Ui.Icon(FontAwesomeIcon.PuzzlePiece, Theme.Pink);
-        ImGui.SameLine(0f, 7f * S);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(title);
-
-        // With adult content off there is nothing but hands to choose between.
+        // The title, and three quick choices at the right. With adult content off there is nothing but hands to
+        // choose between.
         var adult = Config.AdultContent;
         var everything = adult ? Ui.ButtonWidth("Everything") + 4f * S : 0f;
         var handsOnly = Ui.ButtonWidth("Hands only");
         var nothing = Ui.ButtonWidth("Nothing");
-        ImGui.SameLine(ImGui.GetContentRegionMax().X - everything - handsOnly - nothing - 4f * S);
+        var buttons = everything + handsOnly + nothing + 4f * S;
+
+        Ui.Icon(FontAwesomeIcon.PuzzlePiece, Theme.Pink);
+        ImGui.SameLine(0f, 7f * S);
+        ImGui.AlignTextToFramePadding();
+
+        // Another character's long name is cut short to end before the buttons, keeping "'s parts", and shown whole
+        // under the mouse; where not even a few letters of it fit, the buttons go on a line of their own.
+        var title = name == null ? "My parts" : $"{name}'s parts";
+        var room = ImGui.GetContentRegionMax().X - buttons - 10f * S - ImGui.GetCursorPosX();
+        var shown = title;
+        var ownLine = false;
+        if (name != null && ImGui.CalcTextSize(title).X > room)
+        {
+            const string suffix = "'s parts";
+            var nameRoom = room - ImGui.CalcTextSize(suffix).X;
+            ownLine = nameRoom < ImGui.CalcTextSize("Abcdef...").X;
+            shown = ownLine
+                ? Ui.Fit(title, ImGui.GetContentRegionMax().X - ImGui.GetCursorPosX())
+                : Ui.Fit(name, nameRoom) + suffix;
+        }
+
+        ImGui.TextUnformatted(shown);
+        if (!ReferenceEquals(shown, title) && ImGui.IsItemHovered())
+            Ui.Tooltip(title);
+
+        if (!ownLine)
+            ImGui.SameLine(ImGui.GetContentRegionMax().X - buttons);
+        else
+            ImGui.SetCursorPosX(ImGui.GetContentRegionMax().X - buttons);
         if (adult)
         {
             if (Ui.Button("Everything", tooltip: "Switches on every ready-made part. Parts this body has no bones for simply stay idle."))
@@ -405,7 +440,7 @@ internal sealed partial class PartsEditor
                 var handState = StateOf(member.Runtime, hand);
                 if (handState == null || !handState.Found)
                     return (handState?.Problem is { Length: > 0 } problem3 ? problem3 : "ready", Theme.Warn);
-                if (handState.Standard && hand.Enabled && member.Runtime.HugPartner is { } hugged && member.Runtime.HugWeight > 0.01f)
+                if (Words.IsHugging(handState) && member.Runtime.HugPartner is { } hugged)
                     return ($"hugging {hugged.Label}", Theme.Blend(0.5f));
                 if (Words.IsHolding(handState))
                     return (Words.Holding(handState), Theme.Blend(0.5f));
@@ -816,8 +851,14 @@ internal sealed partial class PartsEditor
             Say("Back to the defaults for IVCS bodies.", bad: false);
         }
 
+        // At the right, or on a line of its own where the window is too narrow for all four.
         var every = showEverySetting ? "Hide every setting" : "Every setting";
-        ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(every, FontAwesomeIcon.SlidersH));
+        ImGui.SameLine();
+        var everyX = ImGui.GetContentRegionMax().X - Ui.ButtonWidth(every, FontAwesomeIcon.SlidersH);
+        if (everyX < ImGui.GetCursorPosX())
+            ImGui.NewLine();
+        else
+            ImGui.SameLine(everyX);
         if (Ui.Button(every, FontAwesomeIcon.SlidersH, tooltip: "Every setting of every part, bone names included. Most people never need this."))
             showEverySetting = !showEverySetting;
 

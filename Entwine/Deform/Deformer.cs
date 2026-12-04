@@ -393,6 +393,9 @@ internal sealed unsafe class Deformer
     /// </summary>
     public long LastStepAt { get; private set; }
 
+    /// <summary> True when these two may link as far as the user's choice of who goes: as the engine judged it last frame. </summary>
+    public bool MayLink(SceneMember a, SceneMember b) => engine.MayLink(a.Runtime, b.Runtime);
+
     public Deformer(Plugin plugin)
     {
         this.plugin = plugin;
@@ -767,6 +770,11 @@ internal sealed unsafe class Deformer
                 member.Runtime.Spots.Clear();
                 member.Runtime.HugWanted = member.Runtime.HugPartner = null;
                 member.Runtime.HugWeight = member.Runtime.HugVelocity = 0f;
+                member.Runtime.HugIn = member.Runtime.HugInVelocity = member.Runtime.HugOver = member.Runtime.HugOverVelocity = 0f;
+                member.Runtime.HugDoubt = 0f;
+                member.Runtime.HugHold = 1f;
+                member.Runtime.HugHoldVelocity = 0f;
+                member.Runtime.HugWhy = null;
             }
 
             LastStepAt = 0;

@@ -107,7 +107,7 @@ internal sealed class PairService : IDisposable
 
     public long JustPairedAt { get; private set; }
 
-    /// <summary> The three words of the pair just made. Both sides see the same ones, for whoever wants to check. </summary>
+    /// <summary> The three words of the pair just made; both sides get the same ones. Checked offline, no longer shown. </summary>
     public string[] JustPairedWords { get; private set; } = [];
 
     /// <summary> Who is asking to pair right now, oldest first. </summary>
@@ -521,7 +521,24 @@ internal sealed class PairService : IDisposable
             return null;
         }
 
+        // A pair is not made again while it stands: that would only swap its secret and blink both characters out of
+        // the scene for a moment. One the other side has left, or whose box no longer works, may be made again.
+        if (IsPaired(target.Value.Identity) && !PairBroken(target.Value.Identity))
+        {
+            why = $"You and {target.Value.Name} are paired already.";
+            return null;
+        }
+
         return HasRoom(me.Value.Identity, target.Value.Identity, out why) ? target : null;
+    }
+
+    /// <summary> The targeted player when the user is paired with them already and the pair stands: then there is no Pair to press. </summary>
+    public Seen? PairedTarget()
+    {
+        if (!Running || Me() is not { } me || Target() is not { } target || target.Identity == me.Identity)
+            return null;
+
+        return IsPaired(target.Identity) && !PairBroken(target.Identity) ? target : null;
     }
 
     /// <summary> Whether a pair with this player fits: pairing again with somebody always does. </summary>
@@ -549,6 +566,25 @@ internal sealed class PairService : IDisposable
         foreach (var link in config.Links ?? [])
         {
             if (link.Identity == identity && link.IsFor(Identity))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True when a pair with this player has come apart: the other side left it (its last word was an empty setup), or
+    /// the pair's box is held elsewhere or no longer opens.
+    /// </summary>
+    private bool PairBroken(string identity)
+    {
+        foreach (var link in config.Links ?? [])
+        {
+            if (link.Identity != identity || !link.IsFor(Identity))
+                continue;
+
+            var status = StatusOf(link);
+            if (status.Received is { Length: 0 } || status.Problem.Length > 0)
                 return true;
         }
 

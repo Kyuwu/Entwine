@@ -216,6 +216,26 @@ internal sealed unsafe class FakeGame
         return body;
     }
 
+    /// <summary>
+    /// As the deformer's upkeep does after a setting that changes who uses which setup (Deformer.AssignSetups), by the
+    /// same rules, on the made-up scene: what a pair sent is kept, only which setup is in use changes.
+    /// </summary>
+    public void Assign()
+    {
+        foreach (var body in Bodies)
+        {
+            var member = body.Member;
+            if (member.Name == LocalName)
+                (member.Source, member.Runtime.Setup) = (SetupSource.Mine, Config.SetupFor(member.Name));
+            else if (member.Received != null && Config.AcceptFromPairs && !(Config.DebugSetups && Config.PrefersOwn(member.Name)))
+                (member.Source, member.Runtime.Setup) = (SetupSource.Pair, member.Received.Setup);
+            else if (Config.DebugSetups)
+                (member.Source, member.Runtime.Setup) = (SetupSource.Debug, Config.SetupFor(member.Name));
+            else
+                (member.Source, member.Runtime.Setup) = (SetupSource.None, member.NoSetup);
+        }
+    }
+
     /// <summary> Lets the real engine work on the made-up bodies for a while, as the game would frame by frame. </summary>
     public void Play(int frames)
     {
@@ -248,7 +268,15 @@ internal sealed unsafe class FakeGame
                     body.Editor.End();
             }
         }
+
+        Stepped();
     }
+
+    /// <summary>
+    /// As if the deformer had just worked out a frame. What is drawn over the game for placing hands only shows
+    /// while the bodies are being moved, and this engine is not the deformer's own.
+    /// </summary>
+    public void Stepped() => typeof(Deformer).GetProperty(nameof(Deformer.LastStepAt))!.SetValue(Deformer, Environment.TickCount64);
 
     /// <summary> The user's own character as pairing names it. </summary>
     public string Identity => PairCrypto.Identity(LocalName, HomeWorld);
