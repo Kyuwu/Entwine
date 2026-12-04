@@ -130,18 +130,20 @@ internal static class Ui
         var rounding = size.Y * 0.5f;
         if (on)
         {
-            list.AddRectFilled(min, min + size, Theme.U32(colour, hovered ? 0.28f : 0.18f), rounding);
-            list.AddRect(min, min + size, Theme.U32(colour, 0.55f), rounding);
+            list.AddRectFilled(min, min + size, Theme.U32(colour, hovered ? 0.42f : 0.32f), rounding);
+            list.AddRect(min, min + size, Theme.U32(colour, 0.95f), rounding, ImDrawFlags.None, 1.5f * S);
         }
         else
         {
-            list.AddRectFilled(min, min + size, Theme.U32(hovered ? Theme.RaisedHover : Theme.Raised), rounding);
+            if (hovered)
+                list.AddRectFilled(min, min + size, Theme.U32(Theme.RaisedHover, 0.6f), rounding);
+            list.AddRect(min, min + size, Theme.U32(hovered ? Theme.Muted : Theme.Line), rounding, ImDrawFlags.None, S);
         }
 
-        var ink = Theme.U32(on ? colour : Theme.Muted);
+        var ink = Theme.U32(on ? colour : Theme.Faint);
         if (icon is { } shownIcon)
             IconAt(list, shownIcon, new Vector2(min.X + pad + iconSize.X * 0.5f, min.Y + size.Y * 0.5f), ink);
-        list.AddText(new Vector2(min.X + pad + iconSize.X + gap, min.Y + (size.Y - textSize.Y) * 0.5f), Theme.U32(on ? Theme.Text : Theme.Muted), shown);
+        list.AddText(new Vector2(min.X + pad + iconSize.X + gap, min.Y + (size.Y - textSize.Y) * 0.5f), Theme.U32(on ? Theme.Text : Theme.Faint), shown);
 
         if (tooltip != null && hovered)
             Tooltip(tooltip);

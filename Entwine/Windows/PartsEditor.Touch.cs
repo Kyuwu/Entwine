@@ -936,8 +936,9 @@ internal sealed partial class PartsEditor
             var on = PartTemplates.IsOn(setup, template.Id);
             var onBody = has == null || Array.TrueForAll(template.Needs, has.Contains);
 
-            // Words only: the same hand on every chip said nothing the heading does not.
-            var width = Ui.ChipWidth(template.Label, null);
+            // A tick when it is on, plain when it is off: the state reads at a glance.
+            FontAwesomeIcon? mark = on && onBody ? FontAwesomeIcon.Check : null;
+            var width = Ui.ChipWidth(template.Label, mark);
             if (!first)
             {
                 ImGui.SameLine(0f, gap);
@@ -956,7 +957,7 @@ internal sealed partial class PartsEditor
 
             ImGui.PushID(template.Id);
             ImGui.BeginDisabled(!onBody);
-            if (Ui.Chip(template.Label, null, on && onBody, colour, tip))
+            if (Ui.Chip(template.Label, mark, on && onBody, colour, tip))
             {
                 PartTemplates.Set(setup, template.Id, !on);
                 Config.Save();
