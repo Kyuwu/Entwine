@@ -10,6 +10,22 @@ if (args.Contains("emotes"))
     return 0;
 }
 
+// "hold" prints how held hands sit between a standing body and a seated one, scene by scene over the first three
+// seconds; a folder after it gets the bones of a few frames for drawing. "holdscan" tries the seated body all round
+// the standing one ("holdscan standing": a standing one) and lists the worst holds.
+if (args.Contains("hold"))
+{
+    var at = Array.IndexOf(args, "hold");
+    HoldSeatedTests.Probe(at + 1 < args.Length ? args[at + 1] : null);
+    return 0;
+}
+
+if (args.Contains("holdscan"))
+{
+    HoldSeatedTests.Scan(standing: args.Contains("standing"));
+    return 0;
+}
+
 // "pins" prints, frame by frame, how put-on hands and holding hands share a hand; "pinscan" tries a range of
 // distances and sways.
 if (args.Contains("pins"))
@@ -54,6 +70,7 @@ RigTests.Run(t);
 var scenes = t.Passed + t.Failed - solver;
 HandTests.Run(t);
 HandLookTests.Run(t);
+HoldSeatedTests.Run(t);
 EmoteTests.Run(t);
 StayTests.Run(t);
 TouchTests.Run(t);

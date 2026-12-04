@@ -42,6 +42,13 @@ internal static class Shots
         fonts = fontFolder;
         waitedInVain = 0;
 
+        // ENTWINE_ONLY=hold takes only the pictures of held hands between a standing body and a seated one.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "hold")
+        {
+            HoldSeated();
+            return 0;
+        }
+
         // ENTWINE_ONLY=touch takes only the pictures of the Touch card's placed hands and of the Other characters page.
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "toasts")
         {
@@ -141,6 +148,7 @@ internal static class Shots
         Touch();
         Hug();
         HugPlace();
+        HoldSeated();
         PlacedCard();
         OthersPage();
         LongNames();
@@ -498,6 +506,114 @@ internal static class Shots
         BodyShot("body-hug-above", game, new object(), new Vector3(0f, 1.1f, 0.2f), new Vector3(0.05f, -1f, 0.1f), 700f, "The same from above");
         BodyShot("body-hug-heads", game, new object(), new Vector3(0f, 1.42f, 0.2f), new Vector3(0f, -0.15f, 1f), 1400f,
             "The two heads in the hug, seen from behind Aria: the faces pass beside each other");
+    }
+
+    /// <summary>
+    /// Holding hands with somebody sitting down, as the user did in the game: Aria stands, Mira sits on the edge of a
+    /// seat in front of her, her shoulders 40 cm lower, and Aria's right hand, which reaches 60 cm, holds Mira's left.
+    /// Then the same between two standing bodies side by side, the look approved in the game. Each from the side and
+    /// from above, close up on the two hands.
+    /// </summary>
+    private static void HoldSeated()
+    {
+        foreach (var (name, seated, at, yaw) in new[]
+                 {
+                     ("seated", true, new Vector3(0f, 0f, 0.35f), 180f),
+                     ("standing", false, new Vector3(-0.60f, 0f, 0f), 0f),
+                 })
+        {
+            var game = new FakeGame();
+            game.LogIn("Aria Vale");
+            game.Config.Enabled = true;
+            game.Config.HandsEnabled = true;
+            var mine = game.Config.SetupFor("Aria Vale");
+            mine.Hands!.First(h => h.Name == "Right hand").GrabDistance = 0.6f;
+            mine.Hands!.First(h => h.Name == "Left hand").Enabled = false;
+            game.Add("Aria Vale", FakeCharacter.WithSockets(Vector3.Zero, 0f, 0.95f), SetupSource.Mine);
+
+            var theirs = CharacterSetup.CreateDefault("Mira Sol");
+            theirs.Hands!.First(h => h.Name == "Right hand").Enabled = false;
+            theirs.Sanitize();
+            var body = seated ? FakeCharacter.Seated(at, yaw) : FakeCharacter.WithSockets(at, yaw);
+            var pair = game.Add("Mira Sol", body, SetupSource.Pair, theirs);
+            game.Received(pair, 12, theirs);
+            game.Play(180);
+
+            var a = game.Bodies[0].Character;
+            var b = game.Bodies[1].Character;
+            var middle = (a.WorldNow("j_te_r") + a.WorldNow("j_naka_a_r") + b.WorldNow("j_te_l") + b.WorldNow("j_naka_a_l")) * 0.25f;
+            var who = seated ? "Aria standing holds seated Mira's left hand" : "Aria and Mira standing side by side";
+            HoldShot($"body-hold-{name}-side", game, middle, seated ? new Vector3(1f, -0.15f, 0.1f) : new Vector3(0.1f, -0.15f, 1f), 2600f, $"{who}, from the side");
+            HoldShot($"body-hold-{name}-above", game, middle, new Vector3(0.05f, -1f, 0.1f), 2600f, $"{who}, from above");
+            HoldShot($"body-hold-{name}-whole", game, middle + new Vector3(0f, 0.25f, 0f), seated ? new Vector3(1f, -0.1f, 0.05f) : new Vector3(0.05f, -0.1f, 1f), 420f, $"{who}");
+        }
+    }
+
+    /// <summary>
+    /// The bodies as stick figures, with the two held hands drawn out: Aria's right hand red, Mira's left hand blue,
+    /// each index finger darker and each palm as a filled triangle from the wrist to the index and little fingers.
+    /// </summary>
+    private static void HoldShot(string name, FakeGame game, Vector3 lookAt, Vector3 direction, float pixelsPerMetre, string caption)
+    {
+        var size = new Vector2(640, 520);
+        var screen = new Screen((int)size.X, (int)size.Y, fonts);
+        var forward = Vector3.Normalize(direction);
+        var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+        var up = Vector3.Cross(right, forward);
+        Vector2 Project(Vector3 point)
+        {
+            var from = point - lookAt;
+            return size * 0.5f + new Vector2(Vector3.Dot(from, right), -Vector3.Dot(from, up)) * pixelsPerMetre;
+        }
+
+        static bool InHand(string bone, string side)
+            => bone.EndsWith($"_{side}") && (bone.StartsWith("j_te") || bone.StartsWith("j_naka") || bone.StartsWith("iv_naka") || bone.StartsWith("j_hito")
+                                              || bone.StartsWith("iv_hito") || bone.StartsWith("j_kusu") || bone.StartsWith("j_ko") || bone.StartsWith("j_oya"));
+
+        screen.Frame(() =>
+        {
+            var list = ImGui.GetBackgroundDrawList();
+            for (var i = 0; i < game.Bodies.Count; i++)
+            {
+                var character = game.Bodies[i].Character;
+                var side = i == 0 ? "r" : "l";
+                var colour = i == 0 ? 0xFF5050E8u : 0xFFE89040u;
+                var index = i == 0 ? 0xFF2020A0u : 0xFFA05010u;
+
+                // The palm, behind the bones.
+                var palm = new[] { character.WorldNow($"j_te_{side}"), character.WorldNow($"j_hito_a_{side}"), character.WorldNow($"j_ko_a_{side}") };
+                list.AddTriangleFilled(Project(palm[0]), Project(palm[1]), Project(palm[2]), (colour & 0x00FFFFFFu) | 0x60000000u);
+
+                for (var p = 0; p < character.Partials.Length; p++)
+                {
+                    var bones = character.Partials[p].Bones;
+                    foreach (var bone in bones)
+                    {
+                        if (bone.Parent < 0)
+                            continue;
+
+                        var from = Project(character.WorldNow(bones[bone.Parent].Name, p));
+                        var to = Project(character.WorldNow(bone.Name, p));
+                        if (InHand(bone.Name, side))
+                        {
+                            list.AddLine(from, to, bone.Name.Contains("hito") ? index : colour, 3f);
+                            list.AddCircleFilled(to, 3f, bone.Name.Contains("hito") ? index : colour);
+                        }
+                        else
+                        {
+                            list.AddLine(from, to, 0xFF8A847E, 1.5f);
+                        }
+                    }
+                }
+            }
+
+            list.AddText(new Vector2(14, 12), 0xFFFFFFFF, caption);
+            list.AddText(new Vector2(14, 30), 0xFFB0B0B0, "red: Aria's right hand, blue: Mira's left; darker: the index fingers; filled: the palms");
+        });
+
+        var file = Path.Combine(output, name + ".png");
+        screen.Save(file);
+        Console.WriteLine(file);
     }
 
     /// <summary>

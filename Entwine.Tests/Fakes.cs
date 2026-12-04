@@ -268,6 +268,32 @@ internal sealed unsafe class FakeCharacter : IDisposable
         return new FakeCharacter(position, yaw, scale, main, Face(main), Hair(main));
     }
 
+    /// <summary>
+    /// A body with sockets sitting on the edge of a seat: everything from the hips up lowered by <paramref name="drop"/>,
+    /// so its shoulders are that much lower than a standing body's, and the thighs forward. The arms hang as made.
+    /// </summary>
+    public static FakeCharacter Seated(Vector3 position, float yaw, float drop = 0.40f)
+    {
+        var body = WithSockets(position, yaw);
+        foreach (var partial in body.Partials)
+        {
+            foreach (var bone in partial.Bones)
+            {
+                if (bone.Name != "n_root")
+                    bone.Pos.Y -= drop;
+            }
+        }
+
+        foreach (var side in new[] { "r", "l" })
+        {
+            var knee = body.Rest($"j_asi_b_{side}");
+            knee.Pos = new Vector3(knee.Pos.X, body.Rest($"j_asi_a_{side}").Pos.Y + 0.02f, 0.40f);
+        }
+
+        body.ResetPose();
+        return body;
+    }
+
     /// <summary> The upper back, and two legs from the hips to the knees, for the places a hand can rest on. </summary>
     private static void AddBackAndLegs(FakePartial main)
     {

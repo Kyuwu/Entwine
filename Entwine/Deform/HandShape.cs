@@ -42,6 +42,19 @@ internal static class HandShape
     private const float SwapPenalty = 4f * 180f * 180f;
     private const float KeepBonus = 20000f;
 
+    /// <summary> How much more a degree of bending the wrist back or forward counts than a degree of turning the palm. </summary>
+    private const float BendCost = 3f;
+
+    /// <summary> The most bending the wrists can count for: less than the bonus for keeping an arrangement, so a hold that has settled is never turned over by it. </summary>
+    private const float BendMost = 0.75f * KeepBonus;
+
+    /// <summary>
+    /// How far a hand has to bend back or forward at the wrist for its palm to face along <paramref name="palm"/>, in
+    /// degrees: none for a palm at a right angle to the forearm, as a hand lies by itself.
+    /// </summary>
+    public static float WristBend(Vector3 forearm, Vector3 palm)
+        => MathF.Asin(Math.Clamp(MathF.Abs(Vector3.Dot(forearm, palm)), 0f, 1f)) / Degree;
+
     /// <summary> One degree, in radians: 20 degrees is <c>20f * Degree</c>, and an angle in radians over this is in degrees. </summary>
     private const float Degree = DeformMath.RadiansPerDegree;
 
@@ -55,6 +68,9 @@ internal static class HandShape
     /// one palm facing forward and one back, one hand in front of the other; two people reaching toward each other
     /// end up as in a handshake. Directions that would have the hands swap sides, and so the arms pass through
     /// each other, count heavily against.
+    /// Forearms well apart, as when a standing body holds the hand of one sitting down, leave room on that circle
+    /// for directions close to a forearm: a palm facing there needs its hand bent right back at the wrist, which
+    /// also leaves the fingers side by side with nothing to close round. Bending the wrist so counts extra.
     /// </remarks>
     /// <param name="forearmA"> Unit direction of the first forearm, elbow to wrist. </param>
     /// <param name="palmA"> Unit direction the first palm faces before any turning. </param>
@@ -84,6 +100,13 @@ internal static class HandShape
             var turnA = DeformMath.AngleDegrees(palmA, c);
             var turnB = DeformMath.AngleDegrees(palmB, -c);
             var cost = turnA * turnA + turnB * turnB;
+
+            // A palm facing along its own forearm needs the hand bent right back or forward at the wrist, which a
+            // hand only does so far and which looks broken past that; rolling the forearm round does not. So
+            // bending counts for more than turning.
+            var bendA = WristBend(forearmA, c);
+            var bendB = WristBend(forearmB, c);
+            cost += MathF.Min(BendCost * (bendA * bendA + bendB * bendB), BendMost);
 
             // The second hand belongs on the side the first palm faces.
             var wrongSide = MathF.Max(0f, -Vector3.Dot(c, apart));
