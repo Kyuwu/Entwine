@@ -4,6 +4,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Windowing;
+using Entwine.Deform;
 using Entwine.Pairing;
 
 namespace Entwine.Windows;
@@ -103,7 +104,7 @@ internal sealed class GuideWindow : Window
         steps =
         [
             new(FontAwesomeIcon.Heart, "Welcome to Entwine",
-                "Characters that really touch: hands that hold, and parts that fit together. This guide gets you paired with a friend in a minute.",
+                "Characters that really touch: hands that hold, a hand on a shoulder, hugs. This guide gets you paired with a friend in a minute.",
                 [], null, null,
                 "Everything is worked out on your own computer. Nothing goes anywhere until you switch pairing on."),
 
@@ -130,7 +131,7 @@ internal sealed class GuideWindow : Window
             new(FontAwesomeIcon.UserPlus, "Send a pair request",
                 "Stand near your friend, right-click their character and choose Send Entwine Pair Request. They press Accept, and you are paired.",
                 ["pairs-pairwith"], () => showSettings(SettingsWindow.Page.Pairs), PairedChecks,
-                "Your friend needs Entwine with pairing on too. Or target each other and both press Pair.", Menu: true),
+                "Your friend needs Entwine with pairing on too. Once paired, what they chose for their character comes to you by itself: no need to set them up yourself.", Menu: true),
 
             new(FontAwesomeIcon.Link, "Play together",
                 "When your pair is near, each of you sees the parts the other chose. The top of the window says when a change is sent or arrives.",
@@ -140,10 +141,10 @@ internal sealed class GuideWindow : Window
                     showMain(MainWindow.Tab.Scene);
                 }, NearbyChecks),
 
-            new(FontAwesomeIcon.Check, "You are set",
-                "Hands take hold when they come close and let go when they drift apart. The switch at the top stops everything at once.",
-                ["main-switch"], () => showMain(MainWindow.Tab.Scene), null,
-                "Find this guide again in Settings, General, or type /entwine guide."),
+            new(FontAwesomeIcon.HandHoldingHeart, "Touch and hugs",
+                "On the Touch card, pick where others may touch you, and switch hugs on if you like. A hand does one thing at a time: a hand you placed first, then a hug, then holding hands, then reaching out.",
+                ["mine-touch"], () => showMain(MainWindow.Tab.Mine), TouchChecks,
+                "Hugs need both of you to switch them on. Find this guide again in Settings, General, or type /entwine guide."),
 
             new(FontAwesomeIcon.PepperHot, "One more thing... for grown-ups",
                 "You did install a plugin tagged NSFW. If you are 18 or over and know exactly why, the switch is right here. We will not tell anyone.",
@@ -493,6 +494,24 @@ internal sealed class GuideWindow : Window
         var setup = Config.SavedSetup(name);
         var summary = setup == null ? "the ready-made parts" : Words.Summary(setup, Config.AdultContent);
         return [new($"Your parts: {summary}", "Every part is off", setup == null || summary != "every part is off")];
+    }
+
+    private Check[] TouchChecks()
+    {
+        var name = plugin.Deformer.LocalName;
+        var setup = name.Length > 0 ? Config.SavedSetup(name) : null;
+        var places = 0;
+        foreach (var template in PartTemplates.Spots)
+        {
+            if (setup != null && (!template.Adult || Config.AdultContent) && PartTemplates.IsOn(setup, template.Id))
+                places++;
+        }
+
+        return
+        [
+            new($"Others may touch you: {Words.Count(places, "place")}", "Nobody may touch you yet", places > 0),
+            new("Hugs are on", "Hugs are off", setup?.Hugs == true),
+        ];
     }
 
     private Check[] PairedChecks()

@@ -144,6 +144,7 @@ internal sealed unsafe class FakeGame
 
         // The pictures show somebody who uses everything, as the user does; the ones without adult content say so.
         Config.AdultContent = true;
+        Config.DebugSetups = true;
 
         // The plugin object itself is never started: starting it is what hooks into the game.
         Plugin = (Plugin)RuntimeHelpers.GetUninitializedObject(typeof(Plugin));

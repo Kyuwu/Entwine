@@ -1,17 +1,17 @@
 using System;
 using System.Collections.Generic;
-using Dalamud.Bindings.ImGui;
+using System.Numerics;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.Gui.ContextMenu;
-using Dalamud.Interface.ImGuiNotification;
+using Dalamud.Interface;
 using Entwine.Pairing;
 
 namespace Entwine.Windows;
 
 /// <summary>
-/// Pairing where the game is: "Send Entwine Pair Request" in the menu of a player nearby, and a notification with
-/// Accept and Decline when somebody nearby asks. Also a short word when the user's own attempt ends, since a
-/// request is usually sent with no window open.
+/// Pairing where the game is: "Send Entwine Pair Request" in the menu of a player nearby, and a toast with Accept and
+/// Decline when somebody nearby asks, drawn like Lightless's own pair requests. Also a short word when the user's own
+/// attempt ends, since a request is usually sent with no window open.
 /// </summary>
 internal sealed class PairPrompts : IDisposable
 {
@@ -21,10 +21,14 @@ internal sealed class PairPrompts : IDisposable
     /// <summary> How long a request stays up unanswered: as long as the one who asked keeps trying. </summary>
     private static readonly TimeSpan RequestShownFor = TimeSpan.FromMinutes(3);
 
+    // The buttons' colours, as on Lightless's pair requests.
+    private static readonly Vector4 AcceptColour = new(0x7C / 255f, 0xD6 / 255f, 0x8A / 255f, 1f);
+    private static readonly Vector4 DeclineColour = new(0xD4 / 255f, 0x44 / 255f, 0x44 / 255f, 1f);
+
     private readonly Plugin plugin;
 
-    // The notifications on screen, one per player who asked.
-    private readonly Dictionary<string, IActiveNotification> asking = new(StringComparer.Ordinal);
+    // The toasts on screen, one per player who asked: the player's identity and the toast's id.
+    private readonly Dictionary<string, string> asking = new(StringComparer.Ordinal);
     private readonly List<string> gone = new();
 
     private long pairedAt;
@@ -40,8 +44,8 @@ internal sealed class PairPrompts : IDisposable
     public void Dispose()
     {
         Plugin.ContextMenu.OnMenuOpened -= OnMenuOpened;
-        foreach (var note in asking.Values)
-            note.DismissNow();
+        foreach (var id in asking.Values)
+            plugin.Toasts.Dismiss(id);
         asking.Clear();
     }
 
@@ -67,20 +71,20 @@ internal sealed class PairPrompts : IDisposable
         {
             pairedAt = pairing.JustPairedAt;
             if (pairing.JustPaired.Length > 0)
-                Say("Paired", $"You and {pairing.JustPaired} are paired in Entwine.", NotificationType.Success, TimeSpan.FromSeconds(8));
+                Say("Paired", $"You and {pairing.JustPaired} are paired in Entwine.", ToastKind.Success, TimeSpan.FromSeconds(8));
         }
 
         // An attempt that ended without a pair.
         if (pairing.Session is { Stage: PairingStage.Failed } session && !ReferenceEquals(session, toldFailure))
         {
             toldFailure = session;
-            Say("Pairing did not work", session.Problem, NotificationType.Warning, TimeSpan.FromSeconds(10));
+            Say("Pairing did not work", session.Problem, ToastKind.Warning, TimeSpan.FromSeconds(10));
         }
     }
 
     // ---- somebody asks ----
 
-    /// <summary> Shows a notification for every request that has none yet, and takes away those no longer asked. </summary>
+    /// <summary> Shows a toast for every request that has none yet, and takes away those no longer asked. </summary>
     private void ShowRequests(PairService pairing)
     {
         var requests = pairing.Requests;
@@ -101,57 +105,55 @@ internal sealed class PairPrompts : IDisposable
             Close(identity);
     }
 
-    private IActiveNotification Show(PairRequest request)
+    private string Show(PairRequest request)
     {
         var from = request.WorldName.Length > 0 ? $"{request.Name} from {request.WorldName}" : request.Name;
-        var note = Plugin.Notifications.AddNotification(new Notification
+        var identity = request.Identity;
+        var toast = plugin.Toasts.Show(new Toast
         {
-            Title = "Pair request",
-            Content = $"{from} wants to pair with you in Entwine.",
-            Type = NotificationType.Info,
-            InitialDuration = RequestShownFor,
-            UserDismissable = true,
+            Id = $"pair_request_{identity}",
+            Title = "Pair Request Received",
+            Message = $"{from} wants to pair with you in Entwine.",
+            Kind = ToastKind.Request,
+            Duration = RequestShownFor,
+            Actions =
+            [
+                new ToastAction { Label = "Accept", Icon = FontAwesomeIcon.Check, Colour = AcceptColour, OnClick = () => Accept(identity) },
+                new ToastAction { Label = "Decline", Icon = FontAwesomeIcon.Times, Colour = DeclineColour, OnClick = () => Decline(identity) },
+            ],
+
+            // Run out without an answer: not shown again, and the one who asked just waits.
+            RanOut = () =>
+            {
+                if (asking.Remove(identity))
+                    plugin.Pairing.Ignore(identity);
+            },
         });
 
-        var identity = request.Identity;
-        note.DrawActions += _ => DrawAnswer(identity);
-        note.Dismiss += args =>
-        {
-            // Closed by hand, or run out, without an answer: not shown again, and the one who asked just waits.
-            if (args.Reason != NotificationDismissReason.Programmatical && asking.Remove(identity))
-                plugin.Pairing.Ignore(identity);
-        };
-
         FileLog.Write($"pairing: {request.Name} asks to pair");
-        return note;
+        return toast.Id;
     }
 
-    private void DrawAnswer(string identity)
+    private void Accept(string identity)
     {
-        // A notification is drawn for a moment after it is dismissed, while it fades: answered is answered.
-        if (!asking.ContainsKey(identity))
+        if (!asking.Remove(identity))
             return;
 
-        if (ImGui.Button("Accept"))
-        {
-            Close(identity);
-            if (!plugin.Pairing.Accept(identity))
-                Say("Could not pair", "They are no longer near, or you have as many pairs as fit.", NotificationType.Warning, TimeSpan.FromSeconds(8));
-        }
-
-        ImGui.SameLine();
-        if (ImGui.Button("Decline"))
-        {
-            Close(identity);
-            plugin.Pairing.Decline(identity);
-        }
+        if (!plugin.Pairing.Accept(identity))
+            Say("Could not pair", "They are no longer near, or you have as many pairs as fit.", ToastKind.Warning, TimeSpan.FromSeconds(8));
     }
 
-    /// <summary> Takes a request's notification away; what happens to the request itself is up to the caller. </summary>
+    private void Decline(string identity)
+    {
+        if (asking.Remove(identity))
+            plugin.Pairing.Decline(identity);
+    }
+
+    /// <summary> Takes a request's toast away; what happens to the request itself is up to the caller. </summary>
     private void Close(string identity)
     {
-        if (asking.Remove(identity, out var note))
-            note.DismissNow();
+        if (asking.Remove(identity, out var id))
+            plugin.Toasts.Dismiss(id);
     }
 
     // ---- the user asks ----
@@ -192,20 +194,13 @@ internal sealed class PairPrompts : IDisposable
     {
         if (plugin.Pairing.Ask(them))
         {
-            Say("Pair request sent", $"Asked {them.Name} to pair. You are paired the moment they accept.", NotificationType.Info, TimeSpan.FromSeconds(6));
+            Say("Pair request sent", $"Asked {them.Name} to pair. You are paired the moment they accept.", ToastKind.Info, TimeSpan.FromSeconds(6));
             return;
         }
 
         plugin.Pairing.CanAsk(them, out var why);
-        Say("Could not ask", why.Length > 0 ? why : "Pairing is not ready yet.", NotificationType.Warning, TimeSpan.FromSeconds(8));
+        Say("Could not ask", why.Length > 0 ? why : "Pairing is not ready yet.", ToastKind.Warning, TimeSpan.FromSeconds(8));
     }
 
-    private static void Say(string title, string text, NotificationType type, TimeSpan shownFor)
-        => Plugin.Notifications.AddNotification(new Notification
-        {
-            Title = title,
-            Content = text,
-            Type = type,
-            InitialDuration = shownFor,
-        });
+    private void Say(string title, string text, ToastKind kind, TimeSpan shownFor) => plugin.Toasts.Say(title, text, kind, shownFor);
 }

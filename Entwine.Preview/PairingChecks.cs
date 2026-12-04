@@ -87,6 +87,9 @@ internal static class PairingChecks
         older.Prepare();
         Check("settings: adult content starts off for a new user", !fresh.AdultContent);
         Check("settings: and is on for settings from before the switch, so nothing in use stops", older.AdultContent && older.Version == Configuration.CurrentVersion);
+        var byHand = new Configuration { Version = 4, DebugSetups = true };
+        byHand.Prepare();
+        Check("settings: setting up other characters by hand starts off, and goes off once for older settings", !fresh.DebugSetups && !byHand.DebugSetups);
 
         Console.WriteLine($"pairing, whole plugin twice: {passed} passed, {failed} failed");
         return failed;

@@ -230,7 +230,7 @@ internal sealed partial class MainWindow
         if (member.Source == SetupSource.None)
         {
             ImGui.TextColored(Theme.Muted, "Takes no part: its player sends no setup");
-            Ui.Help("Its player needs Entwine, and has to be paired with you: on the Pairs page of the settings, or in a sync plugin that passes setups on. To decide its parts yourself, switch on \"Set up other characters by hand\" in the settings.");
+            Ui.Help("Its player needs Entwine, and has to be paired with you: on the Pairs page of the settings, or in a sync plugin that passes setups on. To decide its parts yourself, switch on \"Set up other characters by hand\" in the settings, under Tools.");
             return;
         }
 

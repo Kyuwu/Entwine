@@ -2939,10 +2939,11 @@ internal sealed class LinkEngine
     /// <see cref="CatchUpSpeed"/>), slowed by <paramref name="go"/> (0 to 1, 0 holds it where it is).
     /// Returns the share of the way from one to the other, starting and ending gently.
     /// </summary>
-    private static float CatchUp(ref float left, ref float time, Vector3 from, Vector3 to, float go, float dt)
+    /// <param name="length"> How long the way it goes is, when that is not straight across; negative: straight across. </param>
+    private static float CatchUp(ref float left, ref float time, Vector3 from, Vector3 to, float go, float dt, float length = -1f)
     {
         // Longer if what it goes to moves further off meanwhile, never shorter.
-        time = MathF.Max(time, MathF.Max(CatchUpLeast, Vector3.Distance(from, to) / CatchUpSpeed));
+        time = MathF.Max(time, MathF.Max(CatchUpLeast, (length >= 0f ? length : Vector3.Distance(from, to)) / CatchUpSpeed));
 
         left = MathF.Max(0f, left - Math.Clamp(go, 0f, 1f) * MathF.Max(dt, 0f) / time);
         if (left <= 0f)
@@ -3253,6 +3254,8 @@ internal sealed class LinkEngine
         }
 
         var editor = hand.Owner.Editor!;
+        var fold = hand.ReachWorld * FoldShare;
+        var side = RoundSide(hand, editor);
         if (!spot.Found || !spot.Owner.Ready)
         {
             // The place's owner is not drawn for a moment, as while the game redraws a character for a new glamour.
@@ -3267,7 +3270,7 @@ internal sealed class LinkEngine
             if (ReferenceEquals(hand.WantedSpot, spot))
                 hand.WeightVelocity = 0f;
             else
-                hand.Weight = DeformMath.Ease(hand.Weight, 0f, ref hand.WeightVelocity, dt, blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f));
+                hand.Weight = DeformMath.Ease(hand.Weight, 0f, ref hand.WeightVelocity, dt, TouchFade(hand, blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f), hand.TouchTarget, side));
 
             (hand.TouchFrom, hand.TouchFromPalm, hand.TouchFromFingers) = (hand.TouchTarget, hand.TouchPalm, hand.TouchFingers);
             hand.TouchCatchUp = 1f;
@@ -3294,8 +3297,12 @@ internal sealed class LinkEngine
         var outOfReach = MathF.Max(0f, apart - hand.ReachWorld * 0.99f);
         var stretch = 1f - DeformMath.SmoothStep(reach * 0.85f, reach, hand.HeldGap);
         var desired = agreed ? stretch * (1f - DeformMath.SmoothStep(0.02f, 0.08f, outOfReach)) : 0f;
+
+        // The palm against the skin: the hand stops half its thickness out from it, palm facing in.
+        var target = spot.WorldPos + spot.WorldOut * (HandShape.HalfThickness * hand.PalmLength);
+
         var fade = desired < hand.Weight ? blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f) : blendTime;
-        hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, fade);
+        hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, TouchFade(hand, fade, hand.TouchTargetValid ? hand.TouchTarget : target, side));
         hand.Gap = gap;
         if (hand.Weight <= 0f)
         {
@@ -3304,8 +3311,6 @@ internal sealed class LinkEngine
             return;
         }
 
-        // The palm against the skin: the hand stops half its thickness out from it, palm facing in.
-        var target = spot.WorldPos + spot.WorldOut * (HandShape.HalfThickness * hand.PalmLength);
         var palm = -spot.WorldOut;
 
         // The fingers go on the way the arm reached, laid flat on the skin.
@@ -3319,7 +3324,6 @@ internal sealed class LinkEngine
         // other, cannot be followed: the way to it may turn right round from one frame to the next as it goes by. The
         // hand stays where it last went, moving with its own body, instead of following it round; once the place is
         // further off again, it goes over to it as after a moment away, round the shoulder rather than through it.
-        var fold = hand.ReachWorld * FoldShare;
         if (hand.TouchTargetValid && (apart < fold || (hand.FoldHeld && apart < fold * 1.1f)))
         {
             if (!hand.FoldHeld)
@@ -3347,8 +3351,10 @@ internal sealed class LinkEngine
         // it stays where it waited.
         if (!hand.FoldHeld && hand.TouchCatchUp > 0f && hand.TouchTargetValid)
         {
-            var share = CatchUp(ref hand.TouchCatchUp, ref hand.TouchCatchUpTime, hand.TouchFrom, target, agreed ? 1f : 0f, dt);
-            target = Round(hand.ShoulderWorld, hand.TouchFrom, target, share, fold);
+            // Timed by the way it goes, which may be round the shoulder, not by the line straight across.
+            var length = RoundLength(hand.ShoulderWorld, hand.TouchFrom, target, fold, side);
+            var share = CatchUp(ref hand.TouchCatchUp, ref hand.TouchCatchUpTime, hand.TouchFrom, target, agreed ? 1f : 0f, dt, length);
+            target = Round(hand.ShoulderWorld, hand.TouchFrom, target, share, fold, side);
             palm = Toward(hand.TouchFromPalm, palm, share, Vector3.Zero);
             if (fingers != Vector3.Zero && hand.TouchFromFingers != Vector3.Zero)
                 fingers = Toward(hand.TouchFromFingers, fingers, share, Vector3.Zero);
@@ -3379,13 +3385,30 @@ internal sealed class LinkEngine
     }
 
     /// <summary>
+    /// Where a resting hand goes for a point, and so where its way there and back ends: <see cref="OutOfShoulder"/>,
+    /// and for a point near the edge of the arm's reach or beyond it, the point toward it the arm gets to without
+    /// locking straight, as a hug's arm (see <see cref="WithinReach"/>). The way from where the animation has the hand
+    /// then stays within reach all along, so the arm never locks straight on the way and bends all at once as the
+    /// hand comes back within reach, as when a place is carried off out of reach and the hand lets go.
+    /// </summary>
+    private static Vector3 InReach(HandState hand, Vector3 target)
+        => WithinReach(hand.ShoulderWorld, OutOfShoulder(hand, target), hand.ReachWorld, 0f, 1f);
+
+    /// <summary>
     /// The point <paramref name="share"/> of the way from <paramref name="from"/> to <paramref name="to"/>: straight
     /// across, as a hand goes, unless that passes close by <paramref name="centre"/> (the hand's own shoulder), within
     /// <paramref name="near"/>; then more and more round it instead, the way from the centre and the distance
     /// from it each going over by that share. A hand going from one side of its shoulder to the other so never passes
-    /// through it, where the way from the shoulder would turn right round in a frame.
+    /// through it, where the way from the shoulder would turn right round in a frame. Which way round: see
+    /// <see cref="RoundWay"/>, with <paramref name="side"/> from <see cref="RoundSide"/>.
     /// </summary>
-    private static Vector3 Round(Vector3 centre, Vector3 from, Vector3 to, float share, float near)
+    /// <remarks>
+    /// On the first bit of the way, nearest <paramref name="from"/> (where the animation has the hand), the hand also
+    /// keeps its distance from the shoulder going over evenly rather than coming nearer at once, as straight across
+    /// it would: an arm the animation holds almost straight bends a lot for a little of that, so a hand all but let go
+    /// would still have its elbow well off the animation's, and drop it there in one frame as the hand is handed over.
+    /// </remarks>
+    private static Vector3 Round(Vector3 centre, Vector3 from, Vector3 to, float share, float near, Vector3 side)
     {
         share = Math.Clamp(share, 0f, 1f);
         var straight = Vector3.Lerp(from, to, share);
@@ -3396,13 +3419,103 @@ internal sealed class LinkEngine
         if (la < 1e-4f || lb < 1e-4f)
             return straight;
 
+        // Straight across never comes further from the centre than that distance, only nearer.
+        var distance = la + (lb - la) * share;
+        var first = 1f - DeformMath.SmoothStep(0f, RoundFirst, share);
+        var outward = straight - centre;
+        var length = outward.Length();
+        if (first > 0f && length > 1e-4f)
+            straight = Vector3.Lerp(straight, centre + outward * (distance / length), first);
+
         // How close the straight way passes by the centre.
         var round = 1f - DeformMath.SmoothStep(near * 0.5f, near, Vector3.Distance(Closest(from, to, centre), centre));
         if (round <= 0f)
             return straight;
 
-        var way = DeformMath.TurnToward(a / la, b / lb, DeformMath.AngleDegrees(a, b) * share);
-        return Vector3.Lerp(straight, centre + way * (la + (lb - la) * share), round);
+        var way = RoundWay(a / la, b / lb, share, side);
+        return Vector3.Lerp(straight, centre + way * distance, round);
+    }
+
+    /// <summary>
+    /// The way from the shoulder <paramref name="share"/> of the way round from one way to another (unit
+    /// directions): the shorter way round, unless the two are close to opposite. Then which way is shorter has no
+    /// settled answer, and the smallest change to either could send the hand round the other side, behind the back as
+    /// readily as in front; so the closer to opposite they are, the more it goes round on <paramref name="side"/>
+    /// instead (in front of the body), and wholly so once they are opposite.
+    /// </summary>
+    private static Vector3 RoundWay(Vector3 from, Vector3 to, float share, Vector3 side)
+    {
+        var across = to - from;
+        var length = across.LengthSquared();
+        if (length < 1e-8f)
+            return to;
+
+        // The middle of the way round: half way round the shorter way, pulled over to the side given as the two come
+        // close to opposite. Both lie at a right angle to the line across, so the middle is as far from each end.
+        var middle = from + to;
+        var opposite = 1f - DeformMath.SmoothStep(-1f, -0.5f, Vector3.Dot(from, to));
+        if (opposite > 0f)
+        {
+            var aside = side - across * (Vector3.Dot(side, across) / length);
+            if (aside.LengthSquared() > 1e-6f)
+                middle += Vector3.Normalize(aside) * (2f * opposite);
+        }
+
+        if (middle.LengthSquared() < 1e-8f)
+            return TurnShare(from, to, share);
+
+        // Through the middle without a corner: turned toward the middle and from it on, and from one of those to the
+        // other, each by the same share. With the middle half way round the shorter way, that is the shorter way at
+        // an even pace.
+        var mid = Vector3.Normalize(middle);
+        return TurnShare(TurnShare(from, mid, share), TurnShare(mid, to, share), share);
+    }
+
+    /// <summary> How much of the way, from where the animation has the hand, keeps its distance from the shoulder going over evenly in any case (see <see cref="Round"/>). </summary>
+    private const float RoundFirst = 0.12f;
+
+    /// <summary> Unit direction <paramref name="from"/> turned <paramref name="share"/> of the way to <paramref name="to"/>. </summary>
+    private static Vector3 TurnShare(Vector3 from, Vector3 to, float share)
+        => DeformMath.TurnToward(from, to, DeformMath.AngleDegrees(from, to) * share);
+
+    /// <summary>
+    /// The side a hand goes round its own shoulder on when either way would do (see <see cref="RoundWay"/>): in front
+    /// of its body, a little up and out to the hand's own side, as an arm swings. World direction.
+    /// </summary>
+    private static Vector3 RoundSide(HandState hand, PoseEditor editor)
+        => editor.DirectionToWorld(new Vector3(hand.IsRight ? -0.25f : 0.25f, 0.5f, 1f));
+
+    /// <summary> How long the whole way <see cref="Round"/> goes from one point to the other is, measured over a few pieces. </summary>
+    private static float RoundLength(Vector3 centre, Vector3 from, Vector3 to, float near, Vector3 side)
+    {
+        const int pieces = 8;
+        var length = 0f;
+        var last = from;
+        for (var k = 1; k <= pieces; k++)
+        {
+            var next = Round(centre, from, to, k / (float)pieces, near, side);
+            length += Vector3.Distance(last, next);
+            last = next;
+        }
+
+        return length;
+    }
+
+    /// <summary>
+    /// How fast a hand goes onto a place and off it again, in metres a second on average along the way it goes, at
+    /// the most: an arm's own pace. At its fastest (see DeformMath.Ease) it goes about 1.75 times as fast.
+    /// </summary>
+    private const float TouchPace = 1.5f;
+
+    /// <summary>
+    /// How long a hand takes to rest on a place or come off it: <paramref name="fade"/>, or longer when the way
+    /// between where the animation has the hand and the place is long, as round its own shoulder, so it never goes
+    /// faster than <see cref="TouchPace"/> on average however far that is.
+    /// </summary>
+    private static float TouchFade(HandState hand, float fade, Vector3 target, Vector3 side)
+    {
+        var length = RoundLength(hand.ShoulderWorld, hand.GripWorld, InReach(hand, target), hand.ReachWorld * FoldShare, side);
+        return float.IsFinite(length) ? MathF.Max(fade, length / TouchPace) : fade;
     }
 
     /// <summary> Rests the hand on a place as worked out: the arm brings the palm there, as far as the hand has taken hold, with the palm and fingers given (world directions). </summary>
@@ -3418,10 +3531,12 @@ internal sealed class LinkEngine
                 fingersTarget = editor.DirectionToModel(fingers);
         }
 
-        // Fading moves the point the hand goes to, so the arm's bones always keep their length; never into the shoulder.
-        var point = Round(hand.ShoulderWorld, hand.GripWorld, OutOfShoulder(hand, target), hand.Weight, hand.ReachWorld * FoldShare);
+        // Fading moves the point the hand goes to, so the arm's bones always keep their length; never into the
+        // shoulder. Never locked straight either, as a hug's arm (see WithinReach): a place going out of reach would
+        // otherwise lock the arm in one frame, and bend it all at once as it came back.
+        var point = Round(hand.ShoulderWorld, hand.GripWorld, InReach(hand, target), hand.Weight, hand.ReachWorld * FoldShare, RoundSide(hand, editor));
         hand.Pull = Vector3.Distance(hand.GripWorld, point);
-        var shortfall = WriteArm(hand, editor.ToModel(point), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt);
+        var shortfall = WriteArm(hand, editor.ToModel(point), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt, softReach: true);
 
         // Fingers resting on a body close only a little.
         if (hand.HasPalm && hand.Setup.FingerCurl > 0f)
@@ -3614,7 +3729,7 @@ internal sealed class LinkEngine
 
             // The elbow stays on the side the animation has it, swinging there from where it was.
             var line = ReachSolver.Direction(shoulder, wrist, wristTarget);
-            solve.Side = ReachSolver.Side(shoulder, elbow, line, out var clear);
+            solve.Side = OwnSide(shoulder, elbow, wrist, line, out var clear);
             if (sideHint != Vector3.Zero)
             {
                 var across = sideHint - line * Vector3.Dot(sideHint, line);
@@ -3706,6 +3821,46 @@ internal sealed class LinkEngine
 
         return solve;
     }
+
+    /// <summary>
+    /// The side the animation has the elbow on, for an arm whose wrist is to go along <paramref name="line"/> from the
+    /// shoulder (unit direction): the way the elbow is off that line, which gives the elbow nearest the animation's.
+    /// An elbow hardly off that line says little that way, though, and what it says turns right round as the line
+    /// goes by it, as while an arm the animation holds almost straight is let go: an elbow following that would swing
+    /// from one side to the other from frame to frame. There it is the way the elbow is off the animation's own
+    /// shoulder-to-wrist line instead, carried over to the line given, which changes only as the animation does. Once
+    /// the wrist goes where the animation has it, the two are the same. <paramref name="clear"/> as for
+    /// <see cref="ReachSolver.Side"/>, of whichever counts.
+    /// </summary>
+    private static Vector3 OwnSide(Vector3 shoulder, Vector3 elbow, Vector3 wrist, Vector3 line, out float clear)
+    {
+        var side = ReachSolver.Side(shoulder, elbow, line, out clear);
+        var trust = DeformMath.SmoothStep(OwnSideLeast, OwnSideEnough, clear);
+        var own = wrist - shoulder;
+        if (trust >= 1f || own.LengthSquared() < 1e-10f)
+            return side;
+
+        own = Vector3.Normalize(own);
+        var ownSide = ReachSolver.Side(shoulder, elbow, own, out var ownClear);
+        var carried = Vector3.Transform(ownSide, DeformMath.FromTo(own, line));
+        carried -= line * Vector3.Dot(carried, line);
+        if (carried.LengthSquared() < 1e-8f)
+            return side;
+
+        var mixed = side * MathF.Max(clear, 1e-3f) + Vector3.Normalize(carried) * (ownClear * (1f - trust));
+        if (mixed.LengthSquared() < 1e-10f)
+            return side;
+
+        clear = clear * trust + ownClear * (1f - trust);
+        return Vector3.Normalize(mixed);
+    }
+
+    /// <summary>
+    /// How far off the line to the target an elbow has to be, as a share of the upper arm, for the side it is on to
+    /// count alone, and below which the animation's own side counts as much as the elbow is off its own line (see
+    /// <see cref="OwnSide"/>).
+    /// </summary>
+    private const float OwnSideLeast = 0.05f, OwnSideEnough = 0.2f;
 
     /// <summary>
     /// Bends the arm so the grip point lands on a target, and turns the hand as <see cref="SolveArm"/> says.

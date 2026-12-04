@@ -117,7 +117,8 @@ internal sealed partial class SettingsWindow : Window
                 case Page.General: DrawGeneral(); break;
                 case Page.Pairs: DrawPairs(); break;
                 case Page.Sharing: DrawSharing(); break;
-                case Page.Others: DrawOthers(); break;
+                case Page.Others when Config.DebugSetups: DrawOthers(); break;
+                case Page.Others: DrawTools(); break;
                 case Page.Toys when Config.AdultContent: DrawToys(); break;
                 case Page.Toys: DrawGeneral(); break;
                 case Page.Tools: DrawTools(); break;
@@ -151,8 +152,8 @@ internal sealed partial class SettingsWindow : Window
             var inner = ImGui.GetContentRegionAvail().X;
             foreach (var (which, label, icon, _) in Pages)
             {
-                // Toys only with adult content on.
-                if (which == Page.Toys && !Config.AdultContent)
+                // Toys only with adult content on; other characters only while they are set up by hand.
+                if ((which == Page.Toys && !Config.AdultContent) || (which == Page.Others && !Config.DebugSetups))
                     continue;
 
                 if (Ui.NavItem(label, icon, page == which, inner))
@@ -561,6 +562,30 @@ internal sealed partial class SettingsWindow : Window
     private void DrawTools()
     {
         var deformer = plugin.Deformer;
+
+        // Setting up other characters by hand: for characters whose players do not run Entwine. Kept here, out of
+        // the way, so nobody takes it for their own character or for a way to try pairing out.
+        if (Ui.BeginCard("tools-byhand", Config.DebugSetups ? Theme.Lilac : null))
+        {
+            var byHand = Config.DebugSetups;
+            if (Ui.SwitchRow("Set up other characters by hand",
+                    "For characters whose players do not run Entwine: you decide what they have, saved on this computer, and only you see it. Your own parts are on My character in the main window, and pairs always use what their player chose. On: the Other characters page appears in the list on the left.",
+                    ref byHand, Theme.Lilac))
+            {
+                Config.DebugSetups = byHand;
+                Config.Save();
+                lock (deformer.Gate)
+                    deformer.Refresh();
+            }
+
+            if (Config.DebugSetups)
+            {
+                if (Ui.Button("Open Other characters", FontAwesomeIcon.UserEdit))
+                    page = Page.Others;
+            }
+        }
+
+        Ui.EndCard();
 
         if (BeginFold("motion", FontAwesomeIcon.Running, "Test motion", ref showTestMotion))
         {

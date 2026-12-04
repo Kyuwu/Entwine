@@ -100,8 +100,8 @@ your character does. It is off until you switch it on.
 
 No sync plugin supports this yet. What Entwine offers them is described in [docs/IPC.md](docs/IPC.md).
 
-**By hand.** The settings window keeps the way Entwine worked before, on its "Other characters" page: with "Set
-up other characters by hand" on (it is, to begin with), you decide there what any other character has, saved
+**By hand.** For characters whose players do not run Entwine, switch on "Set up other characters by hand" on
+the Tools page of the settings. An "Other characters" page appears where you decide what any other character has, saved
 under its name on your computer. "Copy code" and "Paste code" pass a character's setup along as one line of
 text, by whatever means you like. A character that sends its own setup uses that one instead.
 

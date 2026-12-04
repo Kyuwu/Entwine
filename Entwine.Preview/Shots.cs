@@ -43,6 +43,12 @@ internal static class Shots
         waitedInVain = 0;
 
         // ENTWINE_ONLY=touch takes only the pictures of the Touch card's placed hands and of the Other characters page.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "toasts")
+        {
+            ToastShots();
+            return 0;
+        }
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "touch")
         {
             PlacedCard();
@@ -139,6 +145,7 @@ internal static class Shots
         OthersPage();
         LongNames();
         Toys();
+        ToastShots();
 
         // The main window as somebody sees it the first time, and switched off.
         var fresh = new FakeGame();
@@ -922,6 +929,35 @@ internal static class Shots
             "Placing hands: pink handles on Aria's hands, blue rings on Mira's places");
         Shoot("main-place-hands", main, new Vector2(470, 1020));
         game.Plugin.Placer.Toggle();
+    }
+
+    /// <summary> Entwine's toasts, drawn as Lightless draws its notifications: a pair request with its buttons, under it a pair made. </summary>
+    private static void ToastShots()
+    {
+        var toasts = new ToastWindow();
+        var request = toasts.Show(new Toast
+        {
+            Title = "Pair Request Received",
+            Message = "Dui Cat from Raiden wants to pair with you in Entwine.",
+            Kind = ToastKind.Request,
+            Duration = TimeSpan.FromMinutes(3),
+            Actions =
+            [
+                new ToastAction { Label = "Accept", Icon = Dalamud.Interface.FontAwesomeIcon.Check, Colour = new Vector4(0x7C / 255f, 0xD6 / 255f, 0x8A / 255f, 1f), OnClick = () => { } },
+                new ToastAction { Label = "Decline", Icon = Dalamud.Interface.FontAwesomeIcon.Times, Colour = new Vector4(0xD4 / 255f, 0x44 / 255f, 0x44 / 255f, 1f), OnClick = () => { } },
+            ],
+        });
+        var paired = toasts.Show(new Toast { Title = "Paired", Message = "You and Emi Ouroboros are paired in Entwine.", Kind = ToastKind.Success, Duration = TimeSpan.FromSeconds(8) });
+        var asked = toasts.Show(new Toast { Title = "Pair request sent", Message = "Asked Mira Sol to pair. You are paired the moment they accept.", Kind = ToastKind.Info, Duration = TimeSpan.FromSeconds(6) });
+
+        // As if they have been up a little while: fully in, part of their time gone.
+        foreach (var toast in new[] { request, paired, asked })
+        {
+            toast.Shown = 1f;
+            toast.CreatedAt = DateTime.UtcNow - TimeSpan.FromTicks(toast.Duration.Ticks / 3);
+        }
+
+        ShootTogether("toasts", new Vector2(420, 360), (toasts, new Vector2(30, 20), null));
     }
 
     /// <summary> Several windows on one screen, each at its place, drawn in this order: the last one lies on top. A size of null lets a window size itself. </summary>

@@ -492,14 +492,39 @@ internal sealed partial class PartsEditor
         }
 
         // While placing, the row only says so: what to do is said once, under it. A hand resting where it was put
-        // comes first, with a word for any other that waits.
+        // comes first, with a word for any other that waits: after it on the row where that still fits, otherwise on
+        // the line under the row. The place has the row's whole width, so the word never pushes it off the row.
         string text;
         Vector4 colour;
         var below = string.Empty;
         if (nowPlaced.Count > 0)
         {
-            var also = live && waitingCount > 0 ? $", {waitingCount} waiting" : string.Empty;
-            text = PlacedLine(nowPlaced, StatusWidth(statusEnd) - (also.Length > 0 ? ImGui.CalcTextSize(also).X : 0f), out var whole, out below) + also;
+            var width = StatusWidth(statusEnd);
+            text = PlacedLine(nowPlaced, width, out var whole, out below);
+            if (live && waitingCount > 0)
+            {
+                var also = $"{waitingCount} waiting";
+                if (below.Length == 0 && ImGui.CalcTextSize($"{text}, {also}").X <= width)
+                {
+                    text = $"{text}, {also}";
+                }
+                else
+                {
+                    // A shorter form of the place may leave room for the word on the same row; keep it only while it
+                    // still names the place, side included.
+                    var shorter = PlacedLine(nowPlaced, width - ImGui.CalcTextSize($", {also}").X, out _, out var shorterBelow);
+                    if (shorterBelow.Length == 0 && !shorter.EndsWith(" on", StringComparison.Ordinal))
+                    {
+                        text = $"{shorter}, {also}";
+                        below = string.Empty;
+                    }
+                    else
+                    {
+                        below = below.Length > 0 ? $"{below}, {also}" : also;
+                    }
+                }
+            }
+
             colour = Theme.Blend(0.5f);
             tip ??= whole;
         }

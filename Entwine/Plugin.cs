@@ -50,6 +50,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Pairing in the game itself: the menu entry on players, and the notifications for requests. </summary>
     internal PairPrompts Prompts { get; }
 
+    /// <summary> Entwine's own toasts, drawn as Lightless draws its notifications. </summary>
+    internal ToastWindow Toasts { get; }
+
     /// <summary> The toy link to Intiface Central. Connects to nothing until the user switches it on. </summary>
     internal Toys.ToyService Toys { get; }
 
@@ -68,6 +71,7 @@ public sealed class Plugin : IDalamudPlugin
         Tracker = new LinkTracker(Configuration);
         Deformer = new Deformer(this);
         Pairing = new PairService(Configuration, Deformer, typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0");
+        Toasts = new ToastWindow();
         Prompts = new PairPrompts(this);
         Toys = new Toys.ToyService(this);
         Overlay = new Overlay(this);
@@ -82,6 +86,7 @@ public sealed class Plugin : IDalamudPlugin
         // Last, so it draws after the windows it points into and finds where things are this very frame.
         guideWindow = new GuideWindow(this, tab => mainWindow.Show(tab), page => settingsWindow.Show(page));
         windowSystem.AddWindow(guideWindow);
+        windowSystem.AddWindow(Toasts);
 
         // The hook finds its place in the game by signature. When that fails it stays out of the game entirely
         // and the plugin only shows why.

@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     public int Version { get; set; } = 0;
 
@@ -76,9 +76,10 @@ public class Configuration : IPluginConfiguration
 
     /// <summary>
     /// Debug: characters that send no setup use one made by hand on this computer, saved under their name. This
-    /// is how the plugin worked before setups could be sent.
+    /// is how the plugin worked before setups could be sent. Off to begin with: new players took the page for their
+    /// own character, or for a way to try pairing out.
     /// </summary>
-    public bool DebugSetups { get; set; } = true;
+    public bool DebugSetups { get; set; } = false;
 
     /// <summary> Debug: characters for which the hand-made setup is used even though they send their own. </summary>
     public List<string>? PreferOwn { get; set; }
@@ -167,6 +168,13 @@ public class Configuration : IPluginConfiguration
         {
             // Settings from before the switch existed: the adult parts were simply there, and in use. They stay so.
             AdultContent = true;
+        }
+
+        if (Version is > 0 and < 5)
+        {
+            // Setting up other characters by hand was on for everybody, and confused new players: it goes off once.
+            // The setups made by hand stay saved, for whoever switches it on again in Tools.
+            DebugSetups = false;
         }
 
         Version = CurrentVersion;
