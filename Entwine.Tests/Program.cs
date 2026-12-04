@@ -72,6 +72,7 @@ HandTests.Run(t);
 HandLookTests.Run(t);
 HoldSeatedTests.Run(t);
 EmoteTests.Run(t);
+EmoteLetGoTests.Run(t);
 StayTests.Run(t);
 TouchTests.Run(t);
 PinTests.Run(t);

@@ -53,6 +53,17 @@ internal sealed class SceneMember
     /// <summary> What the character uses while it has no setup: nothing at all. </summary>
     public readonly CharacterSetup NoSetup;
 
+    /// <summary>
+    /// The animation of an emote that is over by itself which the character plays (0 for none), and for how long it has
+    /// shown, in seconds; one that has shown for longer than any such emote lasts is waited out (see Deformer.WatchEmote).
+    /// </summary>
+    public ushort EmoteTimeline;
+    public float EmoteSeconds;
+    public ushort EmoteWaitedOut;
+
+    /// <summary> The looping emote the character plays, empty for none: told to the log once as it begins, not again as it goes from its start into its loop. </summary>
+    public string LoopName = string.Empty;
+
     public SceneMember(string name)
     {
         Name = name;
@@ -71,6 +82,14 @@ internal sealed unsafe class Deformer
 
     private readonly Plugin plugin;
     private readonly LinkEngine engine = new();
+    private readonly EmoteWatch emotes = new();
+
+    /// <summary>
+    /// Longer than any emote that is over by itself plays, in seconds. One whose animation still shows after this
+    /// long is not taken for an emote any more until it stops: a frozen pose, or an animation that loops after all,
+    /// never keeps hands from holding for good.
+    /// </summary>
+    private const float EmoteLongest = 30f;
 
     // One editor per character touched, keyed by object table index.
     private readonly Dictionary<int, PoseEditor> editors = new();
@@ -541,6 +560,9 @@ internal sealed unsafe class Deformer
         var inGPose = Plugin.ClientState.IsGPosing;
         string? announce = null;
 
+        // Once, here on the main thread: which animations belong to which emotes. The render thread only reads it.
+        emotes.Build();
+
         lock (Gate)
         {
             lastMaintain = now;
@@ -775,6 +797,10 @@ internal sealed unsafe class Deformer
                 member.Runtime.HugHold = 1f;
                 member.Runtime.HugHoldVelocity = 0f;
                 member.Runtime.HugWhy = null;
+                member.Runtime.Emoting = member.Runtime.InEmote = false;
+                member.EmoteTimeline = member.EmoteWaitedOut = 0;
+                member.LoopName = string.Empty;
+                member.EmoteSeconds = 0f;
             }
 
             LastStepAt = 0;
@@ -819,12 +845,14 @@ internal sealed unsafe class Deformer
         stepping.Clear();
         foreach (var member in scene)
         {
-            var editor = EditorFor(member.Slot.Resolve(inGPose, out _));
+            var actor = member.Slot.Resolve(inGPose, out _);
+            var editor = EditorFor(actor);
 
             // Two entries that turn out to be the same character share nothing: the second one sits out.
             if (editor != null && !used.Add(editor))
                 editor = null;
 
+            WatchEmote(member, editor != null ? actor : null, dt);
             member.Runtime.Editor = editor;
             member.Runtime.Label = member.Name;
             member.Runtime.IsLocal = LocalName.Length > 0 && member.Name == LocalName;
@@ -848,6 +876,49 @@ internal sealed unsafe class Deformer
         engine.Step(stepping, enabled, config.BlendTime, test, dt, config.HandsEnabled);
         LastStepAt = Environment.TickCount64;
         Finish();
+    }
+
+    /// <summary>
+    /// Tells the engine whether a scene character plays an emote that is over by itself this frame (Member.Emoting),
+    /// from the animations it plays (see <see cref="EmoteWatch"/>). A character that is not drawn plays none. The log
+    /// is told once as a looping emote begins, that hands keep hold through it; the engine itself tells the rest.
+    /// </summary>
+    private void WatchEmote(SceneMember member, GameObject* actor, float dt)
+    {
+        var seen = emotes.Playing(actor);
+        var runtime = member.Runtime;
+
+        var loop = seen.Kind == EmoteKind.Loop ? seen.Name : string.Empty;
+        if (!string.Equals(loop, member.LoopName, StringComparison.Ordinal))
+        {
+            member.LoopName = loop;
+            if (loop.Length > 0)
+                FileLog.Write($"{member.Name} plays a looping emote ({loop}, animation {seen.Timeline} in slot {seen.Slot}): hands keep hold");
+        }
+
+        var once = seen.Kind == EmoteKind.Once ? seen.Timeline : (ushort)0;
+        if (once != member.EmoteTimeline)
+        {
+            member.EmoteTimeline = once;
+            member.EmoteSeconds = 0f;
+        }
+        else if (once != 0)
+        {
+            member.EmoteSeconds += dt;
+        }
+
+        // An animation waited out stays so until it stops showing.
+        if (member.EmoteWaitedOut != 0 && member.EmoteWaitedOut != once)
+            member.EmoteWaitedOut = 0;
+
+        if (once != 0 && member.EmoteWaitedOut == 0 && member.EmoteSeconds > EmoteLongest)
+        {
+            member.EmoteWaitedOut = once;
+            FileLog.Write($"{member.Name}: the emote {seen.Name} (animation {once} in slot {seen.Slot}) still shows after {EmoteLongest:F0} s, longer than such an emote lasts: hands take hold again anyway");
+        }
+
+        runtime.Emoting = once != 0 && member.EmoteWaitedOut == 0;
+        runtime.EmoteName = runtime.Emoting ? seen.Name : null;
     }
 
     private void Finish()

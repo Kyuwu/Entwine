@@ -26,6 +26,7 @@
     <Compile Include="..\Entwine\Bones\BoneTree.cs" Link="Plugin\BoneTree.cs" />
     <Compile Include="..\Entwine\Deform\PoseEditor.cs" Link="Plugin\PoseEditor.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.cs" Link="Plugin\LinkEngine.cs" />
+    <Compile Include="..\Entwine\Deform\EmoteSorter.cs" Link="Plugin\EmoteSorter.cs" />
     <Compile Include="..\Entwine\ShareCode.cs" Link="Plugin\ShareCode.cs" />
     <Compile Include="..\Entwine\Pairs\PairSetups.cs" Link="Plugin\PairSetups.cs" />
     <Compile Include="..\Entwine\Pairing\PairCrypto.cs" Link="Plugin\PairCrypto.cs" />

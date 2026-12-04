@@ -421,6 +421,32 @@ internal sealed class HandState
     /// <summary> How far the hold took the hand from where the animation has it last frame, in metres. </summary>
     public float Pull;
 
+    /// <summary>
+    /// What this hand held, or reached out and rested on, when an emote made it let go: its own character's emote, or
+    /// for a held hand also the other's. It takes that again the moment the emote is over, without the wait a new link
+    /// has (<see cref="LinkEngine.TakeAfter"/>), and forgets it <see cref="LinkEngine.ResumeGrace"/> after the emote if
+    /// it could not. A place the user put the hand on needs none of this: the hand keeps belonging to it.
+    /// </summary>
+    public HandState? ResumeHand;
+
+    /// <inheritdoc cref="ResumeHand"/>
+    public SpotState? ResumeSpot;
+
+    /// <summary> How long, in seconds, the hand still waits to take hold again once the emote is over. </summary>
+    public float ResumeLeft;
+
+    /// <summary> The emote was this hand's own character's, so the log speaks of this hand when it cannot take hold again. </summary>
+    public bool ResumeOwn;
+
+    /// <summary>
+    /// While an emote makes a held hand let go, its own or the other's, the hand goes back to the animation from where
+    /// the hold had it as the emote began, kept in its own body's model space, instead of following the other hand,
+    /// which the emote swings away: that point, the palm and the fingers there (model space), and how far that counts
+    /// instead of the meeting point: 1 while letting go for an emote, easing back to 0 when the hold comes back instead.
+    /// </summary>
+    public Vector3 LetGoModel, LetGoPalm, LetGoFingers;
+    public float LetGoShare, LetGoShareVelocity;
+
     public HandState(Member owner, HandSetup setup)
     {
         Owner = owner;
@@ -442,6 +468,22 @@ internal sealed class Member
 
     /// <summary> What this character is to the user. Set by the host. </summary>
     public Kin Kin;
+
+    /// <summary>
+    /// Set by the host every frame: the character plays an emote that is over by itself (a pet, a wave, a cheer), not
+    /// one that loops (a dance, sitting). Meanwhile its own two hands let go of whatever they hold and do what the
+    /// emote does, and take hold again right after it.
+    /// </summary>
+    public bool Emoting;
+
+    /// <summary> The emote's name, for the log; set by the host with <see cref="Emoting"/>. </summary>
+    public string? EmoteName;
+
+    /// <summary> The engine's own account of <see cref="Emoting"/>, settled once at the start of each step: only while the character is drawn. </summary>
+    public bool InEmote;
+
+    /// <summary> How long the emote has played so far, in seconds, for the log. </summary>
+    public float EmoteFor;
 
     private static int nextId;
     public readonly int Id = System.Threading.Interlocked.Increment(ref nextId);
@@ -698,6 +740,19 @@ internal sealed class LinkEngine
     /// <summary> How far a hold kept through a swing may drag a hand from where the animation has it, in metres. </summary>
     public const float DragMost = 0.4f;
 
+    /// <summary>
+    /// How long a hand that held what an emote made it let go of may still take it again once the emote is over, in
+    /// seconds, without the usual wait (<see cref="TakeAfter"/>): the game blends back out of the emote meanwhile.
+    /// </summary>
+    public const float ResumeGrace = 1f;
+
+    /// <summary>
+    /// How long an emote's hands take at least to let go, in seconds: as quick as the user's blend time, and a little
+    /// longer for a hand held far from where the emote has it, but never as long as an ordinary letting go, which
+    /// would leave a quick emote such as a pet nowhere near the head.
+    /// </summary>
+    private static float LetGoForEmote(HandState hand, float blendTime) => MathF.Max(blendTime, 0.1f) + MathF.Min(hand.Pull * 0.5f, 0.25f);
+
     /// <summary> How far the fingers of a hand resting on a body close, at most, 0 to 1. </summary>
     public const float TouchCurl = 0.3f;
 
@@ -827,6 +882,9 @@ internal sealed class LinkEngine
             if (testWeight <= 0f && !test.Active)
                 testMover = null;
         }
+
+        // A character playing an emote has its hands to itself first of all (see EmoteHas).
+        Emotes(members, enabled && handsEnabled, dt);
 
         // Who has each hand goes by HandUse, first to last: a hand put on a place, a hug, holding hands, reaching
         // out. Each step below hands out only what the steps before it left (see MayTake).
@@ -1182,6 +1240,11 @@ internal sealed class LinkEngine
                 var owner = hand.PinOwner;
                 if (owner != null && (!Contains(members, owner.Owner) || !owner.Owner.Spots.Contains(owner)))
                     hand.PinOwner = null;
+
+                if (hand.ResumeHand is { } resume && (!Contains(members, resume.Owner) || !resume.Owner.Hands.Contains(resume)))
+                    hand.ResumeHand = null;
+                if (hand.ResumeSpot is { } place && (!Contains(members, place.Owner) || !place.Owner.Spots.Contains(place)))
+                    hand.ResumeSpot = null;
             }
         }
     }
@@ -1820,9 +1883,12 @@ internal sealed class LinkEngine
                 // than they are. Hands hovering at the edge, or several hands close together, would otherwise
                 // swap partners with every small movement of the animation. Past the grab distance the hold has
                 // no strength left, so staying a pair there changes nothing that can be seen.
+                // Two hands that let go of each other for an emote count as still holding, as far as how far apart
+                // they may be goes, and take hold again without waiting (see Emotes).
                 var holding = ReferenceEquals(a.Partner, b) && ReferenceEquals(b.Partner, a);
+                var resume = !holding && Resumes(a, b);
                 var gap = holding ? HeldGapOf(a, b) : Vector3.Distance(a.GripWorld, b.GripWorld);
-                var limit = MathF.Max(a.Setup.GrabDistance, b.Setup.GrabDistance) * (holding ? StayFactor : 1f);
+                var limit = MathF.Max(a.Setup.GrabDistance, b.Setup.GrabDistance) * (holding || resume ? StayFactor : 1f);
                 if (gap >= limit)
                     continue;
 
@@ -1836,11 +1902,11 @@ internal sealed class LinkEngine
                     var key = a.Id < b.Id ? (a.Id, b.Id) : (b.Id, a.Id);
                     var seconds = handsNear.TryGetValue(key, out var near) && near.Step == stepCount - 1 ? near.Seconds + dt : 0f;
                     handsNear[key] = (seconds, stepCount);
-                    if (seconds < TakeAfter)
+                    if (seconds < TakeAfter && !resume)
                         continue;
                 }
 
-                handPairs.Add((holding ? gap * 0.5f : gap, a, b));
+                handPairs.Add((holding || resume ? gap * 0.5f : gap, a, b));
             }
         }
 
@@ -1992,12 +2058,116 @@ internal sealed class LinkEngine
     /// </summary>
     public static bool MayTake(HandState hand, HandUse use)
     {
+        // An emote comes before all of them: nothing takes a hand of a character that plays one (see EmoteHas).
+        if (EmoteHas(hand))
+            return false;
+
         var owner = Owner(hand);
         if (owner != HandUse.None && owner < use)
             return false;
 
         return use <= HandUse.Hug || !HugOnItsWay(hand);
     }
+
+    /// <summary>
+    /// One of the game's own hands of a character that plays an emote that is over by itself (<see cref="Member.Emoting"/>):
+    /// the emote has it. Whatever held it lets go smoothly, so the emote plays as it is animated, and nothing else takes
+    /// it meanwhile. Other limbs set up as hands are left alone: an emote moves the arms.
+    /// </summary>
+    public static bool EmoteHas(HandState hand) => hand.Standard && hand.Owner.InEmote;
+
+    /// <summary>
+    /// Settles, before any hand is handed out, which characters play an emote this frame. As one begins, its hands
+    /// remember what they held or reached out to, and so does each hand they held; as it ends they take that again at
+    /// once (see PairHands and PairSpots), or forget it once <see cref="ResumeGrace"/> has gone by. A place the user put
+    /// a hand on, and a hug, keep the hand by themselves and take it back by themselves.
+    /// </summary>
+    /// <param name="tell"> Hands are on: the log is told as emotes begin and end. </param>
+    private void Emotes(IReadOnlyList<Member> members, bool tell, float dt)
+    {
+        foreach (var member in members)
+        {
+            var emoting = member.Emoting && member.Ready;
+            if (emoting && !member.InEmote)
+            {
+                member.InEmote = true;
+                member.EmoteFor = 0f;
+                var held = false;
+                foreach (var hand in member.Hands)
+                {
+                    if (!hand.Standard)
+                        continue;
+
+                    held |= hand.Weight > 0.01f || hand.PinOwner != null;
+                    if (hand.Partner is { } partner)
+                    {
+                        (hand.ResumeHand, hand.ResumeSpot, hand.ResumeOwn, hand.ResumeLeft) = (partner, null, true, ResumeGrace);
+                        (partner.ResumeHand, partner.ResumeSpot, partner.ResumeOwn, partner.ResumeLeft) = (hand, null, false, ResumeGrace);
+                    }
+                    else if (hand.Spot is { } spot && !ReferenceEquals(spot, hand.PinOwner) && !hand.SpotPinned)
+                    {
+                        (hand.ResumeHand, hand.ResumeSpot, hand.ResumeOwn, hand.ResumeLeft) = (null, spot, true, ResumeGrace);
+                    }
+
+                    // A hand still taking hold again after an emote just before keeps what it remembered.
+                }
+
+                if (tell)
+                    Note?.Invoke($"{member.Label} plays an emote ({member.EmoteName ?? "unnamed"}): {(held ? "hands let go" : "nothing to let go of")}");
+            }
+            else if (!emoting && member.InEmote)
+            {
+                member.InEmote = false;
+                var again = member.HugPartner != null;
+                foreach (var hand in member.Hands)
+                    again |= hand.Standard && (hand.ResumeHand != null || hand.ResumeSpot != null || hand.PinOwner != null);
+
+                if (tell)
+                    Note?.Invoke($"{member.Label}'s emote is over after {member.EmoteFor:F1} s{(again ? ": hands take hold again" : string.Empty)}");
+            }
+
+            if (member.InEmote)
+                member.EmoteFor += dt;
+        }
+
+        foreach (var member in members)
+        {
+            foreach (var hand in member.Hands)
+            {
+                if (hand.ResumeHand == null && hand.ResumeSpot == null)
+                    continue;
+
+                // Still under the emote, its own or the other hand's: it waits.
+                if (EmoteHas(hand) || (hand.ResumeHand != null && EmoteHas(hand.ResumeHand)))
+                {
+                    hand.ResumeLeft = ResumeGrace;
+                    continue;
+                }
+
+                // Holding it again, or still letting go of it when an emote shorter than that ended: done.
+                if ((hand.ResumeHand != null && ReferenceEquals(hand.Partner, hand.ResumeHand)) || (hand.ResumeSpot != null && ReferenceEquals(hand.Spot, hand.ResumeSpot)))
+                {
+                    (hand.ResumeHand, hand.ResumeSpot) = (null, null);
+                    continue;
+                }
+
+                hand.ResumeLeft -= dt;
+                if (hand.ResumeLeft > 0f)
+                    continue;
+
+                if (hand.ResumeOwn)
+                {
+                    var what = hand.ResumeHand != null ? $"{hand.ResumeHand.Owner.Label} \"{hand.ResumeHand.Setup.Name}\"" : $"{hand.ResumeSpot!.Owner.Label} \"{hand.ResumeSpot.Setup.Name}\"";
+                    Note?.Invoke($"{member.Label} \"{hand.Setup.Name}\" does not take hold of {what} again after the emote (out of reach, or taken)");
+                }
+
+                (hand.ResumeHand, hand.ResumeSpot) = (null, null);
+            }
+        }
+    }
+
+    /// <summary> True while these two hands let go of each other for an emote and are to take hold again without waiting. </summary>
+    private static bool Resumes(HandState a, HandState b) => ReferenceEquals(a.ResumeHand, b) && ReferenceEquals(b.ResumeHand, a);
 
     /// <summary> What moves a hand this frame, once it has been moved: for the window. </summary>
     private static HandUse Moving(HandState hand)
@@ -2054,6 +2224,16 @@ internal sealed class LinkEngine
                 {
                     var owned = hand.PinOwner;
                     var holds = owned != null && !hand.PinLetGo;
+
+                    // Under an emote the hand comes off its place, but goes on belonging to it, and nobody else's hand
+                    // takes the place meanwhile: once the emote is over it goes straight back.
+                    if (EmoteHas(hand))
+                    {
+                        if (pass == 0 && holds && !pinClaims.Contains(owned!))
+                            pinClaims.Add(owned!);
+                        continue;
+                    }
+
                     if (holds != (pass == 0))
                         continue;
 
@@ -2235,8 +2415,8 @@ internal sealed class LinkEngine
     private static bool InHug(HandState hand)
         => hand.Standard && hand.Setup.Enabled && hand.Found && hand.Owner.HugPartner != null && hand.Owner.HugWeight > 0f && hand.Partner == null && hand.Spot == null
            && (hand.Hugging
-               ? hand.PinOwner == null || hand.Weight > 0.02f
-               : hand.PinOwner == null && ReferenceEquals(hand.Owner.HugWanted, hand.Owner.HugPartner));
+               ? (hand.PinOwner == null && !EmoteHas(hand)) || hand.Weight > LetGoBelow(hand)
+               : hand.PinOwner == null && !EmoteHas(hand) && ReferenceEquals(hand.Owner.HugWanted, hand.Owner.HugPartner));
 
     /// <summary> How long a hug takes to come in or go, in seconds. </summary>
     private static float HugFade(float blendTime) => MathF.Max(blendTime, 0.1f) * 2f;
@@ -3005,12 +3185,14 @@ internal sealed class LinkEngine
         }
 
         hand.Holding = false;
-        if (hand.PinOwner != null)
+        var emote = EmoteHas(hand);
+        if (hand.PinOwner != null || emote)
         {
-            // Put on a place during the hug: the arm comes out of the hug as a hug fades, and only then goes there.
+            // Put on a place during the hug: the arm comes out of the hug as a hug fades, and only then goes there. Under
+            // an emote it comes out sooner, and joins the hug again once the emote is over.
             hand.FollowsHug = false;
-            hand.Weight = MathF.Min(member.HugWeight, DeformMath.Ease(hand.Weight, 0f, ref hand.WeightVelocity, dt, HugFade(blendTime)));
-            if (hand.Weight <= 0.02f)
+            hand.Weight = MathF.Min(member.HugWeight, DeformMath.Ease(hand.Weight, 0f, ref hand.WeightVelocity, dt, emote ? LetGoForEmote(hand, blendTime) : HugFade(blendTime)));
+            if (hand.Weight <= LetGoBelow(hand))
             {
                 hand.Weight = hand.WeightVelocity = 0f;
                 hand.Hugging = false;
@@ -3166,18 +3348,20 @@ internal sealed class LinkEngine
 
                     foreach (var spot in other.Spots)
                     {
-                        if (!spot.Setup.Enabled || !spot.Found || spot.Wanted != null || (spot.Adult && (!AllowAdult || !member.Setup.Adult)))
+                        if (!spot.Setup.Enabled || !spot.Found || spot.Wanted != null || pinClaims.Contains(spot) || (spot.Adult && (!AllowAdult || !member.Setup.Adult)))
                             continue;
 
+                        // A spot it let go of for an emote counts as still touched, and is taken again without waiting.
                         var touching = ReferenceEquals(hand.Spot, spot);
+                        var resume = !touching && ReferenceEquals(hand.ResumeSpot, spot);
                         var gap = touching && hand.HeldGap >= 0f ? hand.HeldGap : Vector3.Distance(hand.GripWorld, spot.WorldPos);
-                        if (gap >= reach * (touching ? StayFactor : 1f))
+                        if (gap >= reach * (touching || resume ? StayFactor : 1f))
                             continue;
 
                         // An arm cannot rest a hand where it cannot reach, nor on the far side of a body.
-                        if (Vector3.Distance(hand.ShoulderWorld, spot.WorldPos) > hand.ReachWorld * (touching ? 1.05f : 0.98f))
+                        if (Vector3.Distance(hand.ShoulderWorld, spot.WorldPos) > hand.ReachWorld * (touching || resume ? 1.05f : 0.98f))
                             continue;
-                        if (FarSide(spot, hand, touching ? -0.15f : 0f))
+                        if (FarSide(spot, hand, touching || resume ? -0.15f : 0f))
                             continue;
 
                         if (!touching)
@@ -3185,11 +3369,11 @@ internal sealed class LinkEngine
                             var key = (hand.Id, spot.Id);
                             var seconds = spotsNear.TryGetValue(key, out var near) && near.Step == stepCount - 1 ? near.Seconds + dt : 0f;
                             spotsNear[key] = (seconds, stepCount);
-                            if (seconds < TakeAfter)
+                            if (seconds < TakeAfter && !resume)
                                 continue;
                         }
 
-                        spotPairs.Add((touching ? gap * 0.5f : gap, hand, spot));
+                        spotPairs.Add((touching || resume ? gap * 0.5f : gap, hand, spot));
                     }
                 }
             }
@@ -3225,7 +3409,7 @@ internal sealed class LinkEngine
         hand.Hugging = false;
 
         // Changing spots: lift the hand off the old one first, then rest it on the new one.
-        if (!ReferenceEquals(hand.Spot, hand.WantedSpot) && (hand.Weight <= 0.02f || hand.Spot == null))
+        if (!ReferenceEquals(hand.Spot, hand.WantedSpot) && (hand.Weight <= LetGoBelow(hand) || hand.Spot == null))
         {
             if (hand.WantedSpot != null)
                 Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\" touches {hand.WantedSpot.Owner.Label} \"{hand.WantedSpot.Setup.Name}\"");
@@ -3233,6 +3417,8 @@ internal sealed class LinkEngine
                 Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\" stops touching {hand.Spot.Owner.Label} \"{hand.Spot.Setup.Name}\"");
 
             hand.Spot = hand.WantedSpot;
+            if (hand.Spot != null && !ReferenceEquals(hand.Spot, hand.ResumeSpot))
+                (hand.ResumeHand, hand.ResumeSpot) = (null, null);
             hand.SpotPinned = hand.Spot != null && hand.Pinned && ReferenceEquals(hand.Spot, hand.PinOwner);
             hand.Weight = hand.WeightVelocity = 0f;
             hand.WristStep = hand.ArmStep = -10;
@@ -3301,7 +3487,7 @@ internal sealed class LinkEngine
         // The palm against the skin: the hand stops half its thickness out from it, palm facing in.
         var target = spot.WorldPos + spot.WorldOut * (HandShape.HalfThickness * hand.PalmLength);
 
-        var fade = desired < hand.Weight ? blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f) : blendTime;
+        var fade = desired < hand.Weight ? EmoteHas(hand) ? LetGoForEmote(hand, blendTime) : blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f) : blendTime;
         hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, TouchFade(hand, fade, hand.TouchTargetValid ? hand.TouchTarget : target, side));
         hand.Gap = gap;
         if (hand.Weight <= 0f)
@@ -3552,8 +3738,9 @@ internal sealed class LinkEngine
         hand.Holding = false;
         hand.Hugging = false;
 
-        // Changing partners: let go of the old hand first, then take the new one.
-        if (!ReferenceEquals(hand.Partner, hand.Wanted) && (hand.Weight <= 0.02f || hand.Partner == null))
+        // Changing partners: let go of the old hand first, then take the new one. Under an emote all the way, as the
+        // emote's arm may be far from the hold by then.
+        if (!ReferenceEquals(hand.Partner, hand.Wanted) && (hand.Weight <= LetGoBelow(hand, hand.Partner) || hand.Partner == null))
         {
             if (hand.Wanted != null)
                 Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\" takes {hand.Wanted.Owner.Label} \"{hand.Wanted.Setup.Name}\"");
@@ -3561,8 +3748,11 @@ internal sealed class LinkEngine
                 Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\" lets go of {hand.Partner.Owner.Label} \"{hand.Partner.Setup.Name}\"");
 
             hand.Partner = hand.Wanted;
+            if (hand.Partner != null && !ReferenceEquals(hand.Partner, hand.ResumeHand))
+                (hand.ResumeHand, hand.ResumeSpot) = (null, null);
             hand.HeldGap = -1f;
             hand.Weight = hand.WeightVelocity = 0f;
+            hand.LetGoShare = hand.LetGoShareVelocity = 0f;
             hand.WristStep = hand.ArmStep = -10;
         }
 
@@ -3610,7 +3800,10 @@ internal sealed class LinkEngine
 
         // Letting go of a hand held far from where the animation has it takes longer, so the arm swings back to
         // the animation instead of snapping to it.
-        var fade = desired < hand.Weight ? blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f) : blendTime;
+        // Under an emote, its own or the other's, both hands let go at the emote's quicker pace, and together.
+        var fade = desired < hand.Weight
+            ? EmoteHas(hand) || EmoteHas(partner) ? LetGoForEmote(hand, blendTime) : blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f)
+            : blendTime;
         hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, fade);
         hand.Gap = gap;
         if (hand.Weight <= 0f)
@@ -3640,6 +3833,25 @@ internal sealed class LinkEngine
                 fingersTarget = editor.DirectionToModel(fingers);
         }
 
+        // Letting go for an emote: from where the hold had the hand as it began, not after the other hand.
+        var forEmote = desired < hand.Weight && (EmoteHas(hand) || EmoteHas(partner));
+        if (forEmote && hand.LetGoShare <= 0f)
+        {
+            (hand.LetGoModel, hand.LetGoPalm, hand.LetGoFingers) = (editor.ToModel(target), palmTarget, fingersTarget);
+            (hand.LetGoShare, hand.LetGoShareVelocity) = (1f, 0f);
+        }
+        else if (hand.LetGoShare > 0f)
+        {
+            hand.LetGoShare = DeformMath.Ease(hand.LetGoShare, forEmote ? 1f : 0f, ref hand.LetGoShareVelocity, dt, forEmote ? MathF.Max(blendTime, 0.1f) * 0.5f : MathF.Max(blendTime, 0.1f));
+        }
+
+        if (hand.LetGoShare > 0f)
+        {
+            target = Vector3.Lerp(target, editor.ToWorld(hand.LetGoModel), hand.LetGoShare);
+            palmTarget = MixDirection(palmTarget, hand.LetGoPalm, hand.LetGoShare);
+            fingersTarget = MixDirection(fingersTarget, hand.LetGoFingers, hand.LetGoShare);
+        }
+
         hand.Pull = Vector3.Distance(hand.GripWorld, target) * hand.Weight;
 
         // Fading moves the point the hand goes to, so the arm's bones always keep their length.
@@ -3652,6 +3864,25 @@ internal sealed class LinkEngine
         hand.MeetWorld = meet;
         hand.Shortfall = shortfall * editor.WorldPerModel;
     }
+
+    /// <summary> Two unit directions mixed, <paramref name="share"/> of the way from the first to the second; either alone when the other is missing (zero). </summary>
+    private static Vector3 MixDirection(Vector3 from, Vector3 to, float share)
+    {
+        if (from == Vector3.Zero || share >= 1f)
+            return to == Vector3.Zero ? from : to;
+        if (to == Vector3.Zero || share <= 0f)
+            return from;
+
+        var mixed = Vector3.Lerp(from, to, share);
+        return mixed.LengthSquared() > 1e-4f ? Vector3.Normalize(mixed) : from;
+    }
+
+    /// <summary>
+    /// How little of a hand's hold or touch is left when it is let go of and the next may begin: a sliver as a rule, but
+    /// nothing at all under an emote, whose arm may be far from the hold by then, so that last sliver would show.
+    /// </summary>
+    private static float LetGoBelow(HandState hand, HandState? partner = null)
+        => EmoteHas(hand) || (partner != null && EmoteHas(partner)) ? 0f : 0.02f;
 
     /// <summary> An arm worked out but not yet written: where elbow and wrist go and how each part turns. Model space. </summary>
     private struct ArmSolve
