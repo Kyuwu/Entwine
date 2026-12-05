@@ -170,10 +170,14 @@ internal static class Shots
         everydayMain.Show(MainWindow.Tab.Mine);
         Shoot("main-mine-everyday", everydayMain, new Vector2(470, 760));
 
+        // Switched off: the windows are gray, and the one thing in colour is the main switch.
         var off = Populated();
         off.Config.Enabled = false;
         off.Play(60);
+        Theme.Snap(false);
         Shoot("main-off", new MainWindow(off.Plugin), new Vector2(470, 620));
+        Shoot("settings-off", new SettingsWindow(off.Plugin), new Vector2(800, 580));
+        Theme.Snap(true);
 
         // A pair changed something on their side: for a moment the top of the window and their card say so.
         var news = Populated();

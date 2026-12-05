@@ -158,7 +158,7 @@ internal sealed partial class MainWindow : Window
 
         var ringRadius = 10f * scale;
         var ringsWidth = ringRadius * 2f * 1.62f;
-        Ui.Rings(list, min + new Vector2(ringsWidth * 0.5f + 2f * scale, height * 0.5f), ringRadius, 3f * scale, on ? 1f : 0.4f);
+        Ui.Rings(list, min + new Vector2(ringsWidth * 0.5f + 2f * scale, height * 0.5f), ringRadius, 3f * scale, 0.6f + 0.4f * Theme.Life);
 
         var textX = min.X + ringsWidth + 14f * scale;
         var title = on ? "Entwine is on" : "Entwine is off";
@@ -206,17 +206,20 @@ internal sealed partial class MainWindow : Window
         if (Ui.IconButton("settings", FontAwesomeIcon.Cog, "Settings"))
             plugin.OpenSettings();
         ImGui.SameLine(0f, 6f * scale);
+        // The main switch keeps its colour while everything else is gray, and beckons a little: it is what to press.
         var flipped = on;
-        if (Ui.Switch("##main", ref flipped, Vector4.Lerp(Theme.Pink, Theme.Blue, 0.15f)))
+        if (Ui.Switch("##main", ref flipped, Theme.MainSwitch, Theme.MainSwitch))
             plugin.SetEnabled(flipped, announce: false);
         GuideMarks.Item("main-switch");
         if (ImGui.IsItemHovered())
             Ui.Tooltip("The main switch. While it is off, Entwine never changes a bone. You can also type /entwine off in chat.");
+        if (!on && !GuideMarks.Active)
+            Ui.Beckon(list, ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), Theme.MainSwitch);
 
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(new Vector2(width, height));
         ImGui.Dummy(new Vector2(0f, 1f * scale));
-        Ui.GradientLine(on ? 0.9f : 0.3f);
+        Ui.GradientLine(0.3f + 0.6f * Theme.Life);
     }
 
     // The count of who is online as it was last shown, so the same number does not make a new string every frame.

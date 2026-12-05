@@ -461,7 +461,9 @@ internal sealed class GuideWindow : Window
     {
         var list = ImGui.GetForegroundDrawList();
         var pulse = 0.5f + 0.5f * MathF.Sin(now / 1000f * 3.2f);
-        var colour = Theme.Blend(0.35f);
+
+        // In colour also while the windows are gray: it points at what to press, the main switch among them.
+        var colour = Theme.Full.Blend(0.35f);
         var pad = (4f + 2f * pulse) * S;
         var rounding = 7f * S;
 
@@ -477,7 +479,7 @@ internal sealed class GuideWindow : Window
         var badge = min - new Vector2(pad, pad);
         var radius = 9.5f * S;
         list.AddCircleFilled(badge, radius + 1.5f * S, Theme.U32(Theme.Window with { W = 1f }), 20);
-        list.AddCircleFilled(badge, radius, Theme.U32(Theme.Pink), 20);
+        list.AddCircleFilled(badge, radius, Theme.U32(Theme.Full.Pink), 20);
         var text = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var size = ImGui.CalcTextSize(text);
         list.AddText(new Vector2(MathF.Round(badge.X - size.X * 0.5f), MathF.Round(badge.Y - size.Y * 0.5f)), 0xFFFFFFFF, text);

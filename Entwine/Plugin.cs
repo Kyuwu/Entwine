@@ -1,4 +1,5 @@
 using System;
+using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
@@ -68,6 +69,9 @@ public sealed class Plugin : IDalamudPlugin
 
         Configuration = LoadConfiguration();
         Configuration.Prepare();
+
+        // Gray from the start while the main switch is off; the colour only eases when it is flipped.
+        Theme.Snap(Configuration.Enabled);
 
         Tracker = new LinkTracker(Configuration);
         Deformer = new Deformer(this);
@@ -249,6 +253,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Draw()
     {
+        Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
         Overlay.Draw();
         windowSystem.Draw();
     }

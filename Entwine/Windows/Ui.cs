@@ -155,7 +155,8 @@ internal static class Ui
     public static Vector2 SwitchSize => new Vector2(36f, 20f) * S;
 
     /// <summary> A sliding switch in a box as high as a framed control. Returns true when it was flipped. </summary>
-    public static bool Switch(string id, ref bool on, Vector4? colour = null)
+    /// <param name="offTint"> A colour the switch shows while it is off as well, as an outline and its knob: for the main switch, which is to be found at a glance while everything else is gray. </param>
+    public static bool Switch(string id, ref bool on, Vector4? colour = null, Vector4? offTint = null)
     {
         var size = SwitchSize;
         var box = new Vector2(size.X, MathF.Max(size.Y, ImGui.GetFrameHeight()));
@@ -171,10 +172,10 @@ internal static class Ui
         var list = ImGui.GetWindowDrawList();
         list.AddRectFilled(min, min + size, on ? Theme.U32(tint, hovered ? 1f : 0.88f) : Theme.U32(hovered ? Theme.RaisedHover : Theme.Raised), radius);
         if (!on)
-            list.AddRect(min, min + size, Theme.U32(Theme.Line), radius);
+            list.AddRect(min, min + size, offTint is { } outline ? Theme.U32(outline, hovered ? 1f : 0.85f) : Theme.U32(Theme.Line), radius, ImDrawFlags.None, offTint != null ? 1.5f * S : 1f);
 
         var knob = new Vector2(on ? min.X + size.X - radius : min.X + radius, min.Y + radius);
-        list.AddCircleFilled(knob, radius - 3f * S, on ? 0xFFFFFFFF : Theme.U32(Theme.Muted), 20);
+        list.AddCircleFilled(knob, radius - 3f * S, on ? 0xFFFFFFFF : Theme.U32(offTint ?? Theme.Muted), 20);
         return clicked;
     }
 
@@ -468,13 +469,14 @@ internal static class Ui
     // ---- rows of settings ----
 
     /// <summary> One setting on a row: its name on the left, what it does behind a small sign, a switch at the right edge. </summary>
-    public static bool SwitchRow(string label, string description, ref bool value, Vector4? colour = null)
+    /// <param name="offTint"> As for <see cref="Switch"/>: a colour the switch keeps while off. </param>
+    public static bool SwitchRow(string label, string description, ref bool value, Vector4? colour = null, Vector4? offTint = null)
     {
         ImGui.PushID(label);
         var control = SwitchSize.X;
         var start = RowText(label, description, control, out var end);
         ImGui.SetCursorPos(new Vector2(start.X + ImGui.GetContentRegionAvail().X - control, start.Y));
-        var changed = Switch("##switch", ref value, colour);
+        var changed = Switch("##switch", ref value, colour, offTint);
         ImGui.SetCursorPos(end);
         ImGui.Dummy(Vector2.Zero);
         ImGui.PopID();
@@ -670,6 +672,21 @@ internal static class Ui
         // Blue lies over pink where they cross; putting pink back over blue at the upper crossing links the two.
         list.PathArcTo(centre - apart, radius, -1.35f, -0.45f, 14);
         list.PathStroke(pink, ImDrawFlags.None, thickness);
+    }
+
+    /// <summary>
+    /// A soft glow that comes and goes round something to press, about once every two seconds: slow enough to
+    /// sit in the corner of the eye without nagging.
+    /// </summary>
+    public static void Beckon(ImDrawListPtr list, Vector2 min, Vector2 max, Vector4 colour)
+    {
+        var breath = 0.5f + 0.5f * MathF.Sin((float)(ImGui.GetTime() * Math.PI));
+        var rounding = (max.Y - min.Y) * 0.5f;
+        for (var k = 1; k <= 3; k++)
+        {
+            var spread = new Vector2(k * 2f * S);
+            list.AddRect(min - spread, max + spread, Theme.U32(colour, (0.05f + 0.13f * breath) * (4 - k) / 3f), rounding + k * 2f * S, ImDrawFlags.None, 2f * S);
+        }
     }
 
     /// <summary> A bar that fills from pink toward blue: how far along a link is. </summary>

@@ -250,7 +250,7 @@ internal sealed partial class SettingsWindow : Window
         if (Ui.BeginCard("links"))
         {
             var on = Config.Enabled;
-            if (Ui.SwitchRow("Entwine is on", "The main switch. While it is off, no bone is ever changed. In chat: /entwine on and /entwine off.", ref on))
+            if (Ui.SwitchRow("Entwine is on", "The main switch. While it is off, no bone is ever changed. In chat: /entwine on and /entwine off.", ref on, Theme.MainSwitch, Theme.MainSwitch))
                 plugin.SetEnabled(on, announce: false);
 
             Ui.RowLine();

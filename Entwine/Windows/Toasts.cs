@@ -21,7 +21,7 @@ internal sealed class ToastAction
 {
     public required string Label { get; init; }
     public FontAwesomeIcon Icon { get; init; } = FontAwesomeIcon.None;
-    public Vector4 Colour { get; init; } = Theme.Raised;
+    public Vector4 Colour { get; init; } = Theme.Full.Raised;
     public required Action OnClick { get; init; }
 }
 
@@ -352,9 +352,10 @@ internal sealed class ToastWindow : Window
 
     private static Vector4 Accent(ToastKind kind) => kind switch
     {
-        ToastKind.Request => Theme.Blue,
-        ToastKind.Success => Theme.Good,
-        ToastKind.Warning => Theme.Warn,
-        _ => Theme.Pink,
+        // Always in colour: a toast means what it says whether or not the main switch is on.
+        ToastKind.Request => Theme.Full.Blue,
+        ToastKind.Success => Theme.Full.Good,
+        ToastKind.Warning => Theme.Full.Warn,
+        _ => Theme.Full.Pink,
     };
 }
