@@ -44,6 +44,9 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary> Putting the user's hands on others by dragging them there. </summary>
     internal HandPlacer Placer { get; }
+
+    /// <summary> Grabbing, slapping and patting with the mouse, while its key is held. </summary>
+    internal ActInput Acts { get; }
     internal IpcProvider Ipc { get; }
 
     /// <summary> Entwine's own pairing. Does nothing, and connects to nothing, until the user switches it on. </summary>
@@ -82,6 +85,7 @@ public sealed class Plugin : IDalamudPlugin
         Overlay = new Overlay(this);
         Picker = new BonePicker(this);
         Placer = new HandPlacer(this);
+        Acts = new ActInput(this) { Typing = IsTyping };
         Theme.PushIconFont = () => PluginInterface.UiBuilder.IconFontHandle.Push();
         mainWindow = new MainWindow(this) { IsOpen = Configuration.WindowOpen };
         settingsWindow = new SettingsWindow(this);
@@ -256,6 +260,16 @@ public sealed class Plugin : IDalamudPlugin
         Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
         Overlay.Draw();
         windowSystem.Draw();
+    }
+
+    /// <summary> True while the user types: in one of Entwine's own fields, or in the game's chat or any other text field of its. </summary>
+    private static unsafe bool IsTyping()
+    {
+        if (ImGui.GetIO().WantTextInput)
+            return true;
+
+        var module = FFXIVClientStructs.FFXIV.Client.UI.RaptureAtkModule.Instance();
+        return module != null && module->IsTextInputActive();
     }
 
     private void OnCommand(string command, string args)

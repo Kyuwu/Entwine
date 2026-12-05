@@ -162,6 +162,7 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Overlay), new Overlay(Plugin));
         Part(nameof(Plugin.Picker), new BonePicker(Plugin));
         Part(nameof(Plugin.Placer), new HandPlacer(Plugin));
+        Part(nameof(Plugin.Acts), new ActInput(Plugin));
         Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
 
         Pairing = new PairService(Config, Deformer, "preview")

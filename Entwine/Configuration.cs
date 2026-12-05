@@ -40,6 +40,16 @@ public class Configuration : IPluginConfiguration
     public bool ActsEnabled { get; set; } = false;
 
     /// <summary>
+    /// The key that, held, lets a click on another character be a pat, a slap or a grab with one hand (the left
+    /// button for the left hand, the right for the right), and the one for both hands at once. Each is one of
+    /// <see cref="Windows.ActInput.KeyNames"/>, by its place in that list; 0 is no key.
+    /// </summary>
+    public int ActKey { get; set; } = 1;
+
+    /// <inheritdoc cref="ActKey"/>
+    public int ActBothKey { get; set; } = 2;
+
+    /// <summary>
     /// Adult content: plugs and sockets, the adult places to touch, and anything else for adults. Off, which it is
     /// until the user switches it on, all of it is hidden, does nothing, and is not passed on to pairs.
     /// </summary>
@@ -198,6 +208,8 @@ public class Configuration : IPluginConfiguration
         }
 
         Version = CurrentVersion;
+        ActKey = Math.Clamp(ActKey, 0, Windows.ActInput.KeyNames.Length - 1);
+        ActBothKey = Math.Clamp(ActBothKey, 0, Windows.ActInput.KeyNames.Length - 1);
         ToySettings ??= [];
         ToySettings.RemoveAll(setting => setting == null);
         foreach (var setting in ToySettings)

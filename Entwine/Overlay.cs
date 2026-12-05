@@ -64,6 +64,7 @@ internal sealed class Overlay
         // The clickable skeleton, while the user is picking bones on a body.
         plugin.Picker.DrawOverlay();
         plugin.Placer.DrawOverlay();
+        plugin.Acts.DrawOverlay();
 
         // Anything from an earlier frame would trail behind the picture; draw nothing instead.
         if (snap.Frame != tracker.Frame)

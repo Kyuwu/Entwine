@@ -142,7 +142,7 @@ internal sealed class GuideWindow : Window
                 }, NearbyChecks),
 
             new(FontAwesomeIcon.HandHoldingHeart, "Touch and hugs",
-                "On the Touch card, pick where others may touch you, and switch hugs on if you like. A hand does one thing at a time: a hand you placed first, then a hug, then holding hands, then reaching out.",
+                "On the Touch card, pick where others may touch you, and switch hugs on if you like. A hand does one thing at a time: a grab or slap of your own first, then a hand you placed, then a hug, then holding hands, then reaching out.",
                 ["mine-touch"], () => showMain(MainWindow.Tab.Mine), TouchChecks,
                 "Hugs need both of you to switch them on. Find this guide again in Settings, General, or type /entwine guide."),
 

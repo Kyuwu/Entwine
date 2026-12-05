@@ -813,6 +813,7 @@ internal sealed unsafe class Deformer
                 member.EmoteSeconds = 0f;
             }
 
+            marks.Clear();
             LastStepAt = 0;
         }
     }
@@ -904,6 +905,15 @@ internal sealed unsafe class Deformer
 
         engine.Step(stepping, enabled, config.BlendTime, test, dt, config.HandsEnabled);
         LastStepAt = Environment.TickCount64;
+
+        // What landed this frame is kept a moment for a mark on screen, and told to whoever passes it on to pairs.
+        marks.RemoveAll(mark => LastStepAt - mark.At > 500);
+        foreach (var landed in engine.Landed)
+        {
+            marks.Add(new Mark(landed.World, landed.Strength, LastStepAt));
+            Landed?.Invoke(landed);
+        }
+
         Finish();
     }
 
@@ -1004,6 +1014,93 @@ internal sealed unsafe class Deformer
 
         var actor = objects[editor.ObjectIndex].Value;
         return actor != null && actor->GetGameObjectId().Id == editor.GameObjectId ? actor : null;
+    }
+
+    // ---- grabbing and slapping ----
+
+    /// <summary> A slap or tap that landed a moment ago: where, how hard, and when (Environment.TickCount64). For a mark on screen. </summary>
+    internal readonly record struct Mark(System.Numerics.Vector3 World, float Strength, long At);
+
+    private readonly List<Mark> marks = new();
+
+    /// <summary> What landed lately, newest last; older than half a second is gone. Read with <see cref="Gate"/> held. </summary>
+    public IReadOnlyList<Mark> Marks => marks;
+
+    /// <summary> Called with the gate held for everything that landed in a frame: who did it, to whom, where and how hard. Only notes it down; never calls back in. </summary>
+    public Action<ActLanded>? Landed;
+
+    /// <summary>
+    /// Asks one of a character's two hands for a tap, a slap or a hold on a place of another character in the scene,
+    /// by the place's name. False when there is no such hand or place; whether it may be is the engine's to say when
+    /// it gets to it. A hold goes on for as long as <see cref="HoldOn"/> keeps saying so, or until <see cref="LetGo"/>.
+    /// </summary>
+    public bool AskAct(SceneMember actor, bool rightHand, SceneMember target, string place, ActKind kind, int serial,
+        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull)
+    {
+        lock (Gate)
+        {
+            if (!scene.Contains(actor) || !scene.Contains(target) || ReferenceEquals(actor, target))
+                return false;
+
+            var hand = HandOf(actor, rightHand);
+            SpotState? spot = null;
+            foreach (var candidate in target.Runtime.Spots)
+            {
+                if (string.Equals(candidate.Setup.Name, place, StringComparison.Ordinal))
+                    spot = candidate;
+            }
+
+            if (hand == null || spot == null)
+                return false;
+
+            hand.Asked = new ActAsk { Serial = serial, Kind = kind, Target = target.Runtime, Spot = spot, On = on, Strength = strength, Way = way, Pull = pull };
+            return true;
+        }
+    }
+
+    /// <summary> Says a hold is still wanted, and where it pulls now. Nothing happens when that hand is not asked for that hold any more. </summary>
+    public void HoldOn(SceneMember actor, bool rightHand, int serial, System.Numerics.Vector2 on, System.Numerics.Vector3 pull)
+    {
+        lock (Gate)
+        {
+            if (HandOf(actor, rightHand)?.Asked is { Kind: ActKind.Hold } ask && ask.Serial == serial)
+            {
+                (ask.On, ask.Pull) = (on, pull);
+                ask.Quiet = 0f;
+            }
+        }
+    }
+
+    /// <summary> Ends a hold: the hand lets go and comes back. With no serial given, whatever that hand is asked for. </summary>
+    public void LetGo(SceneMember actor, bool rightHand, int? serial = null)
+    {
+        lock (Gate)
+        {
+            if (HandOf(actor, rightHand) is { Asked: { } ask } hand && (serial == null || ask.Serial == serial))
+                hand.Asked = null;
+        }
+    }
+
+    /// <summary> Ends everything a character's hands are asked for, as when what asked for it is switched off. </summary>
+    public void LetGoAll(SceneMember actor)
+    {
+        lock (Gate)
+        {
+            foreach (var hand in actor.Runtime.Hands)
+                hand.Asked = null;
+        }
+    }
+
+    /// <summary> One of the game's own two hands of a scene character, if it has it. </summary>
+    private static HandState? HandOf(SceneMember actor, bool rightHand)
+    {
+        foreach (var hand in actor.Runtime.Hands)
+        {
+            if (hand.Standard && hand.IsRight == rightHand)
+                return hand;
+        }
+
+        return null;
     }
 
     private PoseEditor? EditorFor(GameObject* actor)

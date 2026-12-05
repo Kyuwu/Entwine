@@ -264,6 +264,33 @@ internal sealed partial class SettingsWindow : Window
             }
 
             Ui.RowLine();
+            var acts = Config.ActsEnabled;
+            if (Ui.SwitchRow("Grab, slap and pat",
+                    "With the key below held, a click on a place somebody has switched on for it is a pat, a flick of the mouse a slap, and holding the button takes hold. Others can do the same to you, only where your Touch card allows it and no harder than you set there.",
+                    ref acts, Theme.Blend(0.5f)))
+            {
+                Config.ActsEnabled = acts;
+                Config.Save();
+            }
+
+            if (Config.ActsEnabled)
+            {
+                var one = Config.ActKey;
+                if (Ui.ChoiceRow("Key for one hand", "Held, the places you may act on show as rings. The left mouse button is your left hand, the right button your right.", ref one, ActInput.KeyNames))
+                {
+                    Config.ActKey = one;
+                    Config.Save();
+                }
+
+                var two = Config.ActBothKey;
+                if (Ui.ChoiceRow("Key for both hands", "Held, both hands go to both sides at once: both shoulders, both sides of the waist. With the same key as above, this one counts.", ref two, ActInput.KeyNames))
+                {
+                    Config.ActBothKey = two;
+                    Config.Save();
+                }
+            }
+
+            Ui.RowLine();
             var whom = (int)Config.LinkWith;
             if (Ui.ChoiceRow("Who can link with me",
                     "Who your hands and parts can link with. Pairs are people whose own setup reaches you, in Entwine or through a sync plugin. Anybody else in your scene simply passes by. Between two other characters, their own setups decide.",
