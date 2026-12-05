@@ -232,7 +232,7 @@ internal sealed class HandPlacer
                 var offers = false;
                 foreach (var spot in other.Runtime.Spots)
                 {
-                    if (!spot.Setup.Enabled || !spot.Found || (spot.Adult && !plugin.Configuration.AdultContent))
+                    if (!spot.Setup.Enabled || !spot.Found || (spot.Adult && (!plugin.Configuration.AdultContent || mine.Runtime.NoAdult || other.Runtime.NoAdult)))
                         continue;
 
                     offers = true;

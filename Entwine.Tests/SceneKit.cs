@@ -201,7 +201,8 @@ internal static class SceneKit
             var fights = new List<string>();
             foreach (var (hand, all) in seen)
             {
-                var list = all.Where(x => x.Use != HandUse.None).ToList();
+                // An act of the player's own is no fight: it takes the hand and gives it back, as it is meant to.
+                var list = all.Where(x => x.Use is not (HandUse.None or HandUse.Act)).ToList();
                 for (var i = 2; i < list.Count; i++)
                 {
                     if (list[i].Use == list[i - 2].Use && list[i - 1].Use != list[i].Use && list[i].Frame - list[i - 2].Frame < 120)

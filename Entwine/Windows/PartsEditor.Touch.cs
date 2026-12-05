@@ -85,22 +85,28 @@ internal sealed partial class PartsEditor
 
         var hugPartner = Gather(member);
         var uses = LinkEngine.HandOrder;
+        var rank = 0;
         for (var i = 0; i < uses.Length; i++)
         {
+            // Grabbing and slapping has no row of its own yet: the rows keep the numbers they had.
+            if (uses[i] == HandUse.Act)
+                continue;
+
+            rank++;
             ImGui.PushID(i);
             switch (uses[i])
             {
                 case HandUse.Placed:
-                    DrawPlacedRow(i + 1, setup, member, mine, live, name);
+                    DrawPlacedRow(rank, setup, member, mine, live, name);
                     break;
                 case HandUse.Hug:
-                    DrawHugRow(i + 1, setup, hugPartner, mine, name);
+                    DrawHugRow(rank, setup, hugPartner, mine, name);
                     break;
                 case HandUse.Holding:
-                    DrawHoldingRow(i + 1, hands);
+                    DrawHoldingRow(rank, hands);
                     break;
                 case HandUse.Reach:
-                    DrawReachRow(i + 1, hands, ref touching, mine, name);
+                    DrawReachRow(rank, hands, ref touching, mine, name);
                     break;
             }
 

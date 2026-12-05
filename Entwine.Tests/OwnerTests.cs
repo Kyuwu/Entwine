@@ -37,12 +37,12 @@ internal static class OwnerTests
     /// </summary>
     private static void TheRule(T t)
     {
-        t.Check("who has a hand: the order is placed hand, hug, holding hands, reaching out",
-            Enum.GetValues<HandUse>().Where(u => u != HandUse.None).SequenceEqual([HandUse.Placed, HandUse.Hug, HandUse.Holding, HandUse.Reach]));
+        t.Check("who has a hand: the order is an act of its player's, placed hand, hug, holding hands, reaching out",
+            Enum.GetValues<HandUse>().Where(u => u != HandUse.None).SequenceEqual([HandUse.Act, HandUse.Placed, HandUse.Hug, HandUse.Holding, HandUse.Reach]));
 
         var uses = new[] { HandUse.Placed, HandUse.Hug, HandUse.Holding, HandUse.Reach };
         var wrong = new List<string>();
-        foreach (var owner in new[] { HandUse.None, HandUse.Placed, HandUse.Hug, HandUse.Holding, HandUse.Reach })
+        foreach (var owner in new[] { HandUse.None, HandUse.Act, HandUse.Placed, HandUse.Hug, HandUse.Holding, HandUse.Reach })
         {
             var hand = HandOwnedBy(owner);
             var seen = LinkEngine.Owner(hand);
@@ -81,6 +81,9 @@ internal static class OwnerTests
         var place = new SpotState(other, new SpotSetup { Name = "Left shoulder" });
         switch (owner)
         {
+            case HandUse.Act:
+                hand.Act = new ActRun { Target = other, Spot = place };
+                break;
             case HandUse.Placed:
                 hand.PinOwner = place;
                 break;

@@ -217,7 +217,8 @@ internal static class TouchTests
 
     private static void EverySpotIsFound(T t)
     {
-        using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        // A body with ears and a tail as well, so every place there is has its bones.
+        using var one = FakeCharacter.Soft(Vector3.Zero, 0f);
         var world = new World();
         var a = world.Add(one, "One");
         foreach (var template in PartTemplates.Spots)
@@ -226,7 +227,7 @@ internal static class TouchTests
 
         var missing = a.Spots.Where(s => !s.Found).Select(s => s.Setup.Name).ToList();
         t.Check($"spots: every ready-made spot is found on a body with the usual bones ({a.Spots.Count} spots{(missing.Count > 0 ? ", missing " + string.Join(", ", missing) : string.Empty)})",
-            a.Spots.Count == 22 && missing.Count == 0);
+            a.Spots.Count == 27 && missing.Count == 0);
 
         // Each lies out from the body on its own side: left ones on the left, the head on top, the back behind.
         var centre = one.WorldNow("j_sebo_a");

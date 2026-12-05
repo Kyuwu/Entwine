@@ -33,6 +33,13 @@ public class Configuration : IPluginConfiguration
     public bool HandsEnabled { get; set; } = false;
 
     /// <summary>
+    /// Grabbing, slapping and patting: the user's hands do so where they click on another character while the key is
+    /// held, and other characters' hands do so to the user's character where its setup allows. Off until the user
+    /// switches it on.
+    /// </summary>
+    public bool ActsEnabled { get; set; } = false;
+
+    /// <summary>
     /// Adult content: plugs and sockets, the adult places to touch, and anything else for adults. Off, which it is
     /// until the user switches it on, all of it is hidden, does nothing, and is not passed on to pairs.
     /// </summary>

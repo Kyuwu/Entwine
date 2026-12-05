@@ -1,0 +1,291 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace Entwine.Deform;
+
+/// <summary> What a hand does to a place on another body, of its player's own doing. </summary>
+internal enum ActKind
+{
+    /// <summary> A light touch that is over at once: a pat on the head, a poke, a tap on the shoulder. </summary>
+    Tap,
+
+    /// <summary> A swing that lands, as hard as it was asked for and as the body's owner allows. </summary>
+    Slap,
+
+    /// <summary> Taking hold and keeping hold, pulling the skin along, until let go. </summary>
+    Hold,
+}
+
+/// <summary>
+/// What a hand is asked to do, by the user's mouse or by what a pair's plugin sent. Whoever hosts the engine sets
+/// it on the hand; the engine decides whether it may be, and does it. A tap or slap is taken once and gone; a hold
+/// stays for as long as it is asked for, and whoever asks keeps saying so.
+/// </summary>
+internal sealed class ActAsk
+{
+    /// <summary> Tells one ask from the next on the same hand. </summary>
+    public int Serial;
+    public ActKind Kind;
+
+    /// <summary> Whose body, and the place on it. </summary>
+    public Member Target = null!;
+    public SpotState Spot = null!;
+
+    /// <summary> Where on the place, in metres along the skin from its middle: see <see cref="LinkEngine.SkinFrame"/>. </summary>
+    public Vector2 On;
+
+    /// <summary> How hard, 0 to 1. The body's owner has the last word (<see cref="CharacterSetup.SlapMost"/>). </summary>
+    public float Strength;
+
+    /// <summary> Which way the hand travels as it lands, along the skin; zero for straight on. </summary>
+    public Vector2 Way;
+
+    /// <summary> How far a hold pulls the skin, in metres, in the target's own directions (its left, up and front). </summary>
+    public Vector3 Pull;
+
+    /// <summary> How long ago whoever asks last said so, in seconds. The engine counts it up; saying so again sets it back. </summary>
+    public float Quiet;
+}
+
+/// <summary> Where an act is on its way. </summary>
+internal enum ActPhase
+{
+    /// <summary> Out to where the swing starts from. </summary>
+    Back,
+
+    /// <summary> The swing itself, down to the skin. </summary>
+    Swing,
+
+    /// <summary> On along the skin a little, after it has landed. </summary>
+    Slide,
+
+    /// <summary> Holding. </summary>
+    Held,
+
+    /// <summary> Back to where the animation has the hand. </summary>
+    Return,
+}
+
+/// <summary> An act a hand is in the middle of. The engine's own; nothing outside it changes one. </summary>
+internal sealed class ActRun
+{
+    public int Serial;
+    public ActKind Kind;
+    public Member Target = null!;
+    public SpotState Spot = null!;
+    public Vector2 On, Way;
+    public float Strength;
+    public Vector3 Pull;
+
+    public ActPhase Phase;
+
+    /// <summary> How long it has been in this phase, in seconds. </summary>
+    public float Time;
+
+    /// <summary> How long going out takes, worked out once from how far that is; 0 until then. </summary>
+    public float OutTime;
+
+    /// <summary>
+    /// Where the hand was shown as the act took it, in its own body's model space: the point, the palm and the
+    /// fingers. The act goes on from there, so the hand never jumps as it is taken from what had it.
+    /// </summary>
+    public Vector3 FromModel, FromPalm, FromFingers;
+
+    /// <summary> How much of that still counts: 1 as the act begins, 0 once the hand is where the act has it. </summary>
+    public float FromShare = 1f;
+
+    /// <summary> Where the act last had the hand, in its own body's model space, with palm and fingers: where it comes back from. </summary>
+    public Vector3 GoalModel, GoalPalm, GoalFingers;
+
+    /// <summary> The place as it was last seen, in the world: for while its owner is not drawn for a moment. </summary>
+    public Vector3 Point, Normal, Along;
+
+    /// <summary> How long the place has been out of the arm's reach without a break, in seconds. </summary>
+    public float OutFor;
+
+    /// <summary> The swing has got to the skin. </summary>
+    public bool Landed;
+
+    /// <summary> Why it is ending, in words for the log; null while it goes on. </summary>
+    public string? Why;
+}
+
+/// <summary> What landed this frame, for a mark on screen and for whoever tells the pairs. </summary>
+internal readonly record struct ActLanded(Member Actor, Member Target, SpotState Spot, ActKind Kind, float Strength, Vector3 World);
+
+/// <summary>
+/// One bone that gives under a hand: pushed in and swinging back after a slap, pulled along by a hold. Three springs,
+/// for where the bone is, how it is turned and how big it is, each going back to nothing by itself.
+/// </summary>
+internal sealed class GiveState
+{
+    public readonly string Bone;
+    public readonly SoftPart Part;
+
+    /// <summary> How fast this bone swings, in turns a second: the part's own pace, or slower toward the tip of a chain. </summary>
+    public readonly float Hertz;
+
+    /// <summary> Moved by this much, in model units, and turned by this much (an axis as long as the angle in radians), both in model space. </summary>
+    public Vector3 Off, OffVelocity, Turn, TurnVelocity;
+
+    /// <summary> Grown by this share: 0.1 is a tenth bigger, below zero is squeezed. </summary>
+    public float Bulge, BulgeVelocity;
+
+    /// <summary> Where a hold wants the three, and the step it last said so. Without a word they go back to nothing. </summary>
+    public Vector3 OffTarget, TurnTarget;
+    public float BulgeTarget;
+    public long HeldStep = -10;
+
+    public GiveState(string bone, SoftPart part, float hertz)
+    {
+        Bone = bone;
+        Part = part;
+        Hertz = hertz;
+    }
+
+    public bool AtRest => Off.LengthSquared() < 1e-9f && OffVelocity.LengthSquared() < 1e-7f && Turn.LengthSquared() < 1e-8f && TurnVelocity.LengthSquared() < 1e-6f
+                          && MathF.Abs(Bulge) < 1e-4f && MathF.Abs(BulgeVelocity) < 1e-3f;
+}
+
+/// <summary>
+/// How one soft part of a body gives. Lengths in metres on a body of usual size, angles in degrees; "at a full slap"
+/// is the most a slap of full strength moves it at the height of its swing.
+/// </summary>
+internal sealed class SoftPart
+{
+    /// <summary> The bones to try, the first one the body has being the one; <c>{s}</c> stands for the side, l or r. For a chain: all of them, base first. </summary>
+    public string[] Bones { get; init; } = [];
+
+    /// <summary> Every bone bends, each a little, the tip trailing: a tail. </summary>
+    public bool Chain { get; init; }
+
+    public float Hertz { get; init; } = 2.5f;
+    public float Damping { get; init; } = 0.25f;
+
+    /// <summary> The furthest a hold pulls it, and the furthest it turns. </summary>
+    public float MostOffset { get; init; }
+    public float MostTurn { get; init; }
+
+    /// <summary> At a full slap: how far it is pushed, how far it turns, and how much it is dented in. </summary>
+    public float SlapOffset { get; init; }
+    public float SlapTurn { get; init; }
+    public float SlapDent { get; init; }
+
+    /// <summary> How much a hold squeezes it. </summary>
+    public float Squeeze { get; init; }
+
+    /// <summary> How far a pull has to go to turn it by a radian, in metres: about the part's own size. </summary>
+    public float Lever { get; init; } = 0.1f;
+}
+
+/// <summary> Which bones give at which ready-made place, and which bigger part of the body takes the knock. </summary>
+internal static class SoftParts
+{
+    private static readonly SoftPart Chest = new()
+    {
+        Bones = ["j_mune_{s}"], Hertz = 2.0f, Damping = 0.22f, MostOffset = 0.05f, MostTurn = 22f,
+        SlapOffset = 0.03f, SlapTurn = 10f, SlapDent = 0.06f, Squeeze = 0.05f, Lever = 0.08f,
+    };
+
+    private static readonly SoftPart Butt = new()
+    {
+        Bones = ["iv_shiri_{s}", "ya_shiri_phys_{s}"], Hertz = 2.4f, Damping = 0.24f, MostOffset = 0.05f, MostTurn = 12f,
+        SlapOffset = 0.035f, SlapTurn = 8f, SlapDent = 0.07f, Squeeze = 0.05f, Lever = 0.1f,
+    };
+
+    private static readonly SoftPart Thigh = new()
+    {
+        Bones = ["iv_daitai_phys_{s}", "ya_daitai_phys_{s}"], Hertz = 3.5f, Damping = 0.28f, MostOffset = 0.012f, MostTurn = 8f,
+        SlapOffset = 0.008f, SlapTurn = 5f, SlapDent = 0.04f, Squeeze = 0.02f, Lever = 0.1f,
+    };
+
+    private static readonly SoftPart Belly = new()
+    {
+        Bones = ["iv_fukubu_phys", "ya_fukubu_phys"], Hertz = 2.6f, Damping = 0.3f, MostOffset = 0.012f, MostTurn = 5f,
+        SlapOffset = 0.008f, SlapTurn = 3f, SlapDent = 0.03f, Squeeze = 0.02f, Lever = 0.1f,
+    };
+
+    // A cheek is pinched and poked, not made bigger: bones of the face do not take kindly to that.
+    private static readonly SoftPart Cheek = new()
+    {
+        Bones = ["j_f_hoho_{s}"], Hertz = 4f, Damping = 0.45f, MostOffset = 0.012f, MostTurn = 0f,
+        SlapOffset = 0.006f, Lever = 0.05f,
+    };
+
+    private static readonly SoftPart Ear = new()
+    {
+        Bones = ["j_mimi_{s}"], Hertz = 3f, Damping = 0.35f, MostOffset = 0f, MostTurn = 35f, SlapTurn = 18f, Lever = 0.05f,
+    };
+
+    private static readonly SoftPart Shoulder = new()
+    {
+        Bones = ["j_sako_{s}"], Hertz = 3.5f, Damping = 0.5f, MostOffset = 0f, MostTurn = 5f, SlapTurn = 4f, Lever = 0.15f,
+    };
+
+    private static readonly SoftPart TailChain = new()
+    {
+        Bones = ["n_sippo_a", "n_sippo_b", "n_sippo_c", "n_sippo_d", "n_sippo_e"], Chain = true, Hertz = 1.8f, Damping = 0.45f,
+        MostOffset = 0f, MostTurn = 50f, SlapTurn = 25f, Lever = 0.25f,
+    };
+
+    /// <summary> The head, for a knock to the face or a pat: it turns a little and comes back. </summary>
+    public static readonly SoftPart Head = new()
+    {
+        Bones = ["j_kao"], Hertz = 3f, Damping = 0.55f, MostTurn = 12f, SlapTurn = 9f, Lever = 0.2f,
+    };
+
+    /// <summary> The upper body, for a knock anywhere on the trunk or the legs: it leans a little and comes back. Never the hips: the feet stay where they are. </summary>
+    public static readonly SoftPart Trunk = new()
+    {
+        Bones = ["j_sebo_a"], Hertz = 2.5f, Damping = 0.6f, MostTurn = 5f, SlapTurn = 4f, Lever = 0.5f,
+    };
+
+    /// <summary> What gives at a ready-made place, or null for a place where nothing does: the hand still lands there. </summary>
+    public static SoftPart? For(string template) => template switch
+    {
+        PartTemplates.Chest => Chest,
+        PartTemplates.Butt => Butt,
+        PartTemplates.Thighs or PartTemplates.InnerThighs => Thigh,
+        PartTemplates.Belly => Belly,
+        PartTemplates.Cheeks => Cheek,
+        PartTemplates.Ears => Ear,
+        PartTemplates.Shoulders => Shoulder,
+        PartTemplates.Tail => TailChain,
+        _ => null,
+    };
+
+    /// <summary> The bigger part that takes the knock of a slap at a ready-made place: the head for places on it, the upper body for the rest. </summary>
+    public static SoftPart Carrier(string template) => template switch
+    {
+        PartTemplates.Head or PartTemplates.Cheeks or PartTemplates.Nose or PartTemplates.Ears => Head,
+        _ => Trunk,
+    };
+
+    /// <summary> A bone name with its side filled in. </summary>
+    public static string Sided(string pattern, string side) => pattern.Replace("{s}", side, StringComparison.Ordinal);
+
+    /// <summary> The side a spot is on, from its bone's name: l, r, or empty for one in the middle. </summary>
+    public static string SideOf(SpotSetup spot)
+    {
+        var bone = spot.Bone ?? string.Empty;
+        if (bone.EndsWith("_l", StringComparison.Ordinal))
+            return "l";
+        if (bone.EndsWith("_r", StringComparison.Ordinal))
+            return "r";
+
+        // A place by a bone in the middle, such as a buttock by the hips, is told by which way it lies and faces.
+        var across = spot.Shift.X + spot.Out.X * 0.5f;
+        return across > 0.01f ? "l" : across < -0.01f ? "r" : string.Empty;
+    }
+
+    /// <summary> A pull or a turn that grows more and more slowly toward <paramref name="most"/>, and never past it. </summary>
+    public static Vector3 SoftLimit(Vector3 value, float most)
+    {
+        var length = value.Length();
+        if (!(most > 1e-6f) || length < 1e-7f || !float.IsFinite(length))
+            return Vector3.Zero;
+
+        return value * (most * MathF.Tanh(length / most) / length);
+    }
+}

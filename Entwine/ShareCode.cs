@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
@@ -45,16 +46,31 @@ internal static class ShareCode
             Plugs = adult ? (setup.Plugs ?? []).FindAll(p => p is { Enabled: true }) : [],
             Sockets = adult ? (setup.Sockets ?? []).FindAll(s => s is { Enabled: true }) : [],
             Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }).ConvertAll(h => adult || !h.PinAdult ? h : WithoutPin(h)),
-            Spots = (setup.Spots ?? []).FindAll(s => s is { Enabled: true } && (adult || !Deform.PartTemplates.IsAdult(s.Template))),
+            Spots = OfferedSpots(setup, adult),
             Adult = adult,
             Hugs = setup.Hugs,
             HugArms = setup.HugArms,
+            SlapMost = setup.SlapMost,
+            Give = setup.Give,
+            Watched = setup.Watched,
         };
 
         return Encode(trimmed);
     }
 
-    /// <summary> Reads a pasted code. Whatever it holds is forced into safe ranges before it is returned. </summary>
+    /// <summary>
+    /// The places that go out: every one where anything at all may be done. The ones a hand may rest on go first, so
+    /// a plugin from before grabbing, which keeps only so many places and uses only those, loses none of them to a
+    /// place it would skip anyway.
+    /// </summary>
+    private static List<SpotSetup> OfferedSpots(CharacterSetup setup, bool adult)
+    {
+        var offered = (setup.Spots ?? []).FindAll(s => s != null && s.IsOffered() && (adult || !Deform.PartTemplates.IsAdult(s.Template)));
+        var ordered = offered.FindAll(s => s.Enabled);
+        ordered.AddRange(offered.FindAll(s => !s.Enabled));
+        return ordered;
+    }
+
     /// <summary> A hand as it goes out while adult content is off: where it was put on an adult place is left out. The saved one is not changed. </summary>
     private static HandSetup WithoutPin(HandSetup hand)
     {
@@ -64,6 +80,7 @@ internal static class ShareCode
         return copy;
     }
 
+    /// <summary> Reads a pasted code. Whatever it holds is forced into safe ranges before it is returned. </summary>
     public static bool TryDecode(string? text, out CharacterSetup setup, out string problem)
     {
         setup = new CharacterSetup();

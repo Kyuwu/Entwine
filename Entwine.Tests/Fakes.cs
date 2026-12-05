@@ -294,6 +294,55 @@ internal sealed unsafe class FakeCharacter : IDisposable
         return body;
     }
 
+    /// <summary>
+    /// A body for grabbing and slapping, with the spine as the game has it (lower, middle and upper, the neck and
+    /// the arms on the upper one) and, unless <paramref name="plain"/>, the bones that give under a hand: buttocks,
+    /// the backs of the thighs, a belly, a tail of five links, and ears on the face. A plain one is a body without
+    /// any of those, as the game's own are.
+    /// </summary>
+    public static FakeCharacter Soft(Vector3 position, float yaw, float scale = 1f, bool plain = false)
+    {
+        var main = new FakePartial()
+            .Add("n_root", -1, 0, 0, 0)
+            .Add("n_hara", 0, 0, 0.90f, 0)
+            .Add("j_kosi", 1, 0, 0.90f, 0)
+            .Add("j_sebo_a", 1, 0, 1.00f, 0)
+            .Add("j_sebo_b", 3, 0, 1.12f, 0)
+            .Add("j_sebo_c", 4, 0, 1.24f, 0)
+            .Add("j_kubi", 5, 0, 1.30f, 0)
+            .Add("j_kao", 6, 0, 1.40f, 0);
+        AddArms(main, "j_sebo_c");
+        var chest = main.IndexOf("j_sebo_b");
+        main.Add("j_mune_r", chest, -0.07f, 1.20f, 0.08f);
+        main.Add("j_mune_l", chest, 0.07f, 1.20f, 0.08f);
+        var hips = main.IndexOf("j_kosi");
+        foreach (var (side, sign) in new[] { ("r", -1f), ("l", 1f) })
+        {
+            main.Add($"j_asi_a_{side}", hips, sign * 0.09f, 0.86f, 0f);
+            var thigh = main.Bones.Count - 1;
+            main.Add($"j_asi_b_{side}", thigh, sign * 0.10f, 0.48f, 0.01f);
+            if (plain)
+                continue;
+
+            main.Add($"iv_shiri_{side}", hips, sign * 0.08f, 0.84f, -0.07f);
+            main.Add($"iv_daitai_phys_{side}", thigh, sign * 0.095f, 0.70f, -0.05f);
+        }
+
+        var face = Face(main);
+        if (!plain)
+        {
+            main.Add("iv_fukubu_phys", main.IndexOf("j_sebo_a"), 0, 0.98f, 0.08f);
+            main.Add("n_sippo_a", hips, 0, 0.88f, -0.08f);
+            for (var k = 1; k < 5; k++)
+                main.Add($"n_sippo_{(char)('a' + k)}", main.Bones.Count - 1, 0, 0.88f - 0.03f * k, -0.08f - 0.09f * k);
+
+            var skull = face.IndexOf("j_f_face");
+            face.Add("j_mimi_l", skull, 0.075f, 1.47f, 0f).Add("j_mimi_r", skull, -0.075f, 1.47f, 0f);
+        }
+
+        return new FakeCharacter(position, yaw, scale, main, face, Hair(main));
+    }
+
     /// <summary> The upper back, and two legs from the hips to the knees, for the places a hand can rest on. </summary>
     private static void AddBackAndLegs(FakePartial main)
     {
@@ -313,9 +362,9 @@ internal sealed unsafe class FakeCharacter : IDisposable
     /// Two arms hanging at the sides, slightly bent: collar bone, upper arm, forearm, a twist bone on each, the
     /// hand, two bones of the middle finger and a thumb. The character's right is -X, its left +X.
     /// </summary>
-    private static void AddArms(FakePartial main)
+    private static void AddArms(FakePartial main, string on = "j_sebo_a")
     {
-        var spine = main.IndexOf("j_sebo_a");
+        var spine = main.IndexOf(on);
         foreach (var (side, sign) in new[] { ("r", -1f), ("l", 1f) })
         {
             main.Add($"j_sako_{side}", spine, sign * 0.05f, 1.32f, 0f);

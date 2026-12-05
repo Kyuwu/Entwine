@@ -86,6 +86,8 @@ PlacedHandTests.Run(t);
 PlacedRedrawTests.Run(t);
 ShoulderFoldTests.Run(t);
 FarSideTests.Run(t);
+ActTests.Run(t);
+GiveTests.Run(t);
 ToyTests.Run(t);
 var hands = t.Passed + t.Failed - solver - scenes;
 ShareTests.Run(t);

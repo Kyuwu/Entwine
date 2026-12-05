@@ -169,17 +169,20 @@ internal enum HandUse
     /// <summary> Nothing has the hand: it hangs as the animation has it. </summary>
     None = 0,
 
+    /// <summary> Grabbing, slapping or patting, because its player does so this moment. It takes the hand at once, and gives it back after. </summary>
+    Act = 1,
+
     /// <summary> Put on a place by the user, by dragging it there. </summary>
-    Placed = 1,
+    Placed = 2,
 
     /// <summary> Round somebody in a hug: the game's own two hands. </summary>
-    Hug = 2,
+    Hug = 3,
 
     /// <summary> Holding another character's hand. </summary>
-    Holding = 3,
+    Holding = 4,
 
     /// <summary> Resting on a place it reached out to on its own. </summary>
-    Reach = 4,
+    Reach = 5,
 }
 
 /// <summary> One arm on one character whose hand can hold another character's hand. </summary>
@@ -447,6 +450,28 @@ internal sealed class HandState
     public Vector3 LetGoModel, LetGoPalm, LetGoFingers;
     public float LetGoShare, LetGoShareVelocity;
 
+    /// <summary>
+    /// What this hand's player asks of it this moment: a tap, a slap or a hold on a place of another body. Set by
+    /// whoever hosts the engine; see <see cref="ActAsk"/>. Null for nothing.
+    /// </summary>
+    public ActAsk? Asked;
+
+    /// <summary> The act the hand is in the middle of, from when it is taken until it is back where the animation has it. The engine's own. </summary>
+    public ActRun? Act;
+
+    /// <summary> The serial number of the ask last taken, so one ask is never taken twice. </summary>
+    public int ActSerial = int.MinValue;
+
+    /// <summary>
+    /// Where the hand ended up last frame, in its own body's model space: the point that meets things, and which way
+    /// the palm and the fingers went. Valid for the step noted; an act that takes the hand goes on from there.
+    /// </summary>
+    public Vector3 ShownGripModel, ShownPalmModel, ShownFingersModel;
+    public long ShownStep = -10;
+
+    /// <summary> Where the arm starts this frame before the body leaned over for anything, in the world: what "within reach" for an act goes by. </summary>
+    public Vector3 ShoulderPlain;
+
     public HandState(Member owner, HandSetup setup)
     {
         Owner = owner;
@@ -536,6 +561,37 @@ internal sealed class Member
 
     /// <summary> Why the hug is ending, in words for the log, from the first frame it was no longer wanted; null while it is. </summary>
     public string? HugWhy;
+
+    /// <summary>
+    /// Set by the host: this body takes no part in anything for adults, whatever the setups say: no plug, no socket,
+    /// no adult place, neither its own nor anybody else's with it. Everyday touches are not affected.
+    /// </summary>
+    public bool NoAdult;
+
+    /// <summary> The bones of this body that give under a hand right now, each with its springs. Empty most of the time. </summary>
+    public readonly List<GiveState> Give = new();
+
+    /// <summary> Scratch for this frame: a giving bone was moved, so the body is read again before anything goes by it. </summary>
+    public bool GiveMoved;
+
+    /// <summary> How firmly this body is held right now, 0 to 1: the strongest hold on any of its places. Worked out anew each frame. </summary>
+    public float GrabbedLevel;
+
+    /// <summary> A slap just felt, 0 to 1 by how hard, fading within a moment; and the hardest since somebody last asked, which whoever reads it sets back to 0. </summary>
+    public float SlapPulse, SlapPeak;
+
+    /// <summary> How long ago each tap or slap this character landed in the last second was, in seconds. </summary>
+    public readonly List<float> SlapTimes = new();
+
+    /// <summary>
+    /// How far the upper body leans over for what its own hands are at, about the lower spine, as an axis as long as
+    /// the angle in radians, in model space: what it is to be this frame, what it is, and how fast that changes.
+    /// </summary>
+    public Vector3 LeanWanted, Lean, LeanVelocity;
+
+    /// <summary> Where the lower spine is this frame, in the world, before anything leaned; and whether the body has one. </summary>
+    public Vector3 LeanPivot;
+    public bool HasLeanPivot;
 
     public readonly List<PlugState> Plugs = new();
     public readonly List<SocketState> Sockets = new();
@@ -694,7 +750,7 @@ internal struct TestMotion
 /// Works out, once per frame, which plug goes with which socket, bends the plugs, and lets the sockets react.
 /// Knows nothing about the game beyond <see cref="PoseEditor"/>, so it can be run against a made-up skeleton.
 /// </summary>
-internal sealed class LinkEngine
+internal sealed partial class LinkEngine
 {
     /// <summary>
     /// A link holds on a little past where it would be made: a pair of hands stays a pair up to this many grab
@@ -849,6 +905,7 @@ internal sealed class LinkEngine
         HasWeight = false;
         TestStatus = "off";
         lastLeans.Clear();
+        Landed.Clear();
     }
 
     public void Step(IReadOnlyList<Member> members, bool enabled, float blendTime, in TestMotion test, float dt, bool handsEnabled = true)
@@ -867,7 +924,7 @@ internal sealed class LinkEngine
             testMover = test.Mover;
 
         var moverPresent = testMover != null && Contains(members, testMover);
-        testWeight = DeformMath.Ease(testWeight, enabled && AllowAdult && test.Active && moverPresent ? 1f : 0f, ref testVelocity, dt, 0.5f);
+        testWeight = DeformMath.Ease(testWeight, enabled && AllowAdult && test.Active && moverPresent && !testMover!.NoAdult ? 1f : 0f, ref testVelocity, dt, 0.5f);
         if (testWeight > 0f && moverPresent)
         {
             if (ApplyTestMotion(members, testMover!, test, dt))
@@ -886,17 +943,24 @@ internal sealed class LinkEngine
         // A character playing an emote has its hands to itself first of all (see EmoteHas).
         Emotes(members, enabled && handsEnabled, dt);
 
-        // Who has each hand goes by HandUse, first to last: a hand put on a place, a hug, holding hands, reaching
-        // out. Each step below hands out only what the steps before it left (see MayTake).
+        // Then what a hand's own player has it do this moment: a grab or a slap takes the hand from whatever has it.
+        SettleActs(members, enabled, dt);
+
+        // Who has each hand goes by HandUse, first to last: an act, a hand put on a place, a hug, holding hands,
+        // reaching out. Each step below hands out only what the steps before it left (see MayTake).
         ClaimPins(members, enabled && handsEnabled, dt);
 
-        // Hugs next: leaning in moves the arms, and everything after works from where they are then.
+        // Hugs next: leaning in moves the arms, and everything after works from where they are then. The same goes
+        // for a body giving under a hand: a knock leans it, a hold pulls its skin, and plugs, places and hands all
+        // go by the body as it is after that. Nothing is read again once the plugs are worked out below.
         PairHugs(members, enabled && handsEnabled, blendTime, dt);
-        if (LeanForHugs(members, blendTime, dt))
+        var leaned = LeanForHugs(members, blendTime, dt);
+        var gave = WriteGive(members, dt);
+        if (leaned || gave)
         {
             foreach (var member in members)
             {
-                if (member.HugWeight > 0f)
+                if ((leaned && member.HugWeight > 0f) || member.GiveMoved)
                     Read(member);
             }
         }
@@ -927,18 +991,23 @@ internal sealed class LinkEngine
                 // A hand rests on a spot, or holds a hand, never both: it lets go of the one before it takes the other.
                 // In a hug both of the game's hands go round the other, once they are free; a hand put on a place
                 // comes out of the hug first.
-                if (InHug(hand))
+                // An act has the hand before any of them, and is then the only thing that moves the arm.
+                if (hand.Act != null)
+                    UpdateAct(hand, blendTime, dt);
+                else if (InHug(hand))
                     UpdateHugHand(hand, blendTime, dt);
                 else if (hand.Spot != null || (hand.Partner == null && hand.WantedSpot != null))
                     UpdateTouch(hand, blendTime, dt);
                 else
                     UpdateHand(hand, blendTime, dt);
                 hand.Use = Moving(hand);
+                RememberShown(hand);
                 any |= hand.Weight > 0f;
             }
 
-            // A hug fades out too, also between characters whose hands take no part.
-            any |= member.HugWeight > 0f;
+            // A hug fades out too, also between characters whose hands take no part; and a body goes on swinging
+            // after the hand that slapped it has gone.
+            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero;
         }
 
         HasWeight = any;
@@ -1241,6 +1310,16 @@ internal sealed class LinkEngine
                 if (owner != null && (!Contains(members, owner.Owner) || !owner.Owner.Spots.Contains(owner)))
                     hand.PinOwner = null;
 
+                // An act on a place that is gone is over at once, and so is the asking for one.
+                if (hand.Act is { } act && (!Contains(members, act.Target) || !act.Target.Spots.Contains(act.Spot)))
+                {
+                    hand.Act = null;
+                    hand.Weight = hand.WeightVelocity = 0f;
+                }
+
+                if (hand.Asked is { } ask && (!Contains(members, ask.Target) || !ask.Target.Spots.Contains(ask.Spot)))
+                    hand.Asked = null;
+
                 if (hand.ResumeHand is { } resume && (!Contains(members, resume.Owner) || !resume.Owner.Hands.Contains(resume)))
                     hand.ResumeHand = null;
                 if (hand.ResumeSpot is { } place && (!Contains(members, place.Owner) || !place.Owner.Spots.Contains(place)))
@@ -1310,7 +1389,7 @@ internal sealed class LinkEngine
     private void UpdatePlug(PlugState plug, IReadOnlyList<Member> members, bool enabled, float blendTime, float dt)
     {
         var owner = plug.Owner;
-        var want = enabled && AllowAdult && plug.Setup.Enabled && plug.Found && owner.Ready;
+        var want = enabled && AllowAdult && !owner.NoAdult && plug.Setup.Enabled && plug.Found && owner.Ready;
         var settings = SettingsFor(plug);
         var rest = plug.Rest.AsSpan(0, plug.Count);
 
@@ -1326,7 +1405,7 @@ internal sealed class LinkEngine
             var metresPerUnit = owner.Editor!.WorldPerModel;
             foreach (var other in members)
             {
-                if (ReferenceEquals(other, owner) || !other.Ready || !MayLink(owner, other))
+                if (ReferenceEquals(other, owner) || !other.Ready || other.NoAdult || !MayLink(owner, other))
                     continue;
 
                 foreach (var socket in other.Sockets)
@@ -2037,6 +2116,8 @@ internal sealed class LinkEngine
     /// </summary>
     public static HandUse Owner(HandState hand)
     {
+        if (ActHas(hand))
+            return HandUse.Act;
         if (hand.PinOwner != null)
             return HandUse.Placed;
         if (HugOwns(hand))
@@ -2059,7 +2140,7 @@ internal sealed class LinkEngine
     public static bool MayTake(HandState hand, HandUse use)
     {
         // An emote comes before all of them: nothing takes a hand of a character that plays one (see EmoteHas).
-        if (EmoteHas(hand))
+        if (TakenAway(hand))
             return false;
 
         var owner = Owner(hand);
@@ -2138,7 +2219,7 @@ internal sealed class LinkEngine
                     continue;
 
                 // Still under the emote, its own or the other hand's: it waits.
-                if (EmoteHas(hand) || (hand.ResumeHand != null && EmoteHas(hand.ResumeHand)))
+                if (TakenAway(hand) || (hand.ResumeHand != null && TakenAway(hand.ResumeHand)))
                 {
                     hand.ResumeLeft = ResumeGrace;
                     continue;
@@ -2174,6 +2255,8 @@ internal sealed class LinkEngine
     {
         if (hand.Weight <= 0.01f || !hand.Found)
             return HandUse.None;
+        if (hand.Act != null)
+            return HandUse.Act;
         if (hand.Hugging)
             return HandUse.Hug;
         if (hand.Partner != null)
@@ -2227,7 +2310,7 @@ internal sealed class LinkEngine
 
                     // Under an emote the hand comes off its place, but goes on belonging to it, and nobody else's hand
                     // takes the place meanwhile: once the emote is over it goes straight back.
-                    if (EmoteHas(hand))
+                    if (TakenAway(hand))
                     {
                         if (pass == 0 && holds && !pinClaims.Contains(owned!))
                             pinClaims.Add(owned!);
@@ -2333,7 +2416,7 @@ internal sealed class LinkEngine
 
                 // An adult place takes a hand only with adult content on here, on the hand's player's side, and
                 // when the hand was put there as on an adult place.
-                if (spot.Adult && (!AllowAdult || !hand.Owner.Setup.Adult || !setup.PinAdult))
+                if (spot.Adult && (!AllowAdult || !hand.Owner.Setup.Adult || !setup.PinAdult || hand.Owner.NoAdult || other.NoAdult))
                 {
                     why = PinMiss.Adult;
                     return null;
@@ -2415,8 +2498,8 @@ internal sealed class LinkEngine
     private static bool InHug(HandState hand)
         => hand.Standard && hand.Setup.Enabled && hand.Found && hand.Owner.HugPartner != null && hand.Owner.HugWeight > 0f && hand.Partner == null && hand.Spot == null
            && (hand.Hugging
-               ? (hand.PinOwner == null && !EmoteHas(hand)) || hand.Weight > LetGoBelow(hand)
-               : hand.PinOwner == null && !EmoteHas(hand) && ReferenceEquals(hand.Owner.HugWanted, hand.Owner.HugPartner));
+               ? (hand.PinOwner == null && !TakenAway(hand)) || hand.Weight > LetGoBelow(hand)
+               : hand.PinOwner == null && !TakenAway(hand) && ReferenceEquals(hand.Owner.HugWanted, hand.Owner.HugPartner));
 
     /// <summary> How long a hug takes to come in or go, in seconds. </summary>
     private static float HugFade(float blendTime) => MathF.Max(blendTime, 0.1f) * 2f;
@@ -3185,7 +3268,7 @@ internal sealed class LinkEngine
         }
 
         hand.Holding = false;
-        var emote = EmoteHas(hand);
+        var emote = TakenAway(hand);
         if (hand.PinOwner != null || emote)
         {
             // Put on a place during the hug: the arm comes out of the hug as a hug fades, and only then goes there. Under
@@ -3348,7 +3431,7 @@ internal sealed class LinkEngine
 
                     foreach (var spot in other.Spots)
                     {
-                        if (!spot.Setup.Enabled || !spot.Found || spot.Wanted != null || pinClaims.Contains(spot) || (spot.Adult && (!AllowAdult || !member.Setup.Adult)))
+                        if (!spot.Setup.Enabled || !spot.Found || spot.Wanted != null || pinClaims.Contains(spot) || (spot.Adult && (!AllowAdult || !member.Setup.Adult || member.NoAdult || other.NoAdult)))
                             continue;
 
                         // A spot it let go of for an emote counts as still touched, and is taken again without waiting.
@@ -3487,7 +3570,7 @@ internal sealed class LinkEngine
         // The palm against the skin: the hand stops half its thickness out from it, palm facing in.
         var target = spot.WorldPos + spot.WorldOut * (HandShape.HalfThickness * hand.PalmLength);
 
-        var fade = desired < hand.Weight ? EmoteHas(hand) ? LetGoForEmote(hand, blendTime) : blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f) : blendTime;
+        var fade = desired < hand.Weight ? TakenAway(hand) ? LetGoForEmote(hand, blendTime) : blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f) : blendTime;
         hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, TouchFade(hand, fade, hand.TouchTargetValid ? hand.TouchTarget : target, side));
         hand.Gap = gap;
         if (hand.Weight <= 0f)
@@ -3802,7 +3885,7 @@ internal sealed class LinkEngine
         // the animation instead of snapping to it.
         // Under an emote, its own or the other's, both hands let go at the emote's quicker pace, and together.
         var fade = desired < hand.Weight
-            ? EmoteHas(hand) || EmoteHas(partner) ? LetGoForEmote(hand, blendTime) : blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f)
+            ? TakenAway(hand) || TakenAway(partner) ? LetGoForEmote(hand, blendTime) : blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f)
             : blendTime;
         hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, fade);
         hand.Gap = gap;
@@ -3834,7 +3917,7 @@ internal sealed class LinkEngine
         }
 
         // Letting go for an emote: from where the hold had the hand as it began, not after the other hand.
-        var forEmote = desired < hand.Weight && (EmoteHas(hand) || EmoteHas(partner));
+        var forEmote = desired < hand.Weight && (TakenAway(hand) || TakenAway(partner));
         if (forEmote && hand.LetGoShare <= 0f)
         {
             (hand.LetGoModel, hand.LetGoPalm, hand.LetGoFingers) = (editor.ToModel(target), palmTarget, fingersTarget);
@@ -3882,7 +3965,7 @@ internal sealed class LinkEngine
     /// nothing at all under an emote, whose arm may be far from the hold by then, so that last sliver would show.
     /// </summary>
     private static float LetGoBelow(HandState hand, HandState? partner = null)
-        => EmoteHas(hand) || (partner != null && EmoteHas(partner)) ? 0f : 0.02f;
+        => TakenAway(hand) || (partner != null && TakenAway(partner)) ? 0f : 0.02f;
 
     /// <summary> An arm worked out but not yet written: where elbow and wrist go and how each part turns. Model space. </summary>
     private struct ArmSolve

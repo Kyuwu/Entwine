@@ -5,6 +5,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 using Entwine.Bones;
 using Entwine.Pairs;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using ObjectType = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType;
 
 namespace Entwine.Deform;
@@ -198,7 +199,9 @@ internal sealed unsafe class Deformer
             setup.Sanitize();
         }
 
-        return ShareCode.EncodeForPairs(setup, plugin.Configuration.AdultContent);
+        // A body that takes no part in anything for adults sends nothing for adults either.
+        var noAdult = Find(LocalName)?.Runtime.NoAdult ?? false;
+        return ShareCode.EncodeForPairs(setup, plugin.Configuration.AdultContent && !noAdult);
     }
 
     // ---- Entwine's own pairs ----
@@ -798,6 +801,13 @@ internal sealed unsafe class Deformer
                 member.Runtime.HugHoldVelocity = 0f;
                 member.Runtime.HugWhy = null;
                 member.Runtime.Emoting = member.Runtime.InEmote = false;
+
+                // And what a body gives under a hand, and what it felt of it.
+                member.Runtime.Give.Clear();
+                member.Runtime.SlapTimes.Clear();
+                member.Runtime.GrabbedLevel = member.Runtime.SlapPulse = member.Runtime.SlapPeak = 0f;
+                member.Runtime.GiveMoved = false;
+                member.Runtime.Lean = member.Runtime.LeanVelocity = member.Runtime.LeanWanted = System.Numerics.Vector3.Zero;
                 member.EmoteTimeline = member.EmoteWaitedOut = 0;
                 member.LoopName = string.Empty;
                 member.EmoteSeconds = 0f;
@@ -853,6 +863,24 @@ internal sealed unsafe class Deformer
                 editor = null;
 
             WatchEmote(member, editor != null ? actor : null, dt);
+
+            // How the body is drawn decides whether it takes part in anything for adults. While it is not drawn, it
+            // stays as it was. The user's own setup goes out without its adult parts when that changes.
+            if (editor != null)
+            {
+                var small = DrawnSmall(actor);
+                if (small != member.Runtime.NoAdult)
+                {
+                    member.Runtime.NoAdult = small;
+                    FileLog.Write(small ? $"scene: {member.Name} takes no part in adult content (the body as it is drawn)" : $"scene: {member.Name} takes part in adult content again");
+                    if (LocalName.Length > 0 && member.Name == LocalName)
+                    {
+                        localDirty = true;
+                        lastMaintain = 0;
+                    }
+                }
+            }
+
             member.Runtime.Editor = editor;
             member.Runtime.Label = member.Name;
             member.Runtime.IsLocal = LocalName.Length > 0 && member.Name == LocalName;
@@ -863,6 +891,7 @@ internal sealed unsafe class Deformer
 
         engine.LinkWith = config.LinkWith;
         engine.AllowAdult = config.AdultContent;
+        engine.AllowActs = config.ActsEnabled;
 
         var test = new TestMotion
         {
@@ -939,6 +968,29 @@ internal sealed unsafe class Deformer
 
         foreach (var member in scene)
             member.Runtime.Editor = null;
+    }
+
+    /// <summary>
+    /// True for a body drawn as a Lalafell. Such a body takes no part in anything for adults (Member.NoAdult),
+    /// whatever any setup says. It goes by how the character is drawn right now, so a glamour that draws another
+    /// race counts as that race, and one that draws this race counts as this one.
+    /// </summary>
+    private static bool DrawnSmall(GameObject* actor)
+    {
+        if (actor == null)
+            return false;
+
+        var draw = actor->DrawObject;
+        if (draw == null || draw->GetObjectType() != ObjectType.CharacterBase)
+            return false;
+
+        var body = (CharacterBase*)draw;
+        if (body->GetModelType() != CharacterBase.ModelType.Human)
+            return false;
+
+        // The drawn model's own code (1101 and 1201 are this race), and what it was made from: the first value is the race.
+        var human = (Human*)body;
+        return human->RaceSexId / 100 is 11 or 12 || human->Customize.Data[0] == 3;
     }
 
     private static GameObject* Lookup(GameObjectManager* manager, PoseEditor editor)

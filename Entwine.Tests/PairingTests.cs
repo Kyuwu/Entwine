@@ -218,11 +218,28 @@ internal static class PairingTests
         for (var n = 0; full.Hands!.Count < 4; n++)
             full.Hands.Add(new HandSetup { Name = $"Own hand number {n}", Upper = $"j_own_upper_{n}", Lower = $"j_own_lower_{n}", End = $"j_own_end_{n}", Grip = $"j_own_grip_{n}", Offset = new Vector3(0.01f, 0.02f * n, -0.03f) });
 
+        // Every place on the body there is, switched on for resting, taking hold and slaps, each moved a little, and
+        // the owner's limits set: the most a setup can say about where it may be touched.
+        foreach (var setup in new[] { everything, full })
+        {
+            foreach (var place in PartTemplates.Spots)
+            {
+                PartTemplates.Set(setup, place.Id, true);
+                PartTemplates.SetAllow(setup, place.Id, Allow.Grab, true);
+                PartTemplates.SetAllow(setup, place.Id, Allow.Slap, true);
+            }
+
+            foreach (var spot in setup.Spots!)
+                spot.Offset = new Vector3(0.0123f, -0.0456f, 0.0789f);
+            (setup.SlapMost, setup.Give, setup.Watched, setup.Hugs) = (0.37f, 1.23f, false, true);
+        }
+
         var room = MailboxStore.DefaultBox.MaxBytes;
         var (sizeNew, sizeEverything, sizeFull) = (Sealed(CharacterSetup.CreateDefault("Someone")), Sealed(everything), Sealed(full));
         t.Check($"box: a new setup fits the mailbox ({sizeNew} of {room} bytes)", sizeNew < room);
-        t.Check($"box: so does every ready-made part with its spot moved ({sizeEverything} bytes)", sizeEverything < room);
-        t.Check($"box: and that with as many own parts on top as there is room for in the windows ({sizeFull} bytes)", full.Plugs.Count == 4 && full.Sockets.Count == 8 && full.Hands.Count == 4 && sizeFull < room);
+        t.Check($"box: so does every ready-made part and every place on the body, each moved and switched on for everything ({sizeEverything} bytes)", everything.Spots!.Count == 27 && sizeEverything < room);
+        t.Check($"box: and that with as many own parts on top as there is room for in the windows, with room to spare ({sizeFull} bytes)",
+            full.Plugs.Count == 4 && full.Sockets.Count == 8 && full.Hands.Count == 4 && full.Spots!.Count == 27 && sizeFull < room - 512);
 
         var device = Device();
         t.Check("token: one per box, per computer", PairCrypto.WriteToken(device, boxA) != PairCrypto.WriteToken(device, boxM)

@@ -15,6 +15,19 @@ public enum PartKind
     Spot,
 }
 
+/// <summary> What another character's hand may do at a place on a body. Whose body it is says which. </summary>
+public enum Allow
+{
+    /// <summary> Rest there. </summary>
+    Rest,
+
+    /// <summary> Take hold there and pull. </summary>
+    Grab,
+
+    /// <summary> Pat or slap there. </summary>
+    Slap,
+}
+
 /// <summary> A ready-made part: everything needed to use it without knowing a single bone name. </summary>
 public sealed class PartTemplate
 {
@@ -77,6 +90,10 @@ public static class PartTemplates
     public const string Head = "spot.head";
     public const string Cheeks = "spot.cheeks";
     public const string Thighs = "spot.thighs";
+    public const string Belly = "spot.belly";
+    public const string Ears = "spot.ears";
+    public const string Tail = "spot.tail";
+    public const string Nose = "spot.nose";
     public const string Chest = "spot.chest";
     public const string Butt = "spot.butt";
     public const string Crotch = "spot.crotch";
@@ -168,6 +185,14 @@ public static class PartTemplates
             Description = "A hand against either cheek." },
         new PartTemplate { Id = Thighs, Label = "Thighs", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_asi_a_l", "j_asi_b_l", "j_asi_a_r", "j_asi_b_r"],
             Description = "A hand on the outside of either thigh." },
+        new PartTemplate { Id = Belly, Label = "Belly", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_sebo_a"],
+            Description = "A hand on the belly." },
+        new PartTemplate { Id = Ears, Label = "Ears", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_mimi_l", "j_mimi_r"],
+            Description = "A hand on either ear." },
+        new PartTemplate { Id = Tail, Label = "Tail", Kind = PartKind.Spot, OnByDefault = false, Needs = ["n_sippo_a", "n_sippo_b", "n_sippo_c", "n_sippo_d"],
+            Description = "A hand on the tail, about halfway along." },
+        new PartTemplate { Id = Nose, Label = "Nose", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_kao"],
+            Description = "A finger on the tip of the nose." },
 
         // Only with adult content on.
         new PartTemplate { Id = Chest, Label = "Chest", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_mune_l", "j_mune_r"],
@@ -281,6 +306,9 @@ public static class PartTemplates
                 case InnerThighs:
                     spots.Add(Make($"Inside of the {word.ToLowerInvariant()} thigh", $"j_asi_a_{side}", new Vector3(-sign * 0.7f, 0f, 0.7f), 0.06f, toward: $"j_asi_b_{side}", along: 0.25f));
                     break;
+                case Ears:
+                    spots.Add(Make($"{word} ear", $"j_mimi_{side}", new Vector3(sign * 0.8f, 0.6f, 0f), 0.03f));
+                    break;
             }
         }
 
@@ -288,6 +316,12 @@ public static class PartTemplates
             spots.Add(Make(label, "j_kao", Vector3.UnitY, 0.17f, new Vector3(0f, 0f, 0.01f)));
         if (id == Crotch)
             spots.Add(Make(label, "j_kosi", new Vector3(0f, -0.2f, 1f), 0.075f, new Vector3(0f, -0.11f, 0f)));
+        if (id == Belly)
+            spots.Add(Make(label, "j_sebo_a", Vector3.UnitZ, 0.11f, new Vector3(0f, -0.04f, 0f)));
+        if (id == Tail)
+            spots.Add(Make(label, "n_sippo_b", -Vector3.UnitZ, 0.03f, toward: "n_sippo_d", along: 0.5f));
+        if (id == Nose)
+            spots.Add(Make(label, "j_kao", Vector3.UnitZ, 0.115f, new Vector3(0f, 0.065f, 0f)));
 
         return spots;
     }
@@ -351,6 +385,76 @@ public static class PartTemplates
         foreach (var spot in setup.Spots ?? [])
             if (spot.Template == id) return spot.Enabled;
         return false;
+    }
+
+    /// <summary> True when anything at all may be done at this ready-made place: resting, taking hold, or a pat or slap. </summary>
+    public static bool IsOffered(CharacterSetup setup, string id)
+    {
+        foreach (var spot in setup.Spots ?? [])
+            if (spot.Template == id && spot.IsOffered()) return true;
+        return false;
+    }
+
+    /// <summary> True when this may be done at this ready-made place. </summary>
+    public static bool Allows(CharacterSetup setup, string id, Allow what)
+    {
+        foreach (var spot in setup.Spots ?? [])
+            if (spot.Template == id) return Allowed(spot, what);
+        return false;
+    }
+
+    /// <summary> True when this may be done at this spot. </summary>
+    public static bool Allowed(SpotSetup spot, Allow what) => what switch
+    {
+        Allow.Grab => spot.Grab,
+        Allow.Slap => spot.Slap,
+        _ => spot.Enabled,
+    };
+
+    /// <summary>
+    /// Says what may be done at a ready-made place, making the place first when the setup does not have it yet: a
+    /// place made for taking hold or for slaps alone is not one a hand may rest on. The list is replaced, never
+    /// changed in place.
+    /// </summary>
+    public static void SetAllow(CharacterSetup setup, string id, Allow what, bool on)
+    {
+        if (what == Allow.Rest)
+        {
+            Set(setup, id, on);
+            return;
+        }
+
+        if (Find(id) is not { Kind: PartKind.Spot })
+            return;
+
+        var found = false;
+        foreach (var spot in setup.Spots ?? [])
+        {
+            if (spot.Template != id)
+                continue;
+
+            found = true;
+            if (what == Allow.Grab)
+                spot.Grab = on;
+            else
+                spot.Slap = on;
+        }
+
+        if (found || !on)
+            return;
+
+        var made = NewSpots(id);
+        if ((setup.Spots?.Count ?? 0) + made.Count > CharacterSetup.MaxSpots)
+            return;
+
+        foreach (var spot in made)
+        {
+            spot.Enabled = false;
+            spot.Grab = what == Allow.Grab;
+            spot.Slap = what == Allow.Slap;
+        }
+
+        setup.Spots = new List<SpotSetup>(setup.Spots ?? []).Concat(made).ToList();
     }
 
     /// <summary>
