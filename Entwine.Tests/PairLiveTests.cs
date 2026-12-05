@@ -1,0 +1,454 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Security.Cryptography;
+using Entwine.Deform;
+using Entwine.Pairing;
+
+namespace Entwine.Tests;
+
+/// <summary>
+/// Telling pairs what one's hands are doing right now, through live boxes on a mailbox in memory with a clock the
+/// test moves: what arrives and when, what is never played twice or late, who gets to see, and how often it asks.
+/// Aria is the one who slaps and grabs; Mira is the one it is done to; Brio is paired with both and watches.
+/// </summary>
+internal static class PairLiveTests
+{
+    private const string Aria = "Aria Vale@73";
+    private const string Mira = "Mira Sol@42";
+    private const string Brio = "Brio Two@42";
+    private static readonly string[] Everyone = [Aria, Mira, Brio];
+
+    private sealed class Clock
+    {
+        public long Now = 1_800_000_000_000;
+
+        public long Read() => Now;
+
+        public void Pass(double milliseconds) => Now += (long)milliseconds;
+    }
+
+    private sealed class Scene
+    {
+        public readonly Clock Clock = new();
+        public readonly MemoryMailbox Box;
+        public readonly byte[] AriaMira = RandomNumberGenerator.GetBytes(32), AriaBrio = RandomNumberGenerator.GetBytes(32), MiraBrio = RandomNumberGenerator.GetBytes(32);
+        public PairLive A, M, B;
+        public readonly byte[] DeviceA = RandomNumberGenerator.GetBytes(32), DeviceM = RandomNumberGenerator.GetBytes(32), DeviceB = RandomNumberGenerator.GetBytes(32);
+
+        public Scene(bool live = true)
+        {
+            Box = new MemoryMailbox { Live = live, Clock = Clock.Read };
+            A = new PairLive(Box, Clock.Read, Clock.Read);
+            M = new PairLive(Box, Clock.Read, Clock.Read);
+            B = new PairLive(Box, Clock.Read, Clock.Read);
+            Meet();
+        }
+
+        /// <summary> Everybody sees everybody, and tells and hears every pair of theirs. </summary>
+        public void Meet()
+        {
+            A.Update(Aria, DeviceA, [Link(Mira, AriaMira), Link(Brio, AriaBrio)], [Link(Mira, AriaMira), Link(Brio, AriaBrio)], Everyone);
+            M.Update(Mira, DeviceM, [Link(Aria, AriaMira), Link(Brio, MiraBrio)], [Link(Aria, AriaMira), Link(Brio, MiraBrio)], Everyone);
+            B.Update(Brio, DeviceB, [Link(Aria, AriaBrio), Link(Mira, MiraBrio)], [Link(Aria, AriaBrio), Link(Mira, MiraBrio)], Everyone);
+        }
+
+        /// <summary> Aria writes what is due, then the other two read and say what came in for them. </summary>
+        public (List<LiveIn> Mira, List<LiveIn> Brio) Round()
+        {
+            A.WriteAsync(default).Wait();
+            return (Hear(M), Hear(B));
+        }
+
+        // How many live boxes had been written when each reader last asked.
+        private readonly Dictionary<PairLive, int> askedAt = new();
+
+        /// <summary>
+        /// What came in for somebody. The real mailbox holds a question until one of its boxes is written; here the
+        /// question is simply only asked once something was written since the last one, which comes to the same.
+        /// </summary>
+        public List<LiveIn> Hear(PairLive who)
+        {
+            if (!askedAt.TryGetValue(who, out var last) || last != Box.LivePuts)
+            {
+                var before = Box.LiveReads;
+                who.ReadAsync(default).Wait();
+                if (Box.LiveReads != before)
+                    askedAt[who] = Box.LivePuts;
+            }
+
+            var got = new List<LiveIn>();
+            who.Take(got);
+            return got;
+        }
+
+        /// <summary> A moment later: long enough for what was just done to be written, read and played. </summary>
+        public (List<LiveIn> Mira, List<LiveIn> Brio) Soon() => Run(300);
+
+        /// <summary> Lets time pass in small steps, so everything that is due meanwhile happens when it is. </summary>
+        public (List<LiveIn> Mira, List<LiveIn> Brio) Run(double milliseconds, Action? each = null)
+        {
+            var (mira, brio) = (new List<LiveIn>(), new List<LiveIn>());
+            for (var passed = 0.0; passed < milliseconds; passed += 50)
+            {
+                Clock.Pass(50);
+                each?.Invoke();
+                var (m, b) = Round();
+                mira.AddRange(m);
+                brio.AddRange(b);
+            }
+
+            return (mira, brio);
+        }
+    }
+
+    private static PairLink Link(string identity, byte[] secret) => new() { Identity = identity, Name = identity.Split('@')[0], World = "World", Secret = Convert.ToBase64String(secret) };
+
+    private static LiveOut Slap(int local, string target, bool watched = true, float strength = 0.8f)
+        => new(local, true, ActKind.Slap, target, "Left buttock", new Vector2(0.01f, -0.02f), strength, new Vector2(0.6f, 0.8f), Vector3.Zero, watched);
+
+    private static LiveOut Hold(int local, string target, bool watched = true)
+        => new(local, false, ActKind.Hold, target, "Left side of the chest", Vector2.Zero, 0f, Vector2.Zero, new Vector3(0.01f, 0.02f, 0f), watched);
+
+    public static void Run(T t)
+    {
+        Sealed(t);
+        ASlapArrives(t);
+        NeverLateNeverTwice(t);
+        NothingIsLost(t);
+        AHoldGoesOnAndEnds(t);
+        WhoGetsToSee(t);
+        AnotherSession(t);
+        AMailboxThatLies(t);
+        HowOften(t);
+        AnOlderMailbox(t);
+    }
+
+    private static void Sealed(T t)
+    {
+        var secret = RandomNumberGenerator.GetBytes(32);
+        var address = PairCrypto.LiveAddress(secret, Aria);
+        var little = PairCrypto.SealLive(secret, Aria, address, [1, 2, 3]);
+        var much = PairCrypto.SealLive(secret, Aria, address, Enumerable.Repeat((byte)7, PairCrypto.LiveBytes).ToArray());
+        t.Check($"live box: it is the same size whatever it says ({little.Length} bytes), and fits a live box on the mailbox",
+            little.Length == much.Length && little.Length <= Relay.MailboxStore.DefaultLive.MaxBytes);
+        t.Check("live box: the pair can open it, and reads what was written, filled up",
+            PairCrypto.TryOpenLive(secret, Aria, address, little, out var read) && read.Length == PairCrypto.LiveBytes && read[0] == 1 && read[2] == 3 && read[3] == 0);
+        var changed = (byte[])little.Clone();
+        changed[40] ^= 1;
+        t.Check("live box: not when changed on the way, moved to another address, written as somebody else, or by another pair",
+            !PairCrypto.TryOpenLive(secret, Aria, address, changed, out _) && !PairCrypto.TryOpenLive(secret, Aria, PairCrypto.LiveAddress(secret, Mira), little, out _)
+            && !PairCrypto.TryOpenLive(secret, Mira, address, little, out _) && !PairCrypto.TryOpenLive(RandomNumberGenerator.GetBytes(32), Aria, address, little, out _));
+        t.Check("live box: it is no setup box, and a setup box is no live box: neither opens as the other, and they are at different addresses",
+            !PairCrypto.TryOpen(secret, Aria, address, little, out _) && address != PairCrypto.BoxAddress(secret, Aria)
+            && !PairCrypto.TryOpenLive(secret, Aria, address, PairCrypto.Seal(secret, Aria, address, new BoxContent(1, Aria, "x")), out _));
+        t.Check("live box: it goes to the mailbox's own place for live boxes, never among the setups",
+            HttpMailbox.PathOf(MailKind.Live, address) == $"v1/live/{address}" && HttpMailbox.PathOf(MailKind.Box, address) == $"v1/box/{address}" && HttpMailbox.PathOf(MailKind.Meet, address) == $"v1/meet/{address}");
+        t.Check("live box: a third character is named so that only the pair can tell who is meant, and never as \"you\"",
+            PairCrypto.TargetTag(secret, Mira) != PairCrypto.TargetTag(RandomNumberGenerator.GetBytes(32), Mira) && PairCrypto.TargetTag(secret, Mira) != PairCrypto.TargetTag(secret, Brio) && PairCrypto.TargetTag(secret, Mira) != 0);
+    }
+
+    private static void ASlapArrives(T t)
+    {
+        var scene = new Scene();
+        scene.A.Did(Slap(1, Mira));
+        scene.Clock.Pass(30);
+        var (mira, brio) = scene.Round();
+        var got = mira.Count == 1 ? mira[0] : default;
+        t.Check("slap: it arrives at the one slapped, as it was: who, which hand, where, how hard, which way",
+            mira.Count == 1 && got.From == Aria && got.Target == Mira && got.Kind == ActKind.Slap && got.Right && !got.Ended && got.Place == PairCrypto.PlaceTag("Left buttock")
+            && MathF.Abs(got.Strength - 0.8f) < 0.005f && Vector2.Distance(got.On, new Vector2(0.01f, -0.02f)) < 1e-4f && Vector2.Distance(got.Way, new Vector2(0.6f, 0.8f)) < 0.01f);
+        t.Check("slap: the one who watches hears of it too, and of whom", brio is [{ From: Aria, Target: Mira, Kind: ActKind.Slap }] && scene.Run(600).Brio.Count == 0);
+
+        // Read again, written again, heard again: never a second time.
+        scene.A.Did(Slap(2, Mira));
+        var (again, _) = scene.Run(1000);
+        t.Check("slap: a second one is one more, and the first is not played again with it", again.Count == 1 && again[0].Serial != got.Serial);
+    }
+
+    private static void NeverLateNeverTwice(T t)
+    {
+        var scene = new Scene();
+        scene.A.Did(Slap(1, Mira));
+        scene.A.WriteAsync(default).Wait();
+
+        // Mira's plugin gets to it a second later: over is over.
+        scene.Clock.Pass(1000);
+        var late = scene.Hear(scene.M);
+        t.Check("stale: a slap read a second after it happened is not played", late.Count == 0);
+        scene.A.Did(Slap(2, Mira));
+        var (next, _) = scene.Soon();
+        t.Check("stale: and the next one is, alone", next.Count == 1);
+
+        // A box that sat on the mailbox since before the two met: nothing of it is played, and a hold in it is not taken up.
+        var before = new Scene();
+        before.M.Update(Mira, before.DeviceM, [], [], Everyone);
+        before.A.Did(Slap(1, Mira));
+        before.A.Did(Hold(2, Mira));
+        before.A.WriteAsync(default).Wait();
+        before.Clock.Pass(5000);
+        before.Meet();
+        var met = before.Hear(before.M);
+        t.Check("stale: what a box said before the two met is not played, and an old hold in it is not taken up", met.Count == 0);
+    }
+
+    private static void NothingIsLost(T t)
+    {
+        // Two slaps, each written, before the other side reads once: the second box has both, and both are played,
+        // with the time there was between them.
+        var scene = new Scene();
+        scene.A.Did(Slap(1, Mira));
+        scene.A.WriteAsync(default).Wait();
+        scene.Clock.Pass(150);
+        scene.A.Did(Slap(2, Mira, strength: 0.4f));
+        scene.A.WriteAsync(default).Wait();
+        scene.Clock.Pass(20);
+        var first = scene.Hear(scene.M);
+        scene.Clock.Pass(100);
+        var soon = new List<LiveIn>();
+        scene.M.Take(soon);
+        scene.Clock.Pass(100);
+        var later = new List<LiveIn>();
+        scene.M.Take(later);
+        t.Check($"overwritten: a box written over before it was read loses nothing, and the two slaps keep their distance in time ({first.Count} at once, {soon.Count} soon after, {later.Count} after that)",
+            first.Count == 1 && MathF.Abs(first[0].Strength - 0.8f) < 0.01f && soon.Count + later.Count == 1 && MathF.Abs(soon.Concat(later).First().Strength - 0.4f) < 0.01f);
+    }
+
+    private static void AHoldGoesOnAndEnds(T t)
+    {
+        var scene = new Scene();
+        scene.A.Did(Hold(7, Mira));
+        scene.Clock.Pass(20);
+        var (began, _) = scene.Round();
+        t.Check("hold: it arrives as it begins, with where it pulls", began is [{ Kind: ActKind.Hold, Ended: false, Right: false }] && Vector3.Distance(began[0].Pull, new Vector3(0.01f, 0.02f, 0f)) < 1e-4f);
+
+        // Dragged: said again as it changes, at a pace; unchanged: nothing new to play, but the box is written again.
+        var pull = 0.02f;
+        var (dragged, _) = scene.Run(2000, () => scene.A.HoldOn(7, false, Vector2.Zero, new Vector3(0.01f, pull += 0.001f, 0f)));
+        t.Check($"hold: dragged, it is said again as it goes, a few times a second ({dragged.Count} in 2 s), each time with the same number",
+            dragged.Count is >= 5 and <= 9 && dragged.All(d => d.Kind == ActKind.Hold && !d.Ended && d.Serial == began[0].Serial) && dragged[^1].Pull.Y > 0.05f);
+
+        scene.Soon();
+        var puts = scene.Box.LivePuts;
+        var (still, _) = scene.Run(3000);
+        var written = scene.Box.LivePuts - puts;
+        t.Check($"hold: held still, nothing new is played, and its box is written again about once a second per pair told ({written} writes in 3 s)", still.Count == 0 && written is >= 4 and <= 8);
+
+        scene.A.LetGo(7, false);
+        var (ended, watcher) = scene.Soon();
+        t.Check("hold: let go, both the one held and the one who watches are told that it is over", ended is [{ Ended: true }] && ended[0].Serial == began[0].Serial && watcher.Any(w => w.Ended));
+
+        // The sender goes silent mid-hold, as when the game is closed: it ends by itself.
+        scene.A.Did(Hold(8, Mira));
+        scene.Soon();
+        var quiet = new List<LiveIn>();
+        for (var k = 0; k < 80; k++)
+        {
+            scene.Clock.Pass(50);
+            quiet.AddRange(scene.Hear(scene.M));
+        }
+
+        t.Check("hold: one nothing is heard of any more is over after a few seconds", quiet is [{ Ended: true, Kind: ActKind.Hold }]);
+
+        // The pair is paused or removed mid-hold: one last box without it.
+        scene.Meet();
+        scene.A.Did(Hold(9, Mira));
+        var (holding, _) = scene.Soon();
+        scene.A.Update(Aria, scene.DeviceA, [Link(Brio, scene.AriaBrio)], [Link(Brio, scene.AriaBrio)], Everyone);
+        var (told, _) = scene.Soon();
+        t.Check("hold: a pair no longer told mid-hold gets one last box without it, and lets go at once", holding is [{ Ended: false }] && told is [{ Ended: true }]);
+    }
+
+    private static void WhoGetsToSee(T t)
+    {
+        // The body's owner does not let pairs watch: only the two see it, and the watcher's box is not written at all.
+        var scene = new Scene();
+        scene.A.Did(Slap(1, Mira, watched: false));
+        scene.A.Did(Hold(2, Mira, watched: false));
+        var (mira, brio) = scene.Run(1500);
+        var brioBox = scene.Box.Peek(MailKind.Live, PairCrypto.LiveAddress(scene.AriaBrio, Aria));
+        t.Check("who sees: with watching off for that body, the one touched is told and nobody else, not even that anything happened",
+            mira.Count == 2 && brio.Count == 0 && brioBox == null);
+
+        // Somebody the watcher cannot see is nobody to them.
+        var apart = new Scene();
+        apart.B.Update(Brio, apart.DeviceB, [Link(Aria, apart.AriaBrio)], [Link(Aria, apart.AriaBrio)], [Aria, Brio]);
+        apart.A.Did(Slap(1, Mira));
+        var (_, unseen) = apart.Run(1500);
+        t.Check("who sees: a watcher who cannot see the one touched plays nothing", unseen.Count == 0);
+
+        // Nobody is told about somebody who is not a pair of the one told... unless watched: here Aria touches Brio, and Mira watches.
+        var third = new Scene();
+        third.A.Did(Slap(1, Brio));
+        var (watching, touched) = third.Run(1500);
+        t.Check("who sees: the one who watches is told whom it is, the one touched is told \"you\"",
+            watching is [{ Target: Brio }] && touched is [{ Target: Brio }]);
+    }
+
+    private static void AnotherSession(T t)
+    {
+        var scene = new Scene();
+        for (var k = 1; k <= 5; k++)
+        {
+            scene.A.Did(Slap(k, Mira));
+            scene.Run(300);
+        }
+
+        // Aria's plugin starts anew: it counts from one again, and its first slap is played all the same.
+        scene.A = new PairLive(scene.Box, scene.Clock.Read, scene.Clock.Read);
+        scene.Meet();
+        scene.A.Did(Slap(1, Mira));
+        var (fresh, _) = scene.Soon();
+        t.Check("session: after the other side's plugin started anew, its numbers start over and its first slap is played", fresh.Count == 1);
+
+        // Another character logs in on Mira's side: nothing of the one before is carried over.
+        scene.A.Did(Hold(2, Mira));
+        scene.Soon();
+        scene.M.Update("Somebody Else@42", scene.DeviceM, [], [], Everyone);
+        var over = new List<LiveIn>();
+        scene.M.Take(over);
+        t.Check("session: another character logging in ends whatever was going on for the one before", over is [{ Ended: true }]);
+    }
+
+    private static void AMailboxThatLies(T t)
+    {
+        // An old box played back as if written just now, to a reader who knows the session: nothing.
+        var scene = new Scene();
+        scene.A.Did(Slap(1, Mira));
+        scene.Soon();
+        var address = PairCrypto.LiveAddress(scene.AriaMira, Aria);
+        var old = scene.Box.Peek(MailKind.Live, address)!;
+        scene.A.Did(Slap(2, Mira));
+        scene.Soon();
+        scene.Clock.Pass(5000);
+        scene.Box.AgeTold = (_, _) => 0;
+        scene.Box.Plant(MailKind.Live, address, old);
+        var replayed = scene.Hear(scene.M);
+        t.Check("lying mailbox: a box played back to somebody who has seen it shows nothing again", replayed.Count == 0);
+
+        // A box from long ago by its own time is not believed, however young the mailbox says it is.
+        var far = new Scene();
+        far.M = new PairLive(far.Box, far.Clock.Read, () => far.Clock.Read() + 120_000);
+        far.Meet();
+        far.A.Did(Slap(1, Mira));
+        far.A.Did(Hold(2, Mira));
+        var (none, _) = far.Soon();
+        t.Check("lying mailbox: a box whose own time is minutes off is not believed at all", none.Count == 0);
+
+        // The most it can do: say an old hold was written just now. It shows, and is over within seconds.
+        var held = new Scene();
+        held.M.Update(Mira, held.DeviceM, [], [], Everyone);
+        held.A.Did(Hold(1, Mira));
+        held.A.WriteAsync(default).Wait();
+        held.Clock.Pass(10_000);
+        held.Box.AgeTold = (_, _) => 0;
+        held.Meet();
+        var shown = held.Hear(held.M);
+        var gone = new List<LiveIn>();
+        for (var k = 0; k < 80; k++)
+        {
+            held.Clock.Pass(50);
+            held.M.Take(gone);
+        }
+
+        t.Check("lying mailbox: at the worst an old hold shows, and is over again within a few seconds", shown is [{ Ended: false }] && gone is [{ Ended: true }]);
+
+        // What somebody else writes into the box does not open.
+        var junk = new Scene();
+        junk.Box.Plant(MailKind.Live, PairCrypto.LiveAddress(junk.AriaMira, Aria), PairCrypto.SealLive(RandomNumberGenerator.GetBytes(32), Aria, PairCrypto.LiveAddress(junk.AriaMira, Aria), [1]));
+        t.Check("lying mailbox: a box it made up itself says nothing", junk.Hear(junk.M).Count == 0);
+    }
+
+    private static void HowOften(T t)
+    {
+        // Four in sight of each other, all dragging a hold on the next one for half a minute: nobody runs out.
+        var clock = new Clock();
+        var box = new MemoryMailbox { Live = true, Clock = clock.Read };
+        string[] names = ["One A@1", "Two B@1", "Three C@1", "Four D@1"];
+        var secrets = new Dictionary<(int, int), byte[]>();
+        for (var i = 0; i < 4; i++)
+            for (var j = i + 1; j < 4; j++)
+                secrets[(i, j)] = RandomNumberGenerator.GetBytes(32);
+        var lives = new PairLive[4];
+        for (var i = 0; i < 4; i++)
+        {
+            lives[i] = new PairLive(box, clock.Read, clock.Read);
+            var links = new List<PairLink>();
+            for (var j = 0; j < 4; j++)
+            {
+                if (j != i)
+                    links.Add(Link(names[j], secrets[(Math.Min(i, j), Math.Max(i, j))]));
+            }
+
+            lives[i].Update(names[i], RandomNumberGenerator.GetBytes(32), links, links, names);
+            lives[i].Did(new LiveOut(1, true, ActKind.Hold, names[(i + 1) % 4], "Left side of the waist", Vector2.Zero, 0f, Vector2.Zero, Vector3.Zero, true));
+        }
+
+        var least = double.MaxValue;
+        var heard = 0;
+        var pull = 0f;
+        var askedAt = new int[4];
+        for (var step = 0; step < 30 * 20; step++)
+        {
+            clock.Pass(50);
+            pull += 0.0003f;
+            var got = new List<LiveIn>();
+            for (var i = 0; i < 4; i++)
+            {
+                lives[i].HoldOn(1, true, Vector2.Zero, new Vector3(pull, 0f, 0f));
+                lives[i].WriteAsync(default).Wait();
+
+                // A held question is answered when a box is written: asked again only once something was.
+                if (askedAt[i] != box.LivePuts)
+                {
+                    var reads = box.LiveReads;
+                    lives[i].ReadAsync(default).Wait();
+                    if (box.LiveReads != reads)
+                        askedAt[i] = box.LivePuts;
+                }
+
+                lives[i].Take(got);
+                least = Math.Min(least, lives[i].Budget);
+            }
+
+            heard += got.Count(g => !g.Ended);
+        }
+
+        var perSecond = (box.LivePuts + box.LiveReads) / 30.0 / 4.0;
+        t.Check($"pace: four players in sight, all dragging a hold for half a minute, each make {perSecond:F1} requests a second, under the {Relay.RelayApp.LivePerSecond} the mailbox allows, and never run out (least left: {least:F0})",
+            perSecond < Relay.RelayApp.LivePerSecond && least > 3 && heard > 4 * 30 * 3);
+
+        // One who is touched hears of a drag about four times a second; one who watches, about once.
+        var scene = new Scene();
+        scene.A.Did(Hold(1, Mira));
+        scene.Run(500);
+        var y = 0f;
+        var (touched, watching) = scene.Run(5000, () => scene.A.HoldOn(1, false, Vector2.Zero, new Vector3(0f, y += 0.0005f, 0f)));
+        t.Check($"pace: the one touched hears of a drag {touched.Count / 5.0:F1} times a second, the one who watches {watching.Count / 5.0:F1} times",
+            touched.Count is >= 15 and <= 21 && watching.Count is >= 4 and <= 6);
+
+        // A mailbox that does not answer is left alone for a while, not hammered.
+        var down = new Scene();
+        down.A.Did(Hold(1, Mira));
+        down.Run(300);
+        down.Box.Reachable = false;
+        var asked = down.Box.Asked;
+        for (var k = 0; k < 600; k++)
+        {
+            down.Clock.Pass(50);
+            down.M.ReadAsync(default).Wait();
+        }
+
+        t.Check($"pace: a mailbox that does not answer is asked again only now and then ({down.Box.Asked - asked} times in half a minute)", down.Box.Asked - asked is >= 2 and <= 4);
+    }
+
+    private static void AnOlderMailbox(T t)
+    {
+        var scene = new Scene(live: false);
+        scene.A.Did(Slap(1, Mira));
+        scene.A.Did(Hold(2, Mira));
+        var (mira, brio) = scene.Run(2000);
+        t.Check("older mailbox: one that does not carry live boxes is never written to or asked for any", mira.Count == 0 && brio.Count == 0 && scene.Box.Puts == 0 && scene.Box.Asked == 0);
+    }
+}

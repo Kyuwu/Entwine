@@ -36,6 +36,7 @@
     <Compile Include="..\Entwine\Pairing\Mailbox.cs" Link="Plugin\Mailbox.cs" />
     <Compile Include="..\Entwine\Pairing\PairingSession.cs" Link="Plugin\PairingSession.cs" />
     <Compile Include="..\Entwine\Pairing\PairSync.cs" Link="Plugin\PairSync.cs" />
+    <Compile Include="..\Entwine\Pairing\PairLive.cs" Link="Plugin\PairLive.cs" />
     <Compile Include="..\Entwine\Pairing\PairRequests.cs" Link="Plugin\PairRequests.cs" />
     <Compile Include="..\Entwine\Pairing\AutoPairs.cs" Link="Plugin\AutoPairs.cs" />
     <Compile Include="..\Entwine\Pairing\SyncPlugins.cs" Link="Plugin\SyncPlugins.cs" />

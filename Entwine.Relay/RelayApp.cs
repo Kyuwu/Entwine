@@ -23,6 +23,10 @@ public sealed class FoundBox
 {
     public string Etag { get; set; } = string.Empty;
     public string Data { get; set; } = string.Empty;
+
+    /// <summary> For a live box only: how many milliseconds ago it was last written. Left out for the others. </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Age { get; set; }
 }
 
 /// <summary> The answer: the boxes that are new to the client, and the ones that are still as it has them. Anything else is not there. </summary>
@@ -62,6 +66,13 @@ public static class RelayApp
     public const double Burst = 120;
     public const double PerSecond = 3;
 
+    /// <summary>
+    /// The same for live boxes, which have an allowance of their own: what hands are doing is said often while it
+    /// lasts, and must neither be held up by nor hold up the slow traffic of setups and pairing.
+    /// </summary>
+    public const double LiveBurst = 60;
+    public const double LivePerSecond = 15;
+
     /// <summary> Requests one address may have going at the same time, held reads included. </summary>
     public const int MaxInFlight = 32;
 
@@ -75,6 +86,10 @@ public static class RelayApp
     private const double SetupBoxesRefillMs = 24 * 60 * 60 * 1000.0;
     private const double MeetingBoxesRefillMs = 3 * 60 * 1000.0;
 
+    /// <summary> New live boxes one address may make: this many at once, and as many again over ten minutes. A live box runs out after seconds of quiet, so the next act makes it anew. </summary>
+    public const int NewLiveBoxes = 256;
+    private const double LiveBoxesRefillMs = 10 * 60 * 1000.0;
+
     /// <summary> The mailbox's own lines in the log: how it started, and when it is full. </summary>
     private const string LogCategory = "Entwine.Relay";
 
@@ -84,6 +99,7 @@ public static class RelayApp
     // Where a request's caller is kept for the endpoints, once the door has let it in: its allowances, and its name.
     private static readonly object CallerItem = new();
     private static readonly object CallerKeyItem = new();
+    private static readonly object LiveItem = new();
 
     /// <summary> The most a check-in may carry: a token and a word. </summary>
     private const int MaxOnlineBytes = 256;
@@ -92,8 +108,10 @@ public static class RelayApp
     private sealed class Bucket
     {
         public double Tokens = Burst;
+        public double LiveTokens = LiveBurst;
         public double SetupBoxes = NewSetupBoxes;
         public double MeetingBoxes = NewMeetingBoxes;
+        public double LiveBoxes = NewLiveBoxes;
         public long LastTick = Environment.TickCount64;
 
         /// <summary> Requests going right now, and how many of them are held reads. </summary>
@@ -107,12 +125,14 @@ public static class RelayApp
             var elapsed = now - LastTick;
             LastTick = now;
             Tokens = Math.Min(Burst, Tokens + elapsed * (PerSecond / 1000));
+            LiveTokens = Math.Min(LiveBurst, LiveTokens + elapsed * (LivePerSecond / 1000));
+            LiveBoxes = Math.Min(NewLiveBoxes, LiveBoxes + elapsed * (NewLiveBoxes / LiveBoxesRefillMs));
             SetupBoxes = Math.Min(NewSetupBoxes, SetupBoxes + elapsed * (NewSetupBoxes / SetupBoxesRefillMs));
             MeetingBoxes = Math.Min(NewMeetingBoxes, MeetingBoxes + elapsed * (NewMeetingBoxes / MeetingBoxesRefillMs));
         }
 
         /// <summary> Full again in every way, with nothing going: no different from a new one. Call under the lock, after a refill. </summary>
-        public bool AsGoodAsNew => InFlight == 0 && Tokens >= Burst && SetupBoxes >= NewSetupBoxes && MeetingBoxes >= NewMeetingBoxes;
+        public bool AsGoodAsNew => InFlight == 0 && Tokens >= Burst && LiveTokens >= LiveBurst && SetupBoxes >= NewSetupBoxes && MeetingBoxes >= NewMeetingBoxes && LiveBoxes >= NewLiveBoxes;
 
         /// <summary> Takes one new box of the kind out of the allowance; false when none is left. </summary>
         public bool TryMake(BoxKind kind)
@@ -125,6 +145,12 @@ public static class RelayApp
                     if (MeetingBoxes < 1)
                         return false;
                     MeetingBoxes -= 1;
+                }
+                else if (kind == BoxKind.Live)
+                {
+                    if (LiveBoxes < 1)
+                        return false;
+                    LiveBoxes -= 1;
                 }
                 else
                 {
@@ -178,14 +204,21 @@ public static class RelayApp
         {
             var caller = Caller(context, believed);
             var bucket = buckets.GetOrAdd(caller, static _ => new Bucket());
+
+            // Live boxes are let in on an allowance of their own, told by the path alone. The endpoints check that
+            // what they serve is what was let in, so neither sort can be had on the other's allowance.
+            var live = context.Request.Path.StartsWithSegments("/v1/live", StringComparison.Ordinal);
             bool allowed;
             lock (bucket)
             {
                 bucket.Refill();
-                allowed = bucket.Tokens >= 1 && bucket.InFlight < MaxInFlight;
+                allowed = (live ? bucket.LiveTokens : bucket.Tokens) >= 1 && bucket.InFlight < MaxInFlight;
                 if (allowed)
                 {
-                    bucket.Tokens -= 1;
+                    if (live)
+                        bucket.LiveTokens -= 1;
+                    else
+                        bucket.Tokens -= 1;
                     bucket.InFlight++;
                 }
             }
@@ -199,6 +232,7 @@ public static class RelayApp
 
             context.Items[CallerItem] = bucket;
             context.Items[CallerKeyItem] = caller;
+            context.Items[LiveItem] = live;
             context.Response.Headers.CacheControl = "no-store";
             context.Response.Headers.XContentTypeOptions = "nosniff";
             try
@@ -213,7 +247,7 @@ public static class RelayApp
         });
 
         // "online": 1 says it counts who is online (POST /v1/online). An older mailbox does not say so, and is not asked.
-        app.MapGet("/", () => Results.Json(new { name = "entwine-mailbox", version = 1, wait = MaxWaitSeconds, online = 1 }));
+        app.MapGet("/", () => Results.Json(new { name = "entwine-mailbox", version = 1, wait = MaxWaitSeconds, online = 1, live = 1 }));
 
         // A plugin with pairing on checks in about once a minute with a random token, and is told how many are online.
         // The token is kept in memory for a few minutes, with the caller's name only to limit how many one caller adds.
@@ -256,12 +290,12 @@ public static class RelayApp
             var now = Environment.TickCount64;
             var last = Interlocked.Read(ref saidFullAt);
             if (now - last >= FullSaidEveryMs && Interlocked.CompareExchange(ref saidFullAt, now, last) == last)
-                log.LogWarning("The mailbox is full: it holds as many {Kind} boxes as it may, and turns new ones away", which == BoxKind.Meet ? "meeting" : "setup");
+                log.LogWarning("The mailbox is full: it holds as many {Kind} boxes as it may, and turns new ones away", which switch { BoxKind.Meet => "meeting", BoxKind.Live => "live", _ => "setup" });
         }
 
         app.MapPut("/v1/{kind}/{id}", async (string kind, string id, HttpRequest request, MailboxStore boxes) =>
         {
-            if (!TryKind(kind, out var which) || !MailboxStore.IsAddress(id))
+            if (!TryKind(kind, out var which) || !MailboxStore.IsAddress(id) || !LetInAs(request.HttpContext, which))
                 return Results.BadRequest();
 
             var token = request.Headers[TokenHeader].ToString();
@@ -297,7 +331,7 @@ public static class RelayApp
 
         app.MapPost("/v1/{kind}/read", async (string kind, HttpRequest request, MailboxStore boxes) =>
         {
-            if (!TryKind(kind, out var which))
+            if (!TryKind(kind, out var which) || !LetInAs(request.HttpContext, which))
                 return Results.BadRequest();
 
             var (body, failed) = await ReadQuestionAsync(request);
@@ -437,13 +471,13 @@ public static class RelayApp
         var answer = new ReadResponse();
         foreach (var id in ids)
         {
-            if (!boxes.TryGet(which, id, out var data, out var tag))
+            if (!boxes.TryGet(which, id, out var data, out var tag, out var age))
                 continue;
 
             if (have.TryGetValue(id, out var known) && known == tag)
                 answer.Same.Add(id);
             else
-                answer.Found[id] = new FoundBox { Etag = tag, Data = Convert.ToBase64String(data) };
+                answer.Found[id] = new FoundBox { Etag = tag, Data = Convert.ToBase64String(data), Age = which == BoxKind.Live ? (int)Math.Min(age.TotalMilliseconds, int.MaxValue) : null };
         }
 
         return answer;
@@ -525,9 +559,13 @@ public static class RelayApp
 
     private static bool TryKind(string text, out BoxKind kind)
     {
-        kind = text == "meet" ? BoxKind.Meet : BoxKind.Box;
-        return text is "meet" or "box";
+        kind = text switch { "meet" => BoxKind.Meet, "live" => BoxKind.Live, _ => BoxKind.Box };
+        return text is "meet" or "box" or "live";
     }
+
+    /// <summary> True when the door let this request in on the allowance that goes with the sort of box it turns out to be for. </summary>
+    private static bool LetInAs(HttpContext context, BoxKind kind)
+        => (kind == BoxKind.Live) == (context.Items.TryGetValue(LiveItem, out var live) && live is true);
 
     /// <summary> The caller the door let in, kept with the request. </summary>
     private static Bucket BucketOf(HttpContext context)

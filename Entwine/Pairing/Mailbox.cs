@@ -17,6 +17,9 @@ internal enum MailKind
 
     /// <summary> A box that holds one side's setup for one pair. </summary>
     Box,
+
+    /// <summary> A box that says what one side's hands are doing right now, for one pair. It lasts seconds. Only a mailbox that says it carries them has any. </summary>
+    Live,
 }
 
 internal enum PutResult
@@ -38,6 +41,16 @@ internal sealed class MailRead
 {
     public readonly Dictionary<string, (string Tag, byte[] Data)> Found = new(StringComparer.Ordinal);
     public readonly HashSet<string> Same = new(StringComparer.Ordinal);
+
+    /// <summary> For live boxes: how many milliseconds ago the mailbox says each one found was last written. </summary>
+    public readonly Dictionary<string, int> Ages = new(StringComparer.Ordinal);
+}
+
+/// <summary> A mailbox that may carry live boxes: what hands are doing right now. An older one does not, and is never asked. </summary>
+internal interface ILiveMail
+{
+    /// <summary> True when this mailbox said it carries live boxes. </summary>
+    bool CarriesLive { get; }
 }
 
 /// <summary> A place that keeps small locked boxes under addresses. Entwine's own server is one; the tests have another. </summary>
@@ -70,7 +83,7 @@ internal interface IOnlineCount
 /// The mailbox over the internet. Every call gives up quickly, except a read that asked to be held: that one
 /// waits as long as it asked for and a little more. Nothing here ever waits on the game.
 /// </summary>
-internal sealed class HttpMailbox : IMailbox, IOnlineCount, IDisposable
+internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IDisposable
 {
     public const string DefaultAddress = "https://relay.entwine.kyuwu.com";
     private const string TokenHeader = "X-Write-Token";
@@ -88,6 +101,10 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, IDisposable
     private volatile int answered;
     private volatile int holdsFor;
     private volatile bool countsOnline;
+    private volatile bool carriesLive;
+
+    /// <summary> True when the greeting said this mailbox carries live boxes. </summary>
+    public bool CarriesLive => carriesLive;
 
     /// <summary> The most the online count is believed to be; anything above is no count. </summary>
     private const int MostOnline = 10_000_000;
@@ -131,7 +148,17 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, IDisposable
         return true;
     }
 
-    private static string Path(MailKind kind) => kind == MailKind.Meet ? "meet" : "box";
+    // Every sort by its own name: a sort the mailbox does not know must never land among the setups.
+    private static string Path(MailKind kind) => kind switch
+    {
+        MailKind.Meet => "meet",
+        MailKind.Box => "box",
+        MailKind.Live => "live",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    /// <summary> Where a box of a sort is written to, under the mailbox's address. For the tests. </summary>
+    internal static string PathOf(MailKind kind, string address) => $"v1/{Path(kind)}/{address}";
 
     /// <summary> True when an Entwine mailbox answers at the address. </summary>
     public async Task<bool> HelloAsync(CancellationToken cancel)
@@ -145,6 +172,7 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, IDisposable
             answered = isOne ? 1 : 2;
             holdsFor = isOne ? Math.Clamp(hello!.Wait, 0, 60) : 0;
             countsOnline = isOne && hello!.Online == 1;
+            carriesLive = isOne && hello!.Live == 1;
             return isOne;
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException or JsonException)
@@ -152,6 +180,7 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, IDisposable
             cancel.ThrowIfCancellationRequested();
             answered = 2;
             countsOnline = false;
+            carriesLive = false;
             return false;
         }
     }
@@ -215,6 +244,9 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, IDisposable
 
         [JsonPropertyName("online")]
         public int Online { get; set; }
+
+        [JsonPropertyName("live")]
+        public int Live { get; set; }
     }
 
     /// <summary> The way the caller stops a call, with a time limit added to it. </summary>
@@ -230,7 +262,7 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, IDisposable
         using var limit = Limit(cancel, Patience);
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Put, $"v1/{Path(kind)}/{address}") { Content = new ByteArrayContent(data) };
+            using var request = new HttpRequestMessage(HttpMethod.Put, PathOf(kind, address)) { Content = new ByteArrayContent(data) };
             request.Headers.Add(TokenHeader, token);
 
             // Only the status counts; whatever comes with it is left unread.
@@ -281,6 +313,8 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, IDisposable
                 try
                 {
                     read.Found[address] = (box.Etag, Convert.FromBase64String(box.Data));
+                    if (box.Age is >= 0)
+                        read.Ages[address] = box.Age.Value;
                 }
                 catch (FormatException)
                 {
@@ -335,5 +369,8 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, IDisposable
 
         [JsonPropertyName("data")]
         public string? Data { get; set; }
+
+        [JsonPropertyName("age")]
+        public int? Age { get; set; }
     }
 }

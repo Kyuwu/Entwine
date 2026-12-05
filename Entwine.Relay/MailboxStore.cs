@@ -3,11 +3,15 @@ using System.Text;
 
 namespace Entwine.Relay;
 
-/// <summary> The two sorts of box: one to meet at for a few minutes while pairing, one that holds a setup. </summary>
+/// <summary>
+/// The three sorts of box: one to meet at for a few minutes while pairing, one that holds a setup, and one that
+/// says what somebody's hands are doing right now, which lasts seconds and is never written to disk.
+/// </summary>
 public enum BoxKind
 {
     Meet,
     Box,
+    Live,
 }
 
 public enum PutOutcome
@@ -38,6 +42,9 @@ public sealed class MailboxStore
     public static readonly BoxLimits DefaultMeet = new(256, TimeSpan.FromMinutes(3), 20_000);
     public static readonly BoxLimits DefaultBox = new(4096, TimeSpan.FromDays(30), 50_000);
 
+    /// <summary> A live box is small and gone seconds after it was last written: what it says is only true for a moment. </summary>
+    public static readonly BoxLimits DefaultLive = new(512, TimeSpan.FromSeconds(20), 20_000);
+
     private const int AddressLength = 32;
 
     private sealed class Entry
@@ -50,29 +57,42 @@ public sealed class MailboxStore
 
     private readonly Dictionary<string, Entry> meet = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Entry> box = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Entry> live = new(StringComparer.Ordinal);
     private readonly object gate = new();
     private readonly Func<DateTimeOffset> clock;
     private readonly BoxLimits meetLimits;
     private readonly BoxLimits boxLimits;
+    private readonly BoxLimits liveLimits;
 
     // When a full sort of box was last searched for room, by kind.
-    private readonly DateTimeOffset[] lookedForRoom = new DateTimeOffset[2];
+    private readonly DateTimeOffset[] lookedForRoom = new DateTimeOffset[Enum.GetValues<BoxKind>().Length];
 
     // Writes to setup boxes so far, and how many of them the file on disk has seen.
     private long changes;
     private long savedChanges;
     private readonly object saveGate = new();
 
-    public MailboxStore(Func<DateTimeOffset>? clock = null, BoxLimits? meetLimits = null, BoxLimits? boxLimits = null)
+    public MailboxStore(Func<DateTimeOffset>? clock = null, BoxLimits? meetLimits = null, BoxLimits? boxLimits = null, BoxLimits? liveLimits = null)
     {
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
         this.meetLimits = meetLimits ?? DefaultMeet;
         this.boxLimits = boxLimits ?? DefaultBox;
+        this.liveLimits = liveLimits ?? DefaultLive;
     }
 
-    private Dictionary<string, Entry> Boxes(BoxKind kind) => kind == BoxKind.Meet ? meet : box;
+    private Dictionary<string, Entry> Boxes(BoxKind kind) => kind switch
+    {
+        BoxKind.Meet => meet,
+        BoxKind.Live => live,
+        _ => box,
+    };
 
-    public BoxLimits Limits(BoxKind kind) => kind == BoxKind.Meet ? meetLimits : boxLimits;
+    public BoxLimits Limits(BoxKind kind) => kind switch
+    {
+        BoxKind.Meet => meetLimits,
+        BoxKind.Live => liveLimits,
+        _ => boxLimits,
+    };
 
     public int Count(BoxKind kind)
     {
@@ -161,10 +181,17 @@ public sealed class MailboxStore
         }
     }
 
-    public bool TryGet(BoxKind kind, string id, out byte[] data, out string tag)
+    public bool TryGet(BoxKind kind, string id, out byte[] data, out string tag) => TryGet(kind, id, out data, out tag, out _);
+
+    /// <summary>
+    /// Reads a box, and says how long ago it was last written. For a live box that is what tells a reader whether
+    /// what it says is still going on: the mailbox's clock is the one clock two players share.
+    /// </summary>
+    public bool TryGet(BoxKind kind, string id, out byte[] data, out string tag, out TimeSpan age)
     {
         data = [];
         tag = string.Empty;
+        age = TimeSpan.Zero;
         if (!IsAddress(id))
             return false;
 
@@ -176,6 +203,8 @@ public sealed class MailboxStore
 
             data = entry.Data;
             tag = entry.Tag;
+            var written = entry.Expires - Limits(kind).Lifetime;
+            age = now > written ? now - written : TimeSpan.Zero;
             return true;
         }
     }
@@ -185,7 +214,7 @@ public sealed class MailboxStore
     {
         var now = clock();
         lock (gate)
-            return SweepLocked(meet, now) + SweepLocked(box, now);
+            return SweepLocked(meet, now) + SweepLocked(box, now) + SweepLocked(live, now);
     }
 
     private static int SweepLocked(Dictionary<string, Entry> boxes, DateTimeOffset now)
@@ -300,7 +329,7 @@ public sealed class MailboxStore
 
     /// <summary>
     /// Writes the setup boxes to a file, unless nothing was written to them since the last time. Meeting boxes are
-    /// not kept: they last minutes.
+    /// not kept: they last minutes. Live boxes are never kept: they last seconds, and are nobody's business later.
     /// </summary>
     public void Save(string path)
     {

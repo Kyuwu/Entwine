@@ -195,6 +195,71 @@ internal static class PairCrypto
         }
     }
 
+    // ---- live boxes: what hands are doing right now ----
+
+    private const byte LiveVersion = 1;
+
+    /// <summary> How many bytes a live box says, always: shorter ones are filled up, so the size of a box tells nothing about how much goes on. </summary>
+    public const int LiveBytes = 320;
+
+    /// <summary> The address of the box one side of a pair writes what its hands are doing to. Apart from the setup's box, and of another sort. </summary>
+    public static string LiveAddress(byte[] secret, string sender)
+        => Address(HMACSHA256.HashData(secret, Join(Utf8("entwine/live/v1"), Utf8(sender))));
+
+    private static byte[] LiveKey(byte[] secret, string sender)
+        => HKDF.DeriveKey(HashAlgorithmName.SHA256, secret, 32, Utf8("entwine/livekey/v1"), Utf8(sender));
+
+    /// <summary> Locks what a live box says, filled up to <see cref="LiveBytes"/>. Longer than that is cut: whoever writes it keeps within. </summary>
+    public static byte[] SealLive(byte[] secret, string sender, string address, ReadOnlySpan<byte> content)
+    {
+        var plain = new byte[LiveBytes];
+        content[..Math.Min(content.Length, LiveBytes)].CopyTo(plain);
+        var blob = new byte[1 + GcmNonce + plain.Length + GcmTag];
+        blob[0] = LiveVersion;
+        var nonce = blob.AsSpan(1, GcmNonce);
+        RandomNumberGenerator.Fill(nonce);
+
+        using var aes = new AesGcm(LiveKey(secret, sender), GcmTag);
+        aes.Encrypt(nonce, plain, blob.AsSpan(1 + GcmNonce, plain.Length), blob.AsSpan(1 + GcmNonce + plain.Length, GcmTag), Utf8(address + "|live"));
+        return blob;
+    }
+
+    /// <summary> Opens a live box. False when it was not locked with this pair's secret for this sender, is not of the size one has, or was changed on the way. </summary>
+    public static bool TryOpenLive(byte[] secret, string sender, string address, ReadOnlySpan<byte> blob, out byte[] content)
+    {
+        content = [];
+        if (blob.Length != 1 + GcmNonce + LiveBytes + GcmTag || blob[0] != LiveVersion)
+            return false;
+
+        var plain = new byte[LiveBytes];
+        try
+        {
+            using var aes = new AesGcm(LiveKey(secret, sender), GcmTag);
+            aes.Decrypt(blob.Slice(1, GcmNonce), blob.Slice(1 + GcmNonce, plain.Length), blob[^GcmTag..], plain, Utf8(address + "|live"));
+            content = plain;
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// How a live box names a third character somebody's hand is on: a few bytes worked out from that character's
+    /// name and world under the pair's own secret, so only the two of the pair can tell who is meant. Never zero,
+    /// which stands for "you".
+    /// </summary>
+    public static uint TargetTag(byte[] secret, string identity)
+    {
+        var tag = BinaryPrimitives.ReadUInt32LittleEndian(HMACSHA256.HashData(secret, Utf8("entwine/target/v1|" + identity)));
+        return tag == 0 ? 1u : tag;
+    }
+
+    /// <summary> How a live box names a place on a body: a few bytes of a hash of the place's name. The same on every computer. </summary>
+    public static uint PlaceTag(string place)
+        => BinaryPrimitives.ReadUInt32LittleEndian(SHA256.HashData(Utf8("entwine/place/v1|" + place)));
+
     private sealed class SealedContent
     {
         public int V { get; set; }

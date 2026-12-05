@@ -39,6 +39,100 @@ internal static class RelayTests
         WhoIsCalling(t);
         Stopping(t);
         Quiet(t);
+        LiveBoxes(t);
+    }
+
+    /// <summary> Live boxes: small, gone after seconds, never in the file, told with their age, and on an allowance of their own. </summary>
+    private static void LiveBoxes(T t)
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        var file = Path.Combine(Path.GetTempPath(), $"entwine-live-{Guid.NewGuid():N}.bin");
+        try
+        {
+            var store = new MailboxStore(() => now);
+            var limit = MailboxStore.DefaultLive.MaxBytes;
+            var fits = store.Put(BoxKind.Live, Id, new byte[limit], Token, out _) == PutOutcome.Stored;
+            var tooLarge = store.Put(BoxKind.Live, Id, new byte[limit + 1], Token, out _) == PutOutcome.TooLarge;
+            var notSetup = !store.TryGet(BoxKind.Box, Id, out _, out _) && store.Count(BoxKind.Box) == 0 && store.Count(BoxKind.Live) == 1;
+            t.Check($"live: a live box holds {limit} bytes and no more, and is no setup box", fits && tooLarge && notSetup);
+
+            now += TimeSpan.FromSeconds(3);
+            var aged = store.TryGet(BoxKind.Live, Id, out _, out _, out var age) && age == TimeSpan.FromSeconds(3);
+            store.Put(BoxKind.Live, Id, [1], Token, out _);
+            var young = store.TryGet(BoxKind.Live, Id, out _, out _, out age) && age == TimeSpan.Zero;
+            t.Check("live: it says how long ago it was written, and written again it is new again", aged && young);
+
+            // In the file: the setup box, and nothing of the live one.
+            store.Put(BoxKind.Box, "11111111111111111111111111111111", [5, 5], Token, out _);
+            store.Save(file);
+            var back = new MailboxStore(() => now);
+            var loaded = back.Load(file);
+            t.Check("live: it is never written to the file", loaded == 1 && back.Count(BoxKind.Live) == 0 && back.Count(BoxKind.Box) == 1);
+
+            now += MailboxStore.DefaultLive.Lifetime + TimeSpan.FromSeconds(1);
+            var gone = !store.TryGet(BoxKind.Live, Id, out _, out _);
+            var swept = store.Sweep();
+            t.Check("live: twenty seconds after it was last written it is gone, and swept away, while the setup box stays",
+                gone && swept == 1 && store.Count(BoxKind.Live) == 0 && store.Count(BoxKind.Box) == 1);
+
+            // A full house of live boxes turns a new one away without an error, and finds room in what ran out.
+            var small = new MailboxStore(() => now, null, null, new BoxLimits(16, TimeSpan.FromSeconds(20), 1));
+            small.Put(BoxKind.Live, "11111111111111111111111111111111", [1], Token, out _);
+            var full = small.Put(BoxKind.Live, "22222222222222222222222222222222", [2], Token, out _) == PutOutcome.Full;
+            now += TimeSpan.FromSeconds(30);
+            t.Check("live: when there is no room for one more it says so, and there is room again once the old ones ran out",
+                full && small.Put(BoxKind.Live, "22222222222222222222222222222222", [2], Token, out _) == PutOutcome.Stored);
+        }
+        finally
+        {
+            File.Delete(file);
+            File.Delete(file + ".new");
+        }
+
+        var app = Start();
+        try
+        {
+            using var http = Client(app);
+            using var hello = Get(http, null);
+            var greeting = hello.Content.ReadAsStringAsync().Result;
+            var put = Status(Put(http, "live", Id, [1, 2, 3]));
+            using var read = http.PostAsync("/v1/live/read", Json(new { ids = new[] { Id } })).Result;
+            var answer = read.Content.ReadAsStringAsync().Result;
+            using var asSetup = http.PostAsync("/v1/box/read", Json(new { ids = new[] { Id } })).Result;
+            var setupAnswer = asSetup.Content.ReadAsStringAsync().Result;
+            t.Check($"real server: it says it carries live boxes, takes one, and gives it back with its age; it is not among the setups ({answer})",
+                greeting.Contains("\"live\":1") && put == 200 && answer.Contains("\"age\":") && answer.Contains(Convert.ToBase64String(new byte[] { 1, 2, 3 }))
+                && !setupAnswer.Contains(Id) && !setupAnswer.Contains("\"age\""));
+            t.Check("real server: a setup box read back says nothing of an age, as before",
+                Status(Put(http, "box", "11111111111111111111111111111111", [7])) == 200
+                && !http.PostAsync("/v1/box/read", Json(new { ids = new[] { "11111111111111111111111111111111" } })).Result.Content.ReadAsStringAsync().Result.Contains("\"age\""));
+
+            // The two allowances are apart: live requests until told to wait leave the others as they were, and the other way round.
+            var live = 0;
+            while (live < 1000 && Status(http.PostAsync("/v1/live/read", Json(new { ids = new[] { Id } })).Result) == 200)
+                live++;
+            var othersStill = Status(Get(http, null)) == 200;
+            t.Check($"real server: live boxes have an allowance of their own ({live} at once), and using it up leaves everything else alone",
+                live >= RelayApp.LiveBurst - 3 && live <= RelayApp.LiveBurst + 6 && othersStill);
+        }
+        finally
+        {
+            Stop(app);
+        }
+
+        app = Start();
+        try
+        {
+            using var http = Client(app);
+            var asks = Asks(http, null);
+            t.Check("real server: and with everything else used up, live boxes still go",
+                asks >= RelayApp.Burst && Status(Get(http, null)) == 429 && Status(Put(http, "live", Id, [1])) == 200
+                && Status(http.PostAsync("/v1/live/read", Json(new { ids = new[] { Id } })).Result) == 200);
+        }
+        finally
+        {
+            Stop(app);
+        }
     }
 
     /// <summary> Readers waiting for boxes: as many as may, then no more, and none left once they are done. </summary>

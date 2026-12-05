@@ -99,6 +99,7 @@ TreeTests.Run(t);
 var parts = t.Passed + t.Failed - solver - scenes - hands - codes - pairs;
 PairingTests.Run(t);
 AutoPairTests.Run(t);
+PairLiveTests.Run(t);
 var pairing = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts;
 RelayTests.Run(t);
 OnlineTests.Run(t);
