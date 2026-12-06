@@ -26,6 +26,27 @@ if (args.Contains("holdscan"))
     return 0;
 }
 
+// "twist" plays every scene of the scan for hands that wind round their forearms and lists the ones that do; a word
+// after it picks the scenes with that in their name, and lists those whatever they do. With "trace" as well, the
+// rolls of every sixth frame of those scenes, and of every frame between two given as "frames=600-660".
+if (args.Contains("twist"))
+{
+    var at = Array.IndexOf(args, "twist");
+    TwistTests.Trace = args.Contains("trace");
+    foreach (var a in args)
+    {
+        if (a.StartsWith("frames=", StringComparison.Ordinal))
+        {
+            var range = a[7..].Split('-');
+            TwistTests.EveryFrom = int.Parse(range[0]);
+            TwistTests.EveryTo = int.Parse(range[1]);
+        }
+    }
+
+    TwistTests.Probe(at + 1 < args.Length && args[at + 1] != "trace" ? args[at + 1] : null);
+    return 0;
+}
+
 // "pins" prints, frame by frame, how put-on hands and holding hands share a hand; "pinscan" tries a range of
 // distances and sways.
 if (args.Contains("pins"))
@@ -81,6 +102,7 @@ HoldSeatedTests.Run(t);
 NaturalHoldTests.Run(t);
 EmoteTests.Run(t);
 EmoteLetGoTests.Run(t);
+TwistTests.Run(t);
 StayTests.Run(t);
 TouchTests.Run(t);
 PinTests.Run(t);

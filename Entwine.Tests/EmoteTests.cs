@@ -87,9 +87,9 @@ internal static unsafe class EmoteTests
         => 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(Quaternion.Dot(from, to)))) * Degrees;
 
     /// <summary> An emote as five angles over time, in seconds. </summary>
-    private delegate (float Raise, float Outward, float Bend, float Roll, float Flex) Emote(float time);
+    internal delegate (float Raise, float Outward, float Bend, float Roll, float Flex) Emote(float time);
 
-    private static readonly (string Name, Emote Move)[] Emotes =
+    internal static readonly (string Name, Emote Move)[] Emotes =
     [
         // The hand comes up to the mouth and goes down again, turning as it does.
         ("eating", s =>

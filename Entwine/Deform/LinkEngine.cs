@@ -284,6 +284,28 @@ internal sealed class HandState
     /// <summary> How far the forearm's twist bone was turned along with the held hand last frame, in radians. </summary>
     public float WristTwist;
 
+    /// <summary>
+    /// How far round its forearm the hold has the hand from where the animation has it, as <see cref="WristOff"/> goes,
+    /// counted on through half a turn, in radians. A wrist only goes so far round, either way.
+    /// </summary>
+    public float WristRoll;
+
+    /// <summary>
+    /// How far round its own length the forearm is from where the animation has it, against the upper arm, counted on
+    /// through half a turn, in radians: kept within <see cref="ForearmRollMost"/>. Goes with <see cref="ArmStep"/>.
+    /// </summary>
+    public float ForearmRoll;
+
+    // The upper arm and forearm as they were first seen, and the forearm's direction then, in model space: the
+    // forearm's roll is counted against the upper arm from there. Any pose of the arm will do: the count only loses
+    // its way where the forearm points straight back the way it pointed then, against the upper arm.
+    public Quaternion MadeUpper, MadeLower;
+    public Vector3 MadeAlong;
+    public bool Made;
+
+    /// <summary> Seconds since this hand's hold last found no arrangement that both wrists could turn to (see <see cref="HandShape.RollMost"/>). </summary>
+    public float TooFarFor = float.MaxValue;
+
     // The arm of a holding hand as it was written last frame, in model space: which side of the shoulder-to-wrist
     // line the elbow was on, and how the upper arm and forearm bones were turned. An arm goes on from there.
     public Vector3 ArmSide;
@@ -1887,6 +1909,12 @@ internal sealed partial class LinkEngine
         hand.Upper = upper;
         hand.Lower = lower;
         hand.End = end;
+        if (!hand.Made)
+        {
+            (hand.MadeUpper, hand.MadeLower) = (hand.RestUpper.Rot, hand.RestLower.Rot);
+            hand.MadeAlong = Vector3.Normalize(hand.RestEnd.Pos - hand.RestLower.Pos);
+            hand.Made = true;
+        }
 
         // What meets the other hand is the middle of the palm, not the wrist.
         hand.GripModel = hand.RestEnd.Pos;
@@ -2208,6 +2236,9 @@ internal sealed partial class LinkEngine
         => Vector3.Distance(a.ShoulderWorld, b.ShoulderWorld) + Vector3.Distance(otherA.ShoulderWorld, otherB.ShoulderWorld)
            - Vector3.Distance(a.ShoulderWorld, otherB.ShoulderWorld) - Vector3.Distance(otherA.ShoulderWorld, b.ShoulderWorld);
 
+    /// <summary> Either hand let go a moment ago because no arrangement suited both wrists (see <see cref="TooFarRest"/>). </summary>
+    private static bool TooFar(HandState a, HandState b) => a.TooFarFor < TooFarRest || b.TooFarFor < TooFarRest;
+
     /// <summary> The other two arms of these two bodies are to hold each other this frame, and this hold would cross that one. </summary>
     private static bool CrossesTheOther(HandState a, HandState b)
     {
@@ -2235,6 +2266,7 @@ internal sealed partial class LinkEngine
             foreach (var hand in member.Hands)
             {
                 hand.Wanted = null;
+                hand.TooFarFor = MathF.Min(hand.TooFarFor + dt, float.MaxValue);
 
                 // Not a hand a placed hand or a hug has, or is still letting go of: "stayed close a moment" only
                 // starts counting once it is free (see MayTake).
@@ -2262,7 +2294,7 @@ internal sealed partial class LinkEngine
 
             // Nor does a hold stay that no longer sits: one of the two turned round, or stepped behind the other.
             var held = MeetingPoint(hand, partner, out _);
-            if (!Sits(hand, held, true) || !Sits(partner, held, true) || CrossesTheOther(hand, partner))
+            if (!Sits(hand, held, true) || !Sits(partner, held, true) || CrossesTheOther(hand, partner) || TooFar(hand, partner))
                 continue;
 
             hand.Wanted = partner;
@@ -2285,6 +2317,8 @@ internal sealed partial class LinkEngine
                 // Two hands that let go of each other for an emote count as still holding, as far as how far apart
                 // they may be goes, and take hold again without waiting (see Emotes).
                 var holding = ReferenceEquals(a.Partner, b) && ReferenceEquals(b.Partner, a);
+                if (TooFar(a, b))
+                    continue;
                 var resume = !holding && Resumes(a, b);
                 var gap = holding ? HeldGapOf(a, b) : Vector3.Distance(a.GripWorld, b.GripWorld);
                 var limit = MathF.Max(a.Setup.GrabDistance, b.Setup.GrabDistance) * (holding || resume ? StayFactor : 1f);
@@ -2379,12 +2413,26 @@ internal sealed partial class LinkEngine
         // comes from is what counts: from one shoulder toward the other.
         var apart = Vector3.Lerp(second.GripWorld - first.GripWorld, second.ShoulderWorld - first.ShoulderWorld, firm);
 
-        var contact = HandShape.ContactNormal(forearmA, palmA, forearmB, palmB, apart, keep);
+        // How far round each wrist is now, counted on through half a turn: the arrangement goes on from there, and
+        // no further round than a wrist goes (see HandShape.ContactNormal).
+        var rollA = continued ? HeldRoll(first, forearmA, palmA, previous) : float.NaN;
+        var rollB = continued ? HeldRoll(second, forearmB, palmB, -previous) : float.NaN;
+        var contact = HandShape.ContactNormal(forearmA, palmA, forearmB, palmB, apart, keep, previous, rollA, rollB, out var way, out var fits);
         if (continued)
         {
-            // Hands that change over to another arrangement roll over about their forearms.
-            var eased = HandShape.RollToward(previous, contact, HandShape.Around(forearmA, forearmB), share);
+            // Hands that change over to another arrangement roll over about their forearms, the way back round.
+            var eased = HandShape.RollToward(previous, contact, HandShape.Around(forearmA, forearmB), share, way);
             contact = float.IsFinite(eased.X + eased.Y + eased.Z) && eased.LengthSquared() > 0.25f ? eased : contact;
+        }
+
+        // Where no arrangement suits both wrists any more, as when one walks right round the other, the hold lets go
+        // (see PairHands) rather than wring them round.
+        var wrung = MathF.Max(TooFarRolled(first), TooFarRolled(second)) > HandShape.RollMost * DeformMath.RadiansPerDegree;
+        if ((!fits || wrung) && firm > 0f)
+        {
+            if (first.TooFarFor > TooFarRest && second.TooFarFor > TooFarRest)
+                Note?.Invoke($"{first.Owner.Label} \"{first.Setup.Name}\" lets go of {second.Owner.Label} \"{second.Setup.Name}\": their wrists would have to turn too far");
+            first.TooFarFor = second.TooFarFor = 0f;
         }
 
         var fingers = Vector3.Zero;
@@ -2401,6 +2449,29 @@ internal sealed partial class LinkEngine
         first.ContactWith = second;
         first.ContactStep = stepCount;
     }
+
+    /// <summary>
+    /// How far round its forearm a hand's palm, facing <paramref name="facing"/>, is from its own palm, counted on
+    /// through half a turn as the hand's wrist has gone (<see cref="HandState.WristRoll"/>); NaN where that is not known.
+    /// </summary>
+    private float HeldRoll(HandState hand, Vector3 forearm, Vector3 palm, Vector3 facing)
+    {
+        if (hand.WristStep < stepCount - 1)
+            return float.NaN;
+
+        var roll = HandShape.Roll(forearm, palm, facing);
+        return float.IsFinite(roll) && float.IsFinite(hand.WristRoll) ? roll + 2f * MathF.PI * MathF.Round((hand.WristRoll - roll) / (2f * MathF.PI)) : float.NaN;
+    }
+
+    /// <summary> How far round a hand's wrist is from the animation, as last shown; nothing where that is not known. </summary>
+    private float TooFarRolled(HandState hand)
+        => hand.WristStep >= stepCount - 1 && float.IsFinite(hand.WristRoll) ? MathF.Abs(hand.WristRoll) : 0f;
+
+    /// <summary> How long two hands that let go because their wrists would have to turn too far wait before they may take hold again, in seconds. </summary>
+    private const float TooFarRest = 1.5f;
+
+    /// <summary> How slowly a hold whose wrists would have to turn too far lets go, as <see cref="DeformMath.Ease"/> takes it, in seconds. </summary>
+    private const float TooFarFade = 0.6f;
 
     /// <summary> A unit direction moved a share of the way to another, kept at a right angle to <paramref name="flatTo"/> when one is given. </summary>
     private static Vector3 Toward(Vector3 from, Vector3 to, float share, Vector3 flatTo)
@@ -4218,6 +4289,10 @@ internal sealed partial class LinkEngine
         var fade = desired < hand.Weight
             ? TakenAway(hand) || TakenAway(partner) ? LetGoForEmote(hand, blendTime) : blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f)
             : blendTime;
+
+        // Wrists that would have to turn too far come back round unhurried, the way they went.
+        if (desired < hand.Weight && TooFar(hand, partner))
+            fade = MathF.Max(fade, TooFarFade);
         hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, fade);
         hand.Gap = gap;
         if (hand.Weight <= 0f)
@@ -4310,6 +4385,9 @@ internal sealed partial class LinkEngine
         /// <summary> The wrist as it is held now, to remember for the next frame. See <see cref="HandState.WristJoint"/>. </summary>
         public Quaternion Joint, Off;
 
+        /// <summary> How far round the hand and the forearm are from the animation. See <see cref="HandState.WristRoll"/> and <see cref="HandState.ForearmRoll"/>. </summary>
+        public float Roll, ForearmRoll;
+
         /// <summary> The side the elbow went to, unit length. See <see cref="HandState.ArmSide"/>. </summary>
         public Vector3 Side;
 
@@ -4323,7 +4401,7 @@ internal sealed partial class LinkEngine
                && float.IsFinite(TurnUpper.X + TurnUpper.Y + TurnUpper.Z + TurnUpper.W)
                && float.IsFinite(TurnLower.X + TurnLower.Y + TurnLower.Z + TurnLower.W)
                && float.IsFinite(HandTurn.X + HandTurn.Y + HandTurn.Z + HandTurn.W + Twist)
-               && float.IsFinite(Joint.X + Joint.Y + Joint.Z + Joint.W + Off.X + Off.Y + Off.Z + Off.W + Side.X + Side.Y + Side.Z);
+               && float.IsFinite(Joint.X + Joint.Y + Joint.Z + Joint.W + Off.X + Off.Y + Off.Z + Off.W + Side.X + Side.Y + Side.Z + Roll + ForearmRoll);
     }
 
     /// <summary>
@@ -4424,6 +4502,9 @@ internal sealed partial class LinkEngine
                 solve.TurnLower = Quaternion.Normalize(bone * Quaternion.Conjugate(hand.RestLower.Rot));
             }
 
+            // However the arm has swung, the forearm is never rolled round its own length further than a forearm goes.
+            solve.ForearmRoll = KeepForearm(hand, ref solve.TurnLower, solve.TurnUpper, forearmNow, armContinued);
+
             solve.HandTurn = solve.TurnLower;
             solve.Twist = 0f;
             if (!facing)
@@ -4444,13 +4525,28 @@ internal sealed partial class LinkEngine
             var wanted = Quaternion.Normalize(Quaternion.Conjugate(forearmBone) * held * carriedHand);
 
             // The hold takes the wrist that far from where the animation has it, by as much as it has taken
-            // hold. A turn of about half a circle can be gone either way round: it keeps the way it was going.
+            // hold. Which way round that is goes on from last frame (see HandShape.WayRound); and however far round
+            // the hold would have it, never further than a wrist goes.
             var off = Quaternion.Normalize(Quaternion.Conjugate(animated) * wanted);
-            if (off.W < 0f)
-                off = Quaternion.Negate(off);
-            if (wristContinued && Quaternion.Dot(off, hand.WristOff) < 0f && off.W < 0.3f)
-                off = Quaternion.Negate(off);
-            solve.Off = off;
+            var along = Vector3.Normalize(Vector3.Transform(lowerDirection, Quaternion.Conjugate(hand.RestEnd.Rot)));
+            var roll = HandShape.RollOf(off, along, wrap: true);
+            if (wristContinued && weight > HandShape.WayAny && float.IsFinite(hand.WristRoll) && float.IsFinite(roll))
+                roll = hand.WristRoll + Wrap(roll - Wrap(hand.WristRoll));
+            off = HandShape.WayRound(off, hand.WristOff, wristContinued, weight, roll, along);
+            var rolled = Math.Clamp(roll, -WristRollMost * DeformMath.RadiansPerDegree, WristRollMost * DeformMath.RadiansPerDegree);
+
+            // Held all but fully, a hand rolls over no faster than a wrist rolls: hands that turn over to another
+            // arrangement, half a turn, take a good second over it, and the palm catches up with the other's after.
+            var slow = DeformMath.SmoothStep(RollSlowFrom, 1f, weight);
+            if (wristContinued && slow > 0f && hand.Partner != null && float.IsFinite(hand.WristRoll) && float.IsFinite(rolled))
+            {
+                var rollStep = RollFastest * DeformMath.RadiansPerDegree * dt / slow;
+                rolled = Math.Clamp(rolled, hand.WristRoll - rollStep, hand.WristRoll + rollStep);
+            }
+
+            if (rolled != roll && float.IsFinite(roll))
+                off = Quaternion.Normalize(off * Quaternion.CreateFromAxisAngle(along, rolled - roll));
+            (solve.Off, solve.Roll) = (off, float.IsFinite(roll) ? rolled : 0f);
 
             // And the wrist goes there from where it was last frame, never faster than a wrist turns.
             var joint = Quaternion.Normalize(animated * HandShape.Part(off, weight));
@@ -4466,6 +4562,51 @@ internal sealed partial class LinkEngine
 
         return solve;
     }
+
+    /// <summary> The most a held wrist is rolled round its forearm from where the animation has it, and the most a forearm round its own length, in degrees. </summary>
+    public const float WristRollMost = 195f, ForearmRollMost = 120f;
+
+    /// <summary>
+    /// How fast a held hand rolls round its forearm at most, in degrees per second, when held fully; from
+    /// <see cref="RollSlowFrom"/> of the way held on that comes in, so it never starts or stops with a jolt.
+    /// </summary>
+    private const float RollFastest = 170f, RollSlowFrom = 0.8f;
+
+    /// <summary>
+    /// How far round its own length a forearm is against its upper arm, counted from the arm as it was first seen
+    /// (see <see cref="HandState.MadeUpper"/>), in radians from minus half a turn to half a turn.
+    /// </summary>
+    private static float ForearmRollAt(HandState hand, Quaternion upper, Quaternion lower)
+        => HandShape.RollOf(Quaternion.Normalize(hand.MadeUpper * Quaternion.Conjugate(upper) * lower * Quaternion.Conjugate(hand.MadeLower)), hand.MadeAlong, wrap: true);
+
+    /// <summary>
+    /// The forearm's roll round its own length beyond the animation's, counted on from last frame's
+    /// (<see cref="HandState.ForearmRoll"/>), and the forearm bone rolled back within <see cref="ForearmRollMost"/>
+    /// where it would go further: an arm swung round a held hand, as under a fast dance, otherwise takes the forearm
+    /// on round with it, right round. Returns the roll.
+    /// </summary>
+    private static float KeepForearm(HandState hand, ref Quaternion turnLower, Quaternion turnUpper, Vector3 forearmNow, bool continued)
+    {
+        if (!hand.Made)
+            return 0f;
+
+        var beyond = Wrap(ForearmRollAt(hand, Quaternion.Normalize(turnUpper * hand.RestUpper.Rot), Quaternion.Normalize(turnLower * hand.RestLower.Rot))
+                          - ForearmRollAt(hand, hand.RestUpper.Rot, hand.RestLower.Rot));
+        if (!float.IsFinite(beyond))
+            return continued ? hand.ForearmRoll : 0f;
+
+        var roll = continued && float.IsFinite(hand.ForearmRoll) ? hand.ForearmRoll + Wrap(beyond - Wrap(hand.ForearmRoll)) : beyond;
+        var most = ForearmRollMost * DeformMath.RadiansPerDegree;
+        var kept = Math.Clamp(roll, -most, most);
+
+        // Rolling the bone round its own length rolls it against the upper arm by just as much.
+        if (kept != roll)
+            turnLower = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(forearmNow, kept - roll) * turnLower);
+        return kept;
+    }
+
+    /// <summary> An angle in radians brought into the range from minus half a turn to half a turn. </summary>
+    private static float Wrap(float radians) => MathF.IEEERemainder(radians, 2f * MathF.PI);
 
     /// <summary>
     /// The side the animation has the elbow on, for an arm whose wrist is to go along <paramref name="line"/> from the
@@ -4529,11 +4670,13 @@ internal sealed partial class LinkEngine
         hand.ArmUpper = Quaternion.Normalize(solve.TurnUpper * hand.RestUpper.Rot);
         hand.ArmLower = Quaternion.Normalize(solve.TurnLower * hand.RestLower.Rot);
         hand.Swing = solve.Swing;
+        hand.ForearmRoll = solve.ForearmRoll;
         hand.ArmStep = step;
         if (facing)
         {
             hand.WristJoint = solve.Joint;
             hand.WristOff = solve.Off;
+            hand.WristRoll = solve.Roll;
             hand.WristTwist = solve.Twist;
             hand.WristStep = step;
         }

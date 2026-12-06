@@ -79,6 +79,26 @@ internal static class HandShape
     /// <param name="fromAToB"> From the first hand toward the second: which side of each other they belong on. </param>
     /// <param name="previous"> The arrangement the hands are in, or zero. A direction close to it is preferred, so the hold does not flip between two equally good arrangements. </param>
     public static Vector3 ContactNormal(Vector3 forearmA, Vector3 palmA, Vector3 forearmB, Vector3 palmB, Vector3 fromAToB, Vector3 previous)
+        => ContactNormal(forearmA, palmA, forearmB, palmB, fromAToB, previous, Vector3.Zero, float.NaN, float.NaN, out _, out _);
+
+    /// <summary>
+    /// As above, for hands that are already rolled round their forearms: by <paramref name="rollA"/> and
+    /// <paramref name="rollB"/> from their own palms (see <see cref="Roll"/>) in the arrangement <paramref name="from"/>.
+    /// </summary>
+    /// <remarks>
+    /// A wrist and forearm only go so far round, whichever way. Each direction is reached from where the hands are
+    /// going round one way or the other, which rolls them on or back: counted so, a hand rolled further than half a
+    /// turn from its own palm counts more and more steeply, and one that would have to go further than
+    /// <see cref="RollMost"/> rules a direction out. So two hands that turn over go the way that brings them back,
+    /// and an arrangement creeping on round with the arms does not take the hands with it. Up to half a turn nothing
+    /// changes: there the turning counts as above.
+    /// </remarks>
+    /// <param name="from"> The arrangement the hands are in now, unit length, or zero. </param>
+    /// <param name="rollA"> How far round the first hand is from its own palm at <paramref name="from"/>, in radians, counted on through half a turn; NaN where that is not known. </param>
+    /// <param name="rollB"> As above for the second hand, whose palm faces back along the direction. </param>
+    /// <param name="way"> Which way round <see cref="Around"/> to go to the answer: 1 or -1, as <see cref="RollToward"/> takes it, or 0 for the short way. </param>
+    /// <param name="fits"> False where the answer too would roll a hand further than <see cref="RollMost"/>: no arrangement suits both hands. </param>
+    public static Vector3 ContactNormal(Vector3 forearmA, Vector3 palmA, Vector3 forearmB, Vector3 palmB, Vector3 fromAToB, Vector3 previous, Vector3 from, float rollA, float rollB, out int way, out bool fits)
     {
         var around = Around(forearmA, forearmB);
         var helper = MathF.Abs(around.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
@@ -93,6 +113,22 @@ internal static class HandShape
 
         const float step = 2f * MathF.PI / Directions;
         Span<float> costs = stackalloc float[Directions];
+
+        // Each hand's roll at every direction, reached from where it is going round one way and going round the other.
+        Span<float> forwardA = stackalloc float[Directions], backA = stackalloc float[Directions];
+        Span<float> forwardB = stackalloc float[Directions], backB = stackalloc float[Directions];
+        Span<int> ways = stackalloc int[Directions];
+        var flatFrom = Flat(from, around);
+        var counted = from.LengthSquared() > 0.25f && flatFrom.LengthSquared() > 0.01f && (float.IsFinite(rollA) || float.IsFinite(rollB));
+        if (counted)
+        {
+            var at = MathF.Atan2(Vector3.Dot(flatFrom, e2), Vector3.Dot(flatFrom, e1));
+            if (at < 0f)
+                at += 2f * MathF.PI;
+            CountRolls(forearmA, palmA, from, rollA, at, e1, e2, forwardA, backA);
+            CountRolls(forearmB, palmB, -from, rollB, at, e1, e2, forwardB, backB, -1f);
+        }
+
         var best = 0;
         for (var k = 0; k < Directions; k++)
         {
@@ -100,6 +136,15 @@ internal static class HandShape
             var turnA = DeformMath.AngleDegrees(palmA, c);
             var turnB = DeformMath.AngleDegrees(palmB, -c);
             var cost = turnA * turnA + turnB * turnB;
+
+            // Rolled past half a turn on the way there, the hands count against it; the way with less of that is the way.
+            if (counted)
+            {
+                var forward = RollCost(forwardA[k]) + RollCost(forwardB[k]);
+                var back = RollCost(backA[k]) + RollCost(backB[k]);
+                cost += MathF.Min(forward, back);
+                ways[k] = forward < back ? 1 : back < forward ? -1 : 0;
+            }
 
             // A palm facing along its own forearm needs the hand bent right back or forward at the wrist, which a
             // hand only does so far and which looks broken past that; rolling the forearm round does not. So
@@ -129,7 +174,71 @@ internal static class HandShape
         var bend = before - 2f * costs[best] + after;
         var shift = bend > 1e-3f ? Math.Clamp(0.5f * (before - after) / bend, -0.5f, 0.5f) : 0f;
         var angle = (best + shift) * step;
+        way = counted ? ways[best] : 0;
+        fits = !counted || MathF.Min(Farther(forwardA[best], forwardB[best]), Farther(backA[best], backB[best])) <= RollMost * Degree;
         return e1 * MathF.Cos(angle) + e2 * MathF.Sin(angle);
+    }
+
+    /// <summary> Past half a turn a palm rolled from its own is counted, and past this rules an arrangement out, in degrees. </summary>
+    public const float RollFree = 180f, RollMost = 185f;
+
+    /// <summary> What a hand rolled all of <see cref="RollMost"/> from its own palm counts for: more than anything else does. </summary>
+    private const float RollWall = 4f * SwapPenalty;
+
+    private static float RollCost(float roll)
+    {
+        var over = float.IsFinite(roll) ? MathF.Abs(roll) / Degree - RollFree : 0f;
+        return over > 0f ? RollWall * over * over / ((RollMost - RollFree) * (RollMost - RollFree)) : 0f;
+    }
+
+    private static float Farther(float a, float b) => MathF.Max(float.IsFinite(a) ? MathF.Abs(a) : 0f, float.IsFinite(b) ? MathF.Abs(b) : 0f);
+
+    /// <summary>
+    /// One hand's roll from its own palm at each direction round the circle (see <see cref="ContactNormal(Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, float, float, out int, out bool)"/>),
+    /// counted on from <paramref name="roll"/> at <paramref name="from"/>, which lies <paramref name="at"/> radians round:
+    /// once going round one way, once the other. NaN all round where the roll is not known.
+    /// </summary>
+    private static void CountRolls(Vector3 forearm, Vector3 natural, Vector3 from, float roll, float at, Vector3 e1, Vector3 e2, Span<float> forward, Span<float> back, float palm = 1f)
+    {
+        const float step = 2f * MathF.PI / Directions;
+        if (!float.IsFinite(roll))
+        {
+            forward.Fill(float.NaN);
+            back.Fill(float.NaN);
+            return;
+        }
+
+        var here = Roll(forearm, natural, from);
+        var start = float.IsFinite(here) ? roll + Wrap(here - Wrap(roll)) : roll;
+        var first = (int)MathF.Ceiling(at / step);
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var count = start;
+            var last = float.IsFinite(here) ? here : Wrap(roll);
+            for (var i = 0; i < Directions; i++)
+            {
+                var k = pass == 0 ? (first + i) % Directions : ((first - 1 - i) % Directions + Directions) % Directions;
+                var r = Roll(forearm, natural, palm * (e1 * MathF.Cos(k * step) + e2 * MathF.Sin(k * step)));
+                if (float.IsFinite(r))
+                {
+                    count += Wrap(r - last);
+                    last = r;
+                }
+
+                (pass == 0 ? forward : back)[k] = count;
+            }
+        }
+    }
+
+    /// <summary>
+    /// How far round its forearm a palm facing <paramref name="facing"/> is from one facing <paramref name="natural"/>,
+    /// in radians from minus half a turn to half a turn: the roll the wrist needs. NaN where either lies along the forearm.
+    /// </summary>
+    public static float Roll(Vector3 forearm, Vector3 natural, Vector3 facing)
+    {
+        var a = Flat(natural, forearm);
+        var b = Flat(facing, forearm);
+        return a.LengthSquared() < 0.01f || b.LengthSquared() < 0.01f ? float.NaN : Signed(Vector3.Normalize(a), Vector3.Normalize(b), forearm);
     }
 
     /// <summary>
@@ -155,7 +264,8 @@ internal static class HandShape
     /// <param name="to"> The direction wanted, unit length. </param>
     /// <param name="around"> The line the hands turn around, unit length. </param>
     /// <param name="share"> How much of the way to go, 0 to 1. </param>
-    public static Vector3 RollToward(Vector3 from, Vector3 to, Vector3 around, float share)
+    /// <param name="way"> 1 or -1 to go round that way (see <see cref="ContactNormal(Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, float, float, out int, out bool)"/>), however far that is; 0 for the short way. </param>
+    public static Vector3 RollToward(Vector3 from, Vector3 to, Vector3 around, float share, int way = 0)
     {
         var flatFrom = Flat(from, around);
         var flatTo = Flat(to, around);
@@ -166,6 +276,8 @@ internal static class HandShape
 
         // Round the line by a share of the angle between them, and toward the wanted height above the circle.
         var swing = Signed(Vector3.Normalize(flatFrom), Vector3.Normalize(flatTo), around);
+        if (way * swing < 0f && MathF.Abs(swing) > 0.5f * MathF.PI)
+            swing += way * 2f * MathF.PI;
         var rise = MathF.Asin(Math.Clamp(Vector3.Dot(from, around), -1f, 1f));
         var wantedRise = MathF.Asin(Math.Clamp(Vector3.Dot(to, around), -1f, 1f));
         var height = rise + (wantedRise - rise) * share;
@@ -394,6 +506,47 @@ internal static class HandShape
         var axis = new Vector3(turn.X, turn.Y, turn.Z) / size;
         return Quaternion.CreateFromAxisAngle(axis, 2f * MathF.Acos(w) * share);
     }
+
+    /// <summary>
+    /// Which way round a held wrist goes from where the animation has it to where the hold has it: the turn
+    /// <paramref name="off"/> written the short way, under half a turn, or the long way, past it (see <see cref="Part"/>).
+    /// </summary>
+    /// <remarks>
+    /// A hold that is only part of the way there takes that share of one or the other, and the two are that share of a
+    /// whole turn apart: changing from one to the other is a hand that flicks, and then goes on round to its new place
+    /// the long way. So the way is the one it went last frame, however far round the hold turns meanwhile. Only where
+    /// both come to the same hand, to within <see cref="WayAny"/> of a whole turn, does it start over: all but let go
+    /// of, the short way; held all the way, the way that agrees with how far round the hand has gone
+    /// (<paramref name="roll"/>), so a hand rolled a little past half a turn goes back the way it came when let go of.
+    /// </remarks>
+    /// <param name="before"> The turn as it was gone last frame. </param>
+    /// <param name="continued"> Last frame's wrist is there to go on from. </param>
+    /// <param name="weight"> How far the hold has taken hold, 0 to 1. </param>
+    /// <param name="roll"> How far round its forearm the hand has gone, counted on through half a turn (radians), where known: starting over, the way that agrees with it. </param>
+    /// <param name="along"> The forearm's direction as the hand bone sees it, unit length, for <paramref name="roll"/>. </param>
+    public static Quaternion WayRound(Quaternion off, Quaternion before, bool continued, float weight, float roll = float.NaN, Vector3 along = default)
+    {
+        if (continued && weight > WayAny && weight < 1f - WayAny)
+            return Quaternion.Dot(off, before) < 0f ? Quaternion.Negate(off) : off;
+        if (!continued || weight <= WayAny || !float.IsFinite(roll) || along == Vector3.Zero)
+            return off.W < 0f ? Quaternion.Negate(off) : off;
+
+        var other = Quaternion.Negate(off);
+        return MathF.Abs(RollOf(off, along) - roll) <= MathF.Abs(RollOf(other, along) - roll) ? off : other;
+    }
+
+    /// <summary>
+    /// How far a turn goes around an axis, in radians: from minus a whole turn to a whole turn, as the turn is
+    /// written (one past half a turn is the long way round), or from minus half a turn to half a turn with <paramref name="wrap"/>.
+    /// </summary>
+    public static float RollOf(Quaternion turn, Vector3 axis, bool wrap = false)
+    {
+        var roll = 2f * MathF.Atan2(Vector3.Dot(new Vector3(turn.X, turn.Y, turn.Z), axis), turn.W);
+        return wrap ? Wrap(roll) : roll;
+    }
+
+    /// <summary> So little of a hold, or of letting go, that either way round is the same hand: a two-hundredth, under 2 degrees of a whole turn. </summary>
+    public const float WayAny = 0.005f;
 
     /// <summary>
     /// How much of a turn goes around an axis, in radians, for the forearm's skin to follow. A hand turned right

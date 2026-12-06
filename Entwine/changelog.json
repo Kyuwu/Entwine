@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "number": "0.15.1.0",
+      "date": "December 7th 2026",
+      "tagline": "No more spinning wrists",
+      "sections": [
+        {
+          "title": "Holding hands",
+          "items": [
+            "Held hands no longer spin a whole turn round the wrist, while walking round each other, eating, waving, dancing or letting go during an emote.",
+            "A hold only asks a wrist to turn as far as a real one could. Where it would have to turn further, the hands let go gently and take hold again a moment later.",
+            "The forearm no longer winds away from its animation in dances."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.15.0.0",
       "date": "December 6th 2026",
       "tagline": "Your pairs see your companions",
