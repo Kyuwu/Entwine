@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
 
     public int Version { get; set; } = 0;
 
@@ -30,7 +30,7 @@ public class Configuration : IPluginConfiguration
     public bool PartyMode { get; set; } = false;
 
     /// <summary> Hands of different characters take hold of each other when they come close. </summary>
-    public bool HandsEnabled { get; set; } = false;
+    public bool HandsEnabled { get; set; } = true;
 
     /// <summary>
     /// Grabbing, slapping and patting: the user's hands do so where they click on another character while the key is
@@ -218,6 +218,18 @@ public class Configuration : IPluginConfiguration
             }
         }
 
+        if (Version is > 0 and < 7 && !HandsEnabled)
+        {
+            // There was one switch for everything hands do, off to begin with. It is gone: the Touch card's rows say
+            // what hands do. Whoever had it off keeps hands that hold nobody's, the row they can now switch on there.
+            foreach (var setup in Setups ?? [])
+            {
+                if (setup != null)
+                    setup.Holding = false;
+            }
+        }
+
+        HandsEnabled = true;
         Version = CurrentVersion;
         ActKey = Math.Clamp(ActKey, 0, Windows.ActInput.KeyNames.Length - 1);
         ActBothKey = Math.Clamp(ActBothKey, 0, Windows.ActInput.KeyNames.Length - 1);

@@ -57,9 +57,10 @@ Type `/entwine` to open the window. The switch at the top right turns Entwine on
 2. **Scene** tab: "Add character" adds who takes part (your target, yourself, or anyone nearby). The **Party**
    switch adds your party for you.
 3. Switch Entwine on. Parts link to the nearest matching part on another character by themselves.
-4. Hand-holding is its own switch on the Scene tab: **Hands**.
+4. What your hands do is on the **Touch** card of the My character tab, one switch a row: holding hands, hugs,
+   reaching out, placed hands, and grabbing.
 
-5. Grabbing, slapping and patting is its own switch as well: **Grab**, beside Hands. Then hold **Alt** and the
+5. Grabbing, slapping and patting is its own switch as well: **Grab**, on the Scene tab. Then hold **Alt** and the
    places you may act on show as rings on the others: click for a pat, flick the mouse across one for a slap,
    hold the button to take hold and drag to pull. The left button is your left hand, the right button your right;
    with **Ctrl** instead, both hands go to both sides at once. Both keys can be changed on the General page of the

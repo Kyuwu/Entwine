@@ -253,15 +253,6 @@ internal sealed partial class SettingsWindow : Window
             if (Ui.SwitchRow("Entwine is on", "The main switch. While it is off, no bone is ever changed. In chat: /entwine on and /entwine off.", ref on, Theme.MainSwitch, Theme.MainSwitch))
                 plugin.SetEnabled(on, announce: false);
 
-            Ui.RowLine();
-            var hands = Config.HandsEnabled;
-            if (Ui.SwitchRow("Hands hold each other when close",
-                    "Within about 20 cm of another character's hand the two arms bend so the palms meet, and they let go when they drift apart. It also changes poses where two hands just happen to be near each other.",
-                    ref hands, Theme.Blend(0.5f)))
-            {
-                Config.HandsEnabled = hands;
-                Config.Save();
-            }
 
             Ui.RowLine();
             var acts = Config.ActsEnabled;

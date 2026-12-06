@@ -119,6 +119,16 @@ internal static partial class PairingChecks
             Entwine.Deform.PartTemplates.IsOn(untouched, Entwine.Deform.PartTemplates.Waist) && Entwine.Deform.PartTemplates.IsOn(chosen, Entwine.Deform.PartTemplates.Head)
             && !Entwine.Deform.PartTemplates.IsOn(chosen, Entwine.Deform.PartTemplates.Waist));
 
+        // The one switch for all hands is gone: the Touch card's rows decide. Whoever had it off keeps hands that hold nobody's.
+        var handsOff = Entwine.Deform.CharacterSetup.CreateDefault("Had It Off");
+        var wasOff = new Configuration { Version = 6, HandsEnabled = false, Setups = [handsOff] };
+        wasOff.Prepare();
+        var handsOn = Entwine.Deform.CharacterSetup.CreateDefault("Had It On");
+        var wasOn = new Configuration { Version = 6, HandsEnabled = true, Setups = [handsOn] };
+        wasOn.Prepare();
+        Check("settings: the old Hands switch is always on now; whoever had it off keeps holding hands switched off on the Touch card, whoever had it on keeps it on",
+            wasOff.HandsEnabled && !handsOff.Holding && wasOn.HandsEnabled && handsOn.Holding && open.HandsEnabled && mine.Holding);
+
         Console.WriteLine($"pairing, whole plugin twice: {passed} passed, {failed} failed");
         return failed;
     }

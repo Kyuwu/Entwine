@@ -72,20 +72,15 @@ internal sealed partial class PartsEditor
             Ui.Tooltip(OrderHelp);
         Ui.RowLine();
 
-        // Every row needs hands switched on; until then one line says so, instead of each row.
-        var live = Config.Enabled && Config.HandsEnabled;
+        // Every row needs Entwine switched on; until then one line says so, instead of each row.
+        var live = Config.Enabled;
         if (!live)
         {
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Warn, Config.Enabled ? "Hands is off: only grab and slap works." : "Entwine is off, so none of this happens.");
+            ImGui.TextColored(Theme.Warn, "Entwine is off, so none of this happens.");
             ImGui.SameLine();
             if (Ui.Button("Switch it on"))
-            {
-                if (!Config.Enabled)
-                    plugin.SetEnabled(true, announce: false);
-                Config.HandsEnabled = true;
-                Config.Save();
-            }
+                plugin.SetEnabled(true, announce: false);
         }
 
         var hugPartner = Gather(member);

@@ -84,29 +84,18 @@ internal sealed partial class MainWindow
             ImGui.EndPopup();
         }
 
-        // The two switches sit at the right edge.
-        var hands = Config.HandsEnabled;
+        // The two switches sit at the right edge. What hands do has its switches on the Touch card.
         var party = Config.PartyMode;
         var acts = Config.ActsEnabled;
 
         // Three switches now: in a narrow window, or with large text, they show as their icons alone.
         var room = ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X - addEnd - 10f * scale;
-        var words = Ui.ChipWidth("Hands", FontAwesomeIcon.HandPaper) + Ui.ChipWidth("Grab", FontAwesomeIcon.HandRock) + Ui.ChipWidth("Party", FontAwesomeIcon.UserFriends) + 2f * 6f * scale <= room;
-        var (handsLabel, actsLabel, partyLabel) = words ? ("Hands", "Grab", "Party") : ("##hands", "##grab", "##party");
-        var handsWidth = Ui.ChipWidth(handsLabel, FontAwesomeIcon.HandPaper);
+        var words = Ui.ChipWidth("Grab", FontAwesomeIcon.HandRock) + Ui.ChipWidth("Party", FontAwesomeIcon.UserFriends) + 6f * scale <= room;
+        var (actsLabel, partyLabel) = words ? ("Grab", "Party") : ("##grab", "##party");
         var actsWidth = Ui.ChipWidth(actsLabel, FontAwesomeIcon.HandRock);
         var partyWidth = Ui.ChipWidth(partyLabel, FontAwesomeIcon.UserFriends);
-        ImGui.SameLine(ImGui.GetContentRegionMax().X - handsWidth - actsWidth - partyWidth - 2f * 6f * scale);
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - actsWidth - partyWidth - 6f * scale);
 
-        if (Ui.Chip(handsLabel, FontAwesomeIcon.HandPaper, hands, Theme.Pink,
-                "Hands hold each other when they come close: within about 20 cm the two arms bend so the palms meet, and they let go again when they drift apart."))
-        {
-            Config.HandsEnabled = !hands;
-            Config.Save();
-        }
-
-        GuideMarks.Item("hands-chip");
-        ImGui.SameLine(0f, 6f * scale);
         var key = ActInput.KeyNames[Math.Clamp(Config.ActKey, 0, ActInput.KeyNames.Length - 1)];
         if (Ui.Chip(actsLabel, FontAwesomeIcon.HandRock, acts, Theme.Blend(0.5f),
                 $"Grab, slap and pat: hold {(Config.ActKey > 0 ? key : "the key you chose in the settings")} and click on a place somebody has switched on for it. A click is a pat, a flick a slap, holding the button takes hold. Others can do the same to you where your Touch card allows it."))

@@ -113,11 +113,10 @@ internal sealed class GuideWindow : Window
                 ["mine-parts"], () => showMain(MainWindow.Tab.Mine), PartsChecks),
 
             new(FontAwesomeIcon.PowerOff, "Switch it on",
-                "The switch at the top starts Entwine. Hands, on the Scene tab, lets hands take hold when two come close.",
-                ["main-switch", "hands-chip"], () => showMain(MainWindow.Tab.Scene), () =>
+                "The switch at the top starts Entwine. From then on hands take hold when two come close, and let go when they drift apart.",
+                ["main-switch"], () => showMain(MainWindow.Tab.Scene), () =>
                 [
                     new("Entwine is on", "Entwine is off", Config.Enabled),
-                    new("Hands is on", "Hands is off", Config.HandsEnabled),
                 ]),
 
             new(FontAwesomeIcon.UserFriends, "Turn on pairing",
