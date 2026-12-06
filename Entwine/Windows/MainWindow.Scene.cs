@@ -175,6 +175,9 @@ internal sealed partial class MainWindow
             case SetupSource.Mine:
                 Ui.Pill("you", Theme.Pink, "Your own character, with the parts you chose on the My character tab.");
                 break;
+            case SetupSource.Pair when plugin.Companions?.OwnerOfMirror(member.Name) is { Length: > 0 } owner:
+                Ui.Pill("pair's companion", Theme.Blue, $"{owner}'s companion, shown here because {owner} has it out. It takes part with {owner}'s own places and what may be done there, and has no plug or socket. What you do to it stays on your screen.");
+                break;
             case SetupSource.Pair:
                 Ui.Pill("pair", Theme.Blue, "Uses the parts this character's own player chose and sent.");
 
@@ -187,7 +190,9 @@ internal sealed partial class MainWindow
 
                 break;
             case SetupSource.Debug when member.FromCompanion:
-                Ui.Pill("companion", Theme.Lilac, "One of your own companions. Only you see it, and nothing about it is sent to anybody. Its parts are the ones you set up for it.");
+                Ui.Pill("companion", Theme.Lilac, Config.ShowCompanionsToPairs
+                    ? "One of your own companions. Your pairs in Entwine see it too while you are near each other; its parts stay on your computer. Its parts are the ones you set up for it."
+                    : "One of your own companions. Only you see it, and nothing about it is sent to anybody. Its parts are the ones you set up for it.");
                 break;
             case SetupSource.Debug:
                 Ui.Pill("by hand", Theme.Lilac, member.Received != null

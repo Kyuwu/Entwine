@@ -36,7 +36,8 @@ internal readonly record struct CompanionView(bool Out, bool ComingBack, bool Dr
 
 /// <summary>
 /// The user's companions: characters made on this computer alone that are summoned beside the user, follow them
-/// around, and take part in the scene like anybody else. The game's server is told nothing and nobody else sees them.
+/// around, and take part in the scene like anybody else. The game's server is told nothing; only the user's pairs in
+/// Entwine see them, through Entwine's own pairing (see CompanionService.Pairs), and the user sees theirs.
 ///
 /// Each is a character in one of the game's client-only slots, made the way Brio makes its GPose actors (the trial
 /// before this showed that such a character lives outside GPose too). The game removes these on a zone change, so
@@ -53,7 +54,7 @@ internal readonly record struct CompanionView(bool Out, bool ComingBack, bool Dr
 /// next <see cref="Tick"/>. Only the companion is ever moved, animated or written to, never the user's own character;
 /// the one thing of the user's that is ever set is their target, when they press a companion's Target button.
 /// </summary>
-internal sealed unsafe class CompanionService : IDisposable
+internal sealed unsafe partial class CompanionService : IDisposable
 {
     private const uint NoSlot = 0xFFFFFFFF;
 
@@ -155,6 +156,19 @@ internal sealed unsafe class CompanionService : IDisposable
         public int Checks;
 
         public string Note = string.Empty;
+
+        // Only for a pair's companion: whose it is, what its owner's plugin says about it, and how it is shown here.
+        public PairMirror? Pair;
+
+        // Only for the user's own: what its pairs are told it plays and how it looks. A looping emote or one waiting to
+        // begin that was picked for it (not copied from the user), and the last emote that is over by itself that was
+        // picked, with a number that goes up each time. Its look as the game draws it, read now and then.
+        public bool LoopPicked;
+        public bool WaitingPicked;
+        public uint OnceId;
+        public byte OnceSerial;
+        public GameLook? SharedLook;
+        public long LookReadAt;
     }
 
     private readonly Plugin plugin;
@@ -194,8 +208,24 @@ internal sealed unsafe class CompanionService : IDisposable
 
     // ---- for the windows ----
 
-    /// <summary> How many companions are out, or on their way back. </summary>
-    public int OutCount => summoned.Count + comeBack.Count;
+    /// <summary> How many of the user's own companions are out, or on their way back. A pair's companion is not counted. </summary>
+    public int OutCount => OwnOut + comeBack.Count;
+
+    /// <summary> How many of the user's own companions are out. </summary>
+    private int OwnOut
+    {
+        get
+        {
+            var count = 0;
+            foreach (var companion in summoned)
+            {
+                if (companion.Pair == null)
+                    count++;
+            }
+
+            return count;
+        }
+    }
 
     /// <summary> For the offline preview, which has no game to summon into: what the window is to show for a companion. </summary>
     internal Dictionary<string, CompanionView>? Pretend = null;
@@ -334,7 +364,7 @@ internal sealed unsafe class CompanionService : IDisposable
 
         var chara = Mine(companion);
         if (chara != null)
-            Play(companion, chara, emote, "picked");
+            Play(companion, chara, emote, "picked", picked: true);
     });
 
     public void AskStopEmote(CompanionConfig config) => Ask(() =>
@@ -372,6 +402,7 @@ internal sealed unsafe class CompanionService : IDisposable
             taken.Add(other.Name);
         if (plugin.Deformer.LocalName.Length > 0)
             taken.Add(plugin.Deformer.LocalName);
+        taken.AddRange(mirrorNames.Values);
 
         var made = new CompanionConfig { Name = CompanionNames.Suggest(taken) };
         Config.Companions = new List<CompanionConfig>(list) { made };
@@ -398,6 +429,12 @@ internal sealed unsafe class CompanionService : IDisposable
         {
             if (!ReferenceEquals(other, config) && CompanionNames.Same(other.Name, name))
                 return "Another companion has that name.";
+        }
+
+        foreach (var other in mirrorNames.Values)
+        {
+            if (CompanionNames.Same(other, name))
+                return "A pair's companion here has that name right now.";
         }
 
         return string.Empty;
@@ -487,6 +524,9 @@ internal sealed unsafe class CompanionService : IDisposable
         var tick = Environment.TickCount64;
         var local = Plugin.ObjectTable.LocalPlayer;
 
+        // A new frame: where the pairs' characters are is looked up anew.
+        frame++;
+
         // What Glamourer remembers of companions that went is put back a moment after they went, once Glamourer no
         // longer counts them among the characters that are there.
         for (var i = forget.Count - 1; i >= 0; i--)
@@ -524,6 +564,9 @@ internal sealed unsafe class CompanionService : IDisposable
         else if (settledSince == 0)
             settledSince = tick;
 
+        // The pairs' companions: which are to be here, and what they do, as their owners' plugins say.
+        Mirrors(settled && tick - settledSince >= SettledMs, tick);
+
         if (comeBack.Count > 0 && settled && tick - settledSince >= SettledMs)
         {
             var back = comeBack.ToArray();
@@ -541,10 +584,10 @@ internal sealed unsafe class CompanionService : IDisposable
             return;
         }
 
-        var user = local.Position;
-        var facing = local.Rotation;
-        heading.Update(user, facing, dt);
-        var seen = plugin.Deformer.EmoteOf((GameObject*)local.Address);
+        var me = local.Position;
+        var myFacing = local.Rotation;
+        heading.Update(me, myFacing, dt);
+        var mine = plugin.Deformer.EmoteOf((GameObject*)local.Address);
 
         scratch.Clear();
         scratch.AddRange(summoned);
@@ -555,6 +598,22 @@ internal sealed unsafe class CompanionService : IDisposable
             {
                 Lost(companion);
                 continue;
+            }
+
+            // Whom it follows and copies: the user, or for a pair's companion its owner's character here, which has to
+            // be in sight. A pair's companion is never there without its owner.
+            var (user, facing, lead, seen) = (me, myFacing, heading, mine);
+            var (did, over, began) = ("you did", "yours is over", "you began an emote");
+            if (companion.Pair is { } pair)
+            {
+                if (LeadOf(pair, dt) is not { } owner)
+                {
+                    Remove(companion, $"{pair.OwnerName} is out of sight", bringBack: false);
+                    continue;
+                }
+
+                (user, facing, lead, seen) = (owner.Position, owner.Facing, owner.Heading, plugin.Deformer.EmoteOf((GameObject*)owner.Address));
+                (did, over, began) = ($"{pair.OwnerName} did", $"{pair.OwnerName}'s is over", $"{pair.OwnerName} began an emote");
             }
 
             if (!companion.Drawn)
@@ -569,6 +628,8 @@ internal sealed unsafe class CompanionService : IDisposable
 
                     // Its look goes on a moment after the body appeared: Glamourer and Customize+ work on a body that is there.
                     BeginLook(companion, tick);
+                    if (companion.Pair is { } shown)
+                        shown.DrawnAt = tick;
                 }
                 else if (tick - companion.MadeAt > DrawWithinMs)
                 {
@@ -601,6 +662,11 @@ internal sealed unsafe class CompanionService : IDisposable
             if (there)
                 Targeting(companion, chara);
 
+            if (there && companion.Pair is { } dressed)
+                MirrorLook(companion, dressed, tick);
+            else if (there && companion.Pair == null)
+                ReadShared(companion, chara, tick);
+
             // Standing in the user for an emote: there from the frame the user's emote begins, playing its own from the start.
             var config = companion.Config;
             var picked = !config.Mirrors && Emotes.TryGet(config.Emote, out var chosen) ? chosen : (EmoteChoice?)null;
@@ -612,9 +678,9 @@ internal sealed unsafe class CompanionService : IDisposable
             {
                 var stop = companion.Mirror.Step(Emotes, seen, out var play);
                 if (play is { } emote)
-                    Play(companion, chara, emote, "you did");
+                    Play(companion, chara, emote, did);
                 else if (stop)
-                    StopLoop(companion, chara, "yours is over");
+                    StopLoop(companion, chara, over);
             }
             else
             {
@@ -622,12 +688,12 @@ internal sealed unsafe class CompanionService : IDisposable
             }
 
             if (stand.Play is { } own)
-                Play(companion, chara, own, "you began an emote");
+                Play(companion, chara, own, began);
 
             if (stand.Ended)
                 StandInEnds(companion, chara);
 
-            Move(companion, chara, user, facing, dt, tick);
+            Move(companion, chara, user, facing, lead, dt, tick);
             Animate(companion, chara, tick);
 
             // It looks at the user when it is set to; not from inside them, and not asleep.
@@ -687,7 +753,7 @@ internal sealed unsafe class CompanionService : IDisposable
                 return false;
             }
 
-            if (summoned.Count >= CompanionConfig.MaxOut)
+            if (OwnOut >= CompanionConfig.MaxOut)
             {
                 Problem(name, $"{CompanionConfig.MaxOut} companions can be out at once.");
                 return false;
@@ -763,12 +829,12 @@ internal sealed unsafe class CompanionService : IDisposable
 
 
 
-            // On its own spot beside the user, on the ground.
+            // On its own spot beside the user, on the ground. A pair's companion keeps a spot by its own owner.
             Span<int> taken = stackalloc int[summoned.Count];
             var others = 0;
             foreach (var other in summoned)
             {
-                if (!ReferenceEquals(other, companion))
+                if (!ReferenceEquals(other, companion) && other.Pair == null)
                     taken[others++] = other.Spot;
             }
 
@@ -807,6 +873,9 @@ internal sealed unsafe class CompanionService : IDisposable
             return false;
         }
     }
+
+    /// <summary> A companion as the log names it: a pair's with whose it is. </summary>
+    private static string Called(Summoned companion) => companion.Pair is { } pair ? $"{companion.Name} ({pair.OwnerName}'s companion)" : companion.Name;
 
     private static string Describe(CompanionMode mode) => mode switch
     {
@@ -859,7 +928,7 @@ internal sealed unsafe class CompanionService : IDisposable
                     manager->DeleteObjectByIndex((ushort)companion.Slot, 0);
                 }
 
-                FileLog.Write($"companions: {companion.Name} removed after {(Environment.TickCount64 - companion.MadeAt) / 1000f:F0} s ({why}){(still ? string.Empty : "; the game had taken it away already")}");
+                FileLog.Write($"companions: {Called(companion)} removed after {(Environment.TickCount64 - companion.MadeAt) / 1000f:F0} s ({why}){(still ? string.Empty : "; the game had taken it away already")}");
             }
         }
         catch (Exception e)
@@ -879,13 +948,22 @@ internal sealed unsafe class CompanionService : IDisposable
 
         LeaveScene(companion);
         var tick = Environment.TickCount64;
-        FileLog.Write($"companions: the game took {companion.Name} away by itself after {(tick - companion.MadeAt) / 1000f:F0} s");
+        FileLog.Write($"companions: the game took {Called(companion)} away by itself after {(tick - companion.MadeAt) / 1000f:F0} s");
 
         // A companion that keeps being taken away is left away: something is wrong where the user is.
         if (!lost.TryGetValue(companion.Name, out var times))
             lost[companion.Name] = times = new List<long>();
         times.RemoveAll(at => tick - at > 60_000);
         times.Add(tick);
+        if (companion.Pair is { } pair)
+        {
+            // A pair's companion is asked for again by its owner's word, unless the game keeps taking it away here.
+            if (times.Count >= 3)
+                pair.HeldBack = true;
+            Gone(companion, bringBack: false);
+            return;
+        }
+
         var again = companion.Config.StaysThroughZones && times.Count < 3;
         if (companion.Config.StaysThroughZones && !again)
             Problem(companion.Name, "The game keeps taking it away here, so it stays away. Summon it again somewhere else.");
@@ -916,6 +994,13 @@ internal sealed unsafe class CompanionService : IDisposable
                 Looks.Revert(companion.Name);
             else
                 forget.Add((companion.Name, Environment.TickCount64 + ForgetAfterMs));
+        }
+
+        // A pair's companion leaves the list of those shown; it comes back when its owner's word says it is still out.
+        if (companion.Pair is { } pair)
+        {
+            MirrorGone(pair);
+            return;
         }
 
         if (bringBack && !disposed)
@@ -959,6 +1044,7 @@ internal sealed unsafe class CompanionService : IDisposable
         {
             heading.Reset();
             settledSince = 0;
+            heldBack.Clear();
             if (summoned.Count == 0)
                 return;
 
@@ -966,7 +1052,8 @@ internal sealed unsafe class CompanionService : IDisposable
             scratch.Clear();
             scratch.AddRange(summoned);
             foreach (var companion in scratch)
-                Remove(companion, "zone change", bringBack: companion.Config.StaysThroughZones);
+                Remove(companion, companion.Pair is { } pair ? $"zone change; it comes back when {pair.OwnerName} is in sight and it is still out" : "zone change",
+                    bringBack: companion.Pair == null && companion.Config.StaysThroughZones);
         }
         catch (Exception e)
         {
@@ -1434,6 +1521,12 @@ internal sealed unsafe class CompanionService : IDisposable
 
     private void JoinScene(Summoned companion, Character* chara)
     {
+        if (companion.Pair is { } pair)
+        {
+            JoinSceneAsMirror(companion, pair);
+            return;
+        }
+
         var deformer = plugin.Deformer;
         var actor = Plugin.ObjectTable.CreateObjectReference((nint)chara) ?? Plugin.ObjectTable[companion.ObjectIndex];
         if (actor == null)
@@ -1469,6 +1562,14 @@ internal sealed unsafe class CompanionService : IDisposable
             return;
 
         companion.InScene = false;
+        if (companion.Pair != null)
+        {
+            // A pair's companion took part with the setup its owner shares: that goes with it.
+            plugin.Deformer.ForgetLink(companion.ObjectIndex);
+            companion.Member = null;
+            return;
+        }
+
         if (companion.Member is { } member)
             member.Runtime.GazeAtLocal = false;
         companion.Member = null;
@@ -1500,7 +1601,9 @@ internal sealed unsafe class CompanionService : IDisposable
         }
 
         Write(companion, chara);
-        FileLog.Write($"companions: {companion.Name} stands in you for your emote: put at {user.X:F2} {user.Y:F2} {user.Z:F2}, facing {userFacing:F3}, exactly as you are");
+        FileLog.Write(companion.Pair is { } pair
+            ? $"companions: {Called(companion)} stands in {pair.OwnerName} for their emote: put at {user.X:F2} {user.Y:F2} {user.Z:F2}, facing {userFacing:F3}, exactly as they are here"
+            : $"companions: {companion.Name} stands in you for your emote: put at {user.X:F2} {user.Y:F2} {user.Z:F2}, facing {userFacing:F3}, exactly as you are");
     }
 
     /// <summary> The user's emote is over: the companion steps back out, to its spot, or to where it stood when it stays. </summary>
@@ -1512,10 +1615,12 @@ internal sealed unsafe class CompanionService : IDisposable
 
         companion.Steer.Rouse();
         companion.Returning = companion.Mode == CompanionMode.Staying;
-        FileLog.Write($"companions: {companion.Name} steps out of you again, back to {(companion.Returning ? "where it stood" : "its spot")}");
+        FileLog.Write(companion.Pair is { } pair
+            ? $"companions: {Called(companion)} steps out of {pair.OwnerName} again"
+            : $"companions: {companion.Name} steps out of you again, back to {(companion.Returning ? "where it stood" : "its spot")}");
     }
 
-    private void Move(Summoned companion, Character* chara, Vector3 user, float userFacing, float dt, long tick)
+    private void Move(Summoned companion, Character* chara, Vector3 user, float userFacing, Heading heading, float dt, long tick)
     {
         var steer = companion.Steer;
         if (companion.StandIn.Active)
@@ -1543,7 +1648,14 @@ internal sealed unsafe class CompanionService : IDisposable
         }
 
         var held = companion.Loop is { Holds: true } || companion.RiseUntil != 0;
-        if (held)
+        if (companion.Pair is { } pair)
+        {
+            // A pair's companion goes where it goes on its owner's screen: its spot by its owner, or where it stays.
+            MirrorMotion.Step(steer, heading, pair.State, user, userFacing, dt, held);
+            if (steer.Teleported)
+                FileLog.Write($"companions: {companion.Name} ({pair.OwnerName}'s) was too far from where it belongs and is put there");
+        }
+        else if (held)
         {
             // Sitting or lying, it stays put, whatever else it is set to.
             steer.Stay(dt);
@@ -1663,7 +1775,7 @@ internal sealed unsafe class CompanionService : IDisposable
         if (gait == Gait.Idle && companion.Waiting is { } waiting && companion.Loop == null)
         {
             companion.Waiting = null;
-            Play(companion, chara, waiting, "it stands now");
+            Play(companion, chara, waiting, "it stands now", companion.WaitingPicked);
         }
 
         // A moment after an animation was asked for: does the game show it? Told for the first few, and whenever it does not.
@@ -1734,7 +1846,8 @@ internal sealed unsafe class CompanionService : IDisposable
     /// Plays an emote or a pose on a companion: one that is over by itself on top of what it does, a looping one until
     /// it moves or is stopped, and sitting or lying until it is told to stand, without following meanwhile.
     /// </summary>
-    private void Play(Summoned companion, Character* chara, EmoteChoice emote, string why)
+    /// <param name="picked"> Picked for it, rather than copied from the user: its pairs are told, so it plays it on their screens too. </param>
+    private void Play(Summoned companion, Character* chara, EmoteChoice emote, string why, bool picked = false)
     {
         if (!companion.Drawn || companion.Redrawing)
             return;
@@ -1751,6 +1864,8 @@ internal sealed unsafe class CompanionService : IDisposable
         if (!emote.Loops)
         {
             chara->Timeline.TimelineSequencer.PlayTimeline(emote.Main);
+            if (picked)
+                (companion.OnceId, companion.OnceSerial) = (emote.Id, unchecked((byte)(companion.OnceSerial + 1)));
             FileLog.Write($"companions: {companion.Name} plays {emote.Name} (animation {emote.Main}; {why})");
             return;
         }
@@ -1759,12 +1874,14 @@ internal sealed unsafe class CompanionService : IDisposable
         if (companion.Steer.Gait != Gait.Idle)
         {
             companion.Waiting = emote;
+            companion.WaitingPicked = picked;
             FileLog.Write($"companions: {companion.Name} is on the move, so {emote.Name} waits until it stands ({why})");
             return;
         }
 
         companion.Waiting = null;
         companion.Loop = emote;
+        companion.LoopPicked = picked;
         companion.RiseUntil = 0;
         SetBase(companion, chara, emote.Main, emote.Intro);
         FileLog.Write($"companions: {companion.Name} plays {emote.Name} {(emote.Holds ? "and stays put until it is told to stand or it is stopped" : "until it moves or is stopped")} (animation {emote.Main}{(emote.Intro != 0 ? $", led in by {emote.Intro}" : string.Empty)}; {why})");
@@ -1775,12 +1892,16 @@ internal sealed unsafe class CompanionService : IDisposable
     {
         // One that was only waiting to begin is simply not begun.
         if (companion.Loop == null)
+        {
             companion.Waiting = null;
+            companion.WaitingPicked = false;
+        }
 
         if (companion.Loop is not { } emote)
             return;
 
         companion.Loop = null;
+        companion.LoopPicked = false;
         var gait = companion.Steer.Gait;
         companion.Shown = gait;
 

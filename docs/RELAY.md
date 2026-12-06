@@ -90,6 +90,17 @@ Each side keeps one box per pair for its own setup:
 - Switching "share" off for a pair, removing a pair, or switching pairing off writes an empty setup as a last
   word, so the other side stops using what it had.
 
+### Companions: a second box per pair
+
+With companions out (and "Pairs see my companions" on), a plugin also says which of them are out, in a second box
+per pair and side: a setup box like the first, at an address of its own (an HMAC of the pair's secret, the label
+`entwine/companions/v1` and the sender's name), locked the same way. It holds a few hundred bytes (under a kilobyte
+with four companions out): each companion's name, its look by the game's own numbers (no mods), whether it follows
+or where it stays, and what it plays. Where a companion walks is never sent; the other side works it out from where
+its owner walks on that screen. The box is written only to pairs in sight, only once there was something to say, and
+again when that changes (a click) or every two minutes while any is out, so a box whose plugin stopped without a word
+is recognised as stale. An older plugin never looks at that address. Nothing on the mailbox changed for this.
+
 ## What hands are doing: live boxes
 
 With "Grab" on, a plugin also tells its pairs in sight what its player's hands are doing right now, so the other

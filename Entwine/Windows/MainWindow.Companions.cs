@@ -59,6 +59,7 @@ internal sealed partial class MainWindow
         {
             DrawCompanionList(service, list);
             DrawCompanionDetails(service, picked, service.View(picked));
+            DrawPairsCompanions(service);
             return;
         }
 
@@ -67,7 +68,11 @@ internal sealed partial class MainWindow
         var shown = ImGui.BeginChild("companion-list", new Vector2(left, 0f), false, ImGuiWindowFlags.None);
         ImGui.PopStyleVar();
         if (shown)
+        {
             DrawCompanionList(service, list);
+            DrawPairsCompanions(service);
+        }
+
         ImGui.EndChild();
 
         ImGui.SameLine(0f, 8f * scale);
@@ -79,7 +84,9 @@ internal sealed partial class MainWindow
         ImGui.EndChild();
     }
 
-    private const string CompanionsHelp = "Characters of your own that you summon beside you. They walk with you, and hold hands, hug and touch like anybody else in the scene. They exist on your computer only: nobody else sees them, the game's server is told nothing, and nothing about them is sent to your pairs. Up to four can be out at once. They step aside for GPose and cutscenes and come back after.";
+    private const string CompanionsHelp = "Characters of your own that you summon beside you. They walk with you, and hold hands, hug and touch like anybody else in the scene. They are made on your computer and the game's server is told nothing, so nobody else in the game sees them; only your pairs in Entwine do, while you are near each other, if you let them (the switch under the list). Up to four can be out at once. They step aside for GPose and cutscenes and come back after.";
+
+    private const string ShowToPairsHelp = "While you are near each other, your pairs in Entwine (auto-paired ones too) see your companions that are out: their Entwine shows the same companion on their screen, and it follows you and plays what yours plays there. They see its look as the game has it: body, gear and weapons, without your mods. A companion that is a copy of you looks as modded as you do for a pair whose sync plugin syncs you. A pair you share nothing with sees none. It goes through the mailbox, locked for each pair, like your setup. Off: your pairs see none of them.";
 
     /// <summary> Nobody yet: what companions are, and the one button that makes the first. </summary>
     private void DrawNoCompanions(CompanionService service)
@@ -95,7 +102,7 @@ internal sealed partial class MainWindow
         Centred("No companions yet", Theme.Text);
         ImGui.Dummy(new Vector2(0f, 2f * scale));
         Centred("A character of your own, summoned beside you.", Theme.Muted);
-        Centred("Only you see it.", Theme.Muted);
+        Centred("Only you and your pairs see it.", Theme.Muted);
         ImGui.Dummy(new Vector2(0f, 10f * scale));
 
         const string label = "New companion";
@@ -108,6 +115,8 @@ internal sealed partial class MainWindow
         }
 
         Ui.Help(CompanionsHelp);
+        ImGui.Dummy(new Vector2(0f, 14f * scale));
+        DrawPairsCompanions(service);
     }
 
     /// <summary> The list: a heading with the New button, then every companion on a line of its own. </summary>
@@ -150,7 +159,107 @@ internal sealed partial class MainWindow
             ImGui.PopID();
         }
 
+        // Whether pairs see them: one line under the list it is about.
+        Ui.RowLine();
+        var toPairs = Config.ShowCompanionsToPairs;
+        if (Ui.SwitchRow("Pairs see my companions", ShowToPairsHelp, ref toPairs))
+        {
+            Config.ShowCompanionsToPairs = toPairs;
+            Config.Save();
+            FileLog.Write(toPairs ? "companions: your pairs see your companions again" : "companions: your pairs see none of your companions from now");
+        }
+
         Ui.EndCard();
+    }
+
+    /// <summary>
+    /// The pairs' companions near the user, each on a line: shown, with a button to hide it; hidden, with a button to
+    /// show it again; or not shown, and why. Nothing while there are none.
+    /// </summary>
+    private void DrawPairsCompanions(CompanionService service)
+    {
+        var views = service.PairCompanions();
+        if (views.Count == 0)
+            return;
+
+        var scale = Theme.Scale;
+        var anyShown = views.Exists(view => view.Out);
+        if (!Ui.BeginCard("pairs-companions", anyShown ? Theme.Blue : null))
+        {
+            Ui.EndCard();
+            return;
+        }
+
+        Ui.Icon(FontAwesomeIcon.UserFriends, Theme.Blue);
+        ImGui.SameLine(0f, 7f * scale);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Pairs' companions");
+        Ui.Help($"The companions of your pairs near you, as their Entwine says they are out. They are made on your computer like your own, follow their owner and play what they play there; you can touch, hold and hug one as its owner allows you to touch them, and what you do to it stays on your screen. Each shows its look as the game has it, without mods; one that is a copy of its owner also wears the mods your sync plugin gives that owner. Hide one for as long as Entwine runs. At most {Config.PairsCompanionsMost} show at once; that and the switch for all of them are on the Pairs page of the settings.");
+        ImGui.Dummy(new Vector2(0f, 2f * scale));
+
+        for (var i = 0; i < views.Count; i++)
+        {
+            ImGui.PushID(1000 + i);
+            DrawPairCompanionRow(service, views[i]);
+            ImGui.PopID();
+        }
+
+        Ui.EndCard();
+    }
+
+    /// <summary> One pair's companion on one line: whether it shows, its name, whose it is, what it does, and Hide or Show. </summary>
+    private static void DrawPairCompanionRow(CompanionService service, PairCompanionView view)
+    {
+        var scale = Theme.Scale;
+        var row = view.Row;
+        var owner = row.OwnerName.Split(' ')[0];
+        var buttonWidth = MathF.Max(Ui.ButtonWidth("Hide"), Ui.ButtonWidth("Show"));
+        var rightStart = ImGui.GetContentRegionMax().X - buttonWidth;
+
+        Ui.Dot(view.Out && view.Drawn ? Theme.Good : view.Out ? Theme.Warn : Theme.Faint);
+        ImGui.SameLine(0f, 7f * scale);
+        ImGui.AlignTextToFramePadding();
+
+        var look = row.Modded ? $"A copy of {owner}, wearing the look and mods your sync plugin gives {owner}." : $"Its look as the game has it: body, gear and weapons, without {owner}'s mods.";
+        var (pill, colour, tip) = row.Status switch
+        {
+            MirrorStatus.Hidden => ("hidden", Theme.Faint, "You hid it. Show brings it back."),
+            MirrorStatus.NotShown => ("not shown", Theme.Faint, $"Not shown: {row.Why}."),
+            _ when !view.Out => ("waiting", Theme.Muted, $"It appears as soon as you stand in the world. {look}"),
+            _ when !view.Drawn => ("appearing", Theme.Muted, $"The game is making it. {look}"),
+            _ when view.StandingIn => ("in their place", Theme.Lilac, $"It stands in {owner} for their emote. {look}"),
+            _ when view.Seated => ("resting", Theme.Muted, $"It sits or lies, as on {owner}'s screen. {look}"),
+            _ => view.Mode == CompanionMode.Staying
+                ? ("staying", Theme.Muted, $"It stays where it stays on {owner}'s screen. {look}")
+                : ("following", Theme.Blue, $"It keeps its spot beside {owner}. {look}"),
+        };
+
+        var whose = $"{owner}'s";
+        var pillWidth = Ui.PillWidth(pill) + 8f * scale;
+        var whoseWidth = ImGui.CalcTextSize(whose).X + 6f * scale;
+        var room = rightStart - ImGui.GetCursorPosX() - 10f * scale;
+        var showWhose = room - pillWidth - whoseWidth >= 70f * scale;
+        var shown = Ui.Fit(view.Shown, room - pillWidth - (showWhose ? whoseWidth : 0f));
+        ImGui.TextColored(row.Status == MirrorStatus.Shown ? Theme.Text : Theme.Muted, shown);
+        if (ImGui.IsItemHovered())
+            Ui.Tooltip(view.Shown != row.Original ? $"{row.OwnerName}'s companion {row.Original}, called {view.Shown} here because its own name is taken here." : $"{row.OwnerName}'s companion.");
+        if (showWhose)
+        {
+            ImGui.SameLine(0f, 6f * scale);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Faint, whose);
+        }
+
+        ImGui.SameLine(0f, 8f * scale);
+        Ui.Pill(pill, colour, tip);
+
+        if (row.Status == MirrorStatus.NotShown)
+            return;
+
+        ImGui.SameLine(rightStart);
+        var hidden = row.Status == MirrorStatus.Hidden;
+        if (Ui.Button(hidden ? "Show" : "Hide", width: buttonWidth, tooltip: hidden ? "Shows it again." : $"Takes it away from your screen for as long as Entwine runs. {owner} is not told."))
+            service.AskHideMirror(row.Key, !hidden);
     }
 
     /// <summary> One companion on one line: whether it is out, its name, what it is doing, and its buttons. A click on the line picks it. </summary>
@@ -211,7 +320,7 @@ internal sealed partial class MainWindow
             if (Ui.Button("Dismiss", width: actionWidth, tooltip: "Sends it away. It keeps its name, look and parts for next time."))
                 service.AskDismiss(companion.Name);
         }
-        else if (Ui.Button("Summon", width: actionWidth, tooltip: "Makes it appear beside you. Only you see it."))
+        else if (Ui.Button("Summon", width: actionWidth, tooltip: Config.ShowCompanionsToPairs ? "Makes it appear beside you. Only you and your pairs in Entwine see it." : "Makes it appear beside you. Only you see it."))
         {
             service.AskSummon(companion);
         }

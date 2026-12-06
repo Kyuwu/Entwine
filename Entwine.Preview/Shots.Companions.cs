@@ -174,9 +174,63 @@ internal static partial class Shots
         var settings = new SettingsWindow(details.Plugin);
         SetPage(settings, SettingsWindow.Page.Others, "Lina Faye");
         Shoot("companions-parts", settings, new Vector2(800, 760));
+
+        PairsCompanionShots();
     }
 
-    // Where the drop-downs of the details are in a 470 px window with two companions listed, to open them for a picture.
-    private static readonly Vector2 LookCombo = new(370, 462);
-    private static readonly Vector2 EmoteCombo = new(350, 794);
+    /// <summary> A pair's companion as the Companions tab lists it. </summary>
+    private static PairCompanionView PairsRow(string original, string owner, MirrorStatus status, string why = "", bool modded = false, bool drawn = true,
+        CompanionMode mode = CompanionMode.Following, string? shown = null, bool seated = false)
+        => new(new MirrorRow(MirrorPlan.KeyOf($"{owner}@73", original), $"{owner}@73", owner, original, status, why, modded), shown ?? original,
+            status == MirrorStatus.Shown, drawn && status == MirrorStatus.Shown, mode, seated, false);
+
+    /// <summary> The pairs' companions near the user, on the Companions tab and on the Pairs page of the settings. </summary>
+    private static void PairsCompanionShots()
+    {
+        var rows = new List<PairCompanionView>
+        {
+            PairsRow("Kiki Moon", "Emi Ouroboros", MirrorStatus.Shown, modded: true),
+            PairsRow("Companion One", "Mira Sol", MirrorStatus.Shown, mode: CompanionMode.Staying, shown: "Companion Mira"),
+            PairsRow("Sora Kel", "Mira Sol", MirrorStatus.Hidden, "you hid it"),
+            PairsRow("Nym Tavi", "Mira Sol", MirrorStatus.NotShown, "you show at most 2 of your pairs' companions at once"),
+        };
+
+        // With companions of the user's own: the switch under their list, and the pairs' below the details.
+        var game = CompanionGame(("Lina Faye", Following), ("Companion One", Away));
+        game.Companions.PretendPairs = rows;
+        foreach (var width in Widths)
+            Shoot($"companions-pairs-{width.X:F0}", CompanionsTab(game), new Vector2(width.X, 1240));
+
+        // Wide: the pairs' stand under the user's own list, beside the details.
+        Shoot("companions-pairs-wide", CompanionsTab(game), new Vector2(900, 760));
+
+        // Without any of the user's own: the pairs' under the button that makes the first.
+        var none = CompanionGame();
+        none.Companions.PretendPairs = rows.GetRange(0, 2);
+        Shoot("companions-pairs-none-own", CompanionsTab(none), new Vector2(470, 620));
+
+        // One appearing, one resting, and the switch for the user's own switched off.
+        game.Companions.PretendPairs = [PairsRow("Kiki Moon", "Emi Ouroboros", MirrorStatus.Shown, drawn: false), PairsRow("Companion One", "Mira Sol", MirrorStatus.Shown, seated: true)];
+        game.Config.ShowCompanionsToPairs = false;
+        Shoot("companions-pairs-states", CompanionsTab(game), new Vector2(470, 1240));
+        game.Config.ShowCompanionsToPairs = true;
+
+        // The row on the Pairs page: on, with how many at once, and off.
+        var paired = Populated();
+        paired.Config.PairingEnabled = true;
+        paired.PairingTick(300);
+        var settings = new SettingsWindow(paired.Plugin);
+        SetPage(settings, SettingsWindow.Page.Pairs, "Brio Two");
+        Shoot("settings-pairs-companions", settings, new Vector2(800, 520));
+        paired.Config.ShowPairsCompanions = false;
+        Shoot("settings-pairs-companions-off", settings, new Vector2(800, 520));
+        paired.Config.ShowPairsCompanions = true;
+        Shoot("settings-pairs-companions-big", settings, new Vector2(800, 520) * 1.5f, 1.5f);
+        paired.Pairing.Dispose();
+    }
+
+    // Where the drop-downs of the details are in a 470 px window with two companions listed (and the line for pairs
+    // under them), to open them for a picture.
+    private static readonly Vector2 LookCombo = new(370, 516);
+    private static readonly Vector2 EmoteCombo = new(350, 848);
 }

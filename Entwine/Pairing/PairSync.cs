@@ -144,8 +144,18 @@ internal sealed class PairSync
     private readonly IMailbox mailbox;
     private readonly Func<long> ticks;
     private readonly Func<long> wallClock;
+    private readonly Func<byte[], string, string> addressOf;
     private readonly object gate = new();
     private readonly Dictionary<string, State> states = new(StringComparer.Ordinal);
+
+    /// <summary> Writes only to the boxes of pairs in sight; the others get what is new once they are in sight again. </summary>
+    public bool SightOnly { get; init; }
+
+    /// <summary>
+    /// Never writes "nothing" to a box that was not written with something in this session: a user who never has
+    /// anything to say costs the mailbox nothing. What was said before a restart is left to run stale on its own.
+    /// </summary>
+    public bool SkipEmpty { get; init; }
 
     // Boxes of removed pairs that still have to be emptied: the pair's secret, and the character they were written as.
     private const int MaxGoodbyes = 64;
@@ -183,11 +193,13 @@ internal sealed class PairSync
 
     /// <param name="ticks"> Milliseconds that only ever go up, for "how long ago". </param>
     /// <param name="wallClock"> Milliseconds since 1970, written into each box so an old one cannot pass for a new one. </param>
-    public PairSync(IMailbox mailbox, Func<long>? ticks = null, Func<long>? wallClock = null)
+    /// <param name="address"> Where a pair's box is, from the pair's secret and the one who writes it. Left out: the setup box. </param>
+    public PairSync(IMailbox mailbox, Func<long>? ticks = null, Func<long>? wallClock = null, Func<byte[], string, string>? address = null)
     {
         this.mailbox = mailbox;
         this.ticks = ticks ?? (() => Environment.TickCount64);
         this.wallClock = wallClock ?? (() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        addressOf = address ?? PairCrypto.BoxAddress;
     }
 
     /// <summary> Tells it how things are right now. Cheap; call as often as you like. </summary>
@@ -358,7 +370,7 @@ internal sealed class PairSync
 
         foreach (var goodbye in leaving)
         {
-            var address = PairCrypto.BoxAddress(goodbye.Secret, goodbye.Sender);
+            var address = addressOf(goodbye.Secret, goodbye.Sender);
             var blob = PairCrypto.Seal(goodbye.Secret, goodbye.Sender, address, new BoxContent(wallClock(), goodbye.Sender, string.Empty));
             var result = await mailbox.PutAsync(MailKind.Box, address, blob, PairCrypto.WriteToken(device, address), cancel).ConfigureAwait(false);
             lock (gate)
@@ -396,9 +408,19 @@ internal sealed class PairSync
 
             var wanted = link.Share ? code : string.Empty;
             var inSight = seen.Contains(link.Identity);
+            if (SightOnly && !inSight)
+                continue;
+
             bool due, changed;
             lock (gate)
             {
+                // Nothing to say to a box that holds nothing of this session's: not a word.
+                if (SkipEmpty && wanted.Length == 0 && string.IsNullOrEmpty(state.Published))
+                {
+                    state.Pending = false;
+                    continue;
+                }
+
                 changed = state.Published != wanted;
                 if (!changed)
                 {
@@ -430,7 +452,7 @@ internal sealed class PairSync
             if (!due)
                 continue;
 
-            var address = PairCrypto.BoxAddress(secret, identity);
+            var address = addressOf(secret, identity);
             var blob = PairCrypto.Seal(secret, identity, address, new BoxContent(wallClock(), identity, wanted));
             var result = await mailbox.PutAsync(MailKind.Box, address, blob, PairCrypto.WriteToken(device, address), cancel).ConfigureAwait(false);
             lock (gate)
@@ -517,7 +539,7 @@ internal sealed class PairSync
                 continue;
 
             // One question covers everybody in sight, so whoever changes something ends the wait.
-            var address = PairCrypto.BoxAddress(secret, link.Identity);
+            var address = addressOf(secret, link.Identity);
             asked.Add((link, secret, address, state));
             lock (gate)
             {

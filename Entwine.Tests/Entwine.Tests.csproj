@@ -54,6 +54,8 @@
     <Compile Include="..\Entwine\Companions\Steering.cs" Link="Plugin\Steering.cs" />
     <Compile Include="..\Entwine\Companions\EmoteBook.cs" Link="Plugin\EmoteBook.cs" />
     <Compile Include="..\Entwine\Companions\LookPlan.cs" Link="Plugin\LookPlan.cs" />
+    <Compile Include="..\Entwine\Companions\CompanionShare.cs" Link="Plugin\CompanionShare.cs" />
+    <Compile Include="..\Entwine\Companions\MirrorPlan.cs" Link="Plugin\MirrorPlan.cs" />
     <Compile Include="..\Entwine\Changelog.cs" Link="Plugin\Changelog.cs" />
   </ItemGroup>
   <ItemGroup>

@@ -365,6 +365,13 @@ internal sealed class Steering
         Gait = NextGait(Gait, Speed);
     }
 
+    /// <summary> Standing, it turns toward a way to face, unhurried. </summary>
+    public void TurnTo(float facing, float dt)
+    {
+        dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.1f) : 0f;
+        Facing = TurnToward(Facing, facing, TurnStanding * dt);
+    }
+
     /// <summary> Sets how high it stands; the ground is found outside. </summary>
     public void SetHeight(float y) => Position = Position with { Y = y };
 

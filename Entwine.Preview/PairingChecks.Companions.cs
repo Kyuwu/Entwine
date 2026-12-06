@@ -134,7 +134,7 @@ internal static partial class PairingChecks
         var loaded = JsonConvert.DeserializeObject<Configuration>(cut, settings)!;
         loaded.Prepare();
         Check("companions, settings: a file from before, without any list of companions, loads with none and with its setups",
-            !cut.Contains("Companions") && loaded.Companions is { Count: 0 } && loaded is { Version: 10, DebugSetups: true } && loaded.Setups is { Count: 1 } && loaded.Setups[0].Name == "Brio Two");
+            !cut.Contains("\"Companions\"") && loaded.Companions is { Count: 0 } && loaded is { Version: 10, DebugSetups: true } && loaded.Setups is { Count: 1 } && loaded.Setups[0].Name == "Brio Two");
 
         // ---- what's new: which version the user last looked at ----
         // A first start has nothing new to it: the version that is running counts as seen, and the guide opens instead.

@@ -114,6 +114,7 @@ RelayTests.Run(t);
 OnlineTests.Run(t);
 var mailbox = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing;
 CompanionTests.Run(t);
+PairCompanionTests.Run(t);
 var companions = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing - mailbox;
 GripTests.Run(t);
 SkinTests.Run(t);

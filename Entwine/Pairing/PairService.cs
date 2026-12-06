@@ -80,11 +80,21 @@ internal sealed class PairService : IDisposable
     /// <summary> Makes the mailbox for an address. Only the offline preview and the tests set this. </summary>
     internal Func<Uri, IMailbox>? MailboxFactory = null;
 
+    /// <summary>
+    /// The user's companions that are out, as their pairs are told (see Companions.CompanionShare); empty for none.
+    /// Set by the plugin; asked on the game's main thread, a few times a second.
+    /// </summary>
+    internal Func<string>? CompanionsOut = null;
+
     private sealed record Applied(string Identity, ulong GameObjectId, string Code, bool Ok);
 
     private IMailbox? mailbox;
     private string mailboxAddress = string.Empty;
     private PairSync? sync;
+
+    // The companion boxes: a second box per pair and side, beside the setup box, written only to pairs in sight and
+    // only once there was something to say (see PairSync.SightOnly and SkipEmpty).
+    private PairSync? companionSync;
     private PairRequests? requests;
     private AutoPairs? autos;
     private SyncPlugins? syncPlugins;
@@ -577,6 +587,12 @@ internal sealed class PairService : IDisposable
         // With the setups of pairs switched off there is no reason to look into their boxes. A change of the
         // user's own goes to whoever is in sight first, either way.
         sync!.Update(Identity, deformer.LocalCodeForLinks(), links, device, config.AcceptFromPairs ? here.Keys : [], here.Keys);
+
+        // The user's companions go to the pairs in sight while the user lets them; the pairs' come in while the user
+        // shows them. Either switch off is the same as nothing to say.
+        var companions = config.ShowCompanionsToPairs && Identity.Length > 0 ? CompanionsOut?.Invoke() ?? string.Empty : string.Empty;
+        companionSync!.Update(Identity, companions, links, device, config.ShowPairsCompanions ? here.Keys : [], here.Keys);
+        GatherOwners();
         LiveUpdate(links, players);
         Reconcile();
         LookAround(asking ? players : null);
@@ -665,6 +681,64 @@ internal sealed class PairService : IDisposable
         requests!.Update(Identity, device, nearList, config.AcceptPairRequests, config.Findable, busyWith);
     }
 
+    // ---- the pairs' companions ----
+
+    /// <summary> The pairs in sight whose companion box says anything, as of the last look around. Read on the game's main thread. </summary>
+    public IReadOnlyList<Companions.OwnerInSight> Owners { get; private set; } = [];
+
+    /// <summary> Goes up whenever <see cref="Owners"/> changes. </summary>
+    public int OwnersVersion { get; private set; }
+
+    /// <summary> True while this pair's character is in sight, as of the last look around. </summary>
+    public bool InSightNow(string identity) => here.ContainsKey(identity);
+
+    /// <summary> True when a player in sight goes by this name, as of the last look around. </summary>
+    public bool SomeoneNamed(string name)
+    {
+        foreach (var seen in lastPlayers)
+        {
+            if (string.Equals(seen.Name, name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Who in sight has companions out, as their boxes say, with what the companions need on this screen: where their
+    /// owner's character is, whether a sync plugin syncs the user with that character, and the setup they share.
+    /// </summary>
+    private void GatherOwners()
+    {
+        List<Companions.OwnerInSight>? next = null;
+        var asked = false;
+        foreach (var (who, seen) in here)
+        {
+            var said = companionSync?.ReceivedOf(who);
+            if (string.IsNullOrEmpty(said))
+                continue;
+
+            // Whether a sync plugin dresses their character here: asked only while somebody has companions out.
+            if (!asked)
+            {
+                asked = true;
+                Sync.Poll();
+            }
+
+            (next ??= []).Add(new Companions.OwnerInSight(who, seen.Name, seen.ObjectIndex, seen.GameObjectId, seen.Distance, Sync.Handles(seen.Address), said, sync?.ReceivedOf(who)));
+        }
+
+        next ??= [];
+        var same = next.Count == Owners.Count;
+        for (var i = 0; same && i < next.Count; i++)
+            same = next[i] == Owners[i];
+        if (same)
+            return;
+
+        Owners = next;
+        OwnersVersion++;
+    }
+
     /// <summary> Puts what the pairs in sight sent on their characters, and takes away what no longer holds. </summary>
     private void Reconcile()
     {
@@ -702,6 +776,7 @@ internal sealed class PairService : IDisposable
         mailboxAddress = address.ToString();
         mailbox = MailboxFactory?.Invoke(address) ?? new HttpMailbox(address, version);
         sync = new PairSync(mailbox);
+        companionSync = new PairSync(mailbox, address: PairCrypto.CompanionAddress) { SightOnly = true, SkipEmpty = true };
         live = new PairLive(mailbox);
         requests = new PairRequests(mailbox);
         autos = new AutoPairs(mailbox);
@@ -714,8 +789,8 @@ internal sealed class PairService : IDisposable
         lastSentAt = 0;
         lastKnock = Environment.TickCount64;
         knock = true;
-        var (work, hands, asks, auto, box, token) = (sync, live, requests, autos, mailbox, stop.Token);
-        loop = Task.Run(() => LoopAsync(work, hands, asks, auto, box, token));
+        var (work, hands, asks, auto, box, token, theirs) = (sync, live, requests, autos, mailbox, stop.Token, companionSync);
+        loop = Task.Run(() => LoopAsync(work, hands, asks, auto, box, theirs, token));
         FileLog.Write($"pairing: switched on, mailbox {address.Host}, {Windows.Words.Count((config.Links ?? []).Count, "pair")}");
     }
 
@@ -724,8 +799,15 @@ internal sealed class PairService : IDisposable
     {
         EndSession();
         var (oldSync, oldRequests, oldAutos, oldMailbox, oldStop, oldLoop) = (sync, requests, autos, mailbox, stop, loop);
-        var (oldToken, counted) = (onlineToken, onlineCount >= 0);
+        var (oldToken, counted, oldCompanions) = (onlineToken, onlineCount >= 0, companionSync);
         sync = null;
+        companionSync = null;
+        if (Owners.Count > 0)
+        {
+            Owners = [];
+            OwnersVersion++;
+        }
+
         live = null;
         requests = null;
         autos = null;
@@ -755,6 +837,10 @@ internal sealed class PairService : IDisposable
         if (sayGoodbye && oldSync != null)
             oldSync.Update(lastIdentity, string.Empty, [], device, []);
 
+        // The companion boxes that said something get "none" as their last word, so pairs stop showing them now.
+        if (sayGoodbye && oldCompanions != null)
+            oldCompanions.Update(lastIdentity, string.Empty, [], device, []);
+
         // Being found ends with pairing: the mark is taken back, and noes still owed are said.
         oldRequests?.Update(lastIdentity, device, [], acceptRequests: false, letFind: false, busyWith: string.Empty);
 
@@ -771,6 +857,8 @@ internal sealed class PairService : IDisposable
                 using var brief = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 for (var tries = 0; sayGoodbye && oldSync is { GoodbyesWaiting: > 0 } && tries < 2; tries++)
                     await oldSync.PublishAsync(brief.Token).ConfigureAwait(false);
+                for (var tries = 0; sayGoodbye && oldCompanions is { GoodbyesWaiting: > 0 } && tries < 2; tries++)
+                    await oldCompanions.PublishAsync(brief.Token).ConfigureAwait(false);
 
                 if (oldRequests != null)
                     await oldRequests.FinishAsync(brief.Token).ConfigureAwait(false);
@@ -799,8 +887,10 @@ internal sealed class PairService : IDisposable
     /// what hands are doing right now is written and asked about on rounds of its own, so trouble there never holds
     /// up a setup.
     /// </summary>
-    private Task LoopAsync(PairSync work, PairLive hands, PairRequests asks, AutoPairs auto, IMailbox box, CancellationToken cancel)
+    private Task LoopAsync(PairSync work, PairLive hands, PairRequests asks, AutoPairs auto, IMailbox box, PairSync companions, CancellationToken cancel)
         => Task.WhenAll(
+            RoundsAsync(companions.PublishAsync, cancel),
+            RoundsAsync(companions.FetchAsync, cancel),
             LiveWritesAsync(hands, cancel),
             LiveReadsAsync(hands, cancel),
             RoundsAsync(async token =>

@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "number": "0.15.0.0",
+      "date": "December 6th 2026",
+      "tagline": "Your pairs see your companions",
+      "sections": [
+        {
+          "title": "Companions",
+          "items": [
+            "Your pairs now see your companions: with their own body, gear, dyes and weapons, following you, staying where you told them, and playing the emotes and poses you pick.",
+            "A companion that is a copy of you also wears your mods on a pair's screen when their sync plugin syncs you. Your Glamourer extras and Customize+ body shape do not come along.",
+            "Pairs see my companions is on the Companions tab; Show my pairs' companions, with how many at once, is on the Pairs page of the settings. Each pair's companion has a Hide button."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.14.0.0",
       "date": "December 6th 2026",
       "tagline": "Hands on the body, not in it",

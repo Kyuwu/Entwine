@@ -87,6 +87,9 @@ public sealed class Plugin : IDalamudPlugin
         Prompts = new PairPrompts(this);
         Toys = new Toys.ToyService(this);
         Companions = new Companions.CompanionService(this);
+
+        // What the user's companions tell their pairs goes out through pairing; the pairs' come back through it.
+        Pairing.CompanionsOut = Companions.SharedCode;
         Overlay = new Overlay(this);
         Picker = new BonePicker(this);
         Placer = new HandPlacer(this);

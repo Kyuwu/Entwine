@@ -150,6 +150,13 @@ internal static class PairCrypto
     public static string BoxAddress(byte[] secret, string sender)
         => Address(HMACSHA256.HashData(secret, Join(Utf8("entwine/box/v1"), Utf8(sender))));
 
+    /// <summary>
+    /// The address of the box one side of a pair writes about its companions to: a setup box like the other, under an
+    /// address of its own, so an older plugin, which never looks there, is not bothered by it. Locked the same way.
+    /// </summary>
+    public static string CompanionAddress(byte[] secret, string sender)
+        => Address(HMACSHA256.HashData(secret, Join(Utf8("entwine/companions/v1"), Utf8(sender))));
+
     private static byte[] BoxKey(byte[] secret, string sender)
         => HKDF.DeriveKey(HashAlgorithmName.SHA256, secret, 32, Utf8("entwine/boxkey/v1"), Utf8(sender));
 

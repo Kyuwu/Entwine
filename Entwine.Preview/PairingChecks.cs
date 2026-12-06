@@ -82,6 +82,7 @@ internal static partial class PairingChecks
             SpoofScenario();
             OnlineScenario();
             ActScenario();
+            PairCompanionScenario();
         }
         finally
         {

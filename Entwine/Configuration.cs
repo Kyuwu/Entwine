@@ -167,6 +167,19 @@ public class Configuration : IPluginConfiguration
     /// </summary>
     public List<Companions.CompanionConfig>? Companions { get; set; }
 
+    /// <summary>
+    /// The user's pairs (Entwine's own, auto-paired ones included) see the user's companions that are out, while they
+    /// are near: each pair's Entwine summons the same companion on their own screen. On to begin with: pairs chose each
+    /// other, and pairing itself is off until the user switches it on. A pair the user shares nothing with gets nothing.
+    /// </summary>
+    public bool ShowCompanionsToPairs { get; set; } = true;
+
+    /// <summary> The companions of the user's pairs show on the user's screen while their owner is near. On to begin with, like the switch above. </summary>
+    public bool ShowPairsCompanions { get; set; } = true;
+
+    /// <summary> How many of the pairs' companions show at once, 1 to 4: the game's slots for such characters are shared with the user's own companions and with GPose tools. </summary>
+    public int PairsCompanionsMost { get; set; } = 2;
+
     // ---- test motion ----
 
     public string TestBone { get; set; } = "n_hara";
@@ -275,6 +288,7 @@ public class Configuration : IPluginConfiguration
         // Version 9 gave each companion two more choices, which those saved before get as a new one has them: it
         // looks at the user while it is their target, and it does not stand in them for emotes.
         Companions = Entwine.Companions.CompanionConfig.SanitizeAll(Companions);
+        PairsCompanionsMost = Math.Clamp(PairsCompanionsMost, 1, Entwine.Companions.MirrorPlan.MostAllowed);
         Setups ??= [];
         SceneNames ??= [];
         PreferOwn ??= [];

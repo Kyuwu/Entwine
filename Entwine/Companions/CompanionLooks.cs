@@ -382,6 +382,89 @@ internal sealed class CompanionLooks
         return result;
     }
 
+    // ---- a pair's companion that is a copy of them ----
+
+    /// <summary>
+    /// For a pair's companion that is a copy of its owner: the mods its owner's character has on the user's screen.
+    /// A sync plugin gives that character a temporary Penumbra collection of its own, which Penumbra names as the one
+    /// that applies to the character; any plugin may assign a temporary collection to another character it knows the
+    /// collection of, so the companion gets the very same one. Only a temporary collection is assigned like this:
+    /// assigning one of the user's own would be remembered by Penumbra for the companion's name. Call before the
+    /// companion is drawn, so it is drawn with them. Returns what happened, in words for the log.
+    /// </summary>
+    /// <code>
+    /// Penumbra    Penumbra.GetCollectionForObject.V5     (int objectIndex) -> (bool, bool, (Guid, string))
+    ///             Penumbra.AssignTemporaryCollection.V5  (Guid collection, int objectIndex, bool force) -> int
+    /// </code>
+    public string MirrorCollection(string who, string owner, int objectIndex, int ownerIndex, out bool done)
+    {
+        var said = $"Penumbra was not there to ask, so {who} shows without {owner}'s mods";
+        var took = false;
+        Try($"giving {who} the mods of {owner}'s character", () =>
+        {
+            var (valid, individual, (id, name)) = Gate<int, (bool, bool, (Guid, string))>("Penumbra.GetCollectionForObject.V5").InvokeFunc(ownerIndex);
+            if (!valid || id == Guid.Empty)
+            {
+                said = $"Penumbra names no collection for {owner}'s character, so {who} shows without {owner}'s mods";
+                return;
+            }
+
+            // Never forced: whatever Penumbra already has for the companion stays, and nothing of anybody else's is touched.
+            var code = Gate<Guid, int, bool, int>("Penumbra.AssignTemporaryCollection.V5").InvokeFunc(id, objectIndex, false);
+            took = code == 0;
+            said = code switch
+            {
+                0 => $"{who} wears {owner}'s mods: the collection their character has here (\"{name}\"{(individual ? ", one of your own assignments" : string.Empty)}), assigned for the time it is here",
+                2 => $"{owner}'s character uses \"{name}\" here, which is no collection a sync plugin made for them, so {who} shows without {owner}'s mods",
+                6 => $"Penumbra has a collection for {who}'s name already (an assignment of your own, or one from before), so {who} keeps that one",
+                _ => $"Penumbra did not give it the collection of {owner}'s character (it answered {code}), so {who} shows without {owner}'s mods",
+            };
+        });
+
+        done = took;
+        return said;
+    }
+
+    /// <summary>
+    /// For a pair's companion that is a copy of its owner: the Customize+ profile on its owner's character here, put on
+    /// it as a temporary profile. Customize+ hands out only profiles of the user's own, not the temporary ones a sync
+    /// plugin gives other characters, so with a sync plugin this nearly always finds none to copy; that is said.
+    /// </summary>
+    public string MirrorProfile(string who, string owner, int objectIndex, int ownerIndex, ref Guid? temporary)
+    {
+        if (temporary is { } before)
+        {
+            DropProfile(who, before);
+            temporary = null;
+        }
+
+        var said = $"Customize+ was not there to ask, so {who} has no body profile";
+        Guid? made = null;
+        Try($"giving {who} the body profile of {owner}'s character", () =>
+        {
+            var (found, active) = Gate<ushort, (int, Guid?)>("CustomizePlus.Profile.GetActiveProfileIdOnCharacter").InvokeFunc((ushort)ownerIndex);
+            if (found != 0 || active is not { } profile)
+            {
+                said = $"{owner}'s character has no Customize+ profile here, so {who} has none either";
+                return;
+            }
+
+            var (read, data) = Gate<Guid, (int, string?)>("CustomizePlus.Profile.GetByUniqueId").InvokeFunc(profile);
+            if (read != 0 || string.IsNullOrEmpty(data))
+            {
+                said = $"Customize+ does not hand out the body profile on {owner}'s character (it answered {read}; it never hands out one a sync plugin put there), so {who} has none";
+                return;
+            }
+
+            var (code, id) = Gate<ushort, string, (int, Guid?)>("CustomizePlus.Profile.SetTemporaryProfileOnCharacter").InvokeFunc((ushort)objectIndex, data);
+            made = code == 0 ? id : null;
+            said = code == 0 ? $"{who} has the body profile of {owner}'s character, through Customize+" : $"Customize+ did not take the body profile of {owner}'s character for it (it answered {code})";
+        });
+
+        temporary = made;
+        return said;
+    }
+
     /// <summary> What Glamourer remembers of a look it was given under a companion's name is put back to the game's own. </summary>
     public void Revert(string who)
     {

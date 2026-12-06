@@ -184,6 +184,9 @@ internal sealed unsafe class FakeGame
         };
         Part(nameof(Plugin.Pairing), Pairing);
 
+        // As the plugin wires them: what the user's companions tell their pairs goes out through pairing.
+        Pairing.CompanionsOut = Companions.SharedCode;
+
         scene = (List<SceneMember>)typeof(Deformer).GetField("scene", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Deformer)!;
         Deformer.SkeletonSource = member =>
         {

@@ -55,6 +55,12 @@ internal sealed partial class SettingsWindow
                     Status("no answer", Theme.Bad, "The mailbox cannot be reached. Entwine keeps trying.");
                     break;
             }
+
+            if (on)
+            {
+                Ui.RowLine();
+                DrawPairsCompanionsRow();
+            }
         }
 
         Ui.EndCard();
@@ -68,6 +74,51 @@ internal sealed partial class SettingsWindow
         DrawPairList(pairing);
         DrawAutoPairs(pairing);
         DrawMailbox(pairing, state);
+    }
+
+    private static readonly string[] AtOnce = ["1 at once", "2 at once", "3 at once", "4 at once"];
+
+    /// <summary> One line: whether the pairs' companions show here, and how many at once. </summary>
+    private void DrawPairsCompanionsRow()
+    {
+        var show = Config.ShowPairsCompanions;
+        var most = Math.Clamp(Config.PairsCompanionsMost, 1, AtOnce.Length);
+        var choice = 110f * S;
+        var gap = 10f * S;
+        Ui.BeginRow("Show my pairs' companions",
+            "When a pair near you has companions out, your Entwine shows the same companions on your screen: they follow their owner and play what they play there, and you can touch, hold and hug them as their owner allows you to touch them. Each shows its look as the game has it, without mods; one that is a copy of its owner also wears the mods your sync plugin gives that owner. They are made on your computer, like your own companions, and use the same few places the game has for such characters (GPose tools use them too), so only so many show at once: the nearest owners' first. Hide one on the Companions tab. Off: none show.",
+            choice + gap + Ui.SwitchSize.X);
+        ImGui.SetNextItemWidth(choice);
+        ImGui.BeginDisabled(!show);
+        if (ImGui.BeginCombo("##most", AtOnce[most - 1]))
+        {
+            for (var i = 0; i < AtOnce.Length; i++)
+            {
+                if (ImGui.Selectable(AtOnce[i], i == most - 1) && i != most - 1)
+                {
+                    Config.PairsCompanionsMost = i + 1;
+                    Config.Save();
+                    plugin.Companions.AskReplan();
+                }
+            }
+
+            ImGui.EndCombo();
+        }
+
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            Ui.Tooltip("How many of your pairs' companions show at once.");
+
+        ImGui.SameLine(0f, gap);
+        if (Ui.Switch("##show", ref show))
+        {
+            Config.ShowPairsCompanions = show;
+            Config.Save();
+            plugin.Companions.AskReplan();
+            FileLog.Write(show ? "companions: your pairs' companions show again" : "companions: your pairs' companions do not show from now");
+        }
+
+        Ui.EndRow();
     }
 
     /// <summary> Beside "Connected", small: how many Entwine users have pairing on right now. Nothing when the mailbox does not say. </summary>
