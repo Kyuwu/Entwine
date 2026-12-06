@@ -8,8 +8,8 @@ using Entwine.Companions;
 namespace Entwine.Windows;
 
 /// <summary>
-/// The Companions card on the Scene tab: the user's own characters, each on one line with its Summon or Dismiss
-/// button, and everything about one of them folded away behind its sliders button.
+/// The Companions tab: the user's own characters as a list, each on one line with its Summon or Dismiss button, and
+/// everything about the one that is picked in a card of its own: under the list, or beside it in a wide window.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -20,7 +20,9 @@ internal sealed partial class MainWindow
     private const string BodyLeave = "Customize+'s own choice";
     private const string BodyMine = "Same profile as mine";
 
-    // Whose settings are folded open, whose name is being typed, and who is about to be deleted.
+    private static readonly string[] GazeChoices = ["Never", "When I target it", "Always"];
+
+    // Whose details show, whose name is being typed, and who is about to be deleted.
     private CompanionConfig? companionOpen;
     private CompanionConfig? companionNamed;
     private string companionName = string.Empty;
@@ -28,10 +30,10 @@ internal sealed partial class MainWindow
     private CompanionConfig? companionDelete;
     private long companionDeleteAt;
 
-    /// <summary> Folds one companion's settings open, or all of them shut. The preview takes its pictures with it. </summary>
+    /// <summary> Picks the companion whose details show. The preview takes its pictures with it. </summary>
     internal void ShowCompanion(CompanionConfig? companion) => companionOpen = companion;
 
-    private void DrawCompanionsCard()
+    private void DrawCompanionsTab()
     {
         var service = plugin.Companions;
         if (service == null)
@@ -39,6 +41,79 @@ internal sealed partial class MainWindow
 
         var scale = Theme.Scale;
         var list = Config.Companions ?? [];
+        if (list.Count == 0)
+        {
+            DrawNoCompanions(service);
+            return;
+        }
+
+        // One is always picked: the one last clicked, or the first.
+        if (companionOpen == null || !list.Contains(companionOpen))
+            companionOpen = list[0];
+        var picked = companionOpen;
+
+        // In a wide window the details stand beside the list; otherwise under it.
+        var width = ImGui.GetContentRegionAvail().X;
+        var beside = width >= 760f * scale;
+        if (!beside)
+        {
+            DrawCompanionList(service, list);
+            DrawCompanionDetails(service, picked, service.View(picked));
+            return;
+        }
+
+        var left = MathF.Min(MathF.Max(width * 0.42f, 330f * scale), 420f * scale);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        var shown = ImGui.BeginChild("companion-list", new Vector2(left, 0f), false, ImGuiWindowFlags.None);
+        ImGui.PopStyleVar();
+        if (shown)
+            DrawCompanionList(service, list);
+        ImGui.EndChild();
+
+        ImGui.SameLine(0f, 8f * scale);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        shown = ImGui.BeginChild("companion-details", Vector2.Zero, false, ImGuiWindowFlags.None);
+        ImGui.PopStyleVar();
+        if (shown)
+            DrawCompanionDetails(service, picked, service.View(picked));
+        ImGui.EndChild();
+    }
+
+    private const string CompanionsHelp = "Characters of your own that you summon beside you. They walk with you, and hold hands, hug and touch like anybody else in the scene. They exist on your computer only: nobody else sees them, the game's server is told nothing, and nothing about them is sent to your pairs. Up to four can be out at once. They step aside for GPose and cutscenes and come back after.";
+
+    /// <summary> Nobody yet: what companions are, and the one button that makes the first. </summary>
+    private void DrawNoCompanions(CompanionService service)
+    {
+        var scale = Theme.Scale;
+        var width = ImGui.GetContentRegionAvail().X;
+        ImGui.Dummy(new Vector2(0f, 26f * scale));
+
+        var min = ImGui.GetCursorScreenPos();
+        Ui.Rings(ImGui.GetWindowDrawList(), min + new Vector2(width * 0.5f, 26f * scale), 22f * scale, 5f * scale, 0.55f);
+        ImGui.Dummy(new Vector2(width, 60f * scale));
+
+        Centred("No companions yet", Theme.Text);
+        ImGui.Dummy(new Vector2(0f, 2f * scale));
+        Centred("A character of your own, summoned beside you.", Theme.Muted);
+        Centred("Only you see it.", Theme.Muted);
+        ImGui.Dummy(new Vector2(0f, 10f * scale));
+
+        const string label = "New companion";
+        var button = Ui.ButtonWidth(label, FontAwesomeIcon.Plus);
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (width - button - ImGui.GetFrameHeight()) * 0.5f);
+        if (Ui.Button(label, FontAwesomeIcon.Plus, primary: true, tooltip: "It starts out looking like you. Its name, its look and what it does are yours to choose."))
+        {
+            if (service.New() is { } made)
+                companionOpen = made;
+        }
+
+        Ui.Help(CompanionsHelp);
+    }
+
+    /// <summary> The list: a heading with the New button, then every companion on a line of its own. </summary>
+    private void DrawCompanionList(CompanionService service, List<CompanionConfig> list)
+    {
+        var scale = Theme.Scale;
         var anyOut = false;
         foreach (var companion in list)
             anyOut |= service.View(companion).Out;
@@ -53,42 +128,54 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 7f * scale);
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("Companions");
-        Ui.Help("Characters of your own that you summon beside you. They walk with you, and hold hands, hug and touch like anybody else in the scene. They exist on your computer only: nobody else sees them, the game's server is told nothing, and nothing about them is sent to your pairs. Up to four can be out at once. They step aside for GPose and cutscenes and come back after.");
+        Ui.Help(CompanionsHelp);
 
         var full = list.Count >= CompanionConfig.MaxSaved;
         ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth("New", FontAwesomeIcon.Plus));
         ImGui.BeginDisabled(full);
         if (Ui.Button("New", FontAwesomeIcon.Plus,
-                tooltip: full ? $"{CompanionConfig.MaxSaved} companions can be saved." : "A new companion. It starts out looking like you; its name, look and what it does are behind its sliders button."))
+                tooltip: full ? $"{CompanionConfig.MaxSaved} companions can be saved." : "A new companion. It starts out looking like you."))
         {
             if (service.New() is { } made)
                 companionOpen = made;
         }
 
         ImGui.EndDisabled();
+        ImGui.Dummy(new Vector2(0f, 2f * scale));
 
         for (var i = 0; i < list.Count; i++)
         {
             ImGui.PushID(i);
-            var companion = list[i];
-            var view = service.View(companion);
-            DrawCompanionRow(service, companion, view);
-            if (ReferenceEquals(companionOpen, companion))
-                DrawCompanionDetails(service, companion, view);
+            DrawCompanionRow(service, list[i], service.View(list[i]));
             ImGui.PopID();
         }
 
         Ui.EndCard();
     }
 
-    /// <summary> One companion on one line: whether it is out, its name, what it is doing, and its buttons. </summary>
+    /// <summary> One companion on one line: whether it is out, its name, what it is doing, and its buttons. A click on the line picks it. </summary>
     private void DrawCompanionRow(CompanionService service, CompanionConfig companion, CompanionView view)
     {
         var scale = Theme.Scale;
         var active = view.Out || view.ComingBack;
+        var picked = ReferenceEquals(companionOpen, companion);
         var frame = ImGui.GetFrameHeight();
         var actionWidth = MathF.Max(Ui.ButtonWidth("Dismiss"), Ui.ButtonWidth("Summon"));
         var rightStart = ImGui.GetContentRegionMax().X - actionWidth - frame * 2f - 8f * scale;
+
+        // The line as a whole picks the companion; the one picked is marked, as is the one under the mouse.
+        var start = ImGui.GetCursorPos();
+        var min = ImGui.GetCursorScreenPos() - new Vector2(5f * scale, 1f * scale);
+        var max = new Vector2(ImGui.GetWindowPos().X + rightStart - 4f * scale, min.Y + frame + 2f * scale);
+        if (ImGui.InvisibleButton("pick", new Vector2(MathF.Max(rightStart - start.X - 6f * scale, 10f), frame)))
+            companionOpen = companion;
+
+        // What lies on the line (the word for what it is doing) keeps its own explanation under the mouse.
+        ImGui.SetItemAllowOverlap();
+        var hovered = ImGui.IsItemHovered();
+        if (picked || hovered)
+            ImGui.GetWindowDrawList().AddRectFilled(min, max, Theme.U32(Theme.Raised, picked ? 0.9f : 0.45f), 5f * scale);
+        ImGui.SetCursorPos(start);
 
         Ui.Dot(view.Out && view.Drawn ? Theme.Good : active ? Theme.Warn : Theme.Faint);
         ImGui.SameLine(0f, 7f * scale);
@@ -98,6 +185,8 @@ internal sealed partial class MainWindow
         var (pill, colour, tip) = !active ? (string.Empty, Theme.Faint, string.Empty)
             : view.ComingBack ? ("coming back", Theme.Warn, "It was out, and comes back by itself once you stand in the world again.")
             : !view.Drawn ? ("appearing", Theme.Muted, "The game is making it.")
+            : view.StandingIn ? ("in your place", Theme.Lilac, "It stands exactly where you stand for your emote, and steps back out when the emote is over.")
+            : view.Seated ? ("resting", Theme.Muted, "It sits or lies where it is, and does not follow until it stands: stop its pose, pick Stand pose 1, or call it.")
             : view.Mode switch
             {
                 CompanionMode.Following => ("following", Theme.Blue, "It keeps its spot beside you."),
@@ -109,9 +198,7 @@ internal sealed partial class MainWindow
         var pillWidth = pill.Length > 0 ? Ui.PillWidth(pill) + 8f * scale : 0f;
         var showPill = pill.Length > 0 && room - pillWidth >= 80f * scale;
         var shown = Ui.Fit(companion.Name, room - (showPill ? pillWidth : 0f));
-        ImGui.TextColored(active ? Theme.Text : Theme.Muted, shown);
-        if (!ReferenceEquals(shown, companion.Name) && ImGui.IsItemHovered())
-            Ui.Tooltip(companion.Name);
+        ImGui.TextColored(active || picked ? Theme.Text : Theme.Muted, shown);
         if (showPill)
         {
             ImGui.SameLine(0f, 8f * scale);
@@ -132,26 +219,54 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 6f * scale);
         if (view.Out)
         {
-            var staying = view.Mode == CompanionMode.Staying;
+            if (Ui.IconButton("target", FontAwesomeIcon.Crosshairs,
+                    view.Targeted ? "It is your target. Click to clear the target." : "Target it, like any character in the game." + (companion.LooksAtMe == CompanionGaze.WhenTargeted ? " It looks at you while it is your target." : string.Empty),
+                    view.Targeted ? Theme.Pink : null))
+                service.AskTarget(companion);
+
+            ImGui.SameLine(0f, 2f * scale);
+            var staying = view.Mode == CompanionMode.Staying || view.Seated;
             if (Ui.IconButton("staycome", staying ? FontAwesomeIcon.Walking : FontAwesomeIcon.MapMarkerAlt,
-                    staying ? "Come here: it walks to you." + (companion.Follows ? " Then it follows you again." : string.Empty) : "Stay here: it stays where it is until you call it."))
+                    staying ? (view.Seated ? "Come here: it gets up and walks to you." : "Come here: it walks to you.") + (companion.Follows ? " Then it follows you again." : string.Empty)
+                        : "Stay here: it stays where it is until you call it."))
                 service.AskStayOrCome(companion);
         }
         else
         {
-            ImGui.Dummy(new Vector2(frame, frame));
+            ImGui.Dummy(new Vector2(frame * 2f + 2f * scale, frame));
         }
 
-        ImGui.SameLine(0f, 2f * scale);
-        var open = ReferenceEquals(companionOpen, companion);
-        if (Ui.IconButton("details", FontAwesomeIcon.SlidersH, open ? "Fold its settings away." : "Its name, its look and what it does.", open ? Theme.Pink : null))
-            companionOpen = open ? null : companion;
+        // A look that could not be put on, and why, with the way to try once more.
+        if (view.Out && !string.IsNullOrEmpty(view.LookProblem))
+        {
+            const string again = "Try again";
+            var buttonWidth = Ui.ButtonWidth(again);
+            var lineStart = ImGui.GetCursorPos();
+            ImGui.AlignTextToFramePadding();
+            ImGui.PushTextWrapPos(ImGui.GetContentRegionMax().X - buttonWidth - 10f * scale);
+            ImGui.TextColored(Theme.Warn, view.LookProblem);
+            ImGui.PopTextWrapPos();
+            var lineEnd = ImGui.GetCursorPos();
+            ImGui.SetCursorPos(new Vector2(ImGui.GetContentRegionMax().X - buttonWidth, lineStart.Y));
+            if (Ui.Button(again, tooltip: "Puts its look on once more: its collection, what it wears and its body shape."))
+                service.AskLookAgain(companion);
+            ImGui.SetCursorPos(new Vector2(lineStart.X, MathF.Max(lineEnd.Y, lineStart.Y + frame + ImGui.GetStyle().ItemSpacing.Y)));
+            ImGui.Dummy(Vector2.Zero);
+        }
 
         if (!string.IsNullOrEmpty(view.Note))
             Ui.Wrapped(view.Note, Theme.Warn);
     }
 
-    /// <summary> Everything about one companion, a row each. </summary>
+    /// <summary> A small title above a group of rows in the details. </summary>
+    private static void CompanionSection(string title)
+    {
+        ImGui.Dummy(new Vector2(0f, 2f * Theme.Scale));
+        Ui.RowLine();
+        ImGui.TextColored(Theme.Faint, title);
+    }
+
+    /// <summary> Everything about one companion in a card of its own, a row each. </summary>
     private void DrawCompanionDetails(CompanionService service, CompanionConfig companion, CompanionView view)
     {
         var scale = Theme.Scale;
@@ -159,8 +274,19 @@ internal sealed partial class MainWindow
         var looks = service.Looks;
         looks.Refresh();
 
-        Ui.RowLine();
-        ImGui.Indent(17f * scale);
+        ImGui.PushID("details");
+        if (!Ui.BeginCard("companion", Theme.Pink))
+        {
+            Ui.EndCard();
+            ImGui.PopID();
+            return;
+        }
+
+        Ui.Icon(FontAwesomeIcon.SlidersH, Theme.Pink);
+        ImGui.SameLine(0f, 7f * scale);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(Ui.Fit(companion.Name, ImGui.GetContentRegionAvail().X - 4f * scale));
+        ImGui.Dummy(new Vector2(0f, 1f * scale));
 
         // ---- its name ----
         if (!ReferenceEquals(companionNamed, companion))
@@ -186,7 +312,8 @@ internal sealed partial class MainWindow
             companionName = tidy;
 
         // ---- its look ----
-        Ui.BeginRow("Look", "What it wears and how its body is made. \"Me, as I look now\" copies your character the moment it is summoned, glamour included. A design is one of your own from Glamourer. With \"Glamourer's own choice\" Entwine leaves it alone: it then looks like your character without glamour, unless you give its name a design in Glamourer.", Ui.RowControl);
+        CompanionSection("Its look");
+        Ui.BeginRow("Look", "What it wears and how its body is made. \"Me, as I look now\" copies your character, glamour included, the moment the look is put on. A design is one of your own from Glamourer, worn over your own look. With \"Glamourer's own choice\" Entwine leaves it alone: it then looks like your character without glamour, unless you give its name a design in Glamourer.", Ui.RowControl);
         var lookShown = companion.Look switch
         {
             CompanionLook.Me => LookMe,
@@ -228,7 +355,7 @@ internal sealed partial class MainWindow
 
         Ui.EndRow();
 
-        Ui.BeginRow("Body shape", "A Customize+ profile for its body. \"Same profile as mine\" is the one active on your own character when it is summoned. With \"Customize+'s own choice\" Entwine gives it none.", Ui.RowControl);
+        Ui.BeginRow("Body shape", "A Customize+ profile for its body. \"Same profile as mine\" is the one active on your own character when the look is put on. With \"Customize+'s own choice\" Entwine gives it none.", Ui.RowControl);
         var bodyShown = companion.Profile switch
         {
             CompanionProfile.Leave => BodyLeave,
@@ -250,6 +377,7 @@ internal sealed partial class MainWindow
         Ui.EndRow();
 
         // ---- what it does ----
+        CompanionSection("What it does");
         var follows = companion.Follows;
         if (Ui.SwitchRow("Follows me", "It keeps a spot beside you and walks or runs along when you move off. Step up to it and it stays where it stands, so you can touch. Off: it stays where it is. The pin button on its line makes it stay for now, or calls it to you.", ref follows))
         {
@@ -265,18 +393,25 @@ internal sealed partial class MainWindow
             Config.Save();
         }
 
+        var gaze = (int)companion.LooksAtMe;
+        if (Ui.ChoiceRow("Looks at me", "It turns its head and eyes toward you, and a little of its upper body when you stand far to one side. \"When I target it\": while it is your target in the game; the crosshairs button on its line targets it. Not from behind its back, not while it hugs, plays an emote, sleeps or stands in your place. Entwine has to be switched on: it is done with its bones.", ref gaze, GazeChoices))
+        {
+            companion.LooksAtMe = (CompanionGaze)gaze;
+            Config.Save();
+        }
+
         var mirrors = companion.Mirrors;
-        if (Ui.SwitchRow("Does what I do", "It plays the emotes you start yourself: wave and it waves, dance and it dances along until you stop.", ref mirrors))
+        if (Ui.SwitchRow("Does what I do", "It plays the emotes you start yourself: wave and it waves, dance and it dances along until you stop. It sits down, lies down and changes pose with you too.", ref mirrors))
         {
             companion.Mirrors = mirrors;
             Config.Save();
         }
 
-        // ---- an emote of its own ----
+        // ---- an emote or a pose of its own ----
         var emotes = service.Emotes;
         var has = emotes.TryGet(companion.Emote, out var chosen);
         var frame = ImGui.GetFrameHeight();
-        Ui.BeginRow("Emote", "An emote for it to play. Picking one plays it at once; the button plays it again. A dance or a pose goes on until it has to walk, or until you stop it with the same button.", Ui.RowControl);
+        Ui.BeginRow("Emote or pose", "An emote or a pose for it to play. Picking one plays it at once; the button plays it again. A dance or a way of standing goes on until it has to walk, or until you stop it with the same button. Sitting and lying it stays where it is and does not follow, until you stop the pose, pick Stand pose 1, or call it with the button on its line.", Ui.RowControl);
         ImGui.SetNextItemWidth(Ui.RowControl - frame - 4f * scale);
         if (ImGui.BeginCombo("##emote", has ? chosen.Name : "Pick one", ImGuiComboFlags.HeightLarge))
         {
@@ -294,7 +429,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 4f * scale);
         var can = view.Out && (has || view.Looping);
         if (Ui.IconButton("play", view.Looping ? FontAwesomeIcon.Stop : FontAwesomeIcon.Play,
-                !view.Out ? "Summon it first." : view.Looping ? "Stop what it is playing." : has ? $"Play {chosen.Name}." : "Pick an emote first.", can ? Theme.Pink : Theme.Faint) && can)
+                !view.Out ? "Summon it first." : view.Seated ? "Stand up." : view.Looping ? "Stop what it is playing." : has ? $"Play {chosen.Name}." : "Pick an emote or a pose first.", can ? Theme.Pink : Theme.Faint) && can)
         {
             if (view.Looping)
                 service.AskStopEmote(companion);
@@ -304,8 +439,20 @@ internal sealed partial class MainWindow
 
         Ui.EndRow();
 
+        var standsIn = companion.StandsInMe;
+        var canStandIn = companion.Mirrors || (has && !chosen.StandsUp);
+        ImGui.BeginDisabled(!canStandIn && !standsIn);
+        if (Ui.SwitchRow("Stands in me for emotes", "Whenever you start an emote, it is put exactly where you stand, facing the same way, and plays its own from the start: the same emote with \"Does what I do\" on, otherwise the one picked above. Animations made for two characters then line up. It stays in your place while your emote lasts, sitting and lying too, and steps back out after. Needs \"Does what I do\" or a picked emote.", ref standsIn))
+        {
+            companion.StandsInMe = standsIn;
+            Config.Save();
+        }
+
+        ImGui.EndDisabled();
+
         // ---- its parts, and deleting it ----
-        ImGui.Spacing();
+        ImGui.Dummy(new Vector2(0f, 2f * scale));
+        Ui.RowLine();
         if (Ui.Button("Parts", FontAwesomeIcon.HandPaper, tooltip: "Its hands, the places it may be touched and everything else it links with: set up like any character, in the settings."))
             plugin.OpenSettings(SettingsWindow.Page.Others, companion.Name);
 
@@ -327,8 +474,8 @@ internal sealed partial class MainWindow
             }
         }
 
-        ImGui.Unindent(17f * scale);
-        ImGui.Spacing();
+        Ui.EndCard();
+        ImGui.PopID();
     }
 
     /// <summary> A change to a companion's look: saved, and put on it at once when it is out. </summary>
@@ -378,10 +525,13 @@ internal sealed partial class MainWindow
         return picked;
     }
 
-    /// <summary> Inside an open drop-down: every emote by name, with a search box. </summary>
+    /// <summary>
+    /// Inside an open drop-down: the poses first, a group for each kind (standing, sitting on a chair, sitting on
+    /// the ground, asleep), then every emote by name; with a search box that looks through all of them.
+    /// </summary>
     private EmoteChoice? PickEmote(EmoteBook emotes, uint current)
     {
-        if (emotes.Choices.Count == 0)
+        if (emotes.Choices.Count == 0 && emotes.Poses.Count == 0)
         {
             ImGui.TextColored(Theme.Muted, "The emotes could not be read.");
             return null;
@@ -393,21 +543,62 @@ internal sealed partial class MainWindow
             ImGui.SetKeyboardFocusHere();
         }
 
-        ImGui.SetNextItemWidth(MathF.Max(ImGui.GetContentRegionAvail().X, 160f * Theme.Scale));
-        ImGui.InputTextWithHint("##search", "search, e.g. wave or dance", ref companionFilter, 48);
+        ImGui.SetNextItemWidth(MathF.Max(ImGui.GetContentRegionAvail().X, 180f * Theme.Scale));
+        ImGui.InputTextWithHint("##search", "search, e.g. wave or ground", ref companionFilter, 48);
 
         EmoteChoice? picked = null;
+        var any = false;
+        foreach (var group in emotes.Poses)
+        {
+            var titled = false;
+            foreach (var pose in group.Poses)
+            {
+                if (companionFilter.Length > 0 && !pose.Name.Contains(companionFilter, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (!titled)
+                {
+                    titled = true;
+                    PickTitle(group.Title);
+                }
+
+                any = true;
+                ImGui.PushID(unchecked((int)pose.Id));
+                if (ImGui.Selectable(pose.Name, pose.Id == current))
+                    picked = pose;
+                ImGui.PopID();
+            }
+        }
+
+        var emotesTitled = false;
         foreach (var emote in emotes.Choices)
         {
             if (companionFilter.Length > 0 && !emote.Name.Contains(companionFilter, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            ImGui.PushID((int)emote.Id);
+            if (!emotesTitled)
+            {
+                emotesTitled = true;
+                PickTitle("Emotes");
+            }
+
+            any = true;
+            ImGui.PushID(unchecked((int)emote.Id));
             if (ImGui.Selectable(emote.Name, emote.Id == current))
                 picked = emote;
             ImGui.PopID();
         }
 
+        if (!any)
+            ImGui.TextColored(Theme.Muted, "Nothing by that name.");
+
         return picked;
+    }
+
+    private static void PickTitle(string title)
+    {
+        ImGui.Spacing();
+        ImGui.TextColored(Theme.Faint, title);
+        ImGui.Separator();
     }
 }

@@ -27,6 +27,8 @@
     <Compile Include="..\Entwine\Deform\PoseEditor.cs" Link="Plugin\PoseEditor.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.cs" Link="Plugin\LinkEngine.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Acts.cs" Link="Plugin\LinkEngine.Acts.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Gaze.cs" Link="Plugin\LinkEngine.Gaze.cs" />
+    <Compile Include="..\Entwine\Deform\Gaze.cs" Link="Plugin\Gaze.cs" />
     <Compile Include="..\Entwine\Deform\Acts.cs" Link="Plugin\Acts.cs" />
     <Compile Include="..\Entwine\Deform\Skin.cs" Link="Plugin\Skin.cs" />
     <Compile Include="..\Entwine\Deform\Gesture.cs" Link="Plugin\Gesture.cs" />
@@ -46,6 +48,7 @@
     <Compile Include="..\Entwine\Companions\CompanionData.cs" Link="Plugin\CompanionData.cs" />
     <Compile Include="..\Entwine\Companions\Steering.cs" Link="Plugin\Steering.cs" />
     <Compile Include="..\Entwine\Companions\EmoteBook.cs" Link="Plugin\EmoteBook.cs" />
+    <Compile Include="..\Entwine\Companions\LookPlan.cs" Link="Plugin\LookPlan.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The mailbox server itself, so one check can run through the real thing. -->

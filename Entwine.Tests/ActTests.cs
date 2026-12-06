@@ -28,6 +28,7 @@ internal static class ActTests
         LeansOverForALowPlace(t);
         OutOfReach(t);
         NotBehindTheBack(t);
+        NotAcrossTheBody(t);
         EmotesComeFirst(t);
         NotTooMany(t);
         NoAdultBodies(t);
@@ -445,6 +446,73 @@ internal static class ActTests
         }
 
         t.Check("behind: a hold lets go when the other steps round behind", held && hand.Act is null or { Phase: ActPhase.Return });
+    }
+
+    /// <summary> Asked for by the user: the right hand is not for somebody on the left, where the arm would go through its own body; nor the left for the right. </summary>
+    private static void NotAcrossTheBody(T t)
+    {
+        // Two stands right beside One, on the left hand's side, well within an arm's length of both shoulders.
+        using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var two = FakeCharacter.Soft(new Vector3(0.45f, 0f, 0f), 0f);
+        var (world, a, b) = Facing(one, two);
+        Allow(world, b, PartTemplates.Shoulders);
+        Allow(world, b, PartTemplates.Head);
+        var (right, left) = (a.Hands[Right], a.Hands[1 - Right]);
+        var place = b.Spots.First(s => s.Setup.Name == "Head");
+
+        // Their near shoulder is within the right arm's length, straight through One's own chest.
+        var through = b.Spots.First(s => s.Setup.Name == "Right shoulder");
+        var near = Vector3.Distance(right.ShoulderWorld, through.WorldPos) < right.ReachWorld;
+
+        foreach (var kind in new[] { ActKind.Tap, ActKind.Slap, ActKind.Hold })
+        {
+            right.Asked = Ask(b, "Right shoulder", kind);
+            world.Run(30);
+            t.Check($"across: no {kind.ToString().ToLowerInvariant()} with the right hand on somebody on the left, however near, and nothing moves",
+                near && right.Act == null && world.Engine.Landed.Count == 0 && one.PoseIsUntouched(out _));
+        }
+
+        t.Check("across: and the log says why", world.Notes.Any(n => n.Contains("across its own body")));
+        t.Check("across: the mouse is told the same for that hand", !LinkEngine.Reaches(right, through.WorldPos, 1f) && LinkEngine.AcrossBody(right, through.WorldPos, false) && LinkEngine.AcrossBody(right, place.WorldPos, false));
+        t.Check("across: the left hand gets there, so the place stays in reach", LinkEngine.Reaches(left, place.WorldPos, 1f) && !LinkEngine.AcrossBody(left, place.WorldPos, false));
+
+        left.Asked = Ask(b, "Head", ActKind.Tap);
+        world.Run(20);
+        t.Check("across: the left hand's pet on them goes ahead", left.Act != null || world.Engine.Landed.Count > 0);
+        Finish(world, left);
+
+        // The other way round: on the right, it is the right hand's and not the left's.
+        two.Place(new Vector3(-0.45f, 0f, 0f), 0f, 1f);
+        world.Run(2);
+        t.Check("across: on the right it is the other way round", LinkEngine.Reaches(right, place.WorldPos, 1f) && !LinkEngine.Reaches(left, place.WorldPos, 1f) && LinkEngine.AcrossBody(left, place.WorldPos, false));
+
+        // Right in front, either hand goes, also to the far shoulder.
+        two.Place(new Vector3(0f, 0f, 0.45f), 180f, 1f);
+        world.Run(2);
+        var front = true;
+        foreach (var spot in b.Spots.Where(s => s.Found && s.Setup.Name is "Head" or "Left shoulder" or "Right shoulder"))
+            front &= !LinkEngine.AcrossBody(right, spot.WorldPos, false) && !LinkEngine.AcrossBody(left, spot.WorldPos, false);
+        t.Check("across: right in front either hand goes to the head and to both shoulders", front);
+
+        // A hold on somebody who then steps round to the other side lets go.
+        var ask = Ask(b, "Head", ActKind.Hold);
+        right.Asked = ask;
+        for (var frame = 0; frame < 60; frame++)
+        {
+            ask.Quiet = 0f;
+            world.Frame();
+        }
+
+        var held = right.Act is { Phase: ActPhase.Held };
+        two.Place(new Vector3(0.45f, 0f, 0f), 0f, 1f);
+        for (var frame = 0; frame < 60; frame++)
+        {
+            ask.Quiet = 0f;
+            world.Frame();
+        }
+
+        t.Check("across: a hold lets go when the other steps round to the far side", held && right.Act is null or { Phase: ActPhase.Return });
+        t.Check("across: and the log says that was why", world.Notes.Any(n => n.Contains("lets go") && n.Contains("across its own body")) || world.Notes.Count(n => n.Contains("across its own body")) > 1);
     }
 
     private static void EmotesComeFirst(T t)

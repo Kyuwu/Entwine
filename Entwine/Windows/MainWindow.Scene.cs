@@ -30,8 +30,6 @@ internal sealed partial class MainWindow
             if (scene.Count == 0)
             {
                 DrawEmptyScene();
-                ImGui.Dummy(new Vector2(0f, 14f * scale));
-                DrawCompanionsCard();
                 return;
             }
 
@@ -64,8 +62,6 @@ internal sealed partial class MainWindow
                 if (Ui.Button("Bring back", FontAwesomeIcon.Undo))
                     deformer.BringBackParty();
             }
-
-            DrawCompanionsCard();
         }
     }
 

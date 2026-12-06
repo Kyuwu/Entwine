@@ -20,6 +20,10 @@ through their bones, on top of whatever animation is playing:
   each other, go in, and react to depth. Adult content only.
 - **Toys** (adult content only): your toys follow what your own character feels, through Intiface Central on
   your own computer.
+- **Companions**: characters of your own that you summon beside you. Each has its own look (yours, a Glamourer
+  design, its own Penumbra collection and Customize+ profile), follows you, plays emotes and poses, does what you
+  do if you like, can be targeted and looks at you, and can stand exactly in your place for an emote so that
+  animations made for two line up. They exist on your computer only: nobody else sees them.
 - **Your own parts**: any chain of bones can be a plug, any bone a socket, any limb a hand. You add them by
   clicking on the character's skeleton.
 - **Your character, your choice**: you decide which parts your own character has. Pair with a friend in Entwine
@@ -69,6 +73,12 @@ Type `/entwine` to open the window. The switch at the top right turns Entwine on
    Rest, Grab or Pat and slap, and tick the places for each. Nobody can do anything anywhere else. Further down
    are the hardest slap anybody may give you (a harder one lands as that one), how soft your body is, and whether
    your other pairs may see it.
+
+7. **Companions** tab, between Scene and My character: "New" makes a companion, "Summon" puts it beside you. Click
+   one in the list and everything about it shows in its own card: name, look, what it does, and the emote or pose
+   it plays (the poses are in the same list: Stand pose, Sit (chair), Ground sit and Sleep, each with its
+   numbers). On its line are Dismiss, a crosshairs button that targets it, and a pin that makes it stay or calls it.
+   A summoned companion is also a character on the Scene tab, like anybody else.
 
 Everything that is set once and left alone sits in the settings window: the gear button, or `/entwine settings`.
 

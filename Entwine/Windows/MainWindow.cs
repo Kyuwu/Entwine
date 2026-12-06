@@ -7,19 +7,20 @@ using Dalamud.Interface.Windowing;
 namespace Entwine.Windows;
 
 /// <summary>
-/// The window people live in: who is in the scene and what is linked, and the parts of the user's own character.
-/// Everything that is set once and left alone sits in the settings window.
+/// The window people live in: who is in the scene and what is linked, the user's companions, and the parts of the
+/// user's own character. Everything that is set once and left alone sits in the settings window.
 /// </summary>
 internal sealed partial class MainWindow : Window
 {
     public enum Tab
     {
         Scene,
+        Companions,
         Mine,
     }
 
-    private static readonly string[] TabNames = ["Scene", "My character"];
-    private static readonly FontAwesomeIcon[] TabIcons = [FontAwesomeIcon.Users, FontAwesomeIcon.User];
+    private static readonly string[] TabNames = ["Scene", "Companions", "My character"];
+    private static readonly FontAwesomeIcon[] TabIcons = [FontAwesomeIcon.Users, FontAwesomeIcon.Walking, FontAwesomeIcon.User];
 
     private readonly Plugin plugin;
     private readonly PartsEditor parts;
@@ -66,7 +67,7 @@ internal sealed partial class MainWindow : Window
 
     public override void PostDraw() => Theme.Pop();
 
-    /// <summary> Brings one of the two tabs to the front. </summary>
+    /// <summary> Brings one of the tabs to the front. </summary>
     /// <remarks> The preview uses this to take its pictures; the plugin itself opens the window with Toggle. </remarks>
     public void Show(Tab which)
     {
@@ -103,10 +104,18 @@ internal sealed partial class MainWindow : Window
         ImGui.PopStyleVar();
         if (body)
         {
-            if (tab == Tab.Scene)
-                DrawSceneTab();
-            else
-                DrawMineTab();
+            switch (tab)
+            {
+                case Tab.Scene:
+                    DrawSceneTab();
+                    break;
+                case Tab.Companions:
+                    DrawCompanionsTab();
+                    break;
+                default:
+                    DrawMineTab();
+                    break;
+            }
         }
 
         ImGui.EndChild();

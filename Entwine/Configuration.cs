@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 8;
+    public const int CurrentVersion = 9;
 
     public int Version { get; set; } = 0;
 
@@ -257,6 +257,8 @@ public class Configuration : IPluginConfiguration
             ToyAddress = Toys.ToyLink.DefaultAddress;
         // Version 8 brought companions. Settings from before have none, and nothing else of theirs changes: the
         // setups made by hand stay as they are, whether or not a companion is later given one of their names.
+        // Version 9 gave each companion two more choices, which those saved before get as a new one has them: it
+        // looks at the user while it is their target, and it does not stand in them for emotes.
         Companions = Entwine.Companions.CompanionConfig.SanitizeAll(Companions);
         Setups ??= [];
         SceneNames ??= [];

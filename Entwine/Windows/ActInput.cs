@@ -442,14 +442,22 @@ internal sealed class ActInput
             var straight = Vector3.Distance(right, over.World) + Vector3.Distance(left, twin.WorldPos);
             var crossed = Vector3.Distance(left, over.World) + Vector3.Distance(right, twin.WorldPos);
             var rightHere = straight <= crossed;
+
+            // Never a hand round to the other side of its own body where the other way has both hands get there.
+            var straightGoes = LinkEngine.Reaches(rightHand, over.World, 1f) && LinkEngine.Reaches(leftHand, twin.WorldPos, 1f);
+            var crossedGoes = LinkEngine.Reaches(leftHand, over.World, 1f) && LinkEngine.Reaches(rightHand, twin.WorldPos, 1f);
+            if (straightGoes != crossedGoes)
+                rightHere = straightGoes;
             started.Hands.Add(new Doing(rightHere, ++serial, false));
             started.Hands.Add(new Doing(!rightHere, ++serial, true));
         }
         else
         {
-            // The left button is the left hand, the right button the right; the other one where that hand is not to be had.
+            // The left button is the left hand, the right button the right; the other one where that hand is not to be
+            // had, or does not get there while the other does: somebody on the left is the left hand's, whatever the button.
             var right = button == ImGuiMouseButton.Right;
-            if (right ? rightHand == null : leftHand == null)
+            var (wanted, other) = right ? (rightHand, leftHand) : (leftHand, rightHand);
+            if (wanted == null || (other != null && !LinkEngine.Reaches(wanted, over.World, 1f) && LinkEngine.Reaches(other, over.World, 1f)))
                 right = !right;
             started.Hands.Add(new Doing(right, ++serial, false));
         }

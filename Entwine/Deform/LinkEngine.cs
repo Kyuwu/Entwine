@@ -603,6 +603,15 @@ internal sealed class Member
     public Vector3 LeanPivot;
     public bool HasLeanPivot;
 
+    /// <summary>
+    /// Set by the host, from the game's main thread: this character looks at the user's own character, turning its
+    /// head toward theirs (see <see cref="Gaze"/>). A companion that looks at the user has it set.
+    /// </summary>
+    public volatile bool GazeAtLocal;
+
+    /// <summary> How far that look has gone. </summary>
+    public readonly GazeState Gaze = new();
+
     public readonly List<PlugState> Plugs = new();
     public readonly List<SocketState> Sockets = new();
     public readonly List<HandState> Hands = new();
@@ -936,10 +945,13 @@ internal sealed partial class LinkEngine
     {
         stepCount++;
         foreach (var member in members)
-        {
             member.Sync();
+
+        // Whoever looks at the user turns its head first of all: everything after goes by the body as it is then.
+        var gazing = Gazes(members, enabled, dt);
+
+        foreach (var member in members)
             Read(member);
-        }
 
         DropStaleTargets(members);
 
@@ -998,7 +1010,7 @@ internal sealed partial class LinkEngine
         PairHands(members, enabled && handsEnabled, dt);
         PairSpots(members, enabled && handsEnabled, dt);
 
-        var any = testWeight > 0f;
+        var any = testWeight > 0f || gazing;
         foreach (var member in members)
         {
             foreach (var socket in member.Sockets)
@@ -2002,6 +2014,36 @@ internal sealed partial class LinkEngine
 
         return -Vector3.Dot(from, front) / distance > (keep ? BehindActKeep : BehindActTake);
     }
+
+    /// <summary> The sine of how far round to the other side of the body a hand may still go for a pat, a slap or a grab: about 30 degrees to begin, 45 to keep on. </summary>
+    private const float AcrossActTake = 0.50f;
+    private const float AcrossActKeep = 0.71f;
+
+    /// <summary>
+    /// True when a point lies round on the other side of the hand's own body: seen from the middle of the chest, more
+    /// than a little toward the other arm's side. The right hand on somebody standing to the left would go straight
+    /// through its own chest; that is the left hand's to do. Right in front, either hand goes.
+    /// </summary>
+    public static bool AcrossBody(HandState hand, Vector3 point, bool keep)
+    {
+        if (!OwnFrame(hand, out var side, out var front, out var half))
+            return false;
+
+        var from = point - (hand.ShoulderWorld - side * half);
+        var lateral = Vector3.Dot(from, side);
+        var forward = Vector3.Dot(from, front);
+        var flat = MathF.Sqrt(lateral * lateral + forward * forward);
+        if (flat < 1e-4f)
+            return false;
+
+        return -lateral / flat > (keep ? AcrossActKeep : AcrossActTake);
+    }
+
+    /// <summary> Why this hand's arm does not go to a point for an act, whatever the distance: behind its own back or across its own body. Null when it does. </summary>
+    public static string? ArmWay(HandState hand, Vector3 point, bool keep)
+        => BehindBack(hand, point, keep) ? "behind its own back"
+            : AcrossBody(hand, point, keep) ? "across its own body"
+            : null;
 
     /// <summary>
     /// The body's own directions at one of the game's two arms: toward the hand's own side, out in front of the

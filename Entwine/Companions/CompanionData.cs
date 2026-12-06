@@ -43,6 +43,19 @@ public enum CompanionProfile
     Chosen,
 }
 
+/// <summary> When a companion turns its head toward the user. </summary>
+public enum CompanionGaze
+{
+    /// <summary> It looks where its animation has it look. </summary>
+    Never,
+
+    /// <summary> While it is the user's target. </summary>
+    WhenTargeted,
+
+    /// <summary> Whenever the user is in front of it or beside it. </summary>
+    Always,
+}
+
 /// <summary>
 /// One companion as it is saved: a character of the user's own making that can be summoned beside them. Its parts
 /// for linking are an ordinary setup saved under its name (Configuration.SetupFor); this is everything else.
@@ -87,8 +100,18 @@ public class CompanionConfig
     /// <summary> Plays the emotes the user's own character starts. </summary>
     public bool Mirrors { get; set; }
 
-    /// <summary> The emote last picked for it, by its row in the game's Emote sheet; 0 for none. </summary>
+    /// <summary> The emote or pose last picked for it, by its row in the game's Emote sheet; 0 for none. </summary>
     public uint Emote { get; set; }
+
+    /// <summary> When it turns its head toward the user. </summary>
+    public CompanionGaze LooksAtMe { get; set; } = CompanionGaze.WhenTargeted;
+
+    /// <summary>
+    /// Whenever the user starts an emote, it is put exactly where the user stands, facing the same way, and plays its
+    /// emote from the start (the user's own with <see cref="Mirrors"/>, otherwise the one picked for it), so that
+    /// animations made for two characters line up. Off until the user switches it on.
+    /// </summary>
+    public bool StandsInMe { get; set; }
 
     /// <summary>
     /// Entwine assigned a collection to this companion's name in Penumbra, which Penumbra remembers. With the choice
@@ -109,6 +132,8 @@ public class CompanionConfig
             Collection = CompanionCollection.Mine;
         if (!Enum.IsDefined(Profile))
             Profile = CompanionProfile.Leave;
+        if (!Enum.IsDefined(LooksAtMe))
+            LooksAtMe = CompanionGaze.WhenTargeted;
 
         // A choice without the thing chosen is no choice.
         if (Look == CompanionLook.Design && Design == Guid.Empty)

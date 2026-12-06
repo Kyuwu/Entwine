@@ -86,6 +86,7 @@ internal static class CompanionTests
         Saved(t);
         Emotes(t);
         Mirror(t);
+        CompanionMoreTests.Run(t);
     }
 
     private static void Spots(T t)
@@ -677,13 +678,14 @@ internal static class CompanionTests
             names.Add(choice.Name);
 
         t.Check($"companions: the emotes to pick from are the ones players have, by name ({string.Join(", ", names)})",
-            string.Join(",", names) == "Bow,Dance,Hug,Sit,Step Dance,Wave");
+            string.Join(",", names) == "Bow,Dance,Hug,Step Dance,Wave");
         t.Check("companions: a wave is over by itself, with nothing leading into it", book.TryGet(16, out var wave) && wave is { Loops: false, Main: 706, Intro: 0 });
         t.Check("companions: a bought dance loops, and something leads into it", book.TryGet(101, out var step) && step is { Loops: true, Main: 570, Intro: 569 });
-        t.Check("companions: sitting loops too", book.TryGet(50, out var sit) && sit is { Loops: true, Main: 643, Intro: 642 });
+        t.Check("companions: sitting loops too, and is a pose, not among the emotes", book.TryGet(50, out var sit) && sit is { Loops: true, Main: 643, Intro: 642, Pose: PoseKind.Chair });
         t.Check("companions: the plain dance loops though nothing in the sheets says so", book.TryGet(11, out var dance) && dance.Loops && dance.Intro == 0);
-        t.Check("companions: an emote without a command, without a name, without an animation or of the face alone is none to pick",
-            !book.TryGet(218, out _) && !book.TryGet(90, out _) && !book.TryGet(300, out _) && !book.TryGet(301, out _));
+        t.Check("companions: an emote without a name, without an animation or of the face alone is none to pick",
+            !book.TryGet(90, out _) && !book.TryGet(300, out _) && !book.TryGet(301, out _));
+        t.Check("companions: a pose without a command is a pose to pick all the same", book.TryGet(218, out var pose) && pose is { Name: "Stand pose 6", Pose: PoseKind.Stand } && !names.Contains(pose.Name));
 
         t.Check("companions: an emote is known by its own animation", book.ByAnimation(706, out var byMain) && byMain.Id == 16);
         t.Check("companions: and by the one it plays seated", book.ByAnimation(652, out var seated) && seated.Id == 16);
@@ -738,7 +740,7 @@ internal static class CompanionTests
         t.Check("companions: from one dance straight into another, the other one is copied", play is { Id: 11 });
 
         // Something no companion can play ends what was copied.
-        t.Check("companions: an emote that is none to play ends the dance that was copied", mirror.Step(book, Loop(7405), out play) && play == null);
+        t.Check("companions: an emote that is none to play ends the dance that was copied", mirror.Step(book, Loop(644), out play) && play == null);
 
         mirror.Step(book, Loop(570), out _);
         mirror.Reset();

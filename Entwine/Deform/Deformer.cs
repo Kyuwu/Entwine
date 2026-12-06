@@ -850,6 +850,7 @@ internal sealed unsafe class Deformer
                 member.Runtime.HugHoldVelocity = 0f;
                 member.Runtime.HugWhy = null;
                 member.Runtime.Emoting = member.Runtime.InEmote = false;
+                member.Runtime.Gaze.Reset();
 
                 // And what a body gives under a hand, and what it felt of it.
                 member.Runtime.Give.Clear();

@@ -43,7 +43,7 @@ internal static partial class PairingChecks
         var handsBefore = theirs.Hands!.Count;
         var spotsBefore = mine.Spots!.Count;
         old.Prepare();
-        Check("companions, settings: settings from before companions are brought to the new version", old.Version == Configuration.CurrentVersion && Configuration.CurrentVersion == 8);
+        Check("companions, settings: settings from before companions are brought to the new version", old.Version == Configuration.CurrentVersion && Configuration.CurrentVersion == 9);
         Check("companions, settings: and have no companions, as an empty list", old.Companions is { Count: 0 });
         Check("companions, settings: every switch is as it was",
             old is { Enabled: true, AdultContent: true, DebugSetups: true, PartyMode: true, ActsEnabled: true, ShareWithPairs: true, GuideShown: true, HandsEnabled: true });
@@ -59,7 +59,7 @@ internal static partial class PairingChecks
 
         var fresh = new Configuration();
         fresh.Prepare();
-        Check("companions, settings: a new user has no companions", fresh.Companions is { Count: 0 } && fresh.Version == 8);
+        Check("companions, settings: a new user has no companions", fresh.Companions is { Count: 0 } && fresh.Version == 9);
 
         // Preparing twice changes nothing more.
         old.Companions = [new CompanionConfig { Name = "Lina Faye" }];
@@ -96,13 +96,45 @@ internal static partial class PairingChecks
             read.Companions is { Count: 2 } && read.Companions[0] is { Name: "Lina Faye", Look: CompanionLook.Design, DesignName: "Summer dress", Follows: false, Mirrors: true, Emote: 16 }
             && read.Companions[0].Design == design && read.Companions[1].Name == "Tali Moon");
 
+        // A file from version 8, when companions had no "looks at me" and no "stands in me": each gets them as a new one has them.
+        var eight = new Configuration
+        {
+            Version = 8,
+            Enabled = true,
+            Companions =
+            [
+                new CompanionConfig { Name = "Lina Faye", Look = CompanionLook.Design, Design = design, DesignName = "Summer dress", Mirrors = true, Emote = 52 },
+                new CompanionConfig { Name = "Tali Moon", Follows = false },
+            ],
+        };
+        var eightText = JsonConvert.SerializeObject(eight, Formatting.Indented, settings);
+        eightText = System.Text.RegularExpressions.Regex.Replace(eightText, @"\s*""(LooksAtMe|StandsInMe)"": [^,\r\n]+,", string.Empty);
+        var fromEight = JsonConvert.DeserializeObject<Configuration>(eightText, settings)!;
+        fromEight.Prepare();
+        Check("companions, settings: companions saved before they could look at the user or stand in them are brought to the new version",
+            !eightText.Contains("LooksAtMe") && !eightText.Contains("StandsInMe") && fromEight is { Version: 9, Enabled: true } && fromEight.Companions is { Count: 2 });
+        Check("companions, settings: and each looks at the user while it is their target and does not stand in them, as a new one does",
+            fromEight.Companions!.All(c => c is { LooksAtMe: CompanionGaze.WhenTargeted, StandsInMe: false }));
+        Check("companions, settings: with everything else of theirs as it was",
+            fromEight.Companions![0] is { Name: "Lina Faye", Look: CompanionLook.Design, DesignName: "Summer dress", Mirrors: true, Emote: 52, Follows: true }
+            && fromEight.Companions[0].Design == design && fromEight.Companions[1] is { Name: "Tali Moon", Follows: false, Look: CompanionLook.Me });
+
+        // What was chosen for the two since is kept through the file.
+        fromEight.Companions[0].LooksAtMe = CompanionGaze.Always;
+        fromEight.Companions[0].StandsInMe = true;
+        fromEight.Companions[1].LooksAtMe = CompanionGaze.Never;
+        var nineAgain = JsonConvert.DeserializeObject<Configuration>(JsonConvert.SerializeObject(fromEight, Formatting.Indented, settings), settings)!;
+        nineAgain.Prepare();
+        Check("companions, settings: \"looks at me\" and \"stands in me\" survive being written to the file and read back",
+            nineAgain.Companions is { Count: 2 } && nineAgain.Companions[0] is { LooksAtMe: CompanionGaze.Always, StandsInMe: true } && nineAgain.Companions[1] is { LooksAtMe: CompanionGaze.Never, StandsInMe: false });
+
         // A file from before has no such list at all.
         var before = JsonConvert.SerializeObject(new Configuration { Version = 7, DebugSetups = true, Setups = [theirs] }, Formatting.Indented, settings);
         var cut = System.Text.RegularExpressions.Regex.Replace(before, "\\s*\"Companions\": null,", string.Empty);
         var loaded = JsonConvert.DeserializeObject<Configuration>(cut, settings)!;
         loaded.Prepare();
         Check("companions, settings: a file from before, without any list of companions, loads with none and with its setups",
-            !cut.Contains("Companions") && loaded.Companions is { Count: 0 } && loaded is { Version: 8, DebugSetups: true } && loaded.Setups is { Count: 1 } && loaded.Setups[0].Name == "Brio Two");
+            !cut.Contains("Companions") && loaded.Companions is { Count: 0 } && loaded is { Version: 9, DebugSetups: true } && loaded.Setups is { Count: 1 } && loaded.Setups[0].Name == "Brio Two");
 
         // ---- a new companion ----
         var game = new FakeGame();
@@ -134,6 +166,22 @@ internal static partial class PairingChecks
             game.Config.Companions.Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == CompanionConfig.MaxSaved && game.Config.Companions.All(c => CompanionNames.IsValid(c.Name)));
 
         Check("companions: nobody is out, with no game to summon into", service.OutCount == 0 && !service.View(made).Out && !service.View(made).ComingBack);
+        Check("companions: one that is not out has no look to complain about, is nobody's target and sits nowhere",
+            service.View(made) is { LookProblem: "", Targeted: false, Seated: false, StandingIn: false });
+
+        // Everything asked of one that is not out waits for the next frame and then does nothing, without an error.
+        service.AskTarget(made);
+        service.AskLookAgain(made);
+        service.AskStayOrCome(made);
+        service.AskStopEmote(made);
+        service.AskPlay(made, new EmoteChoice(52, "Ground sit 1", 654, 653, true, PoseKind.Ground, 655));
+        service.Tick();
+        Check("companions: targeting, trying its look again, calling it or playing a pose on one that is not out does nothing at all",
+            service.OutCount == 0 && !service.View(made).Out && service.View(made).Note.Length == 0 && game.Config.Companions!.Contains(made));
+
+        // The window has a tab of its own for them, between the scene and the user's own character.
+        var tabs = Enum.GetNames<Entwine.Windows.MainWindow.Tab>();
+        Check($"companions: the main window's tabs are Scene, Companions, My character ({string.Join(", ", tabs)})", tabs.SequenceEqual(["Scene", "Companions", "Mine"]));
 
         // Deleting is asked for and done in the next tick, like everything that touches the game.
         service.AskDelete(second);

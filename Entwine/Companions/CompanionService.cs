@@ -5,6 +5,7 @@ using System.Numerics;
 using Dalamud.Game.ClientState.Conditions;
 using Entwine.Deform;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 using ActionTimeline = Lumina.Excel.Sheets.ActionTimeline;
@@ -26,7 +27,12 @@ internal enum CompanionMode
 }
 
 /// <summary> A companion as the window shows it. </summary>
-internal readonly record struct CompanionView(bool Out, bool ComingBack, bool Drawn, CompanionMode Mode, bool Looping, string Note);
+/// <param name="LookProblem"> Why a look could not be put on it, in words; empty when all is well. </param>
+/// <param name="Targeted"> It is the user's target in the game. </param>
+/// <param name="Seated"> It sits or lies, and stays put until it is told to stand. </param>
+/// <param name="StandingIn"> It stands in the user for an emote right now. </param>
+internal readonly record struct CompanionView(bool Out, bool ComingBack, bool Drawn, CompanionMode Mode, bool Looping, string Note,
+    string LookProblem = "", bool Targeted = false, bool Seated = false, bool StandingIn = false);
 
 /// <summary>
 /// The user's companions: characters made on this computer alone that are summoned beside the user, follow them
@@ -38,8 +44,14 @@ internal readonly record struct CompanionView(bool Out, bool ComingBack, bool Dr
 /// cutscenes, which use the same slots, and brought back after; and they go on logging out and when Entwine unloads.
 /// Only a character that was made here, and is still the one in its slot under its own name, is ever deleted.
 ///
+/// A companion's look is put on through Glamourer, Penumbra and Customize+ until it is on (see <see cref="LookPlan"/>),
+/// and every redraw of its body is seen and finished here (see <see cref="WatchBody"/>). It can be targeted like any
+/// character, looks at the user when it is set to (the link engine turns its head, see Deform.Gaze), plays emotes
+/// and the game's poses, and can stand exactly in the user's place for an emote (see <see cref="StandIn"/>).
+///
 /// Everything here runs on the game's main thread; the windows ask through <see cref="Ask"/> and it happens in the
-/// next <see cref="Tick"/>. Only the companion is ever moved or animated, never the user's own character.
+/// next <see cref="Tick"/>. Only the companion is ever moved, animated or written to, never the user's own character;
+/// the one thing of the user's that is ever set is their target, when they press a companion's Target button.
 /// </summary>
 internal sealed unsafe class CompanionService : IDisposable
 {
@@ -50,6 +62,9 @@ internal sealed unsafe class CompanionService : IDisposable
 
     /// <summary> How long the user's character has to stand drawn in the world before companions are brought back. </summary>
     private const long SettledMs = 1500;
+
+    /// <summary> How long after a companion went Glamourer is told to forget the look it was given. </summary>
+    private const long ForgetAfterMs = 150;
 
     /// <summary> One summoned companion. </summary>
     private sealed class Summoned
@@ -74,14 +89,51 @@ internal sealed unsafe class CompanionService : IDisposable
 
         public bool Drawn;
         public long DrawnAt;
-        public bool Redrawing;
-        public bool Dressed;
         public bool LookChanged;
         public bool GlamourerApplied;
         public Guid? CustomizeProfile;
 
+        // Being drawn again: by Entwine itself, or because somebody else asked (Penumbra, for Glamourer or a changed mod).
+        public bool Redrawing;
+        public bool RedrawOurs;
+        public long RedrawAt;
+        public string RedrawWhy = string.Empty;
+        public int RedrawNotes;
+
+        // Putting its look on until it is on: what it wears through Glamourer, its body through Customize+, and
+        // what Penumbra said to its collection.
+        public readonly LookPlan Dress = new();
+        public readonly LookPlan Shape = new();
+        public string CollectionProblem = string.Empty;
+
+        // A collection Penumbra could not take because it did not see the companion yet is asked for again, a few times.
+        public long CollectionAgainAt;
+        public int CollectionTries;
+
+        // The look and the body shape that were last asked for, to tell which of them a change in the window is about.
+        public (CompanionLook Look, Guid Design) Worn;
+        public (CompanionProfile Profile, Guid Id) Shaped;
+        public bool LookAgain;
+
         public bool InScene;
         public long SceneRetryAt;
+        public SceneMember? Member;
+
+        // Being the user's target: what was told to the log so far, and whether it is the target right now.
+        public bool Targeted;
+        public bool TargetTold;
+        public bool HoverTold;
+        public bool ListedTold;
+        public int TargetNotes;
+        public bool TargetFailed;
+
+        // Standing in the user for an emote: where it stood before, to go back to.
+        public readonly StandIn StandIn = new();
+        public Vector3 StoodAt;
+        public bool Returning;
+
+        // Getting up out of a pose: it stays where it is until this moment.
+        public long RiseUntil;
 
         public int Spot;
         public CompanionMode Mode;
@@ -114,11 +166,15 @@ internal sealed unsafe class CompanionService : IDisposable
     private readonly Heading heading = new();
     private readonly List<Summoned> scratch = new();
 
+    // Companions that went and whose look Glamourer still remembers, with the moment it is to forget it.
+    private readonly List<(string Name, long At)> forget = new();
+
     private long lastTicks;
     private long settledSince;
     private bool inGPose;
     private bool inCutscene;
     private bool disposed;
+    private bool disposing;
 
     private EmoteBook? book;
     private bool bookTried;
@@ -156,7 +212,10 @@ internal sealed unsafe class CompanionService : IDisposable
         foreach (var companion in summoned)
         {
             if (ReferenceEquals(companion.Config, config))
-                return new CompanionView(true, false, companion.Drawn, companion.Mode, companion.Loop != null, companion.Note.Length > 0 ? companion.Note : note);
+            {
+                return new CompanionView(true, false, companion.Drawn, companion.Mode, companion.Loop != null, companion.Note.Length > 0 ? companion.Note : note,
+                    LookProblem(companion), companion.Targeted, companion.Loop is { Holds: true }, companion.StandIn.Active);
+            }
         }
 
         foreach (var (name, mode) in comeBack)
@@ -167,6 +226,13 @@ internal sealed unsafe class CompanionService : IDisposable
 
         return new CompanionView(false, false, false, CompanionMode.Staying, false, note);
     }
+
+    /// <summary> Why a companion does not look as it was set to, in words for its row: the first of its collection, what it wears, its body. </summary>
+    private static string LookProblem(Summoned companion)
+        => companion.CollectionProblem.Length > 0 ? companion.CollectionProblem
+            : companion.Dress.Failed ? companion.Dress.Problem
+            : companion.Shape.Failed ? companion.Shape.Problem
+            : string.Empty;
 
     /// <summary> The emotes a companion can play, by name. Empty until the game's sheets could be read. </summary>
     public EmoteBook Emotes
@@ -197,7 +263,17 @@ internal sealed unsafe class CompanionService : IDisposable
         if (Find(config) is not { } companion)
             return;
 
-        if (companion.Mode == CompanionMode.Staying)
+        // Told to come, one that sits or lies gets up first.
+        var seated = companion.Loop is { Holds: true };
+        if (seated)
+        {
+            var body = Mine(companion);
+            if (body != null)
+                StopLoop(companion, body, "told to come");
+        }
+
+        companion.Returning = false;
+        if (companion.Mode == CompanionMode.Staying || seated)
         {
             companion.Mode = CompanionMode.Coming;
             companion.Steer.Rouse();
@@ -227,6 +303,28 @@ internal sealed unsafe class CompanionService : IDisposable
     {
         if (Find(config) is { } companion)
             companion.LookChanged = true;
+    });
+
+    /// <summary> "Try again" on a look that could not be put on: everything about its look is done anew. </summary>
+    public void AskLookAgain(CompanionConfig config) => Ask(() =>
+    {
+        if (Find(config) is { } companion)
+        {
+            FileLog.Write($"companions: {companion.Name}: its look is tried again, asked by hand");
+            companion.LookChanged = true;
+            companion.LookAgain = true;
+        }
+    });
+
+    /// <summary> Makes a companion the user's target in the game, or, when it is that already, clears the target. </summary>
+    public void AskTarget(CompanionConfig config) => Ask(() =>
+    {
+        if (Find(config) is not { } companion)
+            return;
+
+        var chara = Mine(companion);
+        if (chara != null && companion.Drawn)
+            Target(companion, chara);
     });
 
     public void AskPlay(CompanionConfig config, EmoteChoice emote) => Ask(() =>
@@ -389,6 +487,18 @@ internal sealed unsafe class CompanionService : IDisposable
         var tick = Environment.TickCount64;
         var local = Plugin.ObjectTable.LocalPlayer;
 
+        // What Glamourer remembers of companions that went is put back a moment after they went, once Glamourer no
+        // longer counts them among the characters that are there.
+        for (var i = forget.Count - 1; i >= 0; i--)
+        {
+            if (tick < forget[i].At)
+                continue;
+
+            var name = forget[i].Name;
+            forget.RemoveAt(i);
+            Looks.Revert(name);
+        }
+
         // GPose and cutscenes use the same slots: companions make room, and come back after.
         var gpose = Plugin.ClientState.IsGPosing;
         if (gpose != inGPose)
@@ -456,6 +566,9 @@ internal sealed unsafe class CompanionService : IDisposable
                     companion.Written = false;
                     companion.DrawnAt = tick;
                     FileLog.Write($"companions: {companion.Name} is drawn after {(tick - companion.MadeAt) / 1000f:F1} s");
+
+                    // Its look goes on a moment after the body appeared: Glamourer and Customize+ work on a body that is there.
+                    BeginLook(companion, tick);
                 }
                 else if (tick - companion.MadeAt > DrawWithinMs)
                 {
@@ -466,37 +579,36 @@ internal sealed unsafe class CompanionService : IDisposable
                 continue;
             }
 
-            if (companion.Redrawing && chara->GameObject.IsReadyToDraw())
+            var there = WatchBody(companion, chara, tick);
+            if (companion.CollectionAgainAt != 0 && tick >= companion.CollectionAgainAt)
             {
-                chara->GameObject.EnableDraw();
-                companion.Redrawing = false;
-                companion.DrawnAt = tick;
-                FileLog.Write($"companions: {companion.Name} is drawn again");
-
-                // Its new body is told again what it was playing.
-                SetBase(companion, chara, companion.Loop is { } playing ? playing.Main : LegsFor(companion.Shown));
+                companion.CollectionAgainAt = 0;
+                companion.LookChanged = true;
             }
 
             if (companion.LookChanged && !companion.Redrawing)
-                ChangeLook(companion, chara, local.ObjectIndex);
-
-            var there = !companion.Redrawing && IsDrawn(&chara->GameObject);
-
-            // Glamourer and Customize+ work on a body that is there, a moment after it appeared.
-            if (there && !companion.Dressed && tick - companion.DrawnAt > 250)
             {
-                companion.Dressed = true;
-                companion.GlamourerApplied = Looks.Dress(companion.Config, companion.ObjectIndex, local.ObjectIndex);
-                companion.CustomizeProfile = Looks.Shape(companion.Config, companion.ObjectIndex, local.ObjectIndex);
+                ChangeLook(companion, chara, local.ObjectIndex, tick);
+                there &= !companion.Redrawing;
             }
+
+            if (there)
+                StepLook(companion, chara, local.ObjectIndex, tick);
 
             if (there && !companion.InScene && tick >= companion.SceneRetryAt)
                 JoinScene(companion, chara);
 
-            Move(companion, chara, user, facing, dt);
-            Animate(companion, chara, tick);
+            if (there)
+                Targeting(companion, chara);
 
-            if (companion.Config.Mirrors)
+            // Standing in the user for an emote: there from the frame the user's emote begins, playing its own from the start.
+            var config = companion.Config;
+            var picked = !config.Mirrors && Emotes.TryGet(config.Emote, out var chosen) ? chosen : (EmoteChoice?)null;
+            var stand = companion.StandIn.Step(config.StandsInMe && there, config.Mirrors, picked, Emotes, seen);
+            if (stand.Began)
+                StandInBegins(companion, chara, user, facing);
+
+            if (config.Mirrors)
             {
                 var stop = companion.Mirror.Step(Emotes, seen, out var play);
                 if (play is { } emote)
@@ -507,6 +619,22 @@ internal sealed unsafe class CompanionService : IDisposable
             else
             {
                 companion.Mirror.Reset();
+            }
+
+            if (stand.Play is { } own)
+                Play(companion, chara, own, "you began an emote");
+
+            if (stand.Ended)
+                StandInEnds(companion, chara);
+
+            Move(companion, chara, user, facing, dt, tick);
+            Animate(companion, chara, tick);
+
+            // It looks at the user when it is set to; not from inside them, and not asleep.
+            if (companion.Member is { } member)
+            {
+                member.Runtime.GazeAtLocal = there && !companion.StandIn.Active && companion.Loop?.Pose != PoseKind.Sleep
+                                             && (config.LooksAtMe == CompanionGaze.Always || (config.LooksAtMe == CompanionGaze.WhenTargeted && companion.Targeted));
             }
         }
     }
@@ -538,6 +666,11 @@ internal sealed unsafe class CompanionService : IDisposable
             return true;
 
         comeBack.RemoveAll(entry => entry.Name == name);
+
+        // Summoned again before Glamourer was told to forget its last look: it forgets it now, so the new body
+        // starts from the game's own.
+        if (forget.RemoveAll(entry => entry.Name == name) > 0)
+            Looks.Revert(name);
         try
         {
             var local = Plugin.ObjectTable.LocalPlayer;
@@ -654,9 +787,11 @@ internal sealed unsafe class CompanionService : IDisposable
             Write(companion, chara);
 
             FileLog.Write($"companions: {name} summoned ({why}) in slot {id}, object #{companion.ObjectIndex}, spot {companion.Spot + 1}, {Describe(companion.Mode)}; waiting to be drawn");
+            FileLog.Write($"companions: {name}: to the game it is a {chara->GameObject.ObjectKind} (sub kind {chara->GameObject.SubKind}), entity id {chara->GameObject.EntityId:X8}, id {chara->GameObject.GetGameObjectId().Id:X}, targetable flags 0x{(byte)chara->GameObject.TargetableStatus:X2}");
 
             // Its collection before it is drawn, so it is drawn with it.
-            Looks.AssignCollection(config, companion.ObjectIndex, local.ObjectIndex, out var changed);
+            Looks.AssignCollection(config, companion.ObjectIndex, local.ObjectIndex, out var changed, out var collection);
+            NoteCollection(companion, collection, companion.MadeAt);
             if (changed)
                 Config.Save();
 
@@ -715,9 +850,14 @@ internal sealed unsafe class CompanionService : IDisposable
             lock (plugin.Deformer.Gate)
             {
                 var manager = ClientObjectManager.Instance();
-                var still = manager != null && Mine(companion) != null;
+                var body = Mine(companion);
+                var still = manager != null && body != null;
                 if (still)
+                {
+                    // Nothing of the game's targeting is to point at a character that is about to be gone.
+                    Untarget(companion, body);
                     manager->DeleteObjectByIndex((ushort)companion.Slot, 0);
+                }
 
                 FileLog.Write($"companions: {companion.Name} removed after {(Environment.TickCount64 - companion.MadeAt) / 1000f:F0} s ({why}){(still ? string.Empty : "; the game had taken it away already")}");
             }
@@ -758,7 +898,26 @@ internal sealed unsafe class CompanionService : IDisposable
     {
         companion.Slot = -1;
         companion.Made = 0;
-        Looks.Undress(companion.Name, companion.GlamourerApplied, companion.CustomizeProfile);
+        companion.Member = null;
+        companion.Targeted = false;
+        companion.StandIn.Reset();
+
+        // What dressed it is tidied up: the temporary Customize+ profile goes now, and Glamourer forgets the look it
+        // was given a moment later, when it no longer counts the companion among the characters that are there. Told
+        // while it still does, Glamourer locks the look to wait for a redraw that never comes.
+        if (companion.CustomizeProfile is { } profile)
+            Looks.DropProfile(companion.Name, profile);
+        companion.CustomizeProfile = null;
+        if (companion.GlamourerApplied)
+        {
+            companion.GlamourerApplied = false;
+            forget.RemoveAll(entry => entry.Name == companion.Name);
+            if (disposing)
+                Looks.Revert(companion.Name);
+            else
+                forget.Add((companion.Name, Environment.TickCount64 + ForgetAfterMs));
+        }
+
         if (bringBack && !disposed)
         {
             comeBack.RemoveAll(entry => entry.Name == companion.Name);
@@ -774,9 +933,15 @@ internal sealed unsafe class CompanionService : IDisposable
         Plugin.ClientState.TerritoryChanged -= OnTerritoryChanged;
         Plugin.ClientState.Logout -= OnLogout;
         comeBack.Clear();
+        disposing = true;
         try
         {
             RemoveAll("Entwine unloads", bringBack: false);
+
+            // Nothing waits for a later frame any more: what Glamourer was still to forget, it forgets now.
+            foreach (var (name, _) in forget)
+                Looks.Revert(name);
+            forget.Clear();
         }
         catch (Exception e)
         {
@@ -849,28 +1014,420 @@ internal sealed unsafe class CompanionService : IDisposable
 
     // ---- the look ----
 
-    /// <summary> Its look was changed while it is out: the collection first, drawn again if that changed, then the rest anew. </summary>
-    private void ChangeLook(Summoned companion, Character* chara, int userIndex)
+    /// <summary> A look is wanted from scratch: what it wears and its body, each a moment after the body appeared. </summary>
+    private static void BeginLook(Summoned companion, long tick, long settle = LookPlan.SettleMs)
     {
-        companion.LookChanged = false;
-        Looks.Undress(companion.Name, companion.GlamourerApplied, companion.CustomizeProfile);
-        companion.GlamourerApplied = false;
-        companion.CustomizeProfile = null;
+        BeginDress(companion, tick, settle);
+        BeginShape(companion, tick, settle);
+    }
 
-        var redraw = Looks.AssignCollection(companion.Config, companion.ObjectIndex, userIndex, out var changed);
+    private static void BeginDress(Summoned companion, long tick, long settle)
+    {
+        companion.Worn = (companion.Config.Look, companion.Config.Design);
+        if (companion.Config.Look == CompanionLook.Leave)
+            companion.Dress.Nothing();
+        else
+            companion.Dress.Begin(tick, settle);
+    }
+
+    private static void BeginShape(Summoned companion, long tick, long settle)
+    {
+        // A profile that was put on before goes also when none is wanted any more.
+        companion.Shaped = (companion.Config.Profile, companion.Config.ProfileId);
+        if (companion.Config.Profile == CompanionProfile.Leave && companion.CustomizeProfile == null)
+            companion.Shape.Nothing();
+        else
+            companion.Shape.Begin(tick, settle);
+    }
+
+    /// <summary>
+    /// Its look was changed while it is out, or is to be tried again: the collection first, drawn again if that
+    /// changed, then whichever of what it wears and its body shape the change is about, anew. Nothing is taken back
+    /// before a new look goes on; only when the look is set back to "Glamourer's own choice" does Glamourer forget
+    /// what Entwine gave it. What did not change is left on, and goes on again by itself after a redraw.
+    /// </summary>
+    private void ChangeLook(Summoned companion, Character* chara, int userIndex, long tick)
+    {
+        var config = companion.Config;
+        var again = companion.LookAgain;
+        companion.LookChanged = false;
+        companion.LookAgain = false;
+
+        var dress = again || companion.Worn != (config.Look, config.Design);
+        var shape = again || companion.Shaped != (config.Profile, config.ProfileId);
+        if (dress && config.Look == CompanionLook.Leave && companion.GlamourerApplied)
+        {
+            companion.GlamourerApplied = false;
+            Looks.Revert(companion.Name);
+        }
+
+        var redraw = Looks.AssignCollection(config, companion.ObjectIndex, userIndex, out var changed, out var collection);
+        if (again)
+            companion.CollectionTries = 0;
+        NoteCollection(companion, collection, tick);
         if (changed)
             Config.Save();
 
+        // With a redraw on its way, each goes on a moment after the new body; otherwise at once.
+        if (dress)
+            BeginDress(companion, tick, redraw ? LookPlan.SettleMs : 0);
+        if (shape)
+            BeginShape(companion, tick, redraw ? LookPlan.SettleMs : 0);
+
+        // As Brio does after a change of collection: not drawn, and drawn again once the game is ready to.
         if (redraw)
+            Redraw(companion, chara, "its collection changed", tick);
+    }
+
+    /// <summary>
+    /// Keeps what Penumbra said to the companion's collection: fine, or why not, for its row. "Not seen yet" is asked
+    /// again by itself a few times, a moment apart; anything else waits for the user.
+    /// </summary>
+    private static void NoteCollection(Summoned companion, LookResult collection, long tick)
+    {
+        companion.CollectionProblem = collection.Outcome is LookOutcome.Failed or LookOutcome.NotReady ? collection.Problem : string.Empty;
+        companion.CollectionAgainAt = 0;
+        if (collection.Outcome == LookOutcome.NotReady && companion.CollectionTries < 3)
         {
-            // As Brio does after a change of collection: not drawn, and drawn again once the game is ready to.
-            chara->GameObject.DisableDraw();
+            companion.CollectionTries++;
+            companion.CollectionAgainAt = tick + 700;
+            FileLog.Write($"companions: {companion.Name}: its collection is asked for again in a moment (try {companion.CollectionTries + 1} of 4)");
+        }
+    }
+
+    /// <summary> Takes the companion's body away, to be made anew as soon as the game is ready to: <see cref="WatchBody"/> brings it back. </summary>
+    private static void Redraw(Summoned companion, Character* chara, string why, long tick)
+    {
+        if (companion.Redrawing)
+            return;
+
+        chara->GameObject.DisableDraw();
+        companion.Redrawing = true;
+        companion.RedrawOurs = true;
+        companion.RedrawAt = tick;
+        companion.RedrawWhy = why;
+        FileLog.Write($"companions: {companion.Name} is drawn again: {why}");
+    }
+
+    /// <summary>
+    /// Keeps an eye on the companion's body, and finishes every redraw. True while the body is there and drawn.
+    ///
+    /// Penumbra redraws a character by hiding it for one frame (a flag on the character), and Glamourer asks Penumbra
+    /// for that whenever a look changes the body itself: another race, face or build. The game answers the flag by
+    /// making the body anew for the characters it looks after itself; for a character made here it does not, and
+    /// Penumbra only does it by hand for the slots it knows from GPose (objects 201 and up), not for the first
+    /// client-only slot, object 200, which is where the first companion lives. So for that one the new body never
+    /// came, the changed look never showed, and worse: Glamourer, which locks a look while it waits for the new
+    /// body after a revert, kept it locked for good and refused every look after it (its answer 6). Here the flag
+    /// is seen and the redraw is done: body away, and back as soon as the flag is gone and the game is ready.
+    /// Whenever a body is back, by whoever, its animation is set again and its look goes on again.
+    /// </summary>
+    private bool WatchBody(Summoned companion, Character* chara, long tick)
+    {
+        var obj = &chara->GameObject;
+        var hidden = (obj->RenderFlags & VisibilityFlags.Model) != 0;
+        if (!companion.Redrawing)
+        {
+            // A body that is not there yet a moment after Entwine itself asked for it is simply still being made.
+            var gone = obj->DrawObject == null;
+            if (!hidden && (!gone || tick - companion.DrawnAt < 1000))
+                return !gone && obj->RenderFlags == VisibilityFlags.None;
+
+            // Asked for from outside: by Penumbra, for Glamourer or for a mod that changed.
+            if (!gone)
+                obj->DisableDraw();
+
             companion.Redrawing = true;
-            FileLog.Write($"companions: {companion.Name} is drawn again for its new collection");
+            companion.RedrawOurs = false;
+            companion.RedrawAt = tick;
+            companion.RedrawWhy = "asked for from outside";
+            if (companion.RedrawNotes < 20)
+            {
+                companion.RedrawNotes++;
+                FileLog.Write($"companions: {companion.Name}: a redraw was asked for from outside (render flags 0x{(ulong)obj->RenderFlags:X}); its body {(gone ? "was taken away already" : "is taken away by Entwine, as the game does not do that for a character made here")}");
+            }
+
+            return false;
         }
 
-        companion.Dressed = false;
-        companion.DrawnAt = Environment.TickCount64;
+        if (obj->DrawObject == null)
+        {
+            // Back as soon as the game is ready and whoever hid it has let go (Penumbra does the frame after).
+            if (!obj->IsReadyToDraw() || hidden)
+            {
+                if (tick - companion.RedrawAt > DrawWithinMs && companion.Note.Length == 0)
+                {
+                    companion.Note = "The game does not draw it again. Dismiss it and summon it anew.";
+                    FileLog.Write($"companions: {companion.Name}: not drawn again within 10 s (render flags 0x{(ulong)obj->RenderFlags:X})");
+                }
+
+                return false;
+            }
+
+            obj->EnableDraw();
+        }
+        else if (hidden)
+        {
+            // Somebody made its body anew and still hides it.
+            return false;
+        }
+
+        companion.Redrawing = false;
+        companion.DrawnAt = tick;
+        var storm = !companion.Dress.Redrawn(tick) | !companion.Shape.Redrawn(tick);
+        if (companion.RedrawNotes < 20 || companion.RedrawOurs)
+            FileLog.Write($"companions: {companion.Name} is drawn again after {tick - companion.RedrawAt} ms ({companion.RedrawWhy}); its look goes on again{(storm ? ", but not by itself any more: it is drawn again and again" : string.Empty)}");
+        if (companion.Note.StartsWith("The game does not draw it again", StringComparison.Ordinal))
+            companion.Note = string.Empty;
+
+        // Its new body is told again what it was playing, and is made targetable again.
+        SetBase(companion, chara, companion.Loop is { } playing ? playing.Main : LegsFor(companion.Shown));
+        companion.TargetTold = false;
+        return false;
+    }
+
+    /// <summary> One step of putting its look on: a try when one is due, a redraw when a look stayed locked. </summary>
+    private void StepLook(Summoned companion, Character* chara, int userIndex, long tick)
+    {
+        switch (companion.Dress.Next(tick))
+        {
+            case LookStep.Apply:
+                var worn = Looks.Dress(companion.Config, companion.ObjectIndex, userIndex, companion.Dress.Fresh, out var applied);
+                companion.GlamourerApplied |= applied;
+                companion.Dress.Report(worn, tick);
+                Told(companion, "what it wears", companion.Dress, worn);
+                break;
+
+            case LookStep.Redraw:
+                Redraw(companion, chara, "Glamourer kept its look locked, and a new body opens that", tick);
+                companion.Dress.RedrawBegun();
+                return;
+        }
+
+        switch (companion.Shape.Next(tick))
+        {
+            case LookStep.Apply:
+                var shaped = Looks.Shape(companion.Config, companion.ObjectIndex, userIndex, ref companion.CustomizeProfile);
+                companion.Shape.Report(shaped, tick);
+                Told(companion, "its body shape", companion.Shape, shaped);
+                break;
+
+            case LookStep.Redraw:
+                Redraw(companion, chara, "Customize+ did not take its profile, and may with a new body", tick);
+                companion.Shape.RedrawBegun();
+                break;
+        }
+    }
+
+    /// <summary> Tells the log what became of a try that was refused: tried again, or given up. </summary>
+    private static void Told(Summoned companion, string what, LookPlan plan, LookResult result)
+    {
+        if (result.Outcome is LookOutcome.Done or LookOutcome.Away)
+        {
+            if (plan.Refusals > 0)
+                FileLog.Write($"companions: {companion.Name}: {what} is on after {plan.Refusals} refusal{(plan.Refusals == 1 ? string.Empty : "s")}");
+            return;
+        }
+
+        FileLog.Write(plan.Failed
+            ? $"companions: {companion.Name}: {what} could not be put on, and is left: {result.Problem} It says so on its line, with \"Try again\"."
+            : plan.Next(long.MaxValue) == LookStep.Redraw
+                ? $"companions: {companion.Name}: {what} was refused {plan.Refusals} times ({result.Problem}); it is drawn again once, which opens such a lock"
+                : $"companions: {companion.Name}: {what} was refused ({result.Problem}); tried again in {LookPlan.RetryMs} ms");
+    }
+
+    // ---- being the user's target ----
+
+    /// <summary>
+    /// Keeps the companion targetable, and knows whether it is the user's target. A character made here starts out
+    /// without the game's "can be targeted" flag; with it set, the game treats it like any character where it allows
+    /// that. Everything the game answers is told to the log the first few times.
+    /// </summary>
+    private void Targeting(Summoned companion, Character* chara)
+    {
+        if (companion.TargetFailed)
+            return;
+
+        try
+        {
+            var obj = &chara->GameObject;
+            var flags = obj->TargetableStatus;
+            if ((flags & ObjectTargetableFlags.IsTargetable) == 0)
+            {
+                obj->TargetableStatus = flags | ObjectTargetableFlags.IsTargetable;
+                if (companion.TargetNotes < 8)
+                {
+                    companion.TargetNotes++;
+                    FileLog.Write($"companions: {companion.Name}: made targetable (flags 0x{(byte)flags:X2} -> 0x{(byte)obj->TargetableStatus:X2}); the game now says it can be targeted: {YesNo(obj->GetIsTargetable())}");
+                }
+            }
+            else if (!companion.TargetTold)
+            {
+                companion.TargetTold = true;
+                if (companion.TargetNotes < 8)
+                {
+                    companion.TargetNotes++;
+                    FileLog.Write($"companions: {companion.Name}: targetable flags 0x{(byte)flags:X2}; the game says it can be targeted: {YesNo(obj->GetIsTargetable())}");
+                }
+            }
+
+            var system = TargetSystem.Instance();
+            if (system == null)
+                return;
+
+            var targeted = system->Target == obj;
+            if (targeted != companion.Targeted)
+            {
+                companion.Targeted = targeted;
+                FileLog.Write(targeted
+                    ? $"companions: {companion.Name} is your target now{(companion.Config.LooksAtMe == CompanionGaze.Never ? string.Empty : ", and looks at you")}{GameLookAt(chara)}"
+                    : $"companions: {companion.Name} is not your target any more");
+            }
+
+            // Whether a click finds it is the game's to say: told once when the game has it under the mouse, and
+            // once whether it is among what the game lists as on screen and targetable.
+            if (!companion.HoverTold && (system->MouseOverTarget == obj || system->MouseOverNameplateTarget == obj))
+            {
+                companion.HoverTold = true;
+                FileLog.Write($"companions: {companion.Name}: the game finds it under the mouse, so a click targets it");
+            }
+
+            if (!companion.ListedTold && Environment.TickCount64 - companion.DrawnAt > 3000)
+            {
+                companion.ListedTold = true;
+                var listed = false;
+                var list = &system->TargetableObjectsOnScreen;
+                var count = Math.Clamp(list->Length, 0, list->Objects.Length);
+                for (var i = 0; i < count && !listed; i++)
+                    listed = list->Objects[i].Value == obj;
+                FileLog.Write($"companions: {companion.Name}: among the {count} things the game lists as on screen and targetable: {YesNo(listed)}{(listed ? string.Empty : " (when it is in view and still not listed, a click will not find it; the Target button on its line does)")}");
+            }
+        }
+        catch (Exception e)
+        {
+            companion.TargetFailed = true;
+            Plugin.Log.Warning(e, "Entwine could not make a companion targetable.");
+            FileLog.Write($"companions: {companion.Name}: making it targetable failed, so that is left alone: {e.GetType().Name}: {e.Message}");
+        }
+    }
+
+    private static string YesNo(bool value) => value ? "yes" : "no";
+
+    /// <summary>
+    /// For the log only: what the game's own look-at holds for a companion. Entwine turns the head through its own
+    /// pose pass and does not drive this; whether the game runs it for a character made here is worth knowing.
+    /// </summary>
+    private static string GameLookAt(Character* chara)
+    {
+        try
+        {
+            var controller = &chara->LookAt.Controller;
+            var count = Math.Clamp(controller->ParamCount, 0, controller->Params.Length);
+            var kinds = string.Empty;
+            for (var i = 0; i < count; i++)
+                kinds += $"{(i > 0 ? ", " : string.Empty)}{controller->Params[i].TargetParam.Type}";
+            return $" (the game's own look-at for it: {controller->ParamCount} target{(controller->ParamCount == 1 ? string.Empty : "s")}{(kinds.Length > 0 ? $" of kind {kinds}" : string.Empty)}; its own target id {chara->TargetId.Id:X})";
+        }
+        catch (Exception)
+        {
+            return string.Empty;
+        }
+    }
+
+    /// <summary> Makes the companion the user's target through the game's own targeting, or clears the target when it is that already. </summary>
+    private void Target(Summoned companion, Character* chara)
+    {
+        try
+        {
+            var obj = &chara->GameObject;
+            var system = TargetSystem.Instance();
+            if (system == null)
+            {
+                Problem(companion.Name, "The game's targeting is not there.");
+                return;
+            }
+
+            if (system->Target == obj)
+            {
+                Plugin.Targets.Target = null;
+                FileLog.Write($"companions: {companion.Name}: target cleared by its Target button; the game's target is {(system->Target == null ? "none" : "still set")}");
+                return;
+            }
+
+            // The way any plugin sets a target: Dalamud hands the character to the game's own "set hard target".
+            var steps = $"flags 0x{(byte)obj->TargetableStatus:X2}, the game says it can be targeted: {YesNo(obj->GetIsTargetable())}";
+            var reference = Plugin.ObjectTable.CreateObjectReference((nint)chara);
+            if (reference != null)
+            {
+                Plugin.Targets.Target = reference;
+                steps += $"; set through Dalamud: {(system->Target == obj ? "took" : "did not take")}";
+            }
+            else
+            {
+                steps += "; Dalamud does not list it as a character";
+            }
+
+            if (system->Target != obj)
+            {
+                // Once more, past the game's own filter of what may be targeted just now.
+                var answer = system->SetHardTarget(obj, true);
+                steps += $"; asked the game again past its targeting modes: it answered {YesNo(answer)}, and it {(system->Target == obj ? "took" : "did not take")}";
+            }
+
+            FileLog.Write($"companions: {companion.Name}: Target button: {steps}");
+            if (system->Target != obj)
+                Problem(companion.Name, "The game did not take it as your target.");
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Warning(e, "Entwine could not target a companion.");
+            Problem(companion.Name, $"Targeting failed: {e.Message}");
+        }
+    }
+
+    /// <summary> Before a companion is removed: whatever of the game's targeting points at it is cleared. </summary>
+    private static void Untarget(Summoned companion, Character* chara)
+    {
+        try
+        {
+            var obj = &chara->GameObject;
+            var system = TargetSystem.Instance();
+            if (system == null)
+                return;
+
+            var cleared = false;
+            if (system->Target == obj)
+            {
+                Plugin.Targets.Target = null;
+                cleared = true;
+            }
+
+            if (system->SoftTarget == obj)
+            {
+                Plugin.Targets.SoftTarget = null;
+                cleared = true;
+            }
+
+            if (system->FocusTarget == obj)
+            {
+                Plugin.Targets.FocusTarget = null;
+                cleared = true;
+            }
+
+            if (system->MouseOverTarget == obj)
+                Plugin.Targets.MouseOverTarget = null;
+            if (system->MouseOverNameplateTarget == obj)
+                Plugin.Targets.MouseOverNameplateTarget = null;
+            if (system->PreviousTarget == obj)
+                Plugin.Targets.PreviousTarget = null;
+
+            if (cleared)
+                FileLog.Write($"companions: {companion.Name} was your target; the target is cleared before it goes");
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Warning(e, "Entwine could not clear the target before removing a companion.");
+        }
     }
 
     // ---- the scene ----
@@ -890,7 +1447,8 @@ internal sealed unsafe class CompanionService : IDisposable
         lock (deformer.Gate)
             Config.SetupFor(companion.Name);
 
-        if (deformer.AddCompanion(actor) == null)
+        var member = deformer.AddCompanion(actor);
+        if (member == null)
         {
             companion.Note = "The scene is full, so it takes no part.";
             companion.SceneRetryAt = Environment.TickCount64 + 2000;
@@ -899,6 +1457,7 @@ internal sealed unsafe class CompanionService : IDisposable
 
         companion.Note = string.Empty;
         companion.InScene = true;
+        companion.Member = member;
 
         // A link takes two: the scene's upkeep adds the user's own character next to a companion, and does so now.
         deformer.Refresh();
@@ -910,23 +1469,99 @@ internal sealed unsafe class CompanionService : IDisposable
             return;
 
         companion.InScene = false;
+        if (companion.Member is { } member)
+            member.Runtime.GazeAtLocal = false;
+        companion.Member = null;
         plugin.Deformer.RemoveCompanion(companion.Name);
     }
 
     // ---- moving ----
 
-    private void Move(Summoned companion, Character* chara, Vector3 user, float userFacing, float dt)
+    /// <summary>
+    /// The user began an emote and this companion stands in them for it: put exactly where the user is, facing the
+    /// same way, standing still, so that the emote it then plays starts as the user's does.
+    /// </summary>
+    private void StandInBegins(Summoned companion, Character* chara, Vector3 user, float userFacing)
+    {
+        // Where it stood before the first of them, to go back to after the last.
+        if (!companion.Returning && companion.Steer.Position != user)
+            companion.StoodAt = companion.Steer.Position;
+        companion.Returning = false;
+
+        // Out of whatever it did: a loop of its own ends, and its legs stand.
+        companion.Waiting = null;
+        if (companion.Loop != null && !companion.Config.Mirrors)
+            StopLoop(companion, chara, "it stands in you now", rise: false);
+        companion.Steer.Place(user, userFacing);
+        if (companion.Loop == null && companion.Shown != Gait.Idle)
+        {
+            companion.Shown = Gait.Idle;
+            SetBase(companion, chara, 0);
+        }
+
+        Write(companion, chara);
+        FileLog.Write($"companions: {companion.Name} stands in you for your emote: put at {user.X:F2} {user.Y:F2} {user.Z:F2}, facing {userFacing:F3}, exactly as you are");
+    }
+
+    /// <summary> The user's emote is over: the companion steps back out, to its spot, or to where it stood when it stays. </summary>
+    private void StandInEnds(Summoned companion, Character* chara)
+    {
+        // An emote of its own that it played meanwhile ends with the user's; one it copied is ended by the copying.
+        if (!companion.Config.Mirrors && companion.Loop != null)
+            StopLoop(companion, chara, "yours is over");
+
+        companion.Steer.Rouse();
+        companion.Returning = companion.Mode == CompanionMode.Staying;
+        FileLog.Write($"companions: {companion.Name} steps out of you again, back to {(companion.Returning ? "where it stood" : "its spot")}");
+    }
+
+    private void Move(Summoned companion, Character* chara, Vector3 user, float userFacing, float dt, long tick)
     {
         var steer = companion.Steer;
+        if (companion.StandIn.Active)
+        {
+            // Held exactly where the user is, and put there again whenever the user is somewhere else: onto a chair,
+            // say. No easing, no ground: the user's own place, facing and height.
+            if (steer.Position != user || steer.Facing != Steering.Wrap(userFacing) || !companion.Written)
+            {
+                steer.Place(user, userFacing);
+                Write(companion, chara);
+            }
+
+            return;
+        }
+
         var before = steer.Position;
         var facingBefore = steer.Facing;
 
-        if (companion.Mode == CompanionMode.Staying)
+        // Getting up out of a pose takes a moment, in which it stays where it is.
+        if (companion.RiseUntil != 0 && tick >= companion.RiseUntil)
+        {
+            companion.RiseUntil = 0;
+            if (companion.Loop == null && companion.Shown == Gait.Idle && steer.Gait == Gait.Idle)
+                chara->Timeline.TimelineSequencer.PlayTimeline(legs.Idle);
+        }
+
+        var held = companion.Loop is { Holds: true } || companion.RiseUntil != 0;
+        if (held)
+        {
+            // Sitting or lying, it stays put, whatever else it is set to.
+            steer.Stay(dt);
+        }
+        else if (companion.Mode == CompanionMode.Staying && companion.Returning)
+        {
+            // Back to where it stood before it stood in the user.
+            steer.Follow(companion.StoodAt, user, steer.Facing, dt);
+            if (steer.Arrived || steer.Teleported)
+                companion.Returning = false;
+        }
+        else if (companion.Mode == CompanionMode.Staying)
         {
             steer.Stay(dt);
         }
         else
         {
+            companion.Returning = false;
             var spot = FollowSpots.Spot(user, heading.Angle, companion.Spot);
             steer.Follow(spot, user, userFacing, dt, heading.Speed);
             if (steer.Teleported)
@@ -1055,7 +1690,7 @@ internal sealed unsafe class CompanionService : IDisposable
     }
 
     /// <summary> Sets the animation a character's body plays underneath everything else; 0 gives it back to the game, which then plays its idle. </summary>
-    /// <param name="leadIn"> An animation that leads into it, played first; 0 for none. </param>
+    /// <param name="leadIn"> An animation that leads into it, played first; 0 for none. With <paramref name="id"/> 0: one that leads out of what it did, played instead of going straight to the idle. </param>
     private void SetBase(Summoned companion, Character* chara, ushort id, ushort leadIn = 0)
     {
         if (id != 0)
@@ -1083,7 +1718,7 @@ internal sealed unsafe class CompanionService : IDisposable
                 chara->ModeParam = companion.ModeParam0;
             }
 
-            chara->Timeline.TimelineSequencer.PlayTimeline(legs.Idle);
+            chara->Timeline.TimelineSequencer.PlayTimeline(leadIn != 0 ? leadIn : legs.Idle);
         }
     }
 
@@ -1095,11 +1730,23 @@ internal sealed unsafe class CompanionService : IDisposable
         _ => 0,
     };
 
-    /// <summary> Plays an emote on a companion: one that is over by itself on top of what it does, a looping one until it moves or is stopped. </summary>
+    /// <summary>
+    /// Plays an emote or a pose on a companion: one that is over by itself on top of what it does, a looping one until
+    /// it moves or is stopped, and sitting or lying until it is told to stand, without following meanwhile.
+    /// </summary>
     private void Play(Summoned companion, Character* chara, EmoteChoice emote, string why)
     {
         if (!companion.Drawn || companion.Redrawing)
             return;
+
+        // The plain way of standing: up out of whatever it does.
+        if (emote.StandsUp)
+        {
+            if (companion.Loop == null && companion.Waiting == null)
+                FileLog.Write($"companions: {companion.Name} is told to stand, and stands already ({why})");
+            StopLoop(companion, chara, $"told to stand; {why}");
+            return;
+        }
 
         if (!emote.Loops)
         {
@@ -1118,11 +1765,13 @@ internal sealed unsafe class CompanionService : IDisposable
 
         companion.Waiting = null;
         companion.Loop = emote;
+        companion.RiseUntil = 0;
         SetBase(companion, chara, emote.Main, emote.Intro);
-        FileLog.Write($"companions: {companion.Name} plays {emote.Name} until it moves or is stopped (animation {emote.Main}{(emote.Intro != 0 ? $", led in by {emote.Intro}" : string.Empty)}; {why})");
+        FileLog.Write($"companions: {companion.Name} plays {emote.Name} {(emote.Holds ? "and stays put until it is told to stand or it is stopped" : "until it moves or is stopped")} (animation {emote.Main}{(emote.Intro != 0 ? $", led in by {emote.Intro}" : string.Empty)}; {why})");
     }
 
-    private void StopLoop(Summoned companion, Character* chara, string why)
+    /// <param name="rise"> Out of sitting or lying, it gets up where it is. False when it is put somewhere else this moment. </param>
+    private void StopLoop(Summoned companion, Character* chara, string why, bool rise = true)
     {
         // One that was only waiting to begin is simply not begun.
         if (companion.Loop == null)
@@ -1134,8 +1783,14 @@ internal sealed unsafe class CompanionService : IDisposable
         companion.Loop = null;
         var gait = companion.Steer.Gait;
         companion.Shown = gait;
-        SetBase(companion, chara, LegsFor(gait));
-        FileLog.Write($"companions: {companion.Name} stops {emote.Name} ({why})");
+
+        // Out of sitting or lying it gets up first, where it is, and only then goes anywhere.
+        var rises = rise && emote.Outro != 0 && gait == Gait.Idle;
+        SetBase(companion, chara, LegsFor(gait), rises ? emote.Outro : (ushort)0);
+        if (rises)
+            companion.RiseUntil = Environment.TickCount64 + (emote.Pose == PoseKind.Sleep ? 2400 : 1500);
+
+        FileLog.Write($"companions: {companion.Name} stops {emote.Name}{(rises ? $" and gets up (animation {emote.Outro})" : string.Empty)} ({why})");
     }
 
     /// <summary> Reads the emotes and the animations of walking and running from the game's sheets, once. </summary>
@@ -1161,6 +1816,10 @@ internal sealed unsafe class CompanionService : IDisposable
             }
 
             book = EmoteBook.Build(rows);
+            var poses = new List<string>();
+            foreach (var group in book.Poses)
+                poses.Add($"{group.Title} 1 to {group.Poses.Count}");
+            FileLog.Write($"companions: poses to play: {(poses.Count > 0 ? string.Join(", ", poses) : "none found in the game's sheets")}");
 
             // The animations of standing, walking, running and sprinting, by their names; they sit near the start.
             var found = legs;

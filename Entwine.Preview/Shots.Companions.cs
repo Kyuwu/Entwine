@@ -9,7 +9,10 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary> The pictures of the Companions card on the Scene tab: nobody yet, one, three, and one's settings folded open. </summary>
+/// <summary>
+/// The pictures of the Companions tab: nobody yet, one, three, the things a line can say, one's details with
+/// everything chosen, the lists behind Look and behind Emote or pose, and the tab in a wide window.
+/// </summary>
 internal static partial class Shots
 {
     private static readonly Vector2[] Widths = [new(470, 0), new(430, 0)];
@@ -39,6 +42,15 @@ internal static partial class Shots
             Emote(112, "Hug", 3753, "emote/hug"),
             Emote(105, "Pet", 3177, "emote/stroke_top"),
             Emote(16, "Wave", 706, "emote/goodbye_st"),
+
+            // The poses, as the game's sheet has them.
+            Pose(50, 643, "emote/sit", 642), Pose(95, 3132, "emote/s_pose01_loop", 3131), Pose(96, 3134, "emote/s_pose02_loop", 3133),
+            Pose(254, 8002, "emote/s_pose03_loop", 8001), Pose(255, 8004, "emote/s_pose04_loop", 8003),
+            Pose(52, 654, "emote/jmn", 653), Pose(97, 3136, "emote/j_pose01_loop", 3135), Pose(98, 3138, "emote/j_pose02_loop", 3137), Pose(117, 3771, "emote/j_pose03_loop", 3770),
+            Pose(88, 585, "emote/bed_liedown_loop", 584), Pose(100, 3142, "emote/l_pose01_loop", 3141), Pose(99, 3140, "emote/l_pose02_loop", 3139),
+            Pose(91, 3124, "emote/pose01_loop", 3123), Pose(92, 3126, "emote/pose02_loop", 3125), Pose(107, 3182, "emote/pose03_loop", 3181),
+            Pose(108, 3184, "emote/pose04_loop", 3183), Pose(218, 7405, "emote/pose05_loop", 7404), Pose(219, 7407, "emote/pose06_loop", 7406),
+            Pose(51, 644, "event_base/event_base_chair_end", 0), Pose(53, 655, "event_base/event_base_ground_end", 0), Pose(89, 586, "emote/bed_liedown_end", 0),
         ]));
 
         if (companions.Length == 0)
@@ -69,79 +81,102 @@ internal static partial class Shots
     private static EmoteEntry Emote(uint id, string name, ushort animation, string key)
         => new(id, name, true, 0, [new EmoteAnimation(animation, key, false)]);
 
+    private static EmoteEntry Pose(uint id, ushort animation, string key, ushort start)
+        => new(id, string.Empty, false, 0, [new EmoteAnimation(animation, key, true), new EmoteAnimation(start, start != 0 ? "start" : string.Empty, false)]);
+
     private static CompanionView Following => new(true, false, true, CompanionMode.Following, false, string.Empty);
 
     private static CompanionView Staying => new(true, false, true, CompanionMode.Staying, false, string.Empty);
 
     private static CompanionView Away => default;
 
+    /// <summary> The main window on its Companions tab, with this companion picked, or the first. </summary>
+    private static MainWindow CompanionsTab(FakeGame game, CompanionConfig? picked = null)
+    {
+        var window = new MainWindow(game.Plugin);
+        window.Show(MainWindow.Tab.Companions);
+        window.ShowCompanion(picked);
+        return window;
+    }
+
     private static void Companions()
     {
-        // Nobody yet: the card is one line, under the empty scene.
+        // Nobody yet: what companions are, and the one button.
         var none = CompanionGame();
         foreach (var width in Widths)
-            Shoot($"companions-none-{width.X:F0}", new MainWindow(none.Plugin), new Vector2(width.X, 440));
+            Shoot($"companions-none-{width.X:F0}", CompanionsTab(none), new Vector2(width.X, 440));
 
-        // One, summoned and following: it is in the scene above, and on one line in the card.
+        // One, summoned and following: on one line in the list, and everything about it under that.
         var one = CompanionGame(("Lina Faye", Following));
         foreach (var width in Widths)
-            Shoot($"companions-one-{width.X:F0}", new MainWindow(one.Plugin), new Vector2(width.X, 520));
+            Shoot($"companions-one-{width.X:F0}", CompanionsTab(one), new Vector2(width.X, 900));
 
-        // Three: one following, one told to stay, one not summoned.
-        var three = CompanionGame(("Lina Faye", Following), ("Tali Moon", Staying), ("Companion Three", Away));
+        // Three: one following and the user's target, one told to stay, one not summoned.
+        var three = CompanionGame(("Lina Faye", Following with { Targeted = true }), ("Tali Moon", Staying), ("Companion Three", Away));
         foreach (var width in Widths)
-            Shoot($"companions-three-{width.X:F0}", new MainWindow(three.Plugin), new Vector2(width.X, 660));
+            Shoot($"companions-three-{width.X:F0}", CompanionsTab(three), new Vector2(width.X, 960));
 
-        // On its way back after a zone change, one that the game is still making, and one with something to say.
+        // The second of the three picked: the mark moves, and the details are its own.
+        Shoot("companions-three-second", CompanionsTab(three, three.Config.Companions![1]), new Vector2(470, 960));
+
+        // What a line can say: on its way back after a zone change, still being made, something to say, a look that
+        // could not be put on with the way to try again, sitting, and standing in the user.
         var states = CompanionGame(
             ("Lina Faye", new CompanionView(false, true, false, CompanionMode.Following, false, string.Empty)),
             ("Tali Moon", new CompanionView(true, false, false, CompanionMode.Following, false, string.Empty)),
-            ("Wilhelmina Featherstone", new CompanionView(false, false, false, CompanionMode.Staying, false, "4 companions can be out at once.")));
+            ("Wilhelmina Featherstone", new CompanionView(false, false, false, CompanionMode.Staying, false, "4 companions can be out at once.")),
+            ("Mira Sol", Following with { LookProblem = "Glamourer holds its look locked." }),
+            ("Nym Tavi", Following with { Looping = true, Seated = true }),
+            ("Emi Ro", Staying with { Looping = true, StandingIn = true, LookProblem = "That design is gone from Glamourer. Pick another." }));
         foreach (var width in Widths)
-            Shoot($"companions-states-{width.X:F0}", new MainWindow(states.Plugin), new Vector2(width.X, 440));
+            Shoot($"companions-states-{width.X:F0}", CompanionsTab(states, states.Config.Companions![3]), new Vector2(width.X, 1150));
 
-        // One's settings folded open, with a design, a collection and a profile of the user's own chosen.
+        // One's details with a design, a collection and a profile of the user's own chosen, and everything it can do switched on.
         var details = CompanionGame(("Lina Faye", Following), ("Tali Moon", Away));
         var lina = details.Config.Companions![0];
         (lina.Look, lina.Design, lina.DesignName) = (CompanionLook.Design, details.Companions.Looks.Designs[2].Id, details.Companions.Looks.Designs[2].Name);
         (lina.Collection, lina.CollectionId, lina.CollectionName) = (CompanionCollection.Chosen, details.Companions.Looks.Collections[1].Id, details.Companions.Looks.Collections[1].Name);
         lina.Mirrors = true;
-        lina.Emote = 16;
+        lina.StandsInMe = true;
+        lina.LooksAtMe = CompanionGaze.Always;
+        lina.Emote = 97;
         foreach (var width in Widths)
-        {
-            var window = new MainWindow(details.Plugin);
-            window.ShowCompanion(lina);
-            Shoot($"companions-details-{width.X:F0}", window, new Vector2(width.X, 1000));
-        }
+            Shoot($"companions-details-{width.X:F0}", CompanionsTab(details, lina), new Vector2(width.X, 930));
 
         // The same for one that is not out and still has everything as it starts: a copy of the user.
         foreach (var width in Widths)
-        {
-            var window = new MainWindow(details.Plugin);
-            window.ShowCompanion(details.Config.Companions[1]);
-            Shoot($"companions-details-new-{width.X:F0}", window, new Vector2(width.X, 1000));
-        }
+            Shoot($"companions-details-new-{width.X:F0}", CompanionsTab(details, details.Config.Companions[1]), new Vector2(width.X, 930));
 
         // The list behind Look: the two ready-made choices, then the user's own designs.
-        var listed = new MainWindow(details.Plugin);
-        listed.ShowCompanion(details.Config.Companions[1]);
-        Shoot("companions-look-list", listed, new Vector2(470, 1000), 1f, new Vector2(370, 603));
+        Shoot("companions-look-list", CompanionsTab(details, details.Config.Companions[1]), new Vector2(470, 900), 1f, LookCombo);
+
+        // The list behind Emote or pose: the poses in their groups, then the emotes.
+        Shoot("companions-emote-list", CompanionsTab(details, details.Config.Companions[1]), new Vector2(470, 1150), 1f, EmoteCombo);
 
         // A name that is none yet, as it is being typed.
-        var naming = new MainWindow(details.Plugin);
-        naming.ShowCompanion(details.Config.Companions[1]);
+        var naming = CompanionsTab(details, details.Config.Companions[1]);
         typeof(MainWindow).GetField("companionNamed", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(naming, details.Config.Companions[1]);
         typeof(MainWindow).GetField("companionName", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(naming, "Tali");
-        Shoot("companions-name-problem", naming, new Vector2(430, 1000));
+        Shoot("companions-name-problem", naming, new Vector2(430, 960));
 
         // With large text, at the narrowest window.
-        var big = new MainWindow(details.Plugin);
-        big.ShowCompanion(lina);
-        Shoot("companions-details-big", big, new Vector2(430, 1000) * 1.5f, 1.5f);
+        Shoot("companions-details-big", CompanionsTab(details, lina), new Vector2(430, 930) * 1.5f, 1.5f);
+
+        // In a wide window the details stand beside the list.
+        Shoot("companions-wide", CompanionsTab(three), new Vector2(900, 640));
+
+        // The Scene tab keeps its own card for a summoned companion, like anybody else in the scene.
+        var scene = new MainWindow(three.Plugin);
+        scene.Show(MainWindow.Tab.Scene);
+        Shoot("companions-scene", scene, new Vector2(470, 660));
 
         // Its parts, on the Other characters page, which is there for companions also with setting up by hand off.
         var settings = new SettingsWindow(details.Plugin);
         SetPage(settings, SettingsWindow.Page.Others, "Lina Faye");
         Shoot("companions-parts", settings, new Vector2(800, 760));
     }
+
+    // Where the drop-downs of the details are in a 470 px window with two companions listed, to open them for a picture.
+    private static readonly Vector2 LookCombo = new(370, 462);
+    private static readonly Vector2 EmoteCombo = new(350, 794);
 }

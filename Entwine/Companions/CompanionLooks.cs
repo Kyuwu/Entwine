@@ -29,6 +29,7 @@ internal readonly record struct LookChoice(Guid Id, string Name);
 ///             Glamourer.ApplyState                   (object state, int objectIndex, uint key, ulong flags) -> int
 ///             Glamourer.ApplyDesign                  (Guid design, int objectIndex, uint key, ulong flags) -> int
 ///             Glamourer.RevertStateName              (string name, uint key, ulong flags) -> int
+///             Glamourer.CanUnlock                    (int objectIndex, uint key) -> (int, bool isLocked, bool canUnlock)
 /// Penumbra    Penumbra.ApiVersion.V5                 () -> (int, int)
 ///             Penumbra.GetCollections.V5             () -> Dictionary&lt;Guid, string&gt;
 ///             Penumbra.GetCollectionForObject.V5     (int objectIndex) -> (bool, bool, (Guid, string))
@@ -44,7 +45,9 @@ internal readonly record struct LookChoice(Guid Id, string Name);
 internal sealed class CompanionLooks
 {
     // Glamourer's flags: 1 once, 2 what is worn, 4 how the body is made, 8 lock. A design goes on once; a copied
-    // look and a revert cover what is worn and the body, and nothing is ever locked.
+    // look and a revert cover what is worn and the body. Entwine never locks anything, and its key is always 0: a
+    // look that is refused as locked (answer 6) is locked by somebody else, most often by Glamourer itself while it
+    // waits for the body to be drawn again (see CompanionService.WatchBody for why that wait once never ended).
     private const ulong DesignFlags = 1 | 2 | 4;
     private const ulong StateFlags = 2 | 4;
 
@@ -127,9 +130,11 @@ internal sealed class CompanionLooks
     /// The collection a companion's mods come from, set before it is drawn so that it is drawn with it. True when
     /// Penumbra was told something that a companion already drawn needs to be drawn again for.
     /// </summary>
-    public bool AssignCollection(CompanionConfig companion, int objectIndex, int userIndex, out bool settingsChanged)
+    /// <param name="result"> What became of it: fine, or why the companion does not have its collection, for its row. </param>
+    public bool AssignCollection(CompanionConfig companion, int objectIndex, int userIndex, out bool settingsChanged, out LookResult result)
     {
         settingsChanged = false;
+        result = LookResult.Fine;
         var who = companion.Name;
         switch (companion.Collection)
         {
@@ -152,6 +157,7 @@ internal sealed class CompanionLooks
             default:
             {
                 var changed = false;
+                var answer = LookResult.NoPlugin;
                 Try($"giving {who} its collection in Penumbra", () =>
                 {
                     Guid wanted;
@@ -162,6 +168,7 @@ internal sealed class CompanionLooks
                         if (!valid || mine.Item1 == Guid.Empty)
                         {
                             FileLog.Write($"companions: {who}: Penumbra names no collection for your own character, so {who} keeps Penumbra's own choice");
+                            answer = new LookResult(LookOutcome.Failed, "Penumbra names no collection for your own character.");
                             return;
                         }
 
@@ -173,12 +180,21 @@ internal sealed class CompanionLooks
                     }
 
                     var (code, old) = SetCollection(objectIndex, wanted, allowCreate: true);
+                    answer = LookCodes.Penumbra(code);
 
                     // 0 is done, 1 is "it had that one already".
                     if (code is 0 or 1)
                     {
                         changed = code == 0;
                         FileLog.Write($"companions: {who}: Penumbra collection \"{name}\"{(code == 1 ? " (as before)" : old is { } was ? $" (was \"{was.Item2}\")" : string.Empty)}");
+
+                        // And asked back, to be sure: what Penumbra now names for it is the one that was wanted.
+                        var (known, _, now) = Gate<int, (bool, bool, (Guid, string))>("Penumbra.GetCollectionForObject.V5").InvokeFunc(objectIndex);
+                        if (known && now.Item1 != wanted)
+                        {
+                            FileLog.Write($"companions: {who}: asked back, Penumbra names the collection \"{now.Item2}\" for it, not \"{name}\"");
+                            answer = new LookResult(LookOutcome.Failed, $"Penumbra uses the collection \"{now.Item2}\" for it, not \"{name}\".");
+                        }
                     }
                     else
                     {
@@ -186,6 +202,7 @@ internal sealed class CompanionLooks
                     }
                 });
 
+                result = answer;
                 if (changed && !companion.CollectionAssigned)
                 {
                     companion.CollectionAssigned = true;
@@ -200,54 +217,132 @@ internal sealed class CompanionLooks
     private static (int Code, (Guid, string)? Old) SetCollection(int objectIndex, Guid? collection, bool allowCreate)
         => Gate<int, Guid?, bool, bool, (int, (Guid, string)?)>("Penumbra.SetCollectionForObject.V5").InvokeFunc(objectIndex, collection, allowCreate, true);
 
-    /// <summary> What a companion wears and how its body is made, once it is drawn. True when Glamourer took it. </summary>
-    public bool Dress(CompanionConfig companion, int objectIndex, int userIndex)
+    /// <summary>
+    /// What a companion wears and how its body is made, once it is drawn. Nothing is taken back first: the user's own
+    /// look goes on whole, and a design goes over the user's own look, so what a look before left never shows.
+    /// </summary>
+    /// <param name="fresh">
+    /// The look is put on from scratch. Otherwise it is put on again after a redraw: then a design goes on by itself,
+    /// without the user's look under it first, so that nothing changes where the look is still on. (Going to the
+    /// user's look and back to the design would have Glamourer ask for a redraw each time, round and round.)
+    /// </param>
+    /// <param name="applied"> Glamourer took something, which is put back when the companion goes. </param>
+    /// <returns> What Glamourer answered, in words for the companion's row when it is not fine. </returns>
+    public LookResult Dress(CompanionConfig companion, int objectIndex, int userIndex, bool fresh, out bool applied)
     {
         var who = companion.Name;
-        var applied = false;
+        var took = false;
+        var result = LookResult.NoPlugin;
         switch (companion.Look)
         {
             case CompanionLook.Me:
                 Try($"copying your look onto {who} with Glamourer", () =>
                 {
-                    var (code, state) = Gate<int, uint, (int, string?)>("Glamourer.GetStateBase64").InvokeFunc(userIndex, 0u);
-                    if (code != 0 || string.IsNullOrEmpty(state))
-                    {
-                        FileLog.Write($"companions: {who}: Glamourer gave no look for your own character (it answered {code}); {who} keeps the game's own copy of you");
-                        return;
-                    }
-
-                    var took = Gate<object, int, uint, ulong, int>("Glamourer.ApplyState").InvokeFunc(state, objectIndex, 0u, StateFlags);
-                    applied = took == 0;
-                    FileLog.Write(applied
-                        ? $"companions: {who}: looks as you do now, through Glamourer"
-                        : $"companions: {who}: Glamourer did not put your look on it (it answered {took})");
+                    result = CopyUser(who, objectIndex, userIndex, quiet: false, ref took);
                 });
                 break;
 
             case CompanionLook.Design:
                 Try($"putting a Glamourer design on {who}", () =>
                 {
-                    var took = Gate<Guid, int, uint, ulong, int>("Glamourer.ApplyDesign").InvokeFunc(companion.Design, objectIndex, 0u, DesignFlags);
-                    applied = took == 0;
-                    FileLog.Write(applied
+                    // Over the user's own look as it is now, so that every design starts from the same body and
+                    // clothes, whatever was on before. When that is refused the design is too, and says why.
+                    if (fresh)
+                    {
+                        var under = CopyUser(who, objectIndex, userIndex, quiet: true, ref took);
+                        if (under.Outcome == LookOutcome.Locked)
+                        {
+                            result = under;
+                            return;
+                        }
+                    }
+
+                    var code = Gate<Guid, int, uint, ulong, int>("Glamourer.ApplyDesign").InvokeFunc(companion.Design, objectIndex, 0u, DesignFlags);
+                    result = LookCodes.Glamourer(code);
+                    took |= code == 0;
+                    FileLog.Write(code == 0
                         ? $"companions: {who}: wears the Glamourer design \"{companion.DesignName}\""
-                        : $"companions: {who}: Glamourer did not put the design \"{companion.DesignName}\" on it (it answered {took}{(took == 4 ? ": no such design any more" : string.Empty)})");
+                        : $"companions: {who}: Glamourer did not put the design \"{companion.DesignName}\" on it (it answered {code}: {Meaning(code)}){LockNote(objectIndex, code)}");
                 });
+                break;
+
+            default:
+                result = LookResult.Fine;
                 break;
         }
 
-        return applied;
+        applied = took;
+        return result;
     }
 
-    /// <summary> A companion's Customize+ profile, once it is drawn. The temporary profile Customize+ made for it, if it made one. </summary>
-    public Guid? Shape(CompanionConfig companion, int objectIndex, int userIndex)
+    /// <summary> The user's own look, as Glamourer has it, put on a companion whole. </summary>
+    private LookResult CopyUser(string who, int objectIndex, int userIndex, bool quiet, ref bool took)
     {
-        if (companion.Profile == CompanionProfile.Leave)
-            return null;
+        var (code, state) = Gate<int, uint, (int, string?)>("Glamourer.GetStateBase64").InvokeFunc(userIndex, 0u);
+        if (code != 0 || string.IsNullOrEmpty(state))
+        {
+            FileLog.Write($"companions: {who}: Glamourer gave no look for your own character (it answered {code}: {Meaning(code)}); {who} keeps the game's own copy of you");
+            return code == 6
+                ? new LookResult(LookOutcome.Locked, "Glamourer holds your own character's look locked.")
+                : new LookResult(LookOutcome.Failed, $"Glamourer gave no look for your own character (it answered {code}).");
+        }
 
+        var answer = Gate<object, int, uint, ulong, int>("Glamourer.ApplyState").InvokeFunc(state, objectIndex, 0u, StateFlags);
+        took |= answer == 0;
+        if (answer != 0)
+            FileLog.Write($"companions: {who}: Glamourer did not put your look on it (it answered {answer}: {Meaning(answer)}){LockNote(objectIndex, answer)}");
+        else if (!quiet)
+            FileLog.Write($"companions: {who}: looks as you do now, through Glamourer");
+
+        return LookCodes.Glamourer(answer);
+    }
+
+    private static string Meaning(int code) => code switch
+    {
+        0 => "done",
+        1 => "nothing to do",
+        2 => "it does not see the character",
+        3 => "not a person's body",
+        4 => "no such design any more",
+        5 => "something in it cannot be worn",
+        6 => "its look is locked under somebody else's key",
+        7 or 8 => "it could not read the look",
+        _ => "an error of its own",
+    };
+
+    /// <summary> For the log, after a refusal for a lock: what Glamourer itself says about the lock. Empty when it cannot be asked. </summary>
+    private string LockNote(int objectIndex, int code)
+    {
+        if (code != 6)
+            return string.Empty;
+
+        var note = string.Empty;
+        Try("asking Glamourer about the lock", () =>
+        {
+            var (answer, locked, opens) = Gate<int, uint, (int, bool, bool)>("Glamourer.CanUnlock").InvokeFunc(objectIndex, 0u);
+            note = $"; asked about the lock, Glamourer says (answer {answer}): locked {(locked ? "yes" : "no")}, opens for Entwine {(opens ? "yes" : "no")}";
+        });
+        return note;
+    }
+
+    /// <summary>
+    /// A companion's Customize+ profile, once it is drawn. <paramref name="temporary"/> is the temporary profile
+    /// Customize+ holds for it from before, which goes first, and the one it made now, if it made one.
+    /// </summary>
+    public LookResult Shape(CompanionConfig companion, int objectIndex, int userIndex, ref Guid? temporary)
+    {
         var who = companion.Name;
+        if (temporary is { } before)
+        {
+            DropProfile(who, before);
+            temporary = null;
+        }
+
+        if (companion.Profile == CompanionProfile.Leave)
+            return LookResult.Fine;
+
         Guid? made = null;
+        var result = LookResult.NoPlugin;
         Try($"giving {who} a Customize+ profile", () =>
         {
             var profile = companion.ProfileId;
@@ -257,7 +352,9 @@ internal sealed class CompanionLooks
                 var (found, active) = Gate<ushort, (int, Guid?)>("CustomizePlus.Profile.GetActiveProfileIdOnCharacter").InvokeFunc((ushort)userIndex);
                 if (found != 0 || active is not { } mine)
                 {
+                    // No profile on the user is no fault: the companion then has none either.
                     FileLog.Write($"companions: {who}: your own character has no Customize+ profile active, so {who} gets none");
+                    result = LookResult.Fine;
                     return;
                 }
 
@@ -268,41 +365,41 @@ internal sealed class CompanionLooks
             if (read != 0 || string.IsNullOrEmpty(data))
             {
                 FileLog.Write($"companions: {who}: Customize+ could not hand out the profile \"{name}\" (it answered {read})");
+                result = read == 0 ? new LookResult(LookOutcome.Failed, "Customize+ handed out an empty profile.") : LookCodes.Customize(read);
+                if (result.Outcome == LookOutcome.NotReady)
+                    result = new LookResult(LookOutcome.Failed, result.Problem);
                 return;
             }
 
-            var (code, temporary) = Gate<ushort, string, (int, Guid?)>("CustomizePlus.Profile.SetTemporaryProfileOnCharacter").InvokeFunc((ushort)objectIndex, data);
-            made = code == 0 ? temporary : null;
+            var (code, temporaryId) = Gate<ushort, string, (int, Guid?)>("CustomizePlus.Profile.SetTemporaryProfileOnCharacter").InvokeFunc((ushort)objectIndex, data);
+            made = code == 0 ? temporaryId : null;
+            result = LookCodes.Customize(code);
             FileLog.Write(code == 0
                 ? $"companions: {who}: Customize+ profile \"{name}\""
                 : $"companions: {who}: Customize+ did not put the profile \"{name}\" on it (it answered {code})");
         });
-        return made;
+        temporary = made;
+        return result;
     }
 
-    /// <summary>
-    /// Tidies up after a companion that is gone: what Glamourer remembers under its name is put back, and the
-    /// temporary Customize+ profile goes. The collection stays assigned in Penumbra, as the companion's own.
-    /// </summary>
-    public void Undress(string who, bool glamourerApplied, Guid? customizeProfile)
+    /// <summary> What Glamourer remembers of a look it was given under a companion's name is put back to the game's own. </summary>
+    public void Revert(string who)
     {
-        if (glamourerApplied)
+        Try($"putting back what Glamourer remembers of {who}", () =>
         {
-            Try($"putting back what Glamourer remembers of {who}", () =>
-            {
-                var code = Gate<string, uint, ulong, int>("Glamourer.RevertStateName").InvokeFunc(who, 0u, StateFlags);
-                FileLog.Write($"companions: {who}: Glamourer forgets the look it was given (it answered {code})");
-            });
-        }
+            var code = Gate<string, uint, ulong, int>("Glamourer.RevertStateName").InvokeFunc(who, 0u, StateFlags);
+            FileLog.Write($"companions: {who}: Glamourer forgets the look it was given (it answered {code}: {Meaning(code)})");
+        });
+    }
 
-        if (customizeProfile is { } profile)
+    /// <summary> A temporary Customize+ profile made for a companion goes. </summary>
+    public void DropProfile(string who, Guid profile)
+    {
+        Try($"taking {who}'s temporary Customize+ profile away", () =>
         {
-            Try($"taking {who}'s temporary Customize+ profile away", () =>
-            {
-                var code = Gate<Guid, int>("CustomizePlus.Profile.DeleteTemporaryProfileByUniqueId").InvokeFunc(profile);
-                FileLog.Write($"companions: {who}: its temporary Customize+ profile is gone (Customize+ answered {code})");
-            });
-        }
+            var code = Gate<Guid, int>("CustomizePlus.Profile.DeleteTemporaryProfileByUniqueId").InvokeFunc(profile);
+            FileLog.Write($"companions: {who}: its temporary Customize+ profile is gone (Customize+ answered {code})");
+        });
     }
 
     // ---- asking ----
