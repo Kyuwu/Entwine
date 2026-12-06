@@ -71,6 +71,7 @@ var scenes = t.Passed + t.Failed - solver;
 HandTests.Run(t);
 HandLookTests.Run(t);
 HoldSeatedTests.Run(t);
+NaturalHoldTests.Run(t);
 EmoteTests.Run(t);
 EmoteLetGoTests.Run(t);
 StayTests.Run(t);

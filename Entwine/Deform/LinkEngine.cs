@@ -786,6 +786,18 @@ internal sealed partial class LinkEngine
     /// </summary>
     public const float TakeAfter = 0.3f;
 
+    // Where a held hand still sits as a hand does (see Sits). Each has a figure for a hold to begin and a wider
+    // one for a hold that is on, so a hold at the edge does not come and go.
+
+    /// <summary> How far in from its own shoulder a held hand may be, in half shoulder widths: 1 is the middle of the body. </summary>
+    public const float AcrossTake = 1.35f, AcrossKeep = 1.75f;
+
+    /// <summary> Behind its own back: this far behind the shoulders, in arm lengths, and at once this far in over the body, in half shoulder widths. </summary>
+    public const float BehindTake = 0.10f, BehindKeep = 0.16f, BehindInTake = 0.4f, BehindInKeep = 0.6f;
+
+    /// <summary> How far two holds between the same two bodies may cross (see Crossing), in metres. </summary>
+    public const float CrossTake = 0.03f, CrossKeep = 0.10f;
+
     /// <summary>
     /// How fast a hold takes in that the animation swings the two hands apart, in grab distances a second. An
     /// emote throwing an arm out for a moment is over before the hold notices; hands that stay apart loosen it
@@ -1914,9 +1926,101 @@ internal sealed partial class LinkEngine
         return distance > limit && distance > 1e-6f ? hand.ShoulderWorld + fromShoulder * (limit / distance) : point;
     }
 
+    /// <summary> The other of the game's two arms on the same body, when it could be read this frame. </summary>
+    private static HandState? OtherArm(HandState hand)
+    {
+        if (!hand.Standard)
+            return null;
+
+        foreach (var other in hand.Owner.Hands)
+        {
+            if (!ReferenceEquals(other, hand) && other.Standard && other.Found && other.IsRight != hand.IsRight)
+                return other;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a hand held at <paramref name="meet"/> sits as a hand does: out in front of its own body or off to
+    /// its own side. Not across the body past its middle, as a left hand taken to the right hip, and not behind
+    /// its own back, as when the one it holds stands behind or the two have turned since they took hold. A hand
+    /// out to its own side may well be behind: that is being led by the hand. Measured from the shoulder along the
+    /// body's own side and front, which go by the two shoulders and the spine, so sitting, lying and a twisted
+    /// upper body count as they look. A hold that is on keeps on a little further than a new one begins
+    /// (<paramref name="keep"/>). Only the game's own arms have a side to tell; any other limb always sits.
+    /// </summary>
+    private static bool Sits(HandState hand, Vector3 meet, bool keep)
+    {
+        if (!hand.Standard || hand.Owner.Editor is not { } editor)
+            return true;
+
+        // Toward the hand's own side: along the line of the two shoulders, or the body's own when only one arm is there.
+        Vector3 side;
+        float half;
+        var top = hand.ShoulderWorld;
+        if (OtherArm(hand) is { } other && Vector3.Distance(hand.ShoulderWorld, other.ShoulderWorld) is > 1e-4f and var width)
+        {
+            side = (hand.ShoulderWorld - other.ShoulderWorld) / width;
+            half = width * 0.5f;
+            top = (hand.ShoulderWorld + other.ShoulderWorld) * 0.5f;
+        }
+        else
+        {
+            side = Vector3.Normalize(editor.DirectionToWorld(hand.IsRight ? -Vector3.UnitX : Vector3.UnitX));
+            half = hand.ReachWorld * 0.3f;
+        }
+
+        // Up along the upper body, lower spine to shoulders, where the body has a spine; otherwise as the body stands.
+        var up = editor.DirectionToWorld(Vector3.UnitY);
+        if (hand.Owner.HasLeanPivot && Vector3.DistanceSquared(top, hand.Owner.LeanPivot) > half * half * 0.25f)
+            up = top - hand.Owner.LeanPivot;
+        up -= side * Vector3.Dot(up, side);
+        if (up.LengthSquared() < 1e-8f)
+            return true;
+
+        up = Vector3.Normalize(up);
+        var front = hand.IsRight ? Vector3.Cross(up, side) : Vector3.Cross(side, up);
+
+        var from = meet - hand.ShoulderWorld;
+        var inward = -Vector3.Dot(from, side);
+        var behind = -Vector3.Dot(from, front);
+
+        // Across: the middle of the body is half a shoulder width in from the shoulder.
+        if (inward > half * (keep ? AcrossKeep : AcrossTake))
+            return false;
+
+        // Behind the back: behind the shoulders and in over the body at once.
+        return !(behind > hand.ReachWorld * (keep ? BehindKeep : BehindTake) && inward > half * (keep ? BehindInKeep : BehindInTake));
+    }
+
+    /// <summary>
+    /// How far two holds between the same two bodies cross each other, in metres: how much further apart the
+    /// shoulders of the hands that hold are than they would be the other way round. Above zero the arms make an X,
+    /// as right hand in right and left in left between two who face each other; face to face each hand belongs in
+    /// the one straight across, and one behind the other each in the one on its own side.
+    /// </summary>
+    private static float Crossing(HandState a, HandState b, HandState otherA, HandState otherB)
+        => Vector3.Distance(a.ShoulderWorld, b.ShoulderWorld) + Vector3.Distance(otherA.ShoulderWorld, otherB.ShoulderWorld)
+           - Vector3.Distance(a.ShoulderWorld, otherB.ShoulderWorld) - Vector3.Distance(otherA.ShoulderWorld, b.ShoulderWorld);
+
+    /// <summary> The other two arms of these two bodies are to hold each other this frame, and this hold would cross that one. </summary>
+    private static bool CrossesTheOther(HandState a, HandState b)
+    {
+        if (OtherArm(a) is not { } otherA || OtherArm(b) is not { } otherB)
+            return false;
+        if (!ReferenceEquals(otherA.Wanted, otherB) || !ReferenceEquals(otherB.Wanted, otherA))
+            return false;
+
+        var holding = ReferenceEquals(a.Partner, b) && ReferenceEquals(b.Partner, a);
+        return Crossing(a, b, otherA, otherB) > (holding ? CrossKeep : CrossTake);
+    }
+
     /// <summary>
     /// Decides which hands should hold which. Two hands that are holding stay together; nobody else can take
-    /// either of them. The rest pair up closest first, every hand in at most one pair.
+    /// either of them. The rest pair up closest first, every hand in at most one pair. No hold is taken, and none
+    /// kept, that has a hand across its own body or behind its own back (see <see cref="Sits"/>), and two bodies
+    /// never hold both hands with their arms crossed (see <see cref="Crossing"/>).
     /// </summary>
     private void PairHands(IReadOnlyList<Member> members, bool allowed, float dt)
     {
@@ -1952,6 +2056,11 @@ internal sealed partial class LinkEngine
             if (HeldGapOf(hand, partner) >= limit)
                 continue;
 
+            // Nor does a hold stay that no longer sits: one of the two turned round, or stepped behind the other.
+            var held = MeetingPoint(hand, partner, out _);
+            if (!Sits(hand, held, true) || !Sits(partner, held, true) || CrossesTheOther(hand, partner))
+                continue;
+
             hand.Wanted = partner;
             partner.Wanted = hand;
         }
@@ -1978,6 +2087,11 @@ internal sealed partial class LinkEngine
                 if (gap >= limit)
                     continue;
 
+                // Only where both hands would sit as hands do: neither across its own body nor behind its own back.
+                var meet = MeetingPoint(a, b, out _);
+                if (!Sits(a, meet, holding || resume) || !Sits(b, meet, holding || resume))
+                    continue;
+
                 // Two hands that have only just come close take hold once they have stayed close a moment; and not at
                 // all between two about to hug, as the hug comes first (see HugAhead).
                 if (!holding)
@@ -1992,7 +2106,13 @@ internal sealed partial class LinkEngine
                         continue;
                 }
 
-                handPairs.Add((holding || resume ? gap * 0.5f : gap, a, b));
+                // Between two bodies with both arms free, each hand goes for the one it does not have to cross over
+                // for: the other one counts as further off by as much as the arms would cross.
+                var score = holding || resume ? gap * 0.5f : gap;
+                if (!holding && !resume && OtherArm(a) is { } otherA && OtherArm(b) is { } otherB)
+                    score += MathF.Max(0f, Crossing(a, b, otherA, otherB));
+
+                handPairs.Add((score, a, b));
             }
         }
 
@@ -2009,7 +2129,7 @@ internal sealed partial class LinkEngine
         handPairs.Sort(static (x, y) => x.Score.CompareTo(y.Score));
         foreach (var (_, a, b) in handPairs)
         {
-            if (a.Wanted != null || b.Wanted != null)
+            if (a.Wanted != null || b.Wanted != null || CrossesTheOther(a, b))
                 continue;
 
             a.Wanted = b;
