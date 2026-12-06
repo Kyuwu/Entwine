@@ -570,6 +570,32 @@ internal static class Ui
         return start;
     }
 
+    private static readonly Stack<Vector2> RowEnds = new();
+
+    /// <summary>
+    /// Starts a row like the ones above for a control of the caller's own: the name on the left with what it does
+    /// behind a small sign, and the cursor where a control this wide begins at the right edge, with that width set
+    /// for the next item. Draw the control, then always close with <see cref="EndRow"/>.
+    /// </summary>
+    public static void BeginRow(string label, string description, float control)
+    {
+        ImGui.PushID(label);
+        var start = RowText(label, description, control, out var end);
+        RowEnds.Push(end);
+        ImGui.SetCursorPos(new Vector2(start.X + ImGui.GetContentRegionAvail().X - control, start.Y));
+        ImGui.SetNextItemWidth(control);
+    }
+
+    public static void EndRow()
+    {
+        ImGui.SetCursorPos(RowEnds.Pop());
+        ImGui.Dummy(Vector2.Zero);
+        ImGui.PopID();
+    }
+
+    /// <summary> How wide the control of a row with a choice or a slider is. </summary>
+    public static float RowControl => 190f * S;
+
     /// <summary> A thin line between rows inside a card. </summary>
     public static void RowLine()
     {

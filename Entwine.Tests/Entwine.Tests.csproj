@@ -43,6 +43,9 @@
     <Compile Include="..\Entwine\Pairing\SyncPlugins.cs" Link="Plugin\SyncPlugins.cs" />
     <Compile Include="..\Entwine\Toys\ToyMapping.cs" Link="Plugin\ToyMapping.cs" />
     <Compile Include="..\Entwine\Toys\ToyLink.cs" Link="Plugin\ToyLink.cs" />
+    <Compile Include="..\Entwine\Companions\CompanionData.cs" Link="Plugin\CompanionData.cs" />
+    <Compile Include="..\Entwine\Companions\Steering.cs" Link="Plugin\Steering.cs" />
+    <Compile Include="..\Entwine\Companions\EmoteBook.cs" Link="Plugin\EmoteBook.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The mailbox server itself, so one check can run through the real thing. -->

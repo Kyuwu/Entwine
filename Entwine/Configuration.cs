@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
 
     public int Version { get; set; } = 0;
 
@@ -153,6 +153,14 @@ public class Configuration : IPluginConfiguration
     /// <summary> Characters the user added to the scene, to bring them back after a reload. </summary>
     public List<string>? SceneNames { get; set; }
 
+    // ---- companions ----
+
+    /// <summary>
+    /// The user's companions: characters of their own making that can be summoned beside them. Each has its parts
+    /// saved under its name in <see cref="Setups"/>, like any character set up by hand. Replaced, never changed in place.
+    /// </summary>
+    public List<Companions.CompanionConfig>? Companions { get; set; }
+
     // ---- test motion ----
 
     public string TestBone { get; set; } = "n_hara";
@@ -247,6 +255,9 @@ public class Configuration : IPluginConfiguration
         ToyMost = float.IsFinite(ToyMost) ? Math.Clamp(ToyMost, 0f, 1f) : 0.7f;
         if (!Toys.ToyLink.TryParse(ToyAddress, out _))
             ToyAddress = Toys.ToyLink.DefaultAddress;
+        // Version 8 brought companions. Settings from before have none, and nothing else of theirs changes: the
+        // setups made by hand stay as they are, whether or not a companion is later given one of their names.
+        Companions = Entwine.Companions.CompanionConfig.SanitizeAll(Companions);
         Setups ??= [];
         SceneNames ??= [];
         PreferOwn ??= [];
@@ -301,6 +312,18 @@ public class Configuration : IPluginConfiguration
         }
 
         return null;
+    }
+
+    /// <summary> True when one of the user's companions has this name. </summary>
+    public bool IsCompanion(string name)
+    {
+        foreach (var companion in Companions ?? [])
+        {
+            if (string.Equals(companion.Name, name, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 
     public bool PrefersOwn(string name) => PreferOwn != null && PreferOwn.Contains(name);

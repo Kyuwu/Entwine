@@ -58,8 +58,8 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Entwine's own toasts, drawn as Lightless draws its notifications. </summary>
     internal ToastWindow Toasts { get; }
 
-    /// <summary> A trial: one summoned copy of the user's character, to see whether it lives outside GPose. </summary>
-    internal Companions.CompanionTrial Companion { get; }
+    /// <summary> The user's companions: characters made on this computer that are summoned beside them and follow them. </summary>
+    internal Companions.CompanionService Companions { get; }
 
     /// <summary> The toy link to Intiface Central. Connects to nothing until the user switches it on. </summary>
     internal Toys.ToyService Toys { get; }
@@ -85,7 +85,7 @@ public sealed class Plugin : IDalamudPlugin
         Toasts = new ToastWindow();
         Prompts = new PairPrompts(this);
         Toys = new Toys.ToyService(this);
-        Companion = new Companions.CompanionTrial();
+        Companions = new Companions.CompanionService(this);
         Overlay = new Overlay(this);
         Picker = new BonePicker(this);
         Placer = new HandPlacer(this);
@@ -177,8 +177,8 @@ public sealed class Plugin : IDalamudPlugin
         // The toys before anything else: a toy left running is the one thing that must not happen.
         Toys.Dispose();
 
-        // The summoned character goes while the game is still as the plugin knows it.
-        Companion.Dispose();
+        // The summoned characters go while the game is still as the plugin knows it.
+        Companions.Dispose();
 
         // First, so that no other plugin calls into a plugin that is half gone.
         Ipc.Dispose();
@@ -212,7 +212,7 @@ public sealed class Plugin : IDalamudPlugin
     private void OnFrameworkUpdate(IFramework framework)
     {
         Tracker.OnFrameworkUpdate(framework);
-        Companion.Tick();
+        Companions.Tick();
         try
         {
             Deformer.Maintain();

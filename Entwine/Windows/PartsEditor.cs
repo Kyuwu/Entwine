@@ -75,7 +75,9 @@ internal sealed partial class PartsEditor
         {
             Ui.Icon(FontAwesomeIcon.InfoCircle, Theme.Faint, framed: false);
             ImGui.SameLine(0f, 6f * S);
-            Ui.Wrapped($"Only changes what you see, never what {name} sees.");
+            Ui.Wrapped(Config.IsCompanion(name)
+                ? $"{name} is your companion: what it links with, and where it may be touched."
+                : $"Only changes what you see, never what {name} sees.");
         }
 
         DrawPartsCard(setup, member, has, mine ? null : name, mine ? "mine-parts" : null);

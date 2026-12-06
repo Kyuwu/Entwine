@@ -130,6 +130,8 @@ internal static partial class PairingChecks
         Check("settings: the old Hands switch is always on now; whoever had it off keeps holding hands switched off on the Touch card, whoever had it on keeps it on",
             wasOff.HandsEnabled && !handsOff.Holding && wasOn.HandsEnabled && handsOn.Holding && open.HandsEnabled && mine.Holding);
 
+        CompanionScenario();
+
         Console.WriteLine($"pairing, whole plugin twice: {passed} passed, {failed} failed");
         return failed;
     }

@@ -14,7 +14,7 @@ using Entwine.Windows;
 namespace Entwine.Preview;
 
 /// <summary> The pictures the preview takes: every tab and page, in the states people will actually see. </summary>
-internal static class Shots
+internal static partial class Shots
 {
     private sealed class FontPop : IDisposable
     {
@@ -53,6 +53,13 @@ internal static class Shots
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "toasts")
         {
             ToastShots();
+            return 0;
+        }
+
+        // ENTWINE_ONLY=companions takes only the pictures of the Companions card.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "companions")
+        {
+            Companions();
             return 0;
         }
 
@@ -160,6 +167,7 @@ internal static class Shots
         LongNames();
         Toys();
         ToastShots();
+        Companions();
 
         // The main window as somebody sees it the first time, and switched off.
         var fresh = new FakeGame();

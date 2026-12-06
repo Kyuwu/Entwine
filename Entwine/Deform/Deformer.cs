@@ -21,6 +21,9 @@ internal enum Origin
 
     /// <summary> It sent a setup, or it is the user's own character next to one that did. </summary>
     Pairs,
+
+    /// <summary> One of the user's own companions, summoned here. It leaves when it is dismissed. </summary>
+    Companion,
 }
 
 /// <summary> One character in the scene: who it is, where it is right now, and its working state. </summary>
@@ -39,8 +42,14 @@ internal sealed class SceneMember
     /// <summary> Added because of a setup a pair sent, and removed when that setup goes. </summary>
     public bool FromPairs;
 
+    /// <summary>
+    /// One of the user's own companions (see Companions.CompanionService): a character made on this computer. It uses
+    /// the setup saved under its name whatever else is set, and nothing about it is ever told to anybody.
+    /// </summary>
+    public bool FromCompanion;
+
     /// <summary> Added by the plugin rather than by the user. </summary>
-    public bool Automatic => FromParty || FromPairs;
+    public bool Automatic => FromParty || FromPairs || FromCompanion;
 
     /// <summary> The character is loaded and has a skeleton right now. </summary>
     public bool Present;
@@ -349,6 +358,13 @@ internal sealed unsafe class Deformer
                 setup = config.SetupFor(member.Name);
                 member.Source = SetupSource.Mine;
             }
+            else if (member.FromCompanion)
+            {
+                // The user's own companion: always the setup made here under its name, and never one that was sent.
+                member.Received = null;
+                setup = config.SetupFor(member.Name);
+                member.Source = SetupSource.Debug;
+            }
             else if (received != null && config.AcceptFromPairs && !(config.DebugSetups && config.PrefersOwn(member.Name)))
             {
                 setup = received.Setup;
@@ -459,9 +475,9 @@ internal sealed unsafe class Deformer
                 if (scene.Count >= MaxMembers)
                     return null;
 
-                member = new SceneMember(name) { FromParty = origin == Origin.Party, FromPairs = origin == Origin.Pairs };
+                member = new SceneMember(name) { FromParty = origin == Origin.Party, FromPairs = origin == Origin.Pairs, FromCompanion = origin == Origin.Companion };
                 scene.Add(member);
-                var why = origin switch { Origin.Party => ", from the party", Origin.Pairs => ", through a pair's setup", _ => string.Empty };
+                var why = origin switch { Origin.Party => ", from the party", Origin.Pairs => ", through a pair's setup", Origin.Companion => ", your companion", _ => string.Empty };
                 FileLog.Write($"scene: added {name} (object #{actor.ObjectIndex}{why})");
             }
             else if (origin == Origin.ByHand)
@@ -469,6 +485,11 @@ internal sealed unsafe class Deformer
                 // Added by hand, it stays whatever the party or the pairs do.
                 member.FromParty = false;
                 member.FromPairs = false;
+            }
+            else if (origin == Origin.Companion)
+            {
+                // An entry under a companion's name is the companion's from now, and goes when it is dismissed.
+                member.FromCompanion = true;
             }
 
             if (origin == Origin.ByHand)
@@ -490,7 +511,7 @@ internal sealed unsafe class Deformer
             if (!scene.Remove(member))
                 return;
 
-            if (byUser && member.Automatic)
+            if (byUser && member.Automatic && !member.FromCompanion)
                 leftOut.Add(member.Name);
 
             if (ReferenceEquals(TestMover, member))
@@ -503,6 +524,25 @@ internal sealed unsafe class Deformer
             RememberScene();
         }
     }
+
+    /// <summary> Puts one of the user's summoned companions in the scene, with the setup saved under its name. Null when the scene is full. </summary>
+    public SceneMember? AddCompanion(IGameObject actor) => Add(actor, Origin.Companion);
+
+    /// <summary> Takes a companion out of the scene again, when it is dismissed or gone. </summary>
+    public void RemoveCompanion(string name)
+    {
+        lock (Gate)
+        {
+            if (Find(name) is { FromCompanion: true } member)
+                Remove(member);
+        }
+    }
+
+    /// <summary>
+    /// The emote a character plays right now, read from its animations: for a companion that does what the user's own
+    /// character does. None until the emotes are known. Only reads the game's memory; call on the game's main thread.
+    /// </summary>
+    public EmoteSeen EmoteOf(GameObject* actor) => emotes.Playing(actor);
 
     private void RememberScene()
     {
@@ -583,7 +623,9 @@ internal sealed unsafe class Deformer
             foreach (var member in scene)
             {
                 var actor = member.Slot.Resolve(inGPose, out _);
-                if (actor == null)
+
+                // A companion is only ever the character that was summoned for it, never somebody else of that name.
+                if (actor == null && !member.FromCompanion)
                 {
                     // Gone or never seen this session: look for a character with the remembered name.
                     var found = FindByName(member.Name);
@@ -679,6 +721,13 @@ internal sealed unsafe class Deformer
             nearby.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
             foreach (var (_, actor, name) in nearby)
                 Join(actor, name, Origin.Pairs);
+        }
+
+        // Next to one of the user's own companions, the user's own character joins as well, the same way.
+        if (LocalName.Length > 0 && scene.Exists(static member => member.FromCompanion))
+        {
+            wantedByPairs.Add(LocalName);
+            Join(Plugin.ObjectTable.LocalPlayer, LocalName, Origin.Pairs);
         }
 
         // Once the reason for adding someone has gone, so has their being left out.
@@ -890,7 +939,8 @@ internal sealed unsafe class Deformer
             member.Runtime.Editor = editor;
             member.Runtime.Label = member.Name;
             member.Runtime.IsLocal = LocalName.Length > 0 && member.Name == LocalName;
-            member.Runtime.Kin = member.Received != null || member.Source == SetupSource.Pair ? Kin.Pair : member.InParty ? Kin.Party : Kin.Other;
+            // A companion is the user's own, so it is always among those the user links with, as a pair is.
+            member.Runtime.Kin = member.FromCompanion || member.Received != null || member.Source == SetupSource.Pair ? Kin.Pair : member.InParty ? Kin.Party : Kin.Other;
             member.Present = editor != null;
             stepping.Add(member.Runtime);
         }

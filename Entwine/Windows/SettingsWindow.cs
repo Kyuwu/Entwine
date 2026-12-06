@@ -86,6 +86,9 @@ internal sealed partial class SettingsWindow : Window
 
     private static float S => Theme.Scale;
 
+    /// <summary> The Other characters page has something to show: characters are set up by hand, or the user has companions, whose parts are set there. </summary>
+    private bool OthersShown => Config.DebugSetups || Config.Companions is { Count: > 0 };
+
     /// <summary> Opens the window on a page; for the Other characters page, on one character. </summary>
     public void Show(Page which, string? character = null)
     {
@@ -117,7 +120,7 @@ internal sealed partial class SettingsWindow : Window
                 case Page.General: DrawGeneral(); break;
                 case Page.Pairs: DrawPairs(); break;
                 case Page.Sharing: DrawSharing(); break;
-                case Page.Others when Config.DebugSetups: DrawOthers(); break;
+                case Page.Others when OthersShown: DrawOthers(); break;
                 case Page.Others: DrawTools(); break;
                 case Page.Toys when Config.AdultContent: DrawToys(); break;
                 case Page.Toys: DrawGeneral(); break;
@@ -152,8 +155,9 @@ internal sealed partial class SettingsWindow : Window
             var inner = ImGui.GetContentRegionAvail().X;
             foreach (var (which, label, icon, _) in Pages)
             {
-                // Toys only with adult content on; other characters only while they are set up by hand.
-                if ((which == Page.Toys && !Config.AdultContent) || (which == Page.Others && !Config.DebugSetups))
+                // Toys only with adult content on; other characters only while some are set up by hand: any at
+                // all with that switched on, or the user's own companions.
+                if ((which == Page.Toys && !Config.AdultContent) || (which == Page.Others && !OthersShown))
                     continue;
 
                 if (Ui.NavItem(label, icon, page == which, inner))
@@ -475,37 +479,52 @@ internal sealed partial class SettingsWindow : Window
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
-            if (Ui.BeginCard("byhand", Config.DebugSetups ? Theme.Lilac : null))
+            // The switch only while it is on: with it off, this page is here for the user's companions alone, and
+            // the switch itself is on the Tools page.
+            if (Config.DebugSetups)
             {
-                var byHand = Config.DebugSetups;
-                if (Ui.SwitchRow("Set up other characters by hand",
-                        "A character that sends no setup uses one you make here, saved under its name on this computer. Only you see the result. Off: only your own character and pairs who send their setup take part.",
-                        ref byHand, Theme.Lilac))
+                if (Ui.BeginCard("byhand", Theme.Lilac))
                 {
-                    Config.DebugSetups = byHand;
-                    Config.Save();
-                    deformer.Refresh();
+                    var byHand = Config.DebugSetups;
+                    if (Ui.SwitchRow("Set up other characters by hand",
+                            "A character that sends no setup uses one you make here, saved under its name on this computer. Only you see the result. Off: only your own character, your companions and pairs who send their setup take part.",
+                            ref byHand, Theme.Lilac))
+                    {
+                        Config.DebugSetups = byHand;
+                        Config.Save();
+                        deformer.Refresh();
+                    }
+                }
+
+                Ui.EndCard();
+            }
+
+            if (!OthersShown)
+                return;
+
+            // Which character: the ones in the scene first, then any other with a saved setup. With setting up by
+            // hand off, only the user's own companions, whose parts are always the ones made here.
+            var local = deformer.LocalName;
+            var names = new List<string>();
+            if (Config.DebugSetups)
+            {
+                foreach (var sceneMember in deformer.Scene)
+                {
+                    if (sceneMember.Name != local)
+                        names.Add(sceneMember.Name);
+                }
+
+                foreach (var saved in Config.Setups ?? [])
+                {
+                    if (saved.Name != local && !names.Contains(saved.Name))
+                        names.Add(saved.Name);
                 }
             }
 
-            Ui.EndCard();
-
-            if (!Config.DebugSetups)
-                return;
-
-            // Which character: the ones in the scene first, then any other with a saved setup.
-            var local = deformer.LocalName;
-            var names = new List<string>();
-            foreach (var sceneMember in deformer.Scene)
+            foreach (var companion in Config.Companions ?? [])
             {
-                if (sceneMember.Name != local)
-                    names.Add(sceneMember.Name);
-            }
-
-            foreach (var saved in Config.Setups ?? [])
-            {
-                if (saved.Name != local && !names.Contains(saved.Name))
-                    names.Add(saved.Name);
+                if (companion.Name != local && !names.Contains(companion.Name))
+                    names.Add(companion.Name);
             }
 
             if (names.Count == 0)
@@ -612,29 +631,6 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-        // A trial for summoned companions: does a character made here stay alive outside GPose?
-        // (Not there in the offline preview, which never starts the plugin itself.)
-        var trial = plugin.Companion;
-        if (trial != null && Ui.BeginCard("tools-companion"))
-        {
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted("Companion trial");
-            Ui.Help("Makes one copy of your character beside you, only on your own computer: nobody else sees it and the game's server is told nothing. A trial to find out whether such a character stays outside GPose. It is removed when you change zone, enter GPose, log out or switch Entwine off in the plugin list. What happens is written to Entwine's log.");
-            var label = trial.Summoned ? "Remove" : "Summon a copy of me";
-            ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(label, FontAwesomeIcon.UserPlus));
-            if (Ui.Button(label, FontAwesomeIcon.UserPlus, primary: !trial.Summoned))
-            {
-                if (trial.Summoned)
-                    trial.Remove("removed by hand");
-                else
-                    trial.Summon();
-            }
-
-            Ui.Wrapped(trial.Status, Theme.Muted);
-        }
-
-        if (trial != null)
-            Ui.EndCard();
 
         if (BeginFold("motion", FontAwesomeIcon.Running, "Test motion", ref showTestMotion))
         {

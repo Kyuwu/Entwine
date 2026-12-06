@@ -93,6 +93,7 @@ internal sealed unsafe class FakeGame
     public readonly Configuration Config;
     public readonly Deformer Deformer;
     public readonly List<Body> Bodies = new();
+    public readonly Entwine.Companions.CompanionService Companions;
 
     /// <summary> The name of the character the user plays, or empty for "not logged in". </summary>
     public string LocalName = string.Empty;
@@ -164,6 +165,10 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Placer), new HandPlacer(Plugin));
         Part(nameof(Plugin.Acts), new ActInput(Plugin));
         Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
+
+        // Companions are never summoned here: there is no game to summon into. The windows show what they are told.
+        Companions = new Entwine.Companions.CompanionService(Plugin);
+        Part(nameof(Plugin.Companions), Companions);
 
         Pairing = new PairService(Config, Deformer, "preview")
         {
@@ -240,6 +245,8 @@ internal sealed unsafe class FakeGame
             var member = body.Member;
             if (member.Name == LocalName)
                 (member.Source, member.Runtime.Setup) = (SetupSource.Mine, Config.SetupFor(member.Name));
+            else if (member.FromCompanion)
+                (member.Source, member.Runtime.Setup, member.Received) = (SetupSource.Debug, Config.SetupFor(member.Name), null);
             else if (member.Received != null && Config.AcceptFromPairs && !(Config.DebugSetups && Config.PrefersOwn(member.Name)))
                 (member.Source, member.Runtime.Setup) = (SetupSource.Pair, member.Received.Setup);
             else if (Config.DebugSetups)

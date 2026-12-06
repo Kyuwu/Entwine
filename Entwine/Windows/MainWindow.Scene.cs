@@ -30,6 +30,8 @@ internal sealed partial class MainWindow
             if (scene.Count == 0)
             {
                 DrawEmptyScene();
+                ImGui.Dummy(new Vector2(0f, 14f * scale));
+                DrawCompanionsCard();
                 return;
             }
 
@@ -42,7 +44,10 @@ internal sealed partial class MainWindow
                 ImGui.PopID();
             }
 
-            if (remove != null)
+            // A companion leaves the scene by being dismissed; anybody else is simply taken out.
+            if (remove is { FromCompanion: true } && plugin.Companions != null)
+                plugin.Companions.AskDismiss(remove.Name);
+            else if (remove != null)
                 deformer.Remove(remove, byUser: true);
 
             if (scene.Count == 1)
@@ -59,6 +64,8 @@ internal sealed partial class MainWindow
                 if (Ui.Button("Bring back", FontAwesomeIcon.Undo))
                     deformer.BringBackParty();
             }
+
+            DrawCompanionsCard();
         }
     }
 
@@ -183,6 +190,9 @@ internal sealed partial class MainWindow
                 }
 
                 break;
+            case SetupSource.Debug when member.FromCompanion:
+                Ui.Pill("companion", Theme.Lilac, "One of your own companions. Only you see it, and nothing about it is sent to anybody. Its parts are the ones you set up for it.");
+                break;
             case SetupSource.Debug:
                 Ui.Pill("by hand", Theme.Lilac, member.Received != null
                     ? "This character sends a setup, but you chose to use the one you made by hand in the settings."
@@ -199,7 +209,7 @@ internal sealed partial class MainWindow
             Ui.Pill("party", Theme.Muted, "Added by the Party switch.");
         }
 
-        var canSetUp = member.Source == SetupSource.Mine || Config.DebugSetups;
+        var canSetUp = member.Source == SetupSource.Mine || Config.DebugSetups || member.FromCompanion;
         var frame = ImGui.GetFrameHeight();
         ImGui.SameLine(ImGui.GetContentRegionMax().X - frame * (canSetUp ? 2f : 1f) - (canSetUp ? 2f * scale : 0f));
         if (canSetUp)
@@ -216,7 +226,7 @@ internal sealed partial class MainWindow
             ImGui.SameLine(0f, 2f * scale);
         }
 
-        if (Ui.IconButton("remove", FontAwesomeIcon.Times, "Take this character out of the scene."))
+        if (Ui.IconButton("remove", FontAwesomeIcon.Times, member.FromCompanion ? "Dismiss this companion." : "Take this character out of the scene."))
             remove = true;
 
         DrawMemberBody(member, runtime);

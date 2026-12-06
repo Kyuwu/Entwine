@@ -105,8 +105,10 @@ PairLiveTests.Run(t);
 var pairing = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts;
 RelayTests.Run(t);
 OnlineTests.Run(t);
+var mailbox = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing;
+CompanionTests.Run(t);
 
 Console.WriteLine();
-Console.WriteLine($"solver maths: {solver} checks, scenes on made-up skeletons: {scenes} checks, hand-holding: {hands} checks, setup codes: {codes} checks, setups from pairs: {pairs} checks, picking and ready-made parts: {parts} checks, Entwine's own pairing: {pairing} checks, the mailbox's own limits: {t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing} checks");
+Console.WriteLine($"solver maths: {solver} checks, scenes on made-up skeletons: {scenes} checks, hand-holding: {hands} checks, setup codes: {codes} checks, setups from pairs: {pairs} checks, picking and ready-made parts: {parts} checks, Entwine's own pairing: {pairing} checks, the mailbox's own limits: {mailbox} checks, companions: {t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing - mailbox} checks");
 Console.WriteLine($"{t.Passed} passed, {t.Failed} failed");
 return t.Failed == 0 ? 0 : 1;
