@@ -22,6 +22,14 @@ public enum ToySource
 
     /// <summary> Being hugged. </summary>
     Hugged,
+
+    // New ones go at the end: a toy's setting keeps its source by its number.
+
+    /// <summary> Being held: a hand that has taken hold of one of the character's places, firmer the further it pulls. </summary>
+    Grabbed,
+
+    /// <summary> Being slapped or patted: a short pulse as it lands, as strong as it was hard. </summary>
+    Slapped,
 }
 
 /// <summary> How the strength rises with what is felt. </summary>
@@ -79,7 +87,8 @@ public class ToySetting
 /// What the user's own character feels this moment, each from 0 to 1, with how fast the two depths change in
 /// depth fractions a second.
 /// </summary>
-public readonly record struct ToyFeel(float BeingEntered, float BeingEnteredSpeed, float Entering, float EnteringSpeed, float Touched, float Holding, float Hugged)
+public readonly record struct ToyFeel(float BeingEntered, float BeingEnteredSpeed, float Entering, float EnteringSpeed, float Touched, float Holding, float Hugged,
+    float Grabbed = 0f, float Slapped = 0f)
 {
     public static readonly ToyFeel Nothing = default;
 }
@@ -133,9 +142,12 @@ public static class ToyMapping
             ToySource.Touched => feel.Touched,
             ToySource.Holding => feel.Holding,
             ToySource.Hugged => feel.Hugged,
+            ToySource.Grabbed => feel.Grabbed,
+            ToySource.Slapped => feel.Slapped,
 
-            // The gentler things count for less, so a held hand does not drown out the rest.
-            _ => MathF.Max(MathF.Max(entered, entering), MathF.Max(feel.Touched * 0.5f, MathF.Max(feel.Holding * 0.25f, feel.Hugged * 0.4f))),
+            // The gentler things count for less, so a held hand does not drown out the rest. A slap counts in full
+            // for the moment it lasts, a hand that has taken hold for a little more than one that rests.
+            _ => MathF.Max(MathF.Max(MathF.Max(entered, entering), MathF.Max(feel.Slapped, feel.Grabbed * 0.6f)), MathF.Max(feel.Touched * 0.5f, MathF.Max(feel.Holding * 0.25f, feel.Hugged * 0.4f))),
         };
     }
 }

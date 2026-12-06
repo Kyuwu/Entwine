@@ -90,6 +90,33 @@ Each side keeps one box per pair for its own setup:
 - Switching "share" off for a pair, removing a pair, or switching pairing off writes an empty setup as a last
   word, so the other side stops using what it had.
 
+## What hands are doing: live boxes
+
+With "Grab" on, a plugin also tells its pairs in sight what its player's hands are doing right now, so the other
+side can show the same. It goes into a third sort of box, a *live box*:
+
+- One per pair and direction, at an address and under a key that both come from the pair's secret (apart from the
+  setup box's, and of another sort), locked with AES-256-GCM like a setup. It is always 349 bytes, whatever it
+  says, so its size tells nothing.
+- It holds a picture of the moment, not a stream: the last few pats and slaps, each with a number and how long
+  before the write it happened, and the holds that go on. A box written over before it was read so loses nothing.
+  Where on the body, how hard, which way and how far a hold pulls are inside, locked; a third character is named
+  by a few bytes only the pair can make sense of.
+- It is written when something happens (to the one touched at once, and up to four times a second while a hold
+  is dragged; to a pair who only watches less often), and again every second while a hold goes on. The plugin
+  keeps count of its own requests and slows down before the mailbox would have to refuse.
+- It is read with a held question, like setups, on a round of its own: trouble there never holds up a setup.
+- The mailbox says how long ago each live box was written. A slap is only played if it happened no more than
+  0.4 s ago by that clock; a hold is only taken up from a box younger than a second, and ends when a newer box
+  no longer has it, when nothing was heard of it for 3 s, or when the box has run out. A box whose own time is
+  more than a minute off is not believed. So whoever runs the mailbox can at the worst show once more a slap of
+  the last minute to a plugin that just started, or keep a hold showing for 3 s; it can never make an act up.
+- The receiving plugin decides by its own player's settings whether an act may be: only on a place switched on
+  for it, no harder than its owner allows, only from a pair it shares with. On a third character only if that
+  character's setup came from its own player, who lets pairs watch.
+- A mailbox says in its greeting that it carries live boxes. One that does not is never written to or asked for
+  any, and grabs and slaps then show on the player's own screen only.
+
 ## What the mailbox sees
 
 - Boxes of up to 4096 bytes under addresses that mean nothing to it. It cannot open them, and no request ever
@@ -113,8 +140,13 @@ Each side keeps one box per pair for its own setup:
   two and a half minutes after it was last sent, next to the caller's internet address (only to limit how many
   one address can add), and then forgets it. It is not tied to any box or name, and never written to disk. From
   it, whoever runs the mailbox could tell how long one internet address had pairing on.
+- With grabbing and slapping on: live boxes of 349 bytes each under addresses that mean nothing to it, written
+  while two paired players in sight of each other touch. It cannot open them. From when they are written, whoever
+  runs the mailbox could tell when two internet addresses touch, and roughly whether it was one touch or a hold
+  (one write, or one every second, or several a second while dragging); never where, how hard, or on whom of
+  those nearby. A live box is kept in memory only, and is gone 20 seconds after it was last written.
 - It keeps no log of addresses or contents. The only thing it writes to disk is the setup boxes themselves, so
-  a restart does not empty them. The online tokens are never written anywhere.
+  a restart does not empty them. The online tokens and the live boxes are never written anywhere.
 
 What it cannot do, between two players who really are paired with each other: read a setup, change one without
 the receiver noticing, or write into a box somebody else wrote first. What it could do while two players pair is
@@ -163,7 +195,8 @@ page, "The mailbox".
 
 | Request | Answer |
 | --- | --- |
-| `GET /` | `{"name":"entwine-mailbox","version":1,"wait":25,"online":1}`. `wait` is how many seconds a read may be held; a mailbox that does not say so is not asked to hold one. `"online":1` says it counts who is online; a mailbox that does not say so (an older one) is never asked, and the plugins simply show no number. |
+| `GET /` | `{"name":"entwine-mailbox","version":1,"wait":25,"online":1,"live":1}`. `wait` is how many seconds a read may be held; a mailbox that does not say so is not asked to hold one. `"online":1` says it counts who is online; a mailbox that does not say so (an older one) is never asked, and the plugins simply show no number. `"live":1` says it carries live boxes; one that does not say so is never asked for any. |
+| `PUT /v1/live/{address}` and `POST /v1/live/read` | As for the two sorts of box below, for live boxes. Each box found is answered with `"age"` as well: how many milliseconds ago it was last written. |
 | `PUT /v1/meet/{address}` and `PUT /v1/box/{address}`, body: the bytes, header `X-Write-Token` | `{"etag":"..."}`. `403` when somebody else wrote this box first, `413` when it is too large, `507` when the mailbox is full, `400` for anything malformed. |
 | `POST /v1/meet/read` and `POST /v1/box/read`, body `{"ids":[...],"have":{"address":"etag"},"wait":20}` | `{"found":{"address":{"etag":"...","data":"base64"}},"same":["address"]}`. A box that is not there is in neither list. At most 64 addresses at a time. With `wait` (seconds, at most 25; left out or 0 for an answer at once) the answer is held while every box asked about is as the caller has it, and sent the moment one of them is written. One caller may have 8 questions held at a time; a ninth is answered at once. |
 | `POST /v1/online`, body `{"token":"..."}` or `{"token":"...","gone":true}` | `{"online":37}`: how many tokens were sent in the last two and a half minutes, this one included. A token stays with the address that sent it first; the same token from another address counts as a new one there, under that address's own limit. `gone` takes the token off at once (only what that address itself sent). `400` for anything malformed. |
@@ -176,7 +209,10 @@ its last write. A request may carry at most 16 KB. One caller (an IPv4 address, 
 requests at once and 3 per second after that, have at most 32 going at the same time, and make 256 new setup boxes
 a day and 64 new meeting boxes every 3 minutes (writing its own boxes again does not count); beyond any of these
 the answer is `429`. There is room for 20 000 meeting boxes and 50 000 setup boxes, which is about 230 MB at the
-very most. One caller counts at most 16 online tokens at a time, and the mailbox at most 200 000.
+very most. A live box holds 512 bytes and lasts 20 seconds after its last write; there is room for 20 000 (10 MB
+at the most). Requests for live boxes come out of an allowance of their own, apart from all of the above: 60 at
+once and 15 per second after that, and 256 new live boxes every ten minutes, so neither sort of traffic can
+starve the other. One caller counts at most 16 online tokens at a time, and the mailbox at most 200 000.
 
 ## Checked how
 
@@ -185,7 +221,10 @@ somebody in the middle who swaps keys or plays both sides, boxes that are change
 server's own rules. One round goes through the real server on the local machine. It also checks the online count
 (tokens counted once, run out, capped per caller, two addresses never more than twice the cap however they share
 tokens; through the real server; and an older mailbox, which is never asked), and auto-pairing's marks and the
-asking of sync plugins that are missing, throw or answer wrongly. `Entwine.Preview` then pairs two whole plugins
+asking of sync plugins that are missing, throw or answer wrongly. It checks live boxes as well: that one cannot be opened or passed off as a setup box, that what is over is not
+played and nothing is played twice, that a box written over loses nothing, that a hold ends when its sender goes
+quiet, who gets to see, a mailbox that lies about a box's age, the pace with four players all acting at once, an
+older mailbox that carries none, and the server's own rules for them. `Entwine.Preview` then pairs two whole plugins
 (settings, scene and all) and checks whose setup ends up on which character, and auto-pairs whole plugins: both on,
 each side is asked once and nothing pairs until both accept, then exactly once; a request declined or left to
 run out keeps that player away until the switch goes off and on; one side off or somebody not in the sync plugin's

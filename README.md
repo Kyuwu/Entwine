@@ -10,8 +10,12 @@ through their bones, on top of whatever animation is playing:
 - **Hugs**: stand face to face close for a moment and the arms go round each other, one pair over the shoulders
   and the other round the waist, with the upper bodies leaning in and the heads beside each other. Both sides
   switch it on.
-- **One thing at a time**: each hand does one thing at once. A hand you placed comes first, then a hug, then
-  holding hands, then reaching out on its own.
+- **Grab, slap and pat**: hold a key and click on a place somebody has switched on for it. A click is a pat, a
+  flick of the mouse a slap, harder the faster the flick; holding the button takes hold, and dragging pulls. Your
+  own hand reaches out and does it, the body gives under it and swings back, and the upper body leans over for a
+  place the arm would fall short of. Whose body it is decides where, and how hard at the most.
+- **One thing at a time**: each hand does one thing at once. A grab or slap of your own comes first, then a hand
+  you placed, then a hug, then holding hands, then reaching out on its own.
 - **Plugs and sockets** (the adult parts of bodies built on the IVCS skeleton, plus mouth and tongue) bend toward
   each other, go in, and react to depth. Adult content only.
 - **Toys** (adult content only): your toys follow what your own character feels, through Intiface Central on
@@ -25,8 +29,9 @@ It works in GPose and in the normal world, and it runs after animation, physics,
 it builds on what they did instead of fighting them.
 
 This is an adult (18+) plugin. Everything for adults sits behind one switch, **Adult content (18+)** on the
-General page of the settings window. It is off for new installs: then Entwine is hands, touch and hugs, nothing
-adult shows or does anything, and nothing adult is sent to your pairs.
+General page of the settings window. It is off for new installs: then Entwine is hands, touch, hugs and pats,
+nothing adult shows or does anything, and nothing adult is sent to your pairs. A body drawn as a Lalafell takes
+no part in anything for adults, whatever the switch or any setup says; everyday touches work for everyone.
 
 Website: https://entwine.kyuwu.com
 
@@ -54,6 +59,16 @@ Type `/entwine` to open the window. The switch at the top right turns Entwine on
 3. Switch Entwine on. Parts link to the nearest matching part on another character by themselves.
 4. Hand-holding is its own switch on the Scene tab: **Hands**.
 
+5. Grabbing, slapping and patting is its own switch as well: **Grab**, beside Hands. Then hold **Alt** and the
+   places you may act on show as rings on the others: click for a pat, flick the mouse across one for a slap,
+   hold the button to take hold and drag to pull. The left button is your left hand, the right button your right;
+   with **Ctrl** instead, both hands go to both sides at once. Both keys can be changed on the General page of the
+   settings, and "Keep on" on the Touch card shows the rings without a key. Not in combat.
+6. What others may do to you is yours to say, on the Touch card of **My character**: above the places, choose
+   Rest, Grab or Pat and slap, and tick the places for each. Nobody can do anything anywhere else. Further down
+   are the hardest slap anybody may give you (a harder one lands as that one), how soft your body is, and whether
+   your other pairs may see it.
+
 Everything that is set once and left alone sits in the settings window: the gear button, or `/entwine settings`.
 
 `/entwine off` stops all bone changes at once; `/entwine on` allows them again.
@@ -65,7 +80,8 @@ Everything that is set once and left alone sits in the settings window: the gear
 With adult content on, the **Toys** page of the settings window connects to
 [Intiface Central](https://intiface.com/central/) running on your own computer, and only there: Entwine refuses
 any address that is not on this computer. Your toys then follow what your own character feels: being entered,
-entering, being touched, holding hands or being hugged. Each toy has its own start, maximum and curve, and one
+entering, being touched, holding hands, being hugged, being grabbed (a steady level) or being slapped or patted (a
+short pulse, as strong as it was hard). Each toy has its own start, maximum and curve, and one
 ceiling holds for all of them. Nobody else can drive your toys, and nothing about them leaves your computer.
 
 "Stop all toys" on that page, or `/entwine toys stop`, stops every toy at once. They also go still when you
@@ -98,11 +114,19 @@ synced player, so accept only someone you expect. Auto-pairs show in their own f
 paused or removed (a removed one stays away until you switch auto-pair off and on). Switching it off removes all
 auto-pairs; pairs made by asking stay.
 
+**What pairs see of grabs and slaps.** With "Grab" on at both ends, a pair you made in Entwine itself sees your
+hand do it, and their body gives on your screen as on theirs: your plugin tells theirs what your hand does, and
+theirs decides by its own player's settings whether that may be. Your other pairs nearby see it too if they are
+paired with that person as well, unless that person switched "My pairs may see it" off. A pair you share nothing
+with is told nothing and cannot touch you. A sync plugin carries setups only, so pairs who know you only through
+one see none of it; and what you do to a character you set up by hand stays on your own screen.
+
 The two plugins do not talk to each other directly. Each leaves its setup in a small mailbox on the internet,
-locked so that only the other can open it. The mailbox cannot read a setup and is never told a character's name;
+locked so that only the other can open it. What hands are doing goes the same way, in small boxes of their own
+that are gone after seconds. The mailbox cannot read a setup and is never told a character's name;
 it does see your internet address, as any website does, with pair requests, being found or auto-pair on,
-addresses worked out from the names of the players near you, and once a minute a random token that only serves
-to count who is online. Pairing is off until you switch it on, and while it is
+addresses worked out from the names of the players near you, once a minute a random token that only serves
+to count who is online, and with Grab on, when you and a pair in sight touch each other (not where or how). Pairing is off until you switch it on, and while it is
 off Entwine connects to nothing on the internet. How it works, what the mailbox sees, and how to run your own:
 [docs/RELAY.md](docs/RELAY.md).
 
@@ -149,8 +173,8 @@ in this folder behind the server's Traefik. See [web/README.md](web/README.md).
 
 ## Tests
 
-The maths, the link logic, the bone writer, the handling of setups from pairs and Entwine's own pairing are
-checked offline: the link logic and the bone writer against made-up skeletons laid out in memory the way the
+The maths, the link logic, the bone writer, grabbing and slapping, the handling of setups from pairs, Entwine's own
+pairing and what it tells pairs of hands are checked offline: the link logic and the bone writer against made-up skeletons laid out in memory the way the
 game lays out its own, pairing between two plugins through a mailbox in memory (with somebody in the middle, too)
 and once through the real mailbox server on the local machine:
 

@@ -33,6 +33,11 @@ back unchanged.
   40 000.
 - It holds the parts that are switched on, with their bone names and settings. It holds no character name, no
   world, and nothing about what the character is doing.
+- Since 0.10 it also says, for each place on the body, whether a hand may rest there, take hold there, or pat and
+  slap there, and three things the body's owner has the last word on: the hardest slap, how soft the body is, and
+  whether their other pairs may see it. An older Entwine ignores what it does not know. Nothing changes for a
+  sync plugin: it is still one string to pass on. What hands are doing from moment to moment is not in it, and
+  does not go through sync plugins at all: Entwine tells that only to pairs made in Entwine itself.
 - The same setup always gives the same string, so comparing strings tells whether anything changed.
 
 **Empty means "nothing to share"**: the player has not switched sharing on, or is not logged in. Pass the

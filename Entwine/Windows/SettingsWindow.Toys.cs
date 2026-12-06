@@ -13,7 +13,7 @@ namespace Entwine.Windows;
 internal sealed partial class SettingsWindow
 {
     // In the order of the ToySource and ToyCurve values.
-    private static readonly string[] SourceChoices = ["Everything", "Being entered", "Entering", "Being touched", "Holding hands", "Being hugged"];
+    private static readonly string[] SourceChoices = ["Everything", "Being entered", "Entering", "Being touched", "Holding hands", "Being hugged", "Being grabbed", "Being slapped or patted"];
     private static readonly string[] CurveChoices = ["Gently", "Evenly", "Quickly"];
 
     private bool showToyAddress;
@@ -130,7 +130,7 @@ internal sealed partial class SettingsWindow
             if (setting.Enabled)
             {
                 var source = (int)setting.Source;
-                if (Ui.ChoiceRow("Follows", "What makes it run. Everything takes the strongest, with holding and hugs counting for less.", ref source, SourceChoices))
+                if (Ui.ChoiceRow("Follows", "What makes it run. Everything takes the strongest, with holding and hugs counting for less; a slap is a short pulse as strong as it was hard, a hand that has taken hold a steady level.", ref source, SourceChoices))
                 {
                     setting.Source = (ToySource)source;
                     Config.Save();

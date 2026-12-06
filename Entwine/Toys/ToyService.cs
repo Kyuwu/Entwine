@@ -190,8 +190,13 @@ internal sealed class ToyService : IDisposable
                 fresh = false;
             }
 
+            // A slap is over in a moment: the hardest since the last look counts, so one that landed between two
+            // looks is felt all the same, and is then forgotten.
+            var slapped = MathF.Max(runtime.SlapPulse, runtime.SlapPeak);
+            runtime.SlapPeak = 0f;
+
             var feel = new ToyFeel(entered, (entered - lastEntered) / dt, entering, (entering - lastEntering) / dt, touched, holding,
-                runtime.HugPartner != null ? runtime.HugWeight : 0f);
+                runtime.HugPartner != null ? runtime.HugWeight : 0f, runtime.GrabbedLevel, slapped);
             lastEntered = entered;
             lastEntering = entering;
             return feel;
