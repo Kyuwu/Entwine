@@ -42,7 +42,7 @@ internal sealed partial class SettingsWindow : Window
     private static readonly string[] LinkWithChoices = ["Everyone in my scene", "My pairs and party", "Only my pairs"];
 
     // Read once: the version cannot change while the plugin runs.
-    private static readonly string VersionText = $"Entwine {typeof(Plugin).Assembly.GetName().Version}";
+    private static readonly string VersionText = $"Entwine {Changelog.Running}";
 
     private readonly Plugin plugin;
     private readonly PartsEditor parts;
@@ -665,7 +665,15 @@ internal sealed partial class SettingsWindow : Window
             var textX = radius * 3.24f + 22f * S;
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + textX);
             ImGui.BeginGroup();
+            ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted(VersionText);
+
+            // Beside the version: what it and every version before it brought.
+            const string whatsNew = "What's new";
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(whatsNew, FontAwesomeIcon.Star));
+            if (Ui.Button(whatsNew, FontAwesomeIcon.Star, tooltip: "What each version of Entwine brought. It also shows itself once after an update."))
+                plugin.OpenChangelog();
             ImGui.PushTextWrapPos(0f);
             ImGui.TextColored(Theme.Muted, "Characters that actually touch: hands that hold, parts that fit together. Worked out on your own computer from the characters you see.");
             ImGui.PopTextWrapPos();
@@ -679,7 +687,7 @@ internal sealed partial class SettingsWindow : Window
         {
             LinkRow("Website", "entwine.kyuwu.com", FontAwesomeIcon.Globe, "Open", () => Open("https://entwine.kyuwu.com"));
             Ui.RowLine();
-            LinkRow("Source, help and what is new", "github.com/Kyuwu/Entwine", FontAwesomeIcon.CodeBranch, "Open", () => Open("https://github.com/Kyuwu/Entwine"));
+            LinkRow("Source and help", "github.com/Kyuwu/Entwine", FontAwesomeIcon.CodeBranch, "Open", () => Open("https://github.com/Kyuwu/Entwine"));
             Ui.RowLine();
             LinkRow("Event log", FileLog.Path.Length > 0 ? FileLog.Path : "not started", FontAwesomeIcon.FileAlt, "Show",
                 () => Open(System.IO.Path.GetDirectoryName(FileLog.Path) ?? string.Empty));
@@ -693,6 +701,7 @@ internal sealed partial class SettingsWindow : Window
             Command("/entwine", "opens or closes the main window");
             Command("/entwine settings", "opens this window");
             Command("/entwine guide", "walks you through pairing with a friend");
+            Command("/entwine changelog", "shows what is new in each version");
             Command("/entwine on", "allows bone changes");
             Command("/entwine off", "stops every bone change at once");
         }

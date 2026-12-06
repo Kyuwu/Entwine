@@ -86,6 +86,8 @@ Everything that is set once and left alone sits in the settings window: the gear
 
 `/entwine guide` shows the short guide again.
 
+`/entwine changelog` shows what each version brought ("What's new"). It also opens by itself once after an update.
+
 ## Toys
 
 With adult content on, the **Toys** page of the settings window connects to

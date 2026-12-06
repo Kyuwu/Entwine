@@ -49,6 +49,12 @@
     <Compile Include="..\Entwine\Companions\Steering.cs" Link="Plugin\Steering.cs" />
     <Compile Include="..\Entwine\Companions\EmoteBook.cs" Link="Plugin\EmoteBook.cs" />
     <Compile Include="..\Entwine\Companions\LookPlan.cs" Link="Plugin\LookPlan.cs" />
+    <Compile Include="..\Entwine\Changelog.cs" Link="Plugin\Changelog.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- "What's new" as the plugin carries it, and the plugin's project file, to check that the newest entry is the version being built. -->
+    <EmbeddedResource Include="..\Entwine\changelog.json" LogicalName="Entwine.changelog.json" Link="Plugin\changelog.json" />
+    <EmbeddedResource Include="..\Entwine\Entwine.csproj" LogicalName="Entwine.csproj" Link="Plugin\Entwine.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The mailbox server itself, so one check can run through the real thing. -->

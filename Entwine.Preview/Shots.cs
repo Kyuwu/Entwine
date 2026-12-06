@@ -63,6 +63,10 @@ internal static partial class Shots
             return 0;
         }
 
+        // ENTWINE_ONLY=changelog takes only the pictures of "What's new".
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "changelog")
+            return WhatsNew();
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "touch")
         {
             PlacedCard();
@@ -168,6 +172,7 @@ internal static partial class Shots
         Toys();
         ToastShots();
         Companions();
+        var unread = WhatsNew();
 
         // The main window as somebody sees it the first time, and switched off.
         var fresh = new FakeGame();
@@ -203,7 +208,7 @@ internal static partial class Shots
         Shoot("main-feedback-updated", new MainWindow(news.Plugin), new Vector2(470, 660));
 
         if (waitedInVain == 0)
-            return 0;
+            return unread;
 
         Console.WriteLine($"  {waitedInVain} time(s) the pairing did not get there in time: the pictures after those waits may show the wrong moment.");
         return 1;

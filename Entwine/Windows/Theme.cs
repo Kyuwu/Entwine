@@ -104,6 +104,20 @@ internal static class Theme
     public static void Snap(bool on) => Life = on ? 1f : 0f;
 
     /// <summary>
+    /// Full colour for one window that is a message rather than a look at what Entwine is doing, whatever the main
+    /// switch says. Returns what to hand to <see cref="Rest"/> once that window is drawn.
+    /// </summary>
+    public static float Wake()
+    {
+        var was = Life;
+        Life = 1f;
+        return was;
+    }
+
+    /// <summary> Back to the colour the windows had before <see cref="Wake"/>. </summary>
+    public static void Rest(float was) => Life = was;
+
+    /// <summary>
     /// A colour as the windows show it now: itself while Entwine is on, a gray of the same lightness while it is off.
     /// <paramref name="keep"/> is the share of its colour it keeps even then.
     /// </summary>

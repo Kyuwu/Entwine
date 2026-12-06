@@ -68,6 +68,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MainWindow mainWindow;
     private readonly SettingsWindow settingsWindow;
     private readonly GuideWindow guideWindow;
+    private readonly ChangelogWindow changelogWindow;
 
     public Plugin()
     {
@@ -96,6 +97,10 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(settingsWindow);
 
+        // What's new: shows itself once after an update, see OnFrameworkUpdate.
+        changelogWindow = new ChangelogWindow(this);
+        windowSystem.AddWindow(changelogWindow);
+
         // Last, so it draws after the windows it points into and finds where things are this very frame.
         guideWindow = new GuideWindow(this, tab => mainWindow.Show(tab), page => settingsWindow.Show(page));
         windowSystem.AddWindow(guideWindow);
@@ -110,7 +115,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open or close the Entwine window. \"/entwine settings\" opens the settings, \"/entwine guide\" walks you through pairing with a friend, \"/entwine off\" stops all bone changes, \"/entwine on\" allows them again.",
+            HelpMessage = "Open or close the Entwine window. \"/entwine settings\" opens the settings, \"/entwine guide\" walks you through pairing with a friend, \"/entwine changelog\" shows what is new, \"/entwine off\" stops all bone changes, \"/entwine on\" allows them again.",
         });
 
         // The windows and the overlay are meant for GPose, where plugin windows are hidden by default.
@@ -226,6 +231,9 @@ public sealed class Plugin : IDalamudPlugin
         if (!Configuration.GuideShown && ClientState.IsLoggedIn && ObjectTable.LocalPlayer != null)
             guideWindow.Start();
 
+        // After an update, what is new shows itself once: never over the guide, and not in the middle of something.
+        changelogWindow.OpenWhenDue(guideWindow.IsOpen);
+
         try
         {
             Toys.Tick();
@@ -299,6 +307,11 @@ public sealed class Plugin : IDalamudPlugin
             case "tutorial":
                 OpenGuide();
                 break;
+            case "changelog":
+            case "whatsnew":
+            case "news":
+                OpenChangelog();
+                break;
             case "toys stop":
             case "stop toys":
                 Toys.StopEverything();
@@ -326,6 +339,9 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary> Opens the guide at its first step. </summary>
     internal void OpenGuide() => guideWindow?.Start();
+
+    /// <summary> Opens "What's new": what each version of Entwine brought. </summary>
+    internal void OpenChangelog() => changelogWindow?.Show();
 
     private void OpenSettingsUi() => OpenSettings();
 

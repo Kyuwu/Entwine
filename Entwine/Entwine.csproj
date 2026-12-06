@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.13.1.0</Version>
+    <Version>0.13.2.0</Version>
     <!-- Manifest fields, read by DalamudPackager -->
     <Author>Choco</Author>
     <Name>Entwine</Name>
@@ -16,4 +16,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- What is new in each version, shown in the plugin. Every release adds its entry at the top of this file. -->
+    <EmbeddedResource Include="changelog.json" LogicalName="Entwine.changelog.json" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,563 @@
+{
+  "versions": [
+    {
+      "number": "0.13.2.0",
+      "date": "December 6th 2026",
+      "tagline": "What's new, in Entwine itself",
+      "sections": [
+        {
+          "title": "What's new",
+          "items": [
+            "This window: after each update it opens once to show what changed, with every version back to the first one. Got it closes it until the next update.",
+            "Open it again any time with the What's new button on the About page of the settings, or with /entwine changelog."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.13.1.0",
+      "date": "December 6th 2026",
+      "tagline": "What is in stays in",
+      "sections": [
+        {
+          "title": "Plugs and sockets",
+          "items": [
+            "What is in stays in the body. A long part no longer goes straight on and out through the other side: inside, it curves gently along the body, up along the spine from below and down the neck from the mouth.",
+            "Pushed in as far as it goes, a plug no longer shoots off sideways, folds up or lets go. It stays in."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.13.0.0",
+      "date": "December 6th 2026",
+      "tagline": "Companions get their own tab",
+      "sections": [
+        {
+          "title": "Companions",
+          "items": [
+            "Companions now live on their own tab, between Scene and My character.",
+            "Looks go on reliably. If one still does not, its line says why and has a Try again button.",
+            "Target a companion by clicking it, or with the Target button on its line.",
+            "Looks at me: never, when you target it, or always.",
+            "Stands in me for emotes: the companion steps exactly into your place and faces your way for as long as your emote lasts, then steps back.",
+            "Poses in the emote list: Stand pose 1 to 7, Sit (chair) 1 to 5, Ground sit 1 to 4 and Sleep 1 to 3. A sitting or lying companion stays put until you tell it otherwise."
+          ]
+        },
+        {
+          "title": "Touch",
+          "items": [
+            "No reaching across your own body: your right hand no longer pets, slaps or grabs someone on your left, nor your left hand someone on your right.",
+            "With the mouse, the hand that can get there does it, whichever button you use."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.12.1.0",
+      "date": "December 6th 2026",
+      "tagline": "Nothing behind your own back",
+      "sections": [
+        {
+          "title": "Touch",
+          "items": [
+            "A pet, a slap or a grab no longer starts on someone standing behind you: your arm does not bend that way.",
+            "A grab that is already going lets go when the other person steps behind you.",
+            "Someone beside you or in front of you works as before.",
+            "Places behind you no longer light up as in reach when you use the mouse."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.12.0.0",
+      "date": "December 6th 2026",
+      "tagline": "Companions",
+      "sections": [
+        {
+          "title": "Companions (first version)",
+          "items": [
+            "Make a companion and summon it: it appears beside you on your own computer only. Nobody else sees it.",
+            "Its look is yours to choose: you as you look now, one of your Glamourer designs, any of your Penumbra collections, and a Customize+ profile.",
+            "It follows you, keeps a spot beside you and comes back after a zone change. A pin button tells it to stay or to come.",
+            "It takes part like anybody else: holding hands, hugs, touch, pats and grabs work with it.",
+            "Emotes: pick one for it to play, or switch on \"Does what I do\".",
+            "Up to four at once. A companion needs a name shaped like a player's, such as \"Lina Faye\".",
+            "Found on the Scene tab in this version; moved to its own tab in 0.13.0.0."
+          ]
+        },
+        {
+          "title": "Tools",
+          "items": [
+            "The companion trial on the Tools page is gone; companions replace it."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.11.0.0",
+      "date": "December 6th 2026",
+      "tagline": "A free hand, a real pet, a heavier slap",
+      "sections": [
+        {
+          "title": "A free hand",
+          "items": [
+            "With the key held, any skin the other person allows takes your click, not only the rings.",
+            "Hold the button and drag: your hand follows the mouse over their body, and stops at the edge of what they allow.",
+            "The rings are a faint guide now. \"Rings on places\" on the General page sets them to Off, Faint or Clear."
+          ]
+        },
+        {
+          "title": "Pets and slaps",
+          "items": [
+            "A click strokes: the palm settles, strokes a few times and lifts off. A very quick click is a short pat, and clicking again keeps it going.",
+            "A slap has weight: the hand winds up, swings fast, follows through and bounces off, and the body gives more. It never goes past the limit the other person set."
+          ]
+        },
+        {
+          "title": "Good to know",
+          "items": [
+            "Both of you need this version to see dragged hands and pets as they are meant.",
+            "The log now says why something a pair did was not shown on your screen."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.10.5.0",
+      "date": "December 6th 2026",
+      "tagline": "Companion trial",
+      "message": "A first try at summoned companions, on the Tools page: \"Summon a copy of me\" put one copy of your character beside you, on your own computer only. It was a trial, and real companions replaced it in 0.12.0.0."
+    },
+    {
+      "number": "0.10.4.0",
+      "date": "December 6th 2026",
+      "tagline": "One place for what hands do",
+      "sections": [
+        {
+          "title": "Touch card",
+          "items": [
+            "The separate Hands switch is gone from the settings and from the Scene tab.",
+            "The Touch card decides, one switch a row: placed hand, hug, holding hands, reaching out, and grab and slap.",
+            "If you had Hands switched off, your Holding hands row is off after this update. Switch it on there when you want it."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.10.3.0",
+      "date": "December 6th 2026",
+      "tagline": "Hand-holding that looks natural",
+      "message": "A hand is no longer taken, or kept, when it would have to reach across its own body or behind its own back. Two people never end up holding both hands with their arms crossed: each hand goes for the one it does not have to cross over for."
+    },
+    {
+      "number": "0.10.2.0",
+      "date": "December 6th 2026",
+      "tagline": "Touching works from the start",
+      "sections": [
+        {
+          "title": "Touch",
+          "items": [
+            "Every place under \"Where others may touch me\" is switched on for new characters.",
+            "If you never switched a place on yourself, they are all switched on for you once. Places you chose yourself are left as they are.",
+            "Switch off what you do not want on the Touch card. The places for adults only count while adult content is on."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.10.1.0",
+      "date": "December 6th 2026",
+      "tagline": "A switch for holding hands",
+      "sections": [
+        {
+          "title": "Touch",
+          "items": [
+            "The Holding hands row on the Touch card can be switched off: your hands then hold nobody's and nobody's hold yours, while everything else goes on. Your pairs get it too.",
+            "A chest that was scaled up is touched on the skin, instead of the hand sinking in."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.10.0.0",
+      "date": "December 6th 2026",
+      "tagline": "Grab, slap and pat with the mouse",
+      "sections": [
+        {
+          "title": "Acts with the mouse",
+          "items": [
+            "Hold Alt for one hand or Ctrl for both, and the places others have switched on show as rings over the game.",
+            "A click, a flick of the mouse and holding the button are three different acts, and dragging pulls. The left button is your left hand, the right button your right.",
+            "\"Keep on\" on the Touch card works without a key, and the keys can be changed on the General page. Not in combat, not while typing."
+          ]
+        },
+        {
+          "title": "Each body decides",
+          "items": [
+            "Every place says whether a hand may rest there, take hold or land on it, how hard, and whether pairs may watch.",
+            "New places: belly, ears, tail and nose.",
+            "Bodies give: soft parts spring back when a hand lands or pulls."
+          ]
+        },
+        {
+          "title": "Pairs and toys",
+          "items": [
+            "Pairs see what your hands do within moments, locked like everything else you share.",
+            "Toys can follow a hand that has taken hold, and give a short pulse when an act lands."
+          ]
+        },
+        {
+          "title": "Also",
+          "items": [
+            "The windows go gray while Entwine is switched off, and wake up when you switch it on.",
+            "Bodies drawn as Lalafell take no part in anything for adults.",
+            "Both of you need this version. If you run your own mailbox, update it for the live part."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.9.0.0",
+      "date": "December 4th 2026",
+      "tagline": "Online counter and auto-pair",
+      "sections": [
+        {
+          "title": "Online counter",
+          "items": [
+            "The Pairs page and the top of the main window show how many people have Entwine's pairing on right now. Only a number is kept, never names."
+          ]
+        },
+        {
+          "title": "Auto-pair",
+          "items": [
+            "A new switch on the Pairs page, off to begin with: people near you that Lightless, Snowcloak, PlayerSync or a Mare fork syncs you with, and who have the switch on too, are offered as pairs.",
+            "Each of you presses Accept once. After that the pair is remembered in its own Auto-paired group, where you can pause or remove it.",
+            "Nobody is ever paired without your own click. Only accept someone you expect."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.8.5.0",
+      "date": "December 4th 2026",
+      "tagline": "Emotes play out",
+      "sections": [
+        {
+          "title": "Emotes",
+          "items": [
+            "When someone plays an emote that ends by itself, like /pet, /wave or /cheer, their hands let go so the emote plays as animated, and take hold again right after.",
+            "Looping emotes such as dances and /sit keep holding as before, and expressions like /smile change nothing."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.8.4.0",
+      "date": "December 4th 2026",
+      "tagline": "Holding hands with someone sitting",
+      "message": "When one of you stands and the other sits, the hands now cross like a handshake and the fingers close round each other, instead of lying flat or staying open. Holding hands while both stand looks the same as before."
+    },
+    {
+      "number": "0.8.3.0",
+      "date": "December 4th 2026",
+      "tagline": "Clearer on and off",
+      "message": "The places others may touch show a tick, a coloured border and a tinted fill while they are on, and sit flat and dim while they are off. The Hands and Party switches on the Scene tab read the same way."
+    },
+    {
+      "number": "0.8.2.0",
+      "date": "December 4th 2026",
+      "tagline": "New notifications, tidier setup",
+      "sections": [
+        {
+          "title": "Notifications",
+          "items": [
+            "Pair requests and the other pairing messages slide in at the top right, with a bar that shows the time left and big Accept and Decline buttons."
+          ]
+        },
+        {
+          "title": "Setting up other characters",
+          "items": [
+            "Setting up other characters by hand is off and tucked away on the Tools page: new players took it for their own character. Setups you made by hand are kept."
+          ]
+        },
+        {
+          "title": "Guide and polish",
+          "items": [
+            "The guide has a step for touch and hugs.",
+            "Smoother arms in odd spots: a hand goes round in front instead of behind your back, and arms at the edge of reach no longer lock straight."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.8.1.0",
+      "date": "December 4th 2026",
+      "tagline": "One job per hand, steadier hugs",
+      "sections": [
+        {
+          "title": "Hands",
+          "items": [
+            "Each hand does one thing at a time, in this order: a hand you placed, then a hug, then holding hands, then reaching out on its own.",
+            "Walking up to someone for a hug, your hands no longer grab theirs on the way in.",
+            "Placed hands stay put at the edge of reach and while someone is redrawn."
+          ]
+        },
+        {
+          "title": "Hugs",
+          "items": [
+            "A hug no longer ends and starts again while you stand still, sway or turn a little.",
+            "Faces pass beside each other instead of into each other, and big chests stop where they meet.",
+            "Placing a hand during a hug takes that arm out smoothly while the other arm keeps hugging."
+          ]
+        },
+        {
+          "title": "Windows",
+          "items": [
+            "A simpler Touch card: four numbered rows, each saying what it is doing right now.",
+            "Pairs page: no Pair button for somebody you are already paired with, and the three words to compare are gone.",
+            "Other characters page: for anyone who sends their own setup, the editor stays hidden."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.8.0.0",
+      "date": "December 3rd 2026",
+      "tagline": "Hugs, placed hands, adult switch, toys",
+      "sections": [
+        {
+          "title": "Hugs",
+          "items": [
+            "Stand face to face close for a moment and your arms go round each other. Both of you switch it on, on the Touch card. Stepping back ends it."
+          ]
+        },
+        {
+          "title": "Placed hands",
+          "items": [
+            "Press \"Drag in the game\" on the Touch card, then drag one of your hands onto a place someone allows. It stays there whenever you are close enough. Drag it off to lift it.",
+            "The sliders button on the Touch card moves a place on your own body, for bodies where a hand rests too high, too low or in the skin."
+          ]
+        },
+        {
+          "title": "Adult content (18+)",
+          "items": [
+            "Adult content is one switch now, on the General page. Off: everything for adults is hidden, does nothing, and is not sent to your pairs. Hands, hugs and ordinary touch stay.",
+            "If you already used Entwine, it is on for you. New installs start with it off.",
+            "With it on there are adult places to touch, and toys."
+          ]
+        },
+        {
+          "title": "Toys (18+)",
+          "items": [
+            "The Toys page connects to Intiface Central on your own computer, and only to that. Your toys follow what your own character feels.",
+            "\"Stop all toys\", or /entwine toys stop, halts every toy at once. Nobody can control anyone else's toy."
+          ]
+        },
+        {
+          "title": "Also",
+          "items": [
+            "The guide has an eighth step.",
+            "Both of you need this version for hugs, placed hands and the new places."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.7.0.0",
+      "date": "December 3rd 2026",
+      "tagline": "Touch",
+      "sections": [
+        {
+          "title": "Touch",
+          "items": [
+            "A hand can rest on someone: a shoulder, an upper arm, the waist, a hip, the back, the top of the head, a cheek or a thigh.",
+            "Your body, your choice: on the new Touch card, on the My character tab, you pick the places others may touch.",
+            "Your hands, your choice: switch on \"My hands reach out to touch\" and set how far they reach.",
+            "A hand rests once it has stayed close a moment, palm flat against the body, and comes away gently when you move apart. Holding hands always wins.",
+            "The scene shows where a hand rests, and a place lights up while it is touched."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.6.3.0",
+      "date": "December 3rd 2026",
+      "tagline": "Steadier holds, no grabbing passers-by",
+      "sections": [
+        {
+          "title": "Hands",
+          "items": [
+            "Swinging an arm out in an emote no longer drops a held hand. Walking apart still lets go.",
+            "Nobody gets grabbed walking past: hands and parts link only once the two have stayed close for a moment."
+          ]
+        },
+        {
+          "title": "Settings",
+          "items": [
+            "\"Who can link with me\" on the General page: everyone in your scene, your pairs and party, or only your pairs."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.6.2.0",
+      "date": "December 3rd 2026",
+      "tagline": "Tidier labels",
+      "message": "The small labels in the windows (You, Pair, Linked, Sent and the rest) start with a capital letter and sit neatly in the middle of their pill."
+    },
+    {
+      "number": "0.6.1.0",
+      "date": "December 3rd 2026",
+      "tagline": "A guide to pairing with a friend",
+      "sections": [
+        {
+          "title": "Guide",
+          "items": [
+            "Seven short steps walk you through Entwine: pick your parts, switch it on, turn on pairing, send a pair request, and play together.",
+            "Each step opens the right window, puts a glowing outline round the switch it means, and ticks itself off once it is done.",
+            "It opens by itself once. Find it again in the settings on the General page, with the question mark in the main window's title bar, or with /entwine guide."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.6.0.0",
+      "date": "December 3rd 2026",
+      "tagline": "Pair requests",
+      "sections": [
+        {
+          "title": "Pair requests",
+          "items": [
+            "Right-click a nearby player and choose Send Entwine Pair Request. They get a notification with Accept and Decline.",
+            "One click is enough: there are no words to compare first.",
+            "New, and off to begin with: \"Let nearby Entwine users find me\".",
+            "If you already had pairing on, \"Accept pair requests\" starts off. Switch it on in the settings, on the Pairs page."
+          ]
+        },
+        {
+          "title": "Safer and steadier",
+          "items": [
+            "Fixes from a full check of the plugin and its mailbox: tighter limits on the mailbox, a safer connection to it, more care when reading the game, and window fixes.",
+            "Entwine has its own icon in the plugin installer."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.5.0.0",
+      "date": "December 3rd 2026",
+      "tagline": "Steady hands, faster pair sync",
+      "sections": [
+        {
+          "title": "Hands",
+          "items": [
+            "Two characters holding hands no longer twitch or flip when one of them waves, dances or stretches.",
+            "A hold is no longer dropped and taken again when your pair changes a setting."
+          ]
+        },
+        {
+          "title": "Pairs",
+          "items": [
+            "Switch a part on or off and a pair standing near you has it within a second, instead of up to half a minute. Both of you need this version, and so does your mailbox if you run your own.",
+            "Beside \"Entwine is on\" a small word shows when your change is on its way, when it has arrived, and when a pair changed something on their side."
+          ]
+        },
+        {
+          "title": "Windows",
+          "items": [
+            "Every setting is one line, with the explanation behind a question mark."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.4.0.0",
+      "date": "December 2nd 2026",
+      "tagline": "Pair with a friend, no other plugin",
+      "sections": [
+        {
+          "title": "Pairs",
+          "items": [
+            "A new Pairs page in the settings: switch pairing on, target each other, both press Pair, and check that the three words on your two screens are the same.",
+            "From then on your two plugins hand each other the parts each of you chose for your own character whenever you meet. Each pair can be set to share nothing, or removed again.",
+            "What you share travels through a small mailbox, locked so only the two of you can read it, and the mailbox is never told a character's name. Pairing is off until you switch it on, and while it is off Entwine connects to nothing."
+          ]
+        },
+        {
+          "title": "Hands and sockets",
+          "items": [
+            "The sliders button beside a hand or a socket has X, Y and Z to move the spot where it takes hold, up to 15 cm each way. A pink ring on the body shows the spot."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.3.0.0",
+      "date": "December 2nd 2026",
+      "tagline": "A new look in pink and blue",
+      "sections": [
+        {
+          "title": "Look",
+          "items": [
+            "Entwine's own colours: pink is you, blue is the others, lilac is a character you set up by hand.",
+            "A simpler main window with two tabs, Scene and My character. The top shows what is going on, the way to the settings, and the main switch.",
+            "Scene: one Add character button (your target, yourself or anyone nearby), and switches for Hands and Party. Each character is a card that says what every part is doing.",
+            "My character: your parts are a list of switches. The sliders button beside a part opens its settings in place."
+          ]
+        },
+        {
+          "title": "Settings",
+          "items": [
+            "A settings window: the gear button, or /entwine settings. Pages: General, Sharing, Other characters, Tools and About.",
+            "The Debug tab is gone: what was on it moved to the Other characters and Tools pages."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.2.0.0",
+      "date": "December 2nd 2026",
+      "tagline": "Your character, your choice",
+      "sections": [
+        {
+          "title": "Sharing",
+          "items": [
+            "Each player decides which parts their own character has. A sync plugin that supports Entwine can pass that choice to your pairs, and theirs to you.",
+            "Sharing is off until you ask for it. Only the parts you switched on are passed, never your name."
+          ]
+        },
+        {
+          "title": "Windows",
+          "items": [
+            "A new window with three tabs: Scene, My character and Debug.",
+            "Setting up other characters by hand still works, on the Debug tab."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "0.1.1.0",
+      "date": "December 2nd 2026",
+      "tagline": "Better hand-holding",
+      "message": "Palms touch instead of overlapping, hands lie across each other, and fingers close. A held hand is no longer taken by a third hand."
+    },
+    {
+      "number": "0.1.0.0",
+      "date": "December 2nd 2026",
+      "tagline": "First public version",
+      "sections": [
+        {
+          "title": "Where it began",
+          "items": [
+            "Hands take hold of another character's hand when the two come close, and let go when they drift apart.",
+            "Plugs and sockets bend toward each other and react to depth.",
+            "Your own parts: add them by clicking on the character's skeleton.",
+            "Copy code and Paste code pass a character's setup to a friend as one line of text.",
+            "Works in GPose and in the normal world, on top of animation, physics, Customize+ and posing tools."
+          ]
+        }
+      ]
+    }
+  ]
+}

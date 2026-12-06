@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
 
     public int Version { get; set; } = 0;
 
@@ -17,6 +17,12 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> The guide opened by itself once already. It does not do so again; the settings and /entwine guide still open it. </summary>
     public bool GuideShown { get; set; } = false;
+
+    /// <summary>
+    /// The version of Entwine whose changes the user last looked at in "What's new", as "0.13.0.0". Empty: not
+    /// known, which is how settings from before that window start out. A newer version shows the window once.
+    /// </summary>
+    public string LastSeenVersion { get; set; } = string.Empty;
 
     // ---- the links ----
 
@@ -201,6 +207,14 @@ public class Configuration : IPluginConfiguration
             TestBone = "n_hara";
         }
 
+        if (Version == 0)
+        {
+            // A first start. Nothing is new to somebody who has only just arrived, and the guide opens for them:
+            // "What's new" waits for the next version. Settings from before version 10, which brought that window,
+            // keep an empty last seen version, and so are shown it once.
+            LastSeenVersion = Changelog.Running;
+        }
+
         if (Version < 3 && PairingEnabled)
         {
             // Pairing was switched on when it only talked about the user's pairs. Taking requests means looking up
@@ -245,6 +259,7 @@ public class Configuration : IPluginConfiguration
 
         HandsEnabled = true;
         Version = CurrentVersion;
+        LastSeenVersion ??= string.Empty;
         ActKey = Math.Clamp(ActKey, 0, Windows.ActInput.KeyNames.Length - 1);
         ActBothKey = Math.Clamp(ActBothKey, 0, Windows.ActInput.KeyNames.Length - 1);
         ActRings = Math.Clamp(ActRings, 0, Windows.ActInput.RingNames.Length - 1);

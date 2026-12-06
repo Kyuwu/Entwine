@@ -43,7 +43,7 @@ internal static partial class PairingChecks
         var handsBefore = theirs.Hands!.Count;
         var spotsBefore = mine.Spots!.Count;
         old.Prepare();
-        Check("companions, settings: settings from before companions are brought to the new version", old.Version == Configuration.CurrentVersion && Configuration.CurrentVersion == 9);
+        Check("companions, settings: settings from before companions are brought to the new version", old.Version == Configuration.CurrentVersion && Configuration.CurrentVersion == 10);
         Check("companions, settings: and have no companions, as an empty list", old.Companions is { Count: 0 });
         Check("companions, settings: every switch is as it was",
             old is { Enabled: true, AdultContent: true, DebugSetups: true, PartyMode: true, ActsEnabled: true, ShareWithPairs: true, GuideShown: true, HandsEnabled: true });
@@ -59,7 +59,7 @@ internal static partial class PairingChecks
 
         var fresh = new Configuration();
         fresh.Prepare();
-        Check("companions, settings: a new user has no companions", fresh.Companions is { Count: 0 } && fresh.Version == 9);
+        Check("companions, settings: a new user has no companions", fresh.Companions is { Count: 0 } && fresh.Version == 10);
 
         // Preparing twice changes nothing more.
         old.Companions = [new CompanionConfig { Name = "Lina Faye" }];
@@ -112,7 +112,7 @@ internal static partial class PairingChecks
         var fromEight = JsonConvert.DeserializeObject<Configuration>(eightText, settings)!;
         fromEight.Prepare();
         Check("companions, settings: companions saved before they could look at the user or stand in them are brought to the new version",
-            !eightText.Contains("LooksAtMe") && !eightText.Contains("StandsInMe") && fromEight is { Version: 9, Enabled: true } && fromEight.Companions is { Count: 2 });
+            !eightText.Contains("LooksAtMe") && !eightText.Contains("StandsInMe") && fromEight is { Version: 10, Enabled: true } && fromEight.Companions is { Count: 2 });
         Check("companions, settings: and each looks at the user while it is their target and does not stand in them, as a new one does",
             fromEight.Companions!.All(c => c is { LooksAtMe: CompanionGaze.WhenTargeted, StandsInMe: false }));
         Check("companions, settings: with everything else of theirs as it was",
@@ -134,7 +134,26 @@ internal static partial class PairingChecks
         var loaded = JsonConvert.DeserializeObject<Configuration>(cut, settings)!;
         loaded.Prepare();
         Check("companions, settings: a file from before, without any list of companions, loads with none and with its setups",
-            !cut.Contains("Companions") && loaded.Companions is { Count: 0 } && loaded is { Version: 9, DebugSetups: true } && loaded.Setups is { Count: 1 } && loaded.Setups[0].Name == "Brio Two");
+            !cut.Contains("Companions") && loaded.Companions is { Count: 0 } && loaded is { Version: 10, DebugSetups: true } && loaded.Setups is { Count: 1 } && loaded.Setups[0].Name == "Brio Two");
+
+        // ---- what's new: which version the user last looked at ----
+        // A first start has nothing new to it: the version that is running counts as seen, and the guide opens instead.
+        Check("what's new, settings: a new user has seen the version they start with", fresh.LastSeenVersion == Changelog.Running && fresh.LastSeenVersion.Length > 0
+            && !Changelog.Due(Changelog.Versions, fresh.LastSeenVersion, Changelog.Running));
+
+        // Settings from before version 10 do not say what was seen: empty, so the window shows itself once.
+        Check("what's new, settings: settings from before do not say what was seen", old.LastSeenVersion.Length == 0 && fromEight.LastSeenVersion.Length == 0 && loaded.LastSeenVersion.Length == 0);
+        Check("what's new, settings: and so are shown what is new once, with the newest version as the new one",
+            Changelog.Versions.Count > 0 && Changelog.Due(Changelog.Versions, old.LastSeenVersion, Changelog.Versions[0].Number) && Changelog.Unseen(Changelog.Versions, old.LastSeenVersion) == 1);
+
+        // "Got it" writes the version down, and it comes back from the file.
+        fromEight.LastSeenVersion = "0.13.0.0";
+        var seenAgain = JsonConvert.DeserializeObject<Configuration>(JsonConvert.SerializeObject(fromEight, Formatting.Indented, settings), settings)!;
+        seenAgain.Prepare();
+        Check("what's new, settings: the version last looked at survives being written to the file and read back", seenAgain.LastSeenVersion == "0.13.0.0");
+        var nothing = JsonConvert.DeserializeObject<Configuration>(JsonConvert.SerializeObject(fromEight, Formatting.Indented, settings).Replace("\"LastSeenVersion\": \"0.13.0.0\"", "\"LastSeenVersion\": null"), settings)!;
+        nothing.Prepare();
+        Check("what's new, settings: a file that says nothing there loads as not known", nothing.LastSeenVersion == string.Empty);
 
         // ---- a new companion ----
         var game = new FakeGame();

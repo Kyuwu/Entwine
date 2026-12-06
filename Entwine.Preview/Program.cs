@@ -62,6 +62,10 @@ internal static class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int Run(string output, string dalamud, string fonts)
     {
+        // The preview is not the plugin and has no version of its own: it stands for the newest one in "What's new".
+        if (Entwine.Changelog.Versions.Count > 0)
+            Entwine.Changelog.Running = Entwine.Changelog.Versions[0].Number;
+
         // First the checks that need the whole plugin put together, then the pictures.
         var failed = PairingChecks.Run();
         failed += PairingChecks.RunMouse(output, fonts);

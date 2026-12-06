@@ -25,6 +25,8 @@
     <Compile Include="..\Entwine.Tests\Fakes.cs" Link="Tests\Fakes.cs" />
     <!-- And their mailbox that lives in memory, so pairing can be shown without a server. -->
     <Compile Include="..\Entwine.Tests\PairingFakes.cs" Link="Tests\PairingFakes.cs" />
+    <!-- "What's new" as the plugin carries it. -->
+    <EmbeddedResource Include="..\Entwine\changelog.json" LogicalName="Entwine.changelog.json" Link="Plugin\changelog.json" />
   </ItemGroup>
   <ItemGroup>
     <!-- Dalamud's libraries are read from where Dalamud lives; nothing of it is copied. -->
