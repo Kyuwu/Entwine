@@ -327,6 +327,18 @@ public class CharacterSetup
     /// A setup that fits any body built on the IVCS skeleton. Parts whose bones a character does not have simply
     /// stay idle, so the same defaults work for everyone.
     /// </summary>
+    /// <summary>
+    /// A setup as a character gets it the first time: the usual parts, and every ready-made place switched on for
+    /// everything a hand may do there, so touching works without anybody setting it up first. The places for adults
+    /// only count while adult content is on. Whose body it is switches off what they do not want.
+    /// </summary>
+    public static CharacterSetup CreateOpen(string name)
+    {
+        var setup = CreateDefault(name);
+        PartTemplates.AllowEverywhere(setup);
+        return setup;
+    }
+
     public static CharacterSetup CreateDefault(string name) => new()
     {
         Name = name,

@@ -395,6 +395,17 @@ public static class PartTemplates
         return false;
     }
 
+    /// <summary> Switches every ready-made place on, for resting, taking hold and for a pat or slap alike. </summary>
+    public static void AllowEverywhere(CharacterSetup setup)
+    {
+        foreach (var template in Spots)
+        {
+            SetAllow(setup, template.Id, Allow.Rest, true);
+            SetAllow(setup, template.Id, Allow.Grab, true);
+            SetAllow(setup, template.Id, Allow.Slap, true);
+        }
+    }
+
     /// <summary> True when this may be done at this ready-made place. </summary>
     public static bool Allows(CharacterSetup setup, string id, Allow what)
     {

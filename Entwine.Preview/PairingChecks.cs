@@ -100,6 +100,25 @@ internal static partial class PairingChecks
         byHand.Prepare();
         Check("settings: setting up other characters by hand starts off, and goes off once for older settings", !fresh.DebugSetups && !byHand.DebugSetups);
 
+        // Asked for by the user: every place others may touch is on from the start, for everything a hand may do.
+        var open = new Configuration();
+        open.Prepare();
+        var mine = open.SetupFor("Somebody New");
+        Check("settings: a new character starts with every place switched on, for resting, taking hold and a pat or slap",
+            Entwine.Deform.PartTemplates.Spots.All(place => Entwine.Deform.PartTemplates.IsOn(mine, place.Id)
+                && Entwine.Deform.PartTemplates.Allows(mine, place.Id, Entwine.Deform.Allow.Grab) && Entwine.Deform.PartTemplates.Allows(mine, place.Id, Entwine.Deform.Allow.Slap)));
+        Check("settings: with adult content off, none of the adult places goes to pairs",
+            ShareCode.TryDecode(ShareCode.EncodeForPairs(mine, adult: false), out var shown, out _) && shown.Spots!.Count > 0 && shown.Spots.TrueForAll(spot => !Entwine.Deform.PartTemplates.IsAdult(spot.Template)));
+
+        var untouched = Entwine.Deform.CharacterSetup.CreateDefault("Never Touched");
+        var chosen = Entwine.Deform.CharacterSetup.CreateDefault("Chose Herself");
+        Entwine.Deform.PartTemplates.Set(chosen, Entwine.Deform.PartTemplates.Head, true);
+        var before = new Configuration { Version = 5, Setups = [untouched, chosen] };
+        before.Prepare();
+        Check("settings: an older setup without any place gets them all once, and one with places of its own choosing is left alone",
+            Entwine.Deform.PartTemplates.IsOn(untouched, Entwine.Deform.PartTemplates.Waist) && Entwine.Deform.PartTemplates.IsOn(chosen, Entwine.Deform.PartTemplates.Head)
+            && !Entwine.Deform.PartTemplates.IsOn(chosen, Entwine.Deform.PartTemplates.Waist));
+
         Console.WriteLine($"pairing, whole plugin twice: {passed} passed, {failed} failed");
         return failed;
     }

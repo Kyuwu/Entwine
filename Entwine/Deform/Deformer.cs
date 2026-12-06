@@ -195,7 +195,7 @@ internal sealed unsafe class Deformer
         var setup = plugin.Configuration.SavedSetup(LocalName);
         if (setup == null)
         {
-            setup = CharacterSetup.CreateDefault(LocalName);
+            setup = CharacterSetup.CreateOpen(LocalName);
             setup.Sanitize();
         }
 

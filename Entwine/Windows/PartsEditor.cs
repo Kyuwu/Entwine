@@ -839,11 +839,11 @@ internal sealed partial class PartsEditor
         ImGui.SameLine();
         if (Ui.Button("Defaults", FontAwesomeIcon.Undo, tooltip: "Puts this character back to the parts every new character starts with."))
         {
-            var fresh = CharacterSetup.CreateDefault(setup.Name);
+            var fresh = CharacterSetup.CreateOpen(setup.Name);
             setup.Plugs = fresh.Plugs;
             setup.Sockets = fresh.Sockets;
             setup.Hands = fresh.Hands;
-            setup.Spots = [];
+            setup.Spots = fresh.Spots;
             setup.Hugs = fresh.Hugs;
             setup.Holding = fresh.Holding;
             setup.HugArms = fresh.HugArms;

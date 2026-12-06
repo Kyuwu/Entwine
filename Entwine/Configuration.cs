@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     public int Version { get; set; } = 0;
 
@@ -207,6 +207,17 @@ public class Configuration : IPluginConfiguration
             DebugSetups = false;
         }
 
+        if (Version is > 0 and < 6)
+        {
+            // Places others may touch used to start switched off, so touching did nothing until both had found the
+            // chips. A setup that never had a single place gets them all once; one with any place is left as it is.
+            foreach (var setup in Setups ?? [])
+            {
+                if (setup != null && (setup.Spots == null || setup.Spots.Count == 0))
+                    PartTemplates.AllowEverywhere(setup);
+            }
+        }
+
         Version = CurrentVersion;
         ActKey = Math.Clamp(ActKey, 0, Windows.ActInput.KeyNames.Length - 1);
         ActBothKey = Math.Clamp(ActBothKey, 0, Windows.ActInput.KeyNames.Length - 1);
@@ -255,7 +266,7 @@ public class Configuration : IPluginConfiguration
                 return setup;
         }
 
-        var created = CharacterSetup.CreateDefault(name);
+        var created = CharacterSetup.CreateOpen(name);
         created.Sanitize();
         Setups.Add(created);
         return created;
