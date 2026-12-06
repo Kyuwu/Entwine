@@ -21,6 +21,15 @@ internal struct SkinNode
 
     /// <summary> The way a hand strokes there by itself, along the skin: down an arm, front to back over the head, up and down elsewhere. </summary>
     public Vector3 Line;
+
+    /// <summary>
+    /// A round part whose roundness was measured (<see cref="SpotState.Round"/>): the radius of the ball its own area
+    /// is the cap of, in metres in the world, and how far the area follows that ball instead of lying flat, 0 to 1.
+    /// </summary>
+    public float Round, Dome;
+
+    /// <summary> How far round that ball its area goes before the body it is part of begins, as an angle from its top in radians. </summary>
+    public float DomeMost;
 }
 
 /// <summary> A point on the skin, worked out from a place and how far from its middle. </summary>
@@ -144,6 +153,12 @@ internal sealed class SkinMap
             LinkEngine.SkinFrame(spot, out var across, out var along);
             var side = SoftParts.SideOf(spot.Setup);
             var line = spot.LineWorld - spot.WorldOut * Vector3.Dot(spot.LineWorld, spot.WorldOut);
+
+            // A round part that was measured: its area goes as far round it as a hand can lie on it, and no further
+            // than half as far again as the usual, so that places next to it stay where they are.
+            var usual = Radius(spot.Setup.Template) * scale;
+            var dome = spot.Round > 1e-4f && float.IsFinite(spot.Round) ? Math.Clamp(spot.Dome, 0f, 1f) : 0f;
+            var radius = usual + (Math.Clamp(spot.Round * 0.95f, usual, usual * 1.5f) - usual) * dome;
             Nodes.Add(new SkinNode
             {
                 Spot = spot,
@@ -151,7 +166,10 @@ internal sealed class SkinMap
                 Out = spot.WorldOut,
                 Across = across,
                 Along = along,
-                Radius = Radius(spot.Setup.Template) * scale,
+                Radius = radius,
+                Round = dome > 0f ? spot.Round : 0f,
+                Dome = dome,
+                DomeMost = dome > 0f && spot.Rise > 0f && spot.Rise < spot.Round ? MathF.Acos(1f - spot.Rise / spot.Round) : 1.35f,
                 Side = side == "l" ? 1 : side == "r" ? -1 : 0,
 
                 // Down a limb toward its far end; elsewhere downward, and over the top of the head from the front to the back.
@@ -335,8 +353,26 @@ internal sealed class SkinMap
         on = Clamp(node, on, out _);
         var here = Nodes[node];
         var flat = here.At + here.Across * on.X + here.Along * on.Y;
+        var facingHere = here.Out;
+        var far = on.Length();
+        var lift = Vector3.Zero;
+        if (here.Dome > 0f && far > 1e-6f)
+        {
+            // Its own area is the cap of a ball: a step along the skin goes round it, and the skin turns with it,
+            // as far round as the ball stands out of the body. Past that the way goes on straight, over the body.
+            var way = (here.Across * on.X + here.Along * on.Y) / far;
+            var most = MathF.Min(here.DomeMost, 1.35f);
+            var angle = MathF.Min(far / here.Round, most);
+            var (sin, cos) = MathF.SinCos(angle);
+            var facing = here.Out * cos + way * sin;
+            var onBall = here.At + (facing - here.Out) * here.Round + way * (far - angle * here.Round);
+            lift = (onBall - flat) * here.Dome;
+            facing = Vector3.Lerp(here.Out, facing, here.Dome);
+            facingHere = facing.LengthSquared() > 1e-8f ? Vector3.Normalize(facing) : here.Out;
+        }
+
         if (bands[node].Count == 0)
-            return new SkinPoint(flat, here.Out);
+            return new SkinPoint(flat + lift, facingHere);
 
         // Each band says where the point is as it sees it; the one the point lies well inside counts alone, and
         // between two of them, or near the place's own middle where all of them are flat, they share.
@@ -344,6 +380,7 @@ internal sealed class SkinMap
         var normal = Vector3.Zero;
         var total = 0f;
         var free = 1f;
+        var keepLift = 1f;
         foreach (var band in bands[node])
         {
             Along(node, band, on, out var along, out var beside, out var width);
@@ -358,6 +395,9 @@ internal sealed class SkinMap
 
             var there = Nodes[band.To];
             var t = along / band.Length;
+
+            // Halfway along a band the point is named from the neighbour instead: by then the ball counts no more.
+            keepLift *= 1f - MathF.Min(share, 1f) * DeformMath.SmoothStep(0.25f, 0.5f, t);
             var centre = Curve(band, t, out var tangent);
             tangent = tangent.LengthSquared() > 1e-10f ? Vector3.Normalize(tangent) : Flat(band.To3 - band.From, here.Out);
             var facing = Vector3.Lerp(here.Out, there.Out, DeformMath.SmoothStep(0f, 1f, t));
@@ -374,12 +414,25 @@ internal sealed class SkinMap
         }
 
         // The place's own area is flat where no band has the point, and counts for less toward its edge.
-        var own = (1f - DeformMath.SmoothStep(0.75f, 1f, on.Length() / MathF.Max(here.Radius, 1e-4f))) * free + 1e-6f;
+        var within = 1f - DeformMath.SmoothStep(0.75f, 1f, far / MathF.Max(here.Radius, 1e-4f));
+        var own = within * free + 1e-6f;
         point += flat * own;
-        normal += here.Out * own;
+        normal += facingHere * own;
         total += own;
         point /= total;
         normal = normal.LengthSquared() > 1e-8f ? Vector3.Normalize(normal) : here.Out;
+
+        // A round part that was measured is the cap of its ball within its own area, whatever the bands to its
+        // neighbours say: near its middle they are flat. Toward the area's edge, and toward the middle of a band to a
+        // neighbour, the bands take over again, so the same point named from either end is the same.
+        var lifted = within * keepLift;
+        if (here.Dome > 0f && lifted > 0f)
+        {
+            point += lift * lifted;
+            var turned = Vector3.Lerp(normal, facingHere, lifted * here.Dome);
+            normal = turned.LengthSquared() > 1e-8f ? Vector3.Normalize(turned) : normal;
+        }
+
         return new SkinPoint(point, normal);
     }
 

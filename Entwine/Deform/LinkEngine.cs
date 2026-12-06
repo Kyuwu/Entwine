@@ -86,7 +86,7 @@ internal sealed class PlugState
 }
 
 /// <summary> One place on one character's body that another character's hand may rest on. </summary>
-internal sealed class SpotState
+internal sealed partial class SpotState
 {
     private static int nextId;
 
@@ -505,7 +505,7 @@ internal sealed class HandState
 }
 
 /// <summary> One character taking part. </summary>
-internal sealed class Member
+internal sealed partial class Member
 {
     public CharacterSetup Setup;
     public string Label;
@@ -962,6 +962,8 @@ internal sealed partial class LinkEngine
         foreach (var member in members)
             member.Sync();
 
+        EaseSurfaces(members, dt);
+
         // Whoever looks at the user turns its head first of all: everything after goes by the body as it is then.
         var gazing = Gazes(members, enabled, dt);
 
@@ -1262,7 +1264,9 @@ internal sealed partial class LinkEngine
         if (spot.Setup.Bone.StartsWith("j_mune_", StringComparison.Ordinal))
             depth *= Math.Clamp(MathF.Max(at.Scale.X, MathF.Max(at.Scale.Y, at.Scale.Z)), 1f, 3f);
 
-        var point = anchor + spot.Setup.Shift + outward * depth + spot.Setup.Offset;
+        // Where the body's own models were measured, the place lies on the skin they show instead of on the guess.
+        var aside = OnMeasuredSkin(spot, editor, ref depth);
+        var point = anchor + spot.Setup.Shift + aside + outward * depth + spot.Setup.Offset;
         spot.AnchorWorld = editor.ToWorld(anchor);
         spot.FrameRot = editor.RootRotation;
         spot.Scale = editor.WorldPerModel;

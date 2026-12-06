@@ -119,6 +119,17 @@ internal sealed class ActRun
     /// <summary> How far the fingers are closed just now, 0 to 1, and how fast that changes. </summary>
     public float Curl, CurlVelocity;
 
+    /// <summary>
+    /// For a hold: how far each joint of the holding hand is closed onto what is under it (<see cref="HandGrip.Wrap"/>), in
+    /// radians, eased from frame to frame; whether that was worked out yet; and which way round a limb the fingers go.
+    /// </summary>
+    public readonly float[] Wrap = new float[HandGrip.Slots];
+    public bool WrapSet;
+    public int WrapSide;
+
+    /// <summary> For a hold: the way the fingers point along the skin just now, in the hand's own body's model space, turned softly as the hand goes from one part of a body to another. Zero until settled. </summary>
+    public Vector3 WrapWay;
+
     public ActPhase Phase;
 
     /// <summary> How long it has been in this phase, in seconds. </summary>

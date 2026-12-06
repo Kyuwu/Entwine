@@ -697,10 +697,14 @@ internal sealed partial class LinkEngine
             act.Curl = DeformMath.Ease(act.Curl, curl, ref act.CurlVelocity, dt, 0.1f);
             curl = act.Curl;
 
-            // Palm to the skin, fingers on the way the arm reached, as a resting hand lies.
+            // Palm to the skin, fingers on the way the arm reached, as a resting hand lies; a hand that holds a limb
+            // or a waist has them across it, to go round.
             palm = editor.DirectionToModel(-normal);
             fingers = Vector3.Zero;
             var reach = point - hand.ShoulderWorld;
+            if (act.Kind == ActKind.Hold && act.Phase == ActPhase.Held && there)
+                reach = HoldFingersWay(hand, act, spot, normal, reach, editor, dt);
+
             var flat = reach - normal * Vector3.Dot(reach, normal);
             if (flat.LengthSquared() > 1e-6f)
                 fingers = editor.DirectionToModel(Vector3.Normalize(flat));
@@ -722,8 +726,16 @@ internal sealed partial class LinkEngine
         var grip = Round(hand.ShoulderWorld, hand.GripWorld, InReach(hand, goal), hand.Weight, fold, side);
         hand.Pull = Vector3.Distance(hand.GripWorld, grip);
         var shortfall = WriteArm(hand, editor.ToModel(grip), facingPalm ? palm : Vector3.Zero, facingPalm ? fingers : Vector3.Zero, facingPalm, hand.Weight, stepCount, dt, softReach: true);
-        if (curl > 0f && hand.HasPalm)
+        if (act.Kind == ActKind.Hold)
+        {
+            // A holding hand closes round what is under it, as far as the hold has come on.
+            if (hand.HasPalm)
+                HoldFingers(hand, act, curl / HoldCurl, act.Phase == ActPhase.Held && there, dt);
+        }
+        else if (curl > 0f && hand.HasPalm)
+        {
             CurlFingers(hand, curl);
+        }
 
         hand.Holding = act.Kind == ActKind.Hold && act.Phase == ActPhase.Held;
         hand.MeetWorld = act.Point;

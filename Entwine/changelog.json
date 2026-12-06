@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "number": "0.14.0.0",
+      "date": "December 6th 2026",
+      "tagline": "Hands on the body, not in it",
+      "sections": [
+        {
+          "title": "Touch",
+          "items": [
+            "Entwine now measures each character's real shape from the models they wear, mods and clothing included: chest, butt, belly, hips, waist and thighs. A hand rests on the body instead of sinking into it.",
+            "A grab really holds: the palm lies on the skin, the fingers spread a little and close round, and the thumb comes from the other side. Round a limb the fingers close round it.",
+            "When a shape is measured or someone changes clothes, the spot moves there gently instead of jumping."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.13.2.0",
       "date": "December 6th 2026",
       "tagline": "What's new, in Entwine itself",

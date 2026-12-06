@@ -31,6 +31,11 @@
     <Compile Include="..\Entwine\Deform\Gaze.cs" Link="Plugin\Gaze.cs" />
     <Compile Include="..\Entwine\Deform\Acts.cs" Link="Plugin\Acts.cs" />
     <Compile Include="..\Entwine\Deform\Skin.cs" Link="Plugin\Skin.cs" />
+    <Compile Include="..\Entwine\Deform\MdlGeometry.cs" Link="Plugin\MdlGeometry.cs" />
+    <Compile Include="..\Entwine\Deform\RaceDeform.cs" Link="Plugin\RaceDeform.cs" />
+    <Compile Include="..\Entwine\Deform\Surface.cs" Link="Plugin\Surface.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Surface.cs" Link="Plugin\LinkEngine.Surface.cs" />
+    <Compile Include="..\Entwine\Deform\Grip.cs" Link="Plugin\Grip.cs" />
     <Compile Include="..\Entwine\Deform\Gesture.cs" Link="Plugin\Gesture.cs" />
     <Compile Include="..\Entwine\Deform\EmoteSorter.cs" Link="Plugin\EmoteSorter.cs" />
     <Compile Include="..\Entwine\ShareCode.cs" Link="Plugin\ShareCode.cs" />

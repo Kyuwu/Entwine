@@ -94,6 +94,9 @@ internal sealed unsafe class Deformer
     private readonly LinkEngine engine = new();
     private readonly EmoteWatch emotes = new();
 
+    /// <summary> Measures where the skin of the scene's characters really is, from the models they show. </summary>
+    private readonly SkinReader skin = new();
+
     /// <summary>
     /// Longer than any emote that is over by itself plays, in seconds. One whose animation still shows after this
     /// long is not taken for an emote any more until it stops: a frozen pose, or an animation that loops after all,
@@ -620,6 +623,7 @@ internal sealed unsafe class Deformer
             Links.Settle(WhoIsAt, now);
 
             byNameGathered = false;
+            skin.Begin();
             foreach (var member in scene)
             {
                 var actor = member.Slot.Resolve(inGPose, out _);
@@ -638,6 +642,8 @@ internal sealed unsafe class Deformer
                 }
 
                 member.Present = actor != null && HasCharacterModel(actor);
+                if (member.Present)
+                    LookAtSkin(member, actor);
             }
 
             byName.Clear();
@@ -647,11 +653,38 @@ internal sealed unsafe class Deformer
             announce = TakeLocalChange();
         }
 
+        // Penumbra is asked about files outside the gate as well, and the measuring goes off to a thread of its own.
+        try
+        {
+            skin.Launch();
+        }
+        catch (Exception e)
+        {
+            FileLog.Write($"skin: could not start measuring ({e.GetType().Name}: {e.Message}); places stay where the guess has them");
+        }
+
         // Listening plugins run their own code when told. That happens outside the gate: a listener that waits on a
         // thread of its own, which in turn waits to hand Entwine a setup, can then not stall the game for good.
         if (announce != null)
             LocalCodeChanged?.Invoke(announce);
     }
+
+    /// <summary> Has the skin reader look at one character that is drawn. Whatever goes wrong there stays there. </summary>
+    private void LookAtSkin(SceneMember member, GameObject* actor)
+    {
+        try
+        {
+            skin.Look(member.Runtime, member.Name, actor);
+        }
+        catch (Exception e)
+        {
+            if (!skinFaultNoted)
+                FileLog.Write($"skin: could not look at {member.Name} ({e.GetType().Name}: {e.Message}); its places stay where the guess has them");
+            skinFaultNoted = true;
+        }
+    }
+
+    private bool skinFaultNoted;
 
     /// <summary> Adds and removes the characters that are in the scene because of the party or of a pair's setup. </summary>
     private void SyncAutomatic()

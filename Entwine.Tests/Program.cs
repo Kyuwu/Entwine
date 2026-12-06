@@ -57,6 +57,13 @@ if (args.Contains("owners"))
     return 0;
 }
 
+// "skin [kind] file.mdl ..." measures a body that shows these model files and prints what the log would say.
+if (args.Contains("skin"))
+{
+    SkinTests.Probe(args.Where(a => a != "skin").ToArray());
+    return 0;
+}
+
 // "hugs" tells the story of each hug hand-over case as it runs the checks; "steady" that of each case of hugs
 // turning away, the other not drawn, and walking up.
 HugHandOverTests.Verbose = args.Contains("hugs");
@@ -108,9 +115,12 @@ OnlineTests.Run(t);
 var mailbox = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing;
 CompanionTests.Run(t);
 var companions = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing - mailbox;
+GripTests.Run(t);
+SkinTests.Run(t);
+var skin = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing - mailbox - companions;
 ChangelogTests.Run(t);
 
 Console.WriteLine();
-Console.WriteLine($"solver maths: {solver} checks, scenes on made-up skeletons: {scenes} checks, hand-holding: {hands} checks, setup codes: {codes} checks, setups from pairs: {pairs} checks, picking and ready-made parts: {parts} checks, Entwine's own pairing: {pairing} checks, the mailbox's own limits: {mailbox} checks, companions: {companions} checks, what's new: {t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing - mailbox - companions} checks");
+Console.WriteLine($"solver maths: {solver} checks, scenes on made-up skeletons: {scenes} checks, hand-holding: {hands} checks, setup codes: {codes} checks, setups from pairs: {pairs} checks, picking and ready-made parts: {parts} checks, Entwine's own pairing: {pairing} checks, the mailbox's own limits: {mailbox} checks, companions: {companions} checks, the real surface and a holding hand: {skin} checks, what's new: {t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing - mailbox - companions - skin} checks");
 Console.WriteLine($"{t.Passed} passed, {t.Failed} failed");
 return t.Failed == 0 ? 0 : 1;
