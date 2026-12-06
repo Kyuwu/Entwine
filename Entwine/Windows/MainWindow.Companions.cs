@@ -20,7 +20,7 @@ internal sealed partial class MainWindow
     private const string BodyLeave = "Customize+'s own choice";
     private const string BodyMine = "Same profile as mine";
 
-    private static readonly string[] GazeChoices = ["Never", "When I target it", "Always"];
+    private static readonly string[] GazeChoices = ["Never", "When I pick it", "Always"];
 
     // Whose details show, whose name is being typed, and who is about to be deleted.
     private CompanionConfig? companionOpen;
@@ -328,8 +328,8 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 6f * scale);
         if (view.Out)
         {
-            if (Ui.IconButton("target", FontAwesomeIcon.Crosshairs,
-                    view.Targeted ? "It is your target. Click to clear the target." : "Target it, like any character in the game." + (companion.LooksAtMe == CompanionGaze.WhenTargeted ? " It looks at you while it is your target." : string.Empty),
+            if (Ui.IconButton("target", FontAwesomeIcon.Eye,
+                    view.Targeted ? "Picked. Click to let it go." : "Pick it" + (companion.LooksAtMe == CompanionGaze.WhenTargeted ? ": it looks at you while it is picked." : ".") + " Only Entwine knows: it is never the game's target, so nothing of it reaches the game's server.",
                     view.Targeted ? Theme.Pink : null))
                 service.AskTarget(companion);
 
@@ -503,7 +503,7 @@ internal sealed partial class MainWindow
         }
 
         var gaze = (int)companion.LooksAtMe;
-        if (Ui.ChoiceRow("Looks at me", "It turns its head and eyes toward you, and a little of its upper body when you stand far to one side. \"When I target it\": while it is your target in the game; the crosshairs button on its line targets it. Not from behind its back, not while it hugs, plays an emote, sleeps or stands in your place. Entwine has to be switched on: it is done with its bones.", ref gaze, GazeChoices))
+        if (Ui.ChoiceRow("Looks at me", "It turns its head and eyes toward you, and a little of its upper body when you stand far to one side. \"When I pick it\": while it is picked with the eye button on its line, which only Entwine knows of (it is never the game's target). Not from behind its back, not while it hugs, plays an emote, sleeps or stands in your place. Entwine has to be switched on: it is done with its bones.", ref gaze, GazeChoices))
         {
             companion.LooksAtMe = (CompanionGaze)gaze;
             Config.Save();

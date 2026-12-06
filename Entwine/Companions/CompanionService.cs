@@ -123,8 +123,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         // Being the user's target: what was told to the log so far, and whether it is the target right now.
         public bool Targeted;
         public bool TargetTold;
-        public bool HoverTold;
-        public bool ListedTold;
         public int TargetNotes;
         public bool TargetFailed;
 
@@ -346,15 +344,11 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
     });
 
-    /// <summary> Makes a companion the user's target in the game, or, when it is that already, clears the target. </summary>
+    /// <summary> Picks a companion in Entwine, or lets it go when it is picked already. Never the game's target. </summary>
     public void AskTarget(CompanionConfig config) => Ask(() =>
     {
-        if (Find(config) is not { } companion)
-            return;
-
-        var chara = Mine(companion);
-        if (chara != null && companion.Drawn)
-            Target(companion, chara);
+        if (Find(config) is { } companion && companion.Drawn)
+            Select(companion);
     });
 
     public void AskPlay(CompanionConfig config, EmoteChoice emote) => Ask(() =>
@@ -1323,12 +1317,13 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 : $"companions: {companion.Name}: {what} was refused ({result.Problem}); tried again in {LookPlan.RetryMs} ms");
     }
 
-    // ---- being the user's target ----
+    // ---- picked in Entwine, never the game's target ----
 
     /// <summary>
-    /// Keeps the companion targetable, and knows whether it is the user's target. A character made here starts out
-    /// without the game's "can be targeted" flag; with it set, the game treats it like any character where it allows
-    /// that. Everything the game answers is told to the log the first few times.
+    /// Keeps the companion out of the game's own targeting. The game tells the server what its player targets, and a
+    /// companion is nothing the server knows of, so it never gets the game's "can be targeted" flag: no click, Tab or
+    /// command makes it the game's target. Being picked is Entwine's own (the eye button on its line) and goes
+    /// nowhere. Should the game's target point at it anyway, that is cleared.
     /// </summary>
     private void Targeting(Summoned companion, Character* chara)
     {
@@ -1339,137 +1334,56 @@ internal sealed unsafe partial class CompanionService : IDisposable
         {
             var obj = &chara->GameObject;
             var flags = obj->TargetableStatus;
-            if ((flags & ObjectTargetableFlags.IsTargetable) == 0)
+            if ((flags & ObjectTargetableFlags.IsTargetable) != 0)
             {
-                obj->TargetableStatus = flags | ObjectTargetableFlags.IsTargetable;
-                if (companion.TargetNotes < 8)
+                obj->TargetableStatus = flags & ~ObjectTargetableFlags.IsTargetable;
+                if (companion.TargetNotes < 4)
                 {
                     companion.TargetNotes++;
-                    FileLog.Write($"companions: {companion.Name}: made targetable (flags 0x{(byte)flags:X2} -> 0x{(byte)obj->TargetableStatus:X2}); the game now says it can be targeted: {YesNo(obj->GetIsTargetable())}");
+                    FileLog.Write($"companions: {companion.Name}: kept out of the game's targeting (flags 0x{(byte)flags:X2} -> 0x{(byte)obj->TargetableStatus:X2})");
                 }
             }
             else if (!companion.TargetTold)
             {
                 companion.TargetTold = true;
-                if (companion.TargetNotes < 8)
-                {
-                    companion.TargetNotes++;
-                    FileLog.Write($"companions: {companion.Name}: targetable flags 0x{(byte)flags:X2}; the game says it can be targeted: {YesNo(obj->GetIsTargetable())}");
-                }
+                FileLog.Write($"companions: {companion.Name}: not targetable in the game; picked in Entwine, it looks at you");
             }
 
             var system = TargetSystem.Instance();
-            if (system == null)
-                return;
-
-            var targeted = system->Target == obj;
-            if (targeted != companion.Targeted)
+            if (system != null && system->Target == obj)
             {
-                companion.Targeted = targeted;
-                FileLog.Write(targeted
-                    ? $"companions: {companion.Name} is your target now{(companion.Config.LooksAtMe == CompanionGaze.Never ? string.Empty : ", and looks at you")}{GameLookAt(chara)}"
-                    : $"companions: {companion.Name} is not your target any more");
-            }
-
-            // Whether a click finds it is the game's to say: told once when the game has it under the mouse, and
-            // once whether it is among what the game lists as on screen and targetable.
-            if (!companion.HoverTold && (system->MouseOverTarget == obj || system->MouseOverNameplateTarget == obj))
-            {
-                companion.HoverTold = true;
-                FileLog.Write($"companions: {companion.Name}: the game finds it under the mouse, so a click targets it");
-            }
-
-            if (!companion.ListedTold && Environment.TickCount64 - companion.DrawnAt > 3000)
-            {
-                companion.ListedTold = true;
-                var listed = false;
-                var list = &system->TargetableObjectsOnScreen;
-                var count = Math.Clamp(list->Length, 0, list->Objects.Length);
-                for (var i = 0; i < count && !listed; i++)
-                    listed = list->Objects[i].Value == obj;
-                FileLog.Write($"companions: {companion.Name}: among the {count} things the game lists as on screen and targetable: {YesNo(listed)}{(listed ? string.Empty : " (when it is in view and still not listed, a click will not find it; the Target button on its line does)")}");
+                Plugin.Targets.Target = null;
+                FileLog.Write($"companions: {companion.Name} was the game's target somehow; that is cleared");
             }
         }
         catch (Exception e)
         {
             companion.TargetFailed = true;
-            Plugin.Log.Warning(e, "Entwine could not make a companion targetable.");
-            FileLog.Write($"companions: {companion.Name}: making it targetable failed, so that is left alone: {e.GetType().Name}: {e.Message}");
+            Plugin.Log.Warning(e, "Entwine could not keep a companion out of the game's targeting.");
+            FileLog.Write($"companions: {companion.Name}: keeping it out of the game's targeting failed: {e.GetType().Name}: {e.Message}");
         }
     }
-
-    private static string YesNo(bool value) => value ? "yes" : "no";
 
     /// <summary>
-    /// For the log only: what the game's own look-at holds for a companion. Entwine turns the head through its own
-    /// pose pass and does not drive this; whether the game runs it for a character made here is worth knowing.
+    /// Picks the companion in Entwine, or lets it go when it is picked already; one at a time. Entwine's own: the
+    /// game's target is never touched, so nothing of it reaches the game's server.
     /// </summary>
-    private static string GameLookAt(Character* chara)
+    private void Select(Summoned companion)
     {
-        try
+        var picked = !companion.Targeted;
+        foreach (var other in summoned)
         {
-            var controller = &chara->LookAt.Controller;
-            var count = Math.Clamp(controller->ParamCount, 0, controller->Params.Length);
-            var kinds = string.Empty;
-            for (var i = 0; i < count; i++)
-                kinds += $"{(i > 0 ? ", " : string.Empty)}{controller->Params[i].TargetParam.Type}";
-            return $" (the game's own look-at for it: {controller->ParamCount} target{(controller->ParamCount == 1 ? string.Empty : "s")}{(kinds.Length > 0 ? $" of kind {kinds}" : string.Empty)}; its own target id {chara->TargetId.Id:X})";
+            if (other.Targeted && !ReferenceEquals(other, companion))
+            {
+                other.Targeted = false;
+                FileLog.Write($"companions: {other.Name} is not picked any more");
+            }
         }
-        catch (Exception)
-        {
-            return string.Empty;
-        }
-    }
 
-    /// <summary> Makes the companion the user's target through the game's own targeting, or clears the target when it is that already. </summary>
-    private void Target(Summoned companion, Character* chara)
-    {
-        try
-        {
-            var obj = &chara->GameObject;
-            var system = TargetSystem.Instance();
-            if (system == null)
-            {
-                Problem(companion.Name, "The game's targeting is not there.");
-                return;
-            }
-
-            if (system->Target == obj)
-            {
-                Plugin.Targets.Target = null;
-                FileLog.Write($"companions: {companion.Name}: target cleared by its Target button; the game's target is {(system->Target == null ? "none" : "still set")}");
-                return;
-            }
-
-            // The way any plugin sets a target: Dalamud hands the character to the game's own "set hard target".
-            var steps = $"flags 0x{(byte)obj->TargetableStatus:X2}, the game says it can be targeted: {YesNo(obj->GetIsTargetable())}";
-            var reference = Plugin.ObjectTable.CreateObjectReference((nint)chara);
-            if (reference != null)
-            {
-                Plugin.Targets.Target = reference;
-                steps += $"; set through Dalamud: {(system->Target == obj ? "took" : "did not take")}";
-            }
-            else
-            {
-                steps += "; Dalamud does not list it as a character";
-            }
-
-            if (system->Target != obj)
-            {
-                // Once more, past the game's own filter of what may be targeted just now.
-                var answer = system->SetHardTarget(obj, true);
-                steps += $"; asked the game again past its targeting modes: it answered {YesNo(answer)}, and it {(system->Target == obj ? "took" : "did not take")}";
-            }
-
-            FileLog.Write($"companions: {companion.Name}: Target button: {steps}");
-            if (system->Target != obj)
-                Problem(companion.Name, "The game did not take it as your target.");
-        }
-        catch (Exception e)
-        {
-            Plugin.Log.Warning(e, "Entwine could not target a companion.");
-            Problem(companion.Name, $"Targeting failed: {e.Message}");
-        }
+        companion.Targeted = picked;
+        FileLog.Write(picked
+            ? $"companions: {companion.Name} is picked in Entwine{(companion.Config.LooksAtMe == CompanionGaze.Never ? string.Empty : ", and looks at you")}; the game's own target is left alone"
+            : $"companions: {companion.Name} is not picked any more");
     }
 
     /// <summary> Before a companion is removed: whatever of the game's targeting points at it is cleared. </summary>

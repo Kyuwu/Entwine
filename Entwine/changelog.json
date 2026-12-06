@@ -1,6 +1,20 @@
 {
   "versions": [
     {
+      "number": "0.15.2.0",
+      "date": "December 7th 2026",
+      "tagline": "Companions kept out of game targeting",
+      "sections": [
+        {
+          "title": "Companions",
+          "items": [
+            "Companions can no longer become the game's target, by a click, Tab or a command, on your screen or on a pair's. The game tells its server what you target, and a companion is nothing the server knows of.",
+            "The Target button on a companion's line is now an eye button that picks it in Entwine only. Looks at me: when I pick it works from that, and the game's own target is left alone."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.15.1.0",
       "date": "December 7th 2026",
       "tagline": "No more spinning wrists",

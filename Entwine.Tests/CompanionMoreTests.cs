@@ -908,7 +908,7 @@ internal static class CompanionMoreTests
     private static void Settings(T t)
     {
         var fresh = new CompanionConfig();
-        t.Check("companions, settings: a new companion looks at the user while it is their target, and does not stand in them", fresh is { LooksAtMe: CompanionGaze.WhenTargeted, StandsInMe: false });
+        t.Check("companions, settings: a new companion looks at the user while it is picked, and does not stand in them", fresh is { LooksAtMe: CompanionGaze.WhenTargeted, StandsInMe: false });
 
         var odd = new CompanionConfig { Name = "Mira Sol", LooksAtMe = (CompanionGaze)9, StandsInMe = true };
         var kept = CompanionConfig.SanitizeAll([odd]);
