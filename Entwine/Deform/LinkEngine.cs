@@ -104,6 +104,12 @@ internal sealed class SpotState
     /// <summary> Where the spot sits inside the body before it goes out to the skin, in the world. </summary>
     public Vector3 AnchorWorld;
 
+    /// <summary> For a spot on a limb: the way the limb runs, in the world, as a unit. Zero for one by a single bone. </summary>
+    public Vector3 LineWorld;
+
+    /// <summary> How big the body is drawn, 1 for the usual size: what a metre on a body of usual size is on this one. </summary>
+    public float Scale = 1f;
+
     /// <summary> How the character is turned: its own left, up and front, which a spot's offset goes along. </summary>
     public Quaternion FrameRot = Quaternion.Identity;
 
@@ -461,6 +467,10 @@ internal sealed class HandState
 
     /// <summary> The serial number of the ask last taken, so one ask is never taken twice. </summary>
     public int ActSerial = int.MinValue;
+
+    /// <summary> Why the last act asked of this hand could not begin, as the log was told, and how long ago that was in seconds: so the log hears of it once, not every frame. </summary>
+    public string? Refused;
+    public float RefusedFor;
 
     /// <summary>
     /// Where the hand ended up last frame, in its own body's model space: the point that meets things, and which way
@@ -919,6 +929,7 @@ internal sealed partial class LinkEngine
         lastLeans.Clear();
         Landed.Clear();
         Began.Clear();
+        skins.Clear();
     }
 
     public void Step(IReadOnlyList<Member> members, bool enabled, float blendTime, in TestMotion test, float dt, bool handsEnabled = true)
@@ -1196,6 +1207,7 @@ internal sealed partial class LinkEngine
 
         var outward = spot.Setup.Out.LengthSquared() > 1e-6f ? Vector3.Normalize(spot.Setup.Out) : Vector3.UnitZ;
         var anchor = at.Pos;
+        spot.LineWorld = Vector3.Zero;
         if (toward.Valid)
         {
             if (!editor.TryGet(toward, out var end))
@@ -1210,6 +1222,7 @@ internal sealed partial class LinkEngine
             if (line.LengthSquared() > 1e-8f)
             {
                 line = Vector3.Normalize(line);
+                spot.LineWorld = editor.DirectionToWorld(line);
                 var across = outward - line * Vector3.Dot(outward, line);
                 if (across.LengthSquared() > 0.04f)
                     outward = Vector3.Normalize(across);
@@ -1225,6 +1238,7 @@ internal sealed partial class LinkEngine
         var point = anchor + spot.Setup.Shift + outward * depth + spot.Setup.Offset;
         spot.AnchorWorld = editor.ToWorld(anchor);
         spot.FrameRot = editor.RootRotation;
+        spot.Scale = editor.WorldPerModel;
         spot.WorldPos = editor.ToWorld(point);
         spot.WorldOut = Vector3.Normalize(editor.DirectionToWorld(outward));
         spot.Found = float.IsFinite(spot.WorldPos.X + spot.WorldPos.Y + spot.WorldPos.Z);

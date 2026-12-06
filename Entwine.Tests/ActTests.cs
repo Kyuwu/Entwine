@@ -151,7 +151,7 @@ internal static class ActTests
             furthest = MathF.Max(furthest, off);
         }
 
-        t.Check($"slap: it lands once, within a third of a second (frame {landedAt}), with the palm at the skin ({palmGap * 100f:F1} cm off)", landedAt is > 3 and < 20 && palmGap < 0.03f);
+        t.Check($"slap: it lands once, within half a second, wind-up and all (frame {landedAt}), with the palm at the skin ({palmGap * 100f:F1} cm off)", landedAt is > 8 and < 30 && palmGap < 0.03f);
         t.Check("slap: nothing on the body moves before it lands", !movedEarly);
         t.Check($"slap: what is soft there swings ({furthest * 100f:F1} cm at the most), no further than it gives", furthest is > 0.005f and < 0.08f);
         t.Near("slap: as hard as it was asked for, where the owner allows that much", strength, 0.8f, 1e-4f);

@@ -28,6 +28,7 @@
     <Compile Include="..\Entwine\Deform\LinkEngine.cs" Link="Plugin\LinkEngine.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Acts.cs" Link="Plugin\LinkEngine.Acts.cs" />
     <Compile Include="..\Entwine\Deform\Acts.cs" Link="Plugin\Acts.cs" />
+    <Compile Include="..\Entwine\Deform\Skin.cs" Link="Plugin\Skin.cs" />
     <Compile Include="..\Entwine\Deform\Gesture.cs" Link="Plugin\Gesture.cs" />
     <Compile Include="..\Entwine\Deform\EmoteSorter.cs" Link="Plugin\EmoteSorter.cs" />
     <Compile Include="..\Entwine\ShareCode.cs" Link="Plugin\ShareCode.cs" />

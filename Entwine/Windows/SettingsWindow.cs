@@ -257,7 +257,7 @@ internal sealed partial class SettingsWindow : Window
             Ui.RowLine();
             var acts = Config.ActsEnabled;
             if (Ui.SwitchRow("Grab, slap and pat",
-                    "With the key below held, a click on a place somebody has switched on for it is a pat, a flick of the mouse a slap, and holding the button takes hold. Others can do the same to you, only where your Touch card allows it and no harder than you set there.",
+                    "With the key below held, a click on somebody is a pet, a flick of the mouse a slap, and holding the button puts your hand on them: it then follows the mouse over their body. All of it only where they have switched it on. Others can do the same to you, only where your Touch card allows it and no harder than you set there.",
                     ref acts, Theme.Blend(0.5f)))
             {
                 Config.ActsEnabled = acts;
@@ -267,7 +267,7 @@ internal sealed partial class SettingsWindow : Window
             if (Config.ActsEnabled)
             {
                 var one = Config.ActKey;
-                if (Ui.ChoiceRow("Key for one hand", "Held, the places you may act on show as rings. The left mouse button is your left hand, the right button your right.", ref one, ActInput.KeyNames))
+                if (Ui.ChoiceRow("Key for one hand", "Held, the mouse works on the bodies around you, wherever their owners allow it. The left mouse button is your left hand, the right button your right.", ref one, ActInput.KeyNames))
                 {
                     Config.ActKey = one;
                     Config.Save();
@@ -277,6 +277,13 @@ internal sealed partial class SettingsWindow : Window
                 if (Ui.ChoiceRow("Key for both hands", "Held, both hands go to both sides at once: both shoulders, both sides of the waist. With the same key as above, this one counts.", ref two, ActInput.KeyNames))
                 {
                     Config.ActBothKey = two;
+                    Config.Save();
+                }
+
+                var rings = Config.ActRings;
+                if (Ui.ChoiceRow("Rings on places", "The rings that show where the places are while the key is held. You can click anywhere on a place and between two that lie next to each other, not only on a ring. Faint: a thin guide. Clear: as they were. Off: none.", ref rings, ActInput.RingNames))
+                {
+                    Config.ActRings = rings;
                     Config.Save();
                 }
             }

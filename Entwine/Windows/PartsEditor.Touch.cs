@@ -527,13 +527,13 @@ internal sealed partial class PartsEditor
         var (text, colour) = nowAct.Count > 0 ? (Line(nowAct, "on"), Theme.Blend(0.5f))
             : !on ? ("off", Theme.Faint)
             : !mine ? ("when its player does", Theme.Muted)
-            : acts.KeepOn ? (acts.Status.Length > 0 ? acts.Status : "click on a ring on someone", Theme.Blue)
+            : acts.KeepOn ? (acts.Status.Length > 0 ? acts.Status : "click on someone", Theme.Blue)
             : (how, Theme.Muted);
         OrderRow(rank, "Grab and slap",
             mine
-                ? $"Hold {one} and click on a place somebody has switched on for it. A click is a pat, a flick of the mouse a slap, harder the faster the flick; holding the button takes hold, and dragging pulls. "
+                ? $"Hold {one} and use the mouse on somebody, anywhere they have switched on for it. A click is a pet, a very quick one a short pat, a flick of the mouse a slap, harder the faster the flick; hold the button and your hand goes with the mouse over their body, as far as they allow. "
                   + $"The left button is your left hand, the right button your right. With {both} both hands go to both sides at once. It takes the hand from whatever has it, and gives it back after. The keys are in the settings."
-                : $"What {name}'s player does with the mouse: pats, slaps and grabs, on places the other has switched on for it.",
+                : $"What {name}'s player does with the mouse: pets, slaps and holds, on places the other has switched on for it.",
             on, nowAct.Count > 0, text, colour, buttonX);
 
         if (!mine)
@@ -543,7 +543,7 @@ internal sealed partial class PartsEditor
         ImGui.SameLine(buttonX);
         ImGui.BeginDisabled(!live);
         if (Ui.Button(label, FontAwesomeIcon.HandRock, primary: false,
-                tooltip: acts.KeepOn ? "Stop showing the rings without a key held." : "Shows the rings on others without holding a key, until you press Done or close this card."))
+                tooltip: acts.KeepOn ? "The mouse goes back to the game when no key is held." : "The mouse works on others without a key held, until you press Done or close this card."))
             acts.KeepOn = !acts.KeepOn;
         ImGui.EndDisabled();
         if (acts.KeepOn)

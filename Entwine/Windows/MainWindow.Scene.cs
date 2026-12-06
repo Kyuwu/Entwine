@@ -98,7 +98,7 @@ internal sealed partial class MainWindow
 
         var key = ActInput.KeyNames[Math.Clamp(Config.ActKey, 0, ActInput.KeyNames.Length - 1)];
         if (Ui.Chip(actsLabel, FontAwesomeIcon.HandRock, acts, Theme.Blend(0.5f),
-                $"Grab, slap and pat: hold {(Config.ActKey > 0 ? key : "the key you chose in the settings")} and click on a place somebody has switched on for it. A click is a pat, a flick a slap, holding the button takes hold. Others can do the same to you where your Touch card allows it."))
+                $"Grab, slap and pat: hold {(Config.ActKey > 0 ? key : "the key you chose in the settings")} and use the mouse on somebody, where they have switched it on. A click is a pet, a flick a slap; hold the button and your hand goes with the mouse over their body. Others can do the same to you where your Touch card allows it."))
         {
             Config.ActsEnabled = !acts;
             Config.Save();

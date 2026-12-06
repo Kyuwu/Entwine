@@ -50,6 +50,12 @@ public class Configuration : IPluginConfiguration
     public int ActBothKey { get; set; } = 2;
 
     /// <summary>
+    /// How the rings on the places others allow show while the key is held (see Windows.ActInput.RingNames): 0 not
+    /// at all, 1 faint, as a guide to where the places are, 2 clear, as they were when a ring was the only thing to click on.
+    /// </summary>
+    public int ActRings { get; set; } = 1;
+
+    /// <summary>
     /// Adult content: plugs and sockets, the adult places to touch, and anything else for adults. Off, which it is
     /// until the user switches it on, all of it is hidden, does nothing, and is not passed on to pairs.
     /// </summary>
@@ -233,6 +239,7 @@ public class Configuration : IPluginConfiguration
         Version = CurrentVersion;
         ActKey = Math.Clamp(ActKey, 0, Windows.ActInput.KeyNames.Length - 1);
         ActBothKey = Math.Clamp(ActBothKey, 0, Windows.ActInput.KeyNames.Length - 1);
+        ActRings = Math.Clamp(ActRings, 0, Windows.ActInput.RingNames.Length - 1);
         ToySettings ??= [];
         ToySettings.RemoveAll(setting => setting == null);
         foreach (var setting in ToySettings)

@@ -8,52 +8,118 @@ using Entwine.Deform;
 namespace Entwine.Windows;
 
 /// <summary>
-/// Grabbing, slapping and patting with the mouse. While its key is held, every place another character has switched
-/// on for it shows as a ring over the game. A click on a ring is a pat, a flick of the mouse across it a slap, harder
-/// the faster the flick; holding the button takes hold, and dragging pulls. The left button is the left hand, the
-/// right button the right; with the other key, both hands go to both sides at once. Only a ring under the mouse
-/// takes clicks: everywhere else they go to the game as always, so the camera keeps working.
+/// Petting, slapping and holding with the mouse. While its key is held, the mouse works on the skin of the
+/// characters around: anywhere on a place its owner has switched on for it, and on the skin between two such places
+/// that lie next to each other. A click is a pet, a very quick one a short pat, a flick of the mouse a slap, harder
+/// the faster the flick; holding the button puts the hand on the skin, and from then on the hand follows the mouse
+/// over the body for as far as its owner allows, and stops at the edge. The left button is the left hand, the right
+/// button the right; with the other key, both hands go to both sides at once. Only allowed skin under the mouse
+/// takes clicks: everywhere else they go to the game as always, so the camera keeps working. The rings of before
+/// stay as a guide to where the places are, faint unless the settings say otherwise.
 /// </summary>
 internal sealed class ActInput
 {
     /// <summary> The keys that can switch it on, in the order the settings keep them by. </summary>
     public static readonly string[] KeyNames = ["No key", "Alt", "Ctrl", "Shift"];
 
+    /// <summary> How the rings on the places show, in the order the settings keep them by. </summary>
+    public static readonly string[] RingNames = ["Off", "Faint", "Clear"];
+
     private const float Step = 0.05f;
+    private const float Small = 0.01f;
     private const float CatchSize = 30f;
     private const long StaleAfterMs = 250;
 
+    /// <summary> How far a point on the skin is moved toward the mouse in one go, in metres: a few of these a frame keep up with any mouse. </summary>
+    private const float SeekMost = 0.06f;
+
+    /// <summary> How far from the mouse a held hand may show, in pixels, before it is looked for anew on whatever allowed skin the mouse is over. </summary>
+    private const float HopFrom = 14f;
+
     private const uint RingColour = 0xFFFFC66C;   // blue, as 0xAABBGGRR: a place on somebody else
     private const uint FaintRing = 0x90FFC66C;
+    private const uint GuideRing = 0x58FFC66C;
     private const uint HotColour = 0xFFB67EFF;    // pink: under the user's own hand
     private const uint HotFill = 0x30B67EFF;
+    private const uint HandFill = 0x70B67EFF;
     private const uint Outline = 0xC0000000;
     private const uint FaintOutline = 0x60000000;
+    private const uint GuideOutline = 0x38000000;
 
     private readonly Plugin plugin;
 
-    private readonly record struct Ring(SceneMember Owner, string Place, string Template, bool Left, Vector2 At, float Pixels, Vector3 World, Quaternion Frame, bool InReach,
-        bool Grab, bool Slap, Vector2 AcrossAt, Vector2 AlongAt, Vector2 XAt, Vector2 YAt, Vector2 ZAt);
+    /// <summary> One other character, with the skin the user's hands may be on: to pet and slap, and to hold. </summary>
+    private sealed class Body
+    {
+        public SceneMember Owner = null!;
+        public readonly SkinMap Pat = new(), Hold = new();
 
+        /// <summary> The two are the same skin: every place switched on for the one is switched on for the other. </summary>
+        public bool Same;
+    }
+
+    /// <summary> A point on somebody's skin as it shows under the mouse. </summary>
+    private struct Hit
+    {
+        public bool Found;
+        public Body Body;
+        public SpotState Spot;
+        public SpotState? Twin;
+        public Vector2 On;
+        public Vector3 World;
+
+        /// <summary> Where it shows, and where the points a little way along the skin from it show: across and along, as "where on the place" counts. </summary>
+        public Vector2 At, AcrossAt, AlongAt;
+
+        /// <summary> How many pixels a metre is there. </summary>
+        public float Scale;
+        public bool InReach;
+        public float Score;
+    }
+
+    private readonly record struct Ring(Vector2 At, float Pixels, bool InReach, SpotState Spot);
+
+    private readonly List<Body> bodies = new();
+    private int bodyCount;
     private readonly List<Ring> rings = new();
     private readonly List<(Vector2 At, float Strength, float Age)> flashes = new();
     private SceneMember? mine;
-    private Vector3 rightShoulder, leftShoulder;
-    private bool hasRight, hasLeft;
+    private HandState? rightHand, leftHand;
 
-    /// <summary> One hand of a press: which, on which place, and the number its ask goes by. The second hand of a both-hands press is the first one mirrored. </summary>
-    private readonly record struct Doing(bool Right, string Place, int Serial, bool Mirrored);
+    // What is under the mouse this frame, to pet or slap and to hold; and where a held hand is.
+    private Hit overPat, overHold;
+    private Vector2 handAt;
+    private bool handShown;
+
+    /// <summary> One hand of a press: which, and the number its ask goes by. The second hand of a both-hands press is the first one mirrored. </summary>
+    private readonly record struct Doing(bool Right, int Serial, bool Mirrored);
 
     private sealed class Press
     {
         public required SceneMember Owner;
-        public required string Place;
         public required ImGuiMouseButton Button;
         public required Vector2 From;
         public required double At;
         public float Pixels;
         public bool Holding;
+        public string Place = string.Empty;
         public readonly List<Doing> Hands = new();
+
+        // Where it was pressed, for a pet or a slap: the place, where on it, and how the skin there shows on screen.
+        public bool HasPat;
+        public SpotState PatSpot = null!;
+        public SpotState? PatTwin;
+        public Vector2 PatOn, PatAt, PatAcrossAt, PatAlongAt;
+
+        // Where the held hand is: it starts where it was pressed and goes with the mouse.
+        public bool HasHold;
+        public SpotState HoldSpot = null!;
+        public Vector2 HoldOn;
+        public Vector3 Pull;
+
+        // And the other hand of a both-hands press, on the other side.
+        public SpotState? TwinSpot;
+        public Vector2 TwinOn;
     }
 
     private Press? press;
@@ -66,7 +132,7 @@ internal sealed class ActInput
     /// <summary> True while the user is typing somewhere, so a held key is part of what they type. Set by whoever hosts this; never typing unless told. </summary>
     public Func<bool> Typing { get; set; } = static () => false;
 
-    /// <summary> The rings stay on without a key held, for as long as the card that says so is on screen. </summary>
+    /// <summary> It stays on without a key held, for as long as the card that says so is on screen. </summary>
     public bool KeepOn { get; set; }
 
     /// <summary> What it is doing, in a few words, for the window. </summary>
@@ -98,7 +164,28 @@ internal sealed class ActInput
     public void DrawOverlay()
     {
         var mode = Mode();
-        Collect(mode != 0);
+        var mouse = ImGui.GetMousePos();
+        var deformer = plugin.Deformer;
+        lock (deformer.Gate)
+        {
+            Collect(mode != 0);
+            (overPat, overHold) = (default, default);
+            handShown = false;
+            if (mode != 0 && mine != null)
+            {
+                if (press == null)
+                {
+                    // Where everything a place is switched on for is the same, as it mostly is, one look does for both.
+                    overPat = Probe(hold: false, mouse);
+                    overHold = overPat.Found && overPat.Body.Same ? overPat : Probe(hold: true, mouse);
+                }
+                else
+                {
+                    Follow(mouse);
+                }
+            }
+        }
+
         var list = ImGui.GetBackgroundDrawList();
         DrawFlashes(list);
         if (mode == 0 || mine == null)
@@ -108,77 +195,205 @@ internal sealed class ActInput
             return;
         }
 
-        var mouse = ImGui.GetMousePos();
-        var hovered = press == null ? Hovered(mouse) : -1;
-        var pressed = press == null ? -1 : rings.FindIndex(r => ReferenceEquals(r.Owner, press.Owner) && r.Place == press.Place);
-
-        for (var i = 0; i < rings.Count; i++)
+        var over = overPat.Found ? overPat : overHold;
+        DrawRings(list, over.Found ? over.Spot : press?.HoldSpot ?? press?.PatSpot);
+        if (press == null && over.Found)
         {
-            var ring = rings[i];
-            var hot = i == hovered || i == pressed;
-            var radius = Math.Clamp(ring.Pixels * 0.55f, 6f, 22f);
-            if (!ring.InReach && !hot)
-            {
-                list.AddCircle(ring.At, 5f, FaintOutline, 16, 2.5f);
-                list.AddCircle(ring.At, 5f, FaintRing, 16, 1.5f);
-                continue;
-            }
-
-            if (hot)
-                list.AddCircleFilled(ring.At, radius, HotFill, 28);
-            list.AddCircle(ring.At, radius, Outline, 28, hot ? 5f : 4f);
-            list.AddCircle(ring.At, radius, hot ? HotColour : RingColour, 28, hot ? 3f : 2f);
+            // Where the hand would go: a mark on the skin under the mouse, and a word on what can be done there.
+            var size = Math.Clamp(over.Scale * 0.03f, 5f, 16f);
+            var colour = over.InReach ? HotColour : FaintRing;
+            if (over.InReach)
+                list.AddCircleFilled(over.At, size, HotFill, 24);
+            list.AddCircle(over.At, size, Outline, 24, 4f);
+            list.AddCircle(over.At, size, colour, 24, 2f);
+            Label(list, over.At + new Vector2(size + 8f, -9f), Words(over.Spot.Owner.Label, over.Spot.Setup.Name, over.InReach, overPat.Found, overHold.Found, mode == 2));
+        }
+        else if (handShown)
+        {
+            // Where the held hand is on the skin, which is not always where the mouse is: it stops where the allowed skin ends.
+            list.AddCircleFilled(handAt, 7f, HandFill, 20);
+            list.AddCircle(handAt, 7f, Outline, 20, 3.5f);
+            list.AddCircle(handAt, 7f, HotColour, 20, 2f);
         }
 
-        if (hovered >= 0)
-            Label(list, rings[hovered].At + new Vector2(Math.Clamp(rings[hovered].Pixels * 0.55f, 6f, 22f) + 8f, -9f), Words(rings[hovered], mode == 2));
-
-        DrawCatcher(mouse, hovered, mode);
-        Follow(mouse, pressed >= 0 ? rings[pressed] : null);
-        Status = press is { Holding: true } ? $"holding {press.Owner.Name}'s {press.Place.ToLowerInvariant()}" : rings.Count == 0 ? "nobody near allows it" : string.Empty;
+        DrawCatcher(mouse, over, mode);
+        Status = press is { Holding: true } ? $"holding {press.Owner.Name}'s {press.Place.ToLowerInvariant()}" : bodyCount == 0 || rings.Count == 0 ? "nobody near allows it" : string.Empty;
     }
 
-    private static string Words(in Ring ring, bool both)
+    private static string Words(string who, string place, bool inReach, bool pat, bool hold, bool both)
     {
-        var whose = $"{ring.Owner.Name}'s {ring.Place.ToLowerInvariant()}";
-        if (!ring.InReach)
+        var whose = $"{who}'s {place.ToLowerInvariant()}";
+        if (!inReach)
             return $"{whose}: too far";
 
-        var what = ring.Slap && ring.Grab ? "click to pat, flick to slap, hold to grab" : ring.Slap ? "click to pat, flick to slap" : "hold to grab";
+        var what = pat && hold ? "click to pet, flick to slap, hold and drag to move your hand" : pat ? "click to pet, flick to slap" : "hold and drag to move your hand";
         return both ? $"{whose}: {what}, with both hands" : $"{whose}: {what}";
     }
 
-    /// <summary> The ring under the mouse, the one whose middle is nearest for its size; one within reach before one that is not. </summary>
-    private int Hovered(Vector2 mouse)
+    // ---- the skin under the mouse ----
+
+    private static bool Shows(Vector3 world, out Vector2 at) => Plugin.GameGui.WorldToScreen(world, out at, out var inView) && inView;
+
+    /// <summary>
+    /// A point on the skin and how the skin there shows on screen: the point itself, and the points a little way from
+    /// it across and along, as "where on the place" counts. False when it is not in view.
+    /// </summary>
+    private static bool Seen(SkinMap map, int node, Vector2 on, out Vector3 world, out Vector2 at, out Vector2 acrossAt, out Vector2 alongAt, out Vector3 across, out Vector3 along)
     {
-        var best = -1;
-        var bestScore = float.MaxValue;
-        for (var i = 0; i < rings.Count; i++)
+        (world, at, acrossAt, alongAt, across, along) = (default, default, default, default, default, default);
+        if (map.At(node, on) is not { } here)
+            return false;
+
+        world = here.At;
+        (across, along) = (map.Slope(node, on, Vector2.UnitX), map.Slope(node, on, Vector2.UnitY));
+        var (one, two) = (across * Small, along * Small);
+        return Shows(world, out at) && Plugin.GameGui.WorldToScreen(world + one, out acrossAt, out _) && Plugin.GameGui.WorldToScreen(world + two, out alongAt, out _);
+    }
+
+    /// <summary>
+    /// Moves a point on the skin toward where it shows under the mouse, for as far as the allowed skin goes, naming it
+    /// from the place nearest to it as it goes. <paramref name="beyond"/> is how much further the mouse is than the
+    /// skin goes, as a way in the world; <paramref name="miss"/> how far from the mouse the point still shows, in pixels.
+    /// </summary>
+    private static bool Seek(SkinMap map, ref int node, ref Vector2 on, Vector2 mouse, int rounds, out Vector3 beyond, out float miss)
+    {
+        (beyond, miss) = (Vector3.Zero, float.MaxValue);
+        for (var round = 0; round <= rounds; round++)
         {
-            var radius = MathF.Max(rings[i].Pixels, 12f);
-            var distance = Vector2.Distance(rings[i].At, mouse);
-            if (distance > radius)
+            if (!Seen(map, node, on, out _, out var at, out var acrossAt, out var alongAt, out var across, out var along))
+                return false;
+
+            miss = Vector2.Distance(mouse, at);
+            var move = Gesture.OnSkin(at, acrossAt, alongAt, Small, mouse - at);
+            if (round == rounds)
+            {
+                // What is left over once the skin has ended is a pull on it.
+                map.Clamp(node, on + move, out var over);
+                if (over.LengthSquared() > 1e-8f)
+                    beyond = across * over.X + along * over.Y;
+                break;
+            }
+
+            if (move == Vector2.Zero)
                 continue;
 
-            var score = distance / radius + (rings[i].InReach ? 0f : 2f);
-            if (score < bestScore)
+            var length = move.Length();
+            if (length > SeekMost)
+                move *= SeekMost / length;
+
+            on = map.Clamp(node, on + move, out _);
+            (node, on) = map.Nearest(node, on);
+        }
+
+        var far = beyond.Length();
+        if (far > Gesture.PullMost)
+            beyond *= Gesture.PullMost / far;
+        return true;
+    }
+
+    /// <summary> The point on anybody's allowed skin that shows under the mouse, to hold or to pet and slap; the one that faces the user most where two overlap. </summary>
+    private Hit Probe(bool hold, Vector2 mouse, Body? only = null)
+    {
+        var best = default(Hit);
+        for (var b = 0; b < bodyCount; b++)
+        {
+            var body = bodies[b];
+            if (only != null && !ReferenceEquals(body, only))
+                continue;
+
+            var map = hold ? body.Hold : body.Pat;
+            for (var start = 0; start < map.Count; start++)
             {
-                bestScore = score;
-                best = i;
+                // A place's own middle, and how its skin lies there, need no working out.
+                var place = map.Nodes[start];
+                if (!Shows(place.At, out var at) || !Plugin.GameGui.WorldToScreen(place.At + place.Across * Small, out var acrossAt, out _)
+                    || !Plugin.GameGui.WorldToScreen(place.At + place.Along * Small, out var alongAt, out _))
+                    continue;
+
+                // Not a place a long way from the mouse, and not one that faces away: what the user sees is what they click on.
+                var (one, two) = (acrossAt - at, alongAt - at);
+                var scale = MathF.Max(one.Length(), two.Length()) / Small;
+                var away = Vector2.Distance(mouse, at);
+                if (away > (place.Radius + SkinMap.OnMost) * scale)
+                    continue;
+
+                var size = one.Length() * two.Length();
+                var turn = size > 1e-6f ? (one.X * two.Y - one.Y * two.X) / size : 0f;
+                if (turn > 0.2f)
+                    continue;
+
+                var (node, on) = (start, Vector2.Zero);
+                float miss;
+                if (MathF.Abs(turn) <= 0.06f)
+                {
+                    // Seen edge-on, the screen says nothing about where on it: its middle, if the mouse is on that.
+                    miss = away;
+                    if (miss > MathF.Max(place.Radius * scale * 0.6f, 10f))
+                        continue;
+                }
+                else
+                {
+                    var guess = Gesture.OnSkin(at, acrossAt, alongAt, Small, mouse - at);
+                    var far = guess.Length();
+                    if (far > SkinMap.OnMost)
+                        guess *= SkinMap.OnMost / far;
+
+                    (node, on) = map.Nearest(start, map.Clamp(start, guess, out _));
+                    if (!Seek(map, ref node, ref on, mouse, 3, out _, out miss) || miss > MathF.Max(5f, 0.012f * scale))
+                        continue;
+                }
+
+                if (!Seen(map, node, on, out var world, out var shown, out var acrossShown, out var alongShown, out _, out _))
+                    continue;
+
+                // As it lies there: facing the user, or at least not away from them.
+                (one, two) = (acrossShown - shown, alongShown - shown);
+                size = one.Length() * two.Length();
+                var facing = size > 1e-6f ? -(one.X * two.Y - one.Y * two.X) / size : 0f;
+                if (facing < -0.2f)
+                    continue;
+
+                var score = miss - 3f * facing;
+                if (best.Found && score >= best.Score)
+                    continue;
+
+                var twin = map.Twin(node);
+                var spot = map.Nodes[node].Spot;
+                best = new Hit
+                {
+                    Found = true, Body = body, Spot = spot, Twin = twin >= 0 ? map.Nodes[twin].Spot : null, On = on, World = world,
+                    At = shown, AcrossAt = acrossShown, AlongAt = alongShown, Scale = MathF.Max(one.Length(), two.Length()) / Small,
+                    InReach = Reach(world, 1f), Score = score,
+                };
             }
         }
 
         return best;
     }
 
+    /// <summary> True when one of the user's hands gets to a point. </summary>
+    private bool Reach(Vector3 world, float margin)
+        => (rightHand != null && LinkEngine.Reaches(rightHand, world, margin)) || (leftHand != null && LinkEngine.Reaches(leftHand, world, margin));
+
+    private Body? BodyOf(SceneMember owner)
+    {
+        for (var b = 0; b < bodyCount; b++)
+        {
+            if (ReferenceEquals(bodies[b].Owner, owner))
+                return bodies[b];
+        }
+
+        return null;
+    }
+
     /// <summary>
-    /// A small invisible window under the mouse where there is something to take: on a ring within reach, or
+    /// A small invisible window under the mouse where there is something to take: on allowed skin within reach, or
     /// anywhere while a press goes on. It is what keeps the game from turning the camera or picking a target meanwhile.
     /// </summary>
-    private void DrawCatcher(Vector2 mouse, int hovered, int mode)
+    private void DrawCatcher(Vector2 mouse, in Hit over, int mode)
     {
-        var over = press != null || (hovered >= 0 && rings[hovered].InReach);
-        var at = over ? mouse - new Vector2(CatchSize * 0.5f) : new Vector2(-1000f, -1000f);
+        var take = press != null || (over.Found && over.InReach);
+        var at = take ? mouse - new Vector2(CatchSize * 0.5f) : new Vector2(-1000f, -1000f);
         ImGui.SetNextWindowPos(at);
         ImGui.SetNextWindowSize(new Vector2(CatchSize));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
@@ -190,54 +405,60 @@ internal sealed class ActInput
         if (ImGui.Begin("##EntwineActs", flags))
         {
             ImGui.InvisibleButton("##act", new Vector2(CatchSize), ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
-            if (press == null && hovered >= 0 && rings[hovered].InReach && ImGui.IsItemActivated())
-                Begin(rings[hovered], mouse, ImGui.IsMouseDown(ImGuiMouseButton.Right) && !ImGui.IsMouseDown(ImGuiMouseButton.Left) ? ImGuiMouseButton.Right : ImGuiMouseButton.Left, mode == 2);
+            if (press == null && over.Found && over.InReach && ImGui.IsItemActivated())
+                Begin(mouse, ImGui.IsMouseDown(ImGuiMouseButton.Right) && !ImGui.IsMouseDown(ImGuiMouseButton.Left) ? ImGuiMouseButton.Right : ImGuiMouseButton.Left, mode == 2);
         }
 
         ImGui.End();
         ImGui.PopStyleVar(3);
     }
 
-    /// <summary> A press begins on a ring: which hand or hands it is for is settled now; what it comes to, when it is let go or held. </summary>
-    private void Begin(in Ring ring, Vector2 mouse, ImGuiMouseButton button, bool both)
+    /// <summary> A press begins on allowed skin: where, and which hand or hands it is for, is settled now; what it comes to, when it is let go or held. </summary>
+    private void Begin(Vector2 mouse, ImGuiMouseButton button, bool both)
     {
-        var started = new Press { Owner = ring.Owner, Place = ring.Place, Button = button, From = mouse, At = ImGui.GetTime(), Pixels = ring.Pixels };
-
-        // The other side of the same part, for both hands at once: the other buttock, the other shoulder.
-        var twin = -1;
-        if (both && hasRight && hasLeft)
+        var (pat, hold) = (overPat, overHold);
+        var over = pat.Found ? pat : hold;
+        var started = new Press
         {
-            var template = ring.Template;
-            var owner = ring.Owner;
-            var left = ring.Left;
-            var place = ring.Place;
-            twin = rings.FindIndex(r => ReferenceEquals(r.Owner, owner) && r.Template == template && r.Left != left && r.Place != place && r.InReach);
-        }
+            Owner = over.Body.Owner, Button = button, From = mouse, At = ImGui.GetTime(), Pixels = Math.Clamp(over.Scale * 0.07f, 10f, 48f), Place = over.Spot.Setup.Name,
+            HasPat = pat.Found && pat.InReach && ReferenceEquals(pat.Body, over.Body),
+            HasHold = hold.Found && hold.InReach && ReferenceEquals(hold.Body, over.Body),
+        };
 
-        if (twin >= 0)
+        if (started.HasPat)
+            (started.PatSpot, started.PatTwin, started.PatOn, started.PatAt, started.PatAcrossAt, started.PatAlongAt) = (pat.Spot, pat.Twin, pat.On, pat.At, pat.AcrossAt, pat.AlongAt);
+        if (started.HasHold)
+            (started.HoldSpot, started.TwinSpot, started.HoldOn, started.TwinOn) = (hold.Spot, hold.Twin, hold.On, Mirror(hold.On, true));
+
+        // The other side of the same part, for both hands at once: the other buttock, the other shoulder. Only where
+        // whatever the press may come to can be done there too.
+        var twin = both && rightHand != null && leftHand != null && (!started.HasPat || started.PatTwin != null) && (!started.HasHold || started.TwinSpot != null)
+            ? started.PatTwin ?? started.TwinSpot
+            : null;
+        if (twin != null && twin.Found && Reach(twin.WorldPos, 1f))
         {
             // Each hand to the side nearer to it, straight or crossed, whichever is the shorter way in all.
-            var other = rings[twin];
-            var straight = Vector3.Distance(rightShoulder, ring.World) + Vector3.Distance(leftShoulder, other.World);
-            var crossed = Vector3.Distance(leftShoulder, ring.World) + Vector3.Distance(rightShoulder, other.World);
+            var (right, left) = (rightHand!.ShoulderPlain, leftHand!.ShoulderPlain);
+            var straight = Vector3.Distance(right, over.World) + Vector3.Distance(left, twin.WorldPos);
+            var crossed = Vector3.Distance(left, over.World) + Vector3.Distance(right, twin.WorldPos);
             var rightHere = straight <= crossed;
-            started.Hands.Add(new Doing(rightHere, ring.Place, ++serial, false));
-            started.Hands.Add(new Doing(!rightHere, other.Place, ++serial, true));
+            started.Hands.Add(new Doing(rightHere, ++serial, false));
+            started.Hands.Add(new Doing(!rightHere, ++serial, true));
         }
         else
         {
             // The left button is the left hand, the right button the right; the other one where that hand is not to be had.
             var right = button == ImGuiMouseButton.Right;
-            if (right ? !hasRight : !hasLeft)
+            if (right ? rightHand == null : leftHand == null)
                 right = !right;
-            started.Hands.Add(new Doing(right, ring.Place, ++serial, false));
+            started.Hands.Add(new Doing(right, ++serial, false));
         }
 
         press = started;
     }
 
-    /// <summary> Follows a press: held long enough it becomes a hold, which a drag pulls; let go early it is a tap or a slap. </summary>
-    private void Follow(Vector2 mouse, Ring? ring)
+    /// <summary> Follows a press, with the scene's gate held: held long enough it becomes a hold, whose hand goes with the mouse; let go early it is a pet or a slap. </summary>
+    private void Follow(Vector2 mouse)
     {
         if (press == null || mine == null)
             return;
@@ -245,30 +466,34 @@ internal sealed class ActInput
         var deformer = plugin.Deformer;
         var down = ImGui.IsMouseDown(press.Button);
         var moved = mouse - press.From;
-
-        // Where on the place the press began, and which way the mouse went from there, both along the skin.
-        var on = Vector2.Zero;
-        var way = Vector2.Zero;
-        var pull = Vector3.Zero;
-        if (ring is { } seen)
-        {
-            on = Gesture.OnSkin(seen.At, seen.AcrossAt, seen.AlongAt, Step, press.From - seen.At);
-            way = Gesture.OnSkin(seen.At, seen.AcrossAt, seen.AlongAt, Step, moved);
-            pull = Vector3.Transform(Gesture.InWorld(seen.At, seen.XAt, seen.YAt, seen.ZAt, Step, moved), Quaternion.Conjugate(seen.Frame));
-        }
-
+        var held = ImGui.GetTime() - press.At;
         if (down)
         {
-            if (!press.Holding && ImGui.GetTime() - press.At > Gesture.TapWithin && ring is { Grab: true })
+            if (!press.Holding && held > Gesture.TapWithin && press.HasHold)
             {
+                if (!MoveHold(mouse))
+                    return;
+
                 press.Holding = true;
                 foreach (var hand in press.Hands)
-                    deformer.AskAct(mine, hand.Right, press.Owner, hand.Place, ActKind.Hold, hand.Serial, Mirror(on, hand.Mirrored), 0f, Vector2.Zero, Mirror(pull, hand.Mirrored));
+                {
+                    var (place, on) = hand.Mirrored ? (press.TwinSpot!, press.TwinOn) : (press.HoldSpot, press.HoldOn);
+                    deformer.AskAct(mine, hand.Right, press.Owner, place.Setup.Name, ActKind.Hold, hand.Serial, on, 0f, Vector2.Zero, Mirror(press.Pull, hand.Mirrored));
+                }
             }
             else if (press.Holding)
             {
+                if (!MoveHold(mouse))
+                {
+                    EndPress();
+                    return;
+                }
+
                 foreach (var hand in press.Hands)
-                    deformer.HoldOn(mine, hand.Right, hand.Serial, Mirror(on, hand.Mirrored), Mirror(pull, hand.Mirrored));
+                {
+                    var (place, on) = hand.Mirrored ? (press.TwinSpot!, press.TwinOn) : (press.HoldSpot, press.HoldOn);
+                    deformer.HoldOn(mine, hand.Right, hand.Serial, on, Mirror(press.Pull, hand.Mirrored), place.Setup.Name);
+                }
             }
 
             return;
@@ -280,15 +505,67 @@ internal sealed class ActInput
             return;
         }
 
-        // Let go before it became a hold: a tap where the mouse stayed, a slap where it was flicked.
-        if (ring is { Slap: true })
+        // Let go before it became a hold: a pet where the mouse stayed, a short pat where it was let go at once, a slap where it was flicked.
+        if (press.HasPat)
         {
             var (kind, strength) = Gesture.Flick(moved, press.Pixels);
+            var way = kind == ActKind.Slap || moved.Length() >= Gesture.WayFrom ? Gesture.OnSkin(press.PatAt, press.PatAcrossAt, press.PatAlongAt, Small, moved) : Vector2.Zero;
+            var strokes = kind == ActKind.Tap && held < Gesture.PatWithin ? 1 : 0;
             foreach (var hand in press.Hands)
-                deformer.AskAct(mine, hand.Right, press.Owner, hand.Place, kind, hand.Serial, Mirror(on, hand.Mirrored), strength, kind == ActKind.Slap ? Mirror(way, hand.Mirrored) : Vector2.Zero, Vector3.Zero);
+            {
+                var place = hand.Mirrored ? press.PatTwin! : press.PatSpot;
+                deformer.AskAct(mine, hand.Right, press.Owner, place.Setup.Name, kind, hand.Serial, Mirror(press.PatOn, hand.Mirrored), strength, Mirror(way, hand.Mirrored), Vector3.Zero, strokes);
+            }
         }
 
         press = null;
+    }
+
+    /// <summary>
+    /// Moves the held hand to where the mouse is on the skin, for as far as the allowed skin and the arm go. False
+    /// when the place it is on is no longer there to be held.
+    /// </summary>
+    private bool MoveHold(Vector2 mouse)
+    {
+        if (press == null || BodyOf(press.Owner) is not { } body)
+            return false;
+
+        var map = body.Hold;
+        var node = map.IndexOf(press.HoldSpot);
+        if (node < 0)
+            return false;
+
+        var on = press.HoldOn;
+        var pull = Vector3.Zero;
+        var sought = Seek(map, ref node, ref on, mouse, 3, out var beyond, out var miss);
+
+        // Sliding only gets as far as the skin goes on from where the hand is. Where the mouse has gone on to other
+        // allowed skin of the same body, across something that is not allowed, the hand goes there: the engine takes it across softly.
+        if ((!sought || miss > HopFrom) && Probe(hold: true, mouse, body) is { Found: true } other && map.IndexOf(other.Spot) is var hopped and >= 0)
+            (node, on, beyond, sought) = (hopped, other.On, Vector3.Zero, true);
+
+        if (sought && map.At(node, on) is { } there)
+        {
+            // Not further than the arm goes: a hand asked for past its reach would let go.
+            var hand = press.Hands[0].Right ? rightHand : leftHand;
+            if (hand == null || LinkEngine.Reaches(hand, there.At, 1.05f))
+            {
+                (press.HoldSpot, press.HoldOn) = (map.Nodes[node].Spot, on);
+                pull = Vector3.Transform(beyond, Quaternion.Conjugate(press.HoldSpot.FrameRot));
+            }
+        }
+
+        press.Pull = pull;
+        press.Place = press.HoldSpot.Setup.Name;
+
+        // The other hand does the same on the other side, for as long as there is one.
+        node = map.IndexOf(press.HoldSpot);
+        if (press.Hands.Count > 1 && node >= 0 && map.Twin(node) is var twin and >= 0)
+            (press.TwinSpot, press.TwinOn) = (map.Nodes[twin].Spot, Mirror(press.HoldOn, true));
+
+        if (node >= 0 && map.At(node, press.HoldOn) is { } held && Shows(held.At, out handAt))
+            handShown = true;
+        return true;
     }
 
     // The other side of a body is this side in a mirror: what goes toward the body's left here goes toward its right there.
@@ -321,88 +598,31 @@ internal sealed class ActInput
         press = null;
     }
 
-    /// <summary> Where the places the user may act on are on screen this frame, and what has just landed. </summary>
+    /// <summary> With the scene's gate held: the skin the user's hands may be on this frame, where its places show, and what has just landed. </summary>
     private void Collect(bool on)
     {
         rings.Clear();
+        bodyCount = 0;
         mine = null;
-        hasRight = hasLeft = false;
+        (rightHand, leftHand) = (null, null);
         var deformer = plugin.Deformer;
         var config = plugin.Configuration;
         var delta = ImGui.GetIO().DeltaTime;
-        lock (deformer.Gate)
+
+        // What landed since the last look gets a flash where it landed.
+        var now = Environment.TickCount64;
+        var newest = lastMark;
+        foreach (var mark in deformer.Marks)
         {
-            // What landed since the last look gets a flash where it landed.
-            var now = Environment.TickCount64;
-            var newest = lastMark;
-            foreach (var mark in deformer.Marks)
-            {
-                if (mark.At <= lastMark)
-                    continue;
+            if (mark.At <= lastMark)
+                continue;
 
-                newest = Math.Max(newest, mark.At);
-                if (Plugin.GameGui.WorldToScreen(mark.World, out var where, out var shown) && shown)
-                    flashes.Add((where, mark.Strength, 0f));
-            }
-
-            lastMark = newest;
-
-            if (!on || !config.Enabled || deformer.LastStepAt == 0 || now - deformer.LastStepAt > StaleAfterMs)
-                return;
-
-            var me = deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
-            if (me == null || !me.Present)
-                return;
-
-            HandState? right = null, left = null;
-            foreach (var hand in me.Runtime.Hands)
-            {
-                if (!hand.Standard || !hand.Found || !hand.Setup.Enabled)
-                    continue;
-
-                if (hand.IsRight)
-                    right = hand;
-                else
-                    left = hand;
-            }
-
-            if (right == null && left == null)
-                return;
-
-            mine = me;
-            (hasRight, hasLeft) = (right != null, left != null);
-            rightShoulder = right?.ShoulderPlain ?? default;
-            leftShoulder = left?.ShoulderPlain ?? default;
-
-            foreach (var other in deformer.Scene)
-            {
-                if (ReferenceEquals(other, me) || !other.Present || !deformer.MayLink(me, other))
-                    continue;
-
-                foreach (var spot in other.Runtime.Spots)
-                {
-                    if (!spot.Found || !(spot.Setup.Grab || spot.Setup.Slap))
-                        continue;
-                    if (spot.Adult && (!config.AdultContent || me.Runtime.NoAdult || other.Runtime.NoAdult))
-                        continue;
-                    if (!Plugin.GameGui.WorldToScreen(spot.WorldPos, out var at, out var inView) || !inView)
-                        continue;
-
-                    LinkEngine.SkinFrame(spot, out var across, out var along);
-                    if (!Plugin.GameGui.WorldToScreen(spot.WorldPos + across * Step, out var acrossAt, out _) || !Plugin.GameGui.WorldToScreen(spot.WorldPos + along * Step, out var alongAt, out _)
-                        || !Plugin.GameGui.WorldToScreen(spot.WorldPos + Vector3.UnitX * Step, out var xAt, out _) || !Plugin.GameGui.WorldToScreen(spot.WorldPos + Vector3.UnitY * Step, out var yAt, out _)
-                        || !Plugin.GameGui.WorldToScreen(spot.WorldPos + Vector3.UnitZ * Step, out var zAt, out _))
-                        continue;
-
-                    // About as big on screen as a hand's breadth is there, whichever way the skin is turned.
-                    var pixels = Math.Clamp(MathF.Max(Vector2.Distance(at, acrossAt), Vector2.Distance(at, alongAt)) * (0.07f / Step), 10f, 48f);
-                    var reach = (right != null && LinkEngine.Reaches(right, spot.WorldPos, 1f)) || (left != null && LinkEngine.Reaches(left, spot.WorldPos, 1f));
-                    rings.Add(new Ring(other, spot.Setup.Name, spot.Setup.Template, SoftParts.SideOf(spot.Setup) == "l", at, pixels, spot.WorldPos, spot.FrameRot, reach,
-                        spot.Setup.Grab, spot.Setup.Slap, acrossAt, alongAt, xAt, yAt, zAt));
-                }
-            }
+            newest = Math.Max(newest, mark.At);
+            if (Plugin.GameGui.WorldToScreen(mark.World, out var where, out var shown) && shown)
+                flashes.Add((where, mark.Strength, 0f));
         }
 
+        lastMark = newest;
         for (var i = flashes.Count - 1; i >= 0; i--)
         {
             var flash = flashes[i];
@@ -412,9 +632,105 @@ internal sealed class ActInput
             else
                 flashes[i] = flash;
         }
+
+        if (!on || !config.Enabled || deformer.LastStepAt == 0 || now - deformer.LastStepAt > StaleAfterMs)
+            return;
+
+        var me = deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
+        if (me == null || !me.Present)
+            return;
+
+        foreach (var hand in me.Runtime.Hands)
+        {
+            if (!hand.Standard || !hand.Found || !hand.Setup.Enabled)
+                continue;
+
+            if (hand.IsRight)
+                rightHand = hand;
+            else
+                leftHand = hand;
+        }
+
+        if (rightHand == null && leftHand == null)
+            return;
+
+        mine = me;
+        foreach (var other in deformer.Scene)
+        {
+            if (ReferenceEquals(other, me) || !other.Present || !deformer.MayLink(me, other))
+                continue;
+
+            if (bodies.Count <= bodyCount)
+                bodies.Add(new Body());
+
+            var body = bodies[bodyCount];
+            body.Owner = other;
+            deformer.BuildSkin(me, other, hold: false, body.Pat);
+            deformer.BuildSkin(me, other, hold: true, body.Hold);
+            if (body.Pat.Count + body.Hold.Count == 0)
+                continue;
+
+            bodyCount++;
+            body.Same = body.Pat.Count == body.Hold.Count;
+            for (var node = 0; body.Same && node < body.Pat.Count; node++)
+                body.Same = body.Hold.IndexOf(body.Pat.Nodes[node].Spot) >= 0;
+
+            // The places themselves, as a guide: each once, whatever it is switched on for.
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var map = pass == 0 ? body.Pat : body.Hold;
+                for (var node = 0; node < map.Count; node++)
+                {
+                    var place = map.Nodes[node];
+                    if (pass == 1 && body.Pat.IndexOf(place.Spot) >= 0)
+                        continue;
+                    if (!Shows(place.At, out var at) || !Plugin.GameGui.WorldToScreen(place.At + place.Across * Step, out var acrossAt, out _)
+                        || !Plugin.GameGui.WorldToScreen(place.At + place.Along * Step, out var alongAt, out _))
+                        continue;
+
+                    // About as big on screen as a hand's breadth is there, whichever way the skin is turned.
+                    var pixels = Math.Clamp(MathF.Max(Vector2.Distance(at, acrossAt), Vector2.Distance(at, alongAt)) * (0.07f / Step), 10f, 48f);
+                    rings.Add(new Ring(at, pixels, Reach(place.At, 1f), place.Spot));
+                }
+            }
+        }
     }
 
-    /// <summary> A ring that opens and fades where a slap or a tap has just landed: bigger for a harder one. </summary>
+    /// <summary> The rings on the places, as the settings have them: clear as they were, faint as a guide to where the places are, or not at all. </summary>
+    private void DrawRings(ImDrawListPtr list, SpotState? hot)
+    {
+        var how = plugin.Configuration.ActRings;
+        if (how <= 0)
+            return;
+
+        foreach (var ring in rings)
+        {
+            var radius = Math.Clamp(ring.Pixels * 0.55f, 6f, 22f);
+            var lit = ReferenceEquals(ring.Spot, hot);
+            if (how == 1)
+            {
+                // A thin ring, a little clearer on the place the mouse or the hand is on.
+                if (!ring.InReach && !lit)
+                    continue;
+
+                list.AddCircle(ring.At, radius, lit ? FaintOutline : GuideOutline, 28, 3f);
+                list.AddCircle(ring.At, radius, lit ? FaintRing : GuideRing, 28, 1.5f);
+                continue;
+            }
+
+            if (!ring.InReach && !lit)
+            {
+                list.AddCircle(ring.At, 5f, FaintOutline, 16, 2.5f);
+                list.AddCircle(ring.At, 5f, FaintRing, 16, 1.5f);
+                continue;
+            }
+
+            list.AddCircle(ring.At, radius, Outline, 28, lit ? 5f : 4f);
+            list.AddCircle(ring.At, radius, lit ? HotColour : RingColour, 28, lit ? 3f : 2f);
+        }
+    }
+
+    /// <summary> A ring that opens and fades where a slap or a pet has just landed: bigger for a harder one. </summary>
     private void DrawFlashes(ImDrawListPtr list)
     {
         foreach (var (at, strength, age) in flashes)

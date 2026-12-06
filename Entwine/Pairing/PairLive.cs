@@ -13,13 +13,15 @@ namespace Entwine.Pairing;
 /// <param name="Local"> The number the hand's own ask goes by, to speak of the same hold again. </param>
 /// <param name="Target"> Whose body: that character's name and world, as pairs are named. </param>
 /// <param name="Watched"> That body's owner lets their other pairs see it; otherwise only they are told. </param>
-internal readonly record struct LiveOut(int Local, bool Right, ActKind Kind, string Target, string Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Watched);
+/// <param name="Strokes"> For a pet: how many times the palm goes across; 1 for a short pat, 0 for as many as a pet usually has. </param>
+internal readonly record struct LiveOut(int Local, bool Right, ActKind Kind, string Target, string Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Watched, int Strokes = 0);
 
 /// <summary> Something a pair's hand does, as it came in. For a hold: said again whenever it changes, and once with <paramref name="Ended"/> when it is over. </summary>
 /// <param name="From"> The pair whose hand it is. </param>
 /// <param name="Target"> Whose body, named as pairs are named; the user's own for "you". </param>
-/// <param name="Place"> The place on that body, as <see cref="PairCrypto.PlaceTag"/> of its name. </param>
-internal readonly record struct LiveIn(string From, int Serial, bool Right, ActKind Kind, string Target, uint Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Ended);
+/// <param name="Place"> The place on that body, as <see cref="PairCrypto.PlaceTag"/> of its name. For a hold: the place the hand is on by now, which changes as it moves over the body. </param>
+/// <param name="Strokes"> For a pet: how many times the palm goes across; 0 from a plugin that does not say. </param>
+internal readonly record struct LiveIn(string From, int Serial, bool Right, ActKind Kind, string Target, uint Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Ended, int Strokes = 0);
 
 /// <summary>
 /// Tells the user's pairs what their hands are doing right now, and hears the same from them, through live boxes
@@ -87,6 +89,7 @@ internal sealed class PairLive
         public float Strength;
         public Vector3 Pull;
         public bool Watched;
+        public int Strokes;
         public long At;
     }
 
@@ -272,7 +275,7 @@ internal sealed class PairLive
             var sent = new Sent
             {
                 Serial = nextSerial++, Local = act.Local, Right = act.Right, Kind = act.Kind, Target = act.Target, Place = PairCrypto.PlaceTag(act.Place),
-                On = act.On, Way = act.Way, Strength = act.Strength, Pull = act.Pull, Watched = act.Watched, At = ticks(),
+                On = act.On, Way = act.Way, Strength = act.Strength, Pull = act.Pull, Watched = act.Watched, Strokes = act.Strokes, At = ticks(),
             };
 
             if (act.Kind == ActKind.Hold)
@@ -295,8 +298,8 @@ internal sealed class PairLive
         }
     }
 
-    /// <summary> A hold goes on, and pulls like this now. </summary>
-    public void HoldOn(int local, bool right, Vector2 on, Vector3 pull)
+    /// <summary> A hold goes on: the hand is here on the skin now, and pulls like this. With a place named, it has moved on to that place of the same body. </summary>
+    public void HoldOn(int local, bool right, Vector2 on, Vector3 pull, string? place = null)
     {
         lock (gate)
         {
@@ -305,10 +308,11 @@ internal sealed class PairLive
                 if (hold.Local != local || hold.Right != right)
                     continue;
 
-                if (hold.On == on && hold.Pull == pull)
+                var tag = string.IsNullOrEmpty(place) ? hold.Place : PairCrypto.PlaceTag(place);
+                if (hold.On == on && hold.Pull == pull && hold.Place == tag)
                     return;
 
-                (hold.On, hold.Pull) = (on, pull);
+                (hold.On, hold.Pull, hold.Place) = (on, pull, tag);
                 Mark(hold, urgent: false);
             }
         }
@@ -466,6 +470,9 @@ internal sealed class PairLive
                     BinaryPrimitives.WriteInt16LittleEndian(record[23..], Short(sent.Pull.Y, 10_000f));
                     BinaryPrimitives.WriteInt16LittleEndian(record[25..], Short(sent.Pull.Z, 10_000f));
                     BinaryPrimitives.WriteUInt16LittleEndian(record[27..], (ushort)Math.Clamp(now - sent.At, 0, ushort.MaxValue));
+
+                    // The last byte was left empty by plugins from before pets, which so say "as many strokes as a pet usually has".
+                    record[29] = (byte)Math.Clamp(sent.Strokes, 0, byte.MaxValue);
                     count++;
                 }
             }
@@ -602,7 +609,7 @@ internal sealed class PairLive
                 new Vector2(BinaryPrimitives.ReadInt16LittleEndian(record[14..]) / 100_000f, BinaryPrimitives.ReadInt16LittleEndian(record[16..]) / 100_000f),
                 record[18] / 255f, new Vector2((sbyte)record[19] / 127f, (sbyte)record[20] / 127f),
                 new Vector3(BinaryPrimitives.ReadInt16LittleEndian(record[21..]) / 10_000f, BinaryPrimitives.ReadInt16LittleEndian(record[23..]) / 10_000f, BinaryPrimitives.ReadInt16LittleEndian(record[25..]) / 10_000f),
-                false);
+                false, kind == ActKind.Tap ? record[29] : 0);
 
             if (kind == ActKind.Hold)
             {

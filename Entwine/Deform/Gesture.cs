@@ -9,8 +9,14 @@ namespace Entwine.Deform;
 /// </summary>
 internal static class Gesture
 {
-    /// <summary> Let go sooner than this many seconds after pressing, it was a tap or a slap; held longer, it is a hold. </summary>
+    /// <summary> Let go sooner than this many seconds after pressing, it was a pet or a slap; held longer, it is a hold. </summary>
     public const float TapWithin = 0.2f;
+
+    /// <summary> Let go sooner than this, a click is a short pat instead of a pet: quicker than a click usually is, so it takes meaning it. </summary>
+    public const float PatWithin = 0.07f;
+
+    /// <summary> How far the mouse has to travel during a click, in pixels, for a pet to stroke that way rather than the way that part of the body is stroked by itself. </summary>
+    public const float WayFrom = 4f;
 
     /// <summary> How far the mouse has to travel during the press, in sizes of the place on screen, for a tap to be a slap. </summary>
     public const float SlapFrom = 0.35f;

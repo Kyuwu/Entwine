@@ -140,15 +140,15 @@ internal sealed class PairService : IDisposable
         this.version = version;
 
         // What the user's own hands do is noted down as the engine says it, and passed on from the next tick.
-        deformer.Acted = act => outbox.Enqueue(new Outgoing(act, 0, false, default, default, Ended: false));
-        deformer.Held = (serial, right, on, pull) => outbox.Enqueue(new Outgoing(null, serial, right, on, pull, Ended: false));
-        deformer.Released = (serial, right) => outbox.Enqueue(new Outgoing(null, serial, right, default, default, Ended: true));
+        deformer.Acted = act => outbox.Enqueue(new Outgoing(act, 0, false, string.Empty, default, default, Ended: false));
+        deformer.Held = (serial, right, place, on, pull) => outbox.Enqueue(new Outgoing(null, serial, right, place, on, pull, Ended: false));
+        deformer.Released = (serial, right) => outbox.Enqueue(new Outgoing(null, serial, right, string.Empty, default, default, Ended: true));
     }
 
     // ---- what hands are doing right now ----
 
     /// <summary> Something the engine said about the user's own hands: an act that began, or a hold that goes on or is over. </summary>
-    private readonly record struct Outgoing(Deformer.LocalAct? Began, int Serial, bool Right, System.Numerics.Vector2 On, System.Numerics.Vector3 Pull, bool Ended);
+    private readonly record struct Outgoing(Deformer.LocalAct? Began, int Serial, bool Right, string Place, System.Numerics.Vector2 On, System.Numerics.Vector3 Pull, bool Ended);
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<Outgoing> outbox = new();
     private PairLive? live;
@@ -192,7 +192,7 @@ internal sealed class PairService : IDisposable
                 if (said.Ended)
                     work.LetGo(said.Serial, said.Right);
                 else
-                    work.HoldOn(said.Serial, said.Right, said.On, said.Pull);
+                    work.HoldOn(said.Serial, said.Right, said.On, said.Pull, said.Place);
                 continue;
             }
 
@@ -201,7 +201,7 @@ internal sealed class PairService : IDisposable
             if (!act.FromOwnPlayer || Named(act.TargetIndex, act.TargetId) is not { Length: > 0 } target)
                 continue;
 
-            work.Did(new LiveOut(act.Serial, act.Right, act.Kind, target, act.Place, act.On, act.Strength, act.Way, act.Pull, act.Watched));
+            work.Did(new LiveOut(act.Serial, act.Right, act.Kind, target, act.Place, act.On, act.Strength, act.Way, act.Pull, act.Watched, act.Strokes));
         }
 
         liveIn.Clear();
@@ -250,7 +250,7 @@ internal sealed class PairService : IDisposable
     private bool Apply(in LiveIn act)
     {
         if (!here.TryGetValue(act.From, out var from))
-            return false;
+            return NotShown(act, "not in sight");
 
         var toMe = string.Equals(act.Target, Identity, StringComparison.Ordinal);
         Seen target = default;
@@ -261,7 +261,7 @@ internal sealed class PairService : IDisposable
             foreach (var link in config.Links ?? [])
                 shared |= link.Identity == act.From && link.IsFor(Identity) && link.Share;
             if (!shared && !act.Ended)
-                return false;
+                return NotShown(act, "you share nothing with them");
         }
         else
         {
@@ -276,10 +276,35 @@ internal sealed class PairService : IDisposable
             }
 
             if (!found && !act.Ended)
-                return false;
+                return NotShown(act, "the one it is done to is not in sight");
         }
 
-        return deformer.AskFrom(from.ObjectIndex, from.GameObjectId, act.Right, toMe, target.ObjectIndex, target.GameObjectId, act.Place, act.Kind, act.Serial, act.On, act.Strength, act.Way, act.Pull, act.Ended);
+        return deformer.AskFrom(from.ObjectIndex, from.GameObjectId, act.Right, toMe, target.ObjectIndex, target.GameObjectId, act.Place, act.Kind, act.Serial, act.On, act.Strength, act.Way, act.Pull, act.Ended, act.Strokes, out var why)
+               || NotShown(act, why);
+    }
+
+    // When the log was last told that something a pair's hand did could not be shown, by pair and reason.
+    private readonly Dictionary<(string From, string Why), long> notShownAt = new();
+
+    /// <summary>
+    /// Something a pair's hand did comes to nothing here: the log is told why, at most every half minute for the same
+    /// pair and reason. Whether the place allows it, reach and the like are the engine's to say, and it says so itself.
+    /// </summary>
+    private bool NotShown(in LiveIn act, string why)
+    {
+        if (act.Ended || why.Length == 0)
+            return false;
+
+        var now = Environment.TickCount64;
+        if (notShownAt.TryGetValue((act.From, why), out var said) && now - said < 30_000)
+            return false;
+
+        if (notShownAt.Count > 64)
+            notShownAt.Clear();
+        notShownAt[(act.From, why)] = now;
+        var what = act.Kind switch { ActKind.Slap => "a slap", ActKind.Hold => "a hold", _ => "a pet" };
+        FileLog.Write($"pairing: {what} by {NameOf(act.From)}'s hand is not shown here ({why})");
+        return false;
     }
 
     /// <summary> Tells the live work who is in sight: who is told what the user's hands do, whose hands are heard of, and who anybody's hand may be on. </summary>

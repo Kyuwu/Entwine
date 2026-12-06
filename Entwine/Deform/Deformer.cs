@@ -1036,17 +1036,17 @@ internal sealed unsafe class Deformer
     /// player, and <paramref name="Watched"/> that this player lets their other pairs see it.
     /// </summary>
     internal readonly record struct LocalAct(int Serial, bool Right, ActKind Kind, int TargetIndex, ulong TargetId, string Place,
-        System.Numerics.Vector2 On, float Strength, System.Numerics.Vector2 Way, System.Numerics.Vector3 Pull, bool FromOwnPlayer, bool Watched);
+        System.Numerics.Vector2 On, float Strength, System.Numerics.Vector2 Way, System.Numerics.Vector3 Pull, bool FromOwnPlayer, bool Watched, int Strokes);
 
     /// <summary>
     /// What the user's own hands do, for whoever tells the pairs: an act as it begins, a hold as it goes on (said
-    /// every frame it does), and a hold as it ends. Called on the game's main thread with the gate held, so whoever
+    /// every frame it does, with the place the hand is on by now and where on it), and a hold as it ends. Called on the game's main thread with the gate held, so whoever
     /// listens only notes it down and never calls back in.
     /// </summary>
     public Action<LocalAct>? Acted;
 
     /// <inheritdoc cref="Acted"/>
-    public Action<int, bool, System.Numerics.Vector2, System.Numerics.Vector3>? Held;
+    public Action<int, bool, string, System.Numerics.Vector2, System.Numerics.Vector3>? Held;
 
     /// <inheritdoc cref="Acted"/>
     public Action<int, bool>? Released;
@@ -1077,7 +1077,7 @@ internal sealed unsafe class Deformer
                 continue;
 
             Acted?.Invoke(new LocalAct(act.Serial, hand.IsRight, act.Kind, target.Slot.ObjectIndex, target.Slot.GameObjectId, act.Spot.Setup.Name, act.On, act.Strength, act.Way, act.Pull,
-                target.Source == SetupSource.Pair, target.Runtime.Setup.Watched));
+                target.Source == SetupSource.Pair, target.Runtime.Setup.Watched, act.Strokes));
         }
 
         nowHolds.Clear();
@@ -1092,7 +1092,7 @@ internal sealed unsafe class Deformer
                     continue;
 
                 nowHolds.Add((hand.IsRight, act.Serial));
-                Held?.Invoke(act.Serial, hand.IsRight, act.On, act.Pull);
+                Held?.Invoke(act.Serial, hand.IsRight, act.Spot.Setup.Name, act.On, act.Pull);
             }
         }
 
@@ -1115,13 +1115,23 @@ internal sealed unsafe class Deformer
     /// <param name="toMe"> The user's own character is the one touched; otherwise the character at <paramref name="targetIndex"/>. </param>
     /// <param name="place"> The place's name as <see cref="Pairing.PairCrypto.PlaceTag"/> gives it. </param>
     public bool AskFrom(int actorIndex, ulong actorId, bool rightHand, bool toMe, int targetIndex, ulong targetId, uint place, ActKind kind, int serial,
-        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, bool ended)
+        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, bool ended, int strokes = 0)
+        => AskFrom(actorIndex, actorId, rightHand, toMe, targetIndex, targetId, place, kind, serial, on, strength, way, pull, ended, strokes, out _);
+
+    /// <inheritdoc cref="AskFrom(int, ulong, bool, bool, int, ulong, uint, ActKind, int, System.Numerics.Vector2, float, System.Numerics.Vector2, System.Numerics.Vector3, bool, int)"/>
+    /// <param name="why"> When it comes to nothing: why, in a few words for the log. </param>
+    public bool AskFrom(int actorIndex, ulong actorId, bool rightHand, bool toMe, int targetIndex, ulong targetId, uint place, ActKind kind, int serial,
+        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, bool ended, int strokes, out string why)
     {
+        why = string.Empty;
         lock (Gate)
         {
             var actor = MemberAt(actorIndex, actorId);
             if (actor == null || actor.Runtime.IsLocal || Links.Find(actorIndex, actorId, actor.Name) == null)
+            {
+                why = actor == null ? "their character is not in the scene" : "their setup did not come through pairing";
                 return false;
+            }
 
             if (ended)
             {
@@ -1131,13 +1141,23 @@ internal sealed unsafe class Deformer
 
             var target = toMe ? (LocalName.Length > 0 ? Find(LocalName) : null) : MemberAt(targetIndex, targetId);
             if (target == null || ReferenceEquals(target, actor))
+            {
+                why = toMe ? "your own character is not in the scene" : "the one it is done to is not in the scene";
                 return false;
+            }
 
             // Somebody else's body only on its own player's say-so: its setup came from that player, who lets pairs watch.
             if (!toMe && (target.Runtime.IsLocal || target.Source != SetupSource.Pair || !target.Runtime.Setup.Watched))
+            {
+                why = "the one it is done to does not let pairs see it";
                 return false;
+            }
+
             if (toMe && target.Source != SetupSource.Mine)
+            {
+                why = "your own character does not use your own setup";
                 return false;
+            }
 
             string? name = null;
             foreach (var spot in target.Runtime.Spots)
@@ -1147,7 +1167,10 @@ internal sealed unsafe class Deformer
             }
 
             if (name == null)
+            {
+                why = "no such place here; the two setups may not be the same yet";
                 return false;
+            }
 
             // What came over the wire is kept within what a hand can do, whatever it says.
             static float Tame(float value, float most) => float.IsFinite(value) ? Math.Clamp(value, -most, most) : 0f;
@@ -1155,17 +1178,29 @@ internal sealed unsafe class Deformer
             on = new System.Numerics.Vector2(Tame(on.X, LinkEngine.OnMost), Tame(on.Y, LinkEngine.OnMost));
             way = new System.Numerics.Vector2(Tame(way.X, 1f), Tame(way.Y, 1f));
             strength = float.IsFinite(strength) ? Math.Clamp(strength, 0f, 1f) : 0f;
+            strokes = Math.Clamp(strokes, 0, LinkEngine.PetStrokesMost);
 
-            // A hold that goes on is only said again; anything else is asked for anew.
-            if (kind == ActKind.Hold && HandOf(actor, rightHand)?.Asked is { Kind: ActKind.Hold } going && going.Serial == serial)
+            // A hold that goes on is only said again, with the place the hand has moved on to; anything else is asked for anew.
+            if (kind == ActKind.Hold && HandOf(actor, rightHand)?.Asked is { Kind: ActKind.Hold } going && going.Serial == serial && ReferenceEquals(going.Target, target.Runtime))
             {
-                HoldOn(actor, rightHand, serial, on, pull);
+                HoldOn(actor, rightHand, serial, on, pull, name);
                 return true;
             }
 
-            return AskAct(actor, rightHand, target, name, kind, serial, on, strength, way, pull);
+            if (AskAct(actor, rightHand, target, name, kind, serial, on, strength, way, pull, strokes))
+                return true;
+
+            why = "their character has no such hand here";
+            return false;
         }
     }
+
+    /// <summary>
+    /// Works out the skin of a character in the scene as far as another one's hand may be on it, to take hold or to
+    /// pet and slap, from the places as the engine last read them: for whoever turns the mouse into acts. Called with
+    /// the gate held.
+    /// </summary>
+    public void BuildSkin(SceneMember actor, SceneMember target, bool hold, SkinMap into) => engine.BuildSkin(actor.Runtime, target.Runtime, hold, into);
 
     /// <summary> Ends whatever other players' plugins asked of their characters' hands, as when pairing or grabbing is switched off: with nobody left to say so, nothing goes on. </summary>
     public void ForgetRemoteActs()
@@ -1207,8 +1242,9 @@ internal sealed unsafe class Deformer
     /// by the place's name. False when there is no such hand or place; whether it may be is the engine's to say when
     /// it gets to it. A hold goes on for as long as <see cref="HoldOn"/> keeps saying so, or until <see cref="LetGo"/>.
     /// </summary>
+    /// <param name="strokes"> For a pet: how many times the palm goes across; 1 for a short pat, 0 for as many as a pet usually has. </param>
     public bool AskAct(SceneMember actor, bool rightHand, SceneMember target, string place, ActKind kind, int serial,
-        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull)
+        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, int strokes = 0)
     {
         lock (Gate)
         {
@@ -1226,21 +1262,41 @@ internal sealed unsafe class Deformer
             if (hand == null || spot == null)
                 return false;
 
-            hand.Asked = new ActAsk { Serial = serial, Kind = kind, Target = target.Runtime, Spot = spot, On = on, Strength = strength, Way = way, Pull = pull };
+            hand.Asked = new ActAsk { Serial = serial, Kind = kind, Target = target.Runtime, Spot = spot, On = on, Strength = strength, Way = way, Pull = pull, Strokes = strokes };
             return true;
         }
     }
 
-    /// <summary> Says a hold is still wanted, and where it pulls now. Nothing happens when that hand is not asked for that hold any more. </summary>
-    public void HoldOn(SceneMember actor, bool rightHand, int serial, System.Numerics.Vector2 on, System.Numerics.Vector3 pull)
+    /// <summary>
+    /// Says a hold is still wanted, where on the skin the hand is to be now, and where it pulls. With a place named,
+    /// the hand moves on to that place of the same body; whether it may is the engine's to say, as when it began.
+    /// Nothing happens when that hand is not asked for that hold any more.
+    /// </summary>
+    public void HoldOn(SceneMember actor, bool rightHand, int serial, System.Numerics.Vector2 on, System.Numerics.Vector3 pull, string? place = null)
     {
         lock (Gate)
         {
-            if (HandOf(actor, rightHand)?.Asked is { Kind: ActKind.Hold } ask && ask.Serial == serial)
+            if (HandOf(actor, rightHand)?.Asked is not { Kind: ActKind.Hold } ask || ask.Serial != serial)
+                return;
+
+            ask.Quiet = 0f;
+            if (place != null && !string.Equals(ask.Spot.Setup.Name, place, StringComparison.Ordinal))
             {
-                (ask.On, ask.Pull) = (on, pull);
-                ask.Quiet = 0f;
+                // Another place on the same body. One that is not there leaves the hand where it is.
+                SpotState? moved = null;
+                foreach (var candidate in ask.Target.Spots)
+                {
+                    if (string.Equals(candidate.Setup.Name, place, StringComparison.Ordinal))
+                        moved = candidate;
+                }
+
+                if (moved == null)
+                    return;
+
+                ask.Spot = moved;
             }
+
+            (ask.On, ask.Pull) = (on, pull);
         }
     }
 

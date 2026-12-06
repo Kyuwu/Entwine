@@ -118,6 +118,7 @@ internal static class PairLiveTests
         NeverLateNeverTwice(t);
         NothingIsLost(t);
         AHoldGoesOnAndEnds(t);
+        APetAndAMovingHand(t);
         WhoGetsToSee(t);
         AnotherSession(t);
         AMailboxThatLies(t);
@@ -258,6 +259,64 @@ internal static class PairLiveTests
         scene.A.Update(Aria, scene.DeviceA, [Link(Brio, scene.AriaBrio)], [Link(Brio, scene.AriaBrio)], Everyone);
         var (told, _) = scene.Soon();
         t.Check("hold: a pair no longer told mid-hold gets one last box without it, and lets go at once", holding is [{ Ended: false }] && told is [{ Ended: true }]);
+    }
+
+    private static void APetAndAMovingHand(T t)
+    {
+        // A pet says how often it strokes and which way; a short pat says once.
+        var scene = new Scene();
+        scene.A.Did(new LiveOut(1, true, ActKind.Tap, Mira, "Head", new Vector2(0.02f, -0.01f), 0.25f, new Vector2(0f, -1f), Vector3.Zero, true, Strokes: 4));
+        scene.Clock.Pass(30);
+        var (pet, _) = scene.Round();
+        scene = new Scene();
+        scene.A.Did(new LiveOut(2, true, ActKind.Tap, Mira, "Head", Vector2.Zero, 0.25f, Vector2.Zero, Vector3.Zero, true, Strokes: 1));
+        scene.Clock.Pass(30);
+        var (pat, _) = scene.Round();
+        t.Check("pet: how often it strokes and which way arrive with it, and a short pat arrives as one",
+            pet is [{ Kind: ActKind.Tap, Strokes: 4 }] && Vector2.Distance(pet[0].Way, new Vector2(0f, -1f)) < 0.01f && Vector2.Distance(pet[0].On, new Vector2(0.02f, -0.01f)) < 1e-4f
+            && pat is [{ Kind: ActKind.Tap, Strokes: 1 }]);
+
+        // A plugin from before pets leaves that byte empty: its tap arrives as "as a pet usually is", and nothing else of it changes.
+        scene = new Scene();
+        scene.A.Did(new LiveOut(3, false, ActKind.Tap, Mira, "Left shoulder", new Vector2(0.03f, 0f), 0.25f, Vector2.Zero, Vector3.Zero, true));
+        scene.Clock.Pass(30);
+        var (older, _) = scene.Round();
+        t.Check("pet: a tap from a plugin that does not say arrives as it always did, with nothing said about strokes",
+            older is [{ Kind: ActKind.Tap, Strokes: 0, Right: false }] && older[0].Place == PairCrypto.PlaceTag("Left shoulder") && Vector2.Distance(older[0].On, new Vector2(0.03f, 0f)) < 1e-4f);
+
+        // A slap and a hold say nothing about strokes, whatever was put there.
+        scene = new Scene();
+        scene.A.Did(Slap(4, Mira) with { Strokes = 7 });
+        scene.Clock.Pass(30);
+        var (slap, _) = scene.Round();
+        t.Check("pet: strokes are a pet's alone", slap is [{ Kind: ActKind.Slap, Strokes: 0 }]);
+
+        // A held hand moved over the body: where it is, and the place it is on by now, said again as it goes.
+        scene = new Scene();
+        scene.A.Did(new LiveOut(5, false, ActKind.Hold, Mira, "Left shoulder", Vector2.Zero, 0f, Vector2.Zero, Vector3.Zero, true));
+        scene.Clock.Pass(20);
+        var (began, _) = scene.Round();
+        var far = 0f;
+        var (moved, watched) = scene.Run(2000, () =>
+        {
+            far = MathF.Min(far + 0.012f, 0.3f);
+            if (far < 0.12f)
+                scene.A.HoldOn(5, false, new Vector2(far, 0f), Vector3.Zero, "Left shoulder");
+            else
+                scene.A.HoldOn(5, false, new Vector2(0.24f - far, 0.01f), Vector3.Zero, "Left upper arm");
+        });
+        var arm = PairCrypto.PlaceTag("Left upper arm");
+        t.Check($"moving hand: a held hand moved over the body is said again as it goes ({moved.Count} times in 2 s), with the same number, and with the place it is on by now",
+            began is [{ Kind: ActKind.Hold, Ended: false }] && began[0].Place == PairCrypto.PlaceTag("Left shoulder") && moved.Count is >= 5 and <= 9
+            && moved.All(m => m.Kind == ActKind.Hold && !m.Ended && m.Serial == began[0].Serial) && moved[0].Place == began[0].Place && moved[^1].Place == arm
+            && watched.Count > 0 && watched[^1].Place == arm);
+        t.Check($"moving hand: where on the place it is fits what is sent, to a tenth of a millimetre, out to {SkinMap.OnMost * 100f:F0} cm from the middle",
+            Vector2.Distance(moved[^1].On, new Vector2(0.24f - 0.3f, 0.01f)) < 1e-4f && SkinMap.OnMost * 100_000f < short.MaxValue);
+
+        // It still ends as any hold does.
+        scene.A.LetGo(5, false);
+        var (ended, _) = scene.Run(1500);
+        t.Check("moving hand: let go, it is over for the one held, wherever it had got to", ended.Count > 0 && ended[^1].Ended && ended[^1].Serial == began[0].Serial);
     }
 
     private static void WhoGetsToSee(T t)

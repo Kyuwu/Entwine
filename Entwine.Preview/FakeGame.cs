@@ -285,6 +285,109 @@ internal sealed unsafe class FakeGame
         Stepped();
     }
 
+    // ---- the deformer's own engine, for what goes between two whole plugins frame by frame ----
+
+    /// <summary> What the deformer's own engine noted, as the plugin's log would have it. Filled once <see cref="Frame"/> is used. </summary>
+    public readonly List<string> Notes = new();
+
+    private LinkEngine? own;
+    private MethodInfo? tellActs, assignSetups;
+
+    /// <summary> The deformer's own engine: the one whose hands the plugin's pairing tells of and puts acts on. </summary>
+    public LinkEngine Own
+    {
+        get
+        {
+            if (own == null)
+            {
+                own = (LinkEngine)typeof(Deformer).GetField("engine", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Deformer)!;
+                own.Note = Notes.Add;
+            }
+
+            return own;
+        }
+    }
+
+    /// <summary> Says where a body is in the made-up game's memory, as the scene knows a character it has found. </summary>
+    public void Seat(Body body, int objectIndex, ulong gameObjectId)
+    {
+        var name = body.Name;
+        body.Member.Slot.Set(Stand.Make<Dalamud.Game.ClientState.Objects.Types.IGameObject>((method, _) => method.Name switch
+        {
+            "get_ObjectIndex" => (ushort)objectIndex,
+            "get_GameObjectId" => gameObjectId,
+            "get_Name" => (SeString)name,
+            _ => null,
+        }));
+    }
+
+    /// <summary> As the deformer's upkeep does: a setup a pair sent through the mailbox is the one their character uses. </summary>
+    public void AssignFromLinks()
+    {
+        lock (Deformer.Gate)
+        {
+            var now = Environment.TickCount64;
+            Deformer.Links.Settle(index =>
+            {
+                foreach (var body in Bodies)
+                {
+                    if (body.Member.Slot.IsSet && body.Member.Slot.ObjectIndex == index)
+                        return (body.Member.Slot.GameObjectId, body.Name);
+                }
+
+                return null;
+            }, now);
+            assignSetups ??= typeof(Deformer).GetMethod("AssignSetups", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            assignSetups.Invoke(Deformer, null);
+        }
+    }
+
+    /// <summary>
+    /// One frame as the deformer runs it in the game, on the made-up bodies: its own engine steps, what landed is kept
+    /// for a mark, and whoever tells the pairs hears what the user's own hands did.
+    /// </summary>
+    public void Frame(float dt = 1f / 60f)
+    {
+        lock (Deformer.Gate)
+        {
+            var members = new List<Member>();
+            foreach (var body in Bodies)
+            {
+                var runtime = body.Member.Runtime;
+                runtime.Label = body.Name;
+                runtime.IsLocal = LocalName.Length > 0 && body.Name == LocalName;
+                runtime.Kin = body.Member.Received != null || body.Member.Source == SetupSource.Pair ? Kin.Pair : Kin.Other;
+                if (!body.Member.Present)
+                {
+                    runtime.Editor = null;
+                    members.Add(runtime);
+                    continue;
+                }
+
+                body.Character.ResetPose();
+                body.Editor.Begin(body.Character.Skel);
+                runtime.Editor = body.Editor;
+                members.Add(runtime);
+            }
+
+            var engine = Own;
+            engine.AllowAdult = Config.AdultContent;
+            engine.LinkWith = Config.LinkWith;
+            engine.AllowActs = Config.ActsEnabled;
+            engine.Step(members, Config.Enabled, Config.BlendTime, default, dt, Config.HandsEnabled);
+            Stepped();
+            tellActs ??= typeof(Deformer).GetMethod("TellActs", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            tellActs.Invoke(Deformer, null);
+
+            foreach (var body in Bodies)
+            {
+                if (body.Member.Present)
+                    body.Editor.End();
+                body.Member.Runtime.Editor = null;
+            }
+        }
+    }
+
     /// <summary>
     /// As if the deformer had just worked out a frame. What is drawn over the game for placing hands only shows
     /// while the bodies are being moved, and this engine is not the deformer's own.

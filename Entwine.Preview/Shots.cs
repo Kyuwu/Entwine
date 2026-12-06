@@ -107,6 +107,12 @@ internal static class Shots
             Shoot($"settings-{page.ToString().ToLowerInvariant()}", settings, new Vector2(800, page == SettingsWindow.Page.Others ? 760 : 580));
         }
 
+        // With grabbing switched on: its two keys, and how the rings on places show.
+        game.Config.ActsEnabled = true;
+        SetPage(settings, SettingsWindow.Page.General, "Brio Two");
+        Shoot("settings-general-acts", settings, new Vector2(800, 760));
+        game.Config.ActsEnabled = false;
+
         // Every tool folded open, and every setting of a character.
         SetPage(settings, SettingsWindow.Page.Tools, "Brio Two");
         foreach (var fold in new[] { "showTestMotion", "showPairTest", "showMeasure", "showDiagnostics" })

@@ -1,0 +1,336 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Numerics;
+using System.Threading;
+using Entwine.Deform;
+using Entwine.Pairing;
+using Entwine.Pairs;
+using Entwine.Tests;
+
+namespace Entwine.Preview;
+
+// What a hand does, from one whole plugin to another: the user's own hand pats, slaps and takes hold in one
+// plugin, and the other plugin, which only hears of it through the mailbox, plays it on its own picture of the two.
+internal static partial class PairingChecks
+{
+    /// <summary> Two plugins that see the same two bodies: each its own, and the other's across the mailbox. </summary>
+    private sealed class Two : IDisposable
+    {
+        public readonly FakeGame Aria = new();
+        public readonly FakeGame Mira;
+        public readonly Body AriaHers, AriaMira, MiraHers, MiraAria;
+        private readonly List<FakeCharacter> bodies = new();
+        private readonly Stopwatch clock = Stopwatch.StartNew();
+        private long frames;
+        private int serial = 100;
+
+        public Two()
+        {
+            Aria.LogIn("Aria Vale");
+            Mira = new FakeGame { Mailbox = Aria.Mailbox };
+            Mira.LogIn("Mira Sol");
+
+            // A mailbox as the real one is: it carries live boxes, says how old each is, and holds a question until there is news.
+            Aria.Mailbox.Live = true;
+            Aria.Mailbox.Holds = true;
+            Aria.Mailbox.Clock = () => Environment.TickCount64;
+            foreach (var game in new[] { Aria, Mira })
+            {
+                game.Config.DebugSetups = false;
+                game.Config.Enabled = true;
+                game.Config.PairingEnabled = true;
+                game.Config.HandsEnabled = true;
+                game.Config.ActsEnabled = true;
+            }
+
+            // Aria stands at the origin facing Mira, who stands in front of her and faces back: the same in both plugins.
+            FakeCharacter Made(bool soft)
+            {
+                var made = soft ? FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f) : FakeCharacter.WithPlug(Vector3.Zero, 0f);
+                bodies.Add(made);
+                return made;
+            }
+
+            AriaHers = Aria.Add("Aria Vale", Made(false), SetupSource.Mine);
+            AriaMira = Aria.Add("Mira Sol", Made(true), SetupSource.None);
+            MiraHers = Mira.Add("Mira Sol", Made(true), SetupSource.Mine);
+            MiraAria = Mira.Add("Aria Vale", Made(false), SetupSource.None);
+            Aria.Seat(AriaHers, 0, 1);
+            Aria.Seat(AriaMira, MiraAt, 1000 + MiraAt);
+            Mira.Seat(MiraHers, 0, 1);
+            Mira.Seat(MiraAria, AriaAt, 1000 + AriaAt);
+            Aria.Target = Aria.Player("Mira Sol", MiraAt);
+            Mira.Target = Mira.Player("Aria Vale", AriaAt);
+        }
+
+        /// <summary> Both plugins live on, sixty frames a second by the clock on the wall, until something is true or the time is up. </summary>
+        public bool Until(Func<bool> done, int milliseconds, Action? everyFrame = null)
+        {
+            var end = clock.ElapsedMilliseconds + milliseconds;
+            while (clock.ElapsedMilliseconds < end)
+            {
+                var due = clock.ElapsedMilliseconds * 60 / 1000;
+                if (frames >= due)
+                {
+                    Thread.Sleep(2);
+                    continue;
+                }
+
+                frames = Math.Max(frames + 1, due - 3);
+                foreach (var game in new[] { Aria, Mira })
+                {
+                    if (frames % 12 == 0)
+                    {
+                        game.PairingTick();
+                        game.AssignFromLinks();
+                    }
+                    else
+                    {
+                        game.Pairing.Tick();
+                    }
+
+                    game.Frame();
+                }
+
+                everyFrame?.Invoke();
+                if (done())
+                    return true;
+            }
+
+            return done();
+        }
+
+        public void Live(int milliseconds, Action? everyFrame = null) => Until(() => false, milliseconds, everyFrame);
+
+        public int Next() => ++serial;
+
+        public void Dispose()
+        {
+            Aria.Pairing.Dispose();
+            Mira.Pairing.Dispose();
+            foreach (var body in bodies)
+                body.Dispose();
+        }
+    }
+
+    /// <summary> Only the checks of what hands do, for when nothing else is being looked at. </summary>
+    public static int RunActs()
+    {
+        var (pause, round, fetch, settle, away) = (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.SettleFor, PairSync.AwaySettleFor);
+        PairingSession.Pause = TimeSpan.FromMilliseconds(15);
+        PairService.RoundEvery = TimeSpan.FromMilliseconds(20);
+        PairSync.FetchEvery = TimeSpan.FromMilliseconds(60);
+        PairSync.SettleFor = TimeSpan.FromMilliseconds(20);
+        PairSync.AwaySettleFor = TimeSpan.FromMilliseconds(40);
+        try
+        {
+            ActScenario();
+        }
+        finally
+        {
+            (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.SettleFor, PairSync.AwaySettleFor) = (pause, round, fetch, settle, away);
+        }
+
+        Console.WriteLine($"acts, whole plugin twice: {passed} passed, {failed} failed");
+        return failed;
+    }
+
+    /// <summary> A mailbox a little way off: every write and every answer takes a while to cross. </summary>
+    private sealed class FarMailbox(MemoryMailbox inner, int putMs, int readMs) : IMailbox, ILiveMail, IOnlineCount
+    {
+        public bool CarriesLive => inner.CarriesLive;
+
+        public bool CountsOnline => inner.CountsOnline;
+
+        public System.Threading.Tasks.Task<int?> OnlineAsync(string token, bool gone, CancellationToken cancel) => inner.OnlineAsync(token, gone, cancel);
+
+        public async System.Threading.Tasks.Task<PutResult> PutAsync(MailKind kind, string address, byte[] data, string token, CancellationToken cancel)
+        {
+            await System.Threading.Tasks.Task.Delay(putMs / 2, cancel).ConfigureAwait(false);
+            var result = await inner.PutAsync(kind, address, data, token, cancel).ConfigureAwait(false);
+            await System.Threading.Tasks.Task.Delay(putMs / 2, cancel).ConfigureAwait(false);
+            return result;
+        }
+
+        public async System.Threading.Tasks.Task<MailRead?> ReadAsync(MailKind kind, IReadOnlyList<string> addresses, IReadOnlyDictionary<string, string>? have, CancellationToken cancel, TimeSpan hold = default)
+        {
+            await System.Threading.Tasks.Task.Delay(readMs / 2, cancel).ConfigureAwait(false);
+            var result = await inner.ReadAsync(kind, addresses, have, cancel, hold).ConfigureAwait(false);
+            await System.Threading.Tasks.Task.Delay(readMs / 2, cancel).ConfigureAwait(false);
+            return result;
+        }
+    }
+
+    /// <summary> Probe, not a check: an evening of clicking, flicking and holding as in the field, and how much of each kind gets across. </summary>
+    public static void ProbeActs(int putMs, int readMs, bool holds)
+    {
+        var (pause, round, fetch, settle, away) = (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.SettleFor, PairSync.AwaySettleFor);
+        (PairingSession.Pause, PairSync.FetchEvery, PairSync.SettleFor, PairSync.AwaySettleFor) = (TimeSpan.FromMilliseconds(15), TimeSpan.FromMilliseconds(60), TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(40));
+        try
+        {
+            ActProbe(putMs, readMs, holds);
+        }
+        finally
+        {
+            (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.SettleFor, PairSync.AwaySettleFor) = (pause, round, fetch, settle, away);
+        }
+    }
+
+    private static void ActProbe(int putMs, int readMs, bool holds)
+    {
+        using var two = new Two();
+        var (aria, mira) = (two.Aria, two.Mira);
+        aria.Mailbox.Holds = holds;
+        if (putMs > 0 || readMs > 0)
+        {
+            aria.Pairing.MailboxFactory = _ => new FarMailbox(aria.Mailbox, putMs, readMs);
+            mira.Pairing.MailboxFactory = _ => new FarMailbox(aria.Mailbox, putMs, readMs);
+        }
+
+        two.Live(300);
+        var paired = aria.Pairing.StartPairing() & mira.Pairing.StartPairing();
+        if (!paired || !two.Until(() => two.AriaMira.Member.Source == SetupSource.Pair && two.MiraAria.Member.Source == SetupSource.Pair, 15000))
+        {
+            Console.WriteLine("probe: the two did not pair");
+            return;
+        }
+
+        two.Live(500);
+        var random = new Random(7);
+        var places = new[] { "Left shoulder", "Right shoulder", "Head", "Left cheek", "Left side of the chest", "Right side of the chest" };
+        var sent = new int[3];
+        for (var round = 0; round < 60; round++)
+        {
+            var kind = (ActKind)random.Next(3);
+            var place = places[random.Next(places.Length)];
+            var right = random.Next(2) == 0;
+            var id = two.Next();
+            if (kind == ActKind.Hold)
+            {
+                aria.Deformer.AskAct(two.AriaHers.Member, right, two.AriaMira.Member, place, kind, id, Vector2.Zero, 0f, Vector2.Zero, Vector3.Zero);
+                var pull = Vector3.Zero;
+                two.Live(random.Next(3) == 0 ? random.Next(40, 250) : random.Next(400, 2500), () =>
+                {
+                    pull += new Vector3(0.0005f, 0.0003f, 0f);
+                    aria.Deformer.HoldOn(two.AriaHers.Member, right, id, Vector2.Zero, pull);
+                });
+                aria.Deformer.LetGo(two.AriaHers.Member, right, id);
+            }
+            else
+            {
+                aria.Deformer.AskAct(two.AriaHers.Member, right, two.AriaMira.Member, place, kind, id, Vector2.Zero, kind == ActKind.Slap ? 0.6f : 0.25f, kind == ActKind.Slap ? new Vector2(1f, 0.2f) : Vector2.Zero, Vector3.Zero);
+            }
+
+            two.Live(random.Next(3) == 0 ? random.Next(120, 300) : random.Next(400, 1500));
+        }
+
+        two.Live(1500);
+        string[] words = [" pets Mira Sol", " slaps Mira Sol", " takes hold of Mira Sol"];
+        Console.WriteLine($"probe (write {putMs} ms, read {readMs} ms, held reads {holds}):");
+        for (var k = 0; k < 3; k++)
+            Console.WriteLine($"  {(ActKind)k,-5} done by Aria in her plugin: {aria.Notes.Count(n => n.StartsWith("Aria Vale", StringComparison.Ordinal) && n.Contains(words[k], StringComparison.Ordinal)),3}   shown in Mira's: {mira.Notes.Count(n => n.StartsWith("Aria Vale", StringComparison.Ordinal) && n.Contains(words[k], StringComparison.Ordinal)),3}");
+        Console.WriteLine($"  misses in Mira's plugin: {mira.Notes.Count(n => n.Contains("does not get", StringComparison.Ordinal))}");
+    }
+
+    private static int Count(List<string> notes, string text, int from = 0) => notes.Skip(from).Count(note => note.Contains(text, StringComparison.Ordinal));
+
+    private static void ActScenario()
+    {
+        using var two = new Two();
+        var (aria, mira) = (two.Aria, two.Mira);
+        two.Live(300);
+        var paired = aria.Pairing.StartPairing() & mira.Pairing.StartPairing();
+        Check("acts: the two pair", paired && two.Until(() => aria.Pairing.JustPaired.Length > 0 && mira.Pairing.JustPaired.Length > 0, 6000));
+        Check("acts: each plugin uses the other's setup for the other's body",
+            two.Until(() => two.AriaMira.Member.Source == SetupSource.Pair && two.MiraAria.Member.Source == SetupSource.Pair, 6000)
+            && aria.Pairing.LiveCarried && mira.Pairing.LiveCarried);
+        two.Live(400);
+
+        // A pat on the shoulder.
+        var (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
+        var asked = aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Tap, two.Next(), Vector2.Zero, 0.25f, Vector2.Zero, Vector3.Zero);
+        var here = two.Until(() => Count(aria.Notes, "\"Right hand\" pets Mira Sol \"Left shoulder\"", ariaNotes) > 0, 2500);
+        var there = two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" pets Mira Sol \"Left shoulder\"", miraNotes) > 0, 2500);
+        var theirs = (Func<HandState?>)(() => two.MiraAria.Member.Runtime.Hands.FirstOrDefault(h => h.Standard && h.IsRight));
+        var strokedThere = two.Until(() => theirs()?.Act is { Kind: ActKind.Tap, Phase: ActPhase.Stroke, Strokes: LinkEngine.PetStrokes }, 1500);
+        Check("acts: a pet plays in the plugin of whoever does it", asked && here);
+        Check("acts: and in the plugin of whoever it is done to, where the hand strokes as often", there && strokedThere);
+        two.Live(2500);
+
+        // A short pat.
+        (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
+        asked = aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Tap, two.Next(), Vector2.Zero, 0.25f, Vector2.Zero, Vector3.Zero, strokes: 1);
+        Check("acts: a short pat is a short pat in both", asked && two.Until(() => Count(aria.Notes, "\"Right hand\" pats Mira Sol \"Left shoulder\"", ariaNotes) > 0, 2500)
+                                                        && two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" pats Mira Sol \"Left shoulder\"", miraNotes) > 0, 2500));
+        two.Live(2000);
+
+        // A slap.
+        (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
+        asked = aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Slap, two.Next(), Vector2.Zero, 0.6f, new Vector2(1f, 0f), Vector3.Zero);
+        here = two.Until(() => Count(aria.Notes, "\"Right hand\" slaps Mira Sol \"Left shoulder\"", ariaNotes) > 0, 2000);
+        there = two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" slaps Mira Sol \"Left shoulder\"", miraNotes) > 0, 2000);
+        Check("acts: a slap plays in the plugin of whoever does it", asked && here);
+        Check("acts: and in the plugin of whoever it is done to", there);
+        two.Live(1500);
+
+        // A hold of a second and a half, said again every frame as the mouse does.
+        (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
+        var hold = two.Next();
+        asked = aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Hold, hold, Vector2.Zero, 0f, Vector2.Zero, Vector3.Zero);
+        var heldThere = false;
+        var miraHand = (Func<HandState?>)(() => two.MiraAria.Member.Runtime.Hands.FirstOrDefault(h => h.Standard && h.IsRight));
+        two.Live(1500, () =>
+        {
+            aria.Deformer.HoldOn(two.AriaHers.Member, true, hold, Vector2.Zero, Vector3.Zero);
+            heldThere |= miraHand()?.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held };
+        });
+        here = Count(aria.Notes, "\"Right hand\" takes hold of Mira Sol \"Left shoulder\"", ariaNotes) > 0;
+        Check("acts: a hold begins in the plugin of whoever does it", asked && here);
+        Check("acts: and in the plugin of whoever it is done to, where the hand is on the place while it lasts",
+            Count(mira.Notes, "Aria Vale \"Right hand\" takes hold of Mira Sol \"Left shoulder\"", miraNotes) > 0 && heldThere);
+
+        // The held hand moved on to the upper arm, as the mouse moves it: on the other side it goes there too, in the same hold.
+        var wrist = (Func<Vector3>)(() => two.MiraAria.Character.WorldNow("j_te_r"));
+        var (lastWrist, worstStep) = (wrist(), 0f);
+        var movedThere = false;
+        two.Live(2500, () =>
+        {
+            aria.Deformer.HoldOn(two.AriaHers.Member, true, hold, new Vector2(0f, 0.02f), Vector3.Zero, "Left upper arm");
+            movedThere |= miraHand()?.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } act && act.Spot.Setup.Name == "Left upper arm";
+            worstStep = MathF.Max(worstStep, Vector3.Distance(wrist(), lastWrist));
+            lastWrist = wrist();
+        });
+        Check($"acts: a held hand moved on to another place goes there in the other plugin too, in the same hold and without a jump ({worstStep * 100f:F1} cm in a frame at the most)",
+            movedThere && worstStep < 0.03f && Count(mira.Notes, "Aria Vale \"Right hand\" takes hold of Mira Sol", miraNotes) == 1
+            && Count(aria.Notes, "\"Right hand\" takes hold of Mira Sol", ariaNotes) == 1);
+        aria.Deformer.LetGo(two.AriaHers.Member, true, hold);
+        Check("acts: let go, it is over in both", two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" lets go of Mira Sol \"Left upper arm\"", miraNotes) > 0, 2500)
+                                                  && Count(aria.Notes, "lets go of Mira Sol \"Left upper arm\"", ariaNotes) > 0);
+        two.Live(800);
+
+        // On Mira's screen Aria stands too far off for it, as happens when the game shows the two a step apart: Mira's
+        // plugin does not play the pet, and its log says why, so nobody has to guess afterwards.
+        two.MiraAria.Character.Place(new Vector3(0f, 0f, -1.6f), 0f, 1f);
+        two.Live(300);
+        (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
+        aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Tap, two.Next(), Vector2.Zero, 0.25f, Vector2.Zero, Vector3.Zero);
+        var told = two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" does not pet Mira Sol \"Left shoulder\" (out of reach)", miraNotes) > 0, 2500);
+        var done = two.Until(() => Count(aria.Notes, "\"Right hand\" pets Mira Sol \"Left shoulder\"", ariaNotes) > 0, 2500);
+        two.Live(600);
+        Check("acts: a pet that cannot be played on the other side is not, and that side's log says why", told && done && Count(mira.Notes, " pets Mira Sol", miraNotes) == 0);
+        two.MiraAria.Character.Place(Vector3.Zero, 0f, 1f);
+        two.Live(1500);
+
+        if (failed > 0)
+        {
+            Console.WriteLine("  -- Aria's plugin noted:");
+            foreach (var note in aria.Notes.TakeLast(14))
+                Console.WriteLine($"     {note}");
+            Console.WriteLine("  -- Mira's plugin noted:");
+            foreach (var note in mira.Notes.TakeLast(14))
+                Console.WriteLine($"     {note}");
+        }
+    }
+}

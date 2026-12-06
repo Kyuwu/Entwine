@@ -1,0 +1,399 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+using Dalamud.Bindings.ImGui;
+using Entwine.Deform;
+using Entwine.Pairs;
+using Entwine.Tests;
+using Entwine.Windows;
+
+namespace Entwine.Preview;
+
+// Petting, slapping and holding with the mouse, on the whole plugin: a made-up mouse over a made-up picture of two
+// bodies, the plugin's own mouse handling, its own engine, and pictures of what it draws over the game.
+internal static partial class PairingChecks
+{
+    /// <summary> Aria, the user, facing Mira, who allows everything; a camera on Aria's side, a little to one side of her. </summary>
+    private sealed class MouseScene : IDisposable
+    {
+        public readonly FakeGame Game = new();
+        public readonly Screen Screen;
+        public readonly Body Aria, Mira;
+        public readonly Vector2 Size = new(760, 620);
+        private readonly FakeCharacter one, two;
+        private readonly FieldInfo overPat, pressed;
+        public string Caption = string.Empty;
+
+        public MouseScene(string fonts)
+        {
+            Screen = new Screen((int)Size.X, (int)Size.Y, fonts);
+            Game.LogIn("Aria Vale");
+            Game.Config.Enabled = true;
+            Game.Config.HandsEnabled = false;
+            Game.Config.ActsEnabled = true;
+            one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+            two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
+            Aria = Game.Add("Aria Vale", one, SetupSource.Mine);
+            var theirs = CharacterSetup.CreateOpen("Mira Sol");
+            foreach (var hand in theirs.Hands!)
+                hand.Enabled = false;
+            theirs.SlapMost = 1f;
+            theirs.Sanitize();
+            Mira = Game.Add("Mira Sol", two, SetupSource.Debug, theirs);
+            Game.Camera = Project;
+            overPat = typeof(ActInput).GetField("overPat", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            pressed = typeof(ActInput).GetField("press", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            Run(30);
+        }
+
+        /// <summary> Mira's upper body seen from the front, from Aria's side. </summary>
+        public Vector2? Project(Vector3 point)
+        {
+            var lookAt = new Vector3(0.05f, 1.22f, 0.45f);
+            var forward = Vector3.Normalize(new Vector3(-0.3f, -0.12f, 1f));
+            var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+            var up = Vector3.Cross(right, forward);
+            var from = point - lookAt;
+            return Size * 0.5f + new Vector2(Vector3.Dot(from, right), -Vector3.Dot(from, up)) * 1150f;
+        }
+
+        public Vector2 At(Vector3 point) => Project(point)!.Value;
+
+        public SpotState Place(string name) => Mira.Member.Runtime.Spots.First(s => s.Setup.Name == name);
+
+        public HandState Hand(bool right) => Aria.Member.Runtime.Hands.First(h => h.Standard && h.IsRight == right);
+
+        /// <summary> The place the mouse is over, as the plugin's own mouse handling has it; null over nothing. </summary>
+        public (string Place, Vector2 On, bool InReach)? Over()
+        {
+            var hit = overPat.GetValue(Game.Plugin.Acts)!;
+            var type = hit.GetType();
+            if (!(bool)type.GetField("Found")!.GetValue(hit)!)
+                return null;
+
+            var spot = (SpotState)type.GetField("Spot")!.GetValue(hit)!;
+            return (spot.Setup.Name, (Vector2)type.GetField("On")!.GetValue(hit)!, (bool)type.GetField("InReach")!.GetValue(hit)!);
+        }
+
+        public bool Pressing => pressed.GetValue(Game.Plugin.Acts) != null;
+
+        /// <summary> One frame: the engine steps, then the plugin draws over the game with the mouse where it is. </summary>
+        public void Frame()
+        {
+            Game.Frame();
+            Screen.Frame(() =>
+            {
+                var list = ImGui.GetBackgroundDrawList();
+                foreach (var body in Game.Bodies)
+                {
+                    for (var p = 0; p < body.Character.Partials.Length; p++)
+                    {
+                        var bones = body.Character.Partials[p].Bones;
+                        foreach (var bone in bones)
+                        {
+                            if (bone.Parent < 0)
+                                continue;
+
+                            var from = At(body.Character.WorldNow(bones[bone.Parent].Name, p));
+                            var to = At(body.Character.WorldNow(bone.Name, p));
+                            var colour = ReferenceEquals(body, Aria) ? 0xFF9A8E86u : 0xFFD0C8C0u;
+                            list.AddLine(from, to, colour, 2f);
+                            list.AddCircleFilled(to, 2.2f, colour);
+                        }
+                    }
+                }
+
+                Game.Plugin.Acts.KeepOn = true;
+                Game.Plugin.Acts.MarkShown();
+                Game.Plugin.Acts.DrawOverlay();
+                list.AddText(new Vector2(14, 12), 0xFFFFFFFF, Caption);
+                var mouse = ImGui.GetMousePos();
+                if (mouse.X > 0f && mouse.Y > 0f)
+                {
+                    // The mouse itself, which no picture of a window shows.
+                    list.AddTriangleFilled(mouse, mouse + new Vector2(0f, 16f), mouse + new Vector2(11f, 11f), 0xFFFFFFFF);
+                    list.AddTriangle(mouse, mouse + new Vector2(0f, 16f), mouse + new Vector2(11f, 11f), 0xFF000000, 1.2f);
+                }
+            });
+        }
+
+        public void Run(int frames, Action? each = null)
+        {
+            for (var k = 0; k < frames; k++)
+            {
+                Frame();
+                each?.Invoke();
+            }
+        }
+
+        /// <summary> Moves the mouse there over so many frames, as a hand does: not in one go. </summary>
+        public void Glide(Vector2 from, Vector2 to, int frames, Action? each = null)
+        {
+            for (var k = 1; k <= frames; k++)
+            {
+                Screen.MoveMouse(Vector2.Lerp(from, to, k / (float)frames));
+                Frame();
+                each?.Invoke();
+            }
+        }
+
+        public void Save(string folder, string name)
+        {
+            var file = Path.Combine(folder, name + ".png");
+            Screen.Save(file);
+            Console.WriteLine(file);
+        }
+
+        public void Dispose()
+        {
+            one.Dispose();
+            two.Dispose();
+        }
+    }
+
+    /// <summary> The checks of the mouse on a body, and the pictures of what shows over the game meanwhile. Returns how many checks failed. </summary>
+    public static int RunMouse(string output, string fonts)
+    {
+        var (passedBefore, failedBefore) = (passed, failed);
+        using var scene = new MouseScene(fonts);
+        var (game, screen) = (scene.Game, scene.Screen);
+        var left = scene.Hand(right: false);
+        var shoulder = scene.Place("Right shoulder");
+        var arm = scene.Place("Right upper arm");
+
+        // Hovering: anywhere on a place, and on the skin between two places that lie next to each other.
+        screen.MoveMouse(scene.At(shoulder.WorldPos));
+        scene.Run(2);
+        var onRing = scene.Over();
+        Check("mouse: over the middle of a place, that place is under the mouse", onRing is { Place: "Right shoulder", InReach: true } && onRing.Value.On.Length() < 0.01f);
+
+        var map = new SkinMap();
+        lock (game.Deformer.Gate)
+            game.Deformer.BuildSkin(scene.Aria.Member, scene.Mira.Member, hold: true, map);
+        var node = map.IndexOf(shoulder);
+        var toArm = arm.WorldPos - shoulder.WorldPos;
+        var way = Vector2.Normalize(new Vector2(Vector3.Dot(toArm, map.Nodes[node].Across), Vector3.Dot(toArm, map.Nodes[node].Along)));
+        var offRing = map.At(node, way * 0.05f + new Vector2(-way.Y, way.X) * 0.02f)!.Value.At;
+        screen.MoveMouse(scene.At(offRing));
+        scene.Run(2);
+        var off = scene.Over();
+        Check($"mouse: well away from the middle, it still is, and where on it is known ({(off?.On.Length() ?? 0f) * 100f:F1} cm from the middle)",
+            off is { Place: "Right shoulder", InReach: true } && off.Value.On.Length() is > 0.035f and < 0.075f);
+
+        var between = map.At(node, way * 0.10f)!.Value.At;
+        screen.MoveMouse(scene.At(between));
+        scene.Caption = "Alt held, rings faint: the mouse on the skin between Mira's right shoulder and upper arm";
+        scene.Run(2);
+        var mid = scene.Over();
+        Check($"mouse: on the skin between a shoulder and its upper arm, where no ring is, there is skin under the mouse ({mid?.Place}, {(mid?.On.Length() ?? 0f) * 100f:F1} cm from its middle)",
+            mid is { InReach: true } && mid.Value.Place is "Right shoulder" or "Right upper arm" && mid.Value.On.Length() > 0.06f);
+        scene.Save(output, "act-hover");
+
+        screen.MoveMouse(new Vector2(60f, 560f));
+        scene.Run(2);
+        Check("mouse: over nothing, nothing is under the mouse, and a click goes to the game", scene.Over() == null);
+
+        // What faces away from the user is not what they click on: the back, seen from the front, behind the chest.
+        screen.MoveMouse(scene.At(scene.Place("Back, left side").WorldPos));
+        scene.Run(2);
+        var behind = scene.Over();
+        Check($"mouse: a place on the far side of the body is not picked through it ({behind?.Place ?? "nothing"} under the mouse over the back's middle)",
+            behind == null || !behind.Value.Place.StartsWith("Back", StringComparison.Ordinal));
+
+        // A click, held as long as a click usually is: a pet, where it was clicked.
+        var began = new List<ActRun>();
+        void Watch()
+        {
+            foreach (var (_, act) in game.Own.Began)
+                began.Add(act);
+        }
+
+        var clickAt = scene.At(offRing);
+        screen.MoveMouse(clickAt);
+        scene.Run(2, Watch);
+        screen.Press(clickAt);
+        scene.Run(7, Watch);
+        screen.Release();
+        scene.Run(3, Watch);
+        var pet = began.LastOrDefault();
+        var petAt = Vector3.Zero;
+        scene.Run(70, () =>
+        {
+            Watch();
+            if (left.Act is { Phase: ActPhase.Stroke, Time: < 0.03f } act)
+                petAt = act.Point;
+        });
+        Check($"mouse: a click is a pet on the place under the mouse, where it was clicked ({(pet == null ? 0f : pet.On.Length()) * 100f:F1} cm from the place's middle), with the left hand for the left button",
+            pet is { Kind: ActKind.Tap, Strokes: LinkEngine.PetStrokes } && ReferenceEquals(pet.Spot, shoulder) && pet.On.Length() > 0.035f && left.Act is { Kind: ActKind.Tap } && petAt != Vector3.Zero
+            && Vector3.Distance(petAt, offRing) < 0.06f);
+        scene.Caption = "A click on the shoulder: the left hand pets it";
+        scene.Run(1, Watch);
+        scene.Save(output, "act-pet");
+        scene.Run(260, Watch);
+
+        // The quickest of clicks: a short pat.
+        began.Clear();
+        screen.Press(clickAt);
+        scene.Run(2, Watch);
+        screen.Release();
+        scene.Run(4, Watch);
+        Check("mouse: a very quick click is a short pat", began.LastOrDefault() is { Kind: ActKind.Tap, Strokes: 1 });
+        scene.Run(200, Watch);
+
+        // A flick: a slap, the way of the flick, harder for a longer one.
+        float Flick(float pixels)
+        {
+            began.Clear();
+            screen.MoveMouse(clickAt);
+            scene.Run(2, Watch);
+            screen.Press(clickAt);
+            scene.Run(1, Watch);
+            scene.Glide(clickAt, clickAt + new Vector2(pixels, 0f), 5, Watch);
+            screen.Release();
+            scene.Run(4, Watch);
+            var slap = began.LastOrDefault();
+            scene.Run(200, Watch);
+            return slap is { Kind: ActKind.Slap } && slap.Way.LengthSquared() > 0.5f ? slap.Strength : -1f;
+        }
+
+        var (small, big) = (Flick(45f), Flick(190f));
+        Check($"mouse: a flick is a slap, harder for a longer flick ({small:F2} for a short one, {big:F2} for a long one)", small > 0.3f && big > small + 0.2f && big <= 1f);
+
+        // Held: the hand goes on the skin and then with the mouse, from the shoulder over to the upper arm and down it.
+        began.Clear();
+        screen.MoveMouse(scene.At(shoulder.WorldPos));
+        scene.Run(2, Watch);
+        screen.Press(scene.At(shoulder.WorldPos));
+        scene.Run(40, Watch);
+        var held = left.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } && ReferenceEquals(left.Act.Spot, shoulder);
+        Check("mouse: the button held, the hand takes hold where it was pressed", held && began.Count == 1);
+
+        var (worstStep, worstKick, offMouse, offAllowed) = (0f, 0f, 0f, float.MinValue);
+        var (last, lastStep) = (scene.Aria.Character.WorldNow("j_te_l"), Vector3.Zero);
+        var frames = 0;
+        void Dragging()
+        {
+            Watch();
+            var now = scene.Aria.Character.WorldNow("j_te_l");
+            var step = now - last;
+            worstStep = MathF.Max(worstStep, step.Length());
+            if (frames++ > 0)
+                worstKick = MathF.Max(worstKick, (step - lastStep).Length());
+            (last, lastStep) = (now, step);
+            if (left.Act is { } act)
+                offAllowed = MathF.Max(offAllowed, MathF.Min(Vector3.Distance(act.Point, shoulder.WorldPos) - SkinMap.Radius(PartTemplates.Shoulders), FromLine(act.Point, shoulder.WorldPos, arm.WorldPos) - SkinMap.Radius(PartTemplates.UpperArms)));
+        }
+
+        static float FromLine(Vector3 point, Vector3 a, Vector3 b)
+        {
+            var line = b - a;
+            return Vector3.Distance(point, a + line * Math.Clamp(Vector3.Dot(point - a, line) / line.LengthSquared(), 0f, 1f));
+        }
+
+        var armAt = scene.At(arm.WorldPos);
+        scene.Caption = "The button held and dragged: the hand goes with the mouse over the shoulder toward the upper arm";
+        scene.Glide(scene.At(shoulder.WorldPos), scene.At(between), 30, Dragging);
+        scene.Save(output, "act-free-hand");
+        if (left.Act is { } onTheWay)
+            offMouse = Vector2.Distance(scene.At(onTheWay.Point), scene.At(between));
+        scene.Glide(scene.At(between), armAt, 30, Dragging);
+        scene.Run(20, Dragging);
+        var onArm = left.Act is { Phase: ActPhase.Held } && ReferenceEquals(left.Act.Spot, arm) && Vector3.Distance(left.Act.Point, arm.WorldPos) < 0.02f;
+        Check($"mouse: dragged, the hand follows the mouse over the skin to the upper arm ({offMouse:F0} pixels behind the mouse on the way), its place now the upper arm, in one hold", onArm && offMouse < 40f && began.Count == 1);
+
+        // On down the arm and far off the body: the hand stops where the allowed skin ends, and stays held.
+        var far = armAt + new Vector2(-135f, 150f);
+        scene.Caption = "The mouse far off the body: the hand stays at the edge of what Mira allows";
+        scene.Glide(armAt, far, 40, Dragging);
+        scene.Run(20, Dragging);
+        var stopped = left.Act is { Phase: ActPhase.Held } ? Vector3.Distance(left.Act.Point, arm.WorldPos) : -1f;
+        scene.Save(output, "act-edge");
+        Check($"mouse: with the mouse far off the body the hand stops at the edge of the last place ({stopped * 100f:F1} cm from the upper arm's middle), still holding",
+            stopped > 0.04f && stopped <= SkinMap.Radius(PartTemplates.UpperArms) + 0.01f);
+        Check($"mouse: all the way the hand stays on what Mira allows ({offAllowed * 100f:F1} cm past it at the most)", offAllowed < 0.025f);
+        Check($"mouse: and its wrist never jumps ({worstStep * 100f:F1} cm in a frame at the most, changing by {worstKick * 100f:F2} cm between two frames)", worstStep < 0.03f && worstKick < 0.012f);
+
+        // Back onto the body.
+        scene.Glide(far, armAt, 30, Dragging);
+        scene.Run(20, Dragging);
+        var back = left.Act is { Phase: ActPhase.Held } && Vector3.Distance(left.Act.Point, arm.WorldPos) < 0.03f;
+
+        // On to another part of the body across what is not next to the arm: the hand goes over to where the mouse is, softly.
+        var waist = scene.Place("Right side of the waist");
+        var (stepBefore, kickBefore) = (worstStep, worstKick);
+        (worstStep, worstKick) = (0f, 0f);
+        scene.Glide(armAt, scene.At(waist.WorldPos), 12, Dragging);
+        scene.Run(50, Dragging);
+        var hopped = left.Act is { Phase: ActPhase.Held } && ReferenceEquals(left.Act.Spot, waist) && Vector3.Distance(left.Act.Point, waist.WorldPos) < 0.03f;
+        Check($"mouse: moved quickly on to another part of the body that is not next to the arm, the hand goes over to it in the same hold, without a jump ({worstStep * 100f:F1} cm in a frame at the most, changing by {worstKick * 100f:F2} cm between two frames)",
+            hopped && began.Count == 1 && worstStep < 0.03f && worstKick < 0.012f);
+        scene.Glide(scene.At(waist.WorldPos), armAt, 12, Dragging);
+        scene.Run(50, Dragging);
+        back &= left.Act is { Phase: ActPhase.Held } && Vector3.Distance(left.Act.Point, arm.WorldPos) < 0.03f;
+        (worstStep, worstKick) = (MathF.Max(worstStep, stepBefore), MathF.Max(worstKick, kickBefore));
+        screen.Release();
+        scene.Run(4, Watch);
+        Check("mouse: brought back, the hand comes back with it; the button let go, it lets go", back && left.Act is null or { Phase: ActPhase.Return } && !scene.Pressing);
+        scene.Run(120);
+
+        // Only where its owner allows: with what lies next to the shoulder switched off for holding, the drag ends at the shoulder's edge.
+        foreach (var next in new[] { PartTemplates.UpperArms, PartTemplates.Chest, PartTemplates.Back })
+            PartTemplates.SetAllow(scene.Mira.Member.Runtime.Setup, next, Allow.Grab, false);
+        scene.Run(3);
+        screen.MoveMouse(scene.At(shoulder.WorldPos));
+        scene.Run(2);
+        screen.Press(scene.At(shoulder.WorldPos));
+        scene.Run(40);
+        scene.Glide(scene.At(shoulder.WorldPos), armAt, 40);
+        scene.Run(20);
+        var kept = left.Act is { Phase: ActPhase.Held } act2 && ReferenceEquals(act2.Spot, shoulder) ? Vector3.Distance(act2.Point, shoulder.WorldPos) : -1f;
+        screen.Release();
+        scene.Run(150);
+        Check($"mouse: with the upper arm, the chest and the back switched off for holding, a drag from the shoulder toward the arm ends at the shoulder's edge ({kept * 100f:F1} cm from its middle)",
+            kept > 0.04f && kept <= SkinMap.Radius(PartTemplates.Shoulders) + 0.005f);
+        foreach (var next in new[] { PartTemplates.UpperArms, PartTemplates.Chest, PartTemplates.Back })
+            PartTemplates.SetAllow(scene.Mira.Member.Runtime.Setup, next, Allow.Grab, true);
+
+        // With the key for both hands: both go to both sides, and move together as in a mirror.
+        ImGui.GetIO().AddKeyEvent(ImGuiKey.ModCtrl, true);
+        var right = scene.Hand(right: true);
+        screen.MoveMouse(scene.At(shoulder.WorldPos));
+        scene.Run(2);
+        screen.Press(scene.At(shoulder.WorldPos));
+        scene.Run(40);
+        var bothHold = left.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } && right.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held }
+                       && ReferenceEquals(left.Act.Spot, shoulder) && right.Act.Spot.Setup.Name == "Left shoulder";
+        scene.Caption = "Ctrl held: both hands, dragged from the shoulders to the upper arms";
+        scene.Glide(scene.At(shoulder.WorldPos), armAt, 50);
+        scene.Run(25);
+        var otherArm = scene.Place("Left upper arm");
+        var mirrored = left.Act is { Phase: ActPhase.Held } && right.Act is { Phase: ActPhase.Held } && ReferenceEquals(left.Act.Spot, arm) && ReferenceEquals(right.Act.Spot, otherArm)
+            ? MathF.Abs(Vector3.Distance(left.Act.Point, arm.WorldPos) - Vector3.Distance(right.Act.Point, otherArm.WorldPos)) : -1f;
+        scene.Save(output, "act-both-hands");
+        screen.Release();
+        scene.Run(6);
+        Check($"mouse: with the key for both hands, both take hold, one on each side, and move over the body together as in a mirror ({mirrored * 1000f:F1} mm apart in how far each is from its place's middle)",
+            bothHold && mirrored is >= 0f and < 0.01f && left.Act is null or { Phase: ActPhase.Return } && right.Act is null or { Phase: ActPhase.Return });
+        ImGui.GetIO().AddKeyEvent(ImGuiKey.ModCtrl, false);
+        scene.Run(150);
+
+        // The rings as they were, for whoever wants them clear, and without any.
+        game.Config.ActRings = 2;
+        screen.MoveMouse(scene.At(between));
+        scene.Caption = "Rings clear, as in 0.10: the same, with every place ringed";
+        scene.Run(3);
+        scene.Save(output, "act-rings-clear");
+        game.Config.ActRings = 0;
+        scene.Caption = "Rings off: only the mark under the mouse";
+        scene.Run(3);
+        scene.Save(output, "act-rings-off");
+        Check("mouse: with the rings off, the skin under the mouse is found all the same", scene.Over() is { InReach: true });
+        game.Config.ActRings = 1;
+
+        Console.WriteLine($"acts with the mouse, whole plugin: {passed - passedBefore} passed, {failed - failedBefore} failed");
+        return failed - failedBefore;
+    }
+}
