@@ -1966,12 +1966,55 @@ internal sealed partial class LinkEngine
     /// </summary>
     private static bool Sits(HandState hand, Vector3 meet, bool keep)
     {
-        if (!hand.Standard || hand.Owner.Editor is not { } editor)
+        if (!OwnFrame(hand, out var side, out var front, out var half))
             return true;
 
+        var from = meet - hand.ShoulderWorld;
+        var inward = -Vector3.Dot(from, side);
+        var behind = -Vector3.Dot(from, front);
+
+        // Across: the middle of the body is half a shoulder width in from the shoulder.
+        if (inward > half * (keep ? AcrossKeep : AcrossTake))
+            return false;
+
+        // Behind the back: behind the shoulders and in over the body at once.
+        return !(behind > hand.ReachWorld * (keep ? BehindKeep : BehindTake) && inward > half * (keep ? BehindInKeep : BehindInTake));
+    }
+
+    /// <summary> The sine of how far behind the shoulders a hand may still go for a pat, a slap or a grab: about 20 degrees to begin, 35 to keep on. </summary>
+    private const float BehindActTake = 0.34f;
+    private const float BehindActKeep = 0.57f;
+
+    /// <summary>
+    /// True when a point lies behind the hand's own back as an arm does not go: more than a little behind the line
+    /// of the shoulders, seen from its own shoulder. Out to the side and a little back is still fine. For acts,
+    /// where the hand goes to the place by itself: nobody pats, slaps or grabs somebody standing behind them.
+    /// </summary>
+    public static bool BehindBack(HandState hand, Vector3 point, bool keep)
+    {
+        if (!OwnFrame(hand, out _, out var front, out _))
+            return false;
+
+        var from = point - hand.ShoulderWorld;
+        var distance = from.Length();
+        if (distance < 1e-4f)
+            return false;
+
+        return -Vector3.Dot(from, front) / distance > (keep ? BehindActKeep : BehindActTake);
+    }
+
+    /// <summary>
+    /// The body's own directions at one of the game's two arms: toward the hand's own side, out in front of the
+    /// upper body, and half the width of the shoulders. False for any other limb, which has no side to tell.
+    /// </summary>
+    private static bool OwnFrame(HandState hand, out Vector3 side, out Vector3 front, out float half)
+    {
+        side = front = Vector3.Zero;
+        half = 0f;
+        if (!hand.Standard || hand.Owner.Editor is not { } editor)
+            return false;
+
         // Toward the hand's own side: along the line of the two shoulders, or the body's own when only one arm is there.
-        Vector3 side;
-        float half;
         var top = hand.ShoulderWorld;
         if (OtherArm(hand) is { } other && Vector3.Distance(hand.ShoulderWorld, other.ShoulderWorld) is > 1e-4f and var width)
         {
@@ -1991,21 +2034,11 @@ internal sealed partial class LinkEngine
             up = top - hand.Owner.LeanPivot;
         up -= side * Vector3.Dot(up, side);
         if (up.LengthSquared() < 1e-8f)
-            return true;
-
-        up = Vector3.Normalize(up);
-        var front = hand.IsRight ? Vector3.Cross(up, side) : Vector3.Cross(side, up);
-
-        var from = meet - hand.ShoulderWorld;
-        var inward = -Vector3.Dot(from, side);
-        var behind = -Vector3.Dot(from, front);
-
-        // Across: the middle of the body is half a shoulder width in from the shoulder.
-        if (inward > half * (keep ? AcrossKeep : AcrossTake))
             return false;
 
-        // Behind the back: behind the shoulders and in over the body at once.
-        return !(behind > hand.ReachWorld * (keep ? BehindKeep : BehindTake) && inward > half * (keep ? BehindInKeep : BehindInTake));
+        up = Vector3.Normalize(up);
+        front = hand.IsRight ? Vector3.Cross(up, side) : Vector3.Cross(side, up);
+        return true;
     }
 
     /// <summary>

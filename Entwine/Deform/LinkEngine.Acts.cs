@@ -97,6 +97,8 @@ internal sealed partial class LinkEngine
             return null;
         if (EmoteHas(hand))
             return "busy with an emote";
+        if (BehindBack(hand, spot.WorldPos, keep: false))
+            return "behind its own back";
         if (!Reaches(hand, spot.WorldPos, 1f))
             return "out of reach";
         if (FarSide(spot, hand, -0.15f))
@@ -172,7 +174,7 @@ internal sealed partial class LinkEngine
                             var far = act.Target.Ready && act.Spot.Found && hand.Found && !Reaches(hand, act.Point, ActStay);
                             act.OutFor = far ? act.OutFor + dt : 0f;
                             if (why == null && act.OutFor > ActOutMost)
-                                why = "out of reach";
+                                why = hand.Found && BehindBack(hand, act.Point, keep: true) ? "behind its own back" : "out of reach";
                         }
 
                         if (why != null)
@@ -270,6 +272,10 @@ internal sealed partial class LinkEngine
     /// <summary> True when this hand gets to a point, leaning its body over if it has to; <paramref name="margin"/> above 1 allows for a place it already has. </summary>
     public static bool Reaches(HandState hand, Vector3 point, float margin)
     {
+        // An arm does not go behind its own back, however near the place is.
+        if (BehindBack(hand, point, keep: margin > 1f))
+            return false;
+
         // From the shoulder as it is before anything leans this frame, so a lean already there is not counted twice.
         var reach = hand.ReachWorld * margin;
         return Vector3.Distance(hand.ShoulderPlain, point) <= reach

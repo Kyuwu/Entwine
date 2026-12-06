@@ -27,6 +27,7 @@ internal static class ActTests
         AHold(t);
         LeansOverForALowPlace(t);
         OutOfReach(t);
+        NotBehindTheBack(t);
         EmotesComeFirst(t);
         NotTooMany(t);
         NoAdultBodies(t);
@@ -385,6 +386,65 @@ internal static class ActTests
         }
 
         t.Check("reach: a hold lets go when the other walks off", held && hand.Act is null or { Phase: ActPhase.Return });
+    }
+
+    /// <summary> Seen in the game: a pet on somebody standing behind, the arm bent back over its own shoulder. An arm does not go there. </summary>
+    private static void NotBehindTheBack(T t)
+    {
+        // Two stands right behind One, well within an arm's length.
+        using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var two = FakeCharacter.Soft(new Vector3(0f, 0f, -0.40f), 0f);
+        var (world, a, b) = Facing(one, two);
+        Allow(world, b, PartTemplates.Shoulders);
+        Allow(world, b, PartTemplates.Head);
+        var hand = a.Hands[Right];
+        var place = b.Spots.First(s => s.Setup.Name == "Head");
+        var near = Vector3.Distance(hand.ShoulderWorld, place.WorldPos) < hand.ReachWorld;
+
+        foreach (var kind in new[] { ActKind.Tap, ActKind.Slap, ActKind.Hold })
+        {
+            hand.Asked = Ask(b, "Head", kind);
+            world.Run(30);
+            t.Check($"behind: no {kind.ToString().ToLowerInvariant()} on somebody standing behind, however near, and nothing moves",
+                near && hand.Act == null && world.Engine.Landed.Count == 0 && one.PoseIsUntouched(out _));
+        }
+
+        t.Check("behind: and the log says why", world.Notes.Any(n => n.Contains("behind its own back")));
+        t.Check("behind: the mouse is told the same, so nothing there lights up as in reach", !LinkEngine.Reaches(hand, place.WorldPos, 1f));
+
+        // In front, and out to the hand's own side, it is as before.
+        two.Place(new Vector3(0f, 0f, 0.45f), 180f, 1f);
+        world.Run(2);
+        hand.Asked = Ask(b, "Head", ActKind.Tap);
+        world.Run(20);
+        t.Check("behind: in front of them the same pet goes ahead", hand.Act != null || world.Engine.Landed.Count > 0);
+        Finish(world, hand);
+
+        two.Place(new Vector3(-0.45f, 0f, 0f), 0f, 1f);
+        world.Run(2);
+        var side = b.Spots.First(s => s.Setup.Name == "Left shoulder");
+        t.Check("behind: somebody right beside the hand's own side is still in reach", LinkEngine.Reaches(hand, side.WorldPos, 1f) && !LinkEngine.BehindBack(hand, side.WorldPos, false));
+
+        // A hold on somebody who then steps round behind lets go.
+        two.Place(new Vector3(0f, 0f, 0.45f), 180f, 1f);
+        world.Run(2);
+        var ask = Ask(b, "Head", ActKind.Hold);
+        hand.Asked = ask;
+        for (var frame = 0; frame < 60; frame++)
+        {
+            ask.Quiet = 0f;
+            world.Frame();
+        }
+
+        var held = hand.Act is { Phase: ActPhase.Held };
+        two.Place(new Vector3(0f, 0f, -0.40f), 0f, 1f);
+        for (var frame = 0; frame < 60; frame++)
+        {
+            ask.Quiet = 0f;
+            world.Frame();
+        }
+
+        t.Check("behind: a hold lets go when the other steps round behind", held && hand.Act is null or { Phase: ActPhase.Return });
     }
 
     private static void EmotesComeFirst(T t)
