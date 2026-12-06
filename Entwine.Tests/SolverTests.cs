@@ -385,5 +385,134 @@ internal static class SolverTests
             t.Check("15 the distance, angle and strength to choose by are those of the full solve", same);
             t.Check("15 a chain whose bones sit at one place is refused there too", !assess.Assess(StraightChain(3, 0f, Quaternion.Identity), new SocketTarget { Pos = Vector3.UnitX }, settings));
         }
+
+        // 16. Pushed in all the way, and past: seen in the game, the chain shot off sideways or let go once its
+        // first bone got to the entrance, where the line from the bone to the entrance points anywhere.
+        {
+            // The entrance comes down the chain's own line, a little beside it, and goes on 6 cm past its first bone.
+            var worstStep = 0f; var worstTurn = 0f; var least = 1f; var folded = false; var depthFell = false; var solvedAll = true;
+            Vector3? last = null; var lastDepth = -1f; var depthAtBase = 0f; var wasIn = 0f;
+            for (var k = 0; k <= 160; k++)
+            {
+                var x = 0.10f - 0.001f * k;
+                var socket = new Vector3(x, 0.004f, 0.002f);
+
+                // As the engine asks: halfway between the line of approach and the way into the body, where the two agree.
+                var into = Vector3.Normalize(new Vector3(1f, 0.5f, 0f));
+                var target = new SocketTarget { Pos = socket, Accept = into, HasAccept = true, WasIn = wasIn };
+                var approach = Vector3.Normalize(socket);
+                if (Vector3.Dot(approach, into) > -0.5f)
+                    (target.Inward, target.HasInward) = (Vector3.Normalize(approach + into), true);
+
+                solvedAll &= solver.Solve(chain, target, settings);
+                least = MathF.Min(least, solver.Engage);
+                for (var i = 0; i + 1 < chain.Length; i++)
+                {
+                    var here = Vector3.Normalize(solver.Bones[i + 1].Pos - solver.Bones[i].Pos);
+                    folded |= i > 0 && Vector3.Dot(here, Vector3.Normalize(solver.Bones[i].Pos - solver.Bones[i - 1].Pos)) < 0.5f;
+                    worstTurn = MathF.Max(worstTurn, DeformMath.AngleDegrees(here, Vector3.UnitX));
+                }
+
+                if (last is { } p)
+                    worstStep = MathF.Max(worstStep, Vector3.Distance(p, solver.TipEnd));
+                depthFell |= solver.Depth < lastDepth - 1e-5f;
+                (last, lastDepth) = (solver.TipEnd, solver.Depth);
+
+                // As the engine tells it: how far in it was, at the strength it had.
+                wasIn = Math.Clamp(solver.Depth / L * solver.Engage, 0f, 1f);
+                if (k == 100)
+                    depthAtBase = solver.Depth;
+            }
+
+            t.Check("16 solves all the way", solvedAll);
+            t.Check($"16 it never lets go on the way in or past (least strength {least:F3})", least > 0.999f);
+            t.Check("16 no bone folds back on the one before it", !folded);
+            t.Check($"16 the tip never jumps (largest step {worstStep * 1000f:F2} mm for 1 mm of the socket)", worstStep < 0.004f);
+            t.Check($"16 the chain never points off anywhere (furthest {worstTurn:F0} degrees from its own line)", worstTurn < 80f);
+            t.Check("16 depth only grows on the way in", !depthFell);
+            t.Near("16 with its first bone at the entrance it is in all the way", depthAtBase, L, 0.002f);
+            t.Near("16 and stays so past it", solver.Depth, L, 1e-5f);
+            t.Check($"16 the base of the chain bends only gently into the body ({DeformMath.AngleDegrees(solver.Bones[1].Pos - solver.Bones[0].Pos, Vector3.UnitX):F0} degrees)",
+                DeformMath.AngleDegrees(solver.Bones[1].Pos - solver.Bones[0].Pos, Vector3.UnitX) < 25f);
+
+            // The same without any way in of the socket's own: on its first bone, and a little behind it.
+            foreach (var x in new[] { 0.002f, 0f, -0.004f })
+            {
+                solver.Solve(chain, new SocketTarget { Pos = new Vector3(x, 0.003f, 0f), WasIn = 1f }, settings);
+                t.Check($"16 a socket with no way in of its own at {x * 1000f:F0} mm: full strength, the chain nearly straight as it was",
+                    solver.Engage > 0.999f && Vector3.Distance(solver.TipEnd, new Vector3(L, 0, 0)) < 0.012f);
+            }
+
+            // Only what was in is in all the way: a socket that only comes beside the base is not.
+            foreach (var x in new[] { 0.006f, 0f })
+            {
+                solver.Solve(chain, new SocketTarget { Pos = new Vector3(x, 0.03f, 0f) }, settings);
+                t.Check($"16 a socket that only comes beside the base, {x * 1000f:F0} mm along, does not take the chain", solver.Engage < 0.01f);
+            }
+
+            // What comes out of the body from inside still has no business there, however near.
+            solver.Solve(chain, new SocketTarget { Pos = new Vector3(0.03f, 0, 0), Accept = -Vector3.UnitX, HasAccept = true, WasIn = 1f }, settings);
+            t.Near("16 from inside, right at the entrance: still nothing", solver.Engage, 0f, 1e-6f);
+        }
+
+        // 17. What is in stays in the body: seen in the game, a long part went in at an angle, straight on through
+        // the body and out of the other side.
+        {
+            var longChain = StraightChain(12, 0.05f, Quaternion.Identity);
+            var entrance = new Vector3(0.10f, 0, 0);
+
+            // The body's own line from the entrance: in to the middle of the hips, then up the spine.
+            Vector3[] line = [new(0.18f, 0.02f, 0), new(0.18f, 0.14f, 0), new(0.18f, 0.26f, 0), new(0.18f, 0.38f, 0), new(0.18f, 0.55f, 0), new(0.18f, 0.70f, 0)];
+            float Off(Vector3 point)
+            {
+                var best = float.MaxValue;
+                var from = entrance;
+                foreach (var to in line)
+                {
+                    var along = to - from;
+                    var f = Math.Clamp(Vector3.Dot(point - from, along) / along.LengthSquared(), 0f, 1f);
+                    best = MathF.Min(best, Vector3.Distance(point, from + along * f));
+                    from = to;
+                }
+
+                return best;
+            }
+
+            var straight = new SocketTarget { Pos = entrance, Inward = Vector3.UnitX, HasInward = true };
+            solver.Solve(longChain, straight, settings);
+            var straightOff = Off(solver.TipEnd);
+
+            var led = straight;
+            (led.Accept, led.HasAccept, led.Channel, led.ChannelCount, led.InsideRadius) = (Vector3.Normalize(line[0] - entrance), true, line, line.Length, 0.10f);
+            t.Check("17 solve", solver.Solve(longChain, led, settings));
+            var worst = 0f;
+            for (var i = 0; i < longChain.Length; i++)
+            {
+                if (solver.Bones[i].Pos.X > entrance.X)
+                    worst = MathF.Max(worst, Off(solver.Bones[i].Pos));
+            }
+
+            worst = MathF.Max(worst, Off(solver.TipEnd));
+            t.Check($"17 straight on, the tip ends {straightOff * 100f:F0} cm from the body's own line: out of the other side", straightOff > 0.25f);
+            t.Check($"17 led by the body's line, nothing of it is further than {worst * 100f:F1} cm from that line", worst < 0.08f);
+            t.Check("17 and its end runs up the body", Vector3.Dot(Vector3.Normalize(solver.TipEnd - solver.Bones[longChain.Length - 1].Pos), Vector3.UnitY) > 0.9f);
+            t.NearV("17 it still arrives the socket's own way", Vector3.Normalize(solver.Path[2] - solver.Path[1]), Vector3.UnitX, 0.1f);
+            var bend = 0f;
+            for (var i = 1; i + 1 < longChain.Length; i++)
+                bend = MathF.Max(bend, DeformMath.AngleDegrees(solver.Bones[i + 1].Pos - solver.Bones[i].Pos, solver.Bones[i].Pos - solver.Bones[i - 1].Pos));
+            t.Check($"17 in a gentle curve (sharpest bend {bend:F0} degrees at a joint)", bend < 40f);
+
+            // No line to follow, only a way into the body: it turns that way and keeps to it.
+            var into = Vector3.Normalize(new Vector3(0.3f, 1f, 0f));
+            solver.Solve(longChain, new SocketTarget { Pos = entrance, Inward = Vector3.Normalize(Vector3.UnitX + into), HasInward = true, Accept = into, HasAccept = true }, settings);
+            t.Check("17 with only a way into the body, its end runs that way",
+                DeformMath.AngleDegrees(solver.TipEnd - solver.Bones[longChain.Length - 1].Pos, into) < 5f);
+
+            // A part of ordinary length hardly turns in the little room it takes: its look is as it was.
+            solver.Solve(chain, straight, settings);
+            var before = solver.TipEnd;
+            solver.Solve(chain, led, settings);
+            t.Check($"17 a short one ends within {Vector3.Distance(before, solver.TipEnd) * 100f:F1} cm of where it did", Vector3.Distance(before, solver.TipEnd) < 0.02f);
+        }
     }
 }

@@ -38,6 +38,62 @@ internal static unsafe class RigTests
         PairSwitchesParts(t);
         SomeoneAway(t);
         KeptPoseShrinks(t);
+        PushedInAllTheWay(t);
+    }
+
+    /// <summary>
+    /// Seen in the game: pushed in so far that the plug's first bone got to the entrance and past it, the plug shot
+    /// off sideways and let go. And what was in went straight on, out through the other side of the body.
+    /// </summary>
+    private static void PushedInAllTheWay(T t)
+    {
+        using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var socketBody = FakeCharacter.WithSockets(SocketBodyAt(0.10f), 180f);
+        var world = new World();
+        var a = world.Add(plugBody, "A");
+        var b = world.Add(socketBody, "B");
+        world.Run(120);
+        var plug = a.Plugs[0];
+        var socket = b.Sockets[0];
+        t.Check("all the way: linked to begin with", ReferenceEquals(plug.Target, socket) && plug.Weight == 1f);
+
+        // The socket knows the way on inside its body: up the spine from the hips, never down to the floor.
+        var rising = socket.ChannelCount >= 3;
+        for (var i = 0; i < socket.ChannelCount; i++)
+            rising &= socket.ChannelWorld[i].Y > 0.8f && (i == 0 || socket.ChannelWorld[i].Y >= socket.ChannelWorld[i - 1].Y - 1e-4f);
+        t.Check($"all the way: the way on inside runs up the body ({socket.ChannelCount} points, a turn of {socket.ChannelRadius * 100f:F0} cm)", rising && socket.ChannelRadius > 0.05f && socket.ChannelRadius < 0.15f);
+
+        // A little to one side, settled there; then the other body comes on, a millimetre a frame, until the
+        // entrance is 3 cm past the plug's first bone.
+        socketBody.Place(SocketBodyAt(0.10f, sideways: 0.004f), 180f, 1f);
+        world.Run(60);
+        var held = true;
+        var folded = false;
+        var worstStep = 0f;
+        var last = plugBody.Now("iv_ochinko_f").Pos;
+        for (var k = 0; k <= 130; k++)
+        {
+            socketBody.Place(SocketBodyAt(0.10f - 0.001f * k, sideways: 0.004f), 180f, 1f);
+            world.Frame();
+            held &= ReferenceEquals(plug.Target, socket) && plug.Weight > 0.98f;
+            var now = plugBody.Now("iv_ochinko_f").Pos;
+            worstStep = MathF.Max(worstStep, Vector3.Distance(now, last));
+            last = now;
+            for (var i = 1; i + 1 < ChainNames.Length; i++)
+            {
+                var (one, two, three) = (plugBody.Now(ChainNames[i - 1]).Pos, plugBody.Now(ChainNames[i]).Pos, plugBody.Now(ChainNames[i + 1]).Pos);
+                folded |= Vector3.Dot(Vector3.Normalize(three - two), Vector3.Normalize(two - one)) < 0.5f;
+            }
+        }
+
+        world.Run(30);
+        t.Check("all the way: the plug never lets go", held && ReferenceEquals(plug.Target, socket) && plug.Weight == 1f);
+        t.Check($"all the way: it is in all the way ({plug.DepthFraction:F3})", plug.DepthFraction > 0.99f);
+        t.Check($"all the way: the tip never jumps (largest step {worstStep * 1000f:F2} mm a frame)", worstStep < 0.004f);
+        t.Check("all the way: no bone folds back on the one before it", !folded);
+        t.NearV("all the way: the base bone stays", plugBody.Now("iv_ochinko_a").Pos, plugBody.Rest("iv_ochinko_a").Pos, 1e-6f);
+        t.Check("all the way: the base of the plug still points as it did",
+            DeformMath.AngleDegrees(plugBody.Now("iv_ochinko_b").Pos - plugBody.Now("iv_ochinko_a").Pos, plugBody.Rest("iv_ochinko_b").Pos - plugBody.Rest("iv_ochinko_a").Pos) < 12f);
     }
 
     /// <summary>
@@ -639,7 +695,8 @@ internal static unsafe class RigTests
         t.Check("switching: ends on the closer one at full strength", ReferenceEquals(plug.Target, two.Sockets[0]) && plug.Weight == 1f);
         t.Check($"switching: changed over only once faded out (strength was {changedAt:F3})", changedAt >= 0f && changedAt <= 0.02f);
         t.Check($"switching: the tip moves at a steady pace (fastest {worstStep * 1000f:F2} mm per frame)", worstStep < 0.008f);
-        t.Check($"switching: and never lurches (largest change of pace {worstKick * 1000f:F2} mm per frame)", worstKick < 0.003f);
+        // What is inside now turns along the body, so the tip, hidden in there, goes a little further in the same fade.
+        t.Check($"switching: and never lurches (largest change of pace {worstKick * 1000f:F2} mm per frame)", worstKick < 0.0036f);
     }
 
     private static void StretchOnlyOnTheWayOut(T t)

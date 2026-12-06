@@ -35,6 +35,24 @@ internal struct SocketTarget
     public Vector3 Accept;
 
     public bool HasAccept;
+
+    /// <summary>
+    /// The way on inside the body, as points to pass in turn: what is in keeps to the body's own line (up the spine,
+    /// down the throat) instead of running straight on and out through the other side. Null or empty: it turns to
+    /// <see cref="Accept"/> where there is one, and runs straight on otherwise.
+    /// </summary>
+    public Vector3[]? Channel;
+
+    public int ChannelCount;
+
+    /// <summary> How tight the chain may turn inside this body, as the radius of the turn. 0: half a chain length. </summary>
+    public float InsideRadius;
+
+    /// <summary>
+    /// 0 to 1: how far in the chain was a moment ago, at full strength. Only a chain that was well in can be in all
+    /// the way; one that merely comes near the entrance beside its base is not in at all.
+    /// </summary>
+    public float WasIn;
 }
 
 /// <summary>
@@ -43,15 +61,34 @@ internal struct SocketTarget
 /// </summary>
 /// <remarks>
 /// The path is a cubic Bezier that leaves the first bone along the chain's own direction and arrives at the socket
-/// along the socket's inward direction, then runs straight on inside the socket. Bones are placed along the path at
-/// the distances they have in the unbent chain, so the chain keeps its length unless it has to stretch to reach.
+/// along the socket's inward direction. Inside it turns, in a gentle curve, the way that leads on into the body,
+/// and follows the body's own line where the socket gives one. Bones are placed along the path at the distances
+/// they have in the unbent chain, so the chain keeps its length unless it has to stretch to reach.
 /// A limit on the bend per joint can stop the chain short of the path; the depth then shrinks to match.
+///
+/// A chain whose first bone is at the entrance, or past it, is in all the way: there is no line of approach left
+/// to tell anything by, so the chain simply runs on into the body from where its first bone is.
 /// </remarks>
 internal sealed class PlugSolver
 {
     public const int MaxBones = 16;
     public const int PathPoints = 17;
     private const int Table = 32;
+    private const int InsideSteps = 32;
+
+    /// <summary>
+    /// When a chain counts as in all the way, in chain lengths: the entrance lies less than <see cref="NearAhead"/>
+    /// ahead of its first bone along the chain's own line (wholly so when not ahead at all), and no further from
+    /// that bone than <see cref="NearFull"/> (not at all beyond <see cref="NearNone"/>): an entrance far behind
+    /// the chain is simply behind it.
+    /// </summary>
+    private const float NearAhead = 0.35f, NearFull = 0.45f, NearNone = 0.7f;
+
+    /// <summary> How far in a chain has to have been, a moment ago, to count as in all the way: not at all below the first, wholly from the second. </summary>
+    private const float WasInFrom = 0.5f, WasInFull = 0.85f;
+
+    /// <summary> How tight the chain turns inside a body that does not say, as the radius of the turn in chain lengths. </summary>
+    private const float InsideTurn = 0.5f;
 
     // Result of the last Solve call.
     public bool Valid { get; private set; }
@@ -98,8 +135,15 @@ internal sealed class PlugSolver
     private readonly Vector3[] ideal = new Vector3[MaxBones + 1];
     private readonly Vector3[] placed = new Vector3[MaxBones + 1];
     private readonly float[] tableLength = new float[Table + 1];
+    private readonly Vector3[] inside = new Vector3[InsideSteps + 1];
+    private readonly Vector3[] line = new Vector3[2];
+    private float insideStep;
 
     private Vector3 p0, p1, p2, p3, inward;
+
+    // From Assess, for Solve: how much the chain counts as in all the way, and the way into the body.
+    private float near;
+    private Vector3 acceptDir;
 
     /// <summary>
     /// The first part of <see cref="Solve"/> on its own: how long the chain is, how far away and how far off its
@@ -149,7 +193,18 @@ internal sealed class PlugSolver
 
         var restEnd = rest[n - 1].Pos + restDir[n - 1] * tip;
         var pointing = restEnd - root;
-        AngleDegrees = distance > 1e-5f ? DeformMath.AngleDegrees(pointing, toSocket) : 0f;
+
+        // With the entrance no longer ahead of its first bone, and still close by, the chain is in all the way: its
+        // base has come up to the other body, or gone into it. The line from the first bone to the entrance says
+        // nothing then: it is short, and points anywhere, sideways or back.
+        acceptDir = socket.HasAccept && socket.Accept.LengthSquared() > 1e-8f ? Vector3.Normalize(socket.Accept) : Vector3.Zero;
+        var ahead = Vector3.Dot(toSocket, restDir[0]);
+        near = (1f - DeformMath.SmoothStep(0f, NearAhead * length, ahead))
+               * (1f - DeformMath.SmoothStep(NearFull * length, NearNone * length, distance))
+               * DeformMath.SmoothStep(WasInFrom, WasInFull, socket.WasIn);
+
+        // In all the way the socket is where the chain begins: there is no angle to it left.
+        AngleDegrees = (distance > 1e-5f ? DeformMath.AngleDegrees(pointing, toSocket) : 0f) * (1f - near);
 
         // How strongly to react: full inside the range and angle, fading out smoothly toward their limits.
         var range = MathF.Max(settings.RangeFactor, 0.01f) * length;
@@ -161,6 +216,11 @@ internal sealed class PlugSolver
         var byApproach = 1f;
         if (socket.HasAccept && distance > 1e-5f)
             byApproach = 1f - DeformMath.SmoothStep(95f, 125f, DeformMath.AngleDegrees(approach, socket.Accept));
+
+        // In all the way there is no line of approach to judge by: it is which way the chain points that tells one
+        // that is in from one that comes out of the body from inside.
+        var byPointing = acceptDir != Vector3.Zero ? 1f - DeformMath.SmoothStep(95f, 125f, DeformMath.AngleDegrees(pointing, acceptDir)) : 1f;
+        byApproach += (byPointing - byApproach) * near;
 
         Engage = byDistance * byAngle * byApproach;
         return true;
@@ -180,24 +240,35 @@ internal sealed class PlugSolver
         for (var i = 0; i < n; i++)
             lengthAxis[i] = DeformMath.DominantAxis(Vector3.Transform(restDir[i], Quaternion.Conjugate(rest[i].Rot)));
 
-        // The path.
+        // The path. In all the way, it begins where the first bone is, the way the chain points itself, and turns
+        // into the body from there as any part that is inside does: the base of the chain is left as it is.
         inward = socket.HasInward && socket.Inward.LengthSquared() > 1e-8f ? Vector3.Normalize(socket.Inward) : approach;
+        var entrance = socket.Pos;
+        if (near > 0f)
+        {
+            var mixed = Vector3.Lerp(inward, restDir[0], near);
+            inward = mixed.LengthSquared() > 1e-6f ? Vector3.Normalize(mixed) : restDir[0];
+            entrance = Vector3.Lerp(socket.Pos, root, near);
+        }
 
-        var handle = MathF.Min(0.4f * distance, 0.5f * length);
+        var handle = MathF.Min(0.4f * Vector3.Distance(entrance, root), 0.5f * length);
         p0 = root;
         p1 = root + restDir[0] * handle;
-        p2 = socket.Pos - inward * handle;
-        p3 = socket.Pos;
+        p2 = entrance - inward * handle;
+        p3 = entrance;
         BuildTable();
 
+        // How far along the path the entrance itself is crossed: behind the first bone when that is past it already.
         var pathLength = tableLength[Table];
-        PathLength = pathLength;
+        var crossing = pathLength + Vector3.Dot(socket.Pos - entrance, inward);
+        PathLength = MathF.Max(crossing, 0f);
 
         var stretch = 1f;
-        if (pathLength > length && length > 1e-5f)
-            stretch = MathF.Min(MathF.Max(settings.MaxStretch, 1f), pathLength / length);
+        if (crossing > length && length > 1e-5f)
+            stretch = MathF.Min(MathF.Max(settings.MaxStretch, 1f), crossing / length);
         Stretch = stretch;
-        var depth = Math.Clamp(length * stretch - pathLength, 0f, length);
+        var depth = Math.Clamp(length * stretch - crossing, 0f, length);
+        BuildInside(socket, MathF.Max(length * stretch - pathLength, 0f) + 0.05f * length, socket.InsideRadius > 1e-5f ? socket.InsideRadius : InsideTurn * length);
 
         // Place every bone on the path at its own distance along the unbent chain.
         var along = 0f;
@@ -243,7 +314,7 @@ internal sealed class PlugSolver
         if (BendLimited)
         {
             // The chain may have ended up beside the entrance instead of in it.
-            var miss = DistanceToChain(socket.Pos, n);
+            var miss = DistanceToChain(p3, n);
             depth *= 1f - DeformMath.SmoothStep(0.08f * length, 0.25f * length, miss);
         }
 
@@ -286,7 +357,7 @@ internal sealed class PlugSolver
                 return Fail("the result is not a valid number");
         }
 
-        Girth = GirthAt(rest, n, stretch > 1e-5f ? pathLength / stretch : pathLength);
+        Girth = GirthAt(rest, n, stretch > 1e-5f ? PathLength / stretch : PathLength);
 
         var total = length * stretch;
         for (var k = 0; k < PathPoints; k++)
@@ -366,12 +437,111 @@ internal sealed class PlugSolver
         }
     }
 
-    /// <summary> The point at a given distance along the path: on the curve up to the socket, straight on inside it. </summary>
+    /// <summary>
+    /// The way on inside, from the entrance: it sets off the way the chain arrives and turns, no tighter than
+    /// <paramref name="radius"/>, onto the socket's own line through the body, or the way into the body where the
+    /// socket gives no line. It aims, all along, at the place on that line a turn's width on from the nearest place
+    /// on it, so it comes onto the line smoothly and keeps to it, and nothing about it changes all at once.
+    /// </summary>
+    private void BuildInside(in SocketTarget socket, float need, float radius)
+    {
+        insideStep = MathF.Max(need, 1e-5f) / InsideSteps;
+        var turn = radius > 1e-6f ? MathF.Min(insideStep / radius * (180f / MathF.PI), 180f) : 180f;
+
+        // The body's line: as the socket gives it, or from the entrance to its one point.
+        ReadOnlySpan<Vector3> path = ReadOnlySpan<Vector3>.Empty;
+        var count = socket.Channel != null ? Math.Clamp(socket.ChannelCount, 0, socket.Channel.Length) : 0;
+        if (count >= 2)
+        {
+            path = socket.Channel.AsSpan(0, count);
+        }
+        else if (count == 1)
+        {
+            (line[0], line[1]) = (p3, socket.Channel![0]);
+            path = line;
+        }
+
+        var position = p3;
+        var direction = inward;
+        inside[0] = position;
+        for (var k = 1; k <= InsideSteps; k++)
+        {
+            var want = path.Length >= 2 ? Pursue(path, position, MathF.Max(radius, insideStep)) : acceptDir;
+            if (want != Vector3.Zero)
+                direction = DeformMath.TurnToward(direction, want, turn);
+
+            position += direction * insideStep;
+            inside[k] = position;
+        }
+    }
+
+    /// <summary>
+    /// Which way to go from a point to follow a line: toward the place on it <paramref name="ahead"/> on from the
+    /// nearest place on it. The line runs on straight past both of its ends.
+    /// </summary>
+    private static Vector3 Pursue(ReadOnlySpan<Vector3> path, Vector3 from, float ahead)
+    {
+        var best = float.MaxValue;
+        var at = 0f;
+        var start = 0f;
+        var last = path.Length - 1;
+        for (var i = 0; i < last; i++)
+        {
+            var a = path[i];
+            var ab = path[i + 1] - a;
+            var length = ab.Length();
+            if (length < 1e-6f)
+                continue;
+
+            var along = Vector3.Dot(from - a, ab) / length;
+            if (i > 0 && along < 0f)
+                along = 0f;
+            if (i < last - 1 && along > length)
+                along = length;
+
+            var gap = Vector3.DistanceSquared(from, a + ab * (along / length));
+            if (gap < best)
+                (best, at) = (gap, start + along);
+            start += length;
+        }
+
+        var to = OnPath(path, at + ahead) - from;
+        return to.LengthSquared() > 1e-12f && float.IsFinite(to.X + to.Y + to.Z) ? Vector3.Normalize(to) : Vector3.Zero;
+    }
+
+    /// <summary> The point a distance along a line from its first point, before it or past its end along its first or last piece. </summary>
+    private static Vector3 OnPath(ReadOnlySpan<Vector3> path, float distance)
+    {
+        var start = 0f;
+        var last = path.Length - 1;
+        for (var i = 0; i < last; i++)
+        {
+            var ab = path[i + 1] - path[i];
+            var length = ab.Length();
+            if (length < 1e-6f)
+                continue;
+
+            if (distance <= start + length || i == last - 1 || (distance < start && i == 0))
+                return path[i] + ab * ((distance - start) / length);
+            start += length;
+        }
+
+        return path[last];
+    }
+
+    /// <summary> The point at a given distance along the path: on the curve up to the socket, on along the way inside past it. </summary>
     private Vector3 PointAt(float distance)
     {
         var total = tableLength[Table];
         if (distance >= total)
-            return p3 + inward * (distance - total);
+        {
+            var steps = (distance - total) / insideStep;
+            if (steps >= InsideSteps)
+                return inside[InsideSteps] + (inside[InsideSteps] - inside[InsideSteps - 1]) * (steps - InsideSteps);
+
+            var at = (int)steps;
+            return Vector3.Lerp(inside[at], inside[at + 1], steps - at);
+        }
         if (distance <= 0f)
             return p0;
 

@@ -35,6 +35,9 @@ internal sealed class PlugState
     public bool SpringValid;
     public float InsideMemory;
 
+    /// <summary> The way on inside its socket's body, in this plug's own character's space: filled anew for every solve. </summary>
+    public readonly Vector3[] Channel = new Vector3[SocketState.MaxChannel];
+
     // For the window and the overlay. Lengths in world metres.
     public bool Solved;
     public float Length, Distance, Depth, DepthFraction, Stretch, Engage;
@@ -149,6 +152,18 @@ internal sealed class SocketState
     public Vector3 WorldIntoBody;
     public bool HasIntoBody;
     public Quaternion WorldRot = Quaternion.Identity;
+
+    /// <summary>
+    /// The way on inside the body from this socket, as points in the world: the bones it hangs on, then the body's
+    /// own middle line away from it (up the spine from below, down the neck and spine from the mouth). What goes in
+    /// keeps to it, so it stays in the body instead of coming out through the other side.
+    /// </summary>
+    public const int MaxChannel = 12;
+    public readonly Vector3[] ChannelWorld = new Vector3[MaxChannel];
+    public int ChannelCount;
+
+    /// <summary> How tight a chain may turn inside this body near this socket, in metres: wide in the trunk, tighter in the head. 0 when the body has no middle line to tell by. </summary>
+    public float ChannelRadius;
 
     /// <summary> 0 to 1: how far in the deepest plug is, already faded by that plug's strength. </summary>
     public float Amount;
@@ -1262,6 +1277,8 @@ internal sealed partial class LinkEngine
         socket.Found = false;
         socket.NotOnBody = false;
         socket.HasIntoBody = false;
+        socket.ChannelCount = 0;
+        socket.ChannelRadius = 0f;
 
         if (editor == null)
         {
@@ -1314,8 +1331,86 @@ internal sealed partial class LinkEngine
             }
         }
 
+        ReadChannel(socket, editor, parent);
         socket.Found = true;
         socket.Problem = string.Empty;
+    }
+
+    /// <summary> The middle line of a body of the game's own build, from the hips up to the head. </summary>
+    private static readonly string[] TrunkBones = ["j_kosi", "j_sebo_a", "j_sebo_b", "j_sebo_c", "j_kubi", "j_kao"];
+
+    /// <summary>
+    /// The way on inside the body from a socket: first the bones it hangs on, which lie in the body, then the body's
+    /// middle line from the part of it nearest by toward its far end. A body without that line has only the first.
+    /// </summary>
+    private static void ReadChannel(SocketState socket, PoseEditor editor, BoneRef parent)
+    {
+        // The middle line, as much of it as this body has. Without hips, a neck and something between, there is
+        // none to follow: what goes in then simply turns the way into the body.
+        Span<Vector3> trunk = stackalloc Vector3[TrunkBones.Length];
+        var bones = 0;
+        var neck = -1;
+        for (var i = 0; i < TrunkBones.Length; i++)
+        {
+            var bone = editor.Find(TrunkBones[i]);
+            if (!bone.Valid || !editor.TryGet(bone, out var here))
+                continue;
+
+            var at = editor.ToWorld(here.Pos);
+            if (!float.IsFinite(at.X + at.Y + at.Z))
+                continue;
+
+            if (TrunkBones[i] == "j_kubi")
+                neck = bones;
+            trunk[bones++] = at;
+        }
+
+        if (bones < 3 || neck < 2)
+            return;
+
+        // First the bones the socket hangs on, which lie in the body, up to where they meet the middle line. The
+        // root of a skeleton is not among them: that one stands on the floor.
+        var count = 0;
+        var last = socket.BoneWorld;
+        for (var guard = 0; guard < 4 && parent.Valid && editor.TryGet(parent, out var above); guard++)
+        {
+            var higher = editor.ParentOf(parent);
+            if (!higher.Valid)
+                break;
+
+            var at = editor.ToWorld(above.Pos);
+            var onLine = false;
+            for (var i = 0; i < bones && !onLine; i++)
+                onLine = Vector3.DistanceSquared(at, trunk[i]) < 1e-4f;
+            if (onLine || !float.IsFinite(at.X + at.Y + at.Z))
+                break;
+
+            if (Vector3.DistanceSquared(at, last) > 1e-6f)
+                socket.ChannelWorld[count++] = last = at;
+            parent = higher;
+        }
+
+        // Then the middle line, from the part of it nearest to where the way has got to, toward its end further off.
+        var nearest = 0;
+        var nearestDistance = float.MaxValue;
+        for (var i = 0; i < bones; i++)
+        {
+            var distance = Vector3.DistanceSquared(trunk[i], last);
+            if (distance < nearestDistance)
+                (nearest, nearestDistance) = (i, distance);
+        }
+
+        // A turn as wide as the body has room for: about a fifth of the trunk's length in the trunk, half that in the head and neck.
+        socket.ChannelRadius = Vector3.Distance(trunk[0], trunk[neck]) * (nearest >= neck ? 0.12f : 0.22f);
+
+        var up = nearest < bones - 1 - nearest;
+        for (var i = nearest; i >= 0 && i < bones && count < SocketState.MaxChannel; i += up ? 1 : -1)
+        {
+            if (Vector3.DistanceSquared(trunk[i], last) > 1e-6f)
+                socket.ChannelWorld[count++] = last = trunk[i];
+        }
+
+        socket.ChannelCount = count;
     }
 
     private static void DropStaleTargets(IReadOnlyList<Member> members)
@@ -1390,12 +1485,28 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> The socket as the plug's character sees it, in that character's model space. </summary>
-    private static SocketTarget TargetFor(PlugState plug, SocketState socket, Vector3 positionModel)
+    /// <param name="inside"> Also the way on inside the body, for a solve: choosing between sockets has no use for it. </param>
+    private static SocketTarget TargetFor(PlugState plug, SocketState socket, Vector3 positionModel, bool inside = false)
     {
         var editor = plug.Owner.Editor!;
         var target = new SocketTarget { Pos = positionModel };
 
         var way = socket.Setup.WayIn;
+
+        // How far in it was a moment ago: only a plug that was well in can be in all the way.
+        if (ReferenceEquals(socket, plug.Target))
+            target.WasIn = Math.Clamp(plug.DepthFraction * plug.Weight, 0f, 1f);
+
+        // A hole in a body leads on along the body's own line. A ring has nothing behind it, and neither has a
+        // socket that was told it has no direction of its own.
+        if (inside && way != WayIn.Straight && socket.Setup.Kind == SocketKind.Hole && socket.ChannelCount > 0)
+        {
+            for (var i = 0; i < socket.ChannelCount; i++)
+                plug.Channel[i] = editor.ToModel(socket.ChannelWorld[i]);
+            (target.Channel, target.ChannelCount) = (plug.Channel, socket.ChannelCount);
+            target.InsideRadius = socket.ChannelRadius / MathF.Max(editor.WorldPerModel, 1e-4f);
+        }
+
         var axis = way.Axis();
         if (axis != Vector3.Zero)
         {
@@ -1539,7 +1650,7 @@ internal sealed partial class LinkEngine
         {
             var exact = owner.Editor!.ToModel(active.WorldPos);
             var aim = SoftenedAim(plug, exact, dt);
-            solved = plug.Solver.Solve(rest, TargetFor(plug, active, aim), settings);
+            solved = plug.Solver.Solve(rest, TargetFor(plug, active, aim, inside: true), settings);
         }
 
         var solver = plug.Solver;
