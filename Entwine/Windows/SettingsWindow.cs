@@ -605,6 +605,30 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
+        // A trial for summoned companions: does a character made here stay alive outside GPose?
+        // (Not there in the offline preview, which never starts the plugin itself.)
+        var trial = plugin.Companion;
+        if (trial != null && Ui.BeginCard("tools-companion"))
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted("Companion trial");
+            Ui.Help("Makes one copy of your character beside you, only on your own computer: nobody else sees it and the game's server is told nothing. A trial to find out whether such a character stays outside GPose. It is removed when you change zone, enter GPose, log out or switch Entwine off in the plugin list. What happens is written to Entwine's log.");
+            var label = trial.Summoned ? "Remove" : "Summon a copy of me";
+            ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(label, FontAwesomeIcon.UserPlus));
+            if (Ui.Button(label, FontAwesomeIcon.UserPlus, primary: !trial.Summoned))
+            {
+                if (trial.Summoned)
+                    trial.Remove("removed by hand");
+                else
+                    trial.Summon();
+            }
+
+            Ui.Wrapped(trial.Status, Theme.Muted);
+        }
+
+        if (trial != null)
+            Ui.EndCard();
+
         if (BeginFold("motion", FontAwesomeIcon.Running, "Test motion", ref showTestMotion))
         {
             lock (deformer.Gate)
