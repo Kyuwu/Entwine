@@ -49,6 +49,7 @@ internal static class ShareCode
             Spots = OfferedSpots(setup, adult),
             Adult = adult,
             Hugs = setup.Hugs,
+            Holding = setup.Holding,
             HugArms = setup.HugArms,
             SlapMost = setup.SlapMost,
             Give = setup.Give,

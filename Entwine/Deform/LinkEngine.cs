@@ -1204,7 +1204,13 @@ internal sealed partial class LinkEngine
             }
         }
 
-        var point = anchor + spot.Setup.Shift + outward * spot.Setup.Depth + spot.Setup.Offset;
+        // A chest made larger, by the game's own slider or by a body scaling plugin, stands out further from its
+        // bone by as much as the bone is scaled: the place goes out with the skin instead of staying inside it.
+        var depth = spot.Setup.Depth;
+        if (spot.Setup.Bone.StartsWith("j_mune_", StringComparison.Ordinal))
+            depth *= Math.Clamp(MathF.Max(at.Scale.X, MathF.Max(at.Scale.Y, at.Scale.Z)), 1f, 3f);
+
+        var point = anchor + spot.Setup.Shift + outward * depth + spot.Setup.Offset;
         spot.AnchorWorld = editor.ToWorld(anchor);
         spot.FrameRot = editor.RootRotation;
         spot.WorldPos = editor.ToWorld(point);
@@ -1924,7 +1930,7 @@ internal sealed partial class LinkEngine
 
                 // Not a hand a placed hand or a hug has, or is still letting go of: "stayed close a moment" only
                 // starts counting once it is free (see MayTake).
-                if (!allowed || !member.Ready || !hand.Setup.Enabled || !hand.Found || !MayTake(hand, HandUse.Holding))
+                if (!allowed || !member.Ready || !member.Setup.Holding || !hand.Setup.Enabled || !hand.Found || !MayTake(hand, HandUse.Holding))
                     continue;
 
                 freeHands.Add(hand);

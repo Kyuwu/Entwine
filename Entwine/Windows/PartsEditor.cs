@@ -823,6 +823,7 @@ internal sealed partial class PartsEditor
                 setup.Hands = pasted.Hands;
                 setup.Spots = pasted.Spots;
                 setup.Hugs = pasted.Hugs;
+                setup.Holding = pasted.Holding;
                 setup.HugArms = pasted.HugArms;
                 adjusting = null;
                 adjustingPlace = null;
@@ -844,6 +845,7 @@ internal sealed partial class PartsEditor
             setup.Hands = fresh.Hands;
             setup.Spots = [];
             setup.Hugs = fresh.Hugs;
+            setup.Holding = fresh.Holding;
             setup.HugArms = fresh.HugArms;
             adjusting = null;
             adjustingPlace = null;

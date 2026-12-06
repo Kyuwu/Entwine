@@ -314,6 +314,12 @@ public class CharacterSetup
     /// <summary> This character hugs, and may be hugged, by somebody who has hugs on too. Off to begin with. </summary>
     public bool Hugs { get; set; }
 
+    /// <summary>
+    /// This character's hands take hold of other hands that come close. On to begin with; off, its hands hold
+    /// nobody's and nobody's hold them, while placed hands, hugs, reaching out and acts go on as they are.
+    /// </summary>
+    public bool Holding { get; set; } = true;
+
     /// <summary> Where this character's arms go in a hug. </summary>
     public HugArms HugArms { get; set; } = HugArms.Automatic;
 

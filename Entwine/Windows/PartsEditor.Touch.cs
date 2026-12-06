@@ -77,7 +77,7 @@ internal sealed partial class PartsEditor
         if (!live)
         {
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Warn, Config.Enabled ? "Hand-holding is off, so none of this happens." : "Entwine is off, so none of this happens.");
+            ImGui.TextColored(Theme.Warn, Config.Enabled ? "Hands is off: only grab and slap works." : "Entwine is off, so none of this happens.");
             ImGui.SameLine();
             if (Ui.Button("Switch it on"))
             {
@@ -106,7 +106,7 @@ internal sealed partial class PartsEditor
                     DrawHugRow(rank, setup, hugPartner, mine, name);
                     break;
                 case HandUse.Holding:
-                    DrawHoldingRow(rank, hands);
+                    DrawHoldingRow(rank, setup, hands, mine, name);
                     break;
                 case HandUse.Reach:
                     DrawReachRow(rank, hands, ref touching, mine, name);
@@ -824,10 +824,11 @@ internal sealed partial class PartsEditor
     }
 
     /// <summary> 3: holding hands, which every hand does within its own distance; the distances under its sliders. </summary>
-    private void DrawHoldingRow(int rank, List<HandSetup> hands)
+    private void DrawHoldingRow(int rank, CharacterSetup setup, List<HandSetup> hands, bool mine, string name)
     {
-        var (adjustX, _) = RowControls();
-        var any = hands.Exists(h => h.Enabled);
+        var (adjustX, switchX) = RowControls();
+        var holding = setup.Holding;
+        var any = holding && hands.Exists(h => h.Enabled);
         string text;
         Vector4 colour;
         if (nowHolding.Count > 0)
@@ -857,9 +858,17 @@ internal sealed partial class PartsEditor
         }
 
         OrderRow(rank, "Holding hands",
-            "Two hands that come close for a moment take hold of each other, and let go when they drift apart. Hands, on the Scene tab, switches it on and off for everyone.",
+            mine
+                ? "Two hands that come close for a moment take hold of each other, and let go when they drift apart. Off: your hands hold nobody's and nobody's hold yours, and the other rows go on as they are."
+                : $"Two hands that come close for a moment take hold of each other. Off: {name}'s hands hold nobody's.",
             any && Config.HandsEnabled, nowHolding.Count > 0, text, colour, adjustX);
         AdjustButton(HandUse.Holding, adjustX, any);
+        ImGui.SameLine(switchX);
+        if (Ui.Switch("##holding", ref holding, Theme.Blend(0.5f)))
+        {
+            setup.Holding = holding;
+            Config.Save();
+        }
 
         if (touchAdjust != HandUse.Holding)
             return;

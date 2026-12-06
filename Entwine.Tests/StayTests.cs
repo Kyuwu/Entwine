@@ -22,6 +22,31 @@ internal static class StayTests
         LongSwingLetsGo(t);
         WalkingApartLetsGo(t);
         WhoCanLink(t);
+        HoldingSwitch(t);
+    }
+
+    /// <summary> Asked for in the game: holding hands switched off for one character, on its Touch card, with the rest of the hands left on. </summary>
+    private static void HoldingSwitch(T t)
+    {
+        using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
+        var world = new World { HandsEnabled = true, PlainHands = true };
+        var a = world.Add(one, "One");
+        var b = world.Add(two, "Two");
+        world.Run(120);
+        t.Check("holding switch: on, the two hold hands", ReferenceEquals(a.Hands[Right].Partner, b.Hands[Left]) && a.Hands[Right].Weight == 1f);
+
+        a.Setup.Holding = false;
+        world.Run(120);
+        t.Check("holding switch: off for one of them, they let go and nobody holds", a.Hands.TrueForAll(h => h.Partner == null) && b.Hands.TrueForAll(h => h.Partner == null) && one.PoseIsUntouched(out _));
+
+        var sent = ShareCode.TryDecode(ShareCode.EncodeForPairs(a.Setup), out var arrived, out _) && !arrived.Holding;
+        var old = ShareCode.TryDecode(ShareCode.EncodeForPairs(CharacterSetup.CreateDefault("Someone")), out var fresh, out _) && fresh.Holding;
+        t.Check("holding switch: it goes to pairs, and a setup that says nothing about it holds hands as before", sent && old);
+
+        a.Setup.Holding = true;
+        world.Run(120);
+        t.Check("holding switch: on again, they hold again", ReferenceEquals(a.Hands[Right].Partner, b.Hands[Left]));
     }
 
     /// <summary> Seen in the game: hands grabbing for a moment as somebody walked past. </summary>
