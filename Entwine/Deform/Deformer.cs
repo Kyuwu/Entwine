@@ -814,6 +814,11 @@ internal sealed unsafe class Deformer
             }
 
             marks.Clear();
+
+            // Whoever was told of a hold of the user's own is told it is over: nothing holds any more.
+            foreach (var told in toldHolds)
+                Released?.Invoke(told.Serial, told.Right);
+            toldHolds.Clear();
             LastStepAt = 0;
         }
     }
@@ -909,10 +914,9 @@ internal sealed unsafe class Deformer
         // What landed this frame is kept a moment for a mark on screen, and told to whoever passes it on to pairs.
         marks.RemoveAll(mark => LastStepAt - mark.At > 500);
         foreach (var landed in engine.Landed)
-        {
             marks.Add(new Mark(landed.World, landed.Strength, LastStepAt));
-            Landed?.Invoke(landed);
-        }
+
+        TellActs();
 
         Finish();
     }
@@ -1026,8 +1030,177 @@ internal sealed unsafe class Deformer
     /// <summary> What landed lately, newest last; older than half a second is gone. Read with <see cref="Gate"/> held. </summary>
     public IReadOnlyList<Mark> Marks => marks;
 
-    /// <summary> Called with the gate held for everything that landed in a frame: who did it, to whom, where and how hard. Only notes it down; never calls back in. </summary>
-    public Action<ActLanded>? Landed;
+    /// <summary>
+    /// Something the user's own hand began: a tap, a slap or a hold, on a character in the scene. Where that character
+    /// is in the game's memory says who it is; <paramref name="FromOwnPlayer"/> that its setup came from its own
+    /// player, and <paramref name="Watched"/> that this player lets their other pairs see it.
+    /// </summary>
+    internal readonly record struct LocalAct(int Serial, bool Right, ActKind Kind, int TargetIndex, ulong TargetId, string Place,
+        System.Numerics.Vector2 On, float Strength, System.Numerics.Vector2 Way, System.Numerics.Vector3 Pull, bool FromOwnPlayer, bool Watched);
+
+    /// <summary>
+    /// What the user's own hands do, for whoever tells the pairs: an act as it begins, a hold as it goes on (said
+    /// every frame it does), and a hold as it ends. Called on the game's main thread with the gate held, so whoever
+    /// listens only notes it down and never calls back in.
+    /// </summary>
+    public Action<LocalAct>? Acted;
+
+    /// <inheritdoc cref="Acted"/>
+    public Action<int, bool, System.Numerics.Vector2, System.Numerics.Vector3>? Held;
+
+    /// <inheritdoc cref="Acted"/>
+    public Action<int, bool>? Released;
+
+    // The holds of the user's own hands that were told as going on: which hand, and the number its ask goes by.
+    private readonly List<(bool Right, int Serial)> toldHolds = new();
+    private readonly List<(bool Right, int Serial)> nowHolds = new();
+
+    /// <summary> Tells whoever listens what the user's own hands began this frame, and which holds go on or are over. Called with the gate held, after the engine's step. </summary>
+    private void TellActs()
+    {
+        if (Acted == null && Held == null && Released == null)
+            return;
+
+        foreach (var (hand, act) in engine.Began)
+        {
+            if (!hand.Owner.IsLocal || !hand.Standard)
+                continue;
+
+            SceneMember? target = null;
+            foreach (var member in scene)
+            {
+                if (ReferenceEquals(member.Runtime, act.Target))
+                    target = member;
+            }
+
+            if (target == null || !target.Slot.IsSet)
+                continue;
+
+            Acted?.Invoke(new LocalAct(act.Serial, hand.IsRight, act.Kind, target.Slot.ObjectIndex, target.Slot.GameObjectId, act.Spot.Setup.Name, act.On, act.Strength, act.Way, act.Pull,
+                target.Source == SetupSource.Pair, target.Runtime.Setup.Watched));
+        }
+
+        nowHolds.Clear();
+        foreach (var member in scene)
+        {
+            if (!member.Runtime.IsLocal)
+                continue;
+
+            foreach (var hand in member.Runtime.Hands)
+            {
+                if (!hand.Standard || hand.Act is not { Kind: ActKind.Hold } act || act.Phase == ActPhase.Return)
+                    continue;
+
+                nowHolds.Add((hand.IsRight, act.Serial));
+                Held?.Invoke(act.Serial, hand.IsRight, act.On, act.Pull);
+            }
+        }
+
+        foreach (var told in toldHolds)
+        {
+            if (!nowHolds.Contains(told))
+                Released?.Invoke(told.Serial, told.Right);
+        }
+
+        toldHolds.Clear();
+        toldHolds.AddRange(nowHolds);
+    }
+
+    /// <summary>
+    /// What a pair's plugin says that pair's hand does: a tap, a slap, a hold that begins or goes on, or one that is
+    /// over. The pair's own character does it, to the user's character or to another in the scene whose setup came
+    /// from its own player and who lets pairs watch; never to a character set up by hand here. Whether the place
+    /// allows it, and everything else, is the engine's to say, as for the user's own hands. False when it comes to nothing.
+    /// </summary>
+    /// <param name="toMe"> The user's own character is the one touched; otherwise the character at <paramref name="targetIndex"/>. </param>
+    /// <param name="place"> The place's name as <see cref="Pairing.PairCrypto.PlaceTag"/> gives it. </param>
+    public bool AskFrom(int actorIndex, ulong actorId, bool rightHand, bool toMe, int targetIndex, ulong targetId, uint place, ActKind kind, int serial,
+        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, bool ended)
+    {
+        lock (Gate)
+        {
+            var actor = MemberAt(actorIndex, actorId);
+            if (actor == null || actor.Runtime.IsLocal || Links.Find(actorIndex, actorId, actor.Name) == null)
+                return false;
+
+            if (ended)
+            {
+                LetGo(actor, rightHand, serial);
+                return true;
+            }
+
+            var target = toMe ? (LocalName.Length > 0 ? Find(LocalName) : null) : MemberAt(targetIndex, targetId);
+            if (target == null || ReferenceEquals(target, actor))
+                return false;
+
+            // Somebody else's body only on its own player's say-so: its setup came from that player, who lets pairs watch.
+            if (!toMe && (target.Runtime.IsLocal || target.Source != SetupSource.Pair || !target.Runtime.Setup.Watched))
+                return false;
+            if (toMe && target.Source != SetupSource.Mine)
+                return false;
+
+            string? name = null;
+            foreach (var spot in target.Runtime.Spots)
+            {
+                if (Pairing.PairCrypto.PlaceTag(spot.Setup.Name) == place)
+                    name = spot.Setup.Name;
+            }
+
+            if (name == null)
+                return false;
+
+            // What came over the wire is kept within what a hand can do, whatever it says.
+            static float Tame(float value, float most) => float.IsFinite(value) ? Math.Clamp(value, -most, most) : 0f;
+            pull = new System.Numerics.Vector3(Tame(pull.X, Gesture.PullMost), Tame(pull.Y, Gesture.PullMost), Tame(pull.Z, Gesture.PullMost));
+            on = new System.Numerics.Vector2(Tame(on.X, LinkEngine.OnMost), Tame(on.Y, LinkEngine.OnMost));
+            way = new System.Numerics.Vector2(Tame(way.X, 1f), Tame(way.Y, 1f));
+            strength = float.IsFinite(strength) ? Math.Clamp(strength, 0f, 1f) : 0f;
+
+            // A hold that goes on is only said again; anything else is asked for anew.
+            if (kind == ActKind.Hold && HandOf(actor, rightHand)?.Asked is { Kind: ActKind.Hold } going && going.Serial == serial)
+            {
+                HoldOn(actor, rightHand, serial, on, pull);
+                return true;
+            }
+
+            return AskAct(actor, rightHand, target, name, kind, serial, on, strength, way, pull);
+        }
+    }
+
+    /// <summary> Ends whatever other players' plugins asked of their characters' hands, as when pairing or grabbing is switched off: with nobody left to say so, nothing goes on. </summary>
+    public void ForgetRemoteActs()
+    {
+        lock (Gate)
+        {
+            foreach (var member in scene)
+            {
+                if (!member.Runtime.IsLocal)
+                    LetGoAll(member);
+            }
+        }
+    }
+
+    /// <summary> Ends whatever was asked of the hands of the character at this place in the game's memory. </summary>
+    public void ForgetActsOf(int objectIndex, ulong gameObjectId)
+    {
+        lock (Gate)
+        {
+            if (MemberAt(objectIndex, gameObjectId) is { } member && !member.Runtime.IsLocal)
+                LetGoAll(member);
+        }
+    }
+
+    /// <summary> The scene character that is this one in the game's memory, if it is in the scene. </summary>
+    private SceneMember? MemberAt(int objectIndex, ulong gameObjectId)
+    {
+        foreach (var member in scene)
+        {
+            if (member.Slot.IsSet && member.Slot.ObjectIndex == objectIndex && member.Slot.GameObjectId == gameObjectId)
+                return member;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Asks one of a character's two hands for a tap, a slap or a hold on a place of another character in the scene,

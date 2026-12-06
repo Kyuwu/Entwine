@@ -562,6 +562,14 @@ internal sealed partial class PartsEditor
                 acts.KeepOn = false;
             Config.Save();
         }
+
+        // A mailbox from before live boxes passes none of it on: said once here, so nobody waits for a pair to react.
+        if (on && Config.PairingEnabled && plugin.Pairing.State == Pairing.MailboxState.Reachable && !plugin.Pairing.LiveCarried)
+        {
+            ImGui.Indent(29f * S);
+            Ui.Wrapped("Your pairs do not see it yet: the mailbox in use does not pass on what hands do. On your own screen it works as it is.", Theme.Faint);
+            ImGui.Unindent(29f * S);
+        }
     }
 
     /// <summary> 1: hands the user put somewhere by dragging, and the way to put them there. </summary>

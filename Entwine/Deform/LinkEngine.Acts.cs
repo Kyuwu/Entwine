@@ -15,6 +15,9 @@ internal sealed partial class LinkEngine
     /// <summary> What landed in the last step: a slap or a tap getting to the skin. For a mark on screen and for telling pairs. </summary>
     public readonly List<ActLanded> Landed = new();
 
+    /// <summary> The acts that began in the last step, each with the hand that does it. For telling pairs what the user's own hands do, as it starts. </summary>
+    public readonly List<(HandState Hand, ActRun Act)> Began = new();
+
     /// <summary> How long a hold goes on without a word from whoever asked for it, in seconds. A pair whose plugin went quiet lets go by itself. </summary>
     public const float HoldQuietMost = 3f;
 
@@ -110,6 +113,7 @@ internal sealed partial class LinkEngine
     private void SettleActs(IReadOnlyList<Member> members, bool enabled, float dt)
     {
         Landed.Clear();
+        Began.Clear();
         foreach (var member in members)
         {
             // Where the lower spine and the shoulders are before anything leans this frame: what reach goes by.
@@ -304,6 +308,7 @@ internal sealed partial class LinkEngine
 
         hand.Act = act;
         hand.ActSerial = ask.Serial;
+        Began.Add((hand, act));
 
         // A tap or slap is taken once and counted as it sets off, so two hands setting off together both count.
         if (ask.Kind != ActKind.Hold)

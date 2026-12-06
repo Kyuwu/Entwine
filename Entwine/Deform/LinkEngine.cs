@@ -906,6 +906,7 @@ internal sealed partial class LinkEngine
         TestStatus = "off";
         lastLeans.Clear();
         Landed.Clear();
+        Began.Clear();
     }
 
     public void Step(IReadOnlyList<Member> members, bool enabled, float blendTime, in TestMotion test, float dt, bool handsEnabled = true)

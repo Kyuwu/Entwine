@@ -138,6 +138,237 @@ internal sealed class PairService : IDisposable
         this.config = config;
         this.deformer = deformer;
         this.version = version;
+
+        // What the user's own hands do is noted down as the engine says it, and passed on from the next tick.
+        deformer.Acted = act => outbox.Enqueue(new Outgoing(act, 0, false, default, default, Ended: false));
+        deformer.Held = (serial, right, on, pull) => outbox.Enqueue(new Outgoing(null, serial, right, on, pull, Ended: false));
+        deformer.Released = (serial, right) => outbox.Enqueue(new Outgoing(null, serial, right, default, default, Ended: true));
+    }
+
+    // ---- what hands are doing right now ----
+
+    /// <summary> Something the engine said about the user's own hands: an act that began, or a hold that goes on or is over. </summary>
+    private readonly record struct Outgoing(Deformer.LocalAct? Began, int Serial, bool Right, System.Numerics.Vector2 On, System.Numerics.Vector3 Pull, bool Ended);
+
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Outgoing> outbox = new();
+    private PairLive? live;
+    private List<Seen> lastPlayers = [];
+    private readonly List<LiveIn> liveIn = new();
+
+    // The holds pairs' hands have going, by who and which: said again to the engine every frame, which is what keeps them.
+    private readonly Dictionary<(string From, int Serial), LiveIn> remoteHolds = new();
+    private readonly List<(string From, int Serial)> remoteOver = new();
+
+    /// <summary> True while the mailbox in use carries what hands are doing to pairs. An older one does not: grabs and slaps then show on the user's own screen only. </summary>
+    public bool LiveCarried => live?.Carried == true;
+
+    /// <summary>
+    /// Every frame: passes on what the user's own hands did since the last one, and puts what the pairs' hands do on
+    /// their characters. Cheap when nothing goes on.
+    /// </summary>
+    private void LiveTick()
+    {
+        var work = live;
+        if (work == null || !config.ActsEnabled)
+        {
+            // Nobody to tell, or nothing to tell of: what was noted is dropped, and what pairs had going is over.
+            while (outbox.TryDequeue(out _))
+            {
+            }
+
+            if (remoteHolds.Count > 0)
+            {
+                remoteHolds.Clear();
+                deformer.ForgetRemoteActs();
+            }
+
+            return;
+        }
+
+        while (outbox.TryDequeue(out var said))
+        {
+            if (said.Began is not { } act)
+            {
+                if (said.Ended)
+                    work.LetGo(said.Serial, said.Right);
+                else
+                    work.HoldOn(said.Serial, said.Right, said.On, said.Pull);
+                continue;
+            }
+
+            // Only what is done to a character whose setup came from its own player goes anywhere: one set up by hand
+            // here is this screen's business alone. And only a player in sight has a name to send.
+            if (!act.FromOwnPlayer || Named(act.TargetIndex, act.TargetId) is not { Length: > 0 } target)
+                continue;
+
+            work.Did(new LiveOut(act.Serial, act.Right, act.Kind, target, act.Place, act.On, act.Strength, act.Way, act.Pull, act.Watched));
+        }
+
+        liveIn.Clear();
+        work.Take(liveIn);
+        foreach (var act in liveIn)
+        {
+            var key = (act.From, act.Serial);
+            if (act.Kind == ActKind.Hold && act.Ended)
+                remoteHolds.Remove(key);
+            else if (act.Kind == ActKind.Hold)
+                remoteHolds[key] = act;
+
+            // An end is passed on whoever it was on: the hand lets go.
+            if (!Apply(act) && act.Kind == ActKind.Hold && !act.Ended)
+                remoteHolds.Remove(key);
+        }
+
+        // A hold goes on for as long as it is said to: every frame, until its end comes in.
+        remoteOver.Clear();
+        foreach (var (key, hold) in remoteHolds)
+        {
+            if (!liveIn.Contains(hold) && !Apply(hold))
+                remoteOver.Add(key);
+        }
+
+        foreach (var key in remoteOver)
+            remoteHolds.Remove(key);
+    }
+
+    /// <summary> The player at this place in the game's memory, named as pairs are; empty when none is in sight there. </summary>
+    private string Named(int objectIndex, ulong gameObjectId)
+    {
+        foreach (var seen in lastPlayers)
+        {
+            if (seen.ObjectIndex == objectIndex && seen.GameObjectId == gameObjectId)
+                return seen.Identity;
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// Puts one thing a pair's hand does on that pair's character: only for a pair in sight, and on the user's own
+    /// character only while the user shares with that pair. False when it comes to nothing.
+    /// </summary>
+    private bool Apply(in LiveIn act)
+    {
+        if (!here.TryGetValue(act.From, out var from))
+            return false;
+
+        var toMe = string.Equals(act.Target, Identity, StringComparison.Ordinal);
+        Seen target = default;
+        if (toMe)
+        {
+            // A pair the user shares nothing with cannot see where they may be touched, and does not get to touch.
+            var shared = false;
+            foreach (var link in config.Links ?? [])
+                shared |= link.Identity == act.From && link.IsFor(Identity) && link.Share;
+            if (!shared && !act.Ended)
+                return false;
+        }
+        else
+        {
+            var found = false;
+            foreach (var seen in lastPlayers)
+            {
+                if (seen.Identity != act.Target)
+                    continue;
+
+                (target, found) = (seen, true);
+                break;
+            }
+
+            if (!found && !act.Ended)
+                return false;
+        }
+
+        return deformer.AskFrom(from.ObjectIndex, from.GameObjectId, act.Right, toMe, target.ObjectIndex, target.GameObjectId, act.Place, act.Kind, act.Serial, act.On, act.Strength, act.Way, act.Pull, act.Ended);
+    }
+
+    /// <summary> Tells the live work who is in sight: who is told what the user's hands do, whose hands are heard of, and who anybody's hand may be on. </summary>
+    private void LiveUpdate(List<PairLink> links, List<Seen>? players)
+    {
+        lastPlayers = players ?? [];
+        if (live == null)
+            return;
+
+        var tell = new List<PairLink>();
+        var hear = new List<PairLink>();
+        if (config.ActsEnabled && Identity.Length > 0)
+        {
+            foreach (var link in links)
+            {
+                if (!here.ContainsKey(link.Identity) || !link.IsFor(Identity))
+                    continue;
+
+                // A pair the user shares nothing with is told nothing; with pairs' setups switched off, nothing is heard.
+                if (link.Share)
+                    tell.Add(link);
+                if (config.AcceptFromPairs)
+                    hear.Add(link);
+            }
+        }
+
+        var inSight = new List<string>(lastPlayers.Count);
+        foreach (var seen in lastPlayers)
+            inSight.Add(seen.Identity);
+        live.Update(Identity, device, tell, hear, inSight);
+    }
+
+    /// <summary> Writes what the user's hands are doing whenever there is something new, and otherwise every so often for what is due. </summary>
+    private static async Task LiveWritesAsync(PairLive work, CancellationToken cancel)
+    {
+        try
+        {
+            while (!cancel.IsCancellationRequested)
+            {
+                var kicked = work.Kicked;
+                try
+                {
+                    await work.WriteAsync(cancel).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    // One bad round is no reason to stop; the next one tries again.
+                }
+
+                await Task.WhenAny(Task.Delay(RoundEvery, cancel), kicked).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Switched off, or the plugin is going away.
+        }
+    }
+
+    /// <summary> Asks about the pairs' live boxes, one question after another; the work itself decides how soon the next one may go. </summary>
+    private static async Task LiveReadsAsync(PairLive work, CancellationToken cancel)
+    {
+        try
+        {
+            while (!cancel.IsCancellationRequested)
+            {
+                try
+                {
+                    await work.ReadAsync(cancel).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    // As above.
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(40), cancel).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Switched off, or the plugin is going away.
+        }
     }
 
     /// <summary> The attempt to pair that is going on, or the one that just failed and is still on screen. </summary>
@@ -264,6 +495,9 @@ internal sealed class PairService : IDisposable
     {
         var now = Environment.TickCount64;
 
+        // What hands are doing does not wait for the next look around.
+        LiveTick();
+
         // What a pair just sent goes on their character now, not at the next look around.
         var fresh = sync?.TakeNews() == true;
         if (!fresh && now - lastTick < TickEvery)
@@ -318,6 +552,7 @@ internal sealed class PairService : IDisposable
         // With the setups of pairs switched off there is no reason to look into their boxes. A change of the
         // user's own goes to whoever is in sight first, either way.
         sync!.Update(Identity, deformer.LocalCodeForLinks(), links, device, config.AcceptFromPairs ? here.Keys : [], here.Keys);
+        LiveUpdate(links, players);
         Reconcile();
         LookAround(asking ? players : null);
 
@@ -442,6 +677,7 @@ internal sealed class PairService : IDisposable
         mailboxAddress = address.ToString();
         mailbox = MailboxFactory?.Invoke(address) ?? new HttpMailbox(address, version);
         sync = new PairSync(mailbox);
+        live = new PairLive(mailbox);
         requests = new PairRequests(mailbox);
         autos = new AutoPairs(mailbox);
         onlineToken = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
@@ -453,8 +689,8 @@ internal sealed class PairService : IDisposable
         lastSentAt = 0;
         lastKnock = Environment.TickCount64;
         knock = true;
-        var (work, asks, auto, box, token) = (sync, requests, autos, mailbox, stop.Token);
-        loop = Task.Run(() => LoopAsync(work, asks, auto, box, token));
+        var (work, hands, asks, auto, box, token) = (sync, live, requests, autos, mailbox, stop.Token);
+        loop = Task.Run(() => LoopAsync(work, hands, asks, auto, box, token));
         FileLog.Write($"pairing: switched on, mailbox {address.Host}, {Windows.Words.Count((config.Links ?? []).Count, "pair")}");
     }
 
@@ -465,8 +701,12 @@ internal sealed class PairService : IDisposable
         var (oldSync, oldRequests, oldAutos, oldMailbox, oldStop, oldLoop) = (sync, requests, autos, mailbox, stop, loop);
         var (oldToken, counted) = (onlineToken, onlineCount >= 0);
         sync = null;
+        live = null;
         requests = null;
         autos = null;
+        remoteHolds.Clear();
+        lastPlayers = [];
+        deformer.ForgetRemoteActs();
         onlineCount = -1;
         onlineToken = string.Empty;
         mailbox = null;
@@ -530,10 +770,14 @@ internal sealed class PairService : IDisposable
 
     /// <summary>
     /// Four rounds side by side. Asking about the pairs' boxes is held by the mailbox until something changes, and
-    /// neither the user's own changes nor the look for requests and auto-pairs must wait behind that.
+    /// neither the user's own changes nor the look for requests and auto-pairs must wait behind that. Beside them,
+    /// what hands are doing right now is written and asked about on rounds of its own, so trouble there never holds
+    /// up a setup.
     /// </summary>
-    private Task LoopAsync(PairSync work, PairRequests asks, AutoPairs auto, IMailbox box, CancellationToken cancel)
+    private Task LoopAsync(PairSync work, PairLive hands, PairRequests asks, AutoPairs auto, IMailbox box, CancellationToken cancel)
         => Task.WhenAll(
+            LiveWritesAsync(hands, cancel),
+            LiveReadsAsync(hands, cancel),
             RoundsAsync(async token =>
             {
                 if (knock && box is HttpMailbox http)
@@ -1170,6 +1414,7 @@ internal sealed class PairService : IDisposable
 
     public void Dispose()
     {
+        (deformer.Acted, deformer.Held, deformer.Released) = (null, null, null);
         if (Running)
             Stop(sayGoodbye: false);
         EndSession();
