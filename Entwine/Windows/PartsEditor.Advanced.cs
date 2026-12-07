@@ -249,7 +249,6 @@ internal sealed partial class PartsEditor
                 "How much of the plug must be in for the bones to react fully.");
         }
 
-        DrawSocketFeel(socket);
         SpotField(socket, socket.Offset, v => socket.Offset = v,
             "Moves the point plugs aim for, in metres along the bone's X, Y and Z. It shows on the body while the mouse is here.");
 

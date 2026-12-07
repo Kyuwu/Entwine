@@ -336,17 +336,13 @@ internal sealed partial class MainWindow
         if (Words.IsLinked(plug))
         {
             var inside = Words.IsInside(plug);
-            PartLine(icon, name, Words.Linked(plug), Theme.Text, active: true);
+            // Fully bent is said on the same line, so the card does not jump when it comes and goes.
+            PartLine(icon, name, Words.Linked(plug) + (plug.BendLimited ? ", fully bent" : string.Empty), Theme.Text, active: true);
 
             var indent = 146f * Theme.Scale;
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + indent);
             Ui.LinkBar(inside ? plug.DepthFraction : 0f, ImGui.GetContentRegionAvail().X,
                 inside ? $"{plug.Depth * 100f:F1} cm deep" : $"{(plug.Distance - plug.Length) * 100f:F1} cm to go");
-            if (plug.BendLimited)
-            {
-                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + indent);
-                ImGui.TextColored(Theme.Muted, "bending as far as its joints allow");
-            }
 
             return;
         }

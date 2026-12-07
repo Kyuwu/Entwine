@@ -32,7 +32,6 @@ internal sealed partial class PartsEditor
     private readonly List<(string Hand, string What)> nowAct = new();
 
     // Which of the three things a hand may do at a place the ticks on the places show and change.
-    private Allow allowShown = Allow.Rest;
     private static readonly string[] KeyWords = ["no key", "Alt", "Ctrl", "Shift"];
 
     // Whether some hand goes round the one hugged this frame, and whether some hand is placed meanwhile.
@@ -132,12 +131,6 @@ internal sealed partial class PartsEditor
             adjustingPlace = null;
         }
 
-        // With petting and holding on, each place says three things: a small choice says which the ticks are about.
-        if (!Config.ActsEnabled)
-            allowShown = Allow.Rest;
-        else
-            DrawAllowChoice(mine, name);
-
         DrawSpotChips(setup, member, has, adult);
         if (mine)
             GuideMarks.Row("touch-places", placesTop);
@@ -146,23 +139,6 @@ internal sealed partial class PartsEditor
         if (Config.ActsEnabled)
             DrawOwnersLimits(setup, mine, name);
         Ui.EndCard();
-    }
-
-    /// <summary> Three small chips above the places: which of the things a hand may do there the ticks below show and change. </summary>
-    private void DrawAllowChoice(bool mine, string name)
-    {
-        var whose = mine ? "you" : name;
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Faint, "A hand may");
-        ImGui.SameLine(0f, 8f * S);
-        if (Ui.Chip("Rest", FontAwesomeIcon.HandPaper, allowShown == Allow.Rest, Theme.Blend(0.5f), $"Ticks show where a hand may rest on {whose}."))
-            allowShown = Allow.Rest;
-        ImGui.SameLine(0f, 4f * S);
-        if (Ui.Chip("Hold", FontAwesomeIcon.HandRock, allowShown == Allow.Grab, Theme.Blend(0.5f), $"Ticks show where a hand may hold {whose}."))
-            allowShown = Allow.Grab;
-        ImGui.SameLine(0f, 4f * S);
-        if (Ui.Chip("Pet", FontAwesomeIcon.HandSparkles, allowShown == Allow.Pet, Theme.Blend(0.5f), $"Ticks show where a hand may pet {whose}."))
-            allowShown = Allow.Pet;
     }
 
     /// <summary> What the body's owner has the last word on, whoever holds or pets: how soft the body is, and who gets to see. Shown once some place allows it. </summary>
@@ -1075,10 +1051,11 @@ internal sealed partial class PartsEditor
         var first = true;
         foreach (var template in PartTemplates.Spots)
         {
-            if ((template.Adult && !adult) || (!template.Rests && allowShown == Allow.Rest))
+            if (template.Adult && !adult)
                 continue;
 
-            var on = PartTemplates.Allows(setup, template.Id, allowShown);
+            // One switch a place: on, a hand may rest there, hold and pet.
+            var on = PartTemplates.IsOffered(setup, template.Id);
             var onBody = has == null || Array.TrueForAll(template.Needs, has.Contains);
 
             // A tick when it is on, plain when it is off: the state reads at a glance.
@@ -1096,16 +1073,15 @@ internal sealed partial class PartsEditor
             // Lights up while a hand rests there.
             var touchedBy = TouchedBy(member, template.Id);
             var colour = touchedBy != null ? Theme.Blue : Theme.Blend(0.5f);
-            var what = allowShown switch { Allow.Grab => " Ticked: hands may hold here.", Allow.Pet => " Ticked: hands may pet here.", _ => string.Empty };
             var tip = !onBody
                 ? $"{template.Description} This body lacks the bones for it."
-                : touchedBy != null ? $"{template.Description}{what} Right now: {touchedBy}." : template.Description + what;
+                : touchedBy != null ? $"{template.Description} Right now: {touchedBy}." : template.Description;
 
             ImGui.PushID(template.Id);
             ImGui.BeginDisabled(!onBody);
             if (Ui.Chip(template.Label, mark, on && onBody, colour, tip))
             {
-                PartTemplates.SetAllow(setup, template.Id, allowShown, !on);
+                PartTemplates.SetOffered(setup, template.Id, !on);
                 Config.Save();
             }
 

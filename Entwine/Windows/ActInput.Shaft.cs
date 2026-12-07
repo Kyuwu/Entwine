@@ -90,7 +90,7 @@ internal sealed partial class ActInput
     /// <summary> Both hands for a shaft, one behind the other: where both get to it. False where only one does; then that one alone. </summary>
     private bool TwoOnShaft(Press started, in Hit over)
     {
-        if (!over.Spot.IsShaft || rightHand == null || leftHand == null || !LinkEngine.Reaches(rightHand, over.World, 1f) || !LinkEngine.Reaches(leftHand, over.World, 1f))
+        if (!over.Spot.IsShaft || rightHand == null || leftHand == null || !LinkEngine.Reaches(rightHand, over.World, 1f, both: true) || !LinkEngine.Reaches(leftHand, over.World, 1f, both: true))
             return false;
 
         started.Hands.Add(new Doing(true, ++serial, false));

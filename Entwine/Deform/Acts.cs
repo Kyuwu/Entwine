@@ -156,6 +156,18 @@ internal sealed partial class ActRun
     /// <summary> Where the act last had the hand, in its own body's model space, with palm and fingers: where it comes back from. </summary>
     public Vector3 GoalModel, GoalPalm, GoalFingers;
 
+    /// <summary>
+    /// The hand's turn against its forearm as the act took it, where something had turned it (a hold, a hug), and whether
+    /// so; otherwise the animation's own counts. The wrist goes over from there (see LinkEngine.SkinLie).
+    /// </summary>
+    public Quaternion FromJoint = Quaternion.Identity;
+    public bool FromJointSet;
+
+    /// <summary> The hand's turn against its forearm as the act last had it: what it keeps on its way back, fading to the animation's. </summary>
+    public Quaternion EndJoint = Quaternion.Identity;
+    public bool EndJointSet;
+    public float EndForearm;
+
     /// <summary> The place as it was last seen, in the world: for while its owner is not drawn for a moment. </summary>
     public Vector3 Point, Normal;
 

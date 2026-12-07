@@ -65,6 +65,11 @@ internal static class ShareCode
             // Older plugins skip what they do not know; a setup from one of them reacts as a new one does.
             Reacts = setup.Reacts,
             ReactStrength = setup.ReactStrength,
+
+            // The same for the face and the trembling; with adult content off neither goes out.
+            Expression = adult ? setup.Expression : string.Empty,
+            Excited = adult && setup.Excited,
+            ExcitedStrength = setup.ExcitedStrength,
         };
 
         return Encode(trimmed);

@@ -91,8 +91,15 @@ internal sealed partial class ActInput
     private Vector2 handAt;
     private bool handShown;
 
-    /// <summary> One hand of a press: which, and the number its ask goes by. The second hand of a both-hands press is the first one mirrored. </summary>
-    private readonly record struct Doing(bool Right, int Serial, bool Mirrored);
+    /// <summary>
+    /// One hand of a press: which, and the number its ask goes by. The second hand of a both-hands press is the first one
+    /// mirrored, on the other side; on a place that has no other side, beside it, both <see cref="Aside"/> metres across
+    /// the skin from where it was pressed, each toward its own side.
+    /// </summary>
+    private readonly record struct Doing(bool Right, int Serial, bool Mirrored, float Aside = 0f);
+
+    /// <summary> How far apart from where it was pressed two hands on one place go, each to its own side, in metres along the skin. </summary>
+    private const float BothAside = 0.055f;
 
     private sealed class Press
     {
@@ -453,13 +460,27 @@ internal sealed partial class ActInput
             var crossed = Vector3.Distance(left, over.World) + Vector3.Distance(right, twin.WorldPos);
             var rightHere = straight <= crossed;
 
-            // Never a hand round to the other side of its own body where the other way has both hands get there.
-            var straightGoes = LinkEngine.Reaches(rightHand, over.World, 1f) && LinkEngine.Reaches(leftHand, twin.WorldPos, 1f);
-            var crossedGoes = LinkEngine.Reaches(leftHand, over.World, 1f) && LinkEngine.Reaches(rightHand, twin.WorldPos, 1f);
+            // Never a hand round to the other side of its own body where the other way has both hands get there: as
+            // two hands at it together go (LinkEngine.AcrossBody), and failing that as one hand alone goes, so whichever
+            // way is picked, neither hand is turned away as across its own body.
+            bool Goes(bool both) => LinkEngine.Reaches(rightHand, over.World, 1f, both) && LinkEngine.Reaches(leftHand, twin.WorldPos, 1f, both);
+            bool CrossedGoes(bool both) => LinkEngine.Reaches(leftHand, over.World, 1f, both) && LinkEngine.Reaches(rightHand, twin.WorldPos, 1f, both);
+            var (straightGoes, crossedGoes) = (Goes(false), CrossedGoes(false));
+            if (straightGoes == crossedGoes)
+                (straightGoes, crossedGoes) = (Goes(true), CrossedGoes(true));
             if (straightGoes != crossedGoes)
                 rightHere = straightGoes;
             started.Hands.Add(new Doing(rightHere, ++serial, false));
             started.Hands.Add(new Doing(!rightHere, ++serial, true));
+        }
+        else if (both && rightHand != null && leftHand != null && !over.Spot.IsShaft
+                 && LinkEngine.Reaches(rightHand, over.World, 1f, both: true) && LinkEngine.Reaches(leftHand, over.World, 1f, both: true))
+        {
+            // A place with no other side, as the belly: both hands on it, side by side, each toward its own side.
+            LinkEngine.SkinFrame(over.Spot, out var across, out _);
+            var rightIs = Vector3.Dot(across, rightHand.ShoulderPlain - leftHand.ShoulderPlain) >= 0f ? 1f : -1f;
+            started.Hands.Add(new Doing(true, ++serial, false, rightIs * BothAside));
+            started.Hands.Add(new Doing(false, ++serial, false, -rightIs * BothAside));
         }
         else
         {
@@ -495,7 +516,7 @@ internal sealed partial class ActInput
                 press.Holding = true;
                 foreach (var hand in press.Hands)
                 {
-                    var (place, on) = hand.Mirrored ? (press.TwinSpot!, press.TwinOn) : (press.HoldSpot, press.HoldOn);
+                    var (place, on) = hand.Mirrored ? (press.TwinSpot!, press.TwinOn) : (press.HoldSpot, press.HoldOn + new Vector2(hand.Aside, 0f));
                     deformer.AskAct(mine, hand.Right, press.Owner, place.Setup.Name, ActKind.Hold, hand.Serial, on, 0f, Vector2.Zero, Mirror(press.Pull, hand.Mirrored));
                 }
             }
@@ -509,7 +530,7 @@ internal sealed partial class ActInput
 
                 foreach (var hand in press.Hands)
                 {
-                    var (place, on) = hand.Mirrored ? (press.TwinSpot!, press.TwinOn) : (press.HoldSpot, press.HoldOn);
+                    var (place, on) = hand.Mirrored ? (press.TwinSpot!, press.TwinOn) : (press.HoldSpot, press.HoldOn + new Vector2(hand.Aside, 0f));
                     deformer.HoldOn(mine, hand.Right, hand.Serial, on, Mirror(press.Pull, hand.Mirrored), place.Setup.Name);
                 }
             }
@@ -532,7 +553,7 @@ internal sealed partial class ActInput
             foreach (var hand in press.Hands)
             {
                 var place = hand.Mirrored ? press.PatTwin! : press.PatSpot;
-                deformer.AskAct(mine, hand.Right, press.Owner, place.Setup.Name, kind, hand.Serial, Mirror(press.PatOn, hand.Mirrored), strength, Mirror(way, hand.Mirrored), Vector3.Zero, strokes);
+                deformer.AskAct(mine, hand.Right, press.Owner, place.Setup.Name, kind, hand.Serial, Mirror(press.PatOn, hand.Mirrored) + new Vector2(hand.Aside, 0f), strength, Mirror(way, hand.Mirrored), Vector3.Zero, strokes);
             }
         }
 
@@ -569,7 +590,7 @@ internal sealed partial class ActInput
         {
             // Not further than the arm goes: a hand asked for past its reach would let go.
             var hand = press.Hands[0].Right ? rightHand : leftHand;
-            if (hand == null || LinkEngine.Reaches(hand, there.At, 1.05f))
+            if (hand == null || LinkEngine.Reaches(hand, there.At, 1.05f, both: press.Hands.Count > 1))
             {
                 (press.HoldSpot, press.HoldOn) = (map.Nodes[node].Spot, on);
                 pull = Vector3.Transform(beyond, Quaternion.Conjugate(press.HoldSpot.FrameRot));

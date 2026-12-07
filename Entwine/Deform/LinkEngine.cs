@@ -300,6 +300,14 @@ internal sealed class HandState
     public Quaternion WristJoint = Quaternion.Identity, WristOff = Quaternion.Identity;
     public long WristStep = -10;
 
+    /// <summary> A hand on skin, as the arm last had it (see LinkEngine.SkinLie): the palm and fingers, model space, how far its grip point was lifted off the skin, in the world, how far its forearm was rolled for it, in radians, and the step that was. </summary>
+    public Vector3 LiePalm, LieFingers;
+    public float LieLift, LieForearm, LieForearmShown, LieRoll;
+    public long LieStep = -10;
+
+    /// <summary> How fast a wrist on skin turns just now (see HandShape.Spring): an axis as long as the speed in radians a second, in the forearm's space. </summary>
+    public Vector3 WristSpin;
+
     /// <summary> How far the forearm's twist bone was turned along with the held hand last frame, in radians. </summary>
     public float WristTwist;
 
@@ -445,6 +453,9 @@ internal sealed class HandState
     public bool TouchTargetValid;
     public float TouchCatchUp, TouchCatchUpTime;
     public Vector3 TouchFrom, TouchFromPalm, TouchFromFingers;
+
+    /// <summary> How much of the way over from where it waited a resting hand still has to go, 0 to 1 (see LinkEngine.SkinLie.Approach). </summary>
+    public float TouchApproach;
 
     /// <summary>
     /// The place has come about as close to the hand's own shoulder as the arm folds (LinkEngine.FoldShare): the hand
@@ -1148,6 +1159,9 @@ internal sealed partial class LinkEngine
 
         // Hands held palm to palm close their fingers onto each other once both arms are where they go.
         CloseHeldFingers(members, dt);
+
+        // Last of all: what the bones hold of the opening and the reactions, for the log.
+        CheckHeld(members);
 
         HasWeight = any;
     }
@@ -2299,11 +2313,20 @@ internal sealed partial class LinkEngine
     private const float AcrossActKeep = 0.71f;
 
     /// <summary>
+    /// The same for one of two hands at it together (both hands on one place, or each on one of two places side by side):
+    /// out in front either hand crosses over that far, about 55 degrees to begin and 75 to keep on, so the two go
+    /// together to somebody standing a little to one side, and stay on as they shift.
+    /// </summary>
+    private const float AcrossBothTake = 0.82f;
+    private const float AcrossBothKeep = 0.97f;
+
+    /// <summary>
     /// True when a point lies round on the other side of the hand's own body: seen from the middle of the chest, more
     /// than a little toward the other arm's side. The right hand on somebody standing to the left would go straight
-    /// through its own chest; that is the left hand's to do. Right in front, either hand goes.
+    /// through its own chest; that is the left hand's to do. Right in front, either hand goes; with <paramref name="both"/>
+    /// (both hands at it together) further round.
     /// </summary>
-    public static bool AcrossBody(HandState hand, Vector3 point, bool keep)
+    public static bool AcrossBody(HandState hand, Vector3 point, bool keep, bool both = false)
     {
         if (!OwnFrame(hand, out var side, out var front, out var half))
             return false;
@@ -2315,13 +2338,13 @@ internal sealed partial class LinkEngine
         if (flat < 1e-4f)
             return false;
 
-        return -lateral / flat > (keep ? AcrossActKeep : AcrossActTake);
+        return -lateral / flat > (both ? keep ? AcrossBothKeep : AcrossBothTake : keep ? AcrossActKeep : AcrossActTake);
     }
 
-    /// <summary> Why this hand's arm does not go to a point for an act, whatever the distance: behind its own back or across its own body. Null when it does. </summary>
-    public static string? ArmWay(HandState hand, Vector3 point, bool keep)
+    /// <summary> Why this hand's arm does not go to a point for an act, whatever the distance: behind its own back or across its own body. Null when it does. See <see cref="AcrossBody"/> for <paramref name="both"/>. </summary>
+    public static string? ArmWay(HandState hand, Vector3 point, bool keep, bool both = false)
         => BehindBack(hand, point, keep) ? "behind its own back"
-            : AcrossBody(hand, point, keep) ? "across its own body"
+            : AcrossBody(hand, point, keep, both) ? "across its own body"
             : null;
 
     /// <summary>
@@ -4214,6 +4237,10 @@ internal sealed partial class LinkEngine
             hand.FoldHeld = false;
         }
 
+        // Waiting where it went, or going over from there, the hand keeps the palm and fingers it had in its own body's
+        // space as far as it has still to go, rather than lying as on the skin from wherever the forearm points meanwhile.
+        hand.TouchApproach = hand.FoldHeld ? 1f : 0f;
+
         // Back from a moment while the place's owner was not drawn, or from close by the shoulder: over from where
         // the hand waited at an arm's own pace, however far the place is now; while the place no longer wants it,
         // it stays where it waited.
@@ -4223,6 +4250,7 @@ internal sealed partial class LinkEngine
             var length = RoundLength(hand.ShoulderWorld, hand.TouchFrom, target, fold, side);
             var share = CatchUp(ref hand.TouchCatchUp, ref hand.TouchCatchUpTime, hand.TouchFrom, target, agreed ? 1f : 0f, dt, length);
             target = Round(hand.ShoulderWorld, hand.TouchFrom, target, share, fold, side);
+            hand.TouchApproach = 1f - share;
             palm = Toward(hand.TouchFromPalm, palm, share, Vector3.Zero);
             if (fingers != Vector3.Zero && hand.TouchFromFingers != Vector3.Zero)
                 fingers = Toward(hand.TouchFromFingers, fingers, share, Vector3.Zero);
@@ -4402,9 +4430,26 @@ internal sealed partial class LinkEngine
         // Fading moves the point the hand goes to, so the arm's bones always keep their length; never into the
         // shoulder. Never locked straight either, as a hug's arm (see WithinReach): a place going out of reach would
         // otherwise lock the arm in one frame, and bend it all at once as it came back.
+        // The palm on the skin as a hand on skin lies (see HandShape.OnSkin): fingers on from the forearm, the wrist as a
+        // wrist goes, rather than fingers on the way the arm reached and the wrist bent back to get them there.
+        var lie = default(SkinLie);
+        if (facing)
+        {
+            var palmOut = HandShape.HalfThickness * hand.PalmLength;
+            var skin = target + palm * palmOut;
+            lie.On = lie.Lift = true;
+            lie.Normal = Vector3.Normalize(-palmTarget);
+            (lie.Approach, lie.Given) = (hand.TouchApproach, true);
+            lie.Out = palmOut / MathF.Max(editor.WorldPerModel, 1e-4f);
+            lie.LiftShare = 1f;
+            lie.Surface = hand.Spot is { Found: true } spot && spot.Owner.Ready && !hand.FoldHeld
+                ? GripOf(spot, skin, -palm, editor)
+                : new GripSurface { Point = editor.ToModel(skin), Normal = lie.Normal };
+        }
+
         var point = Round(hand.ShoulderWorld, hand.GripWorld, InReach(hand, target), hand.Weight, hand.ReachWorld * FoldShare, RoundSide(hand, editor));
         hand.Pull = Vector3.Distance(hand.GripWorld, point);
-        var shortfall = WriteArm(hand, editor.ToModel(point), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt, softReach: true);
+        var shortfall = WriteArm(hand, editor.ToModel(point), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt, softReach: true, lie: lie);
 
         // Fingers resting on a body close only a little.
         if (hand.HasPalm && hand.Setup.FingerCurl > 0f)
@@ -4599,12 +4644,79 @@ internal sealed partial class LinkEngine
 
         public float Shortfall;
 
+        /// <summary> For a hand on skin (see <see cref="SkinLie"/>): the palm and fingers it was given, model space, how far the grip point was lifted off the skin, and how far the forearm was rolled for it, in radians. </summary>
+        public Vector3 LiePalm, LieFingers, Spin;
+        public float LieLift, LieForearm, LieForearmShown, LieRoll;
+
         public readonly bool IsFinite
             => float.IsFinite(Elbow.X + Elbow.Y + Elbow.Z + Wrist.X + Wrist.Y + Wrist.Z)
                && float.IsFinite(TurnUpper.X + TurnUpper.Y + TurnUpper.Z + TurnUpper.W)
                && float.IsFinite(TurnLower.X + TurnLower.Y + TurnLower.Z + TurnLower.W)
                && float.IsFinite(HandTurn.X + HandTurn.Y + HandTurn.Z + HandTurn.W + Twist)
                && float.IsFinite(Joint.X + Joint.Y + Joint.Z + Joint.W + Off.X + Off.Y + Off.Z + Off.W + Side.X + Side.Y + Side.Z + Roll + ForearmRoll);
+    }
+
+    /// <summary>
+    /// How a hand lies on skin, for <see cref="SolveArm"/> to work out on every pass from the forearm as it then is (see
+    /// HandShape.OnSkin): the palm toward the skin and the fingers on from the forearm, so the wrist stays natural. Model
+    /// space. Default: not on skin; the palm and fingers given to SolveArm count.
+    /// </summary>
+    private struct SkinLie
+    {
+        /// <summary> On skin: the palm and fingers come from here. </summary>
+        public bool On;
+
+        /// <summary> May go round the other way when asked far enough round (see HandShape.OnSkin): an act, which is soon over; not a hand left on a place. </summary>
+        public bool TurnOver;
+
+        /// <summary> A pet, stroking with the fingers as much as the palm (see HandShape.SkinPetExtend). </summary>
+        public bool Pet;
+
+        /// <summary>
+        /// The wrist goes where it should as a spring (HandShape.Spring), setting off and stopping gently, rather than as
+        /// a held wrist follows (HandShape.Follow): for an act, whose arm swings out and back by itself.
+        /// </summary>
+        public bool Spring;
+
+        /// <summary> Out of the skin, unit length. </summary>
+        public Vector3 Normal;
+
+        /// <summary> Where the fingers are asked to point along the skin (as round a limb), or zero for on from the forearm. </summary>
+        public Vector3 Wanted;
+
+        /// <summary>
+        /// How much of the hand's turn against its forearm is still the animation's, where the act took the hand from it,
+        /// 0 to 1: the wrist goes over from there to the one for the skin, not by a palm turned through the world. A hand
+        /// taken from a hold goes on from last frame's wrist instead (HandShape.Follow).
+        /// </summary>
+        public float FromShare;
+
+        /// <summary>
+        /// Lift the grip point off the skin by as much as a palm that does not lie flat on it (tilted, turned, not yet
+        /// there) would go into it, so the hand touches with its lowest part: the skin as <see cref="Surface"/> has it,
+        /// the palm's middle <see cref="Out"/> above it when flat.
+        /// </summary>
+        public bool Lift;
+        public GripSurface Surface;
+        public float Out;
+
+        /// <summary> How much of that lift shows, 0 to 1, as the hand comes onto the skin (the weight counts as well). </summary>
+        public float LiftShare;
+
+        /// <summary>
+        /// On its way to the skin: how far it still has to go, 1 where it set off and 0 there, with the palm and fingers it
+        /// had then and the way the fingers are to point once there, model space; see SolveArm.
+        /// </summary>
+        public float Approach;
+        public Vector3 FromPalm, FromFingers, Toward;
+
+        /// <summary> On the way there, the palm and fingers given to SolveArm are the ones to go by: the caller has mixed them from where they were. </summary>
+        public bool Given;
+
+        /// <summary> Not on skin, but keeping this turn against the forearm (a hand on its way back from an act), fading to the animation's with the weight, and the forearm's own roll that went with it (see <see cref="ForearmTakes"/>). </summary>
+        public bool KeepJoint;
+        public Quaternion Joint;
+        public float Forearm;
     }
 
     /// <summary>
@@ -4621,7 +4733,8 @@ internal sealed partial class LinkEngine
     /// </remarks>
     /// <param name="step"> The engine's step, to go on from the arm as it was last frame. Negative: work from this frame alone. </param>
     /// <param name="sideHint"> Where the elbow should go instead of the side the animation has it, in model space; zero for the animation's. </param>
-    private static ArmSolve SolveArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step = -1, float dt = 0f, Vector3 sideHint = default, bool softReach = false)
+    /// <param name="lie"> For a hand on skin: how it lies there, worked out on every pass instead of <paramref name="palmTarget"/> and <paramref name="fingersTarget"/>. </param>
+    private static ArmSolve SolveArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step = -1, float dt = 0f, Vector3 sideHint = default, bool softReach = false, in SkinLie lie = default)
     {
         var shoulder = hand.RestUpper.Pos;
         var elbow = hand.RestLower.Pos;
@@ -4655,10 +4768,36 @@ internal sealed partial class LinkEngine
             allowed = allowed.Allowing(flex, side);
         }
 
+        // How far a palm tilted off the skin would go into it at its lowest, half a palm from the grip point: the grip point is that much further out.
+        var halfPalm = 0.5f * hand.PalmLength / MathF.Max(hand.Owner.Editor?.WorldPerModel ?? 1f, 1e-4f);
+        var lift = 0f;
+
+        // Where the grip point is when the palm lies flat on the skin, whatever the act's way there has it doing now.
+        var onSkin = lie.Surface.Point + lie.Normal * lie.Out;
+
+        // A hand on skin turned far round its forearm: the forearm itself takes a share of that, as the bones of a
+        // forearm turn along its length, so the wrist's skin is not wrung (see ForearmTakes). Goes on from last frame's.
+        // An act's hand: the forearm takes a share of its roll, its roll is settled by the lie itself, and the wrist goes
+        // as a spring (SkinLie.Spring). A hand resting on a place lies as on skin but otherwise goes as a held hand does.
+        var lieRoll = (lie.On || lie.KeepJoint) && lie.Spring;
+        var lieContinued = wristContinued && hand.LieStep >= step - 1;
+
+        // Kept as it would be with the hand fully on the skin, and shown by as much as it is (on its way there, letting
+        // go, coming back after an act): the share of the hand's roll the forearm takes.
+        var lieT = lie.On ? weight * (1f - Math.Clamp(lie.FromShare, 0f, 1f)) : lie.KeepJoint ? weight : 0f;
+        var forearmLast = lieContinued ? hand.LieForearm : 0f;
+        var lieForearm = lie.On ? forearmLast : lie.KeepJoint ? lie.Forearm : 0f;
+
+        // What of the forearm's roll was shown last frame (to take back out before it is added anew), and how far the
+        // grip point was lifted, model space: each goes on from there, so an act that takes over from another moves
+        // neither in a frame.
+        var shownLast = lieContinued ? hand.LieForearmShown : 0f;
+        var liftLast = lieContinued ? hand.LieLift / MathF.Max(hand.Owner.Editor?.WorldPerModel ?? 1f, 1e-4f) : 0f;
+
         // The grip point sits off the wrist and turns with the hand, so the wrist target is refined a few times.
         for (var pass = 0; pass < 5; pass++)
         {
-            var wristTarget = gripTarget - Vector3.Transform(gripInHand, Quaternion.Normalize(solve.HandTurn * hand.RestEnd.Rot));
+            var wristTarget = gripTarget + lie.Normal * lift - Vector3.Transform(gripInHand, Quaternion.Normalize(solve.HandTurn * hand.RestEnd.Rot));
             if (softReach)
                 wristTarget = WithinReach(shoulder, wristTarget, Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, wrist), Vector3.Distance(shoulder, wrist), weight);
 
@@ -4710,12 +4849,25 @@ internal sealed partial class LinkEngine
             if (armContinued)
             {
                 var before = Vector3.Transform(Vector3.Transform(lowerDirection, Quaternion.Conjugate(hand.RestLower.Rot)), hand.ArmLower);
-                var bone = HandShape.FollowRoll(hand.ArmLower, before, Quaternion.Normalize(solve.TurnLower * hand.RestLower.Rot), forearmNow, dt, most);
+
+                // Last frame's share of a hand's roll on skin taken back out first: it is added anew below.
+                var last = shownLast != 0f ? Quaternion.Normalize(Quaternion.CreateFromAxisAngle(before, -shownLast) * hand.ArmLower) : hand.ArmLower;
+                var bone = HandShape.FollowRoll(last, before, Quaternion.Normalize(solve.TurnLower * hand.RestLower.Rot), forearmNow, dt, most);
                 solve.TurnLower = Quaternion.Normalize(bone * Quaternion.Conjugate(hand.RestLower.Rot));
             }
 
             // However the arm has swung, the forearm is never rolled round its own length further than a forearm goes.
             solve.ForearmRoll = KeepForearm(hand, ref solve.TurnLower, solve.TurnUpper, forearmNow, armContinued);
+            if (lieRoll)
+            {
+                // Never more than a forearm's own share, whatever the arm's roll is besides: cut back to make room for that
+                // as the arm swings, it would come and go in a jolt.
+                var share = ForearmShareMost * DeformMath.RadiansPerDegree;
+                var shown = Math.Clamp(lieContinued ? HandShape.FollowAngle(shownLast, lieForearm * lieT, dt, most, HandShape.SkinShareSettle, HandShape.SkinShareFastest) : lieForearm * lieT, -share, share);
+                if (shown != 0f)
+                    solve.TurnLower = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(forearmNow, shown) * solve.TurnLower);
+                (solve.LieForearm, solve.LieForearmShown) = (lieForearm, shown);
+            }
 
             solve.HandTurn = solve.TurnLower;
             solve.Twist = 0f;
@@ -4733,8 +4885,42 @@ internal sealed partial class LinkEngine
                 ? Vector3.Transform(hand.FingersModel, Quaternion.Normalize(forearmBone * hand.WristJoint * Quaternion.Conjugate(hand.RestEnd.Rot)))
                 : Vector3.Zero;
 
-            var held = HandShape.HeldTurn(palmNow, fingersNow, palmTarget, fingersTarget, kept, hand.IsRight ? -1f : 1f);
-            var wanted = Quaternion.Normalize(Quaternion.Conjugate(forearmBone) * held * carriedHand);
+            Quaternion wanted;
+            if (lie.On)
+            {
+                // On skin: palm to it and fingers on from the forearm as it is now, tilted off it rather than bent too far.
+                var rollWas = wristContinued && hand.LieStep >= step - 1 ? hand.LieRoll : float.NaN;
+                var (palmOn, fingersOn, tilt, edge, total) = HandShape.OnSkin(forearmNow, lie.Normal, palmNow, lie.Wanted, kept, hand.IsRight ? -1f : 1f, solve.LieForearmShown, rollWas, lie.TurnOver, lie.Wanted != Vector3.Zero,
+                    lie.Given ? fingersTarget : Vector3.Zero, fingersNow, lie.Pet);
+                (solve.LiePalm, solve.LieFingers, solve.LieRoll) = (palmOn, fingersOn, total);
+                wanted = Quaternion.Normalize(Quaternion.Conjugate(forearmBone) * HandShape.TurnTo(palmNow, fingersNow, palmOn, fingersOn) * carriedHand);
+
+                // On the way there the arm swings through all sorts, and a hand laid as for the skin from wherever the
+                // forearm points on the way would turn about with it: there the palm and fingers go over in the body's
+                // own space from where they were to the skin's, as the arm brings them, and only near the skin lie as on it.
+                var away = DeformMath.SmoothStep(0.35f, 0.95f, lie.Approach);
+                if (away > 0f && (lie.Given || (lie.FromPalm != Vector3.Zero && lie.FromFingers != Vector3.Zero)))
+                {
+                    // As given, where the caller has mixed them already; otherwise mixed here.
+                    var palmWay = lie.Given ? palmTarget : MixDirection(-lie.Normal, lie.FromPalm, lie.Approach);
+                    var fingersWay = lie.Given ? (fingersTarget != Vector3.Zero ? fingersTarget : fingersOn)
+                        : MixDirection(lie.Toward != Vector3.Zero ? lie.Toward : fingersOn, lie.FromFingers, lie.Approach);
+                    var held = HandShape.HeldTurn(palmNow, fingersNow, palmWay, fingersWay, kept, hand.IsRight ? -1f : 1f);
+                    var onTheWay = Quaternion.Normalize(Quaternion.Conjugate(forearmBone) * held * carriedHand);
+                    wanted = Quaternion.Normalize(Quaternion.Slerp(wanted, onTheWay, away));
+                }
+
+            }
+            else if (lie.KeepJoint)
+            {
+                wanted = lie.Joint;
+            }
+            else
+            {
+                var held = HandShape.HeldTurn(palmNow, fingersNow, palmTarget, fingersTarget, kept, hand.IsRight ? -1f : 1f);
+                wanted = Quaternion.Normalize(Quaternion.Conjugate(forearmBone) * held * carriedHand);
+            }
+
 
             // Never bent further than a wrist goes, however the hold would have the hand: what is left over is the
             // arrangement's to find (see HandShape.ContactNormal), not the wrist's to break.
@@ -4746,9 +4932,18 @@ internal sealed partial class LinkEngine
             var off = Quaternion.Normalize(Quaternion.Conjugate(animated) * wanted);
             var along = Vector3.Normalize(Vector3.Transform(lowerDirection, Quaternion.Conjugate(hand.RestEnd.Rot)));
             var roll = HandShape.RollOf(off, along, wrap: true);
-            if (wristContinued && weight > HandShape.WayAny && float.IsFinite(hand.WristRoll) && float.IsFinite(roll))
+
+            // A hand on skin has had its roll settled already, which way round included (HandShape.OnSkin), and one on its
+            // way back from the skin keeps the turn it had: the shorter way to it is the way. Otherwise counted on from
+            // last frame's, and gone round the way it went.
+            if (!lieRoll && wristContinued && weight > HandShape.WayAny && float.IsFinite(hand.WristRoll) && float.IsFinite(roll))
                 roll = hand.WristRoll + Wrap(roll - Wrap(hand.WristRoll));
-            off = HandShape.WayRound(off, hand.WristOff, wristContinued, weight, roll, along);
+
+            // A hand on skin taken from where the animation had it goes over from there as the act comes on: the wrist
+            // turns from the animation's by as much, not through the world.
+            var taken = lie.On ? weight * (1f - Math.Clamp(lie.FromShare, 0f, 1f)) : weight;
+            if (!lieRoll)
+                off = HandShape.WayRound(off, hand.WristOff, wristContinued, taken, roll, along);
             var rolled = Math.Clamp(roll, -WristRollMost * DeformMath.RadiansPerDegree, WristRollMost * DeformMath.RadiansPerDegree);
 
             // Held all but fully, a hand rolls over no faster than a wrist rolls: hands that turn over to another
@@ -4764,16 +4959,67 @@ internal sealed partial class LinkEngine
                 off = Quaternion.Normalize(off * Quaternion.CreateFromAxisAngle(along, rolled - roll));
             (solve.Off, solve.Roll) = (off, float.IsFinite(roll) ? rolled : 0f);
 
+            if (lie.On && lieRoll && float.IsFinite(rolled))
+            {
+                // The forearm's share for the next pass: of the whole roll, its own and what is left to the hand, never
+                // faster than an arm bone rolls.
+                var share = ForearmTakes * (solve.LieForearmShown + rolled);
+                lieForearm = lieContinued ? HandShape.FollowAngle(forearmLast, share, dt, most, HandShape.SkinShareSettle, HandShape.SkinShareFastest) : share;
+            }
+
             // And the wrist goes there from where it was last frame, never faster than a wrist turns.
-            var joint = HandShape.KeepWrist(Quaternion.Normalize(animated * HandShape.Part(off, weight)), axes.Along, axes.Fingers, axes.Palm, axes.Radial, allowed);
-            solve.Joint = wristContinued ? HandShape.Follow(hand.WristJoint, joint, dt, most) : joint;
+            var joint = HandShape.KeepWrist(Quaternion.Normalize(animated * HandShape.Part(off, taken)), axes.Along, axes.Fingers, axes.Palm, axes.Radial, allowed);
+            if (lieRoll)
+            {
+                // On skin, as a spring: it sets off and stops gently however the place moves under it.
+                var spin = wristContinued && hand.LieStep >= step - 1 ? hand.WristSpin : Vector3.Zero;
+                solve.Joint = wristContinued ? HandShape.Spring(hand.WristJoint, joint, ref spin, dt, most) : joint;
+                solve.Spin = spin;
+            }
+            else
+            {
+                solve.Joint = wristContinued ? HandShape.Follow(hand.WristJoint, joint, dt, most) : joint;
+            }
+
             solve.Joint = HandShape.KeepWrist(solve.Joint, axes.Along, axes.Fingers, axes.Palm, axes.Radial, allowed);
 
             var turned = Quaternion.Normalize(forearmBone * solve.Joint * Quaternion.Conjugate(hand.RestEnd.Rot));
             solve.HandTurn = turned;
-            // The forearm's skin follows the hand round, more gently still: it has no hurry.
-            solve.Twist = HandShape.TwistAbout(Quaternion.Normalize(turned * Quaternion.Conjugate(solve.TurnLower)), forearmNow);
-            if (wristContinued)
+
+            // A hand on skin whose palm does not lie flat on it, tilted or turned or not there yet, has its grip point
+            // further out by as much as the palm's lowest corner would otherwise go in: the next pass puts it there.
+            if (lie.On && lie.Lift)
+            {
+                var palmShown = Vector3.Transform(hand.PalmModel, turned);
+                var fingersShown = Vector3.Transform(hand.FingersModel, turned);
+                var acrossShown = Vector3.Cross(palmShown, fingersShown);
+                lift = 0f;
+                for (var corner = 0; corner < 4; corner++)
+                {
+                    var at = fingersShown * ((corner & 1) == 0 ? halfPalm : -halfPalm) + acrossShown * ((corner & 2) == 0 ? PalmHalfWidth * halfPalm : -PalmHalfWidth * halfPalm);
+                    lift = MathF.Max(lift, lie.Out - lie.Surface.Distance(onSkin + at));
+                }
+
+                // Only as far as the hand has come onto the skin, and going on from last frame's at a hand's pace.
+                lift = MathF.Min(lift, halfPalm * 2f) * Math.Clamp(lie.LiftShare * weight, 0f, 1f);
+                if (lieContinued && dt > 0f)
+                {
+                    var eased = liftLast + (lift - liftLast) * (1f - MathF.Exp(-dt / LiftSettle));
+                    var pace = LiftFastest / MathF.Max(hand.Owner.Editor?.WorldPerModel ?? 1f, 1e-4f) * dt;
+                    lift = Math.Clamp(eased, liftLast - pace, liftLast + pace);
+                }
+
+                solve.LieLift = lift;
+            }
+            // The forearm's skin follows the hand round, more gently still: it has no hurry. Going on from last frame,
+            // it follows the hand however far round it is, the way it went: near half a turn the twist bone would
+            // otherwise let go of it and leave the whole of it to the wrist's skin, wrung.
+            var handTurn = Quaternion.Normalize(turned * Quaternion.Conjugate(solve.TurnLower));
+            // (A hand on skin is never turned that far round: its own share is kept within what a forearm turns.)
+            solve.Twist = wristContinued && float.IsFinite(hand.WristTwist) && !lie.On && !lie.KeepJoint
+                ? HandShape.FollowAngle(hand.WristTwist, HandShape.TwistNear(handTurn, forearmNow, hand.WristTwist), dt, most)
+                : HandShape.TwistAbout(handTurn, forearmNow);
+            if (wristContinued && (lie.On || lie.KeepJoint))
                 solve.Twist = HandShape.FollowAngle(hand.WristTwist, solve.Twist, dt, most);
         }
 
@@ -4791,6 +5037,23 @@ internal sealed partial class LinkEngine
         var radial = hand.IsRight ? Vector3.Cross(fingers, palm) : Vector3.Cross(palm, fingers);
         return new WristAxis(Vector3.Normalize(Vector3.Transform(forearm, Quaternion.Conjugate(hand.RestLower.Rot))), fingers, palm, radial);
     }
+
+    /// <summary>
+    /// How much of a hand on skin's whole roll round its forearm the forearm bone takes itself, as the bones of a forearm
+    /// turn along its length: with the twist bone at the wrist taking half of the rest (WriteArm), the skin from the
+    /// elbow to the hand turns in three even parts instead of all at the wrist.
+    /// </summary>
+    private const float ForearmTakes = 0.25f;
+
+    /// <summary> The most of a hand on skin's roll the forearm takes, in degrees (see <see cref="ForearmTakes"/>). </summary>
+    private const float ForearmShareMost = 45f;
+
+    /// <summary> Half a palm's width, as a share of half its length (wrist to the middle finger's base). </summary>
+    private const float PalmHalfWidth = 0.8f;
+
+    /// <summary> How a hand on skin's lift off it (see SkinLie.Lift) follows: in seconds, and in metres a second at the most. </summary>
+    private const float LiftSettle = 0.05f, LiftFastest = 0.15f;
+
 
     /// <summary> The most a held wrist is rolled round its forearm from where the animation has it, and the most a forearm round its own length, in degrees. </summary>
     public const float WristRollMost = 195f, ForearmRollMost = 120f;
@@ -4882,7 +5145,7 @@ internal sealed partial class LinkEngine
     /// Everything hanging on the three bones (twist bones, fingers) follows as rigid pieces. Returns how far short
     /// of the target the arm stays.
     /// </summary>
-    private static float WriteArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step, float dt, Vector3 sideHint = default, bool softReach = false)
+    private static float WriteArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step, float dt, Vector3 sideHint = default, bool softReach = false, in SkinLie lie = default)
     {
         var editor = hand.Owner.Editor!;
         var shoulder = hand.RestUpper.Pos;
@@ -4890,9 +5153,13 @@ internal sealed partial class LinkEngine
         var wrist = hand.RestEnd.Pos;
 
         hand.AppliedTurn = Quaternion.Identity;
-        var solve = SolveArm(hand, gripTarget, palmTarget, fingersTarget, facing, weight, step, dt, sideHint, softReach);
+        var solve = SolveArm(hand, gripTarget, palmTarget, fingersTarget, facing, weight, step, dt, sideHint, softReach, lie);
         if (!solve.IsFinite)
             return solve.Shortfall;
+
+        (hand.LiePalm, hand.LieFingers, hand.LieLift) = (solve.LiePalm, solve.LieFingers, solve.LieLift * editor.WorldPerModel);
+        (hand.LieForearm, hand.LieForearmShown, hand.LieRoll, hand.WristSpin, hand.LieStep)
+            = (solve.LieForearm, solve.LieForearmShown, solve.LieRoll, solve.Spin, lie.On || lie.KeepJoint ? step : -10);
 
         // What the next frame goes on from.
         hand.ArmSide = solve.Side;

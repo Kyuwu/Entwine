@@ -7,8 +7,9 @@ using Entwine.Deform;
 namespace Entwine.Windows;
 
 /// <summary>
-/// The My character tab: the parts of the character the user is playing, and one line on who gets them. This is
-/// the setup that is the user's own to decide; everybody else decides theirs.
+/// The My character tab: the parts of the character the user is playing, and one line on who gets them. And the Touch
+/// tab: how it touches and may be touched, and for grown-ups what it does while something is in it. This is the setup
+/// that is the user's own to decide; everybody else decides theirs.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -17,40 +18,67 @@ internal sealed partial class MainWindow
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
-            var local = Plugin.ObjectTable.LocalPlayer;
-            var name = local?.Name.TextValue ?? string.Empty;
-            if (local == null || name.Length == 0)
-            {
-                ImGui.Dummy(new Vector2(0f, 20f * Theme.Scale));
-                Centred("Not logged in", Theme.Text);
-                Centred("Log in to a character first.", Theme.Muted);
+            if (LocalName() is not { } name)
                 return;
-            }
 
             DrawSharingCard();
-
-            if (deformer.Find(name) == null)
-            {
-                if (Ui.BeginCard("absent", Theme.Warn))
-                {
-                    ImGui.AlignTextToFramePadding();
-                    ImGui.TextColored(Theme.Muted, "You are not in the scene yet.");
-                    const string label = "Add myself";
-                    var full = deformer.Scene.Count >= Deformer.MaxMembers;
-                    ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(label, FontAwesomeIcon.Plus));
-                    ImGui.BeginDisabled(full);
-                    if (Ui.Button(label, FontAwesomeIcon.Plus, primary: !full, tooltip: full
-                            ? $"The scene is full ({Deformer.MaxMembers}). Take someone out on the Scene tab."
-                            : "Adds your character to the scene."))
-                        deformer.Add(local);
-                    ImGui.EndDisabled();
-                }
-
-                Ui.EndCard();
-            }
-
+            DrawAbsentCard(name);
             parts.Draw(name, mine: true);
         }
+    }
+
+    /// <summary> The Touch tab: how the user's character touches and may be touched, and, for grown-ups, what it does while something is in it. </summary>
+    private void DrawTouchTab()
+    {
+        var deformer = plugin.Deformer;
+        lock (deformer.Gate)
+        {
+            if (LocalName() is not { } name)
+                return;
+
+            DrawAbsentCard(name);
+            parts.DrawTouch(name);
+        }
+    }
+
+    /// <summary> The name of the character the user is playing; null, with a word on it, while not logged in. </summary>
+    private string? LocalName()
+    {
+        var local = Plugin.ObjectTable.LocalPlayer;
+        var name = local?.Name.TextValue ?? string.Empty;
+        if (local != null && name.Length > 0)
+            return name;
+
+        ImGui.Dummy(new Vector2(0f, 20f * Theme.Scale));
+        Centred("Not logged in", Theme.Text);
+        Centred("Log in to a character first.", Theme.Muted);
+        return null;
+    }
+
+    /// <summary> While the user's own character is not in the scene: a line that says so, with a button that adds it. </summary>
+    private void DrawAbsentCard(string name)
+    {
+        var deformer = plugin.Deformer;
+        var local = Plugin.ObjectTable.LocalPlayer;
+        if (local == null || deformer.Find(name) != null)
+            return;
+
+        if (Ui.BeginCard("absent", Theme.Warn))
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Muted, "You are not in the scene yet.");
+            const string label = "Add myself";
+            var full = deformer.Scene.Count >= Deformer.MaxMembers;
+            ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(label, FontAwesomeIcon.Plus));
+            ImGui.BeginDisabled(full);
+            if (Ui.Button(label, FontAwesomeIcon.Plus, primary: !full, tooltip: full
+                    ? $"The scene is full ({Deformer.MaxMembers}). Take someone out on the Scene tab."
+                    : "Adds your character to the scene."))
+                deformer.Add(local);
+            ImGui.EndDisabled();
+        }
+
+        Ui.EndCard();
     }
 
     /// <summary>

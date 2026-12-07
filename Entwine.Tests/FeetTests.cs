@@ -171,8 +171,9 @@ internal static class FeetTests
                 if (hand.Act is not { Phase: ActPhase.Stroke })
                     continue;
 
+                // The palm's middle further out by as much as it tilts off the foot (HandShape.OnSkin), its lowest part on it.
                 strokes++;
-                worstGap = MathF.Max(worstGap, Vector3.Distance(hand.ShownGripWorld, hand.Act.Point + hand.Act.Normal * (HandShape.HalfThickness * hand.PalmLength)));
+                worstGap = MathF.Max(worstGap, Vector3.Distance(hand.ShownGripWorld, hand.Act.Point + hand.Act.Normal * (HandShape.HalfThickness * hand.PalmLength + hand.LieLift)));
             }
 
             var lowest = actor.WorldNow("j_te_l").Y;
@@ -187,11 +188,13 @@ internal static class FeetTests
                 world.Frame();
             }
 
-            var gap = Vector3.Distance(hand.ShownGripWorld, foot.WorldPos + foot.WorldOut * (HandShape.HalfThickness * hand.PalmLength));
+            // Where the palm does not lie flat on it (the wrist kept as a wrist goes: HandShape.OnSkin), the middle of the
+            // palm is that much further out, its lowest part on the foot.
+            var gap = Vector3.Distance(hand.ShownGripWorld, foot.WorldPos + foot.WorldOut * (HandShape.HalfThickness * hand.PalmLength + hand.LieLift));
             var palm = new HandBody(actor, "l");
             var below = palm.Fingers.Min(f => MathF.Min(f.From.Y, f.To.Y)) - palm.Fingers.First().Radius;
-            t.Check($"feet: {what}, a hold holds the foot ({gap * 100f:F1} cm from the place), and no finger goes through the floor ({below * 100f:F1} cm above it at the lowest)",
-                hand.Act is { Phase: ActPhase.Held } && gap < 0.03f && below > -0.005f && b.GrabbedLevel > 0.3f);
+            t.Check($"feet: {what}, a hold holds the foot ({gap * 100f:F1} cm from the place, the palm's middle {hand.LieLift * 100f:F1} cm further out where it tilts), and no finger goes through the floor ({below * 100f:F1} cm above it at the lowest)",
+                hand.Act is { Phase: ActPhase.Held } && gap < 0.03f && hand.LieLift < 0.04f && below > -0.005f && b.GrabbedLevel > 0.3f);
             hand.Asked = null;
             world.Run(200);
             t.Check($"feet: {what}, afterwards all is as it was", hand.Act == null && actor.PoseIsUntouched(out _) && target.PoseIsUntouched(out _));

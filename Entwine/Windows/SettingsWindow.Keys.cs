@@ -11,7 +11,7 @@ internal sealed partial class SettingsWindow
         if (Ui.BeginCard("keys"))
         {
             // The keys do nothing while petting and holding is off; its switch is on the Touch card.
-            Ui.Section(Config.ActsEnabled ? "Pet and hold" : "Pet and hold (off: switch it on in My character, Touch)");
+            Ui.Section(Config.ActsEnabled ? "Pet and hold" : "Pet and hold (off: switch it on in the Touch tab)");
             var one = Config.ActKey;
             if (Ui.ChoiceRow("One hand", "Hold it and click someone: left button for the left hand, right for the right.", ref one, ActInput.KeyNames))
             {

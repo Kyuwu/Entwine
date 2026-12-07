@@ -260,8 +260,10 @@ internal static class TouchTests
         world.Run(90);
         var spot = right.Spot!;
         var palm = HandLookTests.Palm(one, "r");
-        var onSkin = Vector3.Distance(right.ShownGripWorld, right.MeetWorld);
-        t.Check($"touch: the hand rests there (strength {right.Weight:F2}, {onSkin * 100f:F1} cm from the spot)", right.Weight > 0.99f && onSkin < 0.02f);
+        // Where the palm does not lie flat on the skin (the wrist kept as a wrist goes: HandShape.OnSkin), its middle is that
+        // much further out, its lowest part on the skin.
+        var onSkin = Vector3.Distance(right.ShownGripWorld, right.MeetWorld + spot.WorldOut * right.LieLift);
+        t.Check($"touch: the hand rests there (strength {right.Weight:F2}, {onSkin * 100f:F1} cm from the spot, the palm's middle {right.LieLift * 100f:F1} cm further out where it tilts)", right.Weight > 0.99f && onSkin < 0.02f && right.LieLift < 0.04f);
         t.Check($"touch: palm against the body ({Vector3.Dot(palm, -spot.WorldOut):F2} along the way into it)", Vector3.Dot(palm, -spot.WorldOut) > 0.8f);
         t.Check("touch: and it says so", world.Notes.Any(n => n.Contains("One \"Right hand\" touches Two \"Left side of the waist\"")));
         t.Check("touch: the body touched is left as it is", two.PoseIsUntouched(out _));

@@ -43,7 +43,7 @@ internal static partial class PairingChecks
         var handsBefore = theirs.Hands!.Count;
         var spotsBefore = mine.Spots!.Count;
         old.Prepare();
-        Check("companions, settings: settings from before companions are brought to the new version", old.Version == Configuration.CurrentVersion && Configuration.CurrentVersion == 10);
+        Check("companions, settings: settings from before companions are brought to the new version", old.Version == Configuration.CurrentVersion && Configuration.CurrentVersion >= 10);
         Check("companions, settings: and have no companions, as an empty list", old.Companions is { Count: 0 });
         Check("companions, settings: every switch is as it was",
             old is { Enabled: true, AdultContent: true, DebugSetups: true, PartyMode: true, ActsEnabled: true, ShareWithPairs: true, GuideShown: true, HandsEnabled: true });
@@ -59,7 +59,18 @@ internal static partial class PairingChecks
 
         var fresh = new Configuration();
         fresh.Prepare();
-        Check("companions, settings: a new user has no companions", fresh.Companions is { Count: 0 } && fresh.Version == 10);
+        Check("companions, settings: a new user has no companions", fresh.Companions is { Count: 0 } && fresh.Version == Configuration.CurrentVersion);
+
+        // Version 11: a place is one switch. One that allowed only some of resting, holding and petting allows all three;
+        // one that allowed none stays off.
+        var partial = new CharacterSetup { Name = "Partial" };
+        PartTemplates.SetAllow(partial, PartTemplates.Waist, Allow.Pet, true);
+        var fromTen = new Configuration { Version = 10, Setups = [partial] };
+        fromTen.Prepare();
+        var upgraded = fromTen.Setups![0];
+        Check("settings: from version 10, a place that allowed only petting allows resting and holding too",
+            PartTemplates.Allows(upgraded, PartTemplates.Waist, Allow.Rest) && PartTemplates.Allows(upgraded, PartTemplates.Waist, Allow.Grab) && PartTemplates.Allows(upgraded, PartTemplates.Waist, Allow.Pet));
+        Check("settings: and a place that allowed nothing stays off", !PartTemplates.IsOffered(upgraded, PartTemplates.Head));
 
         // Preparing twice changes nothing more.
         old.Companions = [new CompanionConfig { Name = "Lina Faye" }];
@@ -112,7 +123,7 @@ internal static partial class PairingChecks
         var fromEight = JsonConvert.DeserializeObject<Configuration>(eightText, settings)!;
         fromEight.Prepare();
         Check("companions, settings: companions saved before they could look at the user or stand in them are brought to the new version",
-            !eightText.Contains("LooksAtMe") && !eightText.Contains("StandsInMe") && fromEight is { Version: 10, Enabled: true } && fromEight.Companions is { Count: 2 });
+            !eightText.Contains("LooksAtMe") && !eightText.Contains("StandsInMe") && fromEight.Version == Configuration.CurrentVersion && fromEight is { Enabled: true } && fromEight.Companions is { Count: 2 });
         Check("companions, settings: and each looks at the user while it is their target and does not stand in them, as a new one does",
             fromEight.Companions!.All(c => c is { LooksAtMe: CompanionGaze.WhenTargeted, StandsInMe: false }));
         Check("companions, settings: with everything else of theirs as it was",
@@ -134,7 +145,7 @@ internal static partial class PairingChecks
         var loaded = JsonConvert.DeserializeObject<Configuration>(cut, settings)!;
         loaded.Prepare();
         Check("companions, settings: a file from before, without any list of companions, loads with none and with its setups",
-            !cut.Contains("\"Companions\"") && loaded.Companions is { Count: 0 } && loaded is { Version: 10, DebugSetups: true } && loaded.Setups is { Count: 1 } && loaded.Setups[0].Name == "Brio Two");
+            !cut.Contains("\"Companions\"") && loaded.Companions is { Count: 0 } && loaded.Version == Configuration.CurrentVersion && loaded is { DebugSetups: true } && loaded.Setups is { Count: 1 } && loaded.Setups[0].Name == "Brio Two");
 
         // ---- what's new: which version the user last looked at ----
         // A first start has nothing new to it: the version that is running counts as seen, and the guide opens instead.
@@ -198,9 +209,9 @@ internal static partial class PairingChecks
         Check("companions: targeting, trying its look again, calling it or playing a pose on one that is not out does nothing at all",
             service.OutCount == 0 && !service.View(made).Out && service.View(made).Note.Length == 0 && game.Config.Companions!.Contains(made));
 
-        // The window has a tab of its own for them, between the scene and the user's own character.
+        // The window has a tab of its own for them, between the scene and the user's own character; touch comes last.
         var tabs = Enum.GetNames<Entwine.Windows.MainWindow.Tab>();
-        Check($"companions: the main window's tabs are Scene, Companions, My character ({string.Join(", ", tabs)})", tabs.SequenceEqual(["Scene", "Companions", "Mine"]));
+        Check($"companions: the main window's tabs are Scene, Companions, My character, Touch ({string.Join(", ", tabs)})", tabs.SequenceEqual(["Scene", "Companions", "Mine", "Touch"]));
 
         // Deleting is asked for and done in the next tick, like everything that touches the game.
         service.AskDelete(second);

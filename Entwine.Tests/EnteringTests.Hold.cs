@@ -165,12 +165,14 @@ internal static partial class EnteringTests
 
     // ---- the amounts, for the skin ----
 
-    /// <summary> A measure of a body's models that says how much of the skin its bones carry. </summary>
-    private static BodySurface Carrying(params (string Bone, float Most)[] bones)
+    /// <summary> A measure of a body's models that says how much of the skin its bones carry, at the most and on average (0: not known). </summary>
+    private static BodySurface Carrying(params (string Bone, float Most)[] bones) => Carrying(bones.Select(b => (b.Bone, b.Most, 0f)).ToArray());
+
+    private static BodySurface Carrying(params (string Bone, float Most, float Typical)[] bones)
     {
         var surface = new BodySurface();
-        foreach (var (bone, most) in bones)
-            surface.SetCarry(bone, most);
+        foreach (var (bone, most, typical) in bones)
+            surface.SetCarry(bone, most, typical);
         return surface;
     }
 
@@ -187,24 +189,33 @@ internal static partial class EnteringTests
             return Spread(body, "iv_inshin_l", "iv_inshin_r");
         }
 
+        // The edge goes out about as far as the plug is thick; the bones as much further as the edge follows them less
+        // (on Rue+ 16 % on average), but never so far that the skin they carry most goes past 3.5 cm, nor past 11 cm.
         var guessed = SidesWith(null, out var world, out var b);
         var e = b.Sockets[0].Enter;
         var skin = LinkEngine.LabiaSkin * e.Open * Math.Clamp(e.Girth, 0.6f, 1.8f);
-        t.Near("skin: all the way in, the sides' bones are as far apart as it takes for their skin to go out 1.2 cm each, where a third of it follows them as on Rue+",
-            guessed, 2f * skin / LinkEngine.SideCarry, 0.002f);
-        t.Check($"skin: that is {guessed * 100f:F1} cm between the bones for {2f * skin * 100f:F1} cm across of skin, fully open ({e.Open:F2})", e.Open > 0.9f && guessed > 0.06f);
+        float Bone(float edge, float most) => MathF.Min(MathF.Min(skin / edge, 0.035f / most), LinkEngine.SideBoneMost);
+        t.Near("skin: all the way in, the sides' bones are as far apart as it takes for the edge to go round the plug, where the edge follows them 16 % as on Rue+",
+            guessed, 2f * Bone(LinkEngine.SideEdgeCarry, LinkEngine.SideCarry), 0.002f);
+        t.Check($"skin: that is {guessed * 100f:F1} cm between the bones for an edge {2f * skin * 100f:F1} cm wider, fully open ({e.Open:F2}), as thick as a plug ({skin * 100f:F1} cm a side)",
+            e.Open > 0.9f && guessed > 0.15f && skin > 0.012f);
 
         var line = world.Notes.FirstOrDefault(n => n.Contains("opens ", StringComparison.Ordinal) && n.Contains(" cm across", StringComparison.Ordinal));
-        t.Check($"skin: the log says how far it opens, and how far the bones went (\"{line}\")",
-            line != null && line.Contains($"opens {2f * skin * 100f:F1} cm across", StringComparison.Ordinal) && line.Contains($"each {skin / LinkEngine.SideCarry * 100f:F1} cm out", StringComparison.Ordinal)
-            && line.Contains("not measured", StringComparison.Ordinal) && Count(world, " cm across") == 1);
+        var outEach = Bone(LinkEngine.SideEdgeCarry, LinkEngine.SideCarry);
+        var said = line == null ? null : System.Text.RegularExpressions.Regex.Match(line, @"opens (\d+[.,]\d) cm across at its edge: .* each (\d+[.,]\d) cm out");
+        float Said(int group) => said is { Success: true } ? float.Parse(said.Groups[group].Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture) : -1f;
+        t.Check($"skin: the log says how far its edge opens, and how far the bones went (\"{line}\")",
+            MathF.Abs(Said(2) - outEach * 100f) < 0.15f && MathF.Abs(Said(1) - 2f * Said(2) * LinkEngine.SideEdgeCarry) < 0.06f
+            && line!.Contains("not measured", StringComparison.Ordinal) && Count(world, " cm across") == 1);
 
-        var half = SidesWith(Carrying(("iv_inshin_l", 0.5f), ("iv_inshin_r", 0.5f)), out var measuredWorld, out _);
-        var whole = SidesWith(Carrying(("iv_inshin_l", 1f), ("iv_inshin_r", 1f)), out _, out _);
-        var hardly = SidesWith(Carrying(("iv_inshin_l", 0.02f), ("iv_inshin_r", 0.02f)), out _, out _);
-        t.Check($"skin: measured, the bones go as far as the skin follows them less ({half * 100f:F1} cm at a half, {whole * 100f:F1} at all of it), never absurdly far ({hardly * 100f:F1} cm where it hardly follows)",
-            MathF.Abs(half - 2f * skin / 0.5f) < 0.002f && MathF.Abs(whole - 2f * skin) < 0.001f && MathF.Abs(hardly - 2f * skin / LinkEngine.SideCarryLeast) < 0.004f
+        var half = SidesWith(Carrying(("iv_inshin_l", 0.6f, 0.5f), ("iv_inshin_r", 0.6f, 0.5f)), out var measuredWorld, out _);
+        var whole = SidesWith(Carrying(("iv_inshin_l", 1f, 1f), ("iv_inshin_r", 1f, 1f)), out _, out _);
+        var hardly = SidesWith(Carrying(("iv_inshin_l", 0.02f, 0.02f), ("iv_inshin_r", 0.02f, 0.02f)), out _, out _);
+        var mostOnly = SidesWith(Carrying(("iv_inshin_l", 0.33f), ("iv_inshin_r", 0.33f)), out _, out _);
+        t.Check($"skin: measured, the bones go as far as the edge follows them less ({half * 100f:F1} cm at a half, {whole * 100f:F1} at all of it), never absurdly far ({hardly * 100f:F1} cm where it hardly follows)",
+            MathF.Abs(half - 2f * skin / 0.5f) < 0.002f && MathF.Abs(whole - 2f * skin) < 0.001f && MathF.Abs(hardly - 2f * LinkEngine.SideBoneMost) < 0.004f
             && measuredWorld.Notes.Any(n => n.Contains(" cm across", StringComparison.Ordinal) && n.Contains("(measured)", StringComparison.Ordinal)));
+        t.Check($"skin: a measure of the most only leaves the edge as on Rue+ ({mostOnly * 100f:F1} cm, as unmeasured {guessed * 100f:F1})", MathF.Abs(mostOnly - guessed) < 0.002f);
     }
 
     private static void BulgesBySkin(T t)

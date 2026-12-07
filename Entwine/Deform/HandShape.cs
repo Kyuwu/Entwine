@@ -394,6 +394,263 @@ internal static class HandShape
     /// <summary> A direction with the part along <paramref name="normal"/> taken out. Not unit length. </summary>
     private static Vector3 Flat(Vector3 direction, Vector3 normal) => direction - normal * Vector3.Dot(direction, normal);
 
+    /// <summary>
+    /// How far a hand on skin lets its wrist bend back or forward before the palm tilts off the skin instead, in degrees:
+    /// a comfortable share of <see cref="ExtendMost"/> and <see cref="FlexMost"/>, so the wrist never has to sit at its limit.
+    /// </summary>
+    public const float SkinExtend = 36f, SkinFlex = 40f;
+
+    /// <summary>
+    /// The same for a pet, which strokes with the fingers as much as the palm: the wrist bends less and the palm tilts
+    /// further (<see cref="SkinPetTiltMost"/>), the fingers along the skin rather than the wrist bent back.
+    /// </summary>
+    public const float SkinPetExtend = 24f, SkinPetFlex = 32f, SkinPetTiltMost = 40f;
+
+    /// <summary> How far a palm on skin tilts off it at the most, in degrees, so the wrist bends less: past that, the wrist's own limits take the rest. </summary>
+    public const float SkinTiltMost = 16f;
+
+    /// <summary> How much of what a wrist bends sideways a hand on skin uses to point its fingers the way they are asked, rather than on from the forearm. </summary>
+    public const float SkinSideShare = 0.6f;
+
+    /// <summary>
+    /// How a hand lies on skin with a natural wrist: the fingers on along the skin the way the forearm points, so the hand
+    /// goes on from the forearm instead of turning back; turned toward <paramref name="fingersWanted"/> no further than
+    /// <see cref="SkinSideShare"/> of what the wrist bends sideways; the palm flat on the skin where the wrist bends that far
+    /// comfortably (<see cref="SkinExtend"/>, <see cref="SkinFlex"/>), otherwise tilted off it, by up to
+    /// <see cref="SkinTiltMost"/>: the fingers' end first where the forearm comes into the skin, the heel of the hand
+    /// first where it comes from beyond it. Everything changes smoothly with the forearm.
+    /// </summary>
+    /// <param name="forearm"> Elbow to wrist, unit length. </param>
+    /// <param name="normal"> Out of the skin, unit length. </param>
+    /// <param name="palmNow"> Which way the palm faces as the forearm carries the hand, unit length: where the forearm points straight into the skin, the hand bends straight back from there. </param>
+    /// <param name="fingersWanted"> Where the fingers are asked to point along the skin, as round a limb; zero for on from the forearm. </param>
+    /// <param name="fingersKept"> Where the fingers pointed last frame, or zero: where the forearm says little, that counts. </param>
+    /// <param name="radialSign"> As for <see cref="HeldTurn"/>. </param>
+    /// <param name="rollBefore"> How far round its length the forearm has already been turned for this, in radians: counts toward <see cref="SkinRollMost"/>. </param>
+    /// <param name="rollWas"> The whole roll last frame (see the result's Roll), or not a number: half a turn round is either way, and this says which. </param>
+    /// <param name="wantedEitherWay"> <paramref name="fingersWanted"/> or the other way will do (round a limb from either side). </param>
+    /// <param name="pet"> A pet: the wrist bends less and the palm tilts further (<see cref="SkinPetExtend"/>). </param>
+    /// <param name="turnOver"> Asked for far enough round the other way, the hand goes round that way. Without, it stays turned back as far as it goes, however far round it is asked for: for a hand that stays on a place while the arm does whatever an emote has it do, which would otherwise wind it round and round. </param>
+    /// <returns>
+    /// The palm's direction and the fingers' (unit, at a right angle); the tilt off the skin in radians: above zero the
+    /// fingers' end is nearer the skin, below zero the heel; how far the hand was turned back round the forearm from facing
+    /// the skin, in radians (its edge then nearer); and the whole roll round the forearm from where it carried the hand,
+    /// <paramref name="rollBefore"/> included.
+    /// </returns>
+    public static (Vector3 Palm, Vector3 Fingers, float Tilt, float Edge, float Roll) OnSkin(Vector3 forearm, Vector3 normal, Vector3 palmNow, Vector3 fingersWanted, Vector3 fingersKept, float radialSign,
+        float rollBefore = 0f, float rollWas = float.NaN, bool turnOver = true, bool wantedEitherWay = false, Vector3 fingersBase = default, Vector3 fingersNow = default, bool pet = false)
+    {
+        // On from the forearm, laid along the skin.
+        var flat = Flat(forearm, normal);
+        var length = flat.Length();
+        var fingers = length > 1e-6f ? flat / length : Vector3.Zero;
+
+        // Given a way to start from instead (a hand left on a place, whose arm an emote may swing round anywhere: the
+        // way from the forearm would swing round with it), from there, turned toward on from the forearm only as far
+        // as the wrist bends sideways.
+        var based = Flat(fingersBase, normal);
+        if (based.LengthSquared() > 1e-4f)
+        {
+            based = Vector3.Normalize(based);
+            if (length > 1e-3f)
+            {
+                var toward = Signed(based, fingers, -normal);
+                var (low, high) = radialSign > 0f ? (-UlnarMost, RadialMost) : radialSign < 0f ? (-RadialMost, UlnarMost) : (-WristSideways, WristSideways);
+                var bend = SoftClamp(toward, low * Degree, high * Degree, 6f * Degree) * (1f - DeformMath.SmoothStep(140f * Degree, 178f * Degree, MathF.Abs(toward)))
+                           * DeformMath.SmoothStep(0.1f, 0.3f, length);
+                fingers = Vector3.Normalize(Vector3.Transform(based, Quaternion.CreateFromAxisAngle(-normal, bend)));
+            }
+            else
+            {
+                fingers = based;
+            }
+
+            length = 1f;
+        }
+
+        // A forearm almost straight into the skin (or out of it) says little about that: the hand then bends straight
+        // back (or forward) from where the forearm carries it, without turning round it, and what it had last frame counts.
+        var lost = 1f - DeformMath.SmoothStep(0.04f, 0.2f, length);
+        if (lost > 0f)
+        {
+            var kept = Flat(fingersKept, normal);
+            var fallback = kept.LengthSquared() > 1e-4f ? kept : Flat(Vector3.Dot(forearm, normal) < 0f ? -palmNow : palmNow, normal);
+            var mixed = fingers * (1f - lost) + (fallback.LengthSquared() > 1e-8f ? Vector3.Normalize(fallback) : Vector3.Zero) * lost;
+            if (mixed.LengthSquared() > 1e-8f)
+                fingers = Vector3.Normalize(mixed);
+        }
+
+        if (fingers == Vector3.Zero)
+        {
+            var any = Flat(MathF.Abs(normal.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX, normal);
+            fingers = Vector3.Normalize(any);
+        }
+
+        // Toward where they are asked to point, as far as a wrist bends sideways comfortably; nearly the other way, not at all.
+        // A forearm that comes down onto the skin steeply leaves the way along it to the forearm's roll: there they point
+        // as asked (round a limb, a foot), however far that is from on along the forearm.
+        var palm = -normal;
+        var wanted = Flat(fingersWanted, normal);
+        if (wanted.LengthSquared() > 0.01f)
+        {
+            var free = 1f - DeformMath.SmoothStep(0.35f, 0.75f, length);
+            if (free > 0f)
+            {
+                // Round a limb either way will do: the way the hand gets to by bending straight back, without turning round.
+                var across = Vector3.Normalize(wanted);
+                var back = Flat(Vector3.Dot(forearm, normal) < 0f ? -palmNow : palmNow, normal);
+                if (wantedEitherWay && Vector3.Dot(across, back) < 0f)
+                    across = -across;
+                var freed = fingers * (1f - free) + across * free;
+                if (freed.LengthSquared() > 1e-6f)
+                    fingers = Vector3.Normalize(freed);
+            }
+
+            var angle = Signed(fingers, Vector3.Normalize(wanted), palm);
+            var (low, high) = radialSign > 0f ? (-UlnarMost, RadialMost) : radialSign < 0f ? (-RadialMost, UlnarMost) : (-WristSideways, WristSideways);
+            var bend = SoftClamp(angle, low * SkinSideShare * Degree, high * SkinSideShare * Degree, 6f * Degree)
+                       * (1f - DeformMath.SmoothStep(140f * Degree, 178f * Degree, MathF.Abs(angle)));
+            fingers = Vector3.Normalize(Vector3.Transform(fingers, Quaternion.CreateFromAxisAngle(palm, bend)));
+        }
+
+        // How far the wrist would bend to lay the palm flat: above zero toward the palm, below back. Past what is
+        // comfortable the palm tilts off the skin instead, as far as it may.
+        var flex = MathF.Atan2(Vector3.Dot(forearm, normal), Vector3.Dot(forearm, fingers)) / Degree;
+        var (extend, forward, tiltMost) = pet ? (SkinPetExtend, SkinPetFlex, SkinPetTiltMost) : (SkinExtend, SkinFlex, SkinTiltMost);
+        var tilt = SoftOver(-flex - extend, tiltMost, 8f) - SoftOver(flex - forward, tiltMost, 8f);
+        if (tilt != 0f)
+        {
+            var (sin, cos) = MathF.SinCos(tilt * Degree);
+            (palm, fingers) = (Vector3.Normalize(-normal * cos - fingers * sin), Vector3.Normalize(fingers * cos - normal * sin));
+        }
+
+        // How far round its forearm that turns the hand from where the forearm carries it, the forearm's own share
+        // counted in. A forearm and a shoulder turn a palm only so far: past that the hand turns back round the forearm,
+        // and the skin is met by the hand's edge rather than the wrist wrung. Where the palm faces along the forearm
+        // (bent right back) roll means little, and counts as little.
+        // The turn's own part about the forearm (as the wrist's skin is wrung by it), whatever the palm does besides: a
+        // palm bent right back to face along the forearm is turned round it by where the fingers point.
+        var sure = fingersNow != Vector3.Zero ? 1f : DeformMath.SmoothStep(0.15f, 0.4f, MathF.Sqrt(MathF.Min(Flat(palmNow, forearm).LengthSquared(), Flat(palm, forearm).LengthSquared())));
+        var edge = 0f;
+        var roll = rollBefore;
+        if (sure > 0f)
+        {
+            // The shorter way round, but near half a turn the way it went last frame, so a palm asked for about as far
+            // round as it goes either way does not go round the other way and back from frame to frame; asked for
+            // further round than that the other way, it goes that way (as the forearm carries it, never in a frame).
+            roll = rollBefore + (fingersNow != Vector3.Zero
+                ? TwistAngle(TurnTo(palmNow, fingersNow, palm, fingers), forearm)
+                : Signed(Vector3.Normalize(Flat(palmNow, forearm)), Vector3.Normalize(Flat(palm, forearm)), forearm));
+            if (float.IsFinite(rollWas))
+            {
+                var counted = rollWas + Wrap(roll - rollWas);
+                if (!turnOver || MathF.Abs(counted) <= MathF.PI + SkinRollKeep * Degree)
+                    roll = counted;
+            }
+
+            var most = SkinRollMost * Degree;
+            edge = (roll - SoftClamp(roll, -most, most, 25f * Degree)) * sure;
+            if (MathF.Abs(edge) > 1e-5f)
+            {
+                var back = Quaternion.CreateFromAxisAngle(forearm, -edge);
+                (palm, fingers) = (Vector3.Normalize(Vector3.Transform(palm, back)), Vector3.Normalize(Vector3.Transform(fingers, back)));
+            }
+        }
+
+        return (palm, fingers, tilt * Degree, edge, roll);
+    }
+
+    /// <summary>
+    /// How far a hand on skin is turned round its forearm at the most, from where the forearm carries it as the animation
+    /// had it, in degrees: about what a forearm turns and a shoulder adds. The forearm takes a share of it itself.
+    /// </summary>
+    public const float SkinRollMost = 115f;
+
+    /// <summary> How far past half a turn, in degrees, a hand on skin's roll goes on the way it went before it goes round the other way. </summary>
+    public const float SkinRollKeep = 30f;
+
+
+    /// <summary>
+    /// A wrist on skin on its way to how it should be turned: as a critically damped spring, so it sets off and stops
+    /// gently whatever the turn asked for does, never faster than <see cref="WristFastest"/>, and with no more than
+    /// <paramref name="most"/> degrees left to go. <paramref name="spin"/> is its turning speed, kept from frame to frame:
+    /// an axis as long as the speed in radians a second, in the same space as the turns.
+    /// </summary>
+    public static Quaternion Spring(Quaternion from, Quaternion to, ref Vector3 spin, float deltaSeconds, float most)
+    {
+        if (Quaternion.Dot(from, to) < 0f)
+            to = Quaternion.Negate(to);
+        if (!(deltaSeconds > 0f))
+            return Follow(from, to, 0f, most);
+
+        var pace = 1f / SkinWristSettle;
+        var fastest = WristFastest * Degree;
+        var now = from;
+        var left = deltaSeconds;
+        while (left > 1e-6f)
+        {
+            var dt = MathF.Min(left, 1f / 240f);
+            left -= dt;
+            var error = Quaternion.Normalize(to * Quaternion.Conjugate(now));
+            if (error.W < 0f)
+                error = Quaternion.Negate(error);
+            var size = 2f * MathF.Acos(MathF.Min(1f, error.W));
+            var sin = MathF.Sqrt(MathF.Max(0f, 1f - error.W * error.W));
+            var away = sin > 1e-6f ? new Vector3(error.X, error.Y, error.Z) * (size / sin) : Vector3.Zero;
+            // Never changing pace or way faster than a wrist does: so it never turns one way and straight back.
+            var change = (away * (pace * pace) - spin * (2f * pace)) * dt;
+            var quickest = SkinWristQuickest * Degree * dt;
+            if (change.LengthSquared() > quickest * quickest)
+                change *= quickest / change.Length();
+            spin += change;
+            var speed = spin.Length();
+            if (speed > fastest)
+                spin *= fastest / speed;
+            speed = MathF.Min(speed, fastest);
+            if (speed * dt > 1e-7f)
+                now = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(spin / speed, speed * dt) * now);
+        }
+
+        if (!float.IsFinite(now.X + now.Y + now.Z + now.W + spin.X + spin.Y + spin.Z))
+        {
+            spin = Vector3.Zero;
+            return to;
+        }
+
+        // Never more than that left to go.
+        var gone = Follow(now, to, 0f, most);
+        return gone;
+    }
+
+    /// <summary> How quickly a wrist on skin follows (see <see cref="Spring"/>), in seconds: most of the way within about four times this. </summary>
+    public const float SkinWristSettle = 0.035f;
+
+    /// <summary> How fast a wrist on skin changes its turning speed at the most, in degrees a second each second. </summary>
+    public const float SkinWristQuickest = 5000f;
+
+    /// <summary>
+    /// How far <paramref name="excess"/> is past zero, in degrees, given smoothly: nothing well below zero, coming in
+    /// gently over <paramref name="soft"/> either side of it, and never more than <paramref name="most"/>, reached gently too.
+    /// </summary>
+    private static float SoftOver(float excess, float most, float soft)
+    {
+        if (excess <= -soft)
+            return 0f;
+        var over = excess < soft ? (excess + soft) * (excess + soft) / (4f * soft) : excess;
+
+        // As far as it is over, until near the most; then gently up to it.
+        var knee = MathF.Max(most - soft, 0f);
+        return over <= knee ? over : knee + soft * (1f - MathF.Exp(-(over - knee) / MathF.Max(soft, 1e-3f)));
+    }
+
+    /// <summary> <paramref name="value"/> kept between <paramref name="low"/> and <paramref name="high"/> (below zero and above), meeting either gently over the last <paramref name="soft"/>. </summary>
+    private static float SoftClamp(float value, float low, float high, float soft)
+    {
+        if (value >= 0f)
+            return high <= 0f ? 0f : value < high - soft ? value : high - soft * MathF.Exp(-(value - (high - soft)) / soft);
+        return low >= 0f ? 0f : value > low + soft ? value : low + soft * MathF.Exp((value - (low + soft)) / soft);
+    }
+
     /// <summary> How far a wrist may bend each way, in degrees: toward the palm, back, toward the thumb, toward the little finger. </summary>
     public readonly record struct WristLimits(float Flex, float Extend, float Radial, float Ulnar)
     {
@@ -460,6 +717,10 @@ internal static class HandShape
         var bend = Quaternion.CreateFromAxisAngle(hinge, Signed(Vector3.Normalize(flatFrom), Vector3.Normalize(flatTo), hinge));
         return Quaternion.Normalize(DeformMath.FromTo(Vector3.Normalize(Vector3.Transform(from, bend)), to) * bend);
     }
+
+    /// <summary> The turn that brings a hand whose palm and fingers point one way to point another, exactly. </summary>
+    public static Quaternion TurnTo(Vector3 palmNow, Vector3 fingersNow, Vector3 palm, Vector3 fingers)
+        => Quaternion.Normalize(Attitude(palm, fingers) * Quaternion.Conjugate(Attitude(palmNow, fingersNow)));
 
     /// <summary> The turn that puts the X axis along a palm's direction and the Y axis along its fingers. </summary>
     private static Quaternion Attitude(Vector3 palm, Vector3 fingers)
@@ -615,6 +876,21 @@ internal static class HandShape
     /// round could have got there either way, so the answer fades to nothing toward half a circle instead of
     /// jumping from one side to the other.
     /// </summary>
+    /// <summary>
+    /// How much of a turn goes around an axis, in radians, the way round nearest <paramref name="near"/> (last frame's):
+    /// counted on through half a turn rather than starting again from the other side; and never further than
+    /// <see cref="TwistMost"/> either way, nor than half a turn from what it was.
+    /// </summary>
+    public static float TwistNear(Quaternion turn, Vector3 axis, float near)
+    {
+        var twist = TwistAngle(turn, axis);
+        var counted = near + Wrap(twist - near);
+        return Math.Clamp(counted, -TwistMost * Degree, TwistMost * Degree);
+    }
+
+    /// <summary> How far the forearm's skin is turned round at the wrist at the most, either way, in degrees. </summary>
+    public const float TwistMost = 200f;
+
     public static float TwistAbout(Quaternion turn, Vector3 axis)
     {
         var twist = TwistAngle(turn, axis);
@@ -627,11 +903,18 @@ internal static class HandShape
     private const float Undecided = 160f;
 
     public static float FollowAngle(float from, float to, float deltaSeconds, float most)
+        => FollowAngle(from, to, deltaSeconds, most, ArmSettle, ArmFastest);
+
+    /// <summary> As <see cref="FollowAngle(float, float, float, float)"/>, in <paramref name="settle"/> seconds and at <paramref name="fastest"/> degrees a second at the most. </summary>
+    public static float FollowAngle(float from, float to, float deltaSeconds, float most, float settle, float fastest)
     {
         var gap = to - from;
-        var left = Left(MathF.Abs(gap) / Degree, deltaSeconds, ArmSettle, ArmFastest, most);
+        var left = Left(MathF.Abs(gap) / Degree, deltaSeconds, settle, fastest, most);
         return left < 0.01f || !float.IsFinite(left) ? to : to - MathF.Sign(gap) * left * Degree;
     }
+
+    /// <summary> How a hand on skin's share of its roll that the forearm takes follows what it should be: in seconds, and degrees a second at the most. Unhurried: it is what a body settles into. </summary>
+    public const float SkinShareSettle = 0.12f, SkinShareFastest = 140f;
 
     /// <summary>
     /// How much of a gap of <paramref name="size"/> degrees is left after one more frame of following: most of it

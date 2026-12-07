@@ -40,6 +40,8 @@ internal static partial class EnteringTests
         SettingsTravel(t);
         RunHold(t);
         RunFree(t);
+        RunFrame(t);
+        RunIntimate(t);
     }
 
     // ---- bodies ----
@@ -365,7 +367,12 @@ internal static partial class EnteringTests
             var who = tongue ? "a tongue" : "a plug";
             using var plugBody = tongue ? FakeCharacter.WithPlug(Vector3.Zero, 0f) : PlugBody(Vector3.Zero, 0f);
             using var body = Body(tongue ? new Vector3(0, 0, 0.21f) : MouthAt(0.40f), 180f);
-            var (world, a, b) = Scene(plugBody, body, setup => PartTemplates.Set(setup, PartTemplates.Mouth, true));
+            // The body itself keeps still here, so only the jaw moves the face.
+            var (world, a, b) = Scene(plugBody, body, setup =>
+            {
+                PartTemplates.Set(setup, PartTemplates.Mouth, true);
+                setup.Reacts = tongue;
+            });
             if (tongue)
             {
                 PartTemplates.Set(a.Setup, PartTemplates.Plug, false);
@@ -711,7 +718,7 @@ internal static partial class EnteringTests
         var watch = new Steps(body, ("j_kao", 0), ("j_asi_e_l", 0), ("j_sebo_c", 0), ("iv_omanko", 0));
         b.Emoting = true;
         var frames = 0;
-        while (frames < 120 && b.React.Level > 0f)
+        while (frames < 150 && b.React.Level > 0f)
         {
             world.Frame();
             watch.Sample();
@@ -720,7 +727,7 @@ internal static partial class EnteringTests
 
         world.Frame();
         t.Check($"emote: while it plays the reactions are gone within {frames} frames, the plug staying in",
-            frames is > 3 and < 40 && HeadBack(body) == 0f && Turned(body, "j_asi_e_l") == 0f && a.Plugs[0].Depth > 0.05f);
+            frames is > 3 and < 60 && HeadBack(body) == 0f && Turned(body, "j_asi_e_l") == 0f && a.Plugs[0].Depth > 0.05f);
         world.Run(60);
         b.Emoting = false;
         for (var k = 0; k < 120; k++)

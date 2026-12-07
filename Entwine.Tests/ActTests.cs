@@ -146,7 +146,8 @@ internal static class ActTests
             {
                 landedAt = frame;
                 strength = world.Engine.Landed[0].Strength;
-                palmGap = Vector3.Distance(hand.ShownGripWorld, world.Engine.Landed[0].World + place.WorldOut * (HandShape.HalfThickness * hand.PalmLength));
+                // Where the palm does not lie flat on the skin (HandShape.OnSkin), its middle is that much further out, its lowest part on it.
+                palmGap = Vector3.Distance(hand.ShownGripWorld, world.Engine.Landed[0].World + place.WorldOut * (HandShape.HalfThickness * hand.PalmLength + hand.LieLift));
             }
 
             var off = Vector3.Distance(two.WorldNow("j_mune_l"), chestBefore);

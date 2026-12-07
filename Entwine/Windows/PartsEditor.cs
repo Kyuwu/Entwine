@@ -50,23 +50,15 @@ internal sealed partial class PartsEditor
         message = string.Empty;
     }
 
-    /// <summary> The parts of one character. Called with the deformer's gate held. </summary>
+    /// <summary>
+    /// The parts of one character. Called with the deformer's gate held. For the user's own character only the parts
+    /// (My character); its touch and the intimate settings are on the Touch tab (<see cref="DrawTouch"/>). For anyone
+    /// else's, in the settings, every card one under the other.
+    /// </summary>
     /// <param name="mine"> The user's own character, which changes a few words. </param>
     public void Draw(string name, bool mine)
     {
-        var deformer = plugin.Deformer;
-        var setup = Config.SetupFor(name);
-        var member = deformer.Find(name);
-
-        // Which bones this body has, so each part can say whether it will work here.
-        HashSet<string>? has = null;
-        if (member != null && deformer.ReadSkeleton(member, view))
-        {
-            has = view.Names;
-            if (view.LayoutChanged && bonesLogged.Add($"{member.Name}/{view.Tree.Count}"))
-                FileLog.Write($"bones of {member.Name} ({view.Tree.Count}): {view.DescribeBones()}");
-        }
-
+        var (setup, member, has) = Look(name);
         ImGui.PushID(name);
 
         // Another character's cards look like one's own: one line says whose they are, and that they change only
@@ -81,10 +73,47 @@ internal sealed partial class PartsEditor
         }
 
         DrawPartsCard(setup, member, has, mine ? null : name, mine ? "mine-parts" : null);
-        DrawTouchCard(setup, member, has, mine, name);
+        if (!mine)
+        {
+            DrawTouchCard(setup, member, has, mine, name);
+            if (IntimateShown(member))
+                DrawIntimateCard(setup, mine);
+        }
+
         DrawAddCard(setup, member, has != null);
         DrawFooter(setup, member, mine);
         ImGui.PopID();
+    }
+
+    /// <summary>
+    /// The user's own touch: the Touch card, and under it, with adult content on and for a body that takes part, the
+    /// intimate settings. Called with the deformer's gate held.
+    /// </summary>
+    public void DrawTouch(string name)
+    {
+        var (setup, member, has) = Look(name);
+        ImGui.PushID(name);
+        DrawTouchCard(setup, member, has, true, name);
+        if (IntimateShown(member))
+            DrawIntimateCard(setup, true);
+        ImGui.PopID();
+    }
+
+    /// <summary> A character's setup, its place in the scene, and which bones its body has, so each part can say whether it will work here. </summary>
+    private (CharacterSetup Setup, SceneMember? Member, HashSet<string>? Has) Look(string name)
+    {
+        var deformer = plugin.Deformer;
+        var setup = Config.SetupFor(name);
+        var member = deformer.Find(name);
+        HashSet<string>? has = null;
+        if (member != null && deformer.ReadSkeleton(member, view))
+        {
+            has = view.Names;
+            if (view.LayoutChanged && bonesLogged.Add($"{member.Name}/{view.Tree.Count}"))
+                FileLog.Write($"bones of {member.Name} ({view.Tree.Count}): {view.DescribeBones()}");
+        }
+
+        return (setup, member, has);
     }
 
     // ---- the list ----
@@ -158,8 +187,6 @@ internal sealed partial class PartsEditor
         }
 
         DrawOwnParts(setup, member, has);
-        if (adult)
-            DrawReacts(setup);
         Ui.EndCard();
     }
 
@@ -514,7 +541,6 @@ internal sealed partial class PartsEditor
                         "How much of the plug must be in for the socket to open fully.");
                 }
 
-                DrawSocketFeel(socket);
                 DrawSpotSliders(socket, socket.Offset, v => socket.Offset = v, member, bodyHere,
                     "Moves the point plugs aim for, if the opening sits beside the bone.");
                 PickButton("Choose its bone on the body", member, bodyHere, () => PickSocket(setup, member!, socket));
@@ -826,6 +852,11 @@ internal sealed partial class PartsEditor
                 setup.Hugs = pasted.Hugs;
                 setup.Holding = pasted.Holding;
                 setup.HugArms = pasted.HugArms;
+                setup.Reacts = pasted.Reacts;
+                setup.ReactStrength = pasted.ReactStrength;
+                setup.Expression = pasted.Expression;
+                setup.Excited = pasted.Excited;
+                setup.ExcitedStrength = pasted.ExcitedStrength;
                 adjusting = null;
                 adjustingPlace = null;
                 Config.Save();
@@ -848,6 +879,11 @@ internal sealed partial class PartsEditor
             setup.Hugs = fresh.Hugs;
             setup.Holding = fresh.Holding;
             setup.HugArms = fresh.HugArms;
+            setup.Reacts = fresh.Reacts;
+            setup.ReactStrength = fresh.ReactStrength;
+            setup.Expression = fresh.Expression;
+            setup.Excited = fresh.Excited;
+            setup.ExcitedStrength = fresh.ExcitedStrength;
             adjusting = null;
             adjustingPlace = null;
             Config.Save();

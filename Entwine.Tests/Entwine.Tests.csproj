@@ -39,6 +39,9 @@
     <Compile Include="..\Entwine\Deform\Entering.cs" Link="Plugin\Entering.cs" />
     <Compile Include="..\Entwine\Deform\Impacts.cs" Link="Plugin\Impacts.cs" />
     <Compile Include="..\Entwine\Deform\Bulge.cs" Link="Plugin\Bulge.cs" />
+    <Compile Include="..\Entwine\Deform\HeldCheck.cs" Link="Plugin\HeldCheck.cs" />
+    <Compile Include="..\Entwine\Deform\Intimate.cs" Link="Plugin\Intimate.cs" />
+    <Compile Include="..\Entwine\Deform\Expressions.cs" Link="Plugin\Expressions.cs" />
     <Compile Include="..\Entwine\Deform\SocketReactions.cs" Link="Plugin\SocketReactions.cs" />
     <Compile Include="..\Entwine\Deform\Grip.cs" Link="Plugin\Grip.cs" />
     <Compile Include="..\Entwine\Deform\Gesture.cs" Link="Plugin\Gesture.cs" />

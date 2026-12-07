@@ -49,7 +49,7 @@ internal static partial class PairingChecks
         var loaded = Newtonsoft.Json.JsonConvert.DeserializeObject<Configuration>(cut, settings)!;
         loaded.Prepare();
         Check("pairs' companions, settings: a file from before has both switches on and two at once, as a new user",
-            !cut.Contains("ShowPairsCompanions") && loaded is { ShowCompanionsToPairs: true, ShowPairsCompanions: true, PairsCompanionsMost: 2, PairingEnabled: true, Version: 10 });
+            !cut.Contains("ShowPairsCompanions") && loaded is { ShowCompanionsToPairs: true, ShowPairsCompanions: true, PairsCompanionsMost: 2, PairingEnabled: true } && loaded.Version == Configuration.CurrentVersion);
         var odd = new Configuration { PairsCompanionsMost = 40 };
         odd.Prepare();
         var none = new Configuration { PairsCompanionsMost = -3 };

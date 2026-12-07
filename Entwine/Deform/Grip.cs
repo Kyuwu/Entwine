@@ -38,8 +38,20 @@ internal struct GripSurface : IGripSurface
     /// </summary>
     public float Floor;
 
+    /// <summary>
+    /// For something that stands on the ground, as a foot: a point of the ground and the way up from it (unit length).
+    /// Nothing goes below the ground, whatever the shape above. Zero up: no ground.
+    /// </summary>
+    public Vector3 Ground, Up;
+
     /// <summary> How far a point is above the skin; below zero, inside the body. </summary>
     public readonly float Distance(Vector3 point)
+    {
+        var shape = ShapeDistance(point);
+        return Up != Vector3.Zero ? MathF.Min(shape, Vector3.Dot(point - Ground, Up)) : shape;
+    }
+
+    private readonly float ShapeDistance(Vector3 point)
     {
         var above = Vector3.Dot(point - Point, Normal);
         if (!(Round > 1e-5f))

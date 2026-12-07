@@ -8,45 +8,71 @@ namespace Entwine.Preview;
 
 internal static partial class Shots
 {
-    /// <summary> A socket's switches for opening, bulging and jiggling, and the body's own "Reacts to being entered". </summary>
+    /// <summary>
+    /// The Touch tab: the Touch card, and under it the intimate one: the reactions, the face, trembling, and what the
+    /// sockets do by themselves, all at once. My character with only the parts. Another character's card in the
+    /// settings. And with adult content off, the Touch tab without the intimate card.
+    /// </summary>
     private static void Entering()
     {
         var game = Populated();
-        var adjusting = typeof(PartsEditor).GetField("adjusting", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var mine = game.Config.SetupFor("Aria Vale");
 
-        // Another character's front socket, unfolded.
+        // The user's own, as it comes: reactions on, no face, not excited.
+        var main = new MainWindow(game.Plugin);
+        main.Show(MainWindow.Tab.Touch);
+        Shoot("intimate-mine", main, new Vector2(470, 1500));
+        Shoot("intimate-mine-430", main, new Vector2(430, 1500));
+        Shoot("intimate-mine-wide", main, new Vector2(900, 1300));
+        Shoot("intimate-mine-small", main, new Vector2(470, 660));
+
+        // Scrolled down to it, and what the sign by its title says.
+        wheelNext = (new Vector2(250, 500), -6f);
+        Shoot("intimate-mine-scrolled", main, new Vector2(470, 660));
+        wheelNext = (new Vector2(250, 500), -6f);
+        hoverNext = new Vector2(132, 269);
+        Shoot("intimate-mine-help", main, new Vector2(470, 660));
+
+        // A face chosen, excited, and bulging switched off: its size goes.
+        (mine.Expression, mine.Excited) = ("bliss", true);
+        foreach (var socket in mine.Sockets!)
+            socket.Bulge = false;
+        Shoot("intimate-mine-set", main, new Vector2(470, 1500));
+        foreach (var socket in mine.Sockets!)
+            socket.Bulge = true;
+        (mine.Expression, mine.Excited) = (string.Empty, false);
+
+        // No socket switched on: the socket rows make way for a line on where to switch one on.
+        var sockets = mine.Sockets;
+        mine.Sockets = [];
+        Shoot("intimate-mine-no-sockets", main, new Vector2(470, 1300));
+        mine.Sockets = sockets;
+
+        // My character is the parts only: no reactions at their foot, no Touch card under them.
+        main.Show(MainWindow.Tab.Mine);
+        Shoot("intimate-mine-parts", main, new Vector2(470, 1100));
+        Shoot("intimate-mine-parts-wide", main, new Vector2(900, 900));
+
+        // Another character's, in the settings: the same card under Touch.
+        var adjusting = typeof(PartsEditor).GetField("adjusting", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var settings = new SettingsWindow(game.Plugin);
         SetPage(settings, SettingsWindow.Page.Others, "Brio Two");
         var others = typeof(SettingsWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(settings)!;
-        var brio = game.Config.SetupFor("Brio Two");
-        var front = brio.Sockets!.First();
-        adjusting.SetValue(others, front);
-        Shoot("entering-socket-adjust", settings, new Vector2(800, 1000));
+        adjusting.SetValue(others, null);
+        Shoot("intimate-others", settings, new Vector2(800, 1500));
 
-        // What the sign by "Jiggle at the base" says.
-        hoverNext = new Vector2(456, 593);
-        Shoot("entering-socket-help", settings, new Vector2(800, 1000));
-
-        // With its bulge switched off, the size goes.
-        front.Bulge = false;
-        Shoot("entering-socket-no-bulge", settings, new Vector2(800, 1000));
-        front.Bulge = true;
-
-        // The mouth: the jaw opens by itself, and the throat bulges.
-        PartTemplates.Set(brio, PartTemplates.Mouth, true);
-        game.Play(10);
-        adjusting.SetValue(others, brio.Sockets!.First(s => s.Template == PartTemplates.Mouth));
-        Shoot("entering-mouth-adjust", settings, new Vector2(800, 1000));
+        // A socket's own panel: how far it widens stays there, the switches do not.
+        adjusting.SetValue(others, game.Config.SetupFor("Brio Two").Sockets!.First());
+        Shoot("intimate-socket-adjust", settings, new Vector2(800, 1000));
         adjusting.SetValue(others, null);
 
-        // The user's own: whether the body reacts, and how much, at the foot of the parts.
-        var main = new MainWindow(game.Plugin);
+        // Adult content off: the Touch tab has the Touch card only, and My character only hands.
+        game.Config.AdultContent = false;
+        main.Show(MainWindow.Tab.Touch);
+        Shoot("intimate-adult-off", main, new Vector2(470, 1300));
+        Shoot("intimate-adult-off-430", main, new Vector2(430, 1300));
         main.Show(MainWindow.Tab.Mine);
-        Shoot("entering-mine-reacts", main, new Vector2(470, 1100));
-        hoverNext = new Vector2(190, 587);
-        Shoot("entering-mine-reacts-help", main, new Vector2(470, 1100));
-        game.Config.SetupFor("Aria Vale").Reacts = false;
-        Shoot("entering-mine-reacts-off", main, new Vector2(470, 1100));
-        game.Config.SetupFor("Aria Vale").Reacts = true;
+        Shoot("intimate-adult-off-parts", main, new Vector2(470, 700));
+        game.Config.AdultContent = true;
     }
 }

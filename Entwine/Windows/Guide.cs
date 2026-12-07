@@ -129,10 +129,10 @@ internal sealed class GuideWindow : Window
         this.showMain = showMain;
         this.showSettings = showSettings;
 
-        // The Touch card is further down My character: the steps about it scroll it into view.
+        // The Touch card is at the top of the Touch tab: the steps about it open that tab, scrolled to the top.
         void ShowTouch()
         {
-            showMain(MainWindow.Tab.Mine);
+            showMain(MainWindow.Tab.Touch);
             GuideMarks.ScrollTo("mine-touch");
         }
 

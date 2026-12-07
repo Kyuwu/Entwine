@@ -78,7 +78,8 @@ internal sealed unsafe class SkinReader
         var places = 0;
         foreach (var spot in member.Spots)
         {
-            if (SurfaceRules.For(spot.Setup.Template).Kind == SurfaceRules.Kind.None)
+            // A penis is measured too: how thick it is, for a hand round it (SurfaceMeasure.Shaft).
+            if (SurfaceRules.For(spot.Setup.Template).Kind == SurfaceRules.Kind.None && spot.Setup.Template != PartTemplates.Shaft)
                 continue;
 
             hash.Add(spot.SurfaceKey);
@@ -146,7 +147,7 @@ internal sealed unsafe class SkinReader
         foreach (var spot in member.Spots)
         {
             var setup = spot.Setup;
-            if (SurfaceRules.For(setup.Template).Kind == SurfaceRules.Kind.None)
+            if (SurfaceRules.For(setup.Template).Kind == SurfaceRules.Kind.None && setup.Template != PartTemplates.Shaft)
                 continue;
 
             job.Spots.Add(new SpotSetup

@@ -429,6 +429,27 @@ public static class PartTemplates
         }
     }
 
+    /// <summary>
+    /// Switches a ready-made place on or off for everything a hand may do there at once: resting (where a hand can
+    /// rest on it), holding and petting. Places are one switch each; what is done there is not chosen apart.
+    /// </summary>
+    public static void SetOffered(CharacterSetup setup, string id, bool on)
+    {
+        SetAllow(setup, id, Allow.Rest, on);
+        SetAllow(setup, id, Allow.Grab, on);
+        SetAllow(setup, id, Allow.Pet, on);
+    }
+
+    /// <summary> A setup whose places allow some things and not others: every place that allows anything allows everything. </summary>
+    public static void OfferWholePlaces(CharacterSetup setup)
+    {
+        foreach (var template in Spots)
+        {
+            if (IsOffered(setup, template.Id))
+                SetOffered(setup, template.Id, true);
+        }
+    }
+
     /// <summary> True when this may be done at this ready-made place. </summary>
     public static bool Allows(CharacterSetup setup, string id, Allow what)
     {

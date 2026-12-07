@@ -7,8 +7,8 @@ using Dalamud.Interface.Windowing;
 namespace Entwine.Windows;
 
 /// <summary>
-/// The window people live in: who is in the scene and what is linked, the user's companions, and the parts of the
-/// user's own character. Everything that is set once and left alone sits in the settings window.
+/// The window people live in: who is in the scene and what is linked, the user's companions, the parts of the
+/// user's own character, and how it touches and may be touched. Everything that is set once and left alone sits in the settings window.
 /// </summary>
 internal sealed partial class MainWindow : Window
 {
@@ -17,10 +17,11 @@ internal sealed partial class MainWindow : Window
         Scene,
         Companions,
         Mine,
+        Touch,
     }
 
-    private static readonly string[] TabNames = ["Scene", "Companions", "My character"];
-    private static readonly FontAwesomeIcon[] TabIcons = [FontAwesomeIcon.Users, FontAwesomeIcon.Walking, FontAwesomeIcon.User];
+    private static readonly string[] TabNames = ["Scene", "Companions", "My character", "Touch"];
+    private static readonly FontAwesomeIcon[] TabIcons = [FontAwesomeIcon.Users, FontAwesomeIcon.Walking, FontAwesomeIcon.User, FontAwesomeIcon.HandHoldingHeart];
 
     private readonly Plugin plugin;
     private readonly PartsEditor parts;
@@ -111,6 +112,9 @@ internal sealed partial class MainWindow : Window
                     break;
                 case Tab.Companions:
                     DrawCompanionsTab();
+                    break;
+                case Tab.Touch:
+                    DrawTouchTab();
                     break;
                 default:
                     DrawMineTab();

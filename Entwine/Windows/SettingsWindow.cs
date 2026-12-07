@@ -286,7 +286,7 @@ internal sealed partial class SettingsWindow : Window
         Ui.EndCard();
 
         // Entwine's own switch is not repeated here: it sits at the foot of the list of pages, on every page. Petting
-        // and holding is switched on the Touch card of My character, where its row says what it is doing.
+        // and holding is switched on the Touch card of the Touch tab, where its row says what it is doing.
         if (Ui.BeginCard("joins"))
         {
             Ui.Section("Who joins in");

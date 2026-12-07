@@ -73,12 +73,12 @@ internal static partial class Shots
                 Check($"{where} has no key to choose ({string.Join(", ", rows.Where(row => IsKey(row.Choices)).Select(row => row.Label))})", !rows.Any(row => IsKey(row.Choices)));
         }
 
-        // No setting in two places. The parts of My character and of another character on the Other characters page
-        // are the same cards, for two characters; the Companions tab is drawn at two widths.
+        // No setting in two places. The parts of My character, the Touch tab, and another character on the Other
+        // characters page are the same cards, for two characters; the Companions tab is drawn at two widths.
         static string Place(string where) => where switch
         {
             "main window, Companions at 470" => "main window, Companions",
-            "main window, Mine" or "settings, Others" => "the parts cards",
+            "main window, Mine" or "main window, Touch" or "settings, Others" => "the parts cards",
             _ => where,
         };
         var twice = seen.SelectMany(pair => pair.Value.Select(row => (row.Label, Where: Place(pair.Key)))).Distinct()

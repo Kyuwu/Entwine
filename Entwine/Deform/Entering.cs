@@ -92,6 +92,23 @@ internal sealed class EnterState
     /// </summary>
     public float SaidOpen, SaidBulge, SaidOpenAt = -100f, SaidBulgeAt = -100f;
 
+    /// <summary> The amount said before the last one, and the range a loop goes back and forth in once that was told (0 for none): see LinkEngine.SayAmount. </summary>
+    public float SaidOpenBefore, SaidBulgeBefore, OpenLow, OpenHigh, BulgeLow, BulgeHigh;
+
+    /// <summary> How long the belly or throat has been flat, in seconds. </summary>
+    public float FlatFor = 10f;
+
+    /// <summary>
+    /// What the opening asked of the bones either side this frame: how far each went out along <see cref="AskedAcross"/>,
+    /// in the body's model space (0 for nothing asked). And how far they still were out at the end of the frame, after
+    /// everything else the engine wrote (see LinkEngine.CheckHeld).
+    /// </summary>
+    public float AskedOut, HeldOut;
+    public Vector3 AskedAcross;
+
+    /// <summary> For the log: when the held check last ran and last said something, and what it said. </summary>
+    public float CheckedAt = -100f, HeldSaidAt = -100f, HeldSaidAsked, HeldSaidHeld;
+
     /// <summary> True while anything here still shows. </summary>
     public bool Active => Open > 0f || Bulge > 0f;
 }
@@ -126,7 +143,31 @@ internal sealed class ReactState
     /// <summary> Written to the log that it reacts, so it is said once until it stops. </summary>
     public bool Noted;
 
-    public bool Active => Level > 0f || Shiver > 0f;
+    /// <summary>
+    /// What the reaction asked this frame, in degrees: the back's arch, the head's turn (back and aside together) and
+    /// the toes' curl. And what those joints still held at the end of the frame (see LinkEngine.CheckHeld).
+    /// </summary>
+    public float AskedBack, AskedHead, AskedToes, HeldBack, HeldHead, HeldToes;
+
+    /// <summary> For the log: when the held check last ran and last said something, and the back it told of. </summary>
+    public float CheckedAt = -100f, HeldSaidAt = -100f, HeldSaidAsked, HeldSaidHeld;
+
+    /// <summary> How far this body is entered, 0 to about 1, without the setup's strength: for its face and its trembling, which go on with the reactions off. </summary>
+    public float Entered;
+
+    /// <summary> A plug meeting it at the base just now, 0 to 1 by how hard, fading within a moment. </summary>
+    public float Knock;
+
+    /// <summary> How much of its expression shows, 0 to 1, and how fast that changes. </summary>
+    public float Face, FaceVelocity;
+
+    /// <summary> How much it trembles, 0 to about 2 with the setup's strength in it, how fast that changes, and how long it has trembled, in seconds. </summary>
+    public float Excite, ExciteVelocity, ExciteTime;
+
+    /// <summary> Written to the log that it makes its face, or trembles, so each is said once until it stops. </summary>
+    public bool FaceNoted, ExciteNoted;
+
+    public bool Active => Level > 0f || Shiver > 0f || Face > 0f || Excite > 0f;
 }
 
 internal sealed partial class SocketState
@@ -139,6 +180,9 @@ internal sealed partial class Member
 {
     /// <summary> How much this body reacts by itself: see <see cref="ReactState"/>. </summary>
     public readonly ReactState React = new();
+
+    /// <summary> A hand just at one of its places for adults, 0 to 1 by how firmly, fading within a moment: it trembles for it while it is excited. </summary>
+    public float Sensitive;
 }
 
 /// <summary> One plug meeting a body at its base, for the checks and for whoever wants to show it. </summary>
@@ -224,27 +268,45 @@ internal sealed partial class LinkEngine
     public const float OpenTime = 0.18f, CloseTime = 1.2f;
 
     /// <summary>
-    /// How far the skin on either side of an opening moves out at full opening, in metres on a body of usual size, for
-    /// a plug of usual thickness and the "Opens" setting as it comes: about two and a half centimetres across in all.
-    /// The bones on either side move further than that by as much as their skin follows them less (see <see cref="SideCarry"/>).
+    /// How far the edge of an opening moves out on either side at full opening, in metres on a body of usual size, for
+    /// a plug of usual thickness and the "Opens" setting as it comes: about as far as such a plug is thick from its
+    /// middle (a plug's skin lies some 1.5 cm out from its bones), so the edge goes round it instead of the plug
+    /// showing through it. The bones on either side move further than that by as much as the edge follows them less
+    /// (see <see cref="SideEdgeCarry"/>).
     /// </summary>
-    public const float LabiaSkin = 0.012f, AnusSkin = 0.009f;
+    public const float LabiaSkin = 0.014f, AnusSkin = 0.010f;
 
     /// <summary>
     /// How much of the skin the bones either side of an opening carry at the most, where the body's models were not
-    /// measured: about a third, as on Rue+ (IVCS), whose sides move a centimetre of skin for three of bone. And the
-    /// least share believed from a measure: a bone that carries less would have to go absurdly far.
+    /// measured: about a third, as on Rue+ (IVCS), on the outer lips. And the least share believed from a measure.
+    /// The skin they carry most is kept within <see cref="SideSkinMost"/>.
     /// </summary>
     public const float SideCarry = 0.33f, SideCarryLeast = 0.15f;
 
-    /// <summary> The furthest the skin either side goes out, however thick the plug and however far the setting goes, in metres. </summary>
+    /// <summary>
+    /// How much the edge of an opening follows the bones either side, where the body's models were not measured: on
+    /// Rue+ the skin those bones move follows them 16 % on average, and the edge itself 10 to 25 %. And the least share
+    /// believed from a measure.
+    /// </summary>
+    public const float SideEdgeCarry = 0.16f, SideEdgeLeast = 0.08f;
+
+    /// <summary> The furthest the skin either side goes out, however thick the plug and however far the setting goes, in metres: for the edge, and for the skin the bones carry most. </summary>
     private const float SideSkinMost = 0.035f;
+
+    /// <summary> The furthest the bones either side go out, in metres on a body of usual size. </summary>
+    public const float SideBoneMost = 0.11f;
 
     /// <summary> How far the jaw opens for a plug of usual thickness, in degrees. </summary>
     public const float JawMost = 16f;
 
     /// <summary> How often at the most the log says how far something is open or out, in seconds. </summary>
     private const float AmountNoteEvery = 2f;
+
+    /// <summary> How long a belly or throat has to stay flat before the log says so, in seconds: a plug going in and out is one bulge. </summary>
+    private const float FlatFor = 1.5f;
+
+    /// <summary> How often at the most the log says that an amount left the range it went back and forth in, in seconds. </summary>
+    private const float SwingNoteEvery = 10f;
 
     // ---- what the plugs say ----
 
@@ -267,6 +329,7 @@ internal sealed partial class LinkEngine
                 e.Strength = e.Depth = e.Share = e.Full = e.Outside = e.Length = 0f;
                 e.Gap = float.MaxValue;
                 e.Light = false;
+                e.AskedOut = 0f;
             }
         }
 
@@ -378,6 +441,7 @@ internal sealed partial class LinkEngine
         if (e.Open <= 0f)
         {
             e.OpeningNoted = false;
+            e.SaidOpenBefore = e.OpenLow = e.OpenHigh = 0f;
             if (e.SaidOpen > 0f)
             {
                 e.SaidOpen = 0f;
@@ -387,7 +451,15 @@ internal sealed partial class LinkEngine
 
         CheckImpact(socket, ready, dt);
         SettleBulge(socket, ready, dt);
-        if (e.Bulge <= 0f && e.SaidBulge > 0f)
+
+        // Flat again for a moment, not just between two thrusts: the next bulge is told anew.
+        e.FlatFor = e.Bulge > 0f ? 0f : e.FlatFor + dt;
+        if (e.FlatFor < FlatFor)
+            return;
+
+        e.BulgeNoted = false;
+        e.SaidBulgeBefore = e.BulgeLow = e.BulgeHigh = 0f;
+        if (e.SaidBulge > 0f)
         {
             e.SaidBulge = 0f;
             Note?.Invoke($"{socket.Owner.Label} \"{socket.Setup.Name}\": the {(InThroat(socket) ? "throat" : "belly")} is flat again");
@@ -422,6 +494,17 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary>
+    /// How much the edge of an opening follows the bone beside it: what that bone carries on average of the skin it
+    /// moves, as measured from the body's models, never less than <see cref="SideEdgeLeast"/>; <see cref="SideEdgeCarry"/>
+    /// where that was not measured.
+    /// </summary>
+    internal static float EdgeCarryOf(Member member, string bone)
+    {
+        var surface = member.Surface;
+        return surface != null && surface.TryTypical(bone, out var typical) && typical > 0f ? Math.Clamp(typical, SideEdgeLeast, 1f) : SideEdgeCarry;
+    }
+
+    /// <summary>
     /// After the socket's own reactions: the two sides of a ready-made opening move apart, as far as it is open, as
     /// thick as the plug is and as far as its "Opens" setting says. The socket's own bone widens through its reaction
     /// (see UpdateSocket); a body without the side bones has only that.
@@ -441,22 +524,26 @@ internal sealed partial class LinkEngine
             return;
         }
 
-        // The skin either side goes out by so much; the bones go as much further as their skin follows them less.
+        // The edge either side goes out by so much, about as far as the plug is thick; the bones go as much further as
+        // the edge follows them less, but not so far that the skin they carry most goes further than it may.
         var across = l.Pos - r.Pos;
         var side = across.LengthSquared() > 1e-10f ? Vector3.Normalize(across) : BodyFrame.Of(editor).Side;
         var skin = MathF.Min(sides.Skin * level * OpeningFactor(socket.Setup) * Math.Clamp(e.Girth, 0.6f, 1.8f), SideSkinMost);
         if (skin <= 1e-6f)
             return;
 
-        var carryLeft = CarryOf(socket.Owner, sides.Left, SideCarry, SideCarryLeast);
-        var carryRight = CarryOf(socket.Owner, sides.Right, SideCarry, SideCarryLeast);
-        var movedLeft = new Xform(l.Pos + side * (skin / carryLeft), l.Rot, l.Scale);
-        var movedRight = new Xform(r.Pos - side * (skin / carryRight), r.Rot, r.Scale);
+        var outLeft = SideOut(socket.Owner, sides.Left, skin);
+        var outRight = SideOut(socket.Owner, sides.Right, skin);
+        var movedLeft = new Xform(l.Pos + side * outLeft, l.Rot, l.Scale);
+        var movedRight = new Xform(r.Pos - side * outRight, r.Rot, r.Scale);
         if (!PoseEditor.CanWrite(movedLeft) || !PoseEditor.CanWrite(movedRight))
             return;
 
-        editor.Set(left, movedLeft);
-        editor.Set(right, movedRight);
+        // With what hangs on them: some skeletons carry the lips on bones of their own below these.
+        editor.MoveSubtree(left, l.Pos, movedLeft.Pos, Quaternion.Identity, includeSelf: true, exclude: BoneRef.None);
+        editor.MoveSubtree(right, r.Pos, movedRight.Pos, Quaternion.Identity, includeSelf: true, exclude: BoneRef.None);
+        e.AskedOut = 0.5f * (outLeft + outRight);
+        e.AskedAcross = side;
         NoteOpening(socket, sides);
 
         // The socket's own bone widened before this (UpdateSocket): by how much, for the log.
@@ -464,29 +551,65 @@ internal sealed partial class LinkEngine
         if (socket.Bone.Valid && editor.TryGet(socket.Bone, out var own) && editor.TryGetUnwritten(socket.Bone, out var before) && before.Scale.X > 1e-6f)
             widened = own.Scale.X / before.Scale.X - 1f;
 
-        var carry = (carryLeft + carryRight) * 0.5f;
-        if (SayAmount(ref e.SaidOpen, ref e.SaidOpenAt, 2f * skin * 100f, e.OpenVelocity))
-            Note?.Invoke($"{socket.Owner.Label} \"{socket.Setup.Name}\" opens {2f * skin * 100f:F1} cm across: {sides.Left} and {sides.Right} each {skin / carry * 100f:F1} cm out, "
-                  + $"the skin following them {carry * 100f:F0} %{(socket.Owner.Surface?.TryCarry(sides.Left, out _) == true ? " (measured)" : " (not measured, as on Rue+)")}"
+        var edge = 0.5f * (EdgeCarryOf(socket.Owner, sides.Left) + EdgeCarryOf(socket.Owner, sides.Right));
+        var shown = 2f * e.AskedOut * edge * 100f;
+        if (SayAmount(ref e.SaidOpen, ref e.SaidOpenAt, ref e.SaidOpenBefore, ref e.OpenLow, ref e.OpenHigh, shown, e.OpenVelocity, "cm across", out var swing))
+            Note?.Invoke(swing != null
+                ? $"{socket.Owner.Label} \"{socket.Setup.Name}\" opens and closes with the plug's moves, {swing}; told again when that changes"
+                : $"{socket.Owner.Label} \"{socket.Setup.Name}\" opens {shown:F1} cm across at its edge: {sides.Left} and {sides.Right} each {e.AskedOut * 100f:F1} cm out, "
+                  + $"the edge following them {edge * 100f:F0} %{(socket.Owner.Surface?.TryTypical(sides.Left, out _) == true ? " (measured)" : " (not measured, as on Rue+)")}"
                   + (widened > 0.001f ? $"; {socket.Setup.Bone} {widened * 100f:F0} % wider" : string.Empty));
     }
 
-    /// <summary>
-    /// True when it is time to say how far something opened or bulged: once it has settled there, when that is a change worth a line: a
-    /// quarter more or less than what was said last (and at least two millimetres or degrees), at most every
-    /// <see cref="AmountNoteEvery"/> seconds. What is said is what was written to the bones this frame.
-    /// </summary>
-    private bool SayAmount(ref float said, ref float saidAt, float amount, float pace)
+    /// <summary> How far a bone beside an opening goes out for its edge to go out by <paramref name="skin"/>, in the body's model space. </summary>
+    private static float SideOut(Member owner, string bone, float skin)
     {
-        if (Note == null || amount <= 0.05f || MathF.Abs(pace) > 0.08f || enterClock - saidAt < AmountNoteEvery)
+        var edge = EdgeCarryOf(owner, bone);
+        var most = CarryOf(owner, bone, SideCarry, SideCarryLeast);
+        return MathF.Min(MathF.Min(skin / edge, SideSkinMost / most), SideBoneMost);
+    }
+
+    /// <summary>
+    /// True when it is time to say how far something opened or bulged: once it has settled there, when that is a change
+    /// worth a line (a quarter more or less than what was said last, and at least two millimetres or degrees), at most
+    /// every <see cref="AmountNoteEvery"/> seconds. What is said is what was written to the bones this frame. An amount
+    /// that comes back to about what was said before the last is a loop (a plug going in and out): that is told once as
+    /// a range (<paramref name="swing"/>), and then nothing more while it stays within it, so a thrust that goes on for
+    /// minutes does not fill the log.
+    /// </summary>
+    private bool SayAmount(ref float said, ref float saidAt, ref float before, ref float low, ref float high, float amount, float pace, string unit, out string? swing)
+    {
+        swing = null;
+        if (Note == null || amount < 0.2f || MathF.Abs(pace) > 0.08f)
             return false;
 
-        if (said > 0f && MathF.Abs(amount - said) < MathF.Max(0.2f, 0.25f * said))
+        if (high > 0f)
+        {
+            if (amount >= low / 1.25f - 0.2f && amount <= high * 1.25f + 0.2f)
+                return false;
+
+            // Out of the range it went back and forth in: said as it is, now and then at the most.
+            if (enterClock - saidAt < SwingNoteEvery)
+                return false;
+
+            (low, high, before, said, saidAt) = (0f, 0f, 0f, amount, enterClock);
+            return true;
+        }
+
+        if (enterClock - saidAt < AmountNoteEvery || (said > 0f && !Changed(said, amount)))
             return false;
 
-        said = amount;
-        saidAt = enterClock;
+        if (before > 0f && !Changed(before, amount))
+        {
+            low = MathF.Min(amount, MathF.Min(said, before));
+            high = MathF.Max(amount, MathF.Max(said, before));
+            swing = $"between {low:F1} and {high:F1} {unit}";
+        }
+
+        (before, said, saidAt) = (said, amount, enterClock);
         return true;
+
+        static bool Changed(float was, float now) => MathF.Abs(now - was) >= MathF.Max(0.2f, 0.25f * was);
     }
 
     private void NoteOpening(SocketState socket, (string Left, string Right, float Skin)? sides)
@@ -529,8 +652,10 @@ internal sealed partial class LinkEngine
             }
 
             var degrees = angle / DeformMath.RadiansPerDegree;
-            if (SayAmount(ref e.SaidOpen, ref e.SaidOpenAt, degrees, e.OpenVelocity))
-                Note?.Invoke($"{member.Label} \"{socket.Setup.Name}\" opens: the jaw drops {degrees:F0} degrees");
+            if (SayAmount(ref e.SaidOpen, ref e.SaidOpenAt, ref e.SaidOpenBefore, ref e.OpenLow, ref e.OpenHigh, degrees, e.OpenVelocity, "degrees", out var swing))
+                Note?.Invoke(swing != null
+                    ? $"{member.Label} \"{socket.Setup.Name}\": the jaw opens and closes with the plug's moves, {swing}; told again when that changes"
+                    : $"{member.Label} \"{socket.Setup.Name}\" opens: the jaw drops {degrees:F0} degrees");
         }
 
         return moved;

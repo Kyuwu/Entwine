@@ -31,9 +31,37 @@ internal sealed class BodySurface
     public bool TryGet(string key, out PlaceMeasure measure) => places.TryGetValue(key, out measure);
 
     private readonly Dictionary<string, float> carries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, float> typicals = new(StringComparer.Ordinal);
 
-    /// <summary> How much of the skin a bone carries at the most, 0 to 1, for the bones in <see cref="SurfaceRules.Followed"/>. </summary>
-    public void SetCarry(string bone, float most) => carries[bone] = most;
+    private readonly Dictionary<string, float> shaft = new(StringComparer.Ordinal);
+
+    /// <summary> How thick a penis's skin is round one bone of its chain, as a radius in metres on the body at its usual size. </summary>
+    public void SetShaft(string bone, float radius) => shaft[bone] = radius;
+
+    /// <summary> How thick the skin was measured round a bone of a penis's chain (see <see cref="SetShaft"/>); false where it was not. </summary>
+    public bool TryShaft(string bone, out float radius) => shaft.TryGetValue(bone, out radius);
+
+    /// <summary> How many bones of a penis's chain have a measured thickness. </summary>
+    public int ShaftCount => shaft.Count;
+
+    /// <summary>
+    /// How much of the skin a bone carries at the most, 0 to 1, for the bones in <see cref="SurfaceRules.Followed"/>;
+    /// and, when known, how much it carries on average of the vertices it carries at all (0 for not known).
+    /// </summary>
+    public void SetCarry(string bone, float most, float typical = 0f)
+    {
+        carries[bone] = most;
+        if (typical > 0f)
+            typicals[bone] = typical;
+        else
+            typicals.Remove(bone);
+    }
+
+    /// <summary>
+    /// How much of the skin that moves with a bone follows it on average, 0 to 1: at the edge of an opening, where the
+    /// skin of both sides and of the socket meet, it is about this much rather than the most. False when not measured.
+    /// </summary>
+    public bool TryTypical(string bone, out float typical) => typicals.TryGetValue(bone, out typical);
 
     /// <summary>
     /// How much of the skin that moves with a bone follows it at the most, 0 to 1: a bone moved one centimetre moves
@@ -115,7 +143,15 @@ internal static class SurfaceRules
 
     /// <summary> True when a bone's skin speaks for any measured place at all: whatever else a model shows is not kept. </summary>
     public static bool Counts(string bone)
-        => Matches(bone, Chest.Bones) || Matches(bone, Butt.Bones) || Matches(bone, Belly.Bones) || Matches(bone, Thighs.Bones);
+        => Matches(bone, Chest.Bones) || Matches(bone, Butt.Bones) || Matches(bone, Belly.Bones) || Matches(bone, Thighs.Bones) || IsShaft(bone);
+
+    /// <summary> The bones of a penis's chain, whose skin says how thick it is (see SurfaceMeasure.Shaft): IVCS's, first to last. </summary>
+    public static readonly string[] ShaftChain = ["iv_ochinko_a", "iv_ochinko_b", "iv_ochinko_c", "iv_ochinko_d", "iv_ochinko_e", "iv_ochinko_f"];
+
+    public static bool IsShaft(string bone) => Array.IndexOf(ShaftChain, bone) >= 0;
+
+    /// <summary> How thick a penis is believed to be at the most and the least, as a radius in metres on a body of usual size: past that, taken for something else. </summary>
+    public const float ShaftRoundLeast = 0.008f, ShaftRoundMost = 0.07f;
 
     /// <summary> True for a bone whose scale makes a chest larger or smaller: the game's own slider and body scaling plugins work on these. </summary>
     public static bool Swells(string bone) => bone.Contains("mune", StringComparison.Ordinal);
@@ -185,8 +221,8 @@ internal sealed class SurfaceCloud
     /// <summary> How many vertices of the last model added were shown at all, and how many of those were kept. </summary>
     public int LastShown, LastKept;
 
-    /// <summary> For each bone of <see cref="SurfaceRules.Followed"/> a shown vertex hangs on: the most of a vertex it carries, 0 to 1, and how many it carries. </summary>
-    public readonly Dictionary<string, (float Most, int Count)> Carry = new(StringComparer.Ordinal);
+    /// <summary> For each bone of <see cref="SurfaceRules.Followed"/> a shown vertex hangs on: the most of a vertex it carries, 0 to 1, how many it carries, and the sum of what it carries of them. </summary>
+    public readonly Dictionary<string, (float Most, int Count, float Sum)> Carry = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Adds what one model shows. <paramref name="enabledAttributes"/>: which of its switchable parts are on, one
@@ -275,7 +311,7 @@ internal sealed class SurfaceCloud
                             continue;
 
                         Carry.TryGetValue(name, out var had);
-                        Carry[name] = (MathF.Max(had.Most, mesh.Weights[at + k] / 255f), had.Count + 1);
+                        Carry[name] = (MathF.Max(had.Most, mesh.Weights[at + k] / 255f), had.Count + 1, had.Sum + mesh.Weights[at + k] / 255f);
                     }
                 }
 
@@ -411,6 +447,98 @@ internal static class SurfaceMeasure
         }
 
         return measure;
+    }
+
+    /// <summary> As few vertices round one bone of a penis's chain as its thickness there is measured from. </summary>
+    private const int ShaftLeast = 12;
+
+    /// <summary>
+    /// How thick a penis is round each bone of its chain, from the skin its chain's bones carry: how far that skin is
+    /// from the chain's line at rest, the outer part of it (what three in four lie within), round each bone. Set on
+    /// <paramref name="into"/>, with a line for the log; null and why where it cannot be told or is not believable.
+    /// </summary>
+    public static string? Shaft(SurfaceCloud cloud, BindPose bind, BodySurface into, out string why)
+    {
+        why = string.Empty;
+        var chain = new List<(string Name, Vector3 At)>();
+        foreach (var name in SurfaceRules.ShaftChain)
+        {
+            if (bind.TryGet(name, out var at))
+                chain.Add((name, at));
+        }
+
+        if (chain.Count < 2)
+        {
+            why = "the skeleton has no penis chain";
+            return null;
+        }
+
+        var near = new List<float>[chain.Count];
+        for (var i = 0; i < near.Length; i++)
+            near[i] = new List<float>();
+
+        for (var v = 0; v < cloud.At.Count; v++)
+        {
+            if (!SurfaceRules.IsShaft(cloud.Bones[cloud.Bone[v]]))
+                continue;
+
+            // The nearest piece of the chain's line, and which bone of it the point is nearest along it.
+            var p = cloud.At[v];
+            var (best, bestAt, bestT) = (float.MaxValue, 0, 0f);
+            for (var i = 0; i + 1 < chain.Count; i++)
+            {
+                var (a, b) = (chain[i].At, chain[i + 1].At);
+                var ab = b - a;
+                var length = ab.LengthSquared();
+                var t = length > 1e-10f ? Math.Clamp(Vector3.Dot(p - a, ab) / length, 0f, 1f) : 0f;
+                var d = Vector3.Distance(p, a + ab * t);
+                if (d < best)
+                    (best, bestAt, bestT) = (d, i, t);
+            }
+
+            near[bestT < 0.5f ? bestAt : bestAt + 1].Add(best);
+        }
+
+        var found = new float[chain.Count];
+        var any = 0;
+        for (var i = 0; i < chain.Count; i++)
+        {
+            if (near[i].Count < ShaftLeast)
+                continue;
+            near[i].Sort();
+            found[i] = near[i][Math.Min(near[i].Count - 1, (int)(near[i].Count * 0.75f))];
+            if (found[i] is < SurfaceRules.ShaftRoundLeast or > SurfaceRules.ShaftRoundMost)
+            {
+                why = FormattableString.Invariant($"round {chain[i].Name} the skin is {found[i] * 100f:F1} cm from the chain, not as thick as a penis is: taken for something else");
+                return null;
+            }
+
+            any++;
+        }
+
+        if (any == 0)
+        {
+            why = "too little of its skin is shown";
+            return null;
+        }
+
+        // A bone without enough skin round it takes its neighbour's.
+        for (var i = 0; i < chain.Count; i++)
+        {
+            if (found[i] > 0f)
+                continue;
+            for (var k = 1; k < chain.Count && found[i] <= 0f; k++)
+                found[i] = i - k >= 0 && found[i - k] > 0f ? found[i - k] : i + k < chain.Count && found[i + k] > 0f ? found[i + k] : 0f;
+        }
+
+        var said = new List<string>();
+        for (var i = 0; i < chain.Count; i++)
+        {
+            into.SetShaft(chain[i].Name, found[i]);
+            said.Add(FormattableString.Invariant($"{chain[i].Name} {found[i] * 100f:F1}"));
+        }
+
+        return $"measured round its chain, as a radius in cm: {string.Join(", ", said)}";
     }
 
     private static PlaceMeasure? Round(SurfaceCloud cloud, BindPose bind, bool[] speaks, int side, Vector3 anchor, Vector3 outward, in SurfaceRules.Rule rule, float most, string placeBone, out string why)
@@ -737,11 +865,16 @@ internal static class SurfaceWork
     public static BodySurface? Run(SurfaceJob job, Func<string, (MdlGeometry? Model, string Why)> read, RaceDeform? table, List<string> said)
     {
         var places = 0;
+        var hasShaft = false;
         foreach (var spot in job.Spots)
         {
             if (SurfaceRules.For(spot.Template).Kind != SurfaceRules.Kind.None)
                 places++;
+            hasShaft |= spot.Template == PartTemplates.Shaft;
         }
+
+        if (hasShaft)
+            places++;
 
         if (places == 0)
             return null;
@@ -821,8 +954,9 @@ internal static class SurfaceWork
             if (!cloud.Carry.TryGetValue(bone, out var carry) || carry.Count < SurfaceRules.FollowedFrom || carry.Most <= 0f)
                 continue;
 
-            surface.SetCarry(bone, carry.Most);
-            follows.Add($"{bone} {carry.Most * 100f:F0} %");
+            var typical = carry.Sum / carry.Count;
+            surface.SetCarry(bone, carry.Most, typical);
+            follows.Add($"{bone} {carry.Most * 100f:F0} % ({typical * 100f:F0} on average)");
         }
 
         if (follows.Count > 0)
@@ -855,7 +989,16 @@ internal static class SurfaceWork
             said.Add(line);
         }
 
-        said.Add($"{surface.Count} of {places} places measured");
+        // A penis: how thick its skin is round each bone of its chain, for a hand that closes round it.
+        if (hasShaft)
+        {
+            if (SurfaceMeasure.Shaft(cloud, job.Bind, surface, out var shaftWhy) is { } shaftLine)
+                said.Add($"the penis: {shaftLine}");
+            else
+                said.Add($"the penis: not measured, how thick it is stays guessed: {shaftWhy}");
+        }
+
+        said.Add($"{surface.Count + (surface.ShaftCount > 0 ? 1 : 0)} of {places} places measured");
         return surface;
     }
 }

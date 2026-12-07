@@ -186,9 +186,12 @@ internal sealed partial class LinkEngine
             var axis = line - normal * Vector3.Dot(line, normal);
             if (axis.LengthSquared() > 0.04f)
             {
-                // A foot: the fingers go round its sides as round something about as thick as it is high.
+                // A foot: the fingers go round its sides as round something about as thick as it is high, and never below
+                // the ground it stands on, where its body stands.
                 surface.Axis = Vector3.Normalize(editor.DirectionToModel(axis));
                 surface.Round = (template == PartTemplates.Feet ? FootRound * scale : Math.Clamp(standsOut, thinnest * scale, thickest * scale)) * perWorld;
+                if (template == PartTemplates.Feet && spot.Owner.Editor is { } body)
+                    (surface.Ground, surface.Up) = (editor.ToModel(body.ToWorld(Vector3.Zero)), Vector3.Normalize(editor.DirectionToModel(body.DirectionToWorld(Vector3.UnitY))));
                 return surface;
             }
         }

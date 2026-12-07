@@ -343,6 +343,15 @@ public class CharacterSetup
     /// <summary> How much it moves: 1 is usual, 0 not at all. </summary>
     public float ReactStrength { get; set; } = 1f;
 
+    /// <summary> The face this character makes while something is in it (see <see cref="Expressions"/>): none to begin with. Only its face's own bones move, on each screen. </summary>
+    public string Expression { get; set; } = string.Empty;
+
+    /// <summary> This character trembles a little while something is in it, and while a hand is at one of its places for adults. Off to begin with. </summary>
+    public bool Excited { get; set; }
+
+    /// <summary> How much it trembles: 1 is usual. </summary>
+    public float ExcitedStrength { get; set; } = 1f;
+
     /// <summary>
     /// A setup that fits any body built on the IVCS skeleton. Parts whose bones a character does not have simply
     /// stay idle, so the same defaults work for everyone.
@@ -417,6 +426,8 @@ public class CharacterSetup
 
         Give = Range(Give, 0f, 1.5f, 1f);
         ReactStrength = Range(ReactStrength, 0f, MaxReactStrength, 1f);
+        Expression = Expressions.Known(Expression) ? Expression : string.Empty;
+        ExcitedStrength = Range(ExcitedStrength, 0f, MaxExcitedStrength, 1f);
 
         Spots ??= [];
         Spots.RemoveAll(s => s == null);
@@ -514,7 +525,7 @@ public class CharacterSetup
     public const float MinReactionScale = 0.1f, MaxReactionScale = 4f;
 
     /// <summary> The most a body's own reactions and a socket's bulge may be turned up to. </summary>
-    public const float MaxReactStrength = 2f, MaxBulgeSize = 2f;
+    public const float MaxReactStrength = 2f, MaxBulgeSize = 2f, MaxExcitedStrength = 2f;
 
     private static Vector3 Spot(Vector3 offset)
         => new(Range(offset.X, -SpotLimit, SpotLimit, 0f), Range(offset.Y, -SpotLimit, SpotLimit, 0f), Range(offset.Z, -SpotLimit, SpotLimit, 0f));

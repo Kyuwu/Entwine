@@ -64,8 +64,6 @@ internal sealed partial class LinkEngine
         var inside = ready && socket.Setup.Bulge && e.Plug != null && !e.Light && e.Depth > 0f;
         var want = inside ? Math.Clamp(e.Girth, 0.25f, 3f) * Math.Clamp(socket.Setup.BulgeSize, 0f, CharacterSetup.MaxBulgeSize) * e.Strength * DeformMath.SmoothStep(BulgeFrom, BulgeFull, e.Depth) : 0f;
         e.Bulge = DeformMath.Ease(e.Bulge, want, ref e.BulgeVelocity, dt, want > e.Bulge ? 0.2f : 0.5f);
-        if (e.Bulge <= 0f)
-            e.BulgeNoted = false;
 
         if (inside)
         {
@@ -164,12 +162,15 @@ internal sealed partial class LinkEngine
             Note?.Invoke($"{socket.Owner.Label} \"{socket.Setup.Name}\": the {(throat ? "throat" : "belly")} bulges ({written})");
         }
 
-        if (written.Length > 0 && SayAmount(ref e.SaidBulge, ref e.SaidBulgeAt, shown * 100f, e.BulgeVelocity))
+        if (written.Length > 0 && SayAmount(ref e.SaidBulge, ref e.SaidBulgeAt, ref e.SaidBulgeBefore, ref e.BulgeLow, ref e.BulgeHigh, shown * 100f, e.BulgeVelocity, "cm", out var swing))
         {
-            Note?.Invoke(own
-                ? $"{socket.Owner.Label} \"{socket.Setup.Name}\": belly out {shown * 100f:F1} cm, its bones up to {boneMost * 100f:F0} cm forward, the skin following them {carried * 100f:F0} %"
-                  + (measured ? " (measured)" : " (not measured, as on Rue+)")
-                : $"{socket.Owner.Label} \"{socket.Setup.Name}\": the {(throat ? "throat" : "belly")} comes out {shown * 100f:F1} cm");
+            var what = throat ? "throat" : "belly";
+            Note?.Invoke(swing != null
+                ? $"{socket.Owner.Label} \"{socket.Setup.Name}\": the {what} goes out and in with the plug's moves, {swing}; told again when that changes"
+                : own
+                    ? $"{socket.Owner.Label} \"{socket.Setup.Name}\": belly out {shown * 100f:F1} cm, its bones up to {boneMost * 100f:F0} cm forward, the skin following them {carried * 100f:F0} %"
+                      + (measured ? " (measured)" : " (not measured, as on Rue+)")
+                    : $"{socket.Owner.Label} \"{socket.Setup.Name}\": the {what} comes out {shown * 100f:F1} cm");
         }
     }
 

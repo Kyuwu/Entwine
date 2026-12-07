@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
 
     public int Version { get; set; } = 0;
 
@@ -273,6 +273,17 @@ public class Configuration : IPluginConfiguration
             {
                 if (setup != null)
                     setup.Holding = false;
+            }
+        }
+
+        if (Version is > 0 and < 11)
+        {
+            // A place used to say apart whether a hand may rest, hold or pet there. It is one switch now: a place that
+            // allowed any of them allows all three; one that allowed none stays off.
+            foreach (var setup in Setups ?? [])
+            {
+                if (setup != null)
+                    PartTemplates.OfferWholePlaces(setup);
             }
         }
 

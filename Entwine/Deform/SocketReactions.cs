@@ -10,8 +10,12 @@ namespace Entwine.Deform;
 // long as a one-off emote plays, as hands are.
 internal sealed partial class LinkEngine
 {
-    /// <summary> At full reaction, in degrees: the back arching, the head going back and aside, the hips tilting, the thighs opening, the feet pointing and the toes curling. </summary>
-    public const float BackArch = 9f, HeadBack = 8f, HeadAside = 5f, HipTilt = 5f, ThighsOpen = 4f, FootPoint = 10f, ToesCurl = 22f, ToesCurlMore = 15f;
+    /// <summary>
+    /// At full reaction, in degrees: the back arching, the head going back and aside, the hips tilting, the thighs
+    /// opening, the feet pointing and the toes curling. Enough to be seen through an animation that moves the body
+    /// itself: seen in the game, the 4 to 5 degrees of arch and head a body got of 9 and 8 did not show.
+    /// </summary>
+    public const float BackArch = 15f, HeadBack = 13f, HeadAside = 6f, HipTilt = 7f, ThighsOpen = 3.5f, FootPoint = 14f, ToesCurl = 28f, ToesCurlMore = 18f;
 
     /// <summary> A shiver at its strongest, in degrees, how fast it goes, in turns a second, and how long it lasts, in seconds. </summary>
     public const float ShiverTwist = 0.5f, ShiverNod = 0.35f, ShiverHertz = 5f, ShiverFor = 0.8f;
@@ -21,6 +25,9 @@ internal sealed partial class LinkEngine
 
     /// <summary> How long a reaction takes to come in and to go again, in seconds. </summary>
     private const float ReactRise = 0.6f, ReactFall = 1.0f;
+
+    /// <summary> How long a reaction takes at the least to go as an emote that is over by itself begins, in seconds: quick, but never a snap. </summary>
+    private const float ReactForEmote = 0.45f;
 
     /// <summary> The body whose plug is in reacts by this share of what the other does. </summary>
     private const float PlugSideReacts = 0.35f;
@@ -33,8 +40,9 @@ internal sealed partial class LinkEngine
     {
         var react = member.React;
         var want = 0f;
+        var entered = 0f;
         var hips = react.Hips;
-        if (on && member.Setup.Reacts && !member.NoAdult && member.Ready)
+        if (on && !member.NoAdult && member.Ready)
         {
             var strongest = 0f;
             foreach (var socket in member.Sockets)
@@ -43,8 +51,9 @@ internal sealed partial class LinkEngine
                 if (e.Plug == null || e.Light || !socket.Setup.Enabled)
                     continue;
 
+                // How far in counts as the socket has it too: a long plug only partly in already fills it.
                 var presence = e.Depth > 0f
-                    ? 0.5f + 0.5f * DeformMath.SmoothStep(0f, DeepShare, e.Share)
+                    ? 0.6f + 0.4f * DeformMath.SmoothStep(0f, DeepShare, MathF.Max(e.Share, e.Full))
                     : 0.25f * (1f - DeformMath.SmoothStep(0f, AnticipateFrom * 1.5f, e.Gap));
                 var w = presence * Moving(e.Motion) * e.Strength * socket.Weight;
                 if (w > strongest)
@@ -60,7 +69,7 @@ internal sealed partial class LinkEngine
                 }
 
                 // A deep entry, with some speed: a short shiver.
-                if (e.Depth > 0f && e.Share >= DeepShare && e.WasShare < DeepShare && e.Motion > 0.04f && react.SinceShiver > ShiversApart)
+                if (member.Setup.Reacts && e.Depth > 0f && e.Share >= DeepShare && e.WasShare < DeepShare && e.Motion > 0.04f && react.SinceShiver > ShiversApart)
                 {
                     react.Shiver = 0.5f + 0.5f * DeformMath.SmoothStep(0.04f, 0.4f, e.Motion);
                     react.ShiverTime = 0f;
@@ -76,22 +85,25 @@ internal sealed partial class LinkEngine
                     continue;
 
                 var e = target.Enter;
-                own = MathF.Max(own, (0.5f + 0.5f * DeformMath.SmoothStep(0f, DeepShare, e.Share)) * Moving(e.Motion) * e.Strength * PlugSideReacts);
+                own = MathF.Max(own, (0.6f + 0.4f * DeformMath.SmoothStep(0f, DeepShare, MathF.Max(e.Share, e.Full))) * Moving(e.Motion) * e.Strength * PlugSideReacts);
             }
 
             if (own > strongest)
                 hips = false;
-            want = MathF.Max(strongest, own) * Math.Clamp(member.Setup.ReactStrength, 0f, CharacterSetup.MaxReactStrength);
+            entered = MathF.Max(strongest, own);
+            if (member.Setup.Reacts)
+                want = entered * Math.Clamp(member.Setup.ReactStrength, 0f, CharacterSetup.MaxReactStrength);
         }
 
         foreach (var socket in member.Sockets)
             socket.Enter.WasShare = socket.Enter.Share;
         react.Want = want;
+        react.Entered = entered;
         react.Hips = hips;
     }
 
-    /// <summary> How much movement adds: still is a little over half, going in and out briskly is all of it. </summary>
-    private static float Moving(float metresASecond) => 0.55f + 0.45f * DeformMath.SmoothStep(0.02f, 0.3f, metresASecond);
+    /// <summary> How much movement adds: still is three quarters, going in and out briskly is all of it. </summary>
+    private static float Moving(float metresASecond) => 0.75f + 0.25f * DeformMath.SmoothStep(0.02f, 0.3f, metresASecond);
 
     /// <summary>
     /// Before the plugs are worked out: each body that reacts turns its back, head, hips, thighs and feet that little,
@@ -104,8 +116,9 @@ internal sealed partial class LinkEngine
         foreach (var member in members)
         {
             var react = member.React;
+            react.AskedBack = react.AskedHead = react.AskedToes = 0f;
             var want = member.InEmote ? 0f : react.Want;
-            var time = member.InEmote ? MathF.Max(blendTime, 0.1f) : want > react.Level ? ReactRise : ReactFall;
+            var time = member.InEmote ? MathF.Max(blendTime, ReactForEmote) : want > react.Level ? ReactRise : ReactFall;
             react.Level = DeformMath.Ease(react.Level, want, ref react.LevelVelocity, dt, time);
             react.SinceShiver += dt;
             if (react.Shiver > 0f)
@@ -116,6 +129,7 @@ internal sealed partial class LinkEngine
             }
 
             react.Time = react.Level > 0f ? react.Time + dt : 0f;
+            SettleFaceAndTremble(member, blendTime, dt);
 
             if (react.Level > 0.05f && !react.Noted)
             {
@@ -131,6 +145,7 @@ internal sealed partial class LinkEngine
             if (!member.Ready || member.Editor is not { } editor || member.NoAdult)
             {
                 react.Level = react.LevelVelocity = react.Shiver = 0f;
+                react.Face = react.FaceVelocity = react.Excite = react.ExciteVelocity = 0f;
                 continue;
             }
 
@@ -138,12 +153,16 @@ internal sealed partial class LinkEngine
             var jaw = false;
             foreach (var socket in member.Sockets)
                 jaw |= socket.Setup.Template == PartTemplates.Mouth && socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f;
-            if (!posture && !jaw)
+            var face = react.Face > 1e-4f;
+            var tremble = react.Excite > 1e-4f;
+            if (!posture && !jaw && !face && !tremble)
                 continue;
 
             var body = BodyFrame.Of(editor);
             var moved = posture && Posture(member, editor, body, dt);
+            moved |= tremble && Tremble(member, editor, body);
             moved |= jaw && WriteJaw(member, editor, body);
+            moved |= face && WriteFace(member, editor, body);
             if (moved)
             {
                 member.GiveMoved = true;
@@ -167,6 +186,7 @@ internal sealed partial class LinkEngine
             var foot = FootSide(editor, side, body.Side);
             moved |= TurnBone(editor, $"j_asi_d_{side}", foot, FootPoint * rad * level);
             moved |= TurnBone(editor, $"j_asi_e_{side}", foot, ToesCurl * rad * level);
+            react.AskedToes = ToesCurl * level;
             foreach (var toe in IvcsToes)
                 moved |= TurnBone(editor, $"iv_asi_{toe}_a_{side}", foot, ToesCurlMore * rad * level);
         }
@@ -192,6 +212,7 @@ internal sealed partial class LinkEngine
         // The back arches, with a shiver through it after a deep entry.
         var spine = editor.Find("j_sebo_b").Valid ? "j_sebo_b" : "j_sebo_a";
         moved |= TurnBone(editor, spine, body.Side, -BackArch * rad * level);
+        react.AskedBack = BackArch * level;
         if (react.Shiver > 0f)
         {
             var t = react.ShiverTime;
@@ -206,6 +227,8 @@ internal sealed partial class LinkEngine
         var aside = HeadSideOf(member) * HeadAside * rad * level * (0.75f + 0.25f * MathF.Sin(react.Time * 0.9f));
         moved |= TurnBone(editor, "j_kubi", body.Side, -HeadBack * rad * level);
         moved |= TurnBone(editor, "j_kubi", body.Front, aside);
+        var head = Quaternion.CreateFromAxisAngle(body.Front, aside) * Quaternion.CreateFromAxisAngle(body.Side, -HeadBack * rad * level);
+        react.AskedHead = 2f * MathF.Acos(Math.Clamp(MathF.Abs(head.W), 0f, 1f)) / rad;
         return moved;
     }
 

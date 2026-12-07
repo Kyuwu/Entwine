@@ -10,6 +10,68 @@ if (args.Contains("emotes"))
     return 0;
 }
 
+// "actwrist [word] [fps=N]" plays every pet and hold of the wrist scan (or those with the word in their name) and lists
+// the worst wrists, turns from frame to frame, and hands off or into the skin.
+// "only NAME" runs one group of checks: fold, acts, feet, stroke, touch, grip, placed, actwrist.
+if (args.Contains("only"))
+{
+    var which = args[Array.IndexOf(args, "only") + 1];
+    var only = new T { ShowPasses = args.Contains("all") };
+    switch (which)
+    {
+        case "fold": ShoulderFoldTests.Run(only); break;
+        case "acts": ActTests.Run(only); break;
+        case "feet": FeetTests.Run(only); break;
+        case "stroke": StrokeTests.Run(only); break;
+        case "touch": TouchTests.Run(only); break;
+        case "grip": GripTests.Run(only); break;
+        case "placed": PlacedHandTests.Run(only); break;
+        case "actwrist": ActWristTests.Run(only); break;
+    }
+
+    Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
+    return only.Failed == 0 ? 0 : 1;
+}
+
+if (args.Contains("holdwrist"))
+{
+    HoldWristTests.Probe();
+    return 0;
+}
+
+if (args.Contains("acttrace"))
+{
+    foreach (var a in args)
+    {
+        if (a.StartsWith("frames=", StringComparison.Ordinal))
+            (ActWristDebug.From, ActWristDebug.To) = (int.Parse(a[7..].Split('-')[0]), int.Parse(a[7..].Split('-')[1]));
+    }
+
+    ActWristDebug.Trace(args[Array.IndexOf(args, "acttrace") + 1]);
+    return 0;
+}
+
+if (args.Contains("actpictures"))
+{
+    var at = Array.IndexOf(args, "actpictures");
+    ActWristTests.Draw(args[at + 1], args[at + 2], at + 3 < args.Length ? args[at + 3] : null);
+    return 0;
+}
+
+if (args.Contains("actwrist"))
+{
+    var at = Array.IndexOf(args, "actwrist");
+    var fps = 60f;
+    foreach (var a in args)
+    {
+        if (a.StartsWith("fps=", StringComparison.Ordinal))
+            fps = float.Parse(a[4..], System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    ActWristTests.Probe(at + 1 < args.Length && !args[at + 1].StartsWith("fps=", StringComparison.Ordinal) ? args[at + 1] : null, fps);
+    return 0;
+}
+
 // "hold" prints how held hands sit between a standing body and a seated one, scene by scene over the first three
 // seconds; a folder after it gets the bones of a few frames for drawing. "holdscan" tries the seated body all round
 // the standing one ("holdscan standing": a standing one) and lists the worst holds.
@@ -117,6 +179,13 @@ if (args.Contains("skin"))
     return 0;
 }
 
+// "frame" prints what the user's body holds of the opening and the reactions after a whole frame, still and thrusting.
+if (args.Contains("frame"))
+{
+    EnteringTests.ProbeFrame();
+    return 0;
+}
+
 // "entering" runs only the checks of what a body does by itself as something goes in.
 if (args.Contains("entering"))
 {
@@ -162,6 +231,7 @@ PlacedRedrawTests.Run(t);
 ShoulderFoldTests.Run(t);
 FarSideTests.Run(t);
 ActTests.Run(t);
+ActWristTests.Run(t);
 StrokeTests.Run(t);
 FeetTests.Run(t);
 GiveTests.Run(t);

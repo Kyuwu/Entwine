@@ -70,6 +70,7 @@ internal sealed partial class LinkEngine
         Impacts.Add(new EnterImpact(socket, plug, strength));
         var e = socket.Enter;
         var body = socket.Owner;
+        body.React.Knock = MathF.Max(body.React.Knock, strength);
         var mouth = socket.Setup.Template == PartTemplates.Mouth;
         if (body.Editor is { } editor)
             KnockBody(body, editor, editor.ToModel(socket.WorldPos), e.InwardModel, strength, mouth);

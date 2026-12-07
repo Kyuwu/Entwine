@@ -891,7 +891,7 @@ internal sealed unsafe class Deformer
                 // And what a body gives under a hand, and what it felt of it.
                 member.Runtime.Give.Clear();
                 member.Runtime.ActTimes.Clear();
-                member.Runtime.GrabbedLevel = member.Runtime.PetPulse = member.Runtime.PetPeak = 0f;
+                member.Runtime.GrabbedLevel = member.Runtime.PetPulse = member.Runtime.PetPeak = member.Runtime.Sensitive = 0f;
                 member.Runtime.GiveMoved = false;
                 member.Runtime.Lean = member.Runtime.LeanVelocity = member.Runtime.LeanWanted = System.Numerics.Vector3.Zero;
                 member.EmoteTimeline = member.EmoteWaitedOut = 0;

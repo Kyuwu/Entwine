@@ -1,6 +1,35 @@
 {
   "versions": [
     {
+      "number": "0.19.0.0",
+      "date": "December 7th 2026",
+      "tagline": "Natural wrists, a Touch tab",
+      "sections": [
+        {
+          "title": "Hands",
+          "items": [
+            "Petting and holding keep the wrist natural: the hand carries on from the forearm, and nothing snaps.",
+            "Holding hands looks less wrung at the wrist.",
+            "Holding a foot cradles it.",
+            "Both hands work on a place right in front of you."
+          ]
+        },
+        {
+          "title": "Windows",
+          "items": [
+            "A Touch tab: what hands do and where others may touch you. My character is just your parts.",
+            "Places are one switch each."
+          ]
+        },
+        {
+          "title": "Other",
+          "items": [
+            "Dynamic socket improvements."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.18.0.0",
       "date": "December 7th 2026",
       "tagline": "Clearer settings, feet",

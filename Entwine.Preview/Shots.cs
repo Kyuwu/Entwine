@@ -585,7 +585,7 @@ internal static partial class Shots
 
         var main = new MainWindow(game.Plugin);
         Shoot("main-hug-scene", main, new Vector2(470, 440));
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         Shoot("main-hug-mine", main, new Vector2(470, 980));
 
         BodyShot("body-hug-side", game, new object(), new Vector3(0f, 1.1f, 0.2f), new Vector3(-1f, -0.1f, 0f), 520f, "Aria and Mira in a hug, from the side");
@@ -739,7 +739,7 @@ internal static partial class Shots
         game.Play(240);
 
         var main = new MainWindow(game.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         game.Plugin.Placer.Toggle();
         BodyShot("body-hug-place", game, new object(), new Vector3(0f, 1.1f, 0.2f), new Vector3(-1f, -0.2f, 0.35f), 520f,
             "Placing hands while the two hug: everything drawn over the game");
@@ -821,10 +821,10 @@ internal static partial class Shots
         // One hand on her left shoulder: the place by its own name, side and all.
         var one = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder"));
         var main = new MainWindow(one.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         Shoot("touch-430-one-placed", main, narrow);
         Shoot("touch-470-one-placed", main, wide);
-        hoverNext = new Vector2(250, 484);
+        hoverNext = new Vector2(250, 283);
         Shoot("touch-430-one-placed-hover", main, narrow);
 
         // Both hands on her shoulders while the two hug: a count and the first hand's place; the hug only leans in.
@@ -834,10 +834,10 @@ internal static partial class Shots
             (m.Hands[1].PinTo, m.Hands[1].PinSpot) = (Emi, "Right shoulder");
         });
         main = new MainWindow(both.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         Shoot("touch-430-both-placed-hug", main, narrow);
         Shoot("touch-470-both-placed-hug", main, wide);
-        hoverNext = new Vector2(265, 496);
+        hoverNext = new Vector2(265, 295);
         Shoot("touch-430-both-placed-hover", main, narrow);
         both.Plugin.Placer.Toggle();
         Shoot("touch-430-both-placed-placing", main, narrow);
@@ -848,7 +848,7 @@ internal static partial class Shots
         // Placing, nothing put anywhere yet, and Dui Cat beside them offers no place: one line says so.
         var placing = PlacedScene(hugs: false, dui: true);
         main = new MainWindow(placing.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         placing.Plugin.Placer.Toggle();
         Shoot("touch-430-placing-nobody", main, narrow);
         BodyShot("body-placing-no-places", placing, new object(), new Vector3(0.3f, 1.0f, 0.3f), new Vector3(0.1f, -0.25f, 1f), 360f,
@@ -863,7 +863,7 @@ internal static partial class Shots
             m.Hands[1].Enabled = false;
         }, emi: t => PartTemplates.Set(t, PartTemplates.Waist, false));
         main = new MainWindow(waiting.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         Shoot("touch-430-waiting-done", main, narrow);
         waiting.Plugin.Placer.Toggle();
         Shoot("touch-430-waiting-placing", main, narrow);
@@ -878,7 +878,7 @@ internal static partial class Shots
         engine.LinkWith = LinkWith.PairsOnly;
         linking.Play(120);
         main = new MainWindow(linking.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         linking.Plugin.Placer.Toggle();
         Shoot("touch-430-waiting-not-linking", main, narrow);
         linking.Plugin.Placer.Toggle();
@@ -892,7 +892,7 @@ internal static partial class Shots
         taken.Bodies.First(b => b.Name == "Aria Vale").Character.Place(new Vector3(-0.15f, 0f, -0.25f), 0f, 1f);
         taken.Play(240);
         main = new MainWindow(taken.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         taken.Plugin.Placer.Toggle();
         Shoot("touch-430-waiting-taken", main, narrow);
         taken.Plugin.Placer.Toggle();
@@ -900,7 +900,7 @@ internal static partial class Shots
         // She is not here.
         var away = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder"), emiHere: false);
         main = new MainWindow(away.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         Shoot("touch-430-waiting-away", main, narrow);
     }
 
@@ -996,9 +996,9 @@ internal static partial class Shots
             (m.Hands[1].PinTo, m.Hands[1].PinSpot) = (Long, "Right side of the waist");
         }, hugs: false, hers: t => PartTemplates.Set(t, PartTemplates.Waist, false));
         var main = new MainWindow(mixed.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         Narrow("long-mixed", main);
-        hoverNext = new Vector2(260, 484);
+        hoverNext = new Vector2(260, 283);
         Shoot("long-mixed-hover-430", main, new Vector2(430, 1000));
         mixed.Plugin.Placer.Toggle();
         Narrow("long-mixed-placing", main);
@@ -1012,22 +1012,22 @@ internal static partial class Shots
             (m.Hands[1].PinTo, m.Hands[1].PinSpot) = (Long, "Right side of the waist");
         }, hugs: true);
         main = new MainWindow(both.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         Narrow("long-both", main);
-        hoverNext = new Vector2(300, 526);
+        hoverNext = new Vector2(300, 325);
         Shoot("long-both-hover-430", main, new Vector2(430, 1000));
 
         // Placing, with two and with three characters here who allow no places, with long names.
         var nobody = LongScene(null, hugs: false, bare: [("Kyokushin Abernathy", new Vector3(0.75f, 0f, 0.55f), 235f), ("Seraphinette Valoria", new Vector3(-0.75f, 0f, 0.55f), 135f)]);
         main = new MainWindow(nobody.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         nobody.Plugin.Placer.Toggle();
         Narrow("long-nobody2", main);
         nobody.Plugin.Placer.Toggle();
 
         var three = LongScene(null, hugs: false, bare: [("Dui Cat", new Vector3(0.75f, 0f, 0.55f), 235f), ("Mira Sol", new Vector3(-0.75f, 0f, 0.55f), 135f), ("Kyokushin Abernathy", new Vector3(1.2f, 0f, 0.1f), 270f)]);
         main = new MainWindow(three.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         three.Plugin.Placer.Toggle();
         Narrow("long-nobody3", main);
         three.Plugin.Placer.Toggle();
@@ -1035,10 +1035,10 @@ internal static partial class Shots
         // Three long names: too long for a list, the line keeps its meaning and the names are under the mouse.
         var longer = LongScene(null, hugs: false, bare: [("Kyokushin Abernathy", new Vector3(0.75f, 0f, 0.55f), 235f), ("Seraphinette Valoria", new Vector3(-0.75f, 0f, 0.55f), 135f), ("Bartholomew Quillfeather", new Vector3(1.2f, 0f, 0.1f), 270f)]);
         main = new MainWindow(longer.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         longer.Plugin.Placer.Toggle();
         Narrow("long-nobody3long", main);
-        hoverNext = new Vector2(180, 529);
+        hoverNext = new Vector2(180, 328);
         Shoot("long-nobody3long-hover-430", main, new Vector2(430, 1000));
         longer.Plugin.Placer.Toggle();
 
@@ -1102,16 +1102,13 @@ internal static partial class Shots
 
         var main = new MainWindow(game.Plugin);
         Shoot("main-touch-scene", main, new Vector2(470, 520));
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Touch);
         Shoot("main-touch-mine", main, new Vector2(470, 900));
 
-        // With petting and holding on: the three chips above the places, on Pet, and what the body's owner decides.
+        // With petting and holding on: one chip a place, and what the body's owner decides.
         game.Config.ActsEnabled = true;
-        PartTemplates.SetAllow(mine, PartTemplates.Waist, Allow.Pet, true);
-        var petParts = (PartsEditor)typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
-        typeof(PartsEditor).GetField("allowShown", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(petParts, Allow.Pet);
+        PartTemplates.SetOffered(mine, PartTemplates.Waist, true);
         Shoot("main-touch-acts", main, new Vector2(470, 1060));
-        typeof(PartsEditor).GetField("allowShown", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(petParts, Allow.Rest);
         game.Config.ActsEnabled = false;
 
         // Moving a place: the panel under the chips, and the place marked on the body.
