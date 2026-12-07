@@ -319,9 +319,22 @@ internal sealed class CompanionLooks
     /// A companion's Customize+ profile, once it is drawn. <paramref name="temporary"/> is the temporary profile
     /// Customize+ holds for it from before, which goes first, and the one it made now, if it made one.
     /// </summary>
-    public LookResult Shape(CompanionConfig companion, int objectIndex, int userIndex, ref Guid? temporary)
+    /// <param name="fresh">
+    /// The profile is put on from scratch. Otherwise it is put on again after the companion was drawn anew: the copy
+    /// of a profile of the user's picking that Customize+ still has on it then stays, as long as the profile itself
+    /// is still word for word what the copy was made from (see <see cref="CustomizeCopy.Keeps"/>). A profile the user changed
+    /// meanwhile is copied anew, as before: a redraw is when such a change shows.
+    /// </param>
+    public LookResult Shape(CompanionConfig companion, int objectIndex, int userIndex, ref Guid? temporary, bool fresh = true)
     {
         var who = companion.Name;
+        if (!fresh && temporary is { } kept && companion.Profile == CompanionProfile.Chosen && copiedFrom.TryGetValue(kept, out var from)
+            && CustomizeCopy.Keeps(fresh, companion.Profile, companion.ProfileId, from, ProfileText(who, companion.ProfileId), StillOn(who, objectIndex, kept)))
+        {
+            FileLog.Write($"companions: {who}: keeps its Customize+ profile \"{companion.ProfileName}\", which is still on it after it was drawn anew, unchanged");
+            return LookResult.Fine;
+        }
+
         if (temporary is { } before)
         {
             DropProfile(who, before);
@@ -363,6 +376,8 @@ internal sealed class CompanionLooks
 
             var (code, temporaryId) = Gate<ushort, string, (int, Guid?)>("CustomizePlus.Profile.SetTemporaryProfileOnCharacter").InvokeFunc((ushort)objectIndex, data);
             made = code == 0 ? temporaryId : null;
+            if (made is { } copy)
+                copiedFrom[copy] = (profile, data);
             result = LookCodes.Customize(code);
             FileLog.Write(code == 0
                 ? $"companions: {who}: Customize+ profile \"{name}\""
@@ -370,6 +385,33 @@ internal sealed class CompanionLooks
         });
         temporary = made;
         return result;
+    }
+
+    // What each temporary profile Entwine made was copied from: the profile, and its text then.
+    private readonly Dictionary<Guid, (Guid Profile, string Text)> copiedFrom = new();
+
+    /// <summary> The profile's text as Customize+ hands it out now; null when it cannot. </summary>
+    private string? ProfileText(string who, Guid profile)
+    {
+        string? text = null;
+        Try($"reading the Customize+ profile picked for {who}", () =>
+        {
+            var (read, data) = Gate<Guid, (int, string?)>("CustomizePlus.Profile.GetByUniqueId").InvokeFunc(profile);
+            text = read == 0 && !string.IsNullOrEmpty(data) ? data : null;
+        });
+        return text;
+    }
+
+    /// <summary> Customize+ has this temporary profile on the companion right now. False when it cannot be asked. </summary>
+    private bool StillOn(string who, int objectIndex, Guid profile)
+    {
+        var on = false;
+        Try($"asking Customize+ which profile {who} has", () =>
+        {
+            var (found, active) = Gate<ushort, (int, Guid?)>("CustomizePlus.Profile.GetActiveProfileIdOnCharacter").InvokeFunc((ushort)objectIndex);
+            on = found == 0 && active == profile;
+        });
+        return on;
     }
 
     // ---- a pair's companion that is a copy of them ----
@@ -537,6 +579,7 @@ internal sealed class CompanionLooks
     /// <summary> A temporary Customize+ profile made for a companion goes. </summary>
     public void DropProfile(string who, Guid profile)
     {
+        copiedFrom.Remove(profile);
         Try($"taking {who}'s temporary Customize+ profile away", () =>
         {
             var code = Gate<Guid, int>("CustomizePlus.Profile.DeleteTemporaryProfileByUniqueId").InvokeFunc(profile);

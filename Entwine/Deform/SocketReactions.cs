@@ -38,6 +38,11 @@ internal sealed partial class LinkEngine
     /// <summary> How much each body is to react next step: by how deep, and more while it moves. Called at the end of <see cref="SenseEntering"/>. </summary>
     private static void WantReactions(Member member, bool on)
     {
+        // Its plug, or the plug in it, is kept through a moment of not being drawn (see KeepUnseen): it reacts on
+        // as it did, so it is no different once both are back.
+        if (on && KeptUnseen(member))
+            return;
+
         var react = member.React;
         var want = 0f;
         var entered = 0f;
@@ -102,6 +107,24 @@ internal sealed partial class LinkEngine
         react.Hips = hips;
     }
 
+    /// <summary> A plug of this body, or the plug in one of its sockets, is kept in its socket while one of the two is not drawn this frame. </summary>
+    private static bool KeptUnseen(Member member)
+    {
+        foreach (var plug in member.Plugs)
+        {
+            if (plug.Unseen)
+                return true;
+        }
+
+        foreach (var socket in member.Sockets)
+        {
+            if (socket.Enter.Plug == null && socket.Enter.LastPlug is { Unseen: true } kept && ReferenceEquals(kept.Target, socket))
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary> How much movement adds: still is three quarters, going in and out briskly is all of it. </summary>
     private static float Moving(float metresASecond) => 0.75f + 0.25f * DeformMath.SmoothStep(0.02f, 0.3f, metresASecond);
 
@@ -142,10 +165,25 @@ internal sealed partial class LinkEngine
                 Note?.Invoke($"{member.Label} has settled");
             }
 
-            if (!member.Ready || member.Editor is not { } editor || member.NoAdult)
+            if (member.NoAdult)
             {
                 react.Level = react.LevelVelocity = react.Shiver = 0f;
                 react.Face = react.FaceVelocity = react.Excite = react.ExciteVelocity = 0f;
+                continue;
+            }
+
+            // Not drawn this moment. Through a redraw with a plug kept in, it reacts on from where it was; else it
+            // starts from rest when it is back.
+            if (!member.Ready || member.Editor is not { } editor)
+            {
+                if (KeptUnseen(member))
+                    react.LevelVelocity = 0f;
+                else
+                {
+                    react.Level = react.LevelVelocity = react.Shiver = 0f;
+                    react.Face = react.FaceVelocity = react.Excite = react.ExciteVelocity = 0f;
+                }
+
                 continue;
             }
 

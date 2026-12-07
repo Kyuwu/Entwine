@@ -1,6 +1,32 @@
 {
   "versions": [
     {
+      "number": "0.19.1.0",
+      "date": "December 7th 2026",
+      "tagline": "Uncrossed hands, steady redraws",
+      "sections": [
+        {
+          "title": "Hands",
+          "items": [
+            "Face to face, hands no longer cross: your right takes their left."
+          ]
+        },
+        {
+          "title": "Companions",
+          "items": [
+            "A companion keeps its emote going through a redraw, like Penumbra's Redraw All.",
+            "Its look goes to your pairs less often."
+          ]
+        },
+        {
+          "title": "Other",
+          "items": [
+            "Dynamic socket improvements."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.19.0.0",
       "date": "December 7th 2026",
       "tagline": "Natural wrists, a Touch tab",

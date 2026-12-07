@@ -42,41 +42,31 @@ internal sealed partial class PartsEditor
         Ui.Help("What this body does by itself while something is in it. Seen the same by pairs who have adult content on.");
         Ui.RowLine();
 
-        // The body.
-        var reacts = setup.Reacts;
-        if (Ui.SwitchRow("Reacts", "Back, head, hips and toes move while something is in. Lightly while its own plug is in.", ref reacts))
-        {
-            setup.Reacts = reacts;
-            Config.Save();
-        }
+        // The body: each a single slider, where 0 is off.
+        Ui.Section("Body");
+        var reacts = LevelRow("react", "Body reacts", "Back arches, head tilts, toes curl. 0 is off.",
+            setup.Reacts, setup.ReactStrength, CharacterSetup.MaxReactStrength);
+        if (reacts is { } r)
+            (setup.Reacts, setup.ReactStrength) = (r > 0f, r > 0f ? r : setup.ReactStrength);
 
-        if (setup.Reacts)
-            setup.ReactStrength = StrengthRow("react", setup.ReactStrength, CharacterSetup.MaxReactStrength);
+        var trembles = LevelRow("excited", "Trembles", "Shakes a little, more when deep or touched. 0 is off.",
+            setup.Excited, setup.ExcitedStrength, CharacterSetup.MaxExcitedStrength);
+        if (trembles is { } t)
+            (setup.Excited, setup.ExcitedStrength) = (t > 0f, t > 0f ? t : setup.ExcitedStrength);
 
-        Ui.RowLine();
         var face = Array.FindIndex(Expressions.All, e => e.Id == setup.Expression) + 1;
-        if (Ui.ChoiceRow("Face", Expressions.Find(setup.Expression)?.Description ?? "A face it makes while something is in, more the deeper. Only the face moves.", ref face, FaceChoices))
+        if (Ui.ChoiceRow("Face", Expressions.Find(setup.Expression)?.Description ?? "A face it makes, more the deeper.", ref face, FaceChoices))
         {
             setup.Expression = face <= 0 ? Expressions.None : Expressions.All[face - 1].Id;
             Config.Save();
         }
 
-        Ui.RowLine();
-        var excited = setup.Excited;
-        if (Ui.SwitchRow("Excited", "Trembles a little while something is in, more the deeper and harder, and when touched at an intimate place.", ref excited))
-        {
-            setup.Excited = excited;
-            Config.Save();
-        }
-
-        if (setup.Excited)
-            setup.ExcitedStrength = StrengthRow("excited", setup.ExcitedStrength, CharacterSetup.MaxExcitedStrength);
-
         // The sockets, all at once.
         Ui.RowLine();
+        Ui.Section("Opening");
         if (sockets.Count == 0)
         {
-            Ui.Wrapped("No socket switched on: Spread, Bulge and Jiggle need one. Switch one on under Parts.", Theme.Muted);
+            Ui.Wrapped("Switch on a socket under My character first.", Theme.Muted);
             Ui.EndCard();
             return;
         }
@@ -85,31 +75,20 @@ internal sealed partial class PartsEditor
         if (opening.Count > 0)
         {
             var spread = opening.TrueForAll(s => s.AutoOpen);
-            if (Ui.SwitchRow("Spread", "Opens a little as something comes close, by its thickness once in, and closes slowly after. A mouth drops its jaw.", ref spread))
+            if (Ui.SwitchRow("Opens up", "Widens as something goes in. A mouth opens its jaw.", ref spread))
             {
                 opening.ForEach(s => s.AutoOpen = spread);
                 Config.Save();
             }
         }
 
-        var bulge = sockets.TrueForAll(s => s.Bulge);
-        if (Ui.SwitchRow("Bulge", "The belly bulges where the tip is; the throat, for a mouth.", ref bulge))
-        {
-            sockets.ForEach(s => s.Bulge = bulge);
-            Config.Save();
-        }
-
-        if (bulge)
-        {
-            var size = sockets[0].BulgeSize * 100f;
-            if (Ui.SliderRow("Size", "A thicker plug bulges more.", ref size, 0f, CharacterSetup.MaxBulgeSize * 100f, "%.0f %%", out var done))
-                sockets.ForEach(s => s.BulgeSize = Math.Clamp(size / 100f, 0f, CharacterSetup.MaxBulgeSize));
-            if (done)
-                Config.Save();
-        }
+        var bulge = LevelRow("bulge", "Bulge", "Belly, or throat, bulges where the tip is. 0 is off.",
+            sockets.TrueForAll(s => s.Bulge), sockets[0].BulgeSize, CharacterSetup.MaxBulgeSize);
+        if (bulge is { } g)
+            sockets.ForEach(s => (s.Bulge, s.BulgeSize) = (g > 0f, g > 0f ? g : s.BulgeSize));
 
         var jiggle = sockets.TrueForAll(s => s.Impacts);
-        if (Ui.SwitchRow("Jiggle at the base", "When a plug meets the body at speed, it jiggles. How soft sets how much.", ref jiggle))
+        if (Ui.SwitchRow("Jiggle", "Jiggles when a plug hits home.", ref jiggle))
         {
             sockets.ForEach(s => s.Impacts = jiggle);
             Config.Save();
@@ -118,16 +97,20 @@ internal sealed partial class PartsEditor
         Ui.EndCard();
     }
 
-    /// <summary> A "how much" slider in percent, saved once let go. Returns the value as it is now. </summary>
-    private float StrengthRow(string id, float value, float most)
+    /// <summary>
+    /// One slider for something that can be off or more or less: 0 is off, 100 % usual. Shows 0 while it is off.
+    /// Returns the new level when it changed (0 for off), else null; saves once let go.
+    /// </summary>
+    private float? LevelRow(string id, string label, string help, bool on, float level, float most)
     {
         ImGui.PushID(id);
-        var percent = value * 100f;
-        if (Ui.SliderRow("How much", "100 % is usual.", ref percent, 0f, most * 100f, "%.0f %%", out var done))
-            value = Math.Clamp(percent / 100f, 0f, most);
+        var percent = on ? level * 100f : 0f;
+        float? changed = null;
+        if (Ui.SliderRow(label, help, ref percent, 0f, most * 100f, percent < 0.5f ? "Off" : "%.0f %%", out var done))
+            changed = percent < 0.5f ? 0f : Math.Clamp(percent / 100f, 0f, most);
         if (done)
             Config.Save();
         ImGui.PopID();
-        return value;
+        return changed;
     }
 }

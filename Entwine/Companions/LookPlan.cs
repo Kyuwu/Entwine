@@ -29,6 +29,20 @@ internal readonly record struct LookResult(LookOutcome Outcome, string Problem)
     public static readonly LookResult NoPlugin = new(LookOutcome.Away, string.Empty);
 }
 
+/// <summary> A companion's temporary copy of a Customize+ profile, after the companion was drawn anew. </summary>
+internal static class CustomizeCopy
+{
+    /// <summary>
+    /// Whether a companion keeps the temporary copy of a profile of the user's picking that it has: only when
+    /// Customize+ still has the copy on it, and the profile the user picked is still word for word what the copy was
+    /// made from. One the user changed since, or picked anew, is copied anew, so a change shows at the next redraw; as
+    /// is any on a fresh look, and the profile active on the user's own character, which may be another one by now.
+    /// </summary>
+    public static bool Keeps(bool fresh, CompanionProfile kind, Guid picked, (Guid Profile, string Text) copiedFrom, string? textNow, bool stillOn)
+        => !fresh && kind == CompanionProfile.Chosen && stillOn && copiedFrom.Profile == picked && textNow != null
+           && string.Equals(copiedFrom.Text, textNow, StringComparison.Ordinal);
+}
+
 /// <summary> What the answers of the plugins that make looks mean. Their numbers are theirs; these are the words. </summary>
 internal static class LookCodes
 {

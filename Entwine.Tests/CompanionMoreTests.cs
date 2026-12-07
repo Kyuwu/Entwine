@@ -53,6 +53,23 @@ internal static class CompanionMoreTests
         t.Check("companions, look: Penumbra's 0 and 1 are fine, a collection that is gone fails, 16 is \"not seen yet\"",
             LookCodes.Penumbra(0).Outcome == LookOutcome.Done && LookCodes.Penumbra(1).Outcome == LookOutcome.Done && LookCodes.Penumbra(2) is { Outcome: LookOutcome.Failed, Problem.Length: > 0 }
             && LookCodes.Penumbra(16).Outcome == LookOutcome.NotReady && LookCodes.Penumbra(14).Outcome == LookOutcome.Failed);
+
+        // After a redraw a companion keeps the copy of the Customize+ profile picked for it only while that profile is
+        // word for word what the copy was made from: one the user edited meanwhile (seen: "melon") is copied anew, so
+        // the edit shows at the next redraw, as it always did.
+        var melon = Guid.NewGuid();
+        var made = (melon, "{\"Bones\":{\"j_kosi\":1.0}}");
+        t.Check("companions, Customize+ after a redraw: the picked profile unchanged and its copy still on, the copy stays",
+            CustomizeCopy.Keeps(false, CompanionProfile.Chosen, melon, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true));
+        t.Check("companions, Customize+ after a redraw: the picked profile edited meanwhile, it is copied anew",
+            !CustomizeCopy.Keeps(false, CompanionProfile.Chosen, melon, made, "{\"Bones\":{\"j_kosi\":1.2}}", stillOn: true));
+        t.Check("companions, Customize+ after a redraw: another profile picked, or none to read, or the copy no longer on, it is copied anew",
+            !CustomizeCopy.Keeps(false, CompanionProfile.Chosen, Guid.NewGuid(), made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true)
+            && !CustomizeCopy.Keeps(false, CompanionProfile.Chosen, melon, made, null, stillOn: true)
+            && !CustomizeCopy.Keeps(false, CompanionProfile.Chosen, melon, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: false));
+        t.Check("companions, Customize+: a fresh look, or the user's own active profile, is always copied anew",
+            !CustomizeCopy.Keeps(true, CompanionProfile.Chosen, melon, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true)
+            && !CustomizeCopy.Keeps(false, CompanionProfile.Mine, melon, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true));
     }
 
     // ---- trying, trying again, drawing anew, giving up ----
@@ -840,6 +857,28 @@ internal static class CompanionMoreTests
         stand.Step(true, true, null, book, Loop(570));
         step = stand.Step(false, true, null, book, Loop(570));
         t.Check("companions, stand-in: switched off while it stands in the user, it steps out", step.Ended && !stand.Active);
+
+        // Seen in the game: Penumbra's "Redraw All" made the companion's body anew in the middle of the user's emote, and
+        // it got up, stepped out of the user and stood in again a third of a second later, its emote begun anew from the
+        // lead-in. Its body made anew is no end of the user's emote: it stays in the user's place, playing on.
+        stand = new StandIn();
+        stand.Step(true, false, dance, book, Loop(653));
+        var through = true;
+        for (var i = 0; i < 25; i++)
+        {
+            step = stand.Step(true, false, dance, book, Loop(653), rebuilding: true);
+            through &= !step.Began && !step.Ended && step.Play == null && stand.Active;
+        }
+
+        step = stand.Step(true, false, dance, book, Loop(653));
+        t.Check("companions, stand-in: its body made anew while it stands in the user (a redraw), it stays there and plays on: nothing ends, nothing begins anew",
+            through && !step.Began && !step.Ended && step.Play == null && stand.Active);
+
+        // The user's emote over while its body is made anew: it steps out once the body is back.
+        stand.Step(true, false, dance, book, default, rebuilding: true);
+        var still = stand.Active;
+        step = stand.Step(true, false, dance, book, default);
+        t.Check("companions, stand-in: the user's emote over meanwhile, it steps out once its body is back", still && step.Ended && !stand.Active);
     }
 
     /// <summary> Being put in the user's place, held there, and stepping back out: the part of it that is plain steering. </summary>

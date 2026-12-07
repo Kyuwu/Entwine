@@ -60,6 +60,12 @@ internal struct SocketTarget
     /// bone comes up to the entrance (a body put right where the other one is) it is in all the way.
     /// </summary>
     public float Held;
+
+    /// <summary>
+    /// How far beside the socket's spot the chain may cross the entrance, as half the opening's width, in the same
+    /// units as the bones. 0: <see cref="PlugSolver.OpeningShare"/> of the chain's length.
+    /// </summary>
+    public float Opening;
 }
 
 /// <summary>
@@ -74,7 +80,13 @@ internal struct SocketTarget
 /// A limit on the bend per joint can stop the chain short of the path; the depth then shrinks to match.
 ///
 /// A chain whose first bone is at the entrance, or past it, is in all the way: there is no line of approach left
-/// to tell anything by, so the chain simply runs on into the body from where its first bone is.
+/// to tell anything by, so the chain simply runs on into the body from where its first bone is. A first bone
+/// clearly short of the entrance never moves where the chain goes in by more than the opening is wide: the chain
+/// still goes in through the opening, never past it on the outside of the body.
+///
+/// A chain the animation has through the entrance already (two bodies in a paired animation) counts as in all the
+/// way as it is, without having been in a moment ago: it is taken where the animation has it, not refused because
+/// its first bone has gone past the entrance.
 /// </remarks>
 internal sealed class PlugSolver
 {
@@ -96,6 +108,22 @@ internal sealed class PlugSolver
 
     /// <summary> How tight the chain turns inside a body that does not say, as the radius of the turn in chain lengths. </summary>
     private const float InsideTurn = 0.5f;
+
+    /// <summary> Half the opening's width where the socket does not say (<see cref="SocketTarget.Opening"/>), in chain lengths. </summary>
+    public const float OpeningShare = 0.08f;
+
+    /// <summary>
+    /// How far beyond the opening the animated chain may pass the socket's spot and still count as going through it,
+    /// in opening half widths: wholly within one, not at all from this many.
+    /// </summary>
+    private const float ThroughNone = 2.5f;
+
+    /// <summary>
+    /// How far beside the socket's spot the way in may begin, in opening half widths, for a first bone clearly short
+    /// of the entrance; and how much wider for every unit it comes up closer than an opening to the entrance, and past it.
+    /// The limit comes on softly, and widens softly, so where the chain goes in moves as smoothly as its first bone.
+    /// </summary>
+    private const float PastSide = 1f, PastWiden = 4f;
 
     // Result of the last Solve call.
     public bool Valid { get; private set; }
@@ -128,6 +156,15 @@ internal sealed class PlugSolver
     /// <summary> True when the bend limit kept the chain off the path. </summary>
     public bool BendLimited { get; private set; }
 
+    /// <summary> 0 to 1: how much the chain counts as in all the way (see the remarks), as the last call worked it out. </summary>
+    public float Near => near;
+
+    /// <summary>
+    /// 0 to 1: how much the chain as the animation has it already goes in through the socket's opening, heading into
+    /// the body: a body in its way it is not.
+    /// </summary>
+    public float Through { get; private set; }
+
     public Vector3 TipEnd { get; private set; }
 
     /// <summary> The bent bones, one per input bone. Valid up to the input count. </summary>
@@ -148,9 +185,11 @@ internal sealed class PlugSolver
 
     private Vector3 p0, p1, p2, p3, inward;
 
-    // From Assess, for Solve: how much the chain counts as in all the way, and the way into the body.
+    // From Assess, for Solve: how much the chain counts as in all the way, the way into the body, and half the
+    // opening's width.
     private float near;
     private Vector3 acceptDir;
+    private float opening;
 
     /// <summary>
     /// The first part of <see cref="Solve"/> on its own: how long the chain is, how far away and how far off its
@@ -165,6 +204,7 @@ internal sealed class PlugSolver
         Stretch = 1f;
         Girth = 1f;
         BendLimited = false;
+        Through = 0f;
 
         var n = rest.Length;
         if (n < 2)
@@ -205,11 +245,17 @@ internal sealed class PlugSolver
         // base has come up to the other body, or gone into it. The line from the first bone to the entrance says
         // nothing then: it is short, and points anywhere, sideways or back.
         acceptDir = socket.HasAccept && socket.Accept.LengthSquared() > 1e-8f ? Vector3.Normalize(socket.Accept) : Vector3.Zero;
+        opening = socket.Opening > 1e-6f ? socket.Opening : OpeningShare * length;
+        Through = ThroughOpening(rest, socket.Pos, restEnd);
+
+        // Going through the opening as the animation has it counts as in all the way only with the first bone up at
+        // the entrance: one further off simply points into the socket.
+        var upAt = acceptDir != Vector3.Zero ? 1f - DeformMath.SmoothStep(opening, ThroughNone * opening, -Vector3.Dot(root - socket.Pos, acceptDir)) : 0f;
         var ahead = Vector3.Dot(toSocket, restDir[0]);
         var held = Math.Clamp(socket.Held, 0f, 1f);
         near = (1f - DeformMath.SmoothStep(0f, NearAhead * length, ahead))
                * (1f - DeformMath.SmoothStep(NearFull * length, NearNone * length, distance))
-               * MathF.Max(DeformMath.SmoothStep(WasInFrom, WasInFull, socket.WasIn), held);
+               * MathF.Max(MathF.Max(DeformMath.SmoothStep(WasInFrom, WasInFull, socket.WasIn), held), Through * upAt);
 
         // In all the way the socket is where the chain begins: there is no angle to it left.
         AngleDegrees = (distance > 1e-5f ? DeformMath.AngleDegrees(pointing, toSocket) : 0f) * (1f - near);
@@ -252,26 +298,29 @@ internal sealed class PlugSolver
             lengthAxis[i] = DeformMath.DominantAxis(Vector3.Transform(restDir[i], Quaternion.Conjugate(rest[i].Rot)));
 
         // The path. In all the way, it begins where the first bone is, the way the chain points itself, and turns
-        // into the body from there as any part that is inside does: the base of the chain is left as it is.
+        // into the body from there as any part that is inside does: the base of the chain is left as it is. A first
+        // bone short of the entrance still has the path go in through the opening (see EntranceFor).
         inward = socket.HasInward && socket.Inward.LengthSquared() > 1e-8f ? Vector3.Normalize(socket.Inward) : approach;
         var entrance = socket.Pos;
+        var measured = socket.Pos;
         if (near > 0f)
         {
             var mixed = Vector3.Lerp(inward, restDir[0], near);
             inward = mixed.LengthSquared() > 1e-6f ? Vector3.Normalize(mixed) : restDir[0];
-            entrance = Vector3.Lerp(socket.Pos, root, near);
+            entrance = EntranceFor(socket.Pos, root, acceptDir);
+            measured = Vector3.Lerp(socket.Pos, root, near);
         }
 
-        var handle = MathF.Min(0.4f * Vector3.Distance(entrance, root), 0.5f * length);
-        p0 = root;
-        p1 = root + restDir[0] * handle;
-        p2 = entrance - inward * handle;
-        p3 = entrance;
-        BuildTable();
+        // How far along the way in the entrance itself is crossed: behind the first bone when that is past it already.
+        // Measured as for a path that goes in where the chain counts as going in (see near), as straight as it comes,
+        // whichever way the path itself then takes through the opening: how much shows, the knocks at the base and
+        // how far the opening opens go by how close the first bone has come, not by where beside the spot it goes in.
+        BuildPath(root, measured, length);
+        var crossing = tableLength[Table] + Vector3.Dot(socket.Pos - measured, inward);
+        if (measured != entrance)
+            BuildPath(root, entrance, length);
 
-        // How far along the path the entrance itself is crossed: behind the first bone when that is past it already.
         var pathLength = tableLength[Table];
-        var crossing = pathLength + Vector3.Dot(socket.Pos - entrance, inward);
         PathLength = MathF.Max(crossing, 0f);
 
         var stretch = 1f;
@@ -386,6 +435,84 @@ internal sealed class PlugSolver
         return false;
     }
 
+    /// <summary>
+    /// How much the unbent chain, from its first bone to its tip, goes in through the opening: it passes the socket's
+    /// spot within the opening (not at all from <see cref="ThroughNone"/> openings away), heading into the body there.
+    /// 0 for a socket that does not say which way is into the body.
+    /// </summary>
+    private float ThroughOpening(ReadOnlySpan<Xform> rest, Vector3 socket, Vector3 restEnd)
+    {
+        if (acceptDir == Vector3.Zero || opening <= 1e-6f)
+            return 0f;
+
+        var n = rest.Length;
+        var miss = float.MaxValue;
+        var heading = Vector3.Zero;
+        for (var i = 0; i < n; i++)
+        {
+            var a = rest[i].Pos;
+            var b = i + 1 < n ? rest[i + 1].Pos : restEnd;
+            var ab = b - a;
+            var lengthSquared = ab.LengthSquared();
+            if (lengthSquared < 1e-12f)
+                continue;
+
+            var t = Math.Clamp(Vector3.Dot(socket - a, ab) / lengthSquared, 0f, 1f);
+            var gap = Vector3.Distance(socket, a + ab * t);
+            if (gap < miss)
+                (miss, heading) = (gap, ab);
+        }
+
+        if (heading == Vector3.Zero)
+            return 0f;
+
+        return (1f - DeformMath.SmoothStep(opening, ThroughNone * opening, miss))
+               * (1f - DeformMath.SmoothStep(70f, 100f, DeformMath.AngleDegrees(heading, acceptDir)));
+    }
+
+    /// <summary>
+    /// Where the path goes in, for a chain that counts as in all the way by <see cref="near"/>. A first bone past the
+    /// entrance: where that is. A first bone short of the entrance: in the entrance, beside the spot toward the first
+    /// bone, no further than the opening is wide while the first bone is clearly short of it; so the chain still goes
+    /// in through the opening, never past it on the outside of the body. See <see cref="PastWiden"/>. It moves as
+    /// smoothly as the first bone does, whichever way the chain points: a chain that runs almost along the entrance
+    /// does not throw it far out to one side.
+    /// </summary>
+    private Vector3 EntranceFor(Vector3 socket, Vector3 root, Vector3 axis)
+    {
+        var offset = root - socket;
+        if (near <= 0f)
+            return socket;
+
+        if (axis == Vector3.Zero)
+            return socket + offset * near;
+
+        // Beside the spot as far as the first bone is, in the plane of the entrance.
+        var past = Vector3.Dot(offset, axis);
+        var side = offset - axis * past;
+
+        // Within the opening while the first bone is clearly short of the entrance; wider as it comes up to it and
+        // goes past, where it is in the body beside the opening, and the way in begins where it is. Never all at
+        // once: the limit holds back a little before it is reached, and widens from a little before the first bone
+        // comes up, so where the chain goes in never turns back sharply as the first bone comes on.
+        var sideMost = opening * PastSide + SoftRamp(past + opening, opening) * PastWiden;
+        var sideLength = side.Length();
+        if (sideLength > 1e-9f)
+            side *= sideMost / MathF.Sqrt(sideLength * sideLength + sideMost * sideMost);
+
+        return socket + (axis * SoftRamp(past, 0.5f * opening) + side) * near;
+    }
+
+    /// <summary> Nothing up to <paramref name="soft"/> below 0, as much as <paramref name="x"/> from <paramref name="soft"/> above it, and a smooth bend between. </summary>
+    private static float SoftRamp(float x, float soft)
+    {
+        if (x <= -soft)
+            return 0f;
+        if (x >= soft)
+            return x;
+        return (x + soft) * (x + soft) / (4f * soft);
+    }
+
     /// <summary> Thickness of the chain at a distance from its base, read from the bones' scale across the chain. </summary>
     private float GirthAt(ReadOnlySpan<Xform> rest, int n, float distanceFromBase)
     {
@@ -434,6 +561,17 @@ internal sealed class PlugSolver
     {
         var u = 1f - t;
         return p0 * (u * u * u) + p1 * (3f * u * u * t) + p2 * (3f * u * t * t) + p3 * (t * t * t);
+    }
+
+    /// <summary> The path from the first bone to where it goes in: it leaves the first bone the way the chain points, and arrives along <see cref="inward"/>. </summary>
+    private void BuildPath(Vector3 root, Vector3 entrance, float length)
+    {
+        var handle = MathF.Min(0.4f * Vector3.Distance(entrance, root), 0.5f * length);
+        p0 = root;
+        p1 = root + restDir[0] * handle;
+        p2 = entrance - inward * handle;
+        p3 = entrance;
+        BuildTable();
     }
 
     private void BuildTable()

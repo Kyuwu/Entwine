@@ -21,15 +21,25 @@ internal sealed partial class PlugState
     /// <summary> The body does not have the chain's first bone: the plug is not on this body at all, which is no fault. </summary>
     public bool NotOnBody;
 
+    /// <summary> Not found because none of it is there this frame: its body is not drawn, or its part of the body has no pose or no first bone just now (being made anew, say). A chain cut short is not that. </summary>
+    public bool Missing;
+
     private string bonesText = "\0";
     public string[] Names = [];
 
     // Carried from frame to frame.
     public SocketState? Target;
 
-    // A socket that came into reach and how long it has stayed there: it is only taken once that is long enough.
+    /// <summary>
+    /// Sockets that came into reach, each with how long it has been in reach so far and how long it has been out of
+    /// reach since, in seconds: one is only taken once it has been in reach long enough, and a moment out of reach,
+    /// or another socket in reach for a moment, does not start that over (see <see cref="LinkEngine.CandidateGapMost"/>):
+    /// a thrust takes a socket out of reach a few times a second. <see cref="Candidate"/> is the one about to be
+    /// taken: in reach this frame, or the one in reach for longest.
+    /// </summary>
+    public readonly (SocketState Socket, float For, float Gap)[] Waits = new (SocketState, float, float)[4];
+    public int WaitCount;
     public SocketState? Candidate;
-    public float CandidateFor;
     public float Weight, WeightVelocity;
     public Vector3 SpringPos, SpringVel;
     public bool SpringValid;
@@ -37,6 +47,17 @@ internal sealed partial class PlugState
 
     /// <summary> How long its socket has been out of reach on end while still there, in seconds: it lets go only after <see cref="LinkEngine.LeaveAfter"/>. </summary>
     public float AwayFor;
+
+    /// <summary>
+    /// This frame one of the two, it or its socket, is not drawn (its body is being made anew), and it keeps its
+    /// socket meanwhile, as it was; for how long so far, in seconds (see <see cref="LinkEngine.PlugAwayGrace"/>).
+    /// </summary>
+    public bool Unseen;
+    public float UnseenFor;
+
+    /// <summary> The socket it let go of last, and how long ago, in seconds: that one it takes again at once for a while (see <see cref="LinkEngine.RetakeWithin"/>). </summary>
+    public SocketState? LastTarget;
+    public float SinceLetGo = float.MaxValue;
 
     /// <summary> The way on inside its socket's body, in this plug's own character's space: filled anew for every solve. </summary>
     public readonly Vector3[] Channel = new Vector3[SocketState.MaxChannel];
@@ -175,6 +196,14 @@ internal sealed partial class SocketState
 
     // Carried from frame to frame.
     public float Weight, WeightVelocity;
+
+    /// <summary>
+    /// Not found this frame, but found a moment ago (its body is being made anew, say): where it was, which way into
+    /// the body and the way on inside are kept as they were last seen, for a plug that keeps it meanwhile; and for how
+    /// long so far, in seconds.
+    /// </summary>
+    public bool Kept;
+    public float UnseenFor;
 
     public SocketState(Member owner, SocketSetup setup)
     {
@@ -965,6 +994,36 @@ internal sealed partial class LinkEngine
     /// <summary> How long a hug waits for one of the two to be drawn again, as while the game redraws a character, in seconds. </summary>
     public const float HugAwayGrace = 1f;
 
+    /// <summary>
+    /// How long a plug keeps its socket while one of the two is not drawn, as while the game makes a body anew (a
+    /// redraw, which Penumbra's "Redraw All" does to every character at once), in seconds. Seen in the game: a body
+    /// was back after 0.2 to 0.45 s. Back within that time, it goes on as it was, at the strength it had.
+    /// </summary>
+    public const float PlugAwayGrace = 1f;
+
+    /// <summary>
+    /// How long after a plug let go of a socket it takes that same socket again at once, without the usual wait
+    /// (<see cref="TakeAfter"/>), in seconds: a quick thrust has the socket out of reach for a moment at a time.
+    /// </summary>
+    public const float RetakeWithin = 2f;
+
+    /// <summary>
+    /// How long a socket coming into reach may be out of it again for a moment without its waiting time starting
+    /// over, in seconds: a quick thrust takes it out of reach a few times a second, and somebody walking past is
+    /// gone for longer.
+    /// </summary>
+    public const float CandidateGapMost = 0.25f;
+
+    /// <summary> Half the width of an opening, in metres on a body of usual size: the chain goes in within this of the socket's spot. Seen in the game: 2.1 to 2.4 cm across. </summary>
+    public const float SocketOpening = 0.012f;
+
+    /// <summary>
+    /// For a socket that finds its own way in (<see cref="WayIn.Auto"/>): how far the way a plug arrives and the way into
+    /// the body may disagree, as the cosine of the angle between them, for it to arrive halfway between the two (wholly
+    /// from the second, not at all below the first; then it arrives straight the way it comes).
+    /// </summary>
+    private const float AutoInwardFrom = -0.8f, AutoInwardFull = -0.2f;
+
     /// <summary> How quickly the arms follow one of the two turning away from a hug, in seconds (see <see cref="Member.HugHold"/>). </summary>
     public const float HugHoldTime = 0.2f;
 
@@ -1244,12 +1303,14 @@ internal sealed partial class LinkEngine
     {
         plug.Found = false;
         plug.NotOnBody = false;
+        plug.Missing = false;
         plug.Count = 0;
         plug.Solved = false;
 
         if (editor == null)
         {
             plug.Problem = "character not here";
+            plug.Missing = true;
             return;
         }
 
@@ -1272,7 +1333,7 @@ internal sealed partial class LinkEngine
             var bone = editor.Find(names[i]);
             if (!bone.Valid)
             {
-                plug.NotOnBody = i == 0;
+                plug.NotOnBody = plug.Missing = i == 0;
                 plug.Problem = i == 0 ? "not on this body" : plug.BoneProblem(names[i], null);
                 return;
             }
@@ -1286,6 +1347,7 @@ internal sealed partial class LinkEngine
             if (!editor.TryGet(bone, out plug.Rest[i]))
             {
                 plug.Problem = "pose not ready";
+                plug.Missing = i == 0;
                 return;
             }
 
@@ -1384,15 +1446,15 @@ internal sealed partial class LinkEngine
 
     private static void ReadSocket(SocketState socket, PoseEditor? editor)
     {
+        // Found a moment ago, and not now: where it was is kept, for a plug that keeps it while its body is made anew.
+        socket.Kept |= socket.Found;
         socket.Found = false;
         socket.NotOnBody = false;
-        socket.HasIntoBody = false;
-        socket.ChannelCount = 0;
-        socket.ChannelRadius = 0f;
 
         if (editor == null)
         {
             socket.Problem = "character not here";
+            KeepOrForget(socket);
             return;
         }
 
@@ -1400,6 +1462,8 @@ internal sealed partial class LinkEngine
         if (string.IsNullOrWhiteSpace(name))
         {
             socket.Problem = "no bone chosen";
+            socket.Kept = false;
+            KeepOrForget(socket);
             return;
         }
 
@@ -1410,15 +1474,22 @@ internal sealed partial class LinkEngine
         {
             socket.NotOnBody = true;
             socket.Problem = "not on this body";
+            KeepOrForget(socket);
             return;
         }
 
-        if (!editor.TryGet(bone, out socket.Rest))
+        if (!editor.TryGet(bone, out var rest))
         {
             socket.Problem = "pose not ready";
+            KeepOrForget(socket);
             return;
         }
 
+        socket.Kept = false;
+        socket.HasIntoBody = false;
+        socket.ChannelCount = 0;
+        socket.ChannelRadius = 0f;
+        socket.Rest = rest;
         socket.Bone = bone;
         socket.BoneWorld = editor.ToWorld(socket.Rest.Pos);
         socket.WorldRot = Quaternion.Normalize(editor.RootRotation * socket.Rest.Rot);
@@ -1444,6 +1515,17 @@ internal sealed partial class LinkEngine
         ReadChannel(socket, editor, parent);
         socket.Found = true;
         socket.Problem = string.Empty;
+    }
+
+    /// <summary> A socket not found now keeps where it was last seen while <see cref="SocketState.Kept"/>; one never seen has no way in and no way on inside. </summary>
+    private static void KeepOrForget(SocketState socket)
+    {
+        if (socket.Kept)
+            return;
+
+        socket.HasIntoBody = false;
+        socket.ChannelCount = 0;
+        socket.ChannelRadius = 0f;
     }
 
     /// <summary> The middle line of a body of the game's own build, from the hips up to the head. </summary>
@@ -1537,7 +1619,25 @@ internal sealed partial class LinkEngine
                 {
                     plug.Target = null;
                     plug.SpringValid = false;
+                    plug.Unseen = false;
+                    plug.UnseenFor = 0f;
                 }
+            }
+
+            // Whatever else it remembers of a socket that is gone is forgotten with it.
+            foreach (var plug in member.Plugs)
+            {
+                if (plug.LastTarget is { } last && (!Contains(members, last.Owner) || !last.Owner.Sockets.Contains(last)))
+                    plug.LastTarget = null;
+                for (var i = plug.WaitCount - 1; i >= 0; i--)
+                {
+                    var socket = plug.Waits[i].Socket;
+                    if (!Contains(members, socket.Owner) || !socket.Owner.Sockets.Contains(socket))
+                        plug.Waits[i] = plug.Waits[--plug.WaitCount];
+                }
+
+                if (plug.Candidate is { } candidate && (!Contains(members, candidate.Owner) || !candidate.Owner.Sockets.Contains(candidate)))
+                    plug.Candidate = null;
             }
 
             foreach (var hand in member.Hands)
@@ -1601,6 +1701,10 @@ internal sealed partial class LinkEngine
         var editor = plug.Owner.Editor!;
         var target = new SocketTarget { Pos = positionModel };
 
+        // The opening is as wide as the body it is on is large, in the plug's own body's measure.
+        var size = socket.Owner.Editor is { Ready: true } bodyEditor ? bodyEditor.WorldPerModel : 1f;
+        target.Opening = SocketOpening * size / MathF.Max(editor.WorldPerModel, 1e-4f);
+
         var way = socket.Setup.WayIn;
 
         // How far in it was a moment ago: only a plug that was well in can be in all the way. And one that is in at
@@ -1639,17 +1743,19 @@ internal sealed partial class LinkEngine
             target.Accept = into;
             target.HasAccept = true;
 
-            // Halfway between how the plug arrives and the way into the body, unless the two disagree badly.
+            // Halfway between how the plug arrives and the way into the body, unless the two disagree badly: then
+            // simply the way it arrives. From the one to the other little by little, as the chain moves: a first bone
+            // passing close by the socket turns the way it arrives quickly, and the chain is not to jump with it.
             var toSocket = positionModel - plug.Rest[0].Pos;
             if (toSocket.LengthSquared() > 1e-10f)
             {
                 var approach = Vector3.Normalize(toSocket);
+                var agree = DeformMath.SmoothStep(AutoInwardFrom, AutoInwardFull, Vector3.Dot(approach, into));
                 var blend = approach + into;
-                if (Vector3.Dot(approach, into) > -0.5f && blend.LengthSquared() > 1e-6f)
-                {
-                    target.Inward = Vector3.Normalize(blend);
-                    target.HasInward = true;
-                }
+                var halfway = blend.LengthSquared() > 1e-6f ? Vector3.Normalize(blend) : approach;
+                var mixed = Vector3.Lerp(approach, halfway, agree);
+                target.Inward = mixed.LengthSquared() > 1e-6f ? Vector3.Normalize(mixed) : approach;
+                target.HasInward = true;
             }
         }
 
@@ -1662,6 +1768,13 @@ internal sealed partial class LinkEngine
     private void UpdatePlug(PlugState plug, IReadOnlyList<Member> members, bool enabled, float blendTime, float dt)
     {
         var owner = plug.Owner;
+        if (plug.SinceLetGo < float.MaxValue)
+            plug.SinceLetGo += dt;
+
+        // It or its socket not drawn for a moment: it keeps its socket meanwhile, and nothing else is done.
+        if (KeepUnseen(plug, enabled, blendTime, dt))
+            return;
+
         var want = enabled && AllowAdult && !owner.NoAdult && plug.Setup.Enabled && plug.Found && owner.Ready;
         var settings = SettingsFor(plug);
         var rest = plug.Rest.AsSpan(0, plug.Count);
@@ -1714,8 +1827,12 @@ internal sealed partial class LinkEngine
                     if (ReferenceEquals(socket, plug.Target) && scratch.Distance <= settings.RangeFactor * scratch.Length * StayFactor * 2f)
                         currentClose = true;
 
-                    // A body it could go into is no obstacle for it (see PlugFree.cs).
-                    if ((scratch.Engage > 0f || ReferenceEquals(socket, plug.Target)) && !freeSkips.Contains(other))
+                    // A body it could go into is no obstacle for it (see PlugFree.cs): one whose socket it has, is about
+                    // to take (in reach a moment ago, see Wait), could take, or that the animation has it go into
+                    // already. One it only left a moment ago is an obstacle like any other: pressed against it
+                    // elsewhere, it folds against it.
+                    if ((scratch.Engage > 0f || scratch.Through > 0f || ReferenceEquals(socket, plug.Target) || ReferenceEquals(socket, plug.Candidate))
+                        && !freeSkips.Contains(other))
                         freeSkips.Add(other);
 
                     if (scratch.Engage <= 0f)
@@ -1742,20 +1859,19 @@ internal sealed partial class LinkEngine
                 best = plug.Target;
         }
 
-        // A socket that has only just come into reach is taken once it has stayed there a moment.
-        if (best != null && plug.Target == null)
+        // A socket that has only just come into reach is taken once it has stayed there a moment; a moment out of reach
+        // does not start that over (a thrust has the socket go in and out of reach a few times a second). The socket it
+        // let go of a moment ago it takes again at once.
+        if (plug.Target == null && want)
         {
-            if (ReferenceEquals(best, plug.Candidate))
-                plug.CandidateFor += dt;
-            else
-                (plug.Candidate, plug.CandidateFor) = (best, 0f);
-
-            if (plug.CandidateFor < TakeAfter)
+            var waited = Wait(plug, best, dt);
+            if (best != null && waited < TakeAfter && !(ReferenceEquals(best, plug.LastTarget) && plug.SinceLetGo < RetakeWithin))
                 best = null;
         }
         else
         {
-            (plug.Candidate, plug.CandidateFor) = (null, 0f);
+            plug.WaitCount = 0;
+            plug.Candidate = null;
         }
 
         // Its socket out of reach, but still there and close: it relaxes, and lets go only once that has lasted.
@@ -1774,15 +1890,11 @@ internal sealed partial class LinkEngine
         if (!ReferenceEquals(plug.Target, best) && !waiting && (plug.Weight <= 0.02f || plug.Target == null))
         {
             if (best != null)
-                Note?.Invoke($"{owner.Label} \"{plug.Setup.Name}\" -> {best.Owner.Label} \"{best.Setup.Name}\"");
+                Note?.Invoke($"{owner.Label} \"{plug.Setup.Name}\" -> {best.Owner.Label} \"{best.Setup.Name}\"{(ReferenceEquals(best, plug.LastTarget) && plug.SinceLetGo < RetakeWithin ? $" again, {plug.SinceLetGo:0.00} s after it let go" : string.Empty)}");
             else if (plug.Target != null)
                 Note?.Invoke($"{owner.Label} \"{plug.Setup.Name}\" let go of {plug.Target.Owner.Label} \"{plug.Target.Setup.Name}\"");
 
-            plug.Target = best;
-            plug.SpringValid = false;
-            plug.InsideMemory = 0f;
-            plug.AwayFor = 0f;
-            plug.Weight = plug.WeightVelocity = 0f;
+            Take(plug, best);
             settings = SettingsFor(plug);
         }
 
@@ -1836,8 +1948,14 @@ internal sealed partial class LinkEngine
             active.Occupant = plug;
         }
 
-        // Status.
-        var editor = owner.Editor!;
+        Status(plug, active, depthFraction);
+    }
+
+    /// <summary> For the window and the overlay: how the plug is in its socket this frame, as solved and written. </summary>
+    private static void Status(PlugState plug, SocketState active, float depthFraction)
+    {
+        var solver = plug.Solver;
+        var editor = plug.Owner.Editor!;
         var metres = editor.WorldPerModel;
         plug.Length = solver.Length * metres;
         plug.Distance = solver.Distance * metres;
@@ -1853,6 +1971,157 @@ internal sealed partial class LinkEngine
         plug.ChainWorld[plug.Count] = editor.ToWorld(Vector3.Lerp(free ? plug.FreeTip : RestTip(plug), solver.TipEnd, plug.Weight));
         plug.SocketWorld = active.WorldPos;
         plug.InwardWorld = active.HasIntoBody ? active.WorldIntoBody : Vector3.Normalize(active.WorldPos - editor.ToWorld(plug.Rest[0].Pos));
+    }
+
+    /// <summary>
+    /// One step of waiting for sockets that came into reach (see <see cref="PlugState.Waits"/>): the one in reach this
+    /// frame counts on, every other one waits out of reach, and one out of reach for longer than
+    /// <see cref="CandidateGapMost"/> is forgotten. How long the one in reach has been so, in seconds.
+    /// </summary>
+    private static float Wait(PlugState plug, SocketState? best, float dt)
+    {
+        var waited = 0f;
+        var found = false;
+        for (var i = plug.WaitCount - 1; i >= 0; i--)
+        {
+            ref var wait = ref plug.Waits[i];
+            if (ReferenceEquals(wait.Socket, best))
+            {
+                (wait.For, wait.Gap) = (wait.For + dt, 0f);
+                (waited, found) = (wait.For, true);
+                continue;
+            }
+
+            wait.Gap += dt;
+            if (wait.Gap > CandidateGapMost)
+                plug.Waits[i] = plug.Waits[--plug.WaitCount];
+        }
+
+        if (best != null && !found)
+        {
+            // Full: the one out of reach longest makes room.
+            var slot = plug.WaitCount;
+            if (slot == plug.Waits.Length)
+            {
+                slot = 0;
+                for (var i = 1; i < plug.WaitCount; i++)
+                {
+                    if (plug.Waits[i].Gap > plug.Waits[slot].Gap)
+                        slot = i;
+                }
+            }
+            else
+            {
+                plug.WaitCount++;
+            }
+
+            plug.Waits[slot] = (best, 0f, 0f);
+        }
+
+        // The one about to be taken: in reach now, or the one in reach for longest.
+        plug.Candidate = best;
+        if (best == null)
+        {
+            var longest = -1f;
+            for (var i = 0; i < plug.WaitCount; i++)
+            {
+                if (plug.Waits[i].For > longest)
+                    (longest, plug.Candidate) = (plug.Waits[i].For, plug.Waits[i].Socket);
+            }
+        }
+
+        return waited;
+    }
+
+    /// <summary> Takes a socket, or none, from nothing: at no strength yet, not in yet. The one it had is remembered for a while (see <see cref="RetakeWithin"/>). </summary>
+    private static void Take(PlugState plug, SocketState? socket)
+    {
+        if (plug.Target != null && !ReferenceEquals(plug.Target, socket))
+            (plug.LastTarget, plug.SinceLetGo) = (plug.Target, 0f);
+
+        plug.Target = socket;
+        plug.SpringValid = false;
+        plug.InsideMemory = 0f;
+        plug.AwayFor = 0f;
+        plug.Weight = plug.WeightVelocity = 0f;
+        plug.Unseen = false;
+        plug.UnseenFor = 0f;
+    }
+
+    /// <summary>
+    /// It or its socket not drawn for a moment, as while the game makes a body anew (a redraw: Penumbra's "Redraw All"
+    /// does that to every character at once): the plug keeps its socket, at the strength it had and as far in as it
+    /// was, for up to <see cref="PlugAwayGrace"/>. Its own body not drawn, nothing of it is written. Its socket's body
+    /// not drawn, it stays in that socket as it was last seen. Back within that time, it goes on as it was: no new
+    /// start, no wait to take hold again, and it never pokes out meanwhile. Not back by then, it lets go: at once if
+    /// its own body is not drawn, and otherwise as smoothly as it takes hold, out of the socket as it was last seen.
+    /// True while it is so kept, and nothing else is to be done for it this frame.
+    /// </summary>
+    private bool KeepUnseen(PlugState plug, bool enabled, float blendTime, float dt)
+    {
+        var owner = plug.Owner;
+        var target = plug.Target;
+        var ownAway = !owner.Ready || (!plug.Found && plug.Missing);
+        var away = target != null && (ownAway || !target.Owner.Ready || !target.Found);
+        var allowed = target != null && enabled && AllowAdult && !owner.NoAdult && plug.Setup.Enabled
+                      && target.Setup.Enabled && !target.Owner.NoAdult && MayLink(owner, target.Owner);
+        if (!away || !allowed)
+        {
+            if (plug.Unseen && target != null && allowed)
+                Note?.Invoke($"{owner.Label} \"{plug.Setup.Name}\" is still in {target.Owner.Label} \"{target.Setup.Name}\", both drawn again after {plug.UnseenFor * 1000f:F0} ms");
+            plug.Unseen = false;
+            plug.UnseenFor = 0f;
+            return false;
+        }
+
+        var who = ownAway ? owner.Label : target!.Owner.Label;
+        plug.UnseenFor += dt;
+        var drawn = !ownAway && owner.Editor is { } && (target!.Found || target.Kept);
+        var leaving = plug.UnseenFor > PlugAwayGrace;
+        if (leaving && (!drawn || plug.Weight <= 0.02f))
+        {
+            Note?.Invoke($"{owner.Label} \"{plug.Setup.Name}\" let go of {target!.Owner.Label} \"{target.Setup.Name}\": {who} not drawn for {MathF.Min(plug.UnseenFor, 9.9f):0.0} s");
+            Take(plug, null);
+            return false;
+        }
+
+        if (!plug.Unseen)
+            Note?.Invoke($"{owner.Label} \"{plug.Setup.Name}\" stays in {target!.Owner.Label} \"{target.Setup.Name}\" while {who} is drawn anew");
+        plug.Unseen = true;
+        if (leaving)
+            plug.Weight = DeformMath.Ease(plug.Weight, 0f, ref plug.WeightVelocity, dt, blendTime);
+        else
+            plug.WeightVelocity = 0f;
+        plug.AwayFor = 0f;
+        plug.FreeShown = false;
+        plug.WaitCount = 0;
+        plug.Candidate = null;
+        plug.Nearest = null;
+
+        // Its own body is not there: nothing of it to write.
+        if (!drawn || owner.Editor is not { } editor)
+        {
+            plug.Solved = false;
+            plug.FreeValid = false;
+            return true;
+        }
+
+        // Its socket's body is not there: in that socket as it was last seen.
+        var aim = editor.ToModel(target!.WorldPos);
+        (plug.SpringPos, plug.SpringVel, plug.SpringValid) = (aim, Vector3.Zero, true);
+        var settings = SettingsFor(plug);
+        var solved = plug.Solver.Solve(plug.Rest.AsSpan(0, plug.Count), TargetFor(plug, target, aim, inside: true), settings);
+        plug.Solved = solved;
+        plug.Engage = solved ? plug.Solver.Engage : 0f;
+        if (!solved)
+            return true;
+
+        if (plug.Weight > 0f)
+            WriteChain(plug, plug.Weight);
+
+        var full = MathF.Max(target.Setup.FullDepth, 0.05f) * plug.Solver.Length;
+        Status(plug, target, full > 1e-6f ? Math.Clamp(plug.Solver.Depth / full, 0f, 1f) : 0f);
+        return true;
     }
 
     private static Vector3 RestTip(PlugState plug)
@@ -1917,6 +2186,19 @@ internal sealed partial class LinkEngine
 
     private static void UpdateSocket(SocketState socket, bool enabled, float blendTime, float dt)
     {
+        // Its body not drawn for a moment, as while it is made anew: it stays as it was (nothing of it is written
+        // meanwhile), so it is no different once it is back.
+        if (socket.Found)
+        {
+            socket.UnseenFor = 0f;
+        }
+        else if (socket.Kept && enabled && socket.Setup.Enabled)
+        {
+            socket.UnseenFor += dt;
+            if (socket.UnseenFor < PlugAwayGrace)
+                return;
+        }
+
         var on = enabled && socket.Setup.Enabled && socket.Found && socket.Owner.Ready;
         socket.Weight = DeformMath.Ease(socket.Weight, on ? 1f : 0f, ref socket.WeightVelocity, dt, blendTime);
 
@@ -2395,6 +2677,29 @@ internal sealed partial class LinkEngine
         => Vector3.Distance(a.ShoulderWorld, b.ShoulderWorld) + Vector3.Distance(otherA.ShoulderWorld, otherB.ShoulderWorld)
            - Vector3.Distance(a.ShoulderWorld, otherB.ShoulderWorld) - Vector3.Distance(otherA.ShoulderWorld, b.ShoulderWorld);
 
+    /// <summary> Two face each other, for <see cref="CrossesOver"/>, when their fronts are further round from each other than this, as a cosine: about 120 degrees for a hold to begin, 100 for one that is on. </summary>
+    public const float FacingTake = -0.5f, FacingKeep = -0.17f;
+
+    /// <summary> Face to face, how far over on a hand's own side the other body's middle has to be, in half shoulder widths, for a same-side pair to hold (see <see cref="CrossesOver"/>). </summary>
+    public const float SameSideTake = 1.1f, SameSideKeep = 0.95f;
+
+    /// <summary>
+    /// Face to face, a same-side pair (right in right, left in left) reaches across in front of both bodies unless the
+    /// other stands well over on that side: the mirror pair is the one there. True for such a pair, which does not hold.
+    /// </summary>
+    private static bool CrossesOver(HandState a, HandState b, bool keep)
+    {
+        if (a.IsRight != b.IsRight || !OwnFrame(a, out var sideA, out var frontA, out var halfA) || !OwnFrame(b, out var sideB, out var frontB, out var halfB))
+            return false;
+        if (Vector3.Dot(frontA, frontB) >= (keep ? FacingKeep : FacingTake))
+            return false;
+
+        var middleA = a.ShoulderWorld - sideA * halfA;
+        var middleB = b.ShoulderWorld - sideB * halfB;
+        var least = keep ? SameSideKeep : SameSideTake;
+        return Vector3.Dot(middleB - middleA, sideA) < least * halfA || Vector3.Dot(middleA - middleB, sideB) < least * halfB;
+    }
+
     /// <summary> Either hand let go a moment ago because no arrangement suited both wrists (see <see cref="TooFarRest"/>). </summary>
     private static bool TooFar(HandState a, HandState b) => a.TooFarFor < TooFarRest || b.TooFarFor < TooFarRest;
 
@@ -2459,7 +2764,7 @@ internal sealed partial class LinkEngine
 
             // Nor does a hold stay that no longer sits: one of the two turned round, or stepped behind the other.
             var held = MeetingPoint(hand, partner, out _);
-            if (!Sits(hand, held, true) || !Sits(partner, held, true) || CrossesTheOther(hand, partner) || TooFar(hand, partner))
+            if (!Sits(hand, held, true) || !Sits(partner, held, true) || CrossesTheOther(hand, partner) || TooFar(hand, partner) || CrossesOver(hand, partner, true))
                 continue;
 
             hand.Wanted = partner;
@@ -2492,7 +2797,7 @@ internal sealed partial class LinkEngine
 
                 // Only where both hands would sit as hands do: neither across its own body nor behind its own back.
                 var meet = MeetingPoint(a, b, out _);
-                if (!Sits(a, meet, holding || resume) || !Sits(b, meet, holding || resume))
+                if (!Sits(a, meet, holding || resume) || !Sits(b, meet, holding || resume) || CrossesOver(a, b, holding || resume))
                     continue;
 
                 // Two hands that have only just come close take hold once they have stayed close a moment; and not at

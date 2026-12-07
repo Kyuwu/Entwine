@@ -275,7 +275,21 @@ internal sealed unsafe partial class CompanionService
 
         var hash = Entwine.Pairing.LookBox.Hash(state);
         if (hash == companion.SharedStateHash)
+        {
+            companion.PendingStateHash = 0;
             return;
+        }
+
+        // A look that changed goes out once it reads the same twice in a row, a read apart: Glamourer's text for a
+        // companion that plays an emote goes back and forth between two (seen: 2340 and 2344 characters, every two
+        // seconds), and its pairs would put it on anew every time.
+        if (companion.SharedStateHash != 0 && hash != companion.PendingStateHash)
+        {
+            companion.PendingStateHash = hash;
+            return;
+        }
+
+        companion.PendingStateHash = 0;
 
         if (companion.LookSlot < 0)
         {

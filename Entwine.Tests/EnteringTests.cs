@@ -42,6 +42,7 @@ internal static partial class EnteringTests
         RunFree(t);
         RunFrame(t);
         RunIntimate(t);
+        RunEscape(t);
     }
 
     // ---- bodies ----

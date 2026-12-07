@@ -193,7 +193,8 @@ internal static unsafe class RigTests
 
     /// <summary>
     /// A character the game stops drawing for a while (round a corner, or past the display limit) stays in the
-    /// scene without a skeleton. Whoever was linked with it lets go at once, and links again once it is back.
+    /// scene without a skeleton. Whoever was linked with it keeps the link for a moment, as it is, for a body that is
+    /// only being made anew (a redraw); then it lets go, and links again once it is back.
     /// </summary>
     private static void SomeoneAway(T t)
     {
@@ -205,12 +206,14 @@ internal static unsafe class RigTests
         world.Run(120);
         var plug = a.Plugs[0];
         t.Check("away: linked to begin with", ReferenceEquals(plug.Target, b.Sockets[0]) && plug.Weight == 1f);
+        var bent = plugBody.Now("iv_ochinko_f").Pos;
 
         world.Away.Add(socketBody);
         world.Frame();
-        t.Check("away: the moment the other goes, the plug is as the animation has it", plug.Weight == 0f && plugBody.PoseIsUntouched(out _));
-        world.Run(30);
-        t.Check("away: and has let go", plug.Target == null && !b.Sockets[0].Found && b.Sockets[0].Problem == "character not here" && plugBody.PoseIsUntouched(out _));
+        t.Check("away: the moment the other goes, the plug stays as it was in its socket", ReferenceEquals(plug.Target, b.Sockets[0]) && plug.Weight == 1f
+                                                                                         && Vector3.Distance(plugBody.Now("iv_ochinko_f").Pos, bent) < 1e-4f);
+        world.Run(100);
+        t.Check("away: after a second it has let go, and is as the animation has it", plug.Target == null && !b.Sockets[0].Found && b.Sockets[0].Problem == "character not here" && plugBody.PoseIsUntouched(out _));
 
         world.Away.Remove(socketBody);
         world.Run(120);
@@ -379,9 +382,18 @@ internal static unsafe class RigTests
 
         // The face's pose goes missing for a moment, as while a part of the model is swapped: the tongue lets go
         // quietly and nothing else is touched. Once the pose is back, it goes in again.
+        var links = world.Notes.Count(n => n.Contains("\" -> "));
         one.PoseMissing(1, true);
         world.Run(30);
-        t.Check("mouth: with the face's pose gone the tongue lets go quietly", !tongue.Found && tongue.Target == null && one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _));
+        t.Check("mouth: with the face's pose gone for a moment the tongue keeps the mouth quietly", !tongue.Found && ReferenceEquals(tongue.Target, mouth) && one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _));
+        one.PoseMissing(1, false);
+        world.Frame();
+        t.Check("mouth: and is in it again at once when it is back, without a new start", ReferenceEquals(tongue.Target, mouth) && tongue.Weight == 1f && world.Notes.Count(n => n.Contains("\" -> ")) == links);
+
+        // Gone for longer than a part of the model takes to be swapped: it lets go, quietly, and goes in again once it is back.
+        one.PoseMissing(1, true);
+        world.Run(90);
+        t.Check("mouth: with the face's pose gone for longer the tongue lets go quietly", !tongue.Found && tongue.Target == null && one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _));
         one.PoseMissing(1, false);
         world.Run(120);
         t.Check("mouth: and goes in again once it is back", ReferenceEquals(tongue.Target, mouth) && tongue.Weight == 1f);

@@ -397,6 +397,12 @@ internal sealed partial class LinkEngine
     private void Settle(SocketState socket, bool on, float dt)
     {
         var e = socket.Enter;
+
+        // The plug in it, or the body it is on, not drawn for a moment (made anew) while the plug keeps it: it stays
+        // as open as it was, and is the same opening with the same plug once both are back.
+        if (on && e.Plug == null && e.LastPlug is { Unseen: true } kept && ReferenceEquals(kept.Target, socket))
+            return;
+
         var ready = on && socket.Setup.Enabled && socket.Found && socket.Owner.Ready && !socket.Owner.NoAdult;
 
         // Another plug, or none: what was measured of the last one says nothing about this one.

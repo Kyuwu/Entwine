@@ -67,6 +67,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
     /// <summary> How long after a companion went Glamourer is told to forget the look it was given. </summary>
     private const long ForgetAfterMs = 150;
 
+    /// <summary>
+    /// How long, at the most, a companion standing in the user stays so while its body is made anew, in milliseconds:
+    /// a redraw takes a fraction of a second (seen: 0.2 to 0.45 s).
+    /// </summary>
+    private const long RebuildHoldMs = 3000;
+
     /// <summary> One summoned companion. </summary>
     private sealed class Summoned
     {
@@ -95,7 +101,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public Guid? CustomizeProfile;
 
         // Being drawn again: by Entwine itself, or because somebody else asked (Penumbra, for Glamourer or a changed mod).
+        // Rebuilding lasts until the body is there again: no end of what it was doing meanwhile (see StandIn.Step).
         public bool Redrawing;
+        public bool Rebuilding;
         public bool RedrawOurs;
         public long RedrawAt;
         public string RedrawWhy = string.Empty;
@@ -175,7 +183,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         // Only for the user's own: its exact look as Glamourer has it, as its pairs are told, the look box it goes
         // in, and what was told to the log about it.
         public string? SharedState;
-        public ulong SharedStateHash;
+        public ulong SharedStateHash, PendingStateHash;
         public int LookSlot = -1;
         public string StateSaid = string.Empty;
     }
@@ -653,6 +661,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
             }
 
             var there = WatchBody(companion, chara, tick);
+            if (there)
+                companion.Rebuilding = false;
             if (companion.CollectionAgainAt != 0 && tick >= companion.CollectionAgainAt)
             {
                 companion.CollectionAgainAt = 0;
@@ -680,9 +690,11 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 ReadShared(companion, chara, tick);
 
             // Standing in the user for an emote: there from the frame the user's emote begins, playing its own from the start.
+            // Its body made anew meanwhile (a redraw, by whoever) is no end of it: it stays, and plays on.
             var config = companion.Config;
             var picked = !config.Mirrors && Emotes.TryGet(config.Emote, out var chosen) ? chosen : (EmoteChoice?)null;
-            var stand = companion.StandIn.Step(config.StandsInMe && there, config.Mirrors, picked, Emotes, seen);
+            var rebuilding = !there && companion.Rebuilding && tick - companion.RedrawAt < RebuildHoldMs;
+            var stand = companion.StandIn.Step(config.StandsInMe && (there || rebuilding), config.Mirrors, picked, Emotes, seen, rebuilding);
             if (stand.Began)
                 StandInBegins(companion, chara, user, facing);
 
@@ -703,7 +715,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 Play(companion, chara, own, began, fresh: true);
 
             if (stand.Ended)
-                StandInEnds(companion, chara);
+                StandInEnds(companion, chara, companion.Rebuilding ? "its body is made anew, and takes too long" : over);
 
             Move(companion, chara, user, facing, lead, dt, tick);
             Animate(companion, chara, tick);
@@ -1214,6 +1226,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
         chara->GameObject.DisableDraw();
         companion.Redrawing = true;
+        companion.Rebuilding = true;
         companion.RedrawOurs = true;
         companion.RedrawAt = tick;
         companion.RedrawWhy = why;
@@ -1249,13 +1262,17 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 obj->DisableDraw();
 
             companion.Redrawing = true;
+            companion.Rebuilding = true;
             companion.RedrawOurs = false;
             companion.RedrawAt = tick;
-            companion.RedrawWhy = "asked for from outside";
+            var everyone = EveryoneRedrawn();
+            companion.RedrawWhy = everyone ? "every character was redrawn" : "asked for from outside";
             if (companion.RedrawNotes < 20)
             {
                 companion.RedrawNotes++;
-                FileLog.Write($"companions: {companion.Name}: a redraw was asked for from outside (render flags 0x{(ulong)obj->RenderFlags:X}); its body {(gone ? "was taken away already" : "is taken away by Entwine, as the game does not do that for a character made here")}");
+                FileLog.Write($"companions: {companion.Name}: a redraw was asked for from outside (render flags 0x{(ulong)obj->RenderFlags:X})"
+                              + (everyone ? "; your own character is redrawn in the same moment, so every character was: Penumbra's \"Redraw All\" (its button, or /penumbra redraw); \"/penumbra redraw self\" redraws only your own" : string.Empty)
+                              + $"; its body {(gone ? "was taken away already" : "is taken away by Entwine, as the game does not do that for a character made here")}; it keeps what it was doing meanwhile");
             }
 
             return false;
@@ -1297,6 +1314,20 @@ internal sealed unsafe partial class CompanionService : IDisposable
         return false;
     }
 
+    /// <summary>
+    /// For the log: the user's own character is hidden for a redraw, or without a body, in the same moment as a
+    /// companion. Penumbra's "Redraw All" does that to every character at once.
+    /// </summary>
+    private static bool EveryoneRedrawn()
+    {
+        var local = Plugin.ObjectTable.LocalPlayer;
+        if (local == null)
+            return false;
+
+        var me = (GameObject*)local.Address;
+        return me != null && (me->DrawObject == null || (me->RenderFlags & VisibilityFlags.Model) != 0);
+    }
+
     /// <summary> One step of putting its look on: a try when one is due, a redraw when a look stayed locked. </summary>
     private void StepLook(Summoned companion, Character* chara, int userIndex, long tick)
     {
@@ -1322,7 +1353,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             case LookStep.Apply:
                 if (FileWaits(companion, companion.Shape, tick))
                     break;
-                var shaped = FileShape(companion) ?? Looks.Shape(companion.Config, companion.ObjectIndex, userIndex, ref companion.CustomizeProfile);
+                var shaped = FileShape(companion) ?? Looks.Shape(companion.Config, companion.ObjectIndex, userIndex, ref companion.CustomizeProfile, companion.Shape.Fresh);
                 companion.Shape.Report(shaped, tick);
                 Told(companion, "its body shape", companion.Shape, shaped);
                 break;
@@ -1555,11 +1586,11 @@ internal sealed unsafe partial class CompanionService : IDisposable
     }
 
     /// <summary> The user's emote is over: the companion steps back out, to its spot, or to where it stood when it stays. </summary>
-    private void StandInEnds(Summoned companion, Character* chara)
+    private void StandInEnds(Summoned companion, Character* chara, string why)
     {
         // An emote of its own that it played meanwhile ends with the user's; one it copied is ended by the copying.
         if (!companion.Config.Mirrors && companion.Loop != null)
-            StopLoop(companion, chara, "yours is over");
+            StopLoop(companion, chara, why);
 
         companion.Steer.Rouse();
         companion.Returning = companion.Mode == CompanionMode.Staying;

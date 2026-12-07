@@ -316,8 +316,16 @@ internal sealed class StandIn
     /// <param name="mirrors"> It does what the user does; then it plays the user's own emote, which <see cref="EmoteMirror"/> starts. </param>
     /// <param name="picked"> The emote picked for it, played when it does not copy the user. </param>
     /// <param name="seen"> What the user's own character shows. </param>
-    public StandInStep Step(bool on, bool mirrors, EmoteChoice? picked, EmoteBook book, EmoteSeen seen)
+    /// <param name="rebuilding">
+    /// The companion's body is only being made anew this moment (a redraw: Penumbra's "Redraw All" does that to every
+    /// character at once). That is no end of the user's emote: it stays in the user's place, playing on, and nothing
+    /// begins or ends until the body is back.
+    /// </param>
+    public StandInStep Step(bool on, bool mirrors, EmoteChoice? picked, EmoteBook book, EmoteSeen seen, bool rebuilding = false)
     {
+        if (rebuilding)
+            return new StandInStep(false, false, null);
+
         // Something to stand in for: an emote of the book that is no way of standing, and something to play meanwhile.
         var theirs = seen.Kind != EmoteKind.None && book.ByAnimation(seen.Timeline, out var found) && found.Pose != PoseKind.Stand ? found : (EmoteChoice?)null;
         var mine = mirrors ? theirs : picked is { StandsUp: false } ? picked : null;

@@ -65,13 +65,13 @@ internal static unsafe class NaturalHoldTests
     }
 
     /// <summary>
-    /// The clip: right hand in right hand between two face to face. The two left hands, the only ones free, do not
-    /// take hold across that.
+    /// The clip: right hand in right hand between two face to face, the second a step over to the first one's right,
+    /// where that pair is natural. The two left hands, the only ones free, do not take hold across that.
     /// </summary>
     private static void NoSecondHoldAcrossTheFirst(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
-        using var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.30f), 180f);
+        using var two = FakeCharacter.WithSockets(new Vector3(-0.25f, 0f, 0.30f), 180f);
         var (world, a, b) = Scene(one, two);
         a.Setup.Hands![Left].Enabled = false;
         b.Setup.Hands![Left].Enabled = false;
