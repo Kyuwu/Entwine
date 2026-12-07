@@ -72,7 +72,7 @@ internal sealed class PairPrompts : IDisposable
         {
             pairedAt = pairing.JustPairedAt;
             if (pairing.JustPaired.Length > 0)
-                Say("Paired", $"You and {pairing.JustPaired} are paired in Entwine.", ToastKind.Success, TimeSpan.FromSeconds(8));
+                Say("Paired", $"You and {pairing.JustPaired} are paired.", ToastKind.Success, TimeSpan.FromSeconds(8));
         }
 
         // An attempt that ended without a pair. One of auto-pairing ends quietly; the user is asked again a while later.
@@ -160,7 +160,7 @@ internal sealed class PairPrompts : IDisposable
             return;
 
         if (!plugin.Pairing.Accept(identity))
-            Say("Could not pair", "They are no longer near, or you have as many pairs as fit.", ToastKind.Warning, TimeSpan.FromSeconds(8));
+            Say("Could not pair", "They're no longer near, or you have the most pairs that fit.", ToastKind.Warning, TimeSpan.FromSeconds(8));
     }
 
     private void Decline(string identity)
@@ -214,7 +214,7 @@ internal sealed class PairPrompts : IDisposable
     {
         if (plugin.Pairing.Ask(them))
         {
-            Say("Pair request sent", $"Asked {them.Name} to pair. You are paired the moment they accept.", ToastKind.Info, TimeSpan.FromSeconds(6));
+            Say("Pair request sent", $"Asked {them.Name}. You're paired once they accept.", ToastKind.Info, TimeSpan.FromSeconds(6));
             return;
         }
 

@@ -14,19 +14,15 @@ internal static class GestureTests
 
     public static void Run(T t)
     {
-        // A click, a small flick, a big one.
-        var still = Gesture.Flick(new Vector2(2f, 1f), 30f);
-        var small = Gesture.Flick(new Vector2(14f, 0f), 30f);
-        var big = Gesture.Flick(new Vector2(0f, 90f), 30f);
-        t.Check("gesture: a press let go where it began is a tap", still.Kind == ActKind.Tap && still.Strength <= 0.25f);
-        t.Check($"gesture: a flick is a slap, harder the further the mouse went ({small.Strength:F2}, then {big.Strength:F2})",
-            small.Kind == ActKind.Slap && big.Kind == ActKind.Slap && small.Strength >= Gesture.LeastSlap && big.Strength > small.Strength + 0.3f && big.Strength <= 1f);
-
-        // The same flick of the wrist is the same slap from near and from far: it is measured in sizes of the place.
-        var near = Gesture.Flick(new Vector2(60f, 0f), 40f);
-        var far = Gesture.Flick(new Vector2(15f, 0f), 10f);
-        t.Near("gesture: the same flick across a place is the same slap whether the camera is near or far", near.Strength, far.Strength, 1e-5f);
-        t.Check("gesture: nonsense is a tap, not a slap", Gesture.Flick(new Vector2(float.NaN, 0f), 30f).Kind == ActKind.Tap && Gesture.Flick(new Vector2(float.PositiveInfinity, 0f), 0f).Strength <= 1f);
+        // Let go quickly, a press is a pet, whatever the mouse did meanwhile; let go at once, a short pat.
+        var click = Gesture.Quick(0.15f);
+        var quick = Gesture.Quick(0.03f);
+        t.Check("gesture: a press let go quickly is a pet of the usual strokes, gentle", click == (ActKind.Tap, LinkEngine.PetMost, 0) && LinkEngine.PetMost <= 0.25f);
+        t.Check("gesture: one let go at once is a short pat", quick == (ActKind.Tap, LinkEngine.PetMost, 1));
+        var pets = true;
+        for (var held = 0f; held < Gesture.TapWithin; held += 0.005f)
+            pets &= Gesture.Quick(held).Kind == ActKind.Tap && Gesture.Quick(held).Strength <= LinkEngine.PetMost;
+        t.Check("gesture: every quick press is a pet, never anything rougher, nonsense too", pets && Gesture.Quick(float.NaN).Kind == ActKind.Tap && Gesture.Quick(float.NaN).Strokes == 0);
 
         // A place whose skin faces the camera: across is the world's X, along its Y.
         var middle = new Vector3(0.1f, 1.2f, 0f);

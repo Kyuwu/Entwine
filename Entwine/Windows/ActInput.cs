@@ -8,10 +8,10 @@ using Entwine.Deform;
 namespace Entwine.Windows;
 
 /// <summary>
-/// Petting, slapping and holding with the mouse. While its key is held, the mouse works on the skin of the
-/// characters around: anywhere on a place its owner has switched on for it, and on the skin between two such places
-/// that lie next to each other. A click is a pet, a very quick one a short pat, a flick of the mouse a slap, harder
-/// the faster the flick; holding the button puts the hand on the skin, and from then on the hand follows the mouse
+/// Petting and holding with the mouse. While its key is held, the mouse works on the skin of the characters around:
+/// anywhere on a place its owner has switched on for it, and on the skin between two such places that lie next to
+/// each other. A click is a pet, a very quick one a short pat, and a mouse moved during the click strokes that way;
+/// holding the button puts the hand on the skin, and from then on the hand follows the mouse
 /// over the body for as far as its owner allows, and stops at the edge. The left button is the left hand, the right
 /// button the right; with the other key, both hands go to both sides at once. Only allowed skin under the mouse
 /// takes clicks: everywhere else they go to the game as always, so the camera keeps working. The rings of before
@@ -48,7 +48,7 @@ internal sealed class ActInput
 
     private readonly Plugin plugin;
 
-    /// <summary> One other character, with the skin the user's hands may be on: to pet and slap, and to hold. </summary>
+    /// <summary> One other character, with the skin the user's hands may be on: to pet, and to hold. </summary>
     private sealed class Body
     {
         public SceneMember Owner = null!;
@@ -86,7 +86,7 @@ internal sealed class ActInput
     private SceneMember? mine;
     private HandState? rightHand, leftHand;
 
-    // What is under the mouse this frame, to pet or slap and to hold; and where a held hand is.
+    // What is under the mouse this frame, to pet and to hold; and where a held hand is.
     private Hit overPat, overHold;
     private Vector2 handAt;
     private bool handShown;
@@ -100,12 +100,11 @@ internal sealed class ActInput
         public required ImGuiMouseButton Button;
         public required Vector2 From;
         public required double At;
-        public float Pixels;
         public bool Holding;
         public string Place = string.Empty;
         public readonly List<Doing> Hands = new();
 
-        // Where it was pressed, for a pet or a slap: the place, where on it, and how the skin there shows on screen.
+        // Where it was pressed, for a pet: the place, where on it, and how the skin there shows on screen.
         public bool HasPat;
         public SpotState PatSpot = null!;
         public SpotState? PatTwin;
@@ -226,7 +225,7 @@ internal sealed class ActInput
         if (!inReach)
             return $"{whose}: too far";
 
-        var what = pat && hold ? "click to pet, flick to slap, hold and drag to move your hand" : pat ? "click to pet, flick to slap" : "hold and drag to move your hand";
+        var what = pat && hold ? "click to pet, hold the button to hold" : pat ? "click to pet" : "hold the button to hold";
         return both ? $"{whose}: {what}, with both hands" : $"{whose}: {what}";
     }
 
@@ -291,7 +290,7 @@ internal sealed class ActInput
         return true;
     }
 
-    /// <summary> The point on anybody's allowed skin that shows under the mouse, to hold or to pet and slap; the one that faces the user most where two overlap. </summary>
+    /// <summary> The point on anybody's allowed skin that shows under the mouse, to hold or to pet; the one that faces the user most where two overlap. </summary>
     private Hit Probe(bool hold, Vector2 mouse, Body? only = null)
     {
         var best = default(Hit);
@@ -420,7 +419,7 @@ internal sealed class ActInput
         var over = pat.Found ? pat : hold;
         var started = new Press
         {
-            Owner = over.Body.Owner, Button = button, From = mouse, At = ImGui.GetTime(), Pixels = Math.Clamp(over.Scale * 0.07f, 10f, 48f), Place = over.Spot.Setup.Name,
+            Owner = over.Body.Owner, Button = button, From = mouse, At = ImGui.GetTime(), Place = over.Spot.Setup.Name,
             HasPat = pat.Found && pat.InReach && ReferenceEquals(pat.Body, over.Body),
             HasHold = hold.Found && hold.InReach && ReferenceEquals(hold.Body, over.Body),
         };
@@ -465,7 +464,7 @@ internal sealed class ActInput
         press = started;
     }
 
-    /// <summary> Follows a press, with the scene's gate held: held long enough it becomes a hold, whose hand goes with the mouse; let go early it is a pet or a slap. </summary>
+    /// <summary> Follows a press, with the scene's gate held: held long enough it becomes a hold, whose hand goes with the mouse; let go early it is a pet. </summary>
     private void Follow(Vector2 mouse)
     {
         if (press == null || mine == null)
@@ -513,12 +512,12 @@ internal sealed class ActInput
             return;
         }
 
-        // Let go before it became a hold: a pet where the mouse stayed, a short pat where it was let go at once, a slap where it was flicked.
+        // Let go before it became a hold: a pet, a short pat where it was let go at once. However the mouse went
+        // meanwhile, it is never more than that: moved, the pet strokes that way.
         if (press.HasPat)
         {
-            var (kind, strength) = Gesture.Flick(moved, press.Pixels);
-            var way = kind == ActKind.Slap || moved.Length() >= Gesture.WayFrom ? Gesture.OnSkin(press.PatAt, press.PatAcrossAt, press.PatAlongAt, Small, moved) : Vector2.Zero;
-            var strokes = kind == ActKind.Tap && held < Gesture.PatWithin ? 1 : 0;
+            var (kind, strength, strokes) = Gesture.Quick((float)held);
+            var way = moved.Length() >= Gesture.WayFrom ? Gesture.OnSkin(press.PatAt, press.PatAcrossAt, press.PatAlongAt, Small, moved) : Vector2.Zero;
             foreach (var hand in press.Hands)
             {
                 var place = hand.Mirrored ? press.PatTwin! : press.PatSpot;
@@ -738,7 +737,7 @@ internal sealed class ActInput
         }
     }
 
-    /// <summary> A ring that opens and fades where a slap or a pet has just landed: bigger for a harder one. </summary>
+    /// <summary> A ring that opens and fades where a pet has just landed: bigger for a firmer one. </summary>
     private void DrawFlashes(ImDrawListPtr list)
     {
         foreach (var (at, strength, age) in flashes)

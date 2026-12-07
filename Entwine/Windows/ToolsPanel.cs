@@ -39,7 +39,7 @@ internal sealed class ToolsPanel
     public void DrawTestMotion()
     {
         var deformer = plugin.Deformer;
-        Ui.Wrapped("Slides one character toward its partner and back, so you can watch a link without posing. It moves bones only; the character stays where it is.");
+        Ui.Wrapped("Slides one character toward its partner and back, to watch a link without posing. Only bones move.");
 
         var mover = deformer.TestMover;
         ImGui.SetNextItemWidth(200f * S);
@@ -93,7 +93,7 @@ internal sealed class ToolsPanel
         ipcSet ??= pi.GetIpcSubscriber<int, string, object?>(IpcProvider.SetSetupName);
         ipcClear ??= pi.GetIpcSubscriber<int, object?>(IpcProvider.ClearSetupName);
 
-        Ui.Wrapped("A sync plugin picks up your setup, carries it to your pairs, and hands it to Entwine there for your character. These buttons make the same calls, with your target standing in for a pair.");
+        Ui.Wrapped("Makes the calls a sync plugin makes, with your target standing in for a pair.");
 
         var target = Pick.Target();
         var local = Plugin.ObjectTable.LocalPlayer;
@@ -124,7 +124,7 @@ internal sealed class ToolsPanel
 
         ImGui.SameLine();
         if (Ui.Button("Send it the code I copied", FontAwesomeIcon.Paste,
-                tooltip: "Calls Entwine.SetSetup for your target with whatever is on the clipboard. A text that is no setup code is refused, which shows below."))
+                tooltip: "Calls Entwine.SetSetup for your target with the clipboard. Anything but a setup code is refused."))
             Call(() =>
             {
                 var code = ImGui.GetClipboardText() ?? string.Empty;
@@ -159,7 +159,7 @@ internal sealed class ToolsPanel
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("Entwine.GetLocalSetup");
         ImGui.SameLine();
-        if (Ui.Button("Ask", tooltip: "Asking counts as a sync plugin picking up your setup, so the My character tab will say one did."))
+        if (Ui.Button("Ask", tooltip: "Counts as a sync plugin picking up your setup."))
             Call(() =>
             {
                 var code = ipcGetLocal.InvokeFunc();
@@ -340,7 +340,7 @@ internal sealed class ToolsPanel
             ImGui.EndTable();
         }
 
-        Ui.Wrapped("While a bone moves, a correct read keeps the error at 0. A read that is one frame late shows an error about as large as the movement.");
+        Ui.Wrapped("A correct read keeps the error at 0 while a bone moves. A read a frame late shows an error as large as the movement.");
         ImGui.TextUnformatted($"Frames: {w.Frames}, without a read: {w.StaleFrames}");
 
         var log = Config.LogStats;
@@ -352,7 +352,7 @@ internal sealed class ToolsPanel
 
         var early = Config.WriteEarly;
         if (Ui.LabeledSwitch("Write bones just before the game's function instead of after", ref early,
-                "Leave this off. Try it only if bends do not show at all or trail a frame behind; with it on, Customize+ may overwrite them."))
+                "Leave this off. Only try it if bends don't show or lag a frame. Customize+ may then overwrite them."))
         {
             Config.WriteEarly = early;
             Config.Save();

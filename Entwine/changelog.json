@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "number": "0.16.0.0",
+      "date": "December 7th 2026",
+      "tagline": "Cleanup",
+      "sections": [
+        {
+          "title": "Cleanup",
+          "items": [
+            "Slapping is gone. A quick click pets, a held click holds.",
+            "The guide matches how touching and holding hands work now.",
+            "Shorter texts everywhere."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.15.3.0",
       "date": "December 7th 2026",
       "tagline": "Pairs' companions look and stand right",

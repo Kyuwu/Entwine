@@ -12,7 +12,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-// Petting, slapping and holding with the mouse, on the whole plugin: a made-up mouse over a made-up picture of two
+// Petting and holding with the mouse, on the whole plugin: a made-up mouse over a made-up picture of two
 // bodies, the plugin's own mouse handling, its own engine, and pictures of what it draws over the game.
 internal static partial class PairingChecks
 {
@@ -40,7 +40,6 @@ internal static partial class PairingChecks
             var theirs = CharacterSetup.CreateOpen("Mira Sol");
             foreach (var hand in theirs.Hands!)
                 hand.Enabled = false;
-            theirs.SlapMost = 1f;
             theirs.Sanitize();
             Mira = Game.Add("Mira Sol", two, SetupSource.Debug, theirs);
             Game.Camera = Project;
@@ -243,8 +242,8 @@ internal static partial class PairingChecks
         Check("mouse: a very quick click is a short pat", began.LastOrDefault() is { Kind: ActKind.Tap, Strokes: 1 });
         scene.Run(200, Watch);
 
-        // A flick: a slap, the way of the flick, harder for a longer one.
-        float Flick(float pixels)
+        // A flick, short or long: a pet that strokes the way of the flick, never anything rougher.
+        ActRun? Flick(float pixels)
         {
             began.Clear();
             screen.MoveMouse(clickAt);
@@ -254,13 +253,15 @@ internal static partial class PairingChecks
             scene.Glide(clickAt, clickAt + new Vector2(pixels, 0f), 5, Watch);
             screen.Release();
             scene.Run(4, Watch);
-            var slap = began.LastOrDefault();
+            var flicked = began.LastOrDefault();
             scene.Run(200, Watch);
-            return slap is { Kind: ActKind.Slap } && slap.Way.LengthSquared() > 0.5f ? slap.Strength : -1f;
+            return flicked;
         }
 
         var (small, big) = (Flick(45f), Flick(190f));
-        Check($"mouse: a flick is a slap, harder for a longer flick ({small:F2} for a short one, {big:F2} for a long one)", small > 0.3f && big > small + 0.2f && big <= 1f);
+        Check($"mouse: a quick flick pets, stroking the way of the flick, a long one as gently as a short one ({small?.Strength:F2}, {big?.Strength:F2})",
+            small is { Kind: ActKind.Tap } && big is { Kind: ActKind.Tap } && small.Way.LengthSquared() > 0.5f && big.Way.LengthSquared() > 0.5f
+            && small.Strength <= LinkEngine.PetMost && big.Strength <= LinkEngine.PetMost);
 
         // Held: the hand goes on the skin and then with the mouse, from the shoulder over to the upper arm and down it.
         began.Clear();

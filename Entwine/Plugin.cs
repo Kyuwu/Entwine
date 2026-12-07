@@ -45,7 +45,7 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Putting the user's hands on others by dragging them there. </summary>
     internal HandPlacer Placer { get; }
 
-    /// <summary> Grabbing, slapping and patting with the mouse, while its key is held. </summary>
+    /// <summary> Holding and petting with the mouse, while its key is held. </summary>
     internal ActInput Acts { get; }
     internal IpcProvider Ipc { get; }
 
@@ -119,7 +119,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open or close the Entwine window. \"/entwine settings\" opens the settings, \"/entwine guide\" walks you through pairing with a friend, \"/entwine changelog\" shows what is new, \"/entwine off\" stops all bone changes, \"/entwine on\" allows them again.",
+            HelpMessage = "Opens or closes Entwine. Add settings, guide, changelog, on or off.",
         });
 
         // The windows and the overlay are meant for GPose, where plugin windows are hidden by default.
@@ -319,7 +319,7 @@ public sealed class Plugin : IDalamudPlugin
             case "toys stop":
             case "stop toys":
                 Toys.StopEverything();
-                Chat.Print("[Entwine] Every toy is stopped and the toy link is off.");
+                Chat.Print("[Entwine] Toys stopped. The toy link is off.");
                 break;
             default:
                 ToggleMainUi();
@@ -336,7 +336,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration.Save();
         FileLog.Write($"main switch {(enabled ? "on" : "off")}");
         if (announce)
-            Chat.Print($"[Entwine] Bone changes are {(enabled ? "on" : "off")}.");
+            Chat.Print($"[Entwine] Switched {(enabled ? "on" : "off")}.");
     }
 
     private void ToggleMainUi() => mainWindow.Toggle();

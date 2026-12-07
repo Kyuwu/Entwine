@@ -24,8 +24,8 @@ public enum Allow
     /// <summary> Take hold there and pull. </summary>
     Grab,
 
-    /// <summary> Pat or slap there. </summary>
-    Slap,
+    /// <summary> Pet there. </summary>
+    Pet,
 }
 
 /// <summary> A ready-made part: everything needed to use it without knowing a single bone name. </summary>
@@ -116,49 +116,49 @@ public static class PartTemplates
         new PartTemplate
         {
             Id = Plug, Label = "Penis", Kind = PartKind.Plug, Excludes = SoftPlug,
-            Description = "The hard one. Bends toward a nearby socket on another character and goes in. Needs a body with the IVCS bones for it.",
+            Description = "Bends toward a socket on another character and goes in. Needs IVCS bones.",
             Needs = ["iv_ochinko_a", "iv_ochinko_b"],
         },
         new PartTemplate
         {
             Id = SoftPlug, Label = "Penis (soft)", Kind = PartKind.Plug, OnByDefault = false, Excludes = Plug,
-            Description = "The soft, hanging one, which has bones of its own. Tick this instead of the hard one when that is what the character is wearing; only one of the two can be on.",
+            Description = "The soft, hanging one. Only one of the two can be on.",
             Needs = ["iv_funyachin_phy_a", "iv_funyachin_phy_b"],
         },
         new PartTemplate
         {
             Id = Vagina, Label = "Vagina", Kind = PartKind.Socket,
-            Description = "A socket that opens as a plug goes in. Needs a body with the IVCS bone for it.",
+            Description = "Opens as a plug goes in. Needs IVCS bones.",
             Needs = [VaginaBone],
         },
         new PartTemplate
         {
             Id = Anus, Label = "Anus", Kind = PartKind.Socket,
-            Description = "A socket that opens as a plug goes in. Needs a body with the IVCS bone for it.",
+            Description = "Opens as a plug goes in. Needs IVCS bones.",
             Needs = [AnusBone],
         },
         new PartTemplate
         {
             Id = RightHand, Label = "Right hand", Kind = PartKind.Hand,
-            Description = "Takes hold of another character's hand when the two come close. Every body has the bones for it.",
+            Description = "Takes hold of another hand that comes close.",
             Needs = ["j_ude_a_r", "j_ude_b_r", "j_te_r"],
         },
         new PartTemplate
         {
             Id = LeftHand, Label = "Left hand", Kind = PartKind.Hand,
-            Description = "Takes hold of another character's hand when the two come close. Every body has the bones for it.",
+            Description = "Takes hold of another hand that comes close.",
             Needs = ["j_ude_a_l", "j_ude_b_l", "j_te_l"],
         },
         new PartTemplate
         {
             Id = Mouth, Label = "Mouth", Kind = PartKind.Socket, Opens = false, OnByDefault = false,
-            Description = "A socket just behind the lips, leading back along the tongue. Entwine guides a plug in; open the mouth yourself with an expression or a pose.",
+            Description = "Just behind the lips. Open the mouth yourself with an expression or a pose.",
             Needs = ["j_f_bero_02", MouthBone],
         },
         new PartTemplate
         {
             Id = Tongue, Label = "Tongue", Kind = PartKind.Plug, OnByDefault = false,
-            Description = "The tongue as a short plug: it bends toward a socket on another character that comes within a few centimetres.",
+            Description = "The tongue as a short plug, for a socket a few centimetres away.",
             Needs = ["j_f_bero_01", "j_f_bero_02", "j_f_bero_03"],
         },
     ];
@@ -387,7 +387,7 @@ public static class PartTemplates
         return false;
     }
 
-    /// <summary> True when anything at all may be done at this ready-made place: resting, taking hold, or a pat or slap. </summary>
+    /// <summary> True when anything at all may be done at this ready-made place: resting, taking hold, or a pet. </summary>
     public static bool IsOffered(CharacterSetup setup, string id)
     {
         foreach (var spot in setup.Spots ?? [])
@@ -395,14 +395,14 @@ public static class PartTemplates
         return false;
     }
 
-    /// <summary> Switches every ready-made place on, for resting, taking hold and for a pat or slap alike. </summary>
+    /// <summary> Switches every ready-made place on, for resting, taking hold and petting alike. </summary>
     public static void AllowEverywhere(CharacterSetup setup)
     {
         foreach (var template in Spots)
         {
             SetAllow(setup, template.Id, Allow.Rest, true);
             SetAllow(setup, template.Id, Allow.Grab, true);
-            SetAllow(setup, template.Id, Allow.Slap, true);
+            SetAllow(setup, template.Id, Allow.Pet, true);
         }
     }
 
@@ -418,13 +418,13 @@ public static class PartTemplates
     public static bool Allowed(SpotSetup spot, Allow what) => what switch
     {
         Allow.Grab => spot.Grab,
-        Allow.Slap => spot.Slap,
+        Allow.Pet => spot.Pet,
         _ => spot.Enabled,
     };
 
     /// <summary>
     /// Says what may be done at a ready-made place, making the place first when the setup does not have it yet: a
-    /// place made for taking hold or for slaps alone is not one a hand may rest on. The list is replaced, never
+    /// place made for taking hold or for pets alone is not one a hand may rest on. The list is replaced, never
     /// changed in place.
     /// </summary>
     public static void SetAllow(CharacterSetup setup, string id, Allow what, bool on)
@@ -448,7 +448,7 @@ public static class PartTemplates
             if (what == Allow.Grab)
                 spot.Grab = on;
             else
-                spot.Slap = on;
+                spot.Pet = on;
         }
 
         if (found || !on)
@@ -462,7 +462,7 @@ public static class PartTemplates
         {
             spot.Enabled = false;
             spot.Grab = what == Allow.Grab;
-            spot.Slap = what == Allow.Slap;
+            spot.Pet = what == Allow.Pet;
         }
 
         setup.Spots = new List<SpotSetup>(setup.Spots ?? []).Concat(made).ToList();

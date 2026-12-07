@@ -23,7 +23,7 @@ internal sealed partial class PartsEditor
         }
 
         Ui.Heading(FontAwesomeIcon.SlidersH, "Every setting");
-        Ui.Wrapped("Parts whose bones this body does not have simply stay idle, so there is no need to remove them.");
+        Ui.Wrapped("Parts this body can't use stay idle. No need to remove them.");
 
         // Plugs and sockets only with adult content on.
         var adult = Config.AdultContent;
@@ -165,21 +165,21 @@ internal sealed partial class PartsEditor
             if (state.Found)
                 ImGui.TextColored(Theme.Good, $"Found on this body: {state.Count} bones.");
             else if (plug.Enabled)
-                Ui.Wrapped(state.NotOnBody ? "This body does not have the first bone, so the plug stays idle." : state.Problem, Theme.Warn);
+                Ui.Wrapped(state.NotOnBody ? "This body lacks the first bone, so the plug stays idle." : state.Problem, Theme.Warn);
         }
 
         Slider("Reach", plug.Reach, 0.5f, 4f, "%.2f x its length", v => plug.Reach = v,
-            "How close a socket has to be before the plug reacts, measured from the chain's base in chain lengths. 1.6 means it starts to react a little before its tip could touch.");
+            "How close a socket must be before the plug reacts, in chain lengths from its base.");
         Slider("Widest angle", plug.MaxAngle, 10f, 150f, "%.0f deg", v => plug.MaxAngle = v,
-            "How far off to the side a socket may be, measured from where the chain points. Smaller: it only reacts to sockets in front of it.");
+            "How far to the side of where the chain points a socket may be.");
         Slider("Softness", plug.Softness, 0f, 1f, "%.2f", v => plug.Softness = v,
-            "0: follows the socket exactly. Higher: it trails behind and settles, which reads as weight. Once it is going in it always follows exactly.");
+            "0 follows exactly. Higher trails behind, which reads as weight.");
         Slider("Bend per joint", plug.MaxBend, 5f, 180f, "%.0f deg", v => plug.MaxBend = v,
-            "The most each joint of the chain may bend. Lower keeps the chain from folding sharply; it then stops short of sockets it cannot reach without folding.");
+            "The most each joint may bend. Lower keeps the chain from folding sharply.");
         Slider("Cling on the way out", plug.MaxStretch, 1f, 2f, "%.2f x", v => plug.MaxStretch = v,
-            "After it was inside, the chain stretches up to this much before it lets go. 1 means it never stretches.");
+            "How far the chain stretches before it lets go. 1: never.");
         Slider("Tip length", plug.TipLength, 0f, 3f, "%.2f x last segment", v => plug.TipLength = v,
-            "How far the model reaches past the last bone, as a multiple of the distance between the last two bones. Raise it if the tip pokes through; lower it if it stops short.");
+            "How far the tip reaches past the last bone. Raise it if the tip pokes through, lower it if it stops short.");
 
         if (Ui.Button("Remove this plug", FontAwesomeIcon.Trash))
             remove = true;
@@ -206,7 +206,7 @@ internal sealed partial class PartsEditor
             if (state.Found)
                 ImGui.TextColored(Theme.Good, "Found on this body.");
             else
-                Ui.Wrapped(state.NotOnBody ? "This body does not have that bone, so the socket stays idle." : state.Problem, Theme.Warn);
+                Ui.Wrapped(state.NotOnBody ? "This body lacks that bone, so the socket stays idle." : state.Problem, Theme.Warn);
         }
 
         ImGui.SetNextItemWidth(170f * S);
@@ -224,7 +224,7 @@ internal sealed partial class PartsEditor
             ImGui.EndCombo();
         }
 
-        Ui.Help("Has a depth: the bones below react more the deeper the plug is. Passes through: they react fully while anything is in it, like a ring or a hand.");
+        Ui.Help("Has a depth: bones react more the deeper it goes. Passes through: they react fully while anything is in it.");
 
         ImGui.SetNextItemWidth(170f * S);
         if (ImGui.BeginCombo("Way in", socket.WayIn.Label()))
@@ -241,16 +241,16 @@ internal sealed partial class PartsEditor
             ImGui.EndCombo();
         }
 
-        Ui.Help("Which direction counts as into the socket. Automatic works for most bones: halfway between how the plug arrives and the direction of the bone this one hangs on, which lies inside the body. Straight in ignores the body. The bone axes are for sockets that need an exact direction.");
+        Ui.Help("Which way is into the socket. Automatic works for most. The bone axes are for sockets that need an exact direction.");
 
         if (socket.Kind == SocketKind.Hole)
         {
             Slider("Fully in at", socket.FullDepth, 0.1f, 1f, "%.2f of the plug", v => socket.FullDepth = v,
-                "How much of the plug's length has to be inside for the bones below to react fully.");
+                "How much of the plug must be in for the bones to react fully.");
         }
 
         SpotField(socket, socket.Offset, v => socket.Offset = v,
-            "Moves the spot plugs aim for off the bone, in metres along the bone's own X, Y and Z. The way in is still told from the bone itself. While the mouse is on this, the spot shows on the body.");
+            "Moves the spot plugs aim for, in metres along the bone's X, Y and Z. It shows on the body while the mouse is here.");
 
         DrawReactions(socket, bones);
 
@@ -272,14 +272,14 @@ internal sealed partial class PartsEditor
         ImGui.Indent();
 
         if (!Config.HandsEnabled)
-            Ui.Wrapped("Hand-holding is off. Switch on Hands on the Scene tab.", Theme.Warn);
+            Ui.Wrapped("Holding hands is off.", Theme.Warn);
 
         OnAndName(hand.Enabled, v => hand.Enabled = v, hand.Name, v => hand.Name = v);
         BoneField("Upper arm", hand.Upper, v => hand.Upper = v, bones, null);
         BoneField("Forearm", hand.Lower, v => hand.Lower = v, bones, null);
         BoneField("Hand", hand.End, v => hand.End = v, bones, "The hand bone sits at the wrist.");
         BoneField("Palm", hand.Grip, v => hand.Grip = v, bones,
-            "A bone further into the hand, such as the first bone of the middle finger. The point halfway between it and the wrist is where the two hands meet. Leave empty to meet at the wrist.");
+            "A bone further in, like the middle finger's first. Hands meet halfway between it and the wrist. Empty: at the wrist.");
 
         if (sceneMember != null && Config.Enabled && hand.Enabled && index < sceneMember.Runtime.Hands.Count && ReferenceEquals(sceneMember.Runtime.Hands[index].Setup, hand))
         {
@@ -287,23 +287,23 @@ internal sealed partial class PartsEditor
             if (state.Found)
                 ImGui.TextColored(Theme.Good, "Found on this body.");
             else
-                Ui.Wrapped(state.NotOnBody ? "This body does not have that upper arm bone, so the hand stays idle." : state.Problem, Theme.Warn);
+                Ui.Wrapped(state.NotOnBody ? "This body lacks that upper arm bone, so the hand stays idle." : state.Problem, Theme.Warn);
         }
 
         Slider("Takes hold within", hand.GrabDistance, 0.02f, 0.6f, "%.2f m", v => hand.GrabDistance = v,
-            "How close two hands have to come before they take hold. The hold tightens over the last part of this distance and loosens the same way when they drift apart.");
+            "How close two hands must come to take hold.");
         Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", v => hand.FingerCurl = v,
-            "How far the fingers close around the other hand. 0 leaves them as the animation has them.");
+            "How far the fingers close. 0 leaves them as animated.");
         var facePalms = hand.FacePalms;
         if (Ui.LabeledSwitch("Turn the palm toward the other hand", ref facePalms,
-                "While holding, the wrist turns so the two palms touch and the hands lie across each other. Both hands need this on."))
+                "Palms touch while holding. Both hands need this on."))
         {
             hand.FacePalms = facePalms;
             Config.Save();
         }
 
         SpotField(hand, hand.Offset, v => hand.Offset = v,
-            "Moves the spot that meets the other hand, in metres along the hand bone's own X, Y and Z. While the mouse is on this, the spot shows on the body.");
+            "Moves where this hand meets the other, in metres along the hand bone's X, Y and Z. It shows on the body while the mouse is here.");
 
         if (Ui.Button("Remove this hand", FontAwesomeIcon.Trash))
             remove = true;
@@ -384,7 +384,7 @@ internal sealed partial class PartsEditor
                 reaction.Scale = Vector3.Clamp(scale, new Vector3(CharacterSetup.MinReactionScale), new Vector3(CharacterSetup.MaxReactionScale));
             if (ImGui.IsItemDeactivatedAfterEdit())
                 Config.Save();
-            Ui.Help("The bone's size at full effect, along its own X, Y and Z. 1 leaves it as it is.");
+            Ui.Help("The bone's size at full effect, along its X, Y and Z. 1: unchanged.");
 
             var offset = reaction.Offset;
             ImGui.SetNextItemWidth(200f * S);
@@ -392,7 +392,7 @@ internal sealed partial class PartsEditor
                 reaction.Offset = Vector3.Clamp(offset, new Vector3(-0.2f), new Vector3(0.2f));
             if (ImGui.IsItemDeactivatedAfterEdit())
                 Config.Save();
-            Ui.Help("How far the bone moves at full effect, in metres along its own X, Y and Z.");
+            Ui.Help("How far the bone moves at full effect, in metres along its X, Y and Z.");
 
             if (socket.Kind == SocketKind.Hole)
             {
@@ -407,7 +407,7 @@ internal sealed partial class PartsEditor
 
                 if (ImGui.IsItemDeactivatedAfterEdit())
                     Config.Save();
-                Ui.Help("Where along the depth this bone reacts: 0 is the entrance, 1 is fully in. Give several bones ranges that follow one another to make an effect that travels inward.");
+                Ui.Help("Where along the depth this bone reacts: 0 is the entrance, 1 fully in. Ranges that follow each other make an effect that travels inward.");
 
                 ImGui.SetNextItemWidth(200f * S);
                 if (ImGui.BeginCombo("Shape", reaction.Shape == ReactionShape.Ramp ? "grows and stays" : "comes and goes"))
@@ -424,12 +424,12 @@ internal sealed partial class PartsEditor
                     ImGui.EndCombo();
                 }
 
-                Ui.Help("Grows and stays: the effect builds up over the depth range and remains. Comes and goes: it peaks in the middle of the range and is gone at the end, for a bulge that moves along.");
+                Ui.Help("Grows and stays: builds up and remains. Comes and goes: peaks mid-range, for a bulge that moves along.");
             }
 
             var girth = reaction.FollowGirth;
             if (Ui.LabeledSwitch("More for a thicker plug", ref girth,
-                    "Scales the size change by how thick the plug is where it enters, read from the scale of its chain bones. A plug made thicker with Customize+ then opens the socket further."))
+                    "A thicker plug (scaled with Customize+, say) opens the socket further."))
             {
                 reaction.FollowGirth = girth;
                 Config.Save();

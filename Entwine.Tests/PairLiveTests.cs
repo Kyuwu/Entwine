@@ -11,7 +11,7 @@ namespace Entwine.Tests;
 /// <summary>
 /// Telling pairs what one's hands are doing right now, through live boxes on a mailbox in memory with a clock the
 /// test moves: what arrives and when, what is never played twice or late, who gets to see, and how often it asks.
-/// Aria is the one who slaps and grabs; Mira is the one it is done to; Brio is paired with both and watches.
+/// Aria is the one who pets and holds; Mira is the one it is done to; Brio is paired with both and watches.
 /// </summary>
 internal static class PairLiveTests
 {
@@ -105,8 +105,8 @@ internal static class PairLiveTests
 
     private static PairLink Link(string identity, byte[] secret) => new() { Identity = identity, Name = identity.Split('@')[0], World = "World", Secret = Convert.ToBase64String(secret) };
 
-    private static LiveOut Slap(int local, string target, bool watched = true, float strength = 0.8f)
-        => new(local, true, ActKind.Slap, target, "Left buttock", new Vector2(0.01f, -0.02f), strength, new Vector2(0.6f, 0.8f), Vector3.Zero, watched);
+    private static LiveOut Pet(int local, string target, bool watched = true, float strength = 0.25f)
+        => new(local, true, ActKind.Tap, target, "Left buttock", new Vector2(0.01f, -0.02f), strength, new Vector2(0.6f, 0.8f), Vector3.Zero, watched);
 
     private static LiveOut Hold(int local, string target, bool watched = true)
         => new(local, false, ActKind.Hold, target, "Left side of the chest", Vector2.Zero, 0f, Vector2.Zero, new Vector3(0.01f, 0.02f, 0f), watched);
@@ -114,7 +114,8 @@ internal static class PairLiveTests
     public static void Run(T t)
     {
         Sealed(t);
-        ASlapArrives(t);
+        APetArrives(t);
+        NoSlapsEitherWay(t);
         NeverLateNeverTwice(t);
         NothingIsLost(t);
         AHoldGoesOnAndEnds(t);
@@ -150,42 +151,70 @@ internal static class PairLiveTests
             PairCrypto.TargetTag(secret, Mira) != PairCrypto.TargetTag(RandomNumberGenerator.GetBytes(32), Mira) && PairCrypto.TargetTag(secret, Mira) != PairCrypto.TargetTag(secret, Brio) && PairCrypto.TargetTag(secret, Mira) != 0);
     }
 
-    private static void ASlapArrives(T t)
+    private static void APetArrives(T t)
     {
         var scene = new Scene();
-        scene.A.Did(Slap(1, Mira));
+        scene.A.Did(Pet(1, Mira));
         scene.Clock.Pass(30);
         var (mira, brio) = scene.Round();
         var got = mira.Count == 1 ? mira[0] : default;
-        t.Check("slap: it arrives at the one slapped, as it was: who, which hand, where, how hard, which way",
-            mira.Count == 1 && got.From == Aria && got.Target == Mira && got.Kind == ActKind.Slap && got.Right && !got.Ended && got.Place == PairCrypto.PlaceTag("Left buttock")
-            && MathF.Abs(got.Strength - 0.8f) < 0.005f && Vector2.Distance(got.On, new Vector2(0.01f, -0.02f)) < 1e-4f && Vector2.Distance(got.Way, new Vector2(0.6f, 0.8f)) < 0.01f);
-        t.Check("slap: the one who watches hears of it too, and of whom", brio is [{ From: Aria, Target: Mira, Kind: ActKind.Slap }] && scene.Run(600).Brio.Count == 0);
+        t.Check("pet: it arrives at the one petted, as it was: who, which hand, where, how firm, which way",
+            mira.Count == 1 && got.From == Aria && got.Target == Mira && got.Kind == ActKind.Tap && got.Right && !got.Ended && got.Place == PairCrypto.PlaceTag("Left buttock")
+            && MathF.Abs(got.Strength - 0.25f) < 0.005f && Vector2.Distance(got.On, new Vector2(0.01f, -0.02f)) < 1e-4f && Vector2.Distance(got.Way, new Vector2(0.6f, 0.8f)) < 0.01f);
+        t.Check("pet: the one who watches hears of it too, and of whom", brio is [{ From: Aria, Target: Mira, Kind: ActKind.Tap }] && scene.Run(600).Brio.Count == 0);
 
         // Read again, written again, heard again: never a second time.
-        scene.A.Did(Slap(2, Mira));
+        scene.A.Did(Pet(2, Mira));
         var (again, _) = scene.Run(1000);
-        t.Check("slap: a second one is one more, and the first is not played again with it", again.Count == 1 && again[0].Serial != got.Serial);
+        t.Check("pet: a second one is one more, and the first is not played again with it", again.Count == 1 && again[0].Serial != got.Serial);
+    }
+
+    /// <summary> Slapping was taken out: nothing goes out as a slap, and one from an older plugin comes in as a pet. </summary>
+    private static void NoSlapsEitherWay(T t)
+    {
+        // Even asked to, this plugin writes no slap: what goes in the box is a pet.
+        var scene = new Scene();
+        scene.A.Did(Pet(1, Mira, strength: 0.9f) with { Kind = ActKind.Slap });
+        scene.A.WriteAsync(default).Wait();
+        var address = PairCrypto.LiveAddress(scene.AriaMira, Aria);
+        var written = PairCrypto.TryOpenLive(scene.AriaMira, Aria, address, scene.Box.Peek(MailKind.Live, address)!, out var plain);
+        var kinds = new List<byte>();
+        for (var i = 0; written && i < plain[16]; i++)
+            kinds.Add(plain[17 + i * 30 + 4]);
+        t.Check("no slaps: nothing goes out as a slap, whatever the hand was asked for", written && kinds is [(byte)ActKind.Tap]);
+
+        // A box as a plugin from before slapping was taken out writes it: the same record, marked as a slap.
+        var older = new Scene();
+        older.A.Did(Pet(1, Mira, strength: 0.9f));
+        older.A.WriteAsync(default).Wait();
+        address = PairCrypto.LiveAddress(older.AriaMira, Aria);
+        PairCrypto.TryOpenLive(older.AriaMira, Aria, address, older.Box.Peek(MailKind.Live, address)!, out plain);
+        plain[17 + 4] = (byte)ActKind.Slap;
+        older.Box.Plant(MailKind.Live, address, PairCrypto.SealLive(older.AriaMira, Aria, address, plain));
+        older.Clock.Pass(30);
+        var heard = older.Hear(older.M);
+        t.Check("no slaps: a slap from an older plugin arrives as a pet of the usual strokes, where it was asked for",
+            heard is [{ Kind: ActKind.Tap, Strokes: 0, Ended: false }] && heard[0].Place == PairCrypto.PlaceTag("Left buttock") && Vector2.Distance(heard[0].On, new Vector2(0.01f, -0.02f)) < 1e-4f);
     }
 
     private static void NeverLateNeverTwice(T t)
     {
         var scene = new Scene();
-        scene.A.Did(Slap(1, Mira));
+        scene.A.Did(Pet(1, Mira));
         scene.A.WriteAsync(default).Wait();
 
         // Mira's plugin gets to it a second later: over is over.
         scene.Clock.Pass(1000);
         var late = scene.Hear(scene.M);
-        t.Check("stale: a slap read a second after it happened is not played", late.Count == 0);
-        scene.A.Did(Slap(2, Mira));
+        t.Check("stale: a pet read a second after it happened is not played", late.Count == 0);
+        scene.A.Did(Pet(2, Mira));
         var (next, _) = scene.Soon();
         t.Check("stale: and the next one is, alone", next.Count == 1);
 
         // A box that sat on the mailbox since before the two met: nothing of it is played, and a hold in it is not taken up.
         var before = new Scene();
         before.M.Update(Mira, before.DeviceM, [], [], Everyone);
-        before.A.Did(Slap(1, Mira));
+        before.A.Did(Pet(1, Mira));
         before.A.Did(Hold(2, Mira));
         before.A.WriteAsync(default).Wait();
         before.Clock.Pass(5000);
@@ -196,13 +225,13 @@ internal static class PairLiveTests
 
     private static void NothingIsLost(T t)
     {
-        // Two slaps, each written, before the other side reads once: the second box has both, and both are played,
+        // Two pets, each written, before the other side reads once: the second box has both, and both are played,
         // with the time there was between them.
         var scene = new Scene();
-        scene.A.Did(Slap(1, Mira));
+        scene.A.Did(Pet(1, Mira));
         scene.A.WriteAsync(default).Wait();
         scene.Clock.Pass(150);
-        scene.A.Did(Slap(2, Mira, strength: 0.4f));
+        scene.A.Did(Pet(2, Mira, strength: 0.4f));
         scene.A.WriteAsync(default).Wait();
         scene.Clock.Pass(20);
         var first = scene.Hear(scene.M);
@@ -212,8 +241,8 @@ internal static class PairLiveTests
         scene.Clock.Pass(100);
         var later = new List<LiveIn>();
         scene.M.Take(later);
-        t.Check($"overwritten: a box written over before it was read loses nothing, and the two slaps keep their distance in time ({first.Count} at once, {soon.Count} soon after, {later.Count} after that)",
-            first.Count == 1 && MathF.Abs(first[0].Strength - 0.8f) < 0.01f && soon.Count + later.Count == 1 && MathF.Abs(soon.Concat(later).First().Strength - 0.4f) < 0.01f);
+        t.Check($"overwritten: a box written over before it was read loses nothing, and the two pets keep their distance in time ({first.Count} at once, {soon.Count} soon after, {later.Count} after that)",
+            first.Count == 1 && MathF.Abs(first[0].Strength - 0.25f) < 0.01f && soon.Count + later.Count == 1 && MathF.Abs(soon.Concat(later).First().Strength - 0.4f) < 0.01f);
     }
 
     private static void AHoldGoesOnAndEnds(T t)
@@ -284,12 +313,12 @@ internal static class PairLiveTests
         t.Check("pet: a tap from a plugin that does not say arrives as it always did, with nothing said about strokes",
             older is [{ Kind: ActKind.Tap, Strokes: 0, Right: false }] && older[0].Place == PairCrypto.PlaceTag("Left shoulder") && Vector2.Distance(older[0].On, new Vector2(0.03f, 0f)) < 1e-4f);
 
-        // A slap and a hold say nothing about strokes, whatever was put there.
+        // A hold says nothing about strokes, whatever was put there.
         scene = new Scene();
-        scene.A.Did(Slap(4, Mira) with { Strokes = 7 });
+        scene.A.Did(Hold(4, Mira) with { Strokes = 7 });
         scene.Clock.Pass(30);
-        var (slap, _) = scene.Round();
-        t.Check("pet: strokes are a pet's alone", slap is [{ Kind: ActKind.Slap, Strokes: 0 }]);
+        var (hold, _) = scene.Round();
+        t.Check("pet: strokes are a pet's alone", hold is [{ Kind: ActKind.Hold, Strokes: 0 }]);
 
         // A held hand moved over the body: where it is, and the place it is on by now, said again as it goes.
         scene = new Scene();
@@ -323,7 +352,7 @@ internal static class PairLiveTests
     {
         // The body's owner does not let pairs watch: only the two see it, and the watcher's box is not written at all.
         var scene = new Scene();
-        scene.A.Did(Slap(1, Mira, watched: false));
+        scene.A.Did(Pet(1, Mira, watched: false));
         scene.A.Did(Hold(2, Mira, watched: false));
         var (mira, brio) = scene.Run(1500);
         var brioBox = scene.Box.Peek(MailKind.Live, PairCrypto.LiveAddress(scene.AriaBrio, Aria));
@@ -333,13 +362,13 @@ internal static class PairLiveTests
         // Somebody the watcher cannot see is nobody to them.
         var apart = new Scene();
         apart.B.Update(Brio, apart.DeviceB, [Link(Aria, apart.AriaBrio)], [Link(Aria, apart.AriaBrio)], [Aria, Brio]);
-        apart.A.Did(Slap(1, Mira));
+        apart.A.Did(Pet(1, Mira));
         var (_, unseen) = apart.Run(1500);
         t.Check("who sees: a watcher who cannot see the one touched plays nothing", unseen.Count == 0);
 
         // Nobody is told about somebody who is not a pair of the one told... unless watched: here Aria touches Brio, and Mira watches.
         var third = new Scene();
-        third.A.Did(Slap(1, Brio));
+        third.A.Did(Pet(1, Brio));
         var (watching, touched) = third.Run(1500);
         t.Check("who sees: the one who watches is told whom it is, the one touched is told \"you\"",
             watching is [{ Target: Brio }] && touched is [{ Target: Brio }]);
@@ -350,16 +379,16 @@ internal static class PairLiveTests
         var scene = new Scene();
         for (var k = 1; k <= 5; k++)
         {
-            scene.A.Did(Slap(k, Mira));
+            scene.A.Did(Pet(k, Mira));
             scene.Run(300);
         }
 
-        // Aria's plugin starts anew: it counts from one again, and its first slap is played all the same.
+        // Aria's plugin starts anew: it counts from one again, and its first pet is played all the same.
         scene.A = new PairLive(scene.Box, scene.Clock.Read, scene.Clock.Read);
         scene.Meet();
-        scene.A.Did(Slap(1, Mira));
+        scene.A.Did(Pet(1, Mira));
         var (fresh, _) = scene.Soon();
-        t.Check("session: after the other side's plugin started anew, its numbers start over and its first slap is played", fresh.Count == 1);
+        t.Check("session: after the other side's plugin started anew, its numbers start over and its first pet is played", fresh.Count == 1);
 
         // Another character logs in on Mira's side: nothing of the one before is carried over.
         scene.A.Did(Hold(2, Mira));
@@ -374,11 +403,11 @@ internal static class PairLiveTests
     {
         // An old box played back as if written just now, to a reader who knows the session: nothing.
         var scene = new Scene();
-        scene.A.Did(Slap(1, Mira));
+        scene.A.Did(Pet(1, Mira));
         scene.Soon();
         var address = PairCrypto.LiveAddress(scene.AriaMira, Aria);
         var old = scene.Box.Peek(MailKind.Live, address)!;
-        scene.A.Did(Slap(2, Mira));
+        scene.A.Did(Pet(2, Mira));
         scene.Soon();
         scene.Clock.Pass(5000);
         scene.Box.AgeTold = (_, _) => 0;
@@ -390,7 +419,7 @@ internal static class PairLiveTests
         var far = new Scene();
         far.M = new PairLive(far.Box, far.Clock.Read, () => far.Clock.Read() + 120_000);
         far.Meet();
-        far.A.Did(Slap(1, Mira));
+        far.A.Did(Pet(1, Mira));
         far.A.Did(Hold(2, Mira));
         var (none, _) = far.Soon();
         t.Check("lying mailbox: a box whose own time is minutes off is not believed at all", none.Count == 0);
@@ -505,7 +534,7 @@ internal static class PairLiveTests
     private static void AnOlderMailbox(T t)
     {
         var scene = new Scene(live: false);
-        scene.A.Did(Slap(1, Mira));
+        scene.A.Did(Pet(1, Mira));
         scene.A.Did(Hold(2, Mira));
         var (mira, brio) = scene.Run(2000);
         t.Check("older mailbox: one that does not carry live boxes is never written to or asked for any", mira.Count == 0 && brio.Count == 0 && scene.Box.Puts == 0 && scene.Box.Asked == 0);

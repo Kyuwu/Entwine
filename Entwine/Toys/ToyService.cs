@@ -190,13 +190,13 @@ internal sealed class ToyService : IDisposable
                 fresh = false;
             }
 
-            // A slap is over in a moment: the hardest since the last look counts, so one that landed between two
-            // looks is felt all the same, and is then forgotten.
-            var slapped = MathF.Max(runtime.SlapPulse, runtime.SlapPeak);
-            runtime.SlapPeak = 0f;
+            // A pet lands in a moment: the firmest since the last look counts, so one that landed between two looks
+            // is felt all the same, and is then forgotten. A pat as firm as a pet gets is felt in full.
+            var petted = Math.Clamp(MathF.Max(runtime.PetPulse, runtime.PetPeak) / LinkEngine.PetMost, 0f, 1f);
+            runtime.PetPeak = 0f;
 
             var feel = new ToyFeel(entered, (entered - lastEntered) / dt, entering, (entering - lastEntering) / dt, touched, holding,
-                runtime.HugPartner != null ? runtime.HugWeight : 0f, runtime.GrabbedLevel, slapped);
+                runtime.HugPartner != null ? runtime.HugWeight : 0f, runtime.GrabbedLevel, petted);
             lastEntered = entered;
             lastEntering = entering;
             return feel;

@@ -510,15 +510,11 @@ internal static partial class Shots
 
         var mainAt = (main as Window, new Vector2(20, 20), (Vector2?)new Vector2(470, 700));
         var settingsLeft = (settings as Window, new Vector2(20, 20), (Vector2?)new Vector2(800, 640));
-        var settingsRight = (settings as Window, new Vector2(510, 20), (Vector2?)new Vector2(800, 640));
         for (var i = 0; i < guide.StepCount; i++)
         {
             guide.Show(i);
-            var inSettings = i is 3 or 4 or 7;
-            var both = i == 5;
-            if (both)
-                ShootTogether($"guide-{i + 1}", new Vector2(1790, 740), mainAt, settingsRight, (guide, new Vector2(1330, 150), null));
-            else if (inSettings)
+            var inSettings = i is 3 or 7;
+            if (inSettings)
                 ShootTogether($"guide-{i + 1}", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null));
             else
                 ShootTogether($"guide-{i + 1}", new Vector2(960, 740), mainAt, (guide, new Vector2(510, 150), null));
@@ -1100,6 +1096,15 @@ internal static partial class Shots
         Shoot("main-touch-scene", main, new Vector2(470, 520));
         main.Show(MainWindow.Tab.Mine);
         Shoot("main-touch-mine", main, new Vector2(470, 900));
+
+        // With petting and holding on: the three chips above the places, on Pet, and what the body's owner decides.
+        game.Config.ActsEnabled = true;
+        PartTemplates.SetAllow(mine, PartTemplates.Waist, Allow.Pet, true);
+        var petParts = (PartsEditor)typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
+        typeof(PartsEditor).GetField("allowShown", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(petParts, Allow.Pet);
+        Shoot("main-touch-acts", main, new Vector2(470, 1060));
+        typeof(PartsEditor).GetField("allowShown", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(petParts, Allow.Rest);
+        game.Config.ActsEnabled = false;
 
         // Moving a place: the panel under the chips, and the place marked on the body.
         var touchParts = (PartsEditor)typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;

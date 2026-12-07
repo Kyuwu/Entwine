@@ -181,7 +181,7 @@ internal sealed class PairService : IDisposable
     private readonly Dictionary<(string From, int Serial), LiveIn> remoteHolds = new();
     private readonly List<(string From, int Serial)> remoteOver = new();
 
-    /// <summary> True while the mailbox in use carries what hands are doing to pairs. An older one does not: grabs and slaps then show on the user's own screen only. </summary>
+    /// <summary> True while the mailbox in use carries what hands are doing to pairs. An older one does not: holds and pets then show on the user's own screen only. </summary>
     public bool LiveCarried => live?.Carried == true;
 
     /// <summary>
@@ -324,7 +324,7 @@ internal sealed class PairService : IDisposable
         if (notShownAt.Count > 64)
             notShownAt.Clear();
         notShownAt[(act.From, why)] = now;
-        var what = act.Kind switch { ActKind.Slap => "a slap", ActKind.Hold => "a hold", _ => "a pet" };
+        var what = act.Kind == ActKind.Hold ? "a hold" : "a pet";
         FileLog.Write($"pairing: {what} by {NameOf(act.From)}'s hand is not shown here ({why})");
         return false;
     }

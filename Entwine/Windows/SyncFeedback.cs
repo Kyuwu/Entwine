@@ -73,7 +73,7 @@ internal static class SyncFeedback
         if (config.ShareWithPairs && pickedUp > sentAt)
         {
             sentAt = pickedUp;
-            tip = "A sync plugin picked up your setup and passes it on to your pairs there.";
+            tip = "A sync plugin picked up your setup.";
         }
 
         if (sending == 0)
@@ -114,7 +114,7 @@ internal static class SyncFeedback
         if (outgoing.Stuck)
         {
             return new SyncWord("not sent", "not sent",
-                "Your change has not reached your pairs nearby yet. The mailbox may be out of reach; Entwine keeps trying.",
+                "Your change hasn't reached your pairs yet. Entwine keeps trying.",
                 Theme.Warn, FontAwesomeIcon.ExclamationTriangle, 1f);
         }
 

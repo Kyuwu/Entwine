@@ -218,7 +218,7 @@ internal static class PairingTests
         for (var n = 0; full.Hands!.Count < 4; n++)
             full.Hands.Add(new HandSetup { Name = $"Own hand number {n}", Upper = $"j_own_upper_{n}", Lower = $"j_own_lower_{n}", End = $"j_own_end_{n}", Grip = $"j_own_grip_{n}", Offset = new Vector3(0.01f, 0.02f * n, -0.03f) });
 
-        // Every place on the body there is, switched on for resting, taking hold and slaps, each moved a little, and
+        // Every place on the body there is, switched on for resting, taking hold and petting, each moved a little, and
         // the owner's limits set: the most a setup can say about where it may be touched.
         foreach (var setup in new[] { everything, full })
         {
@@ -226,12 +226,12 @@ internal static class PairingTests
             {
                 PartTemplates.Set(setup, place.Id, true);
                 PartTemplates.SetAllow(setup, place.Id, Allow.Grab, true);
-                PartTemplates.SetAllow(setup, place.Id, Allow.Slap, true);
+                PartTemplates.SetAllow(setup, place.Id, Allow.Pet, true);
             }
 
             foreach (var spot in setup.Spots!)
                 spot.Offset = new Vector3(0.0123f, -0.0456f, 0.0789f);
-            (setup.SlapMost, setup.Give, setup.Watched, setup.Hugs) = (0.37f, 1.23f, false, true);
+            (setup.Give, setup.Watched, setup.Hugs) = (1.23f, false, true);
         }
 
         var room = MailboxStore.DefaultBox.MaxBytes;

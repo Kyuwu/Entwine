@@ -295,7 +295,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
     }
 
     /// <summary>
-    /// A body for grabbing and slapping, with the spine as the game has it (lower, middle and upper, the neck and
+    /// A body for holding and petting, with the spine as the game has it (lower, middle and upper, the neck and
     /// the arms on the upper one) and, unless <paramref name="plain"/>, the bones that give under a hand: buttocks,
     /// the backs of the thighs, a belly, a tail of five links, and ears on the face. A plain one is a body without
     /// any of those, as the game's own are.

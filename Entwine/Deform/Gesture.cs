@@ -4,12 +4,12 @@ using System.Numerics;
 namespace Entwine.Deform;
 
 /// <summary>
-/// What a press of the mouse on a place comes to: a tap, a slap of some strength, or a hold; and how a movement of
-/// the mouse on the screen is one along the skin or in the world. Pure arithmetic: no game, no window.
+/// What a press of the mouse on a place comes to: a pet or a hold; and how a movement of the mouse on the screen is
+/// one along the skin or in the world. Pure arithmetic: no game, no window.
 /// </summary>
 internal static class Gesture
 {
-    /// <summary> Let go sooner than this many seconds after pressing, it was a pet or a slap; held longer, it is a hold. </summary>
+    /// <summary> Let go sooner than this many seconds after pressing, it was a pet; held longer, it is a hold. </summary>
     public const float TapWithin = 0.2f;
 
     /// <summary> Let go sooner than this, a click is a short pat instead of a pet: quicker than a click usually is, so it takes meaning it. </summary>
@@ -18,32 +18,16 @@ internal static class Gesture
     /// <summary> How far the mouse has to travel during a click, in pixels, for a pet to stroke that way rather than the way that part of the body is stroked by itself. </summary>
     public const float WayFrom = 4f;
 
-    /// <summary> How far the mouse has to travel during the press, in sizes of the place on screen, for a tap to be a slap. </summary>
-    public const float SlapFrom = 0.35f;
-
-    /// <summary> How far it travels for a slap of full strength, in the same measure. </summary>
-    public const float FullAt = 2.5f;
-
-    /// <summary> How hard a slap is at the least: a flick that only just counts as one. </summary>
-    public const float LeastSlap = 0.35f;
-
     /// <summary> How far a hold pulls at the most, in metres. </summary>
     public const float PullMost = 0.25f;
 
     /// <summary>
-    /// A press let go quickly: a tap where the mouse stayed put, a slap where it was flicked, harder the further it
-    /// went in that short time. <paramref name="placePixels"/> is how big the place is on screen, so the same flick
-    /// of the wrist is the same slap whether the camera is near or far.
+    /// A press let go quickly, after <paramref name="held"/> seconds: always a pet, however far or fast the mouse went
+    /// meanwhile. Let go at once (<see cref="PatWithin"/>) it is a short pat of one stroke; otherwise a pet of as many
+    /// strokes as one usually has. Where the mouse went decides only which way it strokes.
     /// </summary>
-    public static (ActKind Kind, float Strength) Flick(Vector2 travelled, float placePixels)
-    {
-        var flick = travelled.Length() / MathF.Max(placePixels, 8f);
-        if (!float.IsFinite(flick) || flick < SlapFrom)
-            return (ActKind.Tap, 0.25f);
-
-        var share = Math.Clamp((flick - SlapFrom) / (FullAt - SlapFrom), 0f, 1f);
-        return (ActKind.Slap, LeastSlap + (1f - LeastSlap) * MathF.Sqrt(share));
-    }
+    public static (ActKind Kind, float Strength, int Strokes) Quick(float held)
+        => (ActKind.Tap, LinkEngine.PetMost, float.IsFinite(held) && held < PatWithin ? 1 : 0);
 
     /// <summary>
     /// A movement on the screen as one along the skin of a place: so much across, so much along (see

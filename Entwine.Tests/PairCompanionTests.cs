@@ -306,7 +306,6 @@ internal static class PairCompanionTests
             plug.Enabled = true;
         owner.Hugs = true;
         owner.Holding = false;
-        owner.SlapMost = 0.3f;
         owner.Give = 0.4f;
         owner.Watched = false;
         PartTemplates.Set(owner, PartTemplates.Head, false);
@@ -319,8 +318,8 @@ internal static class PairCompanionTests
         t.Check("pairs' companions, scene: its owner's hands, so it holds hands as they do", setup.Hands!.Count == sent.Hands!.Count && setup.Hands.Count > 0);
         t.Check("pairs' companions, scene: exactly its owner's places, the head they switched off left off",
             setup.Spots!.Select(spot => spot.Template).SequenceEqual(sent.Spots!.Select(spot => spot.Template)) && !PartTemplates.IsOn(setup, PartTemplates.Head) && PartTemplates.IsOn(setup, PartTemplates.Waist));
-        t.Check("pairs' companions, scene: and its owner's Touch card: hugs, holding hands, how hard a slap may be, how soft the body is, who may watch",
-            setup is { Hugs: true, Holding: false, Watched: false, Adult: true } && MathF.Abs(setup.SlapMost - 0.3f) < 1e-4f && MathF.Abs(setup.Give - 0.4f) < 1e-4f);
+        t.Check("pairs' companions, scene: and its owner's Touch card: hugs, holding hands, how soft the body is, who may watch",
+            setup is { Hugs: true, Holding: false, Watched: false, Adult: true } && MathF.Abs(setup.Give - 0.4f) < 1e-4f);
         t.Check($"pairs' companions, scene: an owner who allows adult places keeps them on their companion ({adultSpots})",
             adultSpots > 0 && setup.Spots!.Count(spot => PartTemplates.IsAdult(spot.Template)) == adultSpots);
 

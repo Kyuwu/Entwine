@@ -29,12 +29,12 @@ internal sealed partial class SettingsWindow : Window
 
     private static readonly (Page Page, string Label, FontAwesomeIcon Icon, string Lead)[] Pages =
     [
-        (Page.General, "General", FontAwesomeIcon.SlidersH, "How Entwine behaves, for every character."),
-        (Page.Pairs, "Pairs", FontAwesomeIcon.UserFriends, "Pair with friends in Entwine itself. No other plugin is needed for it."),
-        (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "Your setup going out through a sync plugin, and the setups that come in."),
-        (Page.Others, "Other characters", FontAwesomeIcon.UserEdit, "Decide yourself what a character has, when its player sends nothing."),
-        (Page.Toys, "Toys", FontAwesomeIcon.Bolt, "Toys through Intiface Central on this computer, driven by what your own character feels. Only with adult content on."),
-        (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For trying things out and for finding faults. Nothing here is needed day to day."),
+        (Page.General, "General", FontAwesomeIcon.SlidersH, "Settings for every character."),
+        (Page.Pairs, "Pairs", FontAwesomeIcon.UserFriends, "Pair with friends. No other plugin needed."),
+        (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "Share your setup through a sync plugin."),
+        (Page.Others, "Other characters", FontAwesomeIcon.UserEdit, "Set up characters whose players send nothing."),
+        (Page.Toys, "Toys", FontAwesomeIcon.Bolt, "Toys through Intiface Central, following what your character feels."),
+        (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For testing and finding faults."),
         (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
     ];
 
@@ -181,7 +181,7 @@ internal sealed partial class SettingsWindow : Window
             }
 
             if (ImGui.IsItemHovered())
-                Ui.Tooltip("The main switch. While it is off, Entwine never changes a bone.");
+                Ui.Tooltip("Off: Entwine changes nothing.");
             if (flipped)
                 plugin.SetEnabled(on, announce: false);
         }
@@ -242,7 +242,7 @@ internal sealed partial class SettingsWindow : Window
             ImGui.TextUnformatted("Guide");
             ImGui.SameLine(0f, 8f * S);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "Pairing with a friend, in eight short steps");
+            ImGui.TextColored(Theme.Muted, "Pairing, touch and hugs, in eight steps");
             const string start = "Start the guide";
             ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(start, FontAwesomeIcon.Play));
             if (Ui.Button(start, FontAwesomeIcon.Play, primary: true))
@@ -254,14 +254,14 @@ internal sealed partial class SettingsWindow : Window
         if (Ui.BeginCard("links"))
         {
             var on = Config.Enabled;
-            if (Ui.SwitchRow("Entwine is on", "The main switch. While it is off, no bone is ever changed. In chat: /entwine on and /entwine off.", ref on, Theme.MainSwitch, Theme.MainSwitch))
+            if (Ui.SwitchRow("Entwine is on", "Off: Entwine changes nothing. In chat: /entwine on, /entwine off.", ref on, Theme.MainSwitch, Theme.MainSwitch))
                 plugin.SetEnabled(on, announce: false);
 
 
             Ui.RowLine();
             var acts = Config.ActsEnabled;
-            if (Ui.SwitchRow("Grab, slap and pat",
-                    "With the key below held, a click on somebody is a pet, a flick of the mouse a slap, and holding the button puts your hand on them: it then follows the mouse over their body. All of it only where they have switched it on. Others can do the same to you, only where your Touch card allows it and no harder than you set there.",
+            if (Ui.SwitchRow("Pet and hold with the mouse",
+                    "Hold the key below and click someone to pet them. Keep the button down to hold. Only where they allow it. Others can do the same to you where your Touch card allows.",
                     ref acts, Theme.Blend(0.5f)))
             {
                 Config.ActsEnabled = acts;
@@ -271,21 +271,21 @@ internal sealed partial class SettingsWindow : Window
             if (Config.ActsEnabled)
             {
                 var one = Config.ActKey;
-                if (Ui.ChoiceRow("Key for one hand", "Held, the mouse works on the bodies around you, wherever their owners allow it. The left mouse button is your left hand, the right button your right.", ref one, ActInput.KeyNames))
+                if (Ui.ChoiceRow("Key for one hand", "Left button: left hand. Right button: right hand.", ref one, ActInput.KeyNames))
                 {
                     Config.ActKey = one;
                     Config.Save();
                 }
 
                 var two = Config.ActBothKey;
-                if (Ui.ChoiceRow("Key for both hands", "Held, both hands go to both sides at once: both shoulders, both sides of the waist. With the same key as above, this one counts.", ref two, ActInput.KeyNames))
+                if (Ui.ChoiceRow("Key for both hands", "Both hands at once, on both sides.", ref two, ActInput.KeyNames))
                 {
                     Config.ActBothKey = two;
                     Config.Save();
                 }
 
                 var rings = Config.ActRings;
-                if (Ui.ChoiceRow("Rings on places", "The rings that show where the places are while the key is held. You can click anywhere on a place and between two that lie next to each other, not only on a ring. Faint: a thin guide. Clear: as they were. Off: none.", ref rings, ActInput.RingNames))
+                if (Ui.ChoiceRow("Rings on places", "Rings show where places are while the key is held. You can click anywhere on a place, not only the ring.", ref rings, ActInput.RingNames))
                 {
                     Config.ActRings = rings;
                     Config.Save();
@@ -295,7 +295,7 @@ internal sealed partial class SettingsWindow : Window
             Ui.RowLine();
             var whom = (int)Config.LinkWith;
             if (Ui.ChoiceRow("Who can link with me",
-                    "Who your hands and parts can link with. Pairs are people whose own setup reaches you, in Entwine or through a sync plugin. Anybody else in your scene simply passes by. Between two other characters, their own setups decide.",
+                    "Who your hands and parts link with. Pairs are people whose setup reaches you. Everyone else just passes by.",
                     ref whom, LinkWithChoices))
             {
                 Config.LinkWith = (LinkWith)whom;
@@ -304,7 +304,7 @@ internal sealed partial class SettingsWindow : Window
 
             Ui.RowLine();
             var fade = Config.BlendTime;
-            if (Ui.SliderRow("Fade time", "How long an effect takes to come in or go out, for every character. Longer is gentler.", ref fade, 0f, 1.5f, "%.2f s", out var letGo))
+            if (Ui.SliderRow("Fade time", "How long effects take to fade in and out.", ref fade, 0f, 1.5f, "%.2f s", out var letGo))
                 Config.BlendTime = fade;
             if (letGo)
                 Config.Save();
@@ -316,7 +316,7 @@ internal sealed partial class SettingsWindow : Window
         {
             var adult = Config.AdultContent;
             if (Ui.SwitchRow("Adult content (18+)",
-                    "Plugs and sockets, the adult places to touch, and everything else for adults. Off: all of it is hidden, does nothing on anyone, and none of it is passed on to your pairs. Holding hands and ordinary touch stay.",
+                    "Plugs, sockets and adult places to touch. Off: hidden, inactive and never sent to pairs.",
                     ref adult))
             {
                 Config.AdultContent = adult;
@@ -336,7 +336,7 @@ internal sealed partial class SettingsWindow : Window
         if (Ui.BeginCard("scene"))
         {
             var party = Config.PartyMode;
-            if (Ui.SwitchRow("Add my party automatically", "Party members who are nearby join the scene by themselves and leave it when they leave the party.", ref party, Theme.Blue))
+            if (Ui.SwitchRow("Add my party automatically", "Party members nearby join the scene, and leave when they leave the party.", ref party, Theme.Blue))
             {
                 Config.PartyMode = party;
                 Config.Save();
@@ -359,7 +359,7 @@ internal sealed partial class SettingsWindow : Window
 
             Ui.RowLine();
             var guides = Config.ShowGuides;
-            if (Ui.SwitchRow("Guide lines", "Drawn over the game while a plug is linked: the path the chain aims for, its bones, and the socket with the way into the body.", ref guides))
+            if (Ui.SwitchRow("Guide lines", "Drawn while a plug is linked: its path, its bones and the way into the socket.", ref guides))
             {
                 Config.ShowGuides = guides;
                 Config.Save();
@@ -380,7 +380,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 var share = Config.ShareWithPairs;
                 if (Ui.SwitchRow("Share my setup through a sync plugin",
-                        "A sync plugin that supports Entwine picks up the parts you switched on and passes them to your pairs there, who then see your character with exactly those parts. The pairs you make in Entwine itself do not need this.",
+                        "A sync plugin that supports Entwine passes your parts to your pairs there. Pairs made in Entwine don't need this.",
                         ref share))
                 {
                     Config.ShareWithPairs = share;
@@ -406,7 +406,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 var accept = Config.AcceptFromPairs;
                 if (Ui.SwitchRow("Use the setups my pairs send",
-                        "A pair who shares a setup joins the scene with the parts they chose for their own character, and your character joins next to them. This goes for pairs made in Entwine and for pairs in a sync plugin. Off: what they send is ignored.",
+                        "Pairs who share a setup join the scene with the parts they chose. Off: what they send is ignored.",
                         ref accept, Theme.Blue))
                 {
                     Config.AcceptFromPairs = accept;
@@ -449,10 +449,10 @@ internal sealed partial class SettingsWindow : Window
 
         if (BeginFold("what", FontAwesomeIcon.ShieldAlt, "What is passed on, and what is not", ref showWhatIsShared))
         {
-            Bullet("Only the parts that are switched on, with their bones and settings.");
-            Bullet("Nothing about what your character is doing.");
-            Bullet("Entwine itself connects to nothing unless you switch pairing on, on the Pairs page. Through a sync plugin, it is that plugin that passes your setup on.");
-            Bullet("What a pair sends is used for their own character only, is never saved, and goes when they leave.");
+            Bullet("Only the parts you switched on.");
+            Bullet("Nothing about what your character does.");
+            Bullet("Entwine connects to nothing unless pairing is on. Through a sync plugin, that plugin passes it on.");
+            Bullet("A pair's setup is only used for their character, and never saved.");
         }
 
         Ui.EndCard();
@@ -487,7 +487,7 @@ internal sealed partial class SettingsWindow : Window
                 {
                     var byHand = Config.DebugSetups;
                     if (Ui.SwitchRow("Set up other characters by hand",
-                            "A character that sends no setup uses one you make here, saved under its name on this computer. Only you see the result. Off: only your own character, your companions and pairs who send their setup take part.",
+                            "A character that sends no setup uses one you make here, saved on this computer. Only you see it.",
                             ref byHand, Theme.Lilac))
                     {
                         Config.DebugSetups = byHand;
@@ -529,7 +529,7 @@ internal sealed partial class SettingsWindow : Window
 
             if (names.Count == 0)
             {
-                Ui.Wrapped("Add another character on the Scene tab of the main window first.");
+                Ui.Wrapped("Add a character on the Scene tab first.");
                 return;
             }
 
@@ -570,22 +570,22 @@ internal sealed partial class SettingsWindow : Window
 
                 if (member == null)
                 {
-                    Ui.Wrapped("This character is not in the scene. Add it on the Scene tab to see what its body can do.");
+                    Ui.Wrapped("Not in the scene. Add it on the Scene tab.");
                 }
                 else if (member.Received != null && !Config.AcceptFromPairs)
                 {
                     // What they sent is not used at all while that switch is off: the setup made here is.
-                    Ui.Wrapped($"{member.Name}'s player sends their own setup, but \"Use the setups my pairs send\" is off on the Sharing page: below is what you see instead.", Theme.Blue);
+                    Ui.Wrapped($"{member.Name} sends their own setup, but using pairs' setups is off (Sharing page). You see this instead.", Theme.Blue);
                 }
                 else if (member.Received != null)
                 {
                     var prefer = Config.PrefersOwn(othersName);
                     Ui.Wrapped(prefer
-                        ? $"{member.Name}'s player sends their own setup, but you set it aside: below is what you see instead."
-                        : $"{member.Name}'s player sends their own setup ({Words.Summary(member.Received.Setup, Config.AdultContent)}), and their choice is in use. There is nothing to set here.",
+                        ? $"{member.Name} sends their own setup, but you set it aside. You see this instead."
+                        : $"{member.Name} sends their own setup ({Words.Summary(member.Received.Setup, Config.AdultContent)}). Nothing to set here.",
                         Theme.Blue);
                     if (Ui.LabeledSwitch($"Set {member.Name} up myself instead", ref prefer,
-                            "Their choice is set aside on your screen only, and parts you choose are used instead. Only do this to test: what they sent is what they chose for their own character. Your own character is set up in the main window, on My character."))
+                            "Only on your screen. For testing: what they sent is what they chose."))
                     {
                         Config.SetPrefersOwn(othersName, prefer);
                         Config.Save();
@@ -613,7 +613,7 @@ internal sealed partial class SettingsWindow : Window
         {
             var byHand = Config.DebugSetups;
             if (Ui.SwitchRow("Set up other characters by hand",
-                    "For characters whose players do not run Entwine: you decide what they have, saved on this computer, and only you see it. Your own parts are on My character in the main window, and pairs always use what their player chose. On: the Other characters page appears in the list on the left.",
+                    "For characters whose players don't run Entwine. Saved on this computer, and only you see it. Adds the Other characters page.",
                     ref byHand, Theme.Lilac))
             {
                 Config.DebugSetups = byHand;
@@ -672,10 +672,10 @@ internal sealed partial class SettingsWindow : Window
             const string whatsNew = "What's new";
             ImGui.SameLine();
             ImGui.SetCursorPosX(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(whatsNew, FontAwesomeIcon.Star));
-            if (Ui.Button(whatsNew, FontAwesomeIcon.Star, tooltip: "What each version of Entwine brought. It also shows itself once after an update."))
+            if (Ui.Button(whatsNew, FontAwesomeIcon.Star, tooltip: "What each version brought."))
                 plugin.OpenChangelog();
             ImGui.PushTextWrapPos(0f);
-            ImGui.TextColored(Theme.Muted, "Characters that actually touch: hands that hold, parts that fit together. Worked out on your own computer from the characters you see.");
+            ImGui.TextColored(Theme.Muted, "Characters that touch: hands that hold, hugs, parts that fit. It all runs on your computer.");
             ImGui.PopTextWrapPos();
             ImGui.EndGroup();
         }
@@ -700,10 +700,10 @@ internal sealed partial class SettingsWindow : Window
             Ui.Heading(FontAwesomeIcon.Terminal, "In chat");
             Command("/entwine", "opens or closes the main window");
             Command("/entwine settings", "opens this window");
-            Command("/entwine guide", "walks you through pairing with a friend");
-            Command("/entwine changelog", "shows what is new in each version");
-            Command("/entwine on", "allows bone changes");
-            Command("/entwine off", "stops every bone change at once");
+            Command("/entwine guide", "starts the guide");
+            Command("/entwine changelog", "shows what's new");
+            Command("/entwine on", "switches Entwine on");
+            Command("/entwine off", "switches it off at once");
         }
 
         Ui.EndCard();

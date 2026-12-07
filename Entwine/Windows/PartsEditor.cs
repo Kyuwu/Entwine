@@ -76,8 +76,8 @@ internal sealed partial class PartsEditor
             Ui.Icon(FontAwesomeIcon.InfoCircle, Theme.Faint, framed: false);
             ImGui.SameLine(0f, 6f * S);
             Ui.Wrapped(Config.IsCompanion(name)
-                ? $"{name} is your companion: what it links with, and where it may be touched."
-                : $"Only changes what you see, never what {name} sees.");
+                ? $"{name} is your companion: its parts and where it may be touched."
+                : $"Changes only what you see, not what {name} sees.");
         }
 
         DrawPartsCard(setup, member, has, mine ? null : name, mine ? "mine-parts" : null);
@@ -136,19 +136,19 @@ internal sealed partial class PartsEditor
             ImGui.SetCursorPosX(ImGui.GetContentRegionMax().X - buttons);
         if (adult)
         {
-            if (Ui.Button("Everything", tooltip: "Switches on every ready-made part. Parts this body has no bones for simply stay idle."))
+            if (Ui.Button("Everything", tooltip: "Every ready-made part. Parts this body can't use stay idle."))
                 ApplyPreset(setup, SetupPreset.Everything);
             ImGui.SameLine(0f, 4f * S);
         }
 
-        if (Ui.Button("Hands only", tooltip: "Only the two hands, for holding hands."))
+        if (Ui.Button("Hands only", tooltip: "Just the two hands, for holding hands."))
             ApplyPreset(setup, SetupPreset.HandsOnly);
         ImGui.SameLine(0f, 4f * S);
-        if (Ui.Button("Nothing", tooltip: "Switches every part off. This character then takes no part in any link."))
+        if (Ui.Button("Nothing", tooltip: "Every part off. This character then links with nothing."))
             ApplyPreset(setup, SetupPreset.Nothing);
 
         if (member != null && has == null)
-            Ui.Wrapped("This character is not here right now, so its body cannot be checked.");
+            Ui.Wrapped("Not here right now, so its body can't be checked.");
 
         Ui.RowLine();
         foreach (var template in PartTemplates.All)
@@ -414,7 +414,7 @@ internal sealed partial class PartsEditor
             return (string.Empty, Theme.Muted);
 
         if (kind == PartKind.Hand && !Config.HandsEnabled)
-            return ("hand-holding is switched off", Theme.Warn);
+            return ("holding hands is off", Theme.Warn);
 
         if (!Config.Enabled)
             return ("ready", Theme.Good);
@@ -487,16 +487,16 @@ internal sealed partial class PartsEditor
         {
             case PlugSetup plug:
                 Slider("Reacts from", plug.Reach, 0.5f, 4f, "%.1f x its length", v => plug.Reach = v,
-                    "How close a socket has to be before the plug reacts. Lower: only when almost touching. Higher: from further away.");
+                    "How close a socket must be before the plug reacts.");
                 Slider("Softness", plug.Softness, 0f, 1f, "%.2f", v => plug.Softness = v,
-                    "0 follows the socket exactly. Higher trails behind and settles, which reads as weight.");
+                    "0 follows exactly. Higher trails behind, which reads as weight.");
                 PickButton("Choose its bones on the body", member, bodyHere, () => PickPlug(setup, member!, plug));
                 break;
 
             case SocketSetup socket:
                 if (PartTemplates.Find(socket.Template) is { Opens: false })
                 {
-                    Ui.Wrapped("Entwine guides the plug in. Open the mouth yourself with an expression or a pose.");
+                    Ui.Wrapped("Open the mouth yourself, with an expression or a pose.");
                 }
                 else
                 {
@@ -506,28 +506,28 @@ internal sealed partial class PartsEditor
                         PartTemplates.SetOpening(socket, opening / 100f);
                     if (ImGui.IsItemDeactivatedAfterEdit())
                         Config.Save();
-                    Ui.Help("How much wider the socket gets when the plug is fully in. 0 leaves it as it is.");
+                    Ui.Help("How much wider the socket gets with the plug fully in.");
                 }
 
                 if (socket.Kind == SocketKind.Hole)
                 {
                     Slider("Fully in at", socket.FullDepth, 0.1f, 1f, "%.2f of the plug", v => socket.FullDepth = v,
-                        "How much of the plug has to be inside for the socket to be fully open.");
+                        "How much of the plug must be in for the socket to open fully.");
                 }
 
                 DrawSpotSliders(socket, socket.Offset, v => socket.Offset = v, member, bodyHere,
-                    "Moves the spot plugs aim for, away from where the bone sits. For a body where things go in a little beside, above or below the opening.");
+                    "Moves the spot plugs aim for, if the opening sits beside the bone.");
                 PickButton("Choose its bone on the body", member, bodyHere, () => PickSocket(setup, member!, socket));
                 break;
 
             case HandSetup hand:
                 Slider("Takes hold within", hand.GrabDistance, 0.02f, 0.6f, "%.2f m", v => hand.GrabDistance = v,
-                    "How close two hands have to come before they take hold.");
+                    "How close two hands must come to take hold.");
                 Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", v => hand.FingerCurl = v,
-                    "How far the fingers close around the other hand. 0 leaves them as the animation has them.");
+                    "How far the fingers close. 0 leaves them as animated.");
                 var facePalms = hand.FacePalms;
                 if (Ui.LabeledSwitch("Turn the palm toward the other hand", ref facePalms,
-                        "While holding, the wrist turns so the two palms touch and the hands lie across each other. Both hands need this on. Off: the hand keeps the angle the animation gave it."))
+                        "Palms touch while holding. Both hands need this on."))
                 {
                     hand.FacePalms = facePalms;
                     Config.Save();
@@ -536,7 +536,7 @@ internal sealed partial class PartsEditor
                 if (!Config.HandsEnabled)
                 {
                     ImGui.AlignTextToFramePadding();
-                    ImGui.TextColored(Theme.Warn, "Hands only hold while hand-holding is on.");
+                    ImGui.TextColored(Theme.Warn, "Holding hands is off.");
                     ImGui.SameLine();
                     if (Ui.Button("Switch it on"))
                     {
@@ -546,7 +546,7 @@ internal sealed partial class PartsEditor
                 }
 
                 DrawSpotSliders(hand, hand.Offset, v => hand.Offset = v, member, bodyHere,
-                    "Moves the spot in this hand that meets the other hand. For hands that meet too far up the wrist, too far into the fingers, or beside each other.");
+                    "Moves where this hand meets the other, if they meet too high, too low or beside each other.");
                 PickButton("Choose the hand on the body", member, bodyHere, () => PickHand(setup, member!, hand));
                 break;
         }
@@ -604,7 +604,7 @@ internal sealed partial class PartsEditor
 
         ImGui.Spacing();
         ImGui.TextColored(Theme.Muted, title);
-        Ui.Help($"{what} The pink ring on the body is the spot; the red, green and blue lines there are X, Y and Z, {axes}. Ctrl-click a slider to type a number.");
+        Ui.Help($"{what} The pink ring is the spot; red, green and blue are X, Y and Z, {axes}. Ctrl-click a slider to type a number.");
 
         var limit = CharacterSetup.SpotLimit * 100f;
         var letter = ImGui.CalcTextSize("X").X + 8f * S;
@@ -631,7 +631,7 @@ internal sealed partial class PartsEditor
 
         ImGui.SameLine(0f, 8f * S);
         ImGui.BeginDisabled(offset == Vector3.Zero);
-        if (Ui.Button("Reset", FontAwesomeIcon.Undo, tooltip: "Puts the spot back where it is by itself: all three at 0."))
+        if (Ui.Button("Reset", FontAwesomeIcon.Undo, tooltip: "All three back to 0."))
         {
             set(Vector3.Zero);
             Config.Save();
@@ -643,7 +643,7 @@ internal sealed partial class PartsEditor
         if (!Config.Enabled)
             Ui.Wrapped("Switch Entwine on to see the spot on the body.", Theme.Warn);
         else if (member == null || !bodyHere)
-            Ui.Wrapped("Add the character to the scene to see the spot on the body.");
+            Ui.Wrapped("Add the character to the scene to see the spot.");
     }
 
     private void PickButton(string label, SceneMember? member, bool bodyHere, Action start)
@@ -651,8 +651,8 @@ internal sealed partial class PartsEditor
         ImGui.BeginDisabled(member == null || !bodyHere);
         if (Ui.Button(label, FontAwesomeIcon.Crosshairs,
                 tooltip: member == null || !bodyHere
-                    ? "The character has to be in the scene and on screen for this."
-                    : "Shows the skeleton on the body. Click a bone there instead of typing its name."))
+                    ? "The character must be in the scene and on screen."
+                    : "Shows the skeleton. Click a bone instead of typing its name."))
             start();
         ImGui.EndDisabled();
     }
@@ -673,35 +673,35 @@ internal sealed partial class PartsEditor
         if (Config.AdultContent)
         {
             ImGui.BeginDisabled(!can || (setup.Sockets?.Count ?? 0) >= MaxSockets);
-            if (Ui.Button("A socket", FontAwesomeIcon.DotCircle, tooltip: "Click the one bone where things should go in, for example a mouth or a hand."))
+            if (Ui.Button("A socket", FontAwesomeIcon.DotCircle, tooltip: "Click the bone where things go in, like a mouth or a hand."))
                 PickSocket(setup, member!, null);
             ImGui.EndDisabled();
 
             ImGui.SameLine();
             ImGui.BeginDisabled(!can || (setup.Plugs?.Count ?? 0) >= MaxPlugs);
             if (Ui.Button("A plug", FontAwesomeIcon.LongArrowAltRight,
-                    tooltip: "Click the first bone of a chain, for example a tail. The bones below join by themselves; shift-click another bone to end the chain there."))
+                    tooltip: "Click the first bone of a chain, like a tail. Shift-click to end it early."))
                 PickPlug(setup, member!, null);
             ImGui.EndDisabled();
             ImGui.SameLine();
         }
 
         ImGui.BeginDisabled(!can || (setup.Hands?.Count ?? 0) >= MaxHands);
-        if (Ui.Button("A hand", FontAwesomeIcon.HandPaper, tooltip: "Click a hand, or anything at the end of a limb. The two bones above it become its arm."))
+        if (Ui.Button("A hand", FontAwesomeIcon.HandPaper, tooltip: "Click a hand. The two bones above it become its arm."))
             PickHand(setup, member!, null);
         ImGui.EndDisabled();
 
         if (!can)
-            Ui.Wrapped("The character has to be in the scene and on screen for this.");
+            Ui.Wrapped("The character must be in the scene and on screen.");
 
         Ui.EndCard();
     }
 
     // A pick waits for a click on the body, and meanwhile the setup can change under it: the part can be removed or
     // replaced by a pasted code or the defaults, and parts can be added. The callbacks check again before they write.
-    private const string PartGone = "That part was removed or replaced while you were picking, so nothing changed.";
+    private const string PartGone = "That part changed while you were picking. Nothing was done.";
 
-    private static string Full(int most, string kind) => $"This character has {most} {kind} already, as many as it can have. Nothing was added.";
+    private static string Full(int most, string kind) => $"It already has {most} {kind}, the most it can have.";
 
     private void PickSocket(CharacterSetup setup, SceneMember member, SocketSetup? existing)
     {
@@ -743,7 +743,7 @@ internal sealed partial class PartsEditor
     {
         var current = existing != null ? ChainBones(existing.Bones) : null;
         plugin.Picker.Start(member, PickKind.Chain,
-            "click the first bone of the chain. The bones below it join by themselves; shift-click another bone to end the chain there.",
+            "click the first bone of the chain. Shift-click to end it early.",
             names =>
             {
                 names.RemoveAll(n => n.Length == 0);
@@ -807,15 +807,15 @@ internal sealed partial class PartsEditor
     private void DrawFooter(CharacterSetup setup, SceneMember? member, bool mine)
     {
         if (Ui.Button("Copy code", FontAwesomeIcon.Copy,
-                tooltip: "Puts this character's whole setup on the clipboard as one line of text. A friend who pastes it sees this character behave the same on their screen. This is the way to pass a setup on without a sync plugin."))
+                tooltip: "Copies this setup as one line of text. A friend can paste it to see the same."))
         {
             ImGui.SetClipboardText(ShareCode.Encode(setup));
-            Say("Copied. Keep it as a backup, or send it to a friend any way you like; they paste it under Other characters in their settings.", bad: false);
+            Say("Copied. Keep it as a backup, or send it to a friend.", bad: false);
         }
 
         ImGui.SameLine();
         if (Ui.Button("Paste code", FontAwesomeIcon.Paste,
-                tooltip: "Replaces this character's setup with the code on the clipboard. Every value in it is checked and kept within safe limits."))
+                tooltip: "Replaces this setup with the code on the clipboard. Values are kept in safe limits."))
         {
             if (ShareCode.TryDecode(ImGui.GetClipboardText(), out var pasted, out var problem))
             {
@@ -839,7 +839,7 @@ internal sealed partial class PartsEditor
         }
 
         ImGui.SameLine();
-        if (Ui.Button("Defaults", FontAwesomeIcon.Undo, tooltip: "Puts this character back to the parts every new character starts with."))
+        if (Ui.Button("Defaults", FontAwesomeIcon.Undo, tooltip: "Back to the parts every new character starts with."))
         {
             var fresh = CharacterSetup.CreateOpen(setup.Name);
             setup.Plugs = fresh.Plugs;
@@ -863,7 +863,7 @@ internal sealed partial class PartsEditor
             ImGui.NewLine();
         else
             ImGui.SameLine(everyX);
-        if (Ui.Button(every, FontAwesomeIcon.SlidersH, tooltip: "Every setting of every part, bone names included. Most people never need this."))
+        if (Ui.Button(every, FontAwesomeIcon.SlidersH, tooltip: "Every setting of every part, bone names too. Rarely needed."))
             showEverySetting = !showEverySetting;
 
         if (message.Length > 0)

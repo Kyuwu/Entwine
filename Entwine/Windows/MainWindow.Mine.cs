@@ -40,8 +40,8 @@ internal sealed partial class MainWindow
                     ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(label, FontAwesomeIcon.Plus));
                     ImGui.BeginDisabled(full);
                     if (Ui.Button(label, FontAwesomeIcon.Plus, primary: !full, tooltip: full
-                            ? $"The scene holds at most {Deformer.MaxMembers} characters. Take one out on the Scene tab to make room."
-                            : "Your character joins the scene, so its body can be checked and its parts can link."))
+                            ? $"The scene is full ({Deformer.MaxMembers}). Take someone out on the Scene tab."
+                            : "Adds your character to the scene."))
                         deformer.Add(local);
                     ImGui.EndDisabled();
                 }
@@ -96,7 +96,7 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Muted, "Not shared with anyone");
             const string label = "Set up";
             ImGui.SameLine(right - Ui.ButtonWidth(label));
-            if (Ui.Button(label, tooltip: "Pair with a friend, or share through a sync plugin. Both are in the settings."))
+            if (Ui.Button(label, tooltip: "Pair with a friend, or share through a sync plugin."))
                 plugin.OpenSettings(SettingsWindow.Page.Pairs);
             Ui.EndCard();
             return;
@@ -113,8 +113,8 @@ internal sealed partial class MainWindow
             if (ImGui.IsItemHovered())
             {
                 Ui.Tooltip(nearby > 0
-                    ? $"Your setup goes to {who} you made in Entwine. {nearby} of them {(nearby == 1 ? "is nearby and gets" : "are nearby and get")} every change right away."
-                    : $"Your setup goes to {who} you made in Entwine. None of them is nearby: it waits in the mailbox for when you meet.");
+                    ? $"Your setup goes to {who}. {nearby} nearby {(nearby == 1 ? "gets" : "get")} changes right away."
+                    : $"Your setup goes to {who}. None is nearby: it waits for when you meet.");
             }
         }
 
@@ -126,8 +126,8 @@ internal sealed partial class MainWindow
             if (ImGui.IsItemHovered())
             {
                 Ui.Tooltip(asked
-                    ? $"A sync plugin picked your setup up {Words.Ago(deformer.LastAskedForLocal)} and passes it on to your pairs there."
-                    : "No sync plugin has asked for your setup yet. It is passed on as soon as you run one that supports Entwine.");
+                    ? $"A sync plugin picked up your setup {Words.Ago(deformer.LastAskedForLocal)}."
+                    : "No sync plugin has asked for your setup yet.");
             }
         }
 
@@ -151,7 +151,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SameLine(gear);
-        if (Ui.IconButton("sharing-settings", FontAwesomeIcon.Cog, "Who gets your setup, in the settings."))
+        if (Ui.IconButton("sharing-settings", FontAwesomeIcon.Cog, "Who gets your setup."))
             plugin.OpenSettings(pairs > 0 || !throughPlugin ? SettingsWindow.Page.Pairs : SettingsWindow.Page.Sharing);
 
         Ui.EndCard();

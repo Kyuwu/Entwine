@@ -39,14 +39,14 @@ public class Configuration : IPluginConfiguration
     public bool HandsEnabled { get; set; } = true;
 
     /// <summary>
-    /// Grabbing, slapping and patting: the user's hands do so where they click on another character while the key is
-    /// held, and other characters' hands do so to the user's character where its setup allows. Off until the user
+    /// Holding and petting with the mouse: the user's hands do so where they click on another character while the key
+    /// is held, and other characters' hands do so to the user's character where its setup allows. Off until the user
     /// switches it on.
     /// </summary>
     public bool ActsEnabled { get; set; } = false;
 
     /// <summary>
-    /// The key that, held, lets a click on another character be a pat, a slap or a grab with one hand (the left
+    /// The key that, held, lets a click on another character be a pet or a hold with one hand (the left
     /// button for the left hand, the right for the right), and the one for both hands at once. Each is one of
     /// <see cref="Windows.ActInput.KeyNames"/>, by its place in that list; 0 is no key.
     /// </summary>
@@ -287,6 +287,9 @@ public class Configuration : IPluginConfiguration
         // setups made by hand stay as they are, whether or not a companion is later given one of their names.
         // Version 9 gave each companion two more choices, which those saved before get as a new one has them: it
         // looks at the user while it is their target, and it does not stand in them for emotes.
+        // Slapping was taken out later, with nothing to bring up to date: a place's switch for pats and slaps is read
+        // under its old name as the one for pets, the hardest slap a setup allowed is no longer read and goes with the
+        // next save, and a toy that followed slaps follows pets, under the same number.
         Companions = Entwine.Companions.CompanionConfig.SanitizeAll(Companions);
         PairsCompanionsMost = Math.Clamp(PairsCompanionsMost, 1, Entwine.Companions.MirrorPlan.MostAllowed);
         Setups ??= [];

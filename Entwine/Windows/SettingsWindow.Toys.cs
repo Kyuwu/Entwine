@@ -13,7 +13,7 @@ namespace Entwine.Windows;
 internal sealed partial class SettingsWindow
 {
     // In the order of the ToySource and ToyCurve values.
-    private static readonly string[] SourceChoices = ["Everything", "Being entered", "Entering", "Being touched", "Holding hands", "Being hugged", "Being grabbed", "Being slapped or patted"];
+    private static readonly string[] SourceChoices = ["Everything", "Being entered", "Entering", "Being touched", "Holding hands", "Being hugged", "Being held", "Being petted"];
     private static readonly string[] CurveChoices = ["Gently", "Evenly", "Quickly"];
 
     private bool showToyAddress;
@@ -29,7 +29,7 @@ internal sealed partial class SettingsWindow
         if (Ui.BeginCard("toylink", on ? Theme.Pink : null))
         {
             if (Ui.SwitchRow("Connect to Intiface Central",
-                    "Intiface Central is a free app that talks to toys. Entwine connects only to it, on this computer, never to anything else. Your toys follow what your own character feels; nobody can control anyone else's toy, and a pair's toys follow the same moment because each of you sees the same scene.",
+                    "Intiface Central is a free app that runs toys. Entwine connects only to it, on this computer. Your toys follow what your character feels. Nobody controls anyone else's toy.",
                     ref on))
             {
                 Config.ToysEnabled = on;
@@ -58,7 +58,7 @@ internal sealed partial class SettingsWindow
 
                     break;
                 case ToyState.NotRunning:
-                    Status("Not running", Theme.Warn, "Start Intiface Central and press Start Server. Entwine keeps trying.");
+                    Status("Not running", Theme.Warn, "Start Intiface Central and press Start Server.");
                     break;
                 default:
                     Status("Problem", Theme.Bad, link.Problem.Length > 0 ? link.Problem : "Intiface Central answered strangely.");
@@ -73,7 +73,7 @@ internal sealed partial class SettingsWindow
             // The way out, big and always in the same place.
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Text);
             if (Ui.Button("Stop all toys", FontAwesomeIcon.StopCircle, primary: true, width: ImGui.GetContentRegionAvail().X,
-                    tooltip: "Stops every toy at once and switches the link off. In chat: /entwine toys stop."))
+                    tooltip: "Stops every toy and switches the link off. In chat: /entwine toys stop."))
                 toys.StopEverything();
             ImGui.PopStyleColor();
 
@@ -100,7 +100,7 @@ internal sealed partial class SettingsWindow
             if (devices.Count == 0)
             {
                 if (Ui.BeginCard("notoys"))
-                    Ui.Wrapped("Switch your toy on: Entwine asks Intiface Central to look for it. It shows here once found.");
+                    Ui.Wrapped("Switch your toy on. It shows here once Intiface Central finds it.");
                 Ui.EndCard();
             }
 
@@ -130,7 +130,7 @@ internal sealed partial class SettingsWindow
             if (setting.Enabled)
             {
                 var source = (int)setting.Source;
-                if (Ui.ChoiceRow("Follows", "What makes it run. Everything takes the strongest, with holding and hugs counting for less; a slap is a short pulse as strong as it was hard, a hand that has taken hold a steady level.", ref source, SourceChoices))
+                if (Ui.ChoiceRow("Follows", "What makes it run. Everything: the strongest of all. A pet is a short pulse, a hand holding you a steady level.", ref source, SourceChoices))
                 {
                     setting.Source = (ToySource)source;
                     Config.Save();
@@ -144,7 +144,7 @@ internal sealed partial class SettingsWindow
                 }
 
                 var max = setting.Max * 100f;
-                if (Ui.SliderRow("At most", "How strongly it runs at the most. The ceiling above still holds.", ref max, 0f, 100f, "%.0f %%", out var maxDone))
+                if (Ui.SliderRow("At most", "How strongly it runs at most.", ref max, 0f, 100f, "%.0f %%", out var maxDone))
                 {
                     setting.Max = max / 100f;
                     setting.Min = MathF.Min(setting.Min, setting.Max);
@@ -161,14 +161,14 @@ internal sealed partial class SettingsWindow
                 }
 
                 var movement = setting.FollowMovement;
-                if (Ui.SwitchRow("Follows movement too", "Rises with movement as well as with how deep: a thrust is felt more than holding still.", ref movement))
+                if (Ui.SwitchRow("Follows movement too", "Movement counts too, not only depth.", ref movement))
                 {
                     setting.FollowMovement = movement;
                     Config.Save();
                 }
 
                 ImGui.BeginDisabled(toys.Paused.Length > 0);
-                if (Ui.Button("Try it", FontAwesomeIcon.Play, tooltip: "Runs it gently for a second, to see which toy this is, never above the ceiling."))
+                if (Ui.Button("Try it", FontAwesomeIcon.Play, tooltip: "Runs it gently for a second, to see which toy it is."))
                     toys.Try(device.Index);
                 ImGui.EndDisabled();
             }
@@ -182,7 +182,7 @@ internal sealed partial class SettingsWindow
     {
         if (BeginFold("toyaddress", FontAwesomeIcon.Link, "Address", ref showToyAddress))
         {
-            Ui.Wrapped("Where Intiface Central listens. Leave it as it is unless you changed the port in Intiface Central.");
+            Ui.Wrapped("Where Intiface Central listens. Only change it if you changed its port.");
             if (!toyAddressEditing)
                 toyAddressText = Config.ToyAddress;
 

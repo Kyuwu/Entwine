@@ -23,9 +23,17 @@ internal static class ShareCode
 
     private static readonly JsonSerializerOptions Options = new() { IncludeFields = true };
 
+    /// <summary>
+    /// What every code says to plugins from before slapping was taken out, as the hardest slap others may give: no
+    /// firmer than a pet, so such a plugin's slap lands as no more than a pat. Entwine itself no longer reads it.
+    /// </summary>
+    public const float OldSlapMost = 0.25f;
+
     public static string Encode(CharacterSetup setup)
     {
-        var json = JsonSerializer.SerializeToUtf8Bytes(setup, Options);
+        var node = JsonSerializer.SerializeToNode(setup, Options)!;
+        node["SlapMost"] = OldSlapMost;
+        var json = JsonSerializer.SerializeToUtf8Bytes(node, Options);
         using var packed = new MemoryStream();
         using (var deflate = new DeflateStream(packed, CompressionLevel.SmallestSize, leaveOpen: true))
             deflate.Write(json, 0, json.Length);
@@ -51,7 +59,6 @@ internal static class ShareCode
             Hugs = setup.Hugs,
             Holding = setup.Holding,
             HugArms = setup.HugArms,
-            SlapMost = setup.SlapMost,
             Give = setup.Give,
             Watched = setup.Watched,
         };

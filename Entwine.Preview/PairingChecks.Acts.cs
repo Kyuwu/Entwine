@@ -11,7 +11,7 @@ using Entwine.Tests;
 
 namespace Entwine.Preview;
 
-// What a hand does, from one whole plugin to another: the user's own hand pats, slaps and takes hold in one
+// What a hand does, from one whole plugin to another: the user's own hand pets and takes hold in one
 // plugin, and the other plugin, which only hears of it through the mailbox, plays it on its own picture of the two.
 internal static partial class PairingChecks
 {
@@ -203,7 +203,7 @@ internal static partial class PairingChecks
         var sent = new int[3];
         for (var round = 0; round < 60; round++)
         {
-            var kind = (ActKind)random.Next(3);
+            var kind = random.Next(3) == 2 ? ActKind.Hold : ActKind.Tap;
             var place = places[random.Next(places.Length)];
             var right = random.Next(2) == 0;
             var id = two.Next();
@@ -220,17 +220,17 @@ internal static partial class PairingChecks
             }
             else
             {
-                aria.Deformer.AskAct(two.AriaHers.Member, right, two.AriaMira.Member, place, kind, id, Vector2.Zero, kind == ActKind.Slap ? 0.6f : 0.25f, kind == ActKind.Slap ? new Vector2(1f, 0.2f) : Vector2.Zero, Vector3.Zero);
+                aria.Deformer.AskAct(two.AriaHers.Member, right, two.AriaMira.Member, place, kind, id, Vector2.Zero, 0.25f, Vector2.Zero, Vector3.Zero);
             }
 
             two.Live(random.Next(3) == 0 ? random.Next(120, 300) : random.Next(400, 1500));
         }
 
         two.Live(1500);
-        string[] words = [" pets Mira Sol", " slaps Mira Sol", " takes hold of Mira Sol"];
+        (ActKind Kind, string Words)[] kinds = [(ActKind.Tap, " pets Mira Sol"), (ActKind.Hold, " takes hold of Mira Sol")];
         Console.WriteLine($"probe (write {putMs} ms, read {readMs} ms, held reads {holds}):");
-        for (var k = 0; k < 3; k++)
-            Console.WriteLine($"  {(ActKind)k,-5} done by Aria in her plugin: {aria.Notes.Count(n => n.StartsWith("Aria Vale", StringComparison.Ordinal) && n.Contains(words[k], StringComparison.Ordinal)),3}   shown in Mira's: {mira.Notes.Count(n => n.StartsWith("Aria Vale", StringComparison.Ordinal) && n.Contains(words[k], StringComparison.Ordinal)),3}");
+        foreach (var (kind, words) in kinds)
+            Console.WriteLine($"  {kind,-5} done by Aria in her plugin: {aria.Notes.Count(n => n.StartsWith("Aria Vale", StringComparison.Ordinal) && n.Contains(words, StringComparison.Ordinal)),3}   shown in Mira's: {mira.Notes.Count(n => n.StartsWith("Aria Vale", StringComparison.Ordinal) && n.Contains(words, StringComparison.Ordinal)),3}");
         Console.WriteLine($"  misses in Mira's plugin: {mira.Notes.Count(n => n.Contains("does not get", StringComparison.Ordinal))}");
     }
 
@@ -266,14 +266,14 @@ internal static partial class PairingChecks
                                                         && two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" pats Mira Sol \"Left shoulder\"", miraNotes) > 0, 2500));
         two.Live(2000);
 
-        // A slap.
+        // A slap, as something from before slapping was taken out might still ask for one: a pet, in both plugins.
         (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
         asked = aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Slap, two.Next(), Vector2.Zero, 0.6f, new Vector2(1f, 0f), Vector3.Zero);
-        here = two.Until(() => Count(aria.Notes, "\"Right hand\" slaps Mira Sol \"Left shoulder\"", ariaNotes) > 0, 2000);
-        there = two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" slaps Mira Sol \"Left shoulder\"", miraNotes) > 0, 2000);
-        Check("acts: a slap plays in the plugin of whoever does it", asked && here);
-        Check("acts: and in the plugin of whoever it is done to", there);
-        two.Live(1500);
+        here = two.Until(() => Count(aria.Notes, "\"Right hand\" pets Mira Sol \"Left shoulder\"", ariaNotes) > 0, 2500);
+        there = two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" pets Mira Sol \"Left shoulder\"", miraNotes) > 0, 2500);
+        Check("acts: a slap asked for is a pet, in the plugin of whoever does it and in the other's, and nothing anywhere slaps",
+            asked && here && there && !aria.Notes.Concat(mira.Notes).Any(n => n.Contains("slaps", StringComparison.Ordinal)));
+        two.Live(2500);
 
         // A hold of a second and a half, said again every frame as the mouse does.
         (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);

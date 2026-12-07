@@ -20,11 +20,8 @@ away. Only a change to `Caddyfile` needs `docker compose restart`.
 
 ## Keeping it true
 
-Every claim on the page was checked against the plugin's code and README at version 0.6.0.0, the release people
-can install; the tile "Grab, slap and pat" and the sentence about what hands do in "Pair up" are from 0.10.0.0. When a feature changes, update the matching text in `index.html`. In particular:
+The page was last checked against the plugin at 0.15.2.0. When a feature changes, change its text here too:
 
-- The box "With friends" says that no sync plugin carries setups yet (Entwine's side is in since 0.2.0.0).
-  Change it once one does. Its "Pair up" line describes pair requests (right-click, Accept), new in 0.6.0.0.
-- The address to install from is the one in the main README. If it ever moves, it is in the page twice: the
-  box under the buttons and the first of the three steps (which links to that box).
+- "With friends" says no sync plugin carries setups yet. Change it once one does.
+- The install address is in the page twice: the box under the buttons and the first of the three steps.
 - The inline script in `<head>` is allowed by its hash in `Caddyfile`; change one and the other must follow.

@@ -171,8 +171,8 @@ internal sealed class HandPlacer
                 else if (ImGui.IsItemHovered())
                 {
                     ImGui.SetTooltip(handles[hoveredHandle].Pinned
-                        ? $"{handles[hoveredHandle].Hand.Name}: drag it onto another blue ring to move it, or off into nothing to lift it."
-                        : $"{handles[hoveredHandle].Hand.Name}: drag it onto a blue ring on someone.");
+                        ? $"{handles[hoveredHandle].Hand.Name}: drag onto another blue ring to move it, or into empty space to lift it."
+                        : $"{handles[hoveredHandle].Hand.Name}: drag onto a blue ring on someone.");
                 }
             }
         }

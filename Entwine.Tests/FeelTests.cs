@@ -7,8 +7,7 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// How acts feel: a hand moved freely over the skin another body's owner allows, a pet that strokes, and a slap
-/// with a wind-up and weight. "One" stands at the origin facing +Z and does things to "Two", a body with soft parts
+/// How acts feel: a hand moved freely over the skin another body's owner allows, and a pet that strokes. "One" stands at the origin facing +Z and does things to "Two", a body with soft parts
 /// that stands in front of it and faces back. "--feel" on the command line prints what each act does frame by frame.
 /// </summary>
 internal static class FeelTests
@@ -27,7 +26,6 @@ internal static class FeelTests
         APat(t);
         PetsGoWithTheBody(t);
         PettingOn(t);
-        ASlapWithWeight(t);
         WhatTheBodyTakes(t);
         WhatGoesToPairs(t);
     }
@@ -40,7 +38,6 @@ internal static class FeelTests
         var b = world.Add(two, "Two");
         a.IsLocal = true;
         b.Kin = Kin.Pair;
-        b.Setup.SlapMost = 1f;
         foreach (var hand in b.Setup.Hands!)
             hand.Enabled = false;
         if (everywhere)
@@ -49,10 +46,10 @@ internal static class FeelTests
         return (world, a, b);
     }
 
-    private static void Allow(World world, Member member, string template, bool grab = true, bool slap = true)
+    private static void Allow(World world, Member member, string template, bool grab = true, bool pet = true)
     {
         PartTemplates.SetAllow(member.Setup, template, Deform.Allow.Grab, grab);
-        PartTemplates.SetAllow(member.Setup, template, Deform.Allow.Slap, slap);
+        PartTemplates.SetAllow(member.Setup, template, Deform.Allow.Pet, pet);
         world.Run(1);
     }
 
@@ -222,7 +219,7 @@ internal static class FeelTests
             map.Count == 2 && furthest <= SkinMap.Radius(PartTemplates.Shoulders) + 1e-4f);
 
         // Switched on for a pat only, a place is no skin for a hand that holds, and the other way round.
-        Allow(world, b, PartTemplates.UpperArms, grab: false, slap: true);
+        Allow(world, b, PartTemplates.UpperArms, grab: false, pet: true);
         var holds = new SkinMap();
         var pats = new SkinMap();
         world.Engine.BuildSkin(a, b, hold: true, holds);
@@ -731,23 +728,23 @@ internal static class FeelTests
         t.Check($"petting on: once the clicking stops, so does the pet: the palm is off the skin {(offSkinAt - 300) / 60f:F1} s after five seconds of clicking, the hand back {(frames - 300) / 60f:F1} s after",
             offSkinAt is > 300 and < 400 && frames < 540);
 
-        // A slap asked for while the hand is still on its way to pet is not kept waiting, nor lost.
+        // A pet elsewhere asked for while the hand is still on its way to pet is not kept waiting, nor lost.
         world.Run(200);
         hand.Asked = Ask(b, "Head", ActKind.Tap, 0.25f);
         world.Run(8);
-        var onItsWay = hand.Act is { Kind: ActKind.Tap, Phase: ActPhase.Back };
+        var onItsWay = hand.Act is { Kind: ActKind.Tap, Phase: ActPhase.Out };
         var wristBefore = one.WorldNow("j_te_r");
-        hand.Asked = Ask(b, "Left shoulder", ActKind.Slap, 0.6f);
+        hand.Asked = Ask(b, "Left shoulder", ActKind.Tap, 0.25f);
         world.Frame();
         var wristMoved = Vector3.Distance(one.WorldNow("j_te_r"), wristBefore);
         var landed = false;
         for (var frame = 0; frame < 120 && hand.Act != null; frame++)
         {
             world.Frame();
-            landed |= world.Engine.Landed.Any(l => l.Kind == ActKind.Slap);
+            landed |= world.Engine.Landed.Any(l => l.Kind == ActKind.Tap && ReferenceEquals(l.Spot, Place(b, "Left shoulder")));
         }
 
-        t.Check($"petting on: a slap asked for while the hand is on its way to pet takes over at once and lands ({wristMoved * 100f:F1} cm in the frame it takes over)",
+        t.Check($"petting on: a pet elsewhere asked for while the hand is on its way to pet takes over at once and lands ({wristMoved * 100f:F1} cm in the frame it takes over)",
             onItsWay && landed && wristMoved < 0.04f);
 
         // A click somewhere else takes the hand there from the skin, without waiting for the pet to end.
@@ -761,77 +758,7 @@ internal static class FeelTests
         var moved = Vector3.Distance(one.WorldNow("j_te_r"), before);
         world.Frame();
         t.Check($"petting on: a click on another place takes the hand there at once, from where it is ({moved * 100f:F1} cm in that frame)",
-            stroking && hand.Act is { Phase: ActPhase.Back } && ReferenceEquals(hand.Act.Spot, Place(b, "Left shoulder")) && moved < 0.03f);
-    }
-
-    private static void ASlapWithWeight(T t)
-    {
-        using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
-        using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
-        var (world, a, b) = Facing(one, two);
-        var hand = a.Hands[Right];
-        var place = Place(b, "Left side of the chest");
-
-        (Watch Watch, float Wound, float Along, float Bounce, float Peak, float Early, float Late) Slap(float strength)
-        {
-            world.Run(200);
-            hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap, strength, new Vector2(1f, 0f));
-            var watch = Watch.Of(world, one, hand);
-            var (back, backEnd) = watch.Of(ActPhase.Back);
-            var (swing, swingEnd) = watch.Of(ActPhase.Swing);
-
-            // How far off the skin the palm was at the top of the wind-up, measured along the way the skin faces.
-            var wound = backEnd >= 0 ? Vector3.Dot(watch.Palm[backEnd] - place.WorldPos, place.WorldOut) : 0f;
-
-            // After it landed: how far it went on along the skin, and how far it came off again before going back.
-            var (slide, slideEnd) = watch.Of(ActPhase.Slide);
-            var (lift, liftEnd) = watch.Of(ActPhase.Lift);
-            var along = slide >= 0 ? Vector3.Distance(watch.Skin[slideEnd], watch.Skin[watch.LandedAt]) : 0f;
-            var bounce = lift >= 0 ? Vector3.Dot(watch.Palm[liftEnd] - watch.Skin[liftEnd], watch.Facing[liftEnd]) : 0f;
-
-            // The swing: the fastest of it, and its first half against its second.
-            var middle = (swing + swingEnd + 1) / 2;
-            return (watch, wound, along, bounce, watch.Fastest(swing, swingEnd + 1), watch.Fastest(swing, middle), watch.Fastest(middle + 1, swingEnd + 1));
-        }
-
-        var full = Slap(1f);
-        var half = Slap(0.6f);
-        var light = Slap(0.35f);
-        var (backFrom, backTo) = full.Watch.Of(ActPhase.Back);
-        t.Check($"slap: it winds up first, clearly back from the body: the palm {full.Wound * 100f:F0} cm off the skin for a full one, {half.Wound * 100f:F0} cm at 60 %, {light.Wound * 100f:F0} cm for a light one",
-            full.Wound > 0.22f && half.Wound > 0.15f && light.Wound is > 0.08f and < 0.17f && full.Wound > half.Wound + 0.04f && half.Wound > light.Wound + 0.02f);
-        t.Check($"slap: the wind-up takes its time ({(backTo - backFrom + 1) / 60f:F2} s for a full one), the swing does not ({(full.Watch.LandedAt - backTo) / 60f:F2} s)",
-            backTo - backFrom + 1 is >= 14 and <= 30 && full.Watch.LandedAt - backTo is >= 4 and <= 9);
-        t.Check($"slap: the swing gets faster and faster ({full.Early:F1} m/s in its first half, {full.Late:F1} m/s in its second), fastest as it lands",
-            full.Late > full.Early * 1.5f);
-        t.Check($"slap: a full one is fast ({full.Peak:F1} m/s at the wrist), one at 60 % less so ({half.Peak:F1} m/s), a light one gentle ({light.Peak:F1} m/s)",
-            full.Peak is > 5f and < 11f && half.Peak < full.Peak - 0.5f && light.Peak < half.Peak - 0.4f && light.Peak < 4.5f);
-        t.Check($"slap: landed, the hand goes on along the skin ({full.Along * 100f:F0} cm for a full one, {light.Along * 100f:F0} cm for a light one) and bounces off ({full.Bounce * 100f:F0} cm, {light.Bounce * 100f:F0} cm)",
-            full.Along > 0.08f && light.Along is > 0.03f and < 0.08f && full.Bounce > 0.06f && light.Bounce is > 0.03f and < 0.07f);
-        t.Check($"slap: it lands once each time, as hard as asked ({full.Watch.Strength:F2}, {half.Watch.Strength:F2}, {light.Watch.Strength:F2})",
-            MathF.Abs(full.Watch.Strength - 1f) < 1e-4f && MathF.Abs(half.Watch.Strength - 0.6f) < 1e-4f && MathF.Abs(light.Watch.Strength - 0.35f) < 1e-4f);
-
-        // Fast is not a jump: outside the swing itself nothing moves quickly, and within it never further in a frame than a fast hand does.
-        var (swingFrom, swingTo) = full.Watch.Of(ActPhase.Swing);
-        var outside = MathF.Max(full.Watch.Fastest(1, swingFrom - 1), full.Watch.Fastest(full.Watch.LandedAt + 2, full.Watch.Frames - 1));
-        var (kickName, kick, kickAt) = full.Watch.Jumps.MaxKick();
-        t.Check($"slap: outside the swing the hand never goes faster than {outside:F1} m/s; in it, never further than {full.Peak / 60f * 100f:F0} cm in a frame; the sharpest change between two frames is the landing itself ({kickName} {kick * 100f:F1} cm at frame {kickAt}, landing at {full.Watch.LandedAt})",
-            outside < 4.5f && full.Peak / 60f < 0.18f && kickAt >= swingFrom && kickAt <= full.Watch.LandedAt + 2);
-
-        // Without a way given, a hand swings the way it does by itself: the right hand across its own body, toward its left.
-        world.Run(200);
-        hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap, 1f);
-        var plain = Watch.Of(world, one, hand);
-        var (slideFrom, slideTo) = plain.Of(ActPhase.Slide);
-        var went = slideFrom >= 0 ? plain.Skin[slideTo] - plain.Skin[plain.LandedAt] : Vector3.Zero;
-        t.Check($"slap: with no way given the right hand swings across its own body and goes on that way along the skin ({went.X * 100f:F0} cm toward its left)", went.X > 0.04f);
-
-        // The owner's limit caps all of it, the wind-up included.
-        b.Setup.SlapMost = 0.35f;
-        var capped = Slap(1f);
-        b.Setup.SlapMost = 1f;
-        t.Check($"slap: with the body's owner allowing 35 %, a full slap is a light one in every way ({capped.Wound * 100f:F0} cm wind-up, {capped.Peak:F1} m/s, landing at {capped.Watch.Strength:F2})",
-            MathF.Abs(capped.Wound - light.Wound) < 0.01f && MathF.Abs(capped.Peak - light.Peak) < 0.3f && MathF.Abs(capped.Watch.Strength - 0.35f) < 1e-4f);
+            stroking && hand.Act is { Phase: ActPhase.Out } && ReferenceEquals(hand.Act.Spot, Place(b, "Left shoulder")) && moved < 0.03f);
     }
 
     private static void WhatTheBodyTakes(T t)
@@ -841,12 +768,13 @@ internal static class FeelTests
         var (world, a, b) = Facing(one, two);
         var hand = a.Hands[Right];
 
-        (float Soft, float Head, float Trunk) Slap(string place, string bone, int partial, float strength)
+        // A short pat, asked for as firmly as anything can be: a pet never gets firmer than it may.
+        (float Soft, float Head, float Trunk) Pat(string place, string bone, int partial)
         {
             world.Run(240);
             var rest = two.WorldNow(bone, partial);
             var (skull, spine) = (two.Now("j_kao"), two.Now("j_sebo_a"));
-            hand.Asked = Ask(b, place, ActKind.Slap, strength, new Vector2(1f, 0f));
+            hand.Asked = Ask(b, place, ActKind.Tap, 1f, strokes: 1);
             var (soft, head, trunk) = (0f, 0f, 0f);
             for (var frame = 0; frame < 200; frame++)
             {
@@ -865,28 +793,18 @@ internal static class FeelTests
             return 2f * MathF.Acos(Math.Clamp(MathF.Abs(turn.W), 0f, 1f)) * 180f / MathF.PI;
         }
 
-        var full = Slap("Left side of the chest", "j_mune_l", 0, 1f);
-        var half = Slap("Left side of the chest", "j_mune_l", 0, 0.6f);
-        var light = Slap("Left side of the chest", "j_mune_l", 0, 0.35f);
-        t.Check($"give: what is soft swings clearly under a full slap ({full.Soft * 100f:F1} cm), less at 60 % ({half.Soft * 100f:F1} cm), little under a light one ({light.Soft * 100f:F1} cm)",
-            full.Soft is > 0.03f and < 0.09f && half.Soft is > 0.015f && half.Soft < full.Soft * 0.8f && light.Soft < half.Soft * 0.8f && light.Soft < 0.02f);
-        t.Check($"give: the upper body takes the knock of a full slap ({full.Trunk:F1} degrees), and next to none of a light one ({light.Trunk:F1} degrees)",
-            full.Trunk is > 3f and < 12f && light.Trunk < 1f);
+        var chest = Pat("Left side of the chest", "j_mune_l", 0);
+        t.Check($"give: what is soft gives a little under a pat ({chest.Soft * 100f:F1} cm), and the upper body next to nothing ({chest.Trunk:F1} degrees)",
+            chest.Soft is > 0.002f and < 0.03f && chest.Trunk < 1f);
 
-        var cheek = Slap("Left cheek", "j_f_hoho_l", 1, 1f);
-        var cheekLight = Slap("Left cheek", "j_f_hoho_l", 1, 0.35f);
-        t.Check($"give: a full slap in the face turns the head ({cheek.Head:F0} degrees), a light one hardly ({cheekLight.Head:F1} degrees), and neither moves the upper body",
-            cheek.Head is > 8f and < 26f && cheekLight.Head < 3f && cheek.Trunk < 0.01f);
+        var head = Pat("Head", "j_kao", 0);
+        t.Check($"give: a pat on the head nods it a little ({head.Head:F1} degrees), and does not move the upper body", head.Head is > 0.5f and < 16f && head.Trunk < 0.01f);
 
-        // The owner's limit and their softness setting have the last word here too.
-        b.Setup.SlapMost = 0.35f;
-        var capped = Slap("Left side of the chest", "j_mune_l", 0, 1f);
-        b.Setup.SlapMost = 1f;
+        // The owner's softness setting has the last word.
         b.Setup.Give = 0f;
-        var stiff = Slap("Left side of the chest", "j_mune_l", 0, 1f);
+        var stiff = Pat("Left side of the chest", "j_mune_l", 0);
         b.Setup.Give = 1f;
-        t.Check($"give: capped by the body's owner, a full slap gives as a light one ({capped.Soft * 100f:F1} cm), and with softness at nothing, not at all ({stiff.Soft * 1000f:F2} mm)",
-            MathF.Abs(capped.Soft - light.Soft) < 0.003f && stiff.Soft < 1e-5f && stiff.Trunk < 0.01f);
+        t.Check($"give: with softness at nothing, a pat moves nothing on the body ({stiff.Soft * 1000f:F2} mm)", stiff.Soft < 1e-5f && stiff.Trunk < 0.01f);
         world.Run(300);
         world.Frame();
         t.Check("give: afterwards the body is at rest and no bone holds anything of it", b.Give.Count == 0 && two.PoseIsUntouched(out _) && one.PoseIsUntouched(out _));

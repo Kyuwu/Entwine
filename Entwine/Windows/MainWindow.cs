@@ -47,7 +47,7 @@ internal sealed partial class MainWindow : Window
             Icon = FontAwesomeIcon.QuestionCircle,
             IconOffset = new Vector2(2, 1),
             Click = _ => plugin.OpenGuide(),
-            ShowTooltip = () => ImGui.SetTooltip("Guide: pairing with a friend, step by step"),
+            ShowTooltip = () => ImGui.SetTooltip("Guide: pairing, touch and hugs"),
         });
 
         TitleBarButtons.Add(new TitleBarButton
@@ -131,7 +131,7 @@ internal sealed partial class MainWindow : Window
             {
                 Ui.Heading(FontAwesomeIcon.ExclamationTriangle, "Entwine is switched off");
                 Ui.Wrapped(hook.Failure, Theme.Text);
-                Ui.Wrapped("This usually means the game was updated and Entwine has to catch up. Nothing in the game is touched until then.");
+                Ui.Wrapped("Most likely the game was updated and Entwine needs an update too. Until then it changes nothing.");
             }
 
             Ui.EndCard();
@@ -193,7 +193,7 @@ internal sealed partial class MainWindow : Window
             {
                 list.AddText(at, Theme.U32(Theme.Faint), online);
                 if (ImGui.IsMouseHoveringRect(at, at + size))
-                    Ui.Tooltip("How many Entwine users have pairing on right now, you included, as the mailbox counts them.");
+                    Ui.Tooltip("Entwine users with pairing on right now, you included.");
                 right = at.X - 10f * scale;
             }
         }
@@ -221,7 +221,7 @@ internal sealed partial class MainWindow : Window
             plugin.SetEnabled(flipped, announce: false);
         GuideMarks.Item("main-switch");
         if (ImGui.IsItemHovered())
-            Ui.Tooltip("The main switch. While it is off, Entwine never changes a bone. You can also type /entwine off in chat.");
+            Ui.Tooltip("Off: Entwine changes nothing. In chat: /entwine off.");
         if (!on && !GuideMarks.Active)
             Ui.Beckon(list, ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), Theme.MainSwitch);
 

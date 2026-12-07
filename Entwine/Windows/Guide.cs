@@ -23,6 +23,32 @@ internal static class GuideMarks
     /// <summary> True while the guide is open. </summary>
     public static bool Active { get; set; }
 
+    // A name the guide wants brought into view, and for how many more frames: a window just opened takes a few to
+    // know how tall its contents are, and a scroll asked for before that falls short.
+    private static string? scrollTo;
+    private static int scrollFrames;
+
+    /// <summary> Asks the window that draws this name to scroll to it, over its next few frames. </summary>
+    public static void ScrollTo(string key) => (scrollTo, scrollFrames) = (key, 10);
+
+    /// <summary> True for a few frames after the guide asked for this name to be brought into view: the window scrolls to where it is about to draw it. </summary>
+    public static bool TakeScroll(string key)
+    {
+        if (!Active || scrollTo != key)
+            return false;
+
+        if (--scrollFrames <= 0)
+            scrollTo = null;
+        return true;
+    }
+
+    /// <summary> A row of the window being drawn, from where it began to the right edge and the bottom of the item drawn last. </summary>
+    public static void Row(string key, Vector2 top)
+    {
+        if (Active)
+            Rect(key, top, new Vector2(ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X, ImGui.GetItemRectMax().Y));
+    }
+
     /// <summary> The item drawn last, under a name. </summary>
     public static void Item(string key)
     {
@@ -69,16 +95,17 @@ internal static class GuideMarks
 }
 
 /// <summary>
-/// A short guide in eight steps: what Entwine does, how to get paired with a friend, and where the adult switch is. Each step opens the
-/// window it is about, draws a glowing outline around the switch or panel it means, and ticks off what is done.
-/// It opens by itself the first time a character is logged in, and from the settings or /entwine guide after that.
+/// A short guide in eight steps: what Entwine does, pairing with a friend, holding hands, hugs, petting and placed hands,
+/// and where the adult switch is. Each step opens the window it is about, draws a glowing outline around the switch or
+/// panel it means, and ticks off what is done. It opens by itself the first time a character is logged in, and from the
+/// settings or /entwine guide after that.
 /// </summary>
 internal sealed class GuideWindow : Window
 {
     /// <summary> One thing a step checks: what it says once done, what it says until then. </summary>
     private readonly record struct Check(string Done, string Waiting, bool Ok);
 
-    private sealed record Step(FontAwesomeIcon Icon, string Title, string Text, string[] Marks, Action? Go, Func<Check[]>? Checks, string Note = "", bool Menu = false);
+    private sealed record Step(FontAwesomeIcon Icon, string Title, Func<string> Text, string[] Marks, Action? Go, Func<Check[]>? Checks, string Note = "", bool Menu = false);
 
     private const float Width = 410f;
 
@@ -101,57 +128,58 @@ internal sealed class GuideWindow : Window
         this.plugin = plugin;
         this.showMain = showMain;
         this.showSettings = showSettings;
+
+        // The Touch card is further down My character: the steps about it scroll it into view.
+        void ShowTouch()
+        {
+            showMain(MainWindow.Tab.Mine);
+            GuideMarks.ScrollTo("mine-touch");
+        }
+
         steps =
         [
             new(FontAwesomeIcon.Heart, "Welcome to Entwine",
-                "Characters that really touch: hands that hold, a hand on a shoulder, hugs. This guide gets you paired with a friend in a minute.",
+                () => "Characters that really touch: hands that hold, a hand on a shoulder, hugs. This takes a minute.",
                 [], null, null,
-                "Everything is worked out on your own computer. Nothing goes anywhere until you switch pairing on."),
+                "It all runs on your computer. Nothing is sent until you turn on pairing."),
 
             new(FontAwesomeIcon.PuzzlePiece, "Pick your parts",
-                "On the My character tab, switch on what your character has. Only here to hold hands? Press Hands only.",
+                () => "On My character, switch on what your character has. Only here to hold hands? Press Hands only.",
                 ["mine-parts"], () => showMain(MainWindow.Tab.Mine), PartsChecks),
 
             new(FontAwesomeIcon.PowerOff, "Switch it on",
-                "The switch at the top starts Entwine. From then on hands take hold when two come close, and let go when they drift apart.",
+                () => "The switch at the top starts Entwine.",
                 ["main-switch"], () => showMain(MainWindow.Tab.Scene), () =>
                 [
                     new("Entwine is on", "Entwine is off", Config.Enabled),
                 ]),
 
-            new(FontAwesomeIcon.UserFriends, "Turn on pairing",
-                "In the settings, on the Pairs page, switch pairing on. What you share is locked, so only you and your pair can read it.",
-                ["pairs-switch"], () => showSettings(SettingsWindow.Page.Pairs), () =>
-                [
-                    new("Pairing is on", "Pairing is off", Config.PairingEnabled),
-                    new("Connected", "Not connected yet", Config.PairingEnabled && plugin.Pairing.State == MailboxState.Reachable),
-                ]),
+            new(FontAwesomeIcon.UserFriends, "Pair with a friend",
+                () => "In Settings, Pairs, turn on pairing. Then stand near your friend, right-click them and pick Send Entwine Pair Request.",
+                ["pairs-switch"], () => showSettings(SettingsWindow.Page.Pairs), PairedChecks,
+                "They need Entwine with pairing on. What you share is locked: only you two can read it.", Menu: true),
 
-            new(FontAwesomeIcon.UserPlus, "Send a pair request",
-                "Stand near your friend, right-click their character and choose Send Entwine Pair Request. They press Accept, and you are paired.",
-                ["pairs-pairwith"], () => showSettings(SettingsWindow.Page.Pairs), PairedChecks,
-                "Your friend needs Entwine with pairing on too. Once paired, what they chose for their character comes to you by itself: no need to set them up yourself.", Menu: true),
+            new(FontAwesomeIcon.HandHoldingHeart, "Hold hands and hug",
+                () => "Hands that come close take hold by themselves. For hugs, switch Hug on. Both of you need it; then stand close, face to face.",
+                ["touch-holding", "touch-hug"], ShowTouch, HoldChecks,
+                "Your companions hold hands and hug too."),
 
-            new(FontAwesomeIcon.Link, "Play together",
-                "When your pair is near, each of you sees the parts the other chose. The top of the window says when a change is sent or arrives.",
-                ["header-status", "pairs-list"], () =>
-                {
-                    showSettings(SettingsWindow.Page.Pairs);
-                    showMain(MainWindow.Tab.Scene);
-                }, NearbyChecks),
+            new(FontAwesomeIcon.HandSparkles, "Pet and hold",
+                PetText,
+                ["touch-acts", "touch-places"], ShowTouch, PetChecks,
+                "Only where the other person allows it. Yours are under Where others may touch me."),
 
-            new(FontAwesomeIcon.HandHoldingHeart, "Touch and hugs",
-                "On the Touch card, pick where others may touch you, and switch hugs on if you like. A hand does one thing at a time: a grab or slap of your own first, then a hand you placed, then a hug, then holding hands, then reaching out.",
-                ["mine-touch"], () => showMain(MainWindow.Tab.Mine), TouchChecks,
-                "Hugs need both of you to switch them on. Find this guide again in Settings, General, or type /entwine guide."),
+            new(FontAwesomeIcon.HandPointer, "Place a hand",
+                () => "Press Place, then drag a pink hand onto a blue ring on someone. It stays until you lift it.",
+                ["touch-place"], ShowTouch, PlacedChecks),
 
             new(FontAwesomeIcon.PepperHot, "One more thing... for grown-ups",
-                "You did install a plugin tagged NSFW. If you are 18 or over and know exactly why, the switch is right here. We will not tell anyone.",
+                () => "You installed a plugin tagged NSFW. If you are 18 or over, the switch is right here. We won't tell anyone.",
                 ["adult-switch"], () => showSettings(SettingsWindow.Page.General), () =>
                 [
                     new("Adult content is on. Have fun, be nice", "Adult content is off: wholesome mode", Config.AdultContent),
                 ],
-                "Leaving it off is perfectly fine: hands, head pats and hugs stay, and nothing adult ever goes to your pairs."),
+                "Off is fine: hands, pets and hugs stay, and nothing adult goes to your pairs."),
         ];
     }
 
@@ -221,7 +249,7 @@ internal sealed class GuideWindow : Window
 
         DrawTitle(current, width);
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
-        ImGui.TextUnformatted(current.Text);
+        ImGui.TextUnformatted(current.Text());
         ImGui.PopTextWrapPos();
 
         if (current.Menu)
@@ -245,15 +273,33 @@ internal sealed class GuideWindow : Window
         }
 
         // Where the step points, or a way to bring it on screen when it is not.
+        // Things that sit right next to each other, as two rows of one card, get one outline and one number.
         var shown = 0;
+        var boxes = new List<(Vector2 Min, Vector2 Max)>();
         for (var i = 0; i < current.Marks.Length; i++)
         {
             if (!GuideMarks.TryGet(current.Marks[i], out var min, out var max))
                 continue;
 
-            Highlight(min, max, step + 1, now);
             shown++;
+            var joined = false;
+            for (var b = 0; b < boxes.Count && !joined; b++)
+            {
+                var (bMin, bMax) = boxes[b];
+                var near = 12f * S;
+                if (min.X <= bMax.X + near && max.X >= bMin.X - near && min.Y <= bMax.Y + near && max.Y >= bMin.Y - near)
+                {
+                    boxes[b] = (Vector2.Min(bMin, min), Vector2.Max(bMax, max));
+                    joined = true;
+                }
+            }
+
+            if (!joined)
+                boxes.Add((min, max));
         }
+
+        foreach (var (min, max) in boxes)
+            Highlight(min, max, step + 1, now);
 
         ImGui.PopStyleVar();
         DrawFooter(width, current, shown);
@@ -426,12 +472,12 @@ internal sealed class GuideWindow : Window
         if (current.Marks.Length > 0 && shown == 0)
         {
             // What the step is about is not on screen: closed, scrolled away, or on another page.
-            if (Ui.Button("Show me", FontAwesomeIcon.Eye, tooltip: "Opens the window this step is about."))
+            if (Ui.Button("Show me", FontAwesomeIcon.Eye, tooltip: "Opens what this step is about."))
                 Show(step);
         }
         else if (!last)
         {
-            if (Ui.Button("Skip the guide", tooltip: "Find it again in the settings, on the General page."))
+            if (Ui.Button("Skip the guide", tooltip: "Find it again in Settings, General."))
                 IsOpen = false;
         }
 
@@ -497,22 +543,59 @@ internal sealed class GuideWindow : Window
         return [new($"Your parts: {summary}", "Every part is off", setup == null || summary != "every part is off")];
     }
 
-    private Check[] TouchChecks()
+    /// <summary> The user's own setup, or the one their character gets the first time when there is none yet: every place on. </summary>
+    private CharacterSetup? Mine()
     {
         var name = plugin.Deformer.LocalName;
-        var setup = name.Length > 0 ? Config.SavedSetup(name) : null;
+        return name.Length == 0 ? null : Config.SavedSetup(name) ?? CharacterSetup.CreateOpen(name);
+    }
+
+    private Check[] HoldChecks()
+    {
+        var setup = Mine();
+        var holding = setup != null && setup.Holding && (setup.Hands ?? []).Exists(hand => hand.Enabled);
+        return
+        [
+            new("Holding hands is on", "Holding hands is off", holding),
+            new("Hugs are on", "Hugs are off", setup?.Hugs == true),
+        ];
+    }
+
+    /// <summary> How to pet and hold, with the keys as they are set. </summary>
+    private string PetText()
+    {
+        var names = ActInput.KeyNames;
+        var key = Config.ActKey > 0 ? names[Math.Clamp(Config.ActKey, 0, names.Length - 1)] : "your key";
+        var both = Config.ActBothKey > 0 && Config.ActBothKey != Config.ActKey ? $" {names[Math.Clamp(Config.ActBothKey, 0, names.Length - 1)]} uses both hands." : string.Empty;
+        return $"Switch on Pet and hold. Then hold {key} and click someone to pet them. Keep the button down to hold, and drag to move your hand.{both}";
+    }
+
+    private Check[] PetChecks()
+    {
+        var setup = Mine();
         var places = 0;
         foreach (var template in PartTemplates.Spots)
         {
-            if (setup != null && (!template.Adult || Config.AdultContent) && PartTemplates.IsOn(setup, template.Id))
+            if (setup != null && (!template.Adult || Config.AdultContent) && PartTemplates.IsOffered(setup, template.Id))
                 places++;
         }
 
         return
         [
+            new("Pet and hold is on", "Pet and hold is off", Config.ActsEnabled),
             new($"Others may touch you: {Words.Count(places, "place")}", "Nobody may touch you yet", places > 0),
-            new("Hugs are on", "Hugs are off", setup?.Hugs == true),
         ];
+    }
+
+    private Check[] PlacedChecks()
+    {
+        foreach (var hand in Mine()?.Hands ?? [])
+        {
+            if (hand.PinTo.Length > 0 && (!hand.PinAdult || Config.AdultContent))
+                return [new($"{hand.Name} on {hand.PinTo}'s {hand.PinSpot.ToLowerInvariant()}", string.Empty, true)];
+        }
+
+        return [new(string.Empty, "No hand placed yet", false)];
     }
 
     private Check[] PairedChecks()
@@ -532,20 +615,9 @@ internal sealed class GuideWindow : Window
         var who = count == 1 ? first : $"{first} and {Words.Count(count - 1, "other")}";
         return
         [
-            new("Friends can send you requests", "Pair requests are off", Config.PairingEnabled && Config.AcceptPairRequests),
+            new("Pairing is on", "Pairing is off", Config.PairingEnabled),
+            new("Connected", "Not connected yet", Config.PairingEnabled && pairing.State == MailboxState.Reachable),
             new($"Paired with {who}", "No pair yet", count > 0),
         ];
-    }
-
-    private Check[] NearbyChecks()
-    {
-        var pairing = plugin.Pairing;
-        foreach (var link in Config.Links ?? [])
-        {
-            if (Config.PairingEnabled && pairing.IsHere(link))
-                return [new($"{link.Name} is nearby", string.Empty, true)];
-        }
-
-        return [new(string.Empty, "No pair nearby right now", false)];
     }
 }

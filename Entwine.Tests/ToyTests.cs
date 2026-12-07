@@ -55,18 +55,18 @@ internal static class ToyTests
         var moving = ToyMapping.Felt(ToySource.BeingEntered, new ToyFeel(0.5f, 1.2f, 0f, 0f, 0f, 0f, 0f), true);
         t.Check($"toys: following movement, a thrust is felt more than holding still ({still:F2} and {moving:F2})", moving > still + 0.3f);
 
-        // The two that came later: a hand that has taken hold, and a slap as it lands.
+        // The two that came later: a hand that has taken hold, and a pet as it lands.
         var grabbed = new ToyFeel(0f, 0f, 0f, 0f, 0f, 0f, 0f, Grabbed: 0.8f);
-        var slapped = new ToyFeel(0f, 0f, 0f, 0f, 0f, 0f, 0f, Slapped: 0.7f);
+        var petted = new ToyFeel(0f, 0f, 0f, 0f, 0f, 0f, 0f, Petted: 0.7f);
         setting.Source = ToySource.Grabbed;
-        var followsGrab = ToyMapping.Strength(setting, grabbed, 1f) > 0.6f && ToyMapping.Strength(setting, slapped, 1f) == 0f && ToyMapping.Strength(setting, deep, 1f) == 0f;
-        setting.Source = ToySource.Slapped;
-        var followsSlap = ToyMapping.Strength(setting, slapped, 1f) > 0.55f && ToyMapping.Strength(setting, grabbed, 1f) == 0f;
-        t.Check("toys: a toy that follows being grabbed runs for a hold and nothing else, and one that follows slaps for a slap alone", followsGrab && followsSlap);
-        t.Check($"toys: in everything, a slap counts in full and a hold for a little more than a resting hand ({ToyMapping.Felt(ToySource.Everything, slapped, false):F2}, {ToyMapping.Felt(ToySource.Everything, grabbed, false):F2})",
-            MathF.Abs(ToyMapping.Felt(ToySource.Everything, slapped, false) - 0.7f) < 1e-5f && MathF.Abs(ToyMapping.Felt(ToySource.Everything, grabbed, false) - 0.48f) < 1e-5f);
-        t.Check("toys: the sources keep the numbers settings saved them by, the new ones after the old",
-            (int)ToySource.Everything == 0 && (int)ToySource.Hugged == 5 && (int)ToySource.Grabbed == 6 && (int)ToySource.Slapped == 7);
+        var followsGrab = ToyMapping.Strength(setting, grabbed, 1f) > 0.6f && ToyMapping.Strength(setting, petted, 1f) == 0f && ToyMapping.Strength(setting, deep, 1f) == 0f;
+        setting.Source = ToySource.Petted;
+        var followsPet = ToyMapping.Strength(setting, petted, 1f) > 0.55f && ToyMapping.Strength(setting, grabbed, 1f) == 0f;
+        t.Check("toys: a toy that follows being held runs for a hold and nothing else, and one that follows pets for a pet alone", followsGrab && followsPet);
+        t.Check($"toys: in everything, a pet counts as a resting hand and a hold for a little more ({ToyMapping.Felt(ToySource.Everything, petted, false):F2}, {ToyMapping.Felt(ToySource.Everything, grabbed, false):F2})",
+            MathF.Abs(ToyMapping.Felt(ToySource.Everything, petted, false) - 0.35f) < 1e-5f && MathF.Abs(ToyMapping.Felt(ToySource.Everything, grabbed, false) - 0.48f) < 1e-5f);
+        t.Check("toys: the sources keep the numbers settings saved them by, the new ones after the old; the one slaps had is the pets' now",
+            (int)ToySource.Everything == 0 && (int)ToySource.Hugged == 5 && (int)ToySource.Grabbed == 6 && (int)ToySource.Petted == 7);
         setting.Source = (ToySource)99;
         setting.Sanitize();
         t.Check("toys: a source nobody knows becomes everything", setting.Source == ToySource.Everything);

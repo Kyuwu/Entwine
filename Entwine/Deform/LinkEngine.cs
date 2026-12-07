@@ -190,7 +190,7 @@ internal enum HandUse
     /// <summary> Nothing has the hand: it hangs as the animation has it. </summary>
     None = 0,
 
-    /// <summary> Grabbing, slapping or patting, because its player does so this moment. It takes the hand at once, and gives it back after. </summary>
+    /// <summary> Holding or petting, because its player does so this moment. It takes the hand at once, and gives it back after. </summary>
     Act = 1,
 
     /// <summary> Put on a place by the user, by dragging it there. </summary>
@@ -506,7 +506,7 @@ internal sealed class HandState
     public float LetGoShare, LetGoShareVelocity;
 
     /// <summary>
-    /// What this hand's player asks of it this moment: a tap, a slap or a hold on a place of another body. Set by
+    /// What this hand's player asks of it this moment: a pet or a hold on a place of another body. Set by
     /// whoever hosts the engine; see <see cref="ActAsk"/>. Null for nothing.
     /// </summary>
     public ActAsk? Asked;
@@ -636,11 +636,11 @@ internal sealed partial class Member
     /// <summary> How firmly this body is held right now, 0 to 1: the strongest hold on any of its places. Worked out anew each frame. </summary>
     public float GrabbedLevel;
 
-    /// <summary> A slap just felt, 0 to 1 by how hard, fading within a moment; and the hardest since somebody last asked, which whoever reads it sets back to 0. </summary>
-    public float SlapPulse, SlapPeak;
+    /// <summary> A pat just felt, 0 to 1 by how firm, fading within a moment; and the firmest since somebody last asked, which whoever reads it sets back to 0. </summary>
+    public float PetPulse, PetPeak;
 
-    /// <summary> How long ago each tap or slap this character landed in the last second was, in seconds. </summary>
-    public readonly List<float> SlapTimes = new();
+    /// <summary> How long ago each pet this character landed in the last second was, in seconds. </summary>
+    public readonly List<float> ActTimes = new();
 
     /// <summary>
     /// How far the upper body leans over for what its own hands are at, about the lower spine, as an axis as long as
@@ -1043,7 +1043,7 @@ internal sealed partial class LinkEngine
         // A character playing an emote has its hands to itself first of all (see EmoteHas).
         Emotes(members, enabled && handsEnabled, dt);
 
-        // Then what a hand's own player has it do this moment: a grab or a slap takes the hand from whatever has it.
+        // Then what a hand's own player has it do this moment: a hold or a pet takes the hand from whatever has it.
         SettleActs(members, enabled, dt);
 
         // Who has each hand goes by HandUse, first to last: an act, a hand put on a place, a hug, holding hands,
@@ -1106,7 +1106,7 @@ internal sealed partial class LinkEngine
             }
 
             // A hug fades out too, also between characters whose hands take no part; and a body goes on swinging
-            // after the hand that slapped it has gone.
+            // after the hand that petted it has gone.
             any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero;
         }
 
@@ -2161,14 +2161,14 @@ internal sealed partial class LinkEngine
         return !(behind > hand.ReachWorld * (keep ? BehindKeep : BehindTake) && inward > half * (keep ? BehindInKeep : BehindInTake));
     }
 
-    /// <summary> The sine of how far behind the shoulders a hand may still go for a pat, a slap or a grab: about 20 degrees to begin, 35 to keep on. </summary>
+    /// <summary> The sine of how far behind the shoulders a hand may still go for a pet or a hold: about 20 degrees to begin, 35 to keep on. </summary>
     private const float BehindActTake = 0.34f;
     private const float BehindActKeep = 0.57f;
 
     /// <summary>
     /// True when a point lies behind the hand's own back as an arm does not go: more than a little behind the line
     /// of the shoulders, seen from its own shoulder. Out to the side and a little back is still fine. For acts,
-    /// where the hand goes to the place by itself: nobody pats, slaps or grabs somebody standing behind them.
+    /// where the hand goes to the place by itself: nobody pets or holds somebody standing behind them.
     /// </summary>
     public static bool BehindBack(HandState hand, Vector3 point, bool keep)
     {
@@ -2183,7 +2183,7 @@ internal sealed partial class LinkEngine
         return -Vector3.Dot(from, front) / distance > (keep ? BehindActKeep : BehindActTake);
     }
 
-    /// <summary> The sine of how far round to the other side of the body a hand may still go for a pat, a slap or a grab: about 30 degrees to begin, 45 to keep on. </summary>
+    /// <summary> The sine of how far round to the other side of the body a hand may still go for a pet or a hold: about 30 degrees to begin, 45 to keep on. </summary>
     private const float AcrossActTake = 0.50f;
     private const float AcrossActKeep = 0.71f;
 

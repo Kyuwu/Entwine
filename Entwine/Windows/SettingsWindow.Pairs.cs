@@ -25,7 +25,7 @@ internal sealed partial class SettingsWindow
         if (Ui.BeginCard("pairing", on ? Theme.Pink : null, "pairs-switch"))
         {
             if (Ui.SwitchRow("Pair with people in Entwine",
-                    "Right-click a friend and send them a pair request, or target each other and press Pair. Once they accept, your two plugins hand each other the parts you chose for your own characters, locked so that only the two of you can open them. It goes through a small mailbox on the internet. While this is off, Entwine connects to nothing.",
+                    "Right-click a friend and send a pair request. Once they accept, your plugins share the parts you chose, locked so only you two can read them. It goes through a small mailbox online. Off: Entwine connects to nothing.",
                     ref on))
             {
                 Config.PairingEnabled = on;
@@ -39,7 +39,7 @@ internal sealed partial class SettingsWindow
                 case MailboxState.Off:
                     break;
                 case MailboxState.BadAddress:
-                    Status("address", Theme.Bad, "The mailbox address has to start with https://. See \"The mailbox\" below.");
+                    Status("address", Theme.Bad, "The mailbox address must start with https://.");
                     break;
                 case MailboxState.Asking:
                     Ui.Pill("connecting", Theme.Warn, "Looking for the mailbox.", framed: false);
@@ -48,11 +48,11 @@ internal sealed partial class SettingsWindow
                     Status("connected", Theme.Good, "Log in with a character to pair.");
                     break;
                 case MailboxState.Reachable:
-                    Ui.Pill("connected", Theme.Good, "The mailbox answers: changes reach your pairs right away.", framed: false);
+                    Ui.Pill("connected", Theme.Good, "Changes reach your pairs right away.", framed: false);
                     DrawOnline(pairing);
                     break;
                 default:
-                    Status("no answer", Theme.Bad, "The mailbox cannot be reached. Entwine keeps trying.");
+                    Status("no answer", Theme.Bad, "Can't reach the mailbox. Entwine keeps trying.");
                     break;
             }
 
@@ -86,7 +86,7 @@ internal sealed partial class SettingsWindow
         var choice = 110f * S;
         var gap = 10f * S;
         Ui.BeginRow("Show my pairs' companions",
-            "When a pair near you has companions out, your Entwine shows the same companions on your screen: they follow their owner and play what they play there, and you can touch, hold and hug them as their owner allows you to touch them. Each shows its look as the game has it, without mods; one that is a copy of its owner also wears the mods your sync plugin gives that owner. They are made on your computer, like your own companions, and use the same few places the game has for such characters (GPose tools use them too), so only so many show at once: the nearest owners' first. Hide one on the Companions tab. Off: none show.",
+            "Shows the companions your pairs nearby have out. You may touch them as their owner allows. Only a few show at once. Hide one on the Companions tab.",
             choice + gap + Ui.SwitchSize.X);
         ImGui.SetNextItemWidth(choice);
         ImGui.BeginDisabled(!show);
@@ -130,7 +130,7 @@ internal sealed partial class SettingsWindow
         ImGui.SameLine(0f, 8f * S);
         ImGui.TextColored(Theme.Faint, $"{count} online");
         if (ImGui.IsItemHovered())
-            Ui.Tooltip("How many Entwine users have pairing on right now, you included, as the mailbox counts them. It counts a random number each plugin sends; no names.");
+            Ui.Tooltip("Entwine users with pairing on right now, you included. Counted without names.");
     }
 
     // ---- requests, and being found ----
@@ -145,7 +145,7 @@ internal sealed partial class SettingsWindow
 
         var take = Config.AcceptPairRequests;
         if (Ui.SwitchRow("Accept pair requests",
-                "Players near you can ask to pair: they right-click your character and choose Send Entwine Pair Request, and you get a notification with Accept and Decline. To notice a request, Entwine asks the mailbox about the players near you, so whoever runs the mailbox could tell who is near you while this is on.",
+                "Players near you can right-click you and send a pair request. You get Accept and Decline. To notice requests, Entwine asks the mailbox about players near you, so the mailbox could tell who is near you.",
                 ref take))
         {
             Config.AcceptPairRequests = take;
@@ -154,7 +154,7 @@ internal sealed partial class SettingsWindow
 
         var find = Config.Findable;
         if (Ui.SwitchRow("Let nearby Entwine users find me",
-                "Players near you who have this on too see you in their list below, and you see them in yours. While it is on, a mark under your character's name sits on the mailbox: anybody who knows your name could look up that you use Entwine.",
+                "Others nearby with this on see you in their list, and you see them. Anyone who knows your name could look up that you use Entwine.",
                 ref find))
         {
             Config.Findable = find;
@@ -182,11 +182,8 @@ internal sealed partial class SettingsWindow
 
         var auto = Config.AutoPair;
         if (Ui.SwitchRow("Auto-pair with people my sync plugin syncs me with",
-                "People near you that Lightless, Snowcloak or PlayerSync syncs you with (a pair or a syncshell) can be paired here too, if they have this on as well. "
-                + "The first time, each of you gets an \"Auto-pair\" notification and accepts it once (it comes even with pair requests off); after that the pair is remembered. Declining, or letting it run out, keeps that player away until you switch this off and on. "
-                + "Nobody is ever paired, or paired again, without your own click on Accept. The mailbox, or someone who knows both names, could still pose as a synced player, as with any pair request, so accept only someone you expect. "
-                + "Auto-pairs show apart, below your pairs, where you can pause or remove one; a removed one stays away until you switch this off and on. Switching this off removes all of them. "
-                + "To notice each other, Entwine asks the mailbox about those players, as it does for pair requests. " + foundText,
+                "People Lightless, Snowcloak or PlayerSync syncs you with can pair here too, if they also have this on. Each of you accepts once. "
+                + "Nobody is paired without your Accept, so only accept people you expect. Off removes all auto-pairs. " + foundText,
                 ref auto))
             pairing.SetAutoPair(auto);
 
@@ -279,7 +276,7 @@ internal sealed partial class SettingsWindow
         if (session == null)
         {
             Ui.Heading(FontAwesomeIcon.UserPlus, "Pair with someone");
-            Ui.Help("Right-click a player near you and choose Send Entwine Pair Request, or target them and press Pair. You are paired the moment they accept.");
+            Ui.Help("Right-click someone nearby and choose Send Entwine Pair Request, or target them and press Pair.");
 
             var candidate = pairing.Candidate(out var why);
 
@@ -343,8 +340,8 @@ internal sealed partial class SettingsWindow
                     Ui.Heading(FontAwesomeIcon.HourglassHalf, $"Auto-pairing with {name}{Dots()}");
                     // Only the side whose name comes first is ever kept waiting: the other accepted after it.
                     Ui.Wrapped(AutoPairs.Asks(session.Mine, session.Theirs) && session.Stage is PairingStage.Starting or PairingStage.WaitingForThem
-                        ? $"Your sync plugin syncs you with {name}, and you accepted. Waiting for them to accept too; they have three minutes."
-                        : $"Your sync plugin syncs you with {name}, and you both accepted. One moment.");
+                        ? $"You accepted. Waiting for {name}, up to three minutes."
+                        : "You both accepted. One moment.");
                     if (Ui.Button("Cancel", FontAwesomeIcon.Times))
                         pairing.CancelPairing();
                     break;
@@ -352,7 +349,7 @@ internal sealed partial class SettingsWindow
                 default:
                     Ui.Heading(FontAwesomeIcon.HourglassHalf, $"Pairing with {name}{Dots()}");
                     Ui.Wrapped(session.Stage == PairingStage.WaitingForThem || session.Stage == PairingStage.Starting
-                        ? $"Asked {name} to pair. Waiting for them to accept; they have three minutes."
+                        ? $"Asked {name}. Waiting for them to accept, up to three minutes."
                         : "Found each other. One moment.");
                     if (Ui.Button("Cancel", FontAwesomeIcon.Times))
                         pairing.CancelPairing();
@@ -381,11 +378,11 @@ internal sealed partial class SettingsWindow
         Ui.Heading(FontAwesomeIcon.UserFriends, links.Count == 0 ? "Your pairs" : $"Your pairs ({links.Count})");
         if (links.Count == 0)
         {
-            Ui.Wrapped(Config.PairingEnabled ? "Nobody yet." : "Nobody yet. Switch pairing on above first.");
+            Ui.Wrapped(Config.PairingEnabled ? "Nobody yet." : "Nobody yet. Turn on pairing above first.");
         }
         else if (!Config.PairingEnabled)
         {
-            Ui.Help("Pairing is off, so nothing goes to them or comes from them. They stay on this list for when you switch it on again.");
+            Ui.Help("Pairing is off: nothing goes to or comes from them. They stay on the list.");
         }
 
         for (var i = 0; i < links.Count; i++)
@@ -408,7 +405,7 @@ internal sealed partial class SettingsWindow
         if (BeginFold("autopairs", FontAwesomeIcon.Sync, $"Auto-paired ({links.Count})", ref showAutoPairs))
         {
             ImGui.TextColored(Theme.Muted, "Paired through your sync plugin.");
-            Ui.Help("Your sync plugin syncs you with them, both of you have auto-pair on, and each of you accepted once. The switch pauses one: they get nothing from you. Removing one keeps it away until you switch auto-pair off and on. Switching auto-pair off removes them all.");
+            Ui.Help("Paired because your sync plugin syncs you and you both accepted. The switch pauses one. A removed one stays away until you turn auto-pair off and on.");
             for (var i = 0; i < links.Count; i++)
             {
                 Ui.RowLine();
@@ -450,7 +447,7 @@ internal sealed partial class SettingsWindow
             var whose = link.Mine.Split('@')[0];
             (pill, colour, tip) = pairing.Identity.Length == 0
                 ? ("logged out", Theme.Faint, "Log in to carry on with this pair.")
-                : ("other character", Theme.Faint, $"You made this pair as {whose}. It counts while you play that character.");
+                : ("other character", Theme.Faint, $"Paired as {whose}. It counts while you play that character.");
         }
         else if (status.Problem.Length > 0)
         {
@@ -459,19 +456,19 @@ internal sealed partial class SettingsWindow
         else if (here && !string.IsNullOrEmpty(status.Received))
         {
             (pill, colour, tip) = Config.AcceptFromPairs
-                ? ("linked", Theme.Blue, "Nearby, and the parts they chose for their character are in use.")
-                : ("not used", Theme.Muted, "Nearby and sending their setup, but using the setups of pairs is switched off on the Sharing page.");
+                ? ("linked", Theme.Blue, "Nearby. Their parts are in use.")
+                : ("not used", Theme.Muted, "Nearby, but using pairs' setups is off (Sharing page).");
         }
         else if (here)
         {
             (pill, colour, tip) = ("here", Theme.Muted, !Config.AcceptFromPairs
-                ? "Nearby. Using the setups of pairs is switched off on the Sharing page."
-                : status.Received == null ? "Nearby. Nothing has arrived from them yet; that takes a moment." : "Nearby. They share no setup with you right now.");
+                ? "Nearby. Using pairs' setups is off (Sharing page)."
+                : status.Received == null ? "Nearby. Their setup is on its way." : "Nearby. They share nothing with you.");
         }
         else
         {
             (pill, colour, tip) = ("away", Theme.Faint, status.Published
-                ? "Not nearby. Your setup waits in the mailbox for when you meet."
+                ? "Not nearby. Your setup waits for when you meet."
                 : "Not nearby.");
         }
 
@@ -484,7 +481,7 @@ internal sealed partial class SettingsWindow
             if (got > 0f && (sent <= 0f || status.ReceivedAt >= status.PublishedAt))
                 (pill, colour, tip) = ("received", Theme.Blue with { W = 0.45f + 0.55f * got }, "Their setup just arrived.");
             else if (sent > 0f)
-                (pill, colour, tip) = ("sent", Theme.Pink with { W = 0.45f + 0.55f * sent }, link.Share ? "Your setup just went to them." : "They were just told you share nothing with them.");
+                (pill, colour, tip) = ("sent", Theme.Pink with { W = 0.45f + 0.55f * sent }, link.Share ? "Your setup just went to them." : "They were just told you share nothing.");
         }
 
         var right = ImGui.GetContentRegionMax().X;
@@ -502,15 +499,15 @@ internal sealed partial class SettingsWindow
             pairing.SetShare(link, share);
         if (ImGui.IsItemHovered())
             Ui.Tooltip(link.Auto
-                ? link.Share ? "They get your setup. Switch off to pause: they get nothing from you; you still get theirs." : "Paused: they get nothing from you. Switch on to hand them your setup again."
-                : link.Share ? "They get your setup. Switch off to hand them nothing; you still get theirs." : "They get nothing from you. Switch on to hand them your setup.");
+                ? link.Share ? "They get your setup. Off pauses it; you still get theirs." : "Paused: they get nothing from you."
+                : link.Share ? "They get your setup. Off stops it; you still get theirs." : "They get nothing from you.");
 
         ImGui.SameLine(right - side);
         var now = Environment.TickCount64;
         var armed = ReferenceEquals(removeArmed, link) && now - removeArmedAt < 4000;
         if (Ui.IconButton("##remove", armed ? FontAwesomeIcon.Check : FontAwesomeIcon.TrashAlt,
                 armed
-                    ? link.Auto ? "Click again to remove this auto-pair. They stop getting your setup, and it does not come back until you switch auto-pair off and on." : "Click again to remove this pair. They stop getting your setup; to pair again you both press Pair."
+                    ? link.Auto ? "Click again to remove. It stays away until you turn auto-pair off and on." : "Click again to remove this pair."
                     : link.Auto ? "Remove this auto-pair." : "Remove this pair.",
                 armed ? Theme.Bad : null))
         {
@@ -535,7 +532,7 @@ internal sealed partial class SettingsWindow
     {
         if (BeginFold("mailbox", FontAwesomeIcon.Envelope, "The mailbox", ref showMailbox))
         {
-            Ui.Wrapped("A small server that keeps each pair's locked setup until the other picks it up. Leave the address as it is.");
+            Ui.Wrapped("A small server that holds locked setups until your pair picks them up. Leave the address as it is.");
 
             if (!mailboxEditing)
                 mailboxText = Config.MailboxUrl;
@@ -560,15 +557,15 @@ internal sealed partial class SettingsWindow
             ImGui.EndDisabled();
 
             if (state == MailboxState.BadAddress)
-                Ui.Wrapped("This is not an address Entwine can use. It has to start with https://.", Theme.Bad);
+                Ui.Wrapped("That address won't work. It must start with https://.", Theme.Bad);
 
             Ui.RowLine();
             ImGui.TextColored(Theme.Muted, "What the mailbox gets to see");
-            Bullet("Locked boxes under addresses that mean nothing to it. It cannot open a box, and it is never told a character's name.");
-            Bullet("Your internet address, like every website you visit, and when you write or read a box.");
-            Bullet("With pair requests, being found or auto-pair on: which addresses you look up for the players near you, and with auto-pair a small mark for each player your sync plugin syncs you with, while you are not paired with them yet, or your pair with them has come apart or was paused on their side. Those addresses are worked out from names, so whoever runs the mailbox and has a list of names could tell who is near you.");
-            Bullet("While pairing is on, about once a minute, a random number this plugin makes each time pairing goes on, so the mailbox can count how many are online. It is kept for a few minutes, in memory only.");
-            Bullet("Nothing at all while pairing is switched off.");
+            Bullet("Locked boxes it can't open. It is never told a name.");
+            Bullet("Your IP address, as any website does, and when you read or write.");
+            Bullet("With pair requests, being found or auto-pair on: lookups for players near you. These come from names, so whoever runs the mailbox and has a list of names could tell who is near you.");
+            Bullet("While pairing is on: a random number about once a minute, to count who is online. Kept a few minutes, in memory.");
+            Bullet("Nothing at all while pairing is off.");
         }
 
         Ui.EndCard();

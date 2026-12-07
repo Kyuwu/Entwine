@@ -489,7 +489,7 @@ internal static class CompanionShare
 /// <summary>
 /// How a pair's companion takes part in the scene on the user's screen: with its owner's own places and what may be
 /// done there (the Touch card they share with the user, adult places only where they allow those), so the user may
-/// touch, hold, pet, slap and hug it exactly as they may its owner. It gets its owner's hands, so it can hold hands as
+/// touch, hold, pet and hug it exactly as they may its owner. It gets its owner's hands, so it can hold hands as
 /// its owner can, but no plug and no socket: nothing for adults ever links between the owner's character and their
 /// companion on somebody else's screen.
 /// </summary>

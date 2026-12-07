@@ -7,7 +7,7 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Grabbing, slapping and patting: a hand doing something to a place on another body because its player says so.
+/// Holding and petting: a hand doing something to a place on another body because its player says so.
 /// "One" stands at the origin facing +Z; "Two", a body with soft parts, stands in front of it facing back, or with
 /// its back to it. What may be done where is Two's to say, and the checks start there.
 /// </summary>
@@ -20,8 +20,8 @@ internal static class ActTests
     public static void Run(T t)
     {
         OnlyWhereAllowed(t);
-        ASlap(t);
-        NoHarderThanAllowed(t);
+        APat(t);
+        PetsOnly(t);
         TakesAHoldingHandAtOnce(t);
         APlacedHandGoesBack(t);
         AHold(t);
@@ -34,6 +34,7 @@ internal static class ActTests
         NoAdultBodies(t);
         PlacesThatGo(t);
         WhatTravels(t);
+        OldSlapSettings(t);
     }
 
     /// <summary> One facing Two, close enough for One's hands to reach Two's chest, shoulders and head. </summary>
@@ -45,7 +46,6 @@ internal static class ActTests
         var b = world.Add(two, "Two");
         a.IsLocal = true;
         b.Kin = Kin.Pair;
-        b.Setup.SlapMost = 1f;
         foreach (var hand in b.Setup.Hands!)
             hand.Enabled = false;
         return (world, a, b);
@@ -54,10 +54,10 @@ internal static class ActTests
     private static ActAsk Ask(Member target, string place, ActKind kind, float strength = 0.6f, Vector2 way = default, Vector3 pull = default)
         => new() { Serial = ++serial, Kind = kind, Target = target, Spot = target.Spots.First(s => s.Setup.Name == place), Strength = strength, Way = way, Pull = pull };
 
-    private static void Allow(World world, Member member, string template, bool grab = true, bool slap = true)
+    private static void Allow(World world, Member member, string template, bool grab = true, bool pet = true)
     {
         PartTemplates.SetAllow(member.Setup, template, Deform.Allow.Grab, grab);
-        PartTemplates.SetAllow(member.Setup, template, Deform.Allow.Slap, slap);
+        PartTemplates.SetAllow(member.Setup, template, Deform.Allow.Pet, pet);
         world.Run(1);
     }
 
@@ -80,7 +80,7 @@ internal static class ActTests
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
         var (world, a, b) = Facing(one, two);
 
-        // A place a hand may rest on is not thereby one to slap or grab.
+        // A place a hand may rest on is not thereby one to pet or hold.
         PartTemplates.Set(b.Setup, PartTemplates.Shoulders, true);
         world.Run(2);
         var hand = a.Hands[Right];
@@ -92,8 +92,8 @@ internal static class ActTests
         world.Run(30);
         t.Check("acts: nor a hold", hand.Act == null && one.PoseIsUntouched(out _));
 
-        // Slaps on, grabs off: the one goes, the other does not.
-        Allow(world, b, PartTemplates.Shoulders, grab: false, slap: true);
+        // Pets on, holds off: the one goes, the other does not.
+        Allow(world, b, PartTemplates.Shoulders, grab: false, pet: true);
         hand.Asked = Ask(b, "Left shoulder", ActKind.Hold);
         world.Run(2);
         var held = hand.Act != null;
@@ -106,7 +106,7 @@ internal static class ActTests
         world.Engine.AllowActs = false;
         hand.Asked = Ask(b, "Left shoulder", ActKind.Tap);
         world.Run(30);
-        t.Check("acts: with grabbing and slapping switched off, nothing begins", hand.Act == null && one.PoseIsUntouched(out _));
+        t.Check("acts: with petting and holding switched off, nothing begins", hand.Act == null && one.PoseIsUntouched(out _));
         world.Engine.AllowActs = true;
 
         // Only the pairs may: the user's choice of who their own parts link with counts here too.
@@ -117,7 +117,7 @@ internal static class ActTests
         t.Check("acts: nor with somebody the user's own parts do not link with", hand.Act == null);
     }
 
-    private static void ASlap(T t)
+    private static void APat(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
@@ -127,9 +127,11 @@ internal static class ActTests
         var place = b.Spots.First(s => s.Setup.Name == "Left side of the chest");
         var chestBefore = two.WorldNow("j_mune_l");
 
-        hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap, 0.8f, new Vector2(1f, 0f));
+        // A short pat, asked for far firmer than a pet gets.
+        hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap, 0.8f, new Vector2(1f, 0f));
+        hand.Asked.Strokes = 1;
         world.Frame();
-        t.Check("slap: the hand is the act's from the first frame", hand.Use == HandUse.Act && hand.Act is { Phase: ActPhase.Back } && LinkEngine.Owner(hand) == HandUse.Act);
+        t.Check("pat: the hand is the act's from the first frame", hand.Use == HandUse.Act && hand.Act is { Phase: ActPhase.Out } && LinkEngine.Owner(hand) == HandUse.Act);
 
         // Until it lands the body does not move; when it lands the palm is at the skin.
         var landedAt = -1;
@@ -144,7 +146,7 @@ internal static class ActTests
             {
                 landedAt = frame;
                 strength = world.Engine.Landed[0].Strength;
-                palmGap = Vector3.Distance(hand.ShownGripWorld, place.WorldPos + place.WorldOut * (HandShape.HalfThickness * hand.PalmLength));
+                palmGap = Vector3.Distance(hand.ShownGripWorld, world.Engine.Landed[0].World + place.WorldOut * (HandShape.HalfThickness * hand.PalmLength));
             }
 
             var off = Vector3.Distance(two.WorldNow("j_mune_l"), chestBefore);
@@ -153,38 +155,39 @@ internal static class ActTests
             furthest = MathF.Max(furthest, off);
         }
 
-        t.Check($"slap: it lands once, within half a second, wind-up and all (frame {landedAt}), with the palm at the skin ({palmGap * 100f:F1} cm off)", landedAt is > 8 and < 30 && palmGap < 0.03f);
-        t.Check("slap: nothing on the body moves before it lands", !movedEarly);
-        t.Check($"slap: what is soft there swings ({furthest * 100f:F1} cm at the most), no further than it gives", furthest is > 0.005f and < 0.08f);
-        t.Near("slap: as hard as it was asked for, where the owner allows that much", strength, 0.8f, 1e-4f);
-        t.Check("slap: the body felt it", b.SlapPeak > 0.7f);
+        t.Check($"pat: it lands once, within a second (frame {landedAt}), with the palm at the skin ({palmGap * 100f:F1} cm off)", landedAt is > 8 and < 60 && palmGap < 0.03f);
+        t.Check("pat: nothing on the body moves before it lands", !movedEarly);
+        t.Check($"pat: what is soft there gives a little ({furthest * 100f:F1} cm at the most), no further than it gives", furthest is > 0.001f and < 0.04f);
+        t.Near("pat: never firmer than a pet, however firm it was asked for", strength, LinkEngine.PetMost, 1e-4f);
+        t.Check("pat: the body felt it", b.PetPeak > 0.2f);
 
         world.Run(240);
-        t.Check("slap: afterwards the hand is free and back where the animation has it, and the body has come to rest",
+        t.Check("pat: afterwards the hand is free and back where the animation has it, and the body has come to rest",
             hand.Act == null && hand.Use == HandUse.None && hand.Weight == 0f && b.Give.Count == 0 && a.Lean == Vector3.Zero && !world.Engine.HasWeight);
         world.Frame();
-        t.Check("slap: and no bone holds anything of it", one.PoseIsUntouched(out var first) && two.PoseIsUntouched(out var second));
+        t.Check("pat: and no bone holds anything of it", one.PoseIsUntouched(out var first) && two.PoseIsUntouched(out var second));
 
         // Where the pose is kept between frames, as under a posing tool, nothing adds up either.
         world.Regenerate = false;
-        hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap, 0.8f);
+        hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap, 0.8f);
         world.Run(400);
         world.Regenerate = true;
         world.Enabled = false;
         world.Run(3);
         world.Enabled = true;
-        t.Check("slap: with poses kept between frames, the swing does not add up", one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _) && b.Give.Count == 0);
+        t.Check("pet: with poses kept between frames, it does not add up", one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _) && b.Give.Count == 0);
     }
 
-    private static void NoHarderThanAllowed(T t)
+    private static void PetsOnly(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
         var (world, a, b) = Facing(one, two);
         Allow(world, b, PartTemplates.Chest);
-        b.Setup.SlapMost = 0.3f;
         var hand = a.Hands[Right];
-        hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap, 1f);
+
+        // A pet is always gentle.
+        hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap, 1f);
         var strength = -1f;
         for (var frame = 0; frame < 120 && strength < 0f; frame++)
         {
@@ -193,26 +196,29 @@ internal static class ActTests
                 strength = world.Engine.Landed[0].Strength;
         }
 
-        t.Near("limit: a full slap lands as the hardest the body's owner allows", strength, 0.3f, 1e-4f);
-
-        // A tap is always a tap.
+        t.Check($"limit: a pet is light however hard it was asked for ({strength:F2})", strength is > 0f and <= LinkEngine.PetMost);
         Finish(world, hand);
-        b.Setup.SlapMost = 1f;
-        hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap, 1f);
-        strength = -1f;
-        for (var frame = 0; frame < 120 && strength < 0f; frame++)
+
+        // A slap, as a plugin from before slapping was taken out still asks for one: it is a pet, and nothing begins as a slap.
+        hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap, 1f);
+        world.Frame();
+        var began = world.Engine.Began.Select(x => x.Act.Kind).ToList();
+        var asPet = hand.Act is { Kind: ActKind.Tap, Strokes: LinkEngine.PetStrokes } && began.Count == 1 && began[0] == ActKind.Tap;
+        var landed = new List<ActLanded>();
+        for (var frame = 0; frame < 300 && hand.Act != null; frame++)
         {
             world.Frame();
-            if (world.Engine.Landed.Count > 0)
-                strength = world.Engine.Landed[0].Strength;
+            landed.AddRange(world.Engine.Landed);
+            asPet &= hand.Act is null or { Kind: ActKind.Tap };
         }
 
-        t.Check($"limit: a tap is light however hard it was asked for ({strength:F2})", strength is > 0f and <= 0.25f);
+        t.Check("old slap: one asked for plays as a pet of the usual strokes, and lands as one, no firmer",
+            asPet && landed.Count == 1 && landed[0].Kind == ActKind.Tap && landed[0].Strength <= LinkEngine.PetMost + 1e-6f);
     }
 
     private static void TakesAHoldingHandAtOnce(T t)
     {
-        // The two hold hands: One's right, Two's left. Then One slaps Two's chest with the hand that holds.
+        // The two hold hands: One's right, Two's left. Then One pets Two's chest with the hand that holds.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
         var (world, a, b) = Facing(one, two);
@@ -227,7 +233,7 @@ internal static class ActTests
         var holding = hand.Partner == theirs && hand.Weight > 0.9f;
 
         var before = one.WorldNow("j_te_r");
-        hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap, 0.7f);
+        hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap, 0.7f);
         world.Frame();
         var jump = Vector3.Distance(one.WorldNow("j_te_r"), before);
         t.Check($"hand-over: a hand that holds another is the act's at once, and does not jump as it is taken ({jump * 100f:F1} cm in the frame)",
@@ -337,7 +343,7 @@ internal static class ActTests
         var place = b.Spots.First(s => s.Setup.Name == "Right buttock");
         var straight = Vector3.Distance(hand.ShoulderWorld, place.WorldPos);
 
-        hand.Asked = Ask(b, "Right buttock", ActKind.Slap, 0.7f);
+        hand.Asked = Ask(b, "Right buttock", ActKind.Tap, 0.7f);
         var leaned = 0f;
         var landed = false;
         for (var frame = 0; frame < 120; frame++)
@@ -347,7 +353,7 @@ internal static class ActTests
             landed |= world.Engine.Landed.Count > 0;
         }
 
-        t.Check($"lean: a place {straight * 100f:F0} cm from the shoulder, past the arm's {hand.ReachWorld * 100f:F0} cm, is reached by leaning over ({leaned:F0} degrees), and the slap lands",
+        t.Check($"lean: a place {straight * 100f:F0} cm from the shoulder, past the arm's {hand.ReachWorld * 100f:F0} cm, is reached by leaning over ({leaned:F0} degrees), and the pet lands",
             straight > hand.ReachWorld && leaned is > 3f and <= LinkEngine.LeanMost + 0.01f && landed);
         world.Run(240);
         t.Check("lean: afterwards the body is upright again", a.Lean == Vector3.Zero && one.PoseIsUntouched(out _));
@@ -360,9 +366,9 @@ internal static class ActTests
         var (world, a, b) = Facing(one, two);
         Allow(world, b, PartTemplates.Chest);
         var hand = a.Hands[Right];
-        hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap);
+        hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap);
         world.Run(30);
-        t.Check("reach: a place too far off is not slapped, and nothing moves", hand.Act == null && one.PoseIsUntouched(out _));
+        t.Check("reach: a place too far off is not petted, and nothing moves", hand.Act == null && one.PoseIsUntouched(out _));
 
         // Walking up later does not bring an old click back.
         two.Place(new Vector3(0f, 0f, 0.45f), 180f, 1f);
@@ -402,7 +408,7 @@ internal static class ActTests
         var place = b.Spots.First(s => s.Setup.Name == "Head");
         var near = Vector3.Distance(hand.ShoulderWorld, place.WorldPos) < hand.ReachWorld;
 
-        foreach (var kind in new[] { ActKind.Tap, ActKind.Slap, ActKind.Hold })
+        foreach (var kind in new[] { ActKind.Tap, ActKind.Hold })
         {
             hand.Asked = Ask(b, "Head", kind);
             world.Run(30);
@@ -464,7 +470,7 @@ internal static class ActTests
         var through = b.Spots.First(s => s.Setup.Name == "Right shoulder");
         var near = Vector3.Distance(right.ShoulderWorld, through.WorldPos) < right.ReachWorld;
 
-        foreach (var kind in new[] { ActKind.Tap, ActKind.Slap, ActKind.Hold })
+        foreach (var kind in new[] { ActKind.Tap, ActKind.Hold })
         {
             right.Asked = Ask(b, "Right shoulder", kind);
             world.Run(30);
@@ -525,9 +531,9 @@ internal static class ActTests
 
         a.Emoting = true;
         world.Run(2);
-        hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap);
+        hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap);
         world.Run(30);
-        t.Check("emote: a character playing an emote does not slap meanwhile", hand.Act == null && world.Engine.Landed.Count == 0);
+        t.Check("emote: a character playing an emote does not pet meanwhile", hand.Act == null && world.Engine.Landed.Count == 0);
         a.Emoting = false;
         world.Run(2);
 
@@ -565,7 +571,7 @@ internal static class ActTests
             landed += world.Engine.Landed.Count;
         }
 
-        t.Check($"pace: however fast they are asked for, no more than {LinkEngine.SlapsASecond} land in a second ({landed})", landed is > 1 and <= LinkEngine.SlapsASecond);
+        t.Check($"pace: however fast they are asked for, no more than {LinkEngine.ActsASecond} land in a second ({landed})", landed is > 1 and <= LinkEngine.ActsASecond);
     }
 
     private static void NoAdultBodies(T t)
@@ -581,20 +587,20 @@ internal static class ActTests
 
         // A body that takes no part in anything for adults: not as the one touched...
         b.NoAdult = true;
-        hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap);
+        hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap);
         world.Run(30);
         var refused = hand.Act == null && world.Engine.Landed.Count == 0;
         hand.Asked = Ask(b, "Left shoulder", ActKind.Tap);
         world.Run(3);
-        t.Check("no adult: an adult place on such a body takes no slap, an everyday one still takes a tap", refused && hand.Act is { Kind: ActKind.Tap });
+        t.Check("no adult: an adult place on such a body takes no pet, an everyday one still does", refused && hand.Act is { Kind: ActKind.Tap });
         Finish(world, hand);
 
         // ...nor as the one touching.
         b.NoAdult = false;
         a.NoAdult = true;
-        hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap);
+        hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap);
         world.Run(30);
-        t.Check("no adult: nor does such a body's own hand slap an adult place", hand.Act == null && world.Engine.Landed.Count == 0);
+        t.Check("no adult: nor does such a body's own hand pet an adult place", hand.Act == null && world.Engine.Landed.Count == 0);
 
         // The same for resting hands: reaching out, and a hand the user put there.
         a.Setup.Hands![Right].Touch = true;
@@ -665,19 +671,24 @@ internal static class ActTests
         var setup = CharacterSetup.CreateDefault("Someone");
         PartTemplates.SetAllow(setup, PartTemplates.Ears, Deform.Allow.Grab, true);
         PartTemplates.Set(setup, PartTemplates.Waist, true);
-        PartTemplates.SetAllow(setup, PartTemplates.Waist, Deform.Allow.Slap, true);
-        PartTemplates.SetAllow(setup, PartTemplates.Chest, Deform.Allow.Slap, true);
-        setup.SlapMost = 0.35f;
+        PartTemplates.SetAllow(setup, PartTemplates.Waist, Deform.Allow.Pet, true);
+        PartTemplates.SetAllow(setup, PartTemplates.Chest, Deform.Allow.Pet, true);
         setup.Give = 1.25f;
         setup.Watched = false;
         var ok = ShareCode.TryDecode(ShareCode.EncodeForPairs(setup), out var sent, out _);
         var spots = sent.Spots ?? [];
         t.Check("travels: a place made only for taking hold is not one a hand may rest on, here or at the other end",
             ok && !PartTemplates.IsOn(setup, PartTemplates.Ears) && PartTemplates.IsOffered(setup, PartTemplates.Ears)
-            && spots.Where(s => s.Template == PartTemplates.Ears).All(s => !s.Enabled && s.Grab && !s.Slap) && spots.Count(s => s.Template == PartTemplates.Ears) == 2);
+            && spots.Where(s => s.Template == PartTemplates.Ears).All(s => !s.Enabled && s.Grab && !s.Pet) && spots.Count(s => s.Template == PartTemplates.Ears) == 2);
         t.Check("travels: places a hand may rest on go first, so a plugin that keeps only so many loses none of them",
-            spots.Count == 6 && spots[0].Enabled && spots[1].Enabled && spots.Skip(2).All(s => !s.Enabled) && spots[0].Slap);
-        t.Check("travels: the owner's limits go along", MathF.Abs(sent.SlapMost - 0.35f) < 1e-6f && MathF.Abs(sent.Give - 1.25f) < 1e-6f && !sent.Watched);
+            spots.Count == 6 && spots[0].Enabled && spots[1].Enabled && spots.Skip(2).All(s => !s.Enabled) && spots[0].Pet);
+        t.Check("travels: the owner's limits go along", MathF.Abs(sent.Give - 1.25f) < 1e-6f && !sent.Watched);
+
+        // A plugin from before slapping was taken out reads the pet switch under its old name, and is told a slap
+        // lands no firmer than a pet.
+        var json = CodeJson(ShareCode.EncodeForPairs(setup));
+        t.Check("travels: older plugins read where a hand may pet as before, and that a slap lands no firmer than a pet",
+            json.Contains("\"Slap\":true") && !json.Contains("\"Pet\"") && json.Contains($"\"SlapMost\":{ShareCode.OldSlapMost.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
 
         ok = ShareCode.TryDecode(ShareCode.EncodeForPairs(setup, adult: false), out sent, out _);
         t.Check("travels: with adult content off, an adult place does not go out, whatever it was switched on for",
@@ -686,12 +697,12 @@ internal static class ActTests
         // A setup from before all this has none of it, and starts from the usual.
         var old = CharacterSetup.CreateDefault("Old");
         old.Sanitize();
-        t.Check("travels: a setup from before grabbing allows none of it", (old.Spots ?? []).All(s => !s.Grab && !s.Slap) && old.SlapMost == 0.6f && old.Give == 1f && old.Watched);
+        t.Check("travels: a setup from before grabbing allows none of it", (old.Spots ?? []).All(s => !s.Grab && !s.Pet) && old.Give == 1f && old.Watched);
 
         // Nonsense is put right.
-        var odd = new CharacterSetup { SlapMost = float.NaN, Give = 40f };
+        var odd = new CharacterSetup { Give = 40f };
         odd.Sanitize();
-        t.Check("travels: values that make no sense are put right", odd.SlapMost == 0.6f && odd.Give == 1.5f);
+        t.Check("travels: values that make no sense are put right", odd.Give == 1.5f);
 
         // Every place there is fits a setup.
         var all = CharacterSetup.CreateDefault("All");
@@ -699,11 +710,50 @@ internal static class ActTests
         {
             PartTemplates.Set(all, template.Id, true);
             PartTemplates.SetAllow(all, template.Id, Deform.Allow.Grab, true);
-            PartTemplates.SetAllow(all, template.Id, Deform.Allow.Slap, true);
+            PartTemplates.SetAllow(all, template.Id, Deform.Allow.Pet, true);
         }
 
         all.Sanitize();
         t.Check($"travels: every ready-made place fits a setup, switched on for everything ({all.Spots!.Count} of {CharacterSetup.MaxSpots})",
-            all.Spots.Count == 27 && all.Spots.All(s => s.Enabled && s.Grab && s.Slap) && PartTemplates.Spots.All(p => PartTemplates.Allows(all, p.Id, Deform.Allow.Grab)));
+            all.Spots.Count == 27 && all.Spots.All(s => s.Enabled && s.Grab && s.Pet) && PartTemplates.Spots.All(p => PartTemplates.Allows(all, p.Id, Deform.Allow.Grab)));
+    }
+
+    /// <summary> What a setup code carries, as the text inside it. </summary>
+    private static string CodeJson(string code)
+    {
+        using var input = new System.IO.Compression.DeflateStream(new System.IO.MemoryStream(Convert.FromBase64String(code[(code.IndexOf(':') + 1)..])), System.IO.Compression.CompressionMode.Decompress);
+        using var reader = new System.IO.StreamReader(input);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary> A setup code holding this text, as any plugin would make it. </summary>
+    private static string CodeOf(string json)
+    {
+        using var packed = new System.IO.MemoryStream();
+        using (var deflate = new System.IO.Compression.DeflateStream(packed, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
+            deflate.Write(System.Text.Encoding.UTF8.GetBytes(json));
+        return "ENT1:" + Convert.ToBase64String(packed.ToArray());
+    }
+
+    /// <summary> Settings and codes saved before slapping was taken out: a hardest slap, and places switched on for pats and slaps. </summary>
+    private static void OldSlapSettings(T t)
+    {
+        const string old = """
+            {"Name":"Old","SlapMost":0.9,"Give":1.2,"Spots":[{"Name":"Left shoulder","Template":"spot.shoulders","Bone":"j_sako_l","Enabled":true,"Grab":false,"Slap":true}]}
+            """;
+
+        // As Dalamud reads the settings file.
+        var saved = Newtonsoft.Json.JsonConvert.DeserializeObject<CharacterSetup>(old)!;
+        saved.Sanitize();
+        var spot = saved.Spots![0];
+        var again = Newtonsoft.Json.JsonConvert.SerializeObject(saved);
+        t.Check("old settings: a setup saved with a hardest slap still loads, and a place that allowed pats and slaps allows pets",
+            saved.Name == "Old" && MathF.Abs(saved.Give - 1.2f) < 1e-6f && spot.Pet && !spot.Grab && spot.Enabled);
+        t.Check("old settings: and it is saved under the same name, so an older plugin reads it as before", again.Contains("\"Slap\":true") && !again.Contains("SlapMost"));
+
+        // As a code from an older plugin, pasted or sent by a pair.
+        var ok = ShareCode.TryDecode(CodeOf(old), out var pasted, out _);
+        t.Check($"old settings: an older plugin's code with a hardest slap reads as well, its pat places as pet places",
+            ok && pasted.Spots is [{ Pet: true, Grab: false }] && MathF.Abs(pasted.Give - 1.2f) < 1e-6f);
     }
 }

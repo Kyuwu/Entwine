@@ -84,9 +84,9 @@ internal sealed partial class MainWindow
         ImGui.EndChild();
     }
 
-    private const string CompanionsHelp = "Characters of your own that you summon beside you. They walk with you, and hold hands, hug and touch like anybody else in the scene. They are made on your computer and the game's server is told nothing, so nobody else in the game sees them; only your pairs in Entwine do, while you are near each other, if you let them (the switch under the list). Up to four can be out at once. They step aside for GPose and cutscenes and come back after.";
+    private const string CompanionsHelp = "Characters of your own, summoned beside you. They walk with you, hold hands and hug. Nobody else in the game sees them, only your pairs in Entwine if you let them. Up to four at once.";
 
-    private const string ShowToPairsHelp = "While you are near each other, your pairs in Entwine (auto-paired ones too) see your companions that are out: their Entwine shows the same companion on their screen, and it follows you and plays what yours plays there. They see its look as the game has it: body, gear and weapons, without your mods. A companion that is a copy of you looks as modded as you do for a pair whose sync plugin syncs you. A pair you share nothing with sees none. It goes through the mailbox, locked for each pair, like your setup. Off: your pairs see none of them.";
+    private const string ShowToPairsHelp = "Your pairs nearby see your companions, without your mods. It goes through the mailbox, locked for each pair. Off: they see none.";
 
     /// <summary> Nobody yet: what companions are, and the one button that makes the first. </summary>
     private void DrawNoCompanions(CompanionService service)
@@ -108,7 +108,7 @@ internal sealed partial class MainWindow
         const string label = "New companion";
         var button = Ui.ButtonWidth(label, FontAwesomeIcon.Plus);
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (width - button - ImGui.GetFrameHeight()) * 0.5f);
-        if (Ui.Button(label, FontAwesomeIcon.Plus, primary: true, tooltip: "It starts out looking like you. Its name, its look and what it does are yours to choose."))
+        if (Ui.Button(label, FontAwesomeIcon.Plus, primary: true, tooltip: "It starts out looking like you. You pick its name, look and what it does."))
         {
             if (service.New() is { } made)
                 companionOpen = made;
@@ -194,7 +194,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 7f * scale);
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("Pairs' companions");
-        Ui.Help($"The companions of your pairs near you, as their Entwine says they are out. They are made on your computer like your own, follow their owner and play what they play there; you can touch, hold and hug one as its owner allows you to touch them, and what you do to it stays on your screen. Each shows its look as the game has it, without mods; one that is a copy of its owner also wears the mods your sync plugin gives that owner. Hide one for as long as Entwine runs. At most {Config.PairsCompanionsMost} show at once; that and the switch for all of them are on the Pairs page of the settings.");
+        Ui.Help($"Companions your pairs nearby have out. You may touch them as their owner allows; it stays on your screen. At most {Config.PairsCompanionsMost} show at once (Settings, Pairs).");
         ImGui.Dummy(new Vector2(0f, 2f * scale));
 
         for (var i = 0; i < views.Count; i++)
@@ -258,7 +258,7 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine(rightStart);
         var hidden = row.Status == MirrorStatus.Hidden;
-        if (Ui.Button(hidden ? "Show" : "Hide", width: buttonWidth, tooltip: hidden ? "Shows it again." : $"Takes it away from your screen for as long as Entwine runs. {owner} is not told."))
+        if (Ui.Button(hidden ? "Show" : "Hide", width: buttonWidth, tooltip: hidden ? "Shows it again." : $"Hides it until Entwine restarts. {owner} is not told."))
             service.AskHideMirror(row.Key, !hidden);
     }
 
@@ -292,10 +292,10 @@ internal sealed partial class MainWindow
 
         // What it is doing, in a word, when there is room for it beside the name.
         var (pill, colour, tip) = !active ? (string.Empty, Theme.Faint, string.Empty)
-            : view.ComingBack ? ("coming back", Theme.Warn, "It was out, and comes back by itself once you stand in the world again.")
+            : view.ComingBack ? ("coming back", Theme.Warn, "It comes back once you're in the world again.")
             : !view.Drawn ? ("appearing", Theme.Muted, "The game is making it.")
-            : view.StandingIn ? ("in your place", Theme.Lilac, "It stands exactly where you stand for your emote, and steps back out when the emote is over.")
-            : view.Seated ? ("resting", Theme.Muted, "It sits or lies where it is, and does not follow until it stands: stop its pose, pick Stand pose 1, or call it.")
+            : view.StandingIn ? ("in your place", Theme.Lilac, "It stands where you stand for your emote, then steps out.")
+            : view.Seated ? ("resting", Theme.Muted, "It sits or lies here. Stop its pose or call it to make it follow.")
             : view.Mode switch
             {
                 CompanionMode.Following => ("following", Theme.Blue, "It keeps its spot beside you."),
@@ -317,10 +317,10 @@ internal sealed partial class MainWindow
         ImGui.SameLine(rightStart);
         if (active)
         {
-            if (Ui.Button("Dismiss", width: actionWidth, tooltip: "Sends it away. It keeps its name, look and parts for next time."))
+            if (Ui.Button("Dismiss", width: actionWidth, tooltip: "Sends it away. It keeps its name, look and parts."))
                 service.AskDismiss(companion.Name);
         }
-        else if (Ui.Button("Summon", width: actionWidth, tooltip: Config.ShowCompanionsToPairs ? "Makes it appear beside you. Only you and your pairs in Entwine see it." : "Makes it appear beside you. Only you see it."))
+        else if (Ui.Button("Summon", width: actionWidth, tooltip: Config.ShowCompanionsToPairs ? "Appears beside you. Only you and your pairs see it." : "Appears beside you. Only you see it."))
         {
             service.AskSummon(companion);
         }
@@ -329,7 +329,7 @@ internal sealed partial class MainWindow
         if (view.Out)
         {
             if (Ui.IconButton("target", FontAwesomeIcon.Eye,
-                    view.Targeted ? "Picked. Click to let it go." : "Pick it" + (companion.LooksAtMe == CompanionGaze.WhenTargeted ? ": it looks at you while it is picked." : ".") + " Only Entwine knows: it is never the game's target, so nothing of it reaches the game's server.",
+                    view.Targeted ? "Picked. Click to let it go." : "Pick it" + (companion.LooksAtMe == CompanionGaze.WhenTargeted ? ": it looks at you while picked." : ".") + " Only Entwine knows; the game is not told.",
                     view.Targeted ? Theme.Pink : null))
                 service.AskTarget(companion);
 
@@ -357,7 +357,7 @@ internal sealed partial class MainWindow
             ImGui.PopTextWrapPos();
             var lineEnd = ImGui.GetCursorPos();
             ImGui.SetCursorPos(new Vector2(ImGui.GetContentRegionMax().X - buttonWidth, lineStart.Y));
-            if (Ui.Button(again, tooltip: "Puts its look on once more: its collection, what it wears and its body shape."))
+            if (Ui.Button(again, tooltip: "Puts its look on again."))
                 service.AskLookAgain(companion);
             ImGui.SetCursorPos(new Vector2(lineStart.X, MathF.Max(lineEnd.Y, lineStart.Y + frame + ImGui.GetStyle().ItemSpacing.Y)));
             ImGui.Dummy(Vector2.Zero);
@@ -404,7 +404,7 @@ internal sealed partial class MainWindow
             companionName = companion.Name;
         }
 
-        Ui.BeginRow("Name", "Its name in the game: two words of letters, like any character's. Glamourer and Penumbra know it by this name too, so you can also give it a design or a collection there yourself.", Ui.RowControl);
+        Ui.BeginRow("Name", "Two words, like any character's name. Glamourer and Penumbra know it by this name too.", Ui.RowControl);
         ImGui.BeginDisabled(active);
         ImGui.InputText("##name", ref companionName, 32);
         var typed = ImGui.IsItemDeactivatedAfterEdit();
@@ -422,7 +422,7 @@ internal sealed partial class MainWindow
 
         // ---- its look ----
         CompanionSection("Its look");
-        Ui.BeginRow("Look", "What it wears and how its body is made. \"Me, as I look now\" copies your character, glamour included, the moment the look is put on. A design is one of your own from Glamourer, worn over your own look. With \"Glamourer's own choice\" Entwine leaves it alone: it then looks like your character without glamour, unless you give its name a design in Glamourer.", Ui.RowControl);
+        Ui.BeginRow("Look", "\"Me, as I look now\" copies your character, glamour included. A design is one of yours from Glamourer. \"Glamourer's own choice\" leaves it to Glamourer.", Ui.RowControl);
         var lookShown = companion.Look switch
         {
             CompanionLook.Me => LookMe,
@@ -443,7 +443,7 @@ internal sealed partial class MainWindow
 
         Ui.EndRow();
 
-        Ui.BeginRow("Mods", "The Penumbra collection its mods come from. \"Same collection as mine\" is the one your own character uses. Penumbra remembers it as an assignment for the companion's name. With \"Penumbra's own choice\" Entwine leaves that to what you set up in Penumbra yourself.", Ui.RowControl);
+        Ui.BeginRow("Mods", "The Penumbra collection for its mods. \"Same collection as mine\": your character's. \"Penumbra's own choice\" leaves it to Penumbra.", Ui.RowControl);
         var modsShown = companion.Collection switch
         {
             CompanionCollection.Mine => ModsMine,
@@ -464,7 +464,7 @@ internal sealed partial class MainWindow
 
         Ui.EndRow();
 
-        Ui.BeginRow("Body shape", "A Customize+ profile for its body. \"Same profile as mine\" is the one active on your own character when the look is put on. With \"Customize+'s own choice\" Entwine gives it none.", Ui.RowControl);
+        Ui.BeginRow("Body shape", "A Customize+ profile. \"Same profile as mine\": your character's active one. \"Customize+'s own choice\": none from Entwine.", Ui.RowControl);
         var bodyShown = companion.Profile switch
         {
             CompanionProfile.Leave => BodyLeave,
@@ -488,7 +488,7 @@ internal sealed partial class MainWindow
         // ---- what it does ----
         CompanionSection("What it does");
         var follows = companion.Follows;
-        if (Ui.SwitchRow("Follows me", "It keeps a spot beside you and walks or runs along when you move off. Step up to it and it stays where it stands, so you can touch. Off: it stays where it is. The pin button on its line makes it stay for now, or calls it to you.", ref follows))
+        if (Ui.SwitchRow("Follows me", "It walks along when you move off, and stays put when you step up to it. Off: it stays where it is.", ref follows))
         {
             companion.Follows = follows;
             Config.Save();
@@ -496,21 +496,21 @@ internal sealed partial class MainWindow
         }
 
         var stays = companion.StaysThroughZones;
-        if (Ui.SwitchRow("Stays with me through zone changes", "The game removes it whenever you change zone. On: it is summoned again by itself once you have arrived. Off: it is gone until you summon it.", ref stays))
+        if (Ui.SwitchRow("Stays with me through zone changes", "On: it comes back by itself after a zone change. Off: it's gone until you summon it.", ref stays))
         {
             companion.StaysThroughZones = stays;
             Config.Save();
         }
 
         var gaze = (int)companion.LooksAtMe;
-        if (Ui.ChoiceRow("Looks at me", "It turns its head and eyes toward you, and a little of its upper body when you stand far to one side. \"When I pick it\": while it is picked with the eye button on its line, which only Entwine knows of (it is never the game's target). Not from behind its back, not while it hugs, plays an emote, sleeps or stands in your place. Entwine has to be switched on: it is done with its bones.", ref gaze, GazeChoices))
+        if (Ui.ChoiceRow("Looks at me", "It turns its head and eyes toward you. \"When I pick it\": while picked with the eye button. Needs Entwine on.", ref gaze, GazeChoices))
         {
             companion.LooksAtMe = (CompanionGaze)gaze;
             Config.Save();
         }
 
         var mirrors = companion.Mirrors;
-        if (Ui.SwitchRow("Does what I do", "It plays the emotes you start yourself: wave and it waves, dance and it dances along until you stop. It sits down, lies down and changes pose with you too.", ref mirrors))
+        if (Ui.SwitchRow("Does what I do", "It plays the emotes you start, and sits or lies with you.", ref mirrors))
         {
             companion.Mirrors = mirrors;
             Config.Save();
@@ -520,7 +520,7 @@ internal sealed partial class MainWindow
         var emotes = service.Emotes;
         var has = emotes.TryGet(companion.Emote, out var chosen);
         var frame = ImGui.GetFrameHeight();
-        Ui.BeginRow("Emote or pose", "An emote or a pose for it to play. Picking one plays it at once; the button plays it again. A dance or a way of standing goes on until it has to walk, or until you stop it with the same button. Sitting and lying it stays where it is and does not follow, until you stop the pose, pick Stand pose 1, or call it with the button on its line.", Ui.RowControl);
+        Ui.BeginRow("Emote or pose", "Plays at once when picked. The button plays or stops it. Sitting or lying, it stays put until you stop the pose or call it.", Ui.RowControl);
         ImGui.SetNextItemWidth(Ui.RowControl - frame - 4f * scale);
         if (ImGui.BeginCombo("##emote", has ? chosen.Name : "Pick one", ImGuiComboFlags.HeightLarge))
         {
@@ -551,7 +551,7 @@ internal sealed partial class MainWindow
         var standsIn = companion.StandsInMe;
         var canStandIn = companion.Mirrors || (has && !chosen.StandsUp);
         ImGui.BeginDisabled(!canStandIn && !standsIn);
-        if (Ui.SwitchRow("Stands in me for emotes", "Whenever you start an emote, it is put exactly where you stand, facing the same way, and plays its own from the start: the same emote with \"Does what I do\" on, otherwise the one picked above. Animations made for two characters then line up. It stays in your place while your emote lasts, sitting and lying too, and steps back out after. Needs \"Does what I do\" or a picked emote.", ref standsIn))
+        if (Ui.SwitchRow("Stands in me for emotes", "When you start an emote, it stands exactly where you are and plays its own, so emotes for two line up. Needs Does what I do or a picked emote.", ref standsIn))
         {
             companion.StandsInMe = standsIn;
             Config.Save();
@@ -562,13 +562,13 @@ internal sealed partial class MainWindow
         // ---- its parts, and deleting it ----
         ImGui.Dummy(new Vector2(0f, 2f * scale));
         Ui.RowLine();
-        if (Ui.Button("Parts", FontAwesomeIcon.HandPaper, tooltip: "Its hands, the places it may be touched and everything else it links with: set up like any character, in the settings."))
+        if (Ui.Button("Parts", FontAwesomeIcon.HandPaper, tooltip: "Its hands and the places it may be touched, in the settings."))
             plugin.OpenSettings(SettingsWindow.Page.Others, companion.Name);
 
         var asking = ReferenceEquals(companionDelete, companion) && Environment.TickCount64 - companionDeleteAt < 4000;
         var label = asking ? "Really delete?" : "Delete";
         ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(label, FontAwesomeIcon.TrashAlt));
-        if (Ui.Button($"{label}###delete", FontAwesomeIcon.TrashAlt, tooltip: asking ? "Click again to delete this companion for good." : "Deletes this companion. Its parts stay saved under its name."))
+        if (Ui.Button($"{label}###delete", FontAwesomeIcon.TrashAlt, tooltip: asking ? "Click again to delete it for good." : "Deletes this companion. Its parts stay saved."))
         {
             if (asking)
             {

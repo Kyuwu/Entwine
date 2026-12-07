@@ -70,7 +70,7 @@ internal sealed partial class MainWindow
     {
         var scale = Theme.Scale;
         if (Ui.Button("Add character", FontAwesomeIcon.Plus, primary: deformer.Scene.Count < 2,
-                tooltip: "Your target, yourself, or anybody nearby. A scene holds up to eight characters."))
+                tooltip: "Your target, yourself, or anyone nearby. Up to eight."))
             ImGui.OpenPopup("add");
 
         var addEnd = ImGui.GetItemRectMax().X;
@@ -79,7 +79,7 @@ internal sealed partial class MainWindow
             if (Pick.Menu() is { } picked)
             {
                 if (deformer.Add(picked) == null)
-                    sceneMessage = deformer.Scene.Count >= Deformer.MaxMembers ? $"The scene holds at most {Deformer.MaxMembers} characters." : "That character has no name to remember it by.";
+                    sceneMessage = deformer.Scene.Count >= Deformer.MaxMembers ? $"The scene holds at most {Deformer.MaxMembers} characters." : "That character has no name.";
                 else
                     sceneMessage = string.Empty;
             }
@@ -93,15 +93,15 @@ internal sealed partial class MainWindow
 
         // Three switches now: in a narrow window, or with large text, they show as their icons alone.
         var room = ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X - addEnd - 10f * scale;
-        var words = Ui.ChipWidth("Grab", FontAwesomeIcon.HandRock) + Ui.ChipWidth("Party", FontAwesomeIcon.UserFriends) + 6f * scale <= room;
-        var (actsLabel, partyLabel) = words ? ("Grab", "Party") : ("##grab", "##party");
+        var words = Ui.ChipWidth("Pet & hold", FontAwesomeIcon.HandRock) + Ui.ChipWidth("Party", FontAwesomeIcon.UserFriends) + 6f * scale <= room;
+        var (actsLabel, partyLabel) = words ? ("Pet & hold", "Party") : ("##grab", "##party");
         var actsWidth = Ui.ChipWidth(actsLabel, FontAwesomeIcon.HandRock);
         var partyWidth = Ui.ChipWidth(partyLabel, FontAwesomeIcon.UserFriends);
         ImGui.SameLine(ImGui.GetContentRegionMax().X - actsWidth - partyWidth - 6f * scale);
 
         var key = ActInput.KeyNames[Math.Clamp(Config.ActKey, 0, ActInput.KeyNames.Length - 1)];
         if (Ui.Chip(actsLabel, FontAwesomeIcon.HandRock, acts, Theme.Blend(0.5f),
-                $"Grab, slap and pat: hold {(Config.ActKey > 0 ? key : "the key you chose in the settings")} and use the mouse on somebody, where they have switched it on. A click is a pet, a flick a slap; hold the button and your hand goes with the mouse over their body. Others can do the same to you where your Touch card allows it."))
+                $"Pet and hold with the mouse: hold {(Config.ActKey > 0 ? key : "your key")} and click someone, where they allow it."))
         {
             Config.ActsEnabled = !acts;
             Config.Save();
@@ -109,7 +109,7 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine(0f, 6f * scale);
         if (Ui.Chip(partyLabel, FontAwesomeIcon.UserFriends, party, Theme.Blue,
-                "Add my party automatically: party members who are nearby join the scene by themselves and leave it when they leave the party."))
+                "Add my party: party members nearby join the scene by themselves."))
         {
             Config.PartyMode = !party;
             Config.Save();
@@ -131,7 +131,7 @@ internal sealed partial class MainWindow
 
         Centred("Nobody here yet", Theme.Text);
         ImGui.Dummy(new Vector2(0f, 2f * scale));
-        Centred("Add yourself and somebody else with the button above.", Theme.Muted);
+        Centred("Add yourself and someone else with the button above.", Theme.Muted);
         if (!Config.Enabled)
             Centred("Then switch Entwine on at the top.", Theme.Muted);
     }
@@ -173,13 +173,13 @@ internal sealed partial class MainWindow
         switch (member.Source)
         {
             case SetupSource.Mine:
-                Ui.Pill("you", Theme.Pink, "Your own character, with the parts you chose on the My character tab.");
+                Ui.Pill("you", Theme.Pink, "Your character, with the parts from My character.");
                 break;
             case SetupSource.Pair when plugin.Companions?.OwnerOfMirror(member.Name) is { Length: > 0 } owner:
-                Ui.Pill("pair's companion", Theme.Blue, $"{owner}'s companion, shown here because {owner} has it out. It takes part with {owner}'s own places and what may be done there, and has no plug or socket. What you do to it stays on your screen.");
+                Ui.Pill("pair's companion", Theme.Blue, $"{owner}'s companion. It uses {owner}'s places and has no plug or socket. What you do to it stays on your screen.");
                 break;
             case SetupSource.Pair:
-                Ui.Pill("pair", Theme.Blue, "Uses the parts this character's own player chose and sent.");
+                Ui.Pill("pair", Theme.Blue, "Uses the parts its player chose.");
 
                 // For a moment after their setup came in changed, so a change on their side shows on this one.
                 if (member.Received is { } got && SyncFeedback.Strength(got.ChangedAt, Environment.TickCount64) is > 0f and var fresh)
@@ -191,16 +191,16 @@ internal sealed partial class MainWindow
                 break;
             case SetupSource.Debug when member.FromCompanion:
                 Ui.Pill("companion", Theme.Lilac, Config.ShowCompanionsToPairs
-                    ? "One of your own companions. Your pairs in Entwine see it too while you are near each other; its parts stay on your computer. Its parts are the ones you set up for it."
-                    : "One of your own companions. Only you see it, and nothing about it is sent to anybody. Its parts are the ones you set up for it.");
+                    ? "Your companion. Your pairs nearby see it too."
+                    : "Your companion. Only you see it.");
                 break;
             case SetupSource.Debug:
                 Ui.Pill("by hand", Theme.Lilac, member.Received != null
-                    ? "This character sends a setup, but you chose to use the one you made by hand in the settings."
-                    : "Uses a setup you made by hand on this computer. Its player sent none.");
+                    ? "Sends a setup, but you use the one you made instead."
+                    : "Uses a setup you made on this computer.");
                 break;
             default:
-                Ui.Pill("no setup", Theme.Faint, "This character sends no setup, so it takes no part.");
+                Ui.Pill("no setup", Theme.Faint, "Sends no setup, so it takes no part.");
                 break;
         }
 
@@ -216,7 +216,7 @@ internal sealed partial class MainWindow
         if (canSetUp)
         {
             if (Ui.IconButton("setup", FontAwesomeIcon.SlidersH,
-                    member.Source == SetupSource.Mine ? "Choose your character's parts." : "Set this character up by hand, in the settings."))
+                    member.Source == SetupSource.Mine ? "Choose your parts." : "Set it up by hand."))
             {
                 if (member.Source == SetupSource.Mine)
                     tab = Tab.Mine;
@@ -227,7 +227,7 @@ internal sealed partial class MainWindow
             ImGui.SameLine(0f, 2f * scale);
         }
 
-        if (Ui.IconButton("remove", FontAwesomeIcon.Times, member.FromCompanion ? "Dismiss this companion." : "Take this character out of the scene."))
+        if (Ui.IconButton("remove", FontAwesomeIcon.Times, member.FromCompanion ? "Dismiss this companion." : "Take out of the scene."))
             remove = true;
 
         DrawMemberBody(member, runtime);
@@ -240,14 +240,14 @@ internal sealed partial class MainWindow
         if (!member.Present)
         {
             ImGui.TextColored(Theme.Muted, "Not here right now");
-            Ui.Help("It joins again by itself when it appears.");
+            Ui.Help("It rejoins when it appears.");
             return;
         }
 
         if (member.Source == SetupSource.None)
         {
-            ImGui.TextColored(Theme.Muted, "Takes no part: its player sends no setup");
-            Ui.Help("Its player needs Entwine, and has to be paired with you: on the Pairs page of the settings, or in a sync plugin that passes setups on. To decide its parts yourself, switch on \"Set up other characters by hand\" in the settings, under Tools.");
+            ImGui.TextColored(Theme.Muted, "No setup from its player");
+            Ui.Help("Its player needs Entwine and must be paired with you. To set it up yourself: Settings, Tools, Set up other characters by hand.");
             return;
         }
 
@@ -316,12 +316,12 @@ internal sealed partial class MainWindow
             if (member.Source == SetupSource.Pair)
             {
                 ImGui.TextColored(Theme.Muted, "No parts in use");
-                Ui.Help("Its player switched every part off, or this body has none of the bones they chose.");
+                Ui.Help("Its player switched every part off, or this body lacks their bones.");
             }
             else
             {
                 ImGui.TextColored(Theme.Warn, "Nothing to link on this body");
-                Ui.Help("None of the parts that are switched on has its bones on this body. Use the sliders button to choose parts this body has.");
+                Ui.Help("No part that is on fits this body. Use the sliders button to pick others.");
             }
         }
         else if (shown == 0 && !Config.HandsEnabled)

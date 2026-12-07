@@ -106,9 +106,9 @@ internal static partial class PairingChecks
         var open = new Configuration();
         open.Prepare();
         var mine = open.SetupFor("Somebody New");
-        Check("settings: a new character starts with every place switched on, for resting, taking hold and a pat or slap",
+        Check("settings: a new character starts with every place switched on, for resting, taking hold and petting",
             Entwine.Deform.PartTemplates.Spots.All(place => Entwine.Deform.PartTemplates.IsOn(mine, place.Id)
-                && Entwine.Deform.PartTemplates.Allows(mine, place.Id, Entwine.Deform.Allow.Grab) && Entwine.Deform.PartTemplates.Allows(mine, place.Id, Entwine.Deform.Allow.Slap)));
+                && Entwine.Deform.PartTemplates.Allows(mine, place.Id, Entwine.Deform.Allow.Grab) && Entwine.Deform.PartTemplates.Allows(mine, place.Id, Entwine.Deform.Allow.Pet)));
         Check("settings: with adult content off, none of the adult places goes to pairs",
             ShareCode.TryDecode(ShareCode.EncodeForPairs(mine, adult: false), out var shown, out _) && shown.Spots!.Count > 0 && shown.Spots.TrueForAll(spot => !Entwine.Deform.PartTemplates.IsAdult(spot.Template)));
 
@@ -130,6 +130,18 @@ internal static partial class PairingChecks
         wasOn.Prepare();
         Check("settings: the old Hands switch is always on now; whoever had it off keeps holding hands switched off on the Touch card, whoever had it on keeps it on",
             wasOff.HandsEnabled && !handsOff.Holding && wasOn.HandsEnabled && handsOn.Holding && open.HandsEnabled && mine.Holding);
+
+        // Slapping was taken out. A settings file from before, read as Dalamud reads it, still loads: its hardest slap is
+        // left unread, a place for pats and slaps is one for pets, and a toy that followed slaps follows pets.
+        const string slapped = """
+            {"Version":10,"ActsEnabled":true,"Setups":[{"Name":"Old Friend","SlapMost":0.9,"Give":0.8,"Spots":[{"Name":"Left shoulder","Template":"spot.shoulders","Bone":"j_sako_l","Enabled":true,"Grab":true,"Slap":true}]}],"ToySettings":[{"Name":"Old Toy","Source":7}]}
+            """;
+        var loaded = Newtonsoft.Json.JsonConvert.DeserializeObject<Configuration>(slapped)!;
+        loaded.Prepare();
+        var friend = loaded.SavedSetup("Old Friend");
+        Check("settings: settings from before slapping was taken out still load: the place for pats and slaps is one for pets, the toy that followed slaps follows pets",
+            friend?.Spots is [{ Pet: true, Grab: true, Enabled: true }] && MathF.Abs(friend.Give - 0.8f) < 1e-5f && loaded.ActsEnabled
+            && loaded.ToySettings is [{ Source: Entwine.Toys.ToySource.Petted }] && loaded.Version == Configuration.CurrentVersion);
 
         CompanionScenario();
 

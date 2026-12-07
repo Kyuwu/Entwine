@@ -159,13 +159,13 @@ internal sealed unsafe class BonePicker
                     var path = tree.PathDown(selected[0], node);
                     if (path == null)
                     {
-                        Say($"{Describe(node)} does not hang below {Describe(selected[0])}, so the two cannot form one chain.", bad: true);
+                        Say($"{Describe(node)} isn't below {Describe(selected[0])}, so they can't form a chain.", bad: true);
                         break;
                     }
 
                     if (path.Count > PlugSolver.MaxBones)
                     {
-                        Say($"That would be {path.Count} bones; a chain can have at most {PlugSolver.MaxBones}.", bad: true);
+                        Say($"That's {path.Count} bones; a chain has at most {PlugSolver.MaxBones}.", bad: true);
                         break;
                     }
 
@@ -179,8 +179,8 @@ internal sealed unsafe class BonePicker
                 }
 
                 Say(selected.Count >= 2
-                    ? $"{selected.Count} bones, base first. Shift-click a bone to end the chain there, or press Done."
-                    : "One bone so far. Shift-click the bone where the chain should end.");
+                    ? $"{selected.Count} bones, base first. Shift-click to end the chain elsewhere, or press Done."
+                    : "One bone so far. Shift-click where the chain should end.");
                 break;
         }
     }
@@ -213,9 +213,9 @@ internal sealed unsafe class BonePicker
         Ui.Heading(FontAwesomeIcon.Crosshairs, $"Picking on {Member.Name}");
         Ui.Wrapped(Prompt.Length > 0 ? char.ToUpperInvariant(Prompt[0]) + Prompt[1..] : Prompt, Theme.Text);
         if (!present)
-            Ui.Wrapped("This character is not on screen right now, so there is no skeleton to click.", Theme.Warn);
+            Ui.Wrapped("This character isn't on screen, so there's nothing to click.", Theme.Warn);
         else
-            Ui.Wrapped("The dots on the body are its bones. Rest the mouse on one to see its name. The camera works as usual.");
+            Ui.Wrapped("The dots are its bones. Hover one to see its name. The camera works as usual.");
 
         if (selected.Count > 0)
         {

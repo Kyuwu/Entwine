@@ -890,8 +890,8 @@ internal sealed unsafe class Deformer
 
                 // And what a body gives under a hand, and what it felt of it.
                 member.Runtime.Give.Clear();
-                member.Runtime.SlapTimes.Clear();
-                member.Runtime.GrabbedLevel = member.Runtime.SlapPulse = member.Runtime.SlapPeak = 0f;
+                member.Runtime.ActTimes.Clear();
+                member.Runtime.GrabbedLevel = member.Runtime.PetPulse = member.Runtime.PetPeak = 0f;
                 member.Runtime.GiveMoved = false;
                 member.Runtime.Lean = member.Runtime.LeanVelocity = member.Runtime.LeanWanted = System.Numerics.Vector3.Zero;
                 member.EmoteTimeline = member.EmoteWaitedOut = 0;
@@ -1111,9 +1111,9 @@ internal sealed unsafe class Deformer
         return actor != null && actor->GetGameObjectId().Id == editor.GameObjectId ? actor : null;
     }
 
-    // ---- grabbing and slapping ----
+    // ---- holding and petting ----
 
-    /// <summary> A slap or tap that landed a moment ago: where, how hard, and when (Environment.TickCount64). For a mark on screen. </summary>
+    /// <summary> A pet that landed a moment ago: where, how firm, and when (Environment.TickCount64). For a mark on screen. </summary>
     internal readonly record struct Mark(System.Numerics.Vector3 World, float Strength, long At);
 
     private readonly List<Mark> marks = new();
@@ -1122,7 +1122,7 @@ internal sealed unsafe class Deformer
     public IReadOnlyList<Mark> Marks => marks;
 
     /// <summary>
-    /// Something the user's own hand began: a tap, a slap or a hold, on a character in the scene. Where that character
+    /// Something the user's own hand began: a pet or a hold, on a character in the scene. Where that character
     /// is in the game's memory says who it is; <paramref name="FromOwnPlayer"/> that its setup came from its own
     /// player, and <paramref name="Watched"/> that this player lets their other pairs see it.
     /// </summary>
@@ -1198,7 +1198,7 @@ internal sealed unsafe class Deformer
     }
 
     /// <summary>
-    /// What a pair's plugin says that pair's hand does: a tap, a slap, a hold that begins or goes on, or one that is
+    /// What a pair's plugin says that pair's hand does: a pet, a hold that begins or goes on, or one that is
     /// over. The pair's own character does it, to the user's character or to another in the scene whose setup came
     /// from its own player and who lets pairs watch; never to a character set up by hand here. Whether the place
     /// allows it, and everything else, is the engine's to say, as for the user's own hands. False when it comes to nothing.
@@ -1288,7 +1288,7 @@ internal sealed unsafe class Deformer
 
     /// <summary>
     /// Works out the skin of a character in the scene as far as another one's hand may be on it, to take hold or to
-    /// pet and slap, from the places as the engine last read them: for whoever turns the mouse into acts. Called with
+    /// pet, from the places as the engine last read them: for whoever turns the mouse into acts. Called with
     /// the gate held.
     /// </summary>
     public void BuildSkin(SceneMember actor, SceneMember target, bool hold, SkinMap into) => engine.BuildSkin(actor.Runtime, target.Runtime, hold, into);
@@ -1329,7 +1329,7 @@ internal sealed unsafe class Deformer
     }
 
     /// <summary>
-    /// Asks one of a character's two hands for a tap, a slap or a hold on a place of another character in the scene,
+    /// Asks one of a character's two hands for a pet or a hold on a place of another character in the scene,
     /// by the place's name. False when there is no such hand or place; whether it may be is the engine's to say when
     /// it gets to it. A hold goes on for as long as <see cref="HoldOn"/> keeps saying so, or until <see cref="LetGo"/>.
     /// </summary>
@@ -1353,7 +1353,8 @@ internal sealed unsafe class Deformer
             if (hand == null || spot == null)
                 return false;
 
-            hand.Asked = new ActAsk { Serial = serial, Kind = kind, Target = target.Runtime, Spot = spot, On = on, Strength = strength, Way = way, Pull = pull, Strokes = strokes };
+            // A slap from an older pair's plugin is a pet here: slapping is gone.
+            hand.Asked = new ActAsk { Serial = serial, Kind = ActKinds.Played(kind), Target = target.Runtime, Spot = spot, On = on, Strength = strength, Way = way, Pull = pull, Strokes = strokes };
             return true;
         }
     }

@@ -6,9 +6,9 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// A body giving under a hand: what is soft swings after a slap and goes along with a hold, the head and the upper
-/// body take the rest of a knock, and all of it comes back to exactly where the animation has it. "One" stands at
-/// the origin facing +Z and does the slapping; "Two" is the body that gives.
+/// A body giving under a hand: what is soft gives under a pat and goes along with a hold, a head nods under a pat,
+/// and all of it comes back to exactly where the animation has it. "One" stands at the origin facing +Z and does the
+/// petting; "Two" is the body that gives.
 /// </summary>
 internal static class GiveTests
 {
@@ -21,7 +21,8 @@ internal static class GiveTests
         SofterGivesMore(t);
         ABodyWithoutSoftBones(t);
         APat(t);
-        ASlapInTheFace(t);
+        APatOnTheCheek(t);
+        AnImpact(t);
         APinch(t);
         ATail(t);
         AnEar(t);
@@ -35,24 +36,23 @@ internal static class GiveTests
         var b = world.Add(two, "Two");
         a.IsLocal = true;
         b.Kin = Kin.Pair;
-        b.Setup.SlapMost = 1f;
         foreach (var hand in b.Setup.Hands!)
             hand.Enabled = false;
         foreach (var place in places)
         {
             PartTemplates.SetAllow(b.Setup, place, Allow.Grab, true);
-            PartTemplates.SetAllow(b.Setup, place, Allow.Slap, true);
+            PartTemplates.SetAllow(b.Setup, place, Allow.Pet, true);
         }
 
         world.Run(2);
         return (world, a, b);
     }
 
-    private static ActAsk Ask(Member target, string place, ActKind kind, float strength = 0.6f, Vector2 way = default, Vector3 pull = default)
-        => new() { Serial = ++serial, Kind = kind, Target = target, Spot = target.Spots.First(s => s.Setup.Name == place), Strength = strength, Way = way, Pull = pull };
+    private static ActAsk Ask(Member target, string place, ActKind kind, float strength = 0.6f, Vector2 way = default, Vector3 pull = default, int strokes = 0)
+        => new() { Serial = ++serial, Kind = kind, Target = target, Spot = target.Spots.First(s => s.Setup.Name == place), Strength = strength, Way = way, Pull = pull, Strokes = strokes };
 
-    /// <summary> Slaps, and says how far a bone got from where the animation has it at the most, and whether the slap landed. </summary>
-    private static (float Most, bool Landed) Slap(World world, HandState hand, ActAsk ask, FakeCharacter body, string bone, int partial = 0, int frames = 150)
+    /// <summary> Pets, and says how far a bone got from where the animation has it at the most, and whether the pet landed. </summary>
+    private static (float Most, bool Landed) Pet(World world, HandState hand, ActAsk ask, FakeCharacter body, string bone, int partial = 0, int frames = 150)
     {
         hand.Asked = ask;
         var most = 0f;
@@ -84,22 +84,22 @@ internal static class GiveTests
             using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
             var (world, a, b) = Scene(one, two, PartTemplates.Chest);
             b.Setup.Give = softness[k];
-            (most[k], var landed) = Slap(world, a.Hands[Right], Ask(b, "Left side of the chest", ActKind.Slap, 0.9f), two, "j_mune_l");
+            (most[k], var landed) = Pet(world, a.Hands[Right], Ask(b, "Left side of the chest", ActKind.Tap, 1f, strokes: 1), two, "j_mune_l");
             if (k == 0)
-                t.Check("give: a body set not to give at all takes the slap and does not move", landed && most[0] == 0f && b.Give.Count == 0);
+                t.Check("give: a body set not to give at all takes the pat and does not move", landed && most[0] == 0f && b.Give.Count == 0);
         }
 
-        t.Check($"give: the softer the body is set, the further it swings ({most[1] * 100f:F1} cm, then {most[2] * 100f:F1} cm)", most[1] > 0.003f && most[2] > most[1] * 1.8f && most[2] < 0.1f);
+        t.Check($"give: the softer the body is set, the further it gives ({most[1] * 100f:F1} cm, then {most[2] * 100f:F1} cm)", most[1] > 0.001f && most[2] > most[1] * 1.8f && most[2] < 0.05f);
     }
 
     private static void ABodyWithoutSoftBones(T t)
     {
-        // The game's own bodies have no bones for the buttocks: the hand lands all the same, and the upper body takes the knock.
+        // The game's own bodies have no bones for the buttocks: the hand lands all the same, and nothing else moves.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.36f), 0f, plain: true);
         var (world, a, b) = Scene(one, two, PartTemplates.Butt);
         var hand = a.Hands[Right];
-        hand.Asked = Ask(b, "Right buttock", ActKind.Slap, 1f);
+        hand.Asked = Ask(b, "Right buttock", ActKind.Tap, 1f, strokes: 1);
         var landed = false;
         var leaned = 0f;
         var hips = 0f;
@@ -111,12 +111,12 @@ internal static class GiveTests
             hips = MathF.Max(hips, SceneKit.Off(two, "j_kosi").Length() + SceneKit.Off(two, "j_asi_b_r").Length());
         }
 
-        t.Check($"plain body: a slap lands where nothing is soft, the upper body leans a little with it ({leaned:F1} degrees) and the hips and legs stay put",
-            landed && leaned is > 0.3f and < 6f && hips == 0f);
+        t.Check($"plain body: a pat lands where nothing is soft, the upper body hardly leans ({leaned:F2} degrees) and the hips and legs stay put",
+            landed && leaned < 0.3f && hips == 0f);
         world.Run(200);
         t.Check("plain body: and it all comes back to rest", b.Give.Count == 0 && two.PoseIsUntouched(out _) && one.PoseIsUntouched(out _));
 
-        // A light tap there moves nothing at all.
+        // A pet there moves nothing at all.
         hand.Asked = Ask(b, "Right buttock", ActKind.Tap);
         leaned = 0f;
         for (var frame = 0; frame < 120; frame++)
@@ -125,7 +125,7 @@ internal static class GiveTests
             leaned = MathF.Max(leaned, Turned(two, "j_sebo_a"));
         }
 
-        t.Check($"plain body: a tap does not lean anybody ({leaned:F2} degrees)", leaned < 0.05f);
+        t.Check($"plain body: a pet does not lean anybody ({leaned:F2} degrees)", leaned < 0.05f);
     }
 
     private static void APat(T t)
@@ -153,15 +153,15 @@ internal static class GiveTests
         t.Check("pat: and comes back up", b.Give.Count == 0 && two.PoseIsUntouched(out _));
     }
 
-    private static void ASlapInTheFace(T t)
+    private static void APatOnTheCheek(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.40f), 180f, 0.92f);
         var (world, a, b) = Scene(one, two, PartTemplates.Cheeks);
         var hand = a.Hands[Right];
 
-        // Two's left cheek is on One's right. Along the skin toward Two's own right: across the face.
-        hand.Asked = Ask(b, "Left cheek", ActKind.Slap, 1f, new Vector2(-1f, 0f));
+        // Two's left cheek is on One's right. A pat, asked for as firmly as can be, toward Two's own right.
+        hand.Asked = Ask(b, "Left cheek", ActKind.Tap, 1f, new Vector2(-1f, 0f), strokes: 1);
         var turned = 0f;
         var cheek = 0f;
         var landed = false;
@@ -173,9 +173,56 @@ internal static class GiveTests
             cheek = MathF.Max(cheek, Turned(two, "j_f_hoho_l", 1));
         }
 
-        t.Check($"face: a slap on the cheek turns the head with it ({turned:F1} degrees), the face going along", landed && turned is > 2f and < 14f && cheek > 1f);
+        t.Check($"face: a pat on the cheek is gentle: the head hardly turns ({turned:F1} degrees)", landed && turned < 2f);
         world.Run(200);
         t.Check("face: and the head comes back", b.Give.Count == 0 && two.PoseIsUntouched(out _));
+    }
+
+    /// <summary>
+    /// What a hit does to a body, asked of the engine straight: the springs a pat uses, at full strength. Nothing in the
+    /// plugin hits that hard now, but other things may come to (a plug arriving, say), so it has to keep working.
+    /// </summary>
+    private static void AnImpact(T t)
+    {
+        using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
+        var (world, a, b) = Scene(one, two, PartTemplates.Chest, PartTemplates.Cheeks);
+
+        (float Soft, float Head, float Trunk) Hit(string place, string bone, int partial, float strength)
+        {
+            world.Run(240);
+            var rest = two.WorldNow(bone, partial);
+            world.Engine.Impact(b, b.Spots.First(s => s.Setup.Name == place), strength);
+            var (soft, head, trunk) = (0f, 0f, 0f);
+            for (var frame = 0; frame < 200; frame++)
+            {
+                world.Frame();
+                soft = MathF.Max(soft, Vector3.Distance(two.WorldNow(bone, partial), rest));
+                head = MathF.Max(head, Turned(two, "j_kao"));
+                trunk = MathF.Max(trunk, Turned(two, "j_sebo_a"));
+            }
+
+            return (soft, head, trunk);
+        }
+
+        var full = Hit("Left side of the chest", "j_mune_l", 0, 1f);
+        var light = Hit("Left side of the chest", "j_mune_l", 0, 0.35f);
+        t.Check($"impact: what is soft swings clearly under a full one ({full.Soft * 100f:F1} cm), little under a light one ({light.Soft * 100f:F1} cm)",
+            full.Soft is > 0.02f and < 0.09f && light.Soft < full.Soft * 0.6f);
+        t.Check($"impact: the upper body takes the rest of a full one ({full.Trunk:F1} degrees), next to none of a light one ({light.Trunk:F1} degrees)",
+            full.Trunk is > 2f and < 12f && light.Trunk < 1f);
+
+        var cheek = Hit("Left cheek", "j_f_hoho_l", 1, 1f);
+        t.Check($"impact: a full one on the face turns the head ({cheek.Head:F1} degrees), not the upper body", cheek.Head is > 1f and < 26f && cheek.Trunk < 0.01f);
+
+        b.Setup.Give = 0f;
+        var stiff = Hit("Left side of the chest", "j_mune_l", 0, 1f);
+        b.Setup.Give = 1f;
+        t.Check($"impact: with softness at nothing, nothing moves ({stiff.Soft * 1000f:F2} mm)", stiff.Soft < 1e-5f && stiff.Trunk < 0.01f);
+
+        world.Run(300);
+        world.Frame();
+        t.Check("impact: and the body settles back exactly where the animation has it", b.Give.Count == 0 && two.PoseIsUntouched(out _) && one.PoseIsUntouched(out _));
     }
 
     private static void APinch(T t)

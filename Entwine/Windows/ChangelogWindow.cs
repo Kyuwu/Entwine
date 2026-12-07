@@ -162,7 +162,7 @@ internal sealed class ChangelogWindow : Window
 
             if (all.Count == 0)
             {
-                Ui.Wrapped("The list of changes could not be read. Every version is also described on github.com/Kyuwu/Entwine, under Releases.");
+                Ui.Wrapped("The list of changes couldn't be read. See github.com/Kyuwu/Entwine, under Releases.");
             }
             else
             {
@@ -352,7 +352,7 @@ internal sealed class ChangelogWindow : Window
         var width = 200f * S;
         ImGui.SetCursorPos(new Vector2((ImGui.GetWindowSize().X - width) * 0.5f, ImGui.GetCursorPosY() + 4f * S));
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(9f * S, (height - ImGui.GetTextLineHeight()) * 0.5f));
-        var done = Ui.Button("Got it", FontAwesomeIcon.Check, primary: true, width: width, tooltip: "Find this again in the settings, on the About page, or type /entwine changelog.");
+        var done = Ui.Button("Got it", FontAwesomeIcon.Check, primary: true, width: width, tooltip: "Find this again in Settings, About, or with /entwine changelog.");
         ImGui.PopStyleVar();
         if (!done)
             return;

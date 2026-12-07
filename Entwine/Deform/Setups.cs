@@ -152,11 +152,16 @@ public class SpotSetup
     /// <summary> Another character's hand may take hold here and pull. Off until whose body it is switches it on. </summary>
     public bool Grab { get; set; }
 
-    /// <summary> Another character's hand may pat or slap here. Off until whose body it is switches it on. </summary>
-    public bool Slap { get; set; }
+    /// <summary>
+    /// Another character's hand may pet here. Off until whose body it is switches it on. Saved and sent as "Slap", its
+    /// name from when it was for pats and slaps, so older settings and older pairs' plugins read it as before.
+    /// </summary>
+    [Newtonsoft.Json.JsonProperty("Slap")]
+    [System.Text.Json.Serialization.JsonPropertyName("Slap")]
+    public bool Pet { get; set; }
 
-    /// <summary> True when anything at all may be done here: resting, taking hold, or a pat or slap. </summary>
-    public bool IsOffered() => Enabled || Grab || Slap;
+    /// <summary> True when anything at all may be done here: resting, taking hold, or a pet. </summary>
+    public bool IsOffered() => Enabled || Grab || Pet;
 
     /// <summary> Which ready-made spot this is. Spots come only ready-made for now. </summary>
     public string Template { get; set; } = string.Empty;
@@ -289,17 +294,11 @@ public class CharacterSetup
     /// <summary> As many places as a setup holds: every ready-made one, with room to spare. </summary>
     public const int MaxSpots = 32;
 
-    /// <summary>
-    /// The hardest slap others may give this character, 0 to 1: a harder one lands as this one. Low, and only pats
-    /// get through. Whose body it is decides.
-    /// </summary>
-    public float SlapMost { get; set; } = 0.6f;
-
-    /// <summary> How soft the body is where it is grabbed or slapped: 0 does not give at all, 1 is usual, more is softer. </summary>
+    /// <summary> How soft the body is where a hand holds or pets it: 0 does not give at all, 1 is usual, more is softer. </summary>
     public float Give { get; set; } = 1f;
 
     /// <summary>
-    /// The player's other pairs may see it when somebody grabs or slaps this character. Off, only whoever does it and
+    /// The player's other pairs may see it when somebody holds or pets this character. Off, only whoever does it and
     /// this character's own player see it.
     /// </summary>
     public bool Watched { get; set; } = true;
@@ -395,7 +394,6 @@ public class CharacterSetup
         if (!Enum.IsDefined(HugArms))
             HugArms = HugArms.Automatic;
 
-        SlapMost = Range(SlapMost, 0f, 1f, 0.6f);
         Give = Range(Give, 0f, 1.5f, 1f);
 
         Spots ??= [];

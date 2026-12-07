@@ -195,7 +195,6 @@ internal static class GripTests
         var b = world.Add(two, "Two");
         a.IsLocal = true;
         b.Kin = Kin.Pair;
-        b.Setup.SlapMost = 1f;
         foreach (var hand in b.Setup.Hands!)
             hand.Enabled = false;
         return (world, a, b);
@@ -369,12 +368,12 @@ internal static class GripTests
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
         var (world, a, b) = Facing(one, two);
-        PartTemplates.SetAllow(b.Setup, PartTemplates.Chest, Allow.Slap, true);
+        PartTemplates.SetAllow(b.Setup, PartTemplates.Chest, Allow.Pet, true);
         world.Run(1);
         var hand = a.Hands[0];
         var worked = false;
         var kinds = 0;
-        foreach (var kind in new[] { ActKind.Tap, ActKind.Slap })
+        foreach (var kind in new[] { ActKind.Tap })
         {
             hand.Asked = Ask(b, "Left side of the chest", kind);
             for (var frame = 0; frame < 300 && (hand.Act != null || hand.Asked != null); frame++)
@@ -388,6 +387,6 @@ internal static class GripTests
             }
         }
 
-        t.Check("hold: a pet and a slap never have their fingers worked out as a holding hand's are: they keep the look they had", !worked && kinds != 0 && hand.Act == null);
+        t.Check("hold: a pet never has its fingers worked out as a holding hand's are: it keeps the look it had", !worked && kinds != 0 && hand.Act == null);
     }
 }

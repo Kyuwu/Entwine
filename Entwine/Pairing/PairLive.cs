@@ -9,14 +9,14 @@ using Entwine.Deform;
 
 namespace Entwine.Pairing;
 
-/// <summary> Something the user's own hand does, as it goes out to pairs: a tap, a slap, or a hold as it begins. </summary>
+/// <summary> Something the user's own hand does, as it goes out to pairs: a pet, or a hold as it begins. </summary>
 /// <param name="Local"> The number the hand's own ask goes by, to speak of the same hold again. </param>
 /// <param name="Target"> Whose body: that character's name and world, as pairs are named. </param>
 /// <param name="Watched"> That body's owner lets their other pairs see it; otherwise only they are told. </param>
 /// <param name="Strokes"> For a pet: how many times the palm goes across; 1 for a short pat, 0 for as many as a pet usually has. </param>
 internal readonly record struct LiveOut(int Local, bool Right, ActKind Kind, string Target, string Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Watched, int Strokes = 0);
 
-/// <summary> Something a pair's hand does, as it came in. For a hold: said again whenever it changes, and once with <paramref name="Ended"/> when it is over. </summary>
+/// <summary> Something a pair's hand does, as it came in: a pet or a hold, never a slap. For a hold: said again whenever it changes, and once with <paramref name="Ended"/> when it is over. </summary>
 /// <param name="From"> The pair whose hand it is. </param>
 /// <param name="Target"> Whose body, named as pairs are named; the user's own for "you". </param>
 /// <param name="Place"> The place on that body, as <see cref="PairCrypto.PlaceTag"/> of its name. For a hold: the place the hand is on by now, which changes as it moves over the body. </param>
@@ -26,7 +26,7 @@ internal readonly record struct LiveIn(string From, int Serial, bool Right, ActK
 /// <summary>
 /// Tells the user's pairs what their hands are doing right now, and hears the same from them, through live boxes
 /// on the mailbox: one small box per pair and direction, locked with the pair's secret, gone seconds after it was
-/// last written. A box holds a picture of the moment (the last few taps and slaps, each with a number, and the holds
+/// last written. A box holds a picture of the moment (the last few pets, each with a number, and the holds
 /// that go on), so one written over before it was read loses nothing. Knows nothing of the game: it is told who
 /// the user is, who is in sight, and what the user's hands do.
 /// </summary>
@@ -56,7 +56,7 @@ internal sealed class PairLive
     public static TimeSpan RetryAfter { get; set; } = TimeSpan.FromSeconds(5);
     public static TimeSpan RetryLater { get; set; } = TimeSpan.FromSeconds(20);
 
-    /// <summary> A tap or slap is played only if it happened no longer ago than this, by the mailbox's own clock. </summary>
+    /// <summary> A pet is played only if it happened no longer ago than this, by the mailbox's own clock. </summary>
     public static TimeSpan Fresh { get; set; } = TimeSpan.FromMilliseconds(400);
 
     /// <summary> A hold is taken up only from a box written no longer ago than this. </summary>
@@ -68,7 +68,7 @@ internal sealed class PairLive
     /// <summary> A box whose own time is further than this from the time here is not believed. </summary>
     public static TimeSpan ClockSlack { get; set; } = TimeSpan.FromSeconds(60);
 
-    /// <summary> A tap or slap goes out with every write for this long, then is forgotten. </summary>
+    /// <summary> A pet goes out with every write for this long, then is forgotten. </summary>
     private static readonly TimeSpan ShotKept = TimeSpan.FromSeconds(2);
 
     // The requests this may make: as many at once, and as many a second after, a little under what the mailbox allows.
@@ -264,7 +264,7 @@ internal sealed class PairLive
 
     // ---- what the user's own hands do ----
 
-    /// <summary> One of the user's hands did this: a tap or a slap, or a hold as it begins. </summary>
+    /// <summary> One of the user's hands did this: a pet, or a hold as it begins. </summary>
     public void Did(in LiveOut act)
     {
         lock (gate)
@@ -272,13 +272,14 @@ internal sealed class PairLive
             if (myIdentity.Length == 0 || string.IsNullOrEmpty(act.Target))
                 return;
 
+            // Nothing goes out as a slap: anything but a hold is a pet.
             var sent = new Sent
             {
-                Serial = nextSerial++, Local = act.Local, Right = act.Right, Kind = act.Kind, Target = act.Target, Place = PairCrypto.PlaceTag(act.Place),
+                Serial = nextSerial++, Local = act.Local, Right = act.Right, Kind = ActKinds.Played(act.Kind), Target = act.Target, Place = PairCrypto.PlaceTag(act.Place),
                 On = act.On, Way = act.Way, Strength = act.Strength, Pull = act.Pull, Watched = act.Watched, Strokes = act.Strokes, At = ticks(),
             };
 
-            if (act.Kind == ActKind.Hold)
+            if (sent.Kind == ActKind.Hold)
             {
                 var right = act.Right;
                 holds.RemoveAll(h => h.Right == right);
@@ -438,7 +439,7 @@ internal sealed class PairLive
         }
     }
 
-    /// <summary> The box for one pair as it stands: what concerns them of the last taps and slaps and of the holds that go on. </summary>
+    /// <summary> The box for one pair as it stands: what concerns them of the last pets and of the holds that go on. </summary>
     private byte[] Seal(Out state, long now, bool nothing = false)
     {
         Span<byte> plain = stackalloc byte[PairCrypto.LiveBytes];
@@ -560,7 +561,7 @@ internal sealed class PairLive
 
     /// <summary>
     /// Takes in one box of a pair's. Only what is new is played, and only while it is fresh by the mailbox's own
-    /// clock: a box from an earlier session, an old box played back, or one read late shows no slap that is over, and
+    /// clock: a box from an earlier session, an old box played back, or one read late shows no pet that is over, and
     /// at worst a hold for a moment.
     /// </summary>
     private void Accept(string from, In state, ReadOnlySpan<byte> content, int age, long now)
@@ -587,7 +588,7 @@ internal sealed class PairLive
         var longest = 0;
         for (var i = 0; i < count; i++)
         {
-            // The oldest of the taps and slaps that are to be played: the others are timed from it.
+            // The oldest of the pets that are to be played: the others are timed from it.
             var record = content.Slice(HeaderBytes + i * RecordBytes, RecordBytes);
             var before = BinaryPrimitives.ReadUInt16LittleEndian(record[27..]);
             if (record[4] != (byte)ActKind.Hold && BinaryPrimitives.ReadUInt32LittleEndian(record) > state.Highest && (long)age + before <= (long)Fresh.TotalMilliseconds)
@@ -601,7 +602,8 @@ internal sealed class PairLive
             if (record[4] > (byte)ActKind.Hold)
                 continue;
 
-            var kind = (ActKind)record[4];
+            // A slap from a plugin from before slapping was taken out is played as a pet, of as many strokes as one usually has.
+            var kind = ActKinds.Played((ActKind)record[4]);
             var tag = BinaryPrimitives.ReadUInt32LittleEndian(record[6..]);
             var before = BinaryPrimitives.ReadUInt16LittleEndian(record[27..]);
             var target = tag == 0 ? myIdentity : Named(state, tag);
@@ -630,7 +632,7 @@ internal sealed class PairLive
 
             highest = Math.Max(highest, serial);
 
-            // Not what is over by the mailbox's clock, and not on somebody who is not to be found. A slap in the
+            // Not what is over by the mailbox's clock, and not on somebody who is not to be found. A pet in the
             // first box seen of a session is played like any other, as long as it is fresh.
             if (target.Length == 0 || (long)age + before > (long)Fresh.TotalMilliseconds)
                 continue;
@@ -686,7 +688,7 @@ internal sealed class PairLive
     }
 
     /// <summary>
-    /// What came in and is due: taps and slaps to play, holds that began or changed, and holds that are over, which
+    /// What came in and is due: pets to play, holds that began or changed, and holds that are over, which
     /// includes any nothing was heard of for a while. Call often; it is cheap when nothing is there.
     /// </summary>
     public void Take(List<LiveIn> into)
