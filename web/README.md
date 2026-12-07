@@ -12,16 +12,18 @@ away. Only a change to `Caddyfile` needs `docker compose restart`.
 
 | File | What |
 |---|---|
-| `index.html` | the page, with the drawings as inline SVG: the two rings (the mark) and the pair holding hands |
-| `site/site.css` | all styles; the first part is shared with the other Kyuwu sites, Entwine's own pieces come after |
-| `site/site.js` | scroll reveal, the hero's tilt, the Copy button |
+| `index.html` | the page |
+| `site/site.css` | all styles: the plugin's own colours, system fonts |
+| `site/site.js` | the Copy button |
+| `site/window.png` | the plugin's window with a scene, cut from `preview/main-scene.png` |
+| `site/intimate.png` | the Intimate card, cut from `preview/intimate-mine.png` |
 | `site/og.png` | 1200 x 630 share image |
 | `favicon.svg`, `favicon.ico` | the two rings |
 
 ## Keeping it true
 
-The page was last checked against the plugin at 0.15.2.0. When a feature changes, change its text here too:
+The page was last checked against the plugin at 0.19.2.0. When a feature changes, change its text here too.
 
-- "With friends" says no sync plugin carries setups yet. Change it once one does.
-- The install address is in the page twice: the box under the buttons and the first of the three steps.
-- The inline script in `<head>` is allowed by its hash in `Caddyfile`; change one and the other must follow.
+- No inline styles or scripts: the `Caddyfile` forbids them. Every style goes in `site.css`, every script in `site.js`.
+- The page is openly 18+ and leads with the lewd side, as its owner asked (2026-12-08). "Coming next" must only name what is not out yet: move it up once it ships.
+- Keep it short. No decoration that does not help someone understand or install the plugin.
