@@ -1,14 +1,27 @@
 using System;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Entwine.Deform;
+
+/// <summary> Something fingers close onto: how far a point is above its skin, below zero inside. </summary>
+internal interface IGripSurface
+{
+    float Distance(Vector3 point);
+
+    /// <summary> Whether a point is at most <paramref name="distance"/> above the skin: as <see cref="Distance"/>, but it may stop looking as soon as it knows. </summary>
+    bool Within(Vector3 point, float distance);
+
+    /// <summary> Leaves out what lies further than <paramref name="reach"/> from a point, for a finger that cannot get further from there. </summary>
+    void Keep(Vector3 centre, float reach);
+}
 
 /// <summary>
 /// What a holding hand has under it, as far as its fingers need to know: a ball (a breast, a buttock, a shoulder),
 /// a limb (an arm, a thigh, the waist seen from its side) or something flat. Any space will do, as long as the
 /// fingers are given in the same one.
 /// </summary>
-internal struct GripSurface
+internal struct GripSurface : IGripSurface
 {
     /// <summary> The point on the skin under the middle of the palm, and the way the skin faces there (unit length). </summary>
     public Vector3 Point, Normal;
@@ -39,6 +52,159 @@ internal struct GripSurface
         var ball = from.Length() - Round;
         return Floor > 0f ? MathF.Min(ball, above + Floor) : ball;
     }
+
+    public readonly bool Within(Vector3 point, float distance) => Distance(point) <= distance;
+
+    public void Keep(Vector3 centre, float reach)
+    {
+    }
+}
+
+/// <summary>
+/// Another hand, as the fingers of the hand that holds it find it: its palm a slab as thick as a hand round a core
+/// from the wrist to the knuckles, and its thumb and fingers, round pieces from joint to joint. Any space will do, as
+/// for <see cref="GripSurface"/>.
+/// </summary>
+internal struct HandSurface : IGripSurface
+{
+    /// <summary> The palm's core: two corners at the wrist, then the little finger's and the index finger's knuckles. </summary>
+    public Vector3 WristA, WristB, KnuckleA, KnuckleB;
+
+    /// <summary> How far the palm's skin is from its core: half the hand's thickness. </summary>
+    public float PalmRound;
+
+    /// <summary> Round pieces of thumb and fingers, each from one end to the next: <see cref="Pieces"/> of them, and how thick they are about their middle line. </summary>
+    public PieceEnds Ends;
+    public int Pieces;
+    public float PieceRound;
+
+    /// <summary> The palm's core laid out from a wrist and its knuckles, narrower at the wrist (<see cref="WristShare"/>). </summary>
+    public static HandSurface Of(Vector3 wrist, Vector3 index, Vector3 little, float palmRound, float pieceRound)
+    {
+        var half = (index - little) * 0.5f;
+        var surface = new HandSurface { WristA = wrist + half * WristShare, WristB = wrist - half * WristShare, KnuckleA = little, KnuckleB = index, PalmRound = palmRound, PieceRound = pieceRound };
+        surface.PalmMiddle = (surface.WristA + surface.WristB + surface.KnuckleA + surface.KnuckleB) * 0.25f;
+        var normal = Vector3.Cross(surface.KnuckleB - surface.WristB, surface.KnuckleA - surface.WristA);
+        surface.PalmNormal = normal.LengthSquared() > 1e-14f ? Vector3.Normalize(normal) : Vector3.Zero;
+        float Off(Vector3 corner) => MathF.Abs(Vector3.Dot(corner - surface.PalmMiddle, surface.PalmNormal));
+        surface.PalmWarp = MathF.Max(MathF.Max(Off(surface.WristA), Off(surface.WristB)), MathF.Max(Off(surface.KnuckleA), Off(surface.KnuckleB)));
+        surface.PalmReach = MathF.Max(MathF.Max(Vector3.Distance(surface.PalmMiddle, surface.WristA), Vector3.Distance(surface.PalmMiddle, surface.WristB)),
+                                      MathF.Max(Vector3.Distance(surface.PalmMiddle, surface.KnuckleA), Vector3.Distance(surface.PalmMiddle, surface.KnuckleB))) + palmRound;
+        return surface;
+    }
+
+    /// <summary> Every point of the palm lies within <see cref="PalmReach"/> of here, and within <see cref="PalmWarp"/> of the plane through here at a right angle to <see cref="PalmNormal"/>: what is further off is not looked at closely. </summary>
+    public Vector3 PalmMiddle, PalmNormal;
+    public float PalmReach, PalmWarp;
+
+    /// <summary> How wide a palm is at the wrist, as a share of how wide it is at the knuckles. </summary>
+    public const float WristShare = 0.6f;
+
+    /// <summary> Adds a round piece from one point to another, while there is room. </summary>
+    public void Add(Vector3 from, Vector3 to)
+    {
+        if (Pieces >= PieceEnds.Length / 2)
+            return;
+        Ends[2 * Pieces] = from;
+        Ends[2 * Pieces + 1] = to;
+        Pieces++;
+    }
+
+    /// <summary> The palm lies further off than anything looked for: only the pieces count. </summary>
+    public bool PalmOut;
+
+    public void Keep(Vector3 centre, float reach)
+    {
+        PalmOut = PalmDistance(centre) > reach;
+        var kept = 0;
+        for (var i = 0; i < Pieces; i++)
+        {
+            var (a, b) = (Ends[2 * i], Ends[2 * i + 1]);
+            if (Segment(centre, a, b) - PieceRound > reach)
+                continue;
+            (Ends[2 * kept], Ends[2 * kept + 1]) = (a, b);
+            kept++;
+        }
+
+        Pieces = kept;
+    }
+
+    public readonly bool Within(Vector3 point, float distance)
+    {
+        var reach = PalmReach + distance;
+        if (!PalmOut && Vector3.DistanceSquared(point, PalmMiddle) <= reach * reach
+            && MathF.Abs(Vector3.Dot(point - PalmMiddle, PalmNormal)) - PalmWarp - PalmRound <= distance && PalmDistance(point) <= distance)
+            return true;
+
+        for (var i = 0; i < Pieces; i++)
+        {
+            var (a, b) = (Ends[2 * i], Ends[2 * i + 1]);
+            var near = 0.5f * Vector3.Distance(a, b) + PieceRound + distance;
+            if (Vector3.DistanceSquared(point, (a + b) * 0.5f) <= near * near && Segment(point, a, b) - PieceRound <= distance)
+                return true;
+        }
+
+        return false;
+    }
+
+    private readonly float PalmDistance(Vector3 point)
+        => MathF.Min(Vector3.Distance(point, ClosestOnTriangle(point, WristA, WristB, KnuckleA)),
+                     Vector3.Distance(point, ClosestOnTriangle(point, WristA, KnuckleA, KnuckleB))) - PalmRound;
+
+    public readonly float Distance(Vector3 point)
+    {
+        var d = PalmDistance(point);
+        for (var i = 0; i < Pieces; i++)
+            d = MathF.Min(d, Segment(point, Ends[2 * i], Ends[2 * i + 1]) - PieceRound);
+        return d;
+    }
+
+    private static float Segment(Vector3 p, Vector3 a, Vector3 b)
+    {
+        var ab = b - a;
+        var length = ab.LengthSquared();
+        var t = length < 1e-14f ? 0f : Math.Clamp(Vector3.Dot(p - a, ab) / length, 0f, 1f);
+        return Vector3.Distance(p, a + ab * t);
+    }
+
+    /// <summary> The point of a triangle closest to a point (as in Ericson, Real-Time Collision Detection, 5.1.5). </summary>
+    private static Vector3 ClosestOnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+    {
+        var ab = b - a;
+        var ac = c - a;
+        var ap = p - a;
+        var d1 = Vector3.Dot(ab, ap);
+        var d2 = Vector3.Dot(ac, ap);
+        if (d1 <= 0f && d2 <= 0f)
+            return a;
+
+        var bp = p - b;
+        var d3 = Vector3.Dot(ab, bp);
+        var d4 = Vector3.Dot(ac, bp);
+        if (d3 >= 0f && d4 <= d3)
+            return b;
+
+        var vc = d1 * d4 - d3 * d2;
+        if (vc <= 0f && d1 >= 0f && d3 <= 0f)
+            return a + ab * (d1 / (d1 - d3));
+
+        var cp = p - c;
+        var d5 = Vector3.Dot(ab, cp);
+        var d6 = Vector3.Dot(ac, cp);
+        if (d6 >= 0f && d5 <= d6)
+            return c;
+
+        var vb = d5 * d2 - d1 * d6;
+        if (vb <= 0f && d2 >= 0f && d6 <= 0f)
+            return a + ac * (d2 / (d2 - d6));
+
+        var va = d3 * d6 - d5 * d4;
+        if (va <= 0f && d4 - d3 >= 0f && d5 - d6 >= 0f)
+            return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+
+        var denominator = 1f / (va + vb + vc);
+        return a + ab * (vb * denominator) + ac * (vc * denominator);
+    }
 }
 
 /// <summary>
@@ -49,6 +215,9 @@ internal static class HandGrip
 {
     /// <summary> As many joints as a finger has at the most. </summary>
     public const int Joints = 3;
+
+    /// <summary> How many points along each piece of a finger are kept out of the skin, its far end the last. </summary>
+    private const int Samples = 3;
 
     /// <summary> One number per joint of five fingers (thumb first), then how far the thumb turns away from the fingers. </summary>
     public const int Slots = 5 * Joints + 1;
@@ -111,13 +280,27 @@ internal static class HandGrip
     /// <param name="pad"> How far above the skin the bone lies when the finger's pad is on it. </param>
     /// <param name="thumb"> The thumb: its limits are counted from where it is, and the rest of it is taken as it is. </param>
     /// <param name="angles"> How far each joint closes from where it is now, in radians; below zero opens it. One per joint. </param>
-    public static void Wrap(ReadOnlySpan<Vector3> points, Vector3 palm, Vector3 fingers, in GripSurface surface, float pad, bool thumb, Span<float> angles)
+    /// <param name="thumbOpen"> For a thumb: how much further than <see cref="ThumbLeast"/> its first joint may open, in degrees, to get out of what is under it. </param>
+    /// <param name="reach"> For a finger: the share of <see cref="Most"/> it closes to where nothing comes under it. </param>
+    /// <param name="thumbReach"> The same for a thumb, of <see cref="ThumbMost"/>: 0 closes it no further than the animation has it. </param>
+    /// <param name="hints"> How far each joint was closed a moment ago, in radians, to look from; empty to look from as far open as it goes. </param>
+    /// <param name="along"> Keep points all along each piece out of the skin, not only its far end: for something with edges or thin parts, which a piece could otherwise cut through. </param>
+    public static void Wrap<TSurface>(ReadOnlySpan<Vector3> points, Vector3 palm, Vector3 fingers, in TSurface surface, float pad, bool thumb, Span<float> angles,
+        float thumbOpen = 0f, float reach = 1f, ReadOnlySpan<float> hints = default, bool along = false, float thumbReach = 1f)
+        where TSurface : struct, IGripSurface
     {
         var joints = Math.Min(points.Length - 1, Math.Min(angles.Length, Joints));
+
+        // Only what the finger can get to from its base counts.
         var body = surface;
+        var whole = 0f;
+        for (var k = 0; k < joints; k++)
+            whole += (points[k + 1] - points[k]).Length();
+        body.Keep(points[0], whole + pad + 1e-4f);
         Span<Vector3> at = stackalloc Vector3[Joints + 1];
         Span<float> lengths = stackalloc float[Joints];
-        Span<Vector3> rest = stackalloc Vector3[Joints];
+        var samples = along ? Samples : 1;
+        Span<Vector3> rest = stackalloc Vector3[Samples * Joints];
         for (var k = 0; k <= joints; k++)
             at[k] = points[k];
         for (var k = 0; k < joints; k++)
@@ -150,55 +333,68 @@ internal static class HandGrip
                     bent = HandShape.Signed(Vector3.Normalize(before), Vector3.Normalize(flat), axis);
             }
 
-            var low = (thumb ? ThumbLeast(k) : Least(k)) * Degree - bent;
-            var high = (thumb ? ThumbMost(k) : Most(k)) * Degree - bent;
+            var low = (thumb ? ThumbLeast(k) - (k == 0 ? thumbOpen : 0f) : Least(k)) * Degree - bent;
+            var high = (thumb ? ThumbMost(k) * thumbReach : Most(k) * reach) * Degree - bent;
             if (high < low)
                 (low, high) = (high, low);
 
             // The part's own end, and everything after it: for a finger straight on from the part, for a thumb as it is.
+            // With along, points along each piece as well: a piece whose two ends lie on either side of an edge, or of
+            // something thin, would otherwise cut through it.
             var count = 0;
-            var along = 0f;
+            var gone = 0f;
             for (var j = k; j < joints; j++)
             {
-                along += lengths[j];
-                rest[count++] = thumb ? at[j + 1] - at[k] : direction * along;
+                for (var q = 1; q <= samples; q++)
+                {
+                    var share = q / (float)samples;
+                    rest[count++] = thumb ? Vector3.Lerp(at[j], at[j + 1], share) - at[k] : direction * (gone + share * lengths[j]);
+                }
+
+                gone += lengths[j];
             }
 
             var joint = at[k];
             var ends = rest[..count];
 
-            // From as far open as it goes, closing until something of it comes down onto the skin.
-            var found = high;
-            var last = low;
-            if (Above(ends, joint, axis, low, body, pad) <= 0f)
+            // From as far open as it goes, closing until something of it comes down onto the skin. Given where the
+            // joint was a moment ago, from there instead: opening first if that is in the skin now.
+            var start = k < hints.Length && float.IsFinite(hints[k]) ? Math.Clamp(hints[k], low, high) : low;
+            var hinted = k < hints.Length && float.IsFinite(hints[k]);
+            const float step = 3f * Degree, fine = 0.5f * Degree;
+            float found;
+            if (Touches(ends, joint, axis, start, body, pad))
             {
-                found = low;
+                // A finger that was on the skin a moment ago is mostly still about there.
+                if (hinted && start - fine > low && !Touches(ends, joint, axis, start - fine, body, pad))
+                {
+                    found = start - fine;
+                }
+                else
+                {
+                    var (open, closed) = (start, start);
+                    while (open > low && Touches(ends, joint, axis, open, body, pad))
+                        (closed, open) = (open, MathF.Max(open - step, low));
+                    found = open <= low && Touches(ends, joint, axis, low, body, pad) ? low : Settle(ends, joint, axis, open, closed, body, pad, along ? 9 : 16);
+                }
+            }
+            else if (hinted && start + fine < high && Touches(ends, joint, axis, start + fine, body, pad))
+            {
+                found = start;
             }
             else
             {
-                const float step = 3f * Degree;
-                for (var angle = MathF.Min(low + step, high); ; angle = MathF.Min(angle + step, high))
+                found = high;
+                var last = start;
+                for (var angle = MathF.Min(start + step, high); last < high; angle = MathF.Min(angle + step, high))
                 {
-                    if (Above(ends, joint, axis, angle, body, pad) <= 0f)
+                    if (Touches(ends, joint, axis, angle, body, pad))
                     {
-                        var (open, closed) = (last, angle);
-                        for (var i = 0; i < 16; i++)
-                        {
-                            var middle = 0.5f * (open + closed);
-                            if (Above(ends, joint, axis, middle, body, pad) <= 0f)
-                                closed = middle;
-                            else
-                                open = middle;
-                        }
-
-                        // The side that is still above the skin: on it, never in it.
-                        found = open;
+                        found = Settle(ends, joint, axis, last, angle, body, pad, along ? 9 : 16);
                         break;
                     }
 
                     last = angle;
-                    if (angle >= high)
-                        break;
                 }
             }
 
@@ -207,14 +403,34 @@ internal static class HandGrip
         }
     }
 
-    /// <summary> How far above the skin, less a pad, the nearest of a few points is once they are turned about a joint. </summary>
-    private static float Above(ReadOnlySpan<Vector3> ends, Vector3 joint, Vector3 axis, float angle, in GripSurface body, float pad)
+    /// <summary> Between an angle that keeps a finger out of the skin and one that does not, where it comes down onto it: on the side that is still above the skin, on it, never in it. </summary>
+    private static float Settle<TSurface>(ReadOnlySpan<Vector3> ends, Vector3 joint, Vector3 axis, float open, float closed, in TSurface body, float pad, int halvings)
+        where TSurface : struct, IGripSurface
+    {
+        for (var i = 0; i < halvings; i++)
+        {
+            var middle = 0.5f * (open + closed);
+            if (Touches(ends, joint, axis, middle, body, pad))
+                closed = middle;
+            else
+                open = middle;
+        }
+
+        return open;
+    }
+
+    /// <summary> Whether any of a few points comes down to a pad above the skin once they are turned about a joint. </summary>
+    private static bool Touches<TSurface>(ReadOnlySpan<Vector3> ends, Vector3 joint, Vector3 axis, float angle, in TSurface body, float pad)
+        where TSurface : struct, IGripSurface
     {
         var turn = Quaternion.CreateFromAxisAngle(axis, angle);
-        var least = float.MaxValue;
         foreach (var end in ends)
-            least = MathF.Min(least, body.Distance(joint + Vector3.Transform(end, turn)) - pad);
-        return least;
+        {
+            if (body.Within(joint + Vector3.Transform(end, turn), pad))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -266,4 +482,12 @@ internal static class HandGrip
 
         return (apart < 0f ? -1f : 1f) * MathF.Min(more, ThumbTurnMost * Degree);
     }
+}
+
+/// <summary> Room for the ends of a hand's round pieces: two for each of its thumb's and fingers' pieces. </summary>
+[InlineArray(Length)]
+internal struct PieceEnds
+{
+    public const int Length = 32;
+    private Vector3 first;
 }

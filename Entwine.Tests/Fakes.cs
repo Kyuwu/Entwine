@@ -137,21 +137,38 @@ internal sealed unsafe class FakeCharacter : IDisposable
         return new ReadOnlySpan<byte>(pose->ModelPose.Data + pose->ModelPose.Length, before.Length).SequenceEqual(before);
     }
 
+    private readonly Dictionary<string, FakeBone> rests = new();
+
     public FakeBone Rest(string name)
     {
+        if (rests.TryGetValue(name, out var known))
+            return known;
+
         foreach (var partial in Partials)
         {
             var index = partial.IndexOf(name);
             if (index >= 0)
-                return partial.Bones[index];
+                return rests[name] = partial.Bones[index];
         }
 
         throw new ArgumentException($"no bone {name}");
     }
 
+    // Where each bone asked for by name was found, per partial asked for: the pose is read thousands of times a scene.
+    private readonly Dictionary<(string, int), (int Partial, int Index)> found = new();
+
     /// <summary> The bone as it is in the pose right now, in model space. </summary>
     public Xform Now(string name, int partial = -1)
     {
+        if (found.TryGetValue((name, partial), out var at) && at.Index < poses[at.Partial]->ModelPose.Length)
+        {
+            var c = poses[at.Partial]->ModelPose.Data + at.Index;
+            return new Xform(
+                new Vector3(c->Translation.X, c->Translation.Y, c->Translation.Z),
+                new Quaternion(c->Rotation.X, c->Rotation.Y, c->Rotation.Z, c->Rotation.W),
+                new Vector3(c->Scale.X, c->Scale.Y, c->Scale.Z));
+        }
+
         for (var p = 0; p < Partials.Length; p++)
         {
             if (partial >= 0 && p != partial)
@@ -161,6 +178,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
             if (index < 0 || index >= poses[p]->ModelPose.Length)
                 continue;
 
+            found[(name, partial)] = (p, index);
             var t = poses[p]->ModelPose.Data + index;
             return new Xform(
                 new Vector3(t->Translation.X, t->Translation.Y, t->Translation.Z),
@@ -430,6 +448,9 @@ internal sealed unsafe class World
 
     /// <summary> Hands hold without turning their palms or closing their fingers: the arm reach on its own. </summary>
     public bool PlainHands;
+
+    /// <summary> Bodies open, bulge, jiggle and react by themselves as something goes in. Off unless a test is about that, so the older scenes keep as still as they were. </summary>
+    public bool Reactions;
     public float BlendTime = 0.25f;
     public TestMotion Test;
 
@@ -481,6 +502,7 @@ internal sealed unsafe class World
             Members[i].Editor = Editors[i];
         }
 
+        Engine.AutoReactions = Reactions;
         if (Enabled || Engine.HasWeight)
             Engine.Step(Members, Enabled, BlendTime, Test, dt, HandsEnabled);
 

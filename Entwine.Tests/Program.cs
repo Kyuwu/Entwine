@@ -47,6 +47,26 @@ if (args.Contains("twist"))
     return 0;
 }
 
+// "clasp" measures every hold of the twist scan: how far the held wrists bend and how far the hands pass into each
+// other, by kind of scene and the worst scenes; a word after it picks the scenes with that in their name.
+if (args.Contains("clasp"))
+{
+    var at = Array.IndexOf(args, "clasp");
+    ClaspTests.Trace = args.Contains("trace");
+    ClaspTests.Probe(at + 1 < args.Length && args[at + 1] != "trace" ? args[at + 1] : null);
+    return 0;
+}
+
+// "hands" draws a few typical holds to PNG files: "hands FOLDER WORD" writes FOLDER\hands-NAME-WORD.png; with
+// "debug" as well it prints how far each finger joint closes.
+if (args.Contains("hands"))
+{
+    var at = Array.IndexOf(args, "hands");
+    ClaspTests.Debug = args.Contains("debug");
+    ClaspTests.Draw(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now");
+    return 0;
+}
+
 // "pins" prints, frame by frame, how put-on hands and holding hands share a hand; "pinscan" tries a range of
 // distances and sways.
 if (args.Contains("pins"))
@@ -85,6 +105,15 @@ if (args.Contains("skin"))
     return 0;
 }
 
+// "entering" runs only the checks of what a body does by itself as something goes in.
+if (args.Contains("entering"))
+{
+    var only = new T { ShowPasses = args.Contains("all") };
+    EnteringTests.Run(only);
+    Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
+    return only.Failed == 0 ? 0 : 1;
+}
+
 // "hugs" tells the story of each hug hand-over case as it runs the checks; "steady" that of each case of hugs
 // turning away, the other not drawn, and walking up; "switchprobe" when one hand between two partners changes.
 HugHandOverTests.Verbose = args.Contains("hugs");
@@ -100,6 +129,7 @@ var scenes = t.Passed + t.Failed - solver;
 HandTests.Run(t);
 HandLookTests.Run(t);
 HoldSeatedTests.Run(t);
+ClaspChecks.Run(t);
 NaturalHoldTests.Run(t);
 HandSwitchTests.Run(t);
 EmoteTests.Run(t);
@@ -121,6 +151,7 @@ ShoulderFoldTests.Run(t);
 FarSideTests.Run(t);
 ActTests.Run(t);
 GiveTests.Run(t);
+EnteringTests.Run(t);
 FeelTests.Run(t);
 GestureTests.Run(t);
 ToyTests.Run(t);
@@ -141,6 +172,7 @@ var mailbox = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - pa
 CompanionTests.Run(t);
 PairCompanionTests.Run(t);
 PairLookTests.Run(t);
+CompanionFeatureTests.Run(t);
 var companions = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing - mailbox;
 GripTests.Run(t);
 SkinTests.Run(t);

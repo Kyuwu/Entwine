@@ -533,6 +533,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
         // A new frame: where the pairs' characters are is looked up anew.
         frame++;
 
+        // The pets that landed since the last frame, each on the companion it landed on (see CompanionService.Extras).
+        TakePets(tick);
+
         // What Glamourer remembers of companions that went is put back a moment after they went, once Glamourer no
         // longer counts them among the characters that are there.
         for (var i = forget.Count - 1; i >= 0; i--)
@@ -704,6 +707,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
             Move(companion, chara, user, facing, lead, dt, tick);
             Animate(companion, chara, tick);
+            Extras(companion, chara, there, tick);
 
             // Where one of the user's own came to rest while following: what its pairs are told, so it stands exactly
             // there on their screens too.
@@ -992,6 +996,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
     /// <summary> After a companion is gone: the plugins that dressed it are told, and it is noted to come back if it is to. </summary>
     private void Gone(Summoned companion, bool bringBack)
     {
+        ExtrasGone(companion);
         companion.Slot = -1;
         companion.Made = 0;
         companion.Member = null;
@@ -1167,6 +1172,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
 
         var redraw = Looks.AssignCollection(config, companion.ObjectIndex, userIndex, out var changed, out var collection);
+        redraw |= FileChanged(companion, again);
         if (again)
             companion.CollectionTries = 0;
         NoteCollection(companion, collection, tick);
@@ -1297,7 +1303,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
         switch (companion.Dress.Next(tick))
         {
             case LookStep.Apply:
-                var worn = Looks.Dress(companion.Config, companion.ObjectIndex, userIndex, companion.Dress.Fresh, out var applied);
+                if (FileWaits(companion, companion.Dress, tick))
+                    break;
+                var worn = FileDress(companion, out var applied) ?? Looks.Dress(companion.Config, companion.ObjectIndex, userIndex, companion.Dress.Fresh, out applied);
                 companion.GlamourerApplied |= applied;
                 companion.Dress.Report(worn, tick);
                 Told(companion, "what it wears", companion.Dress, worn);
@@ -1312,7 +1320,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
         switch (companion.Shape.Next(tick))
         {
             case LookStep.Apply:
-                var shaped = Looks.Shape(companion.Config, companion.ObjectIndex, userIndex, ref companion.CustomizeProfile);
+                if (FileWaits(companion, companion.Shape, tick))
+                    break;
+                var shaped = FileShape(companion) ?? Looks.Shape(companion.Config, companion.ObjectIndex, userIndex, ref companion.CustomizeProfile);
                 companion.Shape.Report(shaped, tick);
                 Told(companion, "its body shape", companion.Shape, shaped);
                 break;
@@ -1612,8 +1622,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         else
         {
             companion.Returning = false;
-            var spot = FollowSpots.Spot(user, heading.Angle, companion.Spot);
-            steer.Follow(spot, user, userFacing, dt, heading.Speed);
+            FollowStep(companion, user, userFacing, heading, dt);
             if (steer.Teleported)
                 FileLog.Write($"companions: {companion.Name} was too far behind and is put on its spot");
 

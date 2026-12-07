@@ -115,7 +115,7 @@ internal sealed class Heading
 /// away, so a user who stands still, or shuffles, sees it stand still too. Pure arithmetic on the ground plane: the
 /// height of the ground is somebody else's business.
 /// </summary>
-internal sealed class Steering
+internal sealed partial class Steering
 {
     /// <summary> Within this of its spot, and slow, it has arrived. </summary>
     public const float ArriveWithin = 0.12f;
@@ -218,9 +218,10 @@ internal sealed class Steering
     /// One frame of following. <paramref name="spot"/> is where it should stand, <paramref name="user"/> where the
     /// user is (to look at while standing), <paramref name="userFacing"/> the way to face after being put on its spot,
     /// and <paramref name="userSpeed"/> how fast the user moves over the ground, which decides how much faster than a
-    /// plain run it may go to catch up.
+    /// plain run it may go to catch up. <paramref name="via"/> is a point on the way to head for first, round a wall
+    /// (see <see cref="PathFollower"/>), and <paramref name="wayLeft"/> how long the way still is that way.
     /// </summary>
-    public void Follow(Vector3 spot, Vector3 user, float userFacing, float dt, float userSpeed = 0f)
+    public void Follow(Vector3 spot, Vector3 user, float userFacing, float dt, float userSpeed = 0f, Vector3? via = null, float wayLeft = 0f)
     {
         Teleported = false;
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.1f) : 0f;
@@ -272,7 +273,9 @@ internal sealed class Steering
         var wanted = 0f;
         if (!Arrived)
         {
-            running = running ? distance > WalkWithin : distance > RunBeyond;
+            // Round a wall the way is longer than the straight line: it runs and keeps its speed by that.
+            var far = float.IsFinite(wayLeft) ? MathF.Max(distance, wayLeft) : distance;
+            running = running ? far > WalkWithin : far > RunBeyond;
 
             // Walking and running at the game's own speeds, which the animations fit, and a little faster the
             // further back it is, so that it closes up on a user who keeps moving. How much faster goes by the
@@ -280,11 +283,11 @@ internal sealed class Steering
             userSpeed = float.IsFinite(userSpeed) ? MathF.Max(userSpeed, 0f) : 0f;
             var most = MathF.Max(userSpeed - RunSpeed + CatchUp, 0f);
             var cruise = running
-                ? MathF.Min(RunSpeed + MathF.Min(1.2f * MathF.Max(distance - 1f, 0f), most), TopSpeed)
-                : WalkSpeed + Math.Clamp(0.8f * (distance - 0.4f), 0f, 0.7f);
+                ? MathF.Min(RunSpeed + MathF.Min(1.2f * MathF.Max(far - 1f, 0f), most), TopSpeed)
+                : WalkSpeed + Math.Clamp(0.8f * (far - 0.4f), 0f, 0.7f);
 
             // Never faster than it can brake before its spot, and never so slow that it does not get there.
-            var canBrake = MathF.Sqrt(2f * Brake * MathF.Max(distance - ArriveWithin * 0.5f, 0f));
+            var canBrake = MathF.Sqrt(2f * Brake * MathF.Max(far - ArriveWithin * 0.5f, 0f));
             wanted = MathF.Min(cruise, MathF.Max(canBrake, 0.35f));
         }
         else
@@ -298,7 +301,11 @@ internal sealed class Steering
 
         if (!Arrived && distance > 1e-4f)
         {
-            var direction = RoundTheUser(to / distance, user);
+            var straight = to / distance;
+            if (via is { } point && point - Position is var leg && (leg with { Y = 0f }).LengthSquared() > 1e-6f)
+                straight = Vector3.Normalize(leg with { Y = 0f });
+
+            var direction = RoundTheUser(straight, user);
             Position += direction * MathF.Min(Speed * dt, distance);
             if (Speed > 0.25f)
                 Facing = TurnToward(Facing, MathF.Atan2(direction.X, direction.Z), TurnMoving * dt);

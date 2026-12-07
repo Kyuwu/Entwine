@@ -25,8 +25,16 @@ internal static class HandShape
     /// <summary> ...and at most this many, so the fingers can close around the other hand's edge. </summary>
     public const float CrossAtMost = 130f;
 
-    /// <summary> The most a wrist bends sideways to get there, in degrees. </summary>
+    /// <summary> The most a wrist bends sideways to get there, in degrees, where which side is not known. </summary>
     public const float WristSideways = 30f;
+
+    /// <summary>
+    /// How far a held wrist bends at the most, in degrees: toward the palm (flexion), back (extension), toward the thumb
+    /// (radial) and toward the little finger (ulnar). A wrist goes to about 80, 70, 20 and 30 by itself (the usual
+    /// ranges of motion) and looks strained well before the first two; these keep a margin, past which the rest of the
+    /// turn is left to the forearm and the arm. An animation that bends a wrist further keeps its own bend.
+    /// </summary>
+    public const float FlexMost = 50f, ExtendMost = 45f, RadialMost = 18f, UlnarMost = 28f;
 
     /// <summary> A held wrist follows where it should be with this much delay, in seconds... </summary>
     public const float WristSettle = 0.05f;
@@ -344,7 +352,12 @@ internal static class HandShape
     /// <param name="palmWanted"> Unit direction the palm should face. </param>
     /// <param name="fingersWanted"> Where the fingers should point to lie across the other hand, or zero. </param>
     /// <param name="fingersKept"> Where the fingers pointed last frame, or zero. </param>
-    public static Quaternion HeldTurn(Vector3 palmNow, Vector3 fingersNow, Vector3 palmWanted, Vector3 fingersWanted, Vector3 fingersKept)
+    /// <param name="radialSign">
+    /// Which way round the palm's direction a turn takes the fingers toward the thumb: 1, or -1 for a hand whose positive
+    /// turns go toward the little finger; then the bend goes no further than <see cref="RadialMost"/> that way and
+    /// <see cref="UlnarMost"/> the other. 0: <see cref="WristSideways"/> either way.
+    /// </param>
+    public static Quaternion HeldTurn(Vector3 palmNow, Vector3 fingersNow, Vector3 palmWanted, Vector3 fingersWanted, Vector3 fingersKept, float radialSign = 0f)
     {
         // Where the fingers point by themselves: where they point now, laid flat against the wanted palm.
         var natural = Flat(fingersNow, palmWanted);
@@ -369,7 +382,8 @@ internal static class HandShape
         {
             // Fingers wanted the opposite way could be reached round either side, so that asks for no bend at all.
             var angle = Signed(natural, Vector3.Normalize(wanted), palmWanted);
-            var bend = Math.Clamp(angle, -WristSideways * Degree, WristSideways * Degree)
+            var (low, high) = radialSign > 0f ? (-UlnarMost, RadialMost) : radialSign < 0f ? (-RadialMost, UlnarMost) : (-WristSideways, WristSideways);
+            var bend = Math.Clamp(angle, low * Degree, high * Degree)
                        * (1f - DeformMath.SmoothStep(140f * Degree, 178f * Degree, MathF.Abs(angle)));
             fingers = Vector3.Transform(natural, Quaternion.CreateFromAxisAngle(palmWanted, bend));
         }
@@ -379,6 +393,54 @@ internal static class HandShape
 
     /// <summary> A direction with the part along <paramref name="normal"/> taken out. Not unit length. </summary>
     private static Vector3 Flat(Vector3 direction, Vector3 normal) => direction - normal * Vector3.Dot(direction, normal);
+
+    /// <summary> How far a wrist may bend each way, in degrees: toward the palm, back, toward the thumb, toward the little finger. </summary>
+    public readonly record struct WristLimits(float Flex, float Extend, float Radial, float Ulnar)
+    {
+        public static readonly WristLimits Held = new(FlexMost, ExtendMost, RadialMost, UlnarMost);
+
+        /// <summary> These, or further where the animation itself bends the wrist further: what it does by itself stays. </summary>
+        public WristLimits Allowing(float flex, float side)
+            => new(MathF.Max(Flex, flex), MathF.Max(Extend, -flex), MathF.Max(Radial, side), MathF.Max(Ulnar, -side));
+    }
+
+    /// <summary>
+    /// How a hand is bent against its forearm, in degrees: toward the palm above zero (flexion) or back below it
+    /// (extension), and toward the thumb above zero (radial) or the little finger below it (ulnar). The hand is turned
+    /// by <paramref name="turn"/> from its own axes into the forearm's.
+    /// </summary>
+    /// <param name="along"> The forearm's direction, elbow to wrist, in the forearm bone's axes; unit length. </param>
+    /// <param name="fingers"> Wrist to the middle finger's base, in the hand bone's axes; unit length. </param>
+    /// <param name="palm"> The way the palm faces, in the hand bone's axes, at a right angle to the fingers; unit length. </param>
+    /// <param name="radial"> Toward the thumb's side, in the hand bone's axes, at a right angle to both; unit length. </param>
+    public static (float Flex, float Side) WristAngles(Quaternion turn, Vector3 along, Vector3 fingers, Vector3 palm, Vector3 radial)
+    {
+        var fd = Vector3.Dot(along, Vector3.Transform(fingers, turn));
+        var fn = Vector3.Dot(along, Vector3.Transform(palm, turn));
+        var fr = Vector3.Dot(along, Vector3.Transform(radial, turn));
+        return (MathF.Atan2(-fn, fd) / Degree, MathF.Asin(Math.Clamp(-fr, -1f, 1f)) / Degree);
+    }
+
+    /// <summary>
+    /// A hand's turn against its forearm (see <see cref="WristAngles"/>) brought within <paramref name="limits"/> by the
+    /// least turn of the hand that does it: about a line at a right angle to the forearm, so how far round the forearm
+    /// the hand is stays as it was. Changes smoothly with the turn asked for, so a hand that meets a limit stops there
+    /// instead of snapping.
+    /// </summary>
+    public static Quaternion KeepWrist(Quaternion turn, Vector3 along, Vector3 fingers, Vector3 palm, Vector3 radial, in WristLimits limits)
+    {
+        var (flex, side) = WristAngles(turn, along, fingers, palm, radial);
+        var keptFlex = Math.Clamp(flex, -limits.Extend, limits.Flex);
+        var keptSide = Math.Clamp(side, -limits.Ulnar, limits.Radial);
+        if (!float.IsFinite(flex + side) || (keptFlex == flex && keptSide == side))
+            return turn;
+
+        // Where the forearm would have to point, seen from the hand as it is, for the bend kept; the hand turns so it does.
+        var (sinFlex, cosFlex) = MathF.SinCos(keptFlex * Degree);
+        var (sinSide, cosSide) = MathF.SinCos(keptSide * Degree);
+        var seen = Vector3.Transform(fingers, turn) * (cosSide * cosFlex) - Vector3.Transform(palm, turn) * (cosSide * sinFlex) - Vector3.Transform(radial, turn) * sinSide;
+        return Quaternion.Normalize(DeformMath.FromTo(Vector3.Normalize(seen), along) * turn);
+    }
 
     /// <summary>
     /// The turn that brings a forearm from one direction to another the way an elbow does it: about the elbow's

@@ -15,6 +15,9 @@ public enum CompanionLook
 
     /// <summary> Left alone: the game's own copy of the user's character, and whatever Glamourer does by itself for the companion's name. </summary>
     Leave,
+
+    /// <summary> A look somebody saved to a file for the user (an MCDF from Lightless or Mare): its mods, its glamour and its body (see <see cref="CompanionConfig.LookFile"/>). </summary>
+    File,
 }
 
 /// <summary> Which Penumbra collection a companion's mods come from. </summary>
@@ -113,6 +116,18 @@ public class CompanionConfig
     /// </summary>
     public bool StandsInMe { get; set; }
 
+    /// <summary> The MCDF file its look comes from while <see cref="Look"/> is <see cref="CompanionLook.File"/>: a full path on this computer. </summary>
+    public string LookFile { get; set; } = string.Empty;
+
+    /// <summary> What it does when somebody pets it on this screen: nothing, a lean of its head into the hand, or that and now and then a small happy emote. </summary>
+    public CompanionReaction Reacts { get; set; } = CompanionReaction.Lean;
+
+    /// <summary> While it follows, it walks right beside the user's free hand and holds it, at the user's pace, and keeps holding when they stop. </summary>
+    public bool HandInHand { get; set; }
+
+    /// <summary> The emotes and poses on its wheel, by their rows in the game's Emote sheet, in order; null for the ready-made ones. </summary>
+    public List<uint>? Wheel { get; set; }
+
     /// <summary>
     /// Entwine assigned a collection to this companion's name in Penumbra, which Penumbra remembers. With the choice
     /// back on "Penumbra's own choice", that assignment is taken away again the next time the companion is out.
@@ -134,9 +149,17 @@ public class CompanionConfig
             Profile = CompanionProfile.Leave;
         if (!Enum.IsDefined(LooksAtMe))
             LooksAtMe = CompanionGaze.WhenTargeted;
+        if (!Enum.IsDefined(Reacts))
+            Reacts = CompanionReaction.Lean;
+        LookFile = (LookFile ?? string.Empty).Trim();
+        if (LookFile.Length > 1024)
+            LookFile = string.Empty;
+        Wheel = CompanionWheel.Tidy(Wheel);
 
         // A choice without the thing chosen is no choice.
         if (Look == CompanionLook.Design && Design == Guid.Empty)
+            Look = CompanionLook.Me;
+        if (Look == CompanionLook.File && LookFile.Length == 0)
             Look = CompanionLook.Me;
         if (Collection == CompanionCollection.Chosen && CollectionId == Guid.Empty)
             Collection = CompanionCollection.Mine;

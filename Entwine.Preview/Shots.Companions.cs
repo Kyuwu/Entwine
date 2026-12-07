@@ -176,6 +176,7 @@ internal static partial class Shots
         Shoot("companions-parts", settings, new Vector2(800, 760));
 
         PairsCompanionShots();
+        CompanionMoreShots();
     }
 
     /// <summary> A pair's companion as the Companions tab lists it. </summary>
@@ -231,6 +232,6 @@ internal static partial class Shots
 
     // Where the drop-downs of the details are in a 470 px window with two companions listed (and the line for pairs
     // under them), to open them for a picture.
-    private static readonly Vector2 LookCombo = new(370, 516);
-    private static readonly Vector2 EmoteCombo = new(350, 848);
+    private static readonly Vector2 LookCombo = new(370, 609);
+    private static readonly Vector2 EmoteCombo = new(330, 941);
 }

@@ -130,7 +130,7 @@ internal sealed partial class SpotState
 }
 
 /// <summary> One socket on one character. </summary>
-internal sealed class SocketState
+internal sealed partial class SocketState
 {
     public readonly Member Owner;
     public SocketSetup Setup;
@@ -268,6 +268,22 @@ internal sealed class HandState
 
     /// <summary> How the hand was turned this frame, for the fingers to work from. </summary>
     public Quaternion AppliedTurn = Quaternion.Identity;
+
+    /// <summary>
+    /// How far the base of the thumb stands out beyond the palm's skin, in world metres: two palms held together leave
+    /// that much room between them, so neither thumb's base ends up inside the other hand.
+    /// </summary>
+    public float Thenar;
+
+    /// <summary>
+    /// The hand holds another palm to palm this frame, and its fingers close onto that hand once both arms are where
+    /// they go (LinkEngine.CloseHeldFingers): how much of that shows, 0 to 1. Zero for any other hold.
+    /// </summary>
+    public float Clasp;
+
+    /// <summary> How far each joint of the hand is closed onto the other hand, eased from frame to frame (see HandGrip.Wrap), how far it was found to go, how fast it moves, and the step that was for. </summary>
+    public readonly float[] ClaspWrap = new float[HandGrip.Slots], ClaspFound = new float[HandGrip.Slots], ClaspSpeed = new float[HandGrip.Slots];
+    public long ClaspStep = -10;
 
     // The arrangement of a held pair, kept on the hand with the lower Id: from this palm to the other, and
     // which way this hand's and the other hand's fingers point. World directions.
@@ -1014,6 +1030,9 @@ internal sealed partial class LinkEngine
         // Whoever looks at the user turns its head first of all: everything after goes by the body as it is then.
         var gazing = Gazes(members, enabled, dt);
 
+        // And a head under a petting hand leans into it, on top of the look (see LinkEngine.Companion).
+        gazing |= Leans(members, enabled, dt);
+
         foreach (var member in members)
             Read(member);
 
@@ -1056,6 +1075,7 @@ internal sealed partial class LinkEngine
         PairHugs(members, enabled && handsEnabled, blendTime, dt);
         var leaned = LeanForHugs(members, blendTime, dt);
         var gave = WriteGive(members, dt);
+        gave |= WriteReactions(members, blendTime, dt);
         if (leaned || gave)
         {
             foreach (var member in members)
@@ -1071,6 +1091,7 @@ internal sealed partial class LinkEngine
                 UpdatePlug(plug, members, enabled, blendTime, dt);
         }
 
+        SenseEntering(members, enabled, dt);
         PairHands(members, enabled && handsEnabled, dt);
         PairSpots(members, enabled && handsEnabled, dt);
 
@@ -1080,7 +1101,9 @@ internal sealed partial class LinkEngine
             foreach (var socket in member.Sockets)
             {
                 UpdateSocket(socket, enabled, blendTime, dt);
-                any |= socket.Weight > 0f;
+                WriteOpening(socket);
+                WriteBulge(socket);
+                any |= socket.Weight > 0f || socket.Enter.Active;
             }
 
             foreach (var plug in member.Plugs)
@@ -1107,8 +1130,11 @@ internal sealed partial class LinkEngine
 
             // A hug fades out too, also between characters whose hands take no part; and a body goes on swinging
             // after the hand that petted it has gone.
-            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero;
+            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active;
         }
+
+        // Hands held palm to palm close their fingers onto each other once both arms are where they go.
+        CloseHeldFingers(members, dt);
 
         HasWeight = any;
     }
@@ -1819,7 +1845,12 @@ internal sealed partial class LinkEngine
         socket.Weight = DeformMath.Ease(socket.Weight, on ? 1f : 0f, ref socket.WeightVelocity, dt, blendTime);
 
         var amount = socket.Amount * socket.Weight;
-        if (amount <= 0f || !socket.Found || !socket.Owner.Ready)
+
+        // A ready-made socket that opens by itself widens its own bone as far as it is open instead (Entering.cs).
+        var enter = socket.Enter;
+        var open = enter.Open * socket.Weight;
+        var mix = enter.DriveMix;
+        if ((amount <= 0f && open * mix <= 0f) || !socket.Found || !socket.Owner.Ready)
             return;
 
         var reactions = socket.Setup.Reactions;
@@ -1827,14 +1858,15 @@ internal sealed partial class LinkEngine
             return;
 
         var editor = socket.Owner.Editor!;
-        var girth = Math.Clamp(socket.Girth, 0.25f, 4f);
         for (var i = 0; i < reactions.Count; i++)
         {
             var reaction = reactions[i];
             if (reaction == null || string.IsNullOrWhiteSpace(reaction.Bone))
                 continue;
 
-            var strength = Shape(reaction, amount);
+            var own = mix > 0f && reaction.Bone == socket.Setup.Bone;
+            var girth = Math.Clamp(own ? socket.Girth + (enter.Girth - socket.Girth) * mix : socket.Girth, 0.25f, 4f);
+            var strength = Shape(reaction, own ? amount + (open - amount) * mix : amount);
             if (strength <= 0f)
                 continue;
 
@@ -2041,6 +2073,14 @@ internal sealed partial class LinkEngine
             hand.FingerJoints[finger] = joints;
         }
 
+        // The thumb's base sits in the ball of the thumb, out on the palm's side of it.
+        hand.Thenar = 0f;
+        if (hand.FingerJoints[HandState.Thumb] > 0 && editor.TryGet(hand.Fingers[HandState.Thumb * 3], out var thumbBase))
+        {
+            var stands = Vector3.Dot(thumbBase.Pos - wrist, hand.PalmModel) * editor.WorldPerModel + (HandGrip.PadShare - HandShape.HalfThickness) * hand.PalmLength;
+            hand.Thenar = Math.Clamp(stands, 0f, ThenarMost * hand.PalmLength);
+        }
+
         // The twist bone has to hang on the forearm beside the hand. One that carries the hand itself is left
         // alone: turning it would turn the hand a second time.
         var twist = editor.Find(hand.TwistName);
@@ -2049,6 +2089,15 @@ internal sealed partial class LinkEngine
                         && !editor.IsDescendant(twist.Partial, hand.End.Index, twist.Index))
             hand.Twist = twist;
     }
+
+    /// <summary> The most room a thumb's base is given between two palms, as a share of the hand's length. </summary>
+    private const float ThenarMost = 0.25f;
+
+    /// <summary> How far apart two held palms are at their middles, in world metres, beyond their skins touching: room for the bigger thumb's base, once the hold is firm. </summary>
+    public static float Hollow(HandState a, HandState b) => MathF.Max(a.Thenar, b.Thenar) * DeformMath.SmoothStep(HollowFrom, 1f, MathF.Min(a.Weight, b.Weight));
+
+    /// <summary> How firmly two hands hold (HandState.Weight) before the room for the balls of their thumbs begins to open between their palms: a hold being dragged about makes no room, so the arms go as they would without it. </summary>
+    private const float HollowFrom = 0.9f;
 
     /// <summary> For the log: three independent signs of which side of the hand is the palm, to check the reading against. </summary>
     private static string DescribePalm(HandState hand, PoseEditor editor)
@@ -2350,7 +2399,7 @@ internal sealed partial class LinkEngine
                 var holding = ReferenceEquals(a.Partner, b) && ReferenceEquals(b.Partner, a);
                 if (TooFar(a, b))
                     continue;
-                var resume = !holding && Resumes(a, b);
+                var resume = !holding && (Resumes(a, b) || WalkHolds(a, b));
                 var gap = holding ? HeldGapOf(a, b) : Vector3.Distance(a.GripWorld, b.GripWorld);
                 var limit = MathF.Max(a.Setup.GrabDistance, b.Setup.GrabDistance) * (holding || resume ? StayFactor : 1f);
                 if (gap >= limit)
@@ -4308,6 +4357,7 @@ internal sealed partial class LinkEngine
     {
         hand.Holding = false;
         hand.Hugging = false;
+        hand.Clasp = 0f;
 
         // Changing partners: let go of the old hand first, then take the new one. Under an emote all the way, as the
         // emote's arm may be far from the hold by then.
@@ -4387,8 +4437,9 @@ internal sealed partial class LinkEngine
         var editor = hand.Owner.Editor!;
 
         // Palm against palm: each palm turns to face the other, each hand stays on its own side of the meeting
-        // point by half its thickness so the two touch instead of sitting inside each other, and the hands lie
-        // across each other so the fingers have somewhere to close.
+        // point by half its thickness so the two touch instead of sitting inside each other, and by half the room
+        // the balls of the thumbs take between them, and the hands lie across each other so the fingers have
+        // somewhere to close.
         var target = meet;
         var palmTarget = Vector3.Zero;
         var fingersTarget = Vector3.Zero;
@@ -4400,7 +4451,7 @@ internal sealed partial class LinkEngine
             PairContact(lead, first ? partner : hand, meet, dt);
 
             var mine = first ? lead.Contact : -lead.Contact;
-            target = meet - mine * (HandShape.HalfThickness * hand.PalmLength);
+            target = meet - mine * (HandShape.HalfThickness * hand.PalmLength + 0.5f * Hollow(hand, partner));
             palmTarget = editor.DirectionToModel(mine);
 
             var fingers = first ? lead.ContactFingers : lead.ContactFingersOther;
@@ -4432,7 +4483,11 @@ internal sealed partial class LinkEngine
         // Fading moves the point the hand goes to, so the arm's bones always keep their length.
         var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(hand.GripWorld, target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt);
 
-        if (hand.HasPalm && hand.Setup.FingerCurl > 0f)
+        // Palm to palm the fingers close onto the other hand once its arm too is where it goes (CloseHeldFingers);
+        // otherwise as far as they are set to.
+        if (facing)
+            hand.Clasp = Math.Clamp(hand.Setup.FingerCurl / ClaspCurl, 0f, 1f) * hand.Weight;
+        else if (hand.HasPalm && hand.Setup.FingerCurl > 0f)
             CurlFingers(hand, Math.Clamp(hand.Setup.FingerCurl, 0f, 1f) * hand.Weight);
 
         hand.Holding = true;
@@ -4529,6 +4584,15 @@ internal sealed partial class LinkEngine
         // Where the animation has the wrist: the hand bone's turn against the forearm bone's.
         var animated = Quaternion.Normalize(Quaternion.Conjugate(hand.RestLower.Rot) * hand.RestEnd.Rot);
 
+        // How far the wrist may bend: as far as a wrist goes, or as far as the animation itself bends it.
+        var axes = facing ? WristAxes(hand, lowerDirection) : default;
+        var allowed = HandShape.WristLimits.Held;
+        if (facing)
+        {
+            var (flex, side) = HandShape.WristAngles(animated, axes.Along, axes.Fingers, axes.Palm, axes.Radial);
+            allowed = allowed.Allowing(flex, side);
+        }
+
         // The grip point sits off the wrist and turns with the hand, so the wrist target is refined a few times.
         for (var pass = 0; pass < 5; pass++)
         {
@@ -4607,8 +4671,12 @@ internal sealed partial class LinkEngine
                 ? Vector3.Transform(hand.FingersModel, Quaternion.Normalize(forearmBone * hand.WristJoint * Quaternion.Conjugate(hand.RestEnd.Rot)))
                 : Vector3.Zero;
 
-            var held = HandShape.HeldTurn(palmNow, fingersNow, palmTarget, fingersTarget, kept);
+            var held = HandShape.HeldTurn(palmNow, fingersNow, palmTarget, fingersTarget, kept, hand.IsRight ? -1f : 1f);
             var wanted = Quaternion.Normalize(Quaternion.Conjugate(forearmBone) * held * carriedHand);
+
+            // Never bent further than a wrist goes, however the hold would have the hand: what is left over is the
+            // arrangement's to find (see HandShape.ContactNormal), not the wrist's to break.
+            wanted = HandShape.KeepWrist(wanted, axes.Along, axes.Fingers, axes.Palm, axes.Radial, allowed);
 
             // The hold takes the wrist that far from where the animation has it, by as much as it has taken
             // hold. Which way round that is goes on from last frame (see HandShape.WayRound); and however far round
@@ -4635,8 +4703,9 @@ internal sealed partial class LinkEngine
             (solve.Off, solve.Roll) = (off, float.IsFinite(roll) ? rolled : 0f);
 
             // And the wrist goes there from where it was last frame, never faster than a wrist turns.
-            var joint = Quaternion.Normalize(animated * HandShape.Part(off, weight));
+            var joint = HandShape.KeepWrist(Quaternion.Normalize(animated * HandShape.Part(off, weight)), axes.Along, axes.Fingers, axes.Palm, axes.Radial, allowed);
             solve.Joint = wristContinued ? HandShape.Follow(hand.WristJoint, joint, dt, most) : joint;
+            solve.Joint = HandShape.KeepWrist(solve.Joint, axes.Along, axes.Fingers, axes.Palm, axes.Radial, allowed);
 
             var turned = Quaternion.Normalize(forearmBone * solve.Joint * Quaternion.Conjugate(hand.RestEnd.Rot));
             solve.HandTurn = turned;
@@ -4647,6 +4716,18 @@ internal sealed partial class LinkEngine
         }
 
         return solve;
+    }
+
+    /// <summary> What a wrist's bend is told by (see HandShape.WristAngles): the forearm in the forearm bone's own axes, the fingers, palm and thumb's side in the hand bone's. </summary>
+    private readonly record struct WristAxis(Vector3 Along, Vector3 Fingers, Vector3 Palm, Vector3 Radial);
+
+    private static WristAxis WristAxes(HandState hand, Vector3 forearm)
+    {
+        var inHand = Quaternion.Conjugate(hand.RestEnd.Rot);
+        var fingers = Vector3.Normalize(Vector3.Transform(hand.FingersModel, inHand));
+        var palm = Vector3.Normalize(Vector3.Transform(hand.PalmModel, inHand));
+        var radial = hand.IsRight ? Vector3.Cross(fingers, palm) : Vector3.Cross(palm, fingers);
+        return new WristAxis(Vector3.Normalize(Vector3.Transform(forearm, Quaternion.Conjugate(hand.RestLower.Rot))), fingers, palm, radial);
     }
 
     /// <summary> The most a held wrist is rolled round its forearm from where the animation has it, and the most a forearm round its own length, in degrees. </summary>
@@ -4794,6 +4875,186 @@ internal sealed partial class LinkEngine
 
         hand.AppliedTurn = solve.HandTurn;
         return solve.Shortfall;
+    }
+
+    /// <summary> The finger setting (HandSetup.FingerCurl) from which held fingers close all the way onto the other hand; below it they close that share of the way. </summary>
+    private const float ClaspCurl = 0.6f;
+
+    /// <summary> How much further than usual a holding thumb may open, in degrees, to come out of the other hand's way. </summary>
+    private const float ClaspThumbOpen = 45f;
+
+    /// <summary>
+    /// A held finger's joint on its way to where it closes onto the other hand, in radians: most of the way within
+    /// <see cref="ClaspSettle"/>, never faster than <see cref="ClaspCloses"/> closing or <see cref="ClaspOpens"/>
+    /// opening, and changing pace no faster than <see cref="ClaspPace"/> (and no more in one frame than in a sixtieth of
+    /// a second), so it neither snaps nor flicks back and forth however the other hand moves under it, at any frame
+    /// rate. <paramref name="speed"/> is the joint's own, kept from frame to frame.
+    /// </summary>
+    private static float FingerToward(float angle, float wanted, ref float speed, float dt)
+    {
+        if (dt <= 0f)
+            return angle;
+
+        var degree = DeformMath.RadiansPerDegree;
+        var aim = Math.Clamp((wanted - angle) / ClaspSettle, -ClaspOpens * degree, ClaspCloses * degree);
+        var pace = ClaspPace * degree * MathF.Min(dt, 1f / 60f);
+        speed += Math.Clamp(aim - speed, -pace, pace);
+        var next = angle + speed * dt;
+        if ((wanted - angle) * (wanted - next) <= 0f)
+        {
+            // Not past where it goes, and still once there.
+            speed = 0f;
+            return wanted;
+        }
+
+        return next;
+    }
+
+    /// <summary> See <see cref="FingerToward"/>: seconds, degrees a second, and degrees a second each second. </summary>
+    private const float ClaspSettle = 0.06f, ClaspCloses = 150f, ClaspOpens = 400f, ClaspPace = 5000f;
+
+    /// <summary> How far a finger of a holding hand closes where nothing of the other hand comes under it, as a share of how far it can. </summary>
+    private const float ClaspReach = 0.7f;
+
+    /// <summary>
+    /// The fingers of hands that hold each other palm to palm, once every arm has been written this frame: each closes
+    /// onto the other hand as it is now, its pad on the skin, not inside, as a hand closes round a hand. Thumbs first,
+    /// opened out of the other hand's way where they are in it and otherwise left as the animation has them, on the
+    /// outside; then the fingers of the hand of each pair that keeps the arrangement, which find the other hand's thumb
+    /// where that went and its fingers as they were closed a moment ago; then the other hand's fingers, which find
+    /// those fingers closed. Eased from frame to frame, so a finger never snaps: one the other hand comes down on opens
+    /// quickly, one with room closes gently.
+    /// </summary>
+    private void CloseHeldFingers(IReadOnlyList<Member> members, float dt)
+    {
+        for (var phase = 0; phase < 3; phase++)
+        {
+            foreach (var member in members)
+            {
+                foreach (var hand in member.Hands)
+                {
+                    if (hand.Clasp <= 0f || !hand.Holding || hand.Partner is not { } partner || !partner.Holding || partner.Clasp <= 0f
+                        || hand.Owner.Editor is not { } editor || partner.Owner.Editor is not { } other)
+                        continue;
+
+                    // The second phase is for the first hand of a pair, the third for the second.
+                    if (phase > 0 && (phase == 1) != (hand.Id < partner.Id))
+                        continue;
+
+                    ClaspFingers(hand, editor, partner, other, phase, dt);
+                }
+            }
+        }
+    }
+
+    /// <summary> One phase of <see cref="CloseHeldFingers"/> for one hand: 0 its thumb, 1 or 2 its fingers. </summary>
+    private void ClaspFingers(HandState hand, PoseEditor editor, HandState partner, PoseEditor other, int phase, float dt)
+    {
+        var palm = Vector3.Transform(hand.PalmModel, hand.AppliedTurn);
+        var fingers = Vector3.Transform(hand.FingersModel, hand.AppliedTurn);
+        if (!float.IsFinite(palm.X + palm.Y + palm.Z + fingers.X + fingers.Y + fingers.Z) || palm.LengthSquared() < 1e-8f || fingers.LengthSquared() < 1e-8f)
+            return;
+
+        (palm, fingers) = (Vector3.Normalize(palm), Vector3.Normalize(fingers));
+        var thumb = phase == 0;
+        var (from, to) = thumb ? (HandState.Thumb, HandState.Thumb) : (HandState.Index, HandState.Little);
+        Span<float> wanted = stackalloc float[HandGrip.Slots];
+        wanted.Clear();
+        var continued = hand.ClaspStep >= stepCount - 1;
+
+        // Where the fingers close to is worked out every other frame, the two hands of a pair taking turns; in
+        // between they go on toward what was found, which they reach no quicker than that anyway.
+        if (continued && ((stepCount + hand.Id) & 1) == 1)
+        {
+            hand.ClaspFound.AsSpan().CopyTo(wanted);
+        }
+        else
+        {
+            if (!HeldSurface(partner, other, editor, closed: phase == 2, out var surface))
+                return;
+            SolveGrip(hand, editor, palm, fingers, surface, wanted, from, to, ClaspThumbOpen, ClaspReach, spread: false, continued ? hand.ClaspFound : default, along: true, thumbReach: 0f);
+        }
+
+        // Each joint goes there as a finger moves, softly starting and stopping, never snapping: closing gently,
+        // opening as the other hand comes closer quicker, so a finger is inside the other hand no longer than a moment.
+        for (var i = from * HandGrip.Joints; i < (to + 1) * HandGrip.Joints; i++)
+        {
+            if (!float.IsFinite(wanted[i]))
+                continue;
+
+            if (continued)
+                hand.ClaspWrap[i] = FingerToward(hand.ClaspWrap[i], wanted[i], ref hand.ClaspSpeed[i], dt);
+            else
+            {
+                // A hold that has just begun closes the fingers from where the animation has them.
+                hand.ClaspWrap[i] = 0f;
+                hand.ClaspSpeed[i] = 0f;
+            }
+
+            hand.ClaspFound[i] = wanted[i];
+        }
+
+        ApplyGrip(hand, editor, palm, hand.ClaspWrap, MathF.Min(hand.Clasp, 1f), from, to, spread: false);
+        if (!thumb)
+            hand.ClaspStep = stepCount;
+    }
+
+    /// <summary>
+    /// The other hand as it is shown now, for this hand's fingers to close onto, in this hand's body's model space: its
+    /// palm, its thumb, and its four fingers as they are once <paramref name="closed"/>, until then as they were closed a
+    /// moment ago (or only the parts of them nearest the palm, which closing hardly moves). False where its bones
+    /// cannot be read.
+    /// </summary>
+    private bool HeldSurface(HandState held, PoseEditor heldEditor, PoseEditor editor, bool closed, out HandSurface surface)
+    {
+        surface = default;
+        if (!heldEditor.TryGet(held.End, out var wrist) || held.FingerJoints[HandState.Index] == 0 || held.FingerJoints[HandState.Little] == 0
+            || !heldEditor.TryGet(held.Fingers[HandState.Index * 3], out var index) || !heldEditor.TryGet(held.Fingers[HandState.Little * 3], out var little))
+            return false;
+
+        Vector3 Here(Vector3 there) => editor.ToModel(heldEditor.ToWorld(there));
+        var perWorld = 1f / MathF.Max(editor.WorldPerModel, 1e-4f);
+        surface = HandSurface.Of(Here(wrist.Pos), Here(index.Pos), Here(little.Pos), HandShape.HalfThickness * held.PalmLength * perWorld, HandGrip.PadShare * held.PalmLength * perWorld);
+        Span<Vector3> points = stackalloc Vector3[HandGrip.Joints + 1];
+        var way = Vector3.Transform(held.FingersModel, held.AppliedTurn);
+        way = way.LengthSquared() > 1e-8f ? Vector3.Normalize(way) : held.FingersModel;
+        var palm = Vector3.Transform(held.PalmModel, held.AppliedTurn);
+        palm = palm.LengthSquared() > 1e-8f ? Vector3.Normalize(palm) : held.PalmModel;
+
+        // Fingers not closed yet this frame go where they were closed to a moment ago; where that is not known, only
+        // the parts nearest the palm count, which closing hardly moves.
+        var before = !closed && held.ClaspStep == stepCount - 1;
+        for (var finger = HandState.Thumb; finger <= HandState.Little; finger++)
+        {
+            var joints = FingerPoints(held, heldEditor, finger, way, points, straight: true);
+            if (before && finger != HandState.Thumb)
+                CloseAsBefore(held, finger, points[..(joints + 1)], palm);
+            for (var k = 0; k < (closed || before || finger == HandState.Thumb ? joints : Math.Min(joints, 1)); k++)
+                surface.Add(Here(points[k]), Here(points[k + 1]));
+        }
+
+        return true;
+    }
+
+    /// <summary> A finger's joints and tip (see FingerPoints) moved as ApplyGrip would close them by the hand's last held closing, without writing anything. </summary>
+    private static void CloseAsBefore(HandState hand, int finger, Span<Vector3> points, Vector3 palm)
+    {
+        var joints = points.Length - 1;
+        if (joints < 1)
+            return;
+
+        var share = MathF.Min(hand.Clasp, 1f);
+        var hinge = Vector3.Zero;
+        for (var k = 0; k < joints; k++)
+        {
+            var part = points[k + 1] - points[k];
+            if (part.LengthSquared() < 1e-12f)
+                continue;
+            hinge = HandGrip.Hinge(Vector3.Normalize(part), palm, hinge);
+            var angle = hand.ClaspWrap[finger * HandGrip.Joints + k] * share;
+            if (hinge != Vector3.Zero && float.IsFinite(angle))
+                HandGrip.Bend(points, k, hinge, angle);
+        }
     }
 
     /// <summary>

@@ -39,7 +39,7 @@ public sealed class PartTemplate
     /// <summary> Bones a body must have for this part to work on it. </summary>
     public string[] Needs { get; init; } = [];
 
-    /// <summary> For sockets: widening the socket's own bone makes sense. Not so for a mouth, which opens by expression. </summary>
+    /// <summary> For sockets: widening the socket's own bone makes sense. Not so for a mouth, whose jaw opens instead. </summary>
     public bool Opens { get; init; } = true;
 
     /// <summary> Part of a new character's setup from the start. The rest wait until they are ticked. </summary>
@@ -152,7 +152,7 @@ public static class PartTemplates
         new PartTemplate
         {
             Id = Mouth, Label = "Mouth", Kind = PartKind.Socket, Opens = false, OnByDefault = false,
-            Description = "Just behind the lips. Open the mouth yourself with an expression or a pose.",
+            Description = "Just behind the lips. The jaw opens by itself as something goes in.",
             Needs = ["j_f_bero_02", MouthBone],
         },
         new PartTemplate
@@ -242,7 +242,7 @@ public static class PartTemplates
         if (id == Mouth)
         {
             // The tongue's tip sits just behind the lips, and the bone it hangs on lies further back in the mouth,
-            // so "into the body" is the way in. Nothing widens: a mouth opens by expression.
+            // so "into the body" is the way in. Nothing widens: the jaw opens instead (see Entering.cs).
             return new SocketSetup { Template = id, Name = "Mouth", Bone = MouthBone, WayIn = WayIn.IntoBody, Reactions = [] };
         }
 

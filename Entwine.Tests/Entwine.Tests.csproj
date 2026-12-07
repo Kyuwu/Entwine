@@ -35,6 +35,10 @@
     <Compile Include="..\Entwine\Deform\RaceDeform.cs" Link="Plugin\RaceDeform.cs" />
     <Compile Include="..\Entwine\Deform\Surface.cs" Link="Plugin\Surface.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Surface.cs" Link="Plugin\LinkEngine.Surface.cs" />
+    <Compile Include="..\Entwine\Deform\Entering.cs" Link="Plugin\Entering.cs" />
+    <Compile Include="..\Entwine\Deform\Impacts.cs" Link="Plugin\Impacts.cs" />
+    <Compile Include="..\Entwine\Deform\Bulge.cs" Link="Plugin\Bulge.cs" />
+    <Compile Include="..\Entwine\Deform\SocketReactions.cs" Link="Plugin\SocketReactions.cs" />
     <Compile Include="..\Entwine\Deform\Grip.cs" Link="Plugin\Grip.cs" />
     <Compile Include="..\Entwine\Deform\Gesture.cs" Link="Plugin\Gesture.cs" />
     <Compile Include="..\Entwine\Deform\EmoteSorter.cs" Link="Plugin\EmoteSorter.cs" />
@@ -58,12 +62,23 @@
     <Compile Include="..\Entwine\Companions\CompanionShare.cs" Link="Plugin\CompanionShare.cs" />
     <Compile Include="..\Entwine\Companions\MirrorPlan.cs" Link="Plugin\MirrorPlan.cs" />
     <Compile Include="..\Entwine\Companions\MirrorLook.cs" Link="Plugin\MirrorLook.cs" />
+    <Compile Include="..\Entwine\Companions\PetReaction.cs" Link="Plugin\PetReaction.cs" />
+    <Compile Include="..\Entwine\Companions\HandInHand.cs" Link="Plugin\HandInHand.cs" />
+    <Compile Include="..\Entwine\Companions\Steering.Beside.cs" Link="Plugin\Steering.Beside.cs" />
+    <Compile Include="..\Entwine\Companions\Navigation.cs" Link="Plugin\Navigation.cs" />
+    <Compile Include="..\Entwine\Companions\CompanionWheel.cs" Link="Plugin\CompanionWheel.cs" />
+    <Compile Include="..\Entwine\Companions\Mcdf.cs" Link="Plugin\Mcdf.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Companion.cs" Link="Plugin\LinkEngine.Companion.cs" />
     <Compile Include="..\Entwine\Changelog.cs" Link="Plugin\Changelog.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- "What's new" as the plugin carries it, and the plugin's project file, to check that the newest entry is the version being built. -->
     <EmbeddedResource Include="..\Entwine\changelog.json" LogicalName="Entwine.changelog.json" Link="Plugin\changelog.json" />
     <EmbeddedResource Include="..\Entwine\Entwine.csproj" LogicalName="Entwine.csproj" Link="Plugin\Entwine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The LZ4 stream Lightless writes its MCDF files with, to check that Entwine reads them back exactly. Only here, never in the plugin. -->
+    <PackageReference Include="K4os.Compression.LZ4.Legacy" Version="1.3.8" />
   </ItemGroup>
   <ItemGroup>
     <!-- The mailbox server itself, so one check can run through the real thing. -->

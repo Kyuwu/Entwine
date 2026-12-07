@@ -214,6 +214,21 @@ public class SocketSetup
     public Vector3 Offset { get; set; } = Vector3.Zero;
 
     public List<Reaction>? Reactions { get; set; }
+
+    /// <summary>
+    /// A ready-made socket opens by itself: a little as a tip comes close, by the plug's thickness once it is in,
+    /// and slowly shut after. Off, it follows depth as a socket made by hand does. The mouth opens its jaw.
+    /// </summary>
+    public bool AutoOpen { get; set; } = true;
+
+    /// <summary> The belly, or the throat for a mouth, bulges where the tip is inside. </summary>
+    public bool Bulge { get; set; } = true;
+
+    /// <summary> How big that bulge is: 1 is usual, 0 none. </summary>
+    public float BulgeSize { get; set; } = 1f;
+
+    /// <summary> A plug that meets the body at its base with speed makes the soft parts of the body jiggle. </summary>
+    public bool Impacts { get; set; } = true;
 }
 
 /// <summary> An arm whose hand can take hold of another character's hand. </summary>
@@ -322,6 +337,12 @@ public class CharacterSetup
     /// <summary> Where this character's arms go in a hug. </summary>
     public HugArms HugArms { get; set; } = HugArms.Automatic;
 
+    /// <summary> The body moves a little by itself while something is in one of its sockets, and lightly while its own plug is in one. </summary>
+    public bool Reacts { get; set; } = true;
+
+    /// <summary> How much it moves: 1 is usual, 0 not at all. </summary>
+    public float ReactStrength { get; set; } = 1f;
+
     /// <summary>
     /// A setup that fits any body built on the IVCS skeleton. Parts whose bones a character does not have simply
     /// stay idle, so the same defaults work for everyone.
@@ -395,6 +416,7 @@ public class CharacterSetup
             HugArms = HugArms.Automatic;
 
         Give = Range(Give, 0f, 1.5f, 1f);
+        ReactStrength = Range(ReactStrength, 0f, MaxReactStrength, 1f);
 
         Spots ??= [];
         Spots.RemoveAll(s => s == null);
@@ -438,6 +460,7 @@ public class CharacterSetup
             socket.Template = Tag(socket.Template, PartKind.Socket, PartTemplates.Infer(socket));
             socket.FullDepth = Range(socket.FullDepth, 0.1f, 1f, 1f);
             socket.Offset = Spot(socket.Offset);
+            socket.BulgeSize = Range(socket.BulgeSize, 0f, MaxBulgeSize, 1f);
             if (!Enum.IsDefined(socket.WayIn))
                 socket.WayIn = WayIn.Auto;
             if (!Enum.IsDefined(socket.Kind))
@@ -482,6 +505,9 @@ public class CharacterSetup
 
     /// <summary> How far a socket's reactions may narrow and widen a bone, on each of its axes. </summary>
     public const float MinReactionScale = 0.1f, MaxReactionScale = 4f;
+
+    /// <summary> The most a body's own reactions and a socket's bulge may be turned up to. </summary>
+    public const float MaxReactStrength = 1.5f, MaxBulgeSize = 2f;
 
     private static Vector3 Spot(Vector3 offset)
         => new(Range(offset.X, -SpotLimit, SpotLimit, 0f), Range(offset.Y, -SpotLimit, SpotLimit, 0f), Range(offset.Z, -SpotLimit, SpotLimit, 0f));

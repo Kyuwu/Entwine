@@ -71,12 +71,19 @@ internal static class HoldSeatedTests
         return Vector3.Dot(Vector3.Normalize(c - b) - Vector3.Normalize(a - wrist), palm);
     }
 
-    /// <summary> How far a hand's index and middle fingertips get past the other hand's middle along its own palm. </summary>
+    /// <summary>
+    /// How far a hand's index or middle fingertip, the further of the two, gets past the other hand's middle along its
+    /// own palm. (0.16: the further one; before, the two together. A finger may now lie flat on the other hand's
+    /// fingers, where they wrap round its edge, instead of going through them.)
+    /// </summary>
     private static float Wrap(FakeCharacter body, string side, Vector3 palm, FakeCharacter other, string otherSide)
     {
         var middle = Grip(other, otherSide);
-        return (Vector3.Dot(body.WorldNow($"iv_hito_c_{side}") - middle, palm) + Vector3.Dot(body.WorldNow($"iv_naka_c_{side}") - middle, palm)) * 0.5f;
+        return MathF.Max(Vector3.Dot(body.WorldNow($"iv_hito_c_{side}") - middle, palm), Vector3.Dot(body.WorldNow($"iv_naka_c_{side}") - middle, palm));
     }
+
+    /// <summary> How much a hand's index finger bends toward its own palm, wrist to tip. </summary>
+    internal static float IndexBend(FakeCharacter body, string side) => Bend(body, side, "hito", HandLookTests.Palm(body, side));
 
     public static Look Measure(FakeCharacter one, string sideA, FakeCharacter two, string sideB)
     {
@@ -300,11 +307,18 @@ internal static class HoldSeatedTests
         var name = $"seated hold, {c.Name}";
         t.Check($"{name}: held at full strength", scene.HandA.Weight == 1f && scene.HandB.Weight == 1f);
         t.Check($"{name}: palm to palm ({look.Facing:F2} degrees off)", look.Facing < 1f);
-        var thickness = HandShape.HalfThickness * (scene.HandA.PalmLength + scene.HandB.PalmLength);
-        t.Check($"{name}: touching, a hand's thickness apart, neither on the back of the other ({look.InFrontOfA * 1000f:F1} and {look.InFrontOfB * 1000f:F1} mm, {thickness * 1000f:F1} wanted)",
+        // 0.16: and the room the balls of the thumbs take, so neither thumb's base is inside the other hand.
+        var thickness = HandShape.HalfThickness * (scene.HandA.PalmLength + scene.HandB.PalmLength) + LinkEngine.Hollow(scene.HandA, scene.HandB);
+        t.Check($"{name}: touching, a hand's thickness apart with room for the balls of the thumbs, neither on the back of the other ({look.InFrontOfA * 1000f:F1} and {look.InFrontOfB * 1000f:F1} mm, {thickness * 1000f:F1} wanted)",
             MathF.Abs(look.InFrontOfA - thickness) < 0.001f && MathF.Abs(look.InFrontOfB - thickness) < 0.001f);
         t.Check($"{name}: neither wrist bent far back or forward ({look.WristA:F0} and {look.WristB:F0} degrees between fingers and forearm)", look.WristA < 45f && look.WristB < 45f);
-        t.Check($"{name}: the hands lie across each other ({look.Cross:F0} degrees)", look.Cross > 45f && look.Cross < 135f);
+        // 0.16: a wrist bends sideways only so far (18 degrees toward the thumb, 28 toward the little finger), so
+        // forearms that come in nearly straight at each other are laid across a little less.
+        t.Check($"{name}: the hands lie across each other ({look.Cross:F0} degrees)", look.Cross > 45f && look.Cross < 140f);
+        var (depth, where) = ClaspMeter.Overlap(new HandBody(scene.One, c.SideA), new HandBody(scene.Two, c.SideB));
+        var open = ClaspChecks.StillOpen.FirstOrDefault(o => o.Scene == c.Name);
+        t.Check($"{name}: the hands do not pass into each other ({depth * 1000f:F1} mm at the deepest, {where}{(open.Scene != null ? $"; still open, no deeper than {open.Depth * 1000f:F0} mm" : string.Empty)})",
+            depth < (open.Scene != null ? open.Depth : ClaspChecks.Still));
         t.Check($"{name}: each hand's fingers close toward its own palm ({look.BendA:F2} and {look.BendB:F2})", look.BendA > 0.5f && look.BendB > 0.5f);
         t.Check($"{name}: and round the other hand, the tips past its middle ({look.WrapA * 1000f:F1} and {look.WrapB * 1000f:F1} mm)", look.WrapA > 0.005f && look.WrapB > 0.005f);
 

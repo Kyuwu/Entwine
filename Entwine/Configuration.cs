@@ -180,6 +180,12 @@ public class Configuration : IPluginConfiguration
     /// <summary> How many of the pairs' companions show at once, 1 to 4: the game's slots for such characters are shared with the user's own companions and with GPose tools. </summary>
     public int PairsCompanionsMost { get; set; } = 2;
 
+    /// <summary> Companions walk round walls and take the stairs, by the paths of the vnavmesh plugin when it is installed. Without it they come straight. </summary>
+    public bool CompanionPaths { get; set; } = true;
+
+    /// <summary> The key that opens the companions' emote wheel at the mouse, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place; 0 for none (the wheel then opens with /entwine wheel). </summary>
+    public int WheelKey { get; set; } = 0;
+
     // ---- test motion ----
 
     public string TestBone { get; set; } = "n_hara";
@@ -292,6 +298,7 @@ public class Configuration : IPluginConfiguration
         // next save, and a toy that followed slaps follows pets, under the same number.
         Companions = Entwine.Companions.CompanionConfig.SanitizeAll(Companions);
         PairsCompanionsMost = Math.Clamp(PairsCompanionsMost, 1, Entwine.Companions.MirrorPlan.MostAllowed);
+        WheelKey = Math.Clamp(WheelKey, 0, Entwine.Companions.CompanionWheel.KeyNames.Length - 1);
         Setups ??= [];
         SceneNames ??= [];
         PreferOwn ??= [];

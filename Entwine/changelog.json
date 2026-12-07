@@ -1,6 +1,37 @@
 {
   "versions": [
     {
+      "number": "0.17.0.0",
+      "date": "December 7th 2026",
+      "tagline": "Better hand-holding, more for companions",
+      "sections": [
+        {
+          "title": "Holding hands",
+          "items": [
+            "Wrists no longer bend further than a real one.",
+            "Held hands wrap round each other instead of going into each other."
+          ]
+        },
+        {
+          "title": "Companions",
+          "items": [
+            "Look from a file: put a saved MCDF look on a companion.",
+            "When petted, it leans into your hand, and can play a happy emote.",
+            "Emote wheel: /entwine wheel or a key of your choice.",
+            "Holds my hand when walking.",
+            "Walks round walls, with vnavmesh."
+          ]
+        },
+        {
+          "title": "Other",
+          "items": [
+            "Dynamic socket improvements.",
+            "The About page lists other plugins and what each adds."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.16.0.0",
       "date": "December 7th 2026",
       "tagline": "Cleanup",

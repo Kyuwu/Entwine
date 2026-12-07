@@ -217,6 +217,7 @@ internal sealed unsafe partial class CompanionService
             LookHash = exact ? companion.SharedStateHash : 0,
             LookSlot = exact ? (byte)companion.LookSlot : (byte)0,
             LookLength = exact ? (ushort)companion.SharedState!.Length : (ushort)0,
+            Reacts = config.Reacts,
         };
     }
 

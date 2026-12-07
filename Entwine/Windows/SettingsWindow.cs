@@ -682,6 +682,19 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
+        // What other plugins add, and whether each is here. Entwine itself needs none of them.
+        if (Ui.BeginCard("plugins"))
+        {
+            Ui.Heading(FontAwesomeIcon.PuzzlePiece, "Other plugins");
+            ImGui.TextColored(Theme.Muted, "Entwine needs none of these. Each adds something.");
+            foreach (var (name, names, adds) in OtherPlugins)
+                PluginRow(name, adds, PluginState(names));
+            if (Config.AdultContent)
+                PluginRow("Intiface Central", "Toys. An app on your computer, not a plugin.", -1);
+        }
+
+        Ui.EndCard();
+
         // Not "links": that is the first card on the General page, and the two would share one size.
         if (Ui.BeginCard("weblinks"))
         {
@@ -702,11 +715,81 @@ internal sealed partial class SettingsWindow : Window
             Command("/entwine settings", "opens this window");
             Command("/entwine guide", "starts the guide");
             Command("/entwine changelog", "shows what's new");
+            Command("/entwine wheel", "opens the companion emote wheel");
             Command("/entwine on", "switches Entwine on");
             Command("/entwine off", "switches it off at once");
         }
 
         Ui.EndCard();
+    }
+
+    /// <summary> The plugins Entwine works with: the name shown, their internal names, and what each adds. </summary>
+    private static readonly (string Name, string[] Names, string Adds)[] OtherPlugins =
+    [
+        ("Penumbra", ["Penumbra"], "Mods on companions. Real body shapes for touch."),
+        ("Glamourer", ["Glamourer"], "Companion looks."),
+        ("Customize+", ["CustomizePlus"], "Companion body shapes."),
+        ("vnavmesh", ["vnavmesh"], "Companions walk round walls."),
+        ("Lightless", ["LightlessSync", "Snowcloak", "PlayerSync"], "Pair with people you already sync with. Snowcloak and PlayerSync work too."),
+    ];
+
+    private static readonly Dictionary<string, int> PluginStates = new(StringComparer.OrdinalIgnoreCase);
+    private static long pluginStatesAt;
+
+    /// <summary> 2 when one of these plugins is installed and on, 1 when installed but off, 0 when none is installed. Asked of Dalamud at most every 2 seconds. </summary>
+    private static int PluginState(string[] names)
+    {
+        var now = Environment.TickCount64;
+        if (now - pluginStatesAt > 2000)
+        {
+            pluginStatesAt = now;
+            PluginStates.Clear();
+            try
+            {
+                foreach (var installed in Plugin.PluginInterface.InstalledPlugins)
+                {
+                    var state = installed.IsLoaded ? 2 : 1;
+                    if (!PluginStates.TryGetValue(installed.InternalName, out var had) || had < state)
+                        PluginStates[installed.InternalName] = state;
+                }
+            }
+            catch (Exception)
+            {
+                // Not told: every plugin counts as not installed.
+            }
+        }
+
+        var best = 0;
+        foreach (var name in names)
+        {
+            if (PluginStates.TryGetValue(name, out var state))
+                best = Math.Max(best, state);
+        }
+
+        return best;
+    }
+
+    /// <summary> One plugin on one line: its name, whether it is here, and what it adds. -1 for something that is not a plugin. </summary>
+    private static void PluginRow(string name, string adds, int state)
+    {
+        ImGui.PushID(name);
+        Ui.RowLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(name);
+        ImGui.SameLine(130f * S);
+        var (text, colour, tip) = state switch
+        {
+            2 => ("On", Theme.Good, "Installed and on."),
+            1 => ("Off", Theme.Warn, "Installed but switched off in /xlplugins."),
+            0 => ("Not installed", Theme.Faint, "Install it from /xlplugins to use this."),
+            _ => ("App", Theme.Faint, "Download it from intiface.com."),
+        };
+        Ui.Pill(text, colour, tip);
+        ImGui.SameLine(230f * S);
+        ImGui.PushTextWrapPos(ImGui.GetContentRegionMax().X);
+        ImGui.TextColored(Theme.Muted, adds);
+        ImGui.PopTextWrapPos();
+        ImGui.PopID();
     }
 
     private static void LinkRow(string label, string value, FontAwesomeIcon icon, string action, Action open)

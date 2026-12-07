@@ -63,6 +63,13 @@ internal static partial class Shots
             return 0;
         }
 
+        // ENTWINE_ONLY=entering takes only the pictures of a socket's opening, bulge and jiggle, and of reacting.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "entering")
+        {
+            Entering();
+            return 0;
+        }
+
         // ENTWINE_ONLY=changelog takes only the pictures of "What's new".
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "changelog")
             return WhatsNew();
@@ -172,6 +179,7 @@ internal static partial class Shots
         Toys();
         ToastShots();
         Companions();
+        Entering();
         var unread = WhatsNew();
 
         // The main window as somebody sees it the first time, and switched off.

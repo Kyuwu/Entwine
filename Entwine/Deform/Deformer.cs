@@ -1002,7 +1002,11 @@ internal sealed unsafe class Deformer
         // What landed this frame is kept a moment for a mark on screen, and told to whoever passes it on to pairs.
         marks.RemoveAll(mark => LastStepAt - mark.At > 500);
         foreach (var landed in engine.Landed)
+        {
             marks.Add(new Mark(landed.World, landed.Strength, LastStepAt));
+            if (landed.Kind == ActKind.Tap && Petted.Count < 32)
+                Petted.Enqueue(landed.Target.Label);
+        }
 
         TellActs();
 
@@ -1120,6 +1124,9 @@ internal sealed unsafe class Deformer
 
     /// <summary> What landed lately, newest last; older than half a second is gone. Read with <see cref="Gate"/> held. </summary>
     public IReadOnlyList<Mark> Marks => marks;
+
+    /// <summary> Whom a pet landed on lately, by name, for a companion to react: filled in the render hook, emptied on the game's main thread. </summary>
+    public readonly System.Collections.Concurrent.ConcurrentQueue<string> Petted = new();
 
     /// <summary>
     /// Something the user's own hand began: a pet or a hold, on a character in the scene. Where that character

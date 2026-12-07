@@ -158,6 +158,8 @@ internal sealed partial class PartsEditor
         }
 
         DrawOwnParts(setup, member, has);
+        if (adult)
+            DrawReacts(setup);
         Ui.EndCard();
     }
 
@@ -494,11 +496,7 @@ internal sealed partial class PartsEditor
                 break;
 
             case SocketSetup socket:
-                if (PartTemplates.Find(socket.Template) is { Opens: false })
-                {
-                    Ui.Wrapped("Open the mouth yourself, with an expression or a pose.");
-                }
-                else
+                if (PartTemplates.Find(socket.Template) is not { Opens: false })
                 {
                     var opening = PartTemplates.GetOpening(socket) * 100f;
                     ImGui.SetNextItemWidth(200f * S);
@@ -515,6 +513,7 @@ internal sealed partial class PartsEditor
                         "How much of the plug must be in for the socket to open fully.");
                 }
 
+                DrawSocketFeel(socket);
                 DrawSpotSliders(socket, socket.Offset, v => socket.Offset = v, member, bodyHere,
                     "Moves the spot plugs aim for, if the opening sits beside the bone.");
                 PickButton("Choose its bone on the body", member, bodyHere, () => PickSocket(setup, member!, socket));

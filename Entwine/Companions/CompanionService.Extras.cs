@@ -1,0 +1,386 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using Entwine.Deform;
+using FFXIVClientStructs.FFXIV.Client.Game.Character;
+
+namespace Entwine.Companions;
+
+/// <summary>
+/// Five things companions do besides the rest: they react when petted (a lean of the head into the hand, which the
+/// link engine does, and now and then a small happy emote), they walk hand in hand with the user, they find their way
+/// round walls with vnavmesh's paths, they answer the emote wheel, and they can wear a look from a file a friend saved.
+/// Each companion's share of it is kept here by the companion, and dropped when it goes.
+/// </summary>
+internal sealed unsafe partial class CompanionService
+{
+    /// <summary> What this file keeps for one companion. </summary>
+    private sealed class Extra
+    {
+        public readonly PathFollower Path = new();
+        public readonly PetReaction Reaction = new();
+
+        /// <summary> Hand in hand: the side of the user it walks on (true for their right), or none; and whether it walks so this frame. </summary>
+        public bool? Side;
+        public bool HandOn;
+        public bool HandTold;
+        public long HandFrame = -1;
+
+        /// <summary> The user's hands as last read: which are free; and how far beside the user it walks, by the two bodies' shoulders. </summary>
+        public (bool Right, bool Left) Hands = (true, true);
+        public float Beside = HandInHand.Beside;
+
+        /// <summary> When the log last heard of a pet on it. </summary>
+        public long PetToldAt = long.MinValue / 2;
+
+        /// <summary> Its look from a file, while it has one or is reading one. </summary>
+        public FileLook? File;
+    }
+
+    private readonly Dictionary<Summoned, Extra> extras = new();
+    private readonly VnavPaths paths = new();
+    private readonly Random dice = new();
+    private bool leftoversCleared;
+
+    /// <summary> The name of the companion the wheel was last used for, to open on it again. </summary>
+    internal string? WheelLast { get; set; }
+
+    private Extra ExtraOf(Summoned companion)
+    {
+        if (!extras.TryGetValue(companion, out var extra))
+            extras[companion] = extra = new Extra();
+        return extra;
+    }
+
+    /// <summary> In words, for the window: whether vnavmesh is there to find the way. </summary>
+    internal string PathsState => paths.State;
+
+    /// <summary> vnavmesh answers. </summary>
+    internal bool PathsPresent => paths.Present;
+
+    // ---- every frame ----
+
+    /// <summary> Before the companions are looked after this frame: the pets that landed since, each noted on the companion it landed on. </summary>
+    private void TakePets(long tick)
+    {
+        var petted = plugin.Deformer.Petted;
+        while (petted.TryDequeue(out var name))
+        {
+            foreach (var companion in summoned)
+            {
+                if (companion.Name != name)
+                    continue;
+
+                // A pair's companion reacts as its owner set it to; the user's own as the user did.
+                var choice = companion.Pair is { } pair ? pair.State.Reacts : companion.Config.Reacts;
+                if (choice == CompanionReaction.Off)
+                    break;
+
+                var extra = ExtraOf(companion);
+                var emotes = extra.Reaction.Petted(choice, tick, dice.Next(PetReaction.OneIn));
+                if (emotes || tick - extra.PetToldAt > 10_000)
+                {
+                    extra.PetToldAt = tick;
+                    FileLog.Write($"companions: {Called(companion)} is petted and leans into the hand{(emotes ? "; a happy emote follows in a moment" : string.Empty)}");
+                }
+
+                break;
+            }
+        }
+    }
+
+    /// <summary> After a companion moved and was animated this frame: what the link engine is to know of it, and a happy emote that is due. </summary>
+    private void Extras(Summoned companion, Character* chara, bool there, long tick)
+    {
+        var extra = ExtraOf(companion);
+        var runtime = companion.Member?.Runtime ?? (companion.Pair != null && companion.InScene ? plugin.Deformer.Find(companion.Name)?.Runtime : null);
+        if (runtime != null)
+        {
+            var reacts = companion.Pair is { } pair ? pair.State.Reacts : companion.Config.Reacts;
+            runtime.LeansIntoPets = there && reacts != CompanionReaction.Off;
+            runtime.HandInHand = there && extra.HandOn && extra.HandFrame == frame;
+        }
+
+        // The happy emote, once it is due, while it stands and plays nothing of its own.
+        var free = there && companion.Loop == null && companion.Waiting == null && !companion.StandIn.Active && companion.Steer.Gait == Gait.Idle && companion.RiseUntil == 0;
+        if (extra.Reaction.Due(tick, free))
+        {
+            if (PetReaction.Pick(Emotes, dice.Next()) is { } happy)
+                Play(companion, chara, happy, "it was petted");
+            else
+                FileLog.Write($"companions: {Called(companion)} would play a happy emote, but the game has none of {string.Join(", ", PetReaction.Happy)}");
+        }
+
+        if (there && companion.Pair == null)
+            StepFile(companion, chara, extra, tick);
+    }
+
+    /// <summary> When a companion is gone: whatever this file kept for it goes too. </summary>
+    private void ExtrasGone(Summoned companion)
+    {
+        if (!extras.Remove(companion, out var extra))
+            return;
+
+        if (extra.File is { } file)
+            McdfLook.Drop(companion.Name, file);
+    }
+
+    // ---- moving: hand in hand, and round walls ----
+
+    /// <summary>
+    /// One frame of following, or coming to the user: beside the user's free hand when it walks hand in hand, otherwise
+    /// to its own spot, round walls by vnavmesh's paths when something is in the way.
+    /// </summary>
+    private void FollowStep(Summoned companion, Vector3 user, float userFacing, Heading heading, float dt)
+    {
+        var extra = ExtraOf(companion);
+        var steer = companion.Steer;
+        if (companion.Config.HandInHand && companion.Pair == null)
+        {
+            var (rightFree, leftFree) = extra.Hands = UserHandsFree(companion, extra.Hands, ref extra.Beside);
+            var side = HandInHand.Side(rightFree, leftFree, extra.Side, HandInHand.OnRight(user, heading.Angle, steer.Position));
+            if (side != extra.Side || !extra.HandTold)
+            {
+                extra.HandTold = true;
+                FileLog.Write(side is { } right
+                    ? $"companions: {companion.Name} walks hand in hand with you, on your {(right ? "right" : "left")}"
+                    : $"companions: {companion.Name} would walk hand in hand, but both your hands are busy: it follows on its spot meanwhile");
+            }
+
+            extra.Side = side;
+            if (side is { } onRight)
+            {
+                extra.HandOn = true;
+                extra.HandFrame = frame;
+                extra.Path.Reset();
+                steer.FollowBeside(HandInHand.Spot(user, heading.Angle, onRight, extra.Beside), user, heading.Angle, dt, heading.Speed);
+                return;
+            }
+        }
+        else if (extra.HandOn || extra.HandTold)
+        {
+            FileLog.Write($"companions: {companion.Name} no longer walks hand in hand");
+            extra.HandTold = false;
+            extra.Side = null;
+        }
+
+        extra.HandOn = false;
+        var spot = FollowSpots.Spot(user, heading.Angle, companion.Spot);
+        Vector3? via = null;
+        if (Config.CompanionPaths)
+        {
+            via = extra.Path.Via(steer.Position, spot, dt, paths);
+            if (extra.Path.TakeSaid() is { Length: > 0 } said)
+                FileLog.Write($"companions: {companion.Name}: {said}");
+        }
+        else
+        {
+            extra.Path.Reset();
+        }
+
+        steer.Follow(spot, user, userFacing, dt, heading.Speed, via, extra.Path.WayLeft);
+    }
+
+    /// <summary>
+    /// Which of the user's hands are free for this companion to hold: holding nobody else, on nobody, not in a hug or an
+    /// act. Read while the link engine is not at work; when it is just then, what was read last stands.
+    /// </summary>
+    private (bool Right, bool Left) UserHandsFree(Summoned companion, (bool Right, bool Left) last, ref float beside)
+    {
+        var mine = companion.Member?.Runtime;
+        var (right, left) = (true, true);
+        if (!System.Threading.Monitor.TryEnter(plugin.Deformer.Gate))
+            return last;
+
+        try
+        {
+            var user = 0f;
+            foreach (var member in plugin.Deformer.Scene)
+            {
+                if (!member.Runtime.IsLocal)
+                    continue;
+
+                user = Shoulders(member.Runtime);
+
+                foreach (var hand in member.Runtime.Hands)
+                {
+                    if (!hand.Standard)
+                        continue;
+
+                    var free = hand.Act == null && hand.Spot == null && !hand.Hugging && (hand.Partner == null || ReferenceEquals(hand.Partner.Owner, mine));
+                    if (hand.IsRight)
+                        right &= free;
+                    else
+                        left &= free;
+                }
+            }
+
+            // As far beside the user as these two bodies hold hands at; as for two of usual size while either is not read.
+            var theirs = mine != null ? Shoulders(mine) : 0f;
+            if (user > 0f && theirs > 0f)
+                beside = HandInHand.BesideFor(user, theirs);
+        }
+        finally
+        {
+            System.Threading.Monitor.Exit(plugin.Deformer.Gate);
+        }
+
+        return (right, left);
+    }
+
+    /// <summary> How wide a body is at the shoulders, in metres, from its two arms as the link engine last read them; 0 when they are not there. </summary>
+    private static float Shoulders(Member body)
+    {
+        Vector3? one = null;
+        foreach (var hand in body.Hands)
+        {
+            if (!hand.Standard || !hand.Found)
+                continue;
+            if (one is { } other)
+                return Vector3.Distance(other, hand.ShoulderWorld);
+            one = hand.ShoulderWorld;
+        }
+
+        return 0f;
+    }
+
+    // ---- the wheel ----
+
+    /// <summary> The user's own companions that are out, for the wheel: each with whether it is picked in Entwine. </summary>
+    internal List<(CompanionConfig Config, string Name, bool Picked)> WheelChoices()
+    {
+        var list = new List<(CompanionConfig, string, bool)>();
+        foreach (var config in Config.Companions ?? [])
+        {
+            var view = View(config);
+            if (view.Out && view.Drawn)
+                list.Add((config, config.Name, view.Targeted));
+        }
+
+        return list;
+    }
+
+    /// <summary> "Come here": it gets up if it sits, and walks to the user; then it follows or stays as it is set to. </summary>
+    public void AskCome(CompanionConfig config) => Ask(() =>
+    {
+        if (Find(config) is not { } companion)
+            return;
+
+        var body = Mine(companion);
+        if (companion.Loop is { Holds: true } && body != null)
+            StopLoop(companion, body, "told to come");
+
+        companion.Returning = false;
+        companion.Mode = CompanionMode.Coming;
+        companion.Steer.Rouse();
+        FileLog.Write($"companions: {companion.Name} is told to come here (wheel)");
+    });
+
+    /// <summary> "Stay here": it stays where it is until it is called. </summary>
+    public void AskStay(CompanionConfig config) => Ask(() =>
+    {
+        if (Find(config) is not { } companion)
+            return;
+
+        companion.Returning = false;
+        companion.Mode = CompanionMode.Staying;
+        FileLog.Write($"companions: {companion.Name} is told to stay here (wheel)");
+    });
+
+    // ---- a look from a file ----
+
+    /// <summary>
+    /// For a companion whose look is to come from a file, as what it wears or its body is about to go on: true while
+    /// the file is not read and with Penumbra yet. Then the plan waits, and goes on by itself once the file is ready.
+    /// </summary>
+    private bool FileWaits(Summoned companion, LookPlan plan, long tick)
+    {
+        if (companion.Config.Look != CompanionLook.File)
+            return false;
+
+        var extra = ExtraOf(companion);
+        if (extra.File is { } file && file.Path == companion.Config.LookFile && (file.Ready || file.Problem.Length > 0))
+            return false;
+
+        if (extra.File == null || extra.File.Path != companion.Config.LookFile)
+        {
+            if (extra.File is { } old)
+                McdfLook.Drop(companion.Name, old);
+            if (!leftoversCleared)
+            {
+                leftoversCleared = true;
+                McdfLook.ClearLeftovers();
+            }
+
+            extra.File = McdfLook.Start(companion.Name, companion.Config.LookFile);
+        }
+
+        plan.Nothing();
+        return true;
+    }
+
+    /// <summary> What it wears, from its look file; null when its look comes from elsewhere. </summary>
+    private LookResult? FileDress(Summoned companion, out bool applied)
+    {
+        applied = false;
+        if (companion.Config.Look != CompanionLook.File || ExtraOf(companion).File is not { } file)
+            return null;
+
+        return file.Problem.Length > 0 && !file.Ready ? new LookResult(LookOutcome.Failed, file.Problem) : McdfLook.Glamour(companion.Name, file, companion.ObjectIndex, out applied);
+    }
+
+    /// <summary> Its body, from its look file when the file has one; null when it comes from its Body shape choice. </summary>
+    private LookResult? FileShape(Summoned companion)
+    {
+        if (companion.Config.Look != CompanionLook.File || ExtraOf(companion).File is not { Ready: true } file || file.Loaded!.Header.CustomizePlus.Length == 0)
+            return null;
+
+        return McdfLook.Shape(companion.Name, file, companion.ObjectIndex, Looks, ref companion.CustomizeProfile);
+    }
+
+    /// <summary> A file being read: once it is, its mods go to Penumbra, the companion is drawn anew with them, and what it wears and its body go on. </summary>
+    private void StepFile(Summoned companion, Character* chara, Extra extra, long tick)
+    {
+        if (extra.File is not { Reading: { IsCompleted: true } reading } file || file.Ready || file.Problem.Length > 0 || file.Loaded != null)
+            return;
+
+        if (!reading.IsCompletedSuccessfully)
+        {
+            var error = reading.Exception?.GetBaseException();
+            file.Problem = error is McdfException known ? known.Message : McdfProblems.Unreadable;
+            FileLog.Write($"companions: {companion.Name}: the look file could not be used: {file.Problem}{(error is McdfException { Detail.Length: > 0 } more ? $" ({more.Detail})" : error is not McdfException and not null ? $" ({error.GetType().Name}: {error.Message})" : string.Empty)}");
+            companion.Dress.Begin(tick, 0);
+            companion.Dress.Report(new LookResult(LookOutcome.Failed, file.Problem), tick);
+            return;
+        }
+
+        file.Loaded = reading.Result;
+        var header = file.Loaded.Header;
+        FileLog.Write($"companions: {companion.Name}: the look file is read in {(tick - file.StartedAt) / 1000f:F1} s: {header.Files.Count} files ({header.TotalBytes / 1048576f:F1} MB), {header.Swaps.Count} swaps"
+                      + $"{(header.Glamourer.Length > 0 ? ", a Glamourer look" : ", no Glamourer look")}{(header.CustomizePlus.Length > 0 ? ", a Customize+ body" : string.Empty)}");
+
+        // Its mods first, then drawn anew with them, then what it wears and its body.
+        var problem = McdfLook.GiveMods(companion.Name, file, companion.ObjectIndex);
+        companion.CollectionProblem = problem;
+        file.Ready = true;
+        companion.Dress.Begin(tick, LookPlan.SettleMs);
+        if (header.CustomizePlus.Length > 0 || companion.Config.Profile != CompanionProfile.Leave || companion.CustomizeProfile != null)
+            companion.Shape.Begin(tick, LookPlan.SettleMs);
+        if (file.Collection != Guid.Empty)
+            Redraw(companion, chara, "its look file's mods are with Penumbra", tick);
+    }
+
+    /// <summary> Its look was changed or is tried again: a look file it no longer wears, or wears anew, goes. True when the companion is to be drawn again for that. </summary>
+    private bool FileChanged(Summoned companion, bool again)
+    {
+        var extra = ExtraOf(companion);
+        if (extra.File is not { } file || (!again && companion.Config.Look == CompanionLook.File && file.Path == companion.Config.LookFile))
+            return false;
+
+        var redraw = file.Collection != Guid.Empty;
+        McdfLook.Drop(companion.Name, file);
+        extra.File = null;
+        companion.CollectionProblem = string.Empty;
+        return redraw;
+    }
+}

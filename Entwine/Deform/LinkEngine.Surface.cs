@@ -291,7 +291,8 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> Where one finger's joints are right now, base joint first, and where its tip is taken to be, in model space. Returns how many joints; 0 for a finger the body does not have. </summary>
-    private static int FingerPoints(HandState hand, PoseEditor editor, int finger, Vector3 fingers, Span<Vector3> points)
+    /// <param name="straight"> Past the last joint the finger goes straight on from the part before as the animation has it, turned as the last bone has been since, whatever the bones' own axes: for hands held in hands. </param>
+    private static int FingerPoints(HandState hand, PoseEditor editor, int finger, Vector3 fingers, Span<Vector3> points, bool straight = false)
     {
         var joints = Math.Min(hand.FingerJoints[finger], HandGrip.Joints);
         Xform last = default, before = default;
@@ -323,6 +324,12 @@ internal sealed partial class LinkEngine
                 length = part.Length() * (joints == 2 ? 1f : 0.8f);
                 var bend = Quaternion.Normalize(last.Rot * Quaternion.Conjugate(before.Rot));
                 along = Vector3.Normalize(Vector3.Transform(part, bend));
+
+                // Whatever the bones' own axes: the part before the tip as the animation has it, straight on, turned
+                // as the last bone has been turned since.
+                if (straight && editor.TryGetUnwritten(hand.Fingers[finger * 3 + joints - 1], out var lastThen)
+                    && editor.TryGetUnwritten(hand.Fingers[finger * 3 + joints - 2], out var beforeThen) && (lastThen.Pos - beforeThen.Pos).LengthSquared() > 1e-10f)
+                    along = Vector3.Normalize(Vector3.Transform(lastThen.Pos - beforeThen.Pos, Quaternion.Normalize(last.Rot * Quaternion.Conjugate(lastThen.Rot))));
             }
         }
 
@@ -344,25 +351,33 @@ internal sealed partial class LinkEngine
         return part.LengthSquared() > 1e-10f ? HandGrip.SpreadTurn(Vector3.Normalize(part), palm, points[0] - middle.Pos, degrees) : 0f;
     }
 
-    /// <summary> Works out how far every joint of a holding hand closes for what is under it: see <see cref="HandGrip.Wrap"/>. </summary>
-    private static void SolveGrip(HandState hand, PoseEditor editor, Vector3 palm, Vector3 fingers, in GripSurface surface, Span<float> wanted)
+    /// <summary>
+    /// Works out how far every joint of a holding hand closes for what is under it: see <see cref="HandGrip.Wrap{TSurface}"/>.
+    /// Only the fingers from <paramref name="first"/> to <paramref name="last"/>; for a hand holding a hand, how much further the
+    /// thumb may open to get out of the way, how far a finger and the thumb with nothing under them close, whether the
+    /// fingers are spread and the thumb first turned away from them, and that every piece of a finger, not only its
+    /// joints, stays out of the skin.
+    /// </summary>
+    private static void SolveGrip<TSurface>(HandState hand, PoseEditor editor, Vector3 palm, Vector3 fingers, in TSurface surface, Span<float> wanted,
+        int first = HandState.Thumb, int last = HandState.Little, float thumbOpen = 0f, float reach = 1f, bool spread = true, ReadOnlySpan<float> hints = default, bool along = false, float thumbReach = 1f)
+        where TSurface : struct, IGripSurface
     {
         var pad = HandGrip.PadShare * hand.PalmLength / MathF.Max(editor.WorldPerModel, 1e-4f);
         Span<Vector3> points = stackalloc Vector3[HandGrip.Joints + 1];
-        for (var finger = HandState.Thumb; finger <= HandState.Little; finger++)
+        for (var finger = first; finger <= last; finger++)
         {
-            var joints = FingerPoints(hand, editor, finger, fingers, points);
+            var joints = FingerPoints(hand, editor, finger, fingers, points, straight: along);
             if (joints == 0)
                 continue;
 
-            if (finger == HandState.Thumb)
+            if (finger == HandState.Thumb && spread)
             {
                 var part = points[1] - points[0];
                 wanted[HandGrip.ThumbApartSlot] = part.LengthSquared() > 1e-10f ? HandGrip.ThumbTurn(Vector3.Normalize(part), fingers, palm) : 0f;
             }
 
             // Spread, or the thumb turned away, first: the finger closes from where that leaves it.
-            var about = FingerTurn(hand, editor, finger, points, palm, wanted[HandGrip.ThumbApartSlot]);
+            var about = spread ? FingerTurn(hand, editor, finger, points, palm, wanted[HandGrip.ThumbApartSlot]) : 0f;
             if (about != 0f)
             {
                 var turn = Quaternion.CreateFromAxisAngle(palm, about);
@@ -370,15 +385,17 @@ internal sealed partial class LinkEngine
                     points[k] = points[0] + Vector3.Transform(points[k] - points[0], turn);
             }
 
-            HandGrip.Wrap(points[..(joints + 1)], palm, fingers, surface, pad, finger == HandState.Thumb, wanted.Slice(finger * HandGrip.Joints, joints));
+            HandGrip.Wrap(points[..(joints + 1)], palm, fingers, surface, pad, finger == HandState.Thumb, wanted.Slice(finger * HandGrip.Joints, joints), thumbOpen, reach,
+                hints.Length >= HandGrip.Slots ? hints.Slice(finger * HandGrip.Joints, joints) : default, along, thumbReach);
         }
     }
 
-    /// <summary> Closes a holding hand's fingers by what was worked out for them, on top of where the animation has them. </summary>
-    private static void ApplyGrip(HandState hand, PoseEditor editor, Vector3 palm, ReadOnlySpan<float> wrap, float share)
+    /// <summary> Closes a holding hand's fingers by what was worked out for them, on top of where the animation has them; only those from <paramref name="from"/> to <paramref name="to"/>. </summary>
+    /// <param name="spread"> Spread the fingers and turn the thumb as worked out (see FingerTurn); a hand holding a hand does neither. </param>
+    private static void ApplyGrip(HandState hand, PoseEditor editor, Vector3 palm, ReadOnlySpan<float> wrap, float share, int from = HandState.Thumb, int to = HandState.Little, bool spread = true)
     {
         Span<Vector3> points = stackalloc Vector3[HandGrip.Joints + 1];
-        for (var finger = HandState.Thumb; finger <= HandState.Little; finger++)
+        for (var finger = from; finger <= to; finger++)
         {
             var joints = Math.Min(hand.FingerJoints[finger], HandGrip.Joints);
             if (joints == 0 || !editor.TryGet(hand.Fingers[finger * 3], out var first))
@@ -387,7 +404,7 @@ internal sealed partial class LinkEngine
             // The whole finger about the way the palm faces: spread, or the thumb away from the fingers.
             points[0] = first.Pos;
             points[1] = joints > 1 && editor.TryGet(hand.Fingers[finger * 3 + 1], out var second) ? second.Pos : first.Pos;
-            var about = FingerTurn(hand, editor, finger, points, palm, wrap[HandGrip.ThumbApartSlot]) * share;
+            var about = spread ? FingerTurn(hand, editor, finger, points, palm, wrap[HandGrip.ThumbApartSlot]) * share : 0f;
             if (MathF.Abs(about) > 1e-5f && float.IsFinite(about))
             {
                 var turn = Quaternion.CreateFromAxisAngle(palm, about);

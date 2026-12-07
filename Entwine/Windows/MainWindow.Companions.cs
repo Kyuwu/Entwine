@@ -169,6 +169,8 @@ internal sealed partial class MainWindow
             FileLog.Write(toPairs ? "companions: your pairs see your companions again" : "companions: your pairs see none of your companions from now");
         }
 
+        DrawCompanionListMore(service);
+
         Ui.EndCard();
     }
 
@@ -427,6 +429,7 @@ internal sealed partial class MainWindow
         {
             CompanionLook.Me => LookMe,
             CompanionLook.Leave => LookLeave,
+            CompanionLook.File => LookFileShown(companion),
             _ => companion.DesignName.Length > 0 ? companion.DesignName : "A design",
         };
         if (ImGui.BeginCombo("##look", lookShown, ImGuiComboFlags.HeightLarge))
@@ -435,6 +438,7 @@ internal sealed partial class MainWindow
                 LookChanged(service, companion, () => companion.Look = CompanionLook.Me);
             if (ImGui.Selectable(LookLeave, companion.Look == CompanionLook.Leave))
                 LookChanged(service, companion, () => companion.Look = CompanionLook.Leave);
+            LookFileChoice(service, companion);
             if (PickFrom("My designs", looks.Designs, looks.Glamourer ? "You have no designs yet." : "Glamourer is not here.",
                     companion.Look == CompanionLook.Design ? companion.Design : Guid.Empty) is { } design)
                 LookChanged(service, companion, () => (companion.Look, companion.Design, companion.DesignName) = (CompanionLook.Design, design.Id, design.Name));
@@ -442,6 +446,7 @@ internal sealed partial class MainWindow
         }
 
         Ui.EndRow();
+        DrawLookFileRow(service, companion);
 
         Ui.BeginRow("Mods", "The Penumbra collection for its mods. \"Same collection as mine\": your character's. \"Penumbra's own choice\" leaves it to Penumbra.", Ui.RowControl);
         var modsShown = companion.Collection switch
@@ -521,7 +526,7 @@ internal sealed partial class MainWindow
         var has = emotes.TryGet(companion.Emote, out var chosen);
         var frame = ImGui.GetFrameHeight();
         Ui.BeginRow("Emote or pose", "Plays at once when picked. The button plays or stops it. Sitting or lying, it stays put until you stop the pose or call it.", Ui.RowControl);
-        ImGui.SetNextItemWidth(Ui.RowControl - frame - 4f * scale);
+        ImGui.SetNextItemWidth(Ui.RowControl - frame * 2f - 6f * scale);
         if (ImGui.BeginCombo("##emote", has ? chosen.Name : "Pick one", ImGuiComboFlags.HeightLarge))
         {
             if (PickEmote(emotes, companion.Emote) is { } emote)
@@ -546,6 +551,8 @@ internal sealed partial class MainWindow
                 service.AskPlay(companion, chosen);
         }
 
+        ImGui.SameLine(0f, 2f * scale);
+        DrawWheelPin(service, companion, has ? chosen : null);
         Ui.EndRow();
 
         var standsIn = companion.StandsInMe;
@@ -558,6 +565,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.EndDisabled();
+        DrawCompanionMore(service, companion);
 
         // ---- its parts, and deleting it ----
         ImGui.Dummy(new Vector2(0f, 2f * scale));

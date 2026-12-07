@@ -61,6 +61,10 @@ internal static class ShareCode
             HugArms = setup.HugArms,
             Give = setup.Give,
             Watched = setup.Watched,
+
+            // Older plugins skip what they do not know; a setup from one of them reacts as a new one does.
+            Reacts = setup.Reacts,
+            ReactStrength = setup.ReactStrength,
         };
 
         return Encode(trimmed);

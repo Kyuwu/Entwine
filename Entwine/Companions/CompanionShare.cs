@@ -182,6 +182,8 @@ internal sealed record SharedCompanion
     public byte LookSlot { get; init; }
 
     public ushort LookLength { get; init; }
+    /// <summary> What it does when petted, as its owner set it. Older versions say nothing about it, which reads as a lean. </summary>
+    public CompanionReaction Reacts { get; init; } = CompanionReaction.Lean;
 
     /// <summary> True when both say the same, look included. </summary>
     public bool SameAs(SharedCompanion? other)
@@ -229,6 +231,10 @@ internal static class CompanionShare
     /// <summary> The look boxes there are per pair and side: one for each companion that can be out. </summary>
     public const int LookSlots = MaxCompanions;
 
+    // What it does when petted, in two flags older readers pass over: neither says nothing (a lean, as before they were),
+    // the first alone no reaction, both the lean with an emote now and then.
+    private const byte NoReactFlag = 64, EmoteReactFlag = 128;
+
     /// <summary> The stamp for a moment: minutes since 1970, rounded down to an even minute, so it changes every two minutes. </summary>
     public static uint Stamp(long unixMs) => (uint)(Math.Max(unixMs, 0) / 60_000 / 2 * 2);
 
@@ -262,7 +268,8 @@ internal static class CompanionShare
             var look = companion.Look;
             var rest = !companion.Anchored && companion.Rest && Finite(companion.RestAt) && Finite(companion.RestOwnerAt) && float.IsFinite(companion.RestFacing);
             record[r++] = (byte)((companion.CopyOfOwner ? CopyFlag : 0) | (look != null ? LookFlag : 0) | (companion.Anchored ? AnchorFlag : 0)
-                                 | (companion.Mirrors ? MirrorFlag : 0) | (companion.StandsIn ? StandFlag : 0) | (rest ? RestFlag : 0));
+                                 | (companion.Mirrors ? MirrorFlag : 0) | (companion.StandsIn ? StandFlag : 0) | (rest ? RestFlag : 0)
+                                 | (companion.Reacts == CompanionReaction.Off ? NoReactFlag : companion.Reacts == CompanionReaction.LeanAndEmote ? NoReactFlag | EmoteReactFlag : 0));
             record[r++] = (byte)companion.Mode;
             record[r++] = companion.Spot;
 
@@ -479,6 +486,12 @@ internal static class CompanionShare
             LookHash = lookHash,
             LookSlot = lookSlot,
             LookLength = lookLength,
+            Reacts = (flags & (NoReactFlag | EmoteReactFlag)) switch
+            {
+                NoReactFlag => CompanionReaction.Off,
+                NoReactFlag | EmoteReactFlag => CompanionReaction.LeanAndEmote,
+                _ => CompanionReaction.Lean,
+            },
         };
     }
 

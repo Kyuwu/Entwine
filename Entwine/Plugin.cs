@@ -64,6 +64,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> The toy link to Intiface Central. Connects to nothing until the user switches it on. </summary>
     internal Toys.ToyService Toys { get; }
 
+    /// <summary> The companions' emote wheel at the mouse: /entwine wheel, or its key. </summary>
+    internal EmoteWheel Wheel { get; }
+
     private readonly WindowSystem windowSystem = new("Entwine");
     private readonly MainWindow mainWindow;
     private readonly SettingsWindow settingsWindow;
@@ -100,6 +103,8 @@ public sealed class Plugin : IDalamudPlugin
         settingsWindow = new SettingsWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(settingsWindow);
+        Wheel = new EmoteWheel(this);
+        windowSystem.AddWindow(Wheel);
 
         // What's new: shows itself once after an update, see OnFrameworkUpdate.
         changelogWindow = new ChangelogWindow(this);
@@ -279,6 +284,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
         Overlay.Draw();
+        Wheel.PollKey();
         windowSystem.Draw();
     }
 
@@ -315,6 +321,10 @@ public sealed class Plugin : IDalamudPlugin
             case "whatsnew":
             case "news":
                 OpenChangelog();
+                break;
+            case "wheel":
+                if (!Wheel.Flip())
+                    Chat.Print("[Entwine] No companion is out.");
                 break;
             case "toys stop":
             case "stop toys":

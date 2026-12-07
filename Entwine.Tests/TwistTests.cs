@@ -705,9 +705,14 @@ internal static class TwistTests
 
                 var (count, winding, open, travel, far, step) = (0, 0, 0, 0f, 0f, 0f);
                 var first = string.Empty;
+                var clasp = new ClaspTests.Worst();
+                var measure = fps == 60f && !turned;
                 foreach (var scene in scenes.Where(s => s.Name.StartsWith(kind, StringComparison.Ordinal)))
                 {
-                    var result = Play(scene with { TurnAxes = turned }, fps);
+                    // The held hands' wrists and how far they pass into each other, as they go (see ClaspTests).
+                    var worst = new ClaspTests.Worst();
+                    var result = Play(scene with { TurnAxes = turned }, fps, measure && scene.Kind == Kind.Hold ? (Action<Stage, int, List<TwistMeter>>)((stage, k, _) => ClaspTests.Measure(stage, k, worst, ClaspTests.ScanOverlapEvery, restOnly: true)) : null);
+                    clasp.Add(worst);
                     count++;
                     (travel, far, step) = (MathF.Max(travel, result.MostTravel), MathF.Max(far, result.MostFar), MathF.Max(step, result.MostStep));
                     if (result.Winds.Count == 0 && result.Finite)
@@ -727,6 +732,8 @@ internal static class TwistTests
 
                 t.Check(string.Create(CultureInfo.InvariantCulture, $"twist scan, \"{kind.TrimEnd(',', ' ')}\" at {fps:F0}{(turned ? ", bone axes turned" : string.Empty)}: {winding} of {count} scenes wind{(open > 0 ? $", and {open} still open no further than before" : string.Empty)} (a hand turns {travel:F0} degrees within a second at most, {far:F0} round from the animation, {step:F1} in a frame as at 60){first}"),
                     count > 0 && winding == 0);
+                if (measure && clasp.Frames > 0)
+                    ClaspTests.ScanChecks(t, kind.TrimEnd(',', ' '), clasp);
             }
         }
     }
