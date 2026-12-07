@@ -15,6 +15,7 @@ namespace Entwine.Companions;
 /// <summary> One thing of the user's own to pick for a companion: a Glamourer design, a Penumbra collection, a Customize+ profile. </summary>
 internal readonly record struct LookChoice(Guid Id, string Name);
 
+
 /// <summary>
 /// A companion's look, through the plugins that make looks: Glamourer for what it wears and how its body is made,
 /// Penumbra for the collection its mods come from, Customize+ for a body profile. Each is asked over its public IPC,
@@ -297,18 +298,7 @@ internal sealed class CompanionLooks
         return LookCodes.Glamourer(answer);
     }
 
-    private static string Meaning(int code) => code switch
-    {
-        0 => "done",
-        1 => "nothing to do",
-        2 => "it does not see the character",
-        3 => "not a person's body",
-        4 => "no such design any more",
-        5 => "something in it cannot be worn",
-        6 => "its look is locked under somebody else's key",
-        7 or 8 => "it could not read the look",
-        _ => "an error of its own",
-    };
+    private static string Meaning(int code) => ExactLookWords.Meaning(code);
 
     /// <summary> For the log, after a refusal for a lock: what Glamourer itself says about the lock. Empty when it cannot be asked. </summary>
     private string LockNote(int objectIndex, int code)
@@ -384,45 +374,114 @@ internal sealed class CompanionLooks
 
     // ---- a pair's companion that is a copy of them ----
 
+    // What Entwine lent each pair's companion, by its name, for as long as Entwine runs: Penumbra keeps a lent
+    // collection for the name until the collection itself goes (it has no way to take back one assignment), so a
+    // companion shown again under that name finds Entwine's own earlier lend there, which may be replaced.
+    private readonly Dictionary<string, Guid> lent = new(StringComparer.Ordinal);
+
     /// <summary>
     /// For a pair's companion that is a copy of its owner: the mods its owner's character has on the user's screen.
     /// A sync plugin gives that character a temporary Penumbra collection of its own, which Penumbra names as the one
     /// that applies to the character; any plugin may assign a temporary collection to another character it knows the
-    /// collection of, so the companion gets the very same one. Only a temporary collection is assigned like this:
-    /// assigning one of the user's own would be remembered by Penumbra for the companion's name. Call before the
-    /// companion is drawn, so it is drawn with them. Returns what happened, in words for the log.
+    /// collection of, so the companion gets the very same one (see <see cref="MirrorLend"/> for how Penumbra goes about
+    /// it, and what each of its answers means). Only a temporary collection is lent like this, never forced over one of
+    /// the user's own, and a forced one only replaces Entwine's own earlier lend. Call before the companion is drawn, so
+    /// it is drawn with them.
     /// </summary>
+    /// <param name="lentBefore"> What Entwine lent this companion before, or empty. </param>
     /// <code>
     /// Penumbra    Penumbra.GetCollectionForObject.V5     (int objectIndex) -> (bool, bool, (Guid, string))
     ///             Penumbra.AssignTemporaryCollection.V5  (Guid collection, int objectIndex, bool force) -> int
     /// </code>
-    public string MirrorCollection(string who, string owner, int objectIndex, int ownerIndex, out bool done)
+    public Lend LendCollection(string who, string owner, int objectIndex, int ownerIndex, Guid lentBefore)
     {
-        var said = $"Penumbra was not there to ask, so {who} shows without {owner}'s mods";
-        var took = false;
+        var result = new Lend(false, false, Guid.Empty, MirrorLend.Missing(who, owner));
         Try($"giving {who} the mods of {owner}'s character", () =>
         {
-            var (valid, individual, (id, name)) = Gate<int, (bool, bool, (Guid, string))>("Penumbra.GetCollectionForObject.V5").InvokeFunc(ownerIndex);
-            if (!valid || id == Guid.Empty)
-            {
-                said = $"Penumbra names no collection for {owner}'s character, so {who} shows without {owner}'s mods";
-                return;
-            }
-
-            // Never forced: whatever Penumbra already has for the companion stays, and nothing of anybody else's is touched.
-            var code = Gate<Guid, int, bool, int>("Penumbra.AssignTemporaryCollection.V5").InvokeFunc(id, objectIndex, false);
-            took = code == 0;
-            said = code switch
-            {
-                0 => $"{who} wears {owner}'s mods: the collection their character has here (\"{name}\"{(individual ? ", one of your own assignments" : string.Empty)}), assigned for the time it is here",
-                2 => $"{owner}'s character uses \"{name}\" here, which is no collection a sync plugin made for them, so {who} shows without {owner}'s mods",
-                6 => $"Penumbra has a collection for {who}'s name already (an assignment of your own, or one from before), so {who} keeps that one",
-                _ => $"Penumbra did not give it the collection of {owner}'s character (it answered {code}), so {who} shows without {owner}'s mods",
-            };
+            result = MirrorLend.Decide(who, owner, objectIndex, ownerIndex, lentBefore != Guid.Empty || lent.ContainsKey(who), CollectionFor, Assign);
+            if (result.Done)
+                lent[who] = result.Collection;
         });
 
-        done = took;
-        return said;
+        return result;
+    }
+
+    /// <summary> The collection Penumbra names for a pair's character right now; null when Penumbra could not be asked. </summary>
+    public (bool Valid, bool Individual, Guid Id, string Name)? OwnerCollection(int ownerIndex)
+    {
+        (bool, bool, Guid, string)? answer = null;
+        Try("asking Penumbra which collection a pair's character has", () =>
+        {
+            var (valid, individual, (id, name)) = CollectionFor(ownerIndex);
+            answer = (valid, individual, id, name);
+        });
+        return answer;
+    }
+
+    private (bool Valid, bool Individual, (Guid Id, string Name) Collection) CollectionFor(int objectIndex)
+        => Ask("Penumbra.GetCollectionForObject.V5", () => Gate<int, (bool, bool, (Guid, string))>("Penumbra.GetCollectionForObject.V5").InvokeFunc(objectIndex), objectIndex);
+
+    private int Assign(Guid collection, int objectIndex, bool force)
+        => Ask("Penumbra.AssignTemporaryCollection.V5", () => Gate<Guid, int, bool, int>("Penumbra.AssignTemporaryCollection.V5").InvokeFunc(collection, objectIndex, force), collection, objectIndex, force);
+
+    // ---- the exact look, as Glamourer has it ----
+
+    /// <summary>
+    /// One of the user's own companions' exact look as Glamourer has it: Glamourer's own text for its state, which its
+    /// pairs put on their copy of it whole, advanced colours and dyes included. Null, with the reason, when Glamourer
+    /// gives none.
+    /// </summary>
+    /// <code>
+    /// Glamourer   Glamourer.GetStateBase64               (int objectIndex, uint key) -> (int, string?)
+    /// </code>
+    public (string? State, string Why) ReadState(string who, int objectIndex)
+    {
+        string? state = null;
+        var why = "Glamourer was not there to ask";
+        Try($"reading {who}'s exact look from Glamourer", () =>
+        {
+            var (code, text) = Ask("Glamourer.GetStateBase64", () => Gate<int, uint, (int, string?)>("Glamourer.GetStateBase64").InvokeFunc(objectIndex, 0u), objectIndex, 0u);
+            if (code == 0 && !string.IsNullOrEmpty(text))
+                state = text;
+            else
+                why = ExactLookWords.NotRead(code);
+        });
+
+        return (state, why);
+    }
+
+    /// <summary>
+    /// A pair's companion gets its owner's exact look for it, as Glamourer has it on its owner's screen: what it wears
+    /// and how its body is made, advanced colours and dyes included, put on whole, the way a companion that copies the
+    /// user gets the user's. Like any look Entwine gives, under no lock and with key 0 (see the flags above), and
+    /// Glamourer forgets it when the companion goes. Returns whether Glamourer took it, and what happened in words.
+    /// </summary>
+    public (bool Done, string Words) ApplyMirrorState(string who, string owner, int objectIndex, string state)
+    {
+        var done = false;
+        var words = ExactLookWords.Missing(who);
+        Try($"putting {owner}'s exact look on {who} with Glamourer", () =>
+        {
+            var code = Ask("Glamourer.ApplyState", () => Gate<object, int, uint, ulong, int>("Glamourer.ApplyState").InvokeFunc(state, objectIndex, 0u, StateFlags), state, objectIndex, 0u, StateFlags);
+            done = code == 0;
+            words = ExactLookWords.After(who, owner, code, LockNote(objectIndex, code));
+        });
+
+        return (done, words);
+    }
+
+    /// <summary>
+    /// For the offline preview, which has no Penumbra or Glamourer: answers in their place, by the name of the call and
+    /// what it was given. A call it has no answer for (null) counts as the plugin not being there.
+    /// </summary>
+    internal Func<string, object?[], object?>? PretendIpc = null;
+
+    private T Ask<T>(string name, Func<T> real, params object?[] args)
+    {
+        if (PretendIpc == null)
+            return real();
+
+        return PretendIpc(name, args) is T answer ? answer : throw new InvalidOperationException($"{name} is not there");
     }
 
     /// <summary>

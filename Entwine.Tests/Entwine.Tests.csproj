@@ -48,6 +48,7 @@
     <Compile Include="..\Entwine\Pairing\PairRequests.cs" Link="Plugin\PairRequests.cs" />
     <Compile Include="..\Entwine\Pairing\AutoPairs.cs" Link="Plugin\AutoPairs.cs" />
     <Compile Include="..\Entwine\Pairing\SyncPlugins.cs" Link="Plugin\SyncPlugins.cs" />
+    <Compile Include="..\Entwine\Pairing\LookSync.cs" Link="Plugin\LookSync.cs" />
     <Compile Include="..\Entwine\Toys\ToyMapping.cs" Link="Plugin\ToyMapping.cs" />
     <Compile Include="..\Entwine\Toys\ToyLink.cs" Link="Plugin\ToyLink.cs" />
     <Compile Include="..\Entwine\Companions\CompanionData.cs" Link="Plugin\CompanionData.cs" />
@@ -56,6 +57,7 @@
     <Compile Include="..\Entwine\Companions\LookPlan.cs" Link="Plugin\LookPlan.cs" />
     <Compile Include="..\Entwine\Companions\CompanionShare.cs" Link="Plugin\CompanionShare.cs" />
     <Compile Include="..\Entwine\Companions\MirrorPlan.cs" Link="Plugin\MirrorPlan.cs" />
+    <Compile Include="..\Entwine\Companions\MirrorLook.cs" Link="Plugin\MirrorLook.cs" />
     <Compile Include="..\Entwine\Changelog.cs" Link="Plugin\Changelog.cs" />
   </ItemGroup>
   <ItemGroup>

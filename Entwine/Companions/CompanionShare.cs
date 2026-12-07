@@ -159,6 +159,30 @@ internal sealed record SharedCompanion
 
     public byte OnceSerial { get; init; }
 
+    /// <summary>
+    /// Following, it came to rest at <see cref="RestAt"/>, facing <see cref="RestFacing"/>, while its owner stood at
+    /// <see cref="RestOwnerAt"/>: on the pair's screen it goes to exactly that spot while its owner stands there, and
+    /// follows by itself while its owner moves. Said only when it settles somewhere new, never while it walks.
+    /// </summary>
+    public bool Rest { get; init; }
+
+    public Vector3 RestAt { get; init; }
+
+    public float RestFacing { get; init; }
+
+    public Vector3 RestOwnerAt { get; init; }
+
+    /// <summary>
+    /// Its exact look as Glamourer has it on its owner's screen, which travels in a look box of its own (slot
+    /// <see cref="LookSlot"/>, <see cref="LookLength"/> characters): a short fingerprint of it, so the pair knows when
+    /// it changed and that the box holds this one. 0 for none: then the plain look by the game's numbers is all.
+    /// </summary>
+    public ulong LookHash { get; init; }
+
+    public byte LookSlot { get; init; }
+
+    public ushort LookLength { get; init; }
+
     /// <summary> True when both say the same, look included. </summary>
     public bool SameAs(SharedCompanion? other)
         => other != null && this with { Look = null } == other with { Look = null } && (Look == null ? other.Look == null : Look.Same(other.Look));
@@ -194,7 +218,16 @@ internal static class CompanionShare
     private const int FixedBytes = 1 + 1 + 1 + 16 + 13;
     private const int MostRecordBytes = 1024;
 
-    private const byte CopyFlag = 1, LookFlag = 2, AnchorFlag = 4, MirrorFlag = 8, StandFlag = 16;
+    private const byte CopyFlag = 1, LookFlag = 2, AnchorFlag = 4, MirrorFlag = 8, StandFlag = 16, RestFlag = 32;
+
+    // After the look (or where it would be), since 0.15.3: one byte saying what follows, then where its owner stood
+    // when it came to rest (12 bytes), then the fingerprint, slot and length of its exact look (11 bytes). An older
+    // reader stops before it; it reads the place it rests as no place, as the anchor flag is not set.
+    private const byte RestOwnerPart = 1, ExactLookPart = 2;
+    private const int TailMost = 1 + 12 + 11;
+
+    /// <summary> The look boxes there are per pair and side: one for each companion that can be out. </summary>
+    public const int LookSlots = MaxCompanions;
 
     /// <summary> The stamp for a moment: minutes since 1970, rounded down to an even minute, so it changes every two minutes. </summary>
     public static uint Stamp(long unixMs) => (uint)(Math.Max(unixMs, 0) / 60_000 / 2 * 2);
@@ -213,7 +246,7 @@ internal static class CompanionShare
             return string.Empty;
 
         var count = Math.Min(companions.Count, MaxCompanions);
-        var buffer = new byte[HeaderBytes + count * (2 + 1 + 64 + FixedBytes + GameLook.Bytes)];
+        var buffer = new byte[HeaderBytes + count * (2 + 1 + 64 + FixedBytes + GameLook.Bytes + TailMost)];
         BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(1), Stamp(unixMs));
         buffer[5] = (byte)count;
         var at = HeaderBytes;
@@ -227,17 +260,19 @@ internal static class CompanionShare
             name.AsSpan(0, nameLength).CopyTo(record[1..]);
             var r = 1 + nameLength;
             var look = companion.Look;
+            var rest = !companion.Anchored && companion.Rest && Finite(companion.RestAt) && Finite(companion.RestOwnerAt) && float.IsFinite(companion.RestFacing);
             record[r++] = (byte)((companion.CopyOfOwner ? CopyFlag : 0) | (look != null ? LookFlag : 0) | (companion.Anchored ? AnchorFlag : 0)
-                                 | (companion.Mirrors ? MirrorFlag : 0) | (companion.StandsIn ? StandFlag : 0));
+                                 | (companion.Mirrors ? MirrorFlag : 0) | (companion.StandsIn ? StandFlag : 0) | (rest ? RestFlag : 0));
             record[r++] = (byte)companion.Mode;
             record[r++] = companion.Spot;
 
-            // Where it stays, to the centimetre, so a companion still settling does not say something new every frame.
-            var place = companion.Anchored ? companion.At : Vector3.Zero;
+            // Where it stays, or where it came to rest while following, to the centimetre, so a companion still
+            // settling does not say something new every frame.
+            var (place, facing) = companion.Anchored ? (companion.At, companion.Facing) : rest ? (companion.RestAt, companion.RestFacing) : (Vector3.Zero, 0f);
             BinaryPrimitives.WriteSingleLittleEndian(record[r..], Round(place.X, 100f));
             BinaryPrimitives.WriteSingleLittleEndian(record[(r + 4)..], Round(place.Y, 100f));
             BinaryPrimitives.WriteSingleLittleEndian(record[(r + 8)..], Round(place.Z, 100f));
-            BinaryPrimitives.WriteSingleLittleEndian(record[(r + 12)..], companion.Anchored ? Round(companion.Facing, 50f) : 0f);
+            BinaryPrimitives.WriteSingleLittleEndian(record[(r + 12)..], companion.Anchored || rest ? Round(facing, 50f) : 0f);
             r += 16;
             BinaryPrimitives.WriteUInt32LittleEndian(record[r..], companion.Emote);
             BinaryPrimitives.WriteUInt32LittleEndian(record[(r + 4)..], companion.Loop);
@@ -250,6 +285,28 @@ internal static class CompanionShare
                 r += GameLook.Bytes;
             }
 
+            // The tail, only when there is something in it, so a box says no more than before when it needs no more.
+            var exact = companion.LookHash != 0 && companion.LookSlot < LookSlots;
+            if (rest || exact)
+            {
+                record[r++] = (byte)((rest ? RestOwnerPart : 0) | (exact ? ExactLookPart : 0));
+                if (rest)
+                {
+                    BinaryPrimitives.WriteSingleLittleEndian(record[r..], Round(companion.RestOwnerAt.X, 100f));
+                    BinaryPrimitives.WriteSingleLittleEndian(record[(r + 4)..], Round(companion.RestOwnerAt.Y, 100f));
+                    BinaryPrimitives.WriteSingleLittleEndian(record[(r + 8)..], Round(companion.RestOwnerAt.Z, 100f));
+                    r += 12;
+                }
+
+                if (exact)
+                {
+                    BinaryPrimitives.WriteUInt64LittleEndian(record[r..], companion.LookHash);
+                    record[r + 8] = companion.LookSlot;
+                    BinaryPrimitives.WriteUInt16LittleEndian(record[(r + 9)..], companion.LookLength);
+                    r += 11;
+                }
+            }
+
             BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(at), (ushort)r);
             at += 2 + r;
         }
@@ -258,6 +315,8 @@ internal static class CompanionShare
     }
 
     private static float Round(float value, float per) => float.IsFinite(value) ? MathF.Round(value * per) / per : 0f;
+
+    private static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && v.Length() <= 100_000f;
 
     /// <summary>
     /// Reads a pair's companion box. Empty text is "none out". Whatever it holds is checked as it is read: a name that
@@ -345,9 +404,10 @@ internal static class CompanionShare
         var facing = BinaryPrimitives.ReadSingleLittleEndian(record[(r + 12)..]);
         r += 16;
         var anchored = (flags & AnchorFlag) != 0;
+        var rest = !anchored && (flags & RestFlag) != 0;
         if (!float.IsFinite(at.X) || !float.IsFinite(at.Y) || !float.IsFinite(at.Z) || !float.IsFinite(facing) || at.Length() > 100_000f)
         {
-            anchored = false;
+            anchored = rest = false;
             (at, facing) = (Vector3.Zero, 0f);
         }
 
@@ -363,6 +423,37 @@ internal static class CompanionShare
             look = GameLook.Read(record[r..]);
             if (!look.Plausible)
                 look = null;
+        }
+
+        // The tail, from a newer Entwine: where its owner stood when it came to rest, and its exact look.
+        if ((flags & LookFlag) != 0)
+            r += GameLook.Bytes;
+        var restOwner = Vector3.Zero;
+        var (lookHash, lookSlot, lookLength) = (0UL, (byte)0, (ushort)0);
+        var tail = record.Length > r ? record[r] : (byte)0;
+        r++;
+        if ((tail & RestOwnerPart) != 0 && record.Length >= r + 12)
+        {
+            restOwner = new Vector3(BinaryPrimitives.ReadSingleLittleEndian(record[r..]), BinaryPrimitives.ReadSingleLittleEndian(record[(r + 4)..]), BinaryPrimitives.ReadSingleLittleEndian(record[(r + 8)..]));
+            r += 12;
+        }
+        else
+        {
+            rest = false;
+        }
+
+        // A companion rests near its owner; a spot far from where its owner stood, or no number, is no rest.
+        if (rest && (!Finite(restOwner) || Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(restOwner.X, restOwner.Z)) > RestNearOwner))
+        {
+            rest = false;
+            restOwner = Vector3.Zero;
+        }
+
+        if ((tail & ExactLookPart) != 0 && record.Length >= r + 11)
+        {
+            (lookHash, lookSlot, lookLength) = (BinaryPrimitives.ReadUInt64LittleEndian(record[r..]), record[r + 8], BinaryPrimitives.ReadUInt16LittleEndian(record[(r + 9)..]));
+            if (lookSlot >= LookSlots)
+                (lookHash, lookSlot, lookLength) = (0UL, (byte)0, (ushort)0);
         }
 
         return new SharedCompanion
@@ -381,8 +472,18 @@ internal static class CompanionShare
             Loop = loop,
             Once = once,
             OnceSerial = serial,
+            Rest = rest,
+            RestAt = rest ? at : Vector3.Zero,
+            RestFacing = rest ? Steering.Wrap(facing) : 0f,
+            RestOwnerAt = rest ? restOwner : Vector3.Zero,
+            LookHash = lookHash,
+            LookSlot = lookSlot,
+            LookLength = lookLength,
         };
     }
+
+    /// <summary> How far from where its owner stood a companion's resting spot may be, in metres, to be believed: its spots are 1.4 m out. </summary>
+    public const float RestNearOwner = 6f;
 }
 
 /// <summary>

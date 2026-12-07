@@ -74,6 +74,9 @@ internal sealed class SceneMember
     /// <summary> The looping emote the character plays, empty for none: told to the log once as it begins, not again as it goes from its start into its loop. </summary>
     public string LoopName = string.Empty;
 
+    /// <summary> The looping emote as the log is told of it: kept through the moments the game does not show a held pose (see <see cref="LoopHold"/>). </summary>
+    public readonly LoopHold LoopHold = new();
+
     public SceneMember(string name)
     {
         Name = name;
@@ -893,6 +896,7 @@ internal sealed unsafe class Deformer
                 member.Runtime.Lean = member.Runtime.LeanVelocity = member.Runtime.LeanWanted = System.Numerics.Vector3.Zero;
                 member.EmoteTimeline = member.EmoteWaitedOut = 0;
                 member.LoopName = string.Empty;
+                member.LoopHold.Reset();
                 member.EmoteSeconds = 0f;
             }
 
@@ -1015,12 +1019,15 @@ internal sealed unsafe class Deformer
         var seen = emotes.Playing(actor);
         var runtime = member.Runtime;
 
-        var loop = seen.Kind == EmoteKind.Loop ? seen.Name : string.Empty;
+        // A held pose the game does not show for a moment is still the same pose: told once as it begins, not again
+        // at every flicker. Only the log goes by this; an emote that is over by itself counts at once, as it shows.
+        var held = member.LoopHold.Step(seen, dt);
+        var loop = held.Kind == EmoteKind.Loop ? held.Name : string.Empty;
         if (!string.Equals(loop, member.LoopName, StringComparison.Ordinal))
         {
             member.LoopName = loop;
             if (loop.Length > 0)
-                FileLog.Write($"{member.Name} plays a looping emote ({loop}, animation {seen.Timeline} in slot {seen.Slot}): hands keep hold");
+                FileLog.Write($"{member.Name} plays a looping emote ({loop}, animation {held.Timeline} in slot {held.Slot}): hands keep hold");
         }
 
         var once = seen.Kind == EmoteKind.Once ? seen.Timeline : (ushort)0;

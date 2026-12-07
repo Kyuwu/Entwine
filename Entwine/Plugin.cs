@@ -90,6 +90,7 @@ public sealed class Plugin : IDalamudPlugin
 
         // What the user's companions tell their pairs goes out through pairing; the pairs' come back through it.
         Pairing.CompanionsOut = Companions.SharedCode;
+        Pairing.LooksOut = Companions.SharedLooks;
         Overlay = new Overlay(this);
         Picker = new BonePicker(this);
         Placer = new HandPlacer(this);

@@ -157,6 +157,14 @@ internal static class PairCrypto
     public static string CompanionAddress(byte[] secret, string sender)
         => Address(HMACSHA256.HashData(secret, Join(Utf8("entwine/companions/v1"), Utf8(sender))));
 
+    /// <summary>
+    /// The address of one of the look boxes one side of a pair writes its companions' exact looks to, one for each
+    /// companion that can be out (<paramref name="slot"/>): setup boxes like the others, each at an address of its own,
+    /// locked the same way. An older plugin never looks there.
+    /// </summary>
+    public static string LookAddress(byte[] secret, string sender, int slot)
+        => Address(HMACSHA256.HashData(secret, Join(Utf8($"entwine/companion-look/v1/{slot}"), Utf8(sender))));
+
     private static byte[] BoxKey(byte[] secret, string sender)
         => HKDF.DeriveKey(HashAlgorithmName.SHA256, secret, 32, Utf8("entwine/boxkey/v1"), Utf8(sender));
 

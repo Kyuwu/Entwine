@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Game.ClientState.Objects.Types;
 using Entwine.Bones;
+using Entwine.Deform;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
@@ -42,6 +43,22 @@ internal sealed class PairMirror
     public bool ProfileTried;
     public long SceneCheckAt;
     public bool SceneSaid;
+
+    // Its owner's mods: the collection lent it (empty for none), whether lending is worth trying again, how often it
+    // was, and when the collection its owner has here is looked at again (a sync plugin may give them a new one).
+    public Guid Lent;
+    public bool LendAgain;
+    public int LendTries;
+    public long LendCheckAt;
+
+    // Its owner's exact look through Glamourer: the one it wears (by fingerprint, 0 for none), the one that could not
+    // be put on, and when to look again.
+    public ulong StateWorn;
+    public ulong StateFailed;
+    public long StateCheckAt;
+
+    // The last time its owner's character was drawn anew here that it followed (see MirrorLead.BodyNewAt).
+    public long OwnerDrawnAt;
 }
 
 /// <summary> A pair's companion as the window shows it: its row, and when it is out, what it does. </summary>
@@ -96,6 +113,15 @@ internal sealed unsafe partial class CompanionService
         public Vector3 Position;
         public float Facing;
         public nint Address;
+
+        // What the owner's character plays here, a held pose kept through the moments the game does not show it.
+        public readonly LoopHold Hold = new();
+        public EmoteSeen Seen;
+
+        // Its body as drawn here, and when it was last drawn anew: a sync plugin draws it anew when it gives it new
+        // mods, which a companion wearing those mods shows only once it is drawn anew too.
+        public nint Body;
+        public long BodyNewAt;
     }
 
     private readonly Dictionary<string, MirrorLead> leads = new(StringComparer.Ordinal);
@@ -162,6 +188,12 @@ internal sealed unsafe partial class CompanionService
         var anchored = companion.Mode == CompanionMode.Staying || companion.Loop is { Holds: true };
         var back = companion.StandIn.Active || companion.Returning;
         var loop = companion.LoopPicked && companion.Loop is { } playing ? playing.Id : companion.WaitingPicked && companion.Waiting is { } waiting ? waiting.Id : 0u;
+
+        // Following, where it came to rest last: on its pairs' screens it stands exactly there while the user stands.
+        var rest = !anchored && companion.Rest.Known;
+
+        // Its exact look, in the look box it has, when Glamourer gave one that fits.
+        var exact = companion.SharedState != null && companion.LookSlot is >= 0 and < CompanionShare.LookSlots;
         return new SharedCompanion
         {
             Name = companion.Name,
@@ -178,7 +210,94 @@ internal sealed unsafe partial class CompanionService
             Loop = loop,
             Once = companion.OnceId,
             OnceSerial = companion.OnceSerial,
+            Rest = rest,
+            RestAt = rest ? companion.Rest.At : Vector3.Zero,
+            RestFacing = rest ? companion.Rest.Facing : 0f,
+            RestOwnerAt = rest ? companion.Rest.OwnerAt : Vector3.Zero,
+            LookHash = exact ? companion.SharedStateHash : 0,
+            LookSlot = exact ? (byte)companion.LookSlot : (byte)0,
+            LookLength = exact ? (ushort)companion.SharedState!.Length : (ushort)0,
         };
+    }
+
+    /// <summary> For the offline preview: the user's own companions' exact looks by look box, as their pairs are sent them. </summary>
+    internal Func<IReadOnlyList<string>>? PretendLooks = null;
+
+    /// <summary>
+    /// The user's own companions' exact looks as Glamourer has them, by look box, each as it goes into its box; empty
+    /// for none. Called by pairing, on the game's main thread, only while the user lets their pairs see their companions.
+    /// </summary>
+    internal IReadOnlyList<string> SharedLooks()
+    {
+        if (PretendLooks != null)
+            return PretendLooks();
+
+        var looks = new string[CompanionShare.LookSlots];
+        Array.Fill(looks, string.Empty);
+        foreach (var companion in summoned)
+        {
+            if (companion.Pair == null && companion.Drawn && companion.SharedState is { } state && companion.LookSlot is >= 0 and < CompanionShare.LookSlots)
+                looks[companion.LookSlot] = Entwine.Pairing.LookBox.ToBox(state);
+        }
+
+        return looks;
+    }
+
+    /// <summary>
+    /// Now and then, for a companion Glamourer dressed: its exact look as Glamourer has it, to go to its pairs in a look
+    /// box of its own (the plain look by the game's numbers knows nothing of advanced colours and dyes). Read only while
+    /// the user lets their pairs see their companions; one that does not fit a box stays home, and its pairs see the
+    /// plain look. Told to the log when that changes.
+    /// </summary>
+    private void ShareState(Summoned companion)
+    {
+        if (!Config.ShowCompanionsToPairs || !Config.PairingEnabled || !companion.GlamourerApplied)
+        {
+            (companion.SharedState, companion.SharedStateHash) = (null, 0);
+            return;
+        }
+
+        var (state, why) = Looks.ReadState(companion.Name, companion.ObjectIndex);
+        if (state == null)
+        {
+            (companion.SharedState, companion.SharedStateHash) = (null, 0);
+            SayState(companion, $"companions: {companion.Name}: exact look not sent ({why}); your pairs see its plain look");
+            return;
+        }
+
+        if (!Entwine.Pairing.LookBox.Fits(state))
+        {
+            (companion.SharedState, companion.SharedStateHash) = (null, 0);
+            SayState(companion, $"companions: {companion.Name}: exact look too big to send ({state.Length} characters, at most {Entwine.Pairing.LookBox.MostText}); your pairs see its plain look");
+            return;
+        }
+
+        var hash = Entwine.Pairing.LookBox.Hash(state);
+        if (hash == companion.SharedStateHash)
+            return;
+
+        if (companion.LookSlot < 0)
+        {
+            // The first look box no other companion of the user's has.
+            var slot = 0;
+            while (slot < CompanionShare.LookSlots - 1 && summoned.Exists(other => other.Pair == null && !ReferenceEquals(other, companion) && other.LookSlot == slot))
+                slot++;
+            companion.LookSlot = slot;
+        }
+
+        var again = companion.SharedStateHash != 0;
+        (companion.SharedState, companion.SharedStateHash) = (state, hash);
+        FileLog.Write($"companions: {companion.Name}: exact look sent to your pairs{(again ? " again (changed)" : string.Empty)}, {state.Length} characters");
+        companion.StateSaid = string.Empty;
+    }
+
+    private static void SayState(Summoned companion, string line)
+    {
+        if (companion.StateSaid == line)
+            return;
+
+        companion.StateSaid = line;
+        FileLog.Write(line);
     }
 
     private string Summary(SharedCompanion companion)
@@ -189,7 +308,7 @@ internal sealed unsafe partial class CompanionService
     }
 
     /// <summary> Now and then, its look as the game draws it, once whatever puts its look on is done: what its pairs are told it wears. </summary>
-    private static void ReadShared(Summoned companion, Character* chara, long tick)
+    private void ReadShared(Summoned companion, Character* chara, long tick)
     {
         if (tick < companion.LookReadAt)
             return;
@@ -203,6 +322,8 @@ internal sealed unsafe partial class CompanionService
         companion.LookReadAt = tick + 2000;
         if (ReadLook(chara) is { } look && !look.Same(companion.SharedLook))
             companion.SharedLook = look;
+
+        ShareState(companion);
     }
 
     /// <summary>
@@ -376,7 +497,18 @@ internal sealed unsafe partial class CompanionService
         // Between two plans only the ones still missing are made, once that may be.
         if (!planned)
         {
-            if (!canSummon || PretendWorld || inGPose || inCutscene)
+            if (PretendWorld)
+            {
+                foreach (var wish in mirrorWishes)
+                {
+                    if (pretendOut.ContainsKey(wish.Key))
+                        PretendLook(wish);
+                }
+
+                return;
+            }
+
+            if (!canSummon || inGPose || inCutscene)
                 return;
 
             foreach (var wish in mirrorWishes)
@@ -407,6 +539,8 @@ internal sealed unsafe partial class CompanionService
                 {
                     FileLog.Write($"companions: {pretendOut[key].Shown} ({pretendOut[key].OwnerName}'s companion) removed ({WhyGone(key, pretendOut[key].Owner)})");
                     pretendOut.Remove(key);
+                    pretendLent.Remove(key);
+                    pretendWorn.Remove(key);
                 }
             }
         }
@@ -418,6 +552,7 @@ internal sealed unsafe partial class CompanionService
                 if (!pretendOut.ContainsKey(wish.Key))
                     FileLog.Write($"companions: {wish.OwnerName}'s companion {wish.Original} shown{(wish.Shown != wish.Original ? $" as {wish.Shown}" : string.Empty)} ({LookWords(wish)}); {Doing(wish.State)} (in the preview, without a game)");
                 pretendOut[wish.Key] = wish;
+                PretendLook(wish);
                 continue;
             }
 
@@ -594,9 +729,11 @@ internal sealed unsafe partial class CompanionService
     }
 
     private string LookWords(MirrorWish wish)
-        => wish.Modded ? $"a copy of {wish.OwnerName}, wearing the look and mods your sync plugin gives {wish.OwnerName} here"
-            : wish.State.Look != null ? $"its plain game look as {wish.OwnerName}'s Entwine sees it: body, gear and weapons, without mods"
-            : $"a plain copy of {wish.OwnerName}'s character as the game shows it here, until its own look arrives";
+        => (wish.Modded ? $"a copy of {wish.OwnerName}, wearing the look and mods your sync plugin gives {wish.OwnerName} here"
+               : wish.State.CopyOfOwner ? $"a copy of {wish.OwnerName}, but no sync plugin of yours dresses {wish.OwnerName} here, so no mods"
+               : wish.State.Look != null ? $"its plain game look as {wish.OwnerName}'s Entwine sees it: body, gear and weapons, without mods"
+               : $"a plain copy of {wish.OwnerName}'s character as the game shows it here, until its own look arrives")
+           + (wish.State.LookHash != 0 ? "; exact Glamourer look on its way" : string.Empty);
 
     private string Doing(SharedCompanion state)
     {
@@ -697,6 +834,7 @@ internal sealed unsafe partial class CompanionService
 
             // Where it is on its owner's screen: its spot by its owner, or where it stays, on the ground.
             var lead = LeadOf(pair, 0f)!;
+            pair.OwnerDrawnAt = lead.BodyNewAt;
             var (spot, facing) = wish.State.Anchored ? (wish.State.At, wish.State.Facing) : (FollowSpots.Spot(lead.Position, lead.Heading.Angle, wish.State.Spot), lead.Facing);
             if (GroundUnder(spot, wish.State.Anchored ? spot.Y : lead.Position.Y, out var ground))
                 spot.Y = ground;
@@ -708,7 +846,14 @@ internal sealed unsafe partial class CompanionService
                 (companion.Waiting, companion.WaitingPicked) = (loop, true);
 
             // A copy of its owner, whom a sync plugin dresses here: their mods, before it is drawn.
-            var mods = wish.Modded ? $"; {Looks.MirrorCollection(name, wish.OwnerName, companion.ObjectIndex, wish.OwnerIndex, out _)}" : string.Empty;
+            var mods = string.Empty;
+            if (wish.Modded)
+            {
+                var lend = Looks.LendCollection(name, wish.OwnerName, companion.ObjectIndex, wish.OwnerIndex, Guid.Empty);
+                Lent(pair, lend, Environment.TickCount64);
+                mods = $"; {lend.Words}";
+            }
+
             FileLog.Write($"companions: {who} shown{(name != wish.Original ? $" as {name}, as its own name is taken here" : string.Empty)} in slot {id}, object #{companion.ObjectIndex} ({LookWords(wish)}){mods}; {Doing(wish.State)}");
             return true;
         }
@@ -750,13 +895,23 @@ internal sealed unsafe partial class CompanionService
 
         var chara = Mine(companion);
 
-        // A sync plugin began to dress its owner here after it came: their mods now, and a new body to show them.
+        // A sync plugin began to dress its owner here after it came, or it became a copy of its owner: their mods now,
+        // and a new body to show them.
         if (wish.Modded && !pair.Modded)
         {
             pair.Modded = true;
-            FileLog.Write($"companions: {Looks.MirrorCollection(companion.Name, owner, companion.ObjectIndex, wish.OwnerIndex, out var done)}");
-            if (done && chara != null && companion.Drawn)
+            var lend = Looks.LendCollection(companion.Name, owner, companion.ObjectIndex, wish.OwnerIndex, pair.Lent);
+            Lent(pair, lend, tick);
+            FileLog.Write($"companions: {lend.Words}");
+            if (lend.Done && chara != null && companion.Drawn)
                 Redraw(companion, chara, $"it has {owner}'s mods now", tick);
+        }
+        else if (!wish.Modded && pair.Modded)
+        {
+            // No longer a copy, or no sync plugin dresses its owner any more: what was lent stays with the name until
+            // the sync plugin's collection goes, so it is not looked after any more, and said.
+            pair.Modded = false;
+            FileLog.Write($"companions: {companion.Name} ({owner}'s) no longer follows {owner}'s mods ({(wish.State.CopyOfOwner ? "no sync plugin dresses them here now" : "not a copy any more")})");
         }
 
         var old = pair.State;
@@ -817,7 +972,26 @@ internal sealed unsafe partial class CompanionService
         }
     }
 
-    /// <summary> Each frame a pair's companion is there: once, its owner's body profile when it is a copy of them; and that it still takes part in the scene. </summary>
+    /// <summary> How often the collection a pair's character has here is looked at again, for a companion that wears their mods, in milliseconds. </summary>
+    private const long LendCheckEvery = 2000;
+
+    /// <summary> How many times lending is tried again after Penumbra said "not yet". </summary>
+    private const int LendTriesMost = 10;
+
+    /// <summary> Notes what lending came to. </summary>
+    private static void Lent(PairMirror pair, Lend lend, long tick)
+    {
+        if (lend.Done)
+            (pair.Lent, pair.LendTries) = (lend.Collection, 0);
+        pair.LendAgain = !lend.Done && lend.Again && pair.LendTries++ < LendTriesMost;
+        pair.LendCheckAt = tick + LendCheckEvery;
+    }
+
+    /// <summary>
+    /// Each frame a pair's companion is there: once, its owner's body profile when it is a copy of them; its owner's
+    /// mods kept up with (a sync plugin can give its owner a new collection while it is out, and the lent one is gone
+    /// with the old); its owner's exact look through Glamourer; and that it still takes part in the scene.
+    /// </summary>
     private void MirrorLook(Summoned companion, PairMirror pair, long tick)
     {
         if (pair.Modded && !pair.ProfileTried && tick - pair.DrawnAt > 1500)
@@ -825,6 +999,22 @@ internal sealed unsafe partial class CompanionService
             pair.ProfileTried = true;
             FileLog.Write($"companions: {Looks.MirrorProfile(companion.Name, pair.OwnerName, companion.ObjectIndex, pair.OwnerIndex, ref companion.CustomizeProfile)}");
         }
+
+        if (pair.Modded && tick >= pair.LendCheckAt)
+            KeepLent(companion, pair, tick);
+
+        // Its owner was drawn anew here (their sync plugin gave them new mods, as when a mod's option changed, which the
+        // plain look does not show): drawn anew too, a moment later, so it shows the same.
+        if (pair.Modded && pair.Lent != Guid.Empty && leads.TryGetValue(pair.Owner, out var lead) && lead.BodyNewAt > pair.OwnerDrawnAt
+            && tick - lead.BodyNewAt > 500 && !companion.Redrawing && tick - companion.DrawnAt > 1000)
+        {
+            pair.OwnerDrawnAt = lead.BodyNewAt;
+            var chara = Mine(companion);
+            if (chara != null && companion.Drawn)
+                Redraw(companion, chara, $"{pair.OwnerName} was drawn anew here", tick);
+        }
+
+        ExactLook(companion, pair, tick);
 
         // The setup it takes part with can be let go of elsewhere (pairing stopped and started): taken up again.
         if (companion.InScene && pair.Scene.Length > 0 && tick >= pair.SceneCheckAt)
@@ -834,6 +1024,125 @@ internal sealed unsafe partial class CompanionService
                 companion.InScene = false;
         }
     }
+
+    /// <summary>
+    /// Every few seconds for a pair's companion that wears its owner's mods: is the collection its owner has here still
+    /// the one it was lent? A sync plugin may make its owner a new one while it is out (and the lent one goes, and with
+    /// it the companion's mods); then the new one is lent and it is drawn anew. A lend Penumbra said "not yet" to is
+    /// tried again, a few times.
+    /// </summary>
+    private void KeepLent(Summoned companion, PairMirror pair, long tick)
+    {
+        pair.LendCheckAt = tick + LendCheckEvery;
+        if (companion.Redrawing)
+            return;
+
+        var owner = pair.OwnerName;
+        if (pair.Lent == Guid.Empty && !pair.LendAgain)
+            return;
+
+        if (pair.Lent != Guid.Empty)
+        {
+            if (Looks.OwnerCollection(pair.OwnerIndex) is not { Valid: true, Individual: false } now || now.Id == Guid.Empty || now.Id == pair.Lent)
+                return;
+
+            FileLog.Write($"companions: {owner} has a new collection here (\"{now.Name}\"); lending it to {companion.Name}");
+        }
+
+        var lend = Looks.LendCollection(companion.Name, owner, companion.ObjectIndex, pair.OwnerIndex, pair.Lent);
+        Lent(pair, lend, tick);
+        Say(pair.Key + "|lend", $"companions: {lend.Words}");
+        var chara = Mine(companion);
+        if (lend.Done && chara != null && companion.Drawn)
+        {
+            Redraw(companion, chara, $"it has {owner}'s mods now", tick);
+
+            // That redraw shows whatever drew its owner anew as well.
+            if (leads.TryGetValue(pair.Owner, out var lead))
+                pair.OwnerDrawnAt = lead.BodyNewAt;
+        }
+    }
+
+    /// <summary>
+    /// A pair's companion wears its owner's exact look through Glamourer, as it is on its owner's screen, once its
+    /// owner's Entwine sends one (its companion box names it, and the look box holds it): over its plain look by the
+    /// game's numbers, advanced colours and dyes included. When its owner sends none any more, the plain look is back.
+    /// Without Glamourer here, or if it does not take it, the plain look stays; said once.
+    /// </summary>
+    private void ExactLook(Summoned companion, PairMirror pair, long tick)
+    {
+        var owner = pair.OwnerName;
+        var want = pair.State.LookHash;
+        if (want == 0)
+        {
+            if (pair.StateWorn == 0)
+                return;
+
+            pair.StateWorn = pair.StateFailed = 0;
+            companion.GlamourerApplied = false;
+            Looks.Revert(companion.Name);
+            FileLog.Write($"companions: {companion.Name} ({owner}'s): plain look again, {owner} sends no exact look now");
+            var bare = Mine(companion);
+            if (bare != null && companion.Drawn)
+                Redraw(companion, bare, $"{owner}'s exact look for it is gone", tick);
+            return;
+        }
+
+        // Glamourer works on a body that is there, a moment after it is.
+        if (want == pair.StateWorn || want == pair.StateFailed || companion.Redrawing || tick - companion.DrawnAt < 500 || tick < pair.StateCheckAt)
+            return;
+
+        pair.StateCheckAt = tick + 250;
+        if (plugin.Pairing?.WantLook(pair.Owner, pair.State.LookSlot, want) is not { } state)
+        {
+            if (plugin.Pairing?.LookState(pair.Owner, pair.State.LookSlot, want) == Entwine.Pairing.LookWait.GaveUp)
+            {
+                pair.StateFailed = want;
+                FileLog.Write($"companions: {companion.Name} ({owner}'s): exact look never arrived; plain look stays");
+            }
+
+            return;
+        }
+
+        var (done, words) = Looks.ApplyMirrorState(companion.Name, owner, companion.ObjectIndex, state);
+        FileLog.Write($"companions: {words}");
+        if (done)
+        {
+            pair.StateWorn = want;
+            companion.GlamourerApplied = true;
+        }
+        else
+        {
+            pair.StateFailed = want;
+        }
+    }
+
+    // For the offline preview: what was lent to and put on the pairs' companions it only notes as out.
+    private readonly HashSet<string> pretendLent = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ulong> pretendWorn = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// For the offline preview, which has no game: a pair's companion noted as out gets its owner's mods and exact look
+    /// as far as the plugins that make looks answer (CompanionLooks.PretendIpc), by the very same steps and words.
+    /// </summary>
+    private void PretendLook(MirrorWish wish)
+    {
+        if (wish.Modded && pretendLent.Add(wish.Key))
+            FileLog.Write($"companions: {Looks.LendCollection(wish.Shown, wish.OwnerName, PretendIndex, wish.OwnerIndex, Guid.Empty).Words} (in the preview)");
+
+        var hash = wish.State.LookHash;
+        if (hash == 0 || (pretendWorn.TryGetValue(wish.Key, out var worn) && worn == hash))
+            return;
+
+        if (plugin.Pairing?.WantLook(wish.Owner, wish.State.LookSlot, hash) is not { } state)
+            return;
+
+        pretendWorn[wish.Key] = hash;
+        FileLog.Write($"companions: {Looks.ApplyMirrorState(wish.Shown, wish.OwnerName, PretendIndex, state).Words} (in the preview)");
+    }
+
+    /// <summary> The place in the object table the preview says its pairs' companions have. </summary>
+    internal const int PretendIndex = 200;
 
     /// <summary> A pair's companion joins the scene with its owner's own places and what may be done there. </summary>
     private void JoinSceneAsMirror(Summoned companion, PairMirror pair)
@@ -888,10 +1197,19 @@ internal sealed unsafe partial class CompanionService
             {
                 (lead.Position, lead.Facing, lead.Address) = (actor.Position, actor.Rotation, actor.Address);
                 lead.Heading.Update(lead.Position, lead.Facing, dt);
+                lead.Seen = lead.Hold.Step(plugin.Deformer.EmoteOf((GameObject*)actor.Address), dt);
+                var body = (nint)((GameObject*)actor.Address)->DrawObject;
+                if (body != 0 && lead.Body != 0 && body != lead.Body)
+                    lead.BodyNewAt = Environment.TickCount64;
+                if (body != 0)
+                    lead.Body = body;
             }
             else
             {
                 lead.Heading.Reset();
+                lead.Hold.Reset();
+                lead.Seen = default;
+                lead.Body = 0;
             }
         }
 

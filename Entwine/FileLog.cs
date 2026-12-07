@@ -53,9 +53,21 @@ internal static class FileLog
         }
     }
 
+    /// <summary> For the offline preview: hears every line, written to a file or not. </summary>
+    internal static event Action<string>? Heard;
+
     /// <summary> Adds a line. Never waits for the disk and never throws, so it is safe anywhere, the render hook included. </summary>
     public static void Write(string line)
     {
+        try
+        {
+            Heard?.Invoke(line);
+        }
+        catch
+        {
+            // Whoever listens must never get in the way of the game.
+        }
+
         if (path == null)
             return;
 

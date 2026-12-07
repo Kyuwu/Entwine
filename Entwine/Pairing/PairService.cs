@@ -86,6 +86,12 @@ internal sealed class PairService : IDisposable
     /// </summary>
     internal Func<string>? CompanionsOut = null;
 
+    /// <summary>
+    /// The user's companions' exact looks as Glamourer has them, by look box (see Companions.CompanionShare.LookSlots),
+    /// each as it goes into a box; empty for none. Set by the plugin; asked on the game's main thread.
+    /// </summary>
+    internal Func<IReadOnlyList<string>>? LooksOut = null;
+
     private sealed record Applied(string Identity, ulong GameObjectId, string Code, bool Ok);
 
     private IMailbox? mailbox;
@@ -95,6 +101,12 @@ internal sealed class PairService : IDisposable
     // The companion boxes: a second box per pair and side, beside the setup box, written only to pairs in sight and
     // only once there was something to say (see PairSync.SightOnly and SkipEmpty).
     private PairSync? companionSync;
+
+    // The look boxes: each companion's exact look as Glamourer has it, too big for the companion box, and the looks of
+    // pairs' companions shown here that the companions asked for lately (see WantLook).
+    private LookSync? lookSync;
+    private readonly Dictionary<(string Owner, int Slot), (ulong Hash, long At)> lookWants = new();
+    private string lookProblemSaid = string.Empty;
     private PairRequests? requests;
     private AutoPairs? autos;
     private SyncPlugins? syncPlugins;
@@ -592,6 +604,7 @@ internal sealed class PairService : IDisposable
         // shows them. Either switch off is the same as nothing to say.
         var companions = config.ShowCompanionsToPairs && Identity.Length > 0 ? CompanionsOut?.Invoke() ?? string.Empty : string.Empty;
         companionSync!.Update(Identity, companions, links, device, config.ShowPairsCompanions ? here.Keys : [], here.Keys);
+        UpdateLooks(links, now);
         GatherOwners();
         LiveUpdate(links, players);
         Reconcile();
@@ -704,6 +717,51 @@ internal sealed class PairService : IDisposable
         return false;
     }
 
+    /// <summary> How long a look asked for by a pair's companion stays wanted without being asked for again, in milliseconds. </summary>
+    private const long LookWantedFor = 5000;
+
+    /// <summary>
+    /// A pair's companion shown here asks for its exact look, which its owner's companion box names by its fingerprint:
+    /// Glamourer's own text when it is here, otherwise null, and it is fetched. Asked on the game's main thread, now and
+    /// then, for as long as it is wanted.
+    /// </summary>
+    public string? WantLook(string owner, int slot, ulong hash)
+    {
+        if (hash == 0 || slot < 0 || slot >= LookSync.Slots)
+            return null;
+
+        lookWants[(owner, slot)] = (hash, Environment.TickCount64);
+        return lookSync?.LookOf(owner, slot, hash);
+    }
+
+    /// <summary> Whether a look asked for is here, being fetched, or never came. </summary>
+    public LookWait LookState(string owner, int slot, ulong hash) => lookSync?.StateOf(owner, slot, hash) ?? LookWait.Waiting;
+
+    /// <summary> The look boxes: the user's own companions' looks go to the pairs in sight; the looks asked for lately come in. </summary>
+    private void UpdateLooks(IReadOnlyList<PairLink> links, long now)
+    {
+        if (lookSync == null)
+            return;
+
+        var looks = config.ShowCompanionsToPairs && Identity.Length > 0 ? LooksOut?.Invoke() ?? [] : [];
+        var wanted = new List<(string, int, ulong)>();
+        foreach (var (key, (hash, at)) in new List<KeyValuePair<(string Owner, int Slot), (ulong Hash, long At)>>(lookWants))
+        {
+            if (now - at > LookWantedFor || !config.ShowPairsCompanions || !here.ContainsKey(key.Owner))
+                lookWants.Remove(key);
+            else
+                wanted.Add((key.Owner, key.Slot, hash));
+        }
+
+        lookSync.Update(Identity, looks, links, device, here.Keys, wanted);
+        var problem = lookSync.Problem;
+        if (problem.Length > 0 && problem != lookProblemSaid)
+        {
+            lookProblemSaid = problem;
+            FileLog.Write($"companions: {problem}; pairs see the plain look");
+        }
+    }
+
     /// <summary>
     /// Who in sight has companions out, as their boxes say, with what the companions need on this screen: where their
     /// owner's character is, whether a sync plugin syncs the user with that character, and the setup they share.
@@ -777,6 +835,9 @@ internal sealed class PairService : IDisposable
         mailbox = MailboxFactory?.Invoke(address) ?? new HttpMailbox(address, version);
         sync = new PairSync(mailbox);
         companionSync = new PairSync(mailbox, address: PairCrypto.CompanionAddress) { SightOnly = true, SkipEmpty = true };
+        lookSync = new LookSync(mailbox);
+        lookWants.Clear();
+        lookProblemSaid = string.Empty;
         live = new PairLive(mailbox);
         requests = new PairRequests(mailbox);
         autos = new AutoPairs(mailbox);
@@ -789,8 +850,8 @@ internal sealed class PairService : IDisposable
         lastSentAt = 0;
         lastKnock = Environment.TickCount64;
         knock = true;
-        var (work, hands, asks, auto, box, token, theirs) = (sync, live, requests, autos, mailbox, stop.Token, companionSync);
-        loop = Task.Run(() => LoopAsync(work, hands, asks, auto, box, theirs, token));
+        var (work, hands, asks, auto, box, token, theirs, looks) = (sync, live, requests, autos, mailbox, stop.Token, companionSync, lookSync);
+        loop = Task.Run(() => LoopAsync(work, hands, asks, auto, box, theirs, looks, token));
         FileLog.Write($"pairing: switched on, mailbox {address.Host}, {Windows.Words.Count((config.Links ?? []).Count, "pair")}");
     }
 
@@ -802,6 +863,8 @@ internal sealed class PairService : IDisposable
         var (oldToken, counted, oldCompanions) = (onlineToken, onlineCount >= 0, companionSync);
         sync = null;
         companionSync = null;
+        lookSync = null;
+        lookWants.Clear();
         if (Owners.Count > 0)
         {
             Owners = [];
@@ -887,10 +950,12 @@ internal sealed class PairService : IDisposable
     /// what hands are doing right now is written and asked about on rounds of its own, so trouble there never holds
     /// up a setup.
     /// </summary>
-    private Task LoopAsync(PairSync work, PairLive hands, PairRequests asks, AutoPairs auto, IMailbox box, PairSync companions, CancellationToken cancel)
+    private Task LoopAsync(PairSync work, PairLive hands, PairRequests asks, AutoPairs auto, IMailbox box, PairSync companions, LookSync looks, CancellationToken cancel)
         => Task.WhenAll(
             RoundsAsync(companions.PublishAsync, cancel),
             RoundsAsync(companions.FetchAsync, cancel),
+            RoundsAsync(looks.PublishAsync, cancel),
+            RoundsAsync(looks.FetchAsync, cancel),
             LiveWritesAsync(hands, cancel),
             LiveReadsAsync(hands, cancel),
             RoundsAsync(async token =>

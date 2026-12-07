@@ -32,6 +32,14 @@ internal static partial class PairingChecks
         return look;
     }
 
+    /// <summary> Something shaped like Glamourer's text for a state: base64, with the characters a box's lock would spell out long. </summary>
+    private static string PreviewState(int seed)
+    {
+        var bytes = new byte[1200];
+        new Random(seed).NextBytes(bytes);
+        return Convert.ToBase64String(bytes);
+    }
+
     private static void PairCompanionScenario()
     {
         // Settings from before: both switches on, at most two, as for a new user; a number out of range is brought in.
@@ -85,6 +93,22 @@ internal static partial class PairingChecks
         Check("pairs' companions: both switches start on, and at most two show at once",
             aria.Config is { ShowCompanionsToPairs: true, ShowPairsCompanions: true, PairsCompanionsMost: 2 } && mira.Config.ShowPairsCompanions);
 
+        // What Mira's own log says from here on (Aria's lines come in too; the checks look for Mira's), as she would read it.
+        var heard = new List<string>();
+        void Listen(string line)
+        {
+            lock (heard)
+                heard.Add(line);
+        }
+
+        bool Heard(string part)
+        {
+            lock (heard)
+                return heard.Exists(line => line.Contains(part, StringComparison.Ordinal));
+        }
+
+        FileLog.Heard += Listen;
+
         // Aria summons Lina: Mira's plugin shows her.
         out1.Add(LinaOut);
         Check("pairs' companions: one side summons a companion: the other side's plugin shows it",
@@ -96,12 +120,80 @@ internal static partial class PairingChecks
             && CompanionShare.TryDecode(said, out var read, out _) && read.Companions.Single().Look!.Same(LinaOut.Look));
         Check("pairs' companions: Aria's own window shows no pair's companion", aria.Companions.PairCompanions().Count == 0);
 
+
+        // Mira's Penumbra and Glamourer, as far as her plugin asks them: Aria's character has the collection Mira's
+        // sync plugin made for her.
+        var lightless = new Guid("6d6f6f6e-0000-4000-8000-0000000000a1");
+        var assignAnswer = 0;
+        var miraGlamourer = true;
+        object? given = null;
+        mira.Companions.Looks.PretendIpc = (name, args) =>
+        {
+            switch (name)
+            {
+                case "Penumbra.GetCollectionForObject.V5":
+                    return (int)args[0]! == AriaAt ? (true, false, (lightless, "Lightless_Aria")) : (false, false, (Guid.Empty, string.Empty));
+                case "Penumbra.AssignTemporaryCollection.V5":
+                    return assignAnswer;
+                case "Glamourer.ApplyState" when miraGlamourer:
+                    given = args[0];
+                    return 0;
+                default:
+                    return null;
+            }
+        };
+
         // Mira's sync plugin syncs her with Aria: Lina, a copy of Aria, wears what it gives Aria there.
         mira.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new List<nint> { ariaSeen.Address };
         Check("pairs' companions: a copy of its owner, whom the pair's sync plugin syncs them with, wears what that sync plugin gives its owner",
             Run(() => mira.Companions.PairCompanions() is [{ Row.Modded: true }]));
+        Check("pairs' companions, mods: lent, and Mira's log says so with the collection's name",
+            Run(() => Heard("Lina Faye wears Aria Vale's mods (collection \"Lightless_Aria\") (in the preview)")));
+
+        // Penumbra says no: the log says why, in plain words.
+        assignAnswer = 2;
+        mira.Companions.AskHideMirror(lina.Row.Key, true);
+        Run(() => mira.Companions.PairCompanionsOut == 0);
+        mira.Companions.AskHideMirror(lina.Row.Key, false);
+        Check("pairs' companions, mods: Penumbra refusing, Mira's log says why",
+            Run(() => Heard("Aria Vale uses your own collection \"Lightless_Aria\" here, not a sync plugin's, so Lina Faye has no mods (in the preview)")));
+        assignAnswer = 0;
         mira.SyncPlugins.Clear();
         Run(() => mira.Companions.PairCompanions() is [{ Row.Modded: false }]);
+        Check("pairs' companions, mods: a copy of its owner whom no sync plugin dresses here says so",
+            Heard("a copy of Aria Vale, but no sync plugin of yours dresses Aria Vale here, so no mods"));
+
+        // Where Lina came to rest on Aria's screen travels, with where Aria stood then.
+        var resting = LinaOut with { Rest = true, RestAt = new System.Numerics.Vector3(2.4f, 0f, 1.1f), RestFacing = 0.8f, RestOwnerAt = new System.Numerics.Vector3(1.2f, 0f, 1.6f) };
+        out1[0] = resting;
+        Check("pairs' companions, resting spot: where it came to rest on its owner's screen reaches the pair, with where its owner stood",
+            Run(() => mira.Pairing.Owners.SingleOrDefault()?.Companions is { } text && CompanionShare.TryDecode(text, out var said, out _)
+                      && said.Companions.Single() is { Rest: true } rest && System.Numerics.Vector3.Distance(rest.RestAt, resting.RestAt) < 0.01f
+                      && System.Numerics.Vector3.Distance(rest.RestOwnerAt, resting.RestOwnerAt) < 0.01f && MathF.Abs(rest.RestFacing - 0.8f) < 0.02f));
+
+        // Lina's exact look as Glamourer has it on Aria's screen: into its look box, out at Mira's, onto Lina there.
+        var state = PreviewState(1);
+        aria.Companions.PretendLooks = () => [LookBox.ToBox(state), string.Empty, string.Empty, string.Empty];
+        out1[0] = resting with { LookHash = LookBox.Hash(state), LookSlot = 0, LookLength = (ushort)state.Length };
+        Check("pairs' companions, exact look: it travels in a look box of its own and Mira's Glamourer gets it exactly",
+            Run(() => given is string got && got == state) && box.Peek(MailKind.Box, PairCrypto.LookAddress(secret, aria.Identity, 0)) != null);
+        Check("pairs' companions, exact look: Mira's log says so", Heard("Lina Faye wears its exact Glamourer look, as on Aria Vale's screen (in the preview)"));
+
+        // Without Glamourer on Mira's side: the plain look stays, and the log says why.
+        miraGlamourer = false;
+        var state2 = PreviewState(2);
+        aria.Companions.PretendLooks = () => [LookBox.ToBox(state2), string.Empty, string.Empty, string.Empty];
+        out1[0] = resting with { LookHash = LookBox.Hash(state2), LookSlot = 0, LookLength = (ushort)state2.Length };
+        Check("pairs' companions, exact look: without Glamourer on the pair's side the plain look stays, and the log says so",
+            Run(() => Heard("Glamourer is not there, so Lina Faye keeps its plain look (in the preview)")));
+
+        // Aria's side sends no exact look (Glamourer missing there, or the look too big): Lina still shows, with the plain look.
+        aria.Companions.PretendLooks = () => [string.Empty, string.Empty, string.Empty, string.Empty];
+        out1[0] = LinaOut;
+        Check("pairs' companions, exact look: none sent, the companion still shows with its plain look",
+            Run(() => mira.Pairing.Owners.SingleOrDefault()?.Companions is { } text && CompanionShare.TryDecode(text, out var said, out _) && said.Companions.Single().LookHash == 0)
+            && mira.Companions.PairCompanions() is [{ Out: true }]);
+        FileLog.Heard -= Listen;
 
         // Mira switches pairs' companions off: gone, and the row says why; on again: back.
         mira.Config.ShowPairsCompanions = false;

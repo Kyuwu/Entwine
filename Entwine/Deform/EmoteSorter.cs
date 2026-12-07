@@ -103,3 +103,58 @@ internal sealed class EmoteSorter
         return loop;
     }
 }
+
+/// <summary>
+/// A looping emote or pose as a character keeps it, through the moments its animation slots stop showing it. The
+/// game does not always show a held way of standing in the slots: in the field, a character standing in a changed
+/// pose showed the pose's animation for a fraction of a second, then nothing, then the pose again, over and over,
+/// for minutes. Read as it is, every gap was "the pose is over" and every return "a new pose began", and whatever
+/// copied it stopped and started again each time. Here a loop is only over once it has not shown for
+/// <see cref="HoldSeconds"/> on end; until then the last loop seen stands for it. Another loop, or one that is over by
+/// itself, counts at once. Knows nothing about the game, so the offline checks run it as it is.
+/// </summary>
+internal sealed class LoopHold
+{
+    /// <summary> How long a loop may not show before it counts as over, in seconds. The gaps seen in the field were up to about 0.7 s. </summary>
+    public const float HoldSeconds = 0.75f;
+
+    private EmoteSeen held;
+    private float missing;
+
+    /// <summary> The loop held, if any: what is told while the slots show nothing for a moment. </summary>
+    public EmoteSeen Held => held;
+
+    /// <summary> What the character plays this frame, as far as anything that copies it goes. </summary>
+    /// <param name="seen"> What its animation slots show this frame (see <see cref="EmoteSorter.Read"/>). </param>
+    /// <param name="dt"> Seconds since the last step. </param>
+    public EmoteSeen Step(EmoteSeen seen, float dt)
+    {
+        if (seen.Kind == EmoteKind.Loop)
+        {
+            held = seen;
+            missing = 0f;
+            return seen;
+        }
+
+        // One that is over by itself shows as it is, on top of the loop that goes on underneath (the slots show the
+        // one before the other, so the loop cannot be seen meanwhile, and is not counted as gone).
+        if (held.Kind != EmoteKind.Loop || seen.Kind == EmoteKind.Once)
+            return seen;
+
+        // Nothing at all is the loop still, for now.
+        missing += float.IsFinite(dt) ? MathF.Max(dt, 0f) : 0f;
+        if (missing >= HoldSeconds)
+        {
+            held = default;
+            return seen;
+        }
+
+        return held;
+    }
+
+    public void Reset()
+    {
+        held = default;
+        missing = 0f;
+    }
+}

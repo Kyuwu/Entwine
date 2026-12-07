@@ -1,6 +1,28 @@
 {
   "versions": [
     {
+      "number": "0.15.3.0",
+      "date": "December 7th 2026",
+      "tagline": "Pairs' companions look and stand right",
+      "sections": [
+        {
+          "title": "Companions",
+          "items": [
+            "Pairs now see your companion's exact Glamourer look, colours and dyes included.",
+            "A copy of you picks up your mods again when they change.",
+            "It stands on the same spot on their screen as on yours.",
+            "Does what I do no longer restarts a held pose."
+          ]
+        },
+        {
+          "title": "Holding hands",
+          "items": [
+            "A hand no longer flips between two people."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.15.2.0",
       "date": "December 7th 2026",
       "tagline": "Companions kept out of game targeting",

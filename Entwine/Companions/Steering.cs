@@ -433,6 +433,74 @@ internal sealed class Steering
     }
 }
 
+/// <summary>
+/// Where one of the user's own companions came to rest while it follows, as its pairs are told: once it has stood
+/// still for <see cref="SettleSeconds"/> (not moving, not turning), its place, the way it faces and where the user
+/// stands. Only a rest somewhere new counts (further than <see cref="NewBeyond"/> from the last, or turned more than
+/// <see cref="TurnBeyond"/>), so a companion that shuffles or turns a little says nothing new, and nothing at all is
+/// said while it walks: one word per stop. On the pair's screen it then stands exactly there for as long as its owner
+/// stands where they stood (see <see cref="MirrorMotion"/>). Pure arithmetic, so the offline checks run it.
+/// </summary>
+internal sealed class RestSpot
+{
+    public const float SettleSeconds = 0.5f;
+    public const float NewBeyond = 0.20f;
+    public static readonly float TurnBeyond = 15f * MathF.PI / 180f;
+
+    // Standing still means moving less than this in all, and turning less than this, since it stopped.
+    private const float StillWithin = 0.03f;
+    private static readonly float StillTurn = 1.5f * MathF.PI / 180f;
+
+    private Vector3 stillAt;
+    private float stillFacing;
+    private float stillFor;
+
+    /// <summary> It came to rest somewhere while following, and this is where. </summary>
+    public bool Known { get; private set; }
+
+    public Vector3 At { get; private set; }
+
+    public float Facing { get; private set; }
+
+    /// <summary> Where the user stood as it came to rest there. </summary>
+    public Vector3 OwnerAt { get; private set; }
+
+    /// <summary> How many times it came to rest somewhere new: each is one word to its pairs. </summary>
+    public int Settled { get; private set; }
+
+    /// <param name="following"> It follows the user right now: not staying, not sitting or getting up, not standing in the user. Otherwise nothing is known. </param>
+    public void Step(bool following, Vector3 position, float facing, float speed, Vector3 user, float dt)
+    {
+        if (!following)
+        {
+            Known = false;
+            stillFor = 0f;
+            (stillAt, stillFacing) = (position, facing);
+            return;
+        }
+
+        var moved = position - stillAt;
+        moved.Y = 0f;
+        if (speed > 0.01f || moved.Length() > StillWithin || MathF.Abs(Steering.Wrap(facing - stillFacing)) > StillTurn)
+        {
+            (stillAt, stillFacing, stillFor) = (position, facing, 0f);
+            return;
+        }
+
+        stillFor += float.IsFinite(dt) ? MathF.Max(dt, 0f) : 0f;
+        if (stillFor < SettleSeconds)
+            return;
+
+        var off = position - At;
+        off.Y = 0f;
+        if (Known && off.Length() <= NewBeyond && MathF.Abs(Steering.Wrap(facing - Facing)) <= TurnBeyond)
+            return;
+
+        (Known, At, Facing, OwnerAt) = (true, position, facing, user);
+        Settled++;
+    }
+}
+
 /// <summary> Easing a height toward the ground under a companion, so steps and slopes do not jolt it. </summary>
 internal static class Ground
 {

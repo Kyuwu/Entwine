@@ -36,17 +36,56 @@ internal sealed record MirrorWish(string Key, string Owner, string OwnerName, st
 /// <summary>
 /// How a pair's companion moves on the user's screen: by the same steering as on its owner's, with its owner's
 /// character here as the one it follows. Following, it keeps its own spot by its owner, worked out from where its owner
-/// walks here, so nothing about where it walks has to travel. Staying, or sitting or lying, it goes to where it stays
-/// on its owner's screen, stands there, and turns the way it faces there. Pure arithmetic, so the offline checks run it.
+/// walks here, so nothing about where it walks has to travel; once it came to rest on its owner's screen, it goes to
+/// exactly that spot and faces that way, for as long as its owner stands where they stood then. Staying, or sitting or
+/// lying, it goes to where it stays on its owner's screen, stands there, and turns the way it faces there. Pure
+/// arithmetic, so the offline checks run it.
 /// </summary>
 internal static class MirrorMotion
 {
+    /// <summary> How far its owner here may be from where they stood on their own screen as it came to rest, in metres, for that resting spot to count. </summary>
+    public const float RestOwnerWithin = 1.0f;
+
+    /// <summary> Further from its resting spot than this it walks there, in metres; nearer, it stands. Arriving brings it within <see cref="Steering.ArriveWithin"/>. </summary>
+    public const float RestWithin = 0.15f;
+
+    /// <summary> True when its resting spot on its owner's screen counts here now: its owner stands, where they stood then. </summary>
+    public static bool Resting(SharedCompanion state, Heading heading, Vector3 owner)
+    {
+        if (!state.Rest || state.Anchored || heading.Speed >= Heading.Moving)
+            return false;
+
+        var off = owner - state.RestOwnerAt;
+        off.Y = 0f;
+        return off.Length() <= RestOwnerWithin;
+    }
+
     /// <param name="held"> It sits or lies, or is getting up: it stays put, wherever it is. </param>
     public static void Step(Steering steer, Heading heading, SharedCompanion state, Vector3 owner, float ownerFacing, float dt, bool held)
     {
         if (held || (state.Mode == SharedMode.Staying && !state.Anchored))
         {
             steer.Stay(dt);
+            return;
+        }
+
+        // Come to rest on its owner's screen, with its owner standing where they stood then: exactly there.
+        if (Resting(state, heading, owner))
+        {
+            var away = state.RestAt - steer.Position;
+            away.Y = 0f;
+            if (away.Length() > RestWithin)
+            {
+                if (steer.Arrived)
+                    steer.Rouse();
+                steer.Follow(state.RestAt, owner, state.RestFacing, dt);
+            }
+            else
+            {
+                steer.Stay(dt);
+                steer.TurnTo(state.RestFacing, dt);
+            }
+
             return;
         }
 

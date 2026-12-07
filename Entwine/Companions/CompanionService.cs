@@ -167,6 +167,17 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public byte OnceSerial;
         public GameLook? SharedLook;
         public long LookReadAt;
+
+        // Only for the user's own: where it came to rest while following, as its pairs are told (see RestSpot), and
+        // how long it has stood still where it stands now.
+        public readonly RestSpot Rest = new();
+
+        // Only for the user's own: its exact look as Glamourer has it, as its pairs are told, the look box it goes
+        // in, and what was told to the log about it.
+        public string? SharedState;
+        public ulong SharedStateHash;
+        public int LookSlot = -1;
+        public string StateSaid = string.Empty;
     }
 
     private readonly Plugin plugin;
@@ -176,6 +187,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
     private readonly Dictionary<string, List<long>> lost = new(StringComparer.Ordinal);
     private readonly Queue<Action> asked = new();
     private readonly Heading heading = new();
+    private readonly LoopHold mineHold = new();
     private readonly List<Summoned> scratch = new();
 
     // Companions that went and whose look Glamourer still remembers, with the moment it is to forget it.
@@ -575,13 +587,16 @@ internal sealed unsafe partial class CompanionService : IDisposable
         if (summoned.Count == 0 || local == null)
         {
             heading.Reset();
+            mineHold.Reset();
             return;
         }
 
         var me = local.Position;
         var myFacing = local.Rotation;
         heading.Update(me, myFacing, dt);
-        var mine = plugin.Deformer.EmoteOf((GameObject*)local.Address);
+        // What the user plays, a held pose kept through the moments the game does not show it (see LoopHold): a
+        // companion that copies it neither stops nor starts it again at every flicker.
+        var mine = mineHold.Step(plugin.Deformer.EmoteOf((GameObject*)local.Address), dt);
 
         scratch.Clear();
         scratch.AddRange(summoned);
@@ -606,7 +621,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
                     continue;
                 }
 
-                (user, facing, lead, seen) = (owner.Position, owner.Facing, owner.Heading, plugin.Deformer.EmoteOf((GameObject*)owner.Address));
+                (user, facing, lead, seen) = (owner.Position, owner.Facing, owner.Heading, owner.Seen);
                 (did, over, began) = ($"{pair.OwnerName} did", $"{pair.OwnerName}'s is over", $"{pair.OwnerName} began an emote");
             }
 
@@ -682,13 +697,22 @@ internal sealed unsafe partial class CompanionService : IDisposable
             }
 
             if (stand.Play is { } own)
-                Play(companion, chara, own, began);
+                Play(companion, chara, own, began, fresh: true);
 
             if (stand.Ended)
                 StandInEnds(companion, chara);
 
             Move(companion, chara, user, facing, lead, dt, tick);
             Animate(companion, chara, tick);
+
+            // Where one of the user's own came to rest while following: what its pairs are told, so it stands exactly
+            // there on their screens too.
+            if (companion.Pair == null)
+            {
+                var following = companion.Mode != CompanionMode.Staying && companion.Loop is not { Holds: true } && companion.RiseUntil == 0
+                                && !companion.StandIn.Active && !companion.Returning;
+                companion.Rest.Step(following, companion.Steer.Position, companion.Steer.Facing, companion.Steer.Speed, user, dt);
+            }
 
             // It looks at the user when it is set to; not from inside them, and not asleep.
             if (companion.Member is { } member)
@@ -1761,7 +1785,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
     /// it moves or is stopped, and sitting or lying until it is told to stand, without following meanwhile.
     /// </summary>
     /// <param name="picked"> Picked for it, rather than copied from the user: its pairs are told, so it plays it on their screens too. </param>
-    private void Play(Summoned companion, Character* chara, EmoteChoice emote, string why, bool picked = false)
+    /// <param name="fresh"> From its beginning even when it plays that loop already: standing in the user, with each emote they begin. </param>
+    private void Play(Summoned companion, Character* chara, EmoteChoice emote, string why, bool picked = false, bool fresh = false)
     {
         if (!companion.Drawn || companion.Redrawing)
             return;
@@ -1784,9 +1809,23 @@ internal sealed unsafe partial class CompanionService : IDisposable
             return;
         }
 
+        // The very loop it plays already goes on as it is: started again, it would jerk back to its beginning. Only
+        // standing in the user starts it afresh, with each emote the user begins.
+        if (!fresh && companion.Loop is { } playing && playing.Id == emote.Id)
+        {
+            companion.LoopPicked |= picked;
+            return;
+        }
+
         // A looping emote only while it stands: on the move, its legs are busy, and it begins once it has arrived.
         if (companion.Steer.Gait != Gait.Idle)
         {
+            if (companion.Waiting is { } waiting && waiting.Id == emote.Id)
+            {
+                companion.WaitingPicked |= picked;
+                return;
+            }
+
             companion.Waiting = emote;
             companion.WaitingPicked = picked;
             FileLog.Write($"companions: {companion.Name} is on the move, so {emote.Name} waits until it stands ({why})");

@@ -86,9 +86,10 @@ if (args.Contains("skin"))
 }
 
 // "hugs" tells the story of each hug hand-over case as it runs the checks; "steady" that of each case of hugs
-// turning away, the other not drawn, and walking up.
+// turning away, the other not drawn, and walking up; "switchprobe" when one hand between two partners changes.
 HugHandOverTests.Verbose = args.Contains("hugs");
 HugSteadyTests.Verbose = args.Contains("steady");
+HandSwitchTests.Verbose = args.Contains("switchprobe");
 
 var t = new T { ShowPasses = args.Contains("all") };
 
@@ -100,8 +101,10 @@ HandTests.Run(t);
 HandLookTests.Run(t);
 HoldSeatedTests.Run(t);
 NaturalHoldTests.Run(t);
+HandSwitchTests.Run(t);
 EmoteTests.Run(t);
 EmoteLetGoTests.Run(t);
+PoseHoldTests.Run(t);
 TwistTests.Run(t);
 StayTests.Run(t);
 TouchTests.Run(t);
@@ -137,6 +140,7 @@ OnlineTests.Run(t);
 var mailbox = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing;
 CompanionTests.Run(t);
 PairCompanionTests.Run(t);
+PairLookTests.Run(t);
 var companions = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing - mailbox;
 GripTests.Run(t);
 SkinTests.Run(t);

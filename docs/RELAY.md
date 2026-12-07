@@ -96,10 +96,18 @@ With companions out (and "Pairs see my companions" on), a plugin also says which
 per pair and side: a setup box like the first, at an address of its own (an HMAC of the pair's secret, the label
 `entwine/companions/v1` and the sender's name), locked the same way. It holds a few hundred bytes (under a kilobyte
 with four companions out): each companion's name, its look by the game's own numbers (no mods), whether it follows
-or where it stays, and what it plays. Where a companion walks is never sent; the other side works it out from where
-its owner walks on that screen. The box is written only to pairs in sight, only once there was something to say, and
-again when that changes (a click) or every two minutes while any is out, so a box whose plugin stopped without a word
-is recognised as stale. An older plugin never looks at that address. Nothing on the mailbox changed for this.
+or where it stays, where it last came to rest while following (and where its owner stood then; said once per stop,
+never while it walks), and what it plays. Where a companion walks is never sent; the other side works it out from
+where its owner walks on that screen. The box is written only to pairs in sight, only once there was something to
+say, and again when that changes (a click, a stop) or every two minutes while any is out, so a box whose plugin
+stopped without a word is recognised as stale. An older plugin never looks at that address. Nothing on the mailbox
+changed for this.
+
+A companion Glamourer dressed also sends its exact look (Glamourer's own text for its state, usually 1 to 3 KB) in a
+*look box*: one per companion that can be out, per pair and side, at addresses of their own (label
+`entwine/companion-look/v1/<n>`), locked like the others. The companion box names each look by a short fingerprint;
+a look is written once per pair in sight when it changes, and read once by a pair that shows that companion. A look
+too big for a box is not sent; the pair then sees the plain look. Nothing on the mailbox changed for this either.
 
 ## What hands are doing: live boxes
 

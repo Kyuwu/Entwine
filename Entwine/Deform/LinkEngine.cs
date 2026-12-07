@@ -375,6 +375,18 @@ internal sealed class HandState
     // Carried from frame to frame.
     public HandState? Partner;
 
+    /// <summary>
+    /// The hand this one held last, and how long ago, in seconds, it last wanted to go on holding it: a hand that holds
+    /// one, or let go of one a moment ago, goes over to another only once that one has been clearly better for a moment
+    /// (see LinkEngine.SwitchAfter).
+    /// </summary>
+    public HandState? HeldLast;
+    public float SinceHeld = float.MaxValue;
+
+    /// <summary> Scratch for this frame's pairing: how its hold scores, when the hold is still to be had this frame (then <see cref="HoldStep"/> is this frame's). </summary>
+    public float HoldScore;
+    public long HoldStep = -10;
+
     /// <summary> The spot this hand is to rest on this frame, and the one it rests on, when it touches instead of holding. </summary>
     public SpotState? WantedSpot, Spot;
 
@@ -819,6 +831,7 @@ internal sealed partial class LinkEngine
     private readonly PlugSolver scratch = new();
     private readonly List<HandState> freeHands = new();
     private readonly List<(float Score, HandState A, HandState B)> handPairs = new();
+    private readonly List<(float Score, HandState A, HandState B)> handSwitches = new();
 
     private float testWeight, testVelocity;
     private long stepCount;
@@ -841,6 +854,14 @@ internal sealed partial class LinkEngine
     /// before then, and a hand swinging by in an animation does not catch.
     /// </summary>
     public const float TakeAfter = 0.3f;
+
+    /// <summary>
+    /// How long a hand that holds one partner, or let go of one a moment ago, waits before it goes over to another, in
+    /// seconds: the other has to stay clearly better for this long on end (better than the hold, which counts as half
+    /// as far apart as it is). In the field a hand between two others to hold changed between them five times in under
+    /// half a second.
+    /// </summary>
+    public const float SwitchAfter = 0.3f;
 
     // Where a held hand still sits as a hand does (see Sits). Each has a figure for a hold to begin and a wider
     // one for a hold that is on, so a hold at the edge does not come and go.
@@ -943,6 +964,10 @@ internal sealed partial class LinkEngine
 
     // How long each pair of free hands has been within reach of each other, and the step that was last seen.
     private readonly Dictionary<(int, int), (float Seconds, long Step)> handsNear = new();
+
+    // How long a hand that holds one partner, or just let go of one, has had another, clearly better one within reach:
+    // by the hand and that other, and the step that was last seen. See MaySwitch.
+    private readonly Dictionary<(int, int), (float Seconds, long Step)> rivals = new();
 
     // The same for a hand and a spot it could rest on.
     private readonly Dictionary<(int, int), (float Seconds, long Step)> spotsNear = new();
@@ -2261,10 +2286,16 @@ internal sealed partial class LinkEngine
     {
         freeHands.Clear();
         handPairs.Clear();
+        handSwitches.Clear();
         foreach (var member in members)
         {
             foreach (var hand in member.Hands)
             {
+                // The hand it held last (by last frame's hold), and how long ago it last wanted it: last frame's choice,
+                // before it is made anew.
+                if (hand.Partner != null && hand.Weight > 0f)
+                    hand.HeldLast = hand.Partner;
+                hand.SinceHeld = hand.HeldLast != null && ReferenceEquals(hand.Wanted, hand.HeldLast) ? 0f : MathF.Min(hand.SinceHeld + dt, float.MaxValue);
                 hand.Wanted = null;
                 hand.TooFarFor = MathF.Min(hand.TooFarFor + dt, float.MaxValue);
 
@@ -2350,8 +2381,26 @@ internal sealed partial class LinkEngine
                 if (!holding && !resume && OtherArm(a) is { } otherA && OtherArm(b) is { } otherB)
                     score += MathF.Max(0f, Crossing(a, b, otherA, otherB));
 
-                handPairs.Add((score, a, b));
+                if (holding)
+                {
+                    (a.HoldScore, a.HoldStep) = (score, stepCount);
+                    (b.HoldScore, b.HoldStep) = (score, stepCount);
+                }
+
+                // A new pair waits until every hold of this frame is known: a hand that holds another, or let go of
+                // one a moment ago, only goes over to it once it is clearly better (see MaySwitch).
+                if (holding || resume)
+                    handPairs.Add((score, a, b));
+                else
+                    handSwitches.Add((score, a, b));
             }
+        }
+
+        foreach (var (score, a, b) in handSwitches)
+        {
+            // Both are asked, so each keeps its own count.
+            if (MaySwitch(a, b, score, dt) & MaySwitch(b, a, score, dt))
+                handPairs.Add((score, a, b));
         }
 
         // Pairs no longer close are forgotten.
@@ -2364,6 +2413,15 @@ internal sealed partial class LinkEngine
             }
         }
 
+        if (rivals.Count > 32)
+        {
+            foreach (var key in new List<(int, int)>(rivals.Keys))
+            {
+                if (rivals[key].Step < stepCount)
+                    rivals.Remove(key);
+            }
+        }
+
         handPairs.Sort(static (x, y) => x.Score.CompareTo(y.Score));
         foreach (var (_, a, b) in handPairs)
         {
@@ -2373,6 +2431,34 @@ internal sealed partial class LinkEngine
             a.Wanted = b;
             b.Wanted = a;
         }
+    }
+
+    /// <summary>
+    /// Whether a hand may take another as its new partner this frame. A hand that holds nobody, and let go of nobody a
+    /// moment ago, may: the closest pair wins, as ever. One that holds another hand, or is letting go of one, or let go
+    /// of one less than <see cref="SwitchAfter"/> ago, goes over only once the new one has been clearly better (closer
+    /// than the hold, which counts as half as far apart as it is) for <see cref="SwitchAfter"/> on end; a hold that
+    /// cannot be kept this frame counts as no hold at all, but even then the hand waits <see cref="SwitchAfter"/> after
+    /// it last wanted it. Taking the same hand back is never held up here.
+    /// </summary>
+    private bool MaySwitch(HandState hand, HandState other, float score, float dt)
+    {
+        var holds = hand.Partner != null && !ReferenceEquals(hand.Partner, other);
+        var justLet = hand.HeldLast != null && !ReferenceEquals(hand.HeldLast, other) && hand.SinceHeld < SwitchAfter;
+        if (!holds && !justLet)
+            return true;
+
+        var key = (hand.Id, other.Id);
+        var held = hand.HoldStep == stepCount ? hand.HoldScore : float.PositiveInfinity;
+        if (!(score < held))
+        {
+            rivals.Remove(key);
+            return false;
+        }
+
+        var seconds = rivals.TryGetValue(key, out var rival) && rival.Step == stepCount - 1 ? rival.Seconds + dt : 0f;
+        rivals[key] = (seconds, stepCount);
+        return seconds >= SwitchAfter && (float.IsFinite(held) || hand.SinceHeld >= SwitchAfter);
     }
 
     /// <summary>
