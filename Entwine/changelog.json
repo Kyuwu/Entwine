@@ -1,6 +1,20 @@
 {
   "versions": [
     {
+      "number": "0.19.2.0",
+      "date": "December 7th 2026",
+      "tagline": "Steady fingers",
+      "sections": [
+        {
+          "title": "Hands",
+          "items": [
+            "Held fingers stay put instead of twitching.",
+            "A held finger no longer bends backward."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.19.1.0",
       "date": "December 7th 2026",
       "tagline": "Uncrossed hands, steady redraws",

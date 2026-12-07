@@ -184,19 +184,21 @@ internal static class ClaspTests
     /// How often hands that rest together (see <see cref="Rests"/>) still pass more than <see cref="Deep"/> into each
     /// other in each kind of scene of the scan, at the most, as a share of the resting frames measured: open. Where the
     /// arms keep moving, a finger of one hand can close across the other's that is closing too; two left hands' thumbs
-    /// start where they cross. Not to get worse.
+    /// start where they cross. Fingers that have closed also stay put for small moves of the other hand, a little
+    /// inside it if so: steady fingers were chosen over never touching (0.19.2). Not to get worse.
     /// </summary>
     internal static readonly (string Kind, float Share)[] DeepOpen =
     [
-        ("walking round", 0.09f),
-        ("walking side by side", 0.08f),
-        ("eating", 0.13f),
+        ("hold", 0.05f),
+        ("walking round", 0.16f),
+        ("walking side by side", 0.11f),
+        ("eating", 0.25f),
         ("waving", 0.08f),
         ("dancing", 0.27f),
         ("stretching", 0.27f),
-        ("the animation rolls the hand", 0.02f),
-        ("arms sweeping", 0.09f),
-        ("stepping across in front", 0.03f),
+        ("the animation rolls the hand", 0.05f),
+        ("arms sweeping", 0.19f),
+        ("stepping across in front", 0.14f),
         ("half a hold", 0.03f),
     ];
 

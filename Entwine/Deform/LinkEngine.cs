@@ -5545,7 +5545,10 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> See <see cref="FingerToward"/>: seconds, degrees a second, and degrees a second each second. </summary>
-    private const float ClaspSettle = 0.06f, ClaspCloses = 150f, ClaspOpens = 400f, ClaspPace = 5000f;
+    private const float ClaspSettle = 0.1f, ClaspCloses = 120f, ClaspOpens = 200f, ClaspPace = 3500f;
+
+    /// <summary> How far, in radians, where a held finger closes to has to move before the finger follows: less is let be, a little inside the other hand if so, so the fingers rest instead of chasing every move. </summary>
+    private const float ClaspRest = 12f * DeformMath.RadiansPerDegree;
 
     /// <summary> How far a finger of a holding hand closes where nothing of the other hand comes under it, as a share of how far it can. </summary>
     private const float ClaspReach = 0.7f;
@@ -5615,6 +5618,13 @@ internal sealed partial class LinkEngine
         {
             if (!float.IsFinite(wanted[i]))
                 continue;
+
+            // A finger only ever closes from where the animation has it, never bends back to keep out of the other
+            // hand: a little inside it is fine. Fingers that have closed stay put for small changes.
+            if (!thumb)
+                wanted[i] = MathF.Max(wanted[i], 0f);
+            if (continued && hand.ClaspWrap[i] == hand.ClaspFound[i] && MathF.Abs(wanted[i] - hand.ClaspFound[i]) < ClaspRest)
+                wanted[i] = hand.ClaspFound[i];
 
             if (continued)
                 hand.ClaspWrap[i] = FingerToward(hand.ClaspWrap[i], wanted[i], ref hand.ClaspSpeed[i], dt);
