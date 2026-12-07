@@ -1,5 +1,9 @@
 # Entwine
 
+> **Entwine has been taken down and will not be continued.** Thank you to everyone who tested it.
+> If you still have it installed, remove it in `/xlplugins` and remove the Entwine address from your
+> Custom Plugin Repositories in `/xlsettings`.
+
 A Dalamud plugin for Final Fantasy XIV that lets characters actually touch. It links characters to each other
 through their bones, on top of whatever animation is playing:
 
