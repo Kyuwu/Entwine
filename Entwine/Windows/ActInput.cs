@@ -17,7 +17,7 @@ namespace Entwine.Windows;
 /// takes clicks: everywhere else they go to the game as always, so the camera keeps working. The rings of before
 /// stay as a guide to where the places are, faint unless the settings say otherwise.
 /// </summary>
-internal sealed class ActInput
+internal sealed partial class ActInput
 {
     /// <summary> The keys that can switch it on, in the order the settings keep them by. </summary>
     public static readonly string[] KeyNames = ["No key", "Alt", "Ctrl", "Shift"];
@@ -303,8 +303,10 @@ internal sealed class ActInput
             var map = hold ? body.Hold : body.Pat;
             for (var start = 0; start < map.Count; start++)
             {
-                // A place's own middle, and how its skin lies there, need no working out.
+                // A place's own middle, and how its skin lies there, need no working out. A shaft is looked for below.
                 var place = map.Nodes[start];
+                if (place.Spot.IsShaft)
+                    continue;
                 if (!Shows(place.At, out var at) || !Plugin.GameGui.WorldToScreen(place.At + place.Across * Small, out var acrossAt, out _)
                     || !Plugin.GameGui.WorldToScreen(place.At + place.Along * Small, out var alongAt, out _))
                     continue;
@@ -365,6 +367,8 @@ internal sealed class ActInput
                     InReach = Reach(world, 1f), Score = score,
                 };
             }
+
+            ProbeShafts(body, map, mouse, ref best);
         }
 
         return best;
@@ -428,6 +432,13 @@ internal sealed class ActInput
             (started.PatSpot, started.PatTwin, started.PatOn, started.PatAt, started.PatAcrossAt, started.PatAlongAt) = (pat.Spot, pat.Twin, pat.On, pat.At, pat.AcrossAt, pat.AlongAt);
         if (started.HasHold)
             (started.HoldSpot, started.TwinSpot, started.HoldOn, started.TwinOn) = (hold.Spot, hold.Twin, hold.On, Mirror(hold.On, true));
+
+        // Both hands on a shaft, one behind the other: it has no other side.
+        if (both && TwoOnShaft(started, over))
+        {
+            press = started;
+            return;
+        }
 
         // The other side of the same part, for both hands at once: the other buttock, the other shoulder. Only where
         // whatever the press may come to can be done there too.
@@ -541,6 +552,8 @@ internal sealed class ActInput
         var node = map.IndexOf(press.HoldSpot);
         if (node < 0)
             return false;
+        if (press.HoldSpot.IsShaft)
+            return MoveShaftHold(body, mouse);
 
         var on = press.HoldOn;
         var pull = Vector3.Zero;
@@ -548,7 +561,8 @@ internal sealed class ActInput
 
         // Sliding only gets as far as the skin goes on from where the hand is. Where the mouse has gone on to other
         // allowed skin of the same body, across something that is not allowed, the hand goes there: the engine takes it across softly.
-        if ((!sought || miss > HopFrom) && Probe(hold: true, mouse, body) is { Found: true } other && map.IndexOf(other.Spot) is var hopped and >= 0)
+        if ((!sought || miss > HopFrom) && Probe(hold: true, mouse, body) is { Found: true } other && map.IndexOf(other.Spot) is var hopped and >= 0
+            && !(other.Spot.IsShaft && press.Hands.Count > 1))
             (node, on, beyond, sought) = (hopped, other.On, Vector3.Zero, true);
 
         if (sought && map.At(node, on) is { } there)

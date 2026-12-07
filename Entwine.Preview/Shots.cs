@@ -125,11 +125,8 @@ internal static partial class Shots
             Shoot($"settings-{page.ToString().ToLowerInvariant()}", settings, new Vector2(800, page == SettingsWindow.Page.Others ? 760 : 580));
         }
 
-        // With grabbing switched on: its two keys, and how the rings on places show.
-        game.Config.ActsEnabled = true;
-        SetPage(settings, SettingsWindow.Page.General, "Brio Two");
-        Shoot("settings-general-acts", settings, new Vector2(800, 760));
-        game.Config.ActsEnabled = false;
+        // Every key on the Keys page, and every other setting in one place only.
+        var keysFailed = Keys();
 
         // Every tool folded open, and every setting of a character.
         SetPage(settings, SettingsWindow.Page.Tools, "Brio Two");
@@ -214,6 +211,9 @@ internal static partial class Shots
         news.Received(news.Bodies.First(body => body.Name == "Mira Sol"), 12, changed, secondsAgo: 0);
         news.Play(60);
         Shoot("main-feedback-updated", new MainWindow(news.Plugin), new Vector2(470, 660));
+
+        if (keysFailed > 0)
+            return 1;
 
         if (waitedInVain == 0)
             return unread;
@@ -824,7 +824,7 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Mine);
         Shoot("touch-430-one-placed", main, narrow);
         Shoot("touch-470-one-placed", main, wide);
-        hoverNext = new Vector2(250, 450);
+        hoverNext = new Vector2(250, 484);
         Shoot("touch-430-one-placed-hover", main, narrow);
 
         // Both hands on her shoulders while the two hug: a count and the first hand's place; the hug only leans in.
@@ -837,7 +837,7 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Mine);
         Shoot("touch-430-both-placed-hug", main, narrow);
         Shoot("touch-470-both-placed-hug", main, wide);
-        hoverNext = new Vector2(265, 462);
+        hoverNext = new Vector2(265, 496);
         Shoot("touch-430-both-placed-hover", main, narrow);
         both.Plugin.Placer.Toggle();
         Shoot("touch-430-both-placed-placing", main, narrow);
@@ -998,7 +998,7 @@ internal static partial class Shots
         var main = new MainWindow(mixed.Plugin);
         main.Show(MainWindow.Tab.Mine);
         Narrow("long-mixed", main);
-        hoverNext = new Vector2(260, 450);
+        hoverNext = new Vector2(260, 484);
         Shoot("long-mixed-hover-430", main, new Vector2(430, 1000));
         mixed.Plugin.Placer.Toggle();
         Narrow("long-mixed-placing", main);
@@ -1014,7 +1014,7 @@ internal static partial class Shots
         main = new MainWindow(both.Plugin);
         main.Show(MainWindow.Tab.Mine);
         Narrow("long-both", main);
-        hoverNext = new Vector2(300, 492);
+        hoverNext = new Vector2(300, 526);
         Shoot("long-both-hover-430", main, new Vector2(430, 1000));
 
         // Placing, with two and with three characters here who allow no places, with long names.
@@ -1038,7 +1038,7 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Mine);
         longer.Plugin.Placer.Toggle();
         Narrow("long-nobody3long", main);
-        hoverNext = new Vector2(180, 495);
+        hoverNext = new Vector2(180, 529);
         Shoot("long-nobody3long-hover-430", main, new Vector2(430, 1000));
         longer.Plugin.Placer.Toggle();
 

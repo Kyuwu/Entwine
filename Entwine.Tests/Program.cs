@@ -64,7 +64,19 @@ if (args.Contains("hands"))
     var at = Array.IndexOf(args, "hands");
     ClaspTests.Debug = args.Contains("debug");
     ClaspTests.Draw(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now");
+    StrokeTests.Draw(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now");
+    FeetTests.Draw(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now");
     return 0;
+}
+
+// "stroke" runs only the checks of a hand round a shaft and of the feet.
+if (args.Contains("stroke"))
+{
+    var only = new T { ShowPasses = args.Contains("all") };
+    StrokeTests.Run(only);
+    FeetTests.Run(only);
+    Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
+    return only.Failed == 0 ? 0 : 1;
 }
 
 // "pins" prints, frame by frame, how put-on hands and holding hands share a hand; "pinscan" tries a range of
@@ -150,6 +162,8 @@ PlacedRedrawTests.Run(t);
 ShoulderFoldTests.Run(t);
 FarSideTests.Run(t);
 ActTests.Run(t);
+StrokeTests.Run(t);
+FeetTests.Run(t);
 GiveTests.Run(t);
 EnteringTests.Run(t);
 FeelTests.Run(t);

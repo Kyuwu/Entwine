@@ -53,6 +53,13 @@ internal struct SocketTarget
     /// the way; one that merely comes near the entrance beside its base is not in at all.
     /// </summary>
     public float WasIn;
+
+    /// <summary>
+    /// 0 to 1: how much the chain is held in this socket, having been in it a moment ago at any depth. A chain that is
+    /// in stays in through small moves: which way its own unbent bones point says nothing then, and once its first
+    /// bone comes up to the entrance (a body put right where the other one is) it is in all the way.
+    /// </summary>
+    public float Held;
 }
 
 /// <summary>
@@ -199,9 +206,10 @@ internal sealed class PlugSolver
         // nothing then: it is short, and points anywhere, sideways or back.
         acceptDir = socket.HasAccept && socket.Accept.LengthSquared() > 1e-8f ? Vector3.Normalize(socket.Accept) : Vector3.Zero;
         var ahead = Vector3.Dot(toSocket, restDir[0]);
+        var held = Math.Clamp(socket.Held, 0f, 1f);
         near = (1f - DeformMath.SmoothStep(0f, NearAhead * length, ahead))
                * (1f - DeformMath.SmoothStep(NearFull * length, NearNone * length, distance))
-               * DeformMath.SmoothStep(WasInFrom, WasInFull, socket.WasIn);
+               * MathF.Max(DeformMath.SmoothStep(WasInFrom, WasInFull, socket.WasIn), held);
 
         // In all the way the socket is where the chain begins: there is no angle to it left.
         AngleDegrees = (distance > 1e-5f ? DeformMath.AngleDegrees(pointing, toSocket) : 0f) * (1f - near);
@@ -211,6 +219,9 @@ internal sealed class PlugSolver
         var byDistance = 1f - DeformMath.SmoothStep(range * 0.85f, range, distance);
         var maxAngle = MathF.Max(settings.MaxAngleDegrees, 1f);
         var byAngle = 1f - DeformMath.SmoothStep(maxAngle * 0.8f, maxAngle, AngleDegrees);
+
+        // Held in, the chain bends whichever way its bones point: only coming at it from inside the body counts.
+        byAngle += (1f - byAngle) * held;
 
         // A plug that comes at the socket from inside the body has no business going in.
         var byApproach = 1f;

@@ -48,6 +48,12 @@ public sealed class PartTemplate
     /// <summary> A part that cannot be on together with this one; ticking one unticks the other. </summary>
     public string Excludes { get; init; } = string.Empty;
 
+    /// <summary> For a place: a hand may rest there, as well as pet and hold. Off for one that is only for petting and holding. </summary>
+    public bool Rests { get; init; } = true;
+
+    /// <summary> For a place: the user may move it on the body. Off for one that follows a part of its own, such as a plug. </summary>
+    public bool Movable { get; init; } = true;
+
     /// <summary> Shown, and working, only while adult content is switched on. Every plug and socket is. </summary>
     public bool Adult
     {
@@ -98,6 +104,10 @@ public static class PartTemplates
     public const string Butt = "spot.butt";
     public const string Crotch = "spot.crotch";
     public const string InnerThighs = "spot.innerthighs";
+    public const string Feet = "spot.feet";
+
+    /// <summary> Along a plug's chain, base to tip: it goes wherever the chain bends. See SpotState.IsShaft. </summary>
+    public const string Shaft = "spot.shaft";
 
     private const string SoftPlugBones = "iv_funyachin_phy_a, iv_funyachin_phy_b, iv_funyachin_phy_c, iv_funyachin_phy_d";
 
@@ -193,6 +203,8 @@ public static class PartTemplates
             Description = "A hand on the tail, about halfway along." },
         new PartTemplate { Id = Nose, Label = "Nose", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_kao"],
             Description = "A finger on the tip of the nose." },
+        new PartTemplate { Id = Feet, Label = "Feet", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_asi_d_l", "j_asi_e_l", "j_asi_d_r", "j_asi_e_r"],
+            Description = "A hand on the top of either foot." },
 
         // Only with adult content on.
         new PartTemplate { Id = Chest, Label = "Chest", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_mune_l", "j_mune_r"],
@@ -203,6 +215,8 @@ public static class PartTemplates
             Description = "A hand between the legs, from the front." },
         new PartTemplate { Id = InnerThighs, Label = "Inner thighs", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_asi_a_l", "j_asi_b_l", "j_asi_a_r", "j_asi_b_r"],
             Description = "A hand on the inside of either thigh, high up." },
+        new PartTemplate { Id = Shaft, Label = "Penis", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Rests = false, Movable = false, Needs = ["iv_ochinko_a", "iv_ochinko_b"],
+            Description = "A hand round the penis, to stroke or hold it. It follows the penis as it bends. Needs the penis part on." },
     ];
 
     /// <summary> True for a ready-made part that is for adults only; see <see cref="PartTemplate.Adult"/>. </summary>
@@ -309,6 +323,10 @@ public static class PartTemplates
                 case Ears:
                     spots.Add(Make($"{word} ear", $"j_mimi_{side}", new Vector3(sign * 0.8f, 0.6f, 0f), 0.03f));
                     break;
+                case Feet:
+                    // On the top of the foot, from the ankle toward the toes: the skin faces up there, whichever way the foot points.
+                    spots.Add(Make($"{word} foot", $"j_asi_d_{side}", new Vector3(0f, 1f, 0.3f), 0.035f, toward: $"j_asi_e_{side}", along: 0.45f));
+                    break;
             }
         }
 
@@ -322,6 +340,11 @@ public static class PartTemplates
             spots.Add(Make(label, "n_sippo_b", -Vector3.UnitZ, 0.03f, toward: "n_sippo_d", along: 0.5f));
         if (id == Nose)
             spots.Add(Make(label, "j_kao", Vector3.UnitZ, 0.115f, new Vector3(0f, 0.065f, 0f)));
+
+        // No bones of its own: it lies along whichever plug of the body is the penis, as that chain is this frame. A
+        // plugin that does not know it finds no bone for it, and leaves it alone.
+        if (id == Shaft)
+            spots.Add(Make(label, string.Empty, Vector3.UnitY, 0f));
 
         return spots;
     }
@@ -431,7 +454,9 @@ public static class PartTemplates
     {
         if (what == Allow.Rest)
         {
-            Set(setup, id, on);
+            // A place only for petting and holding is never one to rest on.
+            if (Find(id) is not { Rests: false })
+                Set(setup, id, on);
             return;
         }
 
@@ -497,18 +522,21 @@ public static class PartTemplates
                 return;
 
             case PartKind.Spot:
+                // A place only for petting and holding is never one to rest on: switched on, it is only made.
                 var found = false;
                 foreach (var spot in setup.Spots ?? [])
                 {
                     if (spot.Template != id)
                         continue;
-                    spot.Enabled = on;
+                    spot.Enabled = on && template.Rests;
                     found = true;
                 }
 
                 if (!found && on)
                 {
                     var made = NewSpots(id);
+                    foreach (var spot in made)
+                        spot.Enabled = template.Rests;
                     if ((setup.Spots?.Count ?? 0) + made.Count <= CharacterSetup.MaxSpots)
                         setup.Spots = new List<SpotSetup>(setup.Spots ?? []).Concat(made).ToList();
                 }

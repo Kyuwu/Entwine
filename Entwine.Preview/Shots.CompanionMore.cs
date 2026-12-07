@@ -7,7 +7,7 @@ namespace Entwine.Preview;
 
 /// <summary>
 /// The pictures of what companions do since 0.15.2.0: the emote wheel, a look from a file, walking hand in hand,
-/// what it does when petted, the pin by the emote picker, and the two rows under the list (paths and the wheel's key).
+/// what it does when petted, and the pin by the emote picker. The wheel's key is on the Keys page of the settings.
 /// </summary>
 internal static partial class Shots
 {
@@ -40,7 +40,6 @@ internal static partial class Shots
         lina.HandInHand = true;
         lina.Reacts = CompanionReaction.LeanAndEmote;
         lina.Emote = 16;
-        details.Config.WheelKey = 1;
         foreach (var width in Widths)
             Shoot($"companions-more-{width.X:F0}", CompanionsTab(details, lina), new Vector2(width.X, 1180));
 

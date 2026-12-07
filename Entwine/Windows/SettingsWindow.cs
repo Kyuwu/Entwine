@@ -11,14 +11,16 @@ using Entwine.Pairs;
 namespace Entwine.Windows;
 
 /// <summary>
-/// Everything that is set once and left alone, on pages chosen from a list on the left: how Entwine behaves,
-/// sharing with pairs, setting other characters up by hand, the tools for trying things out, and what this is.
+/// Everything that is set once and left alone, on pages chosen from a list on the left: how Entwine behaves, the
+/// keys it uses, sharing with pairs, setting other characters up by hand, the tools for trying things out, and what
+/// this is.
 /// </summary>
 internal sealed partial class SettingsWindow : Window
 {
     public enum Page
     {
         General,
+        Keys,
         Pairs,
         Sharing,
         Others,
@@ -30,9 +32,10 @@ internal sealed partial class SettingsWindow : Window
     private static readonly (Page Page, string Label, FontAwesomeIcon Icon, string Lead)[] Pages =
     [
         (Page.General, "General", FontAwesomeIcon.SlidersH, "Settings for every character."),
+        (Page.Keys, "Keys", FontAwesomeIcon.Keyboard, "Every key Entwine uses."),
         (Page.Pairs, "Pairs", FontAwesomeIcon.UserFriends, "Pair with friends. No other plugin needed."),
-        (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "Share your setup through a sync plugin."),
-        (Page.Others, "Other characters", FontAwesomeIcon.UserEdit, "Set up characters whose players send nothing."),
+        (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "What your pairs get from you, and what you use of theirs."),
+        (Page.Others, "Other characters", FontAwesomeIcon.UserEdit, "Parts of your companions, and of characters you set up by hand."),
         (Page.Toys, "Toys", FontAwesomeIcon.Bolt, "Toys through Intiface Central, following what your character feels."),
         (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For testing and finding faults."),
         (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
@@ -118,6 +121,7 @@ internal sealed partial class SettingsWindow : Window
             switch (page)
             {
                 case Page.General: DrawGeneral(); break;
+                case Page.Keys: DrawKeys(); break;
                 case Page.Pairs: DrawPairs(); break;
                 case Page.Sharing: DrawSharing(); break;
                 case Page.Others when OthersShown: DrawOthers(); break;
@@ -152,15 +156,21 @@ internal sealed partial class SettingsWindow : Window
             list.AddText(min + new Vector2(radius * 3.24f + 18f * S, 6f * S), Theme.U32(Theme.Text), "Entwine");
             ImGui.Dummy(new Vector2(0f, 38f * S));
 
+            // Toys only with adult content on; other characters only while some are set up by hand: any at all with
+            // that switched on, or the user's own companions.
+            bool Listed(Page which) => !(which == Page.Toys && !Config.AdultContent) && !(which == Page.Others && !OthersShown);
+
+            // In a short window the pages sit closer together, so the switch at the foot stays in sight.
+            var listed = 0;
+            foreach (var entry in Pages)
+                listed += Listed(entry.Page) ? 1 : 0;
+            var spacing = ImGui.GetStyle().ItemSpacing.Y;
+            var tight = listed * (Ui.NavItemHeight() + spacing) + ImGui.GetFrameHeight() + spacing > ImGui.GetContentRegionAvail().Y;
+
             var inner = ImGui.GetContentRegionAvail().X;
             foreach (var (which, label, icon, _) in Pages)
             {
-                // Toys only with adult content on; other characters only while some are set up by hand: any at
-                // all with that switched on, or the user's own companions.
-                if ((which == Page.Toys && !Config.AdultContent) || (which == Page.Others && !OthersShown))
-                    continue;
-
-                if (Ui.NavItem(label, icon, page == which, inner))
+                if (Listed(which) && Ui.NavItem(label, icon, page == which, inner, tight))
                     page = which;
             }
 
@@ -169,8 +179,9 @@ internal sealed partial class SettingsWindow : Window
             var room = ImGui.GetContentRegionAvail().Y - foot;
             if (room > 0f)
                 ImGui.Dummy(new Vector2(0f, room - ImGui.GetStyle().ItemSpacing.Y));
+            // The one switch for Entwine in this window: in colour also while everything else is gray, as in the main window.
             var on = Config.Enabled;
-            var flipped = Ui.Switch("##main", ref on);
+            var flipped = Ui.Switch("##main", ref on, Theme.MainSwitch, Theme.MainSwitch);
             ImGui.SameLine();
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(on ? Theme.Text : Theme.Muted, on ? "Entwine is on" : "Entwine is off");
@@ -251,67 +262,8 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-        if (Ui.BeginCard("links"))
-        {
-            var on = Config.Enabled;
-            if (Ui.SwitchRow("Entwine is on", "Off: Entwine changes nothing. In chat: /entwine on, /entwine off.", ref on, Theme.MainSwitch, Theme.MainSwitch))
-                plugin.SetEnabled(on, announce: false);
-
-
-            Ui.RowLine();
-            var acts = Config.ActsEnabled;
-            if (Ui.SwitchRow("Pet and hold with the mouse",
-                    "Hold the key below and click someone to pet them. Keep the button down to hold. Only where they allow it. Others can do the same to you where your Touch card allows.",
-                    ref acts, Theme.Blend(0.5f)))
-            {
-                Config.ActsEnabled = acts;
-                Config.Save();
-            }
-
-            if (Config.ActsEnabled)
-            {
-                var one = Config.ActKey;
-                if (Ui.ChoiceRow("Key for one hand", "Left button: left hand. Right button: right hand.", ref one, ActInput.KeyNames))
-                {
-                    Config.ActKey = one;
-                    Config.Save();
-                }
-
-                var two = Config.ActBothKey;
-                if (Ui.ChoiceRow("Key for both hands", "Both hands at once, on both sides.", ref two, ActInput.KeyNames))
-                {
-                    Config.ActBothKey = two;
-                    Config.Save();
-                }
-
-                var rings = Config.ActRings;
-                if (Ui.ChoiceRow("Rings on places", "Rings show where places are while the key is held. You can click anywhere on a place, not only the ring.", ref rings, ActInput.RingNames))
-                {
-                    Config.ActRings = rings;
-                    Config.Save();
-                }
-            }
-
-            Ui.RowLine();
-            var whom = (int)Config.LinkWith;
-            if (Ui.ChoiceRow("Who can link with me",
-                    "Who your hands and parts link with. Pairs are people whose setup reaches you. Everyone else just passes by.",
-                    ref whom, LinkWithChoices))
-            {
-                Config.LinkWith = (LinkWith)whom;
-                Config.Save();
-            }
-
-            Ui.RowLine();
-            var fade = Config.BlendTime;
-            if (Ui.SliderRow("Fade time", "How long effects take to fade in and out.", ref fade, 0f, 1.5f, "%.2f s", out var letGo))
-                Config.BlendTime = fade;
-            if (letGo)
-                Config.Save();
-        }
-
-        Ui.EndCard();
-
+        // What may show at all comes first: it decides which settings and parts there are. The guide's last step
+        // points at it, so it stays in sight in a window of the usual size.
         if (Ui.BeginCard("adult", Config.AdultContent ? Theme.Pink : null, "adult-switch"))
         {
             var adult = Config.AdultContent;
@@ -333,8 +285,11 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-        if (Ui.BeginCard("scene"))
+        // Entwine's own switch is not repeated here: it sits at the foot of the list of pages, on every page. Petting
+        // and holding is switched on the Touch card of My character, where its row says what it is doing.
+        if (Ui.BeginCard("joins"))
         {
+            Ui.Section("Who joins in");
             var party = Config.PartyMode;
             if (Ui.SwitchRow("Add my party automatically", "Party members nearby join the scene, and leave when they leave the party.", ref party, Theme.Blue))
             {
@@ -343,30 +298,119 @@ internal sealed partial class SettingsWindow : Window
                 deformer.Refresh();
             }
 
-            lock (deformer.Gate)
+            var whom = (int)Config.LinkWith;
+            if (Ui.ChoiceRow("Who can link with me", "Who your hands and parts link with. Everyone else just passes by.", ref whom, LinkWithChoices))
             {
-                if (deformer.LeftOutOfParty.Count > 0)
-                {
-                    ImGui.AlignTextToFramePadding();
-                    ImGui.PushTextWrapPos(ImGui.GetContentRegionMax().X - 120f * S);
-                    ImGui.TextColored(Theme.Muted, $"Left out because you removed them: {string.Join(", ", deformer.LeftOutOfParty)}");
-                    ImGui.PopTextWrapPos();
-                    ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth("Bring back", FontAwesomeIcon.Undo));
-                    if (Ui.Button("Bring back", FontAwesomeIcon.Undo))
-                        deformer.BringBackParty();
-                }
-            }
-
-            Ui.RowLine();
-            var guides = Config.ShowGuides;
-            if (Ui.SwitchRow("Guide lines", "Drawn while a plug is linked: its path, its bones and the way into the socket.", ref guides))
-            {
-                Config.ShowGuides = guides;
+                Config.LinkWith = (LinkWith)whom;
                 Config.Save();
             }
         }
 
         Ui.EndCard();
+
+        // Everything about companions that is set once; the companions themselves are on their tab.
+        if (Ui.BeginCard("companions"))
+        {
+            Ui.Section("Companions");
+            var paths = Config.CompanionPaths;
+            if (Ui.SwitchRow("Walk round walls", "With the vnavmesh plugin they take the stairs too. Without it they come straight.", ref paths))
+            {
+                Config.CompanionPaths = paths;
+                Config.Save();
+                FileLog.Write(paths ? "companions: paths round walls on" : "companions: paths round walls off: companions come straight");
+            }
+
+            if (paths && !plugin.Companions.PathsPresent)
+                Ui.Wrapped("vnavmesh is not installed.", Theme.Muted);
+
+            var toPairs = Config.ShowCompanionsToPairs;
+            if (Ui.SwitchRow("Pairs see my companions", "Your pairs nearby see your companions, without your mods. Off: they see none.", ref toPairs))
+            {
+                Config.ShowCompanionsToPairs = toPairs;
+                Config.Save();
+                FileLog.Write(toPairs ? "companions: your pairs see your companions again" : "companions: your pairs see none of your companions from now");
+            }
+
+            DrawPairsCompanionsRow();
+        }
+
+        Ui.EndCard();
+
+        // How things show: effects fading, the rings while petting, and for plugs their guide lines.
+        if (Ui.BeginCard("look"))
+        {
+            Ui.Section("Look");
+            var fade = Config.BlendTime;
+            if (Ui.SliderRow("Fade time", "How long links take to fade in and out.", ref fade, 0f, 1.5f, "%.2f s", out var letGo))
+                Config.BlendTime = fade;
+            if (letGo)
+                Config.Save();
+
+            var rings = Config.ActRings;
+            if (Ui.ChoiceRow("Rings while petting", "While your pet key is held, rings show the places others allow.", ref rings, ActInput.RingNames))
+            {
+                Config.ActRings = rings;
+                Config.Save();
+            }
+
+            // Only plugs draw guide lines, so their switch is there only with adult content.
+            if (Config.AdultContent)
+            {
+                var guides = Config.ShowGuides;
+                if (Ui.SwitchRow("Guide lines", "Drawn while a plug is linked: its path, its bones and the way into the socket.", ref guides))
+                {
+                    Config.ShowGuides = guides;
+                    Config.Save();
+                }
+            }
+        }
+
+        Ui.EndCard();
+    }
+
+    private static readonly string[] AtOnce = ["1 at once", "2 at once", "3 at once", "4 at once"];
+
+    /// <summary> One line, with the other companion settings: whether the pairs' companions show here, and how many at once. </summary>
+    private void DrawPairsCompanionsRow()
+    {
+        var show = Config.ShowPairsCompanions;
+        var most = Math.Clamp(Config.PairsCompanionsMost, 1, AtOnce.Length);
+        var choice = 110f * S;
+        var gap = 10f * S;
+        Ui.BeginRow("Show my pairs' companions",
+            "Companions your Entwine pairs nearby have out. Only a few show at once; hide one on the Companions tab.",
+            choice + gap + Ui.SwitchSize.X);
+        ImGui.SetNextItemWidth(choice);
+        ImGui.BeginDisabled(!show);
+        if (ImGui.BeginCombo("##most", AtOnce[most - 1]))
+        {
+            for (var i = 0; i < AtOnce.Length; i++)
+            {
+                if (ImGui.Selectable(AtOnce[i], i == most - 1) && i != most - 1)
+                {
+                    Config.PairsCompanionsMost = i + 1;
+                    Config.Save();
+                    plugin.Companions.AskReplan();
+                }
+            }
+
+            ImGui.EndCombo();
+        }
+
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            Ui.Tooltip("How many of your pairs' companions show at once.");
+
+        ImGui.SameLine(0f, gap);
+        if (Ui.Switch("##show", ref show))
+        {
+            Config.ShowPairsCompanions = show;
+            Config.Save();
+            plugin.Companions.AskReplan();
+            FileLog.Write(show ? "companions: your pairs' companions show again" : "companions: your pairs' companions do not show from now");
+        }
+
+        Ui.EndRow();
     }
 
     // ---- Sharing ----
@@ -479,21 +523,22 @@ internal sealed partial class SettingsWindow : Window
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
-            // The switch only while it is on: with it off, this page is here for the user's companions alone, and
-            // the switch itself is on the Tools page.
+            // While setting up by hand is on, one line says so and where its switch is: on the Tools page, so it is
+            // never taken for the user's own character. With it off, this page is here for the companions alone.
             if (Config.DebugSetups)
             {
                 if (Ui.BeginCard("byhand", Theme.Lilac))
                 {
-                    var byHand = Config.DebugSetups;
-                    if (Ui.SwitchRow("Set up other characters by hand",
-                            "A character that sends no setup uses one you make here, saved on this computer. Only you see it.",
-                            ref byHand, Theme.Lilac))
-                    {
-                        Config.DebugSetups = byHand;
-                        Config.Save();
-                        deformer.Refresh();
-                    }
+                    ImGui.AlignTextToFramePadding();
+                    ImGui.TextUnformatted("Setting up by hand is on");
+                    Ui.Help("Characters that send no setup use one you make here, saved on this computer. Only you see it.");
+                    const string where = "Switch in Tools";
+                    ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(where, FontAwesomeIcon.Wrench));
+                    if (Ui.Button(where, FontAwesomeIcon.Wrench))
+                        page = Page.Tools;
+
+                    // As tall as a row with a switch, so nothing below moves.
+                    ImGui.Dummy(Vector2.Zero);
                 }
 
                 Ui.EndCard();

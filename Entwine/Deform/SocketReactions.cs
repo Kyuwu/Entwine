@@ -11,7 +11,7 @@ namespace Entwine.Deform;
 internal sealed partial class LinkEngine
 {
     /// <summary> At full reaction, in degrees: the back arching, the head going back and aside, the hips tilting, the thighs opening, the feet pointing and the toes curling. </summary>
-    public const float BackArch = 5f, HeadBack = 5f, HeadAside = 4f, HipTilt = 3f, ThighsOpen = 2f, FootPoint = 6f, ToesCurl = 14f, ToesCurlMore = 10f;
+    public const float BackArch = 9f, HeadBack = 8f, HeadAside = 5f, HipTilt = 5f, ThighsOpen = 4f, FootPoint = 10f, ToesCurl = 22f, ToesCurlMore = 15f;
 
     /// <summary> A shiver at its strongest, in degrees, how fast it goes, in turns a second, and how long it lasts, in seconds. </summary>
     public const float ShiverTwist = 0.5f, ShiverNod = 0.35f, ShiverHertz = 5f, ShiverFor = 0.8f;
@@ -90,8 +90,8 @@ internal sealed partial class LinkEngine
         react.Hips = hips;
     }
 
-    /// <summary> How much movement adds: still is less than half, going in and out briskly is all of it. </summary>
-    private static float Moving(float metresASecond) => 0.4f + 0.6f * DeformMath.SmoothStep(0.02f, 0.3f, metresASecond);
+    /// <summary> How much movement adds: still is a little over half, going in and out briskly is all of it. </summary>
+    private static float Moving(float metresASecond) => 0.55f + 0.45f * DeformMath.SmoothStep(0.02f, 0.3f, metresASecond);
 
     /// <summary>
     /// Before the plugs are worked out: each body that reacts turns its back, head, hips, thighs and feet that little,

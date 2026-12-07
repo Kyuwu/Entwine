@@ -30,6 +30,17 @@ internal sealed class BodySurface
 
     public bool TryGet(string key, out PlaceMeasure measure) => places.TryGetValue(key, out measure);
 
+    private readonly Dictionary<string, float> carries = new(StringComparer.Ordinal);
+
+    /// <summary> How much of the skin a bone carries at the most, 0 to 1, for the bones in <see cref="SurfaceRules.Followed"/>. </summary>
+    public void SetCarry(string bone, float most) => carries[bone] = most;
+
+    /// <summary>
+    /// How much of the skin that moves with a bone follows it at the most, 0 to 1: a bone moved one centimetre moves
+    /// the skin it carries most by this much. False for a bone that no shown model carries (enough of).
+    /// </summary>
+    public bool TryCarry(string bone, out float most) => carries.TryGetValue(bone, out most);
+
     /// <summary>
     /// What tells one place from another as far as measuring goes: which ready-made place it is, the bones it sits
     /// by, and where and which way from them. What its owner moved it by (<see cref="SpotSetup.Offset"/>) is not
@@ -90,6 +101,17 @@ internal static class SurfaceRules
         PartTemplates.Waist => Waist,
         _ => None,
     };
+
+    /// <summary>
+    /// The bones a body opens and bulges with by itself (see Entering.cs and Bulge.cs), whose share of the skin is
+    /// measured: on many bodies they carry only a small part of it (on Rue+ the sides of an opening a third, the belly
+    /// a tenth), so the bone has to move that much further for the skin to move as far as it should.
+    /// </summary>
+    public static readonly string[] Followed =
+        ["iv_inshin_l", "iv_inshin_r", "iv_omanko", "iv_koumon", "iv_koumon_l", "iv_koumon_r", "ya_fukubu_phys", "iv_fukubu_phys", "iv_fukubu_phys_l", "iv_fukubu_phys_r"];
+
+    /// <summary> How many shown vertices a bone has to carry for its share to count: a stray weight or two says nothing. </summary>
+    public const int FollowedFrom = 8;
 
     /// <summary> True when a bone's skin speaks for any measured place at all: whatever else a model shows is not kept. </summary>
     public static bool Counts(string bone)
@@ -163,6 +185,9 @@ internal sealed class SurfaceCloud
     /// <summary> How many vertices of the last model added were shown at all, and how many of those were kept. </summary>
     public int LastShown, LastKept;
 
+    /// <summary> For each bone of <see cref="SurfaceRules.Followed"/> a shown vertex hangs on: the most of a vertex it carries, 0 to 1, and how many it carries. </summary>
+    public readonly Dictionary<string, (float Most, int Count)> Carry = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Adds what one model shows. <paramref name="enabledAttributes"/>: which of its switchable parts are on, one
     /// bit per attribute in the file's own order; a part is shown while all of its attributes are.
@@ -174,8 +199,16 @@ internal sealed class SurfaceCloud
         var counts = new bool[model.Bones.Length];
         var swells = new bool[model.Bones.Length];
         var index = new ushort[model.Bones.Length];
+        var followed = new string?[model.Bones.Length];
+        var anyFollowed = false;
         for (var b = 0; b < model.Bones.Length; b++)
         {
+            if (Array.IndexOf(SurfaceRules.Followed, model.Bones[b]) >= 0)
+            {
+                followed[b] = model.Bones[b];
+                anyFollowed = true;
+            }
+
             counts[b] = SurfaceRules.Counts(model.Bones[b]);
             swells[b] = SurfaceRules.Swells(model.Bones[b]);
             if (!counts[b])
@@ -233,6 +266,19 @@ internal sealed class SurfaceCloud
 
                 LastShown++;
                 var at = v * mesh.Influences;
+                if (anyFollowed)
+                {
+                    for (var k = 0; k < mesh.Influences; k++)
+                    {
+                        int bone = mesh.BoneOf[at + k];
+                        if (bone == MdlGeometry.NoBone || bone >= followed.Length || followed[bone] is not { } name || mesh.Weights[at + k] == 0)
+                            continue;
+
+                        Carry.TryGetValue(name, out var had);
+                        Carry[name] = (MathF.Max(had.Most, mesh.Weights[at + k] / 255f), had.Count + 1);
+                    }
+                }
+
                 int best = MdlGeometry.NoBone, bestWeight = 0, total = 0;
                 int swell = MdlGeometry.NoBone, swellWeight = 0, swellTotal = 0;
                 for (var k = 0; k < mesh.Influences; k++)
@@ -769,6 +815,19 @@ internal static class SurfaceWork
             said.Add($"{without} more model{(without == 1 ? " has" : "s have")} nothing on a measured part (hair, face, hands and such)");
 
         var surface = new BodySurface();
+        var follows = new List<string>();
+        foreach (var bone in SurfaceRules.Followed)
+        {
+            if (!cloud.Carry.TryGetValue(bone, out var carry) || carry.Count < SurfaceRules.FollowedFrom || carry.Most <= 0f)
+                continue;
+
+            surface.SetCarry(bone, carry.Most);
+            follows.Add($"{bone} {carry.Most * 100f:F0} %");
+        }
+
+        if (follows.Count > 0)
+            said.Add($"how much of the skin follows the bones that open and bulge, at the most: {string.Join(", ", follows)}");
+
         foreach (var spot in job.Spots)
         {
             if (SurfaceRules.For(spot.Template).Kind == SurfaceRules.Kind.None)

@@ -715,7 +715,7 @@ internal static class ActTests
 
         all.Sanitize();
         t.Check($"travels: every ready-made place fits a setup, switched on for everything ({all.Spots!.Count} of {CharacterSetup.MaxSpots})",
-            all.Spots.Count == 27 && all.Spots.All(s => s.Enabled && s.Grab && s.Pet) && PartTemplates.Spots.All(p => PartTemplates.Allows(all, p.Id, Deform.Allow.Grab)));
+            all.Spots.Count == 30 && all.Spots.All(s => (s.Enabled || PartTemplates.Find(s.Template) is { Rests: false }) && s.Grab && s.Pet) && PartTemplates.Spots.All(p => PartTemplates.Allows(all, p.Id, Deform.Allow.Grab)));
     }
 
     /// <summary> What a setup code carries, as the text inside it. </summary>

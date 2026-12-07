@@ -18,6 +18,19 @@ internal static class HandPicture
 
     private static readonly Vector3[] Colours = [new(0.50f, 0.72f, 1.00f), new(1.00f, 0.66f, 0.52f), new(0.6f, 0.95f, 0.6f), new(0.9f, 0.8f, 0.4f)];
 
+    /// <summary> Something else in the picture, as round pieces: a shaft held, a foot. Hands' skin inside it shows red, as inside another hand. </summary>
+    internal readonly record struct Solid(Vector3 From, Vector3 To, float Radius, float RadiusTo);
+
+    private static readonly Vector3 SolidColour = new(0.78f, 0.70f, 0.88f);
+
+    private static float SolidDistance(IReadOnlyList<Solid>? solids, Vector3 p)
+    {
+        var d = float.MaxValue;
+        foreach (var solid in solids ?? [])
+            d = MathF.Min(d, Geo.PointCone(p, solid.From, solid.To, solid.Radius, solid.RadiusTo));
+        return d;
+    }
+
     /// <summary>
     /// The usual four views of a hold: from the side across the line between the two shoulders, then from behind each
     /// hand (looking through it at the other, along the way its palm faces), and along the palms' edge.
@@ -42,7 +55,7 @@ internal static class HandPicture
     }
 
     /// <summary> Draws the hands from each view side by side, with a line of words along the top, and saves it. </summary>
-    public static void Save(string path, IReadOnlyList<HandBody> hands, string caption, int size = 320, View[]? views = null)
+    public static void Save(string path, IReadOnlyList<HandBody> hands, string caption, int size = 320, View[]? views = null, IReadOnlyList<Solid>? solids = null)
     {
         views ??= Views(hands);
         const int top = 22;
@@ -62,12 +75,18 @@ internal static class HandPicture
             max = Vector3.Max(max, c + new Vector3(r));
         }
 
+        foreach (var solid in solids ?? [])
+        {
+            min = Vector3.Min(min, Vector3.Min(solid.From, solid.To) - new Vector3(solid.Radius));
+            max = Vector3.Max(max, Vector3.Max(solid.From, solid.To) + new Vector3(solid.Radius));
+        }
+
         var centre = (min + max) * 0.5f;
         var reach = Vector3.Distance(min, max) * 0.5f;
 
         for (var v = 0; v < views.Length; v++)
         {
-            Draw(rgb, width, v * size, top, size, hands, views[v], centre, reach * 0.62f);
+            Draw(rgb, width, v * size, top, size, hands, views[v], centre, reach * 0.62f, solids);
             Text(rgb, width, v * size + 6, top + 6, views[v].Name, (200, 200, 210));
             for (var y = top; y < height; y++)
                 Put(rgb, width, v * size, y, (60, 62, 70));
@@ -78,7 +97,7 @@ internal static class HandPicture
         File.WriteAllBytes(path, Png(width, height, rgb));
     }
 
-    private static void Draw(byte[] rgb, int stride, int x0, int y0, int size, IReadOnlyList<HandBody> hands, View view, Vector3 centre, float half)
+    private static void Draw(byte[] rgb, int stride, int x0, int y0, int size, IReadOnlyList<HandBody> hands, View view, Vector3 centre, float half, IReadOnlyList<Solid>? solids = null)
     {
         var look = Vector3.Normalize(view.Look);
         var up = Vector3.Normalize(view.Up - look * Vector3.Dot(view.Up, look));
@@ -115,6 +134,26 @@ internal static class HandPicture
                     }
                 }
 
+                // Something else in the picture, nearer than any hand: shaded on its own, red where a hand is inside it.
+                var solidAt = solids is { Count: > 0 } ? MarchSolid(solids, origin, look, depth * 2f, eps) : float.MaxValue;
+                if (solidAt < best)
+                {
+                    var q = origin + look * solidAt;
+                    var e = eps * 2f;
+                    var m = new Vector3(SolidDistance(solids, q + new Vector3(e, 0, 0)) - SolidDistance(solids, q - new Vector3(e, 0, 0)),
+                        SolidDistance(solids, q + new Vector3(0, e, 0)) - SolidDistance(solids, q - new Vector3(0, e, 0)),
+                        SolidDistance(solids, q + new Vector3(0, 0, e)) - SolidDistance(solids, q - new Vector3(0, 0, e)));
+                    m = m.LengthSquared() > 1e-20f ? Vector3.Normalize(m) : Vector3.UnitY;
+                    var inHand = float.MaxValue;
+                    foreach (var h in hands)
+                        inHand = MathF.Min(inHand, h.HandDistance(q));
+                    var shade = SolidColour * (0.28f + 0.72f * MathF.Max(0f, Vector3.Dot(m, light)));
+                    if (inHand < -0.0015f)
+                        shade = new Vector3(1f, 0.12f, 0.1f);
+                    Put(rgb, stride, x0 + px, y0 + py, (ToByte(shade.X), ToByte(shade.Y), ToByte(shade.Z)));
+                    continue;
+                }
+
                 if (owner < 0)
                     continue;
 
@@ -138,6 +177,7 @@ internal static class HandPicture
                             closest = MathF.Min(closest, hands[h].HandDistance(p));
                     }
 
+                    closest = MathF.Min(closest, SolidDistance(solids, p));
                     if (closest < -0.0015f)
                         colour = new Vector3(1f, 0.12f, 0.1f);
                     else if (closest < 0.0015f)
@@ -158,6 +198,20 @@ internal static class HandPicture
         for (var i = 0; i < 160 && t < far; i++)
         {
             var d = hand.Distance(origin + dir * t);
+            if (d < eps)
+                return t;
+            t += MathF.Max(d * 0.9f, eps * 0.5f);
+        }
+
+        return float.MaxValue;
+    }
+
+    private static float MarchSolid(IReadOnlyList<Solid> solids, Vector3 origin, Vector3 dir, float far, float eps)
+    {
+        var t = 0f;
+        for (var i = 0; i < 160 && t < far; i++)
+        {
+            var d = SolidDistance(solids, origin + dir * t);
             if (d < eps)
                 return t;
             t += MathF.Max(d * 0.9f, eps * 0.5f);

@@ -163,7 +163,7 @@ internal static partial class PairingChecks
         var made = service.New()!;
         Check("companions: a new companion gets a ready-made name that is a real one", made != null && CompanionNames.IsValid(made.Name) && made.Name != "Aria Vale");
         Check("companions: and its own parts, saved under its name, with every place to touch switched on",
-            game.Config.SavedSetup(made!.Name) is { } parts && parts.Hands!.Count == 2 && PartTemplates.Spots.All(place => PartTemplates.IsOn(parts, place.Id)));
+            game.Config.SavedSetup(made!.Name) is { } parts && parts.Hands!.Count == 2 && PartTemplates.Spots.All(place => PartTemplates.IsOn(parts, place.Id) || (!place.Rests && PartTemplates.IsOffered(parts, place.Id))));
         Check("companions: it is in the settings", game.Config.Companions is { Count: 1 } && ReferenceEquals(game.Config.Companions[0], made));
         var second = service.New()!;
         Check("companions: the next one gets another name", second.Name != made.Name && game.Config.Companions!.Count == 2);

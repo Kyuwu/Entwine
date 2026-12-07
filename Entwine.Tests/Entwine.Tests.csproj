@@ -26,6 +26,7 @@
     <Compile Include="..\Entwine\Bones\BoneTree.cs" Link="Plugin\BoneTree.cs" />
     <Compile Include="..\Entwine\Deform\PoseEditor.cs" Link="Plugin\PoseEditor.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.cs" Link="Plugin\LinkEngine.cs" />
+    <Compile Include="..\Entwine\Deform\PlugFree.cs" Link="Plugin\PlugFree.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Acts.cs" Link="Plugin\LinkEngine.Acts.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Gaze.cs" Link="Plugin\LinkEngine.Gaze.cs" />
     <Compile Include="..\Entwine\Deform\Gaze.cs" Link="Plugin\Gaze.cs" />
@@ -41,6 +42,7 @@
     <Compile Include="..\Entwine\Deform\SocketReactions.cs" Link="Plugin\SocketReactions.cs" />
     <Compile Include="..\Entwine\Deform\Grip.cs" Link="Plugin\Grip.cs" />
     <Compile Include="..\Entwine\Deform\Gesture.cs" Link="Plugin\Gesture.cs" />
+    <Compile Include="..\Entwine\Deform\Stroke.cs" Link="Plugin\Stroke.cs" />
     <Compile Include="..\Entwine\Deform\EmoteSorter.cs" Link="Plugin\EmoteSorter.cs" />
     <Compile Include="..\Entwine\ShareCode.cs" Link="Plugin\ShareCode.cs" />
     <Compile Include="..\Entwine\Pairs\PairSetups.cs" Link="Plugin\PairSetups.cs" />

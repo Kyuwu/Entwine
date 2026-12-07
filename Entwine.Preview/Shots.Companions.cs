@@ -185,7 +185,7 @@ internal static partial class Shots
         => new(new MirrorRow(MirrorPlan.KeyOf($"{owner}@73", original), $"{owner}@73", owner, original, status, why, modded), shown ?? original,
             status == MirrorStatus.Shown, drawn && status == MirrorStatus.Shown, mode, seated, false);
 
-    /// <summary> The pairs' companions near the user, on the Companions tab and on the Pairs page of the settings. </summary>
+    /// <summary> The pairs' companions near the user, on the Companions tab, and the companion settings on the General page. </summary>
     private static void PairsCompanionShots()
     {
         var rows = new List<PairCompanionView>
@@ -196,7 +196,7 @@ internal static partial class Shots
             PairsRow("Nym Tavi", "Mira Sol", MirrorStatus.NotShown, "you show at most 2 of your pairs' companions at once"),
         };
 
-        // With companions of the user's own: the switch under their list, and the pairs' below the details.
+        // With companions of the user's own: the pairs' below the details.
         var game = CompanionGame(("Lina Faye", Following), ("Companion One", Away));
         game.Companions.PretendPairs = rows;
         foreach (var width in Widths)
@@ -210,28 +210,28 @@ internal static partial class Shots
         none.Companions.PretendPairs = rows.GetRange(0, 2);
         Shoot("companions-pairs-none-own", CompanionsTab(none), new Vector2(470, 620));
 
-        // One appearing, one resting, and the switch for the user's own switched off.
+        // One appearing, one resting.
         game.Companions.PretendPairs = [PairsRow("Kiki Moon", "Emi Ouroboros", MirrorStatus.Shown, drawn: false), PairsRow("Companion One", "Mira Sol", MirrorStatus.Shown, seated: true)];
-        game.Config.ShowCompanionsToPairs = false;
         Shoot("companions-pairs-states", CompanionsTab(game), new Vector2(470, 1240));
-        game.Config.ShowCompanionsToPairs = true;
 
-        // The row on the Pairs page: on, with how many at once, and off.
+        // The companion settings on the General page: whether pairs see the user's, whether theirs show and how many
+        // at once; then with both switched off, and with large text.
         var paired = Populated();
         paired.Config.PairingEnabled = true;
         paired.PairingTick(300);
         var settings = new SettingsWindow(paired.Plugin);
-        SetPage(settings, SettingsWindow.Page.Pairs, "Brio Two");
-        Shoot("settings-pairs-companions", settings, new Vector2(800, 520));
+        SetPage(settings, SettingsWindow.Page.General, "Brio Two");
+        Shoot("settings-general-companions", settings, new Vector2(800, 640));
         paired.Config.ShowPairsCompanions = false;
-        Shoot("settings-pairs-companions-off", settings, new Vector2(800, 520));
+        paired.Config.ShowCompanionsToPairs = false;
+        Shoot("settings-general-companions-off", settings, new Vector2(800, 640));
         paired.Config.ShowPairsCompanions = true;
-        Shoot("settings-pairs-companions-big", settings, new Vector2(800, 520) * 1.5f, 1.5f);
+        paired.Config.ShowCompanionsToPairs = true;
+        Shoot("settings-general-companions-big", settings, new Vector2(800, 640) * 1.5f, 1.5f);
         paired.Pairing.Dispose();
     }
 
-    // Where the drop-downs of the details are in a 470 px window with two companions listed (and the line for pairs
-    // under them), to open them for a picture.
-    private static readonly Vector2 LookCombo = new(370, 609);
-    private static readonly Vector2 EmoteCombo = new(330, 941);
+    // Where the drop-downs of the details are in a 470 px window with two companions listed, to open them for a picture.
+    private static readonly Vector2 LookCombo = new(370, 420);
+    private static readonly Vector2 EmoteCombo = new(330, 838);
 }

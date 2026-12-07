@@ -167,6 +167,9 @@ internal sealed partial class LinkEngine
     /// </summary>
     internal static GripSurface GripOf(SpotState spot, Vector3 point, Vector3 normal, PoseEditor editor)
     {
+        if (spot.IsShaft)
+            return ShaftGrip(spot, point, normal, editor);
+
         var perWorld = 1f / MathF.Max(editor.WorldPerModel, 1e-4f);
         var surface = new GripSurface { Point = editor.ToModel(point), Normal = editor.DirectionToModel(normal) };
         surface.Normal = surface.Normal.LengthSquared() > 1e-8f ? Vector3.Normalize(surface.Normal) : Vector3.UnitZ;
@@ -183,8 +186,9 @@ internal sealed partial class LinkEngine
             var axis = line - normal * Vector3.Dot(line, normal);
             if (axis.LengthSquared() > 0.04f)
             {
+                // A foot: the fingers go round its sides as round something about as thick as it is high.
                 surface.Axis = Vector3.Normalize(editor.DirectionToModel(axis));
-                surface.Round = Math.Clamp(standsOut, thinnest * scale, thickest * scale) * perWorld;
+                surface.Round = (template == PartTemplates.Feet ? FootRound * scale : Math.Clamp(standsOut, thinnest * scale, thickest * scale)) * perWorld;
                 return surface;
             }
         }
@@ -208,11 +212,12 @@ internal sealed partial class LinkEngine
     /// Which way a holding hand's fingers are to point, along the skin, in the world: on a limb or round the trunk,
     /// across it, so that they can go round; elsewhere the way the arm reached, as a resting hand lies.
     /// </summary>
-    private static Vector3 HoldFingersWay(HandState hand, ActRun act, SpotState spot, Vector3 normal, Vector3 reach, PoseEditor editor, float dt)
+    /// <param name="along"> The line to go round, where the place's own does not say it: for a shaft, the way it runs where the hand is. </param>
+    private static Vector3 HoldFingersWay(HandState hand, ActRun act, SpotState spot, Vector3 normal, Vector3 reach, PoseEditor editor, float dt, Vector3 along = default)
     {
         var flat = reach - normal * Vector3.Dot(reach, normal);
         var wanted = flat.LengthSquared() > 1e-6f ? Vector3.Normalize(flat) : Vector3.Zero;
-        var line = TrunkOrLimb(spot);
+        var line = along != Vector3.Zero ? along : TrunkOrLimb(spot);
         var across = Vector3.Cross(line, normal);
         if (line != Vector3.Zero && across.LengthSquared() > 0.04f)
         {
@@ -247,6 +252,12 @@ internal sealed partial class LinkEngine
     /// <summary> How quickly a holding hand's fingers turn to point another way along the skin, in seconds. </summary>
     private const float GripTurn = 0.15f;
 
+    /// <summary> How much further than usual a thumb may open to get round a shaft, in degrees. </summary>
+    private const float ShaftThumbOpen = 45f;
+
+    /// <summary> How thick a foot is taken to be for a hand that holds it, as the radius of what the fingers go round, in metres on a body of usual size: about as high as it is, so fingers round its sides stay above the floor it stands on. </summary>
+    private const float FootRound = 0.032f;
+
     /// <summary> The line a holding hand's fingers go round at a place, in the world: a limb's own, or the trunk's, bottom to top, for a waist or a hip. Zero for a place that has none. </summary>
     private static Vector3 TrunkOrLimb(SpotState spot)
     {
@@ -275,19 +286,29 @@ internal sealed partial class LinkEngine
         {
             Span<float> wanted = stackalloc float[HandGrip.Slots];
             wanted.Clear();
-            SolveGrip(hand, editor, palm, fingers, GripOf(act.Spot, act.Point, act.Normal, editor), wanted);
+            // Round a shaft, which is thin and may be bent: the fingers go by the shaft itself, every piece of each is kept
+            // out of it, they stay together, and the thumb is not turned away along it, where the other hand may be, but
+            // may open further to get round it.
+            if (act.Spot.IsShaft)
+                SolveGrip(hand, editor, palm, fingers, ShaftSurface.Of(act.Spot, editor), wanted, thumbOpen: ShaftThumbOpen, spread: false, along: true, straightTips: false);
+            else
+                SolveGrip(hand, editor, palm, fingers, GripOf(act.Spot, act.Point, act.Normal, editor), wanted);
+            // Round a shaft a finger that would be in it is out of it at once: only closing is eased.
             var follow = !act.WrapSet ? 1f : dt > 0f ? 1f - MathF.Exp(-dt / GripSettle) : 0f;
+            var shaft = act.Spot.IsShaft;
             for (var i = 0; i < HandGrip.Slots; i++)
             {
                 if (float.IsFinite(wanted[i]))
-                    act.Wrap[i] += (wanted[i] - act.Wrap[i]) * follow;
+                    act.Wrap[i] += (wanted[i] - act.Wrap[i]) * (shaft && wanted[i] < act.Wrap[i] ? 1f : follow);
             }
 
             act.WrapSet = true;
         }
 
-        if (act.WrapSet && share > 0f)
-            ApplyGrip(hand, editor, palm, act.Wrap, MathF.Min(share, 1f));
+        // Round a shaft, a finger that would be in it is out of it whenever the hand is near, however far the rest has closed.
+        var shaftNear = act.Spot.IsShaft && act.WrapSet;
+        if (act.WrapSet && (share > 0f || (shaftNear && solve)))
+            ApplyGrip(hand, editor, palm, act.Wrap, MathF.Min(share, 1f), spread: !act.Spot.IsShaft, openShare: shaftNear ? (solve ? 1f : MathF.Min(share * 3f, 1f)) : -1f);
     }
 
     /// <summary> Where one finger's joints are right now, base joint first, and where its tip is taken to be, in model space. Returns how many joints; 0 for a finger the body does not have. </summary>
@@ -358,15 +379,17 @@ internal sealed partial class LinkEngine
     /// fingers are spread and the thumb first turned away from them, and that every piece of a finger, not only its
     /// joints, stays out of the skin.
     /// </summary>
+    /// <param name="straightTips"> Where the tips are taken to be: as for hands held in hands (see FingerPoints), or as the fingers' last joints bend; by default the first where every piece is kept out, the second otherwise. </param>
     private static void SolveGrip<TSurface>(HandState hand, PoseEditor editor, Vector3 palm, Vector3 fingers, in TSurface surface, Span<float> wanted,
-        int first = HandState.Thumb, int last = HandState.Little, float thumbOpen = 0f, float reach = 1f, bool spread = true, ReadOnlySpan<float> hints = default, bool along = false, float thumbReach = 1f)
+        int first = HandState.Thumb, int last = HandState.Little, float thumbOpen = 0f, float reach = 1f, bool spread = true, ReadOnlySpan<float> hints = default, bool along = false, float thumbReach = 1f,
+        bool? straightTips = null)
         where TSurface : struct, IGripSurface
     {
         var pad = HandGrip.PadShare * hand.PalmLength / MathF.Max(editor.WorldPerModel, 1e-4f);
         Span<Vector3> points = stackalloc Vector3[HandGrip.Joints + 1];
         for (var finger = first; finger <= last; finger++)
         {
-            var joints = FingerPoints(hand, editor, finger, fingers, points, straight: along);
+            var joints = FingerPoints(hand, editor, finger, fingers, points, straight: straightTips ?? along);
             if (joints == 0)
                 continue;
 
@@ -392,7 +415,8 @@ internal sealed partial class LinkEngine
 
     /// <summary> Closes a holding hand's fingers by what was worked out for them, on top of where the animation has them; only those from <paramref name="from"/> to <paramref name="to"/>. </summary>
     /// <param name="spread"> Spread the fingers and turn the thumb as worked out (see FingerTurn); a hand holding a hand does neither. </param>
-    private static void ApplyGrip(HandState hand, PoseEditor editor, Vector3 palm, ReadOnlySpan<float> wrap, float share, int from = HandState.Thumb, int to = HandState.Little, bool spread = true)
+    /// <param name="openShare"> How much of a joint's opening to get out of what is under it shows, 0 to 1, where that is to go by itself rather than by <paramref name="share"/>: round something thin, a finger the animation has across it is out of it before the hand gets there. Below zero: by <paramref name="share"/>. </param>
+    private static void ApplyGrip(HandState hand, PoseEditor editor, Vector3 palm, ReadOnlySpan<float> wrap, float share, int from = HandState.Thumb, int to = HandState.Little, bool spread = true, float openShare = -1f)
     {
         Span<Vector3> points = stackalloc Vector3[HandGrip.Joints + 1];
         for (var finger = from; finger <= to; finger++)
@@ -428,7 +452,8 @@ internal sealed partial class LinkEngine
                     break;
 
                 var axis = HandGrip.Hinge(direction, palm, hinge);
-                var angle = wrap[finger * HandGrip.Joints + k] * share;
+                var found = wrap[finger * HandGrip.Joints + k];
+                var angle = found * (openShare >= 0f && found < 0f ? openShare : share);
                 if (axis == Vector3.Zero)
                     continue;
 

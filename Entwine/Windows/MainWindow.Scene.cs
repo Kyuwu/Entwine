@@ -65,15 +65,16 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary> The row above the characters: adding one, and the two things people switch most. </summary>
+    /// <summary>
+    /// The row above the characters: adding one. Switches live in one place each: petting and holding on the Touch
+    /// card of My character, adding the party in the settings.
+    /// </summary>
     private void DrawSceneBar(Deformer deformer)
     {
-        var scale = Theme.Scale;
         if (Ui.Button("Add character", FontAwesomeIcon.Plus, primary: deformer.Scene.Count < 2,
                 tooltip: "Your target, yourself, or anyone nearby. Up to eight."))
             ImGui.OpenPopup("add");
 
-        var addEnd = ImGui.GetItemRectMax().X;
         if (ImGui.BeginPopup("add"))
         {
             if (Pick.Menu() is { } picked)
@@ -85,35 +86,6 @@ internal sealed partial class MainWindow
             }
 
             ImGui.EndPopup();
-        }
-
-        // The two switches sit at the right edge. What hands do has its switches on the Touch card.
-        var party = Config.PartyMode;
-        var acts = Config.ActsEnabled;
-
-        // Three switches now: in a narrow window, or with large text, they show as their icons alone.
-        var room = ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X - addEnd - 10f * scale;
-        var words = Ui.ChipWidth("Pet & hold", FontAwesomeIcon.HandRock) + Ui.ChipWidth("Party", FontAwesomeIcon.UserFriends) + 6f * scale <= room;
-        var (actsLabel, partyLabel) = words ? ("Pet & hold", "Party") : ("##grab", "##party");
-        var actsWidth = Ui.ChipWidth(actsLabel, FontAwesomeIcon.HandRock);
-        var partyWidth = Ui.ChipWidth(partyLabel, FontAwesomeIcon.UserFriends);
-        ImGui.SameLine(ImGui.GetContentRegionMax().X - actsWidth - partyWidth - 6f * scale);
-
-        var key = ActInput.KeyNames[Math.Clamp(Config.ActKey, 0, ActInput.KeyNames.Length - 1)];
-        if (Ui.Chip(actsLabel, FontAwesomeIcon.HandRock, acts, Theme.Blend(0.5f),
-                $"Pet and hold with the mouse: hold {(Config.ActKey > 0 ? key : "your key")} and click someone, where they allow it."))
-        {
-            Config.ActsEnabled = !acts;
-            Config.Save();
-        }
-
-        ImGui.SameLine(0f, 6f * scale);
-        if (Ui.Chip(partyLabel, FontAwesomeIcon.UserFriends, party, Theme.Blue,
-                "Add my party: party members nearby join the scene by themselves."))
-        {
-            Config.PartyMode = !party;
-            Config.Save();
-            deformer.Refresh();
         }
 
         ImGui.Spacing();
@@ -207,7 +179,7 @@ internal sealed partial class MainWindow
         if (member.FromParty)
         {
             ImGui.SameLine(0f, 5f * scale);
-            Ui.Pill("party", Theme.Muted, "Added by the Party switch.");
+            Ui.Pill("party", Theme.Muted, "Added with your party: Add my party automatically, in Settings.");
         }
 
         var canSetUp = member.Source == SetupSource.Mine || Config.DebugSetups || member.FromCompanion;

@@ -83,8 +83,14 @@ internal sealed class EnterState
     /// <summary> How much of the plug was in last frame: a deep entry is told by crossing a share. </summary>
     public float WasShare;
 
-    /// <summary> The bones that open and bulge here were written to the log for this link. </summary>
+    /// <summary> The bones that open and bulge here were written to the log since it was last shut and flat. </summary>
     public bool OpeningNoted, BulgeNoted;
+
+    /// <summary>
+    /// What the log said last of how far it is open (centimetres across, or degrees for a jaw) and how far the belly
+    /// or throat is out (centimetres), and when, by the engine's clock: 0 for nothing said since it was last shut or flat.
+    /// </summary>
+    public float SaidOpen, SaidBulge, SaidOpenAt = -100f, SaidBulgeAt = -100f;
 
     /// <summary> True while anything here still shows. </summary>
     public bool Active => Open > 0f || Bulge > 0f;
@@ -217,11 +223,28 @@ internal sealed partial class LinkEngine
     /// <summary> How long a socket takes to open, and to close again after, in seconds. </summary>
     public const float OpenTime = 0.18f, CloseTime = 1.2f;
 
-    /// <summary> How far the two sides of an opening move apart at full opening, in metres on a body of usual size, for the "Opens" setting as it comes. </summary>
-    private const float LabiaSpread = 0.004f, AnusSpread = 0.003f;
+    /// <summary>
+    /// How far the skin on either side of an opening moves out at full opening, in metres on a body of usual size, for
+    /// a plug of usual thickness and the "Opens" setting as it comes: about two and a half centimetres across in all.
+    /// The bones on either side move further than that by as much as their skin follows them less (see <see cref="SideCarry"/>).
+    /// </summary>
+    public const float LabiaSkin = 0.012f, AnusSkin = 0.009f;
+
+    /// <summary>
+    /// How much of the skin the bones either side of an opening carry at the most, where the body's models were not
+    /// measured: about a third, as on Rue+ (IVCS), whose sides move a centimetre of skin for three of bone. And the
+    /// least share believed from a measure: a bone that carries less would have to go absurdly far.
+    /// </summary>
+    public const float SideCarry = 0.33f, SideCarryLeast = 0.15f;
+
+    /// <summary> The furthest the skin either side goes out, however thick the plug and however far the setting goes, in metres. </summary>
+    private const float SideSkinMost = 0.035f;
 
     /// <summary> How far the jaw opens for a plug of usual thickness, in degrees. </summary>
-    public const float JawMost = 14f;
+    public const float JawMost = 16f;
+
+    /// <summary> How often at the most the log says how far something is open or out, in seconds. </summary>
+    private const float AmountNoteEvery = 2f;
 
     // ---- what the plugs say ----
 
@@ -320,7 +343,6 @@ internal sealed partial class LinkEngine
             e.Approach = 0f;
             e.Armed = false;
             e.WasShare = e.Share;
-            e.OpeningNoted = e.BulgeNoted = false;
             e.ImpactCount = 0;
             e.ImpactHardest = 0f;
             e.ImpactNoted = -100f;
@@ -351,19 +373,53 @@ internal sealed partial class LinkEngine
         e.Open = DeformMath.Ease(e.Open, want, ref e.OpenVelocity, dt, want > e.Open ? OpenTime : CloseTime);
         e.DriveMix = DeformMath.Ease(e.DriveMix, OpensBySelf(socket) ? 1f : 0f, ref e.DriveVelocity, dt, 0.3f);
 
+        // Shut again: the next time it opens is told anew. A plug that lets go and takes hold again before then is
+        // still the same opening.
+        if (e.Open <= 0f)
+        {
+            e.OpeningNoted = false;
+            if (e.SaidOpen > 0f)
+            {
+                e.SaidOpen = 0f;
+                Note?.Invoke($"{socket.Owner.Label} \"{socket.Setup.Name}\" has closed again");
+            }
+        }
+
         CheckImpact(socket, ready, dt);
         SettleBulge(socket, ready, dt);
+        if (e.Bulge <= 0f && e.SaidBulge > 0f)
+        {
+            e.SaidBulge = 0f;
+            Note?.Invoke($"{socket.Owner.Label} \"{socket.Setup.Name}\": the {(InThroat(socket) ? "throat" : "belly")} is flat again");
+        }
     }
 
     // ---- the socket opens ----
 
-    /// <summary> The bones on either side of a ready-made opening that move apart as it opens: left, then right. </summary>
-    private static (string Left, string Right, float Spread)? OpeningSides(SocketState socket) => socket.Setup.Template switch
+    /// <summary> The bones on either side of a ready-made opening that move apart as it opens: left, then right, and how far their skin goes out. </summary>
+    private static (string Left, string Right, float Skin)? OpeningSides(SocketState socket) => socket.Setup.Template switch
     {
-        PartTemplates.Vagina => ("iv_inshin_l", "iv_inshin_r", LabiaSpread),
-        PartTemplates.Anus => ("iv_koumon_l", "iv_koumon_r", AnusSpread),
+        PartTemplates.Vagina => ("iv_inshin_l", "iv_inshin_r", LabiaSkin),
+        PartTemplates.Anus => ("iv_koumon_l", "iv_koumon_r", AnusSkin),
         _ => null,
     };
+
+    /// <summary>
+    /// How far the "Opens" setting takes the sides apart against how it comes: 1 at its usual 25 %, twice as far at
+    /// its most, none at 0.
+    /// </summary>
+    public static float OpeningFactor(SocketSetup socket) => MathF.Sqrt(Math.Clamp(PartTemplates.GetOpening(socket) / 0.25f, 0f, 4f));
+
+    /// <summary>
+    /// How much of the skin a bone of this body carries at the most, as measured from the models it shows (see
+    /// <see cref="BodySurface.TryCarry"/>), never less than <paramref name="least"/>; <paramref name="fallback"/> where
+    /// that was not measured or no shown model carries it.
+    /// </summary>
+    internal static float CarryOf(Member member, string bone, float fallback, float least)
+    {
+        var surface = member.Surface;
+        return surface != null && surface.TryCarry(bone, out var most) && most > 0f ? Math.Clamp(most, least, 1f) : fallback;
+    }
 
     /// <summary>
     /// After the socket's own reactions: the two sides of a ready-made opening move apart, as far as it is open, as
@@ -385,24 +441,55 @@ internal sealed partial class LinkEngine
             return;
         }
 
+        // The skin either side goes out by so much; the bones go as much further as their skin follows them less.
         var across = l.Pos - r.Pos;
         var side = across.LengthSquared() > 1e-10f ? Vector3.Normalize(across) : BodyFrame.Of(editor).Side;
-        var opening = Math.Clamp(PartTemplates.GetOpening(socket.Setup) / 0.25f, 0f, 4f);
-        var spread = sides.Spread * level * opening * Math.Clamp(e.Girth, 0.5f, 2f);
-        if (spread <= 1e-6f)
+        var skin = MathF.Min(sides.Skin * level * OpeningFactor(socket.Setup) * Math.Clamp(e.Girth, 0.6f, 1.8f), SideSkinMost);
+        if (skin <= 1e-6f)
             return;
 
-        var movedLeft = new Xform(l.Pos + side * spread, l.Rot, l.Scale);
-        var movedRight = new Xform(r.Pos - side * spread, r.Rot, r.Scale);
+        var carryLeft = CarryOf(socket.Owner, sides.Left, SideCarry, SideCarryLeast);
+        var carryRight = CarryOf(socket.Owner, sides.Right, SideCarry, SideCarryLeast);
+        var movedLeft = new Xform(l.Pos + side * (skin / carryLeft), l.Rot, l.Scale);
+        var movedRight = new Xform(r.Pos - side * (skin / carryRight), r.Rot, r.Scale);
         if (!PoseEditor.CanWrite(movedLeft) || !PoseEditor.CanWrite(movedRight))
             return;
 
         editor.Set(left, movedLeft);
         editor.Set(right, movedRight);
         NoteOpening(socket, sides);
+
+        // The socket's own bone widened before this (UpdateSocket): by how much, for the log.
+        var widened = 0f;
+        if (socket.Bone.Valid && editor.TryGet(socket.Bone, out var own) && editor.TryGetUnwritten(socket.Bone, out var before) && before.Scale.X > 1e-6f)
+            widened = own.Scale.X / before.Scale.X - 1f;
+
+        var carry = (carryLeft + carryRight) * 0.5f;
+        if (SayAmount(ref e.SaidOpen, ref e.SaidOpenAt, 2f * skin * 100f, e.OpenVelocity))
+            Note?.Invoke($"{socket.Owner.Label} \"{socket.Setup.Name}\" opens {2f * skin * 100f:F1} cm across: {sides.Left} and {sides.Right} each {skin / carry * 100f:F1} cm out, "
+                  + $"the skin following them {carry * 100f:F0} %{(socket.Owner.Surface?.TryCarry(sides.Left, out _) == true ? " (measured)" : " (not measured, as on Rue+)")}"
+                  + (widened > 0.001f ? $"; {socket.Setup.Bone} {widened * 100f:F0} % wider" : string.Empty));
     }
 
-    private void NoteOpening(SocketState socket, (string Left, string Right, float Spread)? sides)
+    /// <summary>
+    /// True when it is time to say how far something opened or bulged: once it has settled there, when that is a change worth a line: a
+    /// quarter more or less than what was said last (and at least two millimetres or degrees), at most every
+    /// <see cref="AmountNoteEvery"/> seconds. What is said is what was written to the bones this frame.
+    /// </summary>
+    private bool SayAmount(ref float said, ref float saidAt, float amount, float pace)
+    {
+        if (Note == null || amount <= 0.05f || MathF.Abs(pace) > 0.08f || enterClock - saidAt < AmountNoteEvery)
+            return false;
+
+        if (said > 0f && MathF.Abs(amount - said) < MathF.Max(0.2f, 0.25f * said))
+            return false;
+
+        said = amount;
+        saidAt = enterClock;
+        return true;
+    }
+
+    private void NoteOpening(SocketState socket, (string Left, string Right, float Skin)? sides)
     {
         if (socket.Enter.OpeningNoted)
             return;
@@ -440,6 +527,10 @@ internal sealed partial class LinkEngine
                 e.OpeningNoted = true;
                 Note?.Invoke($"{member.Label} \"{socket.Setup.Name}\" opens: the jaw (j_f_ago) drops");
             }
+
+            var degrees = angle / DeformMath.RadiansPerDegree;
+            if (SayAmount(ref e.SaidOpen, ref e.SaidOpenAt, degrees, e.OpenVelocity))
+                Note?.Invoke($"{member.Label} \"{socket.Setup.Name}\" opens: the jaw drops {degrees:F0} degrees");
         }
 
         return moved;

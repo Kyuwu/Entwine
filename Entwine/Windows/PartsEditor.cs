@@ -409,8 +409,9 @@ internal sealed partial class PartsEditor
         if (onBody == false)
             return ("not on this body", Theme.Faint);
 
+        // Its switch says it is off.
         if (!on)
-            return ("off", Theme.Faint);
+            return (string.Empty, Theme.Faint);
 
         if (onBody == null || member == null || part == null)
             return (string.Empty, Theme.Muted);
@@ -500,7 +501,7 @@ internal sealed partial class PartsEditor
                 {
                     var opening = PartTemplates.GetOpening(socket) * 100f;
                     ImGui.SetNextItemWidth(200f * S);
-                    if (ImGui.SliderFloat("Opens", ref opening, 0f, 100f, "%.0f %% wider"))
+                    if (ImGui.SliderFloat("Widens", ref opening, 0f, 100f, "%.0f %% wider"))
                         PartTemplates.SetOpening(socket, opening / 100f);
                     if (ImGui.IsItemDeactivatedAfterEdit())
                         Config.Save();
@@ -515,13 +516,12 @@ internal sealed partial class PartsEditor
 
                 DrawSocketFeel(socket);
                 DrawSpotSliders(socket, socket.Offset, v => socket.Offset = v, member, bodyHere,
-                    "Moves the spot plugs aim for, if the opening sits beside the bone.");
+                    "Moves the point plugs aim for, if the opening sits beside the bone.");
                 PickButton("Choose its bone on the body", member, bodyHere, () => PickSocket(setup, member!, socket));
                 break;
 
             case HandSetup hand:
-                Slider("Takes hold within", hand.GrabDistance, 0.02f, 0.6f, "%.2f m", v => hand.GrabDistance = v,
-                    "How close two hands must come to take hold.");
+                // How close it takes hold is set on the Touch card, under Holding hands: one place for it.
                 Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", v => hand.FingerCurl = v,
                     "How far the fingers close. 0 leaves them as animated.");
                 var facePalms = hand.FacePalms;
@@ -603,7 +603,7 @@ internal sealed partial class PartsEditor
 
         ImGui.Spacing();
         ImGui.TextColored(Theme.Muted, title);
-        Ui.Help($"{what} The pink ring is the spot; red, green and blue are X, Y and Z, {axes}. Ctrl-click a slider to type a number.");
+        Ui.Help($"{what} The pink ring shows where; red, green and blue are X, Y and Z, {axes}. Ctrl-click a slider to type a number.");
 
         var limit = CharacterSetup.SpotLimit * 100f;
         var letter = ImGui.CalcTextSize("X").X + 8f * S;
@@ -640,9 +640,9 @@ internal sealed partial class PartsEditor
 
         // Only when there is nothing to see on the body: why not.
         if (!Config.Enabled)
-            Ui.Wrapped("Switch Entwine on to see the spot on the body.", Theme.Warn);
+            Ui.Wrapped("Switch Entwine on to see it on the body.", Theme.Warn);
         else if (member == null || !bodyHere)
-            Ui.Wrapped("Add the character to the scene to see the spot.");
+            Ui.Wrapped("Add the character to the scene to see it on the body.");
     }
 
     private void PickButton(string label, SceneMember? member, bool bodyHere, Action start)

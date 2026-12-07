@@ -168,7 +168,7 @@ internal sealed partial class PartsEditor
                 Ui.Wrapped(state.NotOnBody ? "This body lacks the first bone, so the plug stays idle." : state.Problem, Theme.Warn);
         }
 
-        Slider("Reach", plug.Reach, 0.5f, 4f, "%.2f x its length", v => plug.Reach = v,
+        Slider("Reacts from", plug.Reach, 0.5f, 4f, "%.2f x its length", v => plug.Reach = v,
             "How close a socket must be before the plug reacts, in chain lengths from its base.");
         Slider("Widest angle", plug.MaxAngle, 10f, 150f, "%.0f deg", v => plug.MaxAngle = v,
             "How far to the side of where the chain points a socket may be.");
@@ -251,7 +251,7 @@ internal sealed partial class PartsEditor
 
         DrawSocketFeel(socket);
         SpotField(socket, socket.Offset, v => socket.Offset = v,
-            "Moves the spot plugs aim for, in metres along the bone's X, Y and Z. It shows on the body while the mouse is here.");
+            "Moves the point plugs aim for, in metres along the bone's X, Y and Z. It shows on the body while the mouse is here.");
 
         DrawReactions(socket, bones);
 

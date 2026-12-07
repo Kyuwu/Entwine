@@ -339,6 +339,11 @@ internal sealed unsafe class FakeCharacter : IDisposable
             main.Add($"j_asi_a_{side}", hips, sign * 0.09f, 0.86f, 0f);
             var thigh = main.Bones.Count - 1;
             main.Add($"j_asi_b_{side}", thigh, sign * 0.10f, 0.48f, 0.01f);
+
+            // Down to the toes, for the feet.
+            main.Add($"j_asi_c_{side}", main.Bones.Count - 1, sign * 0.10f, 0.46f, 0.0f);
+            main.Add($"j_asi_d_{side}", main.Bones.Count - 1, sign * 0.10f, 0.08f, -0.01f);
+            main.Add($"j_asi_e_{side}", main.Bones.Count - 1, sign * 0.10f, 0.01f, 0.08f);
             if (plain)
                 continue;
 
@@ -380,7 +385,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
     /// Two arms hanging at the sides, slightly bent: collar bone, upper arm, forearm, a twist bone on each, the
     /// hand, two bones of the middle finger and a thumb. The character's right is -X, its left +X.
     /// </summary>
-    private static void AddArms(FakePartial main, string on = "j_sebo_a")
+    internal static void AddArms(FakePartial main, string on = "j_sebo_a")
     {
         var spine = main.IndexOf(on);
         foreach (var (side, sign) in new[] { ("r", -1f), ("l", 1f) })
@@ -413,7 +418,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
         }
     }
 
-    private static FakePartial Face(FakePartial main)
+    internal static FakePartial Face(FakePartial main)
     {
         var face = new FakePartial { ConnectedParent = (short)main.IndexOf("j_kao"), ConnectedBone = 0 };
         // jaw, and a three-bone tongue ending just behind the lips
@@ -426,7 +431,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
             .Add("j_f_hoho_r", 1, -0.045f, 1.44f, 0.07f);
     }
 
-    private static FakePartial Hair(FakePartial main)
+    internal static FakePartial Hair(FakePartial main)
     {
         var hair = new FakePartial { ConnectedParent = (short)main.IndexOf("j_kao"), ConnectedBone = 0 };
         return hair.Add("j_kao", -1, 0, 1.40f, 0).Add("j_kami_a", 0, 0, 1.50f, -0.05f);

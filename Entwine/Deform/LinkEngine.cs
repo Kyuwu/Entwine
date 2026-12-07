@@ -5,7 +5,7 @@ using System.Numerics;
 namespace Entwine.Deform;
 
 /// <summary> One plug on one character: what is set up, what was found this frame, and what it is doing. </summary>
-internal sealed class PlugState
+internal sealed partial class PlugState
 {
     public readonly Member Owner;
     public PlugSetup Setup;
@@ -34,6 +34,9 @@ internal sealed class PlugState
     public Vector3 SpringPos, SpringVel;
     public bool SpringValid;
     public float InsideMemory;
+
+    /// <summary> How long its socket has been out of reach on end while still there, in seconds: it lets go only after <see cref="LinkEngine.LeaveAfter"/>. </summary>
+    public float AwayFor;
 
     /// <summary> The way on inside its socket's body, in this plug's own character's space: filled anew for every solve. </summary>
     public readonly Vector3[] Channel = new Vector3[SocketState.MaxChannel];
@@ -872,6 +875,13 @@ internal sealed partial class LinkEngine
     public const float TakeAfter = 0.3f;
 
     /// <summary>
+    /// How long a plug's socket has to be out of its reach on end before the plug lets go of it, in seconds, while the
+    /// socket is still there and close: it relaxes meanwhile, and takes hold again without a new start if the socket
+    /// comes back. Seen in the game: a plug let go and took hold again within half a second as a pose changed.
+    /// </summary>
+    public const float LeaveAfter = 0.4f;
+
+    /// <summary>
     /// How long a hand that holds one partner, or let go of one a moment ago, waits before it goes over to another, in
     /// seconds: the other has to stay clearly better for this long on end (better than the hold, which counts as half
     /// as far apart as it is). In the field a hand between two others to hold changed between them five times in under
@@ -1091,6 +1101,9 @@ internal sealed partial class LinkEngine
                 UpdatePlug(plug, members, enabled, blendTime, dt);
         }
 
+        // A place along a plug goes where the plug has just been bent (see Stroke.cs).
+        RereadShafts(members);
+
         SenseEntering(members, enabled, dt);
         PairHands(members, enabled && handsEnabled, dt);
         PairSpots(members, enabled && handsEnabled, dt);
@@ -1289,6 +1302,12 @@ internal sealed partial class LinkEngine
         if (editor == null)
         {
             spot.Problem = "character not here";
+            return;
+        }
+
+        if (spot.IsShaft)
+        {
+            ReadShaft(spot, editor, afterPlugs: false);
             return;
         }
 
@@ -1570,9 +1589,13 @@ internal sealed partial class LinkEngine
 
         var way = socket.Setup.WayIn;
 
-        // How far in it was a moment ago: only a plug that was well in can be in all the way.
+        // How far in it was a moment ago: only a plug that was well in can be in all the way. And one that is in at
+        // all is held there through small moves (see SocketTarget.Held).
         if (ReferenceEquals(socket, plug.Target))
+        {
             target.WasIn = Math.Clamp(plug.DepthFraction * plug.Weight, 0f, 1f);
+            target.Held = HeldIn(plug);
+        }
 
         // A hole in a body leads on along the body's own line. A ring has nothing behind it, and neither has a
         // socket that was told it has no direction of its own.
@@ -1619,6 +1642,9 @@ internal sealed partial class LinkEngine
         return target;
     }
 
+    /// <summary> How much a plug is held in its socket, 0 to 1: it was in a moment ago, at any depth, and shows. </summary>
+    private static float HeldIn(PlugState plug) => plug.Target == null ? 0f : plug.InsideMemory * DeformMath.SmoothStep(0.05f, 0.4f, plug.Weight);
+
     private void UpdatePlug(PlugState plug, IReadOnlyList<Member> members, bool enabled, float blendTime, float dt)
     {
         var owner = plug.Owner;
@@ -1631,6 +1657,9 @@ internal sealed partial class LinkEngine
         var bestDistance = float.MaxValue;
         var currentDistance = float.MaxValue;
         var currentStillNear = false;
+        var currentClose = false;
+        var held = HeldIn(plug);
+        freeSkips.Clear();
         plug.Nearest = null;
         plug.NearestDistance = float.MaxValue;
         if (want)
@@ -1660,11 +1689,20 @@ internal sealed partial class LinkEngine
                         plug.ReachWorld = settings.RangeFactor * scratch.Length * metresPerUnit;
                     }
 
-                    // The socket it already has counts as "still its socket" a little past the reach and the angle.
+                    // The socket it already has counts as "still its socket" a little past the reach and the angle,
+                    // and whatever the angle while the plug is in it.
                     if (ReferenceEquals(socket, plug.Target)
                         && scratch.Distance <= settings.RangeFactor * scratch.Length * StayFactor
-                        && scratch.AngleDegrees <= settings.MaxAngleDegrees * 1.15f)
+                        && (scratch.AngleDegrees <= settings.MaxAngleDegrees * 1.15f || held > 0.5f))
                         currentStillNear = true;
+
+                    // Close enough to wait a moment for before letting go (see LeaveAfter).
+                    if (ReferenceEquals(socket, plug.Target) && scratch.Distance <= settings.RangeFactor * scratch.Length * StayFactor * 2f)
+                        currentClose = true;
+
+                    // A body it could go into is no obstacle for it (see PlugFree.cs).
+                    if ((scratch.Engage > 0f || ReferenceEquals(socket, plug.Target)) && !freeSkips.Contains(other))
+                        freeSkips.Add(other);
 
                     if (scratch.Engage <= 0f)
                         continue;
@@ -1706,8 +1744,20 @@ internal sealed partial class LinkEngine
             (plug.Candidate, plug.CandidateFor) = (null, 0f);
         }
 
+        // Its socket out of reach, but still there and close: it relaxes, and lets go only once that has lasted.
+        var waiting = false;
+        if (best == null && plug.Target != null && currentClose)
+        {
+            plug.AwayFor += dt;
+            waiting = plug.AwayFor < LeaveAfter;
+        }
+        else
+        {
+            plug.AwayFor = 0f;
+        }
+
         // Changing sockets: fade out of the old one first, then take the new one.
-        if (!ReferenceEquals(plug.Target, best) && (plug.Weight <= 0.02f || plug.Target == null))
+        if (!ReferenceEquals(plug.Target, best) && !waiting && (plug.Weight <= 0.02f || plug.Target == null))
         {
             if (best != null)
                 Note?.Invoke($"{owner.Label} \"{plug.Setup.Name}\" -> {best.Owner.Label} \"{best.Setup.Name}\"");
@@ -1717,9 +1767,13 @@ internal sealed partial class LinkEngine
             plug.Target = best;
             plug.SpringValid = false;
             plug.InsideMemory = 0f;
+            plug.AwayFor = 0f;
             plug.Weight = plug.WeightVelocity = 0f;
             settings = SettingsFor(plug);
         }
+
+        // As it is when nothing holds it: what the socket's pull starts from.
+        UpdateFree(plug, members, freeSkips, want, dt);
 
         var active = plug.Target;
         var solved = false;
@@ -1744,6 +1798,8 @@ internal sealed partial class LinkEngine
         {
             plug.DepthFraction = plug.Depth = 0f;
             plug.InsideMemory = MathF.Max(0f, plug.InsideMemory - dt / 0.6f);
+            if (plug.FreeShown)
+                WriteChain(plug, 0f);
             return;
         }
 
@@ -1752,7 +1808,7 @@ internal sealed partial class LinkEngine
 
         plug.InsideMemory = solver.Depth > 0f ? 1f : MathF.Max(0f, plug.InsideMemory - dt / 0.6f);
 
-        if (plug.Weight > 0f)
+        if (plug.Weight > 0f || plug.FreeShown)
             WriteChain(plug, plug.Weight);
 
         // Tell the socket how far in this plug is. The deepest plug wins.
@@ -1777,9 +1833,10 @@ internal sealed partial class LinkEngine
         plug.BendLimited = solver.BendLimited;
         for (var k = 0; k < PlugSolver.PathPoints; k++)
             plug.PathWorld[k] = editor.ToWorld(solver.Path[k]);
+        var free = plug.FreeShown;
         for (var i = 0; i < plug.Count; i++)
-            plug.ChainWorld[i] = editor.ToWorld(Vector3.Lerp(plug.Rest[i].Pos, solver.Bones[i].Pos, plug.Weight));
-        plug.ChainWorld[plug.Count] = editor.ToWorld(Vector3.Lerp(RestTip(plug), solver.TipEnd, plug.Weight));
+            plug.ChainWorld[i] = editor.ToWorld(Vector3.Lerp(free ? plug.Free[i].Pos : plug.Rest[i].Pos, solver.Bones[i].Pos, plug.Weight));
+        plug.ChainWorld[plug.Count] = editor.ToWorld(Vector3.Lerp(free ? plug.FreeTip : RestTip(plug), solver.TipEnd, plug.Weight));
         plug.SocketWorld = active.WorldPos;
         plug.InwardWorld = active.HasIntoBody ? active.WorldIntoBody : Vector3.Normalize(active.WorldPos - editor.ToWorld(plug.Rest[0].Pos));
     }
@@ -1821,18 +1878,23 @@ internal sealed partial class LinkEngine
         return Vector3.Lerp(exact, plug.SpringPos, free);
     }
 
-    /// <summary> Bends the chain. Bones hanging on a chain bone follow it as rigid pieces. </summary>
+    /// <summary>
+    /// Bends the chain: from where it is when nothing holds it (the animation, or the free chain where that shows,
+    /// see PlugFree.cs) toward where its socket has it, by <paramref name="weight"/>. Bones hanging on a chain bone
+    /// follow it as rigid pieces.
+    /// </summary>
     private static void WriteChain(PlugState plug, float weight)
     {
         var editor = plug.Owner.Editor!;
+        var free = plug.FreeShown;
         for (var i = 0; i < plug.Count; i++)
         {
-            var before = plug.Rest[i];
-            var after = Xform.Blend(before, plug.Solver.Bones[i], weight);
-            var turn = Quaternion.Normalize(after.Rot * Quaternion.Conjugate(before.Rot));
+            var animated = plug.Rest[i];
+            var after = weight <= 0f ? (free ? plug.Free[i] : animated) : Xform.Blend(free ? plug.Free[i] : animated, plug.Solver.Bones[i], weight);
+            var turn = Quaternion.Normalize(after.Rot * Quaternion.Conjugate(animated.Rot));
             var next = i + 1 < plug.Count ? plug.Chain[i + 1] : BoneRef.None;
 
-            editor.MoveSubtree(plug.Chain[i], before.Pos, after.Pos, turn, includeSelf: false, exclude: next);
+            editor.MoveSubtree(plug.Chain[i], animated.Pos, after.Pos, turn, includeSelf: false, exclude: next);
             editor.Set(plug.Chain[i], after);
         }
     }

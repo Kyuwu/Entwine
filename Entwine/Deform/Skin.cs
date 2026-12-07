@@ -93,6 +93,8 @@ internal sealed class SkinMap
         PartTemplates.Butt => 0.10f,
         PartTemplates.Crotch => 0.06f,
         PartTemplates.InnerThighs => 0.07f,
+        PartTemplates.Feet => 0.05f,
+        PartTemplates.Shaft => 0.06f,
         _ => 0.08f,
     };
 

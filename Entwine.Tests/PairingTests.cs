@@ -237,9 +237,9 @@ internal static class PairingTests
         var room = MailboxStore.DefaultBox.MaxBytes;
         var (sizeNew, sizeEverything, sizeFull) = (Sealed(CharacterSetup.CreateDefault("Someone")), Sealed(everything), Sealed(full));
         t.Check($"box: a new setup fits the mailbox ({sizeNew} of {room} bytes)", sizeNew < room);
-        t.Check($"box: so does every ready-made part and every place on the body, each moved and switched on for everything ({sizeEverything} bytes)", everything.Spots!.Count == 27 && sizeEverything < room);
+        t.Check($"box: so does every ready-made part and every place on the body, each moved and switched on for everything ({sizeEverything} bytes)", everything.Spots!.Count == 30 && sizeEverything < room);
         t.Check($"box: and that with as many own parts on top as there is room for in the windows, with room to spare ({sizeFull} bytes)",
-            full.Plugs.Count == 4 && full.Sockets.Count == 8 && full.Hands.Count == 4 && full.Spots!.Count == 27 && sizeFull < room - 512);
+            full.Plugs.Count == 4 && full.Sockets.Count == 8 && full.Hands.Count == 4 && full.Spots!.Count == 30 && sizeFull < room - 512);
 
         var device = Device();
         t.Check("token: one per box, per computer", PairCrypto.WriteToken(device, boxA) != PairCrypto.WriteToken(device, boxM)

@@ -1,6 +1,32 @@
 {
   "versions": [
     {
+      "number": "0.18.0.0",
+      "date": "December 7th 2026",
+      "tagline": "Clearer settings, feet",
+      "sections": [
+        {
+          "title": "Settings",
+          "items": [
+            "One Keys page with every key.",
+            "Every setting has one home, with clear names and headings."
+          ]
+        },
+        {
+          "title": "Touch",
+          "items": [
+            "Feet: rest a hand on them, pet them or hold them. The both-hands key does both feet."
+          ]
+        },
+        {
+          "title": "Other",
+          "items": [
+            "Dynamic socket improvements."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.17.0.0",
       "date": "December 7th 2026",
       "tagline": "Better hand-holding, more for companions",

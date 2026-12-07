@@ -10,7 +10,7 @@ namespace Entwine.Windows;
 
 /// <summary>
 /// The rows of the Companions tab for what companions do besides the rest: a look from a file, reacting when petted,
-/// walking hand in hand, the emote wheel, and finding the way round walls.
+/// walking hand in hand, and the emote wheel. The wheel's key and finding the way round walls are in the settings.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -113,18 +113,22 @@ internal sealed partial class MainWindow
         }, 1, start, false);
     }
 
-    /// <summary> In "What it does": walking hand in hand, and what it does when petted. </summary>
-    private void DrawCompanionMore(CompanionService service, CompanionConfig companion)
+    /// <summary> Under "Follows me": walking hand in hand. </summary>
+    private void DrawHandInHandRow(CompanionConfig companion)
     {
         var hand = companion.HandInHand;
-        if (Ui.SwitchRow("Holds my hand when walking", "While it follows, it walks beside your free hand and holds it, at your pace. It keeps holding when you stop.", ref hand))
+        if (Ui.SwitchRow("Holds my hand when walking", "While it follows, it walks beside your free hand and holds it, also when you stop.", ref hand))
         {
             companion.HandInHand = hand;
             Config.Save();
         }
+    }
 
+    /// <summary> What it does when petted. </summary>
+    private void DrawWhenPettedRow(CompanionConfig companion)
+    {
         var reacts = (int)companion.Reacts;
-        if (Ui.ChoiceRow("When petted", "Pet it and its head leans into your hand. With emotes it now and then plays a small happy one.", ref reacts, ReactChoices))
+        if (Ui.ChoiceRow("When petted", "Its head leans into your hand. With emotes it now and then plays a happy one.", ref reacts, ReactChoices))
         {
             companion.Reacts = (CompanionReaction)reacts;
             Config.Save();
@@ -142,7 +146,7 @@ internal sealed partial class MainWindow
         }
 
         var pinned = CompanionWheel.Pinned(companion, emotes, emote.Id);
-        if (Ui.IconButton("pin", FontAwesomeIcon.Thumbtack, pinned ? "On the wheel. Click to take it off." : "Pin it to the wheel.", pinned ? Theme.Pink : Theme.Muted))
+        if (Ui.IconButton("pin", FontAwesomeIcon.Thumbtack, pinned ? "On the emote wheel. Click to take it off." : "Pin it to the emote wheel. Its key is in Settings, Keys.", pinned ? Theme.Pink : Theme.Muted))
         {
             if (CompanionWheel.Toggle(companion, emotes, emote.Id))
             {
@@ -153,29 +157,6 @@ internal sealed partial class MainWindow
             {
                 plugin.Toasts.Say("Wheel full", $"{CompanionWheel.MostPinned} fit. Take one off first.", ToastKind.Info, TimeSpan.FromSeconds(4));
             }
-        }
-    }
-
-    /// <summary> Under the list: finding the way round walls, and the key for the wheel. </summary>
-    private void DrawCompanionListMore(CompanionService service)
-    {
-        Ui.RowLine();
-        var paths = Config.CompanionPaths;
-        if (Ui.SwitchRow("Paths round walls", "With the vnavmesh plugin, companions walk round walls and take the stairs. Without it they come straight.", ref paths))
-        {
-            Config.CompanionPaths = paths;
-            Config.Save();
-            FileLog.Write(paths ? "companions: paths round walls on" : "companions: paths round walls off: companions come straight");
-        }
-
-        if (paths && !service.PathsPresent)
-            Ui.Wrapped("vnavmesh is not installed.", Theme.Muted);
-
-        var key = Config.WheelKey;
-        if (Ui.ChoiceRow("Wheel key", "Opens the emote wheel at the mouse. /entwine wheel does too, also from a macro. Pick a key the game does not use.", ref key, CompanionWheel.KeyNames))
-        {
-            Config.WheelKey = key;
-            Config.Save();
         }
     }
 }

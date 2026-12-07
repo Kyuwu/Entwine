@@ -434,6 +434,13 @@ public class CharacterSetup
             spot.Offset = Spot(spot.Offset);
             var outward = new Vector3(Range(spot.Out.X, -1f, 1f, 0f), Range(spot.Out.Y, -1f, 1f, 0f), Range(spot.Out.Z, -1f, 1f, 1f));
             spot.Out = outward.LengthSquared() > 1e-4f ? Vector3.Normalize(outward) : Vector3.UnitZ;
+
+            // A place only for petting and holding is never one to rest on, whatever a setup says; one that lies along a
+            // plug has no bones or offsets of its own (see SpotState.IsShaft).
+            if (PartTemplates.Find(spot.Template) is { Rests: false })
+                spot.Enabled = false;
+            if (spot.Template == PartTemplates.Shaft)
+                (spot.Bone, spot.Toward, spot.Along, spot.Depth, spot.Shift, spot.Offset, spot.Out) = (string.Empty, string.Empty, 0f, 0f, Vector3.Zero, Vector3.Zero, Vector3.UnitY);
         }
 
         foreach (var plug in Plugs)
@@ -507,7 +514,7 @@ public class CharacterSetup
     public const float MinReactionScale = 0.1f, MaxReactionScale = 4f;
 
     /// <summary> The most a body's own reactions and a socket's bulge may be turned up to. </summary>
-    public const float MaxReactStrength = 1.5f, MaxBulgeSize = 2f;
+    public const float MaxReactStrength = 2f, MaxBulgeSize = 2f;
 
     private static Vector3 Spot(Vector3 offset)
         => new(Range(offset.X, -SpotLimit, SpotLimit, 0f), Range(offset.Y, -SpotLimit, SpotLimit, 0f), Range(offset.Z, -SpotLimit, SpotLimit, 0f));

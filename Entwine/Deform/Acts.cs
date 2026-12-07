@@ -94,7 +94,7 @@ internal enum ActPhase
 }
 
 /// <summary> An act a hand is in the middle of. The engine's own; nothing outside it changes one. </summary>
-internal sealed class ActRun
+internal sealed partial class ActRun
 {
     public int Serial;
     public ActKind Kind;

@@ -25,7 +25,7 @@ internal sealed partial class SettingsWindow
         if (Ui.BeginCard("pairing", on ? Theme.Pink : null, "pairs-switch"))
         {
             if (Ui.SwitchRow("Pair with people in Entwine",
-                    "Right-click a friend and send a pair request. Once they accept, your plugins share the parts you chose, locked so only you two can read them. It goes through a small mailbox online. Off: Entwine connects to nothing.",
+                    "Right-click a friend to send a pair request. Once they accept, you share the parts you chose through a small mailbox online, locked for you two. Off: Entwine connects to nothing.",
                     ref on))
             {
                 Config.PairingEnabled = on;
@@ -55,12 +55,6 @@ internal sealed partial class SettingsWindow
                     Status("no answer", Theme.Bad, "Can't reach the mailbox. Entwine keeps trying.");
                     break;
             }
-
-            if (on)
-            {
-                Ui.RowLine();
-                DrawPairsCompanionsRow();
-            }
         }
 
         Ui.EndCard();
@@ -74,51 +68,6 @@ internal sealed partial class SettingsWindow
         DrawPairList(pairing);
         DrawAutoPairs(pairing);
         DrawMailbox(pairing, state);
-    }
-
-    private static readonly string[] AtOnce = ["1 at once", "2 at once", "3 at once", "4 at once"];
-
-    /// <summary> One line: whether the pairs' companions show here, and how many at once. </summary>
-    private void DrawPairsCompanionsRow()
-    {
-        var show = Config.ShowPairsCompanions;
-        var most = Math.Clamp(Config.PairsCompanionsMost, 1, AtOnce.Length);
-        var choice = 110f * S;
-        var gap = 10f * S;
-        Ui.BeginRow("Show my pairs' companions",
-            "Shows the companions your pairs nearby have out. You may touch them as their owner allows. Only a few show at once. Hide one on the Companions tab.",
-            choice + gap + Ui.SwitchSize.X);
-        ImGui.SetNextItemWidth(choice);
-        ImGui.BeginDisabled(!show);
-        if (ImGui.BeginCombo("##most", AtOnce[most - 1]))
-        {
-            for (var i = 0; i < AtOnce.Length; i++)
-            {
-                if (ImGui.Selectable(AtOnce[i], i == most - 1) && i != most - 1)
-                {
-                    Config.PairsCompanionsMost = i + 1;
-                    Config.Save();
-                    plugin.Companions.AskReplan();
-                }
-            }
-
-            ImGui.EndCombo();
-        }
-
-        ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Ui.Tooltip("How many of your pairs' companions show at once.");
-
-        ImGui.SameLine(0f, gap);
-        if (Ui.Switch("##show", ref show))
-        {
-            Config.ShowPairsCompanions = show;
-            Config.Save();
-            plugin.Companions.AskReplan();
-            FileLog.Write(show ? "companions: your pairs' companions show again" : "companions: your pairs' companions do not show from now");
-        }
-
-        Ui.EndRow();
     }
 
     /// <summary> Beside "Connected", small: how many Entwine users have pairing on right now. Nothing when the mailbox does not say. </summary>
@@ -143,9 +92,10 @@ internal sealed partial class SettingsWindow
             return;
         }
 
+        Ui.Section("Ways to pair");
         var take = Config.AcceptPairRequests;
         if (Ui.SwitchRow("Accept pair requests",
-                "Players near you can right-click you and send a pair request. You get Accept and Decline. To notice requests, Entwine asks the mailbox about players near you, so the mailbox could tell who is near you.",
+                "Players near you can send you a pair request, with Accept and Decline. To notice them, Entwine asks the mailbox about players near you.",
                 ref take))
         {
             Config.AcceptPairRequests = take;
@@ -182,8 +132,8 @@ internal sealed partial class SettingsWindow
 
         var auto = Config.AutoPair;
         if (Ui.SwitchRow("Auto-pair with people my sync plugin syncs me with",
-                "People Lightless, Snowcloak or PlayerSync syncs you with can pair here too, if they also have this on. Each of you accepts once. "
-                + "Nobody is paired without your Accept, so only accept people you expect. Off removes all auto-pairs. " + foundText,
+                "People Lightless, Snowcloak or PlayerSync syncs you with can pair here too, if they have this on. Each of you accepts once: "
+                + "only accept people you expect. Off removes all auto-pairs. " + foundText,
                 ref auto))
             pairing.SetAutoPair(auto);
 

@@ -350,6 +350,9 @@ internal static class Ui
         ImGui.PopTextWrapPos();
     }
 
+    /// <summary> The small title at the top of a card of settings: what its rows are about. </summary>
+    public static void Section(string title) => ImGui.TextColored(Theme.Faint, title);
+
     /// <summary> A title above a group of things: an icon in pink and the words. </summary>
     public static void Heading(FontAwesomeIcon icon, string title)
     {
@@ -520,7 +523,7 @@ internal static class Ui
     {
         ImGui.PushID(label);
         var control = 190f * S;
-        var start = RowText(label, description, control, out var end);
+        var start = RowText(label, description, control, out var end, choices);
         ImGui.SetCursorPos(new Vector2(start.X + ImGui.GetContentRegionAvail().X - control, start.Y));
         ImGui.SetNextItemWidth(control);
         var changed = false;
@@ -546,11 +549,18 @@ internal static class Ui
     }
 
     /// <summary>
+    /// For the preview's checks only: while not null, every setting row drawn adds its name here, with the list it
+    /// chooses from when it has one. Null in the plugin, so nothing is kept.
+    /// </summary>
+    internal static List<(string Label, string[]? Choices)>? RowsSeen { get; set; }
+
+    /// <summary>
     /// Draws the left part of a setting row and leaves room for a control this wide on the right. The row is one
     /// line: the name of the setting, and what it does behind a small sign for whoever wants to know.
     /// </summary>
-    private static Vector2 RowText(string label, string description, float control, out Vector2 end)
+    private static Vector2 RowText(string label, string description, float control, out Vector2 end, string[]? choices = null)
     {
+        RowsSeen?.Add((label, choices));
         var start = ImGui.GetCursorPos();
         var sign = description.Length > 0 ? ImGui.GetTextLineHeight() + 6f * S : 0f;
         var room = ImGui.GetContentRegionAvail().X - control - 18f * S - sign;
@@ -651,10 +661,13 @@ internal static class Ui
         return selected;
     }
 
+    /// <summary> How high <see cref="NavItem"/> is; <paramref name="tight"/> for a list that is short of room. </summary>
+    public static float NavItemHeight(bool tight = false) => ImGui.GetFrameHeight() + (tight ? 2f : 8f) * S;
+
     /// <summary> One entry in the list of pages on the left of the settings window. </summary>
-    public static bool NavItem(string label, FontAwesomeIcon icon, bool selected, float width)
+    public static bool NavItem(string label, FontAwesomeIcon icon, bool selected, float width, bool tight = false)
     {
-        var height = ImGui.GetFrameHeight() + 8f * S;
+        var height = NavItemHeight(tight);
         var min = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton(label, new Vector2(width, height));
         var hovered = ImGui.IsItemHovered();

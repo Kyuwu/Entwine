@@ -84,9 +84,7 @@ internal sealed partial class MainWindow
         ImGui.EndChild();
     }
 
-    private const string CompanionsHelp = "Characters of your own, summoned beside you. They walk with you, hold hands and hug. Nobody else in the game sees them, only your pairs in Entwine if you let them. Up to four at once.";
-
-    private const string ShowToPairsHelp = "Your pairs nearby see your companions, without your mods. It goes through the mailbox, locked for each pair. Off: they see none.";
+    private const string CompanionsHelp = "Characters of your own, summoned beside you. Only you see them, and your pairs if you let them (Settings, General). Up to four at once.";
 
     /// <summary> Nobody yet: what companions are, and the one button that makes the first. </summary>
     private void DrawNoCompanions(CompanionService service)
@@ -159,18 +157,7 @@ internal sealed partial class MainWindow
             ImGui.PopID();
         }
 
-        // Whether pairs see them: one line under the list it is about.
-        Ui.RowLine();
-        var toPairs = Config.ShowCompanionsToPairs;
-        if (Ui.SwitchRow("Pairs see my companions", ShowToPairsHelp, ref toPairs))
-        {
-            Config.ShowCompanionsToPairs = toPairs;
-            Config.Save();
-            FileLog.Write(toPairs ? "companions: your pairs see your companions again" : "companions: your pairs see none of your companions from now");
-        }
-
-        DrawCompanionListMore(service);
-
+        // Whether pairs see them, and the rest that is set once for every companion, is in the settings, General.
         Ui.EndCard();
     }
 
@@ -196,7 +183,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 7f * scale);
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("Pairs' companions");
-        Ui.Help($"Companions your pairs nearby have out. You may touch them as their owner allows; it stays on your screen. At most {Config.PairsCompanionsMost} show at once (Settings, Pairs).");
+        Ui.Help($"Companions your pairs nearby have out. Touch them where their owner allows; it stays on your screen. At most {Config.PairsCompanionsMost} show at once (Settings, General).");
         ImGui.Dummy(new Vector2(0f, 2f * scale));
 
         for (var i = 0; i < views.Count; i++)
@@ -393,13 +380,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        Ui.Icon(FontAwesomeIcon.SlidersH, Theme.Pink);
-        ImGui.SameLine(0f, 7f * scale);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(Ui.Fit(companion.Name, ImGui.GetContentRegionAvail().X - 4f * scale));
-        ImGui.Dummy(new Vector2(0f, 1f * scale));
-
-        // ---- its name ----
+        // ---- its name, first: the card needs no title that says it again ----
         if (!ReferenceEquals(companionNamed, companion))
         {
             companionNamed = companion;
@@ -424,7 +405,7 @@ internal sealed partial class MainWindow
 
         // ---- its look ----
         CompanionSection("Its look");
-        Ui.BeginRow("Look", "\"Me, as I look now\" copies your character, glamour included. A design is one of yours from Glamourer. \"Glamourer's own choice\" leaves it to Glamourer.", Ui.RowControl);
+        Ui.BeginRow("Look", "Your look now, glamour included, a Glamourer design of yours, a look file, or left to Glamourer.", Ui.RowControl);
         var lookShown = companion.Look switch
         {
             CompanionLook.Me => LookMe,
@@ -448,7 +429,7 @@ internal sealed partial class MainWindow
         Ui.EndRow();
         DrawLookFileRow(service, companion);
 
-        Ui.BeginRow("Mods", "The Penumbra collection for its mods. \"Same collection as mine\": your character's. \"Penumbra's own choice\" leaves it to Penumbra.", Ui.RowControl);
+        Ui.BeginRow("Mods", "The Penumbra collection for its mods: yours, one you pick, or left to Penumbra.", Ui.RowControl);
         var modsShown = companion.Collection switch
         {
             CompanionCollection.Mine => ModsMine,
@@ -469,7 +450,7 @@ internal sealed partial class MainWindow
 
         Ui.EndRow();
 
-        Ui.BeginRow("Body shape", "A Customize+ profile. \"Same profile as mine\": your character's active one. \"Customize+'s own choice\": none from Entwine.", Ui.RowControl);
+        Ui.BeginRow("Body shape", "A Customize+ profile: your active one, one you pick, or none from Entwine.", Ui.RowControl);
         var bodyShown = companion.Profile switch
         {
             CompanionProfile.Leave => BodyLeave,
@@ -490,42 +471,40 @@ internal sealed partial class MainWindow
 
         Ui.EndRow();
 
-        // ---- what it does ----
-        CompanionSection("What it does");
+        // ---- how it keeps with the user ----
+        CompanionSection("With me");
         var follows = companion.Follows;
-        if (Ui.SwitchRow("Follows me", "It walks along when you move off, and stays put when you step up to it. Off: it stays where it is.", ref follows))
+        if (Ui.SwitchRow("Follows me", "It walks along when you move off. Off: it stays where it is.", ref follows))
         {
             companion.Follows = follows;
             Config.Save();
             service.AskFollowChanged(companion);
         }
 
+        DrawHandInHandRow(companion);
+
         var stays = companion.StaysThroughZones;
-        if (Ui.SwitchRow("Stays with me through zone changes", "On: it comes back by itself after a zone change. Off: it's gone until you summon it.", ref stays))
+        if (Ui.SwitchRow("Stays through zone changes", "It comes back by itself after a zone change. Off: summon it again.", ref stays))
         {
             companion.StaysThroughZones = stays;
             Config.Save();
         }
 
         var gaze = (int)companion.LooksAtMe;
-        if (Ui.ChoiceRow("Looks at me", "It turns its head and eyes toward you. \"When I pick it\": while picked with the eye button. Needs Entwine on.", ref gaze, GazeChoices))
+        if (Ui.ChoiceRow("Looks at me", "It turns its head and eyes to you. \"When I pick it\": while picked with the eye button. Needs Entwine on.", ref gaze, GazeChoices))
         {
             companion.LooksAtMe = (CompanionGaze)gaze;
             Config.Save();
         }
 
-        var mirrors = companion.Mirrors;
-        if (Ui.SwitchRow("Does what I do", "It plays the emotes you start, and sits or lies with you.", ref mirrors))
-        {
-            companion.Mirrors = mirrors;
-            Config.Save();
-        }
+        DrawWhenPettedRow(companion);
 
-        // ---- an emote or a pose of its own ----
+        // ---- emotes: one of its own, the user's, and standing in the user for them ----
+        CompanionSection("Emotes");
         var emotes = service.Emotes;
         var has = emotes.TryGet(companion.Emote, out var chosen);
         var frame = ImGui.GetFrameHeight();
-        Ui.BeginRow("Emote or pose", "Plays at once when picked. The button plays or stops it. Sitting or lying, it stays put until you stop the pose or call it.", Ui.RowControl);
+        Ui.BeginRow("Emote or pose", "Plays at once when picked; the button plays or stops it. A pose lasts until you stop it or call it.", Ui.RowControl);
         ImGui.SetNextItemWidth(Ui.RowControl - frame * 2f - 6f * scale);
         if (ImGui.BeginCombo("##emote", has ? chosen.Name : "Pick one", ImGuiComboFlags.HeightLarge))
         {
@@ -555,17 +534,23 @@ internal sealed partial class MainWindow
         DrawWheelPin(service, companion, has ? chosen : null);
         Ui.EndRow();
 
+        var mirrors = companion.Mirrors;
+        if (Ui.SwitchRow("Does what I do", "It plays the emotes you start, and sits or lies with you.", ref mirrors))
+        {
+            companion.Mirrors = mirrors;
+            Config.Save();
+        }
+
         var standsIn = companion.StandsInMe;
         var canStandIn = companion.Mirrors || (has && !chosen.StandsUp);
         ImGui.BeginDisabled(!canStandIn && !standsIn);
-        if (Ui.SwitchRow("Stands in me for emotes", "When you start an emote, it stands exactly where you are and plays its own, so emotes for two line up. Needs Does what I do or a picked emote.", ref standsIn))
+        if (Ui.SwitchRow("Stands in me for emotes", "When you start an emote it stands where you are, so emotes for two line up. Needs Does what I do or a picked emote.", ref standsIn))
         {
             companion.StandsInMe = standsIn;
             Config.Save();
         }
 
         ImGui.EndDisabled();
-        DrawCompanionMore(service, companion);
 
         // ---- its parts, and deleting it ----
         ImGui.Dummy(new Vector2(0f, 2f * scale));

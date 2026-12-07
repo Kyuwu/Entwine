@@ -85,7 +85,7 @@ internal sealed partial class SettingsWindow
                 Config.Save();
 
             var pause = Config.ToysPauseInCombat;
-            if (Ui.SwitchRow("Still in combat", "Every toy stays still while you are in combat.", ref pause))
+            if (Ui.SwitchRow("Pause in combat", "Every toy stays still while you are in combat.", ref pause))
             {
                 Config.ToysPauseInCombat = pause;
                 Config.Save();
@@ -180,7 +180,7 @@ internal sealed partial class SettingsWindow
 
     private void DrawToyAddress()
     {
-        if (BeginFold("toyaddress", FontAwesomeIcon.Link, "Address", ref showToyAddress))
+        if (BeginFold("toyaddress", FontAwesomeIcon.Link, "Intiface address", ref showToyAddress))
         {
             Ui.Wrapped("Where Intiface Central listens. Only change it if you changed its port.");
             if (!toyAddressEditing)

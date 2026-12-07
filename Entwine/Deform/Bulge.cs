@@ -19,10 +19,32 @@ internal sealed partial class LinkEngine
     /// <summary> No body has a bone of its own for the throat: the neck bone is it. </summary>
     private static readonly string[] ThroatBones = ["j_kubi"];
 
-    /// <summary> At a full bulge: how far a bone right at the tip pushes out, in metres on a body of usual size, and how much it swells. </summary>
-    private const float BellyPush = 0.014f, BellySwell = 0.16f, ThroatPush = 0.006f, ThroatSwell = 0.12f;
+    /// <summary>
+    /// At a full bulge, for a plug of usual thickness: how far the belly's skin right by the tip comes out, in metres on
+    /// a body of usual size; the bones go as much further as the skin follows them less (see <see cref="BellyCarry"/>).
+    /// And how much the bones swell.
+    /// </summary>
+    public const float BellySkin = 0.025f, BellySwell = 0.16f;
 
-    /// <summary> How far from the tip a bone still bulges, in metres on a body of usual size: about half of it at this distance. </summary>
+    /// <summary> The furthest the belly's skin comes out, however thick the plug and however big the setting, in metres. </summary>
+    private const float BellySkinMost = 0.06f;
+
+    /// <summary>
+    /// How much of the skin a belly bone carries at the most where the body's models were not measured: a tenth, as
+    /// on Rue+ and every YAS body, whose belly bones are made for a light jiggle. And the least share believed.
+    /// </summary>
+    public const float BellyCarry = 0.10f, BellyCarryLeast = 0.06f;
+
+    /// <summary> The throat at a full bulge: how far the neck bone comes forward, in metres on a body of usual size, and how much it swells. The neck bone carries all of the neck. </summary>
+    private const float ThroatPush = 0.006f, ThroatSwell = 0.12f;
+
+    /// <summary> A spine bone standing in for the belly comes forward this far at a full bulge, in metres. </summary>
+    private const float FallbackPush = 0.014f;
+
+    /// <summary>
+    /// How far up or down the body from the tip a bone still bulges, in metres on a body of usual size: about half of
+    /// it at this distance. Only the height counts: the belly's bones lie in front of the way in, not on it.
+    /// </summary>
     private const float BellyReach = 0.06f, ThroatReach = 0.045f;
 
     /// <summary> How far in the tip has to be for a bulge to begin, and to be full, in metres. </summary>
@@ -42,6 +64,8 @@ internal sealed partial class LinkEngine
         var inside = ready && socket.Setup.Bulge && e.Plug != null && !e.Light && e.Depth > 0f;
         var want = inside ? Math.Clamp(e.Girth, 0.25f, 3f) * Math.Clamp(socket.Setup.BulgeSize, 0f, CharacterSetup.MaxBulgeSize) * e.Strength * DeformMath.SmoothStep(BulgeFrom, BulgeFull, e.Depth) : 0f;
         e.Bulge = DeformMath.Ease(e.Bulge, want, ref e.BulgeVelocity, dt, want > e.Bulge ? 0.2f : 0.5f);
+        if (e.Bulge <= 0f)
+            e.BulgeNoted = false;
 
         if (inside)
         {
@@ -83,24 +107,50 @@ internal sealed partial class LinkEngine
             share = FallbackShare;
         }
 
-        var push = throat ? ThroatPush : BellyPush;
+        // The belly's own bones carry little of its skin: they go as much further as it follows them less, so the
+        // skin comes out as far as it should. The throat's and the spine's carry all of theirs.
+        var own = !throat && share >= 1f;
+        var skinMost = own ? MathF.Min(BellySkin * level, BellySkinMost) : 0f;
         var swell = throat ? ThroatSwell : BellySwell;
         var reach = (throat ? ThroatReach : BellyReach) / 0.83f;
         var written = string.Empty;
+        var shown = 0f;
+        var carried = 1f;
+        var boneMost = 0f;
+        var measured = false;
         foreach (var name in bones)
         {
             var bone = editor.Find(name);
             if (!bone.Valid || !editor.TryGet(bone, out var now))
                 continue;
 
-            var near = (e.BulgeAt - now.Pos) / reach;
-            var amount = level * share * MathF.Exp(-near.LengthSquared());
+            // How near the tip, up or down the body (and to the side): how far in front of the way in the bone lies says nothing.
+            var offset = e.BulgeAt - now.Pos;
+            var near = (offset - frame.Front * Vector3.Dot(offset, frame.Front)) / reach;
+            var reachShare = MathF.Exp(-near.LengthSquared());
+            var amount = level * share * reachShare;
             if (amount <= 1e-4f)
                 continue;
 
             // Out toward the front, and a little along the body toward the tip, so the bulge goes where the tip goes.
-            var along = Math.Clamp(Vector3.Dot(e.BulgeAt - now.Pos, frame.Up), -0.02f, 0.02f) * 0.4f;
-            var moved = new Xform(now.Pos + (frame.Front * push + frame.Up * along) * amount, now.Rot, Across(now, frame.Up, 1f + swell * amount));
+            var along = Math.Clamp(Vector3.Dot(offset, frame.Up), -0.02f, 0.02f) * 0.4f;
+            Vector3 move;
+            if (own)
+            {
+                var carry = CarryOf(socket.Owner, name, BellyCarry, BellyCarryLeast);
+                var skin = skinMost * reachShare;
+                move = (frame.Front * skin + frame.Up * along * amount) / carry;
+                if (skin > shown)
+                    (shown, carried, boneMost, measured) = (skin, carry, skin / carry, socket.Owner.Surface?.TryCarry(name, out _) == true);
+            }
+            else
+            {
+                move = (frame.Front * (throat ? ThroatPush : FallbackPush) + frame.Up * along) * amount;
+                if (move.Length() > shown)
+                    (shown, carried, boneMost) = (move.Length(), 1f, move.Length());
+            }
+
+            var moved = new Xform(now.Pos + move, now.Rot, Across(now, frame.Up, 1f + swell * amount));
             if (!PoseEditor.CanWrite(moved))
                 continue;
 
@@ -112,6 +162,14 @@ internal sealed partial class LinkEngine
         {
             e.BulgeNoted = true;
             Note?.Invoke($"{socket.Owner.Label} \"{socket.Setup.Name}\": the {(throat ? "throat" : "belly")} bulges ({written})");
+        }
+
+        if (written.Length > 0 && SayAmount(ref e.SaidBulge, ref e.SaidBulgeAt, shown * 100f, e.BulgeVelocity))
+        {
+            Note?.Invoke(own
+                ? $"{socket.Owner.Label} \"{socket.Setup.Name}\": belly out {shown * 100f:F1} cm, its bones up to {boneMost * 100f:F0} cm forward, the skin following them {carried * 100f:F0} %"
+                  + (measured ? " (measured)" : " (not measured, as on Rue+)")
+                : $"{socket.Owner.Label} \"{socket.Setup.Name}\": the {(throat ? "throat" : "belly")} comes out {shown * 100f:F1} cm");
         }
     }
 

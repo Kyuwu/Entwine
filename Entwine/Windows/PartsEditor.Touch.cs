@@ -63,15 +63,9 @@ internal sealed partial class PartsEditor
         ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("Touch");
-        Ui.Help(OrderHelp);
 
-        // A reminder of how the rows below are ordered, at the right of the title.
-        const string order = "top one gets the hand";
-        ImGui.SameLine(ImGui.GetContentRegionMax().X - ImGui.CalcTextSize(order).X);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Faint, order);
-        if (ImGui.IsItemHovered())
-            Ui.Tooltip(OrderHelp);
+        // How the rows are ordered: behind the sign, and under the numbers of the rows.
+        Ui.Help(OrderHelp);
         Ui.RowLine();
 
         // Every row needs Entwine switched on; until then one line says so, instead of each row.
@@ -118,7 +112,7 @@ internal sealed partial class PartsEditor
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, Ui.Fit(mine ? "Where others may touch me" : $"Where others may touch {name}", ImGui.GetContentRegionAvail().X - 3f * ImGui.GetFrameHeight()));
         Ui.Help(mine
-            ? "Where other hands may touch you. Nowhere else. A place lights up while a hand is on it."
+            ? "Where other hands may touch you. A place lights up while a hand is on it."
             : $"Where other hands may touch {name}. A place lights up while a hand is on it.");
 
         // The way to move a place, at the right of its heading; only while some place is on. A body that takes no part
@@ -521,16 +515,18 @@ internal sealed partial class PartsEditor
         var label = acts.KeepOn ? "Done" : "Keep on";
         var buttonX = mine ? switchX - 6f * S - Ui.ButtonWidth(label, FontAwesomeIcon.HandRock) : switchX + Ui.SwitchSize.X;
 
+        // The switch says whether it is on; the words only what to do, or what it is doing. Another character's row
+        // has no switch, so there "off" is said.
         var how = Config.ActKey > 0 ? $"hold {one}, click someone" : Config.ActBothKey > 0 ? $"hold {both}, click someone" : "press Keep on";
         var (text, colour) = nowAct.Count > 0 ? (Line(nowAct, "on"), Theme.Blend(0.5f))
-            : !on ? ("off", Theme.Faint)
+            : !on ? (mine ? string.Empty : "off", Theme.Faint)
             : !mine ? ("when its player does", Theme.Muted)
             : acts.KeepOn ? (acts.Status.Length > 0 ? acts.Status : "click on someone", Theme.Blue)
             : (how, Theme.Muted);
         OrderRow(rank, "Pet and hold",
             mine
-                ? $"Hold {one} and use the mouse on someone, where they allow it. Click to pet. Keep the button down to hold, and drag to move your hand.\n"
-                  + $"Left button: left hand. Right button: right hand. {both}: both hands. Keys are in the settings."
+                ? $"Hold {one} and click someone to pet, where they allow it. Keep the button down to hold, and drag to move your hand.\n"
+                  + $"Left button: left hand. Right button: right hand. {both}: both hands. Keys: Settings, Keys."
                 : $"{name}'s player petting and holding with the mouse.",
             on, nowAct.Count > 0, text, colour, buttonX);
 
@@ -786,7 +782,7 @@ internal sealed partial class PartsEditor
         var (text, colour) = hugPartner != null && hugArms ? ($"hugging {hugPartner.Label}", Theme.Blend(0.5f))
             : hugPartner != null ? ($"leaning in with {hugPartner.Label}{(hugPlaced ? " (hands placed)" : string.Empty)}", Theme.Muted)
             : hugs ? ("face to face, close", Theme.Muted)
-            : ("off", Theme.Faint);
+            : (string.Empty, Theme.Faint);
         string? tip = null;
         if (hugPartner != null && !hugArms && ImGui.CalcTextSize(text).X > StatusWidth(adjustX))
         {
@@ -836,9 +832,14 @@ internal sealed partial class PartsEditor
         {
             (text, colour) = (Line(nowHolding, "holds"), Theme.Blend(0.5f));
         }
+        else if (!holding)
+        {
+            // The switch says it.
+            (text, colour) = (string.Empty, Theme.Faint);
+        }
         else if (!any || !Config.HandsEnabled)
         {
-            (text, colour) = ("off", Theme.Faint);
+            (text, colour) = ("no hand is on", Theme.Faint);
         }
         else
         {
@@ -906,7 +907,7 @@ internal sealed partial class PartsEditor
         var below = string.Empty;
         var (text, colour) = nowReach.Count > 0 ? (PlacedLine(nowReach, StatusWidth(adjustX), out whole, out below), Theme.Blend(0.5f))
             : touching && hands.Count > 0 ? ($"within {hands[0].TouchDistance * 100f:F0} cm", Theme.Muted)
-            : ("off", Theme.Faint);
+            : (string.Empty, Theme.Faint);
         var tip = nowReach.Count > 0 && text != whole ? whole : null;
         var rowStart = ImGui.GetCursorPosX();
         OrderRow(rank, "Reaching out",
@@ -983,7 +984,7 @@ internal sealed partial class PartsEditor
         var list = new List<PartTemplate>();
         foreach (var template in PartTemplates.Spots)
         {
-            if (PartTemplates.IsOffered(setup, template.Id) && (has == null || Array.TrueForAll(template.Needs, has.Contains)) && (!template.Adult || adult))
+            if (template.Movable && PartTemplates.IsOffered(setup, template.Id) && (has == null || Array.TrueForAll(template.Needs, has.Contains)) && (!template.Adult || adult))
                 list.Add(template);
         }
 
@@ -1074,7 +1075,7 @@ internal sealed partial class PartsEditor
         var first = true;
         foreach (var template in PartTemplates.Spots)
         {
-            if (template.Adult && !adult)
+            if ((template.Adult && !adult) || (!template.Rests && allowShown == Allow.Rest))
                 continue;
 
             var on = PartTemplates.Allows(setup, template.Id, allowShown);

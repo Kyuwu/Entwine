@@ -393,6 +393,7 @@ internal static partial class PairingChecks
         scene.Save(output, "act-rings-off");
         Check("mouse: with the rings off, the skin under the mouse is found all the same", scene.Over() is { InReach: true });
         game.Config.ActRings = 1;
+        StrokeMouse(output, fonts);
 
         Console.WriteLine($"acts with the mouse, whole plugin: {passed - passedBefore} passed, {failed - failedBefore} failed");
         return failed - failedBefore;

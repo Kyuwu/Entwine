@@ -127,6 +127,7 @@ internal static partial class PairingChecks
         try
         {
             ActScenario();
+            StrokeScenario();
         }
         finally
         {

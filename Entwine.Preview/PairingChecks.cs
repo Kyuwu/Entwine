@@ -82,6 +82,7 @@ internal static partial class PairingChecks
             SpoofScenario();
             OnlineScenario();
             ActScenario();
+            StrokeScenario();
             PairCompanionScenario();
         }
         finally
@@ -107,7 +108,7 @@ internal static partial class PairingChecks
         open.Prepare();
         var mine = open.SetupFor("Somebody New");
         Check("settings: a new character starts with every place switched on, for resting, taking hold and petting",
-            Entwine.Deform.PartTemplates.Spots.All(place => Entwine.Deform.PartTemplates.IsOn(mine, place.Id)
+            Entwine.Deform.PartTemplates.Spots.All(place => (Entwine.Deform.PartTemplates.IsOn(mine, place.Id) || !place.Rests)
                 && Entwine.Deform.PartTemplates.Allows(mine, place.Id, Entwine.Deform.Allow.Grab) && Entwine.Deform.PartTemplates.Allows(mine, place.Id, Entwine.Deform.Allow.Pet)));
         Check("settings: with adult content off, none of the adult places goes to pairs",
             ShareCode.TryDecode(ShareCode.EncodeForPairs(mine, adult: false), out var shown, out _) && shown.Spots!.Count > 0 && shown.Spots.TrueForAll(spot => !Entwine.Deform.PartTemplates.IsAdult(spot.Template)));

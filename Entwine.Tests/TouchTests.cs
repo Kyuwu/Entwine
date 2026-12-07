@@ -225,9 +225,10 @@ internal static class TouchTests
             PartTemplates.Set(a.Setup, template.Id, true);
         world.Run(2);
 
-        var missing = a.Spots.Where(s => !s.Found).Select(s => s.Setup.Name).ToList();
+        // The one along a plug is checked with a plug (StrokeTests).
+        var missing = a.Spots.Where(s => !s.Found && !s.IsShaft).Select(s => s.Setup.Name).ToList();
         t.Check($"spots: every ready-made spot is found on a body with the usual bones ({a.Spots.Count} spots{(missing.Count > 0 ? ", missing " + string.Join(", ", missing) : string.Empty)})",
-            a.Spots.Count == 27 && missing.Count == 0);
+            a.Spots.Count == 30 && missing.Count == 0);
 
         // Each lies out from the body on its own side: left ones on the left, the head on top, the back behind.
         var centre = one.WorldNow("j_sebo_a");
