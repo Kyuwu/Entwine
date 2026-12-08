@@ -375,9 +375,9 @@ internal sealed partial class PartsEditor
     }
 
     /// <summary>
-    /// Who here allows no places yet, in a line that fits <paramref name="width"/>: "Dui Cat allows no places yet",
-    /// "Dui Cat and Mira Sol allow no places yet" while that fits; otherwise the meaning first, "No places yet: Dui
-    /// Cat, Mira Sol", or "Dui Cat and 2 more allow no places yet"; and cut short only from the end of the names, so
+    /// Who here allows no places yet, in a line that fits <paramref name="width"/>: "Lina Faye allows no places yet",
+    /// "Lina Faye and Mira Sol allow no places yet" while that fits; otherwise the meaning first, "No places yet: Lina
+    /// Faye, Mira Sol", or "Lina Faye and 2 more allow no places yet"; and cut short only from the end of the names, so
     /// what the line means is never what is cut off. <paramref name="shortened"/> says whether names were left out,
     /// for the full list under the mouse.
     /// </summary>

@@ -243,11 +243,12 @@ internal static class ToyTests
 
         t.Check($"toys, climax: each of the six pulses runs the toy at the top of its range times the pulse's strength for 0.25 s ({string.Join(", ", tops)}), and at {Of(0.35f):F2} between", pulses);
 
-        // Afterwards: low, fading, still after ten seconds.
-        var after = looks.Where(l => l.At >= afterAt + 0.07f).ToList();
+        // Afterwards: low, fading, still for a while; ten seconds after the climax it goes by what is felt again,
+        // handed over as softly as at the start, however long the two rest.
+        var after = looks.Where(l => l.At >= afterAt + 0.07f && l.At < afterAt + Climax.ToyAfter).ToList();
         var low = after.All(l => l.Strength <= Of(0.15f) + 1e-5f);
         var firstStill = after.FirstOrDefault(l => l.Strength == 0f).At - afterAt;
-        var stays = after.Where(l => l.At >= afterAt + 10f).All(l => l.Strength == 0f);
+        var still = after.Where(l => l.At >= afterAt + firstStill).All(l => l.Strength == 0f);
         var fades = true;
         for (var from = 0f; from + 5f <= 10f; from += 2.5f)
         {
@@ -256,7 +257,11 @@ internal static class ToyTests
             fades &= b <= a + 1e-5f;
         }
 
-        t.Check($"toys, climax: afterwards the toy runs low (at most {Of(0.15f):F2}), fades, and is still {firstStill:F1} s after the climax, for good", low && stays && fades && firstStill > 3f && firstStill <= 10f);
+        var handing = looks.Where(l => l.At >= afterAt + Climax.ToyAfter && l.At < afterAt + Climax.ToyAfter + ToyClimaxEase.MixFor + 0.07f).ToList();
+        var felt2 = looks.Where(l => l.At >= afterAt + Climax.ToyAfter + ToyClimaxEase.MixFor + 0.07f).ToList();
+        var backSoftly = handing.All(l => l.Strength >= -1e-5f && l.Strength <= felt + 1e-5f) && felt2.Count > 20 && felt2.All(l => Same(l.Strength, felt) && l.Phase == IntimatePhase.After);
+        t.Check($"toys, climax: afterwards the toy runs low (at most {Of(0.15f):F2}), fades, and is still {firstStill:F1} s after the climax; {Climax.ToyAfter:F0} s after it, still resting, it goes by what is felt again ({felt:F2}) without a jump",
+            low && still && fades && firstStill > 3f && firstStill <= 10f && backSoftly);
 
         // Always inside the toy's own range and under the ceiling.
         var inRange = looks.All(l => l.Strength <= 0.8f + 1e-6f && (l.Strength == 0f || l.Strength >= 0.2f - 1e-6f));

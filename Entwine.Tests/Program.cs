@@ -441,6 +441,7 @@ if (args.Contains("mode") || args.Contains("pace") || args.Contains("cues") || a
     {
         IntimateModeTests.Run(only);
         EnteringTests.RunClimax(only);
+        EnteringTests.RunTails(only);
     }
 
     if (args.Contains("mode") || args.Contains("pace"))

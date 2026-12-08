@@ -19,9 +19,9 @@ internal static class IntimateBridge
 
     /// <summary>
     /// The one line the menu shows while an animation loops but its speed cannot be set: the game's speed function
-    /// was not found, or the speed does not hold. The pace then moves Entwine's own motion only.
+    /// was not found, or the speed does not hold. The pace then moves Entwine's own motion only, and the line says so.
     /// </summary>
-    public const string NoSpeedNote = "Animation speed cannot be set here.";
+    public const string NoSpeedNote = "The pace moves only Entwine's own motion.";
 
     /// <summary> The menu's one line for what the pace cannot do right now; empty while it sets the speed of a looping animation. </summary>
     /// <param name="loops"> One of the two plays a looping animation. </param>
@@ -72,6 +72,7 @@ internal static class IntimateBridge
         view.Pace = state.Flow.Step;
         view.PaceLabel = view.Stage switch
         {
+            IntimateStage.BuildUp => IntimatePace.Rising,
             IntimateStage.Climax => IntimatePace.Together,
             IntimateStage.After => IntimatePace.Resting,
             _ => IntimatePace.Labels[IntimatePace.Clamp(state.Flow.Step)],
@@ -182,7 +183,7 @@ internal static class IntimateBridge
     private static ClimaxBody For(Member member, ClimaxBody body)
     {
         if (!member.Setup.Climax)
-            return new ClimaxBody { Gives = body.Gives, Rock = body.Rock, Rate = body.Rate };
+            return new ClimaxBody { Gives = body.Gives, Rock = body.Rock, Rate = body.Rate, Shown = body.Shown };
 
         if (!member.Setup.ClimaxFace)
             body.Face = 0f;

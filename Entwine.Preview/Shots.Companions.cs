@@ -127,7 +127,7 @@ internal static partial class Shots
             ("Wilhelmina Featherstone", new CompanionView(false, false, false, CompanionMode.Staying, false, "4 companions can be out at once.")),
             ("Mira Sol", Following with { LookProblem = "Glamourer holds its look locked." }),
             ("Nym Tavi", Following with { Looping = true, Seated = true }),
-            ("Emi Ro", Staying with { Looping = true, StandingIn = true, LookProblem = "That design is gone from Glamourer. Pick another." }));
+            ("Brio Two", Staying with { Looping = true, StandingIn = true, LookProblem = "That design is gone from Glamourer. Pick another." }));
         foreach (var width in Widths)
             Shoot($"companions-states-{width.X:F0}", CompanionsTab(states, states.Config.Companions![3]), new Vector2(width.X, 1150));
 
@@ -190,9 +190,9 @@ internal static partial class Shots
     {
         var rows = new List<PairCompanionView>
         {
-            PairsRow("Kiki Moon", "Emi Ouroboros", MirrorStatus.Shown, modded: true),
+            PairsRow("Cleo Wren", "Juno Westlake", MirrorStatus.Shown, modded: true),
             PairsRow("Companion One", "Mira Sol", MirrorStatus.Shown, mode: CompanionMode.Staying, shown: "Companion Mira"),
-            PairsRow("Sora Kel", "Mira Sol", MirrorStatus.Hidden, "you hid it"),
+            PairsRow("Zara Vale", "Mira Sol", MirrorStatus.Hidden, "you hid it"),
             PairsRow("Nym Tavi", "Mira Sol", MirrorStatus.NotShown, "you show at most 2 of your pairs' companions at once"),
         };
 
@@ -211,7 +211,7 @@ internal static partial class Shots
         Shoot("companions-pairs-none-own", CompanionsTab(none), new Vector2(470, 620));
 
         // One appearing, one resting.
-        game.Companions.PretendPairs = [PairsRow("Kiki Moon", "Emi Ouroboros", MirrorStatus.Shown, drawn: false), PairsRow("Companion One", "Mira Sol", MirrorStatus.Shown, seated: true)];
+        game.Companions.PretendPairs = [PairsRow("Cleo Wren", "Juno Westlake", MirrorStatus.Shown, drawn: false), PairsRow("Companion One", "Mira Sol", MirrorStatus.Shown, seated: true)];
         Shoot("companions-pairs-states", CompanionsTab(game), new Vector2(470, 1240));
 
         // The companion settings on the General page: whether pairs see the user's, whether theirs show and how many

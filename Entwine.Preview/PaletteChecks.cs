@@ -189,6 +189,25 @@ internal static class PaletteChecks
             Check(FormattableString.Invariant($"the change takes {Theme.FadeTime:0.0} s at {fps} frames a second"), early && Theme.Fade == 1f && Theme.Full.Pink == Palette.Intimate[Tone.Pink] && Theme.Glow == 1f);
         }
 
+        // Words on the accent and the knob of a switch read all the way through the change, both ways, at every
+        // frame: never less than the everyday look's own words on its own accent.
+        foreach (var (from, to) in new[] { (Palette.Entwine, Palette.Intimate), (Palette.Intimate, Palette.Entwine) })
+        {
+            var floor = MathF.Min(Palette.Contrast(Palette.Entwine[Tone.OnAccent], Palette.Entwine[Tone.Pink]), Palette.Contrast(Palette.Intimate[Tone.OnAccent], Palette.Intimate[Tone.Pink]));
+            var (worstWords, worstKnob) = (float.MaxValue, float.MaxValue);
+            Theme.Snap(from);
+            Theme.Use(to);
+            for (var frame = 0; frame < 40; frame++)
+            {
+                Theme.Tick(true, 1f / 60f);
+                worstWords = MathF.Min(worstWords, Palette.Contrast(Theme.Full.OnAccent, Theme.Full.Pink));
+                worstKnob = MathF.Min(worstKnob, Palette.Contrast(Theme.Full.Knob, Theme.Full.Pink));
+            }
+
+            Check(FormattableString.Invariant($"from {from.Name} to {to.Name}: words on the accent read through the change (at worst {worstWords:0.00} to 1, the knob {worstKnob:0.00}; the looks themselves {floor:0.00})"),
+                worstWords >= floor - 0.01f && worstKnob >= floor - 0.01f && Theme.Full.OnAccent == to[Tone.OnAccent]);
+        }
+
         // A frame without time, or with a broken clock, leaves the look alone.
         Theme.Snap(Palette.Entwine);
         Theme.Use(Palette.Intimate);
@@ -375,7 +394,7 @@ internal static class PaletteChecks
         Reached();
 
         // Nothing loops, so there is a note to show: a press still shows first, for a few seconds, and then the note
-        // is back. Without a note the last press stays, as ever.
+        // is back. Without a note a press shows as long, and then what either of the two can do.
         view.Note = Entwine.Intimate.IntimateBridge.NoLoopNote;
         Frames(1);
         Check($"a note to show: the press of a moment ago comes first (\"{menu.StatusShown}\")", menu.StatusShown == "You held back.");
@@ -383,11 +402,12 @@ internal static class PaletteChecks
         Check($"...and five seconds on the note is back (\"{menu.StatusShown}\")", menu.StatusShown == Entwine.Intimate.IntimateBridge.NoLoopNote);
         Press(menu.FasterAt);
         Check($"...until the next press (\"{menu.StatusShown}\")", Reached() == "F" && menu.StatusShown == "You sped up.");
-        Frames(300);
-        var noted = menu.StatusShown;
         view.Note = string.Empty;
-        Frames(1);
-        Check($"no note: the last press stays (\"{menu.StatusShown}\")", noted == Entwine.Intimate.IntimateBridge.NoLoopNote && menu.StatusShown == "You sped up.");
+        Frames(120);
+        var pressed = menu.StatusShown;
+        Frames(180);
+        Check($"no note: the press shows for a few seconds (\"{pressed}\"), then what either can do (\"{menu.StatusShown}\")",
+            pressed == "You sped up." && menu.StatusShown is "Either of you can set the pace." or "You set the pace.");
 
         // Pin: the view hears of it, and the menu can no longer be dragged; again, and it can.
         Press(menu.PinAt);

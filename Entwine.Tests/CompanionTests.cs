@@ -623,8 +623,8 @@ internal static class CompanionTests
             new() { Name = "mira sol" },
             new() { Name = "Nobody" },
             new() { Name = "  nym   tavi ", Look = (CompanionLook)77, Collection = (CompanionCollection)(-1), Profile = (CompanionProfile)9, DesignName = new string('x', 500) },
-            new() { Name = "Emi Ro", Look = CompanionLook.Design, Collection = CompanionCollection.Chosen, Profile = CompanionProfile.Chosen },
-            new() { Name = "Dui Ka", Look = CompanionLook.Design, Design = Guid.NewGuid(), DesignName = null!, CollectionName = null!, ProfileName = null! },
+            new() { Name = "Brio Two", Look = CompanionLook.Design, Collection = CompanionCollection.Chosen, Profile = CompanionProfile.Chosen },
+            new() { Name = "Lina Faye", Look = CompanionLook.Design, Design = Guid.NewGuid(), DesignName = null!, CollectionName = null!, ProfileName = null! },
         };
         var kept = CompanionConfig.SanitizeAll(list);
         t.Check("companions: empty entries, a name twice and a name that is none are dropped from a saved list", kept.Count == 4);

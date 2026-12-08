@@ -1,6 +1,26 @@
 {
   "versions": [
     {
+      "number": "0.20.1.0",
+      "date": "December 8th 2026",
+      "tagline": "A quicker start, a fresher guide",
+      "sections": [
+        {
+          "title": "Guide",
+          "items": [
+            "The steps on holding hands, petting and placing a hand match the plugin again."
+          ]
+        },
+        {
+          "title": "Other",
+          "items": [
+            "A shorter hitch after loading.",
+            "Dynamic socket improvements."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.20.0.0",
       "date": "December 8th 2026",
       "tagline": "Rings that close, and faster",

@@ -9,8 +9,8 @@ namespace Entwine.Tests;
 /// <summary>
 /// A body for "Entwine.Tests.exe bench": every bone the engine looks for, laid out as on the game's own skeleton with
 /// IVCS, and, when asked, as many bones as a body in the game really has, hanging where they hang there. Made from
-/// the checks' own bodies it has 97 bones in its main skeleton; a body in the game has a few hundred (the user's own,
-/// with nofflebones and YAS: 455, read from its skeleton file), and what moving a bone costs goes by that number.
+/// the checks' own bodies it has 97 bones in its main skeleton; a body in the game has a few hundred (one with
+/// nofflebones and YAS: 455, read from its skeleton file), and what moving a bone costs goes by that number.
 /// </summary>
 internal static class BenchBody
 {
@@ -23,8 +23,8 @@ internal static class BenchBody
     }
 
     /// <summary>
-    /// How many bones hang below each of these on the user's own body (skl_c0801b0001.sklb of nofflebones + YAS, 455
-    /// bones, 6.6 deep on average): what a made-up body is filled up to when no file is given. Innermost first.
+    /// How many bones hang below each of these on a body with nofflebones + YAS (skl_c0801b0001.sklb, 455 bones, 6.6
+    /// deep on average): what a made-up body is filled up to when no file is given. Innermost first.
     /// </summary>
     private static readonly (string Bone, int Below)[] GameLike =
     [

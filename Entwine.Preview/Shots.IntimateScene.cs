@@ -256,7 +256,7 @@ internal static partial class Shots
             SceneCheck($"{what}: no body is handed anything, no speed is written or given back", scene.NobodyHanded && scene.Pace.Written.Count == 0 && scene.Pace.GaveBack == 0);
             SceneCheck($"{what}: nothing for the partner, and nothing taken from anybody",
                 !service.TryShare(out _) && !service.Hear(5, 1005, IntimateWire.Says.On, new IntimateShared(4, 1, true, 300, true), 50, true) && scene.State.Flow.Rev == 0 && !scene.State.Active);
-            SceneCheck($"{what}: the menu cannot be asked for, and a press of its buttons does nothing", !service.OpenMenu() && !service.Window.IsOpen && Pressed(service.View) == 0 && scene.State.Flow.Rev == 0);
+            SceneCheck($"{what}: the menu cannot be asked for, and a press of its buttons does nothing", service.OpenMenu() == IntimateService.MenuAsked.NotOn && !service.Window.IsOpen && Pressed(service.View) == 0 && scene.State.Flow.Rev == 0);
             Theme.Snap(true);
         }
     }
@@ -341,7 +341,9 @@ internal static partial class Shots
         service.Window.IsOpen = false;
         scene.Run(0.5f);
         SceneCheck("the menu closed: the mode goes on, the menu stays closed", state.Active && !service.Window.IsOpen);
-        SceneCheck("asked for (/entwine intimate): it is back", service.OpenMenu() && service.Window.IsOpen);
+        var chat = scene.Game.Chat.Count;
+        scene.Game.Command("intimate");
+        SceneCheck("asked for (/entwine intimate): it is back, and nothing is said in the chat", service.Window.IsOpen && scene.Game.Chat.Count == chat);
 
         // The climax: the two bodies are handed it, the one standing by nothing.
         view.Climax?.Invoke();
@@ -358,8 +360,10 @@ internal static partial class Shots
         SceneCheck($"its switch off in the middle of the climax: off within the frame, and the log says why: \"{scene.Log.LastOrDefault()}\"",
             !state.Active && !view.Active && !service.Window.DrawConditions() && scene.Log.Count == 2 && scene.Log[1] == "intimate mode: off (its switch is off)" && ReferenceEquals(Theme.Look, Palette.Entwine));
         scene.Run(1.5f);
-        SceneCheck("...then the bodies are as they were, the speed was eased back and given back once, and nothing more is written",
-            scene.NobodyHanded && !service.Busy && scene.Pace.GaveBack == 1 && written.Count > writes && MathF.Abs(written[^1].Speed - 1f) < 0.002f && Theme.Fade == 1f && Theme.Full.Pink == Palette.Entwine[Tone.Pink]);
+        var sockets = scene.Game.Bodies.SelectMany(body => body.Member.Runtime.Sockets).ToList();
+        SceneCheck("...then the bodies are as they were, nothing of the climax is left in a socket, the speed was eased back and given back once, and nothing more is written",
+            scene.NobodyHanded && !service.Busy && scene.Pace.GaveBack == 1 && written.Count > writes && MathF.Abs(written[^1].Speed - 1f) < 0.002f && Theme.Fade == 1f && Theme.Full.Pink == Palette.Entwine[Tone.Pink]
+            && sockets.Count > 0 && sockets.All(socket => socket.Enter is { Fill: 0f, FillTop: 0f, FillShown: 0f, FillBy: null, PumpTip: 1f }));
         writes = written.Count;
         scene.Run(1f);
         SceneCheck("...and stays so", written.Count == writes && scene.Log.Count == 2 && !state.Active);
@@ -386,9 +390,25 @@ internal static partial class Shots
         SceneCheck($"leaving: off at once: \"{scene.Log.LastOrDefault()}\"", left && !state.Active && scene.Log.Count == 6 && scene.Log[5] == "intimate mode: off (left by the user)");
         scene.Run(3f);
         var stays = !state.Active && scene.In;
-        var asked = service.OpenMenu();
+        chat = scene.Game.Chat.Count;
+        scene.Game.Command("intimate");
+        var line = scene.Game.Chat.Count == chat + 1 ? scene.Game.Chat[^1] : string.Empty;
         var back = scene.Until(() => state.Active, 3f);
-        SceneCheck($"...it stays off with the plug in; asked back, it is on {Sec(back)} s later", stays && !asked && MathF.Abs(back - IntimateWatch.StartAfter) < 0.05f && service.Window.IsOpen);
+        SceneCheck($"...it stays off with the plug in; asked back (/entwine intimate), the chat says \"{line}\" and it is on {Sec(back)} s later",
+            stays && line == "[Entwine] Intimate mode will start again by itself." && MathF.Abs(back - IntimateWatch.StartAfter) < 0.05f && service.Window.IsOpen);
+        chat = scene.Game.Chat.Count;
+        scene.Game.Command("intimate off");
+        scene.Frame();
+        scene.Game.Command("intimate off");
+        SceneCheck($"/entwine intimate off: \"{string.Join("\", \"", scene.Game.Chat.Skip(chat))}\"",
+            !state.Active && scene.Game.Chat.Skip(chat).SequenceEqual(["[Entwine] Left intimate mode.", "[Entwine] Intimate mode is not on."]));
+        scene.Away();
+        scene.Run(IntimateWatch.LeftFor + 0.5f);
+        chat = scene.Game.Chat.Count;
+        scene.Game.Command("intimate");
+        SceneCheck($"apart, /entwine intimate says \"{(scene.Game.Chat.Count > chat ? scene.Game.Chat[^1] : string.Empty)}\"", scene.Game.Chat.Count == chat + 1 && scene.Game.Chat[^1] == "[Entwine] Intimate mode is not on." && !state.Active);
+        scene.Together();
+        scene.Until(() => state.Active, 4f);
 
         // A change of zone: whoever sets the speed forgets, and is not asked to give anything back.
         var gaveBack = scene.Pace.GaveBack;

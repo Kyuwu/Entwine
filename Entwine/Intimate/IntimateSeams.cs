@@ -2,8 +2,8 @@ using Entwine.Deform;
 
 namespace Entwine.Intimate;
 
-// The seams of intimate mode: what the parts built beside each other hand to one another. Each is written down in
-// INTIMATE-INTERFACES.md at the top of the repository; change one only together with that file.
+// The seams of intimate mode: what its parts hand to one another (the speed writer, pairing), besides the state
+// itself (Deform\Climax.cs, IntimateState) and the menu's view (Windows\IntimateView.cs).
 
 /// <summary> One of the two characters whose looping animation plays at the pace, as the game has it this frame. </summary>
 /// <param name="Character"> Where the character is in the game's memory this frame (a Character*); 0 while it is not drawn. Never keep it for a later frame. </param>
@@ -18,7 +18,7 @@ internal readonly record struct PaceTarget(nint Character, int ObjectIndex, ulon
 }
 
 /// <summary>
-/// Whoever sets the speed of the game's own animations (stage 3, Interop.AnimSpeed). Called from the render hook with
+/// Whoever sets the speed of the game's own animations (Interop.AnimSpeed). Called from the render hook with
 /// Deformer.Gate held, on the thread the game draws on. It writes to these two characters and to no other, and only on
 /// this computer. While there is none (the hook is off, or was never built), the pace still drives Entwine's own
 /// motion and the menu says so.

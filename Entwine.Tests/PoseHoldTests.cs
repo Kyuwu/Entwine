@@ -6,11 +6,11 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// A held pose as the game shows it, from the field: the user stood in Stand pose 4 (emote 107: its loop is animation
-/// 3182, led in by 3181) for minutes, and her animation slots showed 3181 for a fraction of a second, then nothing,
-/// then 3181 again, over and over. Her companion, which does what she does, stopped the pose at every gap and started
-/// it again at every return, every 0.1 to 0.5 s; the log said "plays a looping emote" anew each time. The on and off
-/// times below are the ones the log showed. A loop is only over once it has not shown for <see cref="LoopHold.HoldSeconds"/>.
+/// A held pose as the game shows it: a character in Stand pose 4 (emote 107: its loop is animation 3182, led in by
+/// 3181) for minutes has animation slots that show 3181 for a fraction of a second, then nothing, then 3181 again,
+/// over and over. Read as it is, a companion that does what its owner does stops the pose at every gap and starts it
+/// again at every return, every 0.1 to 0.5 s, and the log says "plays a looping emote" anew each time. The on and off
+/// times below are measured in the game. A loop is only over once it has not shown for <see cref="LoopHold.HoldSeconds"/>.
 /// </summary>
 internal static class PoseHoldTests
 {

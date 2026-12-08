@@ -106,7 +106,7 @@ internal static class Program
     private const string ExtraTally = "\u0001extra ";
 
     /// <summary> Parts of the whole run that say only how many of their checks failed, in the order of the whole run. </summary>
-    private static readonly string[] Extras = ["intimate", "speed"];
+    private static readonly string[] Extras = ["intimate", "idle", "speed"];
 
     /// <summary> Some parts of the whole run, in the order of the whole run: checks, the mouse, the pictures. </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -135,6 +135,12 @@ internal static class Program
             Console.WriteLine($"{ExtraTally}intimate {PairingChecks.RunIntimate(output, fonts)}");
         }
 
+        if (parts.Contains("idle"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "idle");
+            Console.WriteLine($"{ExtraTally}idle {PairingChecks.RunIntimateIdle()}");
+        }
+
         if (parts.Contains("speed"))
         {
             Console.WriteLine(PairingChecks.PartBegins + "speed");
@@ -158,7 +164,7 @@ internal static class Program
         ["spoof"],
         ["shots"],
         ["auto", "acts"],
-        ["pairs", "online", "stroke", "paircompanions", "settings", "around", "mouse", "intimate", "speed"],
+        ["pairs", "online", "stroke", "paircompanions", "settings", "around", "mouse", "intimate", "idle", "speed"],
     ];
 
     /// <summary>
@@ -307,7 +313,7 @@ internal static class Program
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunLook(string output, string fonts)
-        => AnimSpeedChecks.Run() + Shots.RunLook(output, fonts) + Shots.RunIntimateScene(output, fonts) + PairingChecks.RunIntimate(output, fonts) > 0 ? 1 : 0;
+        => AnimSpeedChecks.Run() + Shots.RunLook(output, fonts) + Shots.RunIntimateScene(output, fonts) + PairingChecks.RunIntimate(output, fonts) + PairingChecks.RunIntimateIdle() > 0 ? 1 : 0;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunScene(string output, string fonts) => Shots.RunIntimateScene(output, fonts) > 0 ? 1 : 0;
@@ -333,6 +339,7 @@ internal static class Program
         var failed = PairingChecks.Run();
         failed += PairingChecks.RunMouse(output, fonts);
         failed += PairingChecks.RunIntimate(output, fonts);
+        failed += PairingChecks.RunIntimateIdle();
         failed += AnimSpeedChecks.Run();
         var shots = Shots.Run(output, dalamud, fonts);
         return failed > 0 ? 1 : shots;

@@ -450,11 +450,12 @@ internal sealed class PairService : IDisposable
             return;
 
         // The boxes are for two things, each with its own switch: what hands do (pets and holds), and intimate mode
-        // (adult content, its own switch and its sharing all on). With one of the two off the boxes stay for the
+        // (adult content, its own switch and its sharing all on, and only while it could begin, is on, or has just
+        // ended: nothing is asked of the mailbox for it otherwise). With one of the two off the boxes stay for the
         // other, and the live work is told which, so pets and holds switched off still means none goes out or plays.
         var acts = config.ActsEnabled;
         var hearActs = acts && config.AcceptFromPairs;
-        var intimate = deformer.Intimate is { Sharing: true };
+        var intimate = deformer.Intimate is { Sharing: true, Engaged: true };
         var tell = new List<PairLink>();
         var hear = new List<PairLink>();
         if ((acts || intimate) && Identity.Length > 0)
@@ -510,8 +511,8 @@ internal sealed class PairService : IDisposable
         }
     }
 
-    // These two rounds run many times a second, and used to swallow whatever went wrong without a word. Now the log
-    // hears of it: the first time, and then at most once a minute with how often it came (see Faults).
+    // These two rounds run many times a second, so whatever goes wrong in them is told to the log the first time,
+    // and then at most once a minute with how often it came (see Faults).
     private static readonly Faults LiveFaults = new();
 
     private static void LiveFailed(string what, Exception e)
@@ -558,7 +559,7 @@ internal sealed class PairService : IDisposable
 
     public long JustPairedAt { get; private set; }
 
-    /// <summary> The three words of the pair just made; both sides get the same ones. Checked offline, no longer shown. </summary>
+    /// <summary> The three words of the pair just made; both sides get the same ones. Checked offline; the windows do not show them. </summary>
     public string[] JustPairedWords { get; private set; } = [];
 
     /// <summary>

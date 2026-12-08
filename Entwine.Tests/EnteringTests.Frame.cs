@@ -7,14 +7,14 @@ namespace Entwine.Tests;
 
 /// <summary>
 /// Seen in the game: the log said the opening went 4 cm out a side and the body reacted, yet neither showed while the
-/// bulge did. These run the engine's whole frame on a body laid out as the user's (Rue+ on a skeleton with
-/// nofflebones: the opening's side bones hang on the hips with bones of their own on them, turned as that skeleton has
-/// them, its own plug, arms and hands), still and thrusting, and read the pose as the game would draw it: after
-/// everything the engine wrote in the frame. What was asked has to be what is held.
+/// bulge did. These run the engine's whole frame on a body laid out as Rue+ on a skeleton with nofflebones (the
+/// opening's side bones hang on the hips with bones of their own on them, turned as that skeleton has them; its own
+/// plug, arms and hands), still and thrusting, and read the pose as the game would draw it: after everything the
+/// engine wrote in the frame. What was asked has to be what is held.
 /// </summary>
 internal static partial class EnteringTests
 {
-    /// <summary> The crotch of the user's skeleton (nofflebones + YAS for c0801), in model space, against its iv_omanko. </summary>
+    /// <summary> The crotch of a nofflebones + YAS skeleton for c0801, in model space, against its iv_omanko. </summary>
     private static readonly (string Name, string Parent, Vector3 Off, Quaternion Rot)[] RueCrotch =
     [
         ("iv_inshin_l", "j_kosi", new Vector3(0.0062f, -0.0043f, 0.0049f), new Quaternion(-0.403f, 0.581f, 0.403f, -0.581f)),
@@ -30,7 +30,7 @@ internal static partial class EnteringTests
     ];
 
     /// <summary>
-    /// The user's body as far as being entered goes: <see cref="Body"/>'s spine, legs, belly and face, the crotch as in
+    /// The Rue+ body as far as being entered goes: <see cref="Body"/>'s spine, legs, belly and face, the crotch as in
     /// <see cref="RueCrotch"/>, a plug of its own pointing forward, arms with hands, and the face's brows, lids and lips.
     /// </summary>
     private static FakeCharacter RueBody(Vector3 position, float yaw)
@@ -155,14 +155,14 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> Runs the user's body with the plug in: held still at a depth, or thrusting between two. Hands and everything on. </summary>
+    /// <summary> Runs the Rue+ body with the plug in: held still at a depth, or thrusting between two. Hands and everything on. </summary>
     private static (FrameWatch Watch, World World, Member Body) RunRue(float near, float far, float period, float seconds, Action<Member>? setUp = null, Func<int, bool>? emoting = null)
     {
         using var plugBody = PlugBody(Vector3.Zero, 0f);
         using var body = RueBody(At(0.30f), 180f);
         var world = new World { Reactions = true, HandsEnabled = true };
-        world.Add(plugBody, "Chocowo");
-        var b = world.Add(body, "Chocola");
+        world.Add(plugBody, "Mira Sol");
+        var b = world.Add(body, "Aria Vale");
         setUp?.Invoke(b);
         Glide(world, body, At, 0.30f, far, 1.5f);
         world.Run(120);

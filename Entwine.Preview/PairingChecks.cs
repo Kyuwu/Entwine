@@ -144,7 +144,7 @@ internal static partial class PairingChecks
         byHand.Prepare();
         Check("settings: setting up other characters by hand starts off, and goes off once for older settings", !fresh.DebugSetups && !byHand.DebugSetups);
 
-        // Asked for by the user: every place others may touch is on from the start, for everything a hand may do.
+        // Every place others may touch is on from the start, for everything a hand may do.
         var open = new Configuration();
         open.Prepare();
         var mine = open.SetupFor("Somebody New");

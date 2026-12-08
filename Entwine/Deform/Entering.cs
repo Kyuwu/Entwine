@@ -331,7 +331,7 @@ internal sealed partial class LinkEngine
                 e.Light = false;
                 e.AskedOut = 0f;
                 e.PumpIn = e.PumpTip = 1f;
-                FadeFill(e, dt);
+                FadeFill(member, e, dt);
             }
         }
 

@@ -6,8 +6,8 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Asked for in the game: a plug that is in no socket was stiff as a spear, and went straight through a body it was
-/// pushed against. Now it folds up along the body for as long as it is there, springs back after without a jolt,
+/// A plug that is in no socket used to be stiff as a spear, and went straight through a body it was pushed
+/// against. Now it folds up along the body for as long as it is there, springs back after without a jolt,
 /// lags a little behind its own body's moves, and a plug in a socket does just as it did.
 /// </summary>
 internal static partial class EnteringTests

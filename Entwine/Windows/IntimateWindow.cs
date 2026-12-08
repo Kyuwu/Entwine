@@ -45,7 +45,7 @@ internal sealed class IntimateWindow : Window
     private (IntimateStage Stage, IntimateBy By, IntimateMove Move, int Pace) pressFor;
     private float pressAge = float.MaxValue;
 
-    /// <summary> How long a press shows in the line of status before a note takes its place again, in seconds. </summary>
+    /// <summary> How long a press shows in the line of status, in seconds: then the note, or what either can do, takes its place again. </summary>
     private const float PressShows = 4f;
 
     /// <summary> For the offline preview's checks: the line of status as it was drawn last. </summary>
@@ -266,7 +266,7 @@ internal sealed class IntimateWindow : Window
                 DrawClimax(centre, across * 0.5f);
                 break;
             case IntimateStage.After:
-                if (RoundButton("again", centre, across * 0.5f, FontAwesomeIcon.Redo, "Again", Theme.Blue, "Goes on, for both of you.", view.MayAgain, Ready(view.AgainIn, view.StageLength)))
+                if (RoundButton("again", centre, across * 0.5f, FontAwesomeIcon.Redo, "Again", Theme.Blue, "Starts again, for both of you.", view.MayAgain, Ready(view.AgainIn, view.StageLength)))
                     view.Again?.Invoke();
                 break;
             default:
@@ -477,18 +477,21 @@ internal sealed class IntimateWindow : Window
             IntimateStage.After when !view.MayAgain => "Resting.",
             IntimateStage.After => view.InStep ? "Resting. Either of you can go again." : "Resting. Go again when you like.",
 
-            // Going at a pace: what cannot work right now is said, but a press of a moment ago comes first.
-            _ when view.Note.Length > 0 && !fresh => view.Note,
+            // Going at a pace: a press of a moment ago comes first, for a few seconds; then what cannot work right
+            // now, or else what either of the two can do.
+            _ when !fresh => view.Note.Length > 0 ? view.Note : Idle(),
             _ => view.LastMove switch
             {
                 IntimateMove.Slower => theirs ? $"{them} slowed down." : "You slowed down.",
                 IntimateMove.Faster => theirs ? $"{them} sped up." : "You sped up.",
                 IntimateMove.HeldBack => theirs ? $"{them} held back." : "You held back.",
-                IntimateMove.Again => theirs ? $"{them} went on." : "Going again.",
-                _ => view.InStep ? "Either of you can set the pace." : "You set the pace.",
+                IntimateMove.Again => theirs ? $"{them} started again." : "You started again.",
+                _ => Idle(),
             },
         };
     }
+
+    private string Idle() => view.InStep ? "Either of you can set the pace." : "You set the pace.";
 
     /// <summary> The first of somebody's names: "Mira" of "Mira Sol". </summary>
     private static string FirstName(string name)

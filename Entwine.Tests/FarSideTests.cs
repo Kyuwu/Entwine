@@ -10,8 +10,8 @@ namespace Entwine.Tests;
 /// <summary>
 /// A hand put on a place that lies on the far side of its own shoulder from where the animation has the hand, as
 /// when somebody stands inside him with her head just above his shoulder: the way there goes round the shoulder, not
-/// through it. From the third review: that way is up to a metre long against some 70 cm straight across, and done in
-/// the same time the hand went 12 to 16.5 cm in a frame; and with the two ways from the shoulder nearly opposite,
+/// through it. That way is up to a metre long against some 70 cm straight across. Done in the time of the straight
+/// way, the hand used to go 12 to 16.5 cm in a frame; and with the two ways from the shoulder nearly opposite,
 /// which way round it went was down to chance, so the wrist could swing 37 cm behind his back to reach a head right
 /// above his shoulder. Now the hand goes no faster than an arm's own pace along the way it goes, round in front of him.
 /// </summary>
@@ -50,7 +50,7 @@ internal static unsafe class FarSideTests
             using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
             using var three = FakeCharacter.WithSockets(new Vector3(x, 0f, z), yaw, 1.05f);
             var world = new World { HandsEnabled = true, PlainHands = true };
-            var a = world.Add(one, "Chocola");
+            var a = world.Add(one, "Aria Vale");
             var c = world.Add(three, "Third");
             a.Setup.Hugs = c.Setup.Hugs = false;
             foreach (var hand in a.Setup.Hands!.Concat(c.Setup.Hands!))
@@ -97,12 +97,11 @@ internal static unsafe class FarSideTests
     }
 
     /// <summary>
-    /// The first review's three-character fuzz, where the third review found these fades: two others walk about him
-    /// and turn, everybody sways, his hands are put on places of either (or lifted) and hugs are switched on and off
-    /// at random, for 40 seconds a seed. No frame moves a wrist of any of the three by 8 cm or more, nor kicks one by
-    /// 5, nor moves an elbow by 10 (before: wrists 12 to 16.5 cm with seeds 4, 7 and 12, elbows up to 19). Elbows get
-    /// more room: one still swings round the arm a little quickly where the animation holds the arm almost straight
-    /// and the hand starts or ends a move.
+    /// A three-character fuzz: two others walk about him and turn, everybody sways, his hands are put on places of
+    /// either (or lifted) and hugs are switched on and off at random, for 40 seconds a seed. No frame moves a wrist of
+    /// any of the three by 8 cm or more, nor kicks one by 5, nor moves an elbow by 10 (before: wrists 12 to 16.5 cm
+    /// with seeds 4, 7 and 12, elbows up to 19). Elbows get more room: one still swings round the arm a little quickly
+    /// where the animation holds the arm almost straight and the hand starts or ends a move.
     /// </summary>
     private static void Fuzz(T t)
     {

@@ -9,8 +9,8 @@ namespace Entwine.Tests;
 
 /// <summary>
 /// Intimate mode as the plugin wires it, without the game: the menu's view filled from the real state through the
-/// bridge and its buttons pressing the state (stage 1), and when it begins and ends at 30, 60 and 144 frames a second
-/// (stage 2). Bodies come into it only where the engine's own account of "a plug is in" matters
+/// bridge and its buttons pressing the state, and when it begins and ends at 30, 60 and 144 frames a second.
+/// Bodies come into it only where the engine's own account of "a plug is in" matters
 /// (EnteringTests.IntimateStart.cs). Run alone with the word "mode".
 /// </summary>
 internal static class IntimateModeTests
@@ -28,6 +28,11 @@ internal static class IntimateModeTests
         HeldBack(t);
         Partner(t);
         LateHoldBack(t);
+        Overridden(t);
+        Retimed(t);
+        Replaced(t);
+        HeldBackTwice(t);
+        ToyHandsBack(t);
         OffIsOff(t);
         Notes(t);
         Codes(t);
@@ -61,7 +66,7 @@ internal static class IntimateModeTests
         t.Check($"mode, the menu's line: nothing loops: \"{IntimateBridge.NoLoopNote}\", whether the speed could be set or not",
             IntimateBridge.NoteFor(true, false, true) == "No looping animation to slow." && IntimateBridge.NoteFor(true, false, false) == IntimateBridge.NoLoopNote);
         t.Check($"mode, the menu's line: an animation loops but its speed cannot be set: \"{IntimateBridge.NoSpeedNote}\"",
-            IntimateBridge.NoteFor(true, true, false) == "Animation speed cannot be set here.");
+            IntimateBridge.NoteFor(true, true, false) == "The pace moves only Entwine's own motion.");
     }
 
     // ---- the code a setup gives ----
@@ -108,7 +113,7 @@ internal static class IntimateModeTests
             ShareCode.EncodeForPairs(changed, adult: true, intimate: false) == ShareCode.EncodeForPairs(plain) && ShareCode.EncodeForPairs(changed) != ShareCode.EncodeForPairs(plain));
     }
 
-    // ---- stage 1: the menu on the state ----
+    // ---- the menu on the state ----
 
     private static void Names(T t)
     {
@@ -120,6 +125,8 @@ internal static class IntimateModeTests
             run.View is { Active: true, Stage: IntimateStage.Going, Pace: 3, PaceLabel: "Normal" } && run.State.Speed == 1f && IntimatePace.Start == 3);
         t.Check("mode, names: nobody has pressed anything yet", run.View is { LastBy: IntimateBy.Nobody, LastMove: IntimateMove.None } && run.Reached.Count == 0);
 
+        run.To(IntimatePhase.Build);
+        t.Check($"mode, names: during the build-up the pace reads \"{run.View.PaceLabel}\", as the line under it says", run.View is { Stage: IntimateStage.BuildUp, PaceLabel: "Building up", Pace: 3 });
         run.To(IntimatePhase.Climax);
         t.Check($"mode, names: during the climax the pace reads \"{run.View.PaceLabel}\"", run.View is { Stage: IntimateStage.Climax, PaceLabel: "Together", Pace: 3 });
         run.To(IntimatePhase.After);
@@ -418,18 +425,35 @@ internal static class IntimateModeTests
             // climax itself comes in (the hips press in within half a second: 3 of the whole a second at the most);
             // gone in one frame would be 39 or more.
             var (steepest, last) = (0f, ahead.State.BodyOf(own: true));
+            var (beatSteepest, tauOff, played, otherPulse) = (0f, 0f, 0, false);
             var frames = (int)MathF.Ceiling((IntimateState.EbbFor + 0.1f) * ahead.Fps);
             for (var k = 0; k < frames; k++)
             {
                 Both(1f / ahead.Fps);
                 var now = ahead.State.BodyOf(own: true);
                 steepest = MathF.Max(steepest, MathF.Max(MathF.Abs(now.Level - last.Level), MathF.Max(MathF.Abs(now.Face - last.Face), MathF.Abs(now.Press - last.Press))) * ahead.Fps);
+
+                // The pulse that was going on plays out: the swelling goes on along the plug frame by frame, what
+                // the body does with it comes down as it does in any pulse, and no other pulse comes.
+                beatSteepest = MathF.Max(beatSteepest, MathF.Abs(now.Beat - last.Beat) * ahead.Fps);
+                if (now.PulseNumber != 0 && now.PulseNumber == last.PulseNumber)
+                {
+                    tauOff = MathF.Max(tauOff, MathF.Abs(now.PulseTau - last.PulseTau - 1f / ahead.Fps));
+                    played++;
+                }
+                else if (now.PulseNumber != 0)
+                {
+                    otherPulse = true;
+                }
+
                 last = now;
             }
 
             var theirs = ahead.State.BodyOf(own: false);
             t.Check($"{at}): the bodies here ebb from where they were (level {F(was.Level)}, face {F(was.Face)}) in {F(IntimateState.EbbFor)} s, at most {F(steepest)} of the whole a second, and nothing stays",
                 last is { Level: 0f, Face: 0f, Press: 0f, PulseNumber: 0, PulseStrength: 0f, Breath: 0f } && theirs is { Level: 0f, Face: 0f, PulseNumber: 0 } && steepest > 0.2f && steepest < 3.2f);
+            t.Check($"{at}): {(was.PulseNumber > 0 ? $"the pulse that was on ({was.PulseNumber}, {F(was.PulseTau)} s in) plays out over {played} frames" : "no pulse had come")}, no other comes, and what the body does with it never goes faster than in a pulse ({F(beatSteepest)} a second)",
+                !otherPulse && tauOff < 1e-4f && beatSteepest < 7.6f && (was.PulseNumber == 0 || played > 0.2f * ahead.Fps));
 
             // And Climax pressed again at once on the screen behind is a climax on both.
             behind.Press(ClimaxButton);
@@ -440,6 +464,169 @@ internal static class IntimateModeTests
             t.Check($"{at}): Climax pressed again at once is a climax on both screens",
                 ahead.State.Now.Phase == IntimatePhase.Climax && behind.State.Now.Phase == IntimatePhase.Climax && ahead.View.LastMove == IntimateMove.Climax);
         }
+    }
+
+    /// <summary>
+    /// The partner changed the pace before they heard of the Climax pressed here, and their change came later: the
+    /// climax is called off on both, and this screen says it as the change of pace it was, as the partner's own does.
+    /// </summary>
+    private static void Overridden(T t)
+    {
+        IntimateRun Pressed(params IntimateButton[] theirs)
+        {
+            var run = new IntimateRun { Paired = false }.Begin();
+            run.Press(ClimaxButton);
+            var partner = new IntimateFlow();
+            partner.Merge(new IntimateShared(0, (byte)IntimatePace.Start, false, 0), run.Micros, true);
+            foreach (var button in theirs)
+                partner.Press(button, run.Micros);
+            lock (run.Gate)
+            {
+                run.State.Hear(IntimateWire.Says.On, partner.Share(run.Micros), run.Micros, true, run.Micros);
+                run.Fill();
+            }
+
+            return run;
+        }
+
+        // One press of theirs against the Climax here has the same number: the climax counts first, on both screens.
+        var one = Pressed(Faster);
+        var fasterSlower = Pressed(Faster, Slower);
+        var faster = Pressed(Slower, Faster, Faster);
+        var slower = Pressed(Faster, Slower, Slower);
+        t.Check("mode, partner: one press of theirs against the Climax pressed here, not heard of yet: the climax counts", one.State.Flow.HasClimax && one.View is { LastBy: IntimateBy.You, LastMove: IntimateMove.Climax });
+        t.Check($"mode, partner: they pressed Faster and then Slower before they heard of the Climax pressed here: no climax, and it reads \"{fasterSlower.View.LastMove}\" as their screen does, not held back",
+            !fasterSlower.State.Flow.HasClimax && fasterSlower.View is { LastBy: IntimateBy.Them, LastMove: IntimateMove.Slower, Pace: 3 });
+        t.Check($"mode, partner: ...a step faster in the end: \"{faster.View.LastMove}\"", !faster.State.Flow.HasClimax && faster.View is { LastBy: IntimateBy.Them, LastMove: IntimateMove.Faster, Pace: 4 });
+        t.Check($"mode, partner: ...a step slower in the end is what holding back does: \"{slower.View.LastMove}\"", !slower.State.Flow.HasClimax && slower.View is { LastBy: IntimateBy.Them, LastMove: IntimateMove.HeldBack, Pace: 2 });
+    }
+
+    /// <summary>
+    /// The partner pressed Climax, and a later word of theirs says it began a moment earlier than first heard: the
+    /// climax as the bodies show it catches up, a little faster than the clock, and never jumps; at 30, 60 and 144
+    /// frames a second the same.
+    /// </summary>
+    private static void Retimed(T t)
+    {
+        foreach (var earlier in new[] { 40, 100, 300, 1500 })
+        {
+            var notes = new List<string>();
+            var good = true;
+            foreach (var fps in new[] { 30f, 60f, 144f })
+            {
+                var run = new IntimateRun { Paired = false, Fps = fps }.Begin();
+                var partner = new IntimateFlow();
+                partner.Merge(run.State.Share(run.Micros), run.Micros, true);
+                partner.Press(ClimaxButton, run.Micros);
+                lock (run.Gate)
+                    run.State.Hear(IntimateWire.Says.On, partner.Share(run.Micros), run.Micros, true, run.Micros);
+
+                // A quarter of a second into the first pulse, the same word heard again, this much earlier.
+                run.Wait(Climax.Lead + Climax.BuildFor + Climax.PulseAt[0] + 0.25f);
+                var said = partner.Share(run.Micros) with { ClimaxIn = (int)((run.State.Flow.ClimaxAt - run.Micros) / 1000) - earlier };
+                var before = run.State.Now.Climax;
+                lock (run.Gate)
+                    run.State.Hear(IntimateWire.Says.On, said, run.Micros, true, run.Micros);
+
+                // From here the shown climax goes on at most half as fast again as the clock (twice as fast while
+                // over a second out), and is where the word says within a second or two.
+                var (most, least, last, caught) = (0f, float.MaxValue, before, float.NaN);
+                var frames = (int)(3.5f * fps);
+                for (var k = 0; k < frames; k++)
+                {
+                    run.Frame();
+                    var now = run.State.Now.Climax;
+                    if (now.Pulse >= 0 && now.Pulse == last.Pulse)
+                    {
+                        var step = (now.PulseTau - last.PulseTau) * fps;
+                        (most, least) = (MathF.Max(most, step), MathF.Min(least, step));
+                    }
+
+                    if (float.IsNaN(caught) && run.State.Flow.ShownAt == run.State.Flow.ClimaxAt)
+                        caught = (k + 1) / fps;
+                    last = now;
+                }
+
+                var bound = earlier > 1000 ? 1f + 2f * IntimateFlow.CatchUp : 1f + IntimateFlow.CatchUp;
+                good &= most <= bound + 0.01f && least >= 0.99f && caught <= earlier / 1000f / IntimateFlow.CatchUp + 0.05f
+                        && run.State.Now.Phase == IntimatePhase.Climax && run.State.Times(run.Micros).Phase == IntimatePhase.Climax;
+                notes.Add($"{fps:F0} fps x{F(most)} at most, caught up after {F(caught)} s");
+            }
+
+            t.Check($"mode, the same climax heard {earlier} ms earlier in the middle of a pulse: the bodies catch up, never jump ({string.Join("; ", notes)})", good);
+        }
+    }
+
+    /// <summary> A newer climax heard in the middle of a pulse of the one before (the partner held back and pressed again): the pulse that was on plays out, the one before ebbs, the new one begins. </summary>
+    private static void Replaced(T t)
+    {
+        foreach (var fps in new[] { 30f, 60f, 144f })
+        {
+            var run = new IntimateRun { Paired = false, Fps = fps }.Begin().To(IntimatePhase.Climax);
+            run.Wait(Climax.PulseAt[0] + 0.25f);
+            var was = run.State.BodyOf(own: true);
+            var flow = run.State.Flow;
+            lock (run.Gate)
+                run.State.Hear(IntimateWire.Says.On, new IntimateShared((ushort)(flow.Rev + 2), (byte)(flow.Step - 1), true, 500, true), run.Micros, true, run.Micros);
+
+            var (steepest, beat, last, played, other) = (0f, 0f, was, 0, false);
+            for (var k = 0; k < (int)(1.6f * fps); k++)
+            {
+                run.Frame();
+                var now = run.State.BodyOf(own: true);
+                steepest = MathF.Max(steepest, MathF.Max(MathF.Abs(now.Level - last.Level), MathF.Max(MathF.Abs(now.Face - last.Face), MathF.Abs(now.Press - last.Press))) * fps);
+                beat = MathF.Max(beat, MathF.Abs(now.Beat - last.Beat) * fps);
+                if (now.PulseNumber == was.PulseNumber && now.PulseNumber == last.PulseNumber && now.PulseNumber > 0)
+                    played++;
+                else if (now.PulseNumber > 0 && now.PulseNumber != last.PulseNumber)
+                    other = true;
+                last = now;
+            }
+
+            t.Check($"mode, a newer climax heard in the middle of pulse {was.PulseNumber} at {fps:F0} fps: that pulse plays out ({played} frames), no other comes yet, nothing drops faster than {F(steepest)} of the whole a second (beat {F(beat)}), and the new climax is on",
+                played > 0.2f * fps && !other && steepest < IntimateState.DropMost + 0.01f && beat < 7.6f && run.State.Flow.HasClimax && run.State.Now.Phase == IntimatePhase.Build);
+        }
+    }
+
+    /// <summary>
+    /// Held back late in a build-up, Climax pressed again at once and held back again while the first still ebbs: the
+    /// second does not take away what is left of the first in one frame. Nothing goes down faster than
+    /// <see cref="IntimateState.DropMost"/> a second, at 30, 60 and 144 frames a second.
+    /// </summary>
+    private static void HeldBackTwice(T t)
+    {
+        foreach (var fps in new[] { 30f, 60f, 144f })
+        {
+            var run = new IntimateRun { Fps = fps }.Begin();
+            run.Press(ClimaxButton).Wait(Climax.Lead + 4f);
+            var built = run.State.BodyOf(own: true).Level;
+            run.Press(Slower).Press(ClimaxButton).Wait(0.3f);
+            var (steepest, last) = (0f, run.State.BodyOf(own: true));
+            run.Press(Slower);
+            for (var k = 0; k < (int)(2f * fps); k++)
+            {
+                run.Frame();
+                var now = run.State.BodyOf(own: true);
+                steepest = MathF.Max(steepest, MathF.Max(last.Level - now.Level, MathF.Max(last.Face - now.Face, last.Press - now.Press)) * fps);
+                last = now;
+            }
+
+            t.Check($"mode, held back twice at {fps:F0} fps: what the first build-up had brought (level {F(built)}) ebbs on through the second, never faster than {F(steepest)} of the whole a second, and nothing stays",
+                built > 0.3f && steepest <= IntimateState.DropMost + 0.01f && last is { Level: 0f, Face: 0f, Press: 0f } && !run.State.Flow.HasClimax);
+        }
+    }
+
+    /// <summary> After a climax that nobody calls Again on, a toy has its own pattern for ten seconds and then goes by what is felt again, however long the two rest. </summary>
+    private static void ToyHandsBack(T t)
+    {
+        var run = new IntimateRun().Begin().To(IntimatePhase.After);
+        run.Wait(Climax.ToyAfter - 0.5f);
+        var glowing = run.State.Toy;
+        run.Wait(0.6f);
+        var back = run.State.Toy;
+        run.Wait(60f);
+        t.Check($"mode, toys: after a climax a toy has the pattern for {Climax.ToyAfter:F0} s ({F(glowing)} at the end of it), then goes by what is felt (pattern {F(back)}, a minute later {F(run.State.Toy)}), resting all the while",
+            glowing is >= 0f and < 0.02f && back < 0f && run.State.Toy < 0f && run.State.Now.Phase == IntimatePhase.After && run.State.Active);
     }
 
     private static void OffIsOff(T t)
@@ -554,7 +741,7 @@ internal static class IntimateModeTests
         t.Check("mode, bodies: as it ends the two fade together, and then every body is as it was", fading && all.All(m => m.Climax.Equals(default(ClimaxBody))));
     }
 
-    // ---- stage 2: when it begins and ends ----
+    // ---- when it begins and ends ----
 
     private static void StartAndEnd(T t, float fps)
     {

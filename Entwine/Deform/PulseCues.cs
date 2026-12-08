@@ -3,7 +3,7 @@ using System;
 namespace Entwine.Deform;
 
 // When each pulse of a climax reaches the tip of the plug: the moment for a sound or an effect. Nothing uses these
-// yet; a sound and an effect of the user's own can be hung on them later. No game, no bones: only the clock.
+// yet; a sound or an effect can be hung on them later. No game, no bones: only the clock.
 
 /// <summary> One pulse reaching the tip. </summary>
 /// <param name="Pulse"> Which pulse of the climax, from 1. </param>

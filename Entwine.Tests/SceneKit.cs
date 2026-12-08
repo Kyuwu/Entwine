@@ -7,7 +7,7 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// What the checks of a hug's and a placed hand's steadiness share: the scene the user tested in the field, a way to
+/// What the checks of a hug's and a placed hand's steadiness share: a scene of two players with hugs on, a way to
 /// sway a body as an idle animation does, and ways to catch a bone jumping or a hand changing hands back and forth.
 /// </summary>
 internal static class SceneKit
@@ -26,9 +26,8 @@ internal static class SceneKit
     public static readonly (string Name, int Partial)[] Arms = [("j_ude_b_r", 0), ("j_ude_b_l", 0), ("j_te_r", 0), ("j_te_l", 0)];
 
     /// <summary>
-    /// The user's settings in the field on the first body ("Chocola", the user's own): hugs on, right hand takes hold
-    /// from 60 cm, left from 20, both reach out at 20 cm, waist and thighs offered. The second ("Emi", a pair): hugs on
-    /// and six places offered, as the friend had.
+    /// The first body (the user's own): hugs on, right hand takes hold from 60 cm, left from 20, both reach out at
+    /// 20 cm, waist and thighs offered. The second (a pair): hugs on and six places offered.
     /// </summary>
     public static (World World, Member A, Member B) FieldScene(FakeCharacter one, FakeCharacter two, bool emiFirst = false)
     {

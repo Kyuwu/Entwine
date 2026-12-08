@@ -8,7 +8,7 @@ namespace Entwine.Tests;
 
 /// <summary>
 /// Who has a hand: one thing at a time, in one order (a placed hand, a hug, holding hands, reaching out), and each
-/// keeps the hand until it is over. Checked as the rule itself, and through an evening like the one in the field:
+/// keeps the hand until it is over. Checked as the rule itself, and through a scripted evening:
 /// two players with hugs on, the user's right hand taking hold from 60 cm and the left from 20, both reaching out
 /// at 20 cm, hands put on the friend while the two hug, then stepping back and walking off.
 /// </summary>
@@ -128,7 +128,7 @@ internal static class OwnerTests
     }
 
     /// <summary>
-    /// Twenty seconds in the field, scripted: the friend walks up and they hug, swaying; the user puts both hands on
+    /// Twenty seconds of play, scripted: the friend walks up and they hug, swaying; the user puts both hands on
     /// her during the hug (a shoulder and the waist), later lifts the one on the shoulder; she steps back, so the hug
     /// ends and the hands are free to hold; then she walks off. Every frame, every hand is checked.
     /// </summary>
@@ -137,32 +137,32 @@ internal static class OwnerTests
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, 1.0f), 180f, 0.94f);
         var world = new World { HandsEnabled = true };
-        var chocola = world.Add(one, "Chocola");
-        chocola.IsLocal = true;
-        chocola.Setup.Hugs = true;
-        chocola.Setup.Plugs = [];
-        var right = chocola.Setup.Hands![Right];
-        var left = chocola.Setup.Hands[Left];
+        var aria = world.Add(one, "Aria Vale");
+        aria.IsLocal = true;
+        aria.Setup.Hugs = true;
+        aria.Setup.Plugs = [];
+        var right = aria.Setup.Hands![Right];
+        var left = aria.Setup.Hands[Left];
         right.GrabDistance = 0.6f;
         left.GrabDistance = 0.2f;
-        foreach (var hand in chocola.Setup.Hands)
+        foreach (var hand in aria.Setup.Hands)
         {
             hand.Touch = true;
             hand.TouchDistance = 0.2f;
         }
 
-        var emi = world.Add(two, "Emi");
-        emi.Kin = Kin.Pair;
-        emi.Setup.Hugs = true;
+        var brio = world.Add(two, "Brio Two");
+        brio.Kin = Kin.Pair;
+        brio.Setup.Hugs = true;
         foreach (var id in new[] { PartTemplates.Thighs, PartTemplates.Cheeks, PartTemplates.Head, PartTemplates.Shoulders, PartTemplates.Waist, PartTemplates.Hips })
-            PartTemplates.Set(emi.Setup, id, true);
-        PartTemplates.Set(chocola.Setup, PartTemplates.Waist, true);
-        PartTemplates.Set(chocola.Setup, PartTemplates.Thighs, true);
+            PartTemplates.Set(brio.Setup, id, true);
+        PartTemplates.Set(aria.Setup, PartTemplates.Waist, true);
+        PartTemplates.Set(aria.Setup, PartTemplates.Thighs, true);
 
         var sway = new Sway(two);
-        chocola.Sync();
-        emi.Sync();
-        var hands = chocola.Hands.Concat(emi.Hands).ToList();
+        aria.Sync();
+        brio.Sync();
+        var hands = aria.Hands.Concat(brio.Hands).ToList();
         var last = hands.ToDictionary(h => h, _ => HandUse.None);
         var owners = hands.ToDictionary(h => h, _ => HandUse.None);
         var freedAt = hands.ToDictionary(h => h, _ => (Frame: -1000, From: HandUse.None));
@@ -189,8 +189,8 @@ internal static class OwnerTests
             // The user puts both hands on her during the hug, and later lifts the one on her shoulder.
             if (k == 6 * 60)
             {
-                (right.PinTo, right.PinSpot) = ("Emi", "Left shoulder");
-                (left.PinTo, left.PinSpot) = ("Emi", "Right side of the waist");
+                (right.PinTo, right.PinSpot) = ("Brio Two", "Left shoulder");
+                (left.PinTo, left.PinSpot) = ("Brio Two", "Right side of the waist");
             }
             else if (k == 10 * 60)
             {
@@ -254,14 +254,14 @@ internal static class OwnerTests
                 }
             }
 
-            if (world.Notes.Skip(notes).Any(n => n.StartsWith("Chocola lets go of the hug", StringComparison.Ordinal)))
+            if (world.Notes.Skip(notes).Any(n => n.StartsWith("Aria Vale lets go of the hug", StringComparison.Ordinal)))
                 endedAt = s;
         }
 
         // What should have happened along the way.
         var notesAll = world.Notes;
-        var hugs = notesAll.Count(n => n == "Chocola hugs Emi");
-        var ends = notesAll.Count(n => n.StartsWith("Chocola lets go of the hug", StringComparison.Ordinal));
+        var hugs = notesAll.Count(n => n == "Aria Vale hugs Brio Two");
+        var ends = notesAll.Count(n => n.StartsWith("Aria Vale lets go of the hug", StringComparison.Ordinal));
         t.Check($"who has a hand, an evening: one hug, which ends once, when she steps back ({hugs} hugs, {ends} ends, at {endedAt:F2} s)", hugs == 1 && ends == 1 && endedAt > 13f);
         t.Check($"who has a hand, an evening: a hand is moved by one thing at a time ({twoMovers} hand-frames with two)", twoMovers == 0);
         t.Check($"who has a hand, an evening: nothing later in the order takes a hand something earlier has ({(tookFromEarlier.Count == 0 ? "never" : string.Join("; ", tookFromEarlier))})", tookFromEarlier.Count == 0);

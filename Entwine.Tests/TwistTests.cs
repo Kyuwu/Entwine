@@ -78,7 +78,7 @@ internal sealed class TwistMeter
 }
 
 /// <summary>
-/// Seen in the game (0.12.0.0): "the hands sometimes do a 360 twist too with holding". Holds of every kind are played
+/// Seen in the game (0.12.0.0): hands sometimes made a whole turn round while holding. Holds of every kind are played
 /// here, begun, kept, moved under and ended, and each arm's hand and forearm are watched with a <see cref="TwistMeter"/>
 /// for winding: turning further than <see cref="WindTravel"/> within a second beyond what the animation does, or
 /// ending up further round than <see cref="RightRound"/> from where the animation has it.

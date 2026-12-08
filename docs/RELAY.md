@@ -1,9 +1,10 @@
 # The mailbox (Entwine.Relay)
 
-Entwine's own pairing lets two players share their characters' setups without any other plugin. The two plugins
-never talk directly: each leaves its setup, locked, in a small mailbox online and picks up the other's from there.
+Entwine's own pairing lets two players share their setups, their companions, what their hands do and intimate
+mode, without any other plugin. The two plugins never talk directly: each leaves what it shares, locked, in a small
+mailbox online and picks up the other's from there.
 
-Pairing is off until a player turns it on (Settings, Pairs). While it is off, Entwine connects to nothing.
+Pairing is off until a player turns it on (Settings, Pairs). While it is off, Entwine sends nothing online.
 
 ## Pairing
 
@@ -47,24 +48,39 @@ kilobyte, written only to pairs in sight, on change and every two minutes. A com
 its exact look (1 to 3 KB) in a look box of its own, written when it changes; one too big is not sent and the pair
 sees the plain look.
 
-**What hands do** goes in live boxes, with Pet and hold on: one per pair and direction, always 349 bytes, locked
-the same way. Each holds the last few pets and the holds going on, with where and how firmly, inside the lock.
-Written when something happens and every second during a hold; read like setups. A pet is played only if it
-happened within 0.4 s by the mailbox's clock, and a hold ends after 3 s without word. So a mailbox can at worst
-replay a recent pet once or keep a hold showing for 3 s; it can't make one up. The receiver checks its own
-player's settings before anything plays.
+**Live boxes** carry what happens right now: one per pair and direction, always 349 bytes, locked the same way,
+written only to pairs in sight and read like setups. They are used with Pet and hold on, or with intimate mode
+shared. A live box nobody writes is gone after 20 seconds.
+
+**What hands do**, with Pet and hold on: the last few pets and the holds going on, with where and how firmly,
+inside the lock. It goes to the one touched and, if they allow it ("My pairs may see it"), to your other pairs in
+sight. Written when something happens and every second during a hold. A pet is played only if it happened within
+0.4 s by the mailbox's clock, and a hold ends after 3 s without word. So a mailbox can at worst replay a recent pet
+once or keep a hold showing for 3 s; it can't make one up. The receiver checks its own player's settings before
+anything plays.
+
+**Intimate mode**, with adult content, intimate mode and "Share with my partner" (Settings, Intimate) all on: while
+it is on with a pair you share with, your live box for that partner holds one more record of 30 bytes. Nobody
+else's box gets it. It says whether the mode is on or over, the pace, a change number, and the climax: when it
+starts (or how long ago it did) and which of you pressed it. Written at once when something changes and every
+second while the mode is on, also with Pet and hold off. The partner's plugin takes it only while its own screen
+has the two of you in intimate mode, only within 3 s by the mailbox's clock, and never from a box older than the
+last one it read. A record never starts intimate mode: each screen starts it from what it sees itself. So a mailbox
+can at worst hold changes back or put the two screens a few seconds apart; it can't make a change up.
 
 ## What the mailbox sees
 
 - Locked boxes of up to 4096 bytes under addresses that mean nothing to it. No request carries a name, world,
   account or content id.
-- Your IP address and when you read or write, like any web server.
+- Your IP address and when you read or write, like any web server, and the Entwine version (in the User-Agent).
 - While two players pair: their meeting place address. Someone who suspects which two are pairing could check it.
 - With pair requests, being found or auto-pair on: lookups for nearby players. These are hashes of names, so
   someone with a list of names could work out who was near whom.
 - While pairing is on: a random token about once a minute, to count who is online. Kept in memory for two and a
-  half minutes, never on disk, not tied to a box or name.
-- With Pet and hold on: when live boxes are written, so roughly when two addresses touch. Never where or on whom.
+  half minutes, never on disk, not tied to a box or name. It is kept with your IP address only so one address
+  can't add more than 16.
+- With Pet and hold on or intimate mode shared: when live boxes are written, so roughly when two players touch or
+  are in intimate mode, and for how long. The boxes look the same either way and say nothing of where or on whom.
   Live boxes live in memory for 20 seconds.
 - It keeps no logs. Only setup boxes are saved to disk.
 
@@ -93,8 +109,8 @@ and put a web server with a certificate in front. Plugins only use `https://` (p
 
 | Variable | Meaning |
 | --- | --- |
-| `ASPNETCORE_URLS` | Where it listens, e.g. `http://+:8080` (the container's default). |
-| `ENTWINE_DATA` | File the setup boxes are saved to every five minutes and on shutdown. Unset: nothing survives a restart; plugins refill their boxes within 15 minutes. |
+| `ASPNETCORE_URLS` | Where it listens, e.g. `http://+:8080`. The container listens on 8080 without it. |
+| `ENTWINE_DATA` | File the setup boxes are saved to every five minutes (when they changed) and on shutdown. The container sets `/data/boxes.bin`. Unset: nothing survives a restart; plugins refill their boxes within 15 minutes. |
 | `ENTWINE_TRUST_PROXY` | Behind a reverse proxy: its addresses or networks, comma-separated, or `1` for any. The caller is then read from `X-Forwarded-For`. Leave unset when facing the internet. |
 
 To use another mailbox, both players of a pair set its address under Settings, Pairs, "The mailbox".
@@ -120,5 +136,5 @@ their own allowance (60 at once, 15 a second, 256 new per 10 minutes). Over a li
 ## Tests
 
 `Entwine.Tests` pairs two plugins through a mailbox in memory, including someone in the middle, tampered and
-replayed boxes, live boxes, the online count and auto-pair, and once through the real server. `Entwine.Preview`
-pairs and auto-pairs two whole plugins.
+replayed boxes, live boxes, intimate mode, the online count and auto-pair, and once through the real server.
+`Entwine.Preview` pairs and auto-pairs two whole plugins.

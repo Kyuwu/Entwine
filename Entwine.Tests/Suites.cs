@@ -104,6 +104,7 @@ internal static class Suites
         new("AroundTests", AroundTests.Run, 12, Waiting),
         new("IntimateModeTests", IntimateModeTests.Run, 13, Wrists),
         new("EnteringTests.RunClimax", EnteringTests.RunClimax, 13, Rest),
+        new("EnteringTests.RunTails", EnteringTests.RunTails, 13, Rest),
         new("PaceTests", PaceTests.Run, 13, Waiting),
         new("CueTests", CueTests.Run, 13, Waiting),
     ];

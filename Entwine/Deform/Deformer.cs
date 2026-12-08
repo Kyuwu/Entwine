@@ -612,8 +612,8 @@ internal sealed unsafe class Deformer
     }
 
     /// <summary>
-    /// Reads which animations belong to which emotes, once. The plugin has this done beside the game as it loads (see
-    /// Warmup), so the first upkeep run finds it done or under way; any thread.
+    /// Reads which animations belong to which emotes, once. The plugin has this done beside the game as it loads, so
+    /// the first upkeep run finds it done or under way; any thread.
     /// </summary>
     internal void BuildEmotes() => emotes.Build();
 
@@ -630,8 +630,8 @@ internal sealed unsafe class Deformer
         var inGPose = Plugin.ClientState.IsGPosing;
         string? announce = null;
 
-        // Once: which animations belong to which emotes. The render thread only reads it. Done here unless the
-        // plugin's warm-up has done it, or is doing it, already.
+        // Once: which animations belong to which emotes. The render thread only reads it. Done here unless it was
+        // done, or is under way, beside the game since the plugin loaded.
         emotes.Build();
 
         lock (Gate)
@@ -1164,7 +1164,10 @@ internal sealed unsafe class Deformer
 
         var switches = enabled && stepped && config.AdultContent && config.IntimateMode;
         if (!switches && !service.Busy)
+        {
+            service.Idle(dt);
             return;
+        }
 
         var state = service.State;
         var own = stepped && LocalName.Length > 0 ? Find(LocalName) : null;
@@ -1191,7 +1194,7 @@ internal sealed unsafe class Deformer
         }
 
         var with = SceneOf(state.ShownPartner as Member);
-        service.Stepped(was, TargetOf(own), TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt);
+        service.Stepped(was, TargetOf(own), TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt, seen.Allowed && seen.In);
     }
 
     private void Finish()

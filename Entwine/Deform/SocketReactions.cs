@@ -13,7 +13,7 @@ internal sealed partial class LinkEngine
     /// <summary>
     /// At full reaction, in degrees: the back arching, the head going back and aside, the hips tilting, the thighs
     /// opening, the feet pointing and the toes curling. Enough to be seen through an animation that moves the body
-    /// itself: seen in the game, the 4 to 5 degrees of arch and head a body got of 9 and 8 did not show.
+    /// itself: in the game, an arch and a head turn of 4 to 5 degrees do not show.
     /// </summary>
     public const float BackArch = 15f, HeadBack = 13f, HeadAside = 6f, HipTilt = 7f, ThighsOpen = 3.5f, FootPoint = 14f, ToesCurl = 28f, ToesCurlMore = 18f;
 

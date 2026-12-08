@@ -147,7 +147,7 @@ internal static class FeelTests
         t.Check($"skin: a point is named from the place nearest to it, and is the same point whichever end names it ({worstName * 1000f:F1} mm apart at the most)",
             nearEnd == shoulder && farEnd == arm && worstName < 0.004f);
 
-        // The other pairs of neighbours the user named.
+        // The other pairs of neighbours.
         foreach (var (from, to) in new[] { ("Left side of the waist", "Left hip"), ("Left side of the chest", "Belly"), ("Head", "Left cheek"), ("Left hip", "Left thigh") })
         {
             var start = map.IndexOf(Place(b, from));

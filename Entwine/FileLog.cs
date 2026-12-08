@@ -18,8 +18,8 @@ namespace Entwine;
 /// </remarks>
 internal static class FileLog
 {
-    // Past this size the file starts over, and the old one is kept as a single backup. An evening with two friends
-    // and a companion wrote about 130 KB an hour, so the two files together hold a day or more of play.
+    // Past this size the file starts over, and the old one is kept as a single backup. An evening with two pairs
+    // and a companion writes about 130 KB an hour, so the two files together hold a day or more of play.
     private const long MaxBytes = 2 * 1024 * 1024;
 
     // The same line again within this long is counted instead of written: a line that comes every frame is then one

@@ -36,7 +36,7 @@ internal static partial class Shots
         // One's details with the new rows: a look from a file, hand in hand, leaning in with emotes, its emote pinned.
         var details = CompanionGame(("Lina Faye", Following), ("Tali Moon", Away));
         var lina = details.Config.Companions![0];
-        (lina.Look, lina.LookFile) = (CompanionLook.File, @"C:\Users\Aria\Downloads\Kiki beach day.mcdf");
+        (lina.Look, lina.LookFile) = (CompanionLook.File, @"C:\Users\Aria\Downloads\Cleo beach day.mcdf");
         lina.HandInHand = true;
         lina.Reacts = CompanionReaction.LeanAndEmote;
         lina.Emote = 16;
@@ -46,7 +46,7 @@ internal static partial class Shots
         // A look file that could not be used, as its line says it, with the way to try again.
         var problem = CompanionGame(("Lina Faye", Following with { LookProblem = McdfProblems.Damaged }));
         var broken = problem.Config.Companions![0];
-        (broken.Look, broken.LookFile) = (CompanionLook.File, @"C:\Users\Aria\Downloads\Kiki.mcdf");
+        (broken.Look, broken.LookFile) = (CompanionLook.File, @"C:\Users\Aria\Downloads\Cleo.mcdf");
         Shoot("companions-file-problem", CompanionsTab(problem, broken), new Vector2(470, 760));
 
         // The same in a wide window, and with large text.

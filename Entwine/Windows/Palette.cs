@@ -83,13 +83,33 @@ internal sealed class Palette
         Glow = other.Glow;
     }
 
-    /// <summary> Becomes the look that lies between two others: 0 is the first, 1 the second. </summary>
+    /// <summary>
+    /// Becomes the look that lies between two others: 0 is the first, 1 the second. Words on the accent and the knob
+    /// of a switch are never mixed, as a mix of light and dark ink would sink into the accent behind it: each is the
+    /// one of the two looks' own that stands out more against the accent as it is at that moment.
+    /// </summary>
     public void Mix(Palette from, Palette to, float t)
     {
         t = Math.Clamp(t, 0f, 1f);
         for (var i = 0; i < tones.Length; i++)
             tones[i] = Vector4.Lerp(from.tones[i], to.tones[i], t);
         Glow = from.Glow + (to.Glow - from.Glow) * t;
+
+        var accent = this[Tone.Pink];
+        foreach (var ink in Inks)
+            this[ink] = Contrast(from[ink], accent) >= Contrast(to[ink], accent) ? from[ink] : to[ink];
+    }
+
+    /// <summary> What is drawn on the accent itself, and so is never mixed. </summary>
+    private static readonly Tone[] Inks = [Tone.OnAccent, Tone.Knob];
+
+    /// <summary> How far apart two colours are to the eye, from 1 (the same) to 21 (black on white), as WCAG counts it. </summary>
+    public static float Contrast(Vector4 a, Vector4 b)
+    {
+        static float Linear(float c) => c <= 0.04045f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f);
+        static float Luminance(Vector4 v) => 0.2126f * Linear(v.X) + 0.7152f * Linear(v.Y) + 0.0722f * Linear(v.Z);
+        var (la, lb) = (Luminance(a), Luminance(b));
+        return (MathF.Max(la, lb) + 0.05f) / (MathF.Min(la, lb) + 0.05f);
     }
 
     /// <summary> Entwine's everyday look: pink for you, blue for the others, on a quiet dark surface. </summary>
@@ -131,7 +151,7 @@ internal sealed class Palette
 
     /// <summary>
     /// The look while two are intimate: deep wine red surfaces, warm gold where pink is, soft rose where blue is,
-    /// ivory text, and a gentle glow on the control that is on. Calm rather than bright; every text reads on every
+    /// orchid where lilac is, ivory text, and a gentle glow on the control that is on. Calm rather than bright; every text reads on every
     /// surface (the preview checks the contrast of each pair).
     /// </summary>
     public static readonly Palette Intimate = new("Intimate")
@@ -140,7 +160,7 @@ internal sealed class Palette
         [Tone.PinkBright] = Rgb(0xF3, 0xD9, 0xA4),
         [Tone.PinkDeep] = Rgb(0xB9, 0x8A, 0x45),
         [Tone.Blue] = Rgb(0xF0, 0xA6, 0xB4),
-        [Tone.Lilac] = Rgb(0xC7, 0xB2, 0xEE),
+        [Tone.Lilac] = Rgb(0xD8, 0xA2, 0xCF),
 
         [Tone.Good] = Rgb(0x9E, 0xD9, 0xA8),
         [Tone.Warn] = Rgb(0xF5, 0xA0, 0x5A),

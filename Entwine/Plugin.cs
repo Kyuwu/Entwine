@@ -96,6 +96,10 @@ public sealed class Plugin : IDalamudPlugin
     {
         FileLog.Start(PluginInterface.GetPluginConfigDirectory());
 
+        // What the first frames would otherwise stop the game for is done beside it, starting now, before the rest of
+        // the loading (see Warmup).
+        Warmup.Start();
+
         Configuration = LoadConfiguration();
         Configuration.Prepare();
 
@@ -105,8 +109,8 @@ public sealed class Plugin : IDalamudPlugin
         Tracker = new LinkTracker(Configuration);
         Deformer = new Deformer(this);
 
-        // What the first frames would otherwise stop the game for is done beside it, starting now (see Warmup).
-        Warmup.Start(Deformer.BuildEmotes);
+        // Which animations are emotes: read beside the game as well, so the first upkeep finds it done or under way.
+        System.Threading.Tasks.Task.Run(Deformer.BuildEmotes);
         Pairing = new PairService(Configuration, Deformer, typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0");
         Toasts = new ToastWindow();
         Prompts = new PairPrompts(this);
@@ -134,6 +138,8 @@ public sealed class Plugin : IDalamudPlugin
 
         // Its pace sets the speed of the two characters' looping animations. Behind the same switches as the mode:
         // with Entwine, adult content or the mode's switch off nothing is written, and what was goes back at once.
+        // Nothing of it goes into the game here: its hook is made the first time the mode sets a speed, and is in
+        // the game only while it does.
         AnimSpeed = new AnimSpeed(() => Configuration.Enabled && Configuration.AdultContent && Configuration.IntimateMode);
         Intimate.Pace = AnimSpeed;
 
@@ -249,8 +255,9 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(e, "Could not put the bones back while unloading.");
         }
 
-        // Once more in case the game's own thread never got to it: this time it only takes the hook out of the game
-        // and writes nothing. Doing it twice is safe. Before the log stops, so its last line is kept.
+        // Once more in case the game's own thread has not got to it yet: off that thread it only takes the hook out
+        // of the game and writes nothing; the speeds still go back when that thread does get to it. Doing it twice is
+        // safe. Before the log stops, so its last line is kept.
         try
         {
             AnimSpeed.Dispose();
@@ -433,8 +440,16 @@ public sealed class Plugin : IDalamudPlugin
             // Intimate mode's menu, and the way out of it. Without adult content and its switch these words mean
             // nothing, as any other word.
             case "intimate" when Configuration.AdultContent && Configuration.IntimateMode:
-                if (!Intimate.OpenMenu())
-                    Chat.Print("[Entwine] Intimate mode is not on.");
+                switch (Intimate.OpenMenu())
+                {
+                    case IntimateService.MenuAsked.Returns:
+                        Chat.Print("[Entwine] Intimate mode will start again by itself.");
+                        break;
+                    case IntimateService.MenuAsked.NotOn:
+                        Chat.Print("[Entwine] Intimate mode is not on.");
+                        break;
+                }
+
                 break;
             case "intimate off" when Configuration.AdultContent && Configuration.IntimateMode:
                 Chat.Print(Intimate.Leave() ? "[Entwine] Left intimate mode." : "[Entwine] Intimate mode is not on.");

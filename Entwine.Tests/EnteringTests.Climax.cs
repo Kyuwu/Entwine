@@ -246,7 +246,7 @@ internal static partial class EnteringTests
     /// </summary>
     private static void ClimaxCueMoments(T t)
     {
-        // The plan's list (7.60, 8.35, 9.20, 10.20, 11.33, 12.65) was read off a run at 60 fps, a frame or two late.
+        // The list 7.60, 8.35, 9.20, 10.20, 11.33, 12.65 was read off a run at 60 fps, so each is a frame or two late.
         var after = Climax.PulseAt.Select(p => ToClimax + p + Climax.TipAt).ToArray();
         t.Check($"climax, cues: the swelling is at the tip {string.Join(", ", after.Select(a => F(a)))} s after the press",
             after.Zip([7.57f, 8.32f, 9.18f, 10.17f, 11.31f, 12.63f], (a, b) => MathF.Abs(a - b)).All(d => d < 0.006f)

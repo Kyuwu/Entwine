@@ -10,7 +10,7 @@ namespace Entwine.Tests;
 /// A hand the user put on a place while the place's owner is not drawn for a moment, as while the game redraws her
 /// (common with sync plugins). The hand stays where it last went, as strong as it was, and goes back onto the place
 /// once she is drawn again; if she does not come back, it comes away at the pace of letting go. It never drops to
-/// the animation in one frame (before: 57 cm in one frame). From the second review.
+/// the animation in one frame (before: 57 cm in one frame).
 /// </summary>
 internal static class PlacedRedrawTests
 {
@@ -22,7 +22,7 @@ internal static class PlacedRedrawTests
         OwnerGoneForGood(t);
     }
 
-    /// <summary> His left hand on the third's right shoulder, she beside him; with <paramref name="hugging"/> he hugs Emi meanwhile. </summary>
+    /// <summary> His left hand on the third's right shoulder, she beside him; with <paramref name="hugging"/> he hugs the partner meanwhile. </summary>
     private static (World World, Member A, Member C) Scene(FakeCharacter one, FakeCharacter two, FakeCharacter three, bool hugging)
     {
         var (world, a, b) = FieldScene(one, two);
@@ -64,7 +64,7 @@ internal static class PlacedRedrawTests
 
         var (name, most, at) = his.Max();
         var notes = world.Notes.Skip(from).Where(n => !n.Contains(" found", StringComparison.Ordinal)).ToList();
-        t.Check($"placed redraw: {(hugging ? "hugging Emi, " : string.Empty)}his left hand on the third's shoulder, she is not drawn for 0.2 s: his arm stays put ({name} {most * 100f:F1} cm a frame at most, at {at}; the hand at least {lowest:F2} strong), still on her shoulder after, nothing in the log ({string.Join(" | ", notes)})",
+        t.Check($"placed redraw: {(hugging ? "hugging the partner, " : string.Empty)}his left hand on the third's shoulder, she is not drawn for 0.2 s: his arm stays put ({name} {most * 100f:F1} cm a frame at most, at {at}; the hand at least {lowest:F2} strong), still on her shoulder after, nothing in the log ({string.Join(" | ", notes)})",
             placed && hugged && most < 0.04f && lowest > 0.99f && notes.Count == 0 && a.Hands[Left].Spot?.Setup.Name == "Right shoulder" && a.Hands[Left].Weight > 0.99f && (!hugging || a.HugWeight > 0.99f));
     }
 

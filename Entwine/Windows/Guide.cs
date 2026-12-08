@@ -96,9 +96,9 @@ internal static class GuideMarks
 
 /// <summary>
 /// A short guide in eight steps: what Entwine does, pairing with a friend, holding hands, hugs, petting and placed hands,
-/// and where the adult switch is. Each step opens the window it is about, draws a glowing outline around the switch or
-/// panel it means, and ticks off what is done. It opens by itself the first time a character is logged in, and from the
-/// settings or /entwine guide after that.
+/// and where the adult switch is, with a word on intimate mode once it is on. Each step opens the window it is about,
+/// draws a glowing outline around the switch or panel it means, and ticks off what is done. It opens by itself the first
+/// time a character is logged in, and from the settings or /entwine guide after that.
 /// </summary>
 internal sealed class GuideWindow : Window
 {
@@ -158,7 +158,7 @@ internal sealed class GuideWindow : Window
             new(FontAwesomeIcon.HandHoldingHeart, "Hold hands and hug",
                 () => "Hands that come close take hold by themselves. For hugs, switch Hug on. Both of you need it; then stand close, face to face.",
                 ["touch-holding", "touch-hug"], ShowTouch, HoldChecks,
-                "Your companions hold hands and hug too."),
+                "Walk hand in hand, or make a ring of three or four. Companions join in."),
 
             new(FontAwesomeIcon.HandSparkles, "Pet and hold",
                 PetText,
@@ -166,11 +166,11 @@ internal sealed class GuideWindow : Window
                 "Only where the other person allows it. Yours are under Where others may touch me."),
 
             new(FontAwesomeIcon.HandPointer, "Place a hand",
-                () => "Press Place, then drag a pink hand onto a blue ring on someone. It stays until you lift it.",
+                () => "Press Place, then drag a pink handle onto a blue ring on someone. The hand stays there until you lift it.",
                 ["touch-place"], ShowTouch, PlacedChecks),
 
             new(FontAwesomeIcon.PepperHot, "One more thing... for grown-ups",
-                () => "You installed a plugin tagged NSFW. If you are 18 or over, the switch is right here. We won't tell anyone.",
+                AdultText,
                 ["adult-switch"], () => showSettings(SettingsWindow.Page.General), () =>
                 [
                     new("Adult content is on. Have fun, be nice", "Adult content is off: wholesome mode", Config.AdultContent),
@@ -182,6 +182,9 @@ internal sealed class GuideWindow : Window
     private Configuration Config => plugin.Configuration;
 
     public int StepCount => steps.Length;
+
+    /// <summary> For the offline preview's checks: the words of a step as it shows them right now. </summary>
+    internal string StepText(int index) => steps[Math.Clamp(index, 0, steps.Length - 1)].Text();
 
     /// <summary> Opens the guide at its first step. </summary>
     public void Start()
@@ -554,14 +557,23 @@ internal sealed class GuideWindow : Window
         ];
     }
 
-    /// <summary> How to pet and hold, with the keys as they are set. </summary>
+    /// <summary> How to pet and hold, with the keys as they are set. Without a key, the Keep on button on the same row does it. </summary>
     private string PetText()
     {
         var names = ActInput.KeyNames;
-        var key = Config.ActKey > 0 ? names[Math.Clamp(Config.ActKey, 0, names.Length - 1)] : "your key";
-        var both = Config.ActBothKey > 0 && Config.ActBothKey != Config.ActKey ? $" {names[Math.Clamp(Config.ActBothKey, 0, names.Length - 1)]} uses both hands." : string.Empty;
-        return $"Switch on Pet and hold. Then hold {key} and click someone to pet them. Keep the button down to hold, and drag to move your hand.{both}";
+        string Name(int key) => names[Math.Clamp(key, 0, names.Length - 1)];
+        var how = Config.ActKey > 0 ? $"hold {Name(Config.ActKey)} and click someone"
+            : Config.ActBothKey > 0 ? $"hold {Name(Config.ActBothKey)} and click someone"
+            : "press Keep on and click someone";
+        var both = Config.ActKey > 0 && Config.ActBothKey > 0 && Config.ActBothKey != Config.ActKey ? $" {Name(Config.ActBothKey)} uses both hands." : string.Empty;
+        return $"Switch on Pet and hold. Then {how} to pet them. Keep the button down to hold, and drag to move your hand.{both}";
     }
+
+    private const string AdultWhere = "You installed a plugin tagged NSFW. If you are 18 or over, the switch is right here. We won't tell anyone.";
+    private const string AdultIntimate = AdultWhere + "\n\nOnce you are in, intimate mode starts by itself. You both set the pace, then finish together.";
+
+    /// <summary> Where the adult switch is; with it on, and intimate mode with it, what that mode does. </summary>
+    private string AdultText() => Config.AdultContent && Config.IntimateMode ? AdultIntimate : AdultWhere;
 
     private Check[] PetChecks()
     {

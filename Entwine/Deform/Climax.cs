@@ -43,6 +43,12 @@ internal struct ClimaxBody
     /// <summary> How fast the trembling and its breath go against their usual, by the pace picked; 0 for as usual. </summary>
     public float Rate;
 
+    /// <summary>
+    /// How much of intimate mode there is on this body, 0 to 1: 1 while it is on, fading as it ends. What a climax
+    /// leaves in a body for a while (the fuller belly) goes by it, so it goes with everything else.
+    /// </summary>
+    public float Shown;
+
     public readonly bool Shows => Level > 0f || PulseStrength > 0f || Beat > 0f || Press > 0f || Face > 0f || Breath > 0f || Rock > 0f;
 
     /// <summary>
@@ -67,6 +73,7 @@ internal struct ClimaxBody
             Face = MathF.Max(now.Face, 0f) * shown,
             Breath = Climax.Breath(now.After) * shown,
             Gives = gives,
+            Shown = shown,
         };
     }
 }
@@ -118,6 +125,15 @@ internal sealed partial class EnterState
 
     /// <summary> What <see cref="Fill"/> was when the last pulse added to it, and how long ago that was, in seconds: it goes down from there to nothing. </summary>
     public float FillTop, FillAge;
+
+    /// <summary> Whose plug's pulses filled it; none while it is empty. </summary>
+    public Member? FillBy;
+
+    /// <summary>
+    /// How much of <see cref="Fill"/> shows this frame, 0 to 1: as much as both bodies still show of intimate mode and
+    /// of their climax. It is all gone, and forgotten, the moment that is none.
+    /// </summary>
+    public float FillShown;
 }
 
 internal sealed partial class LinkEngine
@@ -125,8 +141,8 @@ internal sealed partial class LinkEngine
     // How much the bodies move, at a "Climax" strength of 1 (CharacterSetup.ClimaxStrength, the one setting that
     // scales all of it). Chosen so a pulse reads as a body tensing, not as a jolt: with the first and strongest pulse
     // the head of the body entered goes 8 to 11 cm a second at the most (by where its trembling happens to be) and
-    // the hips of the other 6 cm a second, where the first try had 31 and 15. A body's part in a pulse comes in a
-    // fifth of a second (Climax.BeatRise). Measured in EnteringTests.Climax.cs, and never tried in the game.
+    // the hips of the other 6 cm a second. A body's part in a pulse comes in a fifth of a second (Climax.BeatRise).
+    // Measured in EnteringTests.Climax.cs.
 
     /// <summary> At a full climax: how much further the back arches and the rest of the reaction goes, as a share of a full reaction, held and with each pulse. </summary>
     public const float ClimaxArch = 0.35f, ClimaxArchBeat = 0.08f;
@@ -356,6 +372,7 @@ internal sealed partial class LinkEngine
             e.FillPulse = c.PulseNumber;
             e.Fill = e.FillTop = e.Fill + FillAPulse * c.PulseStrength;
             e.FillAge = 0f;
+            e.FillBy = plug.Owner;
         }
         else if (c.PulseNumber == 0)
         {
@@ -373,23 +390,40 @@ internal sealed partial class LinkEngine
             e.Girth = Math.Clamp(e.GirthOwn * e.PumpShown, 0.25f, 4f);
     }
 
-    /// <summary> Each frame: what the pulses left in the belly goes down again, slowly at first, and is gone <see cref="FillFades"/> seconds after the last of them. </summary>
-    private static void FadeFill(EnterState e, float dt)
+    /// <summary>
+    /// Each frame: what the pulses left in the belly goes down again, slowly at first, and is gone <see cref="FillFades"/>
+    /// seconds after the last of them. It shows only as much as both bodies still show of intimate mode and of their
+    /// climax, so it goes with all the rest as a switch goes off, as adult content goes off, in a one-off emote and as
+    /// the mode ends; and once none of that is left it is gone, and does not come back with them.
+    /// </summary>
+    /// <param name="body"> The body whose socket it is. </param>
+    private static void FadeFill(Member body, EnterState e, float dt)
     {
-        if (e.FillTop <= 0f)
+        e.FillShown = e.FillTop > 0f && e.FillBy is { } by ? MathF.Min(ClimaxShown(body), ClimaxShown(by)) : 0f;
+        if (e.FillTop <= 0f || !(e.FillShown > 0f))
         {
-            e.Fill = 0f;
+            EmptyFill(e);
             return;
         }
 
         e.FillAge += MathF.Max(dt, 0f);
         e.Fill = e.FillTop * (1f - DeformMath.SmoothStep(0f, FillFades, e.FillAge));
         if (e.FillAge >= FillFades || !float.IsFinite(e.Fill))
-            e.Fill = e.FillTop = e.FillAge = 0f;
+            EmptyFill(e);
     }
 
+    private static void EmptyFill(EnterState e)
+    {
+        e.Fill = e.FillTop = e.FillAge = e.FillShown = 0f;
+        e.FillBy = null;
+    }
+
+    /// <summary> How much of intimate mode and of its climax a body shows right now, 0 to 1: none without adult content, during a one-off emote or with its own "Climax" switch off, eased as each of those comes. </summary>
+    private static float ClimaxShown(Member member)
+        => member.NoAdult ? 0f : Math.Clamp(member.Climax.Shown, 0f, 1f) * member.React.ClimaxGate * member.React.ClimaxPart;
+
     /// <summary> How much bigger a bulge is for the plug's climax: with the swelling at the tip, and for the pulses so far. </summary>
-    private static float BulgeForPump(EnterState e) => (1f + BulgeWithPump * MathF.Max(e.PumpTip - 1f, 0f)) * (1f + e.Fill);
+    private static float BulgeForPump(EnterState e) => (1f + BulgeWithPump * MathF.Max(e.PumpTip - 1f, 0f)) * (1f + e.Fill * e.FillShown);
 }
 
 /// <summary>
@@ -453,13 +487,26 @@ internal sealed class IntimateState
     private ClimaxNow last = Climax.None;
     private bool lastGives;
 
-    // What the bodies still show of a climax the flow has let go of. One that was had ("Again") plays on to its end
-    // on the bodies: the face and the body settle as if nothing was pressed. One held back in its build-up ("Slower")
-    // ebbs away from where it was. Told by when its build-up began (never: none), how far into it the flow let go, in
-    // seconds, and the pace it was at. And the breath after a climax goes on to its end whatever is pressed: from when
-    // the last climax was over.
+    // What the bodies still show of a climax the flow has let go of, or that another took the place of. One that was
+    // had ("Again") plays on to its end on the bodies: the face and the body settle as if nothing was pressed. One let
+    // go of before it was over (held back with "Slower", on this screen or the partner's, also when the partner's
+    // word comes in the middle of a pulse; or put aside for a newer one) ebbs away from where it was, and the pulse
+    // that was going on plays out, weaker, with no other after it. Told by when its build-up began as the bodies
+    // showed it (never: none), which climax that was, how far into it the flow let go, in seconds, and the pace it
+    // was at. And the breath after a climax goes on to its end whatever is pressed: from when the last was over.
     private long shownAt = long.MinValue, tailAt = long.MinValue, breathAt = long.MinValue;
-    private float tailCut, tailPace = 1f;
+    private int shownNumber;
+    private float tailCut, tailPace = 1f, shownPace = 1f;
+
+    // What the bodies were shown last frame, so that nothing of it is ever gone faster than it can go by itself.
+    private float lastLevel, lastFace, lastPress;
+
+    /// <summary>
+    /// The fastest how far the climax has come, its face and the press of the hips ever go down on the bodies, as a
+    /// share of the whole a second: above anything the timeline or an ebb does by itself (1 a second at the most), so
+    /// it only holds where something would be gone at once.
+    /// </summary>
+    public const float DropMost = 1.5f;
 
     /// <summary> How long a build-up that was held back takes to ebb from the bodies, in seconds. </summary>
     public const float EbbFor = 1.5f;
@@ -485,6 +532,7 @@ internal sealed class IntimateState
             (LastBy, LastDid) = (IntimateWho.Nobody, IntimateDid.Nothing);
             partnerOnAt = long.MinValue;
             shownAt = tailAt = breathAt = long.MinValue;
+            lastLevel = lastFace = lastPress = 0f;
         }
         else if (!on && was)
         {
@@ -496,15 +544,16 @@ internal sealed class IntimateState
             Gives = gives || (Gives && !seen.In);
             Now = Flow.Advance(now, dt);
 
-            // The flow let go of its climax since the last frame (a press here, or the partner's): the bodies go on
-            // from where they were. The same climax timed anew by the partner's screen is still that climax.
-            if (shownAt != long.MinValue && !Flow.HasClimax)
-                (tailAt, tailCut, tailPace) = (shownAt, Seconds(shownAt, now), IntimatePace.Of(Flow.Step));
-            shownAt = Flow.HasClimax ? Flow.ClimaxAt : long.MinValue;
+            // The flow let go of its climax since the last frame (a press here, or the partner's), or another took
+            // its place: the bodies go on from where they were. The same climax timed anew by the partner's screen is
+            // still that climax, and is caught up with by the flow itself.
+            if (shownAt != long.MinValue && (!Flow.HasClimax || Flow.ClimaxNumber != shownNumber))
+                (tailAt, tailCut, tailPace) = (shownAt, Seconds(shownAt, now), shownPace);
+            (shownAt, shownNumber, shownPace) = (Flow.ShownAt, Flow.ClimaxNumber, IntimatePace.Of(Flow.Step));
             if (Now.Climax.Phase == IntimatePhase.After)
-                breathAt = Flow.ClimaxAt + (long)((Climax.BuildFor + (double)Climax.ClimaxFor) * 1_000_000.0);
+                breathAt = Flow.ShownAt + (long)((Climax.BuildFor + (double)Climax.ClimaxFor) * 1_000_000.0);
 
-            last = WithTail(Now.Climax, now);
+            last = WithTail(Now.Climax, now, dt);
             lastGives = Gives;
             ShownPartner = Watch.Partner;
         }
@@ -534,7 +583,7 @@ internal sealed class IntimateState
     /// last. Only what a body shows is taken from that one (how far it has come, the face, the press of the hips and
     /// the breath after); the speed, the toys and the buttons are the flow's alone.
     /// </summary>
-    private ClimaxNow WithTail(in ClimaxNow flow, long now)
+    private ClimaxNow WithTail(in ClimaxNow flow, long now, float dt)
     {
         // The breath after the last climax, to its end.
         var after = flow.After;
@@ -549,19 +598,22 @@ internal sealed class IntimateState
         }
 
         float level = 0f, face = 0f, press = 0f;
+        var pulse = Climax.None;
         if (tailAt != long.MinValue)
         {
             var t = Seconds(tailAt, now);
             if (tailCut < Climax.BuildFor + Climax.ClimaxFor)
             {
-                // Held back: what the build-up had brought ebbs away. Mostly no pulse came; on a screen a moment
-                // ahead of the one that held back the climax had just begun, and it ebbs from there all the same.
+                // Let go of before it was over: what it had brought ebbs away. Mostly no pulse came; on a screen a
+                // moment ahead of the one that held back the climax had begun, and it ebbs from there all the same,
+                // the pulse that was going on playing out to its end.
                 var since = t - tailCut;
                 if (tailCut > 0f && since < EbbFor)
                 {
                     var was = Climax.At(tailCut, tailPace);
                     var left = 1f - DeformMath.SmoothStep(0f, EbbFor, since);
                     (level, face, press) = (was.Level * left, was.Face * left, was.Press * left);
+                    pulse = PulseLeft(tailCut, t, left);
                 }
                 else
                 {
@@ -578,8 +630,44 @@ internal sealed class IntimateState
             }
         }
 
-        // A new build-up on top of the last of the one before: each amount is the larger of the two, so nothing steps.
-        return flow with { Level = MathF.Max(flow.Level, level), Face = MathF.Max(flow.Face, face), Press = MathF.Max(flow.Press, press), After = after };
+        // A new build-up on top of the last of the one before: each amount is the larger of the two, so nothing steps;
+        // and nothing goes down faster than it can by itself, whatever was let go of in between.
+        var drop = DropMost * Math.Clamp(float.IsFinite(dt) ? dt : 0f, 0f, 0.25f);
+        lastLevel = MathF.Max(MathF.Max(flow.Level, level), lastLevel - drop);
+        lastFace = MathF.Max(MathF.Max(flow.Face, face), lastFace - drop);
+        lastPress = MathF.Max(MathF.Max(flow.Press, press), lastPress - drop);
+        var shown = flow with { Level = lastLevel, Face = lastFace, Press = lastPress, After = after, Body = MathF.Max(flow.Body, pulse.Body) };
+        return flow.Pulse < 0 && pulse.Pulse >= 0 ? shown with { Pulse = pulse.Pulse, PulseTau = pulse.PulseTau, PulseStrength = pulse.PulseStrength } : shown;
+    }
+
+    /// <summary>
+    /// Of a climax let go of this far into it (seconds from the start of its build-up), the pulse that was going on
+    /// then as it plays out to its end, <paramref name="t"/> seconds into it, by as much as is left of it: where the
+    /// swelling is and what the body does with it. None once it is over, and none for a climax let go of between two.
+    /// </summary>
+    private static ClimaxNow PulseLeft(float cut, float t, float left)
+    {
+        var c = cut - Climax.BuildFor;
+        var k = -1;
+        for (var i = Climax.Pulses - 1; i >= 0 && c >= 0f; i--)
+        {
+            if (c >= Climax.PulseAt[i])
+            {
+                k = i;
+                break;
+            }
+        }
+
+        if (k < 0 || c - Climax.PulseAt[k] > Climax.BeatFor)
+            return Climax.None;
+
+        var tau = t - Climax.BuildFor - Climax.PulseAt[k];
+        if (!(tau >= 0f) || tau > Climax.BeatFor)
+            return Climax.None;
+
+        var strength = Climax.PulseStrengths[k] * Math.Clamp(left, 0f, 1f);
+        var swells = tau <= Climax.PulseFor;
+        return Climax.None with { Pulse = swells ? k : -1, PulseTau = swells ? tau : -1f, PulseStrength = swells ? strength : 0f, Body = strength * Climax.Beat(tau) };
     }
 
     /// <summary> True when this button does something right now: what <see cref="Press"/> goes by, and what the window's buttons show. </summary>
@@ -630,6 +718,7 @@ internal sealed class IntimateState
         Shown = shownVelocity = rock = rockVelocity = rockTurns = 0f;
         last = Climax.None;
         shownAt = tailAt = breathAt = long.MinValue;
+        lastLevel = lastFace = lastPress = 0f;
         ShownPartner = null;
         Now = new FlowNow(IntimatePhase.Off, Flow.Step, 1f, Climax.None, false, false, false, false);
     }
@@ -665,8 +754,14 @@ internal sealed class IntimateState
         if (!Flow.Merge(theirs, heardAt, theirsWinsTies))
             return false;
 
+        // A climax that goes away before it was had: held back, where the partner went a step slower (or stayed at the
+        // slowest, as holding back does there). Otherwise the partner changed the pace before they heard of the
+        // climax, and their change came later: it is said as the change of pace it was.
         var did = Flow.HasClimax != had
-            ? Flow.HasClimax ? IntimateDid.Climax : wasHad ? IntimateDid.Again : IntimateDid.HeldBack
+            ? Flow.HasClimax ? IntimateDid.Climax
+            : wasHad ? IntimateDid.Again
+            : Flow.Step < step || (Flow.Step == 0 && step == 0) ? IntimateDid.HeldBack
+            : Flow.Step > step ? IntimateDid.Faster : IntimateDid.Slower
             : Flow.Step < step ? IntimateDid.Slower : Flow.Step > step ? IntimateDid.Faster : IntimateDid.Nothing;
         if (did != IntimateDid.Nothing)
             (LastBy, LastDid) = (IntimateWho.Partner, did);

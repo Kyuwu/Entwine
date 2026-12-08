@@ -11,7 +11,7 @@ namespace Entwine.Tests;
 /// A hand the user put on a place, while that place comes as close to the hand's own shoulder as an arm folds, or
 /// passes right through it: two characters can stand inside each other, and a placed hand outranks a hug, so it
 /// happens. The way from the shoulder to the place may then turn right round from one frame to the next; the arm
-/// must not follow it round (before: up to 50 cm in one frame at full strength). From the second review.
+/// must not follow it round (before: up to 50 cm in one frame at full strength).
 /// </summary>
 internal static unsafe class ShoulderFoldTests
 {
@@ -33,7 +33,7 @@ internal static unsafe class ShoulderFoldTests
         StandsBeside(t);
     }
 
-    /// <summary> Emi with her shoulders offered, a third with hugs on in front of him when <paramref name="hugging"/>. </summary>
+    /// <summary> The partner with her shoulders offered, a third with hugs on in front of him when <paramref name="hugging"/>. </summary>
     private static (World World, Member A, Member B) Scene(FakeCharacter one, FakeCharacter two, FakeCharacter three, bool hugging)
     {
         var (world, a, b) = FieldScene(one, two);
@@ -49,14 +49,13 @@ internal static unsafe class ShoulderFoldTests
     }
 
     /// <summary>
-    /// As in the review's fuzz: his left hand on her right shoulder; she walks from his left side round toward his
-    /// front, close, turning, so her shoulder passes within 2 cm of his, for one, one and a half or two seconds, and
-    /// then stands. Watched until the hand's way back has finished: back on her shoulder as far as the arm gets (within
-    /// 3 cm, and short by as much more as her shoulder is beyond 95 % of his reach: the arm stops short of locking
-    /// straight), or, with her walked on out of reach, let go: hanging as the animation has it, or round the third
-    /// with the hug.
+    /// His left hand on her right shoulder; she walks from his left side round toward his front, close, turning, so
+    /// her shoulder passes within 2 cm of his, for one, one and a half or two seconds, and then stands. Watched until
+    /// the hand's way back has finished: back on her shoulder as far as the arm gets (within 3 cm, and short by as much
+    /// more as her shoulder is beyond 95 % of his reach: the arm stops short of locking straight), or, with her walked
+    /// on out of reach, let go: hanging as the animation has it, or round the third with the hug.
     /// His elbow and wrist never move more than 6 cm in a frame, nor kick by more than 4 (before: the return ended with
-    /// the arm locking straight, the elbow popping 7 cm in a frame and kicking 6, from the third review).
+    /// the arm locking straight, the elbow popping 7 cm in a frame and kicking 6).
     /// </summary>
     private static void WalksRoundClose(T t, bool hugging, int walk)
     {
@@ -120,7 +119,7 @@ internal static unsafe class ShoulderFoldTests
 
     /// <summary>
     /// She walks round in front of him close (see <see cref="WalksRoundClose"/>), from <paramref name="start"/>, for
-    /// <paramref name="walk"/> frames at <paramref name="speed"/> times the first review's pace, turning
+    /// <paramref name="walk"/> frames at <paramref name="speed"/> times a pace of about 1.3 cm a frame, turning
     /// <paramref name="turn"/> degrees a frame, then stands; and on until his left hand is still: resting on her
     /// shoulder with nothing left to go over, or let go, for half a second, at most eight seconds. Returns whether it
     /// came to that, the frames it took and how close her shoulder came to his.
@@ -207,8 +206,8 @@ internal static unsafe class ShoulderFoldTests
     }
 
     /// <summary>
-    /// Hugging a third with one arm, his other hand on Emi's shoulder; Emi stands still, swaying a little, at many
-    /// places round his side, close or a little further, turned three ways. The placed arm never thrashes.
+    /// Hugging a third with one arm, his other hand on the partner's shoulder; she stands still, swaying a little, at
+    /// many places round his side, close or a little further, turned three ways. The placed arm never thrashes.
     /// </summary>
     private static void StandsBeside(T t)
     {
@@ -240,7 +239,7 @@ internal static unsafe class ShoulderFoldTests
             runs++;
             var (name, most, frame) = his.Max();
             if (most > 0.06f)
-                bad.Add($"{(hugging ? "hugging" : "no hug")}, Emi at {angle:F0} deg, {r * 100f:F0} cm, turned {turn - 180f:F0}: {name} {most * 100f:F1} cm @{frame}");
+                bad.Add($"{(hugging ? "hugging" : "no hug")}, the partner at {angle:F0} deg, {r * 100f:F0} cm, turned {turn - 180f:F0}: {name} {most * 100f:F1} cm @{frame}");
         }
 
         t.Check($"shoulder fold: his hand on the shoulder of somebody standing still close beside him, hugging a third or not: the placed arm never thrashes ({bad.Count} of {runs} stances over 6 cm in a frame{(bad.Count > 0 ? ": " + bad[0] : string.Empty)})",

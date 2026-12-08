@@ -8,7 +8,7 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Seen in the game (0.18): "too much wrist breaking still to when pet and hold", and "make sure these are smooth".
+/// Pets and holds must not bend the wrist further than a wrist goes, and must move smoothly.
 /// Every pet and hold on every place a hand goes, from in front, beside, behind, above and below, with either hand or
 /// both, and hands put on places and reaching out by themselves: how far the wrist bends against the forearm, how far
 /// the hand is off the skin or into it, and how it turns from frame to frame, at 30, 60 and 144 frames a second.
@@ -585,10 +585,10 @@ internal static class ActWristTests
     }
 
     /// <summary>
-    /// Asked for in the game: "the pp strokes could reach further to the tip, playing a bit with it". A pet on a shaft
-    /// strokes from the base all the way over the tip, now and then lingering there and turning round it or going over
-    /// the top half a few times, the same every time for the same pet (so a pair's screen plays it alike); with two
-    /// hands, the one nearer the tip plays there while the other keeps the base. Never inside it, never a snap.
+    /// A pet on a shaft strokes from the base all the way over the tip, now and then lingering there and turning round
+    /// it or going over the top half a few times, the same every time for the same pet (so a pair's screen plays it
+    /// alike); with two hands, the one nearer the tip plays there while the other keeps the base. Never inside it,
+    /// never a snap.
     /// </summary>
     internal static void ShaftPlay(T t)
     {
@@ -1012,7 +1012,7 @@ internal static class ActWristDebug
 }
 
 /// <summary>
-/// Seen in the game (0.18): hand-holding with a companion whose hand comes from above while the user's reaches up from
+/// Seen in the game: hand-holding with a companion whose hand comes from above while the user's reaches up from
 /// below, the wrist folding back as it takes hold, and later the hand on the other's wrist instead of its hand. Every
 /// frame of a hold, taking hold and letting go included, between bodies of different heights and with one sitting, and
 /// with a companion's walk-hold: the wrists, how far round the forearm the hands are, and where each hand is on the other.

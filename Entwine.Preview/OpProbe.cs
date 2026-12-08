@@ -31,7 +31,7 @@ internal static class OpProbe
         switch (what)
         {
             case "cold": Cold(fonts); break;
-            case "firstframes": FirstFrames(fonts, args.Contains("warm"), Array.Find(args, arg => arg.StartsWith("race=", StringComparison.Ordinal)) is { } race ? int.Parse(race[5..]) : -1); break;
+            case "firstframes": FirstFrames(fonts, args.Contains("warm"), Array.Find(args, arg => arg.StartsWith("race=", StringComparison.Ordinal)) is { } race ? int.Parse(race[5..]) : -1, Array.Find(args, arg => arg.StartsWith("threads=", StringComparison.Ordinal)) is { } threads ? int.Parse(threads[8..]) : 0); break;
             case "paired": Shots.ProbePaired(args.Length > 2 ? int.Parse(args[2]) : 8); break;
             case "coldsave": ColdSave(); break;
             case "ticks": Ticks(); break;
@@ -170,16 +170,19 @@ internal static class OpProbe
 
     /// <summary>
     /// The plugin's first frames in a fresh process, in the order the game runs them: the scene's first upkeep (which
-    /// makes the user's setup into a code when a sync plugin is to hear of it), pairing's first look around, and the
-    /// first frame of each window. With "warm", the work the plugin does beside the game as it loads (see Warmup) has
-    /// been done first, as it has in the game by the time the first frame comes: it is timed apart, since the game does
-    /// not wait for it. Reading the emotes needs the game and is left out both times (38 ms on the game's thread before,
-    /// by the log; none after).
+    /// makes the user's setup into a code when a sync plugin is to hear of it), pairing's first look around, the
+    /// engine's first step, and in the same frame the first frame of each window. The windows are built, and their
+    /// screen is up, before the clock runs, as the plugin builds them while it loads; nothing else runs between the
+    /// timed parts. With "warm", the work the plugin does beside the game as it loads (see Warmup) has been done
+    /// first, as at a game start, where the first frame with a character comes long after the load: it is timed apart,
+    /// since the game does not wait for it. Reading the emotes needs the game and is left out both times (it took
+    /// 38 ms on the game's thread before the warm-up read them; none since).
     /// With "warm race=MS" the warm-up is not done first: it starts on another thread, as in the plugin, and the first
-    /// frame comes MS milliseconds later, with the other first frames right behind it. That is a reload with a
-    /// character already there and a window open, where the frames do not wait for the warm-up to finish.
+    /// frame comes MS milliseconds later, with the windows in the same frame. That is a reload with a character already
+    /// there and the windows open, where the frames do not wait for the warm-up to finish.
+    /// "threads=N" has the warm-up compile on N threads instead of as many as it picks for this computer.
     /// </summary>
-    private static void FirstFrames(string fonts, bool warm, int race = -1)
+    private static void FirstFrames(string fonts, bool warm, int race = -1, int threads = 0)
     {
         var warmup = typeof(Plugin).Assembly.GetType("Entwine.Warmup");
         if (warm && warmup == null)
@@ -209,15 +212,23 @@ internal static class OpProbe
                 game.Players.Add(new Seen(10 + i, (ulong)(1010 + i), name, FakeGame.HomeWorld, FakeGame.HomeWorldName, 2f + i, false, FakeGame.AddressAt(10 + i)));
         }
 
+        // The windows as the plugin has them once it is loaded: built, not yet drawn.
+        var drawWindows = Shots.PrepareFirstFrames(fonts, game);
+
         var aside = 0.0;
         var what = string.Empty;
         System.Threading.Tasks.Task? racing = null;
         var racingSince = 0L;
+        var racingDone = 0L;
         if (warm && race >= 0)
         {
             var run = warmup!.GetMethod("Run", BindingFlags.NonPublic | BindingFlags.Static)!;
             racingSince = Stopwatch.GetTimestamp();
-            racing = System.Threading.Tasks.Task.Run(() => run.Invoke(null, [null, typeof(Plugin).Assembly]));
+            racing = System.Threading.Tasks.Task.Run(() =>
+            {
+                run.Invoke(null, [typeof(Plugin).Assembly, threads]);
+                racingDone = Stopwatch.GetTimestamp();
+            });
             Thread.Sleep(race);
         }
         else if (warm)
@@ -225,28 +236,33 @@ internal static class OpProbe
             var run = warmup!.GetMethod("Run", BindingFlags.NonPublic | BindingFlags.Static)!;
             using var process = Process.GetCurrentProcess();
             var memory = process.PrivateMemorySize64;
+            var processor = process.TotalProcessorTime;
             object? done = null;
-            (aside, _) = Once(() => done = run.Invoke(null, [null, typeof(Plugin).Assembly]));
+            (aside, _) = Once(() => done = run.Invoke(null, [typeof(Plugin).Assembly, threads]));
             process.Refresh();
-            what = $" ({done}; the process grew by {(process.PrivateMemorySize64 - memory) / 1048576.0:F1} MB)";
+            what = $" ({done}; processor time of the whole process meanwhile {(process.TotalProcessorTime - processor).TotalMilliseconds:F0} ms; the process grew by {(process.PrivateMemorySize64 - memory) / 1048576.0:F1} MB)";
         }
 
         var (maintain, _) = Once(game.Deformer.Maintain);
         game.Config.PairingEnabled = true;
         var (tick, _) = Once(game.Pairing.Tick);
 
-        // The engine's first frames with two characters close together: its first step ever, and the worst of the next 120
-        // (hands and parts take a few frames to find each other, and each new thing they do runs code for the first time).
+        // The engine's first step ever with two characters close together, and in the same frame the windows' first
+        // frames. Then the worst of the engine's next 120 frames (hands and parts take a few frames to find each other,
+        // and each new thing they do runs code for the first time).
         var (step, _) = Once(() => game.Play(1));
+        var windows = drawWindows();
+        var firstDone = Stopwatch.GetTimestamp();
         var worst = 0.0;
         for (var i = 0; i < 120; i++)
             worst = Math.Max(worst, Once(() => game.Play(1)).Ms);
-        var windows = Shots.FirstFramesMs(fonts);
         if (racing != null)
         {
-            var stillRunning = !racing.IsCompleted;
+            var stillRunning = !racing.IsCompleted || racingDone > firstDone;
             racing.Wait();
-            Console.WriteLine($"  warm-up begun {race} ms before the first frame: scene upkeep {maintain,6:F1} ms, pairing's first look around {tick,6:F1} ms, the engine's first step {step,6:F1} ms (worst of the next 120: {worst,5:F1} ms), first window frames {windows,6:F1} ms, together {maintain + tick + step + windows,6:F1} ms on the game's thread; the warm-up {(stillRunning ? $"was still going when these frames were done, and finished {Stopwatch.GetElapsedTime(racingSince).TotalMilliseconds:F0} ms after it began" : "had finished before these frames were done")}");
+            var at = Stopwatch.GetElapsedTime(racingSince, firstDone).TotalMilliseconds;
+            var finished = Stopwatch.GetElapsedTime(racingSince, racingDone).TotalMilliseconds;
+            Console.WriteLine($"  warm-up begun {race} ms before the first frame: scene upkeep {maintain,6:F1} ms, pairing's first look around {tick,6:F1} ms, the engine's first step {step,6:F1} ms (worst of the next 120: {worst,5:F1} ms), first window frames {windows,6:F1} ms, together {maintain + tick + step + windows,6:F1} ms on the game's thread; the warm-up {(stillRunning ? $"was still going {at:F0} ms in, when these frames were done, and finished {finished:F0} ms after it began" : $"had finished {finished:F0} ms after it began, before these frames were done ({at:F0} ms in)")}");
             game.Config.PairingEnabled = false;
             game.Pairing.Tick();
             return;
@@ -374,7 +390,7 @@ internal static class OpProbe
         // around reads every player's name 4 times a second (PairService.GamePlayers), the game's own table not timed.
         try
         {
-            var raw = System.Text.Encoding.UTF8.GetBytes("Chocola Himari");
+            var raw = System.Text.Encoding.UTF8.GetBytes("Kio Aster");
             Say("one player's name read as text (SeString.Parse + TextValue), for scale", Many(() => _ = Dalamud.Game.Text.SeStringHandling.SeString.Parse(raw).TextValue, 2000, 200),
                 "once per player in the object table, 4 a second, while pairing is on");
         }
@@ -478,7 +494,7 @@ internal static class OpProbe
         typeof(Plugin).GetProperty("Log", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, Stand.Make<IPluginLog>());
         FileLog.Start(folder);
         Thread.Sleep(200);
-        var line = "Chocola Himari: spot \"Left side of the waist\" found";
+        var line = "Kio Aster: spot \"Left side of the waist\" found";
         Say("FileLog.Write, for the caller (the line is queued; a pool thread writes it)", Many(() => FileLog.Write(line), 2000, 100));
         Thread.Sleep(500);
 

@@ -121,7 +121,7 @@ internal static unsafe class Bench
 
     private static FakeCharacter Body(Vector3 at, float yaw) => BenchBody.Make(at, yaw);
 
-    /// <summary> As the user has their own character in the field: hugs on, hands reach out to rest on places, the right hand takes hold from further off. </summary>
+    /// <summary> A usual setup of the user's own character: hugs on, hands reach out to rest on places, the right hand takes hold from further off. </summary>
     private static void AsUser(Member member, bool hugs = true, bool touch = true)
     {
         member.Setup.Hugs = hugs;

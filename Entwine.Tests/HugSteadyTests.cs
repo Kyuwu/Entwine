@@ -8,8 +8,8 @@ using static Entwine.Tests.SceneKit;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Hugs that start, turn away, lose sight of the other for a moment, or are walked into, without anything jumping:
-/// the checks for what two reviewers of the one-owner-per-hand build found. Run with "steady" for the story of each.
+/// Hugs that start, turn away, lose sight of the other for a moment, or are walked into, without anything jumping
+/// while each hand has one owner at a time. Run with "steady" for the story of each.
 /// </summary>
 internal static class HugSteadyTests
 {
@@ -48,18 +48,18 @@ internal static class HugSteadyTests
         var runs = 0;
         foreach (var yaw in new[] { 150f, 160f, 170f, 175f, 180f, 185f, 190f, 200f, 210f })
         foreach (var x in new[] { -0.12f, -0.05f, -0.02f, 0f, 0.02f, 0.05f, 0.12f })
-        foreach (var emiFirst in new[] { false, true })
+        foreach (var pairFirst in new[] { false, true })
         {
             using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
             using var two = FakeCharacter.WithSockets(new Vector3(x, 0f, 0.40f), yaw, 0.94f);
-            var (world, a, b) = FieldScene(one, two, emiFirst);
+            var (world, a, b) = FieldScene(one, two, pairFirst);
             world.Run(120);
             if (a.HugPartner != b || b.HugPartner != a)
                 continue;
 
             runs++;
             if (a.HugLeft != b.HugLeft)
-                differ.Add($"turned {yaw - 180f:F0}, {x * 100f:F0} cm aside, {(emiFirst ? "Emi" : "Chocola")} first: {a.HugLeft}/{b.HugLeft}");
+                differ.Add($"turned {yaw - 180f:F0}, {x * 100f:F0} cm aside, {(pairFirst ? "the partner" : "the user")} first: {a.HugLeft}/{b.HugLeft}");
         }
 
         t.Check($"hug steady: the two settle on one head side together, also standing turned or off to one side ({runs} hugs, {differ.Count} with two sides{(differ.Count > 0 ? ": " + string.Join("; ", differ.Take(3)) : string.Empty)})",
@@ -199,8 +199,8 @@ internal static class HugSteadyTests
     /// <summary>
     /// Hugging; she turns away on the spot, as a player does who is about to walk off, and stays turned. The arms come
     /// away as she turns instead of staying round in full until the hug ends, and neither one's elbows or wrists ever
-    /// move further in a frame than her turning body takes them (the build before swapped every hand to the other
-    /// side of her back the moment she passed 90 degrees: 20 cm in one frame).
+    /// move further in a frame than her turning body takes them (before, every hand swapped to the other side of
+    /// her back the moment she passed 90 degrees: 20 cm in one frame).
     /// </summary>
     private static void TurnsAway(T t, float degrees, float seconds, float sa, float sb)
     {

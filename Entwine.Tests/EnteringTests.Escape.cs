@@ -6,8 +6,8 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Seen in the game, with a companion standing in the user for a thrusting animation: "pp still escapes the body
-/// sometimes". Two things did it. Every redraw of either body (Penumbra's "Redraw All" redraws everybody) dropped the
+/// Seen in the game, with a companion standing in the user for a thrusting animation: the plug now and then left
+/// the body. Two things did it. Every redraw of either body (Penumbra's "Redraw All" redraws everybody) dropped the
 /// link at once; the plug then had to wait to take the socket again, which a quick thrust never let it do, and
 /// meanwhile it was pushed along the outside of the very body it had been in. And the animation moving the chain
 /// itself: with its first bone near the entrance the plug counted as in all the way, and then ran on from its first
@@ -280,7 +280,7 @@ internal static partial class EnteringTests
     }
 
     /// <summary>
-    /// The user's evening: a thrusting animation, and a redraw of both bodies every eleven seconds. The plug never
+    /// A long session: a thrusting animation, and a redraw of both bodies every eleven seconds. The plug never
     /// lets go, and never shows outside the body.
     /// </summary>
     private static void RedrawsDuringAThrust(T t)

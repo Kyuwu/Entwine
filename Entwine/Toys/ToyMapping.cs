@@ -95,7 +95,7 @@ public readonly record struct ToyFeel(float BeingEntered, float BeingEnteredSpee
 
 /// <summary>
 /// The climax of intimate mode as a toy follows it. By default there is none of it, and a toy runs by what is felt
-/// exactly as it always did.
+/// alone.
 /// </summary>
 /// <param name="Mix"> How much the toy goes by the climax's own pattern instead of by what is felt, 0 to 1. </param>
 /// <param name="Level"> The pattern, 0 to 1: rising through the build-up, full with each pulse by how strong it is, low and fading after. </param>
@@ -189,7 +189,7 @@ public static class ToyMapping
         if (mix <= 0f || !setting.Enabled || !FollowsClimax(setting.Source, climax.Gives))
             return Strength(setting, feel, most);
 
-        // What is felt, shaped as always; then as much of the pattern as the hand-over says, through the toy's range.
+        // What is felt, shaped as without a climax; then as much of the pattern as the hand-over says, through the toy's range.
         var felt = Felt(setting.Source, feel, setting.FollowMovement);
         felt = float.IsFinite(felt) && felt >= Threshold ? Math.Clamp(felt, 0f, 1f) : 0f;
         var shaped = setting.Curve switch

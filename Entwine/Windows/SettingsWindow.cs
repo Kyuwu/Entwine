@@ -603,10 +603,10 @@ internal sealed partial class SettingsWindow : Window
             var member = deformer.Find(othersName);
 
             // A player who sends their own setup has chosen for their own character: while their choice is the one in
-            // use, there is nothing here to edit until the user deliberately sets it aside. Before, the same cards as
-            // one's own were shown for them, and a friend edited them thinking they were their own. Whether it is in
-            // use is what the scene says, not only whether something was sent: with "Use the setups my pairs send" off
-            // on the Sharing page, what they sent is ignored and the setup made here is the one in use.
+            // use, there is nothing here to edit until the user deliberately sets it aside: the same cards as for
+            // one's own character would invite editing them as if they were one's own. Whether it is in use is what
+            // the scene says, not only whether something was sent: with "Use the setups my pairs send" off on the
+            // Sharing page, what they sent is ignored and the setup made here is the one in use.
             var theirOwn = member?.Source == SetupSource.Pair;
             if (Ui.BeginCard("who"))
             {

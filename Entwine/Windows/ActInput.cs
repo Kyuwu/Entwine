@@ -14,8 +14,8 @@ namespace Entwine.Windows;
 /// holding the button puts the hand on the skin, and from then on the hand follows the mouse
 /// over the body for as far as its owner allows, and stops at the edge. The left button is the left hand, the right
 /// button the right; with the other key, both hands go to both sides at once. Only allowed skin under the mouse
-/// takes clicks: everywhere else they go to the game as always, so the camera keeps working. The rings of before
-/// stay as a guide to where the places are, faint unless the settings say otherwise.
+/// takes clicks: everywhere else they go to the game as always, so the camera keeps working. Rings on the places
+/// show as a guide to where they are, faint unless the settings say otherwise.
 /// </summary>
 internal sealed partial class ActInput
 {
@@ -738,7 +738,7 @@ internal sealed partial class ActInput
         }
     }
 
-    /// <summary> The rings on the places, as the settings have them: clear as they were, faint as a guide to where the places are, or not at all. </summary>
+    /// <summary> The rings on the places, as the settings have them: clear, faint as a guide to where the places are, or not at all. </summary>
     private void DrawRings(ImDrawListPtr list, SpotState? hot)
     {
         var how = plugin.Configuration.ActRings;

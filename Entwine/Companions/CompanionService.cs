@@ -39,9 +39,9 @@ internal readonly record struct CompanionView(bool Out, bool ComingBack, bool Dr
 /// around, and take part in the scene like anybody else. The game's server is told nothing; only the user's pairs in
 /// Entwine see them, through Entwine's own pairing (see CompanionService.Pairs), and the user sees theirs.
 ///
-/// Each is a character in one of the game's client-only slots, made the way Brio makes its GPose actors (the trial
-/// before this showed that such a character lives outside GPose too). The game removes these on a zone change, so
-/// the ones that were out are summoned again once the new zone is there; they are taken away for GPose and for
+/// Each is a character in one of the game's client-only slots, made the way Brio makes its GPose actors (such a
+/// character lives outside GPose too). The game removes these on a zone change, so the ones that were out are
+/// summoned again once the new zone is there; they are taken away for GPose and for
 /// cutscenes, which use the same slots, and brought back after; and they go on logging out and when Entwine unloads.
 /// Only a character that was made here, and is still the one in its slot under its own name, is ever deleted.
 ///
@@ -1240,9 +1240,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
     /// for that whenever a look changes the body itself: another race, face or build. The game answers the flag by
     /// making the body anew for the characters it looks after itself; for a character made here it does not, and
     /// Penumbra only does it by hand for the slots it knows from GPose (objects 201 and up), not for the first
-    /// client-only slot, object 200, which is where the first companion lives. So for that one the new body never
-    /// came, the changed look never showed, and worse: Glamourer, which locks a look while it waits for the new
-    /// body after a revert, kept it locked for good and refused every look after it (its answer 6). Here the flag
+    /// client-only slot, object 200, which is where the first companion lives. Left alone, that one never gets its new
+    /// body, the changed look never shows, and worse: Glamourer, which locks a look while it waits for the new body
+    /// after a revert, keeps it locked for good and refuses every look after it (its answer 6). Here the flag
     /// is seen and the redraw is done: body away, and back as soon as the flag is gone and the game is ready.
     /// Whenever a body is back, by whoever, its animation is set again and its look goes on again.
     /// </summary>

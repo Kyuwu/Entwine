@@ -38,11 +38,11 @@ internal static class PinTests
         using var one = s.One;
         using var two = s.Two;
         s.World.Run(240);
-        var (c, e) = (s.Chocola, s.Emi);
-        t.Check($"pins: in a hug, the put-on hands stay on the thighs ({c.Hands[Right].Spot?.Setup.Name ?? "nothing"} {c.Hands[Right].Weight:F2}, {c.Hands[Left].Spot?.Setup.Name ?? "nothing"} {c.Hands[Left].Weight:F2})",
-            c.Hands[Right].Spot?.Setup.Name == "Left thigh" && c.Hands[Left].Spot?.Setup.Name == "Right thigh" && c.Hands[Right].Weight > 0.9f && c.Hands[Left].Weight > 0.9f);
-        t.Check($"pins: and the hug still comes in, the other's arms round ({c.HugWeight:F2}, {e.HugWeight:F2})",
-            c.HugWeight > 0.9f && e.HugWeight > 0.9f && e.Hands.All(h => h.Hugging && h.Weight > 0.9f) && !s.World.Notes.Any(n => n.Contains("stops touching")));
+        var (a, b) = (s.Aria, s.Brio);
+        t.Check($"pins: in a hug, the put-on hands stay on the thighs ({a.Hands[Right].Spot?.Setup.Name ?? "nothing"} {a.Hands[Right].Weight:F2}, {a.Hands[Left].Spot?.Setup.Name ?? "nothing"} {a.Hands[Left].Weight:F2})",
+            a.Hands[Right].Spot?.Setup.Name == "Left thigh" && a.Hands[Left].Spot?.Setup.Name == "Right thigh" && a.Hands[Right].Weight > 0.9f && a.Hands[Left].Weight > 0.9f);
+        t.Check($"pins: and the hug still comes in, the other's arms round ({a.HugWeight:F2}, {b.HugWeight:F2})",
+            a.HugWeight > 0.9f && b.HugWeight > 0.9f && b.Hands.All(h => h.Hugging && h.Weight > 0.9f) && !s.World.Notes.Any(n => n.Contains("stops touching")));
     }
 
     /// <summary>
@@ -55,14 +55,14 @@ internal static class PinTests
         var s = Build(0.33f, hugsTwo: true);
         using var one = s.One;
         using var two = s.Two;
-        var right = s.Chocola.Setup.Hands![Right];
-        var left = s.Chocola.Setup.Hands[Left];
+        var right = s.Aria.Setup.Hands![Right];
+        var left = s.Aria.Setup.Hands[Left];
         (right.PinTo, right.PinSpot, left.PinTo, left.PinSpot) = ("", "", "", "");
         s.World.Run(180);
-        var hand = s.Chocola.Hands[Right];
+        var hand = s.Aria.Hands[Right];
         var hugging = hand.Hugging && hand.Weight > 0.9f;
 
-        right.PinTo = "Emi";
+        right.PinTo = "Brio Two";
         right.PinSpot = "Left thigh";
         var worst = 0f;
         var wrist = one.WorldNow("j_te_r");
@@ -75,8 +75,8 @@ internal static class PinTests
             wrist = now;
         }
 
-        t.Check($"pins: a hand round the other in a hug goes to the place it is put on ({hugging}, {hand.Spot?.Setup.Name ?? "nothing"} {hand.Weight:F2}), the other arm hugs on ({s.Chocola.Hands[Left].Hugging})",
-            hugging && hand.Spot?.Setup.Name == "Left thigh" && hand.Weight > 0.9f && s.Chocola.Hands[Left].Hugging && s.Chocola.Hands[Left].Weight > 0.9f);
+        t.Check($"pins: a hand round the other in a hug goes to the place it is put on ({hugging}, {hand.Spot?.Setup.Name ?? "nothing"} {hand.Weight:F2}), the other arm hugs on ({s.Aria.Hands[Left].Hugging})",
+            hugging && hand.Spot?.Setup.Name == "Left thigh" && hand.Weight > 0.9f && s.Aria.Hands[Left].Hugging && s.Aria.Hands[Left].Weight > 0.9f);
         t.Check($"pins: and it leaves the hug without a jump ({worst * 100f:F1} cm a frame at most)", worst < 0.04f);
 
         right.PinTo = right.PinSpot = string.Empty;
@@ -104,7 +104,7 @@ internal static class PinTests
         using var two = s.Two;
         var world = s.World;
         world.Run(60);
-        var right = s.Chocola.Hands[Right];
+        var right = s.Aria.Hands[Right];
 
         var from = world.Notes.Count;
         var frames = 0;
@@ -118,7 +118,7 @@ internal static class PinTests
             if (offAt < 0 && right.Spot == null)
                 offAt = frames;
             // Taken from either side: the other's hand takes this one as soon as the pairing says so.
-            var other = s.Emi.Hands[Left];
+            var other = s.Brio.Hands[Left];
             if (takenAt < 0 && (right.Partner != null || ReferenceEquals(other.Partner, right)))
             {
                 takenAt = frames;
@@ -126,7 +126,7 @@ internal static class PinTests
             }
         }
 
-        var away = Ratio(right, s.Emi, "Left thigh");
+        var away = Ratio(right, s.Brio, "Left thigh");
         t.Check($"pins: stepping back so the thigh is out of reach ({away:F2} of the arm's reach), the hand comes off it after a moment ({offAt / 60f:F2} s)",
             away > LinkEngineStay && offAt >= (int)(LinkEngine.TakeAfter * 60f) && offAt < 120);
         t.Check($"pins: and only once it is off does it hold the hand next to it ({takenAt / 60f:F2} s, still on the thigh: {takenWhileOn})",
@@ -140,8 +140,8 @@ internal static class PinTests
         }
 
         t.Check($"pins: back within reach, the hand goes back on the thigh ({right.Spot?.Setup.Name ?? "nothing"}, {right.Weight:F2})",
-            right.Spot?.Setup.Name == "Left thigh" && right.Partner == null && right.Weight > 0.5f && s.Emi.Hands[Left].Partner == null);
-        t.Check("pins: each change said once", world.Notes.Skip(from).Count(n => n.Contains("Chocola \"Right hand\" stops touching")) == 1);
+            right.Spot?.Setup.Name == "Left thigh" && right.Partner == null && right.Weight > 0.5f && s.Brio.Hands[Left].Partner == null);
+        t.Check("pins: each change said once", world.Notes.Skip(from).Count(n => n.Contains("Aria Vale \"Right hand\" stops touching")) == 1);
     }
 
     /// <summary> Between "within reach" and "well out of reach": a hand that rests there stays, a hand that is not there is not taken. </summary>
@@ -151,12 +151,12 @@ internal static class PinTests
         using var one = s.One;
         using var two = s.Two;
         s.World.Run(60);
-        var right = s.Chocola.Hands[Right];
+        var right = s.Aria.Hands[Right];
 
         // Half a step back: past the arm's reach, short of well out of it.
         two.Place(new Vector3(0f, 0f, 0.44f), 180f, 1.25f);
         s.World.Run(120);
-        var ratio = Ratio(right, s.Emi, "Left thigh");
+        var ratio = Ratio(right, s.Brio, "Left thigh");
         t.Check($"pins: a little out of reach ({ratio:F2}), the hand stays the thigh's, and holds no hand", ratio is > 1.05f and < LinkEngineStay && right.Spot?.Setup.Name == "Left thigh" && right.Partner == null);
 
         // The same distance for a hand that was not there yet: it is not taken, and stays free to hold.
@@ -165,7 +165,7 @@ internal static class PinTests
         using var four = fresh.Two;
         fresh.World.Run(120);
         t.Check("pins: at that distance a hand that was not on the thigh yet is not put there, and holds the hand next to it",
-            fresh.Chocola.Hands[Right].Spot == null && fresh.Chocola.Hands[Right].Partner != null);
+            fresh.Aria.Hands[Right].Spot == null && fresh.Aria.Hands[Right].Partner != null);
     }
 
     // How far past its reach an arm keeps a put-on hand: the stay factor of the engine.
@@ -205,43 +205,43 @@ internal static class PinTests
 
     internal readonly record struct Result(int Switches, int Takes, int Stops);
 
-    internal sealed record Setup(World World, Member Chocola, Member Emi, FakeCharacter One, FakeCharacter Two);
+    internal sealed record Setup(World World, Member Aria, Member Brio, FakeCharacter One, FakeCharacter Two);
 
-    /// <summary> The two characters, facing each other, with the settings the user had during the test. </summary>
+    /// <summary> The two characters, facing each other, set up as in the scene that showed the problem. </summary>
     internal static Setup Build(float distance, bool hugsTwo, float scale = 1.25f)
     {
         var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, distance), 180f, scale);
         var world = new World { HandsEnabled = true };
 
-        // The user's character, with the user's settings during the test.
-        var chocola = world.Add(one, "Chocola");
-        chocola.IsLocal = true;
-        chocola.Setup.Hugs = true;
-        chocola.Setup.Plugs = [];
-        var right = chocola.Setup.Hands![Right];
-        var left = chocola.Setup.Hands[Left];
+        // The user's character: hugs on, the right hand takes hold from 60 cm and the left from 20, both reach out at 20 cm.
+        var aria = world.Add(one, "Aria Vale");
+        aria.IsLocal = true;
+        aria.Setup.Hugs = true;
+        aria.Setup.Plugs = [];
+        var right = aria.Setup.Hands![Right];
+        var left = aria.Setup.Hands[Left];
         right.GrabDistance = 0.6f;
         left.GrabDistance = 0.2f;
-        foreach (var hand in chocola.Setup.Hands)
+        foreach (var hand in aria.Setup.Hands)
         {
             hand.Touch = true;
             hand.TouchDistance = 0.2f;
         }
 
-        right.PinTo = "Emi";
+        right.PinTo = "Brio Two";
         right.PinSpot = "Left thigh";
-        left.PinTo = "Emi";
+        left.PinTo = "Brio Two";
         left.PinSpot = "Right thigh";
 
-        // The friend: her setup as her player sent it, places on her thighs, her own hands free and as they come.
-        var emi = world.Add(two, "Emi");
-        emi.Kin = Kin.Pair;
-        emi.Setup.Hugs = hugsTwo;
-        PartTemplates.Set(emi.Setup, PartTemplates.Thighs, true);
-        PartTemplates.Set(chocola.Setup, PartTemplates.Thighs, true);
-        PartTemplates.Set(chocola.Setup, PartTemplates.Waist, true);
-        return new Setup(world, chocola, emi, one, two);
+        // The pair: her setup as her player sent it, places on her thighs, her own hands free and as they come.
+        var brio = world.Add(two, "Brio Two");
+        brio.Kin = Kin.Pair;
+        brio.Setup.Hugs = hugsTwo;
+        PartTemplates.Set(brio.Setup, PartTemplates.Thighs, true);
+        PartTemplates.Set(aria.Setup, PartTemplates.Thighs, true);
+        PartTemplates.Set(aria.Setup, PartTemplates.Waist, true);
+        return new Setup(world, aria, brio, one, two);
     }
 
     internal static Result Play(Scene scene, float seconds, bool print, List<string>? brief = null)
@@ -249,7 +249,7 @@ internal static class PinTests
         var s = Build(scene.Distance, scene.HugsTwo, scene.Scale);
         using var one = s.One;
         using var two = s.Two;
-        var (world, chocola, emi) = (s.World, s.Chocola, s.Emi);
+        var (world, aria, brio) = (s.World, s.Aria, s.Brio);
         var frames = (int)(seconds * 60f);
         var notesBefore = 0;
         var owners = new Dictionary<HandState, string>();
@@ -262,7 +262,7 @@ internal static class PinTests
             world.Frame();
 
             // Who has each of the three hands that matter: nobody, a place, a hand, or a hug.
-            foreach (var hand in new[] { chocola.Hands[Right], chocola.Hands[Left], emi.Hands[Left] })
+            foreach (var hand in new[] { aria.Hands[Right], aria.Hands[Left], brio.Hands[Left] })
             {
                 var owner = hand.Spot != null ? $"place {hand.Spot.Setup.Name}" : hand.Partner != null ? $"hand {hand.Partner.Owner.Label} {hand.Partner.Setup.Name}" : hand.Hugging && hand.Weight > 0f ? "hug" : "free";
                 if (owners.TryGetValue(hand, out var was) && was != owner && k > 30)
@@ -277,7 +277,7 @@ internal static class PinTests
                     var note = world.Notes[n];
                     if (note.Contains(" found"))
                         continue;
-                    brief.Add($"{k / 60f:F2} " + note.Replace("Chocola", "C").Replace("Emi", "E").Replace("\"Right hand\"", "R").Replace("\"Left hand\"", "L").Replace("touches", "on").Replace("stops touching", "off").Replace("lets go of", "drops").Replace(" thigh\"", "\""));
+                    brief.Add($"{k / 60f:F2} " + note.Replace("Aria Vale", "A").Replace("Brio Two", "B").Replace("\"Right hand\"", "R").Replace("\"Left hand\"", "L").Replace("touches", "on").Replace("stops touching", "off").Replace("lets go of", "drops").Replace(" thigh\"", "\""));
                 }
             }
 
@@ -285,9 +285,9 @@ internal static class PinTests
             {
                 for (var n = notesBefore; n < world.Notes.Count; n++)
                 {
-                    var r = chocola.Hands[Right];
-                    var l = chocola.Hands[Left];
-                    Console.WriteLine($"  {k / 60f,6:F3} s  {world.Notes[n]}   [reach used: right {Ratio(r, emi, "Left thigh"):F3}, left {Ratio(l, emi, "Right thigh"):F3}; weights R {r.Weight:F2} L {l.Weight:F2} Emi-L {emi.Hands[Left].Weight:F2}]");
+                    var r = aria.Hands[Right];
+                    var l = aria.Hands[Left];
+                    Console.WriteLine($"  {k / 60f,6:F3} s  {world.Notes[n]}   [reach used: right {Ratio(r, brio, "Left thigh"):F3}, left {Ratio(l, brio, "Right thigh"):F3}; weights R {r.Weight:F2} L {l.Weight:F2} Brio-L {brio.Hands[Left].Weight:F2}]");
                 }
             }
 
@@ -298,8 +298,8 @@ internal static class PinTests
         var stops = world.Notes.Count(n => n.Contains("stops touching"));
         if (print)
         {
-            var r = chocola.Hands[Right];
-            Console.WriteLine($"{scene.Name}: {switches} changes of owner after the first half second, {takes} takes, {stops} stops; right hand reach used {Ratio(r, emi, "Left thigh"):F3} at the end");
+            var r = aria.Hands[Right];
+            Console.WriteLine($"{scene.Name}: {switches} changes of owner after the first half second, {takes} takes, {stops} stops; right hand reach used {Ratio(r, brio, "Left thigh"):F3} at the end");
             Console.WriteLine();
         }
 

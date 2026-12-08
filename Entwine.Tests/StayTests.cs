@@ -25,7 +25,7 @@ internal static class StayTests
         HoldingSwitch(t);
     }
 
-    /// <summary> Asked for in the game: holding hands switched off for one character, on its Touch card, with the rest of the hands left on. </summary>
+    /// <summary> Holding hands switched off for one character, on its Touch card, with the rest of the hands left on. </summary>
     private static void HoldingSwitch(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);

@@ -31,7 +31,7 @@ internal static class TouchTests
         OnePlaceOneHand(t);
     }
 
-    /// <summary> Found in review: hands put on adult places, and a pair's hands while their adult content is off. </summary>
+    /// <summary> Hands put on adult places, and a pair's hands while their adult content is off. </summary>
     private static void AdultPins(T t)
     {
         // A pin on an adult place does not go out while adult content is off; the saved one is kept.
@@ -77,7 +77,7 @@ internal static class TouchTests
         t.Check("adult pins: and comes away when its player's adult content goes off", a.Hands[Right].Spot == null);
     }
 
-    /// <summary> Found in review: two hands put on the same place; the second has to stay free. </summary>
+    /// <summary> Two hands put on the same place; the second has to stay free. </summary>
     private static void OnePlaceOneHand(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);

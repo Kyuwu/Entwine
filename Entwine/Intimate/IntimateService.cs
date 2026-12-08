@@ -10,11 +10,26 @@ namespace Entwine.Intimate;
 /// Intimate mode in the plugin: it owns the state (when it is on, the pace, the climax), the menu's view and the menu
 /// itself, and stands between them and everybody else. The deformer steps the state once a frame in the render hook
 /// and tells this what it saw; the windows are drawn from the view; the look changes with it; whoever sets the
-/// animations' speed, the toys and pairing each have one way in here (see INTIMATE-INTERFACES.md).
+/// animations' speed, the toys and pairing each have one way in here (IntimateSeams.cs).
 /// With adult content or the "Intimate mode" switch off, none of it does anything at all.
 /// </summary>
 internal sealed class IntimateService : IDisposable
 {
+    /// <summary> What asking for the menu came to (/entwine intimate). </summary>
+    public enum MenuAsked
+    {
+        /// <summary> It is on: the menu shows. </summary>
+        Shown,
+
+        /// <summary> The user had left it: it starts again by itself once the two are joined for a moment. </summary>
+        Returns,
+
+        /// <summary> It is not on, or not allowed. </summary>
+        NotOn,
+    }
+
+    /// <summary> How long after intimate mode last could begin, was on or still showed, pairing keeps listening for it, in seconds: time for its last word to go out. </summary>
+    public const float EngagedFor = 5f;
     private readonly Plugin plugin;
     private readonly object gate;
 
@@ -41,6 +56,8 @@ internal sealed class IntimateService : IDisposable
     private PaceTarget partner = PaceTarget.None;
     private bool anyLoop, busy, paced;
     private int starts;
+    private float engagedFor;
+    private volatile bool engaged;
 
     // What the drawing side has done about it.
     private int startsSeen;
@@ -90,6 +107,12 @@ internal sealed class IntimateService : IDisposable
     public bool Busy => busy || State.Active || State.Shown > 0f;
 
     /// <summary>
+    /// True while intimate mode could begin any moment (allowed, and a plug is in), is on or still shows, and for
+    /// <see cref="EngagedFor"/> seconds after: only then does pairing listen to the partner's screen for it. Any thread.
+    /// </summary>
+    public bool Engaged => engaged;
+
+    /// <summary>
     /// Once a frame after the state was stepped, in the render hook with the gate held: tells the log as it begins and
     /// ends, keeps who it is with for the menu and for pairing, and has the animations' speed set.
     /// </summary>
@@ -98,9 +121,12 @@ internal sealed class IntimateService : IDisposable
     /// <param name="with"> The partner's, and <paramref name="name"/> their name; nobody once it has faded out. </param>
     /// <param name="loop"> One of the two plays a looping animation. </param>
     /// <param name="whyOff"> Why it ended, in words for the log; only read on the frame it ends. </param>
-    public void Stepped(bool was, in PaceTarget own, in PaceTarget with, string name, bool loop, string whyOff, float dt)
+    /// <param name="near"> It is allowed and a plug is in: it may begin in a moment. </param>
+    public void Stepped(bool was, in PaceTarget own, in PaceTarget with, string name, bool loop, string whyOff, float dt, bool near = false)
     {
         var on = State.Active;
+        engagedFor = near || on || State.Shown > 0f ? EngagedFor : MathF.Max(0f, engagedFor - MathF.Max(dt, 0f));
+        engaged = engagedFor > 0f;
         if (on && !was)
         {
             starts++;
@@ -132,6 +158,16 @@ internal sealed class IntimateService : IDisposable
         }
     }
 
+    /// <summary> A frame in which intimate mode is neither allowed nor showing anything: pairing stops listening for it a while later. With the gate held. </summary>
+    public void Idle(float dt)
+    {
+        if (engagedFor <= 0f)
+            return;
+
+        engagedFor = MathF.Max(0f, engagedFor - MathF.Max(dt, 0f));
+        engaged = engagedFor > 0f;
+    }
+
     /// <summary>
     /// The deformer let go of every bone (an error, or the plugin unloads): intimate mode is off at once with nothing
     /// left to fade, and every speed goes back. With the gate held.
@@ -143,6 +179,8 @@ internal sealed class IntimateService : IDisposable
 
         State.Stop("let go");
         busy = false;
+        engagedFor = 0f;
+        engaged = false;
         if (paced)
         {
             paced = false;
@@ -222,25 +260,26 @@ internal sealed class IntimateService : IDisposable
     }
 
     /// <summary>
-    /// Brings the menu back, as /entwine intimate does; after the user left, intimate mode may also begin again.
-    /// False when it is not on right now, or not allowed.
+    /// Brings the menu back, as /entwine intimate does; after the user left, intimate mode starts again by itself
+    /// once the two are joined for a moment, and the menu opens with it.
     /// </summary>
-    public bool OpenMenu()
+    public MenuAsked OpenMenu()
     {
         var config = plugin.Configuration;
         if (!config.AdultContent || !config.IntimateMode)
-            return false;
+            return MenuAsked.NotOn;
 
-        bool on;
+        bool on, left;
         lock (gate)
         {
+            left = State.Watch.Left;
             State.Return();
             on = State.Active;
         }
 
         if (on)
             Window.IsOpen = true;
-        return on;
+        return on ? MenuAsked.Shown : left ? MenuAsked.Returns : MenuAsked.NotOn;
     }
 
     /// <summary> The user leaves intimate mode, as /entwine intimate off does: off at once, and not on again until nothing has been in for a moment. False when it was not on. </summary>
@@ -256,7 +295,7 @@ internal sealed class IntimateService : IDisposable
         }
     }
 
-    // ---- pairing (stage 4) ----
+    // ---- pairing ----
 
     /// <summary> True while what the menu's buttons do is told to the partner, and the partner's is taken: adult content, the mode and its sharing all on. </summary>
     public bool Sharing

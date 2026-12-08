@@ -1,22 +1,27 @@
 # Entwine
 
-A Dalamud plugin for FFXIV that lets characters touch: hands that hold, hugs, petting, and (18+) parts that fit together.
+A Dalamud plugin for FFXIV that lets characters touch: hands that hold, hugs, petting, and (18+) parts that go in
+and react.
 
 Website: https://entwine.kyuwu.com · Discord: https://discord.gg/aSdR25rjAg
 
 ## Features
 
-- **Holding hands**: hands that come close take hold, and let go when you drift apart.
+- **Holding hands**: hands that come close take hold, and let go when you drift apart. Three or four can close a
+  ring, and walking hand in hand holds through turns.
 - **Hugs**: stand close, face to face, and you hug. Both of you switch it on.
 - **Touch**: a free hand rests on a shoulder, a waist or a head. Everyone picks where others may touch them.
 - **Placed hands**: drag one of your hands onto someone. It stays while you're close.
-- **Pet and hold with the mouse** (switch it on first): hold Alt and click someone to pet them. Keep the button down to hold.
-- **Companions**: characters of your own that follow you, hold hands and hug.
-- **Pairing**: pair with a friend and your plugins share the parts you each chose.
-- **Adult content** (18+, off until you switch it on): plugs and sockets that react to depth, and toys through Intiface Central.
+- **Pet and hold** (switch it on first): hold Alt and click someone to pet them. Keep the button down to hold.
+- **Companions**: characters of your own that follow you, hold hands and hug. Your pairs see them too.
+- **Pairing**: pair with a friend, or with people Lightless, Snowcloak or PlayerSync syncs you with. Your plugins
+  then share the parts you each chose.
+- **Adult content** (18+, off until you switch it on): plugs and sockets that react to depth, and bodies that
+  respond, as much as each of you sets. Intimate mode starts once you're joined: a small menu sets the pace for
+  both of you, and you finish together. Toys through Intiface Central follow along.
 
-It works in GPose and in the world, on top of animation, physics, Customize+ and posing tools. It changes only
-poses in memory, never game files or mods.
+It works in GPose and in the world, on top of animation, physics, Customize+ and posing tools. It all happens in
+memory on your screen. No game files or mods are changed.
 
 ## Install
 
@@ -34,50 +39,47 @@ poses in memory, never game files or mods.
 1. `/entwine` opens the window. A short guide opens the first time; `/entwine guide` brings it back.
 2. On **My character**, switch on what your character has. Only here to hold hands? Press **Hands only**.
 3. Turn Entwine on with the switch at the top.
-4. In **Settings > Pairs**, turn on pairing. Then right-click a friend and pick **Send Entwine Pair Request**.
-5. The **Touch** card on My character has everything hands do, and where others may touch you.
+4. The **Touch** tab has everything hands do, and where others may touch you.
+5. To pair, turn on pairing in **Settings > Pairs**, right-click a friend and pick **Send Entwine Pair Request**.
 
 `/entwine off` stops everything at once. `/entwine on` starts it again.
 
-## Privacy
+## 18+
 
-Entwine connects to nothing unless you turn on pairing. With pairing on, your setup and what your hands do go
-through a small mailbox, locked so only your pair can read them. The mailbox is never told names, but does see your
-IP address; see [docs/RELAY.md](docs/RELAY.md).
+Adult content is for players 18 and over, and off until you switch it on in **Settings > General**. While it is
+off, nothing adult is shown, done or sent to pairs. A body drawn as a Lalafell never takes part. The ready-made
+parts need the IVCS skeleton. Intimate mode has its own switch on the Touch tab, and **Settings > Intimate** can
+keep it to your own screen.
 
-Toys talk only to Intiface Central on your own computer. While adult content is off, nothing adult is shown or
-sent. A body drawn as a Lalafell never takes part in adult content.
+## What it sends
 
-## Sync plugins
+Nothing, until you turn on pairing. Then it leaves locked boxes for your pairs in a small mailbox online: your
+setup, the companions you have out, what your hands do (with Pet and hold on), and in intimate mode the pace and
+the climax timing, for that partner only. Only you and that pair can read them. With pair requests on, it also
+looks up the players near you by a hash of their names. The mailbox is never told names, but it does see your IP
+address. Toys talk only to Intiface Central on your own computer. Details: [docs/RELAY.md](docs/RELAY.md).
 
-A sync plugin that supports Entwine can carry your setup to your pairs there (Settings > Sharing). None does yet.
-The calls are in [docs/IPC.md](docs/IPC.md).
+## For developers
 
-## Building
+Besides the mailbox, a sync plugin can carry your setup to your pairs there (Settings > Sharing). None does yet;
+auto-pair only asks them who they sync you with. The calls are in [docs/IPC.md](docs/IPC.md).
 
-Needs the .NET 10 SDK and a Dalamud dev install (XIVLauncher).
+Building needs the .NET 10 SDK and a Dalamud dev install (XIVLauncher). The tests run offline, on made-up
+skeletons and a mailbox in memory. `Entwine.Preview` draws the real windows without the game and saves pictures.
+`Entwine.Relay/` is the mailbox ([docs/RELAY.md](docs/RELAY.md)), `web/` the website ([web/README.md](web/README.md)).
 
 ```
 dotnet build Entwine/Entwine.csproj -c Release
-```
-
-Offline tests, on made-up skeletons and a mailbox in memory:
-
-```
 dotnet build Entwine.Tests/Entwine.Tests.csproj -c Release
 Entwine.Tests/bin/Release/net10.0/Entwine.Tests.exe
-```
-
-`Entwine.Preview` draws the real windows without the game and saves them as pictures:
-
-```
 dotnet run --project Entwine.Preview/Entwine.Preview.csproj -c Release -- some/folder
 ```
-
-`Entwine.Relay/` is the mailbox and `web/` the website, both served by `compose.yml`. See
-[docs/RELAY.md](docs/RELAY.md) and [web/README.md](web/README.md).
 
 ## Thanks
 
 To the people behind Customize+, Ktisis, Brio and FFXIVClientStructs, whose open work showed where a skeleton can
 be read and changed safely. The settings layout borrows from Lightless Sync.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

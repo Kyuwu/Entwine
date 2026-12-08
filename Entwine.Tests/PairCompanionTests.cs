@@ -22,7 +22,7 @@ internal static class PairCompanionTests
     private const float Frame = 1f / 60f;
     private const string Aria = "Aria Vale@73";
     private const string Mira = "Mira Sol@42";
-    private const string Emi = "Emi Ouroboros@73";
+    private const string Brio = "Brio Two@73";
 
     // A fixed moment, so stamps are what the checks say they are.
     private const long Now = 1_800_000_000_000;
@@ -199,15 +199,15 @@ internal static class PairCompanionTests
     private static void Names(T t)
     {
         var none = new Func<string, bool>(_ => false);
-        t.Check("pairs' companions, names: its own name when nothing here has it", MirrorNames.Pick("Lina Faye", "Emi Ouroboros", none) == "Lina Faye");
+        t.Check("pairs' companions, names: its own name when nothing here has it", MirrorNames.Pick("Lina Faye", "Brio Two", none) == "Lina Faye");
         var own = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Companion One" };
         t.Check("pairs' companions, names: taken here, its first name and its owner's",
-            MirrorNames.Pick("Companion One", "Emi Ouroboros", own.Contains) == "Companion Emi");
-        own.Add("Companion Emi");
-        t.Check("pairs' companions, names: that taken too, another made the same way", MirrorNames.Pick("Companion One", "Emi Ouroboros", own.Contains) is { Length: > 0 } other && other != "Companion Emi" && CompanionNames.IsValid(other));
+            MirrorNames.Pick("Companion One", "Brio Two", own.Contains) == "Companion Brio");
+        own.Add("Companion Brio");
+        t.Check("pairs' companions, names: that taken too, another made the same way", MirrorNames.Pick("Companion One", "Brio Two", own.Contains) is { Length: > 0 } other && other != "Companion Brio" && CompanionNames.IsValid(other));
         t.Check("pairs' companions, names: an owner's long name is cut to fit twenty letters",
             MirrorNames.Pick("Companion One", "Bartholomewxyz Stone", name => name == "Companion One") is { } cut && CompanionNames.IsValid(cut) && cut.StartsWith("Companion Bartho", StringComparison.Ordinal));
-        t.Check("pairs' companions, names: with every name taken, none", MirrorNames.Pick("Lina Faye", "Emi Ouroboros", _ => true) == string.Empty);
+        t.Check("pairs' companions, names: with every name taken, none", MirrorNames.Pick("Lina Faye", "Brio Two", _ => true) == string.Empty);
     }
 
     private static OwnerInSight Owner(string identity, float distance, string companions, bool synced = false, string? setup = null, int index = 12)
@@ -220,68 +220,68 @@ internal static class PairCompanionTests
 
     private static void Plan(T t)
     {
-        var emi = Owner(Emi, 3f, CompanionShare.Encode([Lina(), new SharedCompanion { Name = "Tali Moon" }], Now), synced: true, setup: "ENT1:emi");
-        var plan = Decide([emi]);
+        var brio = Owner(Brio, 3f, CompanionShare.Encode([Lina(), new SharedCompanion { Name = "Tali Moon" }], Now), synced: true, setup: "ENT1:brio");
+        var plan = Decide([brio]);
         t.Check("pairs' companions, plan: a pair in sight with two out: both show", plan.Wishes.Count == 2 && plan.Rows.All(row => row.Status == MirrorStatus.Shown));
         var lina = plan.Wishes[0];
         t.Check("pairs' companions, plan: each with what it takes: its owner's character, its state, its name",
-            lina is { Owner: Emi, OwnerName: "Emi Ouroboros", Original: "Lina Faye", Shown: "Lina Faye", OwnerIndex: 12, OwnerId: 1012 } && lina.State.SameAs(Lina()));
+            lina is { Owner: Brio, OwnerName: "Brio Two", Original: "Lina Faye", Shown: "Lina Faye", OwnerIndex: 12, OwnerId: 1012 } && lina.State.SameAs(Lina()));
         t.Check("pairs' companions, plan: a copy of its owner, whom a sync plugin syncs the user with, wears what that sync plugin gives its owner; one that is not a copy does not",
-            lina.Modded && !plan.Wishes[1].Modded && !Decide([emi with { Synced = false }]).Wishes[0].Modded);
-        t.Check("pairs' companions, plan: each takes part with the setup its owner shares", lina.Scene == "scene:ENT1:emi" && Decide([emi with { Setup = null }]).Wishes[0].Scene == string.Empty);
+            lina.Modded && !plan.Wishes[1].Modded && !Decide([brio with { Synced = false }]).Wishes[0].Modded);
+        t.Check("pairs' companions, plan: each takes part with the setup its owner shares", lina.Scene == "scene:ENT1:brio" && Decide([brio with { Setup = null }]).Wishes[0].Scene == string.Empty);
 
         // The switch.
-        var off = Decide([emi], show: false);
+        var off = Decide([brio], show: false);
         t.Check("pairs' companions, plan: pairs' companions switched off: none shows, and each says why",
             off.Wishes.Count == 0 && off.Rows.Count == 2 && off.Rows.All(row => row.Status == MirrorStatus.NotShown && row.Why.Contains("switched off")));
 
         // Out of sight: not among those in sight, so nothing at all.
         t.Check("pairs' companions, plan: its owner out of sight: none of theirs is there", Decide([]).Wishes.Count == 0 && Decide([]).Rows.Count == 0);
         t.Check("pairs' companions, plan: its owner dismissed it: gone from the plan",
-            Decide([emi with { Companions = CompanionShare.Encode([new SharedCompanion { Name = "Tali Moon" }], Now) }]).Wishes.Select(w => w.Original).SequenceEqual(["Tali Moon"]));
-        t.Check("pairs' companions, plan: dismissed the last one: nothing", Decide([emi with { Companions = string.Empty }]).Rows.Count == 0);
+            Decide([brio with { Companions = CompanionShare.Encode([new SharedCompanion { Name = "Tali Moon" }], Now) }]).Wishes.Select(w => w.Original).SequenceEqual(["Tali Moon"]));
+        t.Check("pairs' companions, plan: dismissed the last one: nothing", Decide([brio with { Companions = string.Empty }]).Rows.Count == 0);
 
         // Hidden.
-        var hidden = new HashSet<string> { MirrorPlan.KeyOf(Emi, "Lina Faye") };
-        var hid = Decide([emi], hidden: hidden);
+        var hidden = new HashSet<string> { MirrorPlan.KeyOf(Brio, "Lina Faye") };
+        var hid = Decide([brio], hidden: hidden);
         t.Check("pairs' companions, plan: one the user hid stays hidden, the other shows",
             hid.Wishes.Count == 1 && hid.Wishes[0].Original == "Tali Moon" && hid.Rows.Single(row => row.Original == "Lina Faye").Status == MirrorStatus.Hidden);
 
         // Gone quiet: the owner's plugin stopped without a word.
-        var quiet = Decide([emi], now: Now + 9 * 60_000);
+        var quiet = Decide([brio], now: Now + 9 * 60_000);
         t.Check("pairs' companions, plan: a box not said again for a while shows nothing, and says why",
             quiet.Wishes.Count == 0 && quiet.Rows.All(row => row.Status == MirrorStatus.NotShown && row.Why.Contains("for a while")));
 
         // Something that cannot be read.
-        var odd = Decide([emi with { Companions = "ENTC9:xyz" }]);
+        var odd = Decide([brio with { Companions = "ENTC9:xyz" }]);
         t.Check("pairs' companions, plan: what cannot be read shows nothing, and is noted for the log", odd.Wishes.Count == 0 && odd.Unreadable.Count == 1 && odd.Unreadable[0].Problem.Contains("newer"));
         t.Check("pairs' companions, plan: and what each owner says is there for the log", plan.Heard.Count == 1 && plan.Heard[0].Fresh && plan.Heard[0].Said.Companions.Count == 2);
 
         // Names: two pairs with a "Companion One" each, and the user with one of their own.
         var one = new SharedCompanion { Name = "Companion One" };
-        var two = Decide([Owner(Emi, 2f, CompanionShare.Encode([one], Now)), Owner(Mira, 4f, CompanionShare.Encode([one], Now), index: 14)],
+        var two = Decide([Owner(Brio, 2f, CompanionShare.Encode([one], Now)), Owner(Mira, 4f, CompanionShare.Encode([one], Now), index: 14)],
             taken: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Companion One" });
         t.Check("pairs' companions, plan: the user's own companion has the name: both pairs' go by names of their own, made with their owner's name",
-            two.Wishes.Count == 2 && two.Wishes[0].Shown == "Companion Emi" && two.Wishes[1].Shown == "Companion Mira" && two.Wishes.All(w => w.Original == "Companion One"));
-        var unclaimed = Decide([Owner(Emi, 2f, CompanionShare.Encode([one], Now)), Owner(Mira, 4f, CompanionShare.Encode([one], Now), index: 14)]);
+            two.Wishes.Count == 2 && two.Wishes[0].Shown == "Companion Brio" && two.Wishes[1].Shown == "Companion Mira" && two.Wishes.All(w => w.Original == "Companion One"));
+        var unclaimed = Decide([Owner(Brio, 2f, CompanionShare.Encode([one], Now)), Owner(Mira, 4f, CompanionShare.Encode([one], Now), index: 14)]);
         t.Check("pairs' companions, plan: nothing here has the name: the nearer owner's keeps it, the other's gets one of its own",
             unclaimed.Wishes[0].Shown == "Companion One" && unclaimed.Wishes[1].Shown == "Companion Mira");
 
         // The name one got is kept, even when the one who would have it otherwise comes nearer.
-        var named = new Dictionary<string, string> { [MirrorPlan.KeyOf(Mira, "Companion One")] = "Companion One", [MirrorPlan.KeyOf(Emi, "Companion One")] = "Companion Emi" };
-        var kept = Decide([Owner(Emi, 1f, CompanionShare.Encode([one], Now)), Owner(Mira, 6f, CompanionShare.Encode([one], Now), index: 14)], named: named);
+        var named = new Dictionary<string, string> { [MirrorPlan.KeyOf(Mira, "Companion One")] = "Companion One", [MirrorPlan.KeyOf(Brio, "Companion One")] = "Companion Brio" };
+        var kept = Decide([Owner(Brio, 1f, CompanionShare.Encode([one], Now)), Owner(Mira, 6f, CompanionShare.Encode([one], Now), index: 14)], named: named);
         t.Check("pairs' companions, plan: one shown keeps the name it got",
-            kept.Wishes.Single(w => w.Owner == Mira).Shown == "Companion One" && kept.Wishes.Single(w => w.Owner == Emi).Shown == "Companion Emi");
+            kept.Wishes.Single(w => w.Owner == Mira).Shown == "Companion One" && kept.Wishes.Single(w => w.Owner == Brio).Shown == "Companion Brio");
 
         // A zone change takes it away; once its owner is in sight again and it is still out, the plan has it again, as it was.
-        var after = Decide([emi], named: plan.Wishes.ToDictionary(w => w.Key, w => w.Shown));
+        var after = Decide([brio], named: plan.Wishes.ToDictionary(w => w.Key, w => w.Shown));
         t.Check("pairs' companions, plan: after a zone change, with its owner in sight again and it still out, it is wanted again under the same name",
             after.Wishes.Count == 2 && after.Wishes.Select(w => (w.Key, w.Shown)).SequenceEqual(plan.Wishes.Select(w => (w.Key, w.Shown))));
     }
 
     private static void Cap(T t)
     {
-        var near = Owner(Emi, 2f, CompanionShare.Encode([Lina(), new SharedCompanion { Name = "Tali Moon" }], Now));
+        var near = Owner(Brio, 2f, CompanionShare.Encode([Lina(), new SharedCompanion { Name = "Tali Moon" }], Now));
         var far = Owner(Mira, 9f, CompanionShare.Encode([new SharedCompanion { Name = "Nym Tavi" }], Now), index: 14);
         var plan = Decide([far, near], most: 2);
         t.Check("pairs' companions, cap: at most two at once: the nearest owner's first", plan.Wishes.Select(w => w.Original).SequenceEqual(["Lina Faye", "Tali Moon"]));
@@ -292,7 +292,7 @@ internal static class PairCompanionTests
         t.Check("pairs' companions, cap: never fewer than one nor more than four, whatever the setting says",
             Decide([far, near], most: 0).Wishes.Count == 1 && MirrorPlan.MostAllowed == 4);
 
-        var hidden = new HashSet<string> { MirrorPlan.KeyOf(Emi, "Lina Faye") };
+        var hidden = new HashSet<string> { MirrorPlan.KeyOf(Brio, "Lina Faye") };
         t.Check("pairs' companions, cap: a hidden one leaves its room to the next", Decide([far, near], most: 2, hidden: hidden).Wishes.Select(w => w.Original).SequenceEqual(["Tali Moon", "Nym Tavi"]));
     }
 
@@ -300,7 +300,7 @@ internal static class PairCompanionTests
 
     private static void Scene(T t)
     {
-        var owner = CharacterSetup.CreateOpen("Emi Ouroboros");
+        var owner = CharacterSetup.CreateOpen("Brio Two");
         owner.Sanitize();
         foreach (var plug in owner.Plugs!)
             plug.Enabled = true;

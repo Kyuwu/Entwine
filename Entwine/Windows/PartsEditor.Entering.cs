@@ -41,11 +41,13 @@ internal sealed partial class PartsEditor
         ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("Intimate");
-        Ui.Help("What this body does by itself while something is in it. Seen the same by pairs who have adult content on.");
+        Ui.Help(mine
+            ? "Intimate mode, and what this body does by itself while something is in it. Seen the same by pairs who have adult content on."
+            : "What this body does by itself while something is in it. Seen the same by pairs who have adult content on.");
         Ui.RowLine();
 
         // Intimate mode, on the user's own card only: its switch, and with it on what this body shows of the climax.
-        // Another character's card stays as it was; its setup takes part as a new one does.
+        // Another character's card has none of it; its setup takes part as a new one does.
         if (mine)
         {
             DrawModeRow();

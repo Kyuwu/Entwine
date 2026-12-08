@@ -82,8 +82,8 @@ internal static class EmoteLetGoTests
     // ---- the scene ----
 
     /// <summary>
-    /// Two side by side, facing the same way, the first one's right hand holding the second one's left, as in the
-    /// user's video: Chocola holds Emi's hand.
+    /// Two side by side, facing the same way, the first one's right hand holding the second one's left: Aria Vale
+    /// holds Brio Two's hand.
     /// </summary>
     private sealed class Scene : IDisposable
     {
@@ -98,8 +98,8 @@ internal static class EmoteLetGoTests
 
         public Scene(bool hold = true)
         {
-            A = World.Add(One, "Chocola");
-            B = World.Add(Two, "Emi");
+            A = World.Add(One, "Aria Vale");
+            B = World.Add(Two, "Brio Two");
             foreach (var hand in A.Setup.Hands!)
             {
                 hand.GrabDistance = 0.6f;
@@ -243,7 +243,7 @@ internal static class EmoteLetGoTests
     // ---- holding hands ----
 
     /// <summary>
-    /// The user's video: she holds his hand and pets him. Her hands let go smoothly, her arm plays the pet as animated
+    /// She holds his hand and pets him. Her hands let go smoothly, her arm plays the pet as animated
     /// all the way to his head, and right after it she holds his hand again, without the usual wait.
     /// </summary>
     private static void WhileHolding(T t)
@@ -301,7 +301,7 @@ internal static class EmoteLetGoTests
             tookAt >= 0 && tookAt <= 2 && a.Weight > 0.99f && b.Weight > 0.99f);
         t.Check($"emote while holding hands: letting go and taking hold are smooth ({smooth.Text})", smooth.Ok);
         t.Check($"emote while holding hands: the log says so ({string.Join(" | ", notes)})",
-            notes.Contains("Chocola plays an emote (Pet): hands let go") && notes.Any(n => Over(n, "Chocola", 2.4f, true))
+            notes.Contains("Aria Vale plays an emote (Pet): hands let go") && notes.Any(n => Over(n, "Aria Vale", 2.4f, true))
             && notes.Count(n => n.Contains(" lets go of ")) == 2 && notes.Count(n => n.Contains(" takes ")) == 2 && scene.Owners.Fights().Count == 0);
     }
 
@@ -337,7 +337,7 @@ internal static class EmoteLetGoTests
         t.Check($"emote by the one held: both arms are the animation's once let go ({free} of {Frames(length) - Frames(0.6f)} frames)", free == Frames(length) - Frames(0.6f));
         t.Check($"emote by the one held: and hold hands again right after it ({tookAt} frames; {smooth.Text})",
             tookAt is >= 0 and <= 2 && a.Weight > 0.99f && smooth.Ok
-            && scene.World.Notes.Contains("Emi plays an emote (Wave): hands let go"));
+            && scene.World.Notes.Contains("Brio Two plays an emote (Wave): hands let go"));
     }
 
     /// <summary>
@@ -423,7 +423,7 @@ internal static class EmoteLetGoTests
         var notes = scene.World.Notes.Skip(from).ToList();
         t.Check($"walking away during the emote: nothing is taken again after it, and the log says so ({string.Join(" | ", notes)})",
             a.Partner == null && b.Partner == null && a.ResumeHand == null && b.ResumeHand == null && scene.One.PoseIsUntouched(out _)
-            && notes.Contains("Chocola \"Right hand\" does not take hold of Emi \"Left hand\" again after the emote (out of reach, or taken)"));
+            && notes.Contains("Aria Vale \"Right hand\" does not take hold of Brio Two \"Left hand\" again after the emote (out of reach, or taken)"));
 
         // And when he comes back, they take hold as two hands do that have only just come close: after the usual wait.
         scene.Two.Place(new Vector3(-0.60f, 0f, 0f), 0f, 1f);
@@ -531,17 +531,17 @@ internal static class EmoteLetGoTests
         using var two = FakeCharacter.WithSockets(new Vector3(0.12f, 0f, 0.32f), 180f, 1f);
         using var three = FakeCharacter.WithSockets(new Vector3(-0.12f, 0f, 0.32f), 180f, 1f);
         var world = new World { HandsEnabled = true, PlainHands = true };
-        var a = world.Add(one, "Chocola");
-        var b = world.Add(two, "Emi");
+        var a = world.Add(one, "Aria Vale");
+        var b = world.Add(two, "Brio Two");
         var c = world.Add(three, "Third");
         PartTemplates.Set(a.Setup, PartTemplates.Head, true);
-        var emiHand = b.Setup.Hands![Right];
+        var brioHand = b.Setup.Hands![Right];
         var thirdHand = c.Setup.Hands![Left];
-        (emiHand.PinTo, emiHand.PinSpot) = ("Chocola", "Head");
+        (brioHand.PinTo, brioHand.PinSpot) = ("Aria Vale", "Head");
         world.Run(120);
-        (thirdHand.PinTo, thirdHand.PinSpot) = ("Chocola", "Head");
+        (thirdHand.PinTo, thirdHand.PinSpot) = ("Aria Vale", "Head");
         world.Run(60);
-        var emiOn = b.Hands[Right].Spot?.Setup.Name == "Head" && c.Hands[Left].Spot == null;
+        var brioOn = b.Hands[Right].Spot?.Setup.Name == "Head" && c.Hands[Left].Spot == null;
         var from = world.Notes.Count;
         var thirdTook = false;
         for (var k = 0; k < Frames(1.5f); k++)
@@ -556,7 +556,7 @@ internal static class EmoteLetGoTests
         world.Run(Frames(1f));
         var notes = world.Notes.Skip(from).ToList();
         t.Check($"emote while a hand is placed: another hand put on the same place does not take it meanwhile, and hers goes back ({string.Join(" | ", notes)})",
-            emiOn && !thirdTook && b.Hands[Right].Spot?.Setup.Name == "Head" && b.Hands[Right].Weight > 0.99f && c.Hands[Left].Spot == null && !notes.Any(n => n.Contains("comes away")));
+            brioOn && !thirdTook && b.Hands[Right].Spot?.Setup.Name == "Head" && b.Hands[Right].Weight > 0.99f && c.Hands[Left].Spot == null && !notes.Any(n => n.Contains("comes away")));
     }
 
     /// <summary> His hand rests on her waist, having reached out to it; he pets her. Off for the emote, and on again right after, without the wait. </summary>
@@ -565,8 +565,8 @@ internal static class EmoteLetGoTests
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.42f, 0, 0), 0f);
         var world = new World { HandsEnabled = true };
-        var a = world.Add(one, "Chocola");
-        var b = world.Add(two, "Emi");
+        var a = world.Add(one, "Aria Vale");
+        var b = world.Add(two, "Brio Two");
         foreach (var hand in a.Setup.Hands!)
         {
             hand.Touch = true;
@@ -679,6 +679,6 @@ internal static class EmoteLetGoTests
         scene.Step();
         var notes = scene.World.Notes.Skip(from).ToList();
         t.Check($"emote with nothing held: nothing moves but the animation, and the log says so ({string.Join(" | ", notes)})",
-            scene.One.PoseIsUntouched(out _) && notes.Count == 2 && notes[0] == "Chocola plays an emote (Cheer): nothing to let go of" && Over(notes[1], "Chocola", 1f, false));
+            scene.One.PoseIsUntouched(out _) && notes.Count == 2 && notes[0] == "Aria Vale plays an emote (Cheer): nothing to let go of" && Over(notes[1], "Aria Vale", 1f, false));
     }
 }

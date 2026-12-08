@@ -164,7 +164,7 @@ internal static partial class Shots
         game.Plugin.Picker.Cancel();
 
         Pairs();
-        Guide();
+        var guideFailed = Guide();
         Spots();
         Touch();
         Hug();
@@ -213,7 +213,7 @@ internal static partial class Shots
         news.Play(60);
         Shoot("main-feedback-updated", new MainWindow(news.Plugin), new Vector2(470, 660));
 
-        if (keysFailed > 0 || lookFailed > 0)
+        if (keysFailed > 0 || lookFailed > 0 || guideFailed > 0)
             return 1;
 
         if (waitedInVain == 0)
@@ -300,9 +300,8 @@ internal static partial class Shots
         Console.WriteLine($"  words here: {string.Join(" ", game.Pairing.Session?.Words ?? [])}; words there: {string.Join(" ", other.Words)}");
 
         // Pressing Pair was the yes: the next look around makes the pair by itself, with the words to check after.
-        // A plain pause where a wait used to be. The wait was for the pair to be made, which only a look around does,
-        // and none ran while it waited: it ran out after four seconds every time, and with that every run ended as a
-        // failure. The pictures from here on were always taken at that moment, so the four seconds stay.
+        // A plain pause of four seconds, not a wait for the pair: the pair is only made by a look around, and none
+        // runs during a wait. The pictures from here on are timed from this moment, so the four seconds stay.
         other.Confirm();
         game.PairingTick();
         System.Threading.Thread.Sleep(4000);
@@ -312,11 +311,11 @@ internal static partial class Shots
         Shoot("settings-pairs-paired", settings, size);
 
         // Auto-pair on, with Lightless syncing the user with two players near her who were auto-paired, one paused.
-        var lilu = game.Player("Lilu Moon", 26, 42, "Phoenix");
-        var sora = game.Player("Sora Kel", 28);
-        game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { lilu.Address, sora.Address };
-        game.Paired("Lilu Moon", 42, "Phoenix", theirs).Auto = true;
-        var paused = game.Paired("Sora Kel", FakeGame.HomeWorld, FakeGame.HomeWorldName);
+        var tali = game.Player("Tali Moon", 26, 42, "Phoenix");
+        var zara = game.Player("Zara Vale", 28);
+        game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { tali.Address, zara.Address };
+        game.Paired("Tali Moon", 42, "Phoenix", theirs).Auto = true;
+        var paused = game.Paired("Zara Vale", FakeGame.HomeWorld, FakeGame.HomeWorldName);
         (paused.Auto, paused.Share) = (true, false);
         var askEvery = SyncPlugins.AskEvery;
         SyncPlugins.AskEvery = TimeSpan.Zero;
@@ -333,16 +332,16 @@ internal static partial class Shots
         // accepts, she waits for them to click Accept too: an auto-pair is never started or answered without a click.
         var (autoLook, autoIdle) = (AutoPairs.LookEvery, AutoPairs.LookIdleEvery);
         AutoPairs.LookEvery = AutoPairs.LookIdleEvery = TimeSpan.FromMilliseconds(30);
-        var emi = game.Player("Emi Ouroboros", 30);
-        game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { lilu.Address, sora.Address, emi.Address };
-        var emiMark = PairCrypto.AutoMark(emi.Identity, game.Identity).Mine;
-        game.Mailbox.PutAsync(MailKind.Meet, emiMark, AutoPairs.On, PairCrypto.WriteToken(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), emiMark), default).Wait();
+        var juno = game.Player("Juno Westlake", 30);
+        game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { tali.Address, zara.Address, juno.Address };
+        var junoMark = PairCrypto.AutoMark(juno.Identity, game.Identity).Mine;
+        game.Mailbox.PutAsync(MailKind.Meet, junoMark, AutoPairs.On, PairCrypto.WriteToken(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), junoMark), default).Wait();
         WaitFor(() =>
         {
             game.PairingTick();
-            return game.Pairing.Requests.Exists(request => request.Auto && request.Identity == emi.Identity);
+            return game.Pairing.Requests.Exists(request => request.Auto && request.Identity == juno.Identity);
         });
-        game.Pairing.Accept(emi.Identity);
+        game.Pairing.Accept(juno.Identity);
         WaitFor(() =>
         {
             game.PairingTick();
@@ -350,8 +349,8 @@ internal static partial class Shots
         });
         Shoot("settings-pairs-auto-asking", settings, new Vector2(800, 760));
         game.Pairing.CancelPairing();
-        game.Players.Remove(emi);
-        game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { lilu.Address, sora.Address };
+        game.Players.Remove(juno);
+        game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { tali.Address, zara.Address };
         (AutoPairs.LookEvery, AutoPairs.LookIdleEvery) = (autoLook, autoIdle);
         game.PairingTick(100);
 
@@ -503,9 +502,24 @@ internal static partial class Shots
     /// <summary>
     /// The guide, step by step, beside the windows it points into: the real windows and the real outlines, on a
     /// scene where the user is paired with somebody nearby. And one step on a fresh start, with nothing done yet.
+    /// Returns how many of its checks failed.
     /// </summary>
-    private static void Guide()
+    private static int Guide()
     {
+        var passed = 0;
+        var failed = 0;
+        void Check(string name, bool ok)
+        {
+            if (ok)
+            {
+                passed++;
+                return;
+            }
+
+            failed++;
+            Console.WriteLine($"FAIL  guide: {name}");
+        }
+
         var game = Populated();
         var config = game.Config;
         config.PairingEnabled = true;
@@ -532,6 +546,18 @@ internal static partial class Shots
                 ShootTogether($"guide-{i + 1}", new Vector2(960, 740), mainAt, (guide, new Vector2(510, 150), null));
         }
 
+        // The last step speaks of intimate mode only with adult content on; most see it the first time with it off.
+        var last = guide.StepCount - 1;
+        Check("with adult content on, the last step of the guide tells of intimate mode", guide.StepText(last).Contains("intimate mode", StringComparison.Ordinal));
+        config.IntimateMode = false;
+        Check("with intimate mode switched off, the last step of the guide leaves it out", !guide.StepText(last).Contains("intimate", StringComparison.OrdinalIgnoreCase));
+        config.IntimateMode = true;
+        config.AdultContent = false;
+        Check("without adult content, the last step of the guide says nothing of intimate mode", !guide.StepText(last).Contains("intimate", StringComparison.OrdinalIgnoreCase));
+        guide.Show(last);
+        ShootTogether("guide-8-off", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null));
+        config.AdultContent = true;
+
         // The very first time: nothing switched on yet, so the steps have nothing to tick.
         var fresh = new FakeGame();
         fresh.LogIn("Aria Vale");
@@ -543,7 +569,18 @@ internal static partial class Shots
         freshGuide.Show(0);
         ShootTogether("guide-1-alone", new Vector2(480, 420), (freshGuide, new Vector2(20, 20), null));
 
+        // Petting without a key is the Keep on button's; the step says so instead of a key there is none of.
+        var pet = Array.FindIndex(Enumerable.Range(0, freshGuide.StepCount).ToArray(), i => freshGuide.StepText(i).StartsWith("Switch on Pet and hold", StringComparison.Ordinal));
+        Check("the guide has a step on petting", pet >= 0);
+        fresh.Config.ActKey = 0;
+        fresh.Config.ActBothKey = 0;
+        Check("without keys, the step on petting points at Keep on", pet >= 0 && freshGuide.StepText(pet).Contains("press Keep on", StringComparison.Ordinal));
+        fresh.Config.ActBothKey = 2;
+        Check("with only the both-hands key, the step on petting names that key", pet >= 0 && freshGuide.StepText(pet).Contains("hold Ctrl", StringComparison.Ordinal) && !freshGuide.StepText(pet).Contains("uses both hands", StringComparison.Ordinal));
+
         GuideMarks.Active = false;
+        Console.WriteLine($"the guide, every step: {passed} passed, {failed} failed");
+        return failed;
     }
 
     /// <summary> The Toys page, as if Intiface Central were running with two toys, and the settings without adult content. </summary>
@@ -599,10 +636,9 @@ internal static partial class Shots
     }
 
     /// <summary>
-    /// Holding hands with somebody sitting down, as the user did in the game: Aria stands, Mira sits on the edge of a
-    /// seat in front of her, her shoulders 40 cm lower, and Aria's right hand, which reaches 60 cm, holds Mira's left.
-    /// Then the same between two standing bodies side by side, the look approved in the game. Each from the side and
-    /// from above, close up on the two hands.
+    /// Holding hands with somebody sitting down: Aria stands, Mira sits on the edge of a seat in front of her, her
+    /// shoulders 40 cm lower, and Aria's right hand, which reaches 60 cm, holds Mira's left. Then the same between two
+    /// standing bodies side by side. Each from the side and from above, close up on the two hands.
     /// </summary>
     private static void HoldSeated()
     {
@@ -707,8 +743,8 @@ internal static partial class Shots
     }
 
     /// <summary>
-    /// The scene the user tested: both have hugs on, the pair offers six places, the user's hands reach out and
-    /// are put on her waist and hip, one hand takes hold from 60 cm, and the user places hands while the two hug.
+    /// A busy scene: both have hugs on, the pair offers six places, the user's hands reach out and are put on her
+    /// waist and hip, one hand takes hold from 60 cm, and the user places hands while the two hug.
     /// What is drawn over the game, and the Touch card at that moment.
     /// </summary>
     private static void HugPlace()
@@ -773,7 +809,7 @@ internal static partial class Shots
     /// standing close; reaching out off, so every hand that rests somewhere was put there. Optionally another pair
     /// beside them who offers no place at all.
     /// </summary>
-    private static FakeGame PlacedScene(bool hugs, Action<CharacterSetup>? mine = null, Action<CharacterSetup>? emi = null, bool dui = false, bool emiHere = true, int frames = 240)
+    private static FakeGame PlacedScene(bool hugs, Action<CharacterSetup>? mine = null, Action<CharacterSetup>? juno = null, bool lina = false, bool junoHere = true, int frames = 240)
     {
         var game = new FakeGame();
         game.LogIn("Aria Vale");
@@ -787,31 +823,31 @@ internal static partial class Shots
         mine?.Invoke(setup);
         game.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
 
-        var theirs = CharacterSetup.CreateDefault(Emi);
+        var theirs = CharacterSetup.CreateDefault(Juno);
         theirs.Hugs = hugs;
         foreach (var id in new[] { PartTemplates.Thighs, PartTemplates.Cheeks, PartTemplates.Head, PartTemplates.Shoulders, PartTemplates.Waist, PartTemplates.Hips })
             PartTemplates.Set(theirs, id, true);
-        emi?.Invoke(theirs);
+        juno?.Invoke(theirs);
         theirs.Sanitize();
-        var pair = game.Add(Emi, emiHere ? FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f, 0.94f) : null, SetupSource.Pair, theirs);
+        var pair = game.Add(Juno, junoHere ? FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f, 0.94f) : null, SetupSource.Pair, theirs);
         game.Received(pair, 12, theirs);
 
-        if (dui)
+        if (lina)
         {
             // Plays Entwine and pairs, but switched on no place on their own body.
-            var duis = CharacterSetup.CreateDefault(Dui);
+            var linaSetup = CharacterSetup.CreateDefault(Lina);
             foreach (var template in PartTemplates.Spots)
-                PartTemplates.Set(duis, template.Id, false);
-            duis.Sanitize();
-            var body = game.Add(Dui, FakeCharacter.WithSockets(new Vector3(0.75f, 0f, 0.55f), 235f), SetupSource.Pair, duis);
-            game.Received(body, 14, duis);
+                PartTemplates.Set(linaSetup, template.Id, false);
+            linaSetup.Sanitize();
+            var body = game.Add(Lina, FakeCharacter.WithSockets(new Vector3(0.75f, 0f, 0.55f), 235f), SetupSource.Pair, linaSetup);
+            game.Received(body, 14, linaSetup);
         }
 
         game.Play(frames);
         return game;
     }
 
-    private const string Emi = "Emi Ouroboros", Dui = "Dui Cat";
+    private const string Juno = "Juno Westlake", Lina = "Lina Faye";
 
     /// <summary>
     /// The Touch card's placed row and the list under it, at the narrowest main window and with long names: one
@@ -823,7 +859,7 @@ internal static partial class Shots
         var wide = new Vector2(470, 1000);
 
         // One hand on her left shoulder: the place by its own name, side and all.
-        var one = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder"));
+        var one = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left shoulder"));
         var main = new MainWindow(one.Plugin);
         main.Show(MainWindow.Tab.Touch);
         Shoot("touch-430-one-placed", main, narrow);
@@ -834,8 +870,8 @@ internal static partial class Shots
         // Both hands on her shoulders while the two hug: a count and the first hand's place; the hug only leans in.
         var both = PlacedScene(hugs: true, mine: m =>
         {
-            (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder");
-            (m.Hands[1].PinTo, m.Hands[1].PinSpot) = (Emi, "Right shoulder");
+            (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left shoulder");
+            (m.Hands[1].PinTo, m.Hands[1].PinSpot) = (Juno, "Right shoulder");
         });
         main = new MainWindow(both.Plugin);
         main.Show(MainWindow.Tab.Touch);
@@ -849,23 +885,23 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Scene);
         Shoot("scene-430-both-placed-hug", main, new Vector2(430, 520));
 
-        // Placing, nothing put anywhere yet, and Dui Cat beside them offers no place: one line says so.
-        var placing = PlacedScene(hugs: false, dui: true);
+        // Placing, nothing put anywhere yet, and Lina Faye beside them offers no place: one line says so.
+        var placing = PlacedScene(hugs: false, lina: true);
         main = new MainWindow(placing.Plugin);
         main.Show(MainWindow.Tab.Touch);
         placing.Plugin.Placer.Toggle();
         Shoot("touch-430-placing-nobody", main, narrow);
         BodyShot("body-placing-no-places", placing, new object(), new Vector3(0.3f, 1.0f, 0.3f), new Vector3(0.1f, -0.25f, 1f), 360f,
-            "Placing hands: Dui Cat allows no places, so there are no rings on them");
+            "Placing hands: Lina Faye allows no places, so there are no rings on them");
         placing.Plugin.Placer.Toggle();
 
         // Placing with both hands put somewhere: the list, shortened where it has to be, and why a hand waits.
         var waiting = PlacedScene(hugs: false, mine: m =>
         {
-            (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left side of the waist");
-            (m.Hands[1].PinTo, m.Hands[1].PinSpot) = (Emi, "Right shoulder");
+            (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left side of the waist");
+            (m.Hands[1].PinTo, m.Hands[1].PinSpot) = (Juno, "Right shoulder");
             m.Hands[1].Enabled = false;
-        }, emi: t => PartTemplates.Set(t, PartTemplates.Waist, false));
+        }, juno: t => PartTemplates.Set(t, PartTemplates.Waist, false));
         main = new MainWindow(waiting.Plugin);
         main.Show(MainWindow.Tab.Touch);
         Shoot("touch-430-waiting-done", main, narrow);
@@ -874,7 +910,7 @@ internal static partial class Shots
         waiting.Plugin.Placer.Toggle();
 
         // Not linking with her: "Who can link with me" is set to pairs only and she is not one.
-        var linking = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder"));
+        var linking = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left shoulder"));
         linking.Bodies[0].Member.Runtime.IsLocal = true;
         linking.Bodies[1].Member.Runtime.Kin = Kin.Other;
         linking.Config.LinkWith = LinkWith.PairsOnly;
@@ -888,11 +924,11 @@ internal static partial class Shots
         linking.Plugin.Placer.Toggle();
         engine.LinkWith = LinkWith.Everyone;
 
-        // Another hand has the place: Dui Cat's own hand rests on her left shoulder, where the user put a hand too.
-        var taken = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder"), dui: true, frames: 1);
-        var duiSetup = taken.Bodies.First(b => b.Name == Dui).Member.Runtime.Setup;
-        (duiSetup.Hands![1].PinTo, duiSetup.Hands[1].PinSpot) = (Emi, "Left shoulder");
-        taken.Bodies.First(b => b.Name == Dui).Character.Place(new Vector3(0.30f, 0f, 0.62f), 215f, 1f);
+        // Another hand has the place: Lina Faye's own hand rests on the pair's left shoulder, where the user put a hand too.
+        var taken = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left shoulder"), lina: true, frames: 1);
+        var linaSetup = taken.Bodies.First(b => b.Name == Lina).Member.Runtime.Setup;
+        (linaSetup.Hands![1].PinTo, linaSetup.Hands[1].PinSpot) = (Juno, "Left shoulder");
+        taken.Bodies.First(b => b.Name == Lina).Character.Place(new Vector3(0.30f, 0f, 0.62f), 215f, 1f);
         taken.Bodies.First(b => b.Name == "Aria Vale").Character.Place(new Vector3(-0.15f, 0f, -0.25f), 0f, 1f);
         taken.Play(240);
         main = new MainWindow(taken.Plugin);
@@ -902,7 +938,7 @@ internal static partial class Shots
         taken.Plugin.Placer.Toggle();
 
         // She is not here.
-        var away = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Emi, "Left shoulder"), emiHere: false);
+        var away = PlacedScene(hugs: false, mine: m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left shoulder"), junoHere: false);
         main = new MainWindow(away.Plugin);
         main.Show(MainWindow.Tab.Touch);
         Shoot("touch-430-waiting-away", main, narrow);
@@ -914,13 +950,13 @@ internal static partial class Shots
     /// </summary>
     private static void OthersPage()
     {
-        var game = PlacedScene(hugs: true, dui: true);
+        var game = PlacedScene(hugs: true, lina: true);
         game.Config.DebugSetups = true;
         var settings = new SettingsWindow(game.Plugin);
-        SetPage(settings, SettingsWindow.Page.Others, Dui);
+        SetPage(settings, SettingsWindow.Page.Others, Lina);
         Shoot("settings-others-theirs", settings, new Vector2(800, 520));
 
-        game.Config.SetPrefersOwn(Dui, true);
+        game.Config.SetPrefersOwn(Lina, true);
         game.Assign();
         Shoot("settings-others-set-aside", settings, new Vector2(800, 1120));
 
@@ -930,11 +966,11 @@ internal static partial class Shots
         touchAdjust.SetValue(parts, Enum.Parse(Nullable.GetUnderlyingType(touchAdjust.FieldType)!, "Hug"));
         Shoot("settings-others-set-aside-hug", settings, new Vector2(660, 1120));
         touchAdjust.SetValue(parts, null);
-        game.Config.SetPrefersOwn(Dui, false);
+        game.Config.SetPrefersOwn(Lina, false);
         game.Assign();
     }
 
-    private const string Long = "Emerentiana Ouroboros";
+    private const string Long = "Wilhelmina Featherton";
 
     /// <summary>
     /// The user beside <see cref="Long"/>, a pair who offers six places, and any others given, who offer none; the
@@ -986,9 +1022,9 @@ internal static partial class Shots
     }
 
     /// <summary>
-    /// Long names everywhere the second review found them cut or hidden: one hand resting while the other waits, two
-    /// hands on places with long names, who allows no places while placing, the Other characters page with "Use the
-    /// setups my pairs send" off, and another character's parts card at the narrowest settings window.
+    /// Long names everywhere they could be cut or hidden: one hand resting while the other waits, two hands on places
+    /// with long names, who allows no places while placing, the Other characters page with "Use the setups my pairs
+    /// send" off, and another character's parts card at the narrowest settings window.
     /// </summary>
     private static void LongNames()
     {
@@ -1029,7 +1065,7 @@ internal static partial class Shots
         Narrow("long-nobody2", main);
         nobody.Plugin.Placer.Toggle();
 
-        var three = LongScene(null, hugs: false, bare: [("Dui Cat", new Vector3(0.75f, 0f, 0.55f), 235f), ("Mira Sol", new Vector3(-0.75f, 0f, 0.55f), 135f), ("Kyokushin Abernathy", new Vector3(1.2f, 0f, 0.1f), 270f)]);
+        var three = LongScene(null, hugs: false, bare: [("Lina Faye", new Vector3(0.75f, 0f, 0.55f), 235f), ("Mira Sol", new Vector3(-0.75f, 0f, 0.55f), 135f), ("Kyokushin Abernathy", new Vector3(1.2f, 0f, 0.1f), 270f)]);
         main = new MainWindow(three.Plugin);
         main.Show(MainWindow.Tab.Touch);
         three.Plugin.Placer.Toggle();
@@ -1150,7 +1186,7 @@ internal static partial class Shots
         var request = toasts.Show(new Toast
         {
             Title = "Pair Request Received",
-            Message = "Dui Cat from Raiden wants to pair with you in Entwine.",
+            Message = "Lina Faye from Raiden wants to pair with you in Entwine.",
             Kind = ToastKind.Request,
             Duration = TimeSpan.FromMinutes(3),
             Actions =
@@ -1159,7 +1195,7 @@ internal static partial class Shots
                 new ToastAction { Label = "Decline", Icon = Dalamud.Interface.FontAwesomeIcon.Times, Colour = new Vector4(0xD4 / 255f, 0x44 / 255f, 0x44 / 255f, 1f), OnClick = () => { } },
             ],
         });
-        var paired = toasts.Show(new Toast { Title = "Paired", Message = "You and Emi Ouroboros are paired in Entwine.", Kind = ToastKind.Success, Duration = TimeSpan.FromSeconds(8) });
+        var paired = toasts.Show(new Toast { Title = "Paired", Message = "You and Juno Westlake are paired in Entwine.", Kind = ToastKind.Success, Duration = TimeSpan.FromSeconds(8) });
         var asked = toasts.Show(new Toast { Title = "Pair request sent", Message = "Asked Mira Sol to pair. You are paired the moment they accept.", Kind = ToastKind.Info, Duration = TimeSpan.FromSeconds(6) });
 
         // As if they have been up a little while: fully in, part of their time gone.
@@ -1175,9 +1211,9 @@ internal static partial class Shots
         var autoToasts = new ToastWindow();
         var auto = autoToasts.Show(new Toast
         {
-            Id = "auto_pair_request_Emi Ouroboros@73",
+            Id = "auto_pair_request_Juno Westlake@73",
             Title = "Auto-pair",
-            Message = PairPrompts.AutoText("Emi Ouroboros", "Lightless"),
+            Message = PairPrompts.AutoText("Juno Westlake", "Lightless"),
             Kind = ToastKind.Request,
             Duration = TimeSpan.FromMinutes(3),
             Actions =

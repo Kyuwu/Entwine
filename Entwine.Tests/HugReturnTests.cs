@@ -10,7 +10,7 @@ namespace Entwine.Tests;
 /// Hugging, the other is not drawn for a moment (the game redraws her, as sync plugins make it do for a new glamour)
 /// and is drawn again somewhere else: a step aside, beside him, behind him, turned, far off. His arms and his upper
 /// body go over to where she is now at a body's own pace, or, when the stance she comes back in ends the hug, come
-/// away from where they waited; nothing swings round or flings out in one frame. From the second review.
+/// away from where they waited; nothing swings round or flings out in one frame.
 /// </summary>
 internal static class HugReturnTests
 {

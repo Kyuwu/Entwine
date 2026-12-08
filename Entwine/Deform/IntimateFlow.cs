@@ -64,8 +64,8 @@ internal static class IntimatePace
     /// <summary> What the window calls them: the one list of names, for every window and every text. </summary>
     public static readonly string[] Labels = ["Slowest", "Slow", "Easy", "Normal", "Fast"];
 
-    /// <summary> What the window says in place of a pace during the climax, and afterwards until "Again". </summary>
-    public const string Together = "Together", Resting = "Resting";
+    /// <summary> What the window says in place of a pace during the build-up, during the climax, and afterwards until "Again". </summary>
+    public const string Rising = "Building up", Together = "Together", Resting = "Resting";
 
     /// <summary> The pace intimate mode begins at: the animation as it is, so nothing changes until a button is pressed. </summary>
     public const int Start = 3;
@@ -265,13 +265,16 @@ internal static class Climax
         }
 
         // Afterwards: slow, the bodies settling within six seconds, the faces within three and a half, a toy
-        // fading out over ten with the breath.
+        // fading out over ten with the breath and then going by what is felt again, however long the two rest.
         var a = c - ClimaxFor;
         var slow = HoldSpeed + (AfterSpeed - HoldSpeed) * DeformMath.SmoothStep(0f, AfterEase, a);
-        var glow = 0.15f * (1f - DeformMath.SmoothStep(0f, 10f, a)) * (0.75f + 0.25f * MathF.Sin(2f * MathF.PI * 0.4f * a));
+        var glow = a < ToyAfter ? 0.15f * (1f - DeformMath.SmoothStep(0f, ToyAfter, a)) * (0.75f + 0.25f * MathF.Sin(2f * MathF.PI * 0.4f * a)) : -1f;
         return new ClimaxNow(IntimatePhase.After, slow, 1f - DeformMath.SmoothStep(0f, 6f, a), -1, -1f, 0f, 0f,
             0.8f * (1f - DeformMath.SmoothStep(0f, 3.5f, a)), a, glow, a >= AgainAfter, 1f - DeformMath.SmoothStep(0f, PressOut, a));
     }
+
+    /// <summary> How long after the climax a toy still has its own pattern, fading to nothing, in seconds: after that it goes by what is felt. </summary>
+    public const float ToyAfter = 10f;
 
     // ---- breathing afterwards ----
 
@@ -348,10 +351,29 @@ internal sealed class IntimateFlow
     /// <summary> The climax that is on began with a press on this screen: its moment is this screen's to say. </summary>
     public bool ClimaxIsMine { get; private set; }
 
+    /// <summary>
+    /// Counts the climaxes: one more for each that is set anew, by a press or by the partner. The same climax timed
+    /// anew by the partner's screen keeps its number. Whoever shows it tells by this that one climax took the place of
+    /// another.
+    /// </summary>
+    public int ClimaxNumber { get; private set; }
+
+    /// <summary>
+    /// When the climax as the bodies show it began: <see cref="ClimaxAt"/>, but a climax heard to have begun a moment
+    /// earlier than thought is caught up with by playing it a little faster (<see cref="CatchUp"/>), never by a jump.
+    /// </summary>
+    public long ShownAt => HasClimax ? ClimaxAt + lag : Never;
+
+    /// <summary> How much faster or slower than the clock the shown climax plays while it catches up: at most this much a second, twice that while it is over a second out. </summary>
+    public const float CatchUp = 0.5f;
+
     // The speed as it is shown, eased toward what it is to be; and when "Again" was last pressed.
     private float speed = IntimatePace.Of(IntimatePace.Start);
     private float speedVelocity;
     private long againAt = Never;
+
+    // How far the climax as it is shown is behind ClimaxAt, in microseconds: below 0 ahead.
+    private long lag;
 
     /// <summary> Back to the beginning, as when intimate mode begins. </summary>
     public void Reset()
@@ -360,6 +382,7 @@ internal sealed class IntimateFlow
         Rev = 0;
         ClimaxAt = againAt = Never;
         ClimaxIsMine = false;
+        lag = 0;
         speed = IntimatePace.Of(Step);
         speedVelocity = 0f;
     }
@@ -425,6 +448,7 @@ internal sealed class IntimateFlow
                 // again at once; the rest after "Again" is only for a climax that was had.
                 ClimaxAt = Never;
                 ClimaxIsMine = false;
+                lag = 0;
                 Step = Math.Max(Step - 1, 0);
                 break;
             case IntimateButton.Slower: Step--; break;
@@ -432,10 +456,13 @@ internal sealed class IntimateFlow
             case IntimateButton.Climax:
                 ClimaxAt = now + (long)(Climax.Lead * 1_000_000.0);
                 ClimaxIsMine = true;
+                ClimaxNumber++;
+                lag = 0;
                 break;
             case IntimateButton.Again:
                 ClimaxAt = Never;
                 ClimaxIsMine = false;
+                lag = 0;
                 againAt = now;
                 break;
         }
@@ -490,16 +517,31 @@ internal sealed class IntimateFlow
         // climax, so only one that goes away afterwards was had. One that goes away while the climax is on here was
         // held back on a screen a moment behind this one, in the last of its build-up: no rest follows that.
         var hadClimax = WasHad(heardAt);
+        var retimed = theirs.Rev == Rev && theirs.HasClimax && HasClimax;
+        var was = ClimaxAt;
         Rev = theirs.Rev;
         Step = IntimatePace.Clamp(theirs.Step);
         ClimaxIsMine = false;
         if (theirs.HasClimax)
         {
             ClimaxAt = heardAt + theirs.ClimaxIn * 1000L;
+
+            // The same climax timed anew (heard earlier, or the one both pressed): the bodies catch up with it from
+            // where they are. Any other is a new one.
+            if (retimed)
+            {
+                lag += was - ClimaxAt;
+            }
+            else
+            {
+                lag = 0;
+                ClimaxNumber++;
+            }
         }
         else
         {
             ClimaxAt = Never;
+            lag = 0;
             if (hadClimax)
                 againAt = heardAt;
         }
@@ -511,8 +553,16 @@ internal sealed class IntimateFlow
     /// <summary> One frame on: where the flow is, and the speed the animations of the two are to play at, eased so it never steps. </summary>
     public FlowNow Advance(long now, float dt)
     {
+        // A climax heard to have begun a moment earlier or later than thought: caught up with, a little faster or
+        // slower than the clock, never all at once.
+        if (lag != 0 && HasClimax)
+        {
+            var step = (long)(Math.Clamp(float.IsFinite(dt) ? dt : 0f, 0f, 0.25f) * CatchUp * (Math.Abs(lag) > 1_000_000 ? 2.0 : 1.0) * 1_000_000.0);
+            lag = lag > 0 ? Math.Max(0, lag - step) : Math.Min(0, lag + step);
+        }
+
         var pace = IntimatePace.Of(Step);
-        var climax = HasClimax ? Climax.At(Seconds(ClimaxAt, now), pace) : Climax.At(-1f, pace);
+        var climax = HasClimax ? Climax.At(Seconds(ClimaxAt + lag, now), pace) : Climax.At(-1f, pace);
         if (HasClimax)
         {
             // The timeline says the speed by itself, smoothly, from whatever the pace was; the eased speed only

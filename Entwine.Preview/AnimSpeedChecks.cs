@@ -107,7 +107,7 @@ internal sealed unsafe class AnimWorld : IDisposable
     public readonly AnimSpeed Anim;
     public readonly Func<nint, byte> Detour;
     public readonly Action<IFramework> Watch;
-    public int Calls, SaidChanged;
+    public int Calls, SaidChanged, HookedIn, HookedOut;
     public float OwnShown, PartnerShown;
     public bool OwnLoops = true, PartnerLoops = true, PartnerOneOff;
 
@@ -135,6 +135,16 @@ internal sealed unsafe class AnimWorld : IDisposable
         Func<nint, byte> game = GameFunction;
         Set("original", Delegate.CreateDelegate(call, game.Target, game.Method));
         Set("watching", true);
+
+        // The hook counts as made; putting it in and taking it out is only counted here.
+        Set("made", true);
+        Set("turn", (Action<bool>)(on =>
+        {
+            if (on)
+                HookedIn++;
+            else
+                HookedOut++;
+        }));
         Detour = type.GetMethod("Detour", BindingFlags.NonPublic | BindingFlags.Instance)!.CreateDelegate<Func<nint, byte>>(Anim);
         Watch = type.GetMethod("Watch", BindingFlags.NonPublic | BindingFlags.Instance)!.CreateDelegate<Action<IFramework>>(Anim);
     }
@@ -279,8 +289,10 @@ internal static unsafe class AnimSpeedChecks
             Switches();
             Quiet();
             NotHolding();
+            NotHoldingAgain();
             OffTheGameThread();
             Unloading();
+            HookOnlyWhenBusy();
             TwoThreads();
         }
         finally
@@ -649,14 +661,97 @@ internal static unsafe class AnimSpeedChecks
         Check("unloading: both speeds go back exactly; after it the detour only passes the game's call on, and writing, giving back, forgetting and unloading again do nothing",
             back && !world.Anim.Works && world.Calls == calls + 1 && said == 0 && Same(SpeedOf(world.Own), 1f) && Same(SpeedOf(world.Partner), 0.9f));
 
-        // Unloaded from another thread: nothing is written from there.
+        // Unloaded from another thread first (the game's thread was late): nothing is written from there, and the
+        // speeds still go back once the game's thread gets to it, in the plugin's order: intimate mode gives back,
+        // then the writer is unloaded once more.
         var other = new AnimWorld();
         other.Run(60, 0.4f, calculate: false);
         onGameThread = false;
         other.Anim.Dispose();
         onGameThread = true;
-        Check("unloading from a thread that is not the game's own writes nothing (intimate mode has given everything back on the game's thread before that)",
-            Same(SpeedOf(other.Own), 0.4f) && !other.Model.Tracking && !other.Anim.Works);
+        var nothingThere = Same(SpeedOf(other.Own), 0.4f) && Same(SpeedOf(other.Partner), 0.9f * 0.4f) && !other.Anim.Works;
+        other.Anim.GiveBack();
+        var givenBack = Same(SpeedOf(other.Own), 1f) && Same(SpeedOf(other.Partner), 0.9f) && !other.Model.Tracking;
+        other.Anim.Dispose();
+        other.Anim.Write(other.OwnTarget, other.PartnerTarget, 0.4f, 1f / 60f);
+        Check($"unloading from a thread that is not the game's own writes nothing there ({nothingThere}); the game's thread then gives both speeds back exactly ({givenBack}: x{SpeedOf(other.Own):G9} and x{SpeedOf(other.Partner):G9}), and nothing is written after",
+            nothingThere && givenBack && Same(SpeedOf(other.Own), 1f) && Same(SpeedOf(other.Partner), 0.9f) && Lines("given back as Entwine unloads") >= 1);
+
+        // The same when only the writer's own second unload runs on the game's thread.
+        var late = new AnimWorld();
+        late.Run(60, 0.4f, calculate: false);
+        onGameThread = false;
+        late.Anim.Dispose();
+        onGameThread = true;
+        late.Anim.Dispose();
+        Check("unloaded off the game's thread and again on it: both speeds back exactly", Same(SpeedOf(late.Own), 1f) && Same(SpeedOf(late.Partner), 0.9f) && !late.Model.Tracking);
+    }
+
+    /// <summary>
+    /// Nothing of the writer is in the game before intimate mode sets a speed: the hook is made then, is in while
+    /// speeds are set, and comes out as they go back. With a switch off it is never made or put in.
+    /// </summary>
+    private static void HookOnlyWhenBusy()
+    {
+        // The real class, where there is a game function to hook: made, and nothing else, says nothing.
+        NewTable();
+        var own = (nint)NewCharacter(0, 1, 1f);
+        var partner = (nint)NewCharacter(5, 5, 0.9f);
+        var lines = Lines("animation speed");
+        var anim = new AnimSpeed(() => false);
+        var made = Lines("animation speed") == lines && anim.Works && anim.Failure == null && !anim.Hooked;
+        for (var k = 0; k < 60; k++)
+            anim.Write(new PaceTarget(own, 0, 1, true, false, false), new PaceTarget(partner, 5, 5, true, false, false), 0.4f, 1f / 60f);
+        anim.GiveBack();
+        anim.Dispose();
+        Check($"made with a switch off and asked for frames: the hook is never made or put in, nothing is said in the log, nothing is written ({Lines("animation speed") - lines} lines)",
+            made && Lines("animation speed") == lines && !anim.Hooked && Same(SpeedOf((Character*)own), 1f) && Same(SpeedOf((Character*)partner), 0.9f));
+
+        // In: only from the first frame a speed is set, and out again as the speeds go back; in once more next round.
+        var world = new AnimWorld();
+        var before = !world.Anim.Hooked && world.HookedIn == 0;
+        world.Run(30, 0.4f);
+        var during = world.Anim.Hooked && world.HookedIn == 1 && world.HookedOut == 0;
+        world.Anim.GiveBack();
+        var after = !world.Anim.Hooked && world.HookedOut == 1;
+        world.Run(30, 0.4f);
+        var again = world.Anim.Hooked && world.HookedIn == 2;
+        world.Anim.Forget();
+        Check($"the hook goes in with the first speed set ({during}), comes out as the speeds go back ({after}), in again for the next round ({again}), and out at a change of zone",
+            before && during && after && again && !world.Anim.Hooked && world.HookedOut == 2);
+
+        // A switch off from the start: frames asked for, but nothing put in.
+        var off = new AnimWorld { Allowed = false };
+        off.Run(60, 0.4f);
+        Check("with a switch off frames may be asked for: the hook is not put in and nothing is written", off.HookedIn == 0 && !off.Anim.Hooked && Same(SpeedOf(off.Own), 1f) && Same(SpeedOf(off.Partner), 0.9f));
+    }
+
+    /// <summary> Another tool puts its value back every frame, round after round in the same place: the first round gives up after 1.5 s, later ones after a quarter of a second; a new place gets a full try. </summary>
+    private static void NotHoldingAgain()
+    {
+        var world = new AnimWorld();
+        int Contest()
+        {
+            world.Run(30, 0.5f, calculate: false);
+            var frames = 0;
+            while (world.Anim.Works && frames < 600)
+            {
+                world.Own->Timeline.OverallSpeed = 1f;
+                world.Frame(0.5f, calculate: false);
+                frames++;
+            }
+
+            world.Anim.GiveBack();
+            return frames;
+        }
+
+        var first = Contest();
+        var second = Contest();
+        var third = Contest();
+        world.Anim.Forget();
+        var fresh = Contest();
+        Check($"a pace that does not hold, round after round: given up after {first} frames the first time, {second} and {third} the next times, {fresh} again in a new place (60 frames a second)",
+            first is >= 90 and < 100 && second is >= 15 and < 20 && third is >= 15 and < 20 && fresh is >= 90 and < 100);
     }
 
     private static void TwoThreads()

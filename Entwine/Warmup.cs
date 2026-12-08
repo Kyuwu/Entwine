@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Entwine.Deform;
 
@@ -11,8 +12,9 @@ namespace Entwine;
 /// <summary>
 /// Work the plugin would otherwise do in its first frames on the game's own thread, where the game stands still
 /// for it (seen in the game: 180 to 260 ms in the first frame after a load, 100 to 125 ms at the first window).
-/// It is done ahead instead, on a thread of the pool, as the plugin loads: the table of emotes is read, a setup is
-/// made into a code and read back once, and the plugin's code is compiled before it is first needed.
+/// It is done ahead instead, on threads of the pool, from the moment the plugin starts to load: a setup is made into
+/// a code and read back once, and the plugin's code is compiled before it is first needed. (The table of emotes is
+/// read beside the game as well, by the plugin itself once the deformer that keeps it is made.)
 /// </summary>
 /// <remarks>
 /// Nothing here touches the game's memory, a window or the network, and nothing of the user's is read or changed:
@@ -22,7 +24,10 @@ namespace Entwine;
 internal static class Warmup
 {
     /// <summary> What was done and how long it took, for the log and the offline checks. </summary>
-    internal readonly record struct Done(double EmotesMs, double CodesMs, double CompileMs, int Compiled, int NotCompiled);
+    /// <param name="CompileMs"> From the first piece of code taken to the last one done, all threads together. </param>
+    /// <param name="TotalMs"> The whole warm-up, start to end. </param>
+    /// <param name="Threads"> How many threads compiled side by side. </param>
+    internal readonly record struct Done(double CodesMs, double CompileMs, int Compiled, int NotCompiled, double TotalMs, int Threads);
 
     // Set as the plugin unloads: whatever is left to compile is left.
     private static volatile bool stopped;
@@ -30,15 +35,24 @@ internal static class Warmup
     /// <summary> The plugin is going away: the work stops at the next piece. </summary>
     public static void Stop() => stopped = true;
 
-    /// <summary> Starts the work on a thread of the pool and returns at once. </summary>
-    /// <param name="emotes"> Reads the table of emotes; null to leave it out. </param>
-    public static Task Start(Action? emotes)
+    /// <summary>
+    /// How many threads compile side by side: a quarter of the computer's, at least 1 and at most 3. With 16 that is
+    /// 3, for 170 to 200 ms in all; on one thread it took 350 to 550 ms, longer than the 150 to 260 ms between the
+    /// start of a reload and its first frame seen in the game.
+    /// </summary>
+    internal static int Threads => Math.Clamp(Environment.ProcessorCount / 4, 1, 3);
+
+    /// <summary> Starts the work on threads of the pool and returns at once. </summary>
+    public static Task Start() => Start(typeof(Warmup).Assembly);
+
+    /// <summary> The same for the code of the given assembly; the offline checks give it one that fails. </summary>
+    internal static Task Start(Assembly plugin)
         => Task.Run(() =>
         {
             try
             {
-                var done = Run(emotes, typeof(Warmup).Assembly);
-                FileLog.Write($"warm-up: done beside the game in {done.EmotesMs + done.CodesMs + done.CompileMs:F0} ms (emotes {done.EmotesMs:F0}, setup codes {done.CodesMs:F0}, {done.Compiled} pieces of code made ready {done.CompileMs:F0})");
+                var done = Run(plugin);
+                FileLog.Write($"warm-up: done beside the game in {done.TotalMs:F0} ms on {done.Threads} threads (setup codes {done.CodesMs:F0}, {done.Compiled} pieces of code made ready {done.CompileMs:F0})");
             }
             catch (Exception e)
             {
@@ -46,49 +60,107 @@ internal static class Warmup
             }
         });
 
-    /// <summary> The work itself, on the calling thread. </summary>
-    internal static Done Run(Action? emotes, Assembly plugin)
+    /// <summary> The work itself: on the calling thread, and while it lasts on as many more as <paramref name="threads"/> asks. </summary>
+    /// <param name="threads"> Threads in all, the calling one included; 0 for <see cref="Threads"/>. </param>
+    internal static Done Run(Assembly plugin, int threads = 0)
     {
         var began = Stopwatch.GetTimestamp();
-
-        // First what the first frame needs soonest: which animations are emotes.
-        emotes?.Invoke();
-        var emotesMs = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
-
-        // A setup made into a code and read back: the first time takes 60 to 80 ms, mostly for getting to know the
-        // setup's fields. The code itself is thrown away.
-        began = Stopwatch.GetTimestamp();
-        var setup = CharacterSetup.CreateOpen("warm-up");
-        setup.Sanitize();
-        var code = ShareCode.EncodeForPairs(setup, adult: true);
-        ShareCode.TryDecode(code, out _, out _);
-        var codesMs = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+        threads = threads > 0 ? threads : Threads;
 
         // The plugin's code is compiled the first time each piece of it runs, which is the first frame it is needed
         // in: the first upkeep, the first frame a character is in the scene, the first time a window shows.
-        // Compiling it here runs none of it.
-        began = Stopwatch.GetTimestamp();
-        var (compiled, not) = (0, 0);
-        foreach (var type in Types(plugin))
-        {
-            if (stopped)
-                break;
+        // Compiling it here runs none of it. The other threads start on it at once, taking the pieces in the order
+        // the first frames need them; this one joins them when it has done the rest.
+        var pieces = new Pieces(Methods(plugin));
+        var helpers = new Task[threads - 1];
+        for (var i = 0; i < helpers.Length; i++)
+            helpers[i] = Task.Run(pieces.Work);
 
-            foreach (var method in type.GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
-                Count(Compile(method), ref compiled, ref not);
-            foreach (var constructor in type.GetConstructors(BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
-                Count(Compile(constructor), ref compiled, ref not);
+        double codesMs;
+        try
+        {
+            // A setup made into a code and read back: the first time takes 40 to 80 ms, mostly for getting to know
+            // the setup's fields. The code itself is thrown away.
+            var at = Stopwatch.GetTimestamp();
+            var setup = CharacterSetup.CreateOpen("warm-up");
+            setup.Sanitize();
+            var code = ShareCode.EncodeForPairs(setup, adult: true);
+            ShareCode.TryDecode(code, out _, out _);
+            codesMs = Stopwatch.GetElapsedTime(at).TotalMilliseconds;
+        }
+        catch (Exception)
+        {
+            // The whole warm-up stops, as it did when it ran on one thread.
+            pieces.Halt();
+            Task.WaitAll(helpers);
+            throw;
         }
 
-        return new Done(emotesMs, codesMs, Stopwatch.GetElapsedTime(began).TotalMilliseconds, compiled, not);
+        pieces.Work();
+        Task.WaitAll(helpers);
+        return new Done(codesMs, pieces.Milliseconds, pieces.Compiled, pieces.NotCompiled, Stopwatch.GetElapsedTime(began).TotalMilliseconds, threads);
     }
 
-    private static void Count(bool? did, ref int compiled, ref int not)
+    /// <summary> The pieces of code to compile, in order, taken one at a time by whichever thread is free. </summary>
+    private sealed class Pieces(List<MethodBase> all)
     {
-        if (did == true)
-            compiled++;
-        else if (did == false)
-            not++;
+        private int next = -1;
+        private int compiled, not;
+        private long first, last;
+        private volatile bool halted;
+
+        public int Compiled => Volatile.Read(ref compiled);
+
+        public int NotCompiled => Volatile.Read(ref not);
+
+        /// <summary> From the first piece taken to the last one done. </summary>
+        public double Milliseconds
+        {
+            get
+            {
+                var (from, to) = (Interlocked.Read(ref first), Interlocked.Read(ref last));
+                return from == 0 || to < from ? 0 : Stopwatch.GetElapsedTime(from, to).TotalMilliseconds;
+            }
+        }
+
+        public void Halt() => halted = true;
+
+        public void Work()
+        {
+            Interlocked.CompareExchange(ref first, Stopwatch.GetTimestamp(), 0);
+            while (!stopped && !halted)
+            {
+                var i = Interlocked.Increment(ref next);
+                if (i >= all.Count)
+                    break;
+
+                var did = Compile(all[i]);
+                if (did == true)
+                    Interlocked.Increment(ref compiled);
+                else if (did == false)
+                    Interlocked.Increment(ref not);
+            }
+
+            // The latest end of any thread.
+            var now = Stopwatch.GetTimestamp();
+            long seen;
+            while ((seen = Interlocked.Read(ref last)) < now && Interlocked.CompareExchange(ref last, now, seen) != seen)
+            {
+            }
+        }
+    }
+
+    /// <summary> Every method and constructor of the types <see cref="Types"/> gives, in that order. </summary>
+    private static List<MethodBase> Methods(Assembly plugin)
+    {
+        var all = new List<MethodBase>(5000);
+        foreach (var type in Types(plugin))
+        {
+            all.AddRange(type.GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic));
+            all.AddRange(type.GetConstructors(BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic));
+        }
+
+        return all;
     }
 
     /// <summary>

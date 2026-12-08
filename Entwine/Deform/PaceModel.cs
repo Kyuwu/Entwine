@@ -59,6 +59,17 @@ internal sealed class PaceModel
     public const float ContestFor = 1.5f;
     public const int ContestFrames = 30;
 
+    /// <summary> The same once it did not hold before in this place (<see cref="Wary"/>): given up on this much sooner. </summary>
+    public const float WaryFor = 0.25f;
+    public const int WaryFrames = 8;
+
+    /// <summary>
+    /// The pace did not hold the time before, in this place: if it still does not, it is given up on after
+    /// <see cref="WaryFor"/> rather than <see cref="ContestFor"/>, so the two never fight for long each time. Set and
+    /// cleared by whoever owns this; <see cref="Forget"/> leaves it as it is.
+    /// </summary>
+    public bool Wary { get; set; }
+
     // A pace this close to the game's own speed is no contest whoever writes.
     private const float ContestFrom = 0.02f;
 
@@ -238,7 +249,7 @@ internal sealed class PaceModel
         {
             track.ContestCount++;
             track.ContestTime += dt;
-            if (track.ContestCount >= ContestFrames && track.ContestTime >= ContestFor)
+            if (track.ContestCount >= (Wary ? WaryFrames : ContestFrames) && track.ContestTime >= (Wary ? WaryFor : ContestFor))
             {
                 Contested = true;
                 track.HasWritten = false;

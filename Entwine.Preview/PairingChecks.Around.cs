@@ -291,9 +291,9 @@ internal static partial class PairingChecks
         // The once-a-second search for scene characters that are away uses the same idea, for players only.
         var actorReads = ActorNames.Read;
         nameReads = 0;
-        var sora = Player(152, 0x1000_0152, 0x7000_0152, "Sora Lin", 73);
-        var names = Enumerable.Range(0, 60).Select(_ => ActorNames.Of(sora)).Distinct().ToArray();
-        Check($"names: the search for scene characters reads a player's name once in a minute of looking ({nameReads} time(s))", names is ["Sora Lin"] && nameReads == 1 && ActorNames.Read - actorReads == 1);
+        var tessa = Player(152, 0x1000_0152, 0x7000_0152, "Tessa Rill", 73);
+        var names = Enumerable.Range(0, 60).Select(_ => ActorNames.Of(tessa)).Distinct().ToArray();
+        Check($"names: the search for scene characters reads a player's name once in a minute of looking ({nameReads} time(s))", names is ["Tessa Rill"] && nameReads == 1 && ActorNames.Read - actorReads == 1);
         var npcReads = 0;
         var npc = Stand.Make<Dalamud.Game.ClientState.Objects.Types.IGameObject>((method, _) => method.Name switch
         {
@@ -314,27 +314,28 @@ internal static partial class PairingChecks
 
     private static void WarmupChecks()
     {
-        // The work done ahead as the plugin loads: it reads the emotes, makes a code, and compiles the windows' and
-        // pairing's code without running any of it. Here on this thread; the plugin does it on one of the pool.
-        var emotes = 0;
+        // The work done ahead as the plugin loads: it makes a code, and compiles the windows' and pairing's code
+        // without running any of it. Here from this thread, as the plugin does it from one of the pool.
         var packedBefore = ShareCode.Packed;
-        var done = Warmup.Run(() => emotes++, typeof(Plugin).Assembly);
-        Check($"warm-up: it reads the emotes once, makes a setup code, and makes {done.Compiled} pieces of code ready ({done.NotCompiled} could not be; {done.CodesMs + done.CompileMs:F0} ms here)",
-            emotes == 1 && done.Compiled > 1000 && done.NotCompiled * 50 < done.Compiled && ShareCode.Packed - packedBefore <= 1);
+        var done = Warmup.Run(typeof(Plugin).Assembly);
+        Check($"warm-up: it makes a setup code and makes {done.Compiled} pieces of code ready ({done.NotCompiled} could not be; {done.TotalMs:F0} ms here on {done.Threads} threads)",
+            done.Compiled > 1000 && done.NotCompiled * 50 < done.Compiled && ShareCode.Packed - packedBefore <= 1 && done.Threads == Warmup.Threads);
 
-        // Whatever the emotes do, the rest still happens, and nothing reaches whoever started it.
+        // On one thread or on several, every piece is made ready once, and a second time does no harm.
         var threw = false;
-        Warmup.Done again = default;
+        Warmup.Done one = default, three = default;
         try
         {
-            again = Warmup.Run(null, typeof(Plugin).Assembly);
+            one = Warmup.Run(typeof(Plugin).Assembly, threads: 1);
+            three = Warmup.Run(typeof(Plugin).Assembly, threads: 3);
         }
         catch (Exception)
         {
             threw = true;
         }
 
-        Check("warm-up: a second time does no harm, and without the emotes it still does the rest", !threw && again.Compiled == done.Compiled);
+        Check($"warm-up: a second time does no harm, and on 1 thread or on 3 it makes the same pieces ready ({one.Compiled} and {three.Compiled})",
+            !threw && one.Compiled == done.Compiled && three.Compiled == done.Compiled && one.NotCompiled == done.NotCompiled && three.NotCompiled == done.NotCompiled && one.Threads == 1 && three.Threads == 3);
 
         // Started as the plugin starts it, it finishes by itself and says so in the log; a failure inside stays inside.
         var said = new List<string>();
@@ -347,8 +348,8 @@ internal static partial class PairingChecks
         FileLog.Heard += Hear;
         try
         {
-            var fine = Warmup.Start(null).Wait(30_000);
-            var failing = Warmup.Start(() => throw new InvalidOperationException("no emotes here")).Wait(30_000);
+            var fine = Warmup.Start().Wait(30_000);
+            var failing = Warmup.Start(new NoTypes()).Wait(30_000);
             bool Said(string start)
             {
                 lock (said)
@@ -356,11 +357,17 @@ internal static partial class PairingChecks
             }
 
             Check("warm-up: started beside the game it finishes and says what it did; one that fails says so and harms nothing",
-                fine && failing && Said("warm-up: done beside the game in ") && Said("warm-up: stopped early (InvalidOperationException: no emotes here)"));
+                fine && failing && Said("warm-up: done beside the game in ") && Said("warm-up: stopped early (InvalidOperationException: no types here)"));
         }
         finally
         {
             FileLog.Heard -= Hear;
         }
+    }
+
+    /// <summary> An assembly whose types cannot be listed, for the warm-up that fails. </summary>
+    private sealed class NoTypes : System.Reflection.Assembly
+    {
+        public override Type[] GetTypes() => throw new InvalidOperationException("no types here");
     }
 }

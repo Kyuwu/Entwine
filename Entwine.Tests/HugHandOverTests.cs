@@ -7,10 +7,10 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Found in the field (0.8.0.0, two players with hugs on, face to face): hugs that end and begin again while the
-/// two stand still, and hands that take hold in the very frame a hug ends or a moment before it begins. The first
-/// body stands at the origin facing +Z with the user's hand settings: right hand grabs at 0.6 m, left at 0.2 m,
-/// both reach out to touch at 0.2 m. The second is a little smaller, as the friend's character is.
+/// Seen in the game, two players with hugs on, face to face: hugs that end and begin again while the two stand
+/// still, and hands that take hold in the very frame a hug ends or a moment before it begins. The first body stands
+/// at the origin facing +Z with these hand settings: right hand grabs at 0.6 m, left at 0.2 m, both reach out to
+/// touch at 0.2 m. The second is a little smaller.
 /// </summary>
 internal static class HugHandOverTests
 {

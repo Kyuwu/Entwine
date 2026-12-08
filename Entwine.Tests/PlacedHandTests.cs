@@ -17,8 +17,8 @@ internal static class PlacedHandTests
     {
         MovedToAnotherPlace(t);
         NeverReachWithTouchOff(t);
-        SamePlace(t, emiFirst: true);
-        SamePlace(t, emiFirst: false);
+        SamePlace(t, brioFirst: true);
+        SamePlace(t, brioFirst: false);
         WhyItCameAway(t);
     }
 
@@ -107,32 +107,32 @@ internal static class PlacedHandTests
     /// out of reach for half a second, so the second hand takes the place, and comes back. A place keeps the hand it
     /// has: the first hand, still coming off, does not take it back, whichever comes first in the scene.
     /// </summary>
-    private static void SamePlace(T t, bool emiFirst)
+    private static void SamePlace(T t, bool brioFirst)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(0.12f, 0f, 0.32f), 180f, 1f);
         using var three = FakeCharacter.WithSockets(new Vector3(-0.12f, 0f, 0.32f), 180f, 1f);
         var world = new World { HandsEnabled = true, PlainHands = true };
-        var a = world.Add(one, "Chocola");
+        var a = world.Add(one, "Aria Vale");
         Member b, c;
-        if (emiFirst)
+        if (brioFirst)
         {
-            b = world.Add(two, "Emi");
+            b = world.Add(two, "Brio Two");
             c = world.Add(three, "Third");
         }
         else
         {
             c = world.Add(three, "Third");
-            b = world.Add(two, "Emi");
+            b = world.Add(two, "Brio Two");
         }
 
         PartTemplates.Set(a.Setup, PartTemplates.Head, true);
-        var emiHand = b.Setup.Hands![Right];
+        var brioHand = b.Setup.Hands![Right];
         var thirdHand = c.Setup.Hands![Left];
-        (emiHand.PinTo, emiHand.PinSpot) = ("Chocola", "Head");
+        (brioHand.PinTo, brioHand.PinSpot) = ("Aria Vale", "Head");
         world.Run(120);
         var firstOn = b.Hands[Right].Spot?.Setup.Name;
-        (thirdHand.PinTo, thirdHand.PinSpot) = ("Chocola", "Head");
+        (thirdHand.PinTo, thirdHand.PinSpot) = ("Aria Vale", "Head");
         world.Run(60);
         var owners = new Owners();
         var hands = new[] { b.Hands[Right], c.Hands[Left] };
@@ -148,9 +148,9 @@ internal static class PlacedHandTests
         var notes = world.Notes.Skip(from).Where(n => n.Contains("Head", StringComparison.Ordinal)).ToList();
         var thirdTook = notes.Count(n => n.StartsWith("Third \"Left hand\" touches", StringComparison.Ordinal));
         var thirdLost = notes.Count(n => n.StartsWith("Third \"Left hand\" stops touching", StringComparison.Ordinal) || n.StartsWith("Third \"Left hand\" comes away", StringComparison.Ordinal));
-        var emiBack = notes.Count(n => n.StartsWith("Emi \"Right hand\" touches", StringComparison.Ordinal));
-        t.Check($"placed hand: two players' hands on one place, the first steps away and back ({(emiFirst ? "Emi" : "the third")} first in the scene): the place keeps the hand that took it (third took it {thirdTook}, lost it {thirdLost}, Emi's back on it {emiBack}; {string.Join(" | ", notes)})",
-            firstOn == "Head" && thirdTook == 1 && thirdLost == 0 && emiBack == 0 && c.Hands[Left].Spot?.Setup.Name == "Head" && owners.Fights().Count == 0);
+        var brioBack = notes.Count(n => n.StartsWith("Brio Two \"Right hand\" touches", StringComparison.Ordinal));
+        t.Check($"placed hand: two players' hands on one place, the first steps away and back ({(brioFirst ? "Brio Two" : "the third")} first in the scene): the place keeps the hand that took it (third took it {thirdTook}, lost it {thirdLost}, Brio Two's back on it {brioBack}; {string.Join(" | ", notes)})",
+            firstOn == "Head" && thirdTook == 1 && thirdLost == 0 && brioBack == 0 && c.Hands[Left].Spot?.Setup.Name == "Head" && owners.Fights().Count == 0);
     }
 
     /// <summary> The log says why a placed hand came away: only "out of reach" when that is why. </summary>
@@ -190,8 +190,8 @@ internal static class PlacedHandTests
         t.Check($"placed hand: not one to link with ({linking})", linking.EndsWith("(not linking with Emi)", StringComparison.Ordinal));
         t.Check($"placed hand: and out of reach only when it is ({far})", far.EndsWith("(out of reach)", StringComparison.Ordinal));
 
-        // The user's own character not drawn, as while the game redraws it for a new glamour: the log said "out of
-        // reach" for that before.
+        // The user's own character not drawn, as while the game redraws it for a new glamour: the log does not call
+        // that "out of reach".
         t.Check($"placed hand: the user's own character not drawn for two seconds ({self})", self.EndsWith("(Chocola is not drawn)", StringComparison.Ordinal));
         RedrawnSelf(t);
     }

@@ -20,7 +20,7 @@ internal interface IPathSource
 
 /// <summary>
 /// A companion finding its way round walls and up stairs to its spot. While the straight line to the spot is clear,
-/// or the spot is near, it goes straight, as it always did. When something is in the way it asks for a path, keeps
+/// or the spot is near, it goes straight. When something is in the way it asks for a path, keeps
 /// going straight until the path is there, then heads for one point of it after the other, and as soon as the
 /// straight line is clear again it goes straight once more. A path is asked for again when the spot has moved well
 /// away from where the path ends, never more often than <see cref="AskEvery"/>; a path that does not come, or comes

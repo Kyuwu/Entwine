@@ -80,21 +80,60 @@ internal static partial class Shots
         Console.WriteLine($"  {name,-44} median {cost.MedianUs,7:F0} us  p95 {cost.P95Us,7:F0} us  garbage {cost.Bytes / 1024,7:F1} KB a frame = {cost.Bytes * 60 / 1024 / 1024,5:F2} MB/s at 60 fps{asks}");
     }
 
-    /// <summary> The first frame of the first windows drawn in a fresh process: what opening a window right after the plugin loads costs. </summary>
-    /// <summary> The first frame of the main window (Scene tab, then My character), "What's new" and the settings window, added up, in milliseconds. </summary>
-    public static double FirstFramesMs(string fontFolder)
+    /// <summary>
+    /// The first frames of the windows in a fresh process, made ready the way the plugin makes them as it loads: the
+    /// windows are built from the given game and the screen is up before the clock runs, and nothing else of the
+    /// plugin runs here. The returned function draws them, timed: the main window (Scene tab), then its My character
+    /// tab, "What's new" and the settings window, one frame each, right after one another. It gives the milliseconds
+    /// of the four draws added up. Call it straight after the engine's first step, as the game draws the windows in
+    /// the same frame as that step.
+    /// </summary>
+    public static Func<double> PrepareFirstFrames(string fontFolder, FakeGame game)
     {
         fonts = fontFolder;
-        var game = Populated();
+        var screen = new Screen(860, 820, fonts);
+        Theme.PushIconFont = () =>
+        {
+            ImGui.PushFont(screen.IconFont);
+            return FontPop.Instance;
+        };
+
         var main = new MainWindow(game.Plugin);
-        var total = Frames(main, new Vector2(470, 660), 1).FirstMs;
-        main.Show(MainWindow.Tab.Mine);
-        total += Frames(main, new Vector2(470, 760), 1).FirstMs;
         var changelog = new ChangelogWindow(game.Plugin);
-        changelog.Show();
-        total += Frames(changelog, new Vector2(560, 640), 1).FirstMs;
-        total += Frames(new SettingsWindow(game.Plugin), new Vector2(800, 580), 1).FirstMs;
-        return total;
+        var settings = new SettingsWindow(game.Plugin);
+
+        // ImGui's own first frame on a new screen, which the game's screen, up long before, does not have.
+        screen.Frame(() => { });
+
+        return () =>
+        {
+            var total = FirstDraw(screen, main, new Vector2(470, 660));
+            main.Show(MainWindow.Tab.Mine);
+            total += FirstDraw(screen, main, new Vector2(470, 760));
+            changelog.Show();
+            total += FirstDraw(screen, changelog, new Vector2(560, 640));
+            total += FirstDraw(screen, settings, new Vector2(800, 580));
+            return total;
+        };
+    }
+
+    /// <summary> One frame of one window on a screen that is already up; the milliseconds the window's own code took. </summary>
+    private static double FirstDraw(Screen screen, Window window, Vector2 size)
+    {
+        long ticks = 0;
+        screen.Frame(() =>
+        {
+            var began = Stopwatch.GetTimestamp();
+            window.PreDraw();
+            ImGui.SetNextWindowPos(new Vector2(20, 20));
+            ImGui.SetNextWindowSize(size);
+            ImGui.Begin(window.WindowName, window.Flags | ImGuiWindowFlags.NoCollapse);
+            window.Draw();
+            ImGui.End();
+            window.PostDraw();
+            ticks = Stopwatch.GetTimestamp() - began;
+        });
+        return ticks * 1000.0 / Stopwatch.Frequency;
     }
 
     /// <summary>

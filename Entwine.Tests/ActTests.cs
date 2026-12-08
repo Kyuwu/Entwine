@@ -455,7 +455,7 @@ internal static class ActTests
         t.Check("behind: a hold lets go when the other steps round behind", held && hand.Act is null or { Phase: ActPhase.Return });
     }
 
-    /// <summary> Asked for by the user: the right hand is not for somebody on the left, where the arm would go through its own body; nor the left for the right. </summary>
+    /// <summary> The right hand is not for somebody on the left, where the arm would go through its own body; nor the left for the right. </summary>
     private static void NotAcrossTheBody(T t)
     {
         // Two stands right beside One, on the left hand's side, well within an arm's length of both shoulders.

@@ -18,18 +18,24 @@ namespace Entwine.Interop;
 /// <remarks>
 /// The game keeps one number per character that every animation of it plays at (TimelineContainer.OverallSpeed) and
 /// works it out anew in one function (CalculateAndApplyOverallSpeed). Both are public game structures of
-/// FFXIVClientStructs, and the function is hooked at the address FFXIVClientStructs resolves: Entwine brings no
-/// signature of its own. After the game's function has run for one of the two, its own value is remembered and that
+/// FFXIVClientStructs. The function is found by the one place that calls it, the update of every character's
+/// timelines each frame (<see cref="SpeedCall"/>); the address FFXIVClientStructs resolves is used only when that
+/// call is not found. (In game version 7.4 the two differ: the resolved one is a look-alike function nothing calls,
+/// and a hook there never ran.) After the game's function has run for one of the two, its own value is remembered and that
 /// value times the pace written in its stead; the same is written once a frame from the render hook, in case the
 /// game does not run its function every frame. What is written is always the remembered value times the pace,
 /// never a value read back and multiplied again (see <see cref="PaceModel"/>).
+///
+/// Nothing of this is in the game until intimate mode first sets a speed: the hook is made then, is in only while
+/// intimate mode is on or fading, and comes out again as every speed goes back. With adult content or the mode's own
+/// switch off it is never made at all.
 ///
 /// What can go wrong with a game patch, and what happens then:
 ///   the function is not found, lies outside the game, or the hook cannot be made: no hook and no write, ever;
 ///   a character is not laid out as expected, or its speed is no number between -4 and 4: everything written goes
 ///     back and this switches itself off for good;
 ///   something else puts its own value back every frame: everything goes back, and this stays off until intimate
-///     mode next begins or the zone changes;
+///     mode next begins or the zone changes (the next time in the same place it gives up sooner);
 ///   anything throws: caught here, switched off, never passed on to the game.
 /// In each case <see cref="Works"/> is false, the pace still drives Entwine's own motion, and the menu says so.
 /// </remarks>
@@ -52,6 +58,11 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
     private volatile SpeedDelegate? original;
     private bool watching;
 
+    // The hook was tried (made, or found impossible); it is in the game right now; and how it is put in and taken
+    // out (none in the offline checks, which have no game to hook).
+    private bool made, hooked;
+    private Action<bool>? turn;
+
     // The two characters' timeline containers this frame, for the detour to tell at a glance whether a call is for
     // one of them; 0 for none.
     private nint placeA, placeB;
@@ -65,22 +76,41 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
     /// <summary> Where the hooked function is in the game, for the log. </summary>
     public long ModuleOffset { get; private set; }
 
-    public bool Works => hook != null && !failed && !contested && !disposed;
+    /// <summary>
+    /// Where the game calls its speed function: the update of a character's timelines, which passes the character's
+    /// timeline container and then updates two more of its parts. The call's target is the function.
+    /// </summary>
+    internal const string SpeedCall = "E8 ?? ?? ?? ?? 48 8D 8B ?? ?? ?? ?? 48 8B 01 FF 50 ?? 48 8D 8B ?? ?? ?? ?? 48 8B 01 FF 50 ?? F6 83 ?? ?? ?? ?? 01";
+
+    /// <summary> True while it can write, as far as is known: before the hook is first needed that is not known yet, and it counts as working. </summary>
+    public bool Works => (!made || hook != null) && !failed && !contested && !disposed;
+
+    /// <summary> True while the hook is in the game: only while intimate mode sets a speed. </summary>
+    public bool Hooked => hooked;
 
     /// <param name="allowed">
     /// True while speeds may be written at all: Entwine on, adult content on, intimate mode's switch on. The moment
-    /// it says no, everything goes back at once and nothing is written.
+    /// it says no, everything goes back at once and nothing is written. Nothing of the game is touched here.
     /// </param>
-    public AnimSpeed(Func<bool> allowed)
+    public AnimSpeed(Func<bool> allowed) => this.allowed = allowed;
+
+    /// <summary> The first time a speed is to be set: the hook is made, not yet put in. False when it cannot be. </summary>
+    private bool Make()
     {
-        this.allowed = allowed;
+        if (made)
+            return hook != null;
+
+        made = true;
         try
         {
-            var address = TimelineContainer.Addresses.CalculateAndApplyOverallSpeed.Value;
+            // First where the game itself calls it; failing that, where FFXIVClientStructs says it is.
+            var known = TimelineContainer.Addresses.CalculateAndApplyOverallSpeed.Value;
+            var called = FindCall();
+            var address = called != nint.Zero ? called : known;
             if (address == nint.Zero)
             {
                 Off("the game's own speed function was not found (the game was probably patched)");
-                return;
+                return false;
             }
 
             // An address outside the game itself is no function of the game: do not guess.
@@ -89,16 +119,23 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             if (offset <= 0 || offset >= module.ModuleMemorySize)
             {
                 Off("the game's own speed function lies outside the game");
-                return;
+                return false;
             }
 
             ModuleOffset = offset;
-            hook = Plugin.Interop.HookFromAddress<SpeedDelegate>(address, Detour);
-            original = hook.Original;
-            hook.Enable();
-            Plugin.Framework.Update += Watch;
-            watching = true;
-            FileLog.Write($"animation speed: ready (the game's speed function at ffxiv_dx11.exe+{offset:X})");
+            var created = Plugin.Interop.HookFromAddress<SpeedDelegate>(address, Detour);
+            hook = created;
+            original = created.Original;
+            turn = on =>
+            {
+                if (on)
+                    created.Enable();
+                else
+                    created.Disable();
+            };
+            var from = address == known ? "as FFXIVClientStructs has it" : known == nint.Zero ? "found by its call" : $"found by its call; FFXIVClientStructs says +{(long)known - (long)module.BaseAddress:X}";
+            FileLog.Write($"animation speed: ready (the game's speed function at ffxiv_dx11.exe+{offset:X}, {from})");
+            return true;
         }
         catch (Exception e)
         {
@@ -113,7 +150,53 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
 
             hook = null;
             original = null;
+            turn = null;
             Off($"the hook could not be made ({e.GetType().Name}: {e.Message})");
+            return false;
+        }
+    }
+
+    /// <summary> Puts the hook in, and has the game's frames watched, while speeds are set. On the game's own thread. False when there is no hook. </summary>
+    private bool Engage()
+    {
+        if (!Make() || failed || disposed)
+            return false;
+
+        if (!hooked)
+        {
+            turn?.Invoke(true);
+            hooked = true;
+        }
+
+        if (!watching)
+        {
+            Plugin.Framework.Update += Watch;
+            watching = true;
+        }
+
+        return true;
+    }
+
+    /// <summary> Takes the hook out of the game again, and stops watching its frames: every speed is back as the game had it. </summary>
+    private void Disengage()
+    {
+        try
+        {
+            if (hooked)
+            {
+                hooked = false;
+                turn?.Invoke(false);
+            }
+        }
+        catch (Exception e)
+        {
+            FileLog.Write($"animation speed: the hook did not come out cleanly ({e.GetType().Name}: {e.Message})");
+        }
+
+        if (watching)
+        {
+            watching = false;
+            Plugin.Framework.Update -= Watch;
         }
     }
 
@@ -129,6 +212,20 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         catch (Exception)
         {
             // The log is not worth an error.
+        }
+    }
+
+    /// <summary> Where the game calls its speed function (see <see cref="SpeedCall"/>), or 0 when that call is not found. </summary>
+    private static nint FindCall()
+    {
+        try
+        {
+            return Plugin.SigScanner.TryScanText(SpeedCall, out var called) ? called : nint.Zero;
+        }
+        catch (Exception)
+        {
+            // A scanner that cannot answer counts as the call not found.
+            return nint.Zero;
         }
     }
 
@@ -213,6 +310,11 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             string? left = null;
             var soft = false;
             var may = allowed();
+
+            // The hook goes in only now, and only while a speed may be set.
+            if (may && !Engage())
+                return;
+
             lock (sync)
             {
                 quietFrames = 0;
@@ -285,17 +387,18 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         return new PaceWho(place, target.ObjectIndex, target.GameObjectId, mark, paced);
     }
 
+    /// <summary>
+    /// Every speed goes back exactly as the game had it, and the hook comes out of the game. On the game's own thread;
+    /// also after <see cref="Dispose"/> ran elsewhere first, which could not give anything back there.
+    /// </summary>
     public void GiveBack()
     {
-        if (disposed)
-            return;
-
         try
         {
             string? left;
             lock (sync)
             {
-                left = Release("given back");
+                left = Release(disposed ? "given back as Entwine unloads" : "given back");
 
                 // A pace that did not hold gets a new try the next time intimate mode begins.
                 TryAgain();
@@ -303,6 +406,8 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
 
             if (left != null)
                 FileLog.Write(left);
+            if (!disposed)
+                Disengage();
         }
         catch (Exception e)
         {
@@ -314,21 +419,30 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
     {
         lock (sync)
         {
-            // The characters are gone: nothing is written. A pace that did not hold gets a new try in the new place.
+            // The characters are gone: nothing is written. A pace that did not hold gets a new try in the new place,
+            // and a full one.
             model.Forget();
             Volatile.Write(ref placeA, 0);
             Volatile.Write(ref placeB, 0);
             TryAgain();
+            model.Wary = false;
         }
+
+        if (!disposed)
+            Disengage();
     }
 
-    /// <summary> After a pace that did not hold: it may be tried again. With the lock held, and with nobody tracked. </summary>
+    /// <summary>
+    /// After a pace that did not hold: it may be tried again, and in this place it is given up on sooner if it still
+    /// does not hold. With the lock held, and with nobody tracked.
+    /// </summary>
     private void TryAgain()
     {
         if (!contested || failed)
             return;
 
         model.Forget();
+        model.Wary = true;
         contested = false;
         Failure = null;
     }
@@ -417,11 +531,9 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             string? left = null;
             if (failed)
             {
-                Plugin.Framework.Update -= Watch;
-                watching = false;
                 lock (sync)
                     left = Release("given back");
-                hook?.Disable();
+                Disengage();
             }
             else
             {
@@ -450,47 +562,51 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
 
     /// <summary>
     /// As the plugin unloads. The detour goes first, and only once no call is inside it any more; nothing it uses is
-    /// touched before that. Then whatever is still written goes back, on the game's own thread. Safe to call twice,
-    /// and after it nothing here does anything.
+    /// touched before that. Then whatever is still written goes back, on the game's own thread. Safe to call twice:
+    /// called first off the game's thread it only takes the hook out, and what is still written goes back when it, or
+    /// <see cref="GiveBack"/>, is called again on the game's thread. Nothing new is ever written after it.
     /// </summary>
     public void Dispose()
     {
-        if (disposed)
-            return;
-
-        // From here the detour only passes the game's own call on, and nothing new is written.
-        disposed = true;
-        try
+        if (!disposed)
         {
-            if (watching)
-                Plugin.Framework.Update -= Watch;
-            watching = false;
-        }
-        catch (Exception)
-        {
-            // Nothing to take off.
-        }
+            // From here the detour only passes the game's own call on, and nothing new is written.
+            disposed = true;
+            try
+            {
+                if (watching)
+                    Plugin.Framework.Update -= Watch;
+                watching = false;
+            }
+            catch (Exception)
+            {
+                // Nothing to take off.
+            }
 
-        try
-        {
-            hook?.Disable();
+            try
+            {
+                hooked = false;
+                hook?.Disable();
 
-            // Whatever call is inside the detour right now gets out before the detour is taken away.
-            var until = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4;
-            var spin = new SpinWait();
-            while (Volatile.Read(ref inDetour) > 0 && Stopwatch.GetTimestamp() < until)
-                spin.SpinOnce();
-            hook?.Dispose();
-        }
-        catch (Exception e)
-        {
-            FileLog.Write($"animation speed: the hook did not come out cleanly ({e.GetType().Name}: {e.Message})");
-        }
+                // Whatever call is inside the detour right now gets out before the detour is taken away.
+                var until = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4;
+                var spin = new SpinWait();
+                while (Volatile.Read(ref inDetour) > 0 && Stopwatch.GetTimestamp() < until)
+                    spin.SpinOnce();
+                hook?.Dispose();
+            }
+            catch (Exception e)
+            {
+                FileLog.Write($"animation speed: the hook did not come out cleanly ({e.GetType().Name}: {e.Message})");
+            }
 
-        hook = null;
+            hook = null;
+            turn = null;
+        }
 
         // Only now, with the detour gone: what is still written goes back. Intimate mode gives everything back
-        // before this is reached, so there is normally nothing left.
+        // before this is reached, so there is normally nothing left. Off the game's thread nothing can be looked up
+        // or written: it stays remembered for a call on that thread.
         try
         {
             string? left = null;
@@ -498,8 +614,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             {
                 if (Plugin.Framework.IsInFrameworkUpdateThread)
                     left = Release("given back as Entwine unloads");
-                else
-                    model.Forget();
             }
 
             if (left != null)

@@ -73,7 +73,7 @@ internal static class Words
     /// <summary> One of the game's hands goes round somebody in a hug, as the link engine moved it this frame. </summary>
     public static bool IsHugging(HandState hand) => hand.Use == HandUse.Hug;
 
-    /// <summary> Somebody else's spot, named so it is clear whose it is: "Emi's left side of the waist". </summary>
+    /// <summary> Somebody else's spot, named so it is clear whose it is: "Mira's left side of the waist". </summary>
     public static string SpotLabel(SpotState spot) => $"{spot.Owner.Label}'s {spot.Setup.Name.ToLowerInvariant()}";
 
     /// <summary> A plug is in the socket far enough for it to react. </summary>

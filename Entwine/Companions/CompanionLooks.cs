@@ -48,7 +48,7 @@ internal sealed class CompanionLooks
     // Glamourer's flags: 1 once, 2 what is worn, 4 how the body is made, 8 lock. A design goes on once; a copied
     // look and a revert cover what is worn and the body. Entwine never locks anything, and its key is always 0: a
     // look that is refused as locked (answer 6) is locked by somebody else, most often by Glamourer itself while it
-    // waits for the body to be drawn again (see CompanionService.WatchBody for why that wait once never ended).
+    // waits for the body to be drawn again (see CompanionService.WatchBody for why that wait can last for good).
     private const ulong DesignFlags = 1 | 2 | 4;
     private const ulong StateFlags = 2 | 4;
 
@@ -336,7 +336,7 @@ internal sealed class CompanionLooks
     /// The profile is put on from scratch. Otherwise it is put on again after the companion was drawn anew: the copy
     /// of a profile of the user's picking that Customize+ still has on it then stays, as long as the profile itself
     /// is still word for word what the copy was made from (see <see cref="CustomizeCopy.Keeps"/>). A profile the user changed
-    /// meanwhile is copied anew, as before: a redraw is when such a change shows.
+    /// meanwhile is copied anew: a redraw is when such a change shows.
     /// </param>
     public LookResult Shape(CompanionConfig companion, int objectIndex, int userIndex, ref Guid? temporary, bool fresh = true)
     {

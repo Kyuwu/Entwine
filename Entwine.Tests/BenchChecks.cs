@@ -19,11 +19,10 @@ internal static class BenchChecks
     private const int ByteFrames = 300;
 
     /// <summary>
-    /// The most a scene may allocate a frame, in bytes, on average over <see cref="ByteFrames"/> frames. Measured at
-    /// the time of writing: 160 in every scene with a character in it (two places in the hand code that walk the
-    /// list of characters through its interface, 40 bytes a walk, left as they were while that code was being
-    /// rewritten), and a log line now and then on top. Before the rest was looked after, one character alone made
-    /// 1,680 bytes a frame and eight made 16,912.
+    /// The most a scene may allocate a frame, in bytes, on average over <see cref="ByteFrames"/> frames. Measured: 160
+    /// in every scene with a character in it (two places in the hand code walk the list of characters through its
+    /// interface, 40 bytes a walk), and a log line now and then on top. Before the other allocations were taken out,
+    /// one character alone made 1,680 bytes a frame and eight made 16,912.
     /// </summary>
     private static int BytesMost(string scene) => scene switch
     {

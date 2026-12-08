@@ -167,8 +167,15 @@ internal static partial class Shots
                 list.AddText(new Vector2(22 + i * (small.X + 16), 16), 0xFFFFFFFF, $"{steps[i].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} s");
         }, strip);
 
-        // As it sits on the screen: the main window, and the menu beside it.
-        var beside = new IntimateWindow(moments[1].View, () => true) { WindowName = "Entwine intimate###beside" };
+        // As it sits on the screen: the main window, and the menu beside it, with the one the main window has a plug
+        // in. Brio Two is set up by hand, so the menu is only on this screen, and the user set the pace.
+        var withBrio = Moment(run =>
+        {
+            run.Press(IntimateButton.Slower);
+            run.Wait(0.4f);
+            run.Press(IntimateButton.Slower);
+        }, "Brio Two", paired: false);
+        var beside = new IntimateWindow(withBrio, () => true) { WindowName = "Entwine intimate###beside" };
         Compose("intimate-menu-beside-main", new Vector2(20 + 470 + 24 + 328 + 24, 20 + 660 + 20), 1f, null,
             new Placed(main, new Vector2(20, 20), mainSize, Palette.Intimate),
             new Placed(beside, new Vector2(20 + 470 + 24, 20), Look: Palette.Intimate));

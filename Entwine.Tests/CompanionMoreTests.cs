@@ -55,21 +55,21 @@ internal static class CompanionMoreTests
             && LookCodes.Penumbra(16).Outcome == LookOutcome.NotReady && LookCodes.Penumbra(14).Outcome == LookOutcome.Failed);
 
         // After a redraw a companion keeps the copy of the Customize+ profile picked for it only while that profile is
-        // word for word what the copy was made from: one the user edited meanwhile (seen: "melon") is copied anew, so
-        // the edit shows at the next redraw, as it always did.
-        var melon = Guid.NewGuid();
-        var made = (melon, "{\"Bones\":{\"j_kosi\":1.0}}");
+        // word for word what the copy was made from: one the user edited meanwhile is copied anew, so the edit shows
+        // at the next redraw.
+        var picked = Guid.NewGuid();
+        var made = (picked, "{\"Bones\":{\"j_kosi\":1.0}}");
         t.Check("companions, Customize+ after a redraw: the picked profile unchanged and its copy still on, the copy stays",
-            CustomizeCopy.Keeps(false, CompanionProfile.Chosen, melon, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true));
+            CustomizeCopy.Keeps(false, CompanionProfile.Chosen, picked, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true));
         t.Check("companions, Customize+ after a redraw: the picked profile edited meanwhile, it is copied anew",
-            !CustomizeCopy.Keeps(false, CompanionProfile.Chosen, melon, made, "{\"Bones\":{\"j_kosi\":1.2}}", stillOn: true));
+            !CustomizeCopy.Keeps(false, CompanionProfile.Chosen, picked, made, "{\"Bones\":{\"j_kosi\":1.2}}", stillOn: true));
         t.Check("companions, Customize+ after a redraw: another profile picked, or none to read, or the copy no longer on, it is copied anew",
             !CustomizeCopy.Keeps(false, CompanionProfile.Chosen, Guid.NewGuid(), made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true)
-            && !CustomizeCopy.Keeps(false, CompanionProfile.Chosen, melon, made, null, stillOn: true)
-            && !CustomizeCopy.Keeps(false, CompanionProfile.Chosen, melon, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: false));
+            && !CustomizeCopy.Keeps(false, CompanionProfile.Chosen, picked, made, null, stillOn: true)
+            && !CustomizeCopy.Keeps(false, CompanionProfile.Chosen, picked, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: false));
         t.Check("companions, Customize+: a fresh look, or the user's own active profile, is always copied anew",
-            !CustomizeCopy.Keeps(true, CompanionProfile.Chosen, melon, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true)
-            && !CustomizeCopy.Keeps(false, CompanionProfile.Mine, melon, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true));
+            !CustomizeCopy.Keeps(true, CompanionProfile.Chosen, picked, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true)
+            && !CustomizeCopy.Keeps(false, CompanionProfile.Mine, picked, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true));
     }
 
     // ---- trying, trying again, drawing anew, giving up ----
@@ -137,7 +137,7 @@ internal static class CompanionMoreTests
         plan.Begin(now);
         t.Check("companions, look: until somebody asks again, which starts it all over", plan.Busy && plan.Problem.Length == 0 && plan.Next(now + LookPlan.SettleMs) == LookStep.Apply);
 
-        // The redraw opens the lock, as it did in the user's game.
+        // The redraw opens the lock, as it does in the game.
         plan = new LookPlan();
         plan.Begin(0);
         now = LookPlan.SettleMs;
@@ -653,7 +653,7 @@ internal static class CompanionMoreTests
         return row;
     }
 
-    /// <summary> The rows of the game's Emote sheet that have to do with poses, as they stand in the game on 2026-12-06, and a few emotes beside them. </summary>
+    /// <summary> The rows of the game's Emote sheet that have to do with poses, as they stand in the game, and a few emotes beside them. </summary>
     internal static EmoteBook SheetBook() => EmoteBook.Build(
     [
         new EmoteEntry(13, "Doze", true, 0, Row(A(703, "emote/doze"), default, A(657, "emote/j_doze"), A(646, "emote/s_doze"), A(679, "emote/u_doze"))),

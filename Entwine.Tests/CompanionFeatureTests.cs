@@ -639,7 +639,7 @@ internal static class CompanionFeatureTests
     {
         json ??= new
         {
-            Description = "Kiki's beach look",
+            Description = "Cleo's beach look",
             GlamourerData = "Bh+LCAAAAAAAAAqtVMtu2zAQ/BWCZwZIkERaD1Xx",
             CustomizePlusData = Convert.ToBase64String(Encoding.UTF8.GetBytes("{\"Bones\":{}}")),
             ManipulationData = "H4sIAAAAAAAACqtWKkktLlGyUkpKLEpRMlQyUjJUMlIyVjJXMlYyVjJXqgUA",
@@ -684,12 +684,12 @@ internal static class CompanionFeatureTests
         var folder = Scratch();
         try
         {
-            var path = Path.Combine(folder, "kiki.mcdf");
+            var path = Path.Combine(folder, "cleo.mcdf");
             File.WriteAllBytes(path, WriteMcdf());
             var loaded = Mcdf.Load(path, Path.Combine(folder, "out"));
             var header = loaded.Header;
             t.Check("companions, look file: an MCDF written as Lightless writes it is read: its description, Glamourer look, body and manipulations",
-                header.Description == "Kiki's beach look" && header.Glamourer.StartsWith("Bh+LCAAA", StringComparison.Ordinal) && header.CustomizeText() == "{\"Bones\":{}}" && header.Manipulations.StartsWith("H4sI", StringComparison.Ordinal));
+                header.Description == "Cleo's beach look" && header.Glamourer.StartsWith("Bh+LCAAA", StringComparison.Ordinal) && header.CustomizeText() == "{\"Bones\":{}}" && header.Manipulations.StartsWith("H4sI", StringComparison.Ordinal));
 
             var texture = loaded.Redirects.GetValueOrDefault("chara/human/c0201/obj/body/b0001/texture/c0201b0001_d.tex");
             var model = loaded.Redirects.GetValueOrDefault("chara/equipment/e0279/model/c0201e0279_dwn.mdl");
@@ -819,9 +819,9 @@ internal static class CompanionFeatureTests
         none.Sanitize();
         t.Check("companions, look file: chosen without a file, the look is a copy of the user again", none.Look == CompanionLook.Me);
 
-        var chosen = new CompanionConfig { Name = "Lina Faye", Look = CompanionLook.File, LookFile = "  C:\\Looks\\kiki.mcdf " };
+        var chosen = new CompanionConfig { Name = "Lina Faye", Look = CompanionLook.File, LookFile = "  C:\\Looks\\cleo.mcdf " };
         chosen.Sanitize();
-        t.Check("companions, look file: with a file it stays, the path tidied", chosen.Look == CompanionLook.File && chosen.LookFile == "C:\\Looks\\kiki.mcdf");
+        t.Check("companions, look file: with a file it stays, the path tidied", chosen.Look == CompanionLook.File && chosen.LookFile == "C:\\Looks\\cleo.mcdf");
 
         var silly = new CompanionConfig { Name = "Lina Faye", Look = CompanionLook.File, LookFile = new string('a', 5000) };
         silly.Sanitize();

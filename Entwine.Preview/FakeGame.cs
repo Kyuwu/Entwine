@@ -139,7 +139,13 @@ internal sealed unsafe class FakeGame
         }));
         Service(nameof(Plugin.Framework), Stand.Make<IFramework>());
         Service(nameof(Plugin.Log), Stand.Make<IPluginLog>());
-        Service(nameof(Plugin.Chat), Stand.Make<IChatGui>());
+        Service(nameof(Plugin.Chat), Stand.Make<IChatGui>((method, args) =>
+        {
+            // What the plugin says in the chat, as plain text, for the checks of its commands.
+            if (method.Name is "Print" or "PrintError" && args is { Length: > 0 } && args[0] is string line)
+                Chat.Add(line);
+            return null;
+        }));
         Service(nameof(Plugin.Party), Stand.Make<IPartyList>());
         Service(nameof(Plugin.Condition), Stand.Make<ICondition>());
         Service(nameof(Plugin.PluginInterface), Stand.Make<IDalamudPluginInterface>());
@@ -303,6 +309,13 @@ internal sealed unsafe class FakeGame
 
     /// <summary> What the deformer's own engine noted, as the plugin's log would have it. Filled once <see cref="Frame"/> is used. </summary>
     public readonly List<string> Notes = new();
+
+    /// <summary> Every line the plugin printed in the chat, in order. </summary>
+    public readonly List<string> Chat = new();
+
+    /// <summary> A chat command as the user types it: "/entwine" and its words. </summary>
+    public void Command(string words)
+        => typeof(Plugin).GetMethod("OnCommand", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(Plugin, ["/entwine", words]);
 
     private LinkEngine? own;
     private MethodInfo? tellActs, assignSetups;
