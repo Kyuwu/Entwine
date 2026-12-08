@@ -13,7 +13,7 @@
       if (!source) return;
       try {
         await navigator.clipboard.writeText(source.textContent.trim());
-        say('Copied', 1600);
+        say('copied', 1600);
       } catch {
         // No clipboard to write to: select the text, so it can be copied by hand.
         const range = document.createRange();
@@ -21,7 +21,7 @@
         const selection = window.getSelection();
         selection.removeAllRanges();
         selection.addRange(range);
-        say('Press Ctrl+C', 4000);
+        say('press ctrl+c', 4000);
       }
     });
   });

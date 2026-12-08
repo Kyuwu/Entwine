@@ -25,5 +25,10 @@ away. Only a change to `Caddyfile` needs `docker compose restart`.
 The page was last checked against the plugin at 0.20.0.0. When a feature changes, change its text here too.
 
 - No inline styles or scripts: the `Caddyfile` forbids them. Every style goes in `site.css`, every script in `site.js`.
-- The page is openly 18+ and leads with the lewd side, as its owner asked (2026-12-08).
+- The page is openly 18+. It leads with the two main features, holding hands and parts that go in, in that
+  order, as its owner asked (2026-12-08).
+- It talks like its owner, not like a product page: lowercase, casual, a bit clueless and funny ("uhhh hi. i made
+  an ffxiv plugin"). The owner asked for this on 2026-12-08 because the polished version read as written by AI. So
+  no taglines and no neat, parallel lines. A small joke now and then is fine, as long as every line stays true.
+  Code, the install address and the legal line in the footer stay exact.
 - Keep it short. No decoration that does not help someone understand or install the plugin.
