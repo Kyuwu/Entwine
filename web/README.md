@@ -16,14 +16,14 @@ away. Only a change to `Caddyfile` needs `docker compose restart`.
 | `site/site.css` | all styles: the plugin's own colours, system fonts |
 | `site/site.js` | the Copy button |
 | `site/window.png` | the plugin's window with a scene, cut from `preview/main-scene.png` |
-| `site/intimate.png` | the Intimate card, cut from `preview/intimate-mine.png` |
+| `site/menu.png` | the intimate mode menu, cut from `preview/intimate-menu-5-climax.png` |
 | `site/og.png` | 1200 x 630 share image |
 | `favicon.svg`, `favicon.ico` | the two rings |
 
 ## Keeping it true
 
-The page was last checked against the plugin at 0.19.2.0. When a feature changes, change its text here too.
+The page was last checked against the plugin at 0.20.0.0. When a feature changes, change its text here too.
 
 - No inline styles or scripts: the `Caddyfile` forbids them. Every style goes in `site.css`, every script in `site.js`.
-- The page is openly 18+ and leads with the lewd side, as its owner asked (2026-12-08). "Coming next" must only name what is not out yet: move it up once it ships.
+- The page is openly 18+ and leads with the lewd side, as its owner asked (2026-12-08).
 - Keep it short. No decoration that does not help someone understand or install the plugin.
