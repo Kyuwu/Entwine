@@ -34,6 +34,24 @@ internal sealed partial class SettingsWindow
                 Config.WheelKey = wheel;
                 Config.Save();
             }
+
+            // Intimate mode's menu: only with adult content, as everything of it. The key does nothing while the
+            // mode is off; its switch is on the Intimate card of the Touch tab.
+            if (Config.AdultContent)
+            {
+                Ui.RowLine();
+                Ui.Section(Config.IntimateMode ? "Intimate mode" : "Intimate mode (off: switch it on in the Touch tab)");
+                var menu = Config.IntimateKey;
+                if (Ui.ChoiceRow("Intimate menu", "Shows or hides the menu while intimate mode is on. /entwine intimate brings it back too.", ref menu, CompanionWheel.KeyNames))
+                {
+                    Config.IntimateKey = menu;
+                    Config.Save();
+                }
+
+                // One key for two things does both at once: said, not forbidden.
+                if (menu != 0 && menu == Config.WheelKey)
+                    Ui.Wrapped("The emote wheel has the same key: it does both.", Theme.Warn);
+            }
         }
 
         Ui.EndCard();

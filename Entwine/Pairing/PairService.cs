@@ -17,7 +17,25 @@ namespace Entwine.Pairing;
 /// </summary>
 internal readonly record struct Seen(int ObjectIndex, ulong GameObjectId, string Name, uint World, string WorldName, float Distance = 0f, bool TargetsMe = false, nint Address = 0)
 {
-    public string Identity => PairCrypto.Identity(Name, World);
+    /// <summary> Name, an @, and the number of the home world. Asked for many times per look around, so the text is made once per character and kept. </summary>
+    public string Identity
+    {
+        get
+        {
+            if (Name == null)
+                return PairCrypto.Identity(Name!, World);
+            if (Identities.TryGetValue((Name, World), out var known))
+                return known;
+
+            // A busy place over a long evening: start over rather than grow.
+            if (Identities.Count > MostIdentities)
+                Identities.Clear();
+            return Identities.GetOrAdd((Name, World), static key => PairCrypto.Identity(key.Name, key.World));
+        }
+    }
+
+    private const int MostIdentities = 4096;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Name, uint World), string> Identities = new();
 }
 
 internal enum MailboxState
@@ -186,7 +204,8 @@ internal sealed class PairService : IDisposable
 
     /// <summary>
     /// Every frame: passes on what the user's own hands did since the last one, and puts what the pairs' hands do on
-    /// their characters. Cheap when nothing goes on.
+    /// their characters; and, apart from that, keeps intimate mode in step with the partner's screen. Cheap when
+    /// nothing goes on.
     /// </summary>
     private void LiveTick()
     {
@@ -203,10 +222,20 @@ internal sealed class PairService : IDisposable
                 remoteHolds.Clear();
                 deformer.ForgetRemoteActs();
             }
-
-            return;
+        }
+        else
+        {
+            ActsTick(work);
         }
 
+        // Intimate mode has its own switches: it is shared with pets and holds off, and not shared with them on.
+        if (work != null)
+            IntimateTick(work);
+    }
+
+    /// <summary> What hands do, both ways: only while pets and holds are switched on. </summary>
+    private void ActsTick(PairLive work)
+    {
         while (outbox.TryDequeue(out var said))
         {
             if (said.Began is not { } act)
@@ -251,6 +280,90 @@ internal sealed class PairService : IDisposable
 
         foreach (var key in remoteOver)
             remoteHolds.Remove(key);
+    }
+
+    // ---- intimate mode, kept in step with the partner's screen ----
+
+    // Whether anything of intimate mode was handed to the live work, which pair this screen last began to tell of it,
+    // and which pair's screen last said it is on too, and when (to say so in the log once, not every second).
+    private bool intimateSaid;
+    private string intimateTold = string.Empty;
+    private string intimateFollows = string.Empty;
+    private long intimateFollowsAt;
+
+    /// <summary>
+    /// Every frame: what intimate mode is at on this screen goes into the partner's box, and what the partner's
+    /// screen says is handed to the flow. Only with adult content, the mode's own switch and its sharing all on, only
+    /// with a pair in sight whom the user shares with, and only once this screen's own engine has the two in intimate
+    /// mode: nothing a pair says begins it. With any of that off, or a mailbox that carries no live boxes, nothing is
+    /// said and nothing is taken.
+    /// </summary>
+    private void IntimateTick(PairLive work)
+    {
+        var service = deformer.Intimate;
+        if (service is not { Sharing: true } || !work.Carried || !service.TryShare(out var said) || Named(said.PartnerIndex, said.PartnerId) is not { Length: > 0 } partner
+            || !SharedWith(partner))
+        {
+            if (intimateSaid)
+            {
+                intimateSaid = false;
+                intimateTold = intimateFollows = string.Empty;
+                work.NoIntimate();
+            }
+
+            return;
+        }
+
+        intimateSaid = true;
+        var on = (said.Says & IntimateWire.Says.On) != 0;
+        if (work.SayIntimate(partner, said.Says, said.Flow, said.Dirty))
+        {
+            // The live work has the change and writes it at once; from here it is no news.
+            if (said.Dirty)
+                service.Told();
+
+            if (on && intimateTold != partner)
+                FileLog.Write($"pairing: intimate mode is shared with {NameOf(partner)}");
+            intimateTold = on ? partner : string.Empty;
+        }
+
+        if (!on)
+            intimateFollows = string.Empty;
+
+        // Their record was written this long ago by the mailbox's clock: the flow takes it as of that moment.
+        if (!work.TakeIntimate(out var heard) || !here.TryGetValue(heard.From, out var from))
+            return;
+
+        var changed = service.Hear(from.ObjectIndex, from.GameObjectId, heard.Says, heard.Flow, heard.Age, heard.TheirsWinsTies);
+        var now = Environment.TickCount64;
+        if ((heard.Says & IntimateWire.Says.On) == 0)
+        {
+            if (intimateFollows == heard.From)
+                FileLog.Write($"pairing: {NameOf(heard.From)}'s screen no longer has intimate mode on");
+            intimateFollows = string.Empty;
+            return;
+        }
+
+        if (intimateFollows != heard.From || now - intimateFollowsAt > 5000)
+            FileLog.Write($"pairing: {NameOf(heard.From)}'s screen has intimate mode on too");
+        (intimateFollows, intimateFollowsAt) = (heard.From, now);
+        if (changed)
+        {
+            var pace = IntimatePace.Labels[IntimatePace.Clamp(heard.Flow.Step)];
+            FileLog.Write($"pairing: {NameOf(heard.From)} changed intimate mode {heard.Age} ms ago (pace {pace}{(heard.Flow.HasClimax ? ", climax" : string.Empty)})");
+        }
+    }
+
+    /// <summary> True for a pair of the character played whom the user shares with. </summary>
+    private bool SharedWith(string identity)
+    {
+        foreach (var link in config.Links ?? [])
+        {
+            if (link.Identity == identity && link.IsFor(Identity) && link.Share)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary> The player at this place in the game's memory, named as pairs are; empty when none is in sight there. </summary>
@@ -336,19 +449,26 @@ internal sealed class PairService : IDisposable
         if (live == null)
             return;
 
+        // The boxes are for two things, each with its own switch: what hands do (pets and holds), and intimate mode
+        // (adult content, its own switch and its sharing all on). With one of the two off the boxes stay for the
+        // other, and the live work is told which, so pets and holds switched off still means none goes out or plays.
+        var acts = config.ActsEnabled;
+        var hearActs = acts && config.AcceptFromPairs;
+        var intimate = deformer.Intimate is { Sharing: true };
         var tell = new List<PairLink>();
         var hear = new List<PairLink>();
-        if (config.ActsEnabled && Identity.Length > 0)
+        if ((acts || intimate) && Identity.Length > 0)
         {
             foreach (var link in links)
             {
                 if (!here.ContainsKey(link.Identity) || !link.IsFor(Identity))
                     continue;
 
-                // A pair the user shares nothing with is told nothing; with pairs' setups switched off, nothing is heard.
+                // A pair the user shares nothing with is told nothing, and nothing of intimate mode is taken from
+                // them; with pairs' setups switched off, nothing of their hands is heard.
                 if (link.Share)
                     tell.Add(link);
-                if (config.AcceptFromPairs)
+                if (hearActs || (intimate && link.Share))
                     hear.Add(link);
             }
         }
@@ -356,7 +476,7 @@ internal sealed class PairService : IDisposable
         var inSight = new List<string>(lastPlayers.Count);
         foreach (var seen in lastPlayers)
             inSight.Add(seen.Identity);
-        live.Update(Identity, device, tell, hear, inSight);
+        live.Update(Identity, device, tell, hear, inSight, acts, hearActs);
     }
 
     /// <summary> Writes what the user's hands are doing whenever there is something new, and otherwise every so often for what is due. </summary>
@@ -375,9 +495,10 @@ internal sealed class PairService : IDisposable
                 {
                     throw;
                 }
-                catch (Exception)
+                catch (Exception e)
                 {
                     // One bad round is no reason to stop; the next one tries again.
+                    LiveFailed("what your hands are doing could not be passed on", e);
                 }
 
                 await Task.WhenAny(Task.Delay(RoundEvery, cancel), kicked).ConfigureAwait(false);
@@ -387,6 +508,16 @@ internal sealed class PairService : IDisposable
         {
             // Switched off, or the plugin is going away.
         }
+    }
+
+    // These two rounds run many times a second, and used to swallow whatever went wrong without a word. Now the log
+    // hears of it: the first time, and then at most once a minute with how often it came (see Faults).
+    private static readonly Faults LiveFaults = new();
+
+    private static void LiveFailed(string what, Exception e)
+    {
+        if (LiveFaults.Due(what, out var more))
+            FileLog.Write($"pairing: {Faults.Words(what, more)}: {e.GetType().Name}: {e.Message}");
     }
 
     /// <summary> Asks about the pairs' live boxes, one question after another; the work itself decides how soon the next one may go. </summary>
@@ -404,9 +535,10 @@ internal sealed class PairService : IDisposable
                 {
                     throw;
                 }
-                catch (Exception)
+                catch (Exception e)
                 {
                     // As above.
+                    LiveFailed("what pairs' hands are doing could not be read", e);
                 }
 
                 await Task.Delay(TimeSpan.FromMilliseconds(40), cancel).ConfigureAwait(false);
@@ -839,6 +971,8 @@ internal sealed class PairService : IDisposable
         lookWants.Clear();
         lookProblemSaid = string.Empty;
         live = new PairLive(mailbox);
+        intimateSaid = false;
+        intimateTold = intimateFollows = string.Empty;
         requests = new PairRequests(mailbox);
         autos = new AutoPairs(mailbox);
         onlineToken = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
@@ -1047,7 +1181,7 @@ internal sealed class PairService : IDisposable
 
         var made = RandomNumberGenerator.GetBytes(32);
         config.DeviceSecret = Convert.ToBase64String(made);
-        config.Save();
+        config.SaveNow();
         return made;
     }
 
@@ -1285,7 +1419,7 @@ internal sealed class PairService : IDisposable
             return;
 
         config.AutoPairSkip = new List<string>(config.AutoPairSkip ?? []) { identity };
-        config.Save();
+        config.SaveNow();
         lastTick = 0;
     }
 
@@ -1333,7 +1467,7 @@ internal sealed class PairService : IDisposable
         next.RemoveAll(old => old.Identity == link.Identity && old.Mine == link.Mine);
         next.Add(link);
         config.Links = next;
-        config.Save();
+        config.SaveNow();
 
         session.Confirm();
         EndSession();
@@ -1398,7 +1532,7 @@ internal sealed class PairService : IDisposable
         if (link.Auto && config.AutoPair && !(config.AutoPairSkip ?? []).Contains(link.Identity))
             config.AutoPairSkip = new List<string>(config.AutoPairSkip ?? []) { link.Identity };
 
-        config.Save();
+        config.SaveNow();
         lastTick = 0;
         FileLog.Write(link.Auto ? $"pairing: auto-pair with {link.Name} removed" : $"pairing: {link.Name} removed");
     }
@@ -1415,7 +1549,7 @@ internal sealed class PairService : IDisposable
         config.AutoPair = on;
         if (!on)
             DropAutoPairs();
-        config.Save();
+        config.SaveNow();
         lastTick = 0;
         FileLog.Write(on ? "pairing: auto-pair switched on" : "pairing: auto-pair switched off");
     }
@@ -1434,7 +1568,7 @@ internal sealed class PairService : IDisposable
 
         config.Links = links.Where(link => !link.Auto).ToList();
         config.AutoPairSkip = [];
-        config.Save();
+        config.SaveNow();
         lastTick = 0;
         if (autoCount > 0)
             FileLog.Write($"pairing: auto-pair is off, so its {Windows.Words.Count(autoCount, "pair")} went");
@@ -1588,7 +1722,7 @@ internal sealed class PairService : IDisposable
     public void SetShare(PairLink link, bool share)
     {
         link.Share = share;
-        config.Save();
+        config.SaveNow();
         lastTick = 0;
     }
 
@@ -1604,11 +1738,46 @@ internal sealed class PairService : IDisposable
 
     /// <summary> A player as pairing knows them; given the user's own character, also how far away they are and whether they target the user. </summary>
     internal static Seen See(IPlayerCharacter player, IPlayerCharacter? me = null)
-        => new(player.ObjectIndex, player.GameObjectId, player.Name.TextValue, player.HomeWorld.RowId,
-            player.HomeWorld.ValueNullable?.Name.ExtractText() ?? string.Empty,
+    {
+        var known = Know(player);
+        return new(player.ObjectIndex, player.GameObjectId, known.Name, known.World, known.WorldName,
             me != null ? Vector3.Distance(me.Position, player.Position) : 0f,
             me != null && player.TargetObjectId == me.GameObjectId,
             player.Address);
+    }
+
+    /// <summary> A character's name and home world as last read, with what tells that the same character is still there. </summary>
+    private readonly record struct KnownPlayer(ulong GameObjectId, nint Address, string Name, uint World, string WorldName);
+
+    // By place in the game's list of characters, below where GPose puts its copies. Only ever used on the game's main thread.
+    private static readonly KnownPlayer[] KnownPlayers = new KnownPlayer[Bones.ActorSlot.GPoseFirst];
+
+    /// <summary> How often a name was read from the game rather than remembered. For the offline checks. </summary>
+    internal static int NamesRead;
+
+    /// <summary>
+    /// The name and home world of a player. Reading them from the game makes text anew every time, and pairing looks
+    /// at every player in sight four times a second, so they are read once per character: again only when another
+    /// character is at that place in the game's list, or while there is no name or world yet.
+    /// </summary>
+    private static KnownPlayer Know(IPlayerCharacter player)
+    {
+        var index = (int)player.ObjectIndex;
+        var (id, address) = (player.GameObjectId, player.Address);
+        if ((uint)index < (uint)KnownPlayers.Length)
+        {
+            ref readonly var had = ref KnownPlayers[index];
+            if (had.GameObjectId == id && had.Address == address && had.Name is { Length: > 0 } && had.World != 0)
+                return had;
+        }
+
+        NamesRead++;
+        var world = player.HomeWorld.RowId;
+        var read = new KnownPlayer(id, address, player.Name.TextValue, world, player.HomeWorld.ValueNullable?.Name.ExtractText() ?? string.Empty);
+        if ((uint)index < (uint)KnownPlayers.Length)
+            KnownPlayers[index] = read;
+        return read;
+    }
 
     // The sync plugins' IPC functions, each asked through one subscriber made the first time.
     private static readonly Dictionary<string, ICallGateSubscriber<List<nint>>> SyncGates = new(StringComparer.Ordinal);
@@ -1628,7 +1797,11 @@ internal sealed class PairService : IDisposable
     private static Seen? GameMe()
     {
         var me = Plugin.ObjectTable.LocalPlayer;
-        return me == null || me.Name.TextValue.Length == 0 || me.HomeWorld.RowId == 0 ? null : See(me);
+        if (me == null)
+            return null;
+
+        var seen = See(me);
+        return seen.Name.Length == 0 || seen.World == 0 ? null : seen;
     }
 
     private static List<Seen> GamePlayers()
@@ -1641,8 +1814,12 @@ internal sealed class PairService : IDisposable
             if (actor.ObjectIndex >= Bones.ActorSlot.GPoseFirst)
                 continue;
 
-            if (actor is IPlayerCharacter player && player.Name.TextValue.Length > 0 && player.HomeWorld.RowId != 0)
-                players.Add(See(player, me));
+            if (actor is not IPlayerCharacter player)
+                continue;
+
+            var seen = See(player, me);
+            if (seen.Name.Length > 0 && seen.World != 0)
+                players.Add(seen);
         }
 
         return players;

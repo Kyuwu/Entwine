@@ -110,8 +110,6 @@ internal sealed class GuideWindow : Window
     private const float Width = 410f;
 
     private readonly Plugin plugin;
-    private readonly Action<MainWindow.Tab> showMain;
-    private readonly Action<SettingsWindow.Page> showSettings;
     private readonly Step[] steps;
 
     private int step;
@@ -126,8 +124,6 @@ internal sealed class GuideWindow : Window
         : base("Entwine guide##EntwineGuide", ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar)
     {
         this.plugin = plugin;
-        this.showMain = showMain;
-        this.showSettings = showSettings;
 
         // The Touch card is at the top of the Touch tab: the steps about it open that tab, scrolled to the top.
         void ShowTouch()
@@ -184,9 +180,6 @@ internal sealed class GuideWindow : Window
     }
 
     private Configuration Config => plugin.Configuration;
-
-    /// <summary> The step on show, from 0. </summary>
-    public int StepNow => step;
 
     public int StepCount => steps.Length;
 
@@ -445,7 +438,7 @@ internal sealed class GuideWindow : Window
                 var box = new Vector2(x, top + (row - line) * 0.5f);
                 list.AddRectFilled(box, box + new Vector2(line, line), Theme.U32(Theme.Pink), 3f * S);
                 var e = ImGui.CalcTextSize("E");
-                list.AddText(box + (new Vector2(line, line) - e) * 0.5f, 0xFFFFFFFF, "E");
+                list.AddText(box + (new Vector2(line, line) - e) * 0.5f, Theme.U32(Theme.OnAccent), "E");
                 x += line + 7f * S;
             }
 
@@ -527,7 +520,7 @@ internal sealed class GuideWindow : Window
         list.AddCircleFilled(badge, radius, Theme.U32(Theme.Full.Pink), 20);
         var text = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var size = ImGui.CalcTextSize(text);
-        list.AddText(new Vector2(MathF.Round(badge.X - size.X * 0.5f), MathF.Round(badge.Y - size.Y * 0.5f)), 0xFFFFFFFF, text);
+        list.AddText(new Vector2(MathF.Round(badge.X - size.X * 0.5f), MathF.Round(badge.Y - size.Y * 0.5f)), Theme.U32(Theme.Full.OnAccent), text);
     }
 
     // ---- what the steps check ----

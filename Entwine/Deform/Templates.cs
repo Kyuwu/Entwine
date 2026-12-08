@@ -224,16 +224,17 @@ public static class PartTemplates
 
     public static PartTemplate? Find(string? id)
     {
-        foreach (var template in Spots)
+        // By number, not foreach: walking these lists through their interface makes garbage every time.
+        for (var i = 0; i < Spots.Count; i++)
         {
-            if (template.Id == id)
-                return template;
+            if (Spots[i].Id == id)
+                return Spots[i];
         }
 
-        foreach (var template in All)
+        for (var i = 0; i < All.Count; i++)
         {
-            if (template.Id == id)
-                return template;
+            if (All[i].Id == id)
+                return All[i];
         }
 
         return null;

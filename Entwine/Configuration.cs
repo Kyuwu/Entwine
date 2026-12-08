@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 11;
+    public const int CurrentVersion = 12;
 
     public int Version { get; set; } = 0;
 
@@ -83,6 +83,30 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> How each toy is driven, by its name. </summary>
     public List<Toys.ToySetting>? ToySettings { get; set; }
+
+    // ---- intimate mode ----
+
+    /// <summary>
+    /// Intimate mode: once a plug is in a socket of another body, its menu opens and the pace and the climax can be
+    /// set. On to begin with, and nothing of it is there without adult content: no menu, no look, no change of any
+    /// animation's speed, and nothing said to or taken from a pair.
+    /// </summary>
+    public bool IntimateMode { get; set; } = true;
+
+    /// <summary> While intimate mode is on, Entwine's windows wear the wine red and gold look. Off: they stay as they are. </summary>
+    public bool IntimateLook { get; set; } = true;
+
+    /// <summary>
+    /// The presses of the intimate menu go to the partner, when that is one of the user's own pairs who is shared
+    /// with, and the partner's are taken. Off: intimate mode stays on this screen only.
+    /// </summary>
+    public bool IntimateShare { get; set; } = true;
+
+    /// <summary> The key that brings the intimate menu back, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place; 0 for none (/entwine intimate does the same). </summary>
+    public int IntimateKey { get; set; } = 0;
+
+    /// <summary> In intimate mode, with no looping animation to slow down or speed up, the hips of the body whose plug is in rock by themselves at the pace picked. Off to begin with. </summary>
+    public bool RockWhenStill { get; set; } = false;
 
     /// <summary> Who the parts of the user's own character may link with. Everybody in the scene, as before this setting. </summary>
     public LinkWith LinkWith { get; set; } = LinkWith.Everyone;
@@ -307,9 +331,13 @@ public class Configuration : IPluginConfiguration
         // Slapping was taken out later, with nothing to bring up to date: a place's switch for pats and slaps is read
         // under its old name as the one for pets, the hardest slap a setup allowed is no longer read and goes with the
         // next save, and a toy that followed slaps follows pets, under the same number.
+        // Version 12 brought intimate mode. Settings from before get its switches as a new user has them: the mode,
+        // its look and sharing with the partner on, no key, no rocking. Nothing else of theirs changes, and without
+        // adult content none of it does anything.
         Companions = Entwine.Companions.CompanionConfig.SanitizeAll(Companions);
         PairsCompanionsMost = Math.Clamp(PairsCompanionsMost, 1, Entwine.Companions.MirrorPlan.MostAllowed);
         WheelKey = Math.Clamp(WheelKey, 0, Entwine.Companions.CompanionWheel.KeyNames.Length - 1);
+        IntimateKey = Math.Clamp(IntimateKey, 0, Entwine.Companions.CompanionWheel.KeyNames.Length - 1);
         Setups ??= [];
         SceneNames ??= [];
         PreferOwn ??= [];
@@ -394,9 +422,93 @@ public class Configuration : IPluginConfiguration
     [field: NonSerialized]
     public event Action? Saved;
 
-    public void Save()
+    // ---- saving ----
+    //
+    // Writing the settings file takes the game's thread about a hundredth of a second, more with many setups. So a
+    // change made in a window is noted at once (whoever listens hears of it right away) and written a moment later,
+    // once nothing more has changed for a second: several clicks in a row are one write. What must not be lost, a
+    // new pair's secret above all, is written at once with SaveNow. Unloading the plugin writes what still waits.
+
+    /// <summary> A change is written once nothing more has changed for this long, in milliseconds... </summary>
+    internal const long SaveQuietFor = 1000;
+
+    /// <summary> ...and after this long at the latest while changes keep coming. </summary>
+    internal const long SaveAtLatest = 5000;
+
+    // When the oldest change that is not in the file yet was made (0: the file is up to date), and the newest.
+    [NonSerialized]
+    private long unsavedSince;
+
+    [NonSerialized]
+    private long unsavedLast;
+
+    // Something small changed that is not worth a write of its own: it goes along with the next one, or when the plugin unloads.
+    [NonSerialized]
+    private volatile bool unsavedSmall;
+
+    /// <summary> How many times the file was written. For the offline checks. </summary>
+    [NonSerialized]
+    internal int Written;
+
+    /// <summary> Notes a change: listeners hear of it now, the file gets it within a moment (see <see cref="SaveWhenDue"/>). </summary>
+    public void Save() => Save(Environment.TickCount64);
+
+    /// <inheritdoc cref="Save()"/>
+    /// <param name="now"> Milliseconds that only ever go up; the offline checks bring their own. </param>
+    internal void Save(long now)
     {
-        Plugin.PluginInterface.SavePluginConfig(this);
+        now = Math.Max(1, now);
+        System.Threading.Interlocked.Exchange(ref unsavedLast, now);
+        System.Threading.Interlocked.CompareExchange(ref unsavedSince, now, 0);
         Saved?.Invoke();
+    }
+
+    /// <summary> Writes the file now. For what must not be lost should the game stop within the next second. </summary>
+    public void SaveNow()
+    {
+        Write();
+        Saved?.Invoke();
+    }
+
+    /// <summary>
+    /// Notes a change that is not worth a write of its own, such as the main window opening or closing: it is written
+    /// with the next save, or when the plugin unloads. Nobody is told.
+    /// </summary>
+    public void SaveWithNext() => unsavedSmall = true;
+
+    /// <summary> True while a change waits to be written. </summary>
+    internal bool HasUnsaved() => System.Threading.Interlocked.Read(ref unsavedSince) != 0 || unsavedSmall;
+
+    /// <summary> Every frame on the game's main thread: writes what waits, once it is time. True when it wrote. </summary>
+    internal bool SaveWhenDue() => SaveWhenDue(Environment.TickCount64);
+
+    internal bool SaveWhenDue(long now)
+    {
+        var since = System.Threading.Interlocked.Read(ref unsavedSince);
+        if (since == 0)
+            return false;
+
+        // A clock that went backwards (it never should) writes at once rather than never.
+        if (now >= since && now - System.Threading.Interlocked.Read(ref unsavedLast) < SaveQuietFor && now - since < SaveAtLatest)
+            return false;
+
+        Write();
+        return true;
+    }
+
+    /// <summary> Writes what waits, if anything does. For unloading the plugin. </summary>
+    internal void Flush()
+    {
+        if (HasUnsaved())
+            Write();
+    }
+
+    private void Write()
+    {
+        // Cleared first: a change made while the file is written waits for the next write.
+        System.Threading.Interlocked.Exchange(ref unsavedSince, 0);
+        unsavedSmall = false;
+        Written++;
+        Plugin.PluginInterface.SavePluginConfig(this);
     }
 }

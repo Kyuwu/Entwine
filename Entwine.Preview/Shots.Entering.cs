@@ -30,7 +30,7 @@ internal static partial class Shots
         wheelNext = (new Vector2(250, 500), -6f);
         Shoot("intimate-mine-scrolled", main, new Vector2(470, 660));
         wheelNext = (new Vector2(250, 500), -6f);
-        hoverNext = new Vector2(132, 269);
+        hoverNext = new Vector2(132, 192);
         Shoot("intimate-mine-help", main, new Vector2(470, 660));
 
         // A face chosen, excited, and bulging switched off: its size goes.

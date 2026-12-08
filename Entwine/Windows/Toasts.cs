@@ -89,9 +89,6 @@ internal sealed class ToastWindow : Window
 
     private static float S => Theme.Scale;
 
-    /// <summary> The toasts on screen, newest last. </summary>
-    public IReadOnlyList<Toast> Shown => toasts;
-
     /// <summary> Shows a toast, or updates the one already shown under the same id. </summary>
     public Toast Show(Toast toast)
     {
@@ -130,9 +127,6 @@ internal sealed class ToastWindow : Window
             toast.Leaving = true;
         }
     }
-
-    /// <summary> Takes every toast away at once, as the plugin unloads. </summary>
-    public void Clear() => toasts.Clear();
 
     public override void PreDraw()
     {

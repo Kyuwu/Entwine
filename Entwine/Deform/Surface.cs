@@ -26,7 +26,14 @@ internal sealed class BodySurface
 
     public int Count => places.Count;
 
-    public void Set(SpotSetup spot, in PlaceMeasure measure) => places[KeyOf(spot)] = measure;
+    /// <summary> Counts up whenever a place's measure is set: whoever remembers an answer of <see cref="TryGet"/> asks again when this has moved on. </summary>
+    public int Version { get; private set; }
+
+    public void Set(SpotSetup spot, in PlaceMeasure measure)
+    {
+        places[KeyOf(spot)] = measure;
+        Version++;
+    }
 
     public bool TryGet(string key, out PlaceMeasure measure) => places.TryGetValue(key, out measure);
 

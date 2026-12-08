@@ -15,7 +15,7 @@ internal sealed partial class LinkEngine
     private const float EyesAbove = 0.075f, EyesInFront = 0.07f;
 
     /// <summary> Turns the heads of those who look at the user. True while any look is on, also one that is fading out. </summary>
-    private bool Gazes(IReadOnlyList<Member> members, bool enabled, float dt)
+    private bool Gazes(List<Member> members, bool enabled, float dt)
     {
         Member? local = null;
         var any = false;

@@ -1,0 +1,311 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace Entwine.Tests;
+
+/// <summary>
+/// Every suite of offline checks, and the two ways to run them all.
+///
+/// Side by side, which is what running the program without a word does: the suites are dealt out over a few
+/// processes of this same program, which run at once; when all are through, their lines are printed suite by suite in
+/// the order they always had, followed by the same two summary lines. Nothing is left out and nothing is run twice:
+/// the count at the end is the count of the one-after-another run.
+///
+/// One after another in this process ("serial"): as it was before. For telling whether a difference comes from
+/// running side by side, and for a debugger.
+/// </summary>
+/// <remarks>
+/// Processes, not threads: the plugin's code keeps a few things for the whole process (the timing knobs of pairing
+/// and toys, a counter of hands made), so two suites in one process at the same time could get in each other's way.
+/// Which suite runs in which process is fixed here, and within a process the suites keep their order, so a run gives
+/// the same lines every time. A check that prints numbers which depend on how many hands were made before it may
+/// print slightly different ones than in the serial run; it passes or fails the same.
+/// </remarks>
+internal static class Suites
+{
+    /// <param name="Group"> Which count of the summary line it belongs to, by place in <see cref="Groups"/>. </param>
+    /// <param name="Process"> Which of the processes runs it when they run side by side. </param>
+    internal sealed record Suite(string Name, Action<T> Run, int Group, int Process);
+
+    private static readonly string[] Groups =
+    [
+        "solver maths", "scenes on made-up skeletons", "hand-holding", "setup codes", "setups from pairs", "picking and ready-made parts",
+        "Entwine's own pairing", "the mailbox's own limits", "companions", "the real surface and a holding hand", "what a frame leaves and costs", "what's new",
+        "around the engine", "intimate mode",
+    ];
+
+    // The processes, by what makes each one long: the twist scan (about 40 s by itself, which is how long the whole
+    // run takes), the act wrist scan (about 24 s), everything that waits on a clock or a server (about 26 s, most
+    // of it waiting), and all the rest (about 28 s).
+    private const int Twist = 0, Wrists = 1, Waiting = 2, Rest = 3, Processes = 4;
+
+    public static readonly Suite[] All =
+    [
+        new("SolverTests", SolverTests.Run, 0, Rest),
+        new("RigTests", RigTests.Run, 1, Rest),
+        new("SubtreeTests", SubtreeTests.Run, 1, Rest),
+        new("HandTests", HandTests.Run, 2, Rest),
+        new("HandLookTests", HandLookTests.Run, 2, Rest),
+        new("HoldSeatedTests", HoldSeatedTests.Run, 2, Rest),
+        new("ClaspChecks", ClaspChecks.Run, 2, Rest),
+        new("NaturalHoldTests", NaturalHoldTests.Run, 2, Rest),
+        new("HandSwitchTests", HandSwitchTests.Run, 2, Rest),
+        new("EmoteTests", EmoteTests.Run, 2, Rest),
+        new("EmoteLetGoTests", EmoteLetGoTests.Run, 2, Rest),
+        new("PoseHoldTests", PoseHoldTests.Run, 2, Rest),
+        new("TwistTests", TwistTests.Run, 2, Twist),
+        new("PairRuleTests", PairRuleTests.Run, 2, Rest),
+        new("FingerSteadyTests", FingerSteadyTests.Run, 2, Rest),
+        new("RingTwistTests", RingTwistTests.Run, 2, Wrists),
+        new("KeepClearTests", KeepClearTests.Run, 2, Rest),
+        new("StayTests", StayTests.Run, 2, Rest),
+        new("TouchTests", TouchTests.Run, 2, Rest),
+        new("PinTests", PinTests.Run, 2, Rest),
+        new("HugTests", HugTests.Run, 2, Rest),
+        new("HugHandOverTests", HugHandOverTests.Run, 2, Rest),
+        new("HugFaceTests", HugFaceTests.Run, 2, Rest),
+        new("HugSteadyTests", HugSteadyTests.Run, 2, Rest),
+        new("HugReturnTests", HugReturnTests.Run, 2, Rest),
+        new("OwnerTests", OwnerTests.Run, 2, Rest),
+        new("PlacedHandTests", PlacedHandTests.Run, 2, Rest),
+        new("PlacedRedrawTests", PlacedRedrawTests.Run, 2, Rest),
+        new("ShoulderFoldTests", ShoulderFoldTests.Run, 2, Rest),
+        new("FarSideTests", FarSideTests.Run, 2, Rest),
+        new("ActTests", ActTests.Run, 2, Wrists),
+        new("ActWristTests", ActWristTests.Run, 2, Wrists),
+        new("StrokeTests", StrokeTests.Run, 2, Wrists),
+        new("FeetTests", FeetTests.Run, 2, Wrists),
+        new("GiveTests", GiveTests.Run, 2, Wrists),
+        new("EnteringTests", EnteringTests.Run, 2, Wrists),
+        new("FeelTests", FeelTests.Run, 2, Wrists),
+        new("GestureTests", GestureTests.Run, 2, Wrists),
+        new("ToyTests", ToyTests.Run, 2, Waiting),
+        new("ShareTests", ShareTests.Run, 3, Waiting),
+        new("PairTests", PairTests.Run, 4, Waiting),
+        new("TreeTests", TreeTests.Run, 5, Waiting),
+        new("PairingTests", PairingTests.Run, 6, Waiting),
+        new("AutoPairTests", AutoPairTests.Run, 6, Waiting),
+        new("PairLiveTests", PairLiveTests.Run, 6, Waiting),
+        new("RelayTests", RelayTests.Run, 7, Waiting),
+        new("OnlineTests", OnlineTests.Run, 7, Waiting),
+        new("CompanionTests", CompanionTests.Run, 8, Waiting),
+        new("PairCompanionTests", PairCompanionTests.Run, 8, Waiting),
+        new("PairLookTests", PairLookTests.Run, 8, Waiting),
+        new("CompanionFeatureTests", CompanionFeatureTests.Run, 8, Waiting),
+        new("HandInHandTests", HandInHandTests.Run, 8, Waiting),
+        new("GripTests", GripTests.Run, 9, Waiting),
+        new("SkinTests", SkinTests.Run, 9, Waiting),
+        new("BenchChecks", BenchChecks.Run, 10, Wrists),
+        new("ChangelogTests", ChangelogTests.Run, 11, Waiting),
+        new("AroundTests", AroundTests.Run, 12, Waiting),
+        new("IntimateModeTests", IntimateModeTests.Run, 13, Wrists),
+        new("EnteringTests.RunClimax", EnteringTests.RunClimax, 13, Rest),
+        new("PaceTests", PaceTests.Run, 13, Waiting),
+        new("CueTests", CueTests.Run, 13, Waiting),
+    ];
+
+    // What a process that runs some of the suites prints around each, for the one that started it. No check's line begins like this.
+    private const string Begins = "\u0001suite ";
+    private const string Ends = "\u0001done ";
+
+    /// <summary> Suites that another suite runs as part of itself, and so have no line of their own in <see cref="All"/>. </summary>
+    private static readonly string[] RunByAnother = ["CompanionMoreTests", "HoldWristTests", "FacingProbe"];
+
+    /// <summary>
+    /// Suites that exist but are not in <see cref="All"/>: any class here with a Run that takes the counter of checks.
+    /// A suite added without a line above would otherwise never run, and nobody would notice the missing checks.
+    /// </summary>
+    private static List<string> NotListed()
+    {
+        var listed = new HashSet<System.Reflection.MethodInfo>(All.Select(suite => suite.Run.Method));
+        var missing = new List<string>();
+        foreach (var type in typeof(Suites).Assembly.GetTypes())
+        {
+            if (type.Namespace != typeof(Suites).Namespace || Array.IndexOf(RunByAnother, type.Name) >= 0)
+                continue;
+
+            var run = type.GetMethod("Run", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, [typeof(T)]);
+            if (run != null && run.ReturnType == typeof(void) && !listed.Contains(run))
+                missing.Add(type.Name);
+        }
+
+        missing.Sort(StringComparer.Ordinal);
+        return missing;
+    }
+
+    /// <summary> Says every suite that is not listed, as a failed check each. </summary>
+    private static int FailNotListed()
+    {
+        var missing = NotListed();
+        foreach (var name in missing)
+            Console.WriteLine($"FAIL  {name} has checks to run but is not in the list of suites (Suites.All), nor among those another suite runs (Suites.RunByAnother): add it, or it never runs");
+        return missing.Count;
+    }
+
+    public static int Run(string[] args)
+    {
+        var at = Array.IndexOf(args, "process");
+        if (at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out var which))
+            return RunSome(which, args.Contains("all"));
+
+        return args.Contains("serial") ? RunSerial(args.Contains("all")) : RunSideBySide(args);
+    }
+
+    /// <summary> One after another in this process. </summary>
+    private static int RunSerial(bool showPasses)
+    {
+        var t = new T { ShowPasses = showPasses };
+        var counts = new int[Groups.Length];
+        foreach (var suite in All)
+        {
+            var before = t.Passed + t.Failed;
+            suite.Run(t);
+            counts[suite.Group] += t.Passed + t.Failed - before;
+        }
+
+        return Summary(counts, t.Passed, t.Failed + FailNotListed());
+    }
+
+    /// <summary> The suites of one process, each between two lines that say where it begins and how it ended. </summary>
+    private static int RunSome(int process, bool showPasses)
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        var failed = 0;
+        foreach (var suite in All)
+        {
+            if (suite.Process != process)
+                continue;
+
+            var t = new T { ShowPasses = showPasses };
+            Console.WriteLine(Begins + suite.Name);
+            suite.Run(t);
+            Console.WriteLine($"{Ends}{suite.Name} {t.Passed} {t.Failed}");
+            failed += t.Failed;
+        }
+
+        return failed == 0 ? 0 : 1;
+    }
+
+    private sealed class Heard
+    {
+        public readonly List<string> Lines = new();
+        public int Passed, Failed;
+        public bool Ended;
+    }
+
+    /// <summary> Every process at once; then the lines of each suite in the usual order, and the same summary. </summary>
+    private static int RunSideBySide(string[] args)
+    {
+        var program = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(program))
+            return RunSerial(args.Contains("all"));
+
+        var began = Stopwatch.GetTimestamp();
+        var heard = All.ToDictionary(suite => suite.Name, _ => new Heard(), StringComparer.Ordinal);
+        var loose = new List<string>[Processes];
+        var errors = new string[Processes];
+        var codes = new int[Processes];
+        var seconds = new double[Processes];
+        var running = new Task[Processes];
+        for (var i = 0; i < Processes; i++)
+        {
+            var process = i;
+            loose[process] = new List<string>();
+            running[process] = Task.Run(async () =>
+            {
+                var info = new ProcessStartInfo(program)
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    StandardOutputEncoding = new UTF8Encoding(false),
+                    CreateNoWindow = true,
+                };
+                foreach (var arg in args)
+                    info.ArgumentList.Add(arg);
+                info.ArgumentList.Add("process");
+                info.ArgumentList.Add(process.ToString());
+
+                using var child = Process.Start(info)!;
+                var said = child.StandardError.ReadToEndAsync();
+                Heard? current = null;
+                while (await child.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
+                {
+                    if (line.StartsWith(Begins, StringComparison.Ordinal))
+                    {
+                        heard.TryGetValue(line[Begins.Length..], out current);
+                    }
+                    else if (line.StartsWith(Ends, StringComparison.Ordinal))
+                    {
+                        var parts = line[Ends.Length..].Split(' ');
+                        if (parts.Length == 3 && heard.TryGetValue(parts[0], out var done) && int.TryParse(parts[1], out var passed) && int.TryParse(parts[2], out var failed))
+                            (done.Passed, done.Failed, done.Ended) = (passed, failed, true);
+                        current = null;
+                    }
+                    else
+                    {
+                        (current?.Lines ?? loose[process]).Add(line);
+                    }
+                }
+
+                errors[process] = await said.ConfigureAwait(false);
+                await child.WaitForExitAsync().ConfigureAwait(false);
+                codes[process] = child.ExitCode;
+                seconds[process] = Stopwatch.GetElapsedTime(began).TotalSeconds;
+            });
+        }
+
+        Task.WaitAll(running);
+
+        var counts = new int[Groups.Length];
+        var (allPassed, allFailed) = (0, 0);
+        foreach (var suite in All)
+        {
+            var got = heard[suite.Name];
+            foreach (var line in got.Lines)
+                Console.WriteLine(line);
+
+            if (!got.Ended)
+            {
+                // Its process stopped before the suite was through: that is a failure, whatever it had counted so far.
+                Console.WriteLine($"FAIL  {suite.Name}: its process ended before the suite was through (exit code {codes[suite.Process]})");
+                got.Failed++;
+            }
+
+            counts[suite.Group] += got.Passed + got.Failed;
+            allPassed += got.Passed;
+            allFailed += got.Failed;
+        }
+
+        for (var i = 0; i < Processes; i++)
+        {
+            foreach (var line in loose[i])
+                Console.WriteLine(line);
+            if (!string.IsNullOrWhiteSpace(errors[i]))
+                Console.Error.WriteLine(errors[i].TrimEnd());
+        }
+
+        var result = Summary(counts, allPassed, allFailed + FailNotListed());
+        if (args.Contains("times"))
+        {
+            string[] names = ["the twist scan", "the act wrist scan and what follows it", "what waits on a clock or a server", "the rest"];
+            for (var i = 0; i < Processes; i++)
+                Console.WriteLine($"process {i} ({names[i]}): {seconds[i]:F1} s");
+            Console.WriteLine($"all of it: {Stopwatch.GetElapsedTime(began).TotalSeconds:F1} s");
+        }
+
+        return result;
+    }
+
+    private static int Summary(int[] counts, int passed, int failed)
+    {
+        Console.WriteLine();
+        Console.WriteLine(string.Join(", ", Groups.Select((group, i) => $"{group}: {counts[i]} checks")));
+        Console.WriteLine($"{passed} passed, {failed} failed");
+        return failed == 0 ? 0 : 1;
+    }
+}

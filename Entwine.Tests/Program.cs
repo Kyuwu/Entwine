@@ -2,6 +2,116 @@ using System;
 using System.Linq;
 using Entwine.Tests;
 
+// gh-plan: the three scouts' probes. "facing [word] [trace]" / "facing checks [all]" (FacingProbe),
+// "circle [word] [trace] [why]" / "circle many N" (CircleTests), "ringtwist [word] [trace] [arm=..] [frames=..] [axes]" (RingTwistTests),
+// "ringtwist summary [word]" one line a scene; its checks run with "only ringtwist".
+// gh-plan: "fuzzseeds" prints FarSideTests' three-walking-about fuzz per seed; "fuzztrace SEED FROM TO" prints its notes and Chocola's left hand between two frames.
+if (args.Contains("fuzzseeds"))
+{
+    FuzzProbe.Run();
+    return 0;
+}
+
+if (args.Contains("fuzztrace"))
+{
+    var atZ = Array.IndexOf(args, "fuzztrace");
+    FuzzTrace.Trace(int.Parse(args[atZ + 1]), int.Parse(args[atZ + 2]), int.Parse(args[atZ + 3]));
+    return 0;
+}
+
+// gh-plan: "groupchecks [all] [slow]" runs the checks the plan aims at (GroupHoldChecks), each naming the stage meant to pass it.
+if (args.Contains("groupchecks"))
+{
+    if (args.Contains("overlap"))
+    {
+        var atO = Array.IndexOf(args, "overlap");
+        GroupHoldChecks.Overlap(atO + 1 < args.Length ? args[atO + 1] : null);
+        return 0;
+    }
+
+
+    var onlyG = new T { ShowPasses = args.Contains("all") };
+    GroupHoldChecks.Run(onlyG, args.Contains("slow"));
+    Console.WriteLine($"{onlyG.Passed} passed, {onlyG.Failed} failed");
+    return onlyG.Failed == 0 ? 0 : 1;
+}
+
+// "pairrules" runs only the checks of how hands are paired among three and more (PairRuleTests).
+if (args.Contains("pairrules"))
+{
+    var onlyP = new T { ShowPasses = args.Contains("all") };
+    PairRuleTests.Run(onlyP);
+    Console.WriteLine($"{onlyP.Passed} passed, {onlyP.Failed} failed");
+    return onlyP.Failed == 0 ? 0 : 1;
+}
+
+if (args.Contains("facing"))
+{
+    if (args.Contains("checks"))
+    {
+        var onlyF = new T { ShowPasses = args.Contains("all") };
+        FacingProbe.Run(onlyF);
+        Console.WriteLine($"{onlyF.Passed} passed, {onlyF.Failed} failed");
+        return onlyF.Failed == 0 ? 0 : 1;
+    }
+
+    var atF = Array.IndexOf(args, "facing");
+    FacingProbe.Trace = args.Contains("trace");
+    var wordF = args.Skip(atF + 1).FirstOrDefault(a => a != "trace");
+    FacingProbe.Probe(wordF);
+    return 0;
+}
+
+if (args.Contains("circle"))
+{
+    var atC = Array.IndexOf(args, "circle");
+    var wordC = atC + 1 < args.Length && args[atC + 1] is not ("trace" or "why") ? args[atC + 1] : null;
+    if (wordC == "many")
+        CircleTests.Many(atC + 2 < args.Length && int.TryParse(args[atC + 2], out var countC) ? countC : 60, args.Contains("trace"));
+    else
+        CircleTests.Probe(wordC, args.Contains("trace"), args.Contains("why"));
+    return 0;
+}
+
+if (args.Contains("ringtwist") && !args.Contains("only"))
+{
+    if (args.Contains("summary"))
+    {
+        var atS = Array.IndexOf(args, "summary");
+        RingTwistTests.Summary(atS + 1 < args.Length ? args[atS + 1] : null);
+        return 0;
+    }
+
+    var atR = Array.IndexOf(args, "ringtwist");
+    var wordR = atR + 1 < args.Length && !args[atR + 1].Contains('=') && args[atR + 1] != "trace" && args[atR + 1] != "axes" ? args[atR + 1] : null;
+    RingTwistTests.Arm = args.FirstOrDefault(a => a.StartsWith("arm=", StringComparison.Ordinal))?[4..];
+    if (args.FirstOrDefault(a => a.StartsWith("frames=", StringComparison.Ordinal)) is { } frR)
+        (RingTwistTests.From, RingTwistTests.To) = (int.Parse(frR[7..].Split('-')[0]), int.Parse(frR[7..].Split('-')[1]));
+    RingTwistTests.Probe(wordR, args.Contains("trace"), args.Contains("axes"));
+    return 0;
+}
+
+// "fingers [word] [fps=30,60,144] [trace] [each]": how steady held fingers are once a hold has settled (FingerSteadyTests);
+// "fingers checks [all]" runs its checks alone.
+if (args.Contains("fingers") && !args.Contains("only"))
+{
+    if (args.Contains("checks"))
+    {
+        var onlyFi = new T { ShowPasses = args.Contains("all") };
+        FingerSteadyTests.Run(onlyFi);
+        Console.WriteLine($"{onlyFi.Passed} passed, {onlyFi.Failed} failed");
+        return onlyFi.Failed == 0 ? 0 : 1;
+    }
+
+    var atFi = Array.IndexOf(args, "fingers");
+    var wordFi = atFi + 1 < args.Length && !args[atFi + 1].Contains('=') && args[atFi + 1] is not ("trace" or "each") ? args[atFi + 1] : null;
+    var ratesFi = args.FirstOrDefault(a => a.StartsWith("fps=", StringComparison.Ordinal)) is { } fpsFi
+        ? fpsFi[4..].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray()
+        : new[] { 30f, 60f, 144f };
+    FingerSteadyTests.Probe(wordFi, ratesFi, args.Contains("trace"), args.Contains("each"));
+    return 0;
+}
+
 // Offline checks. Nothing here needs the game. Add "all" to also list the checks that pass.
 // "emotes" spells out the worst frames of hands held through an emote instead.
 if (args.Contains("emotes"))
@@ -10,9 +120,16 @@ if (args.Contains("emotes"))
     return 0;
 }
 
+// "bench [words] [game] [skin] [stages] [bytes] [parts]" prints what the engine costs a frame, scene by scene; "bench poses" holds
+// what every scene leaves in the bones against bench-poses.txt; "bench compare=OTHER.exe" runs two builds in turn (see Bench.cs).
+if (args.Contains("bench"))
+    return Bench.Run(args);
+
 // "actwrist [word] [fps=N]" plays every pet and hold of the wrist scan (or those with the word in their name) and lists
 // the worst wrists, turns from frame to frame, and hands off or into the skin.
-// "only NAME" runs one group of checks: fold, acts, feet, stroke, touch, grip, placed, actwrist.
+// "only NAME" runs one group of checks: fold, acts, feet, stroke, touch, grip, placed, actwrist, look, seated,
+// claspchecks, natural, switch, emote, twistchecks, stay, farside, hands, posehold, armchecks, fingers, keepclear,
+// bones, cost.
 if (args.Contains("only"))
 {
     var which = args[Array.IndexOf(args, "only") + 1];
@@ -27,6 +144,22 @@ if (args.Contains("only"))
         case "grip": GripTests.Run(only); break;
         case "placed": PlacedHandTests.Run(only); break;
         case "actwrist": ActWristTests.Run(only); break;
+        case "look": HandLookTests.Run(only); break;
+        case "seated": HoldSeatedTests.Run(only); break;
+        case "claspchecks": ClaspChecks.Run(only); break;
+        case "natural": NaturalHoldTests.Run(only); break;
+        case "switch": HandSwitchTests.Run(only); break;
+        case "emote": EmoteTests.Run(only); EmoteLetGoTests.Run(only); break;
+        case "twistchecks": TwistTests.Run(only); break;
+        case "stay": StayTests.Run(only); break;
+        case "farside": FarSideTests.Run(only); break;
+        case "hands": HandTests.Run(only); break;
+        case "posehold": PoseHoldTests.Run(only); break;
+        case "armchecks": RingTwistTests.Run(only); break;
+        case "fingers": FingerSteadyTests.Run(only); break;
+        case "keepclear": KeepClearTests.Run(only); break;
+        case "bones": SubtreeTests.Run(only); break;
+        case "cost": BenchChecks.Run(only); break;
     }
 
     Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
@@ -109,6 +242,110 @@ if (args.Contains("twist"))
     return 0;
 }
 
+// "pairscan [word] [fps=..] [grab=..] [trace] [elbows]": which pairs of hands two bodies take, where the held hands end
+// up, and how often holds come and go (see PairScan).
+if (args.Contains("pairscan"))
+{
+    var at = Array.IndexOf(args, "pairscan");
+    var word = at + 1 < args.Length && !args[at + 1].Contains('=') && args[at + 1] != "trace" && args[at + 1] != "elbows" ? args[at + 1] : null;
+    static float[] List(string[] all, string key, float[] fallback)
+        => all.FirstOrDefault(a => a.StartsWith(key + "=", StringComparison.Ordinal)) is { } found
+            ? found[(key.Length + 1)..].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray()
+            : fallback;
+    PairScan.ElbowTrace = args.Contains("elbows");
+    PairScan.Probe(word, List(args, "fps", [60f]), List(args, "grab", [0.2f]), args.Contains("trace"));
+    return 0;
+}
+
+// "pairmap same|opposite|at walk|still GRAB [hih] [scale=..] [fps=..]": the pairing map round a body (see PairScan.Map).
+if (args.Contains("pairmap"))
+{
+    var at = Array.IndexOf(args, "pairmap");
+    var scaleArg = args.FirstOrDefault(a => a.StartsWith("scale=", StringComparison.Ordinal));
+    var fpsArg = args.FirstOrDefault(a => a.StartsWith("fps=", StringComparison.Ordinal));
+    PairScan.Map(args[at + 1], args[at + 2] == "walk", float.Parse(args[at + 3], System.Globalization.CultureInfo.InvariantCulture), args.Contains("hih"),
+        scaleArg != null ? float.Parse(scaleArg[6..], System.Globalization.CultureInfo.InvariantCulture) : 1f,
+        fpsArg != null ? float.Parse(fpsArg[4..], System.Globalization.CultureInfo.InvariantCulture) : 60f);
+    return 0;
+}
+
+// "arms [word] [out=FILE] [trace]" measures the arm itself in every hold (elbow bend and its way, shoulder, wrist
+// behind the back, jumps); a word after it picks the scenes; "arms pairs" splits the companion's walks by pair.
+if (args.Contains("arms"))
+{
+    if (args.Contains("pairs"))
+    {
+        ArmScenes.PairSplit();
+        return 0;
+    }
+
+    var at = Array.IndexOf(args, "arms");
+    var word = at + 1 < args.Length && !args[at + 1].Contains('=') && args[at + 1] != "trace" ? args[at + 1] : null;
+    var outFile = args.FirstOrDefault(a => a.StartsWith("out=", StringComparison.Ordinal))?[4..];
+    ArmScenes.Probe(word, outFile, args.Contains("trace"));
+    return 0;
+}
+
+// "arms-pictures FOLDER WORD" draws whole arms and bodies in a few holds (see ArmPictures).
+if (args.Contains("arms-pictures"))
+{
+    var at = Array.IndexOf(args, "arms-pictures");
+    ArmPictures.Draw(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now");
+    return 0;
+}
+
+// "walks [word] [grab=..] [fps=..] [trace] [frames=FROM-TO] [shots=K,K folder=DIR]": walking hand in hand with a
+// companion on every course (see HandInHandWalks), each run measured and held to its checks; the checks not met at the
+// end. frames= prints every arm on those frames, shots= draws the first two bodies on those frames into folder=.
+if (args.Contains("walks"))
+{
+    var at = Array.IndexOf(args, "walks");
+    var word = at + 1 < args.Length && !args[at + 1].Contains('=') && args[at + 1] != "trace" ? args[at + 1] : null;
+    static float[] Rates(string[] all, string key, float[] fallback)
+        => all.FirstOrDefault(a => a.StartsWith(key + "=", StringComparison.Ordinal)) is { } found
+            ? found[(key.Length + 1)..].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray()
+            : fallback;
+    if (args.FirstOrDefault(a => a.StartsWith("frames=", StringComparison.Ordinal)) is { } frames)
+        HandInHandWalks.Frames = (int.Parse(frames[7..].Split('-')[0], System.Globalization.CultureInfo.InvariantCulture), int.Parse(frames[7..].Split('-')[1], System.Globalization.CultureInfo.InvariantCulture));
+    if (args.FirstOrDefault(a => a.StartsWith("shots=", StringComparison.Ordinal)) is { } shots)
+        HandInHandWalks.Shots = shots[6..].Split(',').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+    if (args.FirstOrDefault(a => a.StartsWith("folder=", StringComparison.Ordinal)) is { } folder)
+        HandInHandWalks.ShotFolder = folder[7..];
+    HandInHandWalks.Probe(word, Rates(args, "fps", [60f]), Rates(args, "grab", [0.2f, 0.4f]), args.Contains("trace"));
+    return 0;
+}
+
+// "steer [word|word] [fps=..] [grab=..] [trace] [dump=N dumpfrom=A-B]": walking hand in hand while steering as a player
+// steers (see SteerWalks), each run measured; dump= prints the user's held hand every N frames between two times.
+// "steer checks" runs the ones the suite holds to SteerWalks.Checks and lists every check.
+if (args.Contains("steer"))
+{
+    var at = Array.IndexOf(args, "steer");
+    var word = at + 1 < args.Length && !args[at + 1].Contains('=') && args[at + 1] != "trace" ? args[at + 1] : null;
+    static float[] Each(string[] all, string key, float[] fallback)
+        => all.FirstOrDefault(a => a.StartsWith(key + "=", StringComparison.Ordinal)) is { } found
+            ? found[(key.Length + 1)..].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray()
+            : fallback;
+    if (args.FirstOrDefault(a => a.StartsWith("dump=", StringComparison.Ordinal)) is { } dump)
+        SteerWalks.Dump = int.Parse(dump[5..], System.Globalization.CultureInfo.InvariantCulture);
+    if (args.FirstOrDefault(a => a.StartsWith("dumpfrom=", StringComparison.Ordinal)) is { } from)
+        (SteerWalks.DumpFrom, SteerWalks.DumpTo) = (float.Parse(from[9..].Split('-')[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(from[9..].Split('-')[1], System.Globalization.CultureInfo.InvariantCulture));
+    if (word == "checks")
+        SteerWalks.ProbeChecks();
+    else
+        SteerWalks.Probe(word, Each(args, "fps", [60f]), Each(args, "grab", [0.2f]), args.Contains("trace"));
+    return 0;
+}
+
+// "handinhand" runs only the checks of walking hand in hand: which pairs hold, how often, and what the arms do.
+if (args.Contains("handinhand"))
+{
+    var only = new T { ShowPasses = args.Contains("all") };
+    HandInHandTests.Run(only);
+    Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
+    return only.Failed == 0 ? 0 : 1;
+}
+
 // "clasp" measures every hold of the twist scan: how far the held wrists bend and how far the hands pass into each
 // other, by kind of scene and the worst scenes; a word after it picks the scenes with that in their name.
 if (args.Contains("clasp"))
@@ -186,6 +423,36 @@ if (args.Contains("frame"))
     return 0;
 }
 
+// "intimate [part]" prints what intimate mode does on the made-up skeletons: the timeline, the pump bone by bone,
+// the same at 30, 60 and 144 fps, when it begins and ends, two screens, the bytes, and the game's own fields.
+if (args.Contains("intimate"))
+{
+    EnteringTests.ProbeIntimateMode(args);
+    return 0;
+}
+
+// "mode" runs only the checks of intimate mode: the menu on the state and when it begins and ends, the climax on
+// the bodies, the pace on the animations' speed, the cues of the pulses, and the toys.
+// "pace", "cues" and "toys" run one of those areas alone.
+if (args.Contains("mode") || args.Contains("pace") || args.Contains("cues") || args.Contains("toys"))
+{
+    var only = new T { ShowPasses = args.Contains("all") };
+    if (args.Contains("mode"))
+    {
+        IntimateModeTests.Run(only);
+        EnteringTests.RunClimax(only);
+    }
+
+    if (args.Contains("mode") || args.Contains("pace"))
+        PaceTests.Run(only);
+    if (args.Contains("mode") || args.Contains("cues"))
+        CueTests.Run(only);
+    if (args.Contains("mode") || args.Contains("toys"))
+        ToyTests.Run(only);
+    Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
+    return only.Failed == 0 ? 0 : 1;
+}
+
 // "entering" runs only the checks of what a body does by itself as something goes in.
 if (args.Contains("entering"))
 {
@@ -201,69 +468,7 @@ HugHandOverTests.Verbose = args.Contains("hugs");
 HugSteadyTests.Verbose = args.Contains("steady");
 HandSwitchTests.Verbose = args.Contains("switchprobe");
 
-var t = new T { ShowPasses = args.Contains("all") };
-
-SolverTests.Run(t);
-var solver = t.Passed + t.Failed;
-RigTests.Run(t);
-var scenes = t.Passed + t.Failed - solver;
-HandTests.Run(t);
-HandLookTests.Run(t);
-HoldSeatedTests.Run(t);
-ClaspChecks.Run(t);
-NaturalHoldTests.Run(t);
-HandSwitchTests.Run(t);
-EmoteTests.Run(t);
-EmoteLetGoTests.Run(t);
-PoseHoldTests.Run(t);
-TwistTests.Run(t);
-StayTests.Run(t);
-TouchTests.Run(t);
-PinTests.Run(t);
-HugTests.Run(t);
-HugHandOverTests.Run(t);
-HugFaceTests.Run(t);
-HugSteadyTests.Run(t);
-HugReturnTests.Run(t);
-OwnerTests.Run(t);
-PlacedHandTests.Run(t);
-PlacedRedrawTests.Run(t);
-ShoulderFoldTests.Run(t);
-FarSideTests.Run(t);
-ActTests.Run(t);
-ActWristTests.Run(t);
-StrokeTests.Run(t);
-FeetTests.Run(t);
-GiveTests.Run(t);
-EnteringTests.Run(t);
-FeelTests.Run(t);
-GestureTests.Run(t);
-ToyTests.Run(t);
-var hands = t.Passed + t.Failed - solver - scenes;
-ShareTests.Run(t);
-var codes = t.Passed + t.Failed - solver - scenes - hands;
-PairTests.Run(t);
-var pairs = t.Passed + t.Failed - solver - scenes - hands - codes;
-TreeTests.Run(t);
-var parts = t.Passed + t.Failed - solver - scenes - hands - codes - pairs;
-PairingTests.Run(t);
-AutoPairTests.Run(t);
-PairLiveTests.Run(t);
-var pairing = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts;
-RelayTests.Run(t);
-OnlineTests.Run(t);
-var mailbox = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing;
-CompanionTests.Run(t);
-PairCompanionTests.Run(t);
-PairLookTests.Run(t);
-CompanionFeatureTests.Run(t);
-var companions = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing - mailbox;
-GripTests.Run(t);
-SkinTests.Run(t);
-var skin = t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing - mailbox - companions;
-ChangelogTests.Run(t);
-
-Console.WriteLine();
-Console.WriteLine($"solver maths: {solver} checks, scenes on made-up skeletons: {scenes} checks, hand-holding: {hands} checks, setup codes: {codes} checks, setups from pairs: {pairs} checks, picking and ready-made parts: {parts} checks, Entwine's own pairing: {pairing} checks, the mailbox's own limits: {mailbox} checks, companions: {companions} checks, the real surface and a holding hand: {skin} checks, what's new: {t.Passed + t.Failed - solver - scenes - hands - codes - pairs - parts - pairing - mailbox - companions - skin} checks");
-Console.WriteLine($"{t.Passed} passed, {t.Failed} failed");
-return t.Failed == 0 ? 0 : 1;
+// Every suite: side by side in a few processes of this same program, their lines printed in the order they always
+// had (see Suites). "serial" runs them one after another in this process, as it was before; "times" adds how long
+// each process took.
+return Suites.Run(args);

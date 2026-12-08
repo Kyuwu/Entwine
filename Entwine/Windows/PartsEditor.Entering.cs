@@ -8,6 +8,8 @@ namespace Entwine.Windows;
 // The Intimate card: everything about being entered and entering for one character, in one place (Deform/Entering.cs,
 // SocketReactions.cs, Intimate.cs). Only with adult content on, and for a body that may take part in it. What its
 // sockets do by themselves is switched here for all of its sockets at once; how far each opens stays with the socket.
+// On the user's own card also intimate mode (Intimate.IntimateService): its switch, and whether this body takes part
+// in its climax.
 internal sealed partial class PartsEditor
 {
     private static readonly string[] FaceChoices = BuildFaceChoices();
@@ -41,6 +43,16 @@ internal sealed partial class PartsEditor
         ImGui.TextUnformatted("Intimate");
         Ui.Help("What this body does by itself while something is in it. Seen the same by pairs who have adult content on.");
         Ui.RowLine();
+
+        // Intimate mode, on the user's own card only: its switch, and with it on what this body shows of the climax.
+        // Another character's card stays as it was; its setup takes part as a new one does.
+        if (mine)
+        {
+            DrawModeRow();
+            if (Config.IntimateMode)
+                DrawClimaxRows(setup);
+            Ui.RowLine();
+        }
 
         // The body: each a single slider, where 0 is off.
         Ui.Section("Body");
@@ -95,6 +107,51 @@ internal sealed partial class PartsEditor
         }
 
         Ui.EndCard();
+    }
+
+    /// <summary>
+    /// Intimate mode's own switch, and beside it the way to the rest of its settings: they are set once and left
+    /// alone, so they are a page of the settings.
+    /// </summary>
+    private void DrawModeRow()
+    {
+        var on = Config.IntimateMode;
+        var gap = 4f * S;
+        Ui.BeginRow("Intimate mode", "Starts by itself while you are joined. A small menu sets the pace and the climax, for both of you.",
+            ImGui.GetFrameHeight() + gap + Ui.SwitchSize.X);
+        if (Ui.IconButton("intimate-settings", FontAwesomeIcon.Cog, "Its look and what your partner gets: Settings, Intimate."))
+            plugin.OpenSettings(SettingsWindow.Page.Intimate);
+        ImGui.SameLine(0f, gap);
+        if (Ui.Switch("##mode", ref on))
+        {
+            Config.IntimateMode = on;
+            Config.Save();
+        }
+
+        Ui.EndRow();
+    }
+
+    /// <summary>
+    /// How much this body shows of the climax of intimate mode, and whether its face shows it. One slider as for the
+    /// body's other reactions: 0 is off (it takes no part), 100 % as it comes.
+    /// </summary>
+    private void DrawClimaxRows(CharacterSetup setup)
+    {
+        var climax = LevelRow("climax", "Climax", "How much this body shows of the climax: a plug pumps, an entered body trembles and opens. 0 is off: it only keeps the pace.",
+            setup.Climax, setup.ClimaxStrength, CharacterSetup.MaxClimaxStrength);
+        if (climax is { } c)
+            (setup.Climax, setup.ClimaxStrength) = (c > 0f, c > 0f ? c : setup.ClimaxStrength);
+
+        // The face is a part of it: without the one there is none of the other.
+        if (!setup.Climax)
+            return;
+
+        var face = setup.ClimaxFace;
+        if (Ui.SwitchRow("Climax face", "Its face shows the climax.", ref face))
+        {
+            setup.ClimaxFace = face;
+            Config.Save();
+        }
     }
 
     /// <summary>

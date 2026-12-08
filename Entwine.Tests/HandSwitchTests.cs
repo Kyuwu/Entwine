@@ -21,6 +21,9 @@ internal static class HandSwitchTests
 
     public static bool Verbose;
 
+    /// <summary> How far the pair's hand is in a hold at the very edge, in metres: just inside the 20 cm grab distance, where the hold shows about a quarter. </summary>
+    private const float EdgeHold = 0.19f;
+
     public static void Run(T t)
     {
         JustLetGo(t);
@@ -104,9 +107,12 @@ internal static class HandSwitchTests
     }
 
     /// <summary>
-    /// A hold at the very edge (the pair's hand 22 cm away, the hold lets go at 25), with the companion's hand near all
-    /// along; then the pair's hand is gone. Before, the hand took the companion's in the very frame it let go of the
-    /// pair's (as at 00:03:27.105 to .118 in the field, 13 ms); now only a moment later.
+    /// A hold at the very edge (the pair's hand 19 cm away with a grab distance of 20: the hold still shows a little),
+    /// with the companion's hand near all along; then the pair's hand is gone. Before, the hand took the companion's in
+    /// the very frame it let go of the pair's (as at 00:03:27.105 to .118 in the field, 13 ms); now only a moment later.
+    /// These scenes had the pair's hand at 22 cm, where the hold is on but shows nothing: such a hold now gives its hand
+    /// to one well within reach after about a second (LinkEngine.NothingAfter; PairRuleTests checks that), so the edge
+    /// hold here is one that shows.
     /// </summary>
     private static void JustLetGo(T t)
     {
@@ -116,7 +122,7 @@ internal static class HandSwitchTests
         scene.CompanionAt(0.5f);
         scene.World.Run(120);
         t.Check("one hand, two partners: the user's hand holds the pair's", scene.HoldsEmi);
-        scene.EmiAt(0.22f);
+        scene.EmiAt(EdgeHold);
         scene.CompanionAt(0.15f);
         scene.World.Run(60);
         t.Check("one hand, two partners: a hold at its very edge stays the hand's own, with another hand nearer than the edge", scene.HoldsEmi);
@@ -144,7 +150,7 @@ internal static class HandSwitchTests
         using var scene = new Scene();
         scene.CompanionAt(0.5f);
         scene.World.Run(120);
-        scene.EmiAt(0.22f);
+        scene.EmiAt(EdgeHold);
         scene.CompanionAt(0.15f);
         scene.World.Run(60);
 
@@ -171,7 +177,7 @@ internal static class HandSwitchTests
         using var scene = new Scene();
         scene.CompanionAt(0.5f);
         scene.World.Run(120);
-        scene.EmiAt(0.22f);
+        scene.EmiAt(EdgeHold);
         scene.CompanionAt(0.15f);
         scene.World.Run(60);
 

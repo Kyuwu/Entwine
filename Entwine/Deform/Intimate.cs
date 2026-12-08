@@ -41,10 +41,12 @@ internal sealed partial class LinkEngine
         react.Face = DeformMath.Ease(react.Face, faceWant, ref react.FaceVelocity, dt, faceTime);
 
         var exciteWant = !adult || member.InEmote || !member.Setup.Excited ? 0f
-            : Math.Clamp(react.Entered + 0.6f * react.Knock + 0.8f * member.Sensitive, 0f, 1f) * Math.Clamp(member.Setup.ExcitedStrength, 0f, CharacterSetup.MaxExcitedStrength);
+            : (Math.Clamp(react.Entered + 0.6f * react.Knock + 0.8f * member.Sensitive, 0f, 1f) + ClimaxExcite * ClimaxOf(member).Level) * Math.Clamp(member.Setup.ExcitedStrength, 0f, CharacterSetup.MaxExcitedStrength);
         var exciteTime = member.InEmote ? MathF.Max(blendTime, ReactForEmote) : exciteWant > react.Excite ? ExciteRise : ExciteFall;
         react.Excite = DeformMath.Ease(react.Excite, exciteWant, ref react.ExciteVelocity, dt, exciteTime);
-        react.ExciteTime = react.Excite > 0f ? react.ExciteTime + dt : 0f;
+        // In intimate mode the trembling and its breath go a little slower or faster with the pace picked.
+        var rate = member.Climax.Rate > 0f ? member.Climax.Rate : 1f;
+        react.ExciteTime = react.Excite > 0f ? react.ExciteTime + dt * rate : 0f;
 
         if (react.Face > 0.05f && !react.FaceNoted && expression != null)
         {
@@ -70,14 +72,35 @@ internal sealed partial class LinkEngine
     /// <summary> The face's own bones as the chosen expression has them, as far as it shows. </summary>
     private static bool WriteFace(Member member, PoseEditor editor, in BodyFrame body)
     {
-        if (Expressions.Find(member.Setup.Expression) is not { } expression)
-            return false;
-
+        // The face of a climax takes over from the one chosen as far as it shows, so the two never add up to more
+        // than a face can do (lids past shut).
+        var peak = Math.Clamp(member.React.Peak, 0f, 1f);
         var face = BodyFrame.OfFace(editor, body);
-        var level = member.React.Face;
+        var moved = false;
+        if (Expressions.Find(member.Setup.Expression) is { } expression && member.React.Face * (1f - peak) > 1e-4f)
+            moved |= WriteExpression(editor, face, expression, member.React.Face * (1f - peak), mouthBusy: false);
+
+        if (peak > 1e-4f)
+        {
+            // A mouth with something in it keeps its jaw and lips as the plug has them.
+            var busy = false;
+            foreach (var socket in member.Sockets)
+                busy |= socket.Setup.Template == PartTemplates.Mouth && socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f;
+            moved |= WriteExpression(editor, face, member.React.PeakGives ? Expressions.PeakGiving : Expressions.PeakTaking, peak, busy);
+        }
+
+        return moved;
+    }
+
+    /// <summary> One expression's bones, as far as it shows. With <paramref name="mouthBusy"/> the jaw, lips and tongue are left alone. </summary>
+    private static bool WriteExpression(PoseEditor editor, in BodyFrame face, Expression expression, float level, bool mouthBusy)
+    {
         var moved = false;
         foreach (var move in expression.Moves)
         {
+            if (mouthBusy && (move.Bone == "j_f_ago" || move.Bone.Contains("lip", StringComparison.Ordinal) || move.Bone.Contains("bero", StringComparison.Ordinal)))
+                continue;
+
             if (move.Bone.Contains("{s}", StringComparison.Ordinal))
             {
                 moved |= FaceBone(editor, face, move.Bone.Replace("{s}", "l", StringComparison.Ordinal), move, level, 1f);

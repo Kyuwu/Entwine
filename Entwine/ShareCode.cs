@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -32,6 +33,17 @@ internal static class ShareCode
     public static string Encode(CharacterSetup setup)
     {
         var node = JsonSerializer.SerializeToNode(setup, Options)!;
+
+        // Intimate mode's three settings only go out when one of them is not as it comes. Left alone, a setup gives
+        // the very code it gave before the mode, byte for byte; whoever reads a code without them takes them as they come.
+        if (setup is { Climax: true, ClimaxFace: true, ClimaxStrength: 1f })
+        {
+            var fields = node.AsObject();
+            fields.Remove(nameof(CharacterSetup.Climax));
+            fields.Remove(nameof(CharacterSetup.ClimaxFace));
+            fields.Remove(nameof(CharacterSetup.ClimaxStrength));
+        }
+
         node["SlapMost"] = OldSlapMost;
         var json = JsonSerializer.SerializeToUtf8Bytes(node, Options);
         using var packed = new MemoryStream();
@@ -46,9 +58,14 @@ internal static class ShareCode
     /// without the character's name. A setup with every part off still gives a code; it says "I take no part".
     /// </summary>
     /// <param name="adult"> Adult content is on. Off, no plug, socket or adult place goes out at all. </param>
-    public static string EncodeForPairs(CharacterSetup setup, bool adult = true)
+    /// <param name="intimate"> Intimate mode's own switch is on. Off, nothing of the mode goes out, as with adult content off. </param>
+    public static string EncodeForPairs(CharacterSetup setup, bool adult = true, bool intimate = true) => EncodeKept(Trimmed(setup, adult, intimate));
+
+    /// <summary> A setup as it goes to other players: see <see cref="EncodeForPairs"/>. The saved one is not changed. </summary>
+    internal static CharacterSetup Trimmed(CharacterSetup setup, bool adult, bool intimate = true)
     {
-        var trimmed = new CharacterSetup
+        var climax = adult && intimate;
+        return new CharacterSetup
         {
             Name = string.Empty,
             Plugs = adult ? (setup.Plugs ?? []).FindAll(p => p is { Enabled: true }) : [],
@@ -70,9 +87,96 @@ internal static class ShareCode
             Expression = adult ? setup.Expression : string.Empty,
             Excited = adult && setup.Excited,
             ExcitedStrength = setup.ExcitedStrength,
-        };
 
-        return Encode(trimmed);
+            // And for the climax of intimate mode: a plugin from before the mode skips the three, and a setup from
+            // one reads as taking part. With adult content or the mode's own switch off nothing of them goes out:
+            // they stay as they come, and the code is the one from before the mode.
+            Climax = !climax || setup.Climax,
+            ClimaxFace = !climax || setup.ClimaxFace,
+            ClimaxStrength = climax ? setup.ClimaxStrength : 1f,
+        };
+    }
+
+    // ---- the last few codes made, kept ----
+    //
+    // Pairing asks for the user's code four times a second, and it changes a few times an hour. Packing it is what
+    // costs, so the last few codes are kept with the plain text they were made from: a setup that still gives the
+    // same text gets the same code without being packed again. The text holds everything a code is made of, so
+    // what comes out is the same code as before, letter for letter.
+
+    private const int KeptCodes = 4;
+
+    private sealed class KeptCode
+    {
+        public byte[] Json = [];
+        public int Length;
+        public string Code = string.Empty;
+        public long Used;
+    }
+
+    private static readonly object KeptGate = new();
+    private static readonly KeptCode?[] Kept = new KeptCode?[KeptCodes];
+    private static long keptClock;
+
+    [ThreadStatic]
+    private static ArrayBufferWriter<byte>? scratch;
+
+    [ThreadStatic]
+    private static Utf8JsonWriter? scratchWriter;
+
+    /// <summary> How many times a code was packed anew rather than found among the kept ones. For the offline checks. </summary>
+    internal static int Packed;
+
+    private static string EncodeKept(CharacterSetup trimmed)
+    {
+        var buffer = scratch ??= new ArrayBufferWriter<byte>(32 * 1024);
+        buffer.ResetWrittenCount();
+        var writer = scratchWriter ??= new Utf8JsonWriter(buffer);
+        writer.Reset(buffer);
+        JsonSerializer.Serialize(writer, trimmed, Options);
+        writer.Flush();
+        var json = buffer.WrittenSpan;
+
+        lock (KeptGate)
+        {
+            foreach (var kept in Kept)
+            {
+                if (kept != null && kept.Length == json.Length && json.SequenceEqual(kept.Json.AsSpan(0, kept.Length)))
+                {
+                    kept.Used = ++keptClock;
+                    return kept.Code;
+                }
+            }
+        }
+
+        var code = Encode(trimmed);
+        System.Threading.Interlocked.Increment(ref Packed);
+        lock (KeptGate)
+        {
+            // Into an empty place, or over the one not asked for the longest.
+            var at = 0;
+            for (var i = 0; i < Kept.Length; i++)
+            {
+                if (Kept[i] == null)
+                {
+                    at = i;
+                    break;
+                }
+
+                if (Kept[i]!.Used < Kept[at]!.Used)
+                    at = i;
+            }
+
+            var slot = Kept[at] ??= new KeptCode();
+            if (slot.Json.Length < json.Length)
+                slot.Json = new byte[json.Length];
+            json.CopyTo(slot.Json);
+            slot.Length = json.Length;
+            slot.Code = code;
+            slot.Used = ++keptClock;
+        }
+
+        return code;
     }
 
     /// <summary>

@@ -81,7 +81,7 @@ internal sealed partial class LinkEngine
     /// at all, and what is for adults stays among adults.
     /// </summary>
     /// <param name="going"> The act is going on already: reach is looked after by itself then, with a margin. </param>
-    public string? WhyNot(HandState hand, Member target, SpotState spot, ActKind kind, IReadOnlyList<Member> members, bool enabled, bool going = false)
+    public string? WhyNot(HandState hand, Member target, SpotState spot, ActKind kind, List<Member> members, bool enabled, bool going = false)
     {
         if (!enabled || !AllowActs)
             return "switched off";
@@ -121,7 +121,7 @@ internal sealed partial class LinkEngine
     /// Settles, before any hand is handed out, which hands their players have for an act this frame: asks are taken
     /// or dropped, acts that may no longer be are sent back. An act takes its hand at once, from whatever has it.
     /// </summary>
-    private void SettleActs(IReadOnlyList<Member> members, bool enabled, float dt)
+    private void SettleActs(List<Member> members, bool enabled, float dt)
     {
         Landed.Clear();
         Began.Clear();
@@ -343,7 +343,7 @@ internal sealed partial class LinkEngine
     /// Begins what a hand is asked for if it may be. If not, the log is told why, once: whoever wonders afterwards why
     /// a pet or a hold of theirs or of a pair's never showed finds the reason there.
     /// </summary>
-    private void BeginOrSayWhyNot(HandState hand, ActAsk ask, IReadOnlyList<Member> members, bool enabled)
+    private void BeginOrSayWhyNot(HandState hand, ActAsk ask, List<Member> members, bool enabled)
     {
         var why = WhyNot(hand, ask.Target, ask.Spot, ask.Kind, members, enabled);
         if (why == null)
@@ -923,8 +923,7 @@ internal sealed partial class LinkEngine
     /// </summary>
     public void BuildSkin(Member actor, Member target, bool hold, SkinMap into)
     {
-        var adult = AdultBetween(actor, target);
-        into.Build(target.Spots, spot => (hold ? spot.Setup.Grab : spot.Setup.Pet) && (adult || !spot.Adult));
+        into.Build(target.Spots, hold, AdultBetween(actor, target));
     }
 
     /// <summary> A pet's palm comes down: if it got to the skin, the body feels it, once. </summary>
@@ -1037,7 +1036,7 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> The impacts asked for since the last step, on bodies that are here and places that are found. </summary>
-    private void TakeImpacts(IReadOnlyList<Member> members)
+    private void TakeImpacts(List<Member> members)
     {
         foreach (var (target, spot, strength, push) in impacts)
         {
@@ -1220,7 +1219,7 @@ internal sealed partial class LinkEngine
     /// on a place stays on it, and nothing with an arm below it moves once the arms are placed. True when anything
     /// was moved; such members have <see cref="Member.GiveMoved"/> set, to be read again.
     /// </summary>
-    private bool WriteGive(IReadOnlyList<Member> members, float dt)
+    private bool WriteGive(List<Member> members, float dt)
     {
         TakeImpacts(members);
         var any = false;

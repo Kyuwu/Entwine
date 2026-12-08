@@ -12,8 +12,8 @@ namespace Entwine.Windows;
 
 /// <summary>
 /// Everything that is set once and left alone, on pages chosen from a list on the left: how Entwine behaves, the
-/// keys it uses, sharing with pairs, setting other characters up by hand, the tools for trying things out, and what
-/// this is.
+/// keys it uses, sharing with pairs, setting other characters up by hand, intimate mode and toys (both only with
+/// adult content on), the tools for trying things out, and what this is.
 /// </summary>
 internal sealed partial class SettingsWindow : Window
 {
@@ -24,6 +24,7 @@ internal sealed partial class SettingsWindow : Window
         Pairs,
         Sharing,
         Others,
+        Intimate,
         Toys,
         Tools,
         About,
@@ -36,6 +37,7 @@ internal sealed partial class SettingsWindow : Window
         (Page.Pairs, "Pairs", FontAwesomeIcon.UserFriends, "Pair with friends. No other plugin needed."),
         (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "What your pairs get from you, and what you use of theirs."),
         (Page.Others, "Other characters", FontAwesomeIcon.UserEdit, "Parts of your companions, and of characters you set up by hand."),
+        (Page.Intimate, "Intimate", FontAwesomeIcon.Fire, "Intimate mode: its look, and what your partner gets."),
         (Page.Toys, "Toys", FontAwesomeIcon.Bolt, "Toys through Intiface Central, following what your character feels."),
         (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For testing and finding faults."),
         (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
@@ -108,6 +110,10 @@ internal sealed partial class SettingsWindow : Window
 
     public override void Draw()
     {
+        // Without adult content there is no Intimate page: not in the list, and not as a title either.
+        if (page == Page.Intimate && !Config.AdultContent)
+            page = Page.General;
+
         DrawSidebar();
         ImGui.SameLine(0f, 14f * S);
 
@@ -126,6 +132,7 @@ internal sealed partial class SettingsWindow : Window
                 case Page.Sharing: DrawSharing(); break;
                 case Page.Others when OthersShown: DrawOthers(); break;
                 case Page.Others: DrawTools(); break;
+                case Page.Intimate: DrawIntimate(); break;
                 case Page.Toys when Config.AdultContent: DrawToys(); break;
                 case Page.Toys: DrawGeneral(); break;
                 case Page.Tools: DrawTools(); break;
@@ -156,9 +163,9 @@ internal sealed partial class SettingsWindow : Window
             list.AddText(min + new Vector2(radius * 3.24f + 18f * S, 6f * S), Theme.U32(Theme.Text), "Entwine");
             ImGui.Dummy(new Vector2(0f, 38f * S));
 
-            // Toys only with adult content on; other characters only while some are set up by hand: any at all with
-            // that switched on, or the user's own companions.
-            bool Listed(Page which) => !(which == Page.Toys && !Config.AdultContent) && !(which == Page.Others && !OthersShown);
+            // Intimate mode and toys only with adult content on; other characters only while some are set up by hand:
+            // any at all with that switched on, or the user's own companions.
+            bool Listed(Page which) => !(which is Page.Toys or Page.Intimate && !Config.AdultContent) && !(which == Page.Others && !OthersShown);
 
             // In a short window the pages sit closer together, so the switch at the foot stays in sight.
             var listed = 0;
@@ -167,12 +174,21 @@ internal sealed partial class SettingsWindow : Window
             var spacing = ImGui.GetStyle().ItemSpacing.Y;
             var tight = listed * (Ui.NavItemHeight() + spacing) + ImGui.GetFrameHeight() + spacing > ImGui.GetContentRegionAvail().Y;
 
+            // With every page listed even that is too high for the smallest window: then they move closer yet.
+            var between = spacing;
+            var over = listed * (Ui.NavItemHeight(true) + spacing) + ImGui.GetFrameHeight() + spacing - ImGui.GetContentRegionAvail().Y;
+            if (tight && over > 0f && listed > 0)
+                between = MathF.Max(0f, spacing - MathF.Ceiling(over / listed));
+
             var inner = ImGui.GetContentRegionAvail().X;
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, between));
             foreach (var (which, label, icon, _) in Pages)
             {
                 if (Listed(which) && Ui.NavItem(label, icon, page == which, inner, tight))
                     page = which;
             }
+
+            ImGui.PopStyleVar();
 
             // At the foot: is it on, so that is always in sight while settings are changed.
             var foot = ImGui.GetFrameHeight();
@@ -761,6 +777,14 @@ internal sealed partial class SettingsWindow : Window
             Command("/entwine guide", "starts the guide");
             Command("/entwine changelog", "shows what's new");
             Command("/entwine wheel", "opens the companion emote wheel");
+
+            // Words that mean nothing without adult content and intimate mode's own switch.
+            if (Config.AdultContent && Config.IntimateMode)
+            {
+                Command("/entwine intimate", "brings the intimate menu back");
+                Command("/entwine intimate off", "leaves intimate mode");
+            }
+
             Command("/entwine on", "switches Entwine on");
             Command("/entwine off", "switches it off at once");
         }

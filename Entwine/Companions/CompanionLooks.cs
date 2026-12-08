@@ -93,8 +93,13 @@ internal sealed class CompanionLooks
         listedAt = tick;
         Glamourer = Try("Glamourer's designs", () =>
         {
-            var (major, minor) = Gate<(int, int)>("Glamourer.ApiVersion.V2").InvokeFunc();
-            Once("glamourer-version", $"companions: Glamourer answers, IPC version {major}.{minor}");
+            // The version is only for the log, which hears it once: it is not asked for again every few seconds.
+            if (!said.Contains("glamourer-version"))
+            {
+                var (major, minor) = Gate<(int, int)>("Glamourer.ApiVersion.V2").InvokeFunc();
+                Once("glamourer-version", $"companions: Glamourer answers, IPC version {major}.{minor}");
+            }
+
             Designs = Sorted(Gate<Dictionary<Guid, string>>("Glamourer.GetDesignList.V2").InvokeFunc());
         });
         if (!Glamourer)
@@ -102,8 +107,12 @@ internal sealed class CompanionLooks
 
         Penumbra = Try("Penumbra's collections", () =>
         {
-            var (major, minor) = Gate<(int, int)>("Penumbra.ApiVersion.V5").InvokeFunc();
-            Once("penumbra-version", $"companions: Penumbra answers, IPC version {major}.{minor}");
+            if (!said.Contains("penumbra-version"))
+            {
+                var (major, minor) = Gate<(int, int)>("Penumbra.ApiVersion.V5").InvokeFunc();
+                Once("penumbra-version", $"companions: Penumbra answers, IPC version {major}.{minor}");
+            }
+
             Collections = Sorted(Gate<Dictionary<Guid, string>>("Penumbra.GetCollections.V5").InvokeFunc());
         });
         if (!Penumbra)
@@ -111,8 +120,12 @@ internal sealed class CompanionLooks
 
         Customize = Try("Customize+'s profiles", () =>
         {
-            var (major, minor) = Gate<(int, int)>("CustomizePlus.General.GetApiVersion").InvokeFunc();
-            Once("customize-version", $"companions: Customize+ answers, IPC version {major}.{minor}");
+            if (!said.Contains("customize-version"))
+            {
+                var (major, minor) = Gate<(int, int)>("CustomizePlus.General.GetApiVersion").InvokeFunc();
+                Once("customize-version", $"companions: Customize+ answers, IPC version {major}.{minor}");
+            }
+
             var profiles = new List<LookChoice>();
             foreach (var profile in Gate<IList<CustomizeProfile>>("CustomizePlus.Profile.GetList").InvokeFunc() ?? [])
             {

@@ -353,6 +353,22 @@ public class CharacterSetup
     public float ExcitedStrength { get; set; } = 1f;
 
     /// <summary>
+    /// Intimate mode: this character's body takes part in the climax (its plug swells, or its body opens and
+    /// trembles, and it breathes deep afterwards). On to begin with, also for a setup from before the mode.
+    /// </summary>
+    public bool Climax { get; set; } = true;
+
+    /// <summary> Intimate mode: this character makes the face of the climax. On to begin with, also for a setup from before the mode. </summary>
+    public bool ClimaxFace { get; set; } = true;
+
+    /// <summary>
+    /// Intimate mode: how much this character's body moves in the climax: 1 is usual, 0 not at all. The one setting
+    /// that scales all of it (the swelling of its plug, its hips, the arch and the shiver, the trembling on top, the
+    /// breath after); the face is not scaled. A setup from before the mode has 1.
+    /// </summary>
+    public float ClimaxStrength { get; set; } = 1f;
+
+    /// <summary>
     /// A setup that fits any body built on the IVCS skeleton. Parts whose bones a character does not have simply
     /// stay idle, so the same defaults work for everyone.
     /// </summary>
@@ -428,6 +444,7 @@ public class CharacterSetup
         ReactStrength = Range(ReactStrength, 0f, MaxReactStrength, 1f);
         Expression = Expressions.Known(Expression) ? Expression : string.Empty;
         ExcitedStrength = Range(ExcitedStrength, 0f, MaxExcitedStrength, 1f);
+        ClimaxStrength = Range(ClimaxStrength, 0f, MaxClimaxStrength, 1f);
 
         Spots ??= [];
         Spots.RemoveAll(s => s == null);
@@ -526,6 +543,9 @@ public class CharacterSetup
 
     /// <summary> The most a body's own reactions and a socket's bulge may be turned up to. </summary>
     public const float MaxReactStrength = 2f, MaxBulgeSize = 2f, MaxExcitedStrength = 2f;
+
+    /// <summary> The most a body's part in the climax may be turned up to. </summary>
+    public const float MaxClimaxStrength = 2f;
 
     private static Vector3 Spot(Vector3 offset)
         => new(Range(offset.X, -SpotLimit, SpotLimit, 0f), Range(offset.Y, -SpotLimit, SpotLimit, 0f), Range(offset.Z, -SpotLimit, SpotLimit, 0f));

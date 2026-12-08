@@ -27,7 +27,7 @@ internal sealed partial class LinkEngine
     private const float HeldShare = 0.85f;
 
     /// <summary> At the end of a step: measures what the bones hold of the opening and the reactions, and tells the log now and then. </summary>
-    private void CheckHeld(IReadOnlyList<Member> members)
+    private void CheckHeld(List<Member> members)
     {
         foreach (var member in members)
         {

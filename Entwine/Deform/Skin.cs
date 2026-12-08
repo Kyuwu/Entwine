@@ -140,15 +140,23 @@ internal sealed class SkinMap
     /// Works the map out anew from a body's places: those found on it this frame that a hand may be on for what it
     /// is about to do.
     /// </summary>
-    public void Build(IReadOnlyList<SpotState> spots, Func<SpotState, bool> allowed)
+    public void Build(IReadOnlyList<SpotState> spots, Func<SpotState, bool> allowed) => Build(spots, allowed, hold: false, adult: false);
+
+    /// <summary> The same for what a hand does in the game, every frame of an act, so without anything made anew for the asking. </summary>
+    /// <param name="hold"> For taking hold: the places that may be held. Otherwise those that may be petted. </param>
+    /// <param name="adult"> The places for adults count too. </param>
+    public void Build(List<SpotState> spots, bool hold, bool adult) => Build(spots, null, hold, adult);
+
+    private void Build(IReadOnlyList<SpotState> spots, Func<SpotState, bool>? allowed, bool hold, bool adult)
     {
         Nodes.Clear();
         used = 0;
         var scale = 1f;
 
-        foreach (var spot in spots)
+        for (var i = 0; i < spots.Count; i++)
         {
-            if (!spot.Found || !allowed(spot))
+            var spot = spots[i];
+            if (!spot.Found || !(allowed != null ? allowed(spot) : (hold ? spot.Setup.Grab : spot.Setup.Pet) && (adult || !spot.Adult)))
                 continue;
 
             scale = spot.Scale > 1e-3f && float.IsFinite(spot.Scale) ? spot.Scale : 1f;

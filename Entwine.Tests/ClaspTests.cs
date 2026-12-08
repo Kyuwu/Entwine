@@ -199,7 +199,9 @@ internal static class ClaspTests
         ("the animation rolls the hand", 0.05f),
         ("arms sweeping", 0.19f),
         ("stepping across in front", 0.14f),
-        ("half a hold", 0.03f),
+        // A held elbow now bends the way an elbow bends, so the forearm comes in at another angle: 5 of 148 frames,
+        // one more than with the steady fingers alone (10 mm at the deepest).
+        ("half a hold", 0.04f),
     ];
 
     /// <summary> The scan's checks for one kind of scene: no held wrist bent past what a wrist does, beyond the animation's own bend; and the overlap at rest no more often deep than <see cref="DeepOpen"/> allows. </summary>
@@ -482,9 +484,11 @@ internal static class ClaspChecks
                 var (depth, where) = ClaspMeter.Overlap(new HandBody(bodyA, sideA), new HandBody(bodyB, sideB));
                 var on = (FingersOn(bodyA, sideA, bodyB, sideB), FingersOn(bodyB, sideB, bodyA, sideA));
                 // A much bigger hand's fingers may close round past a small one without touching it; between them the two
-                // still hold with three fingers or more.
+                // still hold with two fingers or more. (Three before held fingers kept to where they closed: one that
+                // opened as the other hand swayed into it stays that far open, a little off the skin, instead of
+                // closing and opening with every sway.)
                 t.Check(N($"clasp, {file} ({sideA} in {sideB}): the hands do not pass into each other ({depth * 1000f:F1} mm at the deepest, {where}), and fingers rest on the other hand ({on.Item1} and {on.Item2} of four)"),
-                    a.Weight == 1f && depth < Still && on.Item1 + on.Item2 >= 3);
+                    a.Weight == 1f && depth < Still && on.Item1 + on.Item2 >= 2);
             }
         }
     }

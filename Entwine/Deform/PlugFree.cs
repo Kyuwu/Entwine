@@ -87,7 +87,7 @@ internal sealed partial class LinkEngine
     /// at a steady pace does not leave it trailing. Before the socket is worked out; what this leaves is what the
     /// socket's pull starts from (see <see cref="WriteChain"/>), so a plug all the way in shows only that.
     /// </summary>
-    private void UpdateFree(PlugState plug, IReadOnlyList<Member> members, List<Member> skips, bool want, float dt)
+    private void UpdateFree(PlugState plug, List<Member> members, List<Member> skips, bool want, float dt)
     {
         plug.FreeShown = false;
         var owner = plug.Owner;
@@ -203,8 +203,19 @@ internal sealed partial class LinkEngine
         var touching = false;
         if (bodies.Count > 0)
         {
+            // How far apart the two points either side of a joint are at the least: the same in every pass.
+            Span<float> leastApart = stackalloc float[n];
+            if (limitBend)
+            {
+                for (var i = 1; i < n; i++)
+                    leastApart[i] = MathF.Sqrt(lengths[i - 1] * lengths[i - 1] + lengths[i] * lengths[i] + 2f * lengths[i - 1] * lengths[i] * MathF.Cos(maxBend * DeformMath.RadiansPerDegree));
+            }
+
+            Span<Vector3> before = stackalloc Vector3[n + 1];
             for (var pass = 0; pass < FreePasses; pass++)
             {
+                at.CopyTo(before);
+                var foldBefore = plug.FoldWay;
                 for (var i = 1; i <= n; i++)
                 {
                     var piece = at[i] - at[i - 1];
@@ -234,7 +245,7 @@ internal sealed partial class LinkEngine
                     {
                         var span = at[i + 1] - at[i - 1];
                         var apart = span.Length();
-                        var least = MathF.Sqrt(lengths[i - 1] * lengths[i - 1] + lengths[i] * lengths[i] + 2f * lengths[i - 1] * lengths[i] * MathF.Cos(maxBend * DeformMath.RadiansPerDegree));
+                        var least = leastApart[i];
                         if (apart >= least || apart < 1e-6f)
                             continue;
 
@@ -253,6 +264,10 @@ internal sealed partial class LinkEngine
 
                 for (var i = 1; i <= n; i++)
                     touching |= PushOut(ref at[i], bodies, PlugThickness, at[0], ref plug.FoldWay);
+
+                // A pass that moved nothing: every pass after it would find the same and move nothing either.
+                if (Unmoved(at, before) && plug.FoldWay.Equals(foldBefore))
+                    break;
             }
         }
 
@@ -319,6 +334,10 @@ internal sealed partial class LinkEngine
         plug.FreeShown = true;
     }
 
+    /// <summary> Every point exactly where it was, to the bit (so not-a-number counts as moved only if it was a number before). </summary>
+    private static bool Unmoved(ReadOnlySpan<Vector3> now, ReadOnlySpan<Vector3> before)
+        => System.Runtime.InteropServices.MemoryMarshal.AsBytes(now).SequenceEqual(System.Runtime.InteropServices.MemoryMarshal.AsBytes(before));
+
     /// <summary>
     /// Only the ready-made plugs bend by themselves: a plug put together from an arm or a tail keeps to its animation
     /// when nothing holds it, as before.
@@ -349,7 +368,7 @@ internal sealed partial class LinkEngine
     /// whose socket it has, is about to take, or could go into right now. A stick that already holds the plug's base is left out: there is no
     /// way out of that.
     /// </summary>
-    private List<BodyCapsule> GatherCapsules(PlugState plug, IReadOnlyList<Member> members, List<Member> skips, Vector3 root, float length)
+    private List<BodyCapsule> GatherCapsules(PlugState plug, List<Member> members, List<Member> skips, Vector3 root, float length)
     {
         freeCapsules.Clear();
         var owner = plug.Owner;
@@ -391,27 +410,33 @@ internal sealed partial class LinkEngine
         var editor = member.Editor!;
         var scale = editor.WorldPerModel;
 
-        var trunk = Measured(member, TrunkGuess, PartTemplates.Back, PartTemplates.Belly, PartTemplates.Waist) * scale;
+        var trunk = Measured(member, TrunkGuess, thighs: false) * scale;
         if (BodyFrame.At(editor, "j_kosi", out var hips)
             && (BodyFrame.At(editor, "j_sebo_c", out var chest) || BodyFrame.At(editor, "j_sebo_b", out chest) || BodyFrame.At(editor, "j_kubi", out chest)))
             member.Capsules[member.CapsuleCount++] = new BodyCapsule(editor.ToWorld(hips), editor.ToWorld(chest), trunk, trunk);
 
-        var thigh = Measured(member, ThighGuess, PartTemplates.Thighs) * scale;
-        foreach (var side in Sides)
+        var thigh = Measured(member, ThighGuess, thighs: true) * scale;
+        for (var side = 0; side < ThighTops.Length; side++)
         {
-            if (member.CapsuleCount < member.Capsules.Length && BodyFrame.At(editor, $"j_asi_a_{side}", out var top) && BodyFrame.At(editor, $"j_asi_b_{side}", out var knee))
+            if (member.CapsuleCount < member.Capsules.Length && BodyFrame.At(editor, ThighTops[side], out var top) && BodyFrame.At(editor, Knees[side], out var knee))
                 member.Capsules[member.CapsuleCount++] = new BodyCapsule(editor.ToWorld(top), editor.ToWorld(knee), thigh, thigh * KneeShare);
         }
     }
 
-    /// <summary> How far a body's places of these kinds stand out from their bones, on the average, in metres on a body of usual size; the guess where it has none of them. </summary>
-    private static float Measured(Member member, float guess, params string[] templates)
+    // Asked for every step: the names are made once, left side first as in Sides.
+    private static readonly string[] ThighTops = ["j_asi_a_l", "j_asi_a_r"], Knees = ["j_asi_b_l", "j_asi_b_r"];
+
+    /// <summary>
+    /// How far a body's places on its trunk (back, belly, waist), or with <paramref name="thighs"/> on its thighs,
+    /// stand out from their bones, on the average, in metres on a body of usual size; the guess where it has none of them.
+    /// </summary>
+    private static float Measured(Member member, float guess, bool thighs)
     {
         var sum = 0f;
         var count = 0;
         foreach (var spot in member.Spots)
         {
-            if (!spot.Found || Array.IndexOf(templates, spot.Setup.Template) < 0 || spot.Scale <= 1e-4f)
+            if (!spot.Found || !(thighs ? spot.Facts.OnThigh : spot.Facts.OnTrunk) || spot.Scale <= 1e-4f)
                 continue;
 
             var depth = Vector3.Distance(spot.WorldPos, spot.AnchorWorld) / spot.Scale;

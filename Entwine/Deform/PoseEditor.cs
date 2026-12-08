@@ -46,21 +46,81 @@ internal sealed unsafe class PoseEditor
         public hkQsTransformf Original;
         public hkQsTransformf Written;
         public nint Pose;
+        public int Partial, Index;
     }
 
     private Skeleton* skel;
     private readonly hkaPose*[] poses = new hkaPose*[MaxPartials];
     private int partialCount;
 
-    // What was written last, to undo it if the pose turns out to have been kept.
-    private readonly Dictionary<long, Entry> ledger = new();
+    // What was written last, to undo it if the pose turns out to have been kept: one entry per bone written, in
+    // the order they were first written. And for every bone of every partial skeleton which entry is its, counted
+    // from 1 (0 for a bone not written), so a write looks nothing up.
+    private Entry[] ledger = new Entry[64];
+    private int ledgerCount;
+    private readonly int[]?[] ledgerSlots = new int[MaxPartials][];
     private nint ledgerSkeleton;
+
+    private void ClearLedger()
+    {
+        for (var k = 0; k < ledgerCount; k++)
+            ledgerSlots[ledger[k].Partial]![ledger[k].Index] = 0;
+        ledgerCount = 0;
+    }
+
+    /// <summary> Which entry a bone has, counted from 1, or 0 when it was not written. </summary>
+    private int SlotOf(BoneRef bone)
+    {
+        var slots = ledgerSlots[bone.Partial];
+        return slots != null && bone.Index < slots.Length ? slots[bone.Index] : 0;
+    }
+
+    /// <summary> The entry for a bone about to be written for the first time since the frame began: what it holds now is what is put back. </summary>
+    private int NewSlot(hkaPose* pose, int partial, int index)
+    {
+        var slots = ledgerSlots[partial];
+        if (slots == null || index >= slots.Length)
+        {
+            var grown = new int[Math.Max(pose->ModelPose.Length, index + 1)];
+            slots?.CopyTo(grown, 0);
+            ledgerSlots[partial] = slots = grown;
+        }
+
+        if (ledgerCount == ledger.Length)
+            Array.Resize(ref ledger, ledger.Length * 2);
+
+        ref var entry = ref ledger[ledgerCount];
+        entry.Original = pose->ModelPose.Data[index];
+        (entry.Pose, entry.Partial, entry.Index) = ((nint)pose, partial, index);
+        ledgerSkeleton = (nint)skel;
+        return slots[index] = ++ledgerCount;
+    }
 
     // Lookups that stay valid as long as the skeleton and its Havok rigs are the same objects.
     private readonly nint[] signature = new nint[MaxPartials + 1];
     private readonly Dictionary<string, BoneRef> nameCache = new();
     private readonly List<(int Partial, int Root, int Anchor)> anchors = new();
     private bool anchorsBuilt;
+
+    /// <summary>
+    /// One partial skeleton's bones in the order a walk from its roots down meets them, and for every bone where in
+    /// that order it stands and where all that hangs on it ends: "hangs below" is then two comparisons, and "all
+    /// that hangs below" one stretch of the list, instead of a climb up the parents for every bone of the skeleton.
+    /// </summary>
+    private sealed class Tree
+    {
+        /// <summary> What each bone hangs on, as the rig said when this was worked out: it holds for as long as the rig still says so. </summary>
+        public short[] Parents = [];
+        public int[] Order = [], First = [], End = [];
+    }
+
+    // Worked out on first use and kept for as long as the rig says the same; looked at once a frame (treeSeen).
+    // A rig that is no proper tree has none and is walked bone by bone, as every rig was before (treeless: that
+    // rig and how many bones it had, so it is not tried again every frame).
+    private readonly Tree?[] trees = new Tree?[MaxPartials];
+    private readonly (nint Rig, int Bones)[] treeless = new (nint, int)[MaxPartials];
+    private readonly long[] treeSeen = new long[MaxPartials];
+    private long frame;
 
     public PoseEditor(int objectIndex, ulong gameObjectId)
     {
@@ -70,7 +130,7 @@ internal sealed unsafe class PoseEditor
 
     public bool Ready => skel != null;
 
-    public bool HasLedger => ledger.Count > 0;
+    public bool HasLedger => ledgerCount > 0;
 
     public Vector3 RootPosition { get; private set; }
     public Quaternion RootRotation { get; private set; } = Quaternion.Identity;
@@ -94,7 +154,7 @@ internal sealed unsafe class PoseEditor
         if (found == null)
         {
             // The character or its model is gone; whatever was written went with it.
-            ledger.Clear();
+            ClearLedger();
             return false;
         }
 
@@ -128,9 +188,11 @@ internal sealed unsafe class PoseEditor
 
         skel = found;
         partialCount = count;
+        frame++;
         RootPosition = found->Transform.Position;
         RootRotation = found->Transform.Rotation;
         RootScale = found->Transform.Scale;
+        SettleSpaces();
 
         RestoreKeptPose();
         return true;
@@ -145,15 +207,16 @@ internal sealed unsafe class PoseEditor
 
     private void RestoreKeptPose()
     {
-        if (ledger.Count == 0)
+        if (ledgerCount == 0)
             return;
 
         if (ledgerSkeleton == (nint)skel)
         {
-            foreach (var (key, entry) in ledger)
+            for (var k = 0; k < ledgerCount; k++)
             {
-                var partial = (int)(key >> 32);
-                var index = (int)(key & 0xFFFFFFFF);
+                ref var entry = ref ledger[k];
+                var partial = entry.Partial;
+                var index = entry.Index;
                 if (partial >= partialCount)
                     continue;
 
@@ -171,7 +234,7 @@ internal sealed unsafe class PoseEditor
             }
         }
 
-        ledger.Clear();
+        ClearLedger();
     }
 
     /// <summary> The character's skeleton, or null while it has no model with one (not drawn, or still loading). </summary>
@@ -293,6 +356,15 @@ internal sealed unsafe class PoseEditor
         if (parents.Data == null || bone < 0 || bone >= parents.Length)
             return false;
 
+        if (TreeOf(partial) is { } tree)
+        {
+            if ((uint)ancestor >= (uint)tree.First.Length)
+                return false;
+
+            var at = tree.First[bone];
+            return at > tree.First[ancestor] && at < tree.End[ancestor];
+        }
+
         var guard = 0;
         for (int k = parents.Data[bone]; k >= 0 && k < parents.Length && guard++ < 512; k = parents.Data[k])
         {
@@ -301,6 +373,112 @@ internal sealed unsafe class PoseEditor
         }
 
         return false;
+    }
+
+    /// <summary> How far up <see cref="IsDescendant"/> climbs at most, and so how deep a bone may hang for the quick way to say the same. </summary>
+    private const int DeepestTree = 512;
+
+    /// <summary> The walk order of a partial skeleton whose pose is there this frame, or null when its rig is no proper tree. </summary>
+    private Tree? TreeOf(int partial)
+    {
+        if (treeSeen[partial] == frame)
+            return trees[partial];
+
+        // Once a frame: is the rig still what the order was worked out from? The same object may hold other bones
+        // by now (a skeleton freed and another made in its place), and the walk has to go by the bones as they are.
+        treeSeen[partial] = frame;
+        var rig = poses[partial]->Skeleton;
+        var parents = rig->ParentIndices;
+        var tree = trees[partial];
+        if (parents.Data == null || parents.Length <= 0)
+            return trees[partial] = null;
+
+        var now = new ReadOnlySpan<short>(parents.Data, parents.Length);
+        if (tree != null && now.SequenceEqual(tree.Parents))
+            return tree;
+
+        // No proper tree last time, and the same rig of the same size: not tried again every frame.
+        if (tree == null && treeless[partial] == ((nint)rig, parents.Length))
+            return null;
+
+        tree = BuildTree(now);
+        treeless[partial] = tree == null ? ((nint)rig, parents.Length) : default;
+        return trees[partial] = tree;
+    }
+
+    private static Tree? BuildTree(ReadOnlySpan<short> parents)
+    {
+        // Every bone's children, one after another, lowest index first. A bone that hangs on nothing in the rig is a root.
+        var n = parents.Length;
+        var start = new int[n + 1];
+        for (var i = 0; i < n; i++)
+        {
+            int parent = parents[i];
+            if (parent >= 0 && parent < n)
+                start[parent + 1]++;
+        }
+
+        for (var i = 0; i < n; i++)
+            start[i + 1] += start[i];
+
+        var children = new int[start[n]];
+        var next = new int[n];
+        Array.Copy(start, next, n);
+        for (var i = 0; i < n; i++)
+        {
+            int parent = parents[i];
+            if (parent >= 0 && parent < n)
+                children[next[parent]++] = i;
+        }
+
+        var tree = new Tree { Parents = parents.ToArray(), Order = new int[n], First = new int[n], End = new int[n] };
+        var depth = new int[n];
+        var stack = new int[n];
+        var count = 0;
+        for (var root = 0; root < n; root++)
+        {
+            int above = parents[root];
+            if (above >= 0 && above < n)
+                continue;
+
+            var top = 0;
+            stack[top++] = root;
+            while (top > 0)
+            {
+                var bone = stack[--top];
+                if (count >= n)
+                    return null;
+
+                tree.First[bone] = count;
+                tree.Order[count++] = bone;
+                for (var c = start[bone + 1] - 1; c >= start[bone]; c--)
+                {
+                    var child = children[c];
+                    depth[child] = depth[bone] + 1;
+                    if (depth[child] > DeepestTree || top >= n)
+                        return null;
+
+                    stack[top++] = child;
+                }
+            }
+        }
+
+        // Bones that hang on each other in a ring are reached from no root.
+        if (count != n)
+            return null;
+
+        // Where all that hangs on a bone ends: after the last bone met below it. Walked backwards, every bone's
+        // own end is known before it is passed up to the bone it hangs on.
+        for (var k = n - 1; k >= 0; k--)
+        {
+            var bone = tree.Order[k];
+            tree.End[bone] = Math.Max(tree.End[bone], k + 1);
+            int parent = parents[bone];
+            if (parent >= 0 && parent < n)
+                tree.End[parent] = Math.Max(tree.End[parent], tree.End[bone]);
+        }
+
+        return tree;
     }
 
     /// <summary> The bone this one hangs on, within the same partial skeleton. </summary>
@@ -342,10 +520,10 @@ internal sealed unsafe class PoseEditor
     /// </summary>
     public bool TryGetUnwritten(BoneRef bone, out Xform value)
     {
-        if (!InRange(bone) || !ledger.TryGetValue(Key(bone), out var entry))
+        if (!InRange(bone) || SlotOf(bone) is not (> 0 and var slot))
             return TryGet(bone, out value);
 
-        var t = entry.Original;
+        var t = ledger[slot - 1].Original;
         value = new Xform(
             new Vector3(t.Translation.X, t.Translation.Y, t.Translation.Z),
             new Quaternion(t.Rotation.X, t.Rotation.Y, t.Rotation.Z, t.Rotation.W),
@@ -355,8 +533,6 @@ internal sealed unsafe class PoseEditor
 
     /// <summary> True when <see cref="Set"/> takes this value, on a bone that exists. </summary>
     public static bool CanWrite(in Xform value) => Sane(value);
-
-    private static long Key(BoneRef bone) => ((long)bone.Partial << 32) | (uint)bone.Index;
 
     /// <summary> Writes one bone and nothing else. </summary>
     public void Set(BoneRef bone, in Xform value)
@@ -380,19 +556,12 @@ internal sealed unsafe class PoseEditor
         after.Scale.Y = value.Scale.Y;
         after.Scale.Z = value.Scale.Z;
 
-        var key = Key(bone);
-        if (ledger.TryGetValue(key, out var entry))
-        {
-            // Written before in this frame: the first value seen stays the original.
-            entry.Written = after;
-            ledger[key] = entry;
-        }
-        else
-        {
-            ledger[key] = new Entry { Original = before, Written = after, Pose = (nint)pose };
-            ledgerSkeleton = (nint)skel;
-        }
+        // Written before in this frame: the first value seen stays the original.
+        var slot = SlotOf(bone);
+        if (slot == 0)
+            slot = NewSlot(pose, bone.Partial, bone.Index);
 
+        ledger[slot - 1].Written = after;
         *target = after;
     }
 
@@ -409,6 +578,40 @@ internal sealed unsafe class PoseEditor
             return;
 
         var hasExclude = exclude.Valid && exclude.Partial == bone.Partial;
+        if (TreeOf(bone.Partial) is { } tree && bone.Index < tree.First.Length)
+        {
+            // The bone and all below it are one stretch of the walk order; what stays put is a stretch too.
+            var from = tree.First[bone.Index];
+            var to = tree.End[bone.Index];
+            var skipFrom = -1;
+            var skipTo = -1;
+            if (hasExclude && exclude.Index < tree.First.Length)
+                (skipFrom, skipTo) = (tree.First[exclude.Index], tree.End[exclude.Index]);
+
+            MoveStretch(bone.Partial, tree.Order, from + (includeSelf ? 0 : 1), to, skipFrom, skipTo, oldPivot, newPivot, turn);
+
+            // Face, hair and gear skeletons hang on bones of the main one and have to follow them: those whose
+            // bone is this one or in its stretch, and not in the stretch that stays put.
+            if (bone.Partial != 0)
+                return;
+
+            BuildAnchors();
+            foreach (var (partial, root, anchor) in anchors)
+            {
+                if ((uint)anchor >= (uint)tree.First.Length)
+                    continue;
+
+                var at = tree.First[anchor];
+                if (at < from || at >= to || (at >= skipFrom && at < skipTo))
+                    continue;
+
+                MoveHung(partial, root, oldPivot, newPivot, turn);
+            }
+
+            return;
+        }
+
+        // A rig that is no proper tree: bone by bone, climbing up from each.
         var count = poses[bone.Partial]->ModelPose.Length;
         for (var i = 0; i < count; i++)
         {
@@ -421,7 +624,6 @@ internal sealed unsafe class PoseEditor
             MoveOne(new BoneRef(bone.Partial, i), oldPivot, newPivot, turn);
         }
 
-        // Face, hair and gear skeletons hang on bones of the main one and have to follow them.
         if (bone.Partial != 0)
             return;
 
@@ -432,15 +634,88 @@ internal sealed unsafe class PoseEditor
                 continue;
             if (hasExclude && (anchor == exclude.Index || IsDescendant(0, anchor, exclude.Index)))
                 continue;
-            if (partial >= partialCount || poses[partial] == null)
+
+            MoveHung(partial, root, oldPivot, newPivot, turn);
+        }
+    }
+
+    /// <summary> Moves one root bone of a face, hair or gear skeleton and all that hangs on it. </summary>
+    private void MoveHung(int partial, int root, Vector3 oldPivot, Vector3 newPivot, Quaternion turn)
+    {
+        if (partial >= partialCount || poses[partial] == null)
+            return;
+
+        if (TreeOf(partial) is { } hung && root < hung.First.Length)
+        {
+            MoveStretch(partial, hung.Order, hung.First[root], hung.End[root], -1, -1, oldPivot, newPivot, turn);
+            return;
+        }
+
+        var bones = poses[partial]->ModelPose.Length;
+        for (var i = 0; i < bones; i++)
+        {
+            if (i == root || IsDescendant(partial, i, root))
+                MoveOne(new BoneRef(partial, i), oldPivot, newPivot, turn);
+        }
+    }
+
+    /// <summary>
+    /// Moves the bones of one stretch of a partial skeleton's walk order (see <see cref="Tree"/>), but for a stretch
+    /// within it that stays put. For each bone the same read, the same checks and the same write as
+    /// <see cref="MoveOne"/>; what is the same for all of them (the pose, its length, the list of written bones) is
+    /// looked up once.
+    /// </summary>
+    private void MoveStretch(int partial, int[] order, int from, int to, int skipFrom, int skipTo, Vector3 oldPivot, Vector3 newPivot, Quaternion turn)
+    {
+        var pose = poses[partial];
+        var data = pose->ModelPose.Data;
+        var count = pose->ModelPose.Length;
+        var slots = ledgerSlots[partial];
+        if (slots == null || slots.Length < count)
+        {
+            var grown = new int[count];
+            slots?.CopyTo(grown, 0);
+            ledgerSlots[partial] = slots = grown;
+        }
+
+        for (var k = from; k < to; k++)
+        {
+            if (k >= skipFrom && k < skipTo)
+            {
+                k = skipTo - 1;
+                continue;
+            }
+
+            var index = order[k];
+            if (index >= count)
                 continue;
 
-            var bones = poses[partial]->ModelPose.Length;
-            for (var i = 0; i < bones; i++)
-            {
-                if (i == root || IsDescendant(partial, i, root))
-                    MoveOne(new BoneRef(partial, i), oldPivot, newPivot, turn);
-            }
+            var target = data + index;
+            var value = new Xform(
+                new Vector3(target->Translation.X, target->Translation.Y, target->Translation.Z),
+                new Quaternion(target->Rotation.X, target->Rotation.Y, target->Rotation.Z, target->Rotation.W),
+                new Vector3(target->Scale.X, target->Scale.Y, target->Scale.Z));
+            if (!value.IsFinite)
+                continue;
+
+            value.Pos = newPivot + Vector3.Transform(value.Pos - oldPivot, turn);
+            value.Rot = Quaternion.Normalize(turn * value.Rot);
+            if (!SaneMoved(value))
+                continue;
+
+            var slot = slots[index];
+            if (slot == 0)
+                slot = NewSlot(pose, partial, index);
+
+            // The scale is what was read, so it is left alone, and so are the unused fourth numbers, as in Set.
+            target->Translation.X = value.Pos.X;
+            target->Translation.Y = value.Pos.Y;
+            target->Translation.Z = value.Pos.Z;
+            target->Rotation.X = value.Rot.X;
+            target->Rotation.Y = value.Rot.Y;
+            target->Rotation.Z = value.Rot.Z;
+            target->Rotation.W = value.Rot.W;
+            ledger[slot - 1].Written = *target;
         }
     }
 
@@ -502,18 +777,35 @@ internal sealed unsafe class PoseEditor
         }
     }
 
+    // A character is a few metres across. Anything far outside that is a mistake, not a pose.
+    private const float SaneReach = 20f, SaneScale = 50f;
+
     private static bool Sane(in Xform value)
     {
         if (!value.IsFinite)
             return false;
 
-        // A character is a few metres across. Anything far outside that is a mistake, not a pose.
-        const float reach = 20f;
-        if (MathF.Abs(value.Pos.X) > reach || MathF.Abs(value.Pos.Y) > reach || MathF.Abs(value.Pos.Z) > reach)
+        if (MathF.Abs(value.Pos.X) > SaneReach || MathF.Abs(value.Pos.Y) > SaneReach || MathF.Abs(value.Pos.Z) > SaneReach)
             return false;
 
-        const float maxScale = 50f;
-        if (MathF.Abs(value.Scale.X) > maxScale || MathF.Abs(value.Scale.Y) > maxScale || MathF.Abs(value.Scale.Z) > maxScale)
+        if (MathF.Abs(value.Scale.X) > SaneScale || MathF.Abs(value.Scale.Y) > SaneScale || MathF.Abs(value.Scale.Z) > SaneScale)
+            return false;
+
+        var length = value.Rot.LengthSquared();
+        return length > 0.9f && length < 1.1f;
+    }
+
+    /// <summary>
+    /// <see cref="Sane"/> for a bone that was just moved and whose scale was a number when it was read: the same
+    /// answer with fewer questions. A place that is no number is not within reach, and a turn with a part that is
+    /// no number has no length between the two bounds, so neither needs asking about on its own.
+    /// </summary>
+    private static bool SaneMoved(in Xform value)
+    {
+        if (!(MathF.Abs(value.Pos.X) <= SaneReach && MathF.Abs(value.Pos.Y) <= SaneReach && MathF.Abs(value.Pos.Z) <= SaneReach))
+            return false;
+
+        if (MathF.Abs(value.Scale.X) > SaneScale || MathF.Abs(value.Scale.Y) > SaneScale || MathF.Abs(value.Scale.Z) > SaneScale)
             return false;
 
         var length = value.Rot.LengthSquared();
@@ -524,17 +816,27 @@ internal sealed unsafe class PoseEditor
 
     public Vector3 ToWorld(Vector3 model) => RootPosition + Vector3.Transform(model * RootScale, RootRotation);
 
-    public Vector3 ToModel(Vector3 world) => Vector3.Transform(world - RootPosition, Quaternion.Conjugate(RootRotation)) / SafeScale;
+    public Vector3 ToModel(Vector3 world) => Vector3.Transform(world - RootPosition, rootBack) / safeScale;
 
     public Vector3 DirectionToWorld(Vector3 model) => Vector3.Transform(model, RootRotation);
 
-    public Vector3 DirectionToModel(Vector3 world) => Vector3.Transform(world, Quaternion.Conjugate(RootRotation));
+    public Vector3 DirectionToModel(Vector3 world) => Vector3.Transform(world, rootBack);
 
     /// <summary> Metres in the world per unit of model space. </summary>
-    public float WorldPerModel => (MathF.Abs(RootScale.X) + MathF.Abs(RootScale.Y) + MathF.Abs(RootScale.Z)) / 3f;
+    public float WorldPerModel { get; private set; } = 1f;
 
-    private Vector3 SafeScale => new(
-        MathF.Abs(RootScale.X) > 1e-4f ? RootScale.X : 1f,
-        MathF.Abs(RootScale.Y) > 1e-4f ? RootScale.Y : 1f,
-        MathF.Abs(RootScale.Z) > 1e-4f ? RootScale.Z : 1f);
+    // What follows from where the character stands, asked for hundreds of times a frame and the same all frame:
+    // worked out once as the frame begins. The turn back from the world, and the scale to divide by (never nothing).
+    private Quaternion rootBack = Quaternion.Identity;
+    private Vector3 safeScale = Vector3.One;
+
+    private void SettleSpaces()
+    {
+        rootBack = Quaternion.Conjugate(RootRotation);
+        WorldPerModel = (MathF.Abs(RootScale.X) + MathF.Abs(RootScale.Y) + MathF.Abs(RootScale.Z)) / 3f;
+        safeScale = new Vector3(
+            MathF.Abs(RootScale.X) > 1e-4f ? RootScale.X : 1f,
+            MathF.Abs(RootScale.Y) > 1e-4f ? RootScale.Y : 1f,
+            MathF.Abs(RootScale.Z) > 1e-4f ? RootScale.Z : 1f);
+    }
 }

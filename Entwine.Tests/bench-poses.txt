@@ -1,0 +1,53 @@
+# What every bench scene leaves in the bones: a sum over every bone of every body for its first 600 frames,
+# on the checks' own bodies (small), on bodies with as many bones as in the game (game), and on those with
+# their skin measured as well (skin).
+# The checks compare against these (BenchChecks). After a change that was meant to move bones:
+#   Entwine.Tests.exe bench poses record
+small off ba8ed502f00f9031
+small empty cbf29ce484222325
+small alone 8aab3e9fc1e30427
+small still a8bc2004cf9590a5
+small away 97ac35950f035388
+small far2 61f1c6395c2f512c
+small far8 baae12b8471f5c1c
+small hands 2adb809d2cc0ac2c
+small touch 3a047efef24cdb02
+small hug b0eb7e6b33fe366a
+small plug 53840ce86294af79
+small ring3 5bbca6e0a1f27879
+small crowd8 9b353913dd5d0828
+small companion e84ae4dee1bd1396
+small act-hold 8dfa649c0bceaddb
+small act-pet 0425cb87af26c95d
+game off 72860e632d8bfbff
+game empty cbf29ce484222325
+game alone a794cf7b5d208b2f
+game still 55ea51790591a795
+game away 4c63593619f0b14e
+game far2 e69fa77731506fc2
+game far8 389b8b4e886f6952
+game hands 21944358783b1b23
+game touch fca487e6c9e13d79
+game hug f9737f311197b2dc
+game plug d8c03e40ee54fce5
+game ring3 795e5a8a52eb99b6
+game crowd8 519dc350c26cbd87
+game companion 14b54279f2ce89a0
+game act-hold 5ef1f55dbf1ba32c
+game act-pet b5c47f3ce52fd67d
+skin off 72860e632d8bfbff
+skin empty cbf29ce484222325
+skin alone a794cf7b5d208b2f
+skin still 55ea51790591a795
+skin away 4c63593619f0b14e
+skin far2 e69fa77731506fc2
+skin far8 389b8b4e886f6952
+skin hands 21944358783b1b23
+skin touch 74aaf8b1ece278d4
+skin hug 4eae5512cf784b01
+skin plug 893bf0ebe9b86cb8
+skin ring3 795e5a8a52eb99b6
+skin crowd8 519dc350c26cbd87
+skin companion 14b54279f2ce89a0
+skin act-hold 6776a12770b115f9
+skin act-pet b5c47f3ce52fd67d

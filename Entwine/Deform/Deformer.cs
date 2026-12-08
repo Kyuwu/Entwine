@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using Dalamud.Game.ClientState.Objects.Types;
 using Entwine.Bones;
+using Entwine.Intimate;
 using Entwine.Pairs;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
@@ -77,6 +78,14 @@ internal sealed class SceneMember
     /// <summary> The looping emote as the log is told of it: kept through the moments the game does not show a held pose (see <see cref="LoopHold"/>). </summary>
     public readonly LoopHold LoopHold = new();
 
+    /// <summary>
+    /// Where the character is in the game's memory this frame, 0 while it is not drawn; and whether it plays a looping
+    /// animation (see Deformer.PlaysLoop). Both are set anew every frame in the render hook, for intimate mode, and
+    /// mean nothing in a later frame.
+    /// </summary>
+    public nint Address;
+    public bool Looping;
+
     public SceneMember(string name)
     {
         Name = name;
@@ -127,6 +136,9 @@ internal sealed unsafe class Deformer
     private bool byNameGathered;
     private long lastTicks;
     private long lastMaintain;
+
+    // For intimate mode: whether a body is drawn and whether it loops, as the bridge asks. Made once.
+    private readonly Func<Member, bool> isDrawn, isLooping;
 
     // The user's own setup as it was last handed out, to tell when it has changed.
     private volatile bool localDirty = true;
@@ -214,9 +226,10 @@ internal sealed unsafe class Deformer
             setup.Sanitize();
         }
 
-        // A body that takes no part in anything for adults sends nothing for adults either.
+        // A body that takes no part in anything for adults sends nothing for adults either; and with intimate
+        // mode's own switch off, nothing of the mode goes out.
         var noAdult = Find(LocalName)?.Runtime.NoAdult ?? false;
-        return ShareCode.EncodeForPairs(setup, plugin.Configuration.AdultContent && !noAdult);
+        return ShareCode.EncodeForPairs(setup, plugin.Configuration.AdultContent && !noAdult, plugin.Configuration.IntimateMode);
     }
 
     // ---- Entwine's own pairs ----
@@ -335,7 +348,7 @@ internal sealed unsafe class Deformer
         if (actor == null)
             return null;
 
-        return (actor.GameObjectId, actor.Name.TextValue);
+        return (actor.GameObjectId, ActorNames.Of(actor));
     }
 
     /// <summary> Makes the next upkeep run happen right away, after a setting that changes who uses which setup. </summary>
@@ -445,6 +458,8 @@ internal sealed unsafe class Deformer
         this.plugin = plugin;
         engine.Note = FileLog.Write;
         plugin.Configuration.Saved += () => localDirty = true;
+        isDrawn = body => SceneOf(body) is { Present: true };
+        isLooping = body => SceneOf(body) is { Looping: true };
 
         foreach (var name in plugin.Configuration.SceneNames ?? [])
         {
@@ -597,6 +612,12 @@ internal sealed unsafe class Deformer
     }
 
     /// <summary>
+    /// Reads which animations belong to which emotes, once. The plugin has this done beside the game as it loads (see
+    /// Warmup), so the first upkeep run finds it done or under way; any thread.
+    /// </summary>
+    internal void BuildEmotes() => emotes.Build();
+
+    /// <summary>
     /// Housekeeping about once a second, on the game's main thread: finds scene characters that were away, keeps
     /// the scene in step with the party and the pairs, and settles which setup each character uses.
     /// </summary>
@@ -609,7 +630,8 @@ internal sealed unsafe class Deformer
         var inGPose = Plugin.ClientState.IsGPosing;
         string? announce = null;
 
-        // Once, here on the main thread: which animations belong to which emotes. The render thread only reads it.
+        // Once: which animations belong to which emotes. The render thread only reads it. Done here unless the
+        // plugin's warm-up has done it, or is doing it, already.
         emotes.Build();
 
         lock (Gate)
@@ -808,7 +830,7 @@ internal sealed unsafe class Deformer
 
                 // The first character itself rather than its GPose copy: the copy is followed automatically while
                 // in GPose. Failing that, the first copy.
-                var actorName = actor.Name.TextValue;
+                var actorName = ActorNames.Of(actor);
                 if (!byName.TryGetValue(actorName, out var had) || (had.ObjectIndex >= ActorSlot.GPoseFirst && actor.ObjectIndex < ActorSlot.GPoseFirst))
                     byName[actorName] = actor;
             }
@@ -898,8 +920,14 @@ internal sealed unsafe class Deformer
                 member.LoopName = string.Empty;
                 member.LoopHold.Reset();
                 member.EmoteSeconds = 0f;
+
+                // And nothing of a climax stays on a body.
+                member.Runtime.Climax = default;
+                member.Address = 0;
+                member.Looping = false;
             }
 
+            plugin.Intimate?.Released();
             marks.Clear();
 
             // Whoever was told of a hold of the user's own is told it is over: nothing holds any more.
@@ -939,10 +967,14 @@ internal sealed unsafe class Deformer
         used.Clear();
         if (!enabled && !engine.HasWeight)
         {
-            // Fully off: nothing is read or written beyond the undo above.
+            // Fully off: nothing is read or written beyond the undo above. Intimate mode, if it was on, ends here.
+            StepIntimate(config, false, false, dt);
             Finish();
             return;
         }
+
+        // Only while intimate mode may be on, or is still fading, is anything read for it.
+        var intimate = (config.AdultContent && config.IntimateMode) || plugin.Intimate is { Busy: true };
 
         var inGPose = Plugin.ClientState.IsGPosing;
         stepping.Clear();
@@ -956,6 +988,8 @@ internal sealed unsafe class Deformer
                 editor = null;
 
             WatchEmote(member, editor != null ? actor : null, dt);
+            member.Address = intimate && editor != null ? (nint)actor : 0;
+            member.Looping = intimate && editor != null && PlaysLoop(member, actor);
 
             // How the body is drawn decides whether it takes part in anything for adults. While it is not drawn, it
             // stays as it was. The user's own setup goes out without its adult parts when that changes.
@@ -987,6 +1021,9 @@ internal sealed unsafe class Deformer
         engine.AllowAdult = config.AdultContent;
         engine.AllowActs = config.ActsEnabled;
 
+        // Intimate mode goes by what the last step left, and says what the two bodies show in this one.
+        StepIntimate(config, enabled, true, dt);
+
         var test = new TestMotion
         {
             Active = TestRunning && TestMover != null,
@@ -1000,7 +1037,14 @@ internal sealed unsafe class Deformer
         LastStepAt = Environment.TickCount64;
 
         // What landed this frame is kept a moment for a mark on screen, and told to whoever passes it on to pairs.
-        marks.RemoveAll(mark => LastStepAt - mark.At > 500);
+        // (One by one from the end, the others staying in their order: a RemoveAll with a test that reads LastStepAt
+        // would make a new delegate every frame.)
+        for (var i = marks.Count - 1; i >= 0; i--)
+        {
+            if (LastStepAt - marks[i].At > 500)
+                marks.RemoveAt(i);
+        }
+
         foreach (var landed in engine.Landed)
         {
             marks.Add(new Mark(landed.World, landed.Strength, LastStepAt));
@@ -1057,6 +1101,97 @@ internal sealed unsafe class Deformer
 
         runtime.Emoting = once != 0 && member.EmoteWaitedOut == 0;
         runtime.EmoteName = runtime.Emoting ? seen.Name : null;
+    }
+
+    // ---- intimate mode ----
+
+    /// <summary> Intimate mode's service, for whoever has the deformer and not the plugin (pairing). Null only before the plugin has made it. </summary>
+    public IntimateService? Intimate => plugin.Intimate;
+
+    /// <summary>
+    /// True while a character plays a looping animation, which is what the pace of intimate mode slows down or speeds
+    /// up. The game's own mode says so for a looping emote and for a pose held in place (sitting, lying, and whatever
+    /// a mod plays in their stead, which the emote table may not know); a companion is held in its animation by
+    /// Entwine itself; and the emote table knows the loops the game starts as emotes. Only read.
+    /// </summary>
+    private static bool PlaysLoop(SceneMember member, GameObject* actor)
+    {
+        if (member.LoopName.Length > 0)
+            return true;
+
+        // Only characters have a mode to read.
+        if (actor == null || actor->ObjectKind is not (ObjectKind.Pc or ObjectKind.BattleNpc or ObjectKind.EventNpc or ObjectKind.Retainer or ObjectKind.Companion))
+            return false;
+
+        var mode = ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)actor)->Mode;
+        return mode is FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.EmoteLoop or FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.InPositionLoop
+               || (member.FromCompanion && mode == FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.AnimLock);
+    }
+
+    /// <summary> The scene's entry for a body the engine works on; null for none. </summary>
+    private SceneMember? SceneOf(Member? body)
+    {
+        if (body == null)
+            return null;
+
+        foreach (var member in scene)
+        {
+            if (ReferenceEquals(member.Runtime, body))
+                return member;
+        }
+
+        return null;
+    }
+
+    /// <summary> A scene character as whoever sets the animations' speed is told of it. </summary>
+    private static PaceTarget TargetOf(SceneMember? member)
+        => member == null
+            ? PaceTarget.None
+            : new PaceTarget(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Looping, member.Runtime.Emoting, member.FromCompanion);
+
+    /// <summary>
+    /// One frame of intimate mode, with the gate held, before the engine's step: the state is told what the last step
+    /// left of the user's own body (is a plug in, with whom, are they drawn, does one of them loop, is it allowed),
+    /// and the two bodies are handed what they show of the climax in this step; every other body nothing.
+    /// With adult content, the mode's own switch or Entwine off, and nothing of it left to fade, this does nothing.
+    /// </summary>
+    /// <param name="stepped"> The engine steps this frame. False while Entwine is fully off: then it only ends. </param>
+    internal void StepIntimate(Configuration config, bool enabled, bool stepped, float dt)
+    {
+        var service = plugin.Intimate;
+        if (service == null)
+            return;
+
+        var switches = enabled && stepped && config.AdultContent && config.IntimateMode;
+        if (!switches && !service.Busy)
+            return;
+
+        var state = service.State;
+        var own = stepped && LocalName.Length > 0 ? Find(LocalName) : null;
+        var link = own != null ? LinkEngine.IntimateLinkOf(own.Runtime) : default;
+        var seen = IntimateBridge.See(state, own?.Runtime, link, isDrawn, isLooping, switches);
+
+        var was = state.Active;
+        state.RockWhenStill = config.RockWhenStill;
+        state.Step(seen, link.Gives, service.Clock(), dt);
+
+        var showing = state.Active || state.Shown > 0f;
+        foreach (var member in scene)
+            member.Runtime.Climax = showing && stepped ? IntimateBridge.BodyFor(state, member.Runtime, own?.Runtime) : default;
+
+        var why = string.Empty;
+        if (was && !state.Active)
+        {
+            why = !enabled || !stepped ? "Entwine is off"
+                : !config.AdultContent ? "adult content is off"
+                : !config.IntimateMode ? "its switch is off"
+                : own == null ? "your character is not in the scene"
+                : !seen.Allowed ? "a body that takes no part in adult content"
+                : state.Watch.Why;
+        }
+
+        var with = SceneOf(state.ShownPartner as Member);
+        service.Stepped(was, TargetOf(own), TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt);
     }
 
     private void Finish()
@@ -1212,11 +1347,6 @@ internal sealed unsafe class Deformer
     /// </summary>
     /// <param name="toMe"> The user's own character is the one touched; otherwise the character at <paramref name="targetIndex"/>. </param>
     /// <param name="place"> The place's name as <see cref="Pairing.PairCrypto.PlaceTag"/> gives it. </param>
-    public bool AskFrom(int actorIndex, ulong actorId, bool rightHand, bool toMe, int targetIndex, ulong targetId, uint place, ActKind kind, int serial,
-        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, bool ended, int strokes = 0)
-        => AskFrom(actorIndex, actorId, rightHand, toMe, targetIndex, targetId, place, kind, serial, on, strength, way, pull, ended, strokes, out _);
-
-    /// <inheritdoc cref="AskFrom(int, ulong, bool, bool, int, ulong, uint, ActKind, int, System.Numerics.Vector2, float, System.Numerics.Vector2, System.Numerics.Vector3, bool, int)"/>
     /// <param name="why"> When it comes to nothing: why, in a few words for the log. </param>
     public bool AskFrom(int actorIndex, ulong actorId, bool rightHand, bool toMe, int targetIndex, ulong targetId, uint place, ActKind kind, int serial,
         System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, bool ended, int strokes, out string why)
@@ -1310,16 +1440,6 @@ internal sealed unsafe class Deformer
                 if (!member.Runtime.IsLocal)
                     LetGoAll(member);
             }
-        }
-    }
-
-    /// <summary> Ends whatever was asked of the hands of the character at this place in the game's memory. </summary>
-    public void ForgetActsOf(int objectIndex, ulong gameObjectId)
-    {
-        lock (Gate)
-        {
-            if (MemberAt(objectIndex, gameObjectId) is { } member && !member.Runtime.IsLocal)
-                LetGoAll(member);
         }
     }
 

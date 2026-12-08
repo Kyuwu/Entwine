@@ -65,7 +65,9 @@ internal static partial class Shots
         static bool IsKey(string[]? choices) => ReferenceEquals(choices, ActInput.KeyNames) || ReferenceEquals(choices, CompanionWheel.KeyNames);
         var keys = seen["settings, Keys"];
         Check("the Keys page has the key for one hand and the one for both hands", keys.Count(row => ReferenceEquals(row.Choices, ActInput.KeyNames)) == 2);
-        Check("the Keys page has the key for the companions' emote wheel", keys.Count(row => ReferenceEquals(row.Choices, CompanionWheel.KeyNames)) == 1);
+        Check("the Keys page has the key for the companions' emote wheel", keys.Count(row => row.Label == "Emote wheel" && ReferenceEquals(row.Choices, CompanionWheel.KeyNames)) == 1);
+        Check("the Keys page has the key for the intimate menu", keys.Count(row => row.Label == "Intimate menu" && ReferenceEquals(row.Choices, CompanionWheel.KeyNames)) == 1);
+        Check("...and no other row that chooses from those keys", keys.Count(row => ReferenceEquals(row.Choices, CompanionWheel.KeyNames)) == 2);
         Check("the Keys page has nothing but keys", keys.All(row => IsKey(row.Choices)));
         foreach (var (where, rows) in seen)
         {

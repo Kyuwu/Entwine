@@ -1,7 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using System.Text;
+using System.Threading.Tasks;
 
 namespace Entwine.Preview;
 
@@ -37,20 +42,278 @@ internal static class Program
             return RunMouse(folder, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
         }
 
+        // "look <folder>": only intimate mode: who sets the animations' speed, the look, the menu, the mode played
+        // through the whole plugin and between two of them, their checks and their pictures.
+        if (args.Length > 0 && args[0] == "look")
+        {
+            var folder = args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "shots");
+            Directory.CreateDirectory(folder);
+            return RunLook(folder, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
+        }
+
+        // "scene <folder>": only intimate mode played through the whole plugin, with its pictures.
+        if (args.Length > 0 && args[0] == "scene")
+        {
+            var folder = args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "shots");
+            Directory.CreateDirectory(folder);
+            return RunScene(folder, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
+        }
+
+        // "speed" alone: only the checks of who sets the animations' speed, on made-up memory. No pictures.
+        if (args.Length > 0 && args[0] == "speed")
+            return RunSpeed();
+
         // "actprobe [write ms] [read ms] [poll]": how much of an evening of clicking gets from one plugin to the other, by kind.
         if (args.Length > 0 && args[0] == "actprobe")
             return RunProbe(args);
 
+        // "opprobe <what>": probes of what the parts around the engine cost; see OpProbe.
+        if (args.Length > 0 && args[0] == "opprobe")
+            return RunOpProbe(args, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
+
+        // "part NAMES <folder>": some parts of the whole run, as the whole run starts them side by side (see RunSideBySide).
+        if (args.Length > 2 && args[0] == "part")
+        {
+            Directory.CreateDirectory(args[2]);
+            return RunParts(args[1].Split(','), args[2], dalamud, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
+        }
+
+        // "around": only the checks of what was made cheaper around the engine (saving, the log, names, warm-up).
+        if (args.Length > 0 && args[0] == "around")
+            return RunAround();
+
+        // The whole run: every check that needs the whole plugin, then every picture. Its parts run side by side in a
+        // few processes of this program; "serial" after the folder runs them one after another in this one, as before.
         var output = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "shots");
         Directory.CreateDirectory(output);
-        return Run(output, dalamud, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
+        return args.Contains("serial")
+            ? Run(output, dalamud, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"))
+            : RunSideBySide(output, args.Contains("times"));
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunAround()
+    {
+        var failed = PairingChecks.Run(["around"]);
+        Console.WriteLine($"around the engine, whole plugin: {PairingChecks.Passed} passed, {PairingChecks.Failed} failed");
+        return failed > 0 ? 1 : 0;
+    }
+
+    // What a process that runs some parts prints for the one that started it, besides PairingChecks.PartBegins.
+    private const string CheckTally = "\u0001checks ";
+    private const string MouseTally = "\u0001mouse ";
+    private const string ShotsTally = "\u0001shots ";
+    private const string ExtraTally = "\u0001extra ";
+
+    /// <summary> Parts of the whole run that say only how many of their checks failed, in the order of the whole run. </summary>
+    private static readonly string[] Extras = ["intimate", "speed"];
+
+    /// <summary> Some parts of the whole run, in the order of the whole run: checks, the mouse, the pictures. </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunParts(string[] parts, string output, string dalamud, string fonts)
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        if (Entwine.Changelog.Versions.Count > 0)
+            Entwine.Changelog.Running = Entwine.Changelog.Versions[0].Number;
+
+        var checks = parts.Where(part => Array.IndexOf(PairingChecks.Parts, part) >= 0).ToArray();
+        if (checks.Length > 0)
+        {
+            PairingChecks.Run(checks);
+            Console.WriteLine($"{CheckTally}{PairingChecks.Passed} {PairingChecks.Failed}");
+        }
+
+        if (parts.Contains("mouse"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "mouse");
+            Console.WriteLine($"{MouseTally}{PairingChecks.RunMouse(output, fonts)}");
+        }
+
+        if (parts.Contains("intimate"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "intimate");
+            Console.WriteLine($"{ExtraTally}intimate {PairingChecks.RunIntimate(output, fonts)}");
+        }
+
+        if (parts.Contains("speed"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "speed");
+            Console.WriteLine($"{ExtraTally}speed {AnimSpeedChecks.Run()}");
+        }
+
+        if (parts.Contains("shots"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "shots");
+            Console.WriteLine($"{ShotsTally}{Shots.Run(output, dalamud, fonts)}");
+        }
+
+        return 0;
+    }
+
+    // Which parts run together in one process, by how long they take: the longest scenario by itself (about 55 s,
+    // which is how long the whole run takes), the pictures (about 45 s), the two next longest scenarios (about 45 s),
+    // and everything else (about 25 s). Within a process the parts keep the order of the whole run.
+    private static readonly string[][] Together =
+    [
+        ["spoof"],
+        ["shots"],
+        ["auto", "acts"],
+        ["pairs", "online", "stroke", "paircompanions", "settings", "around", "mouse", "intimate", "speed"],
+    ];
+
+    /// <summary>
+    /// The whole run with its parts side by side. Every line is printed as the one-after-another run prints it, part
+    /// by part in the same order, with the same summary lines; the pictures are the same files.
+    /// </summary>
+    private static int RunSideBySide(string output, bool times)
+    {
+        var program = Environment.ProcessPath!;
+        var began = Stopwatch.GetTimestamp();
+        var order = PairingChecks.Parts.Concat(["mouse"]).Concat(Extras).Concat(["shots"]).ToArray();
+        var lines = order.ToDictionary(part => part, _ => new List<string>(), StringComparer.Ordinal);
+        var loose = new List<string>();
+        var errors = new string[Together.Length];
+        var seconds = new double[Together.Length];
+        var codes = new int[Together.Length];
+        var (passed, failed, mouseFailed, shots, extraFailed) = (0, 0, 0, 0, 0);
+        var told = new HashSet<string>(StringComparer.Ordinal);
+        var gate = new object();
+
+        var running = new Task[Together.Length];
+        for (var i = 0; i < Together.Length; i++)
+        {
+            var process = i;
+            running[process] = Task.Run(async () =>
+            {
+                var info = new ProcessStartInfo(program)
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    StandardOutputEncoding = new UTF8Encoding(false),
+                    CreateNoWindow = true,
+                };
+                info.ArgumentList.Add("part");
+                info.ArgumentList.Add(string.Join(',', Together[process]));
+                info.ArgumentList.Add(output);
+
+                using var child = Process.Start(info)!;
+                var said = child.StandardError.ReadToEndAsync();
+                List<string>? current = null;
+                while (await child.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
+                {
+                    lock (gate)
+                    {
+                        if (line.StartsWith(PairingChecks.PartBegins, StringComparison.Ordinal))
+                        {
+                            lines.TryGetValue(line[PairingChecks.PartBegins.Length..], out current);
+                        }
+                        else if (line.StartsWith(CheckTally, StringComparison.Ordinal))
+                        {
+                            var counts = line[CheckTally.Length..].Split(' ');
+                            passed += int.Parse(counts[0]);
+                            failed += int.Parse(counts[1]);
+                            told.Add($"checks {process}");
+                            current = null;
+                        }
+                        else if (line.StartsWith(MouseTally, StringComparison.Ordinal))
+                        {
+                            mouseFailed += int.Parse(line[MouseTally.Length..]);
+                            told.Add("mouse");
+                            current = null;
+                        }
+                        else if (line.StartsWith(ExtraTally, StringComparison.Ordinal))
+                        {
+                            var extra = line[ExtraTally.Length..].Split(' ');
+                            extraFailed += int.Parse(extra[1]);
+                            told.Add(extra[0]);
+                            current = null;
+                        }
+                        else if (line.StartsWith(ShotsTally, StringComparison.Ordinal))
+                        {
+                            shots += int.Parse(line[ShotsTally.Length..]);
+                            told.Add("shots");
+                            current = null;
+                        }
+                        else
+                        {
+                            (current ?? loose).Add(line);
+                        }
+                    }
+                }
+
+                errors[process] = await said.ConfigureAwait(false);
+                await child.WaitForExitAsync().ConfigureAwait(false);
+                codes[process] = child.ExitCode;
+                seconds[process] = Stopwatch.GetElapsedTime(began).TotalSeconds;
+            });
+        }
+
+        Task.WaitAll(running);
+
+        // A process that ended before it said how its parts went: that is a failure, whatever it had printed.
+        for (var i = 0; i < Together.Length; i++)
+        {
+            var parts = Together[i];
+            var whole = (!parts.Any(part => Array.IndexOf(PairingChecks.Parts, part) >= 0) || told.Contains($"checks {i}"))
+                        && (!parts.Contains("mouse") || told.Contains("mouse")) && (!parts.Contains("shots") || told.Contains("shots"))
+                        && Extras.All(extra => !parts.Contains(extra) || told.Contains(extra));
+            if (whole && codes[i] == 0)
+                continue;
+
+            failed++;
+            lines[parts[^1]].Add($"FAIL  the process for {string.Join(", ", parts)} ended before it was through (exit code {codes[i]})");
+        }
+
+        foreach (var part in PairingChecks.Parts)
+        {
+            foreach (var line in lines[part])
+                Console.WriteLine(line);
+        }
+
+        Console.WriteLine($"pairing, whole plugin twice: {passed} passed, {failed} failed");
+        foreach (var part in new[] { "mouse" }.Concat(Extras).Concat(["shots"]))
+        {
+            foreach (var line in lines[part])
+                Console.WriteLine(line);
+        }
+
+        foreach (var line in loose)
+            Console.WriteLine(line);
+        foreach (var error in errors)
+        {
+            if (!string.IsNullOrWhiteSpace(error))
+                Console.Error.WriteLine(error.TrimEnd());
+        }
+
+        if (times)
+        {
+            for (var i = 0; i < Together.Length; i++)
+                Console.WriteLine($"process {i} ({string.Join(", ", Together[i])}): {seconds[i]:F1} s");
+            Console.WriteLine($"all of it: {Stopwatch.GetElapsedTime(began).TotalSeconds:F1} s");
+        }
+
+        return failed + mouseFailed + extraFailed > 0 ? 1 : shots;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunOpProbe(string[] args, string fonts) => OpProbe.Run(args, fonts);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunActs() => PairingChecks.RunActs() > 0 ? 1 : 0;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunMouse(string output, string fonts) => PairingChecks.RunMouse(output, fonts) > 0 ? 1 : 0;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunLook(string output, string fonts)
+        => AnimSpeedChecks.Run() + Shots.RunLook(output, fonts) + Shots.RunIntimateScene(output, fonts) + PairingChecks.RunIntimate(output, fonts) > 0 ? 1 : 0;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunScene(string output, string fonts) => Shots.RunIntimateScene(output, fonts) > 0 ? 1 : 0;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunSpeed() => AnimSpeedChecks.Run() > 0 ? 1 : 0;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunProbe(string[] args)
@@ -69,6 +332,8 @@ internal static class Program
         // First the checks that need the whole plugin put together, then the pictures.
         var failed = PairingChecks.Run();
         failed += PairingChecks.RunMouse(output, fonts);
+        failed += PairingChecks.RunIntimate(output, fonts);
+        failed += AnimSpeedChecks.Run();
         var shots = Shots.Run(output, dalamud, fonts);
         return failed > 0 ? 1 : shots;
     }

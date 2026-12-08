@@ -503,7 +503,10 @@ internal static unsafe class HandLookTests
         t.Check("held: the third hand holds nobody", c.Hands.All(h => h.Partner == null && h.Weight == 0f));
         t.Check($"held: nobody changed partners ({world.Notes.Count(n => n.Contains(" takes "))} takes, {world.Notes.Count(n => n.Contains("lets go"))} lets go)",
             world.Notes.Count(n => n.Contains(" takes ")) == 2 && world.Notes.All(n => !n.Contains("lets go")));
-        t.Check("held: the third body is untouched", third.PoseIsUntouched(out _));
+        // (Untouched altogether before hands that hold nothing kept clear of other bodies' hands: now its hand goes aside, and nothing else of it moves.)
+        var air = CircleTests.Gap(new HandBody(one, "r"), new HandBody(third, "r"));
+        var others = new[] { "j_ude_a_l", "j_ude_b_l", "j_te_l", "j_kao", "j_sebo_a" }.All(n => Vector3.Distance(third.Now(n).Pos, third.Rest(n).Pos) < 1e-6f);
+        t.Check($"held: the third hand keeps clear of the held one ({air * 100f:F1} cm of air between them), and nothing else of the third body moves", air >= 0.03f && others);
 
         // The partner leaves: now the hand is free, and takes the one that is there.
         two.Place(new Vector3(-1.20f, 0, 0), 0f, 1f);

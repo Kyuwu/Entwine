@@ -16,17 +16,19 @@ namespace Entwine.Deform;
 /// </summary>
 internal sealed unsafe class EmoteWatch
 {
-    // Made once on the game's main thread, read from the render thread afterwards: it is never changed once set.
+    // Made once, read from the render thread afterwards: it is never changed once set.
     private volatile EmoteSorter? sorter;
-    private bool tried;
+    private int tried;
 
-    /// <summary> Sorts the emotes, once. Until then, and if they could not be read, nobody plays one. Call on the game's main thread. </summary>
+    /// <summary>
+    /// Sorts the emotes, once: whoever calls first does the work, on its own thread, and every other call returns at
+    /// once. Until it is done, and if the emotes could not be read, nobody plays one.
+    /// </summary>
     public void Build()
     {
-        if (tried)
+        if (System.Threading.Interlocked.Exchange(ref tried, 1) != 0)
             return;
 
-        tried = true;
         try
         {
             var rows = new List<EmoteRow>();

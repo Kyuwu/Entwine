@@ -35,6 +35,10 @@ internal sealed partial class LinkEngine
     /// <summary> The toes of IVCS feet, each of which curls a little more. </summary>
     private static readonly string[] IvcsToes = ["oya", "hito", "naka", "kusu", "ko"];
 
+    // The leg's bones by side, left first as in Sides: asked for every frame a body reacts, so the names are made once.
+    private static readonly string[] Ankles = ["j_asi_d_l", "j_asi_d_r"], Toes = ["j_asi_e_l", "j_asi_e_r"], Shins = ["j_asi_c_l", "j_asi_c_r"], KneeBones = ["j_asi_b_l", "j_asi_b_r"];
+    private static readonly string[][] IvcsToeBones = [Array.ConvertAll(IvcsToes, toe => $"iv_asi_{toe}_a_l"), Array.ConvertAll(IvcsToes, toe => $"iv_asi_{toe}_a_r")];
+
     /// <summary> How much each body is to react next step: by how deep, and more while it moves. Called at the end of <see cref="SenseEntering"/>. </summary>
     private static void WantReactions(Member member, bool on)
     {
@@ -133,14 +137,17 @@ internal sealed partial class LinkEngine
     /// and a mouth that opens by itself drops its jaw. What is in a body goes by it as it is then. True when anything
     /// moved; such bodies have <see cref="Member.GiveMoved"/> set, to be read again.
     /// </summary>
-    private bool WriteReactions(IReadOnlyList<Member> members, float blendTime, float dt)
+    private bool WriteReactions(List<Member> members, float blendTime, float dt)
     {
         var any = false;
         foreach (var member in members)
         {
             var react = member.React;
             react.AskedBack = react.AskedHead = react.AskedToes = 0f;
-            var want = member.InEmote ? 0f : react.Want;
+            SettleClimax(member, dt);
+            var climax = ClimaxOf(member);
+            var reactBy = member.Setup.Reacts ? Math.Clamp(member.Setup.ReactStrength, 0f, CharacterSetup.MaxReactStrength) * (climax.Gives ? 0.5f : 1f) : 0f;
+            var want = member.InEmote ? 0f : react.Want + ClimaxArch * climax.Level * reactBy;
             var time = member.InEmote ? MathF.Max(blendTime, ReactForEmote) : want > react.Level ? ReactRise : ReactFall;
             react.Level = DeformMath.Ease(react.Level, want, ref react.LevelVelocity, dt, time);
             react.SinceShiver += dt;
@@ -169,6 +176,7 @@ internal sealed partial class LinkEngine
             {
                 react.Level = react.LevelVelocity = react.Shiver = 0f;
                 react.Face = react.FaceVelocity = react.Excite = react.ExciteVelocity = 0f;
+                react.Peak = react.PeakVelocity = 0f;
                 continue;
             }
 
@@ -182,23 +190,31 @@ internal sealed partial class LinkEngine
                 {
                     react.Level = react.LevelVelocity = react.Shiver = 0f;
                     react.Face = react.FaceVelocity = react.Excite = react.ExciteVelocity = 0f;
+                    react.Peak = react.PeakVelocity = 0f;
                 }
 
                 continue;
             }
 
-            var posture = react.Level > 1e-4f || react.Shiver > 0f;
+            // With each pulse of a climax the reaction goes a little further for a moment, on top of what is eased.
+            var beat = ClimaxArchBeat * climax.Beat * reactBy;
+            var posture = react.Level > 1e-4f || react.Shiver > 0f || beat > 1e-4f;
             var jaw = false;
             foreach (var socket in member.Sockets)
                 jaw |= socket.Setup.Template == PartTemplates.Mouth && socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f;
-            var face = react.Face > 1e-4f;
+            var face = react.Face > 1e-4f || react.Peak > 1e-4f;
             var tremble = react.Excite > 1e-4f;
-            if (!posture && !jaw && !face && !tremble)
+            var push = climax.Gives && (climax.Press > 1e-4f || climax.Beat > 1e-4f || climax.Rock > 1e-5f);
+            var breath = climax.Breath > 1e-4f;
+            if (!posture && !jaw && !face && !tremble && !push && !breath)
                 continue;
 
+            // The hips first: everything after goes by the body as it is then.
+            var moved = push && PushHips(member, editor, climax);
             var body = BodyFrame.Of(editor);
-            var moved = posture && Posture(member, editor, body, dt);
+            moved |= posture && Posture(member, editor, body, dt, beat);
             moved |= tremble && Tremble(member, editor, body);
+            moved |= breath && AfterBreath(editor, body, climax);
             moved |= jaw && WriteJaw(member, editor, body);
             moved |= face && WriteFace(member, editor, body);
             if (moved)
@@ -211,22 +227,22 @@ internal sealed partial class LinkEngine
         return any;
     }
 
-    private static bool Posture(Member member, PoseEditor editor, in BodyFrame body, float dt)
+    private static bool Posture(Member member, PoseEditor editor, in BodyFrame body, float dt, float more = 0f)
     {
         var react = member.React;
-        var level = react.Level;
+        var level = react.Level + more;
         const float rad = DeformMath.RadiansPerDegree;
         var moved = false;
 
         // The feet first: they point a little and the toes curl.
-        foreach (var side in Sides)
+        for (var side = 0; side < Sides.Length; side++)
         {
             var foot = FootSide(editor, side, body.Side);
-            moved |= TurnBone(editor, $"j_asi_d_{side}", foot, FootPoint * rad * level);
-            moved |= TurnBone(editor, $"j_asi_e_{side}", foot, ToesCurl * rad * level);
+            moved |= TurnBone(editor, Ankles[side], foot, FootPoint * rad * level);
+            moved |= TurnBone(editor, Toes[side], foot, ToesCurl * rad * level);
             react.AskedToes = ToesCurl * level;
-            foreach (var toe in IvcsToes)
-                moved |= TurnBone(editor, $"iv_asi_{toe}_a_{side}", foot, ToesCurlMore * rad * level);
+            foreach (var toe in IvcsToeBones[side])
+                moved |= TurnBone(editor, toe, foot, ToesCurlMore * rad * level);
         }
 
         // With something in from below: the thighs open a touch, and the hips tilt to meet it.
@@ -280,10 +296,11 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> Across the foot, to the body's left: square to the shin and the way the toes point. The body's own where the foot does not say. </summary>
-    private static Vector3 FootSide(PoseEditor editor, string side, Vector3 fallback)
+    /// <param name="side"> 0 for the left foot, 1 for the right, as in Sides. </param>
+    private static Vector3 FootSide(PoseEditor editor, int side, Vector3 fallback)
     {
-        if (!BodyFrame.At(editor, $"j_asi_d_{side}", out var ankle) || !BodyFrame.At(editor, $"j_asi_e_{side}", out var toes)
-            || !(BodyFrame.At(editor, $"j_asi_c_{side}", out var knee) || BodyFrame.At(editor, $"j_asi_b_{side}", out knee)))
+        if (!BodyFrame.At(editor, Ankles[side], out var ankle) || !BodyFrame.At(editor, Toes[side], out var toes)
+            || !(BodyFrame.At(editor, Shins[side], out var knee) || BodyFrame.At(editor, KneeBones[side], out knee)))
             return fallback;
 
         var across = Vector3.Cross(knee - ankle, toes - ankle);

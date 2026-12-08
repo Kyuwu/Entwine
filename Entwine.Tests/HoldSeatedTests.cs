@@ -358,8 +358,9 @@ internal static class HoldSeatedTests
     private static void AllRound(T t)
     {
         var (count, worst, sum, bent) = Sweep(standing: false, ["r", "l"], [0.35f, 0.5f], [Hanging, OnTheSeat], frames: 150, report: null);
-        t.Check($"seated hold, all round: {count} holds; the wrists end up bent {sum / Math.Max(count, 1):F0} degrees on average, {worst:F0} at most, {bent} past 50 (fewer than 1 in 50)",
-            count > 200 && worst < 60f && sum / count < 15f && bent * 50 < count);
+        // (206 of these held before a hold had to suit both wrists to begin: the ones that would wring a wrist are not taken now.)
+        t.Check($"seated hold, all round: {count} holds; the wrists end up bent {sum / Math.Max(count, 1):F1} degrees on average, {worst:F0} at most, {bent} past 50 (fewer than 1 in 50)",
+            count > 175 && worst < 60f && sum / count < 15f && bent * 50 < count);
     }
 
     /// <summary> Runs the second body at every place round the first and every way it faces, and measures each hold at the end. </summary>

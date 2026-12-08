@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 
 namespace Entwine.Pairing;
 
@@ -272,8 +273,24 @@ internal static class PairCrypto
     }
 
     /// <summary> How a live box names a place on a body: a few bytes of a hash of the place's name. The same on every computer. </summary>
+    /// <remarks>
+    /// Asked for every place of a body in every frame a pair's hand holds on, so the answers are kept by name. A
+    /// name can come from a pair's setup, so only so many are kept; past that the rest are worked out each time.
+    /// </remarks>
     public static uint PlaceTag(string place)
-        => BinaryPrimitives.ReadUInt32LittleEndian(SHA256.HashData(Utf8("entwine/place/v1|" + place)));
+    {
+        if (PlaceTags.TryGetValue(place, out var known))
+            return known;
+
+        var tag = BinaryPrimitives.ReadUInt32LittleEndian(SHA256.HashData(Utf8("entwine/place/v1|" + place)));
+        if (Volatile.Read(ref placeTagCount) < MaxPlaceTags && PlaceTags.TryAdd(place, tag))
+            Interlocked.Increment(ref placeTagCount);
+        return tag;
+    }
+
+    private const int MaxPlaceTags = 512;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, uint> PlaceTags = new(StringComparer.Ordinal);
+    private static int placeTagCount;
 
     private sealed class SealedContent
     {

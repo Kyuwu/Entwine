@@ -207,6 +207,7 @@ internal sealed partial class Steering
         placed = true;
         running = turning = false;
         userKnown = false;
+        besideSpotKnown = false;
         farFor = 0f;
         Distance = 0f;
     }

@@ -93,6 +93,57 @@ public readonly record struct ToyFeel(float BeingEntered, float BeingEnteredSpee
     public static readonly ToyFeel Nothing = default;
 }
 
+/// <summary>
+/// The climax of intimate mode as a toy follows it. By default there is none of it, and a toy runs by what is felt
+/// exactly as it always did.
+/// </summary>
+/// <param name="Mix"> How much the toy goes by the climax's own pattern instead of by what is felt, 0 to 1. </param>
+/// <param name="Level"> The pattern, 0 to 1: rising through the build-up, full with each pulse by how strong it is, low and fading after. </param>
+/// <param name="Gives"> The user's own plug is the one that is in; otherwise the user is the one entered. </param>
+public readonly record struct ToyClimax(float Mix, float Level, bool Gives)
+{
+    public static readonly ToyClimax None = default;
+}
+
+/// <summary>
+/// Hands the toys over between what is felt and the climax's own pattern, and back, over a moment, so a toy never
+/// jumps as one takes over from the other. The pattern itself is passed on as it is: a pulse stays a pulse.
+/// </summary>
+public sealed class ToyClimaxEase
+{
+    /// <summary> How long the hand-over takes either way, in seconds. </summary>
+    public const float MixFor = 0.4f;
+
+    private float mix, level;
+    private bool gives;
+
+    /// <summary> No climax, at once: as when toys pause, or intimate mode is switched off. </summary>
+    public void Reset() => mix = level = 0f;
+
+    /// <summary> One look. <paramref name="pattern"/> is the climax's pattern for the toys, 0 to 1, or below 0 while there is none. </summary>
+    public ToyClimax Step(float pattern, bool gives, float dt)
+    {
+        var step = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.5f) / MixFor : 0f;
+        if (pattern >= 0f && float.IsFinite(pattern))
+        {
+            level = MathF.Min(pattern, 1f);
+            this.gives = gives;
+            mix = MathF.Min(mix + step, 1f);
+        }
+        else
+        {
+            // Over, called off or left: back to what is felt, from wherever the pattern was.
+            mix = MathF.Max(mix - step, 0f);
+        }
+
+        if (mix > 0f)
+            return new ToyClimax(mix, level, this.gives);
+
+        level = 0f;
+        return ToyClimax.None;
+    }
+}
+
 /// <summary> Turns what is felt into how strongly a toy runs. Pure arithmetic, no toys and no game. </summary>
 public static class ToyMapping
 {
@@ -124,6 +175,60 @@ public static class ToyMapping
         var max = Math.Clamp(MathF.Max(setting.Max, min), 0f, 1f);
         var strength = min + (max - min) * shaped;
         return MathF.Min(strength, Math.Clamp(float.IsFinite(most) ? most : 0f, 0f, 1f));
+    }
+
+    /// <summary>
+    /// The same with the climax of intimate mode: a toy that follows what the user's side of it is (everything, or
+    /// the plug that is in, or being entered) goes by the climax's pattern for as much as <see cref="ToyClimax.Mix"/>
+    /// says. Still inside the toy's own range and never above <paramref name="most"/>. With no climax, or for a toy
+    /// that follows anything else, this is <see cref="Strength(ToySetting, in ToyFeel, float)"/> to the last bit.
+    /// </summary>
+    public static float Strength(ToySetting setting, in ToyFeel feel, in ToyClimax climax, float most)
+    {
+        var mix = float.IsFinite(climax.Mix) ? Math.Clamp(climax.Mix, 0f, 1f) : 0f;
+        if (mix <= 0f || !setting.Enabled || !FollowsClimax(setting.Source, climax.Gives))
+            return Strength(setting, feel, most);
+
+        // What is felt, shaped as always; then as much of the pattern as the hand-over says, through the toy's range.
+        var felt = Felt(setting.Source, feel, setting.FollowMovement);
+        felt = float.IsFinite(felt) && felt >= Threshold ? Math.Clamp(felt, 0f, 1f) : 0f;
+        var shaped = setting.Curve switch
+        {
+            ToyCurve.Gentle => felt * felt,
+            ToyCurve.Strong => MathF.Sqrt(felt),
+            _ => felt,
+        };
+
+        var level = float.IsFinite(climax.Level) ? Math.Clamp(climax.Level, 0f, 1f) : 0f;
+        var value = shaped + (level - shaped) * mix;
+        if (value < Threshold)
+            return 0f;
+
+        var min = Math.Clamp(setting.Min, 0f, 1f);
+        var max = Math.Clamp(MathF.Max(setting.Max, min), 0f, 1f);
+        var strength = min + (max - min) * MathF.Min(value, 1f);
+        return MathF.Min(strength, Math.Clamp(float.IsFinite(most) ? most : 0f, 0f, 1f));
+    }
+
+    /// <summary> True for a toy that goes with the climax: one that follows everything, or the side of it the user is on. </summary>
+    public static bool FollowsClimax(ToySource source, bool gives)
+        => source == ToySource.Everything || source == (gives ? ToySource.Entering : ToySource.BeingEntered);
+
+    /// <summary>
+    /// What one toy runs at this moment. A pause wins over everything, the climax included; then a try, to see which
+    /// toy is which; then what the toy follows. Nothing runs above <paramref name="most"/>.
+    /// </summary>
+    /// <param name="setting"> The toy's settings; not needed, and may be null, while paused or trying. </param>
+    public static float Decide(bool paused, bool trying, float tryStrength, ToySetting? setting, in ToyFeel feel, in ToyClimax climax, float most)
+    {
+        if (paused)
+            return 0f;
+
+        most = Math.Clamp(float.IsFinite(most) ? most : 0f, 0f, 1f);
+        if (trying)
+            return MathF.Min(MathF.Max(tryStrength, 0f), most);
+
+        return setting == null ? 0f : Strength(setting, feel, climax, most);
     }
 
     /// <summary> How much of what a toy follows is felt, 0 to 1. </summary>

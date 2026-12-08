@@ -197,6 +197,23 @@ internal sealed class PlugSolver
     /// is bent: the bones and the path keep what the last full solve left in them.
     /// </summary>
     public bool Assess(ReadOnlySpan<Xform> rest, in SocketTarget socket, in PlugSettings settings)
+        => MeasureChain(rest, settings) && AssessSocket(rest, socket, settings);
+
+    // From MeasureChain, for AssessSocket: the first bone, the tip's end and the way from the one to the other.
+    private Vector3 chainRoot, chainEnd, chainPointing;
+
+    /// <summary>
+    /// How far beyond where a socket last counts for anything it has to lie to be <see cref="OutOfSight"/>: half as
+    /// far again, so that rounding never decides.
+    /// </summary>
+    private const float OutOfSightShare = 1.5f;
+
+    /// <summary>
+    /// The part of <see cref="Assess"/> that is about the chain alone: how long it is and which way it points. One
+    /// plug choosing among many sockets does this once, then <see cref="AssessSocket"/> for each (or, for one far
+    /// off, only <see cref="OutOfSight"/>).
+    /// </summary>
+    public bool MeasureChain(ReadOnlySpan<Xform> rest, in PlugSettings settings)
     {
         Valid = false;
         Engage = 0f;
@@ -232,14 +249,47 @@ internal sealed class PlugSolver
         length += tip;
         Length = length;
 
-        var root = rest[0].Pos;
+        chainRoot = rest[0].Pos;
+        chainEnd = rest[n - 1].Pos + restDir[n - 1] * tip;
+        chainPointing = chainEnd - chainRoot;
+        return true;
+    }
+
+    /// <summary>
+    /// After <see cref="MeasureChain"/>: true for a socket at <paramref name="socket"/> that lies so far off that
+    /// nothing about it counts but how far it is and at what angle (<see cref="AngleTo"/>): well beyond the chain's
+    /// reach, beyond where it could count as in all the way, and further than the chain is long from an opening
+    /// <paramref name="opening"/> wide, so the chain cannot pass through it. <see cref="AssessSocket"/> would find
+    /// no pull toward it (<see cref="Engage"/> 0) and the chain not going through it (<see cref="Through"/> 0), and
+    /// the same distance and angle. Not to be asked for the socket a plug has or is about to take.
+    /// </summary>
+    public bool OutOfSight(Vector3 socket, float opening, in PlugSettings settings, out float distance)
+    {
+        distance = (socket - chainRoot).Length();
+        var length = Length;
+        var range = MathF.Max(settings.RangeFactor, 0.01f) * length;
+        var counts = MathF.Max(MathF.Max(range, NearNone * length), length + ThroughNone * MathF.Max(opening, OpeningShare * length));
+        return float.IsFinite(distance) && distance >= OutOfSightShare * counts;
+    }
+
+    /// <summary> After <see cref="MeasureChain"/>, for a socket <see cref="OutOfSight"/>: the angle between where the unbent chain points and the socket, as <see cref="AngleDegrees"/> would have it. </summary>
+    public float AngleTo(Vector3 socket) => DeformMath.AngleDegrees(chainPointing, socket - chainRoot);
+
+    /// <summary> The rest of <see cref="Assess"/>, after <see cref="MeasureChain"/> has said the chain is one: how the socket lies to it, and how strongly the plug would react. </summary>
+    public bool AssessSocket(ReadOnlySpan<Xform> rest, in SocketTarget socket, in PlugSettings settings)
+    {
+        Engage = 0f;
+        Through = 0f;
+
+        var length = Length;
+        var root = chainRoot;
         var toSocket = socket.Pos - root;
         var distance = toSocket.Length();
         Distance = distance;
         var approach = distance > 1e-5f ? toSocket / distance : restDir[0];
 
-        var restEnd = rest[n - 1].Pos + restDir[n - 1] * tip;
-        var pointing = restEnd - root;
+        var restEnd = chainEnd;
+        var pointing = chainPointing;
 
         // With the entrance no longer ahead of its first bone, and still close by, the chain is in all the way: its
         // base has come up to the other body, or gone into it. The line from the first bone to the entrance says

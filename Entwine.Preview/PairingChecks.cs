@@ -62,8 +62,30 @@ internal static partial class PairingChecks
                && a.Pairing.JustPairedWords.Length == 3 && a.Pairing.JustPairedWords.SequenceEqual(b.Pairing.JustPairedWords);
     }
 
-    public static int Run()
+    /// <summary> The names of the parts <see cref="Run"/> is made of, in the order they run. </summary>
+    public static readonly string[] Parts = ["pairs", "auto", "spoof", "online", "acts", "stroke", "paircompanions", "settings", "around"];
+
+    /// <summary> Printed before each part when only some are run, for the process that started this one (see Program). </summary>
+    public const string PartBegins = "part ";
+
+    public static int Passed => passed;
+
+    public static int Failed => failed;
+
+    /// <param name="only"> The parts to run, of <see cref="Parts"/>; null for all of them, with the summary line after. </param>
+    public static int Run(string[]? only = null)
     {
+        bool Wanted(string part)
+        {
+            if (only == null)
+                return true;
+            if (!only.Contains(part))
+                return false;
+
+            Console.WriteLine(PartBegins + part);
+            return true;
+        }
+
         var (pause, round, fetch, settle, away) = (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.SettleFor, PairSync.AwaySettleFor);
         PairingSession.Pause = TimeSpan.FromMilliseconds(15);
         PairService.RoundEvery = TimeSpan.FromMilliseconds(20);
@@ -77,13 +99,20 @@ internal static partial class PairingChecks
         PairService.AutoRetryAfter = TimeSpan.FromMilliseconds(400);
         try
         {
-            Scenario();
-            AutoScenario();
-            SpoofScenario();
-            OnlineScenario();
-            ActScenario();
-            StrokeScenario();
-            PairCompanionScenario();
+            if (Wanted("pairs"))
+                Scenario();
+            if (Wanted("auto"))
+                AutoScenario();
+            if (Wanted("spoof"))
+                SpoofScenario();
+            if (Wanted("online"))
+                OnlineScenario();
+            if (Wanted("acts"))
+                ActScenario();
+            if (Wanted("stroke"))
+                StrokeScenario();
+            if (Wanted("paircompanions"))
+                PairCompanionScenario();
         }
         finally
         {
@@ -91,6 +120,18 @@ internal static partial class PairingChecks
             (AutoPairs.LookEvery, AutoPairs.LookIdleEvery, SyncPlugins.AskEvery, PairService.AutoRetryAfter, AutoPairs.MarkEvery) = (look, idle, ask, retry, mark);
         }
 
+        if (Wanted("settings"))
+            SettingsChecks();
+        if (Wanted("around"))
+            AroundScenario();
+
+        if (only == null)
+            Console.WriteLine($"pairing, whole plugin twice: {passed} passed, {failed} failed");
+        return failed;
+    }
+
+    private static void SettingsChecks()
+    {
         // Not pairing, but the whole plugin's settings: adult content is off for a new user, and stays on for one
         // whose settings are from before the switch.
         var fresh = new Configuration();
@@ -145,9 +186,6 @@ internal static partial class PairingChecks
             && loaded.ToySettings is [{ Source: Entwine.Toys.ToySource.Petted }] && loaded.Version == Configuration.CurrentVersion);
 
         CompanionScenario();
-
-        Console.WriteLine($"pairing, whole plugin twice: {passed} passed, {failed} failed");
-        return failed;
     }
 
     private static void Scenario()
@@ -177,10 +215,17 @@ internal static partial class PairingChecks
         Check("off: nothing at all goes to the mailbox", box.Puts == 0 && box.Reads == 0 && !aria.Pairing.Running && aria.Pairing.State == MailboxState.Off);
         Check("off: Pair cannot be pressed", aria.Pairing.Candidate(out var whyOff) == null && whyOff.Length > 0 && !aria.Pairing.StartPairing());
 
+        // Switched on, with no pairs. While pair requests are not taken either, there is still nobody to talk about:
+        // not a word. Taking requests, which is how a new user starts, means looking into the meeting places of the
+        // players nearby, so the mailbox is read then, and still nothing is written.
+        aria.Config.AcceptPairRequests = mira.Config.AcceptPairRequests = false;
         aria.Config.PairingEnabled = true;
         mira.Config.PairingEnabled = true;
         Live(aria, mira, 150);
-        Check("on, no pairs yet: still nothing goes to the mailbox", aria.Pairing.Running && box.Puts == 0 && box.Reads == 0);
+        Check("on, no pairs yet, pair requests not taken: still nothing goes to the mailbox", aria.Pairing.Running && box.Puts == 0 && box.Reads == 0);
+        aria.Config.AcceptPairRequests = mira.Config.AcceptPairRequests = true;
+        Live(aria, mira, 150);
+        Check("on, no pairs yet, pair requests taken: the meeting places of the players nearby are looked into, and nothing is written", box.Puts == 0 && box.Reads > 0);
         Check("on: the one targeted can be paired with", aria.Pairing.Candidate(out _) is { Name: "Mira Sol" });
 
         // Things that cannot be paired with.

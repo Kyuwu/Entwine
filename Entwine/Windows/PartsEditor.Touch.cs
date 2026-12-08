@@ -238,11 +238,8 @@ internal sealed partial class PartsEditor
     /// Why a hand put somewhere does not rest there right now, in a few words. A placed hand comes first, so what
     /// keeps it away is the hand switched off, the other gone or left out, the place not offered or taken by another
     /// hand, or only then the reach. Empty when it rests there, or when there is no telling because this character is
-    /// not here.
+    /// not here. Both in full, and in a word or two for where room is short.
     /// </summary>
-    private string Waiting(SceneMember? member, HandSetup setup) => WaitingWhy(member, setup).Full;
-
-    /// <summary> <see cref="Waiting"/>, and the same in a word or two for where room is short. </summary>
     private (string Full, string Short) WaitingWhy(SceneMember? member, HandSetup setup)
     {
         if (member is not { Present: true } || !Config.Enabled || !Config.HandsEnabled)
@@ -443,7 +440,7 @@ internal sealed partial class PartsEditor
         var number = rank.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var size = ImGui.CalcTextSize(number);
         list.AddText(new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f - 0.5f * S)),
-            active ? 0xFFFFFFFF : Theme.U32(on ? Theme.Muted : Theme.Faint), number);
+            Theme.U32(active ? Theme.OnAccent : on ? Theme.Muted : Theme.Faint), number);
 
         ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();

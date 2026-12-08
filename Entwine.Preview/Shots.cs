@@ -177,6 +177,7 @@ internal static partial class Shots
         ToastShots();
         Companions();
         Entering();
+        var lookFailed = Intimate() + IntimateScene();
         var unread = WhatsNew();
 
         // The main window as somebody sees it the first time, and switched off.
@@ -212,7 +213,7 @@ internal static partial class Shots
         news.Play(60);
         Shoot("main-feedback-updated", new MainWindow(news.Plugin), new Vector2(470, 660));
 
-        if (keysFailed > 0)
+        if (keysFailed > 0 || lookFailed > 0)
             return 1;
 
         if (waitedInVain == 0)
@@ -299,9 +300,12 @@ internal static partial class Shots
         Console.WriteLine($"  words here: {string.Join(" ", game.Pairing.Session?.Words ?? [])}; words there: {string.Join(" ", other.Words)}");
 
         // Pressing Pair was the yes: the next look around makes the pair by itself, with the words to check after.
+        // A plain pause where a wait used to be. The wait was for the pair to be made, which only a look around does,
+        // and none ran while it waited: it ran out after four seconds every time, and with that every run ended as a
+        // failure. The pictures from here on were always taken at that moment, so the four seconds stay.
         other.Confirm();
         game.PairingTick();
-        WaitFor(() => game.Pairing.JustPaired.Length > 0);
+        System.Threading.Thread.Sleep(4000);
         stop.Cancel();
         run.Wait(2000);
         game.PairingTick(300);

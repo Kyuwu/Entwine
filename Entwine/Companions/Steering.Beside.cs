@@ -7,8 +7,10 @@ namespace Entwine.Companions;
 /// Walking right beside the user, hand in hand (see <see cref="HandInHand"/>). Unlike following, which keeps a polite
 /// distance and stays put while the user shuffles, this keeps to a spot within arm's reach of the user and goes at the
 /// user's own pace: their speed, eased, plus a little to close up on the spot, so it walks when they walk and runs when
-/// they run. It faces the way the user heads, and never comes closer to them than a body's width. From further off it
-/// first catches up as following does.
+/// they run. As the user steers, its spot swings round them, forward on the outside of the bend and back on the inside:
+/// it goes at the spot's pace, so it stays beside them round the bend instead of falling behind or getting ahead, where
+/// the two hands would part. It faces the way the user heads, and never comes closer to them than a body's width. From
+/// further off it first catches up as following does.
 /// </summary>
 internal sealed partial class Steering
 {
@@ -23,8 +25,13 @@ internal sealed partial class Steering
     /// <summary> Never nearer to the user's middle than this, in metres. </summary>
     public const float BesideClear = 0.42f;
 
+    /// <summary> How much faster or slower than the user its spot may go, in metres a second, and still be a spot swinging round them as they steer: more is a spot put somewhere else, as on their other side. </summary>
+    public const float BesideSwingMost = 9f;
+
     private Vector3 besideVelocity;
     private bool besideNear;
+    private Vector3 besideSpot;
+    private bool besideSpotKnown;
 
     /// <summary>
     /// One frame of walking beside the user. <paramref name="spot"/> is the spot beside their hand, <paramref name="user"/>
@@ -43,6 +50,7 @@ internal sealed partial class Steering
         {
             // On its way to the hand: off its old spot at once, wherever the user stands.
             besideVelocity = Vector3.Zero;
+            besideSpotKnown = false;
             Rouse();
             Follow(spot, user, heading, dt, userSpeed);
             return;
@@ -66,8 +74,21 @@ internal sealed partial class Steering
         lastUser = user;
         userKnown = true;
 
-        // Their pace, and a little more to close up on the spot: no faster than it could brake before it.
-        var wanted = userPace + to * BesidePull;
+        // The spot's own pace: the user's, and the spot swinging round them as they steer.
+        var spotPace = userPace;
+        if (besideSpotKnown && dt > 0f)
+        {
+            var pace = (spot - besideSpot) / dt;
+            pace.Y = 0f;
+            if (float.IsFinite(pace.LengthSquared()) && (pace - userPace).Length() <= BesideSwingMost)
+                spotPace = pace;
+        }
+
+        besideSpot = spot;
+        besideSpotKnown = true;
+
+        // That pace, and a little more to close up on the spot: no faster than it could brake before it.
+        var wanted = spotPace + to * BesidePull;
         var most = MathF.Max(userPace.Length() + CatchUp, WalkSpeed);
         if (wanted.Length() > most)
             wanted = Vector3.Normalize(wanted) * most;

@@ -8,9 +8,77 @@ namespace Entwine.Windows;
 /// <summary>
 /// Entwine's own look. Two colours that meet: pink stands for you, blue for the others, and where the two run
 /// into each other something is linked. Everything else is a quiet dark surface for them to show on.
+/// Which colours those are is the look in use (<see cref="Palette"/>): the everyday pink and blue, or the wine red
+/// and gold of the intimate mode. <see cref="Use"/> changes it, and every colour here follows.
 /// </summary>
 internal static class Theme
 {
+    // ---- the look in use ----
+
+    /// <summary> How long one look takes to turn into another, in seconds. </summary>
+    public const float FadeTime = 0.6f;
+
+    private static Palette target = Palette.Entwine;
+    private static readonly Palette before = Copy(Palette.Entwine);
+    private static readonly Palette shown = Copy(Palette.Entwine);
+    private static float fade = 1f;
+
+    /// <summary> The look in use, or the one the windows are on their way to. </summary>
+    public static Palette Look => target;
+
+    /// <summary> How far the windows are on their way to <see cref="Look"/>: 1 is there. </summary>
+    public static float Fade => fade;
+
+    /// <summary> How much the control that is on glows right now: 0 in the everyday look, and while Entwine is off. </summary>
+    public static float Glow => shown.Glow * Life;
+
+    /// <summary>
+    /// Changes the look. The colours cross over in <see cref="FadeTime"/>, starting from whatever is shown right
+    /// now, so changing back half way does not jump. This is the one place a look is chosen: every colour below
+    /// reads what is shown, and no window needs to know.
+    /// </summary>
+    public static void Use(Palette look)
+    {
+        if (ReferenceEquals(look, target))
+            return;
+
+        before.CopyFrom(shown);
+        target = look;
+        fade = 0f;
+    }
+
+    /// <summary> A look at once, with nothing in between: as the plugin loads, and for a picture. </summary>
+    public static void Snap(Palette look)
+    {
+        target = look;
+        fade = 1f;
+        shown.CopyFrom(look);
+    }
+
+    /// <summary> Once a frame: a step of the way from one look to the other, slow at both ends. </summary>
+    private static void Cross(float dt)
+    {
+        if (fade >= 1f)
+            return;
+
+        fade = MathF.Min(1f, fade + dt / FadeTime);
+        if (fade >= 1f || !float.IsFinite(fade))
+        {
+            fade = 1f;
+            shown.CopyFrom(target);
+            return;
+        }
+
+        shown.Mix(before, target, fade * fade * (3f - 2f * fade));
+    }
+
+    private static Palette Copy(Palette look)
+    {
+        var copy = new Palette("shown");
+        copy.CopyFrom(look);
+        return copy;
+    }
+
     /// <summary>
     /// The colours as they are while Entwine is on. The window's own colours below start from these and go gray while
     /// the main switch is off; what has to keep its colour whatever the switch says (the main switch itself, toasts,
@@ -19,29 +87,40 @@ internal static class Theme
     public static class Full
     {
         // You, the others, and the two together.
-        public static readonly Vector4 Pink = Rgb(0xFF, 0x7E, 0xB6);
-        public static readonly Vector4 PinkBright = Rgb(0xFF, 0xA3, 0xCC);
-        public static readonly Vector4 PinkDeep = Rgb(0xD9, 0x4F, 0x8F);
-        public static readonly Vector4 Blue = Rgb(0x6C, 0xC6, 0xFF);
-        public static readonly Vector4 Lilac = Rgb(0xB9, 0xA4, 0xFF);
+        public static Vector4 Pink => shown[Tone.Pink];
+        public static Vector4 PinkBright => shown[Tone.PinkBright];
+        public static Vector4 PinkDeep => shown[Tone.PinkDeep];
+        public static Vector4 Blue => shown[Tone.Blue];
+        public static Vector4 Lilac => shown[Tone.Lilac];
 
         // Signals.
-        public static readonly Vector4 Good = Rgb(0x6E, 0xE7, 0xB0);
-        public static readonly Vector4 Warn = Rgb(0xFF, 0xCB, 0x6B);
-        public static readonly Vector4 Bad = Rgb(0xFF, 0x6B, 0x81);
+        public static Vector4 Good => shown[Tone.Good];
+        public static Vector4 Warn => shown[Tone.Warn];
+        public static Vector4 Bad => shown[Tone.Bad];
 
         // Text.
-        public static readonly Vector4 Text = Rgb(0xF4, 0xF2, 0xFA);
-        public static readonly Vector4 Muted = Rgb(0xA3, 0x9F, 0xBA);
-        public static readonly Vector4 Faint = Rgb(0x6F, 0x6B, 0x87);
+        public static Vector4 Text => shown[Tone.Text];
+        public static Vector4 Muted => shown[Tone.Muted];
+        public static Vector4 Faint => shown[Tone.Faint];
 
         // Surfaces, from the back to the front.
-        public static readonly Vector4 Window = Rgb(0x14, 0x12, 0x1C, 247);
-        public static readonly Vector4 Sidebar = Rgb(0x10, 0x0F, 0x17, 255);
-        public static readonly Vector4 Card = Rgb(0x1D, 0x1B, 0x29);
-        public static readonly Vector4 Raised = Rgb(0x29, 0x26, 0x3A);
-        public static readonly Vector4 RaisedHover = Rgb(0x35, 0x31, 0x4B);
-        public static readonly Vector4 Line = Rgb(0x34, 0x31, 0x48);
+        public static Vector4 Window => shown[Tone.Window];
+        public static Vector4 Sidebar => shown[Tone.Sidebar];
+        public static Vector4 Card => shown[Tone.Card];
+        public static Vector4 Raised => shown[Tone.Raised];
+        public static Vector4 RaisedHover => shown[Tone.RaisedHover];
+        public static Vector4 Line => shown[Tone.Line];
+
+        // What ImGui's own controls need besides those.
+        public static Vector4 Popup => shown[Tone.Popup];
+        public static Vector4 Pressed => shown[Tone.Pressed];
+        public static Vector4 Title => shown[Tone.Title];
+        public static Vector4 TitleActive => shown[Tone.TitleActive];
+        public static Vector4 Scroll => shown[Tone.Scroll];
+        public static Vector4 ScrollHover => shown[Tone.ScrollHover];
+        public static Vector4 Grab => shown[Tone.Grab];
+        public static Vector4 OnAccent => shown[Tone.OnAccent];
+        public static Vector4 Knob => shown[Tone.Knob];
 
         /// <summary> A colour between pink and blue: 0 is pink, 1 is blue. </summary>
         public static Vector4 Blend(float t) => Vector4.Lerp(Pink, Blue, Math.Clamp(t, 0f, 1f));
@@ -72,6 +151,12 @@ internal static class Theme
     public static Vector4 RaisedHover => Alive(Full.RaisedHover);
     public static Vector4 Line => Alive(Full.Line);
 
+    /// <summary> Words and icons on a fill of the main accent, such as the button to press. </summary>
+    public static Vector4 OnAccent => Alive(Full.OnAccent);
+
+    /// <summary> The knob of a switch that is on. </summary>
+    public static Vector4 Knob => Alive(Full.Knob);
+
     /// <summary> The main switch's colour, on and off: the one thing that never goes gray. </summary>
     public static Vector4 MainSwitch => Vector4.Lerp(Full.Pink, Full.Blue, 0.15f);
 
@@ -93,6 +178,8 @@ internal static class Theme
         var target = on ? 1f : 0f;
         if (!(dt > 0f) || !float.IsFinite(dt))
             return;
+
+        Cross(dt);
 
         // Most of the way in the time given, then there.
         Life += (target - Life) * (1f - MathF.Exp(-dt * 3f / LifeTime));
@@ -166,28 +253,28 @@ internal static class Theme
         Colour(ImGuiCol.TextDisabled, Muted);
         Colour(ImGuiCol.WindowBg, Window);
         Colour(ImGuiCol.ChildBg, Alive(Rgb(0, 0, 0, 0)));
-        Colour(ImGuiCol.PopupBg, Alive(Rgb(0x19, 0x17, 0x24, 252)));
+        Colour(ImGuiCol.PopupBg, Alive(Full.Popup));
         Colour(ImGuiCol.Border, Line);
         Colour(ImGuiCol.FrameBg, Raised);
         Colour(ImGuiCol.FrameBgHovered, RaisedHover);
-        Colour(ImGuiCol.FrameBgActive, Alive(Rgb(0x40, 0x3B, 0x5A)));
-        Colour(ImGuiCol.TitleBg, Alive(Rgb(0x10, 0x0F, 0x17)));
-        Colour(ImGuiCol.TitleBgActive, Alive(Rgb(0x1B, 0x18, 0x28)));
-        Colour(ImGuiCol.TitleBgCollapsed, Alive(Rgb(0x10, 0x0F, 0x17)));
+        Colour(ImGuiCol.FrameBgActive, Alive(Full.Pressed));
+        Colour(ImGuiCol.TitleBg, Alive(Full.Title));
+        Colour(ImGuiCol.TitleBgActive, Alive(Full.TitleActive));
+        Colour(ImGuiCol.TitleBgCollapsed, Alive(Full.Title));
         Colour(ImGuiCol.ScrollbarBg, Alive(Rgb(0, 0, 0, 0)));
-        Colour(ImGuiCol.ScrollbarGrab, Alive(Rgb(0x3A, 0x36, 0x52)));
-        Colour(ImGuiCol.ScrollbarGrabHovered, Alive(Rgb(0x4A, 0x45, 0x68)));
+        Colour(ImGuiCol.ScrollbarGrab, Alive(Full.Scroll));
+        Colour(ImGuiCol.ScrollbarGrabHovered, Alive(Full.ScrollHover));
         Colour(ImGuiCol.ScrollbarGrabActive, PinkDeep);
         Colour(ImGuiCol.CheckMark, Pink);
         // Darker than the accent, so the white number a slider shows stays readable where it runs over the grab.
-        Colour(ImGuiCol.SliderGrab, PinkDeep);
+        Colour(ImGuiCol.SliderGrab, Alive(Full.Grab));
         Colour(ImGuiCol.SliderGrabActive, Pink);
         Colour(ImGuiCol.Button, Raised);
         Colour(ImGuiCol.ButtonHovered, RaisedHover);
         Colour(ImGuiCol.ButtonActive, PinkDeep);
         Colour(ImGuiCol.Header, Raised);
         Colour(ImGuiCol.HeaderHovered, RaisedHover);
-        Colour(ImGuiCol.HeaderActive, Alive(Rgb(0x40, 0x3B, 0x5A)));
+        Colour(ImGuiCol.HeaderActive, Alive(Full.Pressed));
         Colour(ImGuiCol.Separator, Line);
         Colour(ImGuiCol.SeparatorHovered, Pink);
         Colour(ImGuiCol.SeparatorActive, PinkBright);

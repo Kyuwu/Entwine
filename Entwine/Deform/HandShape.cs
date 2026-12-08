@@ -90,6 +90,12 @@ internal static class HandShape
         => ContactNormal(forearmA, palmA, forearmB, palmB, fromAToB, previous, Vector3.Zero, float.NaN, float.NaN, out _, out _);
 
     /// <summary>
+    /// What an arm can still do for its hand's roll besides the wrist: how far the upper arm has rolled along with the
+    /// hand already, in radians, counted the way the hand's roll is; and how far it can at the most, either way.
+    /// </summary>
+    public readonly record struct RollHelp(float Taken, float Most);
+
+    /// <summary>
     /// As above, for hands that are already rolled round their forearms: by <paramref name="rollA"/> and
     /// <paramref name="rollB"/> from their own palms (see <see cref="Roll"/>) in the arrangement <paramref name="from"/>.
     /// </summary>
@@ -105,9 +111,22 @@ internal static class HandShape
     /// <param name="rollA"> How far round the first hand is from its own palm at <paramref name="from"/>, in radians, counted on through half a turn; NaN where that is not known. </param>
     /// <param name="rollB"> As above for the second hand, whose palm faces back along the direction. </param>
     /// <param name="way"> Which way round <see cref="Around"/> to go to the answer: 1 or -1, as <see cref="RollToward"/> takes it, or 0 for the short way. </param>
-    /// <param name="fits"> False where the answer too would roll a hand further than <see cref="RollMost"/>: no arrangement suits both hands. </param>
-    public static Vector3 ContactNormal(Vector3 forearmA, Vector3 palmA, Vector3 forearmB, Vector3 palmB, Vector3 fromAToB, Vector3 previous, Vector3 from, float rollA, float rollB, out int way, out bool fits)
+    /// <param name="fits">
+    /// False where the answer would roll a wrist further than a wrist goes: further than <see cref="RollKeep"/> for hands
+    /// that hold (<see cref="RollTake"/> for hands not held yet, whose rolls are not known and go the short way), past
+    /// what its upper arm can still take of it (<paramref name="helpA"/>, <paramref name="helpB"/>). No arrangement
+    /// suits both hands then: the hold is not for taking, or keeping, rather than a wrist wrung.
+    /// </param>
+    /// <param name="withA">
+    /// How much of the turning the second hand is to do, 0 to 1: a half where both arms are as calm as each other. An
+    /// arm its animation throws about, under an emote, does most of it, so the arrangement stays where the calm
+    /// hand lies easily and is not turned over by every swing of the other.
+    /// </param>
+    /// <param name="tighter"> How much short of as far as a wrist goes both have to stay for the answer to fit, in degrees. </param>
+    public static Vector3 ContactNormal(Vector3 forearmA, Vector3 palmA, Vector3 forearmB, Vector3 palmB, Vector3 fromAToB, Vector3 previous, Vector3 from, float rollA, float rollB, out int way, out bool fits,
+        RollHelp helpA = default, RollHelp helpB = default, float withA = 0.5f, float tighter = 0f)
     {
+        var (countsA, countsB) = (2f * Math.Clamp(withA, 0f, 1f), 2f * (1f - Math.Clamp(withA, 0f, 1f)));
         var around = Around(forearmA, forearmB);
         var helper = MathF.Abs(around.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
         var e1 = Vector3.Normalize(Vector3.Cross(around, helper));
@@ -143,9 +162,12 @@ internal static class HandShape
             var c = e1 * MathF.Cos(k * step) + e2 * MathF.Sin(k * step);
             var turnA = DeformMath.AngleDegrees(palmA, c);
             var turnB = DeformMath.AngleDegrees(palmB, -c);
-            var cost = turnA * turnA + turnB * turnB;
+            var cost = countsA * turnA * turnA + countsB * turnB * turnB;
 
-            // Rolled past half a turn on the way there, the hands count against it; the way with less of that is the way.
+            // Each hand's roll from its own palm at this direction, counted on from where the hands are going round one
+            // way or the other: rolled past half a turn on the way there, the hands count against it, and the way with
+            // less of that is the way. Hands not held yet go the short way. (Whether the wrists turn that far at all
+            // is for the answer's "fits" to say, below: it does not change which direction is best.)
             if (counted)
             {
                 var forward = RollCost(forwardA[k]) + RollCost(forwardB[k]);
@@ -153,13 +175,18 @@ internal static class HandShape
                 cost += MathF.Min(forward, back);
                 ways[k] = forward < back ? 1 : back < forward ? -1 : 0;
             }
+            else
+            {
+                forwardA[k] = backA[k] = Roll(forearmA, palmA, c);
+                forwardB[k] = backB[k] = Roll(forearmB, palmB, -c);
+            }
 
             // A palm facing along its own forearm needs the hand bent right back or forward at the wrist, which a
             // hand only does so far and which looks broken past that; rolling the forearm round does not. So
             // bending counts for more than turning.
             var bendA = WristBend(forearmA, c);
             var bendB = WristBend(forearmB, c);
-            cost += MathF.Min(BendCost * (bendA * bendA + bendB * bendB), BendMost);
+            cost += MathF.Min(BendCost * (countsA * bendA * bendA + countsB * bendB * bendB), BendMost);
 
             // The second hand belongs on the side the first palm faces.
             var wrongSide = MathF.Max(0f, -Vector3.Dot(c, apart));
@@ -183,12 +210,22 @@ internal static class HandShape
         var shift = bend > 1e-3f ? Math.Clamp(0.5f * (before - after) / bend, -0.5f, 0.5f) : 0f;
         var angle = (best + shift) * step;
         way = counted ? ways[best] : 0;
-        fits = !counted || MathF.Min(Farther(forwardA[best], forwardB[best]), Farther(backA[best], backB[best])) <= RollMost * Degree;
+
+        // Whether the wrists can turn that far.
+        var most = ((counted ? RollKeep : RollTake) - tighter) * Degree;
+        fits = MathF.Min(MathF.Max(Past(forwardA[best], most, helpA), Past(forwardB[best], most, helpB)), MathF.Max(Past(backA[best], most, helpA), Past(backB[best], most, helpB))) <= 0f;
         return e1 * MathF.Cos(angle) + e2 * MathF.Sin(angle);
     }
 
-    /// <summary> Past half a turn a palm rolled from its own is counted, and past this rules an arrangement out, in degrees. </summary>
+    /// <summary> Past half a turn a palm rolled from its own is counted against an arrangement, and past this rules a direction out, in degrees: so two hands that turn over go the way that brings them back. </summary>
     public const float RollFree = 180f, RollMost = 185f;
+
+    /// <summary>
+    /// How far a held wrist rolls round its forearm from its own palm at the most, in degrees, with the upper arm's
+    /// share taken off (see <see cref="RollHelp"/>): a hold that would need more is let go of; and how far for a hold
+    /// to begin. About what a forearm turns, with a margin: 85 to 90 degrees either way from a hand hanging palm in.
+    /// </summary>
+    public const float RollKeep = 185f, RollTake = 125f;
 
     /// <summary> What a hand rolled all of <see cref="RollMost"/> from its own palm counts for: more than anything else does. </summary>
     private const float RollWall = 4f * SwapPenalty;
@@ -198,6 +235,10 @@ internal static class HandShape
         var over = float.IsFinite(roll) ? MathF.Abs(roll) / Degree - RollFree : 0f;
         return over > 0f ? RollWall * over * over / ((RollMost - RollFree) * (RollMost - RollFree)) : 0f;
     }
+
+    /// <summary> How far past what its wrist turns, with what its upper arm can still add, a hand's roll is, in radians; nothing where the roll is not known. </summary>
+    private static float Past(float roll, float most, in RollHelp help)
+        => float.IsFinite(roll) ? MathF.Abs(roll) - most - MathF.Max(0f, help.Most - help.Taken * MathF.Sign(roll)) : 0f;
 
     private static float Farther(float a, float b) => MathF.Max(float.IsFinite(a) ? MathF.Abs(a) : 0f, float.IsFinite(b) ? MathF.Abs(b) : 0f);
 

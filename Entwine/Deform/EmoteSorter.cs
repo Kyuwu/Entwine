@@ -121,9 +121,6 @@ internal sealed class LoopHold
     private EmoteSeen held;
     private float missing;
 
-    /// <summary> The loop held, if any: what is told while the slots show nothing for a moment. </summary>
-    public EmoteSeen Held => held;
-
     /// <summary> What the character plays this frame, as far as anything that copies it goes. </summary>
     /// <param name="seen"> What its animation slots show this frame (see <see cref="EmoteSorter.Read"/>). </param>
     /// <param name="dt"> Seconds since the last step. </param>

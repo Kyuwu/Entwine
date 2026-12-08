@@ -144,7 +144,7 @@ internal sealed partial class SpotState
     public HandState? Wanted;
 
     /// <summary> A place for adults only, which takes part only while adult content is on. </summary>
-    public bool Adult => PartTemplates.IsAdult(Setup.Template);
+    public bool Adult => Facts.Adult;
 
     public SpotState(Member owner, SpotSetup setup)
     {
@@ -239,7 +239,7 @@ internal enum HandUse
 }
 
 /// <summary> One arm on one character whose hand can hold another character's hand. </summary>
-internal sealed class HandState
+internal sealed partial class HandState
 {
     public readonly Member Owner;
     public HandSetup Setup;
@@ -317,6 +317,35 @@ internal sealed class HandState
     public readonly float[] ClaspWrap = new float[HandGrip.Slots], ClaspFound = new float[HandGrip.Slots], ClaspSpeed = new float[HandGrip.Slots];
     public long ClaspStep = -10;
 
+    /// <summary> <see cref="ClaspWrap"/> as it was last shown: evened out between neighbouring fingers (see LinkEngine.EvenFingers). </summary>
+    public readonly float[] ClaspShown = new float[HandGrip.Slots];
+
+    /// <summary>
+    /// The fingers of a firm hold keep to where they closed (see LinkEngine.ClaspLooks): set once the hold has been firm
+    /// for a moment, until it loosens. Meanwhile where they close to is only looked for again once the other hand has
+    /// clearly moved against this one: from where its palm's middle was, in this hand bone's own axes (world metres),
+    /// and how it was turned against this hand, when it was last looked for.
+    /// </summary>
+    public bool ClaspKept;
+    public Vector3 ClaspAt;
+    public Quaternion ClaspTurn = Quaternion.Identity;
+
+    /// <summary> How long the hold has been firm, how long ago its fingers last looked for where to close, in seconds; and how much further than usual the other hand has to move before they look again (1 or more: a hold that keeps being moved about keeps its fingers still). </summary>
+    public float ClaspFirmFor, ClaspSince, ClaspLoose = 1f;
+
+    /// <summary> Scratch for this frame: 0 the fingers keep to where they closed, 1 they look for it as a hold coming together does, 2 they look for it now. </summary>
+    public int ClaspLook = 1;
+
+    /// <summary>
+    /// Since its fingers last looked: one of them had to open as the other hand came into it; the two hands have moved
+    /// against each other further than they look again for at rest; and for how long they have lain still, in seconds, with where the other hand
+    /// was and how it was turned as that began (as <see cref="ClaspAt"/> and <see cref="ClaspTurn"/>). The last three are kept on the first hand of the pair.
+    /// </summary>
+    public bool ClaspOpened, ClaspShifted;
+    public float ClaspStillFor;
+    public Vector3 ClaspStillAt;
+    public Quaternion ClaspStillTurn = Quaternion.Identity;
+
     // The arrangement of a held pair, kept on the hand with the lower Id: from this palm to the other, and
     // which way this hand's and the other hand's fingers point. World directions.
     public Vector3 Contact, ContactFingers, ContactFingersOther;
@@ -359,8 +388,29 @@ internal sealed class HandState
     public Vector3 MadeAlong;
     public bool Made;
 
-    /// <summary> Seconds since this hand's hold last found no arrangement that both wrists could turn to (see <see cref="HandShape.RollMost"/>). </summary>
-    public float TooFarFor = float.MaxValue;
+    /// <summary>
+    /// How far a free hand is kept from where the animation has it, so it does not hang inside another body's hand, in
+    /// its own body's model space (see LinkEngine.KeepClear). Zero most of the time.
+    /// </summary>
+    public Vector3 Clear;
+
+    /// <summary>
+    /// How far the place where this hand and the hand it holds meet is moved aside, in world metres, so their hold does
+    /// not sit in another pair's (see LinkEngine.KeepClear): the same on both hands of the pair. And how much of it
+    /// showed on this hand last frame.
+    /// </summary>
+    public Vector3 MeetAside, MeetAsideShown;
+
+    /// <summary> How much the hand's own animation moves its arm about, in degrees a second, with the forearm's and the palm's directions (model space) and the step that goes with (see LinkEngine.Restless). </summary>
+    public float Restless;
+    public Vector3 RestlessForearm, RestlessPalm;
+    public long RestlessStep = -10;
+
+    /// <summary>
+    /// How far round the line from its shoulder to its wrist a held arm's elbow was swung last frame, in radians, so the
+    /// upper arm takes a share of the hand's roll (see LinkEngine.ShoulderFrom). Goes with <see cref="ArmStep"/>.
+    /// </summary>
+    public float ShoulderRoll;
 
     // The arm of a holding hand as it was written last frame, in model space: which side of the shoulder-to-wrist
     // line the elbow was on, and how the upper arm and forearm bones were turned. An arm goes on from there.
@@ -442,6 +492,15 @@ internal sealed class HandState
     /// <summary> Scratch for this frame's pairing: how its hold scores, when the hold is still to be had this frame (then <see cref="HoldStep"/> is this frame's). </summary>
     public float HoldScore;
     public long HoldStep = -10;
+
+    /// <summary>
+    /// How far this hand's body has turned in the quick turn it is making, in radians, either way (zero while it walks
+    /// straight on or round a bend); how long ago it last turned quickly, in seconds; and the way it faced last frame,
+    /// with the step that was (see LinkEngine.MeasureTurn).
+    /// </summary>
+    public float QuickTurn, QuickQuiet;
+    public Vector3 LastFront;
+    public long LastFrontStep = -10;
 
     /// <summary> The spot this hand is to rest on this frame, and the one it rests on, when it touches instead of holding. </summary>
     public SpotState? WantedSpot, Spot;
@@ -563,6 +622,24 @@ internal sealed class HandState
     /// </summary>
     public Vector3 LetGoModel, LetGoPalm, LetGoFingers;
     public float LetGoShare, LetGoShareVelocity;
+
+    /// <summary>
+    /// Where the hold had the hand last frame, the palm and the fingers there (model space), and the step that was: two
+    /// walking hand in hand that turn apart let go from there, so a body snapping round in a frame does not throw the arm
+    /// round with it first.
+    /// </summary>
+    public Vector3 HeldModel, HeldPalm, HeldFingers;
+    public long HeldModelStep = -10;
+
+    /// <summary> Walking hand in hand, how far from where both arms hold comfortably the hands meet, in metres, as the hold goes by it: rising quickly, falling back slowly (see LinkEngine.StrainRise). </summary>
+    public float Strain;
+
+    /// <summary> A held arm as it was last written: how far past bending sideways its elbow was bent round its hinge, in degrees, and the step that was (see LinkEngine.Wrung). </summary>
+    public float Wrung;
+    public long WrungStep = -10;
+
+    /// <summary> How long ago, in seconds, the strain as it is this moment last came up to <see cref="Strain"/>: it only falls back once that is a step ago (see LinkEngine.StrainHold). </summary>
+    public float StrainFor;
 
     /// <summary>
     /// What this hand's player asks of it this moment: a pet or a hold on a place of another body. Set by
@@ -885,12 +962,22 @@ internal sealed partial class LinkEngine
     /// </summary>
     private const float StayFactor = 1.25f;
 
+    /// <summary>
+    /// The same walking hand in hand: how much further apart than they take hold, in metres, the two hands beside each
+    /// other still hold firmly, and from how much further there is no hold. One of the two half a step behind or ahead
+    /// for a moment, as the user steers (a flick of 45 degrees leaves a companion 40 cm behind until it has come round),
+    /// has the hands that much further apart where the animation has them; the arms reach that far with ease, and what
+    /// arms do not do is for <see cref="Strain"/> and how far they reach to say. 0.19.1's fix let go at half the grab
+    /// distance more, on every such turn.
+    /// </summary>
+    private const float WalkLagFirm = 0.25f, WalkLagMost = 0.5f;
+
     private static readonly string TooManyBones = $"at most {PlugSolver.MaxBones} chain bones";
 
     private readonly PlugSolver scratch = new();
     private readonly List<HandState> freeHands = new();
-    private readonly List<(float Score, HandState A, HandState B)> handPairs = new();
-    private readonly List<(float Score, HandState A, HandState B)> handSwitches = new();
+    private readonly List<(HandState Hand, Vector3 From, Vector3 To, float Radius, bool Free, bool Moves)> clearHands = new();
+    private readonly List<(int First, int Second, bool Moves)> clearPairs = new();
 
     private float testWeight, testVelocity;
     private long stepCount;
@@ -940,6 +1027,47 @@ internal sealed partial class LinkEngine
 
     /// <summary> How far two holds between the same two bodies may cross (see Crossing), in metres. </summary>
     public const float CrossTake = 0.03f, CrossKeep = 0.10f;
+
+    // Which hands of two bodies hold each other, by where the two stand (see Paired).
+
+    /// <summary> Two face each other when their fronts are further round from each other than this, as a cosine: about 120 degrees for a hold to begin, 100 for one that is on. </summary>
+    public const float FaceTake = -0.5f, FaceKeep = -0.17f;
+
+    /// <summary>
+    /// How far over on a hand's far side the other body's middle may be, in half shoulder widths, for that hand to hold
+    /// it while the two do not face each other: about as far as somebody standing almost straight behind; further for a
+    /// hold that is on. Side by side the other is three half widths and more over, so only the near hands hold. One
+    /// standing well behind (more than <see cref="FarAhead"/> as far behind as over to the side) may be further over.
+    /// </summary>
+    public const float FarTake = 1.1f, FarKeep = 1.5f, FarAhead = 0.6f;
+
+    /// <summary>
+    /// Walking hand in hand, how far over on each hand's own side the other body's middle has to be, in half shoulder
+    /// widths: clearly beside it for a hold to begin, on its side at all for one that is on.
+    /// </summary>
+    public const float WalkSideTake = 0.6f, WalkSideKeep = 0.25f;
+
+    /// <summary>
+    /// Walking hand in hand, how long two hands that let go of each other wait before they take each other again, in
+    /// seconds: one turning round lets go and takes hold again once beside the other, not a moment later.
+    /// </summary>
+    public const float WalkRetakeAfter = 0.6f;
+
+    /// <summary> Two bodies whose shoulders come together or go apart faster than this, in metres a second, are walking past each other: their hands have not stayed close to take hold (see TakeAfter). </summary>
+    public const float PassingSpeed = 1f;
+
+    /// <summary> Walking hand in hand, how much longer taking hold takes for each metre the hand reaches out from where the animation has it, in seconds, and at most. </summary>
+    public const float WalkReachSlower = 1f, WalkReachSlowest = 0.5f;
+
+    /// <summary> Walking hand in hand, how far short of each other the arms may fall, reaching as far as they go, before the hold is gone, in metres (see UpdateHand). </summary>
+    public const float WalkShortTo = 0.03f;
+
+    /// <summary>
+    /// Two hands that let go of each other a moment ago (within <see cref="HandRetakeWithin"/> seconds), not for an emote,
+    /// take each other again only this much closer than the grab distance, as a share of it: hands at the edge of the
+    /// grab distance otherwise take and let go of each other every second or two. Back close, they take hold as ever.
+    /// </summary>
+    public const float RetakeShare = 0.8f, HandRetakeWithin = 2f;
 
     /// <summary>
     /// How fast a hold takes in that the animation swings the two hands apart, in grab distances a second. An
@@ -1058,8 +1186,9 @@ internal sealed partial class LinkEngine
     private readonly Dictionary<(int, int), (float Seconds, long Step)> hugsNear = new();
     private readonly List<(float Score, Member A, Member B)> hugPairs = new();
 
-    // How long each pair of free hands has been within reach of each other, and the step that was last seen.
-    private readonly Dictionary<(int, int), (float Seconds, long Step)> handsNear = new();
+    // How long each pair of free hands has been within reach of each other, the step that was last seen, and how far
+    // apart the two shoulders were then.
+    private readonly Dictionary<(int, int), (float Seconds, long Step, float Apart)> handsNear = new();
 
     // How long a hand that holds one partner, or just let go of one, has had another, clearly better one within reach:
     // by the hand and that other, and the step that was last seen. See MaySwitch.
@@ -1099,7 +1228,7 @@ internal sealed partial class LinkEngine
         skins.Clear();
     }
 
-    public void Step(IReadOnlyList<Member> members, bool enabled, float blendTime, in TestMotion test, float dt, bool handsEnabled = true)
+    public void Step(List<Member> members, bool enabled, float blendTime, in TestMotion test, float dt, bool handsEnabled = true)
     {
         stepCount++;
         foreach (var member in members)
@@ -1171,12 +1300,22 @@ internal sealed partial class LinkEngine
                 UpdatePlug(plug, members, enabled, blendTime, dt);
         }
 
+        // A plug in its climax swells where it has just been bent (see Climax.cs).
+        foreach (var member in members)
+        {
+            foreach (var plug in member.Plugs)
+                WritePump(plug);
+        }
+
         // A place along a plug goes where the plug has just been bent (see Stroke.cs).
         RereadShafts(members);
 
         SenseEntering(members, enabled, dt);
         PairHands(members, enabled && handsEnabled, dt);
         PairSpots(members, enabled && handsEnabled, dt);
+
+        // Hands that hold nothing keep clear of other bodies' hands, before any arm is moved.
+        KeepClear(members, enabled && handsEnabled, dt);
 
         var any = testWeight > 0f || gazing;
         foreach (var member in members)
@@ -1208,12 +1347,12 @@ internal sealed partial class LinkEngine
                     UpdateHand(hand, blendTime, dt);
                 hand.Use = Moving(hand);
                 RememberShown(hand);
-                any |= hand.Weight > 0f;
+                any |= hand.Weight > 0f || hand.Clear != Vector3.Zero;
             }
 
             // A hug fades out too, also between characters whose hands take no part; and a body goes on swinging
             // after the hand that petted it has gone.
-            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active;
+            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active || member.Climax.Shows || member.React.Peak > 0f;
         }
 
         // Hands held palm to palm close their fingers onto each other once both arms are where they go.
@@ -1225,7 +1364,7 @@ internal sealed partial class LinkEngine
         HasWeight = any;
     }
 
-    private static bool Contains(IReadOnlyList<Member> members, Member member)
+    private static bool Contains(List<Member> members, Member member)
     {
         for (var i = 0; i < members.Count; i++)
         {
@@ -1429,7 +1568,7 @@ internal sealed partial class LinkEngine
         // A chest made larger, by the game's own slider or by a body scaling plugin, stands out further from its
         // bone by as much as the bone is scaled: the place goes out with the skin instead of staying inside it.
         var depth = spot.Setup.Depth;
-        if (spot.Setup.Bone.StartsWith("j_mune_", StringComparison.Ordinal))
+        if (spot.Facts.OnChest)
             depth *= Math.Clamp(MathF.Max(at.Scale.X, MathF.Max(at.Scale.Y, at.Scale.Z)), 1f, 3f);
 
         // Where the body's own models were measured, the place lies on the skin they show instead of on the guess.
@@ -1605,7 +1744,7 @@ internal sealed partial class LinkEngine
         socket.ChannelCount = count;
     }
 
-    private static void DropStaleTargets(IReadOnlyList<Member> members)
+    private static void DropStaleTargets(List<Member> members)
     {
         foreach (var member in members)
         {
@@ -1765,7 +1904,7 @@ internal sealed partial class LinkEngine
     /// <summary> How much a plug is held in its socket, 0 to 1: it was in a moment ago, at any depth, and shows. </summary>
     private static float HeldIn(PlugState plug) => plug.Target == null ? 0f : plug.InsideMemory * DeformMath.SmoothStep(0.05f, 0.4f, plug.Weight);
 
-    private void UpdatePlug(PlugState plug, IReadOnlyList<Member> members, bool enabled, float blendTime, float dt)
+    private void UpdatePlug(PlugState plug, List<Member> members, bool enabled, float blendTime, float dt)
     {
         var owner = plug.Owner;
         if (plug.SinceLetGo < float.MaxValue)
@@ -1789,7 +1928,7 @@ internal sealed partial class LinkEngine
         freeSkips.Clear();
         plug.Nearest = null;
         plug.NearestDistance = float.MaxValue;
-        if (want)
+        if (want && scratch.MeasureChain(rest, settings))
         {
             var metresPerUnit = owner.Editor!.WorldPerModel;
             foreach (var other in members)
@@ -1797,15 +1936,33 @@ internal sealed partial class LinkEngine
                 if (ReferenceEquals(other, owner) || !other.Ready || other.NoAdult || !MayLink(owner, other))
                     continue;
 
+                // How wide an opening on this body is, in the plug's own body's measure (as in TargetFor).
+                var opening = SocketOpening * other.Editor!.WorldPerModel / MathF.Max(metresPerUnit, 1e-4f);
                 foreach (var socket in other.Sockets)
                 {
                     if (!socket.Setup.Enabled || !socket.Found)
                         continue;
 
+                    // One far out of reach (most of them, among many characters) counts for nothing but being the
+                    // nearest one for the window to name: how far and at what angle, and no more is worked out.
+                    var at = owner.Editor!.ToModel(socket.WorldPos);
+                    if (!ReferenceEquals(socket, plug.Target) && !ReferenceEquals(socket, plug.Candidate) && scratch.OutOfSight(at, opening, settings, out var far))
+                    {
+                        if (far * metresPerUnit < plug.NearestDistance)
+                        {
+                            plug.Nearest = socket;
+                            plug.NearestDistance = far * metresPerUnit;
+                            plug.NearestAngle = scratch.AngleTo(at);
+                            plug.ReachWorld = settings.RangeFactor * scratch.Length * metresPerUnit;
+                        }
+
+                        continue;
+                    }
+
                     // Choosing needs only how far, how far off the line and how strongly; the chain itself is only
                     // bent for the socket it goes to, further down.
-                    var target = TargetFor(plug, socket, owner.Editor!.ToModel(socket.WorldPos));
-                    if (!scratch.Assess(rest, target, settings))
+                    var target = TargetFor(plug, socket, at);
+                    if (!scratch.AssessSocket(rest, target, settings))
                         continue;
 
                     if (scratch.Distance * metresPerUnit < plug.NearestDistance)
@@ -2505,8 +2662,9 @@ internal sealed partial class LinkEngine
     public static Vector3 MeetingPoint(HandState a, HandState b, out float outOfReach)
     {
         var meet = (a.GripWorld + b.GripWorld) * 0.5f;
+        var walk = WalkHolds(a, b);
         for (var pass = 0; pass < 24; pass++)
-            meet = (Pull(meet, a) + Pull(meet, b)) * 0.5f;
+            meet = walk ? (Pull(Comfortable(meet, a, false), a) + Pull(Comfortable(meet, b, false), b)) * 0.5f : (Pull(meet, a) + Pull(meet, b)) * 0.5f;
 
         outOfReach = MathF.Max(
             MathF.Max(0f, Vector3.Distance(meet, a.ShoulderWorld) - a.ReachWorld),
@@ -2517,6 +2675,82 @@ internal sealed partial class LinkEngine
     /// <summary> How far apart a hold takes its two hands to be: see <see cref="HandState.HeldGap"/>. Without a hold, how far apart they are. </summary>
     private static float HeldGapOf(HandState a, HandState b)
         => a.HeldGap >= 0f && ReferenceEquals(a.Partner, b) ? a.HeldGap : Vector3.Distance(a.GripWorld, b.GripWorld);
+
+    /// <summary>
+    /// Walking hand in hand, the nearest point to <paramref name="point"/> where an arm holds a hand walking along: out
+    /// at its own side, at least <see cref="WalkHeldOut"/> half shoulder widths out from under its shoulder, and no
+    /// further behind its shoulder than an arm <see cref="WalkHeldBack"/> degrees back reaches, so the arm hangs and
+    /// swings at its side instead of being wrung back or pulled in behind the hip to a hand that hangs higher or lower
+    /// than its own. Both are flat limits, so where the hands meet moves smoothly as the bodies move. Judging how
+    /// strained a hold is (<paramref name="strict"/>, see <see cref="Strain"/>) it also keeps no nearer the shoulder
+    /// than <see cref="WalkHeldNear"/> of its reach, as an arm folded up; that is no limit where the hands meet, as
+    /// two such limits at once would leave the meeting point jumping between them. None of it is ever tighter than
+    /// the animation's own arm: one swung back, bent up as it runs or brought in is as comfortable as the animation has it.
+    /// </summary>
+    private static Vector3 Comfortable(Vector3 point, HandState hand, bool strict)
+    {
+        if (!OwnFrame(hand, out var side, out var front, out var half))
+            return point;
+
+        // Never less than the animation itself has the hand: an arm swung back, bent up as it runs or brought in.
+        var own = hand.GripWorld - hand.ShoulderWorld;
+        var from = point - hand.ShoulderWorld;
+        var least = MathF.Min(half * WalkHeldOut, Vector3.Dot(own, side));
+        var outward = Vector3.Dot(from, side);
+        if (outward < least)
+            from += side * (least - outward);
+
+        // Where the hands meet, the arm comes up to that limit gently, over the last WalkHeldSoft of its reach: the other
+        // arm takes over the way that is left little by little, not all at once in the frame this one stops.
+        var back = -Vector3.Dot(from, front);
+        var most = MathF.Max(hand.ReachWorld * MathF.Sin(WalkHeldBack * DeformMath.RadiansPerDegree), -Vector3.Dot(own, front));
+        var knee = strict ? 0f : hand.ReachWorld * WalkHeldSoft;
+        if (knee > 1e-5f && back > most - knee)
+            from += front * (back - (most - knee + knee * MathF.Tanh((back - (most - knee)) / knee)));
+        else if (back > most)
+            from += front * (back - most);
+
+        var near = MathF.Min(hand.ReachWorld * WalkHeldNear, own.Length() * 0.95f);
+        var distance = from.Length();
+        if (strict && distance < near && distance > 1e-5f)
+            from *= near / distance;
+        return float.IsFinite(from.X + from.Y + from.Z) ? hand.ShoulderWorld + from : point;
+    }
+
+    /// <summary> How far, in metres, a hand held at <paramref name="point"/> is from where it holds a hand comfortably walking along (see <see cref="Comfortable"/>). </summary>
+    private static float Strain(HandState hand, Vector3 point) => Vector3.Distance(point, Comfortable(point, hand, true));
+
+    /// <summary>
+    /// Walking hand in hand, how far behind the line of its shoulders an arm holds the other's hand at most, in degrees
+    /// seen from its shoulder; how near its shoulder at the least, as a share of its reach (an elbow bent to about a right
+    /// angle, as the smaller of two holds a much bigger one's hand); and how far out from under its shoulder at the
+    /// least, in half shoulder widths (see <see cref="Comfortable"/>). The bigger companion, standing a little short of
+    /// its spot, held its hand loosely at 0.8 of the reach.
+    /// </summary>
+    public const float WalkHeldBack = 25f, WalkHeldNear = 0.7f, WalkHeldOut = 0.1f;
+
+    /// <summary> Over how much of its reach, short of how far behind it an arm holds a hand walking along, it comes up to that limit, as a share (see <see cref="Comfortable"/>). </summary>
+    public const float WalkHeldSoft = 0.15f;
+
+    /// <summary>
+    /// Walking hand in hand, how far from where both arms hold comfortably the hands may meet, in metres, before the hold
+    /// loosens, and from how far on there is none: hands that hang too far apart in height for both, as with one much
+    /// bigger, do not strain the arms to meet.
+    /// </summary>
+    public const float StrainFrom = 0.04f, StrainTo = 0.12f;
+
+    /// <summary> Walking hand in hand, how far past sideways a held elbow may be bent round its hinge, in degrees, before the hold loosens, and from how far on there is none (see <see cref="Strain"/>). </summary>
+    public const float WrungFrom = 0f, WrungTo = 10f;
+
+    /// <summary>
+    /// How that strain is taken in: it rises over about this many seconds; it stays at the most it came to for as long as
+    /// a step of walking takes (two swings of the arms), so a hold strained at one moment of every step stays as loose as
+    /// that all along instead of loosening and tightening with every swing; and then it falls back at this many metres a
+    /// second, so once the arms are at ease again, as a companion that fell behind on a bend is beside its user once more,
+    /// the hold is firm again within about a second (0.19's fix fell back at 0.03, which kept a hand off for 3.5 s).
+    /// </summary>
+    private const float StrainRise = 0.2f, StrainHold = 1.0f, StrainFall = 0.3f;
+
 
     /// <summary> The point itself when the hand can get there, otherwise the nearest point it can get to. </summary>
     private static Vector3 Pull(Vector3 point, HandState hand)
@@ -2566,6 +2800,95 @@ internal sealed partial class LinkEngine
 
         // Behind the back: behind the shoulders and in over the body at once.
         return !(behind > hand.ReachWorld * (keep ? BehindKeep : BehindTake) && inward > half * (keep ? BehindInKeep : BehindInTake));
+    }
+
+    /// <summary>
+    /// Walking hand in hand, how far round behind the line of a body's shoulders the other body's middle may be, seen
+    /// from its own middle, in degrees: about 20 for a hold to begin, 45 to keep on, so a flick of 45 degrees away from
+    /// the other, as when steering, keeps hold while the other catches up (see <see cref="FallenBehind"/>).
+    /// </summary>
+    public const float WalkBackTake = 20f, WalkBackKeep = 45f;
+
+    /// <summary> Walking hand in hand, how far ahead of the line of a body's shoulders the other's middle may be, seen from its own middle, in degrees: for a hold to begin, and to keep on (see <see cref="FallenBehind"/>). </summary>
+    public const float WalkAheadTake = 45f, WalkAheadKeep = 60f;
+
+    /// <summary>
+    /// Walking hand in hand, the two face the same way within this, as a cosine: about 60 degrees for a hold to begin, 80
+    /// to keep on. One turned right round beside the other is not walking with it, whichever hands are nearest.
+    /// </summary>
+    public const float WalkFaceTake = 0.5f, WalkFaceKeep = 0.17f;
+
+    /// <summary>
+    /// Walking hand in hand, a body turning faster than this, in radians a second (about 200 degrees), is making a quick
+    /// turn, as with a key or the stick, the mouse flicked, or snapping round; walking round a bend, mouse-steered too, is
+    /// slower. A quick turn is over once the body has turned slower than that for <see cref="WalkTurnPause"/> seconds.
+    /// </summary>
+    public const float WalkTurnQuick = 3.5f, WalkTurnPause = 0.15f;
+
+    /// <summary>
+    /// Walking hand in hand, how far a body may turn in one quick turn and still hold, in degrees: a flick of up to 45
+    /// degrees, as when steering, keeps hold; a street corner, turning round or snapping about lets go as it gets past
+    /// this, before the arms are wrung round with the turn (see <see cref="WalkTurnQuick"/>). A new hold does not begin
+    /// once a quick turn has gone further than <see cref="WalkTurnedTake"/>.
+    /// </summary>
+    public const float WalkTurnedKeep = 55f, WalkTurnedTake = 20f;
+
+    /// <summary>
+    /// Keeps <see cref="HandState.QuickTurn"/>: how far the hand's body has turned in the quick turn it is making, from the
+    /// way its model faces, so the sway of the shoulders as it walks does not count (see <see cref="WalkTurnQuick"/>).
+    /// </summary>
+    private void MeasureTurn(HandState hand, float dt)
+    {
+        if (!hand.Standard || hand.Owner.Editor is not { } editor)
+            return;
+
+        var front = editor.DirectionToWorld(Vector3.UnitZ);
+        front.Y = 0f;
+        if (!float.IsFinite(front.X + front.Z) || front.LengthSquared() < 1e-8f)
+            return;
+
+        front = Vector3.Normalize(front);
+        if (hand.LastFrontStep == stepCount - 1 && dt > 0f)
+        {
+            var turn = MathF.Atan2(Vector3.Cross(hand.LastFront, front).Y, Vector3.Dot(hand.LastFront, front));
+            if (MathF.Abs(turn) >= WalkTurnQuick * dt)
+            {
+                if (MathF.Sign(turn) != MathF.Sign(hand.QuickTurn))
+                    hand.QuickTurn = 0f;
+                (hand.QuickTurn, hand.QuickQuiet) = (hand.QuickTurn + turn, 0f);
+            }
+            else if ((hand.QuickQuiet += dt) > WalkTurnPause)
+            {
+                hand.QuickTurn = 0f;
+            }
+        }
+        else
+        {
+            (hand.QuickTurn, hand.QuickQuiet) = (0f, 0f);
+        }
+
+        if (!float.IsFinite(hand.QuickTurn + hand.QuickQuiet))
+            (hand.QuickTurn, hand.QuickQuiet) = (0f, 0f);
+        (hand.LastFront, hand.LastFrontStep) = (front, stepCount);
+    }
+
+    /// <summary> Walking hand in hand, this hand's body has turned too far in the quick turn it is making to hold, or to take hold (see <see cref="WalkTurnedKeep"/>). </summary>
+    private static bool TurnedAway(HandState hand, bool keep)
+        => MathF.Abs(hand.QuickTurn) > (keep ? WalkTurnedKeep : WalkTurnedTake) * DeformMath.RadiansPerDegree;
+
+    /// <summary>
+    /// Walking hand in hand, the other body has fallen behind this hand's, or this one has turned away from it, by its
+    /// middle as seen from this body's middle (<paramref name="toward"/>, <paramref name="ahead"/>; see Toward): further
+    /// round behind the line of the shoulders than <see cref="WalkBackTake"/> or <see cref="WalkBackKeep"/>, or ahead of
+    /// it than <see cref="WalkAheadTake"/> or <see cref="WalkAheadKeep"/>. That is how far a body has turned away from the
+    /// other, or let it fall behind, however quickly: a flick of the stick or the mouse while walking on turns a body
+    /// quickly but not far, and the two walk on hand in hand. The arms' own swing has no say in it either, so a hold does
+    /// not come and go with every step.
+    /// </summary>
+    private static bool FallenBehind(float toward, float ahead, bool keep)
+    {
+        var behind = MathF.Atan2(-ahead, MathF.Max(toward, 1e-4f));
+        return behind > (keep ? WalkBackKeep : WalkBackTake) * DeformMath.RadiansPerDegree || -behind > (keep ? WalkAheadKeep : WalkAheadTake) * DeformMath.RadiansPerDegree;
     }
 
     /// <summary> The sine of how far behind the shoulders a hand may still go for a pet or a hold: about 20 degrees to begin, 35 to keep on. </summary>
@@ -2677,31 +3000,119 @@ internal sealed partial class LinkEngine
         => Vector3.Distance(a.ShoulderWorld, b.ShoulderWorld) + Vector3.Distance(otherA.ShoulderWorld, otherB.ShoulderWorld)
            - Vector3.Distance(a.ShoulderWorld, otherB.ShoulderWorld) - Vector3.Distance(otherA.ShoulderWorld, b.ShoulderWorld);
 
-    /// <summary> Two face each other, for <see cref="CrossesOver"/>, when their fronts are further round from each other than this, as a cosine: about 120 degrees for a hold to begin, 100 for one that is on. </summary>
-    public const float FacingTake = -0.5f, FacingKeep = -0.17f;
-
-    /// <summary> Face to face, how far over on a hand's own side the other body's middle has to be, in half shoulder widths, for a same-side pair to hold (see <see cref="CrossesOver"/>). </summary>
-    public const float SameSideTake = 1.1f, SameSideKeep = 0.95f;
-
     /// <summary>
-    /// Face to face, a same-side pair (right in right, left in left) reaches across in front of both bodies unless the
-    /// other stands well over on that side: the mirror pair is the one there. True for such a pair, which does not hold.
+    /// Whether two hands of two bodies make a pair as people hold hands, by where the bodies stand. Face to face any
+    /// pair may (which ones is for <see cref="Crossing"/> and <see cref="Sits"/> to say). Otherwise each hand holds
+    /// the other body only from its own side: side by side only the two hands nearest each other hold, never a hand
+    /// reaching across its own body or round behind its back for one further off, and never both pairs at once. One
+    /// standing almost straight behind the other may hold either hand, each the one on its own side (see
+    /// <see cref="Crossing"/>). Walking hand in hand (<see cref="WalkHolds"/>) only the two hands beside each other
+    /// hold, and only while the two walk beside each other, facing the same way, neither fallen behind nor turned away
+    /// (see <see cref="FallenBehind"/>), nor right in a quick turn of more than a flick (see <see cref="TurnedAway"/>):
+    /// how far the bodies turn decides, not how fast. A hold that is on keeps on a little further than a new one
+    /// begins (<paramref name="keep"/>). Any limb but the game's two arms always pairs.
     /// </summary>
-    private static bool CrossesOver(HandState a, HandState b, bool keep)
+    private static bool Paired(HandState a, HandState b, bool keep)
     {
-        if (a.IsRight != b.IsRight || !OwnFrame(a, out var sideA, out var frontA, out var halfA) || !OwnFrame(b, out var sideB, out var frontB, out var halfB))
-            return false;
-        if (Vector3.Dot(frontA, frontB) >= (keep ? FacingKeep : FacingTake))
+        if (!Toward(a, b, out var towardA, out var aheadA, out var frontA) || !Toward(b, a, out var towardB, out var aheadB, out var frontB))
+            return true;
+
+        if (WalkHolds(a, b))
+        {
+            // The user's hand on the side the host walks the companion on, and the companion's hand toward the user.
+            var (user, companion) = a.Owner.HandInHand && b.Owner.IsLocal ? (b, a) : (a, b);
+            var onRight = companion.Owner.HandInHandSide;
+            if (onRight != 0 && (user.IsRight != onRight > 0 || companion.IsRight == onRight > 0))
+                return false;
+
+            var least = keep ? WalkSideKeep : WalkSideTake;
+            return towardA > least && towardB > least && Vector3.Dot(frontA, frontB) >= (keep ? WalkFaceKeep : WalkFaceTake)
+                   && !FallenBehind(towardA, aheadA, keep) && !FallenBehind(towardB, aheadB, keep) && !TurnedAway(a, keep) && !TurnedAway(b, keep);
+        }
+
+        // Each reaching across its own body to the other, who stands on its far side: the arms cross, as the wrong way
+        // round a ring of three (my left in the right hand of the one on my right). Face to face a mirror pair never is.
+        var far = keep ? BothFarKeep : BothFarTake;
+        if (towardA < -far && towardB < -far)
             return false;
 
-        var middleA = a.ShoulderWorld - sideA * halfA;
-        var middleB = b.ShoulderWorld - sideB * halfB;
-        var least = keep ? SameSideKeep : SameSideTake;
-        return Vector3.Dot(middleB - middleA, sideA) < least * halfA || Vector3.Dot(middleA - middleB, sideB) < least * halfB;
+        if (a.IsRight == b.IsRight)
+        {
+            // Face to face a same-side pair (right in right, left in left) reaches across in front of both, unless the
+            // other stands well over on that side: there the mirror pair is the one. Judged with less of a turn for a
+            // hold to begin than to keep on, so a hold that began is not let go the next moment.
+            var facing = -Vector3.Dot(frontA, frontB);
+            var least = MathF.Min(towardA, towardB);
+            if (facing > (keep ? SameFaceKeep : SameFaceTake) && least < (keep ? SameSideKeep : SameSideTake))
+                return false;
+
+            // Turned well toward each other (not one behind the other), no same-side hold where either hand reaches to
+            // the other body on its far side: in a ring that is the neighbour's far hand.
+            if (facing > (keep ? ReachFaceKeep : ReachFaceTake) && least < -(keep ? ReachKeep : ReachTake))
+                return false;
+        }
+
+        if (Vector3.Dot(frontA, frontB) < (keep ? FaceKeep : FaceTake))
+            return true;
+
+        var most = keep ? FarKeep : FarTake;
+        return !FarSide(towardA, aheadA, most) && !FarSide(towardB, aheadB, most);
     }
 
-    /// <summary> Either hand let go a moment ago because no arrangement suited both wrists (see <see cref="TooFarRest"/>). </summary>
-    private static bool TooFar(HandState a, HandState b) => a.TooFarFor < TooFarRest || b.TooFarFor < TooFarRest;
+    /// <summary> How far over on their far sides both hands of a pair may have the other body, in half shoulder widths, for a hold to begin and to keep on (see <see cref="Paired"/>). </summary>
+    public const float BothFarTake = 0.5f, BothFarKeep = 0.8f;
+
+    /// <summary>
+    /// Face to face (fronts further round from each other than these, as minus the cosine: 90 degrees for a hold to begin,
+    /// 100 to keep on), how far over on each hand's own side the other body's middle has to be, in half shoulder widths,
+    /// for a same-side pair to hold (see <see cref="Paired"/>).
+    /// </summary>
+    public const float SameFaceTake = 0f, SameFaceKeep = 0.17f, SameSideTake = 1.1f, SameSideKeep = 0.95f;
+
+    /// <summary> Turned toward each other further than these (60 and 70 degrees), how far a same-side pair's hands may have the other body on their far sides (see <see cref="Paired"/>). </summary>
+    public const float ReachFaceTake = -0.5f, ReachFaceKeep = -0.34f, ReachTake = 0.5f, ReachKeep = 0.8f;
+
+    /// <summary> The middle of the line of a hand's body's shoulders, or its own shoulder where the other arm is not there. </summary>
+    private static Vector3 BodyMiddle(HandState hand) => OtherArm(hand) is { } other ? (hand.ShoulderWorld + other.ShoulderWorld) * 0.5f : hand.ShoulderWorld;
+
+    /// <summary> The other body stands over on a hand's far side, further than <paramref name="most"/> half shoulder widths, and not well in front or behind (see <see cref="FarAhead"/>). </summary>
+    private static bool FarSide(float toward, float ahead, float most) => toward < -most && -toward > MathF.Abs(ahead) * FarAhead;
+
+    /// <summary>
+    /// Where the other body's middle is from the middle of this hand's body, in half shoulder widths: how far over on
+    /// the hand's own side (below zero: on its far side), along the line of the shoulders, and how far in front; and
+    /// the front of the hand's own upper body. False for a limb that has no side.
+    /// </summary>
+    private static bool Toward(HandState hand, HandState other, out float toward, out float ahead, out Vector3 front)
+    {
+        toward = ahead = 0f;
+        if (!OwnFrame(hand, out var side, out front, out var half) || !OwnFrame(other, out var otherSide, out _, out var otherHalf))
+            return false;
+
+        var middle = hand.ShoulderWorld - side * half;
+        var apart = other.ShoulderWorld - otherSide * otherHalf - middle;
+        toward = Vector3.Dot(apart, side) / MathF.Max(half, 1e-4f);
+        ahead = Vector3.Dot(apart, front) / MathF.Max(half, 1e-4f);
+        return float.IsFinite(toward + ahead);
+    }
+
+    /// <summary>
+    /// How close two hands have to come to take hold, in metres: the larger of their grab distances. Walking hand in
+    /// hand with a companion whose hands hang higher or lower than the user's, it walks further out (see
+    /// <see cref="MoreBeside"/>) and the two hands hang that much further apart: that much more, so its hand is held as
+    /// one of the same size is.
+    /// </summary>
+    private static float GrabOf(HandState a, HandState b)
+    {
+        var grab = MathF.Max(a.Setup.GrabDistance, b.Setup.GrabDistance);
+        if (!WalkHolds(a, b))
+            return grab;
+
+        var apart = HangOf(b) - HangOf(a);
+        var more = MoreBeside(apart, apart > 0f ? a.ReachWorld : b.ReachWorld);
+        var further = MathF.Sqrt(more * more + MathF.Max(0f, MathF.Abs(apart) - HandsLevelWithin) * MathF.Max(0f, MathF.Abs(apart) - HandsLevelWithin));
+        return float.IsFinite(further) ? grab + further : grab;
+    }
 
     /// <summary> The other two arms of these two bodies are to hold each other this frame, and this hold would cross that one. </summary>
     private static bool CrossesTheOther(HandState a, HandState b)
@@ -2716,27 +3127,42 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary>
-    /// Decides which hands should hold which. Two hands that are holding stay together; nobody else can take
-    /// either of them. The rest pair up closest first, every hand in at most one pair. No hold is taken, and none
-    /// kept, that has a hand across its own body or behind its own back (see <see cref="Sits"/>), and two bodies
-    /// never hold both hands with their arms crossed (see <see cref="Crossing"/>).
+    /// Decides which hands should hold which. Two hands that are holding firmly stay together; nobody else can take
+    /// either of them, unless a whole other set of pairs would hold more (see <see cref="Contest"/>). The rest pair up
+    /// together, every hand in at most one pair: as many pairs well within reach as there can be, then as many pairs,
+    /// and of those the nearest (see <see cref="ChoosePairs"/>), so three in a ring each hold a neighbour's hand
+    /// instead of two holding both of each other's and the third left out. No hold is taken, and none kept, that has a
+    /// hand across its own body or behind its own back (see <see cref="Sits"/>), and two bodies never hold both hands
+    /// with their arms crossed (see <see cref="Crossing"/>). None of it goes by the order the members or their hands
+    /// come in: the same people standing the same way hold the same hands on every client.
     /// </summary>
     private void PairHands(IReadOnlyList<Member> members, bool allowed, float dt)
     {
         freeHands.Clear();
-        handPairs.Clear();
-        handSwitches.Clear();
+        handOffers.Clear();
+        handRefusals.Clear();
+        pairClock += dt;
         foreach (var member in members)
         {
             foreach (var hand in member.Hands)
             {
-                // The hand it held last (by last frame's hold), and how long ago it last wanted it: last frame's choice,
-                // before it is made anew.
+                // The hand it held last (by last frame's hold), and how long ago it last wanted it or still held it at
+                // all: last frame's choice, before it is made anew. A hand letting go has let go once it has come all
+                // the way back, its wrist too.
                 if (hand.Partner != null && hand.Weight > 0f)
                     hand.HeldLast = hand.Partner;
-                hand.SinceHeld = hand.HeldLast != null && ReferenceEquals(hand.Wanted, hand.HeldLast) ? 0f : MathF.Min(hand.SinceHeld + dt, float.MaxValue);
-                hand.Wanted = null;
-                hand.TooFarFor = MathF.Min(hand.TooFarFor + dt, float.MaxValue);
+                var stillHeld = ReferenceEquals(hand.Wanted, hand.HeldLast) || (ReferenceEquals(hand.Partner, hand.HeldLast) && hand.Weight > 0f);
+                hand.SinceHeld = hand.HeldLast != null && stillHeld ? 0f : MathF.Min(hand.SinceHeld + dt, float.MaxValue);
+
+                // And how long the hold it wanted and had has shown nothing (see NothingAfter).
+                hand.NothingFor = hand.Partner is { } with && ReferenceEquals(hand.Wanted, with) && ReferenceEquals(with.Partner, hand) && hand.Weight <= NothingBelow
+                    ? MathF.Min(hand.NothingFor + dt, float.MaxValue)
+                    : 0f;
+                hand.Wanted = hand.Reserved = hand.Best = null;
+                if (hand.ContestStep < stepCount - 1)
+                    hand.ContestWith = null;
+                MeasureTurn(hand, dt);
+                AgeChangeOver(hand, dt);
 
                 // Not a hand a placed hand or a hug has, or is still letting go of: "stayed close a moment" only
                 // starts counting once it is free (see MayTake).
@@ -2746,6 +3172,8 @@ internal sealed partial class LinkEngine
                 freeHands.Add(hand);
             }
         }
+
+        AgeWristRests(dt);
 
         // A hold that is really there is not up for grabs: in a group, a third hand coming closer would
         // otherwise pull a held hand away, and hands would keep changing partners.
@@ -2757,68 +3185,185 @@ internal sealed partial class LinkEngine
             if (!ReferenceEquals(partner.Partner, hand) || !freeHands.Contains(partner) || !MayLink(hand.Owner, partner.Owner))
                 continue;
 
+            // Unless the two are changing over to other hands (see Contest).
+            if (PledgeOf(hand, partner) < 0)
+                continue;
+
             // As far apart as the hold takes them to be: hands swung apart for a moment are still a pair.
-            var limit = MathF.Max(hand.Setup.GrabDistance, partner.Setup.GrabDistance) * StayFactor;
+            var limit = WalkHolds(hand, partner) ? GrabOf(hand, partner) + WalkLagMost : GrabOf(hand, partner) * StayFactor;
             if (HeldGapOf(hand, partner) >= limit)
                 continue;
 
             // Nor does a hold stay that no longer sits: one of the two turned round, or stepped behind the other.
             var held = MeetingPoint(hand, partner, out _);
-            if (!Sits(hand, held, true) || !Sits(partner, held, true) || CrossesTheOther(hand, partner) || TooFar(hand, partner) || CrossesOver(hand, partner, true))
+            if (!Paired(hand, partner, true) || !Sits(hand, held, true) || !Sits(partner, held, true) || TooFar(hand, partner))
                 continue;
 
             hand.Wanted = partner;
             partner.Wanted = hand;
         }
 
+        // Two firm holds between the same two bodies that have come to cross each other: the one whose hands are
+        // further apart is no longer settled, whichever came first in the list.
+        foreach (var hand in freeHands)
+        {
+            if (hand.Wanted is not { } partner || !CrossesTheOther(hand, partner) || OtherArm(hand) is not { } otherA || OtherArm(partner) is not { } otherB)
+                continue;
+
+            var mine = HeldGapOf(hand, partner);
+            var theirs = HeldGapOf(otherA, otherB);
+            var first = CompareHands(hand, otherA) <= 0 ? hand : otherA;
+            if (mine > theirs || (mine == theirs && ReferenceEquals(first, hand)))
+                hand.Wanted = partner.Wanted = null;
+            else
+                otherA.Wanted = otherB.Wanted = null;
+        }
+
         for (var i = 0; i < freeHands.Count; i++)
         {
             for (var j = i + 1; j < freeHands.Count; j++)
             {
-                var a = freeHands[i];
-                var b = freeHands[j];
-                if (ReferenceEquals(a.Owner, b.Owner) || a.Wanted != null || b.Wanted != null || !MayLink(a.Owner, b.Owner))
+                // The same way round whatever order the hands come in.
+                var (a, b) = CompareHands(freeHands[i], freeHands[j]) <= 0 ? (freeHands[i], freeHands[j]) : (freeHands[j], freeHands[i]);
+                if (ReferenceEquals(a.Owner, b.Owner) || !MayLink(a.Owner, b.Owner))
+                    continue;
+
+                var holding = ReferenceEquals(a.Partner, b) && ReferenceEquals(b.Partner, a);
+                var offer = new HandOffer { A = a, B = b, Held = holding };
+
+                // A firm hold, settled above.
+                if (ReferenceEquals(a.Wanted, b))
+                {
+                    offer.Score = HeldGapOf(a, b) * 0.5f;
+                    offer.Fixed = offer.Kept = offer.Waited = offer.Ready = true;
+                    offer.Walk = WalkHolds(a, b);
+                    offer.Sure = true;
+                    handOffers.Add(offer);
+                    continue;
+                }
+
+                // Hands changing over to a set of pairs chosen together take only the hand they were given (see Contest).
+                var pledge = PledgeOf(a, b);
+                if (pledge < 0)
                     continue;
 
                 // Two hands that already hold stay a pair a little past the grab distance, and count as closer
                 // than they are. Hands hovering at the edge, or several hands close together, would otherwise
-                // swap partners with every small movement of the animation. Past the grab distance the hold has
-                // no strength left, so staying a pair there changes nothing that can be seen.
+                // swap partners with every small movement of the animation.
                 // Two hands that let go of each other for an emote count as still holding, as far as how far apart
                 // they may be goes, and take hold again without waiting (see Emotes).
-                var holding = ReferenceEquals(a.Partner, b) && ReferenceEquals(b.Partner, a);
-                if (TooFar(a, b))
-                    continue;
-                var resume = !holding && (Resumes(a, b) || WalkHolds(a, b));
-                var gap = holding ? HeldGapOf(a, b) : Vector3.Distance(a.GripWorld, b.GripWorld);
-                var limit = MathF.Max(a.Setup.GrabDistance, b.Setup.GrabDistance) * (holding || resume ? StayFactor : 1f);
-                if (gap >= limit)
+                // Walking hand in hand the two hands beside each other take hold the moment they meet, but no further
+                // off than any two hands take hold, and only as any new hold does: as the hands sit for a hold to
+                // begin, and a hand that holds another, or let go of one a moment ago, goes over only once this one is
+                // clearly better (see MaySwitch). Only the pair beside each other is let through at all (see Paired).
+                // With one of the two in a firm hold with another hand, the pair only counts for whether another set
+                // of pairs would hold more (see Contest).
+                var busy = a.Wanted != null || b.Wanted != null;
+                var resume = !holding && Resumes(a, b);
+                var walks = WalkHolds(a, b);
+                var walk = !holding && !resume && walks;
+                var kept = holding || resume;
+                if (busy && (kept || walks))
                     continue;
 
-                // Only where both hands would sit as hands do: neither across its own body nor behind its own back.
-                var meet = MeetingPoint(a, b, out _);
-                if (!Sits(a, meet, holding || resume) || !Sits(b, meet, holding || resume) || CrossesOver(a, b, holding || resume))
+                var key = PairKey(a, b);
+                var resting = wristRests.TryGetValue(key, out var rest);
+
+                // Two that let go because their wrists would have to turn too far wait for the wrists, not for
+                // being closer as well.
+                var again = !kept && !resting
+                    && ((ReferenceEquals(a.HeldLast, b) && a.SinceHeld < HandRetakeWithin) || (ReferenceEquals(b.HeldLast, a) && b.SinceHeld < HandRetakeWithin));
+                var gap = holding ? HeldGapOf(a, b) : Vector3.Distance(a.GripWorld, b.GripWorld);
+                var grab = GrabOf(a, b);
+                var near = !holding && !busy && gap < grab;
+
+                var limit = kept && walks ? grab + WalkLagMost : grab * (kept ? StayFactor : again ? RetakeShare : 1f);
+                if (gap >= limit || (walk && again && MathF.Min(a.SinceHeld, b.SinceHeld) < WalkRetakeAfter))
+                {
+                    if (near)
+                        Refuse(a, b, WhyAgain);
                     continue;
+                }
+
+                // A hand that held another a moment ago, or still does at nothing, goes over to this one only well
+                // within reach: hands at the edge of their grab distances would otherwise go from one to the next.
+                if (!kept && !walk && pledge == 0 && !(gap < grab * ContestShare) && (LetGoOfAnother(a, b) || LetGoOfAnother(b, a)))
+                {
+                    if (near)
+                        Refuse(a, b, WhySwitch);
+                    continue;
+                }
+
+                if (resting && !rest.Eased)
+                {
+                    // Still letting go, or the wrists would be as far round again: they go on resting.
+                    wristRests[key] = rest with { Unseen = 0f };
+                    if (holding || busy || rest.Since < WristRestLeast || !RollEased(a, b, dt))
+                    {
+                        if (near)
+                            Refuse(a, b, WhyWrists);
+                        continue;
+                    }
+
+                    wristRests[key] = new WristRest(0f, 0f, true);
+                }
+
+                // Only as people hold hands: by where the two bodies stand, and where both hands would sit as hands
+                // do, neither across its own body nor behind its own back.
+                if (!Paired(a, b, kept))
+                {
+                    if (near)
+                        Refuse(a, b, WhyStand);
+                    continue;
+                }
+
+                var meet = MeetingPoint(a, b, out var beyond);
+                if (!Sits(a, meet, kept) || !Sits(b, meet, kept))
+                {
+                    if (near)
+                        Refuse(a, b, WhySits);
+                    continue;
+                }
+
+                // Nor is a hold begun that would ask a wrist to roll further than a wrist goes: the pair is not on offer
+                // at all then, so the hands are free for another that does sit (see WristsFit, and ChoosePairs).
+                if (!kept && !walk && !WristsFit(a, b, meet, busy ? ContestRollSpare : 0f))
+                {
+                    if (near)
+                        Refuse(a, b, WhyWrists);
+                    continue;
+                }
 
                 // Two hands that have only just come close take hold once they have stayed close a moment; and not at
                 // all between two about to hug, as the hug comes first (see HugAhead).
+                var waited = true;
                 if (!holding)
                 {
                     if (HugAhead(a.Owner, b.Owner))
                         continue;
 
-                    var key = a.Id < b.Id ? (a.Id, b.Id) : (b.Id, a.Id);
-                    var seconds = handsNear.TryGetValue(key, out var near) && near.Step == stepCount - 1 ? near.Seconds + dt : 0f;
-                    handsNear[key] = (seconds, stepCount);
-                    if (seconds < TakeAfter && !resume)
+                    // Nor where the arms do not reach: the hold would show nothing, and only keep both hands from others.
+                    if (!resume && !walk && beyond > ShortTake)
+                    {
+                        if (near)
+                            Refuse(a, b, WhyReach);
                         continue;
+                    }
+
+                    // Two bodies walking past each other have not stayed close, however long their hands were near.
+                    // By the two bodies, not these two shoulders: walking straight up, the shoulders straight across come
+                    // together fastest, and only the crossed pair would seem to have stayed close.
+                    var apart = Vector3.Distance(BodyMiddle(a), BodyMiddle(b));
+                    var seconds = handsNear.TryGetValue(key, out var close) && close.Step == stepCount - 1 && !(MathF.Abs(apart - close.Apart) > PassingSpeed * dt) ? close.Seconds + dt : 0f;
+                    handsNear[key] = (seconds, stepCount, apart);
+                    waited = seconds >= TakeAfter || resume || walk || pledge > 0;
                 }
 
                 // Between two bodies with both arms free, each hand goes for the one it does not have to cross over
                 // for: the other one counts as further off by as much as the arms would cross.
-                var score = holding || resume ? gap * 0.5f : gap;
-                if (!holding && !resume && OtherArm(a) is { } otherA && OtherArm(b) is { } otherB)
-                    score += MathF.Max(0f, Crossing(a, b, otherA, otherB));
+                var score = kept ? gap * 0.5f : gap;
+                if (!kept && OtherArm(a) is { } armA && OtherArm(b) is { } armB)
+                    score += MathF.Max(0f, Crossing(a, b, armA, armB));
 
                 if (holding)
                 {
@@ -2826,20 +3371,49 @@ internal sealed partial class LinkEngine
                     (b.HoldScore, b.HoldStep) = (score, stepCount);
                 }
 
-                // A new pair waits until every hold of this frame is known: a hand that holds another, or let go of
-                // one a moment ago, only goes over to it once it is clearly better (see MaySwitch).
-                if (holding || resume)
-                    handPairs.Add((score, a, b));
-                else
-                    handSwitches.Add((score, a, b));
+                if (kept)
+                    a.KeptStep = b.KeptStep = stepCount;
+
+                // A hold that has shown nothing for a moment does not count when sets of pairs are compared (see
+                // NothingAfter); any other hold that is on counts as solid, as does a new pair well within reach.
+                offer.Score = score;
+                offer.Kept = offer.Ready = kept;
+                offer.Idle = holding && IdleHold(a);
+                offer.Sure = kept ? !offer.Idle : walks || gap < grab * ContestShare;
+                offer.Busy = busy;
+                offer.Waited = waited;
+                offer.Near = near;
+                offer.Pledged = pledge > 0;
+                offer.Walk = walks;
+                handOffers.Add(offer);
             }
         }
 
-        foreach (var (score, a, b) in handSwitches)
+        for (var k = 0; k < handOffers.Count; k++)
         {
-            // Both are asked, so each keeps its own count.
-            if (MaySwitch(a, b, score, dt) & MaySwitch(b, a, score, dt))
-                handPairs.Add((score, a, b));
+            var offer = handOffers[k];
+            if (offer.Fixed || offer.Busy)
+                continue;
+
+            if (offer.Pledged)
+            {
+                // The pair of a set being changed over to: settled, as a firm hold is, once each hand has let go of
+                // the one it held and been back where the animation has it for a moment (see ChangePause).
+                if (offer.A.Wanted == null && offer.B.Wanted == null && (offer.Held || (BackFrom(offer.A, offer.B) && BackFrom(offer.B, offer.A))))
+                {
+                    (offer.A.Wanted, offer.B.Wanted) = (offer.B, offer.A);
+                    offer.Fixed = offer.Ready = true;
+                }
+            }
+            else if (!offer.Kept && offer.Waited)
+            {
+                // A new pair waits until every hold of this frame is known: a hand that holds another, or let go of
+                // one a moment ago, only goes over to it once it is clearly better (see MaySwitch). Both are asked,
+                // so each keeps its own count.
+                offer.Ready = MaySwitch(offer.A, offer.B, offer.Score, dt) & MaySwitch(offer.B, offer.A, offer.Score, dt);
+            }
+
+            handOffers[k] = offer;
         }
 
         // Pairs no longer close are forgotten.
@@ -2861,15 +3435,8 @@ internal sealed partial class LinkEngine
             }
         }
 
-        handPairs.Sort(static (x, y) => x.Score.CompareTo(y.Score));
-        foreach (var (_, a, b) in handPairs)
-        {
-            if (a.Wanted != null || b.Wanted != null || CrossesTheOther(a, b))
-                continue;
-
-            a.Wanted = b;
-            b.Wanted = a;
-        }
+        ChoosePairs(dt);
+        TellRefusals(dt);
     }
 
     /// <summary>
@@ -2924,11 +3491,16 @@ internal sealed partial class LinkEngine
         // What a firm hold keeps is the way the two hands sit together, not a direction in the room: when an arm
         // swings, the arrangement goes with the hands. Only once the hands have been turned over into a much
         // worse fit do they turn back. Hands still coming together go by the direction they were given.
+        // Where one of the two arms is moved about by its animation, an emote for one, and the other is calm, the
+        // arrangement stays with the calm one's hand: the moving arm's own wrist takes up its moving, and the calm
+        // one's is not rolled back and forth by it.
         var firm = DeformMath.SmoothStep(0.5f, 0.95f, MathF.Min(first.Weight, second.Weight));
+        var (movesA, movesB) = (Restless(first, dt), Restless(second, dt));
+        var withA = WalkHolds(first, second) ? 0.5f : Math.Clamp((movesB + RestlessEven) / (movesA + movesB + 2f * RestlessEven), 0f, 1f);
         var keep = previous;
-        if (continued && firm > 0f && keptA != Vector3.Zero && keptB != Vector3.Zero && (keptA - keptB).LengthSquared() > 0.25f)
+        if (continued && firm > 0f && keptA != Vector3.Zero && keptB != Vector3.Zero && (keptA * withA - keptB * (1f - withA)).LengthSquared() > 0.0625f)
         {
-            var mixed = Vector3.Lerp(previous, Vector3.Normalize(keptA - keptB), firm);
+            var mixed = Vector3.Lerp(previous, Vector3.Normalize(keptA * withA - keptB * (1f - withA)), firm);
             if (mixed.LengthSquared() > 0.25f)
                 keep = Vector3.Normalize(mixed);
         }
@@ -2942,7 +3514,8 @@ internal sealed partial class LinkEngine
         // no further round than a wrist goes (see HandShape.ContactNormal).
         var rollA = continued ? HeldRoll(first, forearmA, palmA, previous) : float.NaN;
         var rollB = continued ? HeldRoll(second, forearmB, palmB, -previous) : float.NaN;
-        var contact = HandShape.ContactNormal(forearmA, palmA, forearmB, palmB, apart, keep, previous, rollA, rollB, out var way, out var fits);
+        var (helpA, helpB) = (HelpOf(first, meet), HelpOf(second, meet));
+        var contact = HandShape.ContactNormal(forearmA, palmA, forearmB, palmB, apart, keep, previous, rollA, rollB, out var way, out var fits, helpA, helpB, withA);
         if (continued)
         {
             // Hands that change over to another arrangement roll over about their forearms, the way back round.
@@ -2952,18 +3525,35 @@ internal sealed partial class LinkEngine
 
         // Where no arrangement suits both wrists any more, as when one walks right round the other, the hold lets go
         // (see PairHands) rather than wring them round.
-        var wrung = MathF.Max(TooFarRolled(first), TooFarRolled(second)) > HandShape.RollMost * DeformMath.RadiansPerDegree;
+        var wrung = TooFarRolled(first, helpA) || TooFarRolled(second, helpB);
         if ((!fits || wrung) && firm > 0f)
-        {
-            if (first.TooFarFor > TooFarRest && second.TooFarFor > TooFarRest)
-                Note?.Invoke($"{first.Owner.Label} \"{first.Setup.Name}\" lets go of {second.Owner.Label} \"{second.Setup.Name}\": their wrists would have to turn too far");
-            first.TooFarFor = second.TooFarFor = 0f;
-        }
+            RestWrists(first, second);
 
         var fingers = Vector3.Zero;
         var other = Vector3.Zero;
         if (HandShape.Crossing(contact, forearmA, forearmB, previousFingers, previousOther, out var wantedA, out var wantedB))
         {
+            // Held firmly, the two hands keep the way they lie across each other while the forearms sway a little
+            // under them: the wrists take that up, each bending sideways by half of it, as far as CrossKept. Past that
+            // the hands turn against each other by what is over.
+            if (firm > 0f && previousFingers != Vector3.Zero && previousOther != Vector3.Zero)
+            {
+                var flatA = previousFingers - contact * Vector3.Dot(previousFingers, contact);
+                var flatB = previousOther - contact * Vector3.Dot(previousOther, contact);
+                if (flatA.LengthSquared() > 0.01f && flatB.LengthSquared() > 0.01f)
+                {
+                    var was = HandShape.Signed(Vector3.Normalize(flatA), Vector3.Normalize(flatB), contact);
+                    var now = HandShape.Signed(wantedA, wantedB, contact);
+                    var change = Wrap(now - was);
+                    var kept = Math.Clamp(change, -2f * CrossKept * DeformMath.RadiansPerDegree, 2f * CrossKept * DeformMath.RadiansPerDegree) * firm;
+                    if (float.IsFinite(kept) && kept != 0f)
+                    {
+                        wantedA = Vector3.Transform(wantedA, Quaternion.CreateFromAxisAngle(contact, 0.5f * kept));
+                        wantedB = Vector3.Transform(wantedB, Quaternion.CreateFromAxisAngle(contact, -0.5f * kept));
+                    }
+                }
+            }
+
             fingers = previousFingers != Vector3.Zero ? Toward(previousFingers, wantedA, share, contact) : wantedA;
             other = previousOther != Vector3.Zero ? Toward(previousOther, wantedB, share, contact) : wantedB;
         }
@@ -2988,12 +3578,85 @@ internal sealed partial class LinkEngine
         return float.IsFinite(roll) && float.IsFinite(hand.WristRoll) ? roll + 2f * MathF.PI * MathF.Round((hand.WristRoll - roll) / (2f * MathF.PI)) : float.NaN;
     }
 
-    /// <summary> How far round a hand's wrist is from the animation, as last shown; nothing where that is not known. </summary>
-    private float TooFarRolled(HandState hand)
-        => hand.WristStep >= stepCount - 1 && float.IsFinite(hand.WristRoll) ? MathF.Abs(hand.WristRoll) : 0f;
+    /// <summary> A hand's wrist, as last shown, is rolled as far round as a held wrist goes (<see cref="HandShape.RollKeep"/>) and its upper arm has no more to add. </summary>
+    private bool TooFarRolled(HandState hand, in HandShape.RollHelp help)
+        => hand.WristStep >= stepCount - 1 && float.IsFinite(hand.WristRoll)
+           && MathF.Abs(hand.WristRoll) >= HandShape.RollKeep * DeformMath.RadiansPerDegree + MathF.Max(0f, help.Most - help.Taken * MathF.Sign(hand.WristRoll));
 
-    /// <summary> How long two hands that let go because their wrists would have to turn too far wait before they may take hold again, in seconds. </summary>
-    private const float TooFarRest = 1.5f;
+    /// <summary> What a hand's upper arm can do for its roll, held at <paramref name="meet"/> (see <see cref="ShoulderHelps"/>). </summary>
+    private HandShape.RollHelp HelpOf(HandState hand, Vector3 meet)
+    {
+        if (!hand.HasPalm || !hand.Setup.FacePalms || hand.Owner.Editor is not { } editor || (hand.Partner is { } beside && WalkHolds(hand, beside)))
+            return default;
+
+        var most = ShoulderHelps(hand, editor.ToModel(meet) - Vector3.Transform(hand.GripInHand, hand.RestEnd.Rot));
+        return new HandShape.RollHelp(hand.ArmStep >= stepCount - 1 && hand.WristStep >= stepCount - 1 && float.IsFinite(hand.ShoulderRoll) ? hand.ShoulderRoll : 0f, most);
+    }
+
+    /// <summary>
+    /// Whether two hands that do not hold yet could: where they would meet, some way of lying palm to palm asks neither
+    /// wrist to roll further than a wrist goes (see <see cref="HandShape.RollTake"/>). Hands without a palm always can.
+    /// </summary>
+    /// <param name="spare"> How much short of that both wrists have to stay, in degrees. </param>
+    private bool WristsFit(HandState a, HandState b, Vector3 meet, float spare = 0f)
+    {
+        if (!a.HasPalm || !b.HasPalm || !a.Setup.FacePalms || !b.Setup.FacePalms || a.Owner.Editor == null || b.Owner.Editor == null)
+            return true;
+
+        // What the upper arms can add is all still to come: neither hand holds this one yet, whatever it holds now.
+        var (first, second) = a.Id < b.Id ? (a, b) : (b, a);
+        Expect(first, meet, 0f, out var forearmA, out var palmA, out _);
+        Expect(second, meet, 0f, out var forearmB, out var palmB, out _);
+        HandShape.ContactNormal(forearmA, palmA, forearmB, palmB, second.GripWorld - first.GripWorld, Vector3.Zero, Vector3.Zero, float.NaN, float.NaN, out _, out var fits,
+            HelpOf(first, meet) with { Taken = 0f }, HelpOf(second, meet) with { Taken = 0f }, tighter: spare);
+        return fits;
+    }
+
+    /// <summary>
+    /// A pair that would have firm holds given up for it (see <see cref="Contest"/>) has to suit both wrists with this
+    /// many degrees to spare: hands that let go of others for a hold their wrists then turn out not to reach would be
+    /// left holding nothing, and change back.
+    /// </summary>
+    private const float ContestRollSpare = 15f;
+
+    /// <summary>
+    /// How much a hand's own animation is moving its arm about just now, in degrees a second: how fast its forearm and
+    /// its palm turn in its own body's model space, taken in at once as it rises and falling back over
+    /// <see cref="RestlessFalls"/> seconds, so an arm stays the moving one through the still moments of an emote. Kept
+    /// up once a frame.
+    /// </summary>
+    private float Restless(HandState hand, float dt)
+    {
+        if (hand.RestlessStep == stepCount)
+            return hand.Restless;
+
+        var forearm = hand.RestEnd.Pos - hand.RestLower.Pos;
+        forearm = forearm.LengthSquared() > 1e-12f ? Vector3.Normalize(forearm) : Vector3.Zero;
+        var palm = hand.HasPalm ? hand.PalmModel : Vector3.Zero;
+        var rate = 0f;
+        if (hand.RestlessStep == stepCount - 1 && dt > 0f && forearm != Vector3.Zero && hand.RestlessForearm != Vector3.Zero)
+        {
+            rate = DeformMath.AngleDegrees(forearm, hand.RestlessForearm) / dt;
+            if (palm != Vector3.Zero && hand.RestlessPalm != Vector3.Zero)
+                rate = MathF.Max(rate, DeformMath.AngleDegrees(palm, hand.RestlessPalm) / dt);
+        }
+        else
+        {
+            hand.Restless = 0f;
+        }
+
+        if (!float.IsFinite(rate))
+            rate = 0f;
+        hand.Restless = MathF.Max(MathF.Min(rate, RestlessMost), hand.Restless * MathF.Exp(-MathF.Max(dt, 0f) / RestlessFalls));
+        (hand.RestlessForearm, hand.RestlessPalm, hand.RestlessStep) = (forearm, palm, stepCount);
+        return hand.Restless;
+    }
+
+    /// <summary> See <see cref="Restless"/>: seconds; the most it counts, in degrees a second; and how much both arms of a pair are taken to move anyway, so two calm arms share the arrangement evenly. </summary>
+    private const float RestlessFalls = 0.6f, RestlessMost = 720f, RestlessEven = 60f;
+
+    /// <summary> How far each wrist of a firm hold bends sideways, in degrees, to keep the two hands lying across each other as they do while the forearms sway under them (see <see cref="PairContact"/>). </summary>
+    private const float CrossKept = 5f;
 
     /// <summary> How slowly a hold whose wrists would have to turn too far lets go, as <see cref="DeformMath.Ease"/> takes it, in seconds. </summary>
     private const float TooFarFade = 0.6f;
@@ -3016,7 +3679,7 @@ internal sealed partial class LinkEngine
         palm = hand.PalmWorld;
         keptPalm = Vector3.Zero;
 
-        var solve = SolveArm(hand, editor.ToModel(meet), Vector3.Zero, Vector3.Zero, facing: false, 1f, stepCount, dt);
+        var solve = SolveArm(hand, editor.ToModel(meet), Vector3.Zero, Vector3.Zero, facing: false, 1f, stepCount, dt, forHold: true);
         var along = solve.Wrist - solve.Elbow;
         if (!solve.IsFinite || along.LengthSquared() < 1e-10f)
             return;
@@ -3029,6 +3692,323 @@ internal sealed partial class LinkEngine
             var held = Quaternion.Normalize(forearmBone * hand.WristJoint * Quaternion.Conjugate(hand.RestEnd.Rot));
             keptPalm = editor.DirectionToWorld(Vector3.Normalize(Vector3.Transform(hand.PalmModel, held)));
         }
+    }
+
+    // ---- keeping clear ----
+
+    /// <summary>
+    /// Hands that hold nothing do not hang inside each other. Seen in the game: three in a small ring, the hands that
+    /// had not taken hold sitting in each other, or in a pair that had. One of the game's own hands that is free, and
+    /// nearer the hand of another body than <see cref="ClearBy"/>, skin to skin, goes aside along the line between the
+    /// two until it is not: half of the way where the other is free to go the other half, all of it from a hand that
+    /// holds, rests on a place or is not for moving. Each hand as a rounded bar from wrist to fingertips. Two hands
+    /// that are about to take hold of each other are left alone (they have stayed close and wait out <see cref="TakeAfter"/>).
+    /// </summary>
+    /// <remarks>
+    /// Where a hand goes follows from where the animation has both this frame, not from where the hands were moved to
+    /// last frame, so two hands never chase each other; it goes there eased, no faster than <see cref="ClearFastest"/>,
+    /// and comes back the same way. A hand that is taken for anything meanwhile lets what is left of it fade: a hold
+    /// begins from where the hand was (see UpdateHand).
+    /// </remarks>
+    private void KeepClear(IReadOnlyList<Member> members, bool allowed, float dt)
+    {
+        clearHands.Clear();
+        foreach (var member in members)
+        {
+            if (!member.Ready || member.Editor is not { } editor)
+                continue;
+
+            foreach (var hand in member.Hands)
+            {
+                if (!hand.Found || !hand.Standard || !hand.HasPalm || !(hand.PalmLength > 1e-4f))
+                    continue;
+
+                // Where it is: a free hand where the animation has it, any other where it was last shown.
+                // A hand that holds another's counts too, for as much as its hold has not taken it yet: a hold begins,
+                // and ends, where the hand was kept clear (see UpdateHand), so one that shows little keeps clear as well.
+                var plain = hand.Act == null && !InHug(hand) && hand.Spot == null && hand.WantedSpot == null && hand.PinOwner == null;
+                var free = plain && hand.Partner == null && hand.Wanted == null;
+                var moves = plain && allowed && member.Setup.Holding && hand.Setup.Enabled && MayTake(hand, HandUse.Holding);
+                var shown = !free && hand.ShownStep == stepCount - 1 && hand.ShownFingersModel != Vector3.Zero;
+                var middle = shown ? editor.ToWorld(hand.ShownGripModel) : hand.GripBaseWorld;
+                var fingers = editor.DirectionToWorld(shown ? hand.ShownFingersModel : hand.FingersModel);
+                if (!float.IsFinite(middle.X + middle.Y + middle.Z + fingers.X + fingers.Y + fingers.Z) || fingers.LengthSquared() < 0.25f)
+                    continue;
+
+                fingers = Vector3.Normalize(fingers);
+                clearHands.Add((hand, middle - fingers * (ClearBack * hand.PalmLength), middle + fingers * (ClearAhead * hand.PalmLength), ClearRound * hand.PalmLength, free, moves));
+            }
+        }
+
+        foreach (var (hand, from, to, radius, free, moves) in clearHands)
+        {
+            // (The arm itself is moved in UpdateHand, with every other arm.)
+            var editor = hand.Owner.Editor!;
+            var aside = Vector3.Zero;
+            if (moves)
+            {
+                foreach (var (other, otherFrom, otherTo, otherRadius, otherFree, otherMoves) in clearHands)
+                {
+                    if (ReferenceEquals(other.Owner, hand.Owner) || ReferenceEquals(other, hand.Partner) || ReferenceEquals(other, hand.Wanted))
+                        continue;
+
+                    // Nor from the hand it was given this frame and still waits for, or is changing over to (see
+                    // ChoosePairs and Contest): those two are about to hold, and come together as they are.
+                    if (ReferenceEquals(other, hand.Reserved) || PledgeOf(hand, other) > 0)
+                        continue;
+
+                    // Only between two who may link at all. Not from a hand an emote or an act has, which is soon
+                    // back, nor from the one it let go of for that and takes again after. And not between two bodies
+                    // that stand in each other, as a companion standing in its user: there the hands are meant to be.
+                    // Nor from a hand that is switched off, or whose body does not hold hands: nothing of hands goes on with those.
+                    if (!MayLink(hand.Owner, other.Owner) || TakenAway(other) || ReferenceEquals(hand.ResumeHand, other) || ReferenceEquals(other.ResumeHand, hand))
+                        continue;
+                    if (!other.Setup.Enabled || !other.Owner.Setup.Holding)
+                        continue;
+                    if (Vector3.DistanceSquared(BodyMiddle(hand), BodyMiddle(other)) < ClearBodies * ClearBodies)
+                        continue;
+
+                    // Two about to take hold of each other come together as they are: they have stayed close, and
+                    // not yet for as long as a hold waits to begin.
+                    var key = hand.Id < other.Id ? (hand.Id, other.Id) : (other.Id, hand.Id);
+                    if (otherFree && handsNear.TryGetValue(key, out var near) && near.Step == stepCount && near.Seconds < TakeAfter + ClearWaits)
+                        continue;
+
+                    Closest(from, to, otherFrom, otherTo, out var mine, out var theirs);
+                    var apart = mine - theirs;
+                    var gap = apart.Length() - radius - otherRadius;
+                    if (!(gap < ClearBy))
+                        continue;
+
+                    // Along the line between the nearest points; where they are in the same place, from palm to palm, or shoulder to shoulder.
+                    if (apart.LengthSquared() < 1e-8f)
+                        apart = hand.GripBaseWorld - other.GripBaseWorld;
+                    if (apart.LengthSquared() < 1e-8f)
+                        apart = hand.ShoulderWorld - other.ShoulderWorld;
+                    if (apart.LengthSquared() < 1e-8f || !float.IsFinite(apart.X + apart.Y + apart.Z))
+                        continue;
+
+                    aside += Vector3.Normalize(apart) * ((ClearBy - gap) * (otherMoves && otherFree && free ? 0.5f : 1f));
+                }
+
+                var far = aside.Length();
+                if (far > ClearMost)
+                    aside *= ClearMost / far;
+            }
+
+            // Eased there in its own body's space, and back, never faster than a hand drifts.
+            var wanted = editor.DirectionToModel(aside) / MathF.Max(editor.WorldPerModel, 1e-4f);
+            var change = (wanted - hand.Clear) * (1f - MathF.Exp(-MathF.Max(dt, 0f) / ClearSettle));
+            var most = ClearFastest * MathF.Max(dt, 0f) / MathF.Max(editor.WorldPerModel, 1e-4f);
+            if (change.Length() > most)
+                change *= most / change.Length();
+            hand.Clear += change;
+            if (!float.IsFinite(hand.Clear.X + hand.Clear.Y + hand.Clear.Z) || (wanted == Vector3.Zero && hand.Clear.Length() * editor.WorldPerModel < 2e-4f))
+                hand.Clear = Vector3.Zero;
+        }
+
+        ClearHolds(dt);
+    }
+
+    /// <summary>
+    /// Two holds do not sit in each other either. Seen in made-up rings of three with the hands in front: the ring
+    /// closed, and the two holds of the one in the middle sat in the same place, four hands in a clump. Where a hand
+    /// of one hold is nearer a hand of another hold than <see cref="ClearBy"/> (each hand as in <see cref="KeepClear"/>),
+    /// the place where each pair meets goes aside, half of the way each, at the most <see cref="HoldAsideMost"/>: both
+    /// hands of a pair move together, so the hold stays a hold. Each pair goes to the side its own two arms come from:
+    /// along the line from the middle of the other pair's two shoulders to the middle of its own, which stays the same
+    /// while the hands sway, so two holds lying in each other do not go now one way and now the other.
+    /// </summary>
+    /// <remarks>
+    /// Worked out from where the hands would be without it (where they were shown, less what of it showed), so two
+    /// holds never chase each other. Which hands hold which never goes by it: PairHands goes by where the animation
+    /// has the hands. Not walking hand in hand.
+    /// </remarks>
+    private void ClearHolds(float dt)
+    {
+        // The pairs that hold: both hands agreed on this frame, and each hand once.
+        clearPairs.Clear();
+        for (var i = 0; i < clearHands.Count; i++)
+        {
+            var hand = clearHands[i].Hand;
+            if (hand.Partner is not { } partner || !ReferenceEquals(partner.Partner, hand))
+            {
+                // Holding nothing: nothing to keep.
+                if (hand.Partner == null)
+                    hand.MeetAside = Vector3.Zero;
+                continue;
+            }
+
+            if (hand.Id > partner.Id)
+                continue;
+
+            for (var j = 0; j < clearHands.Count; j++)
+            {
+                if (!ReferenceEquals(clearHands[j].Hand, partner))
+                    continue;
+
+                // One that is being let go of keeps what it has until it is over; one walking hand in hand has none.
+                var agreed = ReferenceEquals(hand.Wanted, partner) && ReferenceEquals(partner.Wanted, hand);
+                clearPairs.Add((i, j, agreed && clearHands[i].Moves && clearHands[j].Moves && !WalkHolds(hand, partner)));
+                break;
+            }
+        }
+
+        foreach (var (first, second, moves) in clearPairs)
+        {
+            var (a, b) = (clearHands[first].Hand, clearHands[second].Hand);
+            if (!moves)
+            {
+                if (WalkHolds(a, b))
+                    a.MeetAside = b.MeetAside = Vector3.Zero;
+                continue;
+            }
+
+            var aside = Vector3.Zero;
+            foreach (var (otherFirst, otherSecond, otherMoves) in clearPairs)
+            {
+                if (otherFirst == first)
+                    continue;
+
+                var along = a.ShoulderWorld + b.ShoulderWorld - clearHands[otherFirst].Hand.ShoulderWorld - clearHands[otherSecond].Hand.ShoulderWorld;
+                if (along.LengthSquared() < 1e-6f || !float.IsFinite(along.X + along.Y + along.Z))
+                    continue;
+
+                // How far apart along that line the two holds have to go: the least that leaves room between them,
+                // looked for a step at a time and then to the millimetre, so it changes smoothly as the hands move.
+                along = Vector3.Normalize(along);
+                if (HoldRoom(first, second, otherFirst, otherSecond, Vector3.Zero) >= ClearBy)
+                    continue;
+
+                const int steps = 8;
+                var reach = 2f * HoldAsideMost;
+                var (from, to) = (0f, reach);
+                for (var step = 1; step <= steps; step++)
+                {
+                    to = reach * step / steps;
+                    if (HoldRoom(first, second, otherFirst, otherSecond, along * to) >= ClearBy)
+                        break;
+                    from = to;
+                }
+
+                for (var pass = 0; pass < 6 && from < to; pass++)
+                {
+                    var middle = (from + to) * 0.5f;
+                    if (HoldRoom(first, second, otherFirst, otherSecond, along * middle) >= ClearBy)
+                        to = middle;
+                    else
+                        from = middle;
+                }
+
+                // Half of the way where the other pair goes the other half. And only as far as the other hold shows:
+                // hands whose hold shows little are all but where the animation has them, and keep clear themselves
+                // (see KeepClear); a hold that is there does not make way for one that is not.
+                var (otherA, otherB) = (clearHands[otherFirst].Hand, clearHands[otherSecond].Hand);
+                var shows = DeformMath.SmoothStep(HoldShowsFrom, HoldShowsTo, MathF.Min(otherA.Weight, otherB.Weight));
+                aside += along * (to * shows * (otherMoves ? 0.5f : 1f));
+            }
+
+            var far = aside.Length();
+            if (far > HoldAsideMost)
+                aside *= HoldAsideMost / far;
+
+            // Eased there, and back, never faster than a hand drifts.
+            var change = (aside - a.MeetAside) * (1f - MathF.Exp(-MathF.Max(dt, 0f) / ClearSettle));
+            var most = ClearFastest * MathF.Max(dt, 0f);
+            if (change.Length() > most)
+                change *= most / change.Length();
+            var now = a.MeetAside + change;
+            if (!float.IsFinite(now.X + now.Y + now.Z) || (aside == Vector3.Zero && now.Length() < 2e-4f))
+                now = Vector3.Zero;
+            a.MeetAside = b.MeetAside = now;
+        }
+    }
+
+    /// <summary>
+    /// The least room, skin to skin, between a hand of one hold and a hand of another, with the first hold moved by
+    /// <paramref name="moved"/> from where both would be were neither moved aside (see <see cref="ClearHolds"/>);
+    /// plenty where no two of their hands count for it (the same body's, or bodies that stand in each other).
+    /// </summary>
+    private float HoldRoom(int first, int second, int otherFirst, int otherSecond, Vector3 moved)
+    {
+        var room = float.MaxValue;
+        foreach (var mine in (ReadOnlySpan<int>)[first, second])
+        {
+            foreach (var theirs in (ReadOnlySpan<int>)[otherFirst, otherSecond])
+            {
+                var (hand, from, to, radius, _, _) = clearHands[mine];
+                var (other, otherFrom, otherTo, otherRadius, _, _) = clearHands[theirs];
+                if (ReferenceEquals(hand.Owner, other.Owner) || !MayLink(hand.Owner, other.Owner) || TakenAway(other) || TakenAway(hand))
+                    continue;
+                if (Vector3.DistanceSquared(BodyMiddle(hand), BodyMiddle(other)) < ClearBodies * ClearBodies)
+                    continue;
+
+                var shift = moved - hand.MeetAsideShown;
+                Closest(from + shift, to + shift, otherFrom - other.MeetAsideShown, otherTo - other.MeetAsideShown, out var here, out var there);
+                room = MathF.Min(room, Vector3.Distance(here, there) - radius - otherRadius);
+            }
+        }
+
+        return room;
+    }
+
+    /// <summary> How far the place where two held hands meet is moved aside at the most, in metres, to keep their hold out of another pair's (see <see cref="ClearHolds"/>). </summary>
+    private const float HoldAsideMost = 0.08f;
+
+    /// <summary> How much of a hold has to show (the weaker of its two hands) before another hold begins to make way for it, and from how much it makes way in full. </summary>
+    private const float HoldShowsFrom = 0.1f, HoldShowsTo = 0.6f;
+
+    /// <summary> How near two bodies' middles (see <see cref="BodyMiddle"/>) may be, in metres, for their hands to keep clear of each other: nearer, the bodies stand in each other. </summary>
+    private const float ClearBodies = 0.25f;
+
+    /// <summary>
+    /// How near another body's hand a free hand may hang, skin to skin, in metres; a hand as a rounded bar: how far back
+    /// from the middle of its palm and how far ahead it reaches, and how thick it is, as shares of its length (wrist to
+    /// the middle finger's base); and how far a hand is moved aside for it at the most, in metres.
+    /// </summary>
+    private const float ClearBy = 0.045f, ClearBack = 0.5f, ClearAhead = 1.3f, ClearRound = 0.5f, ClearMost = 0.10f;
+
+    /// <summary> How much longer than a hold waits to begin two hands that have stayed close are left to come together, in seconds, before they too keep clear. </summary>
+    private const float ClearWaits = 0.2f;
+
+    /// <summary> How a hand kept clear goes aside and comes back: most of the way within about three times this many seconds, never faster than this many metres a second (1 cm a frame at 60 frames a second). </summary>
+    private const float ClearSettle = 0.12f, ClearFastest = 0.6f;
+
+    /// <summary> The nearest points of two straight pieces to each other. </summary>
+    private static void Closest(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2, out Vector3 c1, out Vector3 c2)
+    {
+        var (d1, d2, r) = (q1 - p1, q2 - p2, p1 - p2);
+        var (a, e, f) = (Vector3.Dot(d1, d1), Vector3.Dot(d2, d2), Vector3.Dot(d2, r));
+        float s, t;
+        if (a <= 1e-12f && e <= 1e-12f)
+        {
+            (s, t) = (0f, 0f);
+        }
+        else if (a <= 1e-12f)
+        {
+            (s, t) = (0f, Math.Clamp(f / e, 0f, 1f));
+        }
+        else
+        {
+            var c = Vector3.Dot(d1, r);
+            if (e <= 1e-12f)
+            {
+                (s, t) = (Math.Clamp(-c / a, 0f, 1f), 0f);
+            }
+            else
+            {
+                var b = Vector3.Dot(d1, d2);
+                var denom = a * e - b * b;
+                s = denom > 1e-12f ? Math.Clamp((b * f - c * e) / denom, 0f, 1f) : 0f;
+                t = (b * s + f) / e;
+                if (t < 0f)
+                    (s, t) = (Math.Clamp(-c / a, 0f, 1f), 0f);
+                else if (t > 1f)
+                    (s, t) = (Math.Clamp((b - c) / a, 0f, 1f), 1f);
+            }
+        }
+
+        (c1, c2) = (p1 + d1 * s, p2 + d2 * t);
     }
 
     // ---- who has a hand ----
@@ -3091,7 +4071,7 @@ internal sealed partial class LinkEngine
     /// a hand on, and a hug, keep the hand by themselves and take it back by themselves.
     /// </summary>
     /// <param name="tell"> Hands are on: the log is told as emotes begin and end. </param>
-    private void Emotes(IReadOnlyList<Member> members, bool tell, float dt)
+    private void Emotes(List<Member> members, bool tell, float dt)
     {
         foreach (var member in members)
         {
@@ -3214,7 +4194,7 @@ internal sealed partial class LinkEngine
     /// <see cref="TakeAfter"/>, and the hand has come off it. An arm round somebody in a hug comes out of the hug
     /// first (see <see cref="UpdateHugHand"/>).
     /// </summary>
-    private void ClaimPins(IReadOnlyList<Member> members, bool allowed, float dt)
+    private void ClaimPins(List<Member> members, bool allowed, float dt)
     {
         pinClaims.Clear();
         foreach (var member in members)
@@ -3300,7 +4280,7 @@ internal sealed partial class LinkEngine
     /// otherwise null, with <paramref name="why"/> saying in a few words what stands in the way. Whether the arm can
     /// get there is <see cref="PinInReach"/>.
     /// </summary>
-    private SpotState? PinPlace(HandState hand, IReadOnlyList<Member> members, out PinMiss why)
+    private SpotState? PinPlace(HandState hand, List<Member> members, out PinMiss why)
     {
         var setup = hand.Setup;
         if (setup.PinTo.Length == 0 || setup.PinSpot.Length == 0)
@@ -3570,7 +4550,7 @@ internal sealed partial class LinkEngine
     /// switching hugs off ends it at once. Then each hug comes in, or goes, gently; it only comes in once the hands
     /// it has taken have let go of whatever they held.
     /// </summary>
-    private void PairHugs(IReadOnlyList<Member> members, bool allowed, float blendTime, float dt)
+    private void PairHugs(List<Member> members, bool allowed, float blendTime, float dt)
     {
         foreach (var member in members)
         {
@@ -3793,7 +4773,7 @@ internal sealed partial class LinkEngine
     /// heads pass cheek beside cheek; and where even that is not enough room, the two lean in less. Returns true
     /// when any body was moved.
     /// </summary>
-    private bool LeanForHugs(IReadOnlyList<Member> members, float blendTime, float dt)
+    private bool LeanForHugs(List<Member> members, float blendTime, float dt)
     {
         // Every body as it was before anybody leaned this frame: each of the two leans half the way, whichever of
         // them comes first in the scene, and both work out the room for the heads from the same places.
@@ -4313,7 +5293,7 @@ internal sealed partial class LinkEngine
     /// it may link with, within its reach and on the side the skin faces, one hand to a spot, closest first; and only
     /// once it has stayed close a moment.
     /// </summary>
-    private void PairSpots(IReadOnlyList<Member> members, bool allowed, float dt)
+    private void PairSpots(List<Member> members, bool allowed, float dt)
     {
         foreach (var member in members)
         {
@@ -4498,7 +5478,12 @@ internal sealed partial class LinkEngine
         var target = spot.WorldPos + spot.WorldOut * (HandShape.HalfThickness * hand.PalmLength);
 
         var fade = desired < hand.Weight ? TakenAway(hand) ? LetGoForEmote(hand, blendTime) : blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f) : blendTime;
-        hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, TouchFade(hand, fade, hand.TouchTargetValid ? hand.TouchTarget : target, side));
+        var had = hand.Weight;
+        hand.Weight = DeformMath.Ease(hand.Weight, desired, ref hand.WeightVelocity, dt, TouchFade(hand, fade, hand.TouchTargetValid ? hand.TouchTarget : target, side, out var way));
+
+        // Going onto the place, never faster along the way than a hand goes (see TouchPaceMost).
+        if (hand.Weight > had && dt > 0f && float.IsFinite(way) && way > 0.05f && (hand.Weight - had) * way > TouchPaceMost * dt)
+            (hand.Weight, hand.WeightVelocity) = (had + TouchPaceMost * dt / way, TouchPaceMost / way);
         hand.Gap = gap;
         if (hand.Weight <= 0f)
         {
@@ -4713,11 +5698,21 @@ internal sealed partial class LinkEngine
     /// between where the animation has the hand and the place is long, as round its own shoulder, so it never goes
     /// faster than <see cref="TouchPace"/> on average however far that is.
     /// </summary>
-    private static float TouchFade(HandState hand, float fade, Vector3 target, Vector3 side)
+    private static float TouchFade(HandState hand, float fade, Vector3 target, Vector3 side) => TouchFade(hand, fade, target, side, out _);
+
+    /// <summary> The same, with how long the way is, in metres (not a number where it cannot be told). </summary>
+    private static float TouchFade(HandState hand, float fade, Vector3 target, Vector3 side, out float length)
     {
-        var length = RoundLength(hand.ShoulderWorld, hand.GripWorld, InReach(hand, target), hand.ReachWorld * FoldShare, side);
+        length = RoundLength(hand.ShoulderWorld, hand.GripWorld, InReach(hand, target), hand.ReachWorld * FoldShare, side);
         return float.IsFinite(length) ? MathF.Max(fade, length / TouchPace) : fade;
     }
+
+    /// <summary>
+    /// How fast a hand goes onto a place at its fastest, in metres a second along the way it goes: a little under what
+    /// its easing alone comes to (see <see cref="TouchPace"/>), so the middle of a long reach, as up from a hanging arm
+    /// to the head of somebody walking past, is not the one frame the hand goes 8 cm in.
+    /// </summary>
+    private const float TouchPaceMost = 2.4f;
 
     /// <summary> Rests the hand on a place as worked out: the arm brings the palm there, as far as the hand has taken hold, with the palm and fingers given (world directions). </summary>
     private void WriteTouch(HandState hand, PoseEditor editor, Vector3 target, Vector3 palm, Vector3 fingers, float dt)
@@ -4770,10 +5765,11 @@ internal sealed partial class LinkEngine
         hand.Holding = false;
         hand.Hugging = false;
         hand.Clasp = 0f;
+        hand.MeetAsideShown = Vector3.Zero;
 
         // Changing partners: let go of the old hand first, then take the new one. Under an emote all the way, as the
         // emote's arm may be far from the hold by then.
-        if (!ReferenceEquals(hand.Partner, hand.Wanted) && (hand.Weight <= LetGoBelow(hand, hand.Partner) || hand.Partner == null))
+        if (!ReferenceEquals(hand.Partner, hand.Wanted) && (hand.Partner == null || hand.Weight <= WalkLetGoBelow(hand, hand.Partner)))
         {
             if (hand.Wanted != null)
                 Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\" takes {hand.Wanted.Owner.Label} \"{hand.Wanted.Setup.Name}\"");
@@ -4787,20 +5783,35 @@ internal sealed partial class LinkEngine
             hand.Weight = hand.WeightVelocity = 0f;
             hand.LetGoShare = hand.LetGoShareVelocity = 0f;
             hand.WristStep = hand.ArmStep = -10;
+            hand.MeetAside = Vector3.Zero;
         }
 
         var partner = hand.Partner;
         if (partner == null || !hand.Found || !partner.Found || !hand.Owner.Ready || !partner.Owner.Ready)
         {
             hand.Weight = hand.WeightVelocity = 0f;
+
+            // A hand that holds nothing, kept clear of another body's hand (see KeepClear), or on its way back from that.
+            if (partner == null && hand.Clear != Vector3.Zero && hand.Found && hand.Owner.Ready)
+                WriteArm(hand, hand.GripModel + hand.Clear, Vector3.Zero, Vector3.Zero, facing: false, 1f, stepCount, dt);
             return;
         }
 
         // Both hands have to agree, and the hold loosens smoothly as they drift toward the grab distance.
         var gap = Vector3.Distance(hand.GripWorld, partner.GripWorld);
-        var grab = MathF.Max(hand.Setup.GrabDistance, partner.Setup.GrabDistance);
+        var grab = GrabOf(hand, partner);
         var agreed = ReferenceEquals(partner.Partner, hand) && ReferenceEquals(hand.Wanted, partner);
         var meet = MeetingPoint(hand, partner, out var outOfReach);
+
+        // Aside from another pair's hold (see ClearHolds), as far as both arms still reach. Only where the hands
+        // go: which hands hold, and how firmly, goes by where the animation has them.
+        var unmoved = meet;
+        if (hand.MeetAside != Vector3.Zero && ReferenceEquals(partner.Partner, hand) && hand.MeetAside == partner.MeetAside)
+        {
+            meet += hand.MeetAside;
+            for (var pass = 0; pass < 8; pass++)
+                meet = (Pull(meet, hand) + Pull(meet, partner)) * 0.5f;
+        }
 
         // The hold loosens as the hands get further apart than it allows. How far apart counts follows the
         // animation at once when the hands come closer, but takes in only slowly that an arm swings away: an
@@ -4818,25 +5829,64 @@ internal sealed partial class LinkEngine
         }
 
         hand.LastShoulders = shoulders;
-        var stretch = 1f - DeformMath.SmoothStep(grab * 0.85f, grab, hand.HeldGap);
+
+        // Walking hand in hand, the hold stays firm all the way to the grab distance and loosens in the margin a hold
+        // that is on keeps (see WalkLagFirm), so arms swinging wide as both walk, or one a step behind round a bend, do
+        // not loosen it every step.
+        var (firmTo, looseAt) = WalkHolds(hand, partner) ? (grab + WalkLagFirm, grab + WalkLagMost) : (grab * 0.85f, grab);
+        var stretch = 1f - DeformMath.SmoothStep(firmTo, looseAt, hand.HeldGap);
 
         // But not past what an arm can be dragged from where the animation has it and still look like an arm: not
         // too far, and not turned round against the pose, as an arm raised overhead pulled down to a hand below.
         if (hand.HeldGap < gap)
         {
             var dragged = MathF.Max(DeformMath.SmoothStep(DragMost * 0.7f, DragMost, hand.Pull), DeformMath.SmoothStep(90f, 130f, hand.Swing));
-            stretch = MathF.Min(stretch, MathF.Max(1f - DeformMath.SmoothStep(grab * 0.85f, grab, gap), 1f - dragged));
+            stretch = MathF.Min(stretch, MathF.Max(1f - DeformMath.SmoothStep(firmTo, looseAt, gap), 1f - dragged));
         }
 
-        // No straining: where the arms cannot bring the hands together, they do not try.
-        var desired = agreed ? stretch * (1f - DeformMath.SmoothStep(0.02f, 0.08f, outOfReach)) : 0f;
+        // No straining: where the arms cannot bring the hands together, they do not try; nor walking hand in hand where
+        // they could only meet with an arm folded up or wrung back (see Comfortable). Walking hand in hand they loosen at
+        // once as the arms fall short: a companion walking further out for its size holds on that much further apart (see
+        // GrabOf), and only how far the arms reach then says when the hands part.
+        var (shortFrom, shortTo) = WalkHolds(hand, partner) ? (0f, WalkShortTo) : (0.02f, 0.08f);
+        var desired = agreed ? stretch * (1f - DeformMath.SmoothStep(shortFrom, shortTo, outOfReach)) : 0f;
+        var wringing = false;
+        if (WalkHolds(hand, partner))
+        {
+            var strain = MathF.Max(Strain(hand, meet), Strain(partner, meet));
+
+            // An arm that could only hold on with its elbow bent round the wrong way, a much smaller one holding a much
+            // bigger one's hand behind it, is as strained as any.
+            var wrung = MathF.Max(hand.WrungStep >= stepCount - 1 ? hand.Wrung : 0f, partner.WrungStep >= stepCount - 1 ? partner.Wrung : 0f);
+            // That counts at once, not over a moment: the arm is wrung this frame.
+            var wrungStrain = StrainTo * DeformMath.SmoothStep(WrungFrom, WrungTo, wrung);
+            strain = MathF.Max(strain, wrungStrain);
+            wringing = wrung > WrungFrom;
+            if (strain >= hand.Strain)
+                (hand.Strain, hand.StrainFor) = (MathF.Max(wrungStrain, hand.Strain + (strain - hand.Strain) * MathF.Min(1f, dt / StrainRise)), 0f);
+            else if ((hand.StrainFor += dt) > StrainHold)
+                hand.Strain = MathF.Max(strain, hand.Strain - StrainFall * dt);
+            if (!float.IsFinite(hand.Strain + hand.StrainFor))
+                (hand.Strain, hand.StrainFor) = (0f, 0f);
+            desired *= 1f - DeformMath.SmoothStep(StrainFrom, StrainTo, hand.Strain);
+        }
+        else
+        {
+            (hand.Strain, hand.StrainFor) = (0f, 0f);
+        }
 
         // Letting go of a hand held far from where the animation has it takes longer, so the arm swings back to
         // the animation instead of snapping to it.
-        // Under an emote, its own or the other's, both hands let go at the emote's quicker pace, and together.
+        // Under an emote, its own or the other's, both hands let go at the emote's quicker pace, and together. Just so
+        // walking hand in hand, when one of the two turns away or falls behind (see Paired): each hand goes back with its
+        // own body, as it turns, not after the other's.
+        // And an arm being wrung eases off at that pace too, before it is wrung further.
+        // Walking hand in hand, an arm that reaches further out for the other hand, as to a bigger companion's, takes
+        // hold the longer for it, as it lets go the longer, so it goes there instead of snapping there.
+        var turnedApart = !agreed && WalkHolds(hand, partner) && !Paired(hand, partner, keep: true);
         var fade = desired < hand.Weight
-            ? TakenAway(hand) || TakenAway(partner) ? LetGoForEmote(hand, blendTime) : blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f)
-            : blendTime;
+            ? TakenAway(hand) || TakenAway(partner) || turnedApart || wringing ? LetGoForEmote(hand, blendTime) : blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f)
+            : WalkHolds(hand, partner) ? blendTime + MathF.Min(Vector3.Distance(hand.GripWorld, meet) * WalkReachSlower, WalkReachSlowest) : blendTime;
 
         // Wrists that would have to turn too far come back round unhurried, the way they went.
         if (desired < hand.Weight && TooFar(hand, partner))
@@ -4871,11 +5921,15 @@ internal sealed partial class LinkEngine
                 fingersTarget = editor.DirectionToModel(fingers);
         }
 
-        // Letting go for an emote: from where the hold had the hand as it began, not after the other hand.
-        var forEmote = desired < hand.Weight && (TakenAway(hand) || TakenAway(partner));
+        // Letting go for an emote: from where the hold had the hand as it began, not after the other hand. Just as when
+        // the two walking hand in hand turn apart: the arm does not follow the other hand round behind on its way back.
+        var forEmote = desired < hand.Weight && (TakenAway(hand) || TakenAway(partner) || turnedApart);
         if (forEmote && hand.LetGoShare <= 0f)
         {
-            (hand.LetGoModel, hand.LetGoPalm, hand.LetGoFingers) = (editor.ToModel(target), palmTarget, fingersTarget);
+            // Two that turned apart: from where the hold had the hand last frame, before a body snapped round.
+            (hand.LetGoModel, hand.LetGoPalm, hand.LetGoFingers) = turnedApart && hand.HeldModelStep == stepCount - 1
+                ? (hand.HeldModel, hand.HeldPalm, hand.HeldFingers)
+                : (editor.ToModel(target), palmTarget, fingersTarget);
             (hand.LetGoShare, hand.LetGoShareVelocity) = (1f, 0f);
         }
         else if (hand.LetGoShare > 0f)
@@ -4890,10 +5944,14 @@ internal sealed partial class LinkEngine
             fingersTarget = MixDirection(fingersTarget, hand.LetGoFingers, hand.LetGoShare);
         }
 
+        (hand.HeldModel, hand.HeldPalm, hand.HeldFingers, hand.HeldModelStep) = (editor.ToModel(target), palmTarget, fingersTarget, stepCount);
+
         hand.Pull = Vector3.Distance(hand.GripWorld, target) * hand.Weight;
 
         // Fading moves the point the hand goes to, so the arm's bones always keep their length.
-        var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(hand.GripWorld, target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt);
+        // (From where the hand was kept clear of another, while that still fades: see KeepClear.)
+        var from = hand.Clear != Vector3.Zero ? editor.ToWorld(hand.GripModel + hand.Clear) : hand.GripWorld;
+        var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(from, target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt, forHold: true);
 
         // Palm to palm the fingers close onto the other hand once its arm too is where it goes (CloseHeldFingers);
         // otherwise as far as they are set to.
@@ -4904,6 +5962,7 @@ internal sealed partial class LinkEngine
 
         hand.Holding = true;
         hand.MeetWorld = meet;
+        hand.MeetAsideShown = (meet - unmoved) * hand.Weight * (1f - hand.LetGoShare);
         hand.Shortfall = shortfall * editor.WorldPerModel;
     }
 
@@ -4926,6 +5985,25 @@ internal sealed partial class LinkEngine
     private static float LetGoBelow(HandState hand, HandState? partner = null)
         => TakenAway(hand) || (partner != null && TakenAway(partner)) ? 0f : 0.02f;
 
+    /// <summary>
+    /// The same for a held hand. Walking hand in hand the hold may have the hand far from where the animation has it, as
+    /// up at a bigger companion's: there it is let go of only once what is left of the hold moves the hand less than
+    /// <see cref="WalkEndWithin"/>, so the arm does not drop onto its animation at the end (0.19.1's fix: up to 32 mm).
+    /// </summary>
+    private static float WalkLetGoBelow(HandState hand, HandState partner)
+    {
+        var below = LetGoBelow(hand, partner);
+        if (below <= 0f || !(hand.Weight > 1e-5f) || !WalkHolds(hand, partner))
+            return below;
+
+        // How far from the animation the hold had the hand last frame, at full strength.
+        var away = hand.Pull / hand.Weight;
+        return float.IsFinite(away) && away * below > WalkEndWithin ? WalkEndWithin / away : below;
+    }
+
+    /// <summary> Walking hand in hand, how far the last of a hold may still move the hand when it is let go of, in metres (see <see cref="WalkLetGoBelow"/>). </summary>
+    private const float WalkEndWithin = 0.004f;
+
     /// <summary> An arm worked out but not yet written: where elbow and wrist go and how each part turns. Model space. </summary>
     private struct ArmSolve
     {
@@ -4944,10 +6022,16 @@ internal sealed partial class LinkEngine
         /// <summary> The side the elbow went to, unit length. See <see cref="HandState.ArmSide"/>. </summary>
         public Vector3 Side;
 
+        /// <summary> How far round the elbow was swung for the hand's roll, in radians. See <see cref="HandState.ShoulderRoll"/>. </summary>
+        public float ShoulderRoll;
+
         /// <summary> How far the upper arm turned from where the animation has it, in degrees. </summary>
         public float Swing;
 
         public float Shortfall;
+
+        /// <summary> A held arm: how far past bending sideways, in degrees, the elbow is bent round its hinge, the upper arm rolled as far as it does (see HingeTrue). </summary>
+        public float Wrung;
 
         /// <summary> For a hand on skin (see <see cref="SkinLie"/>): the palm and fingers it was given, model space, how far the grip point was lifted off the skin, and how far the forearm was rolled for it, in radians. </summary>
         public Vector3 LiePalm, LieFingers, Spin;
@@ -5039,7 +6123,12 @@ internal sealed partial class LinkEngine
     /// <param name="step"> The engine's step, to go on from the arm as it was last frame. Negative: work from this frame alone. </param>
     /// <param name="sideHint"> Where the elbow should go instead of the side the animation has it, in model space; zero for the animation's. </param>
     /// <param name="lie"> For a hand on skin: how it lies there, worked out on every pass instead of <paramref name="palmTarget"/> and <paramref name="fingersTarget"/>. </param>
-    private static ArmSolve SolveArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step = -1, float dt = 0f, Vector3 sideHint = default, bool softReach = false, in SkinLie lie = default)
+    /// <param name="forHold">
+    /// A hand holding another: the elbow bends the way an elbow bends (<see cref="ElbowSide"/>), the upper arm stays
+    /// within what a shoulder does (<see cref="ElbowRoom"/>), rolled along where the elbow had to go round; walking hand
+    /// in hand the elbow folds no further than an elbow does (<see cref="Unfolded"/>).
+    /// </param>
+    private static ArmSolve SolveArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step = -1, float dt = 0f, Vector3 sideHint = default, bool softReach = false, in SkinLie lie = default, bool forHold = false)
     {
         var shoulder = hand.RestUpper.Pos;
         var elbow = hand.RestLower.Pos;
@@ -5059,7 +6148,9 @@ internal sealed partial class LinkEngine
         var wristContinued = armContinued && hand.WristStep >= step - 1;
 
         // A hold that has all but let go leaves no room for a difference: the arm ends exactly on its animation.
-        var most = 180f * DeformMath.SmoothStep(0f, 0.3f, weight);
+        // Walking hand in hand an arm closes that difference evenly over the whole of letting go (see HeldSideFade), so
+        // the elbow does not swing round in the last moment of it as a body turns away.
+        var most = forHold && hand.Partner is { } walkingWith && WalkHolds(hand, walkingWith) ? 180f * MathF.Min(1f, weight / HeldSideFade) : 180f * DeformMath.SmoothStep(0f, 0.3f, weight);
 
         // Where the animation has the wrist: the hand bone's turn against the forearm bone's.
         var animated = Quaternion.Normalize(Quaternion.Conjugate(hand.RestLower.Rot) * hand.RestEnd.Rot);
@@ -5099,16 +6190,40 @@ internal sealed partial class LinkEngine
         var shownLast = lieContinued ? hand.LieForearmShown : 0f;
         var liftLast = lieContinued ? hand.LieLift / MathF.Max(hand.Owner.Editor?.WorldPerModel ?? 1f, 1e-4f) : 0f;
 
+        // A held hand rolled further round its forearm than a forearm turns easily: the upper arm takes what is over, as
+        // a shoulder turns an arm that is fairly straight, by the elbow swinging round the line from shoulder to wrist
+        // (see ShoulderHelps). Worked out from last frame's wrist, and going on from last frame's share.
+        var shoulderRoll = 0f;
+        if (forHold && !lie.On && !lie.KeepJoint && hand.HasPalm && hand.Setup.FacePalms && !(hand.Partner is { } beside && WalkHolds(hand, beside)))
+        {
+            var whole = wristContinued && float.IsFinite(hand.WristRoll + hand.ShoulderRoll) ? hand.WristRoll + hand.ShoulderRoll : 0f;
+            var help = ShoulderHelps(hand, gripTarget - Vector3.Transform(gripInHand, hand.RestEnd.Rot));
+            var wantedShare = MathF.Sign(whole) * Math.Clamp(MathF.Abs(whole) - ShoulderFrom * DeformMath.RadiansPerDegree, 0f, help) * DeformMath.SmoothStep(0f, 0.5f, weight);
+            if (armContinued && float.IsFinite(hand.ShoulderRoll))
+            {
+                // Left as it is for a change too small to see, so an arm at rest is at rest.
+                shoulderRoll = MathF.Abs(wantedShare - hand.ShoulderRoll) < ShoulderStays * DeformMath.RadiansPerDegree && wantedShare != 0f
+                    ? hand.ShoulderRoll
+                    : HandShape.FollowAngle(hand.ShoulderRoll, wantedShare, dt, most, ShoulderSettle, ShoulderFastest);
+            }
+
+            solve.ShoulderRoll = shoulderRoll;
+        }
+
         // The grip point sits off the wrist and turns with the hand, so the wrist target is refined a few times.
         for (var pass = 0; pass < 5; pass++)
         {
             var wristTarget = gripTarget + lie.Normal * lift - Vector3.Transform(gripInHand, Quaternion.Normalize(solve.HandTurn * hand.RestEnd.Rot));
             if (softReach)
                 wristTarget = WithinReach(shoulder, wristTarget, Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, wrist), Vector3.Distance(shoulder, wrist), weight);
+            if (forHold && hand.Partner is { } heldBy && WalkHolds(hand, heldBy))
+                wristTarget = Unfolded(shoulder, elbow, wrist, wristTarget);
 
-            // The elbow stays on the side the animation has it, swinging there from where it was.
+            // The elbow stays on the side the animation has it, swinging there from where it was; a held arm's bends
+            // the way an elbow bends (see ElbowSide).
             var line = ReachSolver.Direction(shoulder, wrist, wristTarget);
-            solve.Side = OwnSide(shoulder, elbow, wrist, line, out var clear);
+            float clear;
+            solve.Side = forHold ? ElbowSide(shoulder, elbow, wrist, line, out clear) : OwnSide(shoulder, elbow, wrist, line, out clear);
             if (sideHint != Vector3.Zero)
             {
                 var across = sideHint - line * Vector3.Dot(sideHint, line);
@@ -5124,13 +6239,31 @@ internal sealed partial class LinkEngine
                 }
             }
 
+            // A held arm keeps its upper arm within what a shoulder does, and goes there from where it was.
+            var own = solve.Side;
+            if (forHold)
+                solve.Side = ElbowRoom(hand, shoulder, elbow, wrist, wristTarget, line, solve.Side, armContinued ? hand.ArmSide : Vector3.Zero, weight: weight);
+            if (shoulderRoll != 0f && float.IsFinite(shoulderRoll))
+                solve.Side = Vector3.Normalize(Vector3.Transform(solve.Side, Quaternion.CreateFromAxisAngle(line, shoulderRoll)));
+
             if (armContinued)
                 solve.Side = HandShape.FollowSide(hand.ArmSide, solve.Side, clear, line, dt, most);
+
+            // Where the elbow could not swing round in time, as far round as it takes, no further.
+            if (forHold)
+                solve.Side = ElbowRoom(hand, shoulder, elbow, wrist, wristTarget, line, solve.Side, Vector3.Zero, nearest: true);
+            var roomed = forHold ? DeformMath.AngleDegrees(own, solve.Side) : 0f;
 
             solve.Shortfall = ReachSolver.Solve(shoulder, elbow, wrist, wristTarget, out solve.Elbow, out solve.Wrist, solve.Side);
 
             var upperNow = Vector3.Normalize(solve.Elbow - shoulder);
             solve.TurnUpper = DeformMath.FromTo(upperDirection, upperNow);
+
+            // Where the elbow is round from its own way, kept within the shoulder's reach or still swinging there, the
+            // upper arm rolls about its own length along with it, so the elbow still bends the forearm the way an
+            // elbow bends; and a held arm's never bends it further round than HingeWithin from that way.
+            if (forHold)
+                solve.TurnUpper = HingeTrue(solve.TurnUpper, upperDirection, lowerDirection, upperNow, Vector3.Normalize(solve.Wrist - solve.Elbow), roomed, out solve.Wrung, shoulderRoll);
             if (armContinued)
             {
                 var before = Vector3.Transform(Vector3.Transform(upperDirection, Quaternion.Conjugate(hand.RestUpper.Rot)), hand.ArmUpper);
@@ -5238,6 +6371,13 @@ internal sealed partial class LinkEngine
             var along = Vector3.Normalize(Vector3.Transform(lowerDirection, Quaternion.Conjugate(hand.RestEnd.Rot)));
             var roll = HandShape.RollOf(off, along, wrap: true);
 
+            // A hand holding a hand: that turn as a roll about the forearm and the bend that is left (under half a turn,
+            // the short way), so the roll can be taken as the angle it is, however far round, and given back as one.
+            var byAngle = forHold && !lie.On && !lie.KeepJoint && float.IsFinite(roll);
+            var bend = byAngle ? Quaternion.Normalize(off * Quaternion.CreateFromAxisAngle(along, -roll)) : Quaternion.Identity;
+            if (bend.W < 0f)
+                bend = Quaternion.Negate(bend);
+
             // A hand on skin has had its roll settled already, which way round included (HandShape.OnSkin), and one on its
             // way back from the skin keeps the turn it had: the shorter way to it is the way. Otherwise counted on from
             // last frame's, and gone round the way it went.
@@ -5247,9 +6387,10 @@ internal sealed partial class LinkEngine
             // A hand on skin taken from where the animation had it goes over from there as the act comes on: the wrist
             // turns from the animation's by as much, not through the world.
             var taken = lie.On ? weight * (1f - Math.Clamp(lie.FromShare, 0f, 1f)) : weight;
-            if (!lieRoll)
+            if (!lieRoll && !byAngle)
                 off = HandShape.WayRound(off, hand.WristOff, wristContinued, taken, roll, along);
-            var rolled = Math.Clamp(roll, -WristRollMost * DeformMath.RadiansPerDegree, WristRollMost * DeformMath.RadiansPerDegree);
+            var rollMost = (byAngle ? HeldRollMost : WristRollMost) * DeformMath.RadiansPerDegree;
+            var rolled = Math.Clamp(roll, -rollMost, rollMost);
 
             // Held all but fully, a hand rolls over no faster than a wrist rolls: hands that turn over to another
             // arrangement, half a turn, take a good second over it, and the palm catches up with the other's after.
@@ -5260,7 +6401,9 @@ internal sealed partial class LinkEngine
                 rolled = Math.Clamp(rolled, hand.WristRoll - rollStep, hand.WristRoll + rollStep);
             }
 
-            if (rolled != roll && float.IsFinite(roll))
+            if (byAngle)
+                off = Quaternion.Normalize(bend * Quaternion.CreateFromAxisAngle(along, rolled));
+            else if (rolled != roll && float.IsFinite(roll))
                 off = Quaternion.Normalize(off * Quaternion.CreateFromAxisAngle(along, rolled - roll));
             (solve.Off, solve.Roll) = (off, float.IsFinite(roll) ? rolled : 0f);
 
@@ -5272,8 +6415,13 @@ internal sealed partial class LinkEngine
                 lieForearm = lieContinued ? HandShape.FollowAngle(forearmLast, share, dt, most, HandShape.SkinShareSettle, HandShape.SkinShareFastest) : share;
             }
 
-            // And the wrist goes there from where it was last frame, never faster than a wrist turns.
-            var joint = HandShape.KeepWrist(Quaternion.Normalize(animated * HandShape.Part(off, taken)), axes.Along, axes.Fingers, axes.Palm, axes.Radial, allowed);
+            // And the wrist goes there from where it was last frame, never faster than a wrist turns. A held hand's as
+            // much of its roll as the hold has taken, counted as the angle it is, and as much of the bend: let go of, a
+            // hand rolled past half a turn comes back the way it went instead of on round the short way of the turn.
+            var part = byAngle
+                ? Quaternion.Normalize(HandShape.Part(bend, taken) * Quaternion.CreateFromAxisAngle(along, rolled * taken))
+                : HandShape.Part(off, taken);
+            var joint = HandShape.KeepWrist(Quaternion.Normalize(animated * part), axes.Along, axes.Fingers, axes.Palm, axes.Radial, allowed);
             if (lieRoll)
             {
                 // On skin, as a spring: it sets off and stops gently however the place moves under it.
@@ -5364,10 +6512,35 @@ internal sealed partial class LinkEngine
     public const float WristRollMost = 195f, ForearmRollMost = 120f;
 
     /// <summary>
+    /// From how far round its forearm a held hand is rolled, in degrees, the upper arm takes what is over, by the elbow
+    /// swinging round the line from shoulder to wrist with the upper arm rolling along (see <see cref="HingeTrue"/>);
+    /// how far at the most, in degrees: about what a shoulder adds to a forearm's turn; and from how far bent an elbow
+    /// takes less of it, to none: a bent arm's elbow would swing out wide. Not walking hand in hand, where the arm swings
+    /// at its side as it is.
+    /// </summary>
+    private const float ShoulderFrom = 95f, ShoulderMost = 55f, ShoulderBentFrom = 40f, ShoulderBentTo = 75f;
+
+    /// <summary> How that share follows what it should be: in seconds, and degrees a second at the most, unhurried, as an elbow drifts round; and how small a change of it, in degrees, is left be. </summary>
+    private const float ShoulderSettle = 0.15f, ShoulderFastest = 120f, ShoulderStays = 0.5f;
+
+    /// <summary> How far the upper arm of a held hand can take the hand's roll at the most (see <see cref="ShoulderFrom"/>), in radians, for the arm that brings its wrist to <paramref name="wristTarget"/> (model space). </summary>
+    private static float ShoulderHelps(HandState hand, Vector3 wristTarget)
+    {
+        var (upper, lower) = (Vector3.Distance(hand.RestUpper.Pos, hand.RestLower.Pos), Vector3.Distance(hand.RestLower.Pos, hand.RestEnd.Pos));
+        var reach = Math.Clamp(Vector3.Distance(hand.RestUpper.Pos, wristTarget), MathF.Abs(upper - lower) + 1e-4f, upper + lower);
+        var opening = MathF.Acos(Math.Clamp((upper * upper + lower * lower - reach * reach) / MathF.Max(2f * upper * lower, 1e-8f), -1f, 1f));
+        var straight = 1f - DeformMath.SmoothStep(ShoulderBentFrom, ShoulderBentTo, 180f - opening / DeformMath.RadiansPerDegree);
+        return float.IsFinite(straight) ? ShoulderMost * DeformMath.RadiansPerDegree * straight : 0f;
+    }
+
+    /// <summary> The same for a hand holding a hand: under half a turn, so which way round it went is never in doubt. </summary>
+    public const float HeldRollMost = 125f;
+
+    /// <summary>
     /// How fast a held hand rolls round its forearm at most, in degrees per second, when held fully; from
     /// <see cref="RollSlowFrom"/> of the way held on that comes in, so it never starts or stops with a jolt.
     /// </summary>
-    private const float RollFastest = 170f, RollSlowFrom = 0.8f;
+    private const float RollFastest = 170f, RollSlowFrom = 0.5f;
 
     /// <summary>
     /// How far round its own length a forearm is against its upper arm, counted from the arm as it was first seen
@@ -5446,11 +6619,281 @@ internal sealed partial class LinkEngine
     private const float OwnSideLeast = 0.05f, OwnSideEnough = 0.2f;
 
     /// <summary>
+    /// The side the elbow goes to, for an arm whose wrist is to go along <paramref name="line"/> from the shoulder: the
+    /// elbow nearest the animation's (<see cref="OwnSide"/>), as long as that bends the arm the way an elbow bends.
+    /// An arm hanging almost straight has its elbow only a few centimetres off its own line, so the elbow nearest the
+    /// animation's turns right round as soon as the line tilts a little: raised out to the side it would point down
+    /// and in, lifted to a taller one's hand into the ribs, reached back or across forward, the forearm bending
+    /// sideways or backwards against the upper arm. The elbow's own way, the side the animation has it on off its own
+    /// shoulder-to-wrist line carried along as that line swings to the new one (see <see cref="CarriedSide"/>), never
+    /// does. So the further the nearest elbow is round from the elbow's own way, from <see cref="SideTrustedWithin"/>
+    /// on, the more the elbow goes its own way instead, all the way from <see cref="SideOwnFrom"/> on.
+    /// </summary>
+    private static Vector3 ElbowSide(Vector3 shoulder, Vector3 elbow, Vector3 wrist, Vector3 line, out float clear)
+    {
+        var nearest = OwnSide(shoulder, elbow, wrist, line, out clear);
+        if (!CarriedSide(shoulder, elbow, wrist, line, out var carried, out var carriedClear))
+            return nearest;
+
+        var share = DeformMath.SmoothStep(SideTrustedWithin, SideOwnFrom, DeformMath.AngleDegrees(nearest, carried));
+        if (share <= 0f)
+            return nearest;
+
+        var angle = HandShape.Signed(nearest, carried, line) * share;
+        if (!float.IsFinite(angle))
+            return carried;
+
+        clear += (carriedClear - clear) * share;
+        return Vector3.Normalize(Vector3.Transform(nearest, Quaternion.CreateFromAxisAngle(line, angle)));
+    }
+
+    /// <summary>
+    /// The upper arm bone, swung by <paramref name="swing"/> from where the animation has it to point along
+    /// <paramref name="upperNow"/>, rolled about its own length so that its elbow bends the forearm toward
+    /// <paramref name="forearmNow"/> the way the animation's elbow bends it: as far as <paramref name="most"/> degrees,
+    /// and in any case so far that it bends it no more than <see cref="HingeWithin"/> round from that way; never further
+    /// than <see cref="HingeRollMost"/>.
+    /// </summary>
+    private static Quaternion HingeTrue(Quaternion swing, Vector3 upperDirection, Vector3 lowerDirection, Vector3 upperNow, Vector3 forearmNow, float most, out float wrung, float share = 0f)
+    {
+        wrung = 0f;
+        var hinge = lowerDirection - upperDirection * Vector3.Dot(lowerDirection, upperDirection);
+        var bend = forearmNow - upperNow * Vector3.Dot(forearmNow, upperNow);
+        var trust = DeformMath.SmoothStep(0.03f, 0.1f, hinge.Length()) * DeformMath.SmoothStep(0.05f, 0.2f, bend.Length());
+        if (trust <= 0f)
+            return swing;
+
+        var carried = Vector3.Transform(Vector3.Normalize(hinge), swing);
+        var angle = HandShape.Signed(carried, Vector3.Normalize(bend), upperNow);
+        if (!float.IsFinite(angle))
+            return swing;
+
+        // Where the elbow was swung round for the hand's roll (see ShoulderFrom), the upper arm rolls along by all of
+        // that, on top of what it rolls for the elbow as it would be without: the elbow bends as true as it did.
+        var whole = HingeRollMost * DeformMath.RadiansPerDegree;
+        var own = Wrap(angle - share);
+        var room = MathF.Max(0f, most * DeformMath.RadiansPerDegree - MathF.Abs(share));
+        var limit = MathF.Min(MathF.Max(room, MathF.Abs(own) - HingeWithin * DeformMath.RadiansPerDegree), whole);
+
+        // How far round its hinge the elbow is still bent once the upper arm has rolled as far as it does.
+        var rolled = Math.Clamp(Math.Clamp(own, -limit, limit) + share, -whole, whole);
+        wrung = MathF.Max(0f, MathF.Abs(angle - rolled) - HingeWithin * DeformMath.RadiansPerDegree) * trust / DeformMath.RadiansPerDegree;
+        return Quaternion.Normalize(Quaternion.CreateFromAxisAngle(upperNow, rolled * trust) * swing);
+    }
+
+    /// <summary>
+    /// The side the elbow goes to, kept where a shoulder lets it be: the upper arm no further behind the line of the
+    /// shoulders than <see cref="UpperBackMost"/> degrees, walking hand in hand <see cref="WalkUpperBackMost"/> (or than the
+    /// animation has it). Where <paramref name="side"/>
+    /// would go further, the elbow goes round the shoulder-to-wrist line until it does not: the way round that lowers
+    /// it, unless the other way is nearer by more than <see cref="SinkFirst"/> degrees (near that edge, whichever is
+    /// nearer <paramref name="previous"/>); with <paramref name="nearest"/>, simply the nearer way round. The wrist
+    /// stays where it goes. Model space throughout. Any limb but the game's two arms is left as it is.
+    /// </summary>
+    private static Vector3 ElbowRoom(HandState hand, Vector3 shoulder, Vector3 elbow, Vector3 wrist, Vector3 wristTarget, Vector3 line, Vector3 side, Vector3 previous, bool nearest = false, float weight = 1f)
+    {
+        if (hand.Owner.Editor is not { } editor || !OwnFrame(hand, out var sideWorld, out var frontWorld, out _))
+            return side;
+
+        var upper = Vector3.Distance(shoulder, elbow);
+        var lower = Vector3.Distance(elbow, wrist);
+        var distance = Math.Clamp(Vector3.Distance(shoulder, wristTarget), MathF.Abs(upper - lower) + 1e-4f, (upper + lower) * ReachSolver.AlmostStraight);
+        if (!(upper > 1e-5f) || !(lower > 1e-5f) || !(distance > 1e-5f))
+            return side;
+
+        var along = (upper * upper - lower * lower + distance * distance) / (2f * distance);
+        var outward = MathF.Sqrt(MathF.Max(0f, upper * upper - along * along));
+        if (outward < upper * 0.05f)
+            return side;
+
+        var front = Vector3.Normalize(editor.DirectionToModel(frontWorld));
+        var own = Vector3.Normalize(editor.DirectionToModel(sideWorld));
+        var up = Vector3.Normalize(hand.IsRight ? Vector3.Cross(own, front) : Vector3.Cross(front, own));
+
+        // As far as the animation itself goes, never less.
+        var animated = Vector3.Normalize(elbow - shoulder);
+        var walking = hand.Partner is { } partner && WalkHolds(hand, partner);
+        var (most, over) = walking ? (WalkUpperBackMost, WalkUpperBackOver) : (UpperBackMost, UpperBackOver);
+        var backMost = MathF.Max(MathF.Sin((most + (nearest ? over : 0f)) * DeformMath.RadiansPerDegree), -Vector3.Dot(animated, front) + 0.05f);
+
+        float Breaks(Vector3 way)
+        {
+            var at = shoulder + line * along + way * outward;
+            return MathF.Max(0f, -Vector3.Dot(Vector3.Normalize(at - shoulder), front) - backMost);
+        }
+
+        side -= line * Vector3.Dot(side, line);
+        if (side.LengthSquared() < 1e-10f || Breaks(Vector3.Normalize(side)) <= 0f)
+            return side.LengthSquared() < 1e-10f ? side : Vector3.Normalize(side);
+
+        // Round the line a step at a time each way until one side does; then just as far round as it takes, so the
+        // elbow goes along the edge of where it may be as the arm moves, not from step to step.
+        side = Vector3.Normalize(side);
+        var cross = Vector3.Cross(line, side);
+        Vector3 Round(float degrees) => side * MathF.Cos(degrees * DeformMath.RadiansPerDegree) + cross * MathF.Sin(degrees * DeformMath.RadiansPerDegree);
+        float Edge(float from, float to)
+        {
+            for (var pass = 0; pass < 12; pass++)
+            {
+                var middle = (from + to) * 0.5f;
+                if (Breaks(Round(middle)) <= 0f)
+                    to = middle;
+                else
+                    from = middle;
+            }
+
+            return to;
+        }
+
+        // Each way round, how far round it takes; the way that lowers the elbow goes first, as an elbow sinks rather
+        // than rises, unless the other is much the nearer.
+        const float stepDegrees = 7.5f;
+        float First(float way)
+        {
+            for (var step = 1; step <= 24; step++)
+            {
+                var angle = step * stepDegrees * way;
+                if (Breaks(Round(angle)) <= 0f)
+                    return Edge(angle - stepDegrees * way, angle);
+            }
+
+            return float.NaN;
+        }
+
+        var (plus, minus) = (First(1f), First(-1f));
+        if (float.IsNaN(plus) && float.IsNaN(minus))
+        {
+            var (best, least) = (side, Breaks(side));
+            for (var step = 1; step <= 24; step++)
+            {
+                foreach (var way in new[] { 1f, -1f })
+                {
+                    var broken = Breaks(Round(step * stepDegrees * way));
+                    if (broken < least)
+                        (best, least) = (Round(step * stepDegrees * way), broken);
+                }
+            }
+
+            return best;
+        }
+
+        if (float.IsNaN(plus) || float.IsNaN(minus))
+            return Round(float.IsNaN(plus) ? minus : plus);
+        if (nearest)
+            return Round(MathF.Abs(plus) <= MathF.Abs(minus) ? plus : minus);
+
+        var lowersPlus = Vector3.Dot(cross, up) < 0f;
+        var (sinking, rising) = lowersPlus ? (plus, minus) : (minus, plus);
+        float chosen;
+        if (MathF.Abs(sinking) <= MathF.Abs(rising) + SinkFirst)
+            chosen = sinking;
+        else if (previous != Vector3.Zero && MathF.Abs(MathF.Abs(sinking) - MathF.Abs(rising) - SinkFirst) < stepDegrees)
+            chosen = Vector3.Dot(Round(sinking), previous) > Vector3.Dot(Round(rising), previous) ? sinking : rising;
+        else
+            chosen = rising;
+
+        // Walking hand in hand, barely past the edge, only as far round as that is past it: a moment past the edge is room
+        // the shoulder has (the nearest pass allows a little more), and the elbow does not swing a long way round for a
+        // sliver of it, only to swing back the moment the arm is within it again. Nor at the very end of letting go, when
+        // the arm is all but back on its animation (see RoomFadeFrom).
+        // A hold that is only beginning goes round all the way from the start: left for later, the elbow would have to
+        // swing round all at once the moment the upper arm came to the very edge (46 degrees in a frame at 0.15 of a hold).
+        var soft = walking ? DeformMath.SmoothStep(0f, RoomSoft, Breaks(side)) * (hand.WeightVelocity < 0f ? MathF.Min(1f, weight / RoomFadeFrom) : 1f) : 1f;
+        return Round(chosen * soft);
+    }
+
+    /// <summary>
+    /// Walking hand in hand, a held arm's elbow folds no further than an elbow does (<see cref="HeldFoldMost"/>), unless the animation itself
+    /// folds it further: a wrist target nearer the shoulder than that leaves it goes out from the shoulder along its line
+    /// as far as that, and the hand falls that much short. Model space.
+    /// </summary>
+    private static Vector3 Unfolded(Vector3 shoulder, Vector3 elbow, Vector3 wrist, Vector3 target)
+    {
+        var upper = Vector3.Distance(shoulder, elbow);
+        var lower = Vector3.Distance(elbow, wrist);
+        var opening = (180f - HeldFoldMost) * DeformMath.RadiansPerDegree;
+        var shortest = MathF.Min(MathF.Sqrt(MathF.Max(0f, upper * upper + lower * lower - 2f * upper * lower * MathF.Cos(opening))), Vector3.Distance(shoulder, wrist));
+        var from = target - shoulder;
+        var distance = from.Length();
+        if (distance >= shortest || !float.IsFinite(distance))
+            return target;
+
+        var way = distance > 1e-6f ? from / distance : wrist - shoulder;
+        return way.LengthSquared() > 1e-12f ? shoulder + Vector3.Normalize(way) * shortest : target;
+    }
+
+    /// <summary> How far a held arm's elbow folds at most, in degrees (see <see cref="Unfolded"/>): an elbow stops at about 145. </summary>
+    public const float HeldFoldMost = 140f;
+
+    /// <summary> How much further round, in degrees, the elbow goes the way that lowers it before it goes the way that raises it instead (see <see cref="ElbowRoom"/>). </summary>
+    private const float SinkFirst = 90f;
+
+    /// <summary>
+    /// Walking hand in hand, how far past the edge of what a shoulder does an upper arm is, as the sine of the angle, before
+    /// the elbow goes all the way round to the side it goes to (see <see cref="ElbowRoom"/>); less past it, only that share
+    /// of the way.
+    /// </summary>
+    private const float RoomSoft = 0.2f;
+
+    /// <summary> Walking hand in hand, how much of the hold is left, letting go, when the elbow stops going round for the shoulder's sake but for the nearest pass (see <see cref="ElbowRoom"/>): a hold that has all but let go has its arm all but on its animation. </summary>
+    private const float RoomFadeFrom = 0.4f;
+
+    /// <summary>
+    /// Walking hand in hand, how much of a held arm's weight is left, letting go, when the elbow starts having to come back
+    /// to the animation's side: from there on, the further it has let go, the nearer (see SolveArm). Any other arm leaves
+    /// it until 0.3, which swung the elbow round in the last frames as a body turned away walking.
+    /// </summary>
+    private const float HeldSideFade = 0.8f;
+
+    /// <summary> How far round from the way its elbow bends a held arm's forearm may bend, in degrees, before the upper arm rolls along (see <see cref="HingeTrue"/>). </summary>
+    public const float HingeWithin = 60f;
+
+    /// <summary> How far a held arm's upper arm is rolled about its own length that way, at most, in degrees: about as far as a shoulder turns the arm (see <see cref="HingeTrue"/>). </summary>
+    public const float HingeRollMost = 55f;
+
+    /// <summary>
+    /// How far behind the line of the shoulders an upper arm goes, in degrees: about as far as a shoulder reaches back;
+    /// and how much further it may be for a moment while it swings round there from where it was.
+    /// </summary>
+    public const float UpperBackMost = 50f, UpperBackOver = 15f;
+
+    /// <summary> The same walking hand in hand: an arm swinging along with the other's hand stays well within what a shoulder does. </summary>
+    public const float WalkUpperBackMost = 40f, WalkUpperBackOver = 9f;
+
+    /// <summary> How far round from the elbow's own way the elbow nearest the animation's may be and still be taken as it is, and from how far round the elbow goes its own way alone, in degrees (see <see cref="ElbowSide"/>). </summary>
+    private const float SideTrustedWithin = 45f, SideOwnFrom = 85f;
+
+    /// <summary>
+    /// The elbow's own way for a wrist going along <paramref name="line"/>: the side the animation has the elbow on, off
+    /// the animation's own shoulder-to-wrist line, carried to the new line by the shortest turn between the two, as the
+    /// upper arm swings. <paramref name="clear"/> as for <see cref="ReachSolver.Side"/>. False where the animation's
+    /// arm says nothing.
+    /// </summary>
+    private static bool CarriedSide(Vector3 shoulder, Vector3 elbow, Vector3 wrist, Vector3 line, out Vector3 side, out float clear)
+    {
+        side = Vector3.Zero;
+        clear = 0f;
+        var own = wrist - shoulder;
+        if (own.LengthSquared() < 1e-10f)
+            return false;
+
+        own = Vector3.Normalize(own);
+        var ownSide = ReachSolver.Side(shoulder, elbow, own, out clear);
+        var carried = Vector3.Transform(ownSide, DeformMath.FromTo(own, line));
+        carried -= line * Vector3.Dot(carried, line);
+        if (carried.LengthSquared() < 1e-8f || !float.IsFinite(carried.X + carried.Y + carried.Z))
+            return false;
+
+        side = Vector3.Normalize(carried);
+        return true;
+    }
+
+    /// <summary>
     /// Bends the arm so the grip point lands on a target, and turns the hand as <see cref="SolveArm"/> says.
     /// Everything hanging on the three bones (twist bones, fingers) follows as rigid pieces. Returns how far short
     /// of the target the arm stays.
     /// </summary>
-    private static float WriteArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step, float dt, Vector3 sideHint = default, bool softReach = false, in SkinLie lie = default)
+    private static float WriteArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step, float dt, Vector3 sideHint = default, bool softReach = false, in SkinLie lie = default, bool forHold = false)
     {
         var editor = hand.Owner.Editor!;
         var shoulder = hand.RestUpper.Pos;
@@ -5458,9 +6901,12 @@ internal sealed partial class LinkEngine
         var wrist = hand.RestEnd.Pos;
 
         hand.AppliedTurn = Quaternion.Identity;
-        var solve = SolveArm(hand, gripTarget, palmTarget, fingersTarget, facing, weight, step, dt, sideHint, softReach, lie);
+        var solve = SolveArm(hand, gripTarget, palmTarget, fingersTarget, facing, weight, step, dt, sideHint, softReach, lie, forHold);
         if (!solve.IsFinite)
             return solve.Shortfall;
+
+        if (forHold)
+            (hand.Wrung, hand.WrungStep) = (solve.Wrung, step);
 
         (hand.LiePalm, hand.LieFingers, hand.LieLift) = (solve.LiePalm, solve.LieFingers, solve.LieLift * editor.WorldPerModel);
         (hand.LieForearm, hand.LieForearmShown, hand.LieRoll, hand.WristSpin, hand.LieStep)
@@ -5472,6 +6918,7 @@ internal sealed partial class LinkEngine
         hand.ArmLower = Quaternion.Normalize(solve.TurnLower * hand.RestLower.Rot);
         hand.Swing = solve.Swing;
         hand.ForearmRoll = solve.ForearmRoll;
+        hand.ShoulderRoll = solve.ShoulderRoll;
         hand.ArmStep = step;
         if (facing)
         {
@@ -5564,6 +7011,16 @@ internal sealed partial class LinkEngine
     /// </summary>
     private void CloseHeldFingers(IReadOnlyList<Member> members, float dt)
     {
+        // First, whether each pair's fingers look for where they close to this frame, or keep to where they closed.
+        foreach (var member in members)
+        {
+            foreach (var hand in member.Hands)
+            {
+                if (hand.Clasp > 0f && hand.Holding && hand.Partner is { } partner && partner.Holding && partner.Clasp > 0f && hand.Id < partner.Id)
+                    ClaspLooks(hand, partner, dt);
+            }
+        }
+
         for (var phase = 0; phase < 3; phase++)
         {
             foreach (var member in members)
@@ -5599,9 +7056,12 @@ internal sealed partial class LinkEngine
         wanted.Clear();
         var continued = hand.ClaspStep >= stepCount - 1;
 
-        // Where the fingers close to is worked out every other frame, the two hands of a pair taking turns; in
-        // between they go on toward what was found, which they reach no quicker than that anyway.
-        if (continued && ((stepCount + hand.Id) & 1) == 1)
+        // Where the fingers close to is worked out every other frame, the two hands of a pair taking turns; in between
+        // they go on toward what was found, which they reach no quicker than that anyway. A firm hold's fingers keep
+        // to where they closed (see ClaspLooks): there what is worked out only counts where it opens a finger.
+        var kept = continued && hand.ClaspLook == 0;
+        var looked = !continued || hand.ClaspLook == 2 || ((stepCount + hand.Id) & 1) == 0;
+        if (!looked)
         {
             hand.ClaspFound.AsSpan().CopyTo(wanted);
         }
@@ -5611,6 +7071,36 @@ internal sealed partial class LinkEngine
                 return;
             SolveGrip(hand, editor, palm, fingers, surface, wanted, from, to, ClaspThumbOpen, ClaspReach, spread: false, continued ? hand.ClaspFound : default, along: true, thumbReach: 0f);
         }
+
+        for (var i = from * HandGrip.Joints; looked && i < (to + 1) * HandGrip.Joints; i++)
+        {
+            if (!float.IsFinite(wanted[i]))
+                continue;
+
+            // A finger only ever closes from where the animation has it, never bends back to keep out of the other
+            // hand: a little inside it is fine.
+            if (!thumb)
+                wanted[i] = MathF.Max(wanted[i], 0f);
+            if (kept)
+            {
+                // Fingers that have closed stay as they are while the other hand shifts a little under them. Only one
+                // the other hand has come well into opens, and stays that far open: it never closes and opens in turn.
+                // Not while the hold is loose: the hands are apart then, and the fingers open with it as it is.
+                if (wanted[i] < hand.ClaspFound[i] - ClaspOpensOver && hand.ClaspFirmFor > 0f)
+                    hand.ClaspOpened = partner.ClaspOpened = true;
+                else
+                    wanted[i] = hand.ClaspFound[i];
+            }
+            else if (continued && hand.ClaspWrap[i] == hand.ClaspFound[i] && MathF.Abs(wanted[i] - hand.ClaspFound[i]) < ClaspRest)
+            {
+                // And on their way there they stay put for small changes.
+                wanted[i] = hand.ClaspFound[i];
+            }
+        }
+
+        // No finger closed right up beside one that lies open on the other hand.
+        if (looked && !thumb)
+            EvenFingers(hand, editor, palm, fingers, wanted);
 
         // Each joint goes there as a finger moves, softly starting and stopping, never snapping: closing gently,
         // opening as the other hand comes closer quicker, so a finger is inside the other hand no longer than a moment.
@@ -5638,9 +7128,227 @@ internal sealed partial class LinkEngine
             hand.ClaspFound[i] = wanted[i];
         }
 
-        ApplyGrip(hand, editor, palm, hand.ClaspWrap, MathF.Min(hand.Clasp, 1f), from, to, spread: false);
+        // On their way there too, no finger stands closed right up beside one that lies open: what shows is evened out
+        // as where they go to was.
+        hand.ClaspWrap.AsSpan(from * HandGrip.Joints, (to + 1 - from) * HandGrip.Joints).CopyTo(hand.ClaspShown.AsSpan(from * HandGrip.Joints));
+        if (!thumb)
+            EvenFingers(hand, editor, palm, fingers, hand.ClaspShown);
+        ApplyGrip(hand, editor, palm, hand.ClaspShown, MathF.Min(hand.Clasp, 1f), from, to, spread: false);
         if (!thumb)
             hand.ClaspStep = stepCount;
+    }
+
+    /// <summary>
+    /// Whether the fingers of a pair of held hands look for where they close to this frame (<see cref="HandState.ClaspLook"/>).
+    /// A hold coming together, or one that has loosened, looks all the time, as its hands are still on their way to each
+    /// other. Once it has been firm for <see cref="ClaspFirmAfter"/> the fingers keep to where they closed: held hands
+    /// shift and turn against each other a little with every sway of an arm, and fingers that follow each of those
+    /// moves never rest. From then on a finger only opens, where the other hand comes well into it, and stays that far
+    /// open. They all look again, once, going there as a finger moves, when the other hand has moved further against
+    /// this one than <see cref="ClaspStays"/> or turned further than <see cref="ClaspStaysTurned"/> since they last
+    /// did; and when the hands have come to rest again after moving and a finger had to open meanwhile. A hold that
+    /// keeps being moved about, as walking hand in hand, makes them look less readily each time
+    /// (<see cref="ClaspLooser"/>), so they settle on one way of closing and stay with it; that eases off again as the
+    /// hold comes to rest.
+    /// </summary>
+    private void ClaspLooks(HandState first, HandState second, float dt)
+    {
+        var continued = first.ClaspStep >= stepCount - 1 && second.ClaspStep >= stepCount - 1;
+        var firm = MathF.Min(first.Weight, second.Weight);
+        if (!continued || firm < ClaspKeptFrom)
+        {
+            foreach (var hand in (ReadOnlySpan<HandState>)[first, second])
+            {
+                (hand.ClaspKept, hand.ClaspFirmFor, hand.ClaspSince, hand.ClaspLoose, hand.ClaspLook) = (false, 0f, 0f, 1f, 1);
+                (hand.ClaspOpened, hand.ClaspShifted, hand.ClaspStillFor) = (false, false, 0f);
+            }
+
+            return;
+        }
+
+        var look = 0;
+        first.ClaspFirmFor = firm >= ClaspFirm ? first.ClaspFirmFor + dt : 0f;
+        if (!first.ClaspKept)
+        {
+            look = first.ClaspFirmFor >= ClaspFirmAfter ? 2 : 1;
+        }
+        else
+        {
+            // How long the two hands have lain still against each other.
+            var (at, turn) = ClaspSeen(first, second);
+            if (Vector3.Distance(at, first.ClaspStillAt) > ClaspStill * first.PalmLength
+                || 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(Quaternion.Dot(turn, first.ClaspStillTurn)))) > ClaspStillTurned * DeformMath.RadiansPerDegree)
+                (first.ClaspStillAt, first.ClaspStillTurn, first.ClaspStillFor) = (at, turn, 0f);
+            else
+                first.ClaspStillFor += dt;
+
+            // Not while the hold is loose: its hands are apart then, and come back to where they were.
+            first.ClaspSince += dt;
+            var ready = first.ClaspFirmFor >= ClaspFirmAfter && first.ClaspSince >= ClaspAgain;
+            if (ready && (ClaspMoved(first, second) || ClaspMoved(second, first)))
+            {
+                look = 2;
+                first.ClaspLoose = MathF.Min(first.ClaspLoose * ClaspLooser, ClaspLoosest);
+            }
+            else
+            {
+                // At rest again after being moved about further than they would usually look again for, with a finger
+                // left open by it: closed onto the other hand anew.
+                // (Not for a finger that opened under a hand that only sways a little: closing those again every few
+                // seconds had the fingers of a hold at rest moving 23 to 27 degrees a second.)
+                first.ClaspShifted |= first.ClaspLoose > 1f && (ClaspMoved(first, second, 1f) || ClaspMoved(second, first, 1f));
+                if (ready && first.ClaspShifted && (first.ClaspOpened || second.ClaspOpened) && first.ClaspStillFor >= ClaspStillAfter)
+                    look = 2;
+                first.ClaspLoose = 1f + (first.ClaspLoose - 1f) * MathF.Exp(-MathF.Max(dt, 0f) / ClaspTighten);
+            }
+        }
+
+        if (!float.IsFinite(first.ClaspLoose + first.ClaspSince + first.ClaspFirmFor + first.ClaspStillFor))
+            (first.ClaspLoose, first.ClaspSince, first.ClaspFirmFor, first.ClaspStillFor) = (1f, 0f, 0f, 0f);
+        if (look == 2)
+        {
+            // Where the other hand is now is where the fingers close to: they keep to that until it has clearly moved.
+            (first.ClaspKept, first.ClaspSince) = (true, 0f);
+            (first.ClaspOpened, second.ClaspOpened, first.ClaspShifted, first.ClaspStillFor) = (false, false, false, 0f);
+            ClaspNote(first, second);
+            ClaspNote(second, first);
+            (first.ClaspStillAt, first.ClaspStillTurn) = (first.ClaspAt, first.ClaspTurn);
+        }
+
+        (second.ClaspKept, second.ClaspFirmFor, second.ClaspSince, second.ClaspLoose) = (first.ClaspKept, first.ClaspFirmFor, first.ClaspSince, first.ClaspLoose);
+        first.ClaspLook = second.ClaspLook = look;
+    }
+
+    /// <summary> Where the other hand of a hold is as this one sees it: its palm's middle in this hand bone's own axes (world metres), and its turn against this hand. </summary>
+    private static (Vector3 At, Quaternion Turn) ClaspSeen(HandState hand, HandState other)
+    {
+        var own = Quaternion.Conjugate(hand.ShownWristRot);
+        return (Vector3.Transform(other.ShownGripBaseWorld - hand.ShownGripBaseWorld, own), Quaternion.Normalize(own * other.ShownWristRot));
+    }
+
+    private static void ClaspNote(HandState hand, HandState other) => (hand.ClaspAt, hand.ClaspTurn) = ClaspSeen(hand, other);
+
+    /// <summary> The other hand has clearly moved against this one since its fingers last looked for where to close (see <see cref="ClaspLooks"/>). </summary>
+    private static bool ClaspMoved(HandState hand, HandState other, float loose = 0f)
+    {
+        if (!(loose > 0f))
+            loose = hand.ClaspLoose;
+        var (at, turn) = ClaspSeen(hand, other);
+        var turned = 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(Quaternion.Dot(turn, hand.ClaspTurn))));
+        var moved = Vector3.Distance(at, hand.ClaspAt);
+        if (!float.IsFinite(turned + moved))
+            return true;
+
+        return moved > ClaspStays * hand.PalmLength * loose || turned > ClaspStaysTurned * DeformMath.RadiansPerDegree * loose;
+    }
+
+    /// <summary> How firm a hold has to be (the weaker of its two hands), and for how long in seconds, before its fingers keep to where they closed; and below what they look all the time again (see <see cref="ClaspLooks"/>). </summary>
+    private const float ClaspFirm = 0.93f, ClaspFirmAfter = 0.3f, ClaspKeptFrom = 0.25f;
+
+    /// <summary>
+    /// How far the other hand has to move against this one, as a share of this hand's length (wrist to the middle
+    /// finger's base: about 2 cm), or turn against it, in degrees, before held fingers look again for where they close
+    /// to; and no sooner after they last did than this, in seconds.
+    /// </summary>
+    private const float ClaspStays = 0.25f, ClaspStaysTurned = 25f, ClaspAgain = 0.5f;
+
+    /// <summary> How far the other hand has to have come into a finger of a firm hold, as the angle the finger would have to open, in radians, before it opens (see <see cref="ClaspLooks"/>). </summary>
+    private const float ClaspOpensOver = 2.5f * DeformMath.RadiansPerDegree;
+
+    /// <summary> Two held hands lie still against each other while one moves less than this against the other, as a share of the hand's length, and turns less than this, in degrees; and for how long, in seconds, before fingers that had to open close onto the other hand anew. </summary>
+    private const float ClaspStill = 0.08f, ClaspStillTurned = 8f, ClaspStillAfter = 0.6f;
+
+
+    /// <summary> Each time held fingers have to look again, the other hand has to move this much further before the next; no more than <see cref="ClaspLoosest"/> times as far in all; and that eases off over about this many seconds of rest. </summary>
+    private const float ClaspLooser = 1.6f, ClaspLoosest = 4f, ClaspTighten = 4f;
+
+    /// <summary> How much less a finger may be closed than its neighbours, over its first two joints, in degrees (see <see cref="EvenFingers"/>). </summary>
+    private const float ClaspEven = 36f;
+
+    /// <summary>
+    /// Evens out how far a holding hand's four fingers close, as worked out in <paramref name="wanted"/>: a finger with
+    /// nothing under it closes right up while the one beside it, lying on the other hand, stays open, and stands out
+    /// from the rest (seen in the game: a little finger standing straight up out of a hold). No finger ends up closed
+    /// less than its neighbours by more than <see cref="ClaspEven"/> (the one beside it for the index and the little
+    /// finger, the two beside it together for the others), over its first two joints with the closing in full: the
+    /// neighbours open to that, so the fingers fan out from the one that lies on the other hand instead of leaving
+    /// it standing. Nothing is closed further for it, so no finger goes into the other hand for it.
+    /// </summary>
+    private static void EvenFingers(HandState hand, PoseEditor editor, Vector3 palm, Vector3 fingers, Span<float> wanted)
+    {
+        // How far each finger is bent already, as the animation has it, over its first two joints, and how far it closes.
+        Span<Vector3> points = stackalloc Vector3[HandGrip.Joints + 1];
+        Span<float> curl = stackalloc float[4];
+        Span<float> before = stackalloc float[4];
+        for (var finger = HandState.Index; finger <= HandState.Little; finger++)
+        {
+            var slot = finger * HandGrip.Joints;
+            var joints = FingerPoints(hand, editor, finger, fingers, points, straight: true);
+            if (joints < 2 || !float.IsFinite(wanted[slot]) || !float.IsFinite(wanted[slot + 1]))
+                return;
+
+            var own = 0f;
+            var hinge = Vector3.Zero;
+            for (var k = 0; k < 2; k++)
+            {
+                var part = points[k + 1] - points[k];
+                if (part.LengthSquared() < 1e-12f)
+                    continue;
+                var direction = Vector3.Normalize(part);
+                hinge = HandGrip.Hinge(direction, palm, hinge);
+                if (hinge == Vector3.Zero)
+                    continue;
+                var from = k == 0 ? fingers : points[k] - points[k - 1];
+                from -= hinge * Vector3.Dot(from, hinge);
+                var flat = direction - hinge * Vector3.Dot(direction, hinge);
+                if (from.LengthSquared() > 1e-10f && flat.LengthSquared() > 1e-10f)
+                    own += HandShape.Signed(Vector3.Normalize(from), Vector3.Normalize(flat), hinge);
+            }
+
+            curl[finger - 1] = own + MathF.Max(wanted[slot], 0f) + MathF.Max(wanted[slot + 1], 0f);
+            before[finger - 1] = curl[finger - 1];
+        }
+
+        // Each finger in turn: where its neighbours are closed too far past it, they open, the one closed furthest first.
+        var most = ClaspEven * DeformMath.RadiansPerDegree;
+        for (var pass = 0; pass < 6; pass++)
+        {
+            for (var f = 0; f < 4; f++)
+            {
+                if (f is 0 or 3)
+                {
+                    var beside = f == 0 ? 1 : 2;
+                    curl[beside] = MathF.Min(curl[beside], curl[f] + most);
+                    continue;
+                }
+
+                var over = 0.5f * (curl[f - 1] + curl[f + 1]) - most - curl[f];
+                if (over <= 0f)
+                    continue;
+
+                var (high, low) = curl[f - 1] > curl[f + 1] ? (f - 1, f + 1) : (f + 1, f - 1);
+                var first = MathF.Min(2f * over, curl[high] - curl[low]);
+                curl[high] -= first;
+                over -= 0.5f * first;
+                if (over > 0f)
+                    (curl[high], curl[low]) = (curl[high] - over, curl[low] - over);
+            }
+        }
+
+        for (var finger = HandState.Index; finger <= HandState.Little; finger++)
+        {
+            var f = finger - 1;
+            if (!(curl[f] < before[f] - 1e-4f))
+                continue;
+
+            // Every joint by the same share of how far it closes, the last one along with them.
+            var slot = finger * HandGrip.Joints;
+            var (a, b) = (MathF.Max(wanted[slot], 0f), MathF.Max(wanted[slot + 1], 0f));
+            var keep = a + b > 1e-5f ? MathF.Max(0f, 1f - (before[f] - curl[f]) / (a + b)) : 1f;
+            (wanted[slot], wanted[slot + 1]) = (a * keep, b * keep);
+            if (float.IsFinite(wanted[slot + 2]))
+                wanted[slot + 2] = MathF.Max(wanted[slot + 2], 0f) * keep;
+        }
     }
 
     /// <summary>
@@ -5695,7 +7403,7 @@ internal sealed partial class LinkEngine
             if (part.LengthSquared() < 1e-12f)
                 continue;
             hinge = HandGrip.Hinge(Vector3.Normalize(part), palm, hinge);
-            var angle = hand.ClaspWrap[finger * HandGrip.Joints + k] * share;
+            var angle = hand.ClaspShown[finger * HandGrip.Joints + k] * share;
             if (hinge != Vector3.Zero && float.IsFinite(angle))
                 HandGrip.Bend(points, k, hinge, angle);
         }
@@ -5749,7 +7457,7 @@ internal sealed partial class LinkEngine
     // ---- test motion ----
 
     /// <summary> Slides one character toward its nearest partner and back, along the line between plug base and socket. </summary>
-    private bool ApplyTestMotion(IReadOnlyList<Member> members, Member mover, in TestMotion test, float dt)
+    private bool ApplyTestMotion(List<Member> members, Member mover, in TestMotion test, float dt)
     {
         if (!mover.Ready)
         {

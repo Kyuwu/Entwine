@@ -62,7 +62,8 @@ internal sealed partial class LinkEngine
     {
         var e = socket.Enter;
         var inside = ready && socket.Setup.Bulge && e.Plug != null && !e.Light && e.Depth > 0f;
-        var want = inside ? Math.Clamp(e.Girth, 0.25f, 3f) * Math.Clamp(socket.Setup.BulgeSize, 0f, CharacterSetup.MaxBulgeSize) * e.Strength * DeformMath.SmoothStep(BulgeFrom, BulgeFull, e.Depth) : 0f;
+        // The plug's own swelling counts where the tip is, not at the entrance (see Climax.cs).
+        var want = inside ? Math.Clamp(e.GirthOwn > 0f ? e.GirthOwn : e.Girth, 0.25f, 3f) * BulgeForPump(e) * Math.Clamp(socket.Setup.BulgeSize, 0f, CharacterSetup.MaxBulgeSize) * e.Strength * DeformMath.SmoothStep(BulgeFrom, BulgeFull, e.Depth) : 0f;
         e.Bulge = DeformMath.Ease(e.Bulge, want, ref e.BulgeVelocity, dt, want > e.Bulge ? 0.2f : 0.5f);
 
         if (inside)
@@ -153,7 +154,8 @@ internal sealed partial class LinkEngine
                 continue;
 
             editor.Set(bone, moved);
-            written = written.Length == 0 ? name : $"{written}, {name}";
+            // The list of bones is only for the log, which hears of it once: after that any name will do to say something was written.
+            written = written.Length == 0 || e.BulgeNoted ? name : $"{written}, {name}";
         }
 
         if (written.Length > 0 && !e.BulgeNoted)

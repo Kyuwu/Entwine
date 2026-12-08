@@ -75,13 +75,6 @@ internal sealed class PetReaction
         return true;
     }
 
-    public void Reset()
-    {
-        dueAt = 0;
-        lastAt = long.MinValue / 2;
-        first = true;
-    }
-
     /// <summary> The happy emotes the game has, in the order of <see cref="Happy"/>; only ones that are over by themselves. </summary>
     public static List<EmoteChoice> Choices(EmoteBook book)
     {

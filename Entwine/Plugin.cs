@@ -8,6 +8,7 @@ using Dalamud.Plugin.Services;
 using Entwine.Bones;
 using Entwine.Deform;
 using Entwine.Interop;
+using Entwine.Intimate;
 using Entwine.Pairing;
 using Entwine.Pairs;
 using Entwine.Windows;
@@ -29,7 +30,6 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IChatGui Chat { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
-    [PluginService] internal static INotificationManager Notifications { get; private set; } = null!;
     [PluginService] internal static ICondition Condition { get; private set; } = null!;
     [PluginService] internal static IDataManager Data { get; private set; } = null!;
 
@@ -67,11 +67,30 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> The companions' emote wheel at the mouse: /entwine wheel, or its key. </summary>
     internal EmoteWheel Wheel { get; }
 
+    /// <summary> Intimate mode: its state, its menu and its look. Does nothing without adult content and its own switch. </summary>
+    internal IntimateService Intimate { get; }
+
+    /// <summary>
+    /// Sets the speed the two characters of intimate mode play their looping animations at, on this computer only.
+    /// When its place in the game is not found it stays out of the game and the pace moves Entwine's own motion only.
+    /// </summary>
+    internal AnimSpeed AnimSpeed { get; }
+
     private readonly WindowSystem windowSystem = new("Entwine");
     private readonly MainWindow mainWindow;
     private readonly SettingsWindow settingsWindow;
     private readonly GuideWindow guideWindow;
     private readonly ChangelogWindow changelogWindow;
+
+    // Failures of the upkeep that runs every frame: said once, then at most once a minute (see Faults).
+    private readonly Faults faults = new();
+
+    // How many framework updates this plugin has seen, and when it was loaded.
+    private int updates;
+    private readonly long loadedAt = Environment.TickCount64;
+
+    /// <summary> "What's new" does not open by itself in the first moments after a load, in milliseconds: those frames have enough to do. </summary>
+    private const long NewsNotBefore = 1000;
 
     public Plugin()
     {
@@ -85,6 +104,9 @@ public sealed class Plugin : IDalamudPlugin
 
         Tracker = new LinkTracker(Configuration);
         Deformer = new Deformer(this);
+
+        // What the first frames would otherwise stop the game for is done beside it, starting now (see Warmup).
+        Warmup.Start(Deformer.BuildEmotes);
         Pairing = new PairService(Configuration, Deformer, typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0");
         Toasts = new ToastWindow();
         Prompts = new PairPrompts(this);
@@ -105,6 +127,15 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(settingsWindow);
         Wheel = new EmoteWheel(this);
         windowSystem.AddWindow(Wheel);
+
+        // Intimate mode: the deformer steps it, this owns it, and its menu is a window like the others.
+        Intimate = new IntimateService(this);
+        windowSystem.AddWindow(Intimate.Window);
+
+        // Its pace sets the speed of the two characters' looping animations. Behind the same switches as the mode:
+        // with Entwine, adult content or the mode's switch off nothing is written, and what was goes back at once.
+        AnimSpeed = new AnimSpeed(() => Configuration.Enabled && Configuration.AdultContent && Configuration.IntimateMode);
+        Intimate.Pace = AnimSpeed;
 
         // What's new: shows itself once after an update, see OnFrameworkUpdate.
         changelogWindow = new ChangelogWindow(this);
@@ -182,6 +213,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        Warmup.Stop();
         PluginInterface.UiBuilder.Draw -= Draw;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi -= OpenSettingsUi;
@@ -203,28 +235,63 @@ public sealed class Plugin : IDalamudPlugin
         RenderHook.Dispose();
 
         // After the hook is gone nothing writes any more; put back whatever is still in place.
-        // Poses belong to the game's main thread, so that is where this has to happen.
+        // Poses belong to the game's main thread, so that is where this has to happen. Intimate mode ends with it,
+        // and whatever it changed of an animation's speed goes back.
         try
         {
             if (Framework.IsInFrameworkUpdateThread)
-                Deformer.ReleaseAll();
+                ReleaseEverything();
             else
-                Framework.RunOnFrameworkThread(Deformer.ReleaseAll).Wait(2000);
+                Framework.RunOnFrameworkThread(ReleaseEverything).Wait(2000);
         }
         catch (Exception e)
         {
             Log.Error(e, "Could not put the bones back while unloading.");
         }
 
+        // Once more in case the game's own thread never got to it: this time it only takes the hook out of the game
+        // and writes nothing. Doing it twice is safe. Before the log stops, so its last line is kept.
+        try
+        {
+            AnimSpeed.Dispose();
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Could not take the animation speed hook out while unloading.");
+        }
+
         windowSystem.RemoveAllWindows();
+
+        // Settings changed in the last moments, or small ones that wait for a save (the main window open or shut).
+        try
+        {
+            Configuration.Flush();
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Entwine could not save its settings while unloading.");
+            FileLog.Write($"settings could not be saved while unloading: {e.GetType().Name}: {e.Message}");
+        }
+
         FileLog.Write("---- plugin unloaded ----");
 
         // The log writes on a background task; the last lines reach the disk before the plugin goes away.
         FileLog.Stop();
     }
 
+    /// <summary> On the game's own thread: every bone goes back, intimate mode ends, and then the speeds of the two animations go back and the hook comes out. </summary>
+    private void ReleaseEverything()
+    {
+        Deformer.ReleaseAll();
+        Intimate.Dispose();
+        AnimSpeed.Dispose();
+    }
+
     private void OnFrameworkUpdate(IFramework framework)
     {
+        if (updates < int.MaxValue)
+            updates++;
+
         Tracker.OnFrameworkUpdate(framework);
         Companions.Tick();
         try
@@ -233,7 +300,7 @@ public sealed class Plugin : IDalamudPlugin
         }
         catch (Exception e)
         {
-            Log.Error(e, "Entwine scene upkeep failed.");
+            Failed("scene", "Entwine scene upkeep failed.", e);
         }
 
         // The first time a character is logged in with Entwine, the guide shows itself once.
@@ -241,7 +308,9 @@ public sealed class Plugin : IDalamudPlugin
             guideWindow.Start();
 
         // After an update, what is new shows itself once: never over the guide, and not in the middle of something.
-        changelogWindow.OpenWhenDue(guideWindow.IsOpen);
+        // Not in the first second after a load either, when the first frames have the scene and pairing to set up.
+        if (Environment.TickCount64 - loadedAt >= NewsNotBefore)
+            changelogWindow.OpenWhenDue(guideWindow.IsOpen);
 
         try
         {
@@ -249,19 +318,47 @@ public sealed class Plugin : IDalamudPlugin
         }
         catch (Exception e)
         {
-            Log.Error(e, "Entwine toy link upkeep failed.");
+            Failed("toys", "Entwine toy link upkeep failed.", e);
             Toys.Link.StopAll();
         }
 
         try
         {
-            Pairing.Tick();
-            Prompts.Tick();
+            // Pairing starts a frame after the scene's first upkeep, so the two do not land in the same frame.
+            if (updates > 1)
+            {
+                Pairing.Tick();
+                Prompts.Tick();
+            }
         }
         catch (Exception e)
         {
-            Log.Error(e, "Entwine pairing upkeep failed.");
+            Failed("pairing", "Entwine pairing upkeep failed.", e);
         }
+
+        // Settings changed in a window are written here, once they have stood still for a moment.
+        try
+        {
+            Configuration.SaveWhenDue();
+        }
+        catch (Exception e)
+        {
+            Failed("saving", "Entwine could not save its settings.", e);
+        }
+    }
+
+    /// <summary>
+    /// Something that runs every frame failed. It is said in both logs the first time, and after that once a minute
+    /// at most, with how often it came in between: a fault that stays must not write a log entry every frame.
+    /// </summary>
+    private void Failed(string what, string message, Exception e)
+    {
+        if (!faults.Due(what, out var more))
+            return;
+
+        var words = Faults.Words(message, more);
+        Log.Error(e, words);
+        FileLog.Write($"ERROR: {words} {e}");
     }
 
     /// <summary> Runs in the render hook: first the bone changes, then the read the window and overlay show. </summary>
@@ -285,6 +382,7 @@ public sealed class Plugin : IDalamudPlugin
         Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
         Overlay.Draw();
         Wheel.PollKey();
+        Intimate.Draw();
         windowSystem.Draw();
     }
 
@@ -330,6 +428,16 @@ public sealed class Plugin : IDalamudPlugin
             case "stop toys":
                 Toys.StopEverything();
                 Chat.Print("[Entwine] Toys stopped. The toy link is off.");
+                break;
+
+            // Intimate mode's menu, and the way out of it. Without adult content and its switch these words mean
+            // nothing, as any other word.
+            case "intimate" when Configuration.AdultContent && Configuration.IntimateMode:
+                if (!Intimate.OpenMenu())
+                    Chat.Print("[Entwine] Intimate mode is not on.");
+                break;
+            case "intimate off" when Configuration.AdultContent && Configuration.IntimateMode:
+                Chat.Print(Intimate.Leave() ? "[Entwine] Left intimate mode." : "[Entwine] Intimate mode is not on.");
                 break;
             default:
                 ToggleMainUi();

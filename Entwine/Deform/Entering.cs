@@ -10,7 +10,7 @@ namespace Entwine.Deform;
 // as they are, so a pair sees the same on theirs, and all of it only ever writes bones.
 
 /// <summary> One socket as something comes into it: what the plugs say this frame, and what is carried from frame to frame. </summary>
-internal sealed class EnterState
+internal sealed partial class EnterState
 {
     // ---- this frame, from the plug that counts (see LinkEngine.SenseEntering) ----
 
@@ -114,7 +114,7 @@ internal sealed class EnterState
 }
 
 /// <summary> How much one body reacts by itself to what is in it, carried from frame to frame. </summary>
-internal sealed class ReactState
+internal sealed partial class ReactState
 {
     /// <summary> How much to react, from what its sockets and plugs did in the last step; the setup's strength is in it. </summary>
     public float Want;
@@ -314,7 +314,7 @@ internal sealed partial class LinkEngine
     /// After the plugs are worked out: tells each socket about the plug that counts there, lets it open or close,
     /// sees whether a base met the body, and works out how much each body is to react next step.
     /// </summary>
-    private void SenseEntering(IReadOnlyList<Member> members, bool enabled, float dt)
+    private void SenseEntering(List<Member> members, bool enabled, float dt)
     {
         Impacts.Clear();
         enterClock += dt;
@@ -330,6 +330,8 @@ internal sealed partial class LinkEngine
                 e.Gap = float.MaxValue;
                 e.Light = false;
                 e.AskedOut = 0f;
+                e.PumpIn = e.PumpTip = 1f;
+                FadeFill(e, dt);
             }
         }
 
@@ -340,12 +342,28 @@ internal sealed partial class LinkEngine
                 foreach (var plug in member.Plugs)
                     Offer(plug);
             }
+
+            // A plug in its climax swells: the socket it counts in opens and bulges with that (Climax.cs).
+            foreach (var member in members)
+            {
+                foreach (var plug in member.Plugs)
+                {
+                    if (plug.Target is not { } socket || !ReferenceEquals(socket.Enter.Plug, plug))
+                        continue;
+
+                    var solver = plug.Solver;
+                    OfferPump(plug, socket.Enter, solver.Length > 1e-6f ? solver.PathLength / (solver.Length * MathF.Max(solver.Stretch, 1e-3f)) : 0f);
+                }
+            }
         }
 
         foreach (var member in members)
         {
             foreach (var socket in member.Sockets)
+            {
+                FollowPump(socket.Enter, dt);
                 Settle(socket, on, dt);
+            }
         }
 
         foreach (var member in members)
@@ -382,7 +400,7 @@ internal sealed partial class LinkEngine
         e.Gap = depth > 0f ? 0f : gap;
         e.Outside = solver.PathLength * metres;
         if (depth > 0f)
-            e.Girth = Math.Clamp(solver.Girth, 0.25f, 4f);
+            e.Girth = e.GirthOwn = Math.Clamp(solver.Girth, 0.25f, 4f);
         e.TipModel = editor.ToModel(plug.ChainWorld[plug.Count]);
         e.BaseModel = editor.ToModel(plug.ChainWorld[0]);
         var inward = socket.HasIntoBody ? socket.WorldIntoBody : plug.InwardWorld;

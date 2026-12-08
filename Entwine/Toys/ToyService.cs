@@ -9,6 +9,8 @@ namespace Entwine.Toys;
 /// The toy link in the game: connects to Intiface Central while the user wants it, reads a few times a second what
 /// the user's own character feels, and sets each toy from that. Each player drives only their own toys, from their
 /// own plugin's scene, so a pair's toys follow the same moment without anything going over the internet.
+/// In intimate mode the climax has a pattern of its own (rising through the build-up, full with each pulse, fading
+/// after), which the toys that follow the user's side of it take in place of what is felt.
 /// Everything stops when Entwine is switched off, adult content is off, the user is in combat (unless allowed),
 /// changes area, logs out, or the plugin goes away.
 /// </summary>
@@ -28,6 +30,12 @@ internal sealed class ToyService : IDisposable
     // The first look after a pause, an absence or the start: there is no last depth to tell a movement from.
     private bool fresh = true;
 
+    // The climax of intimate mode as the last look found it: its pattern for the toys (below 0: none), and whether
+    // the user's own plug is the one that is in. And the hand-over between that and what is felt.
+    private float climaxPattern = -1f;
+    private bool climaxGives;
+    private readonly ToyClimaxEase climaxEase = new();
+
     /// <summary> Scene state older than this does not drive a toy: the engine is not working out frames. </summary>
     private const long StaleAfterMs = 250;
 
@@ -37,6 +45,9 @@ internal sealed class ToyService : IDisposable
 
     /// <summary> What the user's character felt at the last look. </summary>
     public ToyFeel Feel { get; private set; }
+
+    /// <summary> How much the toys went by the climax of intimate mode at the last look; none of it unless one is on. </summary>
+    public ToyClimax Climax { get; private set; }
 
     /// <summary> Why every toy is kept still right now, in words; empty when they follow what is felt. </summary>
     public string Paused { get; private set; } = string.Empty;
@@ -49,6 +60,7 @@ internal sealed class ToyService : IDisposable
         if (!Config.ToysEnabled || !Config.AdultContent)
         {
             fresh = true;
+            NoClimax();
             if (Link.State != ToyState.Off)
                 Link.Stop();
             return;
@@ -91,26 +103,40 @@ internal sealed class ToyService : IDisposable
         }
 
         Paused = why;
-        if (why.Length > 0)
+        var paused = why.Length > 0;
+        if (paused)
         {
             fresh = true;
             Feel = ToyFeel.Nothing;
+            NoClimax();
         }
         else
         {
             Feel = ReadFeel(dt);
+
+            // The climax's pattern only with intimate mode's own switch on; off, it is gone at once.
+            if (Config.IntimateMode)
+                Climax = climaxEase.Step(climaxPattern, climaxGives, dt);
+            else
+                NoClimax();
         }
 
-        // A pause wins over everything, a try included, and nothing runs above the ceiling.
+        // A pause wins over everything, a try and the climax included, and nothing runs above the ceiling.
         var most = Math.Clamp(Config.ToyMost, 0f, 1f);
         foreach (var device in Link.Devices)
         {
             var trying = device.Index == tryIndex && now < tryUntil;
-            var strength = why.Length > 0 ? 0f
-                : trying ? MathF.Min(TryStrength, most)
-                : ToyMapping.Strength(SettingFor(device.Name), Feel, most);
-            Link.Set(device.Index, strength);
+            var setting = paused || trying ? null : SettingFor(device.Name);
+            Link.Set(device.Index, ToyMapping.Decide(paused, trying, TryStrength, setting, Feel, Climax, most));
         }
+    }
+
+    /// <summary> Nothing of a climax for the toys, at once and with nothing left to fade. </summary>
+    private void NoClimax()
+    {
+        climaxPattern = -1f;
+        climaxEase.Reset();
+        Climax = ToyClimax.None;
     }
 
     /// <summary> Runs one toy gently for a moment, to see which is which. </summary>
@@ -153,10 +179,17 @@ internal sealed class ToyService : IDisposable
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
+            // Intimate mode's state is read under the same lock as the scene: its pattern for the toys while a
+            // climax is on (below 0 otherwise, and always while the mode is off), and which side the user is on.
+            var intimate = plugin.Intimate?.State;
+            climaxPattern = intimate?.Toy ?? -1f;
+            climaxGives = intimate is { Gives: true };
+
             var member = deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
             if (member == null || !member.Present)
             {
                 fresh = true;
+                climaxPattern = -1f;
                 return ToyFeel.Nothing;
             }
 

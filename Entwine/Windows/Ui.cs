@@ -82,9 +82,11 @@ internal static class Ui
         var fill = primary
             ? (held ? Theme.PinkDeep : hovered ? Theme.Pink : Vector4.Lerp(Theme.PinkDeep, Theme.Pink, 0.35f))
             : (held ? Theme.PinkDeep : hovered ? Theme.RaisedHover : Theme.Raised);
-        var ink = primary ? new Vector4(1f, 1f, 1f, 1f) : Theme.Text;
+        var ink = primary || held ? Theme.OnAccent : Theme.Text;
 
         var list = ImGui.GetWindowDrawList();
+        if (primary)
+            Glow(list, min, min + size, ImGui.GetStyle().FrameRounding);
         list.AddRectFilled(min, min + size, Theme.U32(fill), ImGui.GetStyle().FrameRounding);
         var x = min.X + (size.X - textSize.X - iconSize.X - gap) * 0.5f;
         if (icon is { } shownIcon)
@@ -175,7 +177,7 @@ internal static class Ui
             list.AddRect(min, min + size, offTint is { } outline ? Theme.U32(outline, hovered ? 1f : 0.85f) : Theme.U32(Theme.Line), radius, ImDrawFlags.None, offTint != null ? 1.5f * S : 1f);
 
         var knob = new Vector2(on ? min.X + size.X - radius : min.X + radius, min.Y + radius);
-        list.AddCircleFilled(knob, radius - 3f * S, on ? 0xFFFFFFFF : Theme.U32(offTint ?? Theme.Muted), 20);
+        list.AddCircleFilled(knob, radius - 3f * S, Theme.U32(on ? Theme.Knob : offTint ?? Theme.Muted), 20);
         return clicked;
     }
 
@@ -641,7 +643,10 @@ internal static class Ui
             var boxMin = segmentMin + new Vector2(inset, inset);
             var boxMax = segmentMin + new Vector2(each - inset, height - inset);
             if (on)
+            {
                 list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.Raised), (height - inset * 2f) * 0.5f);
+                Glow(list, boxMin, boxMax, (height - inset * 2f) * 0.5f, strength: 0.7f, reach: 2);
+            }
             else if (hovered)
                 list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.Raised, 0.45f), (height - inset * 2f) * 0.5f);
 
@@ -726,6 +731,40 @@ internal static class Ui
             var spread = new Vector2(k * 2f * S);
             list.AddRect(min - spread, max + spread, Theme.U32(colour, (0.05f + 0.13f * breath) * (4 - k) / 3f), rounding + k * 2f * S, ImDrawFlags.None, 2f * S);
         }
+    }
+
+    /// <summary>
+    /// A soft halo round the control that is on, for looks that have one (<see cref="Palette.Glow"/>); in the
+    /// everyday look it draws nothing. A thin outline in the accent, and a few fainter ones round it.
+    /// </summary>
+    /// <param name="reach"> How many faint outlines lie round the first: fewer where there is little room. </param>
+    public static void Glow(ImDrawListPtr list, Vector2 min, Vector2 max, float rounding, Vector4? colour = null, float strength = 1f, int reach = 4)
+    {
+        var glow = Theme.Glow * strength;
+        if (glow <= 0.01f)
+            return;
+
+        var tint = colour ?? Theme.Pink;
+        var step = 1.5f * S;
+        list.AddRect(min, max, Theme.U32(tint, 0.5f * glow), rounding, ImDrawFlags.None, S);
+        for (var k = 1; k <= reach; k++)
+        {
+            var spread = new Vector2(k * step);
+            list.AddRect(min - spread, max + spread, Theme.U32(tint, 0.2f * glow * (reach + 1 - k) / reach), rounding + k * step, ImDrawFlags.None, step);
+        }
+    }
+
+    /// <summary> The same halo round a circle. </summary>
+    public static void GlowCircle(ImDrawListPtr list, Vector2 centre, float radius, Vector4? colour = null, float strength = 1f, int reach = 6)
+    {
+        var glow = Theme.Glow * strength;
+        if (glow <= 0.01f)
+            return;
+
+        var tint = colour ?? Theme.Pink;
+        var step = 1.5f * S;
+        for (var k = 1; k <= reach; k++)
+            list.AddCircle(centre, radius + k * step, Theme.U32(tint, 0.2f * glow * (reach + 1 - k) / reach), 64, step);
     }
 
     /// <summary> A bar that fills from pink toward blue: how far along a link is. </summary>

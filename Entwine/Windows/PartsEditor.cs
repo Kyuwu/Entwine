@@ -857,6 +857,9 @@ internal sealed partial class PartsEditor
                 setup.Expression = pasted.Expression;
                 setup.Excited = pasted.Excited;
                 setup.ExcitedStrength = pasted.ExcitedStrength;
+                setup.Climax = pasted.Climax;
+                setup.ClimaxFace = pasted.ClimaxFace;
+                setup.ClimaxStrength = pasted.ClimaxStrength;
                 adjusting = null;
                 adjustingPlace = null;
                 Config.Save();
@@ -884,6 +887,9 @@ internal sealed partial class PartsEditor
             setup.Expression = fresh.Expression;
             setup.Excited = fresh.Excited;
             setup.ExcitedStrength = fresh.ExcitedStrength;
+            setup.Climax = fresh.Climax;
+            setup.ClimaxFace = fresh.ClimaxFace;
+            setup.ClimaxStrength = fresh.ClimaxStrength;
             adjusting = null;
             adjustingPlace = null;
             Config.Save();

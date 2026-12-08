@@ -26,9 +26,12 @@ internal sealed unsafe partial class CompanionService
         public bool HandTold;
         public long HandFrame = -1;
 
-        /// <summary> The user's hands as last read: which are free; and how far beside the user it walks, by the two bodies' shoulders. </summary>
+        /// <summary> The user's hands as last read: which are free; and how far beside the user it walks, by the two bodies' shoulders and how high their hands hang. </summary>
         public (bool Right, bool Left) Hands = (true, true);
         public float Beside = HandInHand.Beside;
+
+        /// <summary> That distance has been read from the two bodies: from then on it settles on a new one unhurried (see HandInHand.BesideSettled). </summary>
+        public bool BesideRead;
 
         /// <summary> When the log last heard of a pet on it. </summary>
         public long PetToldAt = long.MinValue / 2;
@@ -51,9 +54,6 @@ internal sealed unsafe partial class CompanionService
             extras[companion] = extra = new Extra();
         return extra;
     }
-
-    /// <summary> In words, for the window: whether vnavmesh is there to find the way. </summary>
-    internal string PathsState => paths.State;
 
     /// <summary> vnavmesh answers. </summary>
     internal bool PathsPresent => paths.Present;
@@ -99,6 +99,7 @@ internal sealed unsafe partial class CompanionService
             var reacts = companion.Pair is { } pair ? pair.State.Reacts : companion.Config.Reacts;
             runtime.LeansIntoPets = there && reacts != CompanionReaction.Off;
             runtime.HandInHand = there && extra.HandOn && extra.HandFrame == frame;
+            runtime.HandInHandSide = runtime.HandInHand && extra.Side is { } right ? right ? 1 : -1 : 0;
         }
 
         // The happy emote, once it is due, while it stands and plays nothing of its own.
@@ -137,7 +138,7 @@ internal sealed unsafe partial class CompanionService
         var steer = companion.Steer;
         if (companion.Config.HandInHand && companion.Pair == null)
         {
-            var (rightFree, leftFree) = extra.Hands = UserHandsFree(companion, extra.Hands, ref extra.Beside);
+            var (rightFree, leftFree) = extra.Hands = UserHandsFree(companion, extra.Hands, ref extra.Beside, ref extra.BesideRead, dt);
             var side = HandInHand.Side(rightFree, leftFree, extra.Side, HandInHand.OnRight(user, heading.Angle, steer.Position));
             if (side != extra.Side || !extra.HandTold)
             {
@@ -162,6 +163,7 @@ internal sealed unsafe partial class CompanionService
             FileLog.Write($"companions: {companion.Name} no longer walks hand in hand");
             extra.HandTold = false;
             extra.Side = null;
+            extra.BesideRead = false;
         }
 
         extra.HandOn = false;
@@ -185,7 +187,7 @@ internal sealed unsafe partial class CompanionService
     /// Which of the user's hands are free for this companion to hold: holding nobody else, on nobody, not in a hug or an
     /// act. Read while the link engine is not at work; when it is just then, what was read last stands.
     /// </summary>
-    private (bool Right, bool Left) UserHandsFree(Summoned companion, (bool Right, bool Left) last, ref float beside)
+    private (bool Right, bool Left) UserHandsFree(Summoned companion, (bool Right, bool Left) last, ref float beside, ref bool besideRead, float dt)
     {
         var mine = companion.Member?.Runtime;
         var (right, left) = (true, true);
@@ -194,13 +196,13 @@ internal sealed unsafe partial class CompanionService
 
         try
         {
-            var user = 0f;
+            Member? user = null;
             foreach (var member in plugin.Deformer.Scene)
             {
                 if (!member.Runtime.IsLocal)
                     continue;
 
-                user = Shoulders(member.Runtime);
+                user = member.Runtime;
 
                 foreach (var hand in member.Runtime.Hands)
                 {
@@ -215,10 +217,14 @@ internal sealed unsafe partial class CompanionService
                 }
             }
 
-            // As far beside the user as these two bodies hold hands at; as for two of usual size while either is not read.
-            var theirs = mine != null ? Shoulders(mine) : 0f;
-            if (user > 0f && theirs > 0f)
-                beside = HandInHand.BesideFor(user, theirs);
+            // As far beside the user as these two bodies hold hands at, by their shoulders and how high their hands hang;
+            // as for two of usual size while either is not read.
+            // Settled over a moment, as the walk bobs the shoulders with every step.
+            if (user != null && mine != null && LinkEngine.HandInHandBody(user, out _, out _, out _) && LinkEngine.HandInHandBody(mine, out _, out _, out _))
+            {
+                beside = HandInHand.BesideSettled(beside, HandInHand.BesideFor(user, mine), dt, !besideRead);
+                besideRead = true;
+            }
         }
         finally
         {
@@ -226,22 +232,6 @@ internal sealed unsafe partial class CompanionService
         }
 
         return (right, left);
-    }
-
-    /// <summary> How wide a body is at the shoulders, in metres, from its two arms as the link engine last read them; 0 when they are not there. </summary>
-    private static float Shoulders(Member body)
-    {
-        Vector3? one = null;
-        foreach (var hand in body.Hands)
-        {
-            if (!hand.Standard || !hand.Found)
-                continue;
-            if (one is { } other)
-                return Vector3.Distance(other, hand.ShoulderWorld);
-            one = hand.ShoulderWorld;
-        }
-
-        return 0f;
     }
 
     // ---- the wheel ----

@@ -81,8 +81,10 @@ internal sealed partial class MainWindow : Window
         if (plugin.Configuration.WindowOpen == open)
             return;
 
+        // Not worth a write of the whole settings file each time the window opens or closes: it goes with the next
+        // save, and at the latest when the plugin unloads.
         plugin.Configuration.WindowOpen = open;
-        plugin.Configuration.Save();
+        plugin.Configuration.SaveWithNext();
     }
 
     private Configuration Config => plugin.Configuration;

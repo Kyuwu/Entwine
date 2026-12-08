@@ -1,0 +1,362 @@
+using System;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Entwine.Deform;
+using Entwine.Windows;
+
+namespace Entwine.Intimate;
+
+/// <summary>
+/// Intimate mode in the plugin: it owns the state (when it is on, the pace, the climax), the menu's view and the menu
+/// itself, and stands between them and everybody else. The deformer steps the state once a frame in the render hook
+/// and tells this what it saw; the windows are drawn from the view; the look changes with it; whoever sets the
+/// animations' speed, the toys and pairing each have one way in here (see INTIMATE-INTERFACES.md).
+/// With adult content or the "Intimate mode" switch off, none of it does anything at all.
+/// </summary>
+internal sealed class IntimateService : IDisposable
+{
+    private readonly Plugin plugin;
+    private readonly object gate;
+
+    /// <summary> When it is on, with whom, the pace and the climax. Guarded by Deformer.Gate: read and press it with that held. </summary>
+    public IntimateState State { get; } = new();
+
+    /// <summary> What the menu shows. Filled once a frame before the windows are drawn; only ever touched while drawing. </summary>
+    public IntimateView View { get; } = new();
+
+    /// <summary> The menu. </summary>
+    public IntimateWindow Window { get; }
+
+    /// <summary>
+    /// Whoever sets the speed of the game's own animations (Interop.AnimSpeed, put here by the plugin); used only
+    /// while it works. Without it the pace still drives Entwine's own motion, and the menu says so in one line.
+    /// </summary>
+    public IPaceWriter? Pace { get; set; }
+
+    /// <summary> The one clock (IntimateBridge.Now). The offline preview puts a made-up one here. </summary>
+    public Func<long> Clock { get; set; } = IntimateBridge.Now;
+
+    // What the deformer left of the last frame, under the gate.
+    private string partnerName = string.Empty;
+    private PaceTarget partner = PaceTarget.None;
+    private bool anyLoop, busy, paced;
+    private int starts;
+
+    // What the drawing side has done about it.
+    private int startsSeen;
+    private bool lookOn, keyWasDown;
+
+    public IntimateService(Plugin plugin)
+    {
+        this.plugin = plugin;
+        gate = plugin.Deformer.Gate;
+        Window = new IntimateWindow(View, () => plugin.Configuration.AdultContent && plugin.Configuration.IntimateMode)
+        {
+            IsOpen = false,
+
+            // The first time ever it sits beside where the main window first opens; after that, where it was left.
+            Position = new Vector2(546f, 60f),
+            PositionCondition = ImGuiCond.FirstUseEver,
+        };
+
+        IntimateBridge.Wire(View, State, gate, () => Clock(), Pressed);
+        Plugin.ClientState.TerritoryChanged += OnZone;
+        Plugin.ClientState.Logout += OnLogout;
+    }
+
+    /// <summary> A button of the menu did something: one line in the log, so what was pressed can be read back beside what the bodies did. </summary>
+    private void Pressed(IntimateButton button)
+    {
+        string pace;
+        IntimateDid did;
+        lock (gate)
+        {
+            pace = IntimatePace.Labels[IntimatePace.Clamp(State.Flow.Step)];
+            did = State.LastDid;
+        }
+
+        FileLog.Write(button switch
+        {
+            IntimateButton.Climax => $"intimate menu: Climax (pace {pace})",
+            IntimateButton.Again => $"intimate menu: Again (back to pace {pace})",
+            IntimateButton.Slower when did == IntimateDid.HeldBack => $"intimate menu: Slower, held back (pace {pace})",
+            _ => $"intimate menu: {button} (pace {pace})",
+        });
+    }
+
+    // ---- the frame, from the render hook ----
+
+    /// <summary> True while anything of intimate mode is on, or still fading from the bodies. With the gate held. </summary>
+    public bool Busy => busy || State.Active || State.Shown > 0f;
+
+    /// <summary>
+    /// Once a frame after the state was stepped, in the render hook with the gate held: tells the log as it begins and
+    /// ends, keeps who it is with for the menu and for pairing, and has the animations' speed set.
+    /// </summary>
+    /// <param name="was"> It was on before this frame's step. </param>
+    /// <param name="own"> The user's own character as the game has it this frame. </param>
+    /// <param name="with"> The partner's, and <paramref name="name"/> their name; nobody once it has faded out. </param>
+    /// <param name="loop"> One of the two plays a looping animation. </param>
+    /// <param name="whyOff"> Why it ended, in words for the log; only read on the frame it ends. </param>
+    public void Stepped(bool was, in PaceTarget own, in PaceTarget with, string name, bool loop, string whyOff, float dt)
+    {
+        var on = State.Active;
+        if (on && !was)
+        {
+            starts++;
+            FileLog.Write($"intimate mode: on with {name} ({(State.Gives ? "own plug in" : "entered")}, {(loop ? "a looping animation plays" : "no looping animation")})");
+        }
+        else if (!on && was)
+        {
+            FileLog.Write($"intimate mode: off ({whyOff})");
+        }
+
+        if (on)
+            (partner, partnerName) = (with, name);
+
+        anyLoop = loop;
+        busy = on || State.Shown > 0f;
+        if (busy)
+        {
+            if (Pace is { Works: true } pace)
+            {
+                pace.Write(own, with, State.Speed, dt);
+                paced = true;
+            }
+        }
+        else if (paced)
+        {
+            // Faded out: every speed goes back exactly as the game had it.
+            paced = false;
+            Pace?.GiveBack();
+        }
+    }
+
+    /// <summary>
+    /// The deformer let go of every bone (an error, or the plugin unloads): intimate mode is off at once with nothing
+    /// left to fade, and every speed goes back. With the gate held.
+    /// </summary>
+    public void Released()
+    {
+        if (State.Active)
+            FileLog.Write("intimate mode: off (Entwine let go of every bone)");
+
+        State.Stop("let go");
+        busy = false;
+        if (paced)
+        {
+            paced = false;
+            Pace?.GiveBack();
+        }
+    }
+
+    // ---- the windows ----
+
+    /// <summary>
+    /// Once a frame before the windows are drawn: fills the menu's view, opens the menu as intimate mode begins,
+    /// changes the look, and listens for the menu's key.
+    /// </summary>
+    public void Draw()
+    {
+        var config = plugin.Configuration;
+        var allowed = config.AdultContent && config.IntimateMode;
+
+        // Off and nothing of it left anywhere: nothing is read, nothing is touched.
+        if (!allowed && !View.Active && !lookOn && startsSeen == starts)
+            return;
+
+        bool on, loop;
+        int started;
+        lock (gate)
+        {
+            var now = Clock();
+            IntimateBridge.Fill(View, State, partnerName, State.InStep(now), now);
+            (on, loop, started) = (State.Active, anyLoop, starts);
+        }
+
+        // One plain line while the pace cannot set an animation's speed: nothing loops, or the speed cannot be set.
+        View.Note = IntimateBridge.NoteFor(on, loop, Pace is { Works: true });
+
+        // The menu opens by itself each time intimate mode begins, also after it was closed the time before.
+        if (started != startsSeen)
+        {
+            startsSeen = started;
+            Window.IsOpen = true;
+        }
+
+        // Wine red and gold while it is on, for every window of Entwine; back as it ends. Theme eases between them.
+        var look = on && allowed && config.IntimateLook;
+        if (look != lookOn)
+        {
+            lookOn = look;
+            Theme.Use(look ? Palette.Intimate : Palette.Entwine);
+        }
+
+        PollKey(allowed && on);
+    }
+
+    /// <summary> The menu's key, if one is chosen: shows the menu, or hides it again. Dead while the user types. </summary>
+    private void PollKey(bool live)
+    {
+        var key = plugin.Configuration.IntimateKey;
+        var down = live && key != 0 && Down(key) && !plugin.Acts.Typing();
+        if (down && !keyWasDown)
+            Window.IsOpen = !Window.IsOpen;
+        keyWasDown = down;
+    }
+
+    /// <summary> Whether a key of Companions.CompanionWheel.KeyNames is held, as ImGui sees the keyboard and the mouse. </summary>
+    private static bool Down(int key)
+    {
+        var io = ImGui.GetIO();
+        return key switch
+        {
+            1 => io.KeyAlt && ImGui.IsKeyDown(ImGuiKey.Q),
+            2 => io.KeyAlt && ImGui.IsKeyDown(ImGuiKey.E),
+            3 => io.KeyCtrl && ImGui.IsKeyDown(ImGuiKey.Q),
+            4 => io.KeyCtrl && ImGui.IsKeyDown(ImGuiKey.E),
+            5 => ImGui.IsMouseDown((ImGuiMouseButton)3),
+            6 => ImGui.IsMouseDown((ImGuiMouseButton)4),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Brings the menu back, as /entwine intimate does; after the user left, intimate mode may also begin again.
+    /// False when it is not on right now, or not allowed.
+    /// </summary>
+    public bool OpenMenu()
+    {
+        var config = plugin.Configuration;
+        if (!config.AdultContent || !config.IntimateMode)
+            return false;
+
+        bool on;
+        lock (gate)
+        {
+            State.Return();
+            on = State.Active;
+        }
+
+        if (on)
+            Window.IsOpen = true;
+        return on;
+    }
+
+    /// <summary> The user leaves intimate mode, as /entwine intimate off does: off at once, and not on again until nothing has been in for a moment. False when it was not on. </summary>
+    public bool Leave()
+    {
+        lock (gate)
+        {
+            var was = State.Active;
+            State.Leave();
+            if (was)
+                FileLog.Write("intimate mode: off (left by the user)");
+            return was;
+        }
+    }
+
+    // ---- pairing (stage 4) ----
+
+    /// <summary> True while what the menu's buttons do is told to the partner, and the partner's is taken: adult content, the mode and its sharing all on. </summary>
+    public bool Sharing
+    {
+        get
+        {
+            var config = plugin.Configuration;
+            return config.Enabled && config.AdultContent && config.IntimateMode && config.IntimateShare;
+        }
+    }
+
+    /// <summary>
+    /// What pairing is to write for the partner right now. False when there is nothing to say to anybody: sharing is
+    /// off, or the partner is a companion or nobody the game names. After it ends, the last partner is still named,
+    /// so one last record can say so. Any thread.
+    /// </summary>
+    public bool TryShare(out IntimateOut said)
+    {
+        said = default;
+        if (!Sharing)
+            return false;
+
+        lock (gate)
+        {
+            if (partner.ObjectIndex < 0 || partner.Companion)
+                return false;
+
+            said = new IntimateOut(partner.ObjectIndex, partner.GameObjectId, State.Says, State.Share(Clock()), State.Dirty);
+            return true;
+        }
+    }
+
+    /// <summary> Pairing wrote the last change for the partner. Any thread. </summary>
+    public void Told()
+    {
+        lock (gate)
+            State.Dirty = false;
+    }
+
+    /// <summary>
+    /// The partner's screen said this, in a record this many milliseconds old by the mailbox's own clock. Taken only
+    /// while sharing is on, intimate mode is on here, and it is on with exactly this character: what anybody else
+    /// says is dropped, and nothing said ever begins it. True when it changed the flow here. Any thread.
+    /// </summary>
+    /// <param name="theirsWinsTies"> True on exactly one of the two screens: the partner's identity is the lower one. </param>
+    public bool Hear(int fromIndex, ulong fromId, IntimateWire.Says says, in IntimateShared theirs, int ageMilliseconds, bool theirsWinsTies)
+    {
+        if (!Sharing)
+            return false;
+
+        lock (gate)
+        {
+            if (!State.Active || partner.Companion || partner.ObjectIndex != fromIndex || partner.GameObjectId != fromId)
+                return false;
+
+            var now = Clock();
+            return State.Hear(says, theirs, IntimateBridge.Before(now, ageMilliseconds), theirsWinsTies, now);
+        }
+    }
+
+    // ---- when the game changes under it ----
+
+    private void OnZone(uint territory) => Forget();
+
+    private void OnLogout(int type, int code) => Forget();
+
+    /// <summary> A change of zone or a logout: whoever sets the speed forgets its characters and writes nothing. </summary>
+    private void Forget()
+    {
+        try
+        {
+            lock (gate)
+            {
+                paced = false;
+                partner = PaceTarget.None;
+                Pace?.Forget();
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Warning(e, "Entwine could not forget the animation speeds.");
+        }
+    }
+
+    /// <summary> As the plugin unloads, on the game's main thread: every speed goes back as the game had it. </summary>
+    public void Dispose()
+    {
+        Plugin.ClientState.TerritoryChanged -= OnZone;
+        Plugin.ClientState.Logout -= OnLogout;
+        try
+        {
+            lock (gate)
+            {
+                paced = false;
+                Pace?.GiveBack();
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Warning(e, "Entwine could not give the animation speeds back.");
+        }
+    }
+}

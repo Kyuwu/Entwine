@@ -1,6 +1,35 @@
 {
   "versions": [
     {
+      "number": "0.20.0.0",
+      "date": "December 8th 2026",
+      "tagline": "Rings that close, and faster",
+      "sections": [
+        {
+          "title": "Hands",
+          "items": [
+            "Three or four in a ring: each hand takes the neighbour on its side, and the ring closes.",
+            "Walking hand in hand keeps holding through turns, also with a bigger companion.",
+            "Wrists stay within what a wrist can do. A hold that would wring one is not taken.",
+            "Fingers stay still once they hold, and free hands keep apart."
+          ]
+        },
+        {
+          "title": "Faster",
+          "items": [
+            "About a third of the work each frame.",
+            "A much shorter hitch after loading."
+          ]
+        },
+        {
+          "title": "Other",
+          "items": [
+            "Dynamic socket improvements."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.19.2.0",
       "date": "December 7th 2026",
       "tagline": "Steady fingers",

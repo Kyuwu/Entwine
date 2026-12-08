@@ -13,7 +13,7 @@ namespace Entwine.Tests;
 /// test moves: what arrives and when, what is never played twice or late, who gets to see, and how often it asks.
 /// Aria is the one who pets and holds; Mira is the one it is done to; Brio is paired with both and watches.
 /// </summary>
-internal static class PairLiveTests
+internal static partial class PairLiveTests
 {
     private const string Aria = "Aria Vale@73";
     private const string Mira = "Mira Sol@42";
@@ -125,6 +125,7 @@ internal static class PairLiveTests
         AMailboxThatLies(t);
         HowOften(t);
         AnOlderMailbox(t);
+        Intimate(t);
     }
 
     private static void Sealed(T t)

@@ -13,7 +13,7 @@ namespace Entwine.Deform;
 internal sealed partial class SpotState
 {
     /// <summary> A place along a plug's chain (see <see cref="PartTemplates.Shaft"/>), read from the chain each frame. </summary>
-    public bool IsShaft => Setup.Template == PartTemplates.Shaft;
+    public bool IsShaft => Facts.Shaft;
 
     /// <summary> As many points as a shaft has at the most: one per chain bone and the tip past the last. </summary>
     public const int ShaftMost = PlugSolver.MaxBones + 1;
@@ -414,7 +414,7 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> Once the plugs have been bent this frame: every shaft is read again, so a hand on one goes by the chain as it is now. </summary>
-    private static void RereadShafts(IReadOnlyList<Member> members)
+    private static void RereadShafts(List<Member> members)
     {
         foreach (var member in members)
         {
@@ -518,7 +518,7 @@ internal sealed partial class LinkEngine
     /// behind the other, and a pair's pets go in step: out together, down together, and every stroke together. Where
     /// the two no longer fit, the second lets go.
     /// </summary>
-    private void PairShaftActs(IReadOnlyList<Member> members, float dt)
+    private void PairShaftActs(List<Member> members, float dt)
     {
         foreach (var member in members)
         {

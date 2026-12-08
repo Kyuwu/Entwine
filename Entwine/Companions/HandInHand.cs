@@ -28,6 +28,49 @@ internal static class HandInHand
         return Math.Clamp((userShoulders + companionShoulders) * 0.5f + ShoulderGap, 0.44f, 1f);
     }
 
+    /// <summary>
+    /// As <see cref="BesideFor(float, float)"/>, for two whose hands hang <paramref name="handsApart"/> apart in height
+    /// (metres, any sign), the lower hand's arm reaching <paramref name="lowerReach"/>: further out, so that arm reaches
+    /// up out to its side to the other's hand instead of folding up under its shoulder (see LinkEngine.MoreBeside).
+    /// </summary>
+    public static float BesideFor(float userShoulders, float companionShoulders, float handsApart, float lowerReach)
+    {
+        var beside = BesideFor(userShoulders, companionShoulders);
+        var more = Deform.LinkEngine.MoreBeside(handsApart, lowerReach);
+        return more > 0f ? Math.Clamp(beside + more, 0.44f, 1f + Deform.LinkEngine.MoreMost) : beside;
+    }
+
+    /// <summary> How far beside the user a companion walks hand in hand, by the two bodies as last read (see <see cref="BesideFor(float, float, float, float)"/>); as for two of usual size while either is not read. </summary>
+    public static float BesideFor(Deform.Member user, Deform.Member companion)
+    {
+        if (!Deform.LinkEngine.HandInHandBody(user, out var userShoulders, out var userHang, out var userReach)
+            || !Deform.LinkEngine.HandInHandBody(companion, out var theirShoulders, out var theirHang, out var theirReach))
+            return Beside;
+
+        return BesideFor(userShoulders, theirShoulders, theirHang - userHang, theirHang > userHang ? userReach : theirReach);
+    }
+
+    /// <summary>
+    /// How far beside the user it walks, going from <paramref name="current"/> toward what the two bodies ask for now
+    /// (<paramref name="wanted"/>, see <see cref="BesideFor(Deform.Member, Deform.Member)"/>). The game's walk and run
+    /// bob the shoulders up and down, so how high the hands hang, and with it that distance, changes with every step for
+    /// two whose hands are just under or over a height apart; taken as it comes, the companion wobbled from side to side
+    /// (by up to 8.6 cm in a frame, running, with one 1.1 times the user's size). So it settles over
+    /// <see cref="BesideSettles"/> seconds. The first reading (<paramref name="first"/>) is taken as it is.
+    /// </summary>
+    public static float BesideSettled(float current, float wanted, float dt, bool first)
+    {
+        if (!float.IsFinite(wanted))
+            return current;
+        if (first || !float.IsFinite(current) || !(dt > 0f))
+            return wanted;
+
+        return current + (wanted - current) * (1f - MathF.Exp(-dt / BesideSettles));
+    }
+
+    /// <summary> How long the distance it walks beside the user takes to settle on a new one, in seconds (see <see cref="BesideSettled"/>). </summary>
+    public const float BesideSettles = 1f;
+
     /// <summary> How far behind the user's shoulders it walks, in metres. </summary>
     public const float Back = 0.05f;
 

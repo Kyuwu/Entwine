@@ -14,8 +14,57 @@ internal sealed partial class Member
     public volatile BodySurface? Surface;
 }
 
+/// <summary>
+/// What follows from which ready-made place a place is and which bone it sits by. Every place is asked these things
+/// several times every frame, and each answer took a comparison of texts: they are worked out once, here.
+/// </summary>
+internal sealed class SpotFacts
+{
+    /// <summary> The texts these answers are for: the very objects, so a setup with other texts gets its own. </summary>
+    public readonly string? Template, Bone;
+
+    /// <summary> For adults only (<see cref="PartTemplates.IsAdult"/>); along a plug's chain (<see cref="PartTemplates.Shaft"/>); by a chest bone, which a larger chest scales. </summary>
+    public readonly bool Adult, Shaft, OnChest;
+
+    /// <summary> On the trunk (back, belly, waist) or on a thigh: what a body's rounded sticks are as thick as (PlugFree.cs). </summary>
+    public readonly bool OnTrunk, OnThigh;
+
+    /// <summary> <see cref="SurfaceRules.RoundGuess"/> and <see cref="SurfaceRules.RiseGuess"/> for this place. </summary>
+    public readonly float RoundGuess, RiseGuess;
+
+    public static readonly SpotFacts None = new(null, null);
+
+    public SpotFacts(string? template, string? bone)
+    {
+        (Template, Bone) = (template, bone);
+        Adult = PartTemplates.IsAdult(template);
+        Shaft = template == PartTemplates.Shaft;
+        OnChest = bone != null && bone.StartsWith("j_mune_", StringComparison.Ordinal);
+        OnTrunk = template is PartTemplates.Back or PartTemplates.Belly or PartTemplates.Waist;
+        OnThigh = template == PartTemplates.Thighs;
+        RoundGuess = SurfaceRules.RoundGuess(template!);
+        RiseGuess = SurfaceRules.RiseGuess(template!);
+    }
+}
+
 internal sealed partial class SpotState
 {
+    private SpotFacts facts = SpotFacts.None;
+
+    /// <summary> What follows from this place's kind and bone, as its setup has them now. </summary>
+    public SpotFacts Facts
+    {
+        get
+        {
+            // One object swapped whole, never changed: the windows ask too, from their own thread.
+            var known = facts;
+            var setup = Setup;
+            if (!ReferenceEquals(known.Template, setup.Template) || !ReferenceEquals(known.Bone, setup.Bone))
+                facts = known = new SpotFacts(setup.Template, setup.Bone);
+            return known;
+        }
+    }
+
     private SpotSetup? keyedFor;
     private string key = string.Empty;
 
@@ -28,6 +77,29 @@ internal sealed partial class SpotState
                 (key, keyedFor) = (BodySurface.KeyOf(Setup), Setup);
             return key;
         }
+    }
+
+    // What the body's surface said of this place when it was last asked, and what was asked: a surface says the
+    // same for as long as it is the same one, unchanged, so it is asked again only when it or the place's setup is another.
+    private BodySurface? askedOf;
+    private string? askedFor;
+    private int askedVersion;
+    private bool askedHas;
+    private PlaceMeasure askedMeasure;
+
+    /// <summary> What this body's surface has measured for this place, if anything (<see cref="BodySurface.TryGet"/>). </summary>
+    public bool NewestMeasure(BodySurface? surface, out PlaceMeasure measure)
+    {
+        var key = SurfaceKey;
+        if (!ReferenceEquals(surface, askedOf) || !ReferenceEquals(key, askedFor) || (surface != null && surface.Version != askedVersion))
+        {
+            (askedOf, askedFor, askedVersion) = (surface, key, surface?.Version ?? 0);
+            askedMeasure = default;
+            askedHas = surface != null && surface.TryGet(key, out askedMeasure);
+        }
+
+        measure = askedMeasure;
+        return askedHas;
     }
 
     /// <summary> The measure in use, on its way to the newest one, and whether there is one. </summary>
@@ -69,15 +141,14 @@ internal sealed partial class LinkEngine
     public const float SurfaceTime = 0.6f;
 
     /// <summary> Brings each place's measure toward what its body's surface says now. Once a step, before anything is read. </summary>
-    private void EaseSurfaces(IReadOnlyList<Member> members, float dt)
+    private void EaseSurfaces(List<Member> members, float dt)
     {
         foreach (var member in members)
         {
             var surface = member.Surface;
             foreach (var spot in member.Spots)
             {
-                var target = default(PlaceMeasure);
-                var has = surface != null && surface.TryGet(spot.SurfaceKey, out target);
+                var has = spot.NewestMeasure(surface, out var target);
                 if (has)
                 {
                     if (!spot.HasMeasured || spot.SurfaceMix <= 0f)
@@ -125,8 +196,9 @@ internal sealed partial class LinkEngine
     {
         // How round that part of a body is taken to be while nobody measured it, larger with a chest made larger as the depth is.
         var guessDepth = MathF.Max(spot.Setup.Depth, 1e-4f);
-        var round = SurfaceRules.RoundGuess(spot.Setup.Template) * MathF.Max(depth / guessDepth, 1f);
-        var rise = round * SurfaceRules.RiseGuess(spot.Setup.Template);
+        var facts = spot.Facts;
+        var round = facts.RoundGuess * MathF.Max(depth / guessDepth, 1f);
+        var rise = round * facts.RiseGuess;
         var world = editor.WorldPerModel;
         (spot.Round, spot.Dome, spot.Rise) = (round * world, 0f, rise * world);
 
@@ -149,7 +221,7 @@ internal sealed partial class LinkEngine
         if (measure.Round > 0f)
         {
             round += (measure.Round * swell - round) * mix;
-            rise += ((measure.Rise > 0f ? measure.Rise * swell : measure.Round * swell * SurfaceRules.RiseGuess(spot.Setup.Template)) - rise) * mix;
+            rise += ((measure.Rise > 0f ? measure.Rise * swell : measure.Round * swell * facts.RiseGuess) - rise) * mix;
         }
 
         (spot.Round, spot.Dome, spot.Rise) = (round * world, spot.DomeShare * mix, MathF.Min(rise, round) * world);

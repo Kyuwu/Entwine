@@ -73,6 +73,33 @@ internal static class Expressions
         ]),
     ];
 
+    /// <summary>
+    /// The face of a climax for the body entered: eyes rolled up under half closed lids, the inner brows up, the mouth
+    /// open. Not among the faces to choose from: it shows by itself (see Climax.cs).
+    /// </summary>
+    public static readonly Expression PeakTaking = new("peak-taking", "Climax", "Eyes rolled up and half closed, inner brows up, mouth open.",
+    [
+        new("j_f_eye_{s}", Vector3.Zero, -12f),
+        new("j_f_mabup_01_{s}", new Vector3(0f, -0.0026f, 0f)),
+        new("j_f_mabdn_01_{s}", new Vector3(0f, 0.0006f, 0f)),
+        new("j_f_mmayu_{s}", new Vector3(-0.0006f, 0.0024f, 0f)),
+        new("j_f_mayu_{s}", new Vector3(0f, -0.0005f, 0f)),
+        new("j_f_ulip_01_{s}", new Vector3(0f, 0.0008f, 0f)),
+        new("j_f_ago", Vector3.Zero, 13f),
+    ]);
+
+    /// <summary> The face of a climax for the body whose plug is in: eyes shut, brows drawn down and together, the mouth a little open. </summary>
+    public static readonly Expression PeakGiving = new("peak-giving", "Climax", "Eyes shut, brows drawn together, mouth a little open.",
+    [
+        new("j_f_mabup_01_{s}", new Vector3(0f, -0.0038f, 0f)),
+        new("j_f_mabdn_01_{s}", new Vector3(0f, 0.0014f, 0f)),
+        new("j_f_mmayu_{s}", new Vector3(-0.0010f, -0.0012f, 0f)),
+        new("j_f_mayu_{s}", new Vector3(0f, -0.0006f, 0f)),
+        new("j_f_uslip_{s}", new Vector3(0.0005f, 0f, -0.0004f)),
+        new("j_f_dslip_{s}", new Vector3(0.0005f, 0f, -0.0004f)),
+        new("j_f_ago", Vector3.Zero, 7f),
+    ]);
+
     /// <summary> The expression with this id, or null for none or one not known here (a newer plugin's). </summary>
     public static Expression? Find(string? id)
     {
@@ -90,7 +117,4 @@ internal static class Expressions
 
     /// <summary> True for none, and for every expression known here. </summary>
     public static bool Known(string? id) => string.IsNullOrEmpty(id) || Find(id) != null;
-
-    /// <summary> What the choice shows for an id. </summary>
-    public static string LabelOf(string? id) => Find(id)?.Label ?? "None";
 }

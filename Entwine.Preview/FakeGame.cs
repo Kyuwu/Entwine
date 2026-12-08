@@ -166,6 +166,9 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Acts), new ActInput(Plugin));
         Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
 
+        // Intimate mode as the plugin has it: its state, its menu's view and its menu. The deformer's own frame steps it.
+        Part(nameof(Plugin.Intimate), new Entwine.Intimate.IntimateService(Plugin));
+
         // Companions are never summoned here: there is no game to summon into. The windows show what they are told.
         Companions = new Entwine.Companions.CompanionService(Plugin);
         Part(nameof(Plugin.Companions), Companions);
@@ -385,6 +388,9 @@ internal sealed unsafe class FakeGame
             engine.AllowAdult = Config.AdultContent;
             engine.LinkWith = Config.LinkWith;
             engine.AllowActs = Config.ActsEnabled;
+
+            // As the deformer does before every step: intimate mode goes by what the last step left.
+            Deformer.StepIntimate(Config, Config.Enabled, true, dt);
             engine.Step(members, Config.Enabled, Config.BlendTime, default, dt, Config.HandsEnabled);
             Stepped();
             tellActs ??= typeof(Deformer).GetMethod("TellActs", BindingFlags.NonPublic | BindingFlags.Instance)!;

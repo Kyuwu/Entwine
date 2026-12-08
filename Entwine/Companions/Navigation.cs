@@ -59,9 +59,6 @@ internal sealed class PathFollower
     /// <summary> What happened last that the log should hear about, once; empty when nothing new. Read and cleared by whoever logs. </summary>
     public string Said { get; private set; } = string.Empty;
 
-    /// <summary> It heads for a point of a path right now. </summary>
-    public bool OnPath => path != null && next < path.Count;
-
     /// <summary> How many paths came, and how many were asked for, since it was made. </summary>
     public int Asked { get; private set; }
 

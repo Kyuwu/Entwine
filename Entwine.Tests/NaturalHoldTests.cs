@@ -65,8 +65,9 @@ internal static unsafe class NaturalHoldTests
     }
 
     /// <summary>
-    /// The clip: right hand in right hand between two face to face, the second a step over to the first one's right,
-    /// where that pair is natural. The two left hands, the only ones free, do not take hold across that.
+    /// The clip: right hand in right hand between two face to face, she a step over to his right, where right in right
+    /// does not cross (straight across it would: see Paired). The two left hands, the only ones free, do not take hold
+    /// across that.
     /// </summary>
     private static void NoSecondHoldAcrossTheFirst(T t)
     {
