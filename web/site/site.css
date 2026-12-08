@@ -49,7 +49,7 @@ a:hover {
   border-radius: 3px;
 }
 
-/* The name and one link. */
+/* The name, and the Discord and GitHub links. */
 .top {
   display: flex;
   align-items: center;
@@ -68,8 +68,8 @@ a:hover {
   text-decoration: none;
 }
 
-/* The GitHub button: quiet until you point at it, then it fills pink and the arrow steps out. */
-.gh {
+/* A link in the top bar: quiet until you point at it, then it fills pink and the arrow steps out. */
+.pill {
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -84,26 +84,43 @@ a:hover {
   transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 
-.gh .go {
+.pill .go {
   color: var(--pink);
   transition: transform 0.15s, color 0.15s;
 }
 
-.gh:hover {
+.pill:hover {
   border-color: var(--pink);
   background: var(--pink);
   color: #1c0f17;
 }
 
-.gh:hover .go {
+.pill:hover .go {
   color: #1c0f17;
   transform: translate(2px, -2px);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gh,
-  .gh .go {
+  .pill,
+  .pill .go {
     transition: none;
+  }
+}
+
+.links {
+  display: flex;
+  gap: 10px;
+}
+
+/* A narrow phone has no room for both names: the links keep their icons. */
+@media (max-width: 520px) {
+  .pill {
+    padding: 10px;
+  }
+
+  .pill .label,
+  .pill .go {
+    display: none;
   }
 }
 

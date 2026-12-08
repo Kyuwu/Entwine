@@ -2,7 +2,7 @@
 
 A Dalamud plugin for FFXIV that lets characters touch: hands that hold, hugs, petting, and (18+) parts that fit together.
 
-Website: https://entwine.kyuwu.com
+Website: https://entwine.kyuwu.com · Discord: https://discord.gg/aSdR25rjAg
 
 ## Features
 
