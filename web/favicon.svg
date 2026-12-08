@@ -5,6 +5,6 @@
 </defs>
 <circle cx="30" cy="40" r="18" fill="none" stroke="url(#a)" stroke-width="9"/>
 <circle cx="50" cy="40" r="18" fill="none" stroke="url(#b)" stroke-width="9"/>
-<path d="M33.13 22.27A18 18 0 0 1 45.59 31" fill="none" stroke="url(#a)" stroke-width="9"/>
+<path d="M31.26 22.04A18 18 0 0 1 45.59 31" fill="none" stroke="url(#a)" stroke-width="9"/>
 <path d="M66 16l1.5 4.5L72 22l-4.5 1.5L66 28l-1.5-4.5L60 22l4.5-1.5Z" fill="#fff6de"/>
 </svg>

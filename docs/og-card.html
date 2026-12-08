@@ -1,0 +1,89 @@
+<!doctype html>
+<!--
+  Source of web/site/og.png, the picture a link to entwine.kyuwu.com shows on X, Discord and the like.
+  It looks and talks like the page itself (see web/README.md). Render it at 1200 x 630, scale 1, in a headless
+  Chrome and save the shot as web/site/og.png. Then raise the ?v= on og:image in web/index.html, so sites that
+  keep an old copy fetch the new one.
+  Keep the bottom left free of text: X puts the site's address over that corner.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Entwine share card</title>
+<style>
+  html,
+  body {
+    margin: 0;
+  }
+
+  body {
+    width: 1200px;
+    height: 630px;
+    overflow: hidden;
+    background: #14121c;
+    color: #f4f2fa;
+    font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  .card {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: 1200px;
+    height: 630px;
+    padding: 64px 80px 100px;
+  }
+
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 36px;
+    font-weight: 700;
+  }
+
+  .facts {
+    color: #a39fba;
+    font-size: 26px;
+  }
+
+  h1 {
+    margin: auto 0 0;
+    font-size: 100px;
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: -0.01em;
+  }
+
+  p {
+    margin: 28px 0 0;
+    color: #a39fba;
+    font-size: 34px;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top">
+    <div class="name">
+      <svg viewBox="0 0 80 80" width="58" height="58" aria-hidden="true">
+        <circle cx="30" cy="40" r="18" fill="none" stroke="#ff7eb6" stroke-width="8"/>
+        <circle cx="50" cy="40" r="18" fill="none" stroke="#6cc6ff" stroke-width="8"/>
+        <path d="M33.13 22.27A18 18 0 0 1 45.59 31" fill="none" stroke="#ff7eb6" stroke-width="8"/>
+      </svg>
+      Entwine
+    </div>
+    <div class="facts">free · open source · 18+</div>
+  </div>
+  <h1>uhhh hi. i made<br>an ffxiv plugin</h1>
+  <p>characters hold hands now. and the 18+ stuff finally goes where it's supposed to</p>
+</div>
+</body>
+</html>

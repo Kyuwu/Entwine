@@ -17,7 +17,9 @@ away. Only a change to `Caddyfile` needs `docker compose restart`.
 | `site/site.js` | the Copy button |
 | `site/window.png` | the plugin's window with a scene, cut from `preview/main-scene.png` |
 | `site/menu.png` | the intimate mode menu, cut from `preview/intimate-menu-5-climax.png` |
-| `site/og.png` | 1200 x 630 share image |
+| `site/og.png` | 1200 x 630 share image, rendered from `docs/og-card.html` (how is written at its top) |
+| `site/entwine-logo.svg`, `site/entwine-logo.png` | the logo to download: a copy of `favicon.svg`, and that drawn at 1024 x 1024 on a transparent background |
+| `site/entwine-icon.png` | the plugin installer's icon to download, a copy of `Entwine/images/icon.png` |
 | `favicon.svg`, `favicon.ico` | the two rings |
 
 ## Keeping it true
