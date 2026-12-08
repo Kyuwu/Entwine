@@ -179,6 +179,9 @@ internal sealed class PairService : IDisposable
         this.deformer = deformer;
         this.version = version;
 
+        // The pairing pieces say in entwine.log which crypto they use, and what went wrong when something did.
+        PairLog.To = FileLog.Write;
+
         // What the user's own hands do is noted down as the engine says it, and passed on from the next tick.
         deformer.Acted = act => outbox.Enqueue(new Outgoing(act, 0, false, string.Empty, default, default, Ended: false));
         deformer.Held = (serial, right, place, on, pull) => outbox.Enqueue(new Outgoing(null, serial, right, place, on, pull, Ended: false));
@@ -518,7 +521,7 @@ internal sealed class PairService : IDisposable
     private static void LiveFailed(string what, Exception e)
     {
         if (LiveFaults.Due(what, out var more))
-            FileLog.Write($"pairing: {Faults.Words(what, more)}: {e.GetType().Name}: {e.Message}");
+            FileLog.Write($"pairing: {Faults.Words(what, more)}: {PairLog.Describe(e)}");
     }
 
     /// <summary> Asks about the pairs' live boxes, one question after another; the work itself decides how soon the next one may go. </summary>
@@ -553,6 +556,9 @@ internal sealed class PairService : IDisposable
 
     /// <summary> The attempt to pair that is going on, or the one that just failed and is still on screen. </summary>
     public PairingSession? Session { get; private set; }
+
+    /// <summary> For the checks: this plugin pairs with Entwine's own keys whatever the computer can do, as under Wine. </summary>
+    internal bool OwnKeys { get; set; }
 
     /// <summary> Who the user paired with last in this session, and when; for a word of confirmation in the window. </summary>
     public string JustPaired { get; private set; } = string.Empty;
@@ -1087,13 +1093,13 @@ internal sealed class PairService : IDisposable
     /// </summary>
     private Task LoopAsync(PairSync work, PairLive hands, PairRequests asks, AutoPairs auto, IMailbox box, PairSync companions, LookSync looks, CancellationToken cancel)
         => Task.WhenAll(
-            RoundsAsync(companions.PublishAsync, cancel),
-            RoundsAsync(companions.FetchAsync, cancel),
-            RoundsAsync(looks.PublishAsync, cancel),
-            RoundsAsync(looks.FetchAsync, cancel),
+            RoundsAsync("passing on your companions", companions.PublishAsync, cancel),
+            RoundsAsync("reading pairs' companions", companions.FetchAsync, cancel),
+            RoundsAsync("passing on your companions' looks", looks.PublishAsync, cancel),
+            RoundsAsync("reading pairs' companions' looks", looks.FetchAsync, cancel),
             LiveWritesAsync(hands, cancel),
             LiveReadsAsync(hands, cancel),
-            RoundsAsync(async token =>
+            RoundsAsync("passing on your setup", async token =>
             {
                 if (knock && box is HttpMailbox http)
                 {
@@ -1104,9 +1110,9 @@ internal sealed class PairService : IDisposable
                 await CountOnlineAsync(box, token).ConfigureAwait(false);
                 await work.PublishAsync(token).ConfigureAwait(false);
             }, cancel),
-            RoundsAsync(work.FetchAsync, cancel),
-            RoundsAsync(asks.StepAsync, cancel),
-            RoundsAsync(auto.StepAsync, cancel));
+            RoundsAsync("reading pairs' setups", work.FetchAsync, cancel),
+            RoundsAsync("looking for pair requests", asks.StepAsync, cancel),
+            RoundsAsync("looking for auto-pairs", auto.StepAsync, cancel));
 
     /// <summary>
     /// Checks in with the mailbox's count of who is online, about once a minute, when the mailbox says it counts. An
@@ -1126,7 +1132,8 @@ internal sealed class PairService : IDisposable
         }
     }
 
-    private async Task RoundsAsync(Func<CancellationToken, Task> round, CancellationToken cancel)
+    /// <param name="what"> What the round does, for the log. </param>
+    private async Task RoundsAsync(string what, Func<CancellationToken, Task> round, CancellationToken cancel)
     {
         var complained = false;
         try
@@ -1147,7 +1154,7 @@ internal sealed class PairService : IDisposable
                     if (!complained)
                     {
                         complained = true;
-                        FileLog.Write($"pairing: a round with the mailbox went wrong: {e.GetType().Name}: {e.Message}");
+                        FileLog.Write($"pairing: a round with the mailbox went wrong ({what}): {PairLog.Describe(e)}");
                     }
                 }
 
@@ -1432,7 +1439,7 @@ internal sealed class PairService : IDisposable
             return false;
 
         EndSession();
-        var session = new PairingSession(mailbox, device, me.Value.Identity, them.Identity, them.Name, them.WorldName) { Auto = auto, Accepted = accepted };
+        var session = new PairingSession(mailbox, device, me.Value.Identity, them.Identity, them.Name, them.WorldName) { Auto = auto, Accepted = accepted, OwnKeys = OwnKeys };
         var cancel = new CancellationTokenSource();
         sessionStop = cancel;
         sessionFailureLogged = false;

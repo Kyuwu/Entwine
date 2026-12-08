@@ -1,6 +1,20 @@
 {
   "versions": [
     {
+      "number": "0.20.1.1",
+      "date": "December 9th 2026",
+      "tagline": "Pairing works on Linux",
+      "sections": [
+        {
+          "title": "Pairing",
+          "items": [
+            "Pairing works on Linux (Wine and Proton). Only the Linux player needs this update.",
+            "When pairing fails, entwine.log now says why."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.20.1.0",
       "date": "December 8th 2026",
       "tagline": "A quicker start, a fresher guide",

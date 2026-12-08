@@ -157,13 +157,14 @@ internal static class Program
     }
 
     // Which parts run together in one process, by how long they take: the longest scenario by itself (about 55 s,
-    // which is how long the whole run takes), the pictures (about 45 s), the two next longest scenarios (about 45 s),
-    // and everything else (about 25 s). Within a process the parts keep the order of the whole run.
+    // which is how long the whole run takes), the pictures (about 45 s), the two next longest scenarios with the short
+    // one of pairing as under Wine (about 55 s), and everything else (about 25 s). Within a process the parts keep
+    // the order of the whole run.
     private static readonly string[][] Together =
     [
         ["spoof"],
         ["shots"],
-        ["auto", "acts"],
+        ["auto", "acts", "wine"],
         ["pairs", "online", "stroke", "paircompanions", "settings", "around", "mouse", "intimate", "idle", "speed"],
     ];
 

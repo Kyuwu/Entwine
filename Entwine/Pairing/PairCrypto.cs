@@ -119,16 +119,10 @@ internal static class PairCrypto
     /// Turns the two one-time keys into the pair's secret and the three words to compare. Both sides get the same
     /// answer; anybody who swapped a key on the way gets two different pairs of answers.
     /// </summary>
-    public static (byte[] Secret, string[] Words) Agree(ECDiffieHellman mine, byte[] myPublic, byte[] myNonce, byte[] theirPublic, byte[] theirNonce,
+    public static (byte[] Secret, string[] Words) Agree(PairKey mine, byte[] myPublic, byte[] myNonce, byte[] theirPublic, byte[] theirNonce,
         string myIdentity, string theirIdentity)
     {
-        using var other = ECDiffieHellman.Create();
-        other.ImportSubjectPublicKeyInfo(theirPublic, out var read);
-        if (read != theirPublic.Length)
-            throw new CryptographicException("There is more to the other side's key than the key.");
-
-        using var theirKey = other.PublicKey;
-        var shared = mine.DeriveRawSecretAgreement(theirKey);
+        var shared = mine.Agree(theirPublic);
 
         // Everything both sides saw, in an order both sides agree on.
         var first = string.CompareOrdinal(myIdentity, theirIdentity) < 0;
@@ -181,8 +175,7 @@ internal static class PairCrypto
         var nonce = blob.AsSpan(1, GcmNonce);
         RandomNumberGenerator.Fill(nonce);
 
-        using var aes = new AesGcm(BoxKey(secret, sender), GcmTag);
-        aes.Encrypt(nonce, plain, blob.AsSpan(1 + GcmNonce, plain.Length), blob.AsSpan(1 + GcmNonce + plain.Length, GcmTag), Utf8(address));
+        Lock(BoxKey(secret, sender), nonce, plain, blob.AsSpan(1 + GcmNonce, plain.Length), blob.AsSpan(1 + GcmNonce + plain.Length, GcmTag), Utf8(address));
         return blob;
     }
 
@@ -196,8 +189,9 @@ internal static class PairCrypto
         var plain = new byte[blob.Length - 1 - GcmNonce - GcmTag];
         try
         {
-            using var aes = new AesGcm(BoxKey(secret, sender), GcmTag);
-            aes.Decrypt(blob.Slice(1, GcmNonce), blob.Slice(1 + GcmNonce, plain.Length), blob[^GcmTag..], plain, Utf8(address));
+            if (!Unlock(BoxKey(secret, sender), blob.Slice(1, GcmNonce), blob.Slice(1 + GcmNonce, plain.Length), blob[^GcmTag..], plain, Utf8(address)))
+                return false;
+
             var read = JsonSerializer.Deserialize<SealedContent>(plain);
             if (read is not { V: 1 } || read.From == null || read.Setup == null)
                 return false;
@@ -205,10 +199,63 @@ internal static class PairCrypto
             content = new BoxContent(read.T, read.From, read.Setup);
             return true;
         }
-        catch (Exception e) when (e is CryptographicException or JsonException)
+        catch (JsonException)
         {
             return false;
         }
+        catch (CryptographicException e)
+        {
+            PairLog.Fault("a setup box could not be opened", e);
+            return false;
+        }
+    }
+
+    /// <summary> Locks a box with AES-256-GCM: the system's, or Entwine's own where the system's does not work (see <see cref="SystemCrypto"/>). </summary>
+    private static void Lock(byte[] key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> plain, Span<byte> cipher, Span<byte> tag, ReadOnlySpan<byte> address)
+    {
+        if (!SystemCrypto.OwnCipher)
+        {
+            try
+            {
+                using var aes = new AesGcm(key, GcmTag);
+                aes.Encrypt(nonce, plain, cipher, tag, address);
+                return;
+            }
+            catch (Exception e) when (e is CryptographicException or PlatformNotSupportedException)
+            {
+                SystemCrypto.CipherFailed(e);
+                if (!SystemCrypto.OwnCipher)
+                    throw;
+            }
+        }
+
+        OwnGcm.Encrypt(key, nonce, plain, cipher, tag, address);
+    }
+
+    /// <summary> Opens a box locked by <see cref="Lock"/> on either side. False when it does not open: the wrong key, or changed on the way. </summary>
+    private static bool Unlock(byte[] key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> cipher, ReadOnlySpan<byte> tag, Span<byte> plain, ReadOnlySpan<byte> address)
+    {
+        if (!SystemCrypto.OwnCipher)
+        {
+            try
+            {
+                using var aes = new AesGcm(key, GcmTag);
+                aes.Decrypt(nonce, cipher, tag, plain, address);
+                return true;
+            }
+            catch (AuthenticationTagMismatchException)
+            {
+                return false;
+            }
+            catch (Exception e) when (e is CryptographicException or PlatformNotSupportedException)
+            {
+                SystemCrypto.CipherFailed(e);
+                if (!SystemCrypto.OwnCipher)
+                    throw;
+            }
+        }
+
+        return OwnGcm.Decrypt(key, nonce, cipher, tag, plain, address);
     }
 
     // ---- live boxes: what hands are doing right now ----
@@ -235,8 +282,7 @@ internal static class PairCrypto
         var nonce = blob.AsSpan(1, GcmNonce);
         RandomNumberGenerator.Fill(nonce);
 
-        using var aes = new AesGcm(LiveKey(secret, sender), GcmTag);
-        aes.Encrypt(nonce, plain, blob.AsSpan(1 + GcmNonce, plain.Length), blob.AsSpan(1 + GcmNonce + plain.Length, GcmTag), Utf8(address + "|live"));
+        Lock(LiveKey(secret, sender), nonce, plain, blob.AsSpan(1 + GcmNonce, plain.Length), blob.AsSpan(1 + GcmNonce + plain.Length, GcmTag), Utf8(address + "|live"));
         return blob;
     }
 
@@ -250,13 +296,15 @@ internal static class PairCrypto
         var plain = new byte[LiveBytes];
         try
         {
-            using var aes = new AesGcm(LiveKey(secret, sender), GcmTag);
-            aes.Decrypt(blob.Slice(1, GcmNonce), blob.Slice(1 + GcmNonce, plain.Length), blob[^GcmTag..], plain, Utf8(address + "|live"));
+            if (!Unlock(LiveKey(secret, sender), blob.Slice(1, GcmNonce), blob.Slice(1 + GcmNonce, plain.Length), blob[^GcmTag..], plain, Utf8(address + "|live")))
+                return false;
+
             content = plain;
             return true;
         }
-        catch (CryptographicException)
+        catch (CryptographicException e)
         {
+            PairLog.Fault("a live box could not be opened", e);
             return false;
         }
     }

@@ -56,6 +56,11 @@
     <Compile Include="..\Entwine\ShareCode.cs" Link="Plugin\ShareCode.cs" />
     <Compile Include="..\Entwine\Pairs\PairSetups.cs" Link="Plugin\PairSetups.cs" />
     <Compile Include="..\Entwine\Pairing\PairCrypto.cs" Link="Plugin\PairCrypto.cs" />
+    <Compile Include="..\Entwine\Pairing\P256.cs" Link="Plugin\P256.cs" />
+    <Compile Include="..\Entwine\Pairing\OwnGcm.cs" Link="Plugin\OwnGcm.cs" />
+    <Compile Include="..\Entwine\Pairing\PairKey.cs" Link="Plugin\PairKey.cs" />
+    <Compile Include="..\Entwine\Pairing\SystemCrypto.cs" Link="Plugin\SystemCrypto.cs" />
+    <Compile Include="..\Entwine\Pairing\PairLog.cs" Link="Plugin\PairLog.cs" />
     <Compile Include="..\Entwine\Pairing\Mailbox.cs" Link="Plugin\Mailbox.cs" />
     <Compile Include="..\Entwine\Pairing\PairingSession.cs" Link="Plugin\PairingSession.cs" />
     <Compile Include="..\Entwine\Pairing\PairSync.cs" Link="Plugin\PairSync.cs" />

@@ -130,14 +130,14 @@ internal static class PairingTests
         var (nonceA, nonceB, nonceC) = (RandomNumberGenerator.GetBytes(16), RandomNumberGenerator.GetBytes(16), RandomNumberGenerator.GetBytes(16));
         t.Check("agree: a public key is 91 bytes", pubA.Length == PairCrypto.PublicKeyLength);
 
-        var (secretA, wordsA) = PairCrypto.Agree(keyA, pubA, nonceA, pubB, nonceB, Aria, Mira);
-        var (secretB, wordsB) = PairCrypto.Agree(keyB, pubB, nonceB, pubA, nonceA, Mira, Aria);
+        var (secretA, wordsA) = PairCrypto.Agree(PairKey.Of(keyA), pubA, nonceA, pubB, nonceB, Aria, Mira);
+        var (secretB, wordsB) = PairCrypto.Agree(PairKey.Of(keyB), pubB, nonceB, pubA, nonceA, Mira, Aria);
         t.Check("agree: both sides get the same secret", secretA.SequenceEqual(secretB) && secretA.Length == 32);
         t.Check("agree: and the same three words", wordsA.SequenceEqual(wordsB));
 
-        var (secretAC, wordsAC) = PairCrypto.Agree(keyA, pubA, nonceA, pubC, nonceC, Aria, Mira);
+        var (secretAC, wordsAC) = PairCrypto.Agree(PairKey.Of(keyA), pubA, nonceA, pubC, nonceC, Aria, Mira);
         t.Check("agree: with somebody else's key the secret is another", !secretAC.SequenceEqual(secretA));
-        var (secretOther, _) = PairCrypto.Agree(keyA, pubA, nonceA, pubB, nonceB, Aria, Nym);
+        var (secretOther, _) = PairCrypto.Agree(PairKey.Of(keyA), pubA, nonceA, pubB, nonceB, Aria, Nym);
         t.Check("agree: the same keys under other names give another secret", !secretOther.SequenceEqual(secretA));
         _ = wordsAC;
         t.Check("agree: only a key of the same sort is one to agree on, and not its own played back",
@@ -159,8 +159,8 @@ internal static class PairingTests
             "912baa5c1f4d1238c3f6c6b380eb4ba7ead61a97e4db309072819bfae77a947f", "ad64829174fba6a414921d370f9a56b876663b655a1682bd439f7339fbdd1a18");
         var (knownPubA, knownPubB) = (knownA.ExportSubjectPublicKeyInfo(), knownB.ExportSubjectPublicKeyInfo());
         var (knownNonceA, knownNonceB) = (Convert.FromHexString("000102030405060708090a0b0c0d0e0f"), Convert.FromHexString("101112131415161718191a1b1c1d1e1f"));
-        var (knownSecret, knownWords) = PairCrypto.Agree(knownA, knownPubA, knownNonceA, knownPubB, knownNonceB, Aria, Mira);
-        var (knownSecretB, knownWordsB) = PairCrypto.Agree(knownB, knownPubB, knownNonceB, knownPubA, knownNonceA, Mira, Aria);
+        var (knownSecret, knownWords) = PairCrypto.Agree(PairKey.Of(knownA), knownPubA, knownNonceA, knownPubB, knownNonceB, Aria, Mira);
+        var (knownSecretB, knownWordsB) = PairCrypto.Agree(PairKey.Of(knownB), knownPubB, knownNonceB, knownPubA, knownNonceA, Mira, Aria);
         t.Check($"agree: the same promise, secret and words as in every earlier version ({string.Join(" ", knownWords)})",
             Convert.ToHexStringLower(PairCrypto.Promise(knownPubA, knownNonceA)) == "ab97fb1a493a4a6174e89ce117ecff28b325784cb7169e43952dc342f9a63aa8"
             && Convert.ToHexStringLower(knownSecret) == "f031703505117e53b79bb9a315aa7b86a85ea674c7f31344d4b9f37bc9e04ef3" && knownSecretB.SequenceEqual(knownSecret)
@@ -791,8 +791,8 @@ internal static class PairingTests
             using var keyB = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
             var (pubA, pubB) = (keyA.ExportSubjectPublicKeyInfo(), keyB.ExportSubjectPublicKeyInfo());
             var (nA, nB) = (RandomNumberGenerator.GetBytes(16), RandomNumberGenerator.GetBytes(16));
-            var (_, wordsA) = PairCrypto.Agree(keyA, pubA, nA, middlePublic, middleNonce, Aria, Mira);
-            var (_, wordsB) = PairCrypto.Agree(keyB, pubB, nB, middlePublic, middleNonce, Mira, Aria);
+            var (_, wordsA) = PairCrypto.Agree(PairKey.Of(keyA), pubA, nA, middlePublic, middleNonce, Aria, Mira);
+            var (_, wordsB) = PairCrypto.Agree(PairKey.Of(keyB), pubB, nB, middlePublic, middleNonce, Mira, Aria);
             if (wordsA.SequenceEqual(wordsB))
                 matches++;
         }
@@ -818,11 +818,11 @@ internal static class PairingTests
         t.Check("in the middle, a key of another sort: refused as somebody in between, and nothing escapes",
             RunToEnd(junk) && RunToEnd(foreign) && new[] { junk, foreign }.All(session => session.Stage == PairingStage.Failed && session.Problem.Contains("interfering") && session.Secret == null));
 
-        // A key of the right sort whose point is not on the curve: the attempt ends, and nothing comes of it. Which
-        // words it ends with depends on the computer: Windows refuses such a key in another way than Linux does.
+        // A key of the right sort whose point is not on the curve: the attempt ends, and nothing comes of it. The point
+        // is checked before any arithmetic, so it ends the same way on every computer.
         var offCurve = Against(genuine.ExportSubjectPublicKeyInfo()[..^64].Concat(RandomNumberGenerator.GetBytes(64)).ToArray());
         t.Check("in the middle, a key that does not hold together: the attempt ends, and nothing escapes",
-            RunToEnd(offCurve) && offCurve.Stage == PairingStage.Failed && offCurve.Problem.Length > 0 && offCurve.Secret == null);
+            RunToEnd(offCurve) && offCurve.Stage == PairingStage.Failed && offCurve.Problem == "What came back from the mailbox made no sense. Press Pair again." && offCurve.Secret == null);
 
         // Its own promise and key played back to it as the other side's. Nobody could use what that gives, and still
         // it is refused: somebody is in between.

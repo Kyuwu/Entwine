@@ -454,6 +454,15 @@ if (args.Contains("mode") || args.Contains("pace") || args.Contains("cues") || a
     return only.Failed == 0 ? 0 : 1;
 }
 
+// "wine" runs only the checks of pairing on a computer whose system has no crypto for it, as a Linux player's under Wine.
+if (args.Contains("wine"))
+{
+    var only = new T { ShowPasses = args.Contains("all") };
+    WineCryptoTests.Run(only);
+    Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
+    return only.Failed == 0 ? 0 : 1;
+}
+
 // "entering" runs only the checks of what a body does by itself as something goes in.
 if (args.Contains("entering"))
 {

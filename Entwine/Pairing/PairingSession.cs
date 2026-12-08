@@ -86,6 +86,15 @@ internal sealed class PairingSession
     /// <summary> The user said yes on the auto-pair toast, on either side. An auto-pair attempt without it is never started or confirmed. </summary>
     public bool Accepted { get; init; }
 
+    /// <summary> For the checks: this attempt's key is Entwine's own whatever this computer's system can do, as under Wine. </summary>
+    public bool OwnKeys { get; init; }
+
+    /// <summary> True once this attempt's key is made, when it is Entwine's own. </summary>
+    public bool UsedOwnKeys { get; private set; }
+
+    // What the attempt is doing, for the log should it end in a failure.
+    private volatile string step = "making the key";
+
     public PairingSession(IMailbox mailbox, byte[] deviceSecret, string mine, string theirs, string theirName, string theirWorld)
     {
         this.mailbox = mailbox;
@@ -177,11 +186,13 @@ internal sealed class PairingSession
         }
         catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException)
         {
+            Failed(e);
             Set(PairingStage.Failed, "What came back from the mailbox made no sense. Press Pair again.");
         }
         catch (Exception e)
         {
             // Whatever else stops it, the attempt is over, and the window must not wait on it for ever.
+            Failed(e);
             Set(PairingStage.Failed, $"Something unexpected went wrong ({e.GetType().Name}). Press Pair again.");
         }
         finally
@@ -190,10 +201,21 @@ internal sealed class PairingSession
         }
     }
 
+    /// <summary> Says in the log what stopped the attempt and where: the user's window only says that it stopped. </summary>
+    private void Failed(Exception e) => PairLog.Write($"pairing: with {TheirName} it went wrong while {step}: {PairLog.Describe(e)}");
+
     private async Task ExchangeAsync(CancellationToken cancel)
     {
-        using var key = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-        var publicKey = key.ExportSubjectPublicKeyInfo();
+        // The key is made before the promise, so whose arithmetic it is cannot change in the middle of an attempt.
+        using var key = PairKey.Make(OwnKeys);
+        if (key == null)
+        {
+            Set(PairingStage.Failed, "Pairing cannot work on this computer: no key exchange works on it.");
+            return;
+        }
+
+        UsedOwnKeys = key.Own;
+        var publicKey = key.PublicKey;
         var nonce = RandomNumberGenerator.GetBytes(PairCrypto.NonceLength);
         var promise = PairCrypto.Promise(publicKey, nonce);
 
@@ -201,11 +223,13 @@ internal sealed class PairingSession
         var deadline = Environment.TickCount64 + (long)Patience.TotalMilliseconds;
 
         // First a Gone mark in the key box, so nothing from an earlier attempt can be taken for this one, then the promise.
+        step = "leaving the promise";
         if (!await PutAsync(meet.KeyMine, Gone, deadline, cancel).ConfigureAwait(false)
             || !await PutAsync(meet.PromiseMine, promise, deadline, cancel).ConfigureAwait(false))
             return;
 
         var kept = Environment.TickCount64;
+        step = "waiting for their promise";
         Set(PairingStage.WaitingForThem);
         byte[]? theirPromise = null;
         var shown = false;
@@ -267,6 +291,7 @@ internal sealed class PairingSession
                     lock (gate)
                         promiseOfTheirs = promiseNow;
                     deadline = Math.Max(deadline, Environment.TickCount64 + (long)KeysWithin.TotalMilliseconds);
+                    step = "swapping the keys";
                     Set(PairingStage.Exchanging);
                     var mine = new byte[publicKey.Length + nonce.Length];
                     publicKey.CopyTo(mine, 0);
@@ -292,6 +317,7 @@ internal sealed class PairingSession
                         return;
                     }
 
+                    step = "agreeing on the secret";
                     var (agreed, compare) = PairCrypto.Agree(key, publicKey, nonce, theirPublic, theirNonce, Mine, Theirs);
                     lock (gate)
                     {
@@ -302,6 +328,7 @@ internal sealed class PairingSession
                     }
 
                     shown = true;
+                    step = "keeping the words up";
                     deadline = Environment.TickCount64 + (long)CompareTime.TotalMilliseconds;
                 }
             }

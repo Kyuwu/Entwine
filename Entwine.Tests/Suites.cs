@@ -90,6 +90,7 @@ internal static class Suites
         new("PairingTests", PairingTests.Run, 6, Waiting),
         new("AutoPairTests", AutoPairTests.Run, 6, Waiting),
         new("PairLiveTests", PairLiveTests.Run, 6, Waiting),
+        new("WineCryptoTests", WineCryptoTests.Run, 6, Wrists),
         new("RelayTests", RelayTests.Run, 7, Waiting),
         new("OnlineTests", OnlineTests.Run, 7, Waiting),
         new("CompanionTests", CompanionTests.Run, 8, Waiting),
