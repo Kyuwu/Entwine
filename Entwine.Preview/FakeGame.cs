@@ -170,6 +170,7 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Picker), new BonePicker(Plugin));
         Part(nameof(Plugin.Placer), new HandPlacer(Plugin));
         Part(nameof(Plugin.Acts), new ActInput(Plugin));
+        Part(nameof(Plugin.Hotkeys), new Entwine.Windows.Hotkeys(Plugin));
         Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
 
         // Intimate mode as the plugin has it: its state, its menu's view and its menu. The deformer's own frame steps it.

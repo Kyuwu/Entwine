@@ -116,7 +116,7 @@ internal static partial class PairingChecks
 
     private static void SettingsFileChecks()
     {
-        // What is in the file: exactly the names it had in 0.19.1, the bookkeeping of saving not among them.
+        // What is in the file: exactly the names it had in 0.19.1 plus those added since, the bookkeeping of saving not among them.
         var config = new Configuration();
         config.Prepare();
         config.SetupFor("Aria Vale");
@@ -127,13 +127,13 @@ internal static partial class PairingChecks
         string[] expected =
         [
             "$type", "Version", "WindowOpen", "GuideShown", "LastSeenVersion", "Enabled", "BlendTime", "PartyMode", "HandsEnabled", "ActsEnabled", "ActKey", "ActBothKey",
-            "ActRings", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
-            "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "LinkWith", "ShowGuides", "Setups", "ShareWithPairs",
+            "ServerBar", "ActRings", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
+            "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "LinkWith", "ShowGuides", "Setups", "ShareWithPairs",
             "AcceptFromPairs", "DebugSetups", "PreferOwn", "PairingEnabled", "AcceptPairRequests", "Findable", "AutoPair", "AutoPairSkip", "MailboxUrl", "Links",
-            "DeviceSecret", "SceneNames", "Companions", "ShowCompanionsToPairs", "ShowPairsCompanions", "PairsCompanionsMost", "CompanionPaths", "WheelKey", "TestBone",
+            "DeviceSecret", "SceneNames", "Companions", "ShowCompanionsToPairs", "ShowPairsCompanions", "PairsCompanionsMost", "CompanionPaths", "WheelKey", "KeyBinds", "TestBone",
             "TestAmplitude", "TestPeriod", "BoneA", "BoneB", "AxisA", "AxisB", "ShowOverlay", "AxisLength", "SamplePoint", "LogStats", "WriteEarly",
         ];
-        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's five), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
+        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's five and 1.1's four), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
             names.SequenceEqual(expected));
 
         // Read back and written again, it is the same text: nothing is lost on the way, nothing added.

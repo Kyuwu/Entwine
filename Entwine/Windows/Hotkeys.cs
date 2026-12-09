@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Dalamud.Bindings.ImGui;
 using Entwine.Deform;
 
@@ -81,6 +82,89 @@ internal sealed class Hotkeys
            || name.StartsWith("Reserved", StringComparison.Ordinal) || name.StartsWith("NamedKey", StringComparison.Ordinal) || name.StartsWith("Mod", StringComparison.Ordinal)
            || name == "Escape" || name == "None";
 
+    // ---- reading the keys ----
+    // Dalamud gives letters and most other keys to ImGui only while one of its text fields has the keyboard, and side
+    // mouse buttons only over its windows. So the keys are read from Windows itself, and only while the game's own
+    // window is in front.
+
+    /// <summary> Whether a Windows virtual key is held right now. The offline checks put their own here. </summary>
+    internal static Func<int, bool> KeyHeld { get; set; } = HeldInGame;
+
+    private const int VkShift = 0x10, VkCtrl = 0x11, VkAlt = 0x12, VkEscape = 0x1B, VkMouse4 = 0x05, VkMouse5 = 0x06;
+
+    /// <summary> Every key a key can be chosen from, with the Windows virtual key that is it. </summary>
+    internal static readonly (ImGuiKey Key, int Vk)[] KeyCodes = BuildKeyCodes();
+
+    private static (ImGuiKey Key, int Vk)[] BuildKeyCodes()
+    {
+        var codes = new List<(ImGuiKey, int)>();
+        void Add(string name, int vk)
+        {
+            if (Enum.TryParse<ImGuiKey>(name, out var key) && Array.IndexOf(Bindable, key) >= 0)
+                codes.Add((key, vk));
+        }
+
+        for (var i = 0; i < 26; i++)
+            Add(((char)('A' + i)).ToString(), 0x41 + i);
+        for (var i = 0; i < 10; i++)
+        {
+            Add($"Key{i}", 0x30 + i);
+            Add($"Keypad{i}", 0x60 + i);
+        }
+
+        for (var i = 1; i <= 24; i++)
+            Add($"F{i}", 0x6F + i);
+
+        (string Name, int Vk)[] named =
+        [
+            ("Tab", 0x09), ("LeftArrow", 0x25), ("UpArrow", 0x26), ("RightArrow", 0x27), ("DownArrow", 0x28), ("PageUp", 0x21),
+            ("PageDown", 0x22), ("Home", 0x24), ("End", 0x23), ("Insert", 0x2D), ("Delete", 0x2E), ("Backspace", 0x08), ("Space", 0x20),
+            ("Enter", 0x0D), ("Apostrophe", 0xDE), ("Comma", 0xBC), ("Minus", 0xBD), ("Period", 0xBE), ("Slash", 0xBF), ("Semicolon", 0xBA),
+            ("Equal", 0xBB), ("LeftBracket", 0xDB), ("Backslash", 0xDC), ("RightBracket", 0xDD), ("GraveAccent", 0xC0), ("CapsLock", 0x14),
+            ("ScrollLock", 0x91), ("NumLock", 0x90), ("PrintScreen", 0x2C), ("Pause", 0x13), ("KeypadDecimal", 0x6E), ("KeypadDivide", 0x6F),
+            ("KeypadMultiply", 0x6A), ("KeypadSubtract", 0x6D), ("KeypadAdd", 0x6B), ("Menu", 0x5D), ("Oem102", 0xE2), ("AppBack", 0xA6),
+            ("AppForward", 0xA7),
+        ];
+        foreach (var (name, vk) in named)
+            Add(name, vk);
+
+        return codes.ToArray();
+    }
+
+    /// <summary> The Windows virtual key of a key as the settings keep it; 0 for one Entwine cannot read. </summary>
+    private static int VkOf(int key)
+    {
+        foreach (var (imgui, vk) in KeyCodes)
+        {
+            if ((int)imgui == key)
+                return vk;
+        }
+
+        return 0;
+    }
+
+    private static bool HeldInGame(int vk) => GameInFront() && (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    /// <summary> True while a window of the game's own process is the one in front, so keys pressed elsewhere do nothing. </summary>
+    private static bool GameInFront()
+    {
+        var window = GetForegroundWindow();
+        if (window == nint.Zero)
+            return false;
+
+        GetWindowThreadProcessId(window, out var process);
+        return process == (uint)Environment.ProcessId;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out uint process);
+
     private readonly Plugin plugin;
 
     // The keys held last frame, by what they do: a key does its thing once as it goes down.
@@ -88,6 +172,9 @@ internal sealed class Hotkeys
 
     // The frame a click put an end to choosing a key, so the same click does not start choosing again.
     private int stoppedAt = -1;
+
+    // While choosing: the virtual keys held when it last looked, so a key is taken as it goes down, not while still held.
+    private readonly HashSet<int> wasHeld = new();
 
     public Hotkeys(Plugin plugin) => this.plugin = plugin;
 
@@ -100,6 +187,14 @@ internal sealed class Hotkeys
         if (stoppedAt == ImGui.GetFrameCount())
             return;
         Choosing = Choosing == id ? null : id;
+
+        // Whatever is held as choosing starts is not taken until it is let go and pressed again.
+        wasHeld.Clear();
+        foreach (var vk in KeyCodes.Select(code => code.Vk).Append(VkMouse4).Append(VkMouse5).Append(VkEscape))
+        {
+            if (KeyHeld(vk))
+                wasHeld.Add(vk);
+        }
     }
 
     /// <summary> The key chosen for this; null for none. </summary>
@@ -119,10 +214,13 @@ internal sealed class Hotkeys
     /// <summary> True while this key is held, with exactly its Ctrl, Alt and Shift. </summary>
     public static bool Down(KeyChord chord)
     {
-        var io = ImGui.GetIO();
-        if (io.KeyCtrl != chord.Ctrl || io.KeyAlt != chord.Alt || io.KeyShift != chord.Shift)
+        if (KeyHeld(VkCtrl) != chord.Ctrl || KeyHeld(VkAlt) != chord.Alt || KeyHeld(VkShift) != chord.Shift)
             return false;
-        return chord.Mouse is 4 or 5 ? ImGui.IsMouseDown((ImGuiMouseButton)(chord.Mouse - 1)) : chord.Key > 0 && ImGui.IsKeyDown((ImGuiKey)chord.Key);
+        if (chord.Mouse is 4 or 5)
+            return KeyHeld(chord.Mouse == 4 ? VkMouse4 : VkMouse5);
+
+        var vk = VkOf(chord.Key);
+        return vk != 0 && KeyHeld(vk);
     }
 
     /// <summary> A key in words: "Ctrl+Q", "Mouse 4", "F5". </summary>
@@ -187,8 +285,19 @@ internal sealed class Hotkeys
 
     private void PollChoosing()
     {
-        var io = ImGui.GetIO();
-        if (ImGui.IsKeyPressed(ImGuiKey.Escape) || ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+        // True once for a key as it goes down.
+        bool WentDown(int vk)
+        {
+            if (!KeyHeld(vk))
+            {
+                wasHeld.Remove(vk);
+                return false;
+            }
+
+            return wasHeld.Add(vk);
+        }
+
+        if (WentDown(VkEscape) || ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right))
         {
             Choosing = null;
             stoppedAt = ImGui.GetFrameCount();
@@ -196,15 +305,15 @@ internal sealed class Hotkeys
         }
 
         KeyChord? chosen = null;
-        if (ImGui.IsMouseClicked((ImGuiMouseButton)3))
+        if (WentDown(VkMouse4))
             chosen = new KeyChord { Mouse = 4 };
-        else if (ImGui.IsMouseClicked((ImGuiMouseButton)4))
+        else if (WentDown(VkMouse5))
             chosen = new KeyChord { Mouse = 5 };
         else
         {
-            foreach (var key in Bindable)
+            foreach (var (key, vk) in KeyCodes)
             {
-                if (ImGui.IsKeyPressed(key))
+                if (WentDown(vk))
                 {
                     chosen = new KeyChord { Key = (int)key };
                     break;
@@ -215,7 +324,7 @@ internal sealed class Hotkeys
         if (chosen == null || Choosing is not { } id)
             return;
 
-        (chosen.Ctrl, chosen.Alt, chosen.Shift) = (io.KeyCtrl, io.KeyAlt, io.KeyShift);
+        (chosen.Ctrl, chosen.Alt, chosen.Shift) = (KeyHeld(VkCtrl), KeyHeld(VkAlt), KeyHeld(VkShift));
         var config = plugin.Configuration;
         config.KeyBinds ??= new Dictionary<string, KeyChord>();
         config.KeyBinds[id] = chosen;

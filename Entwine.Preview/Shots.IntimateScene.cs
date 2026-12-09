@@ -196,7 +196,8 @@ internal static partial class Shots
         var fresh = new Configuration();
         fresh.Prepare();
         SceneCheck("settings: a new user has the mode, its look and its sharing on, no key, no rocking; and no adult content, so none of it does anything",
-            fresh is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 12);
+            fresh is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 13
+            && fresh.KeyBinds?.ContainsKey(Entwine.Windows.Hotkeys.Menu) != true);
 
         // Settings from version 11, as Dalamud reads them from a file that has none of the new names.
         var mine = CharacterSetup.CreateDefault("Aria Vale");
@@ -204,7 +205,7 @@ internal static partial class Shots
         var before = new Configuration { Version = 11, Enabled = true, AdultContent = true, ActsEnabled = true, Setups = [mine], SceneNames = ["Aria Vale"] };
         before.Prepare();
         var file = Newtonsoft.Json.Linq.JObject.FromObject(before);
-        foreach (var name in new[] { "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill" })
+        foreach (var name in new[] { "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar" })
             file.Remove(name);
         foreach (var setup in (Newtonsoft.Json.Linq.JArray)file["Setups"]!)
         {
@@ -218,16 +219,24 @@ internal static partial class Shots
         var old = Newtonsoft.Json.JsonConvert.DeserializeObject<Configuration>(text)!;
         var was = old.Version;
         old.Prepare();
-        SceneCheck("settings: settings from before intimate mode are brought to version 12 with the same defaults, and every other switch as it was",
-            was == 11 && !text.Contains("Intimate") && !text.Contains("Climax") && old.Version == 12
-            && old is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, Enabled: true, AdultContent: true, ActsEnabled: true }
+        SceneCheck("settings: settings from before intimate mode are brought to the current version with the same defaults, and every other switch as it was",
+            was == 11 && !text.Contains("Intimate") && !text.Contains("Climax") && old.Version == Configuration.CurrentVersion
+            && old is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, Enabled: true, AdultContent: true, ActsEnabled: true }
+            && old.ClimaxBuildUp == Deform.Climax.BuildFor
             && old.Setups is [{ Name: "Aria Vale", Climax: true, ClimaxFace: true, ClimaxStrength: 1f }] && old.SceneNames is ["Aria Vale"]);
 
-        var odd = new Configuration { IntimateKey = 99 };
+        // Before 1.1 the menu's key was one of a short list; it is carried over as a key like every other, and a number
+        // that was no key on that list gives no key at all.
+        var kept = new Configuration { Version = 12, IntimateKey = 1 };
+        kept.Prepare();
+        var odd = new Configuration { Version = 12, IntimateKey = 99 };
         odd.Prepare();
-        var low = new Configuration { IntimateKey = -3 };
+        var low = new Configuration { Version = 12, IntimateKey = -3 };
         low.Prepare();
-        SceneCheck("settings: a key that is no key becomes one of the list", odd.IntimateKey == Entwine.Companions.CompanionWheel.KeyNames.Length - 1 && low.IntimateKey == 0);
+        SceneCheck("settings: an old key for the menu is carried over as its key, and a number that was no key gives none",
+            kept.KeyBinds?.TryGetValue(Entwine.Windows.Hotkeys.Menu, out var chord) == true && chord is { Key: var key, Alt: true, Ctrl: false, Shift: false, Mouse: 0 } && key == Entwine.Windows.Hotkeys.FromOld(1)!.Key
+            && odd.KeyBinds?.ContainsKey(Entwine.Windows.Hotkeys.Menu) != true && low.KeyBinds?.ContainsKey(Entwine.Windows.Hotkeys.Menu) != true
+            && kept.IntimateKey == 0 && odd.IntimateKey == 0 && low.IntimateKey == 0);
     }
 
     // ---- off: nothing at all ----

@@ -17,6 +17,8 @@ namespace Entwine.Preview;
 /// </summary>
 internal static partial class Shots
 {
+    private const int VkEscapeForCheck = 0x1B;
+
     /// <summary> Returns how many of the checks failed. </summary>
     private static int Keys()
     {
@@ -63,12 +65,17 @@ internal static partial class Shots
         }
 
         static bool IsKey(string[]? choices) => ReferenceEquals(choices, ActInput.KeyNames) || ReferenceEquals(choices, CompanionWheel.KeyNames);
+
+        // Since 1.1 every action has a key of the user's own choosing, each a row of its own on the Keys page, named
+        // after what it does; the two held for petting and holding still pick from their list.
+        var actions = Hotkeys.Actions.Select(action => action.Label).Concat(Hotkeys.Parts(true).Select(part => part.Label)).ToHashSet();
         var keys = seen["settings, Keys"];
         Check("the Keys page has the key for one hand and the one for both hands", keys.Count(row => ReferenceEquals(row.Choices, ActInput.KeyNames)) == 2);
-        Check("the Keys page has the key for the companions' emote wheel", keys.Count(row => row.Label == "Emote wheel" && ReferenceEquals(row.Choices, CompanionWheel.KeyNames)) == 1);
-        Check("the Keys page has the key for the intimate menu", keys.Count(row => row.Label == "Intimate menu" && ReferenceEquals(row.Choices, CompanionWheel.KeyNames)) == 1);
-        Check("...and no other row that chooses from those keys", keys.Count(row => ReferenceEquals(row.Choices, CompanionWheel.KeyNames)) == 2);
-        Check("the Keys page has nothing but keys", keys.All(row => IsKey(row.Choices)));
+        Check("the Keys page has the key for the companions' emote wheel", keys.Count(row => row.Label == "Emote wheel" && row.Choices == null) == 1);
+        Check("the Keys page has the key for the intimate menu", keys.Count(row => row.Label == "Intimate menu" && row.Choices == null) == 1);
+        Check("...and no row picks from the short list of keys from before 1.1", !keys.Any(row => ReferenceEquals(row.Choices, CompanionWheel.KeyNames)));
+        Check($"the Keys page has nothing but keys ({string.Join(", ", keys.Where(row => !IsKey(row.Choices) && !actions.Contains(row.Label)).Select(row => row.Label))})",
+            keys.All(row => IsKey(row.Choices) || (row.Choices == null && actions.Contains(row.Label))));
         foreach (var (where, rows) in seen)
         {
             if (where != "settings, Keys")
@@ -83,7 +90,9 @@ internal static partial class Shots
             "main window, Mine" or "main window, Touch" or "settings, Others" => "the parts cards",
             _ => where,
         };
-        var twice = seen.SelectMany(pair => pair.Value.Select(row => (row.Label, Where: Place(pair.Key)))).Distinct()
+        // A key on the Keys page is named after what it does, so "Climax" there is the key, not the setting.
+        var twice = seen.SelectMany(pair => pair.Value.Where(row => pair.Key != "settings, Keys" || !actions.Contains(row.Label))
+                .Select(row => (row.Label, Where: Place(pair.Key)))).Distinct()
             .GroupBy(row => row.Label).Where(group => group.Count() > 1)
             .Select(group => $"{group.Key}: {string.Join(", ", group.Select(row => row.Where))}").ToList();
         Check($"no setting is in two places ({string.Join("; ", twice)})", twice.Count == 0);
@@ -108,12 +117,60 @@ internal static partial class Shots
         Check("without adult content there is no switch for the guide lines of plugs", !RowsOf(settings, new Vector2(800, 2600)).Any(row => row.Label == "Guide lines"));
         game.Config.AdultContent = true;
 
+        // Keys are read from Windows itself: Dalamud gives ImGui no letters outside a text field. With a made-up
+        // keyboard: Alt+E is taken as a key, only Alt+E counts as it, and a side mouse button works the same way.
+        var keyboard = new HashSet<int>();
+        var windowsKeys = Hotkeys.KeyHeld;
+        Hotkeys.KeyHeld = keyboard.Contains;
+        try
+        {
+            const int alt = 0x12, keyE = 0x45, mouse4 = 0x05;
+            var hot = game.Plugin.Hotkeys;
+            hot.Choose(Hotkeys.Sync);
+            hot.Poll();
+            keyboard.UnionWith([alt, keyE]);
+            hot.Poll();
+            var chord = hot.Of(Hotkeys.Sync);
+            Check($"choosing a key takes Alt+E from the keyboard (took {Hotkeys.Words(chord)})",
+                chord is { Alt: true, Ctrl: false, Shift: false, Mouse: 0 } && chord.Key == (int)ImGuiKey.E && hot.Choosing == null);
+            Check("Alt+E counts as that key while held", chord != null && Hotkeys.Down(chord));
+            keyboard.Remove(alt);
+            Check("E alone does not", chord != null && !Hotkeys.Down(chord));
+
+            keyboard.Clear();
+            hot.Choose(Hotkeys.LineUp);
+            hot.Poll();
+            keyboard.Add(mouse4);
+            hot.Poll();
+            var side = hot.Of(Hotkeys.LineUp);
+            Check($"a side mouse button can be chosen, and counts while held (took {Hotkeys.Words(side)})", side is { Mouse: 4 } && Hotkeys.Down(side));
+
+            keyboard.Clear();
+            keyboard.Add(keyE);
+            hot.Choose(Hotkeys.Climax);
+            hot.Poll();
+            Check("a key already held as choosing starts is not taken", hot.Choosing == Hotkeys.Climax && hot.Of(Hotkeys.Climax) == null);
+            keyboard.Add(VkEscapeForCheck);
+            hot.Poll();
+            Check("Esc stops choosing and takes nothing", hot.Choosing == null && hot.Of(Hotkeys.Climax) == null);
+        }
+        finally
+        {
+            Hotkeys.KeyHeld = windowsKeys;
+            game.Config.KeyBinds?.Clear();
+        }
+
         Console.WriteLine($"keys and settings in one place, every window: {passed} passed, {failed} failed");
 
         // The page itself: with a key chosen for each, with large text, at the smallest the window goes with every
         // page in its list, and without adult content.
         var shown = Populated();
-        shown.Config.WheelKey = 1;
+        shown.Config.KeyBinds = new Dictionary<string, KeyChord>
+        {
+            [Hotkeys.Wheel] = Hotkeys.FromOld(1)!,
+            [Hotkeys.Sync] = new KeyChord { Key = (int)ImGuiKey.E, Alt = true },
+            [Hotkeys.LineUp] = new KeyChord { Mouse = 4 },
+        };
         var keysPage = new SettingsWindow(shown.Plugin);
         SetPage(keysPage, SettingsWindow.Page.Keys, "Brio Two");
         Shoot("settings-keys-chosen", keysPage, new Vector2(800, 580));

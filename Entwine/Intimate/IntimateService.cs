@@ -51,6 +51,9 @@ internal sealed class IntimateService : IDisposable
     /// <summary> The one clock (IntimateBridge.Now). The offline preview puts a made-up one here. </summary>
     public Func<long> Clock { get; set; } = IntimateBridge.Now;
 
+    // When the plan last stepped, on Clock; 0 before the first step.
+    private long planAt;
+
     // What the deformer left of the last frame, under the gate.
     private string partnerName = string.Empty;
     private PaceTarget partner = PaceTarget.None;
@@ -164,11 +167,16 @@ internal sealed class IntimateService : IDisposable
     private void StepPlan()
     {
         var config = plugin.Configuration;
+        var now = Clock();
         PlanSees sees;
         lock (gate)
-            sees = SeePlan(Clock());
+            sees = SeePlan(now);
 
-        switch (Plan.Tick(sees, ImGui.GetIO().DeltaTime, config.ClimaxBuildUp, config.ClimaxTimer))
+        // The time since the last step, on the service's own clock (microseconds), so it also works outside a drawn frame.
+        var dt = planAt == 0 ? 0f : (now - planAt) / 1_000_000f;
+        planAt = now;
+
+        switch (Plan.Tick(sees, dt, config.ClimaxBuildUp, config.ClimaxTimer))
         {
             case PlanPress.Faster:
                 pressFaster?.Invoke();
