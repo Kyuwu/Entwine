@@ -782,7 +782,7 @@ internal static partial class PairLiveTests
             return Content(session, pair.Clock.Now, 1, record);
         }
 
-        Try("a pace that is none", () => Changed(r => r[10] = 5));
+        Try("a pace that is none", () => Changed(r => r[10] = (byte)IntimatePace.Speeds.Length));
         Try("a climax that is neither on nor off", () => Changed(r => r[11] = 3));
         Try("a climax more than a minute away", () => Changed(r => BinaryPrimitives.WriteInt32LittleEndian(r.AsSpan(16), 60_001)));
         Try("a climax more than an hour ago", () => Changed(r => BinaryPrimitives.WriteInt32LittleEndian(r.AsSpan(16), -3_600_001)));

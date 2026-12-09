@@ -118,8 +118,8 @@ internal static class IntimateModeTests
 
     private static void Names(T t)
     {
-        t.Check("mode, names: the five paces are Slowest, Slow, Easy, Normal, Fast", IntimatePace.Labels.SequenceEqual(["Slowest", "Slow", "Easy", "Normal", "Fast"]) && IntimateView.Paces == IntimatePace.Speeds.Length);
-        t.Check("mode, names: the speeds are x0.40, 0.55, 0.75, 1.00, 1.30", IntimatePace.Speeds.SequenceEqual([0.40f, 0.55f, 0.75f, 1.00f, 1.30f]));
+        t.Check("mode, names: the seven paces are Slowest, Slow, Easy, Normal, Fast, Faster, Fastest", IntimatePace.Labels.SequenceEqual(["Slowest", "Slow", "Easy", "Normal", "Fast", "Faster", "Fastest"]));
+        t.Check("mode, names: the speeds are x0.40, 0.55, 0.75, 1.00, 1.30, 1.65, 2.00", IntimatePace.Speeds.SequenceEqual([0.40f, 0.55f, 0.75f, 1.00f, 1.30f, 1.65f, 2.00f]));
 
         var run = new IntimateRun().Begin();
         t.Check($"mode, names: it begins at Normal, the animation as it is (pace {run.View.Pace + 1} \"{run.View.PaceLabel}\", speed x{F(run.State.Speed)})",

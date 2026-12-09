@@ -61,7 +61,16 @@ internal sealed class IntimateService : IDisposable
 
     // What the drawing side has done about it.
     private int startsSeen;
-    private bool lookOn, keyWasDown;
+    private bool lookOn;
+
+    /// <summary> A longer build-up and a climax by itself (see <see cref="ClimaxPlan"/>): stepped once a frame before the windows. </summary>
+    public ClimaxPlan Plan { get; } = new();
+
+    // The menu's own presses, before the plan stands in front of "Climax" and "Slower".
+    private Action? pressSlower, pressFaster, pressClimax, pressAgain;
+
+    // The plan's line in the menu, as it was last made: made anew once a second at most.
+    private (bool Rising, int Seconds, float Timer) planWordsFor = (false, -1, -1f);
 
     public IntimateService(Plugin plugin)
     {
@@ -77,6 +86,15 @@ internal sealed class IntimateService : IDisposable
         };
 
         IntimateBridge.Wire(View, State, gate, () => Clock(), Pressed, Picked);
+
+        // "Climax" goes by the plan first, which may step the pace up before it; "Slower" calls a rising build-up off.
+        (pressSlower, pressFaster, pressClimax, pressAgain) = (View.Slower, View.Faster, View.Climax, View.Again);
+        View.Climax = AskClimax;
+        View.Slower = () =>
+        {
+            Plan.Cancel();
+            pressSlower?.Invoke();
+        };
         Plugin.ClientState.TerritoryChanged += OnZone;
         Plugin.ClientState.Logout += OnLogout;
     }
@@ -99,6 +117,76 @@ internal sealed class IntimateService : IDisposable
             IntimateButton.Slower when did == IntimateDid.HeldBack => $"intimate menu: Slower, held back (pace {pace})",
             _ => $"intimate menu: {button} (pace {pace})",
         });
+    }
+
+    /// <summary> What the plan needs to know of the flow right now. With the gate held. </summary>
+    private PlanSees SeePlan(long now)
+        => new(State.Active, State.Flow.HasClimax, State.Flow.Step, State.Flow.TopStep, State.May(IntimateButton.Faster, now), State.May(IntimateButton.Climax, now));
+
+    /// <summary> "Climax", from the menu or its key: at once, or after the pace has gone up for the build-up set in the settings. </summary>
+    public void AskClimax()
+    {
+        var build = plugin.Configuration.ClimaxBuildUp;
+        PlanSees sees;
+        lock (gate)
+            sees = SeePlan(Clock());
+
+        if (Plan.Ask(sees, build))
+        {
+            FileLog.Write($"intimate menu: Climax, building up over {build:0} s");
+            return;
+        }
+
+        pressClimax?.Invoke();
+    }
+
+    /// <summary> The other buttons of the menu, for their keys: as if pressed in the menu, also while it is hidden. </summary>
+    public void Press(IntimateButton button)
+    {
+        switch (button)
+        {
+            case IntimateButton.Slower:
+                View.Slower?.Invoke();
+                break;
+            case IntimateButton.Faster:
+                pressFaster?.Invoke();
+                break;
+            case IntimateButton.Climax:
+                AskClimax();
+                break;
+            case IntimateButton.Again:
+                pressAgain?.Invoke();
+                break;
+        }
+    }
+
+    /// <summary> Once a frame before the windows: the plan's presses, and its line in the menu. </summary>
+    private void StepPlan()
+    {
+        var config = plugin.Configuration;
+        PlanSees sees;
+        lock (gate)
+            sees = SeePlan(Clock());
+
+        switch (Plan.Tick(sees, ImGui.GetIO().DeltaTime, config.ClimaxBuildUp, config.ClimaxTimer))
+        {
+            case PlanPress.Faster:
+                pressFaster?.Invoke();
+                break;
+            case PlanPress.Climax:
+                FileLog.Write(Plan.ByTimer ? "intimate mode: Climax by itself (the timer)" : "intimate mode: Climax at the end of the build-up");
+                pressClimax?.Invoke();
+                break;
+        }
+
+        var left = Plan.Rising ? Plan.RisingLeft : config.ClimaxTimer * 60f - Plan.GoingFor;
+        var key = (Plan.Rising, (int)MathF.Ceiling(left), config.ClimaxTimer);
+        if (key == planWordsFor)
+            return;
+
+        planWordsFor = key;
+        View.AutoNote = Plan.Words(config.ClimaxTimer);
+        View.AutoRising = Plan.Rising;
     }
 
     /// <summary> A socket of the menu's row was pressed: one line in the log, by its name. </summary>
@@ -223,6 +311,8 @@ internal sealed class IntimateService : IDisposable
             (on, loop, started, with) = (State.Active, anyLoop, starts, partnerName);
         }
 
+        StepPlan();
+
         // Sync and Line up with the partner: the very view the Touch card draws for them.
         if (on)
             View.Tools = plugin.Tools.ViewOf(plugin.Tools.Who(with));
@@ -245,17 +335,17 @@ internal sealed class IntimateService : IDisposable
             Theme.Use(look ? Palette.Intimate : Palette.Entwine);
         }
 
-        PollKey(allowed && on);
+        menuLive = allowed && on;
     }
 
-    /// <summary> The menu's key, if one is chosen: shows the menu, or hides it again. Dead while the user types. </summary>
-    private void PollKey(bool live)
+    // Whether the menu may be shown or hidden by its key: intimate mode is allowed and on. Kept by the frame.
+    private bool menuLive;
+
+    /// <summary> The menu's key, as Windows.Hotkeys hears it: shows the menu, or hides it again, while intimate mode is on. </summary>
+    public void FlipMenu()
     {
-        var key = plugin.Configuration.IntimateKey;
-        var down = live && key != 0 && KeyPoll.Down(key) && !plugin.Acts.Typing();
-        if (down && !keyWasDown)
+        if (menuLive)
             Window.IsOpen = !Window.IsOpen;
-        keyWasDown = down;
     }
 
 

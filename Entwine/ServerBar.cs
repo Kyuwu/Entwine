@@ -28,7 +28,7 @@ internal sealed class ServerBar : IDisposable
     private bool failed;
 
     // What the entry shows now, so its words are only made again when that changes.
-    private (bool Show, bool On, bool Touch)? shown;
+    private (bool Show, bool On, bool Touch, bool Hidden)? shown;
 
     public ServerBar(Plugin plugin) => this.plugin = plugin;
 
@@ -55,17 +55,17 @@ internal sealed class ServerBar : IDisposable
             }
         }
 
-        (bool Show, bool On, bool Touch) now = (config.ServerBar, config.Enabled, config.Enabled && config.ActsEnabled && plugin.Acts.KeepOn);
+        (bool Show, bool On, bool Touch, bool Hidden) now = (config.ServerBar, config.Enabled, config.Enabled && config.ActsEnabled && plugin.Acts.KeepOn, plugin.Hidden);
         if (shown == now)
             return;
 
         shown = now;
         entry.Shown = now.Show;
-        entry.Text = Words(now.On, now.Touch);
-        entry.Tooltip = Tip(now.On, now.Touch);
+        entry.Text = Words(now.On, now.Touch, now.Hidden);
+        entry.Tooltip = now.Hidden ? "Everything of Entwine is hidden on screen.\nClick: show it again." : Tip(now.On, now.Touch);
     }
 
-    private static SeString Words(bool on, bool touch)
+    private static SeString Words(bool on, bool touch, bool hidden)
     {
         var words = new Lumina.Text.SeStringBuilder();
         words.PushColorRgba(on ? Theme.MainSwitch : Off);
@@ -75,6 +75,13 @@ internal sealed class ServerBar : IDisposable
         {
             words.PushColorRgba(TouchColour);
             words.Append(" touch");
+            words.PopColor();
+        }
+
+        if (hidden)
+        {
+            words.PushColorRgba(Off);
+            words.Append(" hidden");
             words.PopColor();
         }
 
@@ -91,6 +98,13 @@ internal sealed class ServerBar : IDisposable
 
     private void OnClick(DtrInteractionEvent click)
     {
+        // Hidden, any click shows it again first: the bar is the one thing of Entwine still in sight.
+        if (plugin.Hidden)
+        {
+            plugin.FlipHidden(inChat: false);
+            return;
+        }
+
         if (click.ClickType == MouseClickType.Right)
         {
             plugin.ToggleMainUi();

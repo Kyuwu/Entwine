@@ -99,8 +99,7 @@ internal sealed class EmoteWheel : Window
     /// <summary> Every frame, before the windows: the wheel's key, if one is chosen. </summary>
     public void PollKey()
     {
-        var key = plugin.Configuration.WheelKey;
-        var down = key != 0 && KeyPoll.Down(key) && !plugin.Acts.Typing();
+        var down = plugin.Hotkeys.Held(Hotkeys.Wheel);
         if (down && !keyWasDown && !IsOpen && plugin.Configuration.Companions is { Count: > 0 })
             Open(ImGui.GetMousePos(), true);
         keyWasDown = down;

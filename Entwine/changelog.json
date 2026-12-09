@@ -1,6 +1,48 @@
 {
   "versions": [
     {
+      "number": "1.1.0.0",
+      "date": "December 9th 2026",
+      "tagline": "Keys for everything, and a quick switch",
+      "sections": [
+        {
+          "title": "New: quick access",
+          "items": [
+            "Entwine sits in the server info bar at the top right. Click: on or off. Right-click: its window. Shift-click: touch without a key.",
+            "Touch without a key stays on until you switch it off, also with the window shut. /entwine touch does it too.",
+            "Hide everything: /entwine hide, or its key, hides all of Entwine on screen for pictures and videos. The bodies keep moving."
+          ]
+        },
+        {
+          "title": "New: keys for everything",
+          "items": [
+            "Settings, Keys: pick any key, with Ctrl, Alt or Shift if you like, or a side mouse button.",
+            "Keys for Entwine on or off, the window, the emote wheel, Sync, Line up, and each of your parts.",
+            "With adult content: keys for Climax, Faster, Slower, Again, the intimate menu and leaving it.",
+            "New in chat, for macros: /entwine toggle, hide, part (a part's name), climax, faster, slower and again.",
+            "The emote wheel and intimate menu keys you had are kept."
+          ]
+        },
+        {
+          "title": "New: Intimate",
+          "items": [
+            "Two faster paces: Faster and Fastest. With a partner on an older Entwine the pace stops at Fast.",
+            "Build-up: set how long it takes, up to a minute. Longer than 6 s, the pace steps up by itself first.",
+            "Climax by itself: after so many minutes at a pace, if you like. The menu counts down."
+          ]
+        },
+        {
+          "title": "Touch",
+          "items": [
+            "The Touch tab has two cards now: what your hands do, and where others may touch you.",
+            "When your hands don't reach out to someone close, the card says why.",
+            "The usual places in one click, or none.",
+            "The penis place says it is for the mouse only: hands are not placed there."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.0.0.0",
       "date": "December 9th 2026",
       "tagline": "The first full release",

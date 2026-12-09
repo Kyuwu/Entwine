@@ -844,6 +844,9 @@ internal sealed class IntimateState
         partnerOnAt = now;
         PartnerTakesPicks = theirs.KnowsSync || theirs.KnowsLineUp;
 
+        // A partner with only five paces skips a record with a faster one: the pace stays within theirs.
+        Flow.TopStep = theirs.KnowsMorePaces ? IntimatePace.Top : IntimatePace.OldTop;
+
         // The socket picked has a number of its own: it is taken whatever the flow does.
         var picked = Socket.Merge(theirs.Socket, theirs.SocketRev, theirsWinsTies);
         var (step, had, wasHad) = (Flow.Step, Flow.HasClimax, Flow.WasHad(heardAt));

@@ -131,7 +131,6 @@ internal sealed partial class ActInput
     private Press? press;
     private long lastMark;
     private static int serial;
-    private bool touchKeyWasDown;
 
     public ActInput(Plugin plugin) => this.plugin = plugin;
 
@@ -160,15 +159,8 @@ internal sealed partial class ActInput
         return null;
     }
 
-    /// <summary> Every frame, before the windows: the key that flips <see cref="KeepOn"/>, if one is chosen. Dead while the user types. </summary>
-    public void PollKey()
-    {
-        var key = plugin.Configuration.TouchKey;
-        var down = key != 0 && KeyPoll.Down(key) && !Typing();
-        if (down && !touchKeyWasDown)
-            plugin.FlipTouch(inChat: false);
-        touchKeyWasDown = down;
-    }
+    /// <summary> A press under way ends now, and its hands let go: as when everything of Entwine is hidden. </summary>
+    public void Stop() => EndPress();
 
     /// <summary> 0 while off, 1 for one hand, 2 for both hands. </summary>
     private int Mode()

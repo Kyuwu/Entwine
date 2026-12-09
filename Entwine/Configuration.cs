@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 12;
+    public const int CurrentVersion = 13;
 
     public int Version { get; set; } = 0;
 
@@ -54,12 +54,6 @@ public class Configuration : IPluginConfiguration
 
     /// <inheritdoc cref="ActKey"/>
     public int ActBothKey { get; set; } = 2;
-
-    /// <summary>
-    /// The key that switches petting and holding without a key on and off, one of
-    /// <see cref="Companions.CompanionWheel.KeyNames"/> by its place; 0 for none (/entwine touch and the server info bar do the same).
-    /// </summary>
-    public int TouchKey { get; set; } = 0;
 
     /// <summary> Entwine shows in the game's server info bar, at the top right, where a click switches it on or off. On to begin with. </summary>
     public bool ServerBar { get; set; } = true;
@@ -111,11 +105,20 @@ public class Configuration : IPluginConfiguration
     /// </summary>
     public bool IntimateShare { get; set; } = true;
 
-    /// <summary> The key that brings the intimate menu back, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place; 0 for none (/entwine intimate does the same). </summary>
+    /// <summary> Before 1.1: the key that brought the intimate menu back, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place. Taken into <see cref="KeyBinds"/>, then 0. </summary>
     public int IntimateKey { get; set; } = 0;
 
     /// <summary> In intimate mode, with no looping animation to slow down or speed up, the hips of the body whose plug is in rock by themselves at the pace picked. Off to begin with. </summary>
     public bool RockWhenStill { get; set; } = false;
+
+    /// <summary>
+    /// How long the build-up to a climax takes, in seconds from the press. The shortest is the climax's own; longer, the
+    /// pace first steps up to the fastest by itself (see Intimate.ClimaxPlan). As before 1.1 to begin with.
+    /// </summary>
+    public float ClimaxBuildUp { get; set; } = Deform.Climax.BuildFor;
+
+    /// <summary> After this many minutes at a pace a climax comes by itself, with the build-up above; 0 for never, as to begin with. </summary>
+    public float ClimaxTimer { get; set; } = 0f;
 
     /// <summary> Who the parts of the user's own character may link with. Everybody in the scene, as before this setting. </summary>
     public LinkWith LinkWith { get; set; } = LinkWith.Everyone;
@@ -216,8 +219,11 @@ public class Configuration : IPluginConfiguration
     /// <summary> Companions walk round walls and take the stairs, by the paths of the vnavmesh plugin when it is installed. Without it they come straight. </summary>
     public bool CompanionPaths { get; set; } = true;
 
-    /// <summary> The key that opens the companions' emote wheel at the mouse, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place; 0 for none (the wheel then opens with /entwine wheel). </summary>
+    /// <summary> Before 1.1: the key that opened the companions' emote wheel, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place. Taken into <see cref="KeyBinds"/>, then 0. </summary>
     public int WheelKey { get; set; } = 0;
+
+    /// <summary> The keys the user chose, by what they do (see Windows.Hotkeys): any key with or without Ctrl, Alt and Shift, or a side mouse button. None to begin with. </summary>
+    public Dictionary<string, Windows.KeyChord>? KeyBinds { get; set; }
 
     // ---- test motion ----
 
@@ -320,12 +326,31 @@ public class Configuration : IPluginConfiguration
             }
         }
 
+        if (Version < 13)
+        {
+            // Before 1.1 the wheel and the intimate menu each picked a key from a short list. They are kept as they
+            // were, as keys of the kind every action has now.
+            KeyBinds ??= new Dictionary<string, Windows.KeyChord>();
+            if (Windows.Hotkeys.FromOld(WheelKey) is { } wheel)
+                KeyBinds.TryAdd(Windows.Hotkeys.Wheel, wheel);
+            if (Windows.Hotkeys.FromOld(IntimateKey) is { } menu)
+                KeyBinds.TryAdd(Windows.Hotkeys.Menu, menu);
+            WheelKey = IntimateKey = 0;
+        }
+
         HandsEnabled = true;
         Version = CurrentVersion;
         LastSeenVersion ??= string.Empty;
         ActKey = Math.Clamp(ActKey, 0, Windows.ActInput.KeyNames.Length - 1);
         ActBothKey = Math.Clamp(ActBothKey, 0, Windows.ActInput.KeyNames.Length - 1);
-        TouchKey = Math.Clamp(TouchKey, 0, Entwine.Companions.CompanionWheel.KeyNames.Length - 1);
+        KeyBinds ??= new Dictionary<string, Windows.KeyChord>();
+        foreach (var id in new List<string>(KeyBinds.Keys))
+        {
+            if (KeyBinds[id] is not { IsSet: true })
+                KeyBinds.Remove(id);
+        }
+        ClimaxBuildUp = float.IsFinite(ClimaxBuildUp) ? Math.Clamp(ClimaxBuildUp, Intimate.ClimaxPlan.BuildLeast, Intimate.ClimaxPlan.BuildMost) : Deform.Climax.BuildFor;
+        ClimaxTimer = float.IsFinite(ClimaxTimer) ? Math.Clamp(ClimaxTimer, 0f, Intimate.ClimaxPlan.TimerMost) : 0f;
         ActRings = Math.Clamp(ActRings, 0, Windows.ActInput.RingNames.Length - 1);
         ToySettings ??= [];
         ToySettings.RemoveAll(setting => setting == null);

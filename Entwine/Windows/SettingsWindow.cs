@@ -787,6 +787,8 @@ internal sealed partial class SettingsWindow : Window
             Command("/entwine changelog", "shows what's new");
             Command("/entwine wheel", "opens the companion emote wheel");
             Command("/entwine touch", "pet and hold without a key, or stop");
+            Command("/entwine hide", "nothing of Entwine on screen, or back");
+            Command("/entwine part penis", "switches one of your parts on or off");
             Command("/entwine sync", "puts their animation in step with yours");
             Command("/entwine lineup", "draws them on your spot, or lets go");
             Command("/entwine lineup reset", "clears the nudges");
@@ -800,10 +802,12 @@ internal sealed partial class SettingsWindow : Window
             {
                 Command("/entwine intimate", "brings the intimate menu back");
                 Command("/entwine intimate off", "leaves intimate mode");
+                Command("/entwine climax", "as the button; also faster, slower, again");
             }
 
             Command("/entwine on", "switches Entwine on");
             Command("/entwine off", "switches it off at once");
+            Command("/entwine toggle", "on or off, for a macro");
         }
 
         Ui.EndCard();

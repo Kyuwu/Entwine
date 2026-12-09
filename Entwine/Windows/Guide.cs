@@ -162,8 +162,9 @@ internal sealed class GuideWindow : Window
                 "They need Entwine with pairing on. What you share is locked: only you two can read it.", Menu: true),
 
             new(FontAwesomeIcon.HandHoldingHeart, "Hold hands and hug",
-                () => "Hands that come close take hold by themselves. For hugs, switch Hug on. Both of you need it; then stand close, face to face.",
-                ["touch-holding", "touch-hug"], ShowTouch, HoldChecks,
+                () => "Hands that come close take hold by themselves. Reaching out rests a free hand on a shoulder or waist when you stand close, where the other allows. "
+                      + "For hugs, switch Hug on. Both of you need it; then stand close, face to face.",
+                ["touch-holding", "touch-reach", "touch-hug"], ShowTouch, HoldChecks,
                 "Walk hand in hand, or make a ring of three or four. Companions join in."),
 
             new(FontAwesomeIcon.HandSparkles, "Pet and hold",
@@ -564,6 +565,7 @@ internal sealed class GuideWindow : Window
         return
         [
             new("Holding hands is on", "Holding hands is off", holding),
+            new("Reaching out is on", "Reaching out is off", setup != null && (setup.Hands ?? []) is { Count: > 0 } hands && hands.TrueForAll(hand => hand.Touch)),
             new("Hugs are on", "Hugs are off", setup?.Hugs == true),
         ];
     }

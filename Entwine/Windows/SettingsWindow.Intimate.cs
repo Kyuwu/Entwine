@@ -1,3 +1,4 @@
+using System;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Entwine.Companions;
@@ -53,18 +54,43 @@ internal sealed partial class SettingsWindow
 
         Ui.EndCard();
 
+        // How the climax comes: a longer build-up, and a climax by itself after a while. Both are presses the partner's
+        // Entwine already knows, so they work with any partner (Intimate.ClimaxPlan).
+        if (Ui.BeginCard("intimate-climax"))
+        {
+            Ui.Section("The climax");
+            ImGui.BeginDisabled(!on);
+            var build = Config.ClimaxBuildUp;
+            if (Ui.SliderRow("Build-up", "From pressing Climax to the climax. Longer than 6 s: the pace first steps up to the fastest by itself. Slower holds back.",
+                    ref build, Intimate.ClimaxPlan.BuildLeast, Intimate.ClimaxPlan.BuildMost, "%.0f s", out var buildDone))
+                Config.ClimaxBuildUp = build;
+            if (buildDone)
+                Config.Save();
+
+            var timer = Config.ClimaxTimer;
+            if (Ui.SliderRow("Climax by itself", "After this many minutes at a pace, with the build-up above. 0: never. The menu counts down.",
+                    ref timer, 0f, Intimate.ClimaxPlan.TimerMost, timer < 0.5f ? "never" : "%.0f min", out var timerDone))
+                Config.ClimaxTimer = MathF.Round(timer);
+            if (timerDone)
+                Config.Save();
+
+            ImGui.EndDisabled();
+        }
+
+        Ui.EndCard();
+
         // The menu opens by itself; this is how it comes back once it was closed, and the way out.
         if (Ui.BeginCard("intimate-menu"))
         {
             Ui.Section("The menu");
             ImGui.BeginDisabled(!on);
-            var key = Config.IntimateKey;
-            if (key > 0 && key < CompanionWheel.KeyNames.Length)
-                Command(CompanionWheel.KeyNames[key], "shows or hides it");
+            var key = plugin.Hotkeys.Of(Hotkeys.Menu);
+            if (key != null)
+                Command(Hotkeys.Words(key), "shows or hides it");
             Command("/entwine intimate", "brings it back");
             Command("/entwine intimate off", "leaves intimate mode");
             ImGui.EndDisabled();
-            if (key <= 0)
+            if (key == null)
             {
                 const string keys = "Choose a key";
                 if (Ui.Button(keys, FontAwesomeIcon.Keyboard, tooltip: "A key that shows or hides the menu. On the Keys page."))

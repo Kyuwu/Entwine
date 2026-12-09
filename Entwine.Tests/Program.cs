@@ -524,7 +524,7 @@ if (args.Contains("intimate"))
 // "mode" runs only the checks of intimate mode: the menu on the state and when it begins and ends, the climax on
 // the bodies, the pace on the animations' speed, the cues of the pulses, and the toys.
 // "pace", "cues" and "toys" run one of those areas alone.
-if (args.Contains("mode") || args.Contains("pace") || args.Contains("cues") || args.Contains("toys"))
+if (args.Contains("mode") || args.Contains("pace") || args.Contains("cues") || args.Contains("toys") || args.Contains("plan"))
 {
     var only = new T { ShowPasses = args.Contains("all") };
     if (args.Contains("mode"))
@@ -538,6 +538,8 @@ if (args.Contains("mode") || args.Contains("pace") || args.Contains("cues") || a
         PaceTests.Run(only);
     if (args.Contains("mode") || args.Contains("cues"))
         CueTests.Run(only);
+    if (args.Contains("mode") || args.Contains("plan"))
+        ClimaxPlanTests.Run(only);
     if (args.Contains("mode") || args.Contains("toys"))
         ToyTests.Run(only);
     Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");

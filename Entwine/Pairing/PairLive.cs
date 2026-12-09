@@ -672,7 +672,7 @@ internal sealed class PairLive
             if (intimate)
             {
                 // The time to the climax (or since) was so when the flow was last said: it has moved on since.
-                var flow = intimateFlow with { KnowsSync = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.Sync), KnowsLineUp = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.LineUp) };
+                var flow = intimateFlow with { KnowsSync = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.Sync), KnowsLineUp = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.LineUp), KnowsMorePaces = true };
                 if (flow.HasClimax)
                     flow = flow with { ClimaxIn = (int)Math.Clamp(flow.ClimaxIn - (now - intimateAt), -3_600_000, 60_000) };
 

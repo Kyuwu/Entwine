@@ -1325,9 +1325,10 @@ internal static partial class EnteringTests
             }
 
             var expected = IntimatePace.Speeds.Select(s => IntimateState.RockHertz * s).ToArray();
-            t.Check($"pace, own motion: switched on, with nothing looping, the hips of the one whose plug it is rock {string.Join(", ", strokes.Select(x => F(x)))} strokes a second from Slowest to Fast, "
+            t.Check($"pace, own motion: switched on, with nothing looping, the hips of the one whose plug it is rock {string.Join(", ", strokes.Select(x => F(x)))} strokes a second from Slowest to Fastest, "
                     + $"{F(reach.Min(), "F0")} mm in each time, {F(fastest, "F0")} mm a second at the quickest",
-                strokes.Zip(expected, (a, b) => MathF.Abs(a - b) / b).All(d => d < 0.06f) && reach.All(r => MathF.Abs(r - IntimateState.RockDepth * 1000f) < 1f) && fastest < 100f);
+                strokes.Zip(expected, (a, b) => MathF.Abs(a - b) / b).All(d => d < 0.06f) && reach.All(r => MathF.Abs(r - IntimateState.RockDepth * 1000f) < 1f)
+                && fastest < 100f * IntimatePace.Speeds[^1] / 1.30f);
 
             // Through the pulses it all but stops; with a looping animation playing it is the animation's to move.
             c.Press(IntimateButton.Climax);

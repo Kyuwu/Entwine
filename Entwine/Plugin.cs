@@ -89,6 +89,12 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Entwine in the game's server info bar: on or off at a click. </summary>
     private readonly ServerBar serverBar;
 
+    /// <summary> Every key the user chose, for everything but the held keys of petting and holding. </summary>
+    internal Hotkeys Hotkeys { get; }
+
+    /// <summary> Nothing of Entwine shows on screen: for pictures and videos. The bodies still move, keys still work. </summary>
+    internal bool Hidden { get; private set; }
+
     // Failures of the upkeep that runs every frame: said once, then at most once a minute (see Faults).
     private readonly Faults faults = new();
 
@@ -165,6 +171,7 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(Toasts);
 
         serverBar = new ServerBar(this);
+        Hotkeys = new Hotkeys(this);
 
         // The hook finds its place in the game by signature. When that fails it stays out of the game entirely
         // and the plugin only shows why.
@@ -175,7 +182,8 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Opens or closes Entwine. Add settings, guide, changelog, on or off. Touch: pet and hold without holding a key, until you say it again. "
+            HelpMessage = "Opens or closes Entwine. Add settings, guide, changelog, on, off or toggle. Touch: pet and hold without holding a key, until you say it again. "
+                          + "Hide: nothing of Entwine on screen, for pictures. Part and a part's name: switches it on or off. Climax, faster, slower, again: as in the intimate menu. "
                           + "Sync and lineup act on the one you're with, else the nearest within 3 m, or on a name you add. Add lineup reset to clear the nudges.",
         });
 
@@ -423,11 +431,13 @@ public sealed class Plugin : IDalamudPlugin
     private void Draw()
     {
         Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
-        Overlay.Draw();
+        if (!Hidden)
+            Overlay.Draw();
+        Hotkeys.Poll();
         Wheel.PollKey();
-        Acts.PollKey();
         Intimate.Draw();
-        windowSystem.Draw();
+        if (!Hidden)
+            windowSystem.Draw();
     }
 
     /// <summary> True while the user types: in one of Entwine's own fields, or in the game's chat or any other text field of its. </summary>
@@ -442,11 +452,32 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnCommand(string command, string args)
     {
-        // Sync and Line up keep the name typed after them as it was typed.
-        var first = args.Trim().Split(' ', 2)[0].ToLowerInvariant();
+        // Sync and Line up keep the name typed after them as it was typed; so does a part's name.
+        var words = args.Trim().Split(' ', 2);
+        var first = words[0].ToLowerInvariant();
         if (first is "sync" or "lineup")
         {
             Chat.Print($"[Entwine] {Tools.Command(args)}");
+            return;
+        }
+
+        if (first == "part")
+        {
+            FlipPart(words.Length > 1 ? words[1].Trim() : string.Empty, inChat: true);
+            return;
+        }
+
+        // The intimate menu's buttons, for macros: as pressed in the menu. Without adult content and its switch they
+        // mean nothing, as any other word.
+        if (first is "climax" or "faster" or "slower" or "again" && words.Length == 1 && Configuration.AdultContent && Configuration.IntimateMode)
+        {
+            Intimate.Press(first switch
+            {
+                "climax" => Deform.IntimateButton.Climax,
+                "faster" => Deform.IntimateButton.Faster,
+                "slower" => Deform.IntimateButton.Slower,
+                _ => Deform.IntimateButton.Again,
+            });
             return;
         }
 
@@ -457,6 +488,13 @@ public sealed class Plugin : IDalamudPlugin
                 break;
             case "on":
                 SetEnabled(true);
+                break;
+            case "toggle":
+                SetEnabled(!Configuration.Enabled);
+                break;
+            case "hide":
+            case "show":
+                FlipHidden(inChat: true);
                 break;
             case "settings":
             case "config":
@@ -526,6 +564,68 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     internal void ToggleMainUi() => mainWindow.Toggle();
+
+    /// <summary> Hides all of Entwine on screen, or shows it again: from /entwine hide and its key. A hold under way lets go first. </summary>
+    internal void FlipHidden(bool inChat)
+    {
+        Hidden = !Hidden;
+        if (Hidden)
+        {
+            Acts.KeepOn = false;
+            Acts.Stop();
+        }
+
+        FileLog.Write(Hidden ? "hidden: nothing of Entwine shows" : "shown again");
+        if (inChat)
+            Chat.Print(Hidden ? "[Entwine] Hidden. /entwine hide again, or its key, to show it." : "[Entwine] Showing again.");
+    }
+
+    /// <summary>
+    /// Switches one of the user's own ready-made parts on or off, by its id (from a key) or its name as the parts list
+    /// shows it (from chat, any case). What came of it is said in chat for the command, and in a toast otherwise.
+    /// </summary>
+    internal void FlipPart(string which, bool inChat)
+    {
+        string title, words;
+        var template = PartTemplates.Find(which);
+        if (template == null)
+        {
+            foreach (var candidate in Windows.Hotkeys.Parts(Configuration.AdultContent))
+            {
+                if (string.Equals(candidate.Label, which, StringComparison.OrdinalIgnoreCase))
+                    template = candidate;
+            }
+        }
+
+        var local = ObjectTable.LocalPlayer?.Name.TextValue ?? string.Empty;
+        if (template == null || template.Kind == PartKind.Spot || (template.Adult && !Configuration.AdultContent))
+        {
+            (title, words) = ("Parts", which.Length == 0 ? "Add a part's name, as in /entwine part penis." : $"No part called \"{which}\".");
+        }
+        else if (local.Length == 0)
+        {
+            (title, words) = ("Parts", "Log in to a character first.");
+        }
+        else
+        {
+            bool on;
+            lock (Deformer.Gate)
+            {
+                var setup = Configuration.SetupFor(local);
+                on = !PartTemplates.IsOn(setup, template.Id);
+                PartTemplates.Set(setup, template.Id, on);
+            }
+
+            Configuration.Save();
+            FileLog.Write($"part {template.Label} {(on ? "on" : "off")} by key or command");
+            (title, words) = (template.Label, on ? "On." : "Off.");
+        }
+
+        if (inChat)
+            Chat.Print($"[Entwine] {title}: {words}");
+        else
+            Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(2));
+    }
 
     /// <summary>
     /// Petting and holding without a key, on or off: from /entwine touch, its key and the server info bar. What came of

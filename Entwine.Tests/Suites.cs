@@ -118,6 +118,7 @@ internal static class Suites
         new("EnteringTests.RunJoin", EnteringTests.RunJoin, 13, Rest),
         new("PaceTests", PaceTests.Run, 13, Waiting),
         new("CueTests", CueTests.Run, 13, Waiting),
+        new("ClimaxPlanTests", ClimaxPlanTests.Run, 13, Waiting),
 
         // Sync, with and without intimate mode.
         new("LoopSyncTests", LoopSyncTests.Run, 13, Waiting),

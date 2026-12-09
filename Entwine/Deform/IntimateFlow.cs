@@ -65,13 +65,20 @@ internal enum IntimateDid
     LetGo,
 }
 
-/// <summary> The five paces, slowest first, as a speed of the animation the two play: 1 is the animation as it was made. </summary>
+/// <summary> The seven paces, slowest first, as a speed of the animation the two play: 1 is the animation as it was made. </summary>
 internal static class IntimatePace
 {
-    public static readonly float[] Speeds = [0.40f, 0.55f, 0.75f, 1.00f, 1.30f];
+    public static readonly float[] Speeds = [0.40f, 0.55f, 0.75f, 1.00f, 1.30f, 1.65f, 2.00f];
 
     /// <summary> What the window calls them: the one list of names, for every window and every text. </summary>
-    public static readonly string[] Labels = ["Slowest", "Slow", "Easy", "Normal", "Fast"];
+    public static readonly string[] Labels = ["Slowest", "Slow", "Easy", "Normal", "Fast", "Faster", "Fastest"];
+
+    /// <summary>
+    /// The fastest pace there is, and the fastest Entwine had before 1.1: a partner whose Entwine does not say it knows
+    /// more (<see cref="IntimateShared.KnowsMorePaces"/>) would skip every record with a faster one, so with such a
+    /// partner the pace goes no higher than that.
+    /// </summary>
+    public const int Top = 6, OldTop = 4;
 
     /// <summary> What the window says in place of a pace during the build-up, during the climax, and afterwards until "Again". </summary>
     public const string Rising = "Building up", Together = "Together", Resting = "Resting";
@@ -118,8 +125,11 @@ internal static class Climax
     /// <summary> The build-up: how long, and how much of it the speed takes to get to its fastest, in seconds. </summary>
     public const float BuildFor = 6f, BuildRamp = 4.5f;
 
-    /// <summary> The fastest of the build-up: this much above the pace it began at, never below the first and never above the second. </summary>
-    public const float PeakMore = 0.6f, PeakLeast = 1.0f, PeakMost = 1.6f;
+    /// <summary>
+    /// The fastest of the build-up: this much above the pace it began at, never below the first and never above the
+    /// second, except from a pace faster than that, when it is at least <see cref="PeakAbove"/> above it.
+    /// </summary>
+    public const float PeakMore = 0.6f, PeakLeast = 1.0f, PeakMost = 1.6f, PeakAbove = 0.3f;
 
     /// <summary> During the pulses the two hold deep and barely move: the speed, and how long it takes to get there, in seconds. </summary>
     public const float HoldSpeed = 0.25f, HoldEase = 0.5f;
@@ -171,7 +181,7 @@ internal static class Climax
     }
 
     /// <summary> The fastest the build-up gets, from the pace it began at. </summary>
-    public static float Peak(float from) => Math.Clamp(from + PeakMore, PeakLeast, PeakMost);
+    public static float Peak(float from) => Math.Clamp(from + PeakMore, PeakLeast, MathF.Max(PeakMost, from + PeakAbove));
 
     // ---- one pulse ----
 
@@ -317,9 +327,10 @@ internal static class Climax
 /// <paramref name="SyncNumber"/> and <paramref name="SyncAgo"/>: the last press of Sync with this partner (0 for none,
 /// then 1 to 255, see ToolsWire.Next) and how many milliseconds ago it was (0 to 65535). <paramref name="KnowsSync"/>
 /// and <paramref name="KnowsLineUp"/>: the sender's Entwine has Sync and Line up; false from one from before them.
+/// <paramref name="KnowsMorePaces"/>: the sender's Entwine has the seven paces of 1.1; false from one with five.
 /// </summary>
 internal readonly record struct IntimateShared(ushort Rev, byte Step, bool HasClimax, int ClimaxIn, bool Mine = false, SocketPick Socket = SocketPick.None, ushort SocketRev = 0,
-    byte SyncNumber = 0, int SyncAgo = 0, bool KnowsSync = false, bool KnowsLineUp = false);
+    byte SyncNumber = 0, int SyncAgo = 0, bool KnowsSync = false, bool KnowsLineUp = false, bool KnowsMorePaces = false);
 
 /// <summary> The flow at one moment, for whoever shows it. </summary>
 internal readonly record struct FlowNow(IntimatePhase Phase, int Step, float Speed, ClimaxNow Climax, bool MaySlower, bool MayFaster, bool MayClimax, bool MayAgain)
@@ -352,8 +363,27 @@ internal sealed class IntimateFlow
 {
     private const long Never = long.MinValue;
 
-    /// <summary> The pace picked, 0 to 4. </summary>
+    /// <summary> The pace picked, 0 to <see cref="IntimatePace.Top"/>. </summary>
     public int Step { get; private set; } = IntimatePace.Start;
+
+    /// <summary>
+    /// The fastest pace "Faster" goes to: <see cref="IntimatePace.Top"/>, lower with a partner whose Entwine knows only
+    /// five. Set lower while the pace is above it, the pace comes down to it as a change of its own, for the partner too.
+    /// </summary>
+    public int TopStep
+    {
+        get => topStep;
+        set
+        {
+            topStep = IntimatePace.Clamp(value);
+            if (Step <= topStep)
+                return;
+            Step = topStep;
+            Rev++;
+        }
+    }
+
+    private int topStep = IntimatePace.Top;
 
     /// <summary> The number of the last change taken, the user's own or the partner's. </summary>
     public ushort Rev { get; private set; }
@@ -393,6 +423,7 @@ internal sealed class IntimateFlow
     /// <summary> Back to the beginning, as when intimate mode begins. </summary>
     public void Reset()
     {
+        topStep = IntimatePace.Top;
         Step = IntimatePace.Start;
         Rev = 0;
         ClimaxAt = againAt = Never;
@@ -424,7 +455,7 @@ internal sealed class IntimateFlow
         {
             // Through the lead and the build-up "Slower" holds back, whatever the pace: the climax is called off.
             IntimateButton.Slower => HasClimax ? phase is IntimatePhase.Flow or IntimatePhase.Build : Step > 0,
-            IntimateButton.Faster => !HasClimax && Step < IntimatePace.Speeds.Length - 1,
+            IntimateButton.Faster => !HasClimax && Step < topStep,
             IntimateButton.Climax => !HasClimax && (againAt == Never || Seconds(againAt, now) >= Climax.RestAfterAgain),
             IntimateButton.Again => HasClimax && Climax.At(Seconds(ClimaxAt, now), 1f).AgainReady,
             _ => false,
@@ -762,7 +793,7 @@ internal sealed class IntimateWatch
 /// <code>
 /// byte  0-3    0 (where a pet's number goes; must stay 0)
 /// byte  4      16
-/// byte  5      bit 0 on, bit 1 left; bit 2 knows Sync, bit 3 knows Line up; bits 4-7 stay 0
+/// byte  5      bit 0 on, bit 1 left; bit 2 knows Sync, bit 3 knows Line up; bit 4 knows the seven paces (1.1); bits 5-7 stay 0
 /// bytes 6-7    ms since the last Sync press, 0 to 65535 (aged at write, as the climax's time is)
 /// bytes 8-9    0
 /// byte  10     pace step
@@ -778,6 +809,8 @@ internal sealed class IntimateWatch
 /// </code>
 /// 0.20.x and socket-choice builds mask byte 5 with 3 and never read bytes 6-9 or 14-15, so the Sync bytes change
 /// nothing for them; their records have 0 there, which reads as "does not know Sync or Line up, no press".
+/// Before 1.1 a pace step above 4 made the whole record unreadable: such a partner is never sent one (see
+/// <see cref="IntimatePace.OldTop"/>), and says so by leaving bit 4 of byte 5 at 0.
 /// </summary>
 internal static class IntimateWire
 {
@@ -795,8 +828,8 @@ internal static class IntimateWire
         Left = 2,
     }
 
-    // Byte 5 above what it says: the sender's Entwine has Sync, and Line up.
-    private const byte KnowsSyncBit = 4, KnowsLineUpBit = 8;
+    // Byte 5 above what it says: the sender's Entwine has Sync, Line up, and the seven paces.
+    private const byte KnowsSyncBit = 4, KnowsLineUpBit = 8, KnowsMorePacesBit = 16;
 
     /// <summary> Where in its loop the sender's own animation is (0 to 255 for once round) and how long the loop is in hundredths of a second; 0 for no loop. </summary>
     public readonly record struct Loop(byte Phase, ushort Hundredths);
@@ -805,7 +838,7 @@ internal static class IntimateWire
     {
         record[..Bytes].Clear();
         record[4] = Kind;
-        record[5] = (byte)(((byte)says & 3) | (flow.KnowsSync ? KnowsSyncBit : 0) | (flow.KnowsLineUp ? KnowsLineUpBit : 0));
+        record[5] = (byte)(((byte)says & 3) | (flow.KnowsSync ? KnowsSyncBit : 0) | (flow.KnowsLineUp ? KnowsLineUpBit : 0) | (flow.KnowsMorePaces ? KnowsMorePacesBit : 0));
         BinaryPrimitives.WriteUInt16LittleEndian(record[6..], (ushort)Math.Clamp(flow.SyncAgo, 0, ushort.MaxValue));
         record[10] = flow.Step;
         record[11] = (byte)(!flow.HasClimax ? 0 : flow.Mine ? 2 : 1);
@@ -838,10 +871,11 @@ internal static class IntimateWire
         if (socket > SocketPick.Anus)
             (socket, socketRev) = (SocketPick.None, (ushort)0);
 
-        // Bits of byte 5 above the four known here are left unread: a later plugin may say more.
+        // Bits of byte 5 above the five known here are left unread: a later plugin may say more.
         says = (Says)(record[5] & 3);
         flow = new IntimateShared(BinaryPrimitives.ReadUInt16LittleEndian(record[12..]), step, record[11] != 0, record[11] != 0 ? climaxIn : 0, record[11] == 2, socket, socketRev,
-            record[14], BinaryPrimitives.ReadUInt16LittleEndian(record[6..]), (record[5] & KnowsSyncBit) != 0, (record[5] & KnowsLineUpBit) != 0);
+            record[14], BinaryPrimitives.ReadUInt16LittleEndian(record[6..]), (record[5] & KnowsSyncBit) != 0, (record[5] & KnowsLineUpBit) != 0,
+            (record[5] & KnowsMorePacesBit) != 0);
         loop = new Loop(record[20], BinaryPrimitives.ReadUInt16LittleEndian(record[21..]));
         return true;
     }

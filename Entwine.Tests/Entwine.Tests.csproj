@@ -50,6 +50,7 @@
     <Compile Include="..\Entwine\Deform\PaceModel.cs" Link="Plugin\PaceModel.cs" />
     <Compile Include="..\Entwine\Deform\PulseCues.cs" Link="Plugin\PulseCues.cs" />
     <Compile Include="..\Entwine\Intimate\IntimateBridge.cs" Link="Plugin\IntimateBridge.cs" />
+    <Compile Include="..\Entwine\Intimate\ClimaxPlan.cs" Link="Plugin\ClimaxPlan.cs" />
     <Compile Include="..\Entwine\Windows\IntimateView.cs" Link="Plugin\IntimateView.cs" />
     <Compile Include="..\Entwine\Windows\ToolsView.cs" Link="Plugin\ToolsView.cs" />
     <Compile Include="..\Entwine\Windows\LineUpView.cs" Link="Plugin\LineUpView.cs" />

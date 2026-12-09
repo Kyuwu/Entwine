@@ -54,7 +54,7 @@ internal enum IntimateMove
 internal sealed class IntimateView
 {
     /// <summary> How many paces there are, from the slowest to the fastest. </summary>
-    public const int Paces = 5;
+    public const int Paces = Deform.IntimatePace.Top + 1;
 
     /// <summary> The mode is on: the menu shows. </summary>
     public bool Active { get; set; }
@@ -113,6 +113,12 @@ internal sealed class IntimateView
     /// "No looping animation to slow."; empty for none. A press still shows for a few seconds first.
     /// </summary>
     public string Note { get; set; } = string.Empty;
+
+    /// <summary> A longer build-up or the climax timer, in a few words: "Climax by itself in 4:12."; empty for none. Shown in place of the usual status while going at a pace. </summary>
+    public string AutoNote { get; set; } = string.Empty;
+
+    /// <summary> <see cref="AutoNote"/> is of a build-up rising right now: it comes before any other line, also a press of a moment ago. </summary>
+    public bool AutoRising { get; set; }
 
     /// <summary> The menu stays where it is and stays open. </summary>
     public bool Pinned { get; set; }

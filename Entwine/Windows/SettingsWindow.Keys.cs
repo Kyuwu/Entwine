@@ -1,13 +1,22 @@
+using System.Collections.Generic;
+using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Entwine.Companions;
+using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary> The Keys page: every key Entwine uses, in one place. First the ones to choose, then the few that are fixed. </summary>
+/// <summary>
+/// The Keys page: every key Entwine uses, in one place. First the two held for petting and holding, then a key of the
+/// user's own choosing for everything else (see <see cref="Hotkeys"/>), then the few that are fixed.
+/// </summary>
 internal sealed partial class SettingsWindow
 {
+    // The key of each row drawn so far this frame, in words, and whose it is: two things on one key are said.
+    private readonly Dictionary<string, string> keysSeen = new();
+
     private void DrawKeys()
     {
+        keysSeen.Clear();
         if (Ui.BeginCard("keys"))
         {
             // The keys do nothing while petting and holding is off; its switch is on the Touch card.
@@ -25,41 +34,34 @@ internal sealed partial class SettingsWindow
                 Config.ActBothKey = both;
                 Config.Save();
             }
+        }
 
-            // Not one to hold: one press and the mouse pets and holds without a key, until the next press.
-            var touch = Config.TouchKey;
-            if (Ui.ChoiceRow("Touch without a key", "Press once: clicks on others pet and hold, no key needed. Press again to give the mouse back. /entwine touch does too.", ref touch, CompanionWheel.KeyNames))
+        Ui.EndCard();
+
+        if (Ui.BeginCard("hotkeys"))
+        {
+            Ui.Wrapped("Click a button, then press the key, with Ctrl, Alt or Shift if you like. Esc or a click stops. The game gets the key too.", Theme.Muted);
+            var group = string.Empty;
+            foreach (var action in Hotkeys.Actions)
             {
-                Config.TouchKey = touch;
-                Config.Save();
+                // Intimate mode's keys only with adult content, as everything of it.
+                if (action.Group == Hotkeys.GroupIntimate && !Config.AdultContent)
+                    continue;
+
+                if (action.Group != group)
+                {
+                    group = action.Group;
+                    Ui.RowLine();
+                    Ui.Section(group == Hotkeys.GroupIntimate && !Config.IntimateMode ? $"{group} (off: switch it on in the Touch tab)" : group);
+                }
+
+                KeyRow(action.Id, action.Label, action.Description);
             }
 
             Ui.RowLine();
-            Ui.Section("Companions");
-            var wheel = Config.WheelKey;
-            if (Ui.ChoiceRow("Emote wheel", "Opens the wheel at the mouse. /entwine wheel does too.", ref wheel, CompanionWheel.KeyNames))
-            {
-                Config.WheelKey = wheel;
-                Config.Save();
-            }
-
-            // Intimate mode's menu: only with adult content, as everything of it. The key does nothing while the
-            // mode is off; its switch is on the Intimate card of the Touch tab.
-            if (Config.AdultContent)
-            {
-                Ui.RowLine();
-                Ui.Section(Config.IntimateMode ? "Intimate mode" : "Intimate mode (off: switch it on in the Touch tab)");
-                var menu = Config.IntimateKey;
-                if (Ui.ChoiceRow("Intimate menu", "Shows or hides the menu while intimate mode is on. /entwine intimate brings it back too.", ref menu, CompanionWheel.KeyNames))
-                {
-                    Config.IntimateKey = menu;
-                    Config.Save();
-                }
-
-                // One key for two things does both at once: said, not forbidden.
-                if (menu != 0 && menu == Config.WheelKey)
-                    Ui.Wrapped("The emote wheel has the same key: it does both.", Theme.Warn);
-            }
+            Ui.Section(Hotkeys.GroupParts);
+            foreach (var template in Hotkeys.Parts(Config.AdultContent))
+                KeyRow(Hotkeys.PartPrefix + template.Id, template.Label, $"Switches your {template.Label.ToLowerInvariant()} on or off. /entwine part {template.Label.ToLowerInvariant()} does too.");
         }
 
         Ui.EndCard();
@@ -75,6 +77,47 @@ internal sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
+    }
+
+    /// <summary> One thing a key can do: its name, the key on a button that starts choosing a new one, and a way to have none. </summary>
+    private void KeyRow(string id, string label, string description)
+    {
+        var keys = plugin.Hotkeys;
+        var chord = keys.Of(id);
+        var choosing = keys.Choosing == id;
+        var button = 130f * S;
+        var clear = ImGui.GetFrameHeight() + 4f * S;
+
+        ImGui.PushID(id);
+        Ui.BeginRow(label, description, button + clear);
+        if (Ui.Button(choosing ? "Press a key..." : Hotkeys.Words(chord), primary: choosing, width: button,
+                tooltip: choosing ? "Press the key now. Esc or a click stops." : "Click, then press the key you want."))
+            keys.Choose(id);
+
+        ImGui.SameLine(0f, 4f * S);
+        if (chord != null)
+        {
+            if (Ui.IconButton("clear", FontAwesomeIcon.Times, "No key"))
+                keys.Clear(id);
+        }
+        else
+        {
+            ImGui.Dummy(new Vector2(ImGui.GetFrameHeight(), ImGui.GetFrameHeight()));
+        }
+
+        Ui.EndRow();
+
+        // One key for two things does both at once: said, not forbidden.
+        if (chord != null)
+        {
+            var words = Hotkeys.Words(chord);
+            if (keysSeen.TryGetValue(words, out var other))
+                Ui.Wrapped($"{other} has the same key: it does both.", Theme.Warn);
+            else
+                keysSeen[words] = label;
+        }
+
+        ImGui.PopID();
     }
 
     /// <summary> A key that cannot be changed, and what it does, on one line. </summary>

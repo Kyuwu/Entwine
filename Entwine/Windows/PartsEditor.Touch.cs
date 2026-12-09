@@ -52,70 +52,82 @@ internal sealed partial class PartsEditor
         if (mine && GuideMarks.TakeScroll("mine-touch"))
             ImGui.SetScrollY(MathF.Max(0f, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
 
-        if (!Ui.BeginCard("touch", touching || spotsOn || setup.Hugs ? Theme.Blend(0.5f) : null, mine ? "mine-touch" : null))
+        // Two cards: what this character's hands do, and where others may touch it. They used to be one, and the two
+        // directions were easy to mix up.
+        if (Ui.BeginCard("touch", touching || setup.Hugs ? Theme.Blend(0.5f) : null, mine ? "mine-touch" : null))
+        {
+            Ui.Icon(FontAwesomeIcon.HandHoldingHeart, Theme.Blend(0.5f));
+            ImGui.SameLine(0f, 7f * S);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(mine ? "What my hands do" : $"What {name}'s hands do");
+
+            // How the rows are ordered: behind the sign, and under the rings of the rows.
+            Ui.Help(OrderHelp);
+            Ui.RowLine();
+
+            // Every row needs Entwine switched on; until then one line says so, instead of each row.
+            var live = Config.Enabled;
+            if (!live)
+            {
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Warn, "Entwine is off.");
+                ImGui.SameLine();
+                if (Ui.Button("Switch it on"))
+                    plugin.SetEnabled(true, announce: false);
+            }
+
+            var hugPartner = Gather(member);
+            var uses = LinkEngine.HandOrder;
+            for (var i = 0; i < uses.Length; i++)
+            {
+                var rank = i + 1;
+                ImGui.PushID(i);
+                switch (uses[i])
+                {
+                    case HandUse.Act:
+                        DrawActRow(rank, mine, name);
+                        break;
+                    case HandUse.Placed:
+                        DrawPlacedRow(rank, setup, member, mine, live, name);
+                        break;
+                    case HandUse.Hug:
+                        DrawHugRow(rank, setup, hugPartner, mine, name);
+                        break;
+                    case HandUse.Holding:
+                        DrawHoldingRow(rank, setup, hands, mine, name);
+                        break;
+                    case HandUse.Reach:
+                        DrawReachRow(rank, hands, ref touching, mine, name);
+                        break;
+                }
+
+                ImGui.PopID();
+            }
+
+            // Sync and Line up with someone close, under the hands' rows (PartsEditor.InStep.cs).
+            DrawInStepRow(mine, name, live);
+
+            // Why the hands do not reach out to the one nearby, when something is missing.
+            if (mine)
+                DrawReachCheck(setup, member, touching);
+        }
+
+        Ui.EndCard();
+
+        if (!Ui.BeginCard("touch-body", spotsOn ? Theme.Blend(0.5f) : null))
         {
             Ui.EndCard();
             return;
         }
 
-        Ui.Icon(FontAwesomeIcon.HandHoldingHeart, Theme.Blend(0.5f));
+        var placesTop = ImGui.GetCursorScreenPos();
+        Ui.Icon(FontAwesomeIcon.Child, Theme.Blend(0.5f));
         ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Touch");
-
-        // How the rows are ordered: behind the sign, and under the numbers of the rows.
-        Ui.Help(OrderHelp);
-        Ui.RowLine();
-
-        // Every row needs Entwine switched on; until then one line says so, instead of each row.
-        var live = Config.Enabled;
-        if (!live)
-        {
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Warn, "Entwine is off.");
-            ImGui.SameLine();
-            if (Ui.Button("Switch it on"))
-                plugin.SetEnabled(true, announce: false);
-        }
-
-        var hugPartner = Gather(member);
-        var uses = LinkEngine.HandOrder;
-        for (var i = 0; i < uses.Length; i++)
-        {
-            var rank = i + 1;
-            ImGui.PushID(i);
-            switch (uses[i])
-            {
-                case HandUse.Act:
-                    DrawActRow(rank, mine, name);
-                    break;
-                case HandUse.Placed:
-                    DrawPlacedRow(rank, setup, member, mine, live, name);
-                    break;
-                case HandUse.Hug:
-                    DrawHugRow(rank, setup, hugPartner, mine, name);
-                    break;
-                case HandUse.Holding:
-                    DrawHoldingRow(rank, setup, hands, mine, name);
-                    break;
-                case HandUse.Reach:
-                    DrawReachRow(rank, hands, ref touching, mine, name);
-                    break;
-            }
-
-            ImGui.PopID();
-        }
-
-        // Sync and Line up with someone close, under the hands' rows (PartsEditor.InStep.cs).
-        DrawInStepRow(mine, name, live);
-
-        Ui.RowLine();
-        var placesTop = ImGui.GetCursorScreenPos();
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, Ui.Fit(mine ? "Where others may touch me" : $"Where others may touch {name}", ImGui.GetContentRegionAvail().X - 3f * ImGui.GetFrameHeight()));
+        ImGui.TextUnformatted(Ui.Fit(mine ? "Where others may touch me" : $"Where others may touch {name}", ImGui.GetContentRegionAvail().X - 4f * ImGui.GetFrameHeight()));
         Ui.Help(mine
-            ? "Where other hands may touch you. A place lights up while a hand is on it."
-            : $"Where other hands may touch {name}. A place lights up while a hand is on it.");
+            ? "Where other hands may rest, pet and hold you: theirs reach out to these places by themselves when close. A place lights up while a hand is on it."
+            : $"Where other hands may rest, pet and hold {name}. A place lights up while a hand is on it.");
 
         // The way to move a place, at the right of its heading; only while some place is on. A body that takes no part
         // in anything for adults has no adult places to show.
@@ -134,14 +146,130 @@ internal sealed partial class PartsEditor
             adjustingPlace = null;
         }
 
+        Ui.RowLine();
         DrawSpotChips(setup, member, has, adult);
         if (mine)
             GuideMarks.Row("touch-places", placesTop);
+
+        // Quick choices: the usual places for a friendly hand, or none. The adult places stay as they are.
+        if (Ui.Button("The usual places", FontAwesomeIcon.Check, tooltip: "Shoulders, upper arms, waist, back and head. Places for adults stay as they are."))
+            SetUsualPlaces(setup, true);
+        ImGui.SameLine(0f, 4f * S);
+        if (Ui.Button("None", tooltip: "No place at all: no other hand rests on, pets or holds this body. Places for adults too."))
+            SetUsualPlaces(setup, false);
+
         if (adjustingPlace != null)
             DrawPlaceAdjust(setup, member, has != null, adjustable);
         if (Config.ActsEnabled)
             DrawOwnersLimits(setup, mine, name);
         Ui.EndCard();
+    }
+
+    /// <summary> The places "The usual places" switches on. </summary>
+    private static readonly string[] UsualPlaces = [PartTemplates.Shoulders, PartTemplates.UpperArms, PartTemplates.Waist, PartTemplates.Back, PartTemplates.Head];
+
+    /// <summary> On: the usual places on, the rest as they are. Off: every place off, the adult ones too. </summary>
+    private void SetUsualPlaces(CharacterSetup setup, bool on)
+    {
+        foreach (var template in PartTemplates.Spots)
+        {
+            if (on && Array.IndexOf(UsualPlaces, template.Id) >= 0)
+                PartTemplates.SetOffered(setup, template.Id, true);
+            else if (!on)
+                PartTemplates.SetOffered(setup, template.Id, false);
+        }
+
+        Config.Save();
+    }
+
+    // What the check under the hands found, with whom, and when: looked at again a few times a second, not every frame.
+    private readonly List<(string Words, bool Ok)> reachChecks = new();
+    private string reachWith = string.Empty;
+    private double reachCheckedAt = double.NegativeInfinity;
+
+    /// <summary>
+    /// Under the user's own hands: why they do not reach out to the one nearby (the target, or else the nearest within a
+    /// few metres), item by item, when something is missing; one quiet line when all is set. Nothing with nobody near.
+    /// </summary>
+    private void DrawReachCheck(CharacterSetup setup, SceneMember? member, bool touching)
+    {
+        var now = ImGui.GetTime();
+        if (now - reachCheckedAt > 0.25)
+        {
+            reachCheckedAt = now;
+            CheckReach(setup, member, touching);
+        }
+
+        if (reachWith.Length == 0)
+            return;
+
+        Ui.RowLine();
+        var bad = reachChecks.FindAll(check => !check.Ok);
+        if (bad.Count == 0)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Faint, $"All set with {reachWith}: your free hands reach out when you stand close.");
+            return;
+        }
+
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, $"Why your hands don't reach out to {reachWith}:");
+        foreach (var (words, _) in bad)
+        {
+            ImGui.Indent(14f * S);
+            Ui.Icon(FontAwesomeIcon.Times, Theme.Warn, framed: false);
+            ImGui.SameLine(0f, 6f * S);
+            Ui.Wrapped(words, Theme.Text);
+            ImGui.Unindent(14f * S);
+        }
+    }
+
+    /// <summary> Fills <see cref="reachChecks"/> for the one nearby; <see cref="reachWith"/> empty with nobody near. With the deformer's gate held. </summary>
+    private void CheckReach(CharacterSetup setup, SceneMember? member, bool touching)
+    {
+        reachChecks.Clear();
+        reachWith = string.Empty;
+        if (member is not { Present: true } || member.Runtime.Editor is not { } mine)
+            return;
+
+        // The target when it is someone in the scene; otherwise the nearest within a few metres.
+        var deformer = plugin.Deformer;
+        var targetName = Plugin.Targets.Target?.Name.TextValue ?? string.Empty;
+        SceneMember? other = null;
+        var nearest = 6f;
+        foreach (var candidate in deformer.Scene)
+        {
+            if (ReferenceEquals(candidate, member) || !candidate.Present || candidate.Runtime.Editor is not { } editor)
+                continue;
+
+            var distance = System.Numerics.Vector3.Distance(editor.RootPosition, mine.RootPosition);
+            if (candidate.Name == targetName)
+            {
+                other = candidate;
+                break;
+            }
+
+            if (distance < nearest)
+                (other, nearest) = (candidate, distance);
+        }
+
+        if (other?.Runtime.Editor is not { } theirs)
+            return;
+
+        reachWith = other.Name;
+        var offers = false;
+        foreach (var spot in other.Runtime.Spots)
+            offers |= spot.Setup.Enabled && spot.Found && (!spot.Adult || (Config.AdultContent && !member.Runtime.NoAdult && !other.Runtime.NoAdult));
+
+        var paired = other.FromPairs;
+        reachChecks.Add(("Entwine is off.", Config.Enabled));
+        reachChecks.Add(("Your hands are off: switch them on under My character.", (setup.Hands ?? []).Exists(hand => hand.Enabled)));
+        reachChecks.Add(("Reaching out is off: switch it on above.", touching));
+        reachChecks.Add(($"You don't link with {other.Name}: see Who can link with me in Settings, General.", deformer.MayLink(member, other)));
+        reachChecks.Add((paired
+            ? $"{other.Name} allows no places yet. They pick them under Where others may touch me."
+            : $"{other.Name} allows no places yet. Pair with them, or set them up in Settings, Other characters.", offers));
+        reachChecks.Add(($"Stand closer to {other.Name}.", System.Numerics.Vector3.Distance(theirs.RootPosition, mine.RootPosition) < 1.2f));
     }
 
     /// <summary> What the body's owner has the last word on, whoever holds or pets: how soft the body is, and who gets to see. Shown once some place allows it. </summary>
@@ -436,14 +564,11 @@ internal sealed partial class PartsEditor
         var centre = corner + new Vector2(side * 0.5f, frame * 0.5f);
         var radius = 8.5f * S;
         var accent = Theme.Blend(0.5f);
+        // A ring that fills while the row has a hand; no number: the order is in the help behind the card's title.
         if (active)
-            list.AddCircleFilled(centre, radius, Theme.U32(accent), 20);
+            list.AddCircleFilled(centre, radius * 0.75f, Theme.U32(accent), 20);
         else
-            list.AddCircle(centre, radius - 0.5f * S, Theme.U32(on ? Theme.Muted : Theme.Faint, 0.8f), 20, 1.3f * S);
-        var number = rank.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var size = ImGui.CalcTextSize(number);
-        list.AddText(new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f - 0.5f * S)),
-            Theme.U32(active ? Theme.OnAccent : on ? Theme.Muted : Theme.Faint), number);
+            list.AddCircle(centre, radius * 0.75f - 0.5f * S, Theme.U32(on ? Theme.Muted : Theme.Faint, 0.8f), 20, 1.3f * S);
 
         ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();
@@ -938,6 +1063,7 @@ internal sealed partial class PartsEditor
     /// <summary> 4: hands reaching out on their own to rest on others, and under its sliders how far. </summary>
     private void DrawReachRow(int rank, List<HandSetup> hands, ref bool touching, bool mine, string name)
     {
+        var rowTop = ImGui.GetCursorScreenPos();
         var (adjustX, switchX) = RowControls();
         var whole = string.Empty;
         var below = string.Empty;
@@ -948,7 +1074,8 @@ internal sealed partial class PartsEditor
         var rowStart = ImGui.GetCursorPosX();
         OrderRow(rank, "Reaching out",
             mine
-                ? "A free hand rests on a place the other allows when you stand close. It lets go when you move apart."
+                ? "A free hand rests on a place the other allows when you stand close, by itself. It lets go when you move apart.\n"
+                  + "They pick their places under Where others may touch me; you pick yours in the card below."
                 : $"{name}'s free hands rest on places others allow, when close.",
             touching, nowReach.Count > 0, text, colour, adjustX, tip);
 
@@ -959,6 +1086,9 @@ internal sealed partial class PartsEditor
                 hand.Touch = touching;
             Config.Save();
         }
+
+        if (mine)
+            GuideMarks.Row("touch-reach", rowTop);
 
         // Places too long for the row on a line of their own under it, as for placed hands.
         if (below.Length > 0)

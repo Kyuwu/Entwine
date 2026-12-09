@@ -42,7 +42,7 @@ internal sealed partial class IntimateWindow : Window
     private float shownSteps = -1f;
 
     // The line of status as it was last made, so the same moment does not make a new string every frame.
-    private (IntimateStage Stage, IntimateBy By, IntimateMove Move, bool InStep, string Partner, bool MayAgain, string Note, bool Fresh, string Sockets, bool SocketsFresh, (string Note, bool Fresh, int Number) Tools) statusFor;
+    private (IntimateStage Stage, IntimateBy By, IntimateMove Move, bool InStep, string Partner, bool MayAgain, string Note, bool Fresh, string Sockets, bool SocketsFresh, (string Note, bool Fresh, int Number) Tools, (string Note, bool Rising) Auto) statusFor;
     private string status = string.Empty;
 
     // What was pressed last as the menu last saw it, and how long ago that changed: a press shows in the line of
@@ -459,7 +459,7 @@ internal sealed partial class IntimateWindow : Window
             pressAge += dt;
 
         var fresh = pressAge < PressShows;
-        var key = (view.Stage, view.LastBy, view.LastMove, view.InStep, view.Partner, view.MayAgain, view.Note, fresh, view.SocketNote, view.SocketNoteFresh, (view.ToolNote, view.ToolNoteFresh, view.PressNumber));
+        var key = (view.Stage, view.LastBy, view.LastMove, view.InStep, view.Partner, view.MayAgain, view.Note, fresh, view.SocketNote, view.SocketNoteFresh, (view.ToolNote, view.ToolNoteFresh, view.PressNumber), (view.AutoNote, view.AutoRising));
         if (key != statusFor || status.Length == 0)
         {
             statusFor = key;
@@ -497,9 +497,11 @@ internal sealed partial class IntimateWindow : Window
             IntimateStage.After when !view.MayAgain => "Resting.",
             IntimateStage.After => view.InStep ? "Resting. Either of you can go again." : "Resting. Go again when you like.",
 
-            // Going at a pace: a press of a moment ago comes first, for a few seconds; then what cannot work right
-            // now, or else what either of the two can do.
-            _ when !fresh => view.SocketNote.Length > 0 ? view.SocketNote : letGo.Length > 0 ? letGo : view.Note.Length > 0 ? view.Note : Idle(),
+            // Going at a pace: a build-up rising toward the climax first; then a press of a moment ago, for a few
+            // seconds; then what cannot work right now, the climax timer, or else what either of the two can do.
+            _ when view.AutoRising && view.AutoNote.Length > 0 => view.AutoNote,
+            _ when !fresh => view.SocketNote.Length > 0 ? view.SocketNote : letGo.Length > 0 ? letGo : view.Note.Length > 0 ? view.Note
+                : view.AutoNote.Length > 0 ? view.AutoNote : Idle(),
             _ => view.LastMove switch
             {
                 IntimateMove.Slower => theirs ? $"{them} slowed down." : "You slowed down.",
