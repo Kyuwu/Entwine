@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Numerics;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.Gui.ContextMenu;
 using Dalamud.Interface;
@@ -9,9 +8,9 @@ using Entwine.Pairing;
 namespace Entwine.Windows;
 
 /// <summary>
-/// Pairing where the game is: "Send Entwine Pair Request" in the menu of a player nearby, and a toast with Accept and
-/// Decline when somebody nearby asks, drawn like Lightless's own pair requests. Also a short word when the user's own
-/// attempt ends, since a request is usually sent with no window open.
+/// Pairing where the game is: "Send Entwine Pair Request" in the menu of a player nearby, as in Lightless, and a toast
+/// with Accept and Decline when somebody nearby asks. Also a short word when the user's own attempt ends, since a
+/// request is usually sent with no window open.
 /// </summary>
 internal sealed class PairPrompts : IDisposable
 {
@@ -20,10 +19,6 @@ internal sealed class PairPrompts : IDisposable
 
     /// <summary> How long a request stays up unanswered: as long as the one who asked keeps trying. </summary>
     private static readonly TimeSpan RequestShownFor = TimeSpan.FromMinutes(3);
-
-    // The buttons' colours, as on Lightless's pair requests.
-    private static readonly Vector4 AcceptColour = new(0x7C / 255f, 0xD6 / 255f, 0x8A / 255f, 1f);
-    private static readonly Vector4 DeclineColour = new(0xD4 / 255f, 0x44 / 255f, 0x44 / 255f, 1f);
 
     private readonly Plugin plugin;
 
@@ -129,14 +124,14 @@ internal sealed class PairPrompts : IDisposable
         var toast = plugin.Toasts.Show(new Toast
         {
             Id = request.Auto ? $"auto_pair_request_{identity}" : $"pair_request_{identity}",
-            Title = request.Auto ? "Auto-pair" : "Pair Request Received",
+            Title = request.Auto ? "Auto-pair" : "Pair request",
             Message = request.Auto ? AutoText(request.Name, via) : $"{from} wants to pair with you in Entwine.",
             Kind = ToastKind.Request,
             Duration = RequestShownFor,
             Actions =
             [
-                new ToastAction { Label = "Accept", Icon = FontAwesomeIcon.Check, Colour = AcceptColour, OnClick = () => Accept(identity) },
-                new ToastAction { Label = "Decline", Icon = FontAwesomeIcon.Times, Colour = DeclineColour, OnClick = () => Decline(identity) },
+                new ToastAction { Label = "Accept", Icon = FontAwesomeIcon.Check, Primary = true, OnClick = () => Accept(identity) },
+                new ToastAction { Label = "Decline", Icon = FontAwesomeIcon.Times, OnClick = () => Decline(identity) },
             ],
 
             // Run out without an answer: not shown again, and the one who asked just waits.

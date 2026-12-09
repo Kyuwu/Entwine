@@ -6,14 +6,13 @@ using System.Linq;
 namespace Entwine.Tests;
 
 /// <summary>
-/// gh-plan: the checks the plan for groups and wrists aims at, built on the scouts' probes (CircleTests, FacingProbe).
-/// Each check names the stage of the plan that should make it pass; until then it is expected to fail.
+/// Checks of hands in groups and of wrists, built on the probes CircleTests and FacingProbe.
 /// Run: Entwine.Tests.exe groupchecks [all] [slow]. "slow" adds 40 random rings and the triangle in another order of
 /// its members (about a minute more).
 /// </summary>
 internal static class GroupHoldChecks
 {
-    /// <summary> "groupchecks overlap": in the clip's triangle, how long hands that do not hold each other are closer than 3 cm, by what they are doing, and the worst scenes. </summary>
+    /// <summary> "groupchecks overlap": in the triangle (CircleTests.Triangles), how long hands that do not hold each other are closer than 3 cm, by what they are doing, and the worst scenes. </summary>
     public static void Overlap(string? word = null)
     {
         // The scenes are found by their names, which have numbers in them: written the same on every computer.
@@ -66,63 +65,63 @@ internal static class GroupHoldChecks
         // The scenes are found by their names, which have numbers in them: written the same on every computer.
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
-        // Face to face (FacingProbe): mirror pairs only, no same-side hold across, the turned-round handover. Stage 1.
+        // Face to face (FacingProbe): mirror pairs only, no same-side hold across, the turned-round handover.
         FacingProbe.Run(t);
 
-        // Stage 2a (a rest after wrists is the pair's), 2b (a hold at nothing gives way), 2c (the log says why not) and
-        // stage 5 on small scenes of their own (PairRuleTests; these are in the whole suite too).
+        // A rest after wrists is the pair's, a hold at nothing gives way, the log says why not, and pairs chosen
+        // together, on small scenes of their own (PairRuleTests; these are in the whole suite too).
         PairRuleTests.Run(t);
 
-        // The clip's stance: Chocola and Emi face to face, Dui at the side (CircleTests.Triangles), 56 scenes.
+        // Two face to face and a third at the side (CircleTests.Triangles), 56 scenes.
         var tri = CircleTests.Triangles().Select(r => CircleTests.Play(r)).ToList();
         var same = tri.Sum(o => o.CrossedPairSeconds);
-        t.Check($"groups: the clip's triangle, {tri.Count} scenes: no same-side hold ({same:F1} pair-s in all; stage 1)", same < 1f);
+        t.Check($"groups: the triangle, {tri.Count} scenes: no same-side hold ({same:F1} pair-s in all)", same < 1f);
 
-        var late = tri.First(o => o.Name == "tri d=0.40 hang grab=field Emi L late");
-        t.Check($"groups: Emi's left hand free late, Chocola's long right does not take Dui's right meanwhile ({late.CrossedPairSeconds:F1} s same-side; stage 0/1)", late.CrossedPairSeconds < 1f);
+        var late = tri.First(o => o.Name == "tri d=0.40 hang grab=field Brio L late");
+        t.Check($"groups: Brio's left hand free late, Aria's long right does not take Lina's right meanwhile ({late.CrossedPairSeconds:F1} s same-side)", late.CrossedPairSeconds < 1f);
 
         var swapSum = tri.Sum(o => o.PerMinute(o.Swaps));
         var worstSwaps = tri.Max(o => o.PerMinute(o.Swaps));
         var worstName = tri.MaxBy(o => o.PerMinute(o.Swaps))!.Name;
-        // 3 a minute is two hands in a scene of 40 s: one change of hands. Stage 1 brought the sum to 16.5; stage 5 aims at 10.
-        t.Check($"groups: the clip's triangle, hands seldom change partners ({swapSum:F1} swaps a minute summed over the scenes, worst {worstSwaps:F1} in {worstName}; stage 1 and 5)",
+        // 3 a minute is two hands in a scene of 40 s: one change of hands.
+        t.Check($"groups: the triangle, hands seldom change partners ({swapSum:F1} swaps a minute summed over the scenes, worst {worstSwaps:F1} in {worstName})",
             swapSum <= 10f && worstSwaps <= 3f);
 
-        // Pairs chosen together. Stage 5: with every hand well in reach the ring of three closes, whichever hand came
-        // free late, and with nobody changing hands on the way.
-        var lateRing = tri.First(o => o.Name == "tri d=0.40 hang grab=wide Emi L late");
-        t.Check($"groups: Emi's left hand free late, everybody well in reach: the ring of three closes all the same ({lateRing.RingClosedShare * 100f:F0} % of the second half, {lateRing.UnnaturalPairSeconds:F1} pair-s of other holds; stage 5)",
+        // Pairs chosen together: with every hand well in reach the ring of three closes, whichever hand came free late,
+        // and with nobody changing hands on the way.
+        var lateRing = tri.First(o => o.Name == "tri d=0.40 hang grab=wide Brio L late");
+        t.Check($"groups: Brio's left hand free late, everybody well in reach: the ring of three closes all the same ({lateRing.RingClosedShare * 100f:F0} % of the second half, {lateRing.UnnaturalPairSeconds:F1} pair-s of other holds)",
             lateRing.RingClosedShare > 0.8f && lateRing.UnnaturalPairSeconds < 1f);
 
         var frontRing = tri.First(o => o.Name == "tri d=0.50 front grab=wide all free");
-        t.Check($"groups: hands in front, 50 cm apart, all free: a ring of three, not two holding both hands ({frontRing.RingClosedShare * 100f:F0} % of the second half, {frontRing.UnnaturalPairSeconds:F1} pair-s of other holds, {frontRing.Swaps} swaps; stage 5)",
+        t.Check($"groups: hands in front, 50 cm apart, all free: a ring of three, not two holding both hands ({frontRing.RingClosedShare * 100f:F0} % of the second half, {frontRing.UnnaturalPairSeconds:F1} pair-s of other holds, {frontRing.Swaps} swaps)",
             frontRing.RingClosedShare > 0.5f && frontRing.UnnaturalPairSeconds < 1f && frontRing.Swaps == 0);
 
         var closed = tri.Count(o => o.RingClosedShare > 0.5f);
         var notOwnTri = tri.Sum(o => o.UnnaturalPairSeconds);
-        t.Check($"groups: the clip's triangle, {tri.Count} scenes: the ring is closed most of the second half in {closed} of them (6 before), {notOwnTri:F0} pair-s of holds not the ring's own (739 before; stage 5)",
+        t.Check($"groups: the triangle, {tri.Count} scenes: the ring is closed most of the second half in {closed} of them, {notOwnTri:F0} pair-s of holds not the ring's own",
             closed >= 9 && notOwnTri < 650f);
 
-        // Hands that do not hold stay out of each other. Stage 4 (keep clear); the pairing rule alone makes this worse.
+        // Hands that do not hold stay out of each other (keep clear); the pairing rule alone makes this worse.
         var turning = tri.Where(o => o.Name.Contains(" front ", StringComparison.Ordinal) && o.Name.EndsWith("turns to the middle", StringComparison.Ordinal)).ToList();
         var overlap = turning.Max(o => o.OverlapSeconds);
         var overlapAll = tri.Sum(o => o.OverlapSeconds);
-        t.Check($"groups: hands that do not hold do not sit inside each other ({overlap:F1} s at most closer than 3 cm turning to the middle, {overlapAll:F0} s over all {tri.Count} scenes; stage 4)",
+        t.Check($"groups: hands that do not hold do not sit inside each other ({overlap:F1} s at most closer than 3 cm turning to the middle, {overlapAll:F0} s over all {tri.Count} scenes)",
             overlap < 5f && overlapAll < 120f);
 
-        // Holds that show nothing do not keep a hand from one it could hold. Stage 2. They do stay on, so they come
-        // back by themselves: what is counted is the time one keeps a hand from another well within its reach.
+        // Holds that show nothing do not keep a hand from one it could hold. They do stay on, so they come back by
+        // themselves: what is counted is the time one keeps a hand from another well within its reach.
         var zombie = tri.Sum(o => o.ZombieSeconds) / tri.Sum(o => o.Seconds) * 60f;
         var keepsOff = tri.Sum(o => o.BlockingSeconds) / tri.Sum(o => o.Seconds) * 60f;
-        t.Check($"groups: no hold at nothing keeps a hand from another well within reach ({keepsOff:F2} pair-s a minute in the clip's triangle, 0.17 before; holds at nothing in all {zombie:F2}; stage 2)", keepsOff < 0.13f);
+        t.Check($"groups: no hold at nothing keeps a hand from another well within reach ({keepsOff:F2} pair-s a minute in the triangle; holds at nothing in all {zombie:F2})", keepsOff < 0.13f);
 
-        // Wrists in a still ring of four: no held wrist past 120 degrees from the animation. Stage 3b.
+        // Wrists in a still ring of four: no held wrist past 120 degrees from the animation.
         var still = CircleTests.Play(CircleTests.Scenes().First(r => r.Name == "4 still r=0.40 grab=default"));
-        t.Check($"groups: wrists in a still ring of four stay within 120 degrees of the animation ({still.MostFar:F0} at most; stage 3b)", still.MostFar <= 120f);
+        t.Check($"groups: wrists in a still ring of four stay within 120 degrees of the animation ({still.MostFar:F0} at most)", still.MostFar <= 120f);
 
-        // A hand let go of under a short emote does not spin round the long way. Stage 3a.
+        // A hand let go of under a short emote does not spin round the long way.
         var spin = CircleTests.Play(CircleTests.Random(1, 34)[0]);
-        t.Check($"groups: random ring 34, letting go under an emote does not spin the hand ({spin.MostTravel:F0} degrees within a second at most, {spin.MostFar:F0} from the animation, {spin.Winds} winds; stage 3a)",
+        t.Check($"groups: random ring 34, letting go under an emote does not spin the hand ({spin.MostTravel:F0} degrees within a second at most, {spin.MostFar:F0} from the animation, {spin.Winds} winds)",
             spin.MostTravel < 180f && spin.Winds == 0);
 
         if (!slow)
@@ -134,18 +133,18 @@ internal static class GroupHoldChecks
         var minutes = three.Sum(o => o.Seconds) / 60f;
         var notOwn = three.Sum(o => o.UnnaturalPairSeconds) / MathF.Max(minutes, 1e-3f);
         var sameAll = rings.Sum(x => x.Outcome.CrossedPairSeconds);
-        t.Check($"groups: 40 random rings, no same-side hold ({sameAll:F1} pair-s; stage 1)", sameAll < 2f);
-        t.Check($"groups: 40 random rings, three with hands in front ({three.Count}): few holds not the ring's own ({notOwn:F1} pair-s a minute; 23.2 after stage 1; stage 5)", notOwn < 12f);
+        t.Check($"groups: 40 random rings, no same-side hold ({sameAll:F1} pair-s)", sameAll < 2f);
+        t.Check($"groups: 40 random rings, three with hands in front ({three.Count}): few holds not the ring's own ({notOwn:F1} pair-s a minute)", notOwn < 12f);
 
         var allMinutes = rings.Sum(x => x.Outcome.Seconds) / 60f;
         var keepsOffRings = rings.Sum(x => x.Outcome.BlockingSeconds) / allMinutes;
         var swapsRings = rings.Sum(x => x.Outcome.Swaps) / allMinutes;
         var closedRings = rings.Average(x => x.Outcome.RingClosedShare) * 100f;
-        t.Check($"groups: 40 random rings: ring closed {closedRings:F0} % of the second halves, {swapsRings:F1} swaps a minute, {keepsOffRings:F2} pair-s a minute of a hold at nothing keeping a hand from another (stage 2 and 5)",
+        t.Check($"groups: 40 random rings: ring closed {closedRings:F0} % of the second halves, {swapsRings:F1} swaps a minute, {keepsOffRings:F2} pair-s a minute of a hold at nothing keeping a hand from another",
             swapsRings < 3f && keepsOffRings < 1f);
 
-        // The same triangle as another client has it, its members in another order: the same pairs. Stage 5.
+        // The same triangle as another client has it, its members in another order: the same pairs.
         var differ = CircleTests.Triangles().Select((r, k) => (Ring: r, First: tri[k])).Where(x => !CircleTests.Play(x.Ring, order: [2, 0, 1]).SamePairs(x.First)).Select(x => x.Ring.Name).ToList();
-        t.Check($"groups: the clip's triangle with the members in another order: the same pairs in all {tri.Count} scenes{(differ.Count > 0 ? $" ({differ.Count} differ, first {differ[0]})" : string.Empty)} (stage 5)", differ.Count == 0);
+        t.Check($"groups: the triangle with the members in another order: the same pairs in all {tri.Count} scenes{(differ.Count > 0 ? $" ({differ.Count} differ, first {differ[0]})" : string.Empty)}", differ.Count == 0);
     }
 }

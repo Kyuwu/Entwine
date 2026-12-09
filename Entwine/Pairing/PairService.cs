@@ -234,6 +234,14 @@ internal sealed class PairService : IDisposable
         // Intimate mode has its own switches: it is shared with pets and holds off, and not shared with them on.
         if (work != null)
             IntimateTick(work);
+
+        // Sync, with or without intimate mode and pets and holds.
+        if (work != null)
+            SyncTick(work);
+
+        // Line up, with or without intimate mode, whatever pets and holds are set to.
+        if (work != null)
+            LineUpTick(work);
     }
 
     /// <summary> What hands do, both ways: only while pets and holds are switched on. </summary>
@@ -357,6 +365,246 @@ internal sealed class PairService : IDisposable
         }
     }
 
+    // ---- Sync, with or without intimate mode ----
+
+    /// <summary>
+    /// How long a pair stays told and heard for Sync and Line up after the last reason to: a line-up that went off
+    /// with nothing changed since, or a knock from their screen (see <see cref="ToolsPairs"/>). Nothing is asked of
+    /// the mailbox for Sync and Line up while nothing was pressed.
+    /// </summary>
+    public static TimeSpan ToolsQuiet { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary> A pair is knocked for again only after this long, a little less than their screen listens after a knock. </summary>
+    public static TimeSpan KnockAgain { get; set; } = TimeSpan.FromSeconds(25);
+
+    /// <summary>
+    /// A line-up that is on, with a pair whose screen has said nothing of it for this long while this one tells them
+    /// every second: their plugin may have started anew and no longer reads this one's live box, so they are knocked
+    /// for again (see <see cref="ToolsPairs"/>).
+    /// </summary>
+    public static TimeSpan LineUpUnheard { get; set; } = TimeSpan.FromSeconds(8);
+
+    /// <summary> How many times in a row a pair is knocked for again while their screen says nothing of the line-up: a plugin from before never answers. </summary>
+    private const int KnocksUnheard = 3;
+
+    /// <summary> A pair stays told this long after a press of Sync for them was handed over, so the box with it is written. </summary>
+    private const long PressTold = ToolsWire.PressFresh + 1000;
+
+    /// <summary>
+    /// A press of Sync knocks for the pair again unless a knock went less than this ago: their plugin may have started
+    /// anew since the last one and no longer read this one's live box, and a press is acted on only this long anyway.
+    /// </summary>
+    private const long PressKnockAgain = ToolsWire.PressFresh;
+
+    // Pairs a press of Sync was handed over for since the last look round: each may knock again (see PressKnockAgain).
+    private readonly HashSet<string> pressedAnew = new(StringComparer.Ordinal);
+
+    // Presses of Sync waiting to go into a pair's box, by pair: the number, and when it was pressed by the clock here.
+    private readonly Dictionary<string, (byte Number, long At)> pressesWaiting = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> pressedFor = new(StringComparer.Ordinal), knockedAt = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> knocksUnheard = new(StringComparer.Ordinal);
+    private readonly List<(int Index, ulong Id, byte Number, int MsAgo)> pressesTaken = new();
+    private readonly List<PressIn> pressesIn = new();
+    private readonly List<string> pressesGone = new();
+    private readonly List<(string Pair, bool Went)> pressesSettled = new();
+    private readonly List<(int Index, ulong Id, ToolsWire.Knows? Knows)> pairsKnow = new();
+    private readonly HashSet<string> toolsPairs = new(StringComparer.Ordinal), toolsWere = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every frame: a press of Sync on this screen goes into the pair's box, and a pair's press is handed to Sync here,
+    /// whatever the mode on either screen. Only between shared pairs, on a mailbox that carries live boxes.
+    /// </summary>
+    private void SyncTick(PairLive work)
+    {
+        var tools = deformer.Tools;
+        if (tools == null || !work.Carried)
+        {
+            pressesWaiting.Clear();
+            pressedAnew.Clear();
+            return;
+        }
+
+        // Pressed here: into the pair's box once that pair is told (one just pressed for is, from the next look round).
+        pressesTaken.Clear();
+        tools.TakePresses(pressesTaken);
+        var now = Environment.TickCount64;
+        foreach (var (index, id, number, msAgo) in pressesTaken)
+        {
+            if (Named(index, id) is { Length: > 0 } pair && SharedWith(pair))
+            {
+                pressesWaiting[pair] = (number, now - msAgo);
+                pressedAnew.Add(pair);
+            }
+        }
+
+        pressesGone.Clear();
+        foreach (var (pair, (number, at)) in pressesWaiting)
+        {
+            if (now - at > ToolsWire.PressFresh)
+            {
+                FileLog.Write($"pairing: your press of Sync did not reach {NameOf(pair)}'s screen in time (nothing was written)");
+                pressesGone.Add(pair);
+            }
+            else if (work.SayPress(pair, number, (int)(now - at)))
+            {
+                pressedFor[pair] = now;
+                pressesGone.Add(pair);
+            }
+        }
+
+        foreach (var pair in pressesGone)
+            pressesWaiting.Remove(pair);
+
+        // What became of the presses handed over: in their box, or too old before it could be written.
+        pressesSettled.Clear();
+        work.TakeSettledPresses(pressesSettled);
+        foreach (var (pair, went) in pressesSettled)
+        {
+            FileLog.Write(went
+                ? $"pairing: your press of Sync went into {NameOf(pair)}'s box"
+                : $"pairing: your press of Sync did not reach {NameOf(pair)}'s box in time (the mailbox did not take it)");
+        }
+
+        // Pressed on a pair's screen: to Sync here, by who they are in the game.
+        pressesIn.Clear();
+        work.TakePresses(pressesIn);
+        foreach (var press in pressesIn)
+        {
+            if (!here.TryGetValue(press.From, out var from))
+                continue;
+
+            if (press.Number != 0 && !(press.First && press.Age > ToolsWire.PressFresh))
+                FileLog.Write($"pairing: {NameOf(press.From)} pressed Sync {press.Age} ms ago");
+            tools.HearPress(from.ObjectIndex, from.GameObjectId, press.Number, press.Age, press.First);
+        }
+    }
+
+    /// <summary>
+    /// The shared pairs in sight that are told and heard for Sync and Line up right now: one a press of Sync waits for
+    /// or was just handed over for, one with a line-up that is on or changed less than <see cref="ToolsQuiet"/> ago
+    /// (Entwine switched off included, so its end reaches them), and one whose screen knocked less than that ago.
+    /// While nothing is pressed this is nobody, and the mailbox is asked nothing for Sync and Line up.
+    /// A pair this screen begins to say something to is knocked for once (see PairSync.Knock): their screen reads
+    /// this one's live box only after that, unless it reads it for something else already. A pair whose screen goes
+    /// quiet about a line-up that is on is knocked for again (see <see cref="LineUpUnheard"/>), so a plugin started
+    /// anew on either side hears it again and both screens agree.
+    /// </summary>
+    private HashSet<string> ToolsPairs(long now)
+    {
+        toolsWere.Clear();
+        toolsWere.UnionWith(toolsPairs);
+        toolsPairs.Clear();
+        if (deformer.Tools is not { } tools || Identity.Length == 0 || sync == null)
+        {
+            pressedAnew.Clear();
+            return toolsPairs;
+        }
+
+        var quiet = (long)ToolsQuiet.TotalMilliseconds;
+        foreach (var (identity, seen) in here)
+        {
+            if (!SharedWith(identity))
+                continue;
+
+            var listens = tools.LineUpListens(seen.ObjectIndex, seen.GameObjectId, quiet);
+            var says = listens || pressesWaiting.ContainsKey(identity) || (pressedFor.TryGetValue(identity, out var pressed) && now - pressed <= PressTold);
+            if (says || sync.KnockedWithin(identity, quiet))
+                toolsPairs.Add(identity);
+
+            // Once as this screen begins to say something to them; again for a new press of Sync unless they were knocked
+            // for a moment ago; again when they go quiet about a line-up that is on.
+            var since = knockedAt.TryGetValue(identity, out var knocked) ? now - knocked : long.MaxValue;
+            var first = says && !toolsWere.Contains(identity) && since >= (long)KnockAgain.TotalMilliseconds;
+            var pressAgain = pressedAnew.Contains(identity) && since >= PressKnockAgain;
+            if (first || pressAgain || (listens && since >= (long)LineUpUnheard.TotalMilliseconds && LineUpUnheardBy(identity, seen, tools)))
+            {
+                knockedAt[identity] = now;
+                sync.Knock(identity);
+            }
+        }
+
+        pressedAnew.Clear();
+        return toolsPairs;
+    }
+
+    /// <summary>
+    /// True when the line-up with this pair is on and their screen has said nothing of it for <see cref="LineUpUnheard"/>,
+    /// at most <see cref="KnocksUnheard"/> times in a row, <see cref="LineUpUnheard"/> apart: they are to be knocked for
+    /// again. A word from them starts the count anew.
+    /// </summary>
+    private bool LineUpUnheardBy(string identity, in Seen seen, Intimate.PartnerTools tools)
+    {
+        if (live is not { } work || !tools.TryShareLineUp(seen.ObjectIndex, seen.GameObjectId, out var said, out _) || !said.On)
+            return false;
+
+        if (work.HeardLineUpWithin(identity, (long)LineUpUnheard.TotalMilliseconds))
+        {
+            knocksUnheard.Remove(identity);
+            return false;
+        }
+
+        var count = knocksUnheard.GetValueOrDefault(identity);
+        if (count >= KnocksUnheard)
+            return false;
+
+        knocksUnheard[identity] = count + 1;
+        FileLog.Write($"pairing: {NameOf(identity)}'s screen has said nothing of the line-up for {LineUpUnheard.TotalSeconds:F0} s; knocked for them again");
+        return true;
+    }
+
+    /// <summary> The words of Sync and Line up say whether the partner's screen does the same: what each shared pair in sight knows, from their newest box. </summary>
+    private void TellToolsWhatPairsKnow(PairLive work)
+    {
+        if (deformer.Tools is not { } tools)
+            return;
+
+        pairsKnow.Clear();
+        foreach (var (identity, seen) in here)
+        {
+            if (SharedWith(identity))
+                pairsKnow.Add((seen.ObjectIndex, seen.GameObjectId, work.KnowsOf(identity)));
+        }
+
+        tools.PairsKnow(pairsKnow);
+    }
+
+    // ---- Line up, kept in step with each pair's screen ----
+
+    private readonly List<LineUpIn> lineUpsIn = new();
+
+    /// <summary>
+    /// Every frame, for each pair in sight whom the user shares with: the line-up with them goes into their box once
+    /// either of the two pressed it, and what pairs' screens said of the line-up is handed on. With or without intimate mode, before a plug is in and
+    /// with adult content off. Nothing is said to a pair the user does not share with, and nothing is taken from them.
+    /// </summary>
+    private void LineUpTick(PairLive work)
+    {
+        var tools = deformer.Tools;
+        if (tools == null || !work.Carried)
+            return;
+
+        foreach (var (identity, seen) in here)
+        {
+            if (!SharedWith(identity))
+                continue;
+
+            var shared = tools.TryShareLineUp(seen.ObjectIndex, seen.GameObjectId, out var said, out var dirty);
+            if (work.SayLineUp(identity, shared ? said : null, dirty) && shared && dirty)
+                tools.LineUpTold(seen.ObjectIndex, seen.GameObjectId);
+        }
+
+        lineUpsIn.Clear();
+        work.TakeLineUps(lineUpsIn);
+        foreach (var heard in lineUpsIn)
+        {
+            if (!SharedWith(heard.From) || !here.TryGetValue(heard.From, out var from)
+                || !tools.HearLineUp(from.ObjectIndex, from.GameObjectId, heard.Shared, heard.TheirsWinsTies))
+                continue;
+
+            FileLog.Write($"pairing: {NameOf(heard.From)} changed the line-up {heard.Age} ms ago ({(heard.Shared.On ? "on" : "off")}, {LineUpMath.Describe(heard.Shared.Offset)}, in {(heard.Shared.InSenderFrame ? "their" : "your")} frame)");
+        }
+    }
+
     /// <summary> True for a pair of the character played whom the user shares with. </summary>
     private bool SharedWith(string identity)
     {
@@ -452,27 +700,34 @@ internal sealed class PairService : IDisposable
         if (live == null)
             return;
 
-        // The boxes are for two things, each with its own switch: what hands do (pets and holds), and intimate mode
+        // The boxes are for three things: what hands do (pets and holds, with their own switch), intimate mode
         // (adult content, its own switch and its sharing all on, and only while it could begin, is on, or has just
-        // ended: nothing is asked of the mailbox for it otherwise). With one of the two off the boxes stay for the
-        // other, and the live work is told which, so pets and holds switched off still means none goes out or plays.
+        // ended: nothing is asked of the mailbox for it otherwise), and Sync and Line up with a shared pair close by
+        // or one a line-up was pressed with. With one of them off the boxes stay for the others, and the live work is
+        // told which, so pets and holds switched off still means none goes out or plays.
         var acts = config.ActsEnabled;
         var hearActs = acts && config.AcceptFromPairs;
         var intimate = deformer.Intimate is { Sharing: true, Engaged: true };
+        var tools = ToolsPairs(Environment.TickCount64);
         var tell = new List<PairLink>();
         var hear = new List<PairLink>();
-        if ((acts || intimate) && Identity.Length > 0)
+        if (Identity.Length > 0)
         {
             foreach (var link in links)
             {
                 if (!here.ContainsKey(link.Identity) || !link.IsFor(Identity))
                     continue;
 
+                // Sync and Line up, both ways between shared pairs, only while something was pressed (ToolsPairs).
+                var forTools = tools.Contains(link.Identity);
+                if (!acts && !intimate && !forTools)
+                    continue;
+
                 // A pair the user shares nothing with is told nothing, and nothing of intimate mode is taken from
                 // them; with pairs' setups switched off, nothing of their hands is heard.
                 if (link.Share)
                     tell.Add(link);
-                if (hearActs || (intimate && link.Share))
+                if (hearActs || ((intimate || forTools) && link.Share))
                     hear.Add(link);
             }
         }
@@ -481,6 +736,7 @@ internal sealed class PairService : IDisposable
         foreach (var seen in lastPlayers)
             inSight.Add(seen.Identity);
         live.Update(Identity, device, tell, hear, inSight, acts, hearActs);
+        TellToolsWhatPairsKnow(live);
     }
 
     /// <summary> Writes what the user's hands are doing whenever there is something new, and otherwise every so often for what is due. </summary>

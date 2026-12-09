@@ -51,6 +51,8 @@ internal static class Suites
         new("HandTests", HandTests.Run, 2, Rest),
         new("HandLookTests", HandLookTests.Run, 2, Rest),
         new("HoldSeatedTests", HoldSeatedTests.Run, 2, Rest),
+        new("SeatedTakeTests", SeatedTakeTests.Run, 2, Waiting),
+        new("WalkElbowTests", WalkElbowTests.Run, 2, Wrists),
         new("ClaspChecks", ClaspChecks.Run, 2, Rest),
         new("NaturalHoldTests", NaturalHoldTests.Run, 2, Rest),
         new("HandSwitchTests", HandSwitchTests.Run, 2, Rest),
@@ -106,8 +108,21 @@ internal static class Suites
         new("IntimateModeTests", IntimateModeTests.Run, 13, Wrists),
         new("EnteringTests.RunClimax", EnteringTests.RunClimax, 13, Rest),
         new("EnteringTests.RunTails", EnteringTests.RunTails, 13, Rest),
+        new("EnteringTests.RunPick", EnteringTests.RunPick, 13, Rest),
+        new("PickTests", PickTests.Run, 13, Rest),
+        new("PairLiveTests.RunPick", PairLiveTests.RunPick, 13, Waiting),
+        new("PairLiveTests.RunWire", PairLiveTests.RunWire, 13, Rest),
+        new("ToolsTests", ToolsTests.Run, 13, Rest),
+        new("EnteringTests.RunMouth", EnteringTests.RunMouth, 13, Rest),
+        new("EnteringTests.RunMouthSteady", EnteringTests.RunMouthSteady, 13, Waiting),
+        new("EnteringTests.RunJoin", EnteringTests.RunJoin, 13, Rest),
         new("PaceTests", PaceTests.Run, 13, Waiting),
         new("CueTests", CueTests.Run, 13, Waiting),
+
+        // Sync, with and without intimate mode.
+        new("LoopSyncTests", LoopSyncTests.Run, 13, Waiting),
+        // Line up.
+        new("LineUpTests", LineUpTests.Run, 13, Waiting),
     ];
 
     // What a process that runs some of the suites prints around each, for the one that started it. No check's line begins like this.

@@ -1,6 +1,66 @@
 {
   "versions": [
     {
+      "number": "1.0.0.0",
+      "date": "December 9th 2026",
+      "tagline": "The first full release",
+      "sections": [
+        {
+          "title": "What Entwine does",
+          "items": [
+            "Holding hands: hands that come close take hold. Three or four can close a ring, and walking hand in hand holds through turns.",
+            "Hugs: stand close, face to face, and you hug.",
+            "Touch: a free hand rests on a shoulder, a waist or a head, only where the other allows it.",
+            "Placed hands: drag one of your hands onto someone. It stays while you're close.",
+            "Pet and hold: hold Alt and click someone to pet them. Keep the mouse button down to hold.",
+            "Companions: characters of your own that follow you, hold hands and hug.",
+            "Pairing: pair with friends, or with the people Lightless, Snowcloak or PlayerSync syncs you with. You see each other's parts.",
+            "Adult content (18+, off until you turn it on): plugs and sockets that react to depth, with bulges, jiggle, faces and bodies that respond.",
+            "Intimate mode: starts once you're joined. You set the pace together and finish together.",
+            "Toys: through Intiface Central, they follow along."
+          ]
+        },
+        {
+          "title": "New: Sync and Line up",
+          "items": [
+            "Sync puts your partner's animation in step with yours. Only their body moves, never yours.",
+            "Line up draws your partner on your spot, facing the same way. Nudge them forward, sideways, up or round.",
+            "Both work before anything goes in: the \"In step\" row on the Touch tab, or /entwine sync and /entwine lineup.",
+            "A paired friend's screen does the same. A companion standing in for a paired emote keeps in step by itself."
+          ]
+        },
+        {
+          "title": "New: Intimate",
+          "items": [
+            "The one giving picks vagina or anus in the intimate menu. The plug slides over by itself.",
+            "A plug in the mouth now opens the lips and jaw around it. Switch: Mouth face.",
+            "A free plug bends out of the way against bodies instead of wriggling. Switch: Bends against bodies."
+          ]
+        },
+        {
+          "title": "Hands",
+          "items": [
+            "Seated hand holding no longer takes hold and lets go right away.",
+            "The forearm turns with a held hand, so wrists twist less.",
+            "Smoother elbows when walking hand in hand."
+          ]
+        },
+        {
+          "title": "Look",
+          "items": [
+            "The rows on the Touch tab all work the same way, with a switch for placed hands.",
+            "The guide's title bar and the pair request popup match the rest of the plugin."
+          ]
+        },
+        {
+          "title": "Other",
+          "items": [
+            "Sync, Line up and picking a socket need Entwine 1.0 on both screens. With an older version they work on your screen only."
+          ]
+        }
+      ]
+    },
+    {
       "number": "0.20.1.1",
       "date": "December 9th 2026",
       "tagline": "Pairing works on Linux",

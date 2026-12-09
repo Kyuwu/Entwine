@@ -73,7 +73,7 @@ internal static class HugReturnTests
 
         var (name, most, at) = his.Max();
         var (kickName, kick, kickAt) = his.MaxKick();
-        var ends = Count(world, "Chocola lets go of the hug", from);
+        var ends = Count(world, "Aria Vale lets go of the hug", from);
         t.Check($"hug return: she is not drawn for {away} frames and is drawn again {where}: nothing of his jumps ({name} {most * 100f:F1} cm a frame at most, at {at}; kick {kickName} {kick * 100f:F1} at {kickAt}; {ends} ends)",
             hugged && most < 0.05f && kick < 0.03f);
     }

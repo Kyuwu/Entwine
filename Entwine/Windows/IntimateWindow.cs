@@ -14,9 +14,11 @@ namespace Entwine.Windows;
 /// <see cref="IntimateView"/>, and every press goes back through it; the window keeps nothing but how it eases.
 /// Which buttons do something is the view's to say (MaySlower, MayFaster, MayClimax, MayAgain), never the stage's.
 /// A button that waits (Again after the climax, Climax after Again) fills its ring as it gets ready.
-/// Only with adult content and the mode's own switch on.
+/// At the bottom, for the one whose plug is in, a small row of the other's two sockets to pick between; for the one
+/// entered, the name of the one in use. Under that, always, Sync and Line up (IntimateWindow.Tools.cs). Only with
+/// adult content and the mode's own switch on.
 /// </summary>
-internal sealed class IntimateWindow : Window
+internal sealed partial class IntimateWindow : Window
 {
     /// <summary> How wide the menu's contents are, before scaling. </summary>
     private const float Width = 300f;
@@ -33,11 +35,14 @@ internal sealed class IntimateWindow : Window
     /// <summary> For the offline preview's checks: where the middle of each thing to press was drawn last. </summary>
     internal Vector2 SlowerAt, FasterAt, MiddleAt, PinAt, CloseAt;
 
+    /// <summary> For the offline preview's checks: where the middle of each of the two sockets was drawn last, while the row shows. </summary>
+    internal readonly Vector2[] SocketAt = new Vector2[2];
+
     // The meter as it is drawn, on its way to the pace: so a step fills in rather than jumps.
     private float shownSteps = -1f;
 
     // The line of status as it was last made, so the same moment does not make a new string every frame.
-    private (IntimateStage Stage, IntimateBy By, IntimateMove Move, bool InStep, string Partner, bool MayAgain, string Note, bool Fresh) statusFor;
+    private (IntimateStage Stage, IntimateBy By, IntimateMove Move, bool InStep, string Partner, bool MayAgain, string Note, bool Fresh, string Sockets, bool SocketsFresh, (string Note, bool Fresh, int Number) Tools) statusFor;
     private string status = string.Empty;
 
     // What was pressed last as the menu last saw it, and how long ago that changed: a press shows in the line of
@@ -102,6 +107,7 @@ internal sealed class IntimateWindow : Window
         DrawPace();
         DrawMiddle();
         DrawStatus();
+        DrawTools(DrawSockets());
     }
 
     // ---- who ----
@@ -132,7 +138,7 @@ internal sealed class IntimateWindow : Window
         // Under the name: whether both screens show the same, in a few words.
         var second = min.Y + line + 4f * S;
         list.AddCircleFilled(new Vector2(textX + 4f * S, second + line * 0.5f + 1f * S), 3f * S, Theme.U32(view.InStep ? Theme.Good : Theme.Faint), 12);
-        list.AddText(new Vector2(textX + 13f * S, second), Theme.U32(Theme.Muted), view.InStep ? "Both screens in step" : "Only on your screen");
+        list.AddText(new Vector2(textX + 13f * S, second), Theme.U32(Theme.Muted), view.InStep ? SharedPace : "Only on your screen");
 
         ImGui.SetCursorScreenPos(new Vector2(min.X + width - controls, min.Y + (height - frame) * 0.5f));
         PinAt = ImGui.GetCursorScreenPos() + new Vector2(frame * 0.5f);
@@ -151,6 +157,9 @@ internal sealed class IntimateWindow : Window
         ImGui.Dummy(new Vector2(width, height));
         ImGui.Dummy(new Vector2(0f, 1f * S));
     }
+
+    /// <summary> Under the name while the partner's screen follows: the pace is the same on both. </summary>
+    internal const string SharedPace = "Same pace on both screens";
 
     // ---- the pace ----
 
@@ -450,7 +459,7 @@ internal sealed class IntimateWindow : Window
             pressAge += dt;
 
         var fresh = pressAge < PressShows;
-        var key = (view.Stage, view.LastBy, view.LastMove, view.InStep, view.Partner, view.MayAgain, view.Note, fresh);
+        var key = (view.Stage, view.LastBy, view.LastMove, view.InStep, view.Partner, view.MayAgain, view.Note, fresh, view.SocketNote, view.SocketNoteFresh, (view.ToolNote, view.ToolNoteFresh, view.PressNumber));
         if (key != statusFor || status.Length == 0)
         {
             statusFor = key;
@@ -468,18 +477,29 @@ internal sealed class IntimateWindow : Window
     /// <param name="fresh"> Something was pressed a moment ago: that comes before a note. </param>
     private string StatusText(bool fresh)
     {
+        // While either can press something: a press for a socket out of reach a moment ago comes first, then a
+        // press of Sync or Line up, here or on the partner's screen.
+        var open = view.Stage is IntimateStage.Going or IntimateStage.After;
+        if (open && view.SocketNoteFresh && view.SocketNote.Length > 0)
+            return view.SocketNote;
+        if (open && view.ToolNoteFresh && view.ToolNote.Length > 0)
+            return view.ToolNote;
+
+        // Why the line-up let go by itself, for a few seconds: after a pace press and a socket note, before any other note.
+        var letGo = !view.ToolNoteFresh ? view.ToolNote : string.Empty;
         var them = FirstName(view.Partner);
         var theirs = view.LastBy == IntimateBy.Them && them.Length > 0;
         return view.Stage switch
         {
             IntimateStage.BuildUp => "Faster now. Slower holds back.",
             IntimateStage.Climax => view.InStep ? "Both of you, now." : "Now.",
+            IntimateStage.After when letGo.Length > 0 => letGo,
             IntimateStage.After when !view.MayAgain => "Resting.",
             IntimateStage.After => view.InStep ? "Resting. Either of you can go again." : "Resting. Go again when you like.",
 
             // Going at a pace: a press of a moment ago comes first, for a few seconds; then what cannot work right
             // now, or else what either of the two can do.
-            _ when !fresh => view.Note.Length > 0 ? view.Note : Idle(),
+            _ when !fresh => view.SocketNote.Length > 0 ? view.SocketNote : letGo.Length > 0 ? letGo : view.Note.Length > 0 ? view.Note : Idle(),
             _ => view.LastMove switch
             {
                 IntimateMove.Slower => theirs ? $"{them} slowed down." : "You slowed down.",
@@ -492,6 +512,110 @@ internal sealed class IntimateWindow : Window
     }
 
     private string Idle() => view.InStep ? "Either of you can set the pace." : "You set the pace.";
+
+    // ---- which socket ----
+
+    /// <summary> What the row of sockets is called, beside it. </summary>
+    private const string SocketsLabel = "Into";
+
+    /// <summary> Under the row of sockets while the partner's Entwine is from before socket picks. </summary>
+    internal const string SocketsHereOnlyWords = "Only on your screen: they need Entwine 1.0.";
+
+    /// <summary>
+    /// At the bottom: for the one whose plug is in, the other's two sockets as one small bar of two, the one picked
+    /// (or else the one in use) lit; for the one entered, the name of the one in use. Nothing when there is nothing
+    /// to pick between. True when it drew anything, and with it the faint line above.
+    /// </summary>
+    private bool DrawSockets()
+    {
+        if (!view.ShowSockets && view.SocketUsed.Length == 0)
+            return false;
+
+        // A faint line between the status and the row: the row is about the two bodies, not about the pace.
+        var width = Width * S;
+        var line = ImGui.GetTextLineHeight();
+        var list = ImGui.GetWindowDrawList();
+        var top = ImGui.GetCursorScreenPos() + new Vector2(0f, 6f * S);
+        list.AddLine(top, top + new Vector2(width, 0f), Theme.U32(Theme.Line, 0.55f));
+        ImGui.Dummy(new Vector2(width, 13f * S));
+        var min = ImGui.GetCursorScreenPos();
+        var height = ImGui.GetFrameHeight();
+        var labelY = MathF.Round(min.Y + (height - line) * 0.5f);
+        list.AddText(new Vector2(min.X, labelY), Theme.U32(Theme.Faint), SocketsLabel);
+
+        if (!view.ShowSockets)
+        {
+            // The one entered sees which one is used, and nothing to press.
+            var used = Ui.Fit(view.SocketUsed, width * 0.6f);
+            list.AddText(new Vector2(min.X + width - ImGui.CalcTextSize(used).X, labelY), Theme.U32(Theme.Text), used);
+            ImGui.Dummy(new Vector2(width, height));
+            return true;
+        }
+
+        // Both the same width, wide enough for the longer name, and never more than the room beside the label.
+        var labelWidth = ImGui.CalcTextSize(SocketsLabel).X + 16f * S;
+        var each = MathF.Max(ImGui.CalcTextSize(view.SocketNames[0]).X, ImGui.CalcTextSize(view.SocketNames[1]).X) + 30f * S;
+        each = MathF.Floor(Math.Clamp(each, 76f * S, (width - labelWidth) * 0.5f));
+        var barMin = new Vector2(min.X + width - each * 2f, min.Y);
+        var rounding = height * 0.5f;
+        var enabled = view.MayPickSocket;
+        var strength = enabled ? 1f : 0.45f;
+        list.AddRectFilled(barMin, barMin + new Vector2(each * 2f, height), Theme.U32(Theme.Card, strength), rounding);
+
+        var lit = view.SocketPicked >= 0 ? view.SocketPicked : view.SocketIn;
+        var inset = 2f * S;
+        for (var i = 0; i < 2; i++)
+        {
+            var from = new Vector2(barMin.X + each * i, barMin.Y);
+            SocketAt[i] = from + new Vector2(each, height) * 0.5f;
+            ImGui.SetCursorScreenPos(from);
+            ImGui.PushID(i);
+            var clicked = ImGui.InvisibleButton("socket", new Vector2(each, height)) && enabled;
+            ImGui.PopID();
+            var hovered = enabled && ImGui.IsItemHovered();
+            var on = lit == i;
+            var reach = view.SocketReach[i] || view.SocketIn == i;
+
+            var boxMin = from + new Vector2(inset);
+            var boxMax = from + new Vector2(each - inset, height - inset);
+            var boxRounding = (height - inset * 2f) * 0.5f;
+            if (on)
+            {
+                list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.Raised, strength), boxRounding);
+                list.AddRect(boxMin, boxMax, Theme.U32(Theme.Pink, 0.85f * strength), boxRounding, ImDrawFlags.None, 1.2f * S);
+                if (enabled)
+                    Ui.Glow(list, boxMin, boxMax, boxRounding, Theme.Pink, 0.6f, 2);
+            }
+            else if (hovered)
+            {
+                list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.RaisedHover, 0.5f), boxRounding);
+            }
+
+            var name = Ui.Fit(view.SocketNames[i], each - 12f * S);
+            var size = ImGui.CalcTextSize(name);
+            var ink = on ? Theme.Text : reach ? Theme.Muted : Theme.Faint;
+            list.AddText(new Vector2(MathF.Round(from.X + (each - size.X) * 0.5f), MathF.Round(from.Y + (height - size.Y) * 0.5f)), Theme.U32(ink, strength * (on || reach ? 1f : 0.6f)), name);
+
+            if (hovered && !on)
+                Ui.Tooltip(!reach ? "Out of reach right now." : view.SocketsHereOnly ? $"Goes over to this one.\n{SocketsHereOnlyWords}" : "Goes over to this one.");
+            if (clicked && !on)
+                view.PickSocket?.Invoke(i);
+        }
+
+        ImGui.SetCursorScreenPos(min);
+        ImGui.Dummy(new Vector2(width, height));
+
+        // A pick that does not reach the partner's screen: said under the row, so it never seems to be shared.
+        if (view.SocketsHereOnly)
+        {
+            var words = Ui.Fit(SocketsHereOnlyWords, width);
+            var at = ImGui.GetCursorScreenPos() + new Vector2(width - ImGui.CalcTextSize(words).X, 2f * S);
+            list.AddText(at, Theme.U32(Theme.Faint), words);
+            ImGui.Dummy(new Vector2(width, line + 2f * S));
+        }
+
+        return true;
+    }
 
     /// <summary> The first of somebody's names: "Mira" of "Mira Sol". </summary>
     private static string FirstName(string name)

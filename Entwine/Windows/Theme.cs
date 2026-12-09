@@ -224,6 +224,9 @@ internal static class Theme
     private static int colours;
     private static int vars;
 
+    /// <summary> The room left and right of the words on a framed control, before scaling. </summary>
+    private const float FramePadX = 9f;
+
     /// <summary> Where the size of everything comes from: Dalamud's own setting, unless whoever hosts the windows says otherwise. </summary>
     public static Func<float> ScaleSource = static () => ImGuiHelpers.GlobalScale;
 
@@ -294,9 +297,14 @@ internal static class Theme
 
         var scale = Scale;
         Var(ImGuiStyleVar.WindowPadding, new Vector2(12f, 12f) * scale);
-        Var(ImGuiStyleVar.FramePadding, new Vector2(9f, 5f) * scale);
+        Var(ImGuiStyleVar.FramePadding, new Vector2(FramePadX, 5f) * scale);
         Var(ImGuiStyleVar.ItemSpacing, new Vector2(8f, 7f) * scale);
-        Var(ImGuiStyleVar.ItemInnerSpacing, new Vector2(6f, 4f) * scale);
+
+        // Dalamud lines up its own title-bar buttons (the window menu, and a window's extra buttons) from the right
+        // edge, ItemInnerSpacing.X apart, but leaves out the FramePadding.X that ImGui keeps right of the close
+        // button. With the inner spacing any narrower than the frame padding, the first of them lands on the close
+        // button. As wide as the frame padding, they sit just as they do in Dalamud's own windows.
+        Var(ImGuiStyleVar.ItemInnerSpacing, new Vector2(FramePadX, 4f) * scale);
         Var(ImGuiStyleVar.IndentSpacing, 20f * scale);
         Var(ImGuiStyleVar.ScrollbarSize, 10f * scale);
         Var(ImGuiStyleVar.GrabMinSize, 9f * scale);

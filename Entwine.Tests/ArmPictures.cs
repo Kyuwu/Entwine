@@ -9,9 +9,10 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Whole arms and bodies drawn from a few sides, for judging by eye what the arms do in a hold (0.18 report: "breaking
-/// arms"): walking hand in hand with a companion of the user's size and a bigger one, face to face with both hands,
-/// side by side, seated, and three and four in a ring. "arms-pictures FOLDER WORD" writes FOLDER\arms-NAME-WORD.png.
+/// Whole arms and bodies drawn from a few sides, for judging by eye what the arms do in a hold, such as an arm that
+/// looks broken: walking hand in hand with a companion of the user's size and a bigger one, face to face with both
+/// hands, side by side, seated, and three and four in a ring. "arms-pictures FOLDER WORD" writes
+/// FOLDER\arms-NAME-WORD.png.
 /// </summary>
 internal static class ArmPictures
 {

@@ -62,6 +62,9 @@ internal static class IntimateBridge
             // Off: the menu does not draw. Its buttons are deaf all the same.
             view.MaySlower = view.MayFaster = view.MayClimax = view.MayAgain = false;
             view.InStep = false;
+            view.ShowSockets = view.MayPickSocket = view.SocketsHereOnly = false;
+            view.SocketUsed = view.SocketNote = string.Empty;
+            view.SocketNoteFresh = false;
             return;
         }
 
@@ -98,9 +101,52 @@ internal static class IntimateBridge
             IntimateDid.Climax => IntimateMove.Climax,
             IntimateDid.HeldBack => IntimateMove.HeldBack,
             IntimateDid.Again => IntimateMove.Again,
+
+            // Sync and Line up are not changes of the flow: their presses show from the partner's ToolsView.
             _ => IntimateMove.None,
         };
+        FillSockets(view, state, now);
+
+        // With a partner whose Entwine is from before socket picks, a pick moves the plug only on this screen.
+        view.SocketsHereOnly = view.ShowSockets && inStep && !state.PartnerTakesPicks;
     }
+
+    /// <summary>
+    /// The row of sockets: for the one whose plug is in, while the body entered has both, the two by name, which the
+    /// plug is in, which was picked and which are in reach; for the one entered, only the name of the one in use.
+    /// Nothing while the plug is in another socket of that body, such as its mouth.
+    /// </summary>
+    private static void FillSockets(IntimateView view, IntimateState state, long now)
+    {
+        var sockets = state.Sockets;
+        view.ShowSockets = state.Gives && sockets.Shows;
+        view.SocketNames[0] = sockets.NameOf(SocketPick.Vagina);
+        view.SocketNames[1] = sockets.NameOf(SocketPick.Anus);
+        view.SocketIn = IndexOf(sockets.In);
+        view.SocketPicked = IndexOf(state.Socket.Pick);
+        view.SocketReach[0] = sockets.InReach(SocketPick.Vagina);
+        view.SocketReach[1] = sockets.InReach(SocketPick.Anus);
+        view.MayPickSocket = state.MayPick(now);
+        view.SocketNote = state.SocketNote(now);
+        view.SocketNoteFresh = view.SocketNote.Length > 0 && state.SocketNoteFresh(now);
+        view.SocketUsed = !state.Gives && sockets.Shows ? sockets.NameOf(sockets.In) : string.Empty;
+    }
+
+    /// <summary> Where a socket is in the menu's row: 0 for the vagina, 1 for the anus, -1 for neither. </summary>
+    public static int IndexOf(SocketPick pick) => pick switch
+    {
+        SocketPick.Vagina => 0,
+        SocketPick.Anus => 1,
+        _ => -1,
+    };
+
+    /// <summary> The socket at a place in the menu's row. </summary>
+    public static SocketPick PickAt(int index) => index switch
+    {
+        0 => SocketPick.Vagina,
+        1 => SocketPick.Anus,
+        _ => SocketPick.None,
+    };
 
     /// <summary> The menu's stage for a moment of the flow: the short lead after the press counts as the build-up it leads into. </summary>
     public static IntimateStage StageOf(in IntimateTimes times) => times.Phase switch
@@ -117,7 +163,8 @@ internal static class IntimateBridge
     /// (Deformer.Gate) and at the clock's moment. <paramref name="pressed"/> hears of each press that changed anything,
     /// after the lock is let go.
     /// </summary>
-    public static void Wire(IntimateView view, IntimateState state, object gate, Func<long> clock, Action<IntimateButton>? pressed = null)
+    /// <param name="picked"> Hears of each press on the row of sockets that was taken or was out of reach, after the lock is let go. </param>
+    public static void Wire(IntimateView view, IntimateState state, object gate, Func<long> clock, Action<IntimateButton>? pressed = null, Action<SocketPick, PickResult>? picked = null)
     {
         void Press(IntimateButton button)
         {
@@ -133,6 +180,16 @@ internal static class IntimateBridge
         view.Faster = () => Press(IntimateButton.Faster);
         view.Climax = () => Press(IntimateButton.Climax);
         view.Again = () => Press(IntimateButton.Again);
+        view.PickSocket = index =>
+        {
+            var socket = PickAt(index);
+            PickResult result;
+            lock (gate)
+                result = state.Pick(socket, clock());
+
+            if (result is PickResult.Taken or PickResult.OutOfReach)
+                picked?.Invoke(socket, result);
+        };
     }
 
     // ---- what the engine saw ----
@@ -188,6 +245,30 @@ internal static class IntimateBridge
         if (!member.Setup.ClimaxFace)
             body.Face = 0f;
         return body;
+    }
+
+    // ---- which socket ----
+
+    /// <summary>
+    /// The socket picked in the menu, for one body this frame: on the body whose plug is in, the pick and the body it
+    /// goes into; nothing on any other body, and nothing at all while intimate mode is not on.
+    /// </summary>
+    public static (SocketPick Pick, Member? In) PickFor(IntimateState state, Member member, Member? own)
+    {
+        if (!state.Active || own == null || state.Socket.Pick == SocketPick.None || state.Partner is not Member partner)
+            return default;
+
+        var (giver, taker) = state.Gives ? (own, partner) : (partner, own);
+        return ReferenceEquals(member, giver) ? (state.Socket.Pick, taker) : default;
+    }
+
+    /// <summary> The two sockets of the body entered, as the plug that is in has them after the last step; nothing while intimate mode is not on. </summary>
+    public static PickSockets SocketsOf(IntimateState state, Member? own)
+    {
+        if (!state.Active || own == null || state.Partner is not Member partner)
+            return default;
+
+        return state.Gives ? LinkEngine.SocketsFor(own, partner) : LinkEngine.SocketsFor(partner, own);
     }
 
     /// <summary> Takes the climax off every body again, as when intimate mode has faded out. </summary>

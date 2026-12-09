@@ -131,4 +131,47 @@ internal sealed unsafe class Screen
         raster.Draw(ImGui.GetDrawData(), textures);
         Png.Save(path, Width, Height, raster.ToRgba());
     }
+
+    /// <summary>
+    /// Saves pieces of the last frame, each made bigger by a whole number, one under the other: to look closely at
+    /// something small, such as the buttons of a title bar. Call after <see cref="Save"/>, which draws the frame.
+    /// </summary>
+    public void SaveCrops(string path, int zoom, params (Vector2 Min, Vector2 Max)[] pieces)
+    {
+        var whole = raster.ToRgba();
+        const int gap = 6;
+        var width = 0;
+        var height = 0;
+        foreach (var (min, max) in pieces)
+        {
+            width = Math.Max(width, (int)(max.X - min.X) * zoom);
+            height += (int)(max.Y - min.Y) * zoom + gap;
+        }
+
+        var rgba = new byte[width * height * 4];
+        for (var i = 0; i < rgba.Length; i += 4)
+            (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]) = ((byte)18, (byte)18, (byte)22, (byte)255);
+
+        var top = 0;
+        foreach (var (min, max) in pieces)
+        {
+            var (x0, y0) = ((int)min.X, (int)min.Y);
+            var (w, h) = ((int)(max.X - min.X), (int)(max.Y - min.Y));
+            for (var y = 0; y < h * zoom; y++)
+            {
+                for (var x = 0; x < w * zoom; x++)
+                {
+                    var (sx, sy) = (x0 + x / zoom, y0 + y / zoom);
+                    if (sx < 0 || sy < 0 || sx >= Width || sy >= Height)
+                        continue;
+
+                    Array.Copy(whole, (sy * Width + sx) * 4, rgba, ((top + y) * width + x) * 4, 4);
+                }
+            }
+
+            top += h * zoom + gap;
+        }
+
+        Png.Save(path, width, height, rgba);
+    }
 }

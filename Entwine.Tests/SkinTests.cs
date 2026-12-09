@@ -190,17 +190,18 @@ internal static partial class SkinTests
 
     // ---- the checks ----
 
-    /// <summary> Model files of body mods in the user's Penumbra folder, only ever read, where they are on this computer. </summary>
-    private static readonly string[] RealModels =
-    [
-        @"E:\DAWNTRAILMODS\Rue+\common\52\c0201e0000_top.mdl",
-        @"E:\DAWNTRAILMODS\Rue+\common\60\c0201e0000_dwn.mdl",
-        @"E:\DAWNTRAILMODS\Bibo+\Breasts - Emperor's New Chest\Nude - Small\chara\equipment\e0279\model\c0201e0279_top.mdl",
-        @"E:\DAWNTRAILMODS\(rue) latex bodysuit (1)\chest option\l--flat nips\chara\equipment\e0728\model\c0201e0728_top.mdl",
-    ];
+    /// <summary>
+    /// Files of body mods on this computer, only ever read: those named in the environment variable ENTWINE_SKIN_FILES,
+    /// separated by semicolons. Without it the checks that need them are left out.
+    /// </summary>
+    private static readonly string[] SkinFiles = (Environment.GetEnvironmentVariable("ENTWINE_SKIN_FILES") ?? string.Empty)
+        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    /// <summary> A body mod's own reshaping table, only ever read. </summary>
-    private const string RealTable = @"E:\DAWNTRAILMODS\Rue+\common\17\human.pbd";
+    /// <summary> The model files among them: first a Rue+ body's chest and legs (c0201e0000_top.mdl, c0201e0000_dwn.mdl), then any other body models. </summary>
+    private static readonly string[] RealModels = SkinFiles.Where(f => f.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    /// <summary> That body mod's own reshaping table among them (human.pbd), or none. </summary>
+    private static readonly string RealTable = SkinFiles.FirstOrDefault(f => f.EndsWith(".pbd", StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
 
     public static void Run(T t)
     {
@@ -360,7 +361,7 @@ internal static partial class SkinTests
 
         // Measured on the skeleton the game has for that kind of body.
         var bind = TexToolsBind(Path.Combine(TexToolsSkeletons, "c0201b0001.skel"));
-        if (bind == null || !File.Exists(RealModels[0]) || !File.Exists(RealModels[1]))
+        if (bind == null || RealModels.Length < 2 || !File.Exists(RealModels[0]) || !File.Exists(RealModels[1]))
         {
             Console.WriteLine("note  skin: TexTools' skeleton or the Rue+ files are not on this computer: the measure of a real body is not checked");
             return;
@@ -453,10 +454,11 @@ internal static partial class SkinTests
         t.Check("skin: nothing at all, or too little to be a model file, is refused too", MdlGeometry.Parse(null, out _) == null && MdlGeometry.Parse(new byte[10], out _) == null);
     }
 
-    /// <summary> The first 68 bytes of a model file and some more, for when no real one is here: refused all the same. </summary>
+    /// <summary> A model file's first bytes and noise after them, for when no real one is here: refused all the same, whole or cut short. </summary>
     private static byte[] MadeUpFile()
     {
         var data = new byte[2000];
+        new Random(5).NextBytes(data);
         BitConverter.GetBytes(MdlGeometry.Version6).CopyTo(data, 0);
         return data;
     }

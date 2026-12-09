@@ -6,10 +6,10 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Holding hands only where it looks like holding hands, as asked for after a clip from the game: two face to face
-/// held right in right and left in left with their arms crossed, and once one had turned round her hand was held
-/// behind her own back. The first body stands at the origin facing +Z, its right hand at -X. Hands take hold from
-/// further off than usual here, so every pair of hands is on offer and only the rules decide.
+/// Holding hands only where it looks like holding hands: not two face to face holding right in right and left in left
+/// with their arms crossed, and not, once one has turned round, her hand held behind her own back. The first body
+/// stands at the origin facing +Z, its right hand at -X. Hands take hold from further off than usual here, so every
+/// pair of hands is on offer and only the rules decide.
 /// </summary>
 internal static unsafe class NaturalHoldTests
 {
@@ -65,7 +65,7 @@ internal static unsafe class NaturalHoldTests
     }
 
     /// <summary>
-    /// The clip: right hand in right hand between two face to face, she a step over to his right, where right in right
+    /// Right hand in right hand between two face to face, she a step over to his right, where right in right
     /// does not cross (straight across it would: see Paired). The two left hands, the only ones free, do not take hold
     /// across that.
     /// </summary>
@@ -128,7 +128,7 @@ internal static unsafe class NaturalHoldTests
     }
 
     /// <summary>
-    /// The clip's second half: the other stands behind her, and the only hand of his in reach of her left hand would
+    /// The other stands behind her, and the only hand of his in reach of her left hand would
     /// take it to the middle of her back. No hold forms, and her arm hangs as the animation has it.
     /// </summary>
     private static void NotBehindTheBack(T t)

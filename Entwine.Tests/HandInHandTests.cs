@@ -6,10 +6,10 @@ using System.Linq;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Seen in the game (0.18, walking with a companion that "Holds my hand when walking"): "its still trying weird hand
-/// holds", "and breaking arms". Side by side both pairs of hands took hold at once, same-side pairs too, holds came and
-/// went every second or two, an arm went behind the back or across the body to hold the companion's hand, and elbows
-/// bent the wrong way. Kept from coming back: which pairs hold and how often holds come and go (<see cref="PairScan"/>),
+/// Walking with a companion that holds the user's hand ("Holds my hand when walking"), what can go wrong: side by side
+/// both pairs of hands taking hold at once, same-side pairs too, holds coming and going every second or two, an arm
+/// going behind the back or across the body to hold the companion's hand, and elbows bending the wrong way. Kept from
+/// coming back: which pairs hold and how often holds come and go (<see cref="PairScan"/>),
 /// and what the held arms do (<see cref="ArmScan"/>), at 30, 60 and 144 frames a second.
 /// </summary>
 internal static class HandInHandTests
@@ -41,9 +41,9 @@ internal static class HandInHandTests
     }
 
     /// <summary>
-    /// Seen in the review of 0.19.1's fix: walking hand in hand let go and took hold again on every steering turn of 10 to
-    /// 45 degrees, and a companion 1.33 times the user's size lost its hold every 5 to 8 seconds. The scenes of that
-    /// review (<see cref="SteerWalks"/>), each held to <see cref="SteerWalks.Checks"/>: walking with ordinary steering
+    /// Walking hand in hand could let go and take hold again on every steering turn of 10 to 45 degrees, and a
+    /// companion 1.33 times the user's size could lose its hold every 5 to 8 seconds. The steering scenes
+    /// (<see cref="SteerWalks"/>), each held to <see cref="SteerWalks.Checks"/>: walking with ordinary steering
     /// takes hold at most twice a minute after the first time and holds firmly at least 85 percent of the time the two
     /// are beside each other, at 30, 60 and 144 frames a second.
     /// </summary>
@@ -59,10 +59,10 @@ internal static class HandInHandTests
     }
 
     /// <summary>
-    /// The 0.19 wrist check's companion whose hand comes from above (HoldWristTests: the user 30 cm lower, the companion
+    /// The wrist check's companion whose hand comes from above (HoldWristTests: the user 30 cm lower, the companion
     /// x1.15, walk-holding), as far out as the host walks one of these two bodies hand in hand (see HandInHand.BesideFor).
     /// 42 cm beside, as that check has it, the user's arm could only meet the hand folded up at the shoulder, so the hold
-    /// stays loose there; out where the host walks it, it holds, palm to palm, and the wrists keep to 0.19's checks.
+    /// stays loose there; out where the host walks it, it holds, palm to palm, and the wrists keep to the wrist checks.
     /// </summary>
     private static void FromAbove(T t)
     {
@@ -84,7 +84,7 @@ internal static class HandInHandTests
             var r = HoldWristTests.Play(spaced, fps)!;
             var w = r.Worst;
             var seconds = r.Held / fps;
-            t.Check(N($"hand in hand, a companion from above, {beside * 100f:F0} cm out as the host walks it, at {fps:F0}: holds ({seconds:F1} s firmly), palm to palm ({r.PalmApart * 100f:F1} cm apart at most, {r.OnForearm * 100f:F1} cm nearer a forearm), wrists as 0.19 checks them ({w.Past:F1} past, {w.Flicks} flicks, step {w.Step:F1} changing by {w.Jolt:F1}, wrung {w.Wring:F0}; {r.Where})"),
+            t.Check(N($"hand in hand, a companion from above, {beside * 100f:F0} cm out as the host walks it, at {fps:F0}: holds ({seconds:F1} s firmly), palm to palm ({r.PalmApart * 100f:F1} cm apart at most, {r.OnForearm * 100f:F1} cm nearer a forearm), wrists as the wrist checks have them ({w.Past:F1} past, {w.Flicks} flicks, step {w.Step:F1} changing by {w.Jolt:F1}, wrung {w.Wring:F0}; {r.Where})"),
                 seconds > 2f && r.PalmApart < 0.1f && r.OnForearm <= 0.005f && w.Past <= 0.5f && w.Flicks == 0 && w.Jolt < 10f && w.Step < 18f && w.Wring < HoldWristTests.HeldWringMost);
         }
     }
@@ -157,7 +157,7 @@ internal static class HandInHandTests
 
         // A bigger companion, arms swinging wide in and out of step. As far out as the host walks one of that size (see
         // HandInHand.BesideFor): one hold, taken once, never let go, and steady: no firm hold shorter than a second, as a
-        // hold that eases off and back with every step shows (the 0.19 review: 19 of 20 holds under a second). Closer
+        // hold that eases off and back with every step shows (19 of 20 holds under a second where it did). Closer
         // in, as far apart as two of these shoulders stand, the arms could only meet strained: a steady hold or none, but
         // never one that comes and goes with every step.
         foreach (var (scale, what) in new[] { (1.33f, "walk, B left {0} cm, B x1.33, in step +3.1, swing x1.4"), (1.45f, "walk, B left {0} cm, B x1.45, in step +3.1"), (1.33f, "run, B left {0} cm, B x1.33") })
@@ -203,7 +203,7 @@ internal static class HandInHandTests
     /// <summary> The same walking hand in hand. </summary>
     private const float WalkBehindMost = Entwine.Deform.LinkEngine.WalkUpperBackMost + Entwine.Deform.LinkEngine.WalkUpperBackOver + 1f;
 
-    /// <summary> How far an elbow moves in a frame at 60 frames a second beyond the animation, at most, in millimetres; and how far round its hinge goes, in degrees (0.19: 30.8 on the companion's walks). </summary>
+    /// <summary> How far an elbow moves in a frame at 60 frames a second beyond the animation, at most, in millimetres; and how far round its hinge goes, in degrees. </summary>
     private const float ElbowStepMost = 60f, HingeStepMost = 22f;
 
     /// <summary> Frames with the wrist behind the back, at most, as one turns right round and the hold lets go. </summary>
@@ -235,8 +235,8 @@ internal static class HandInHandTests
             t.Check(N($"{name}: no elbow bends the wrong way or folds past what an elbow does ({w.WrongFrames} frames the wrong way, hinge {w.Hinge:F0} degrees at most; {w.Folded} folded, flex {w.Flex:F0} at most)"),
                 w.WrongFrames == 0 && w.Folded == 0);
             // Walking hand in hand the shoulder keeps well within what it does (LinkEngine.WalkUpperBackMost); any other
-            // hold as far as a shoulder goes (LinkEngine.UpperBackMost). The approved seated left hand in left hand look
-            // holds her hand round behind her back, as 0.19 does (70 frames there).
+            // hold as far as a shoulder goes (LinkEngine.UpperBackMost). The seated left hand in left hand hold keeps
+            // her hand round behind her back, as wanted (70 frames there).
             var most = companion ? WalkBehindMost : BehindMost;
             var backMost = scene.Name.Contains("left hand in left hand", StringComparison.Ordinal) ? int.MaxValue : BackFramesMost;
             t.Check(N($"{name}: the upper arm stays within what a shoulder does ({w.Behind:F0} degrees behind at most, {most:F0} allowed; {w.BehindFrames} frames past {ArmScan.BehindMost:F0}), the wrist out of the back ({w.BackFrames} frames behind it)"),

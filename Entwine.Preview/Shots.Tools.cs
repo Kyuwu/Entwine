@@ -1,0 +1,729 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Windowing;
+using Entwine.Deform;
+using Entwine.Tests;
+using Entwine.Windows;
+
+namespace Entwine.Preview;
+
+/// <summary>
+/// Sync and Line up as people see them: the intimate menu's bottom row (for the one entered and the giver, synced
+/// here and on the partner's screen, dim without a loop, lined up with the nudges open and hidden, with a companion,
+/// let go, during the climax, a long name, large) and the Touch card's "In step" row (nobody close, someone close,
+/// synced, lined up, a companion, large, a long name). The menu is filled by the real flow on a made-up clock, the
+/// row's own view by hand, as the windows only ever read it. And the checks: every button reaches what it does
+/// once, a held nudge goes again 8 times a second after 0.4 s, a dim button does nothing, the status line's order,
+/// the heights, everything fits with a long name and large, and the Touch card's other rows stay as they were.
+/// </summary>
+internal static partial class Shots
+{
+    private static int toolsPassed, toolsFailed;
+
+    private static void ToolsCheck(string name, bool ok)
+    {
+        if (ok)
+        {
+            toolsPassed++;
+            return;
+        }
+
+        toolsFailed++;
+        Console.WriteLine($"FAIL  sync and line up: {name}");
+    }
+
+    /// <summary> Returns how many of the checks failed. </summary>
+    private static int Tools()
+    {
+        (toolsPassed, toolsFailed) = (0, 0);
+        ToolsMenuShots();
+        ToolsMenuClicks();
+        ToolsMenuStatus();
+        ToolsMenuSizes();
+        ToolsCardShots();
+        ToolsCardChecks();
+        Console.WriteLine($"sync and line up, the menu and the Touch card: {toolsPassed} passed, {toolsFailed} failed");
+        return toolsFailed;
+    }
+
+    // ---- views filled by hand ----
+
+    private const string SyncReady = ToolsView.SyncWords + "\nTheir screen does the same.";
+
+    /// <summary> Both can be pressed, with a pair whose Entwine knows both. </summary>
+    private static void Ready(ToolsView tools, string partner = "Mira Sol", bool companion = false)
+    {
+        tools.Partner = partner;
+        tools.Companion = companion;
+        tools.Here = true;
+        tools.MaySync = true;
+        tools.SyncTip = companion ? ToolsView.SyncWords + "\nOnly on your screen." : SyncReady;
+        var line = tools.LineUp;
+        (line.May, line.Both, line.Alone, line.Partner, line.WhyNot) = (true, !companion, companion, ToolsView.FirstName(partner), string.Empty);
+    }
+
+    /// <summary> Lined up, nudged a little: 3 cm ahead, 2 cm left, level, 14 degrees left. </summary>
+    private static readonly LineUpOffset Nudged = new(0.03f, -0.02f, 0f, 14f);
+
+    /// <summary> The menu at a moment of the real flow, with the bottom row as <paramref name="tools"/> fills it. </summary>
+    private static IntimateView ToolsMoment(Action<ToolsView> tools, Action<IntimateRun>? then = null, string partner = "Mira Sol", bool paired = true, bool gives = true, PickSockets? sockets = null)
+    {
+        var run = new IntimateRun { PartnerName = partner, Paired = paired, Gives = gives, Sockets = sockets ?? BothInReach }.Begin();
+        then?.Invoke(run);
+        lock (run.Gate)
+            run.Fill();
+        Ready(run.View.Tools, partner, !paired);
+        tools(run.View.Tools);
+        return run.View;
+    }
+
+    // ---- the menu's pictures ----
+
+    private static void ToolsMenuShots()
+    {
+        var entered = BothInReach with { In = SocketPick.Vagina };
+        var shots = new (string File, string Caption, IntimateView View)[]
+        {
+            ("intimate-menu-tools-1-receiver", "1  The one entered", ToolsMoment(_ => { }, gives: false, sockets: entered)),
+            ("intimate-menu-tools-2-giver", "2  The giver", ToolsMoment(_ => { })),
+            ("intimate-menu-tools-3-synced", "3  Synced here", ToolsMoment(t => (t.SyncLit, t.ToolNote, t.ToolNoteFresh, t.PressNumber) = (true, "Animations synced.", true, 1))),
+            ("intimate-menu-tools-4-partner-synced", "4  Synced on Mira's screen", ToolsMoment(t => (t.SyncLit, t.ToolNote, t.ToolNoteFresh, t.PressNumber) = (true, "Mira synced the animations.", true, 1))),
+            ("intimate-menu-tools-5-sync-dim-no-loop", "5  Sync dim: no loop", ToolsMoment(t => (t.MaySync, t.SyncTip) = (false, "They need a looping emote or pose."))),
+            ("intimate-menu-tools-6-lined-up-open", "6  Lined up, nudged", ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen, t.ToolNote, t.ToolNoteFresh) = (true, Nudged, true, "Lined up.", true))),
+            ("intimate-menu-tools-7-lined-up-folded", "7  Lined up, nudges hidden", ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, Nudged, false))),
+            ("intimate-menu-tools-8-companion-your-screen-only", "8  Companion: your screen only", ToolsMoment(t => (t.LineUp.On, t.NudgesOpen) = (true, true), partner: "Lina Faye", paired: false)),
+            ("intimate-menu-tools-9-let-go", "9  Let go by itself", ToolsMoment(t => (t.LineUp.Ended, t.ToolNote, t.ToolNoteFresh) = ("you moved", ToolsView.NoteFor(IntimateMove.LetGo, IntimateBy.Nobody, "Mira Sol", "you moved"), false))),
+            ("intimate-menu-tools-10-climax-dim", "10  During the climax", ToolsMoment(t =>
+            {
+                (t.MaySync, t.SyncTip) = (false, "Not during the climax.");
+                (t.LineUp.May, t.LineUp.WhyNot, t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (false, "Not during the climax.", true, Nudged, true);
+            }, run => run.Press(IntimateButton.Faster).To(IntimatePhase.Climax).Wait(1f))),
+            ("intimate-menu-tools-11-long-name", "11  A long name", ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, new LineUpOffset(-1.5f, 1.5f, -0.5f, 180f), true), partner: "Maximiliana Starweaver-Longfellow")),
+        };
+
+        var menuAt = new Vector2(24, 24);
+        var size = new Vector2(376, 560);
+        foreach (var (file, _, view) in shots)
+            Compose(file, size, 1f, null, new Placed(new IntimateWindow(view, () => true) { WindowName = $"Entwine intimate###{file}" }, menuAt, Look: Palette.Intimate));
+
+        // Sync dim, with its tooltip in the picture: where the button is comes from drawing it once.
+        var dim = shots[4];
+        var measured = new IntimateWindow(dim.View, () => true) { WindowName = "Entwine intimate###tools-dim-tip" };
+        DrawOnce(measured, menuAt, new Vector2(376, 560), 1f);
+        hoverNext = measured.SyncAt;
+        Compose(dim.File, size, 1f, null, new Placed(measured, menuAt, Look: Palette.Intimate));
+
+        // A pair whose screen has said nothing yet: the nudges say nothing of which screens, and Line up's tooltip ends
+        // with the one line about 1.0.
+        var notKnown = ToolsMoment(t =>
+        {
+            (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen, t.LineUp.Both, t.LineUp.Alone) = (true, Nudged, true, false, false);
+            t.SyncTip = ToolsView.SyncWords + "\n" + ToolsView.ReachMaybe;
+        });
+        var notKnownMenu = new IntimateWindow(notKnown, () => true) { WindowName = "Entwine intimate###tools-not-known" };
+        DrawOnce(notKnownMenu, menuAt, new Vector2(376, 620), 1f);
+        hoverNext = notKnownMenu.LineUpAt;
+        Compose("intimate-menu-tools-13-not-known-yet", new Vector2(376, 620), 1f, null, new Placed(notKnownMenu, menuAt, Look: Palette.Intimate));
+        ToolsCheck($"menu: with a pair whose screen has said nothing yet, the nudges say nothing of which screens (\"{notKnown.LineUp.Reach()}\") and the tooltips end with \"{ToolsView.ReachMaybe}\"",
+            notKnown.LineUp.Maybe && notKnown.LineUp.Reach().Length == 0 && notKnown.LineUp.ButtonTip().EndsWith("\n" + ToolsView.ReachMaybe, StringComparison.Ordinal)
+            && notKnown.SyncTip.EndsWith("\n" + ToolsView.ReachMaybe, StringComparison.Ordinal));
+
+        // Large: the giver lined up with the nudges open, at the size people with a large screen set.
+        var large = ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, Nudged, true));
+        Compose("intimate-menu-tools-12-large", size * 1.5f, 1.5f, null, new Placed(new IntimateWindow(large, () => true) { WindowName = "Entwine intimate###tools-large" }, menuAt * 1.5f, Look: Palette.Intimate));
+
+        // All on one sheet, in the order above.
+        var cell = new Vector2(360, 560);
+        var sheet = new Placed[shots.Length];
+        for (var i = 0; i < shots.Length; i++)
+            sheet[i] = new Placed(new IntimateWindow(shots[i].View, () => true) { WindowName = $"Entwine intimate###tools-sheet-{i}" }, new Vector2(20 + (i % 4) * cell.X, 44 + (i / 4) * cell.Y), Look: Palette.Intimate);
+        Compose("intimate-menu-tools-all", new Vector2(20 + cell.X * 4, 24 + cell.Y * ((shots.Length + 3) / 4)), 1f, list =>
+        {
+            for (var i = 0; i < shots.Length; i++)
+                list.AddText(new Vector2(22 + (i % 4) * cell.X, 20 + (i / 4) * cell.Y), 0xFFFFFFFF, shots[i].Caption);
+        }, sheet);
+    }
+
+    /// <summary> Draws a window a few frames on a screen of its own, so it knows where it put things. Nothing is saved. </summary>
+    private static Vector2 DrawOnce(Window window, Vector2 at, Vector2 screenSize, float scale, Vector2? size = null)
+    {
+        using var rig = new ToolsRig(window, screenSize, at, size, scale, Palette.Intimate);
+        rig.Frames(6);
+        return rig.Size;
+    }
+
+    /// <summary> One window on a screen with a mouse, drawn frame by frame in a look. </summary>
+    private sealed class ToolsRig : IDisposable
+    {
+        public readonly Screen Screen;
+        private readonly Window window;
+        private readonly Vector2 at;
+        private readonly Vector2? size;
+        private readonly Palette look;
+        private readonly Action? before;
+
+        /// <summary> How large the window was in the last frame. </summary>
+        public Vector2 Size;
+
+        public ToolsRig(Window window, Vector2 screenSize, Vector2 at, Vector2? size, float scale, Palette look, Action? before = null)
+        {
+            Screen = new Screen((int)screenSize.X, (int)screenSize.Y, fonts, scale);
+            var screen = Screen;
+            Theme.PushIconFont = () =>
+            {
+                ImGui.PushFont(screen.IconFont);
+                return FontPop.Instance;
+            };
+            (this.window, this.at, this.size, this.look, this.before) = (window, at, size, look, before);
+            Theme.Snap(look);
+        }
+
+        public void Frames(int count)
+        {
+            for (var frame = 0; frame < count; frame++)
+            {
+                Screen.Frame(() =>
+                {
+                    before?.Invoke();
+                    Theme.Snap(look);
+                    window.PreDraw();
+                    ImGui.SetNextWindowPos(at);
+                    if (size is { } fixedSize)
+                        ImGui.SetNextWindowSize(fixedSize);
+                    ImGui.Begin(window.WindowName, window.Flags | ImGuiWindowFlags.NoCollapse);
+                    window.Draw();
+                    Size = ImGui.GetWindowSize();
+                    ImGui.End();
+                    window.PostDraw();
+                });
+            }
+        }
+
+        /// <summary> A click: down for two frames, up, and the mouse away. </summary>
+        public void Click(Vector2 where, bool shift = false)
+        {
+            if (shift)
+                ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, true);
+            Screen.Press(where);
+            Frames(2);
+            Screen.Release();
+            Frames(3);
+            if (shift)
+                ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, false);
+            Screen.MoveMouse(new Vector2(-10_000f, -10_000f));
+            Frames(1);
+        }
+
+        public void Dispose() => Theme.Snap(Palette.Entwine);
+    }
+
+    /// <summary> What the buttons of a view called, as letters and numbers in order: "S" Sync, "T" Line up, "R" Reset, "N" a nudge. </summary>
+    private sealed class ToolsCalls
+    {
+        public readonly List<string> Said = new();
+        public readonly List<(LineUpAxis Axis, int Way, bool Big)> Nudges = new();
+
+        /// <summary> Wires a view's buttons to write here, and to change the view as the plugin would. </summary>
+        public void Wire(ToolsView tools)
+        {
+            tools.Sync = () => Said.Add("S");
+            tools.LineUp.Toggle = () =>
+            {
+                Said.Add("T");
+                tools.LineUp.On = !tools.LineUp.On;
+            };
+            tools.LineUp.Nudge = (axis, way, big) =>
+            {
+                Said.Add("N");
+                Nudges.Add((axis, way, big));
+                tools.LineUp.Offset = tools.LineUp.Offset.Nudged(axis, way, big);
+            };
+            tools.LineUp.Reset = () =>
+            {
+                Said.Add("R");
+                tools.LineUp.Offset = LineUpOffset.Zero;
+            };
+        }
+
+        public string Take()
+        {
+            var said = string.Concat(Said);
+            Said.Clear();
+            return said;
+        }
+    }
+
+    /// <summary> The eight nudges in the order they are drawn: the row, then its left button and its right one. </summary>
+    private static readonly (LineUpAxis Axis, int Way)[] NudgeOrder =
+    [
+        (LineUpAxis.Forward, -1), (LineUpAxis.Forward, 1), (LineUpAxis.Right, -1), (LineUpAxis.Right, 1),
+        (LineUpAxis.Up, -1), (LineUpAxis.Up, 1), (LineUpAxis.Turn, 1), (LineUpAxis.Turn, -1),
+    ];
+
+    // ---- the menu's buttons ----
+
+    private static void ToolsMenuClicks()
+    {
+        var view = ToolsMoment(_ => { });
+        var tools = view.Tools;
+        var calls = new ToolsCalls();
+        calls.Wire(tools);
+        var menu = new IntimateWindow(view, () => true) { WindowName = "Entwine intimate###tools-clicks" };
+        using var rig = new ToolsRig(menu, new Vector2(400, 640), new Vector2(24, 24), null, 1f, Palette.Intimate);
+        rig.Frames(6);
+
+        rig.Click(menu.SyncAt);
+        ToolsCheck($"menu: Sync reaches what it does once (\"{string.Concat(calls.Said)}\")", calls.Take() == "S");
+        rig.Click(menu.LineUpAt);
+        rig.Frames(1);
+        ToolsCheck($"menu: Line up reaches what it does once, and the nudges show (\"{string.Concat(calls.Said)}\")", calls.Take() == "T" && tools.LineUp.On && menu.NudgesShown);
+
+        rig.Click(menu.FoldAt);
+        ToolsCheck("menu: the chevron hides the nudges, and calls nothing", !tools.NudgesOpen && !menu.NudgesShown && calls.Take().Length == 0 && tools.LineUp.On);
+        rig.Click(menu.FoldAt);
+        ToolsCheck("menu: ...and shows them again", tools.NudgesOpen && menu.NudgesShown && calls.Take().Length == 0);
+
+        for (var i = 0; i < 8; i++)
+            rig.Click(menu.NudgeAt[i]);
+        ToolsCheck($"menu: each of the eight nudges reaches what it does once, the right way ({string.Join(", ", calls.Nudges.Select(n => $"{n.Axis} {n.Way}"))})",
+            calls.Take() == "NNNNNNNN" && calls.Nudges.Select(n => (n.Axis, n.Way)).SequenceEqual(NudgeOrder) && calls.Nudges.All(n => !n.Big));
+        calls.Nudges.Clear();
+
+        rig.Click(menu.NudgeAt[1], shift: true);
+        ToolsCheck($"menu: with Shift a nudge is a big step ({tools.LineUp.Offset})", calls.Take() == "N" && calls.Nudges is [{ Big: true }] && MathF.Abs(tools.LineUp.Offset.Forward - 0.10f) < 0.0005f);
+        calls.Nudges.Clear();
+
+        rig.Click(menu.ResetAt);
+        ToolsCheck("menu: Reset reaches what it does once", calls.Take() == "R" && tools.LineUp.Offset == LineUpOffset.Zero);
+        rig.Click(menu.ResetAt);
+        ToolsCheck("menu: Reset on the spot already is dim and does nothing", calls.Take().Length == 0);
+
+        // Held: once at the press, then after 0.4 s eight times a second.
+        rig.Screen.Press(menu.NudgeAt[1]);
+        rig.Frames(21);
+        var early = calls.Said.Count;
+        rig.Frames(6);
+        var first = calls.Said.Count;
+        rig.Frames(120);
+        var held = calls.Said.Count;
+        rig.Screen.Release();
+        rig.Frames(30);
+        var after = calls.Said.Count;
+        rig.Screen.MoveMouse(new Vector2(-10_000f, -10_000f));
+        rig.Frames(1);
+        ToolsCheck($"menu: a held nudge goes once, again after 0.4 s, then 8 times a second, and stops when let go ({early} at 0.35 s, {first} at 0.45 s, {held} at 2.45 s, {after} after)",
+            early == 1 && first == 2 && held == 18 && after == 18);
+        calls.Take();
+        calls.Nudges.Clear();
+
+        // At the edge: the button that would go further is dim, the other works.
+        tools.LineUp.Offset = new LineUpOffset(LineUpOffset.MaxReach, 0f, 0f, 0f);
+        rig.Frames(1);
+        rig.Click(menu.NudgeAt[1]);
+        rig.Click(menu.NudgeAt[0]);
+        ToolsCheck($"menu: at the edge the nudge further is dim and does nothing; back works ({string.Join(", ", calls.Nudges.Select(n => $"{n.Axis} {n.Way}"))})",
+            calls.Take() == "N" && calls.Nudges is [(LineUpAxis.Forward, -1, false)]);
+        calls.Nudges.Clear();
+
+        // Dim: nothing calls anything.
+        (tools.MaySync, tools.LineUp.May) = (false, false);
+        rig.Frames(1);
+        rig.Click(menu.SyncAt);
+        rig.Click(menu.LineUpAt);
+        for (var i = 0; i < 8; i++)
+            rig.Click(menu.NudgeAt[i]);
+        rig.Click(menu.ResetAt);
+        ToolsCheck("menu: dim, Sync, Line up, the nudges and Reset do nothing", calls.Take().Length == 0 && tools.LineUp.On);
+        rig.Click(menu.FoldAt);
+        ToolsCheck("menu: dim, the chevron still hides the nudges", !tools.NudgesOpen && calls.Take().Length == 0);
+    }
+
+    // ---- the status line ----
+
+    private static void ToolsMenuStatus()
+    {
+        var run = new IntimateRun { Sockets = BothInReach }.Begin();
+        var view = run.View;
+        Ready(view.Tools);
+        var menu = new IntimateWindow(view, () => true) { WindowName = "Entwine intimate###tools-status" };
+        using var rig = new ToolsRig(menu, new Vector2(400, 640), new Vector2(24, 24), null, 1f, Palette.Intimate, () =>
+        {
+            lock (run.Gate)
+                run.Fill();
+        });
+        rig.Frames(6);
+
+        string Shown(Action set)
+        {
+            set();
+            rig.Frames(2);
+            return menu.StatusShown;
+        }
+
+        var tools = view.Tools;
+        void Clear() => (tools.ToolNote, tools.ToolNoteFresh, view.Note) = (string.Empty, false, string.Empty);
+
+        // A pace press of a moment ago, then a press of Sync: the Sync press comes first.
+        run.Press(IntimateButton.Faster);
+        var both = Shown(() => (tools.ToolNote, tools.ToolNoteFresh, tools.PressNumber) = ("Animations synced.", true, 1));
+        ToolsCheck($"status: a press of Sync comes before a pace press (\"{both}\")", both == "Animations synced.");
+
+        // A press for a socket out of reach comes before it.
+        run.Sockets = run.Sockets with { AnusInReach = false };
+        run.Wait(0.1f);
+        run.PickSocket(SocketPick.Anus);
+        var socket = Shown(() => { });
+        ToolsCheck($"status: a socket press of a moment ago comes before a press of Sync (\"{socket}\")", socket == "Anus is out of reach.");
+
+        // Let go, with a pace press of a moment ago: the pace press first.
+        run.Sockets = BothInReach;
+        run.Wait(5f);
+        rig.Frames(300);
+        run.Press(IntimateButton.Slower);
+        var pace = Shown(() => (tools.ToolNote, tools.ToolNoteFresh) = ("Let go: you moved.", false));
+        ToolsCheck($"status: a pace press comes before why the line-up let go (\"{pace}\")", pace == "You slowed down.");
+
+        // The pace press over: why it let go, before a note.
+        rig.Frames(300);
+        var letGo = Shown(() => view.Note = Entwine.Intimate.IntimateBridge.NoLoopNote);
+        ToolsCheck($"status: why the line-up let go comes before a note (\"{letGo}\")", letGo == "Let go: you moved.");
+
+        Clear();
+        var note = Shown(() => view.Note = Entwine.Intimate.IntimateBridge.NoLoopNote);
+        ToolsCheck($"status: then the note (\"{note}\")", note == Entwine.Intimate.IntimateBridge.NoLoopNote);
+
+        // A second press with the same words shows again: the press number tells them apart.
+        Clear();
+        Shown(() => (tools.ToolNote, tools.ToolNoteFresh, tools.PressNumber) = ("Mira lined you up.", true, 2));
+        var gone = Shown(() => (tools.ToolNote, tools.ToolNoteFresh) = (string.Empty, false));
+        var again = Shown(() => (tools.ToolNote, tools.ToolNoteFresh, tools.PressNumber) = ("Mira lined you up.", true, 3));
+        ToolsCheck($"status: a press shows, goes, and a second one shows again (\"{gone}\", \"{again}\")", gone != again && again == "Mira lined you up.");
+
+        // During the climax its own words, whatever was pressed.
+        run.To(IntimatePhase.Climax).Wait(1f);
+        var climax = Shown(() => (tools.ToolNote, tools.ToolNoteFresh) = ("Animations synced.", true));
+        ToolsCheck($"status: during the climax its own words (\"{climax}\")", climax is "Both of you, now." or "Now.");
+    }
+
+    // ---- how large the menu is ----
+
+    private static void ToolsMenuSizes()
+    {
+        Vector2 SizeOf(IntimateView view, float scale = 1f)
+        {
+            var menu = new IntimateWindow(view, () => true) { WindowName = $"Entwine intimate###tools-size-{Guid.NewGuid():N}" };
+            return DrawOnce(menu, new Vector2(24, 24) * scale, new Vector2(600, 900) * scale, scale);
+        }
+
+        var entered = BothInReach with { In = SocketPick.Vagina };
+        var receiver = SizeOf(ToolsMoment(_ => { }, gives: false, sockets: entered));
+        var giver = SizeOf(ToolsMoment(_ => { }));
+        var open = SizeOf(ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, Nudged, true)));
+        var longName = SizeOf(ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, new LineUpOffset(-1.5f, 1.5f, -0.5f, 180f), true), partner: "Maximiliana Starweaver-Longfellow"));
+        var large = SizeOf(ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, new LineUpOffset(-1.5f, 1.5f, -0.5f, 180f), true), partner: "Maximiliana Starweaver-Longfellow"), 1.5f);
+        var plain = SizeOf(ToolsMoment(_ => { }, sockets: new PickSockets()));
+
+        string Say(Vector2 size) => FormattableString.Invariant($"{size.X:0} by {size.Y:0}");
+        ToolsCheck($"menu: the one entered (the name of the socket on a row of its own), nudges closed: {Say(receiver)}, within 340 by 380", receiver.X <= 340f && receiver.Y <= 380f);
+        ToolsCheck($"menu: the giver, nudges closed: {Say(giver)}, within 340 by 380", giver.X <= 340f && giver.Y <= 380f);
+        ToolsCheck($"menu: the giver, nudges open: {Say(open)}, within 340 by 530", open.X <= 340f && open.Y <= 530f);
+        ToolsCheck($"menu: no row of sockets: {Say(plain)}, within 340 by 340", plain.X <= 340f && plain.Y <= 340f);
+
+        // Everything fits: the window never grows wider than its contents are meant to be, with a long name and the
+        // largest nudges, at 100 % and at 150 %.
+        ToolsCheck($"menu: a long name and the largest nudges fit: {Say(longName)}, as wide as ever", longName.X <= 300f + 28f + 0.5f && longName.Y <= 530f);
+        ToolsCheck($"menu: at 150 % it fits as well: {Say(large)}, within {(300f + 28f) * 1.5f:0} wide and {530f * 1.5f:0} high", large.X <= (300f + 28f) * 1.5f + 0.5f && large.Y <= 530f * 1.5f);
+    }
+
+    // ---- the Touch card's row ----
+
+    private const string LongPartner = "Maximiliana Starweaver-Longfellow";
+
+    /// <summary> A Touch card with the In step row drawing <paramref name="fill"/>'s view. </summary>
+    private static (FakeGame Game, MainWindow Window, ToolsView Tools) InStepScene(Action<ToolsView> fill)
+    {
+        var game = TouchScene();
+        var main = new MainWindow(game.Plugin);
+        main.Show(MainWindow.Tab.Touch);
+        var tools = new ToolsView();
+        fill(tools);
+        return (game, main, tools);
+    }
+
+    private static void ToolsCardShots()
+    {
+        var states = new (string Name, Action<ToolsView> Fill, float Height)[]
+        {
+            ("nobody", t => (t.SyncTip, t.LineUp.WhyNot) = ("Nobody within 3 m.", "Nobody within 3 m."), 560f),
+            ("someone", t => Ready(t, Juno), 560f),
+            ("synced", t =>
+            {
+                Ready(t, Juno);
+                t.SyncLit = true;
+            }, 560f),
+            ("lined-up-open", t =>
+            {
+                Ready(t, Juno);
+                (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, Nudged, true);
+            }, 760f),
+            ("lined-up-folded", t =>
+            {
+                Ready(t, Juno);
+                (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, Nudged, false);
+            }, 600f),
+            ("companion", t =>
+            {
+                Ready(t, Lina, companion: true);
+                (t.LineUp.On, t.NudgesOpen) = (true, true);
+            }, 760f),
+            ("long-name", t =>
+            {
+                Ready(t, LongPartner);
+                (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, new LineUpOffset(-1.5f, 1.5f, -0.5f, 180f), true);
+            }, 760f),
+            ("partner-synced", t =>
+            {
+                Ready(t, Juno);
+                (t.SyncLit, t.ToolNote, t.ToolNoteFresh, t.PressNumber) = (true, ToolsView.NoteFor(IntimateMove.Synced, IntimateBy.Them, Juno), true, 1);
+            }, 560f),
+            ("partner-lined-up", t =>
+            {
+                Ready(t, Juno);
+                (t.LineUp.On, t.NudgesOpen, t.ToolNote, t.ToolNoteFresh, t.PressNumber) = (true, false, ToolsView.NoteFor(IntimateMove.LinedUp, IntimateBy.Them, Juno), true, 1);
+            }, 600f),
+            ("let-go", t =>
+            {
+                Ready(t, Juno);
+                (t.LineUp.Ended, t.ToolNote, t.ToolNoteFresh) = ("you moved", ToolsView.NoteFor(IntimateMove.LetGo, IntimateBy.Nobody, Juno, "you moved"), false);
+            }, 560f),
+        };
+
+        try
+        {
+            foreach (var (name, fill, height) in states)
+            {
+                var (_, main, tools) = InStepScene(fill);
+                PartsEditor.ToolsFor = _ => tools;
+                Shoot($"touchcard-instep-everyday-100-{name}", main, new Vector2(470, height));
+                if (name is "lined-up-open" or "long-name" or "someone" or "partner-synced")
+                    Shoot($"touchcard-instep-everyday-150-{name}", main, new Vector2(470, height) * 1.5f, 1.5f);
+                if (name is "lined-up-open" or "synced")
+                {
+                    Theme.Snap(Palette.Intimate);
+                    Shoot($"touchcard-instep-intimate-100-{name}", main, new Vector2(470, height));
+                    Theme.Snap(Palette.Entwine);
+                }
+            }
+
+            // Entwine switched off, someone close: the row says who it is for, as the other rows say what they do.
+            var (offGame, offMain, offTools) = InStepScene(t => Ready(t, Juno));
+            offGame.Config.Enabled = false;
+            PartsEditor.ToolsFor = _ => offTools;
+            Shoot("touchcard-instep-everyday-100-entwine-off", offMain, new Vector2(470, 560));
+            offGame.Config.Enabled = true;
+
+            // Another character's card on the Other characters page: the row is for that character.
+            var others = TouchScene();
+            others.Config.DebugSetups = true;
+            others.Config.SetPrefersOwn(Juno, true);
+            others.Config.SetupFor(Juno);
+            others.Assign();
+            others.Play(30);
+            var asked = new List<string?>();
+            var theirs = new ToolsView();
+            Ready(theirs, Juno);
+            PartsEditor.ToolsFor = card =>
+            {
+                asked.Add(card);
+                return theirs;
+            };
+            var settings = new SettingsWindow(others.Plugin);
+            SetPage(settings, SettingsWindow.Page.Others, Juno);
+            Shoot("touchcard-instep-everyday-100-others", settings, new Vector2(660, 1150));
+            ToolsCheck($"card: on another character's card the row asks for that character ({string.Join(", ", asked.Distinct().Select(a => a ?? "own card"))})", asked.Count > 0 && asked.All(a => a == Juno));
+
+            // The commands in the settings' list, at the bottom of About.
+            SetPage(settings, SettingsWindow.Page.About, Juno);
+            Shoot("settings-about-in-chat", settings, new Vector2(800, 1500));
+        }
+        finally
+        {
+            PartsEditor.ToolsFor = null;
+        }
+    }
+
+    /// <summary> Draws a window a few frames and returns the Touch card's rows and its In step row as the last frame drew them. </summary>
+    private static (List<PartsEditor.TouchRowSeen> Rows, PartsEditor.InStepRowSeen InStep) CardSeen(ToolsRig rig)
+    {
+        var rows = new List<PartsEditor.TouchRowSeen>();
+        var seen = new PartsEditor.InStepRowSeen();
+        try
+        {
+            rig.Frames(3);
+            PartsEditor.TouchRowsSeen = rows;
+            PartsEditor.InStepSeen = seen;
+            rig.Frames(1);
+        }
+        finally
+        {
+            PartsEditor.TouchRowsSeen = null;
+            PartsEditor.InStepSeen = null;
+        }
+
+        return (rows, seen);
+    }
+
+    private static void ToolsCardChecks()
+    {
+        try
+        {
+            // ---- the row lines up with the five above it, and leaves them as they were ----
+
+            // Tall enough that nothing scrolls, so a scroll bar coming does not move the columns.
+            var rowsBefore = new Dictionary<float, List<PartsEditor.TouchRowSeen>>();
+            foreach (var scale in new[] { 1f, 1.5f })
+            {
+                var size = new Vector2(470, 1300) * scale;
+                var (_, nobodyMain, nobodyTools) = InStepScene(t => (t.SyncTip, t.LineUp.WhyNot) = ("Nobody within 3 m.", "Nobody within 3 m."));
+                PartsEditor.ToolsFor = _ => nobodyTools;
+                using (var rig = new ToolsRig(nobodyMain, size + new Vector2(40), new Vector2(20), size, scale, Palette.Entwine))
+                {
+                    var (rows, nobody) = CardSeen(rig);
+                    rowsBefore[scale] = rows;
+                    ToolsCheck($"card at {scale * 100f:0} %: nobody close says so, and both buttons are dim (\"{nobody.Status}\")",
+                        nobody is { Drawn: true, Status: "nobody close", SyncPressable: false, LineUpPressable: false, NudgesShown: false });
+                    var frame = Screen.FontSize * scale + 10f * scale;
+                    var switchWidth = 36f * scale;
+                    ToolsCheck($"card at {scale * 100f:0} %: Sync is in the column of the small buttons, Line up in the column of the switches (Sync {nobody.SyncX:F0}, Line up {nobody.LineUpX:F0}; buttons {string.Join("/", rows.Select(r => r.ButtonX.ToString("F0")))}, switches {rows[^1].SwitchX:F0})",
+                        rows.Count == 5 && rows.All(r => MathF.Abs(r.ButtonX - nobody.SyncX) < 0.5f)
+                        && nobody.LineUpX >= rows[^1].SwitchX - 0.5f && nobody.LineUpX + frame <= rows[^1].SwitchX + switchWidth + 0.5f);
+                }
+
+                var (_, linedMain, linedTools) = InStepScene(t =>
+                {
+                    Ready(t, LongPartner);
+                    (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, new LineUpOffset(-1.5f, 1.5f, -0.5f, 180f), true);
+                });
+                PartsEditor.ToolsFor = _ => linedTools;
+                using (var rig = new ToolsRig(linedMain, size + new Vector2(40), new Vector2(20), size, scale, Palette.Entwine))
+                {
+                    var (rows, lined) = CardSeen(rig);
+                    var same = rows.Count == rowsBefore[scale].Count && rows.Zip(rowsBefore[scale]).All(p =>
+                        p.First.Label == p.Second.Label && p.First.Status == p.Second.Status && p.First.ButtonX == p.Second.ButtonX
+                        && p.First.SwitchX == p.Second.SwitchX && p.First.Lit == p.Second.Lit && p.First.Pressable == p.Second.Pressable && p.First.On == p.Second.On);
+                    static string Rows(List<PartsEditor.TouchRowSeen> seen) => string.Join("; ", seen.Select(r => $"{r.Label} \"{r.Status}\" {r.ButtonX:F1}/{r.SwitchX:F1} {(r.Lit ? "lit" : "-")} {(r.Pressable ? "can" : "-")} {(r.On ? "on" : "off")}"));
+                    ToolsCheck($"card at {scale * 100f:0} %: rows 1 to 5 are the same whatever the In step row shows ({Rows(rows)} | {Rows(rowsBefore[scale])})", same);
+
+                    // Everything inside the card: the nudges, Reset and the chevron end before the scroll bar.
+                    var right = 20f + size.X - 14f * scale;
+                    var inside = lined.NudgeAt.All(p => p.X > 20f && p.X < right) && lined.ResetAt.X < right && lined.FoldAt.X < right && lined.FoldAt.X > lined.ResetAt.X;
+                    ToolsCheck($"card at {scale * 100f:0} %: a long name fits, cut short where it must (\"{lined.Status}\"), and the nudges, Reset and the chevron sit inside the card",
+                        lined.NudgesShown && inside && lined.LineUpLit && lined.Status.StartsWith("lined up with Maxi", StringComparison.Ordinal));
+                }
+            }
+
+            // ---- every button reaches what it does once ----
+
+            var (game, main, tools) = InStepScene(t => Ready(t, Juno));
+            var calls = new ToolsCalls();
+            calls.Wire(tools);
+            PartsEditor.ToolsFor = _ => tools;
+            var cardSize = new Vector2(470, 760);
+            using (var rig = new ToolsRig(main, cardSize + new Vector2(40), new Vector2(20), cardSize, 1f, Palette.Entwine))
+            {
+                var (_, row) = CardSeen(rig);
+                ToolsCheck($"card: someone close is named by first name (\"{row.Status}\")", row is { Status: "with Juno", SyncPressable: true, LineUpPressable: true });
+
+                // A press here or on the partner's screen, or a line-up that let go by itself: the row says it as the
+                // intimate menu does, for as long as the view has it, then who it is with again.
+                var said = new List<string>();
+                foreach (var (move, by, why) in new[] { (IntimateMove.Synced, IntimateBy.Them, ""), (IntimateMove.LinedUp, IntimateBy.Them, ""), (IntimateMove.Synced, IntimateBy.You, ""), (IntimateMove.LetGo, IntimateBy.Nobody, "you moved") })
+                {
+                    tools.ToolNote = ToolsView.NoteFor(move, by, Juno, why);
+                    (_, row) = CardSeen(rig);
+                    said.Add(row.Status);
+                }
+
+                tools.ToolNote = string.Empty;
+                (_, row) = CardSeen(rig);
+                ToolsCheck($"card: the row says what the menu says of a press or a let-go, then who it is with again ({string.Join(" / ", said)} / {row.Status})",
+                    said.SequenceEqual(["Juno synced the animations.", "Juno lined you up.", "Animations synced.", "Let go: you moved."]) && row.Status == "with Juno");
+                rig.Click(row.SyncAt);
+                ToolsCheck("card: Sync reaches what it does once", calls.Take() == "S");
+                rig.Click(row.LineUpAt);
+                (_, row) = CardSeen(rig);
+                ToolsCheck($"card: Line up reaches what it does once; lit, with the nudges open under it (\"{row.Status}\")", calls.Take() == "T" && row is { LineUpLit: true, NudgesShown: true, Status: "lined up with Juno" });
+
+                for (var i = 0; i < 8; i++)
+                    rig.Click(row.NudgeAt[i]);
+                ToolsCheck($"card: each of the eight nudges reaches what it does once, the right way ({string.Join(", ", calls.Nudges.Select(n => $"{n.Axis} {n.Way}"))})",
+                    calls.Take() == "NNNNNNNN" && calls.Nudges.Select(n => (n.Axis, n.Way)).SequenceEqual(NudgeOrder));
+                calls.Nudges.Clear();
+
+                rig.Click(row.NudgeAt[1]);
+                rig.Click(row.ResetAt);
+                ToolsCheck("card: Reset reaches what it does once", calls.Take() == "NR" && tools.LineUp.Offset == LineUpOffset.Zero);
+                rig.Click(row.ResetAt);
+                ToolsCheck("card: Reset on the spot already is dim and does nothing", calls.Take().Length == 0);
+                calls.Nudges.Clear();
+
+                // Held, as in the menu.
+                rig.Screen.Press(row.NudgeAt[3]);
+                rig.Frames(21);
+                var early = calls.Said.Count;
+                rig.Frames(126);
+                var held = calls.Said.Count;
+                rig.Screen.Release();
+                rig.Screen.MoveMouse(new Vector2(-10_000f, -10_000f));
+                rig.Frames(3);
+                ToolsCheck($"card: a held nudge goes again after 0.4 s, 8 times a second ({early} at 0.35 s, {held} at 2.45 s)", early == 1 && held == 18);
+                calls.Take();
+                calls.Nudges.Clear();
+
+                rig.Click(row.FoldAt);
+                (_, row) = CardSeen(rig);
+                ToolsCheck("card: the chevron hides the nudges, for the menu as well, and calls nothing", !tools.NudgesOpen && !row.NudgesShown && calls.Take().Length == 0);
+                rig.Click(row.FoldAt);
+                (_, row) = CardSeen(rig);
+                ToolsCheck("card: ...and shows them again", tools.NudgesOpen && row.NudgesShown && calls.Take().Length == 0);
+
+                // Dim: nothing calls anything.
+                (tools.MaySync, tools.LineUp.May) = (false, false);
+                (_, row) = CardSeen(rig);
+                rig.Click(row.SyncAt);
+                rig.Click(row.LineUpAt);
+                for (var i = 0; i < 8; i++)
+                    rig.Click(row.NudgeAt[i]);
+                ToolsCheck("card: dim, Sync, Line up and the nudges do nothing", calls.Take().Length == 0 && tools.LineUp.On && !row.SyncPressable && !row.LineUpPressable);
+
+                // Entwine switched off: dim whatever the view says.
+                (tools.MaySync, tools.LineUp.May) = (true, true);
+                game.Config.Enabled = false;
+                tools.ToolNote = "Juno lined you up.";
+                (_, row) = CardSeen(rig);
+                rig.Click(row.SyncAt);
+                rig.Click(row.LineUpAt);
+                ToolsCheck($"card: with Entwine off both buttons are dim and do nothing, and the row says who it is for (\"{row.Status}\")",
+                    calls.Take().Length == 0 && !row.SyncPressable && !row.LineUpPressable && row.Status == "nearest within 3 m");
+                tools.ToolNote = string.Empty;
+                game.Config.Enabled = true;
+            }
+
+            // The plugin's own path, without a view by hand: the row is drawn.
+            PartsEditor.ToolsFor = null;
+            var (_, realMain, _) = InStepScene(_ => { });
+            using (var rig = new ToolsRig(realMain, cardSize + new Vector2(40), new Vector2(20), cardSize, 1f, Palette.Entwine))
+            {
+                var (_, real) = CardSeen(rig);
+                ToolsCheck($"card: through the plugin the row is drawn too (\"{real.Status}\")", real is { Drawn: true, Status: "with Juno" or "nobody close" });
+            }
+        }
+        finally
+        {
+            PartsEditor.ToolsFor = null;
+        }
+    }
+}

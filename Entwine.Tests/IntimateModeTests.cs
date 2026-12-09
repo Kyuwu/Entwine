@@ -110,7 +110,8 @@ internal static class IntimateModeTests
         t.Check("mode, codes: with adult content off the code is the same whatever those settings are, to the byte",
             ShareCode.EncodeForPairs(changed, adult: false) == ShareCode.EncodeForPairs(plain, adult: false) && !Inside(ShareCode.EncodeForPairs(changed, adult: false)).Contains("Climax", StringComparison.Ordinal));
         t.Check("mode, codes: with the mode's own switch off the code is the same whatever those settings are, to the byte",
-            ShareCode.EncodeForPairs(changed, adult: true, intimate: false) == ShareCode.EncodeForPairs(plain) && ShareCode.EncodeForPairs(changed) != ShareCode.EncodeForPairs(plain));
+            ShareCode.EncodeForPairs(changed, adult: true, intimate: false) == ShareCode.EncodeForPairs(plain, adult: true, intimate: false) && ShareCode.EncodeForPairs(changed) != ShareCode.EncodeForPairs(plain)
+            && !Inside(ShareCode.EncodeForPairs(changed, adult: true, intimate: false)).Contains("Climax", StringComparison.Ordinal));
     }
 
     // ---- the menu on the state ----
@@ -322,7 +323,7 @@ internal static class IntimateModeTests
     private static void Partner(T t)
     {
         var run = new IntimateRun().Begin();
-        t.Check("mode, partner: a pair who has it too: both screens in step", run.View.InStep && run.State.InStep(run.Micros));
+        t.Check("mode, partner: a pair who has it too: the same pace on both screens", run.View.InStep && run.State.InStep(run.Micros));
 
         var took = run.PartnerPress(Slower);
         t.Check("mode, partner: they slow down, and this screen follows and says who", took && run.State.Flow is { Step: 2, Rev: 1 } && run.View is { Pace: 2, LastBy: IntimateBy.Them, LastMove: IntimateMove.Slower } && run.Reached.Count == 0);

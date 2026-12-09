@@ -51,12 +51,21 @@ internal static partial class PairingChecks
     {
         private static readonly Vector3 Apart = new(0f, 0f, 1.5f);
 
-        public readonly FakeGame Aria = new();
-        public readonly FakeGame Mira;
-        public readonly Body AriaHers, AriaMira, MiraHers, MiraAria;
+        // Aria's plugin and her picture of the two bodies: made anew when her plugin starts anew (see RestartAria).
+        public FakeGame Aria { get; private set; } = new();
+        public Body AriaHers { get; private set; }
+        public Body AriaMira { get; private set; }
+
+        // Mira's plugin and her picture of the two bodies: made anew when her plugin starts anew (see RestartMira).
+        public FakeGame Mira { get; private set; }
+        public Body MiraHers { get; private set; }
+        public Body MiraAria { get; private set; }
 
         /// <summary> What either plugin's log heard of intimate mode. </summary>
         public readonly List<string> Log = new();
+
+        /// <summary> Runs for each plugin just before its frame: made-up animation clocks step here. </summary>
+        public Action<FakeGame>? BeforeFrame;
 
         private readonly List<FakeCharacter> bodies = new();
         private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -154,8 +163,10 @@ internal static partial class PairingChecks
                         game.Pairing.Tick();
                     }
 
-                    // The render hook's work, then what Plugin.Draw does before the windows.
+                    // The render hook's work, the main thread's part of Sync, then what Plugin.Draw does before the windows.
+                    BeforeFrame?.Invoke(game);
                     game.Frame();
+                    game.Plugin.Tools.Tick();
                     game.Plugin.Intimate.Draw();
                 }
 
@@ -168,6 +179,54 @@ internal static partial class PairingChecks
         }
 
         public void Live(int milliseconds) => Until(() => false, milliseconds);
+
+        /// <summary>
+        /// Mira's plugin starts anew, as after a reload or a game restart: the old one stops as the plugin's Dispose
+        /// stops pairing (no goodbye), and a new one starts with her saved settings (pairs, device, switches) and the
+        /// same two bodies on her screen, knowing nothing else.
+        /// </summary>
+        public void RestartMira()
+        {
+            Mira.Pairing.Dispose();
+            var fresh = new FakeGame { Mailbox = Aria.Mailbox };
+            fresh.LogIn("Mira Sol");
+            foreach (var setting in typeof(Configuration).GetProperties())
+            {
+                if (setting.CanRead && setting.CanWrite && setting.GetIndexParameters().Length == 0)
+                    setting.SetValue(fresh.Config, setting.GetValue(Mira.Config));
+            }
+
+            MiraHers = fresh.Add("Mira Sol", MiraHers.Character, SetupSource.Mine);
+            MiraAria = fresh.Add("Aria Vale", MiraAria.Character, SetupSource.None);
+            fresh.Seat(MiraHers, 0, 1);
+            fresh.Seat(MiraAria, AriaAt, 1000 + AriaAt);
+            fresh.Player("Aria Vale", AriaAt);
+            MiraHers.Member.Looping = true;
+            fresh.Plugin.Intimate.Pace = new CountedPace();
+            Mira = fresh;
+        }
+
+        /// <summary> Aria's plugin starts anew, as <see cref="RestartMira"/> does for Mira's. </summary>
+        public void RestartAria()
+        {
+            Aria.Pairing.Dispose();
+            var fresh = new FakeGame { Mailbox = Aria.Mailbox };
+            fresh.LogIn("Aria Vale");
+            foreach (var setting in typeof(Configuration).GetProperties())
+            {
+                if (setting.CanRead && setting.CanWrite && setting.GetIndexParameters().Length == 0)
+                    setting.SetValue(fresh.Config, setting.GetValue(Aria.Config));
+            }
+
+            AriaHers = fresh.Add("Aria Vale", AriaHers.Character, SetupSource.Mine);
+            AriaMira = fresh.Add("Mira Sol", AriaMira.Character, SetupSource.None);
+            fresh.Seat(AriaHers, 0, 1);
+            fresh.Seat(AriaMira, MiraAt, 1000 + MiraAt);
+            fresh.Target = fresh.Player("Mira Sol", MiraAt);
+            AriaHers.Member.Looping = true;
+            fresh.Plugin.Intimate.Pace = new CountedPace();
+            Aria = fresh;
+        }
 
         public void Dispose()
         {
@@ -196,6 +255,8 @@ internal static partial class PairingChecks
         try
         {
             IntimateScenario(output, fonts);
+            IntimateSocketsScenario(output, fonts);
+            IntimateSocketsOlderScenario(output, fonts);
         }
         finally
         {
@@ -215,8 +276,9 @@ internal static partial class PairingChecks
         var (hers, theirs) = (aria.Plugin.Intimate, mira.Plugin.Intimate);
         var (a, m) = (hers.View, theirs.View);
 
-        // The two menus side by side on one screen, as each plugin's own view has them at this moment.
-        var screen = new Screen(744, 366, fonts);
+        // The two menus side by side on one screen, as each plugin's own view has them at this moment: tall enough for
+        // the whole menu, the row of sockets and Sync and Line up under it included.
+        var screen = new Screen(744, 446, fonts);
         var menus = new[]
         {
             new IntimateWindow(a, () => true) { WindowName = "Entwine intimate###pair-aria" },
@@ -303,7 +365,7 @@ internal static partial class PairingChecks
         Check($"intimate, two plugins: together, each plugin's own engine begins the mode ({began} ms after stepping up), each with the other as the partner",
             began >= 0 && a.Partner == "Mira Sol" && m.Partner == "Aria Vale" && hers.State.Gives && !theirs.State.Gives && hers.Window.IsOpen && theirs.Window.IsOpen);
         var inStep = After(() => a.InStep && m.InStep);
-        Check($"intimate, two plugins: {inStep} ms later both menus say \"Both screens in step\"", inStep >= 0 && a is { Pace: 3, PaceLabel: "Normal" } && m is { Pace: 3, PaceLabel: "Normal" });
+        Check($"intimate, two plugins: {inStep} ms later both menus say \"{IntimateWindow.SharedPace}\"", inStep >= 0 && a is { Pace: 3, PaceLabel: "Normal" } && m is { Pace: 3, PaceLabel: "Normal" });
         two.Live(300);
         Check("intimate, two plugins: each writes the one record for the other and nothing else, and the log says who it is shared with and that their screen has it on too",
             Kinds(aria) is [IntimateWire.Kind] && Kinds(mira) is [IntimateWire.Kind]

@@ -175,8 +175,8 @@ internal static class OpProbe
     /// screen is up, before the clock runs, as the plugin builds them while it loads; nothing else runs between the
     /// timed parts. With "warm", the work the plugin does beside the game as it loads (see Warmup) has been done
     /// first, as at a game start, where the first frame with a character comes long after the load: it is timed apart,
-    /// since the game does not wait for it. Reading the emotes needs the game and is left out both times (it took
-    /// 38 ms on the game's thread before the warm-up read them; none since).
+    /// since the game does not wait for it. Reading the emotes needs the game and is left out both times (the plugin
+    /// reads them on a pool thread as it loads, not on the game's thread, where they take 38 ms).
     /// With "warm race=MS" the warm-up is not done first: it starts on another thread, as in the plugin, and the first
     /// frame comes MS milliseconds later, with the windows in the same frame. That is a reload with a character already
     /// there and the windows open, where the frames do not wait for the warm-up to finish.

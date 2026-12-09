@@ -192,6 +192,10 @@ code {
   font: 14.5px/1.4 var(--mono);
 }
 
+dd code {
+  white-space: nowrap;
+}
+
 .copyline {
   display: flex;
   align-items: center;

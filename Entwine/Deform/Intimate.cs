@@ -77,8 +77,12 @@ internal sealed partial class LinkEngine
         var peak = Math.Clamp(member.React.Peak, 0f, 1f);
         var face = BodyFrame.OfFace(editor, body);
         var moved = false;
+
+        // A plug in the mouth: the mouth face has the jaw and the lips as far as it shows, these faces only the rest of
+        // them (see MouthFace.cs for which part of the face is whose).
+        var mouth = 1f - MouthShown(member);
         if (Expressions.Find(member.Setup.Expression) is { } expression && member.React.Face * (1f - peak) > 1e-4f)
-            moved |= WriteExpression(editor, face, expression, member.React.Face * (1f - peak), mouthBusy: false);
+            moved |= WriteExpression(editor, face, expression, member.React.Face * (1f - peak), mouth);
 
         if (peak > 1e-4f)
         {
@@ -86,29 +90,37 @@ internal sealed partial class LinkEngine
             var busy = false;
             foreach (var socket in member.Sockets)
                 busy |= socket.Setup.Template == PartTemplates.Mouth && socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f;
-            moved |= WriteExpression(editor, face, member.React.PeakGives ? Expressions.PeakGiving : Expressions.PeakTaking, peak, busy);
+            moved |= WriteExpression(editor, face, member.React.PeakGives ? Expressions.PeakGiving : Expressions.PeakTaking, peak, busy ? 0f : mouth);
         }
 
         return moved;
     }
 
-    /// <summary> One expression's bones, as far as it shows. With <paramref name="mouthBusy"/> the jaw, lips and tongue are left alone. </summary>
-    private static bool WriteExpression(PoseEditor editor, in BodyFrame face, Expression expression, float level, bool mouthBusy)
+    /// <summary>
+    /// One expression's bones, as far as it shows. <paramref name="mouth"/>: how much of it the jaw, lips and tongue take
+    /// (see <see cref="IsMouthBone"/>), 1 for all of it, 0 to leave them alone.
+    /// </summary>
+    private static bool WriteExpression(PoseEditor editor, in BodyFrame face, Expression expression, float level, float mouth)
     {
         var moved = false;
         foreach (var move in expression.Moves)
         {
-            if (mouthBusy && (move.Bone == "j_f_ago" || move.Bone.Contains("lip", StringComparison.Ordinal) || move.Bone.Contains("bero", StringComparison.Ordinal)))
-                continue;
+            var by = level;
+            if (mouth < 1f && IsMouthBone(move.Bone))
+            {
+                if (mouth <= 0f)
+                    continue;
+                by *= mouth;
+            }
 
             if (move.Bone.Contains("{s}", StringComparison.Ordinal))
             {
-                moved |= FaceBone(editor, face, move.Bone.Replace("{s}", "l", StringComparison.Ordinal), move, level, 1f);
-                moved |= FaceBone(editor, face, move.Bone.Replace("{s}", "r", StringComparison.Ordinal), move, level, -1f);
+                moved |= FaceBone(editor, face, move.Bone.Replace("{s}", "l", StringComparison.Ordinal), move, by, 1f);
+                moved |= FaceBone(editor, face, move.Bone.Replace("{s}", "r", StringComparison.Ordinal), move, by, -1f);
             }
             else
             {
-                moved |= FaceBone(editor, face, move.Bone, move, level, 1f);
+                moved |= FaceBone(editor, face, move.Bone, move, by, 1f);
             }
         }
 

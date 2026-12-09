@@ -25,7 +25,9 @@ internal static class PairRuleTests
         SaysWhyNot(t);
         RingOfThree(t);
         RingOfFour(t);
+        NotAcrossTheRing(t);
         AnyOrder(t);
+        BigGroups(t);
     }
 
     private static string N(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
@@ -35,9 +37,9 @@ internal static class PairRuleTests
 
     /// <summary>
     /// One walks round the other holding hands until the wrists would have to turn too far, and the hold lets go. That
-    /// rest is the pair's: a third hand within reach of the hand that let go is taken about as soon as the hand is back
-    /// (before, either hand took nobody at all for 1.5 s). And the two take each other again only when a new hold would
-    /// not have a wrist as far round again.
+    /// rest is the pair's: a third hand within reach of the hand that let go is taken about as soon as the hand is
+    /// back, rather than either hand taking nobody at all for 1.5 s. And the two take each other again only when a new
+    /// hold would not have a wrist as far round again.
     /// </summary>
     private static void WristRestIsThePairs(T t)
     {
@@ -99,7 +101,7 @@ internal static class PairRuleTests
             if (withThird)
             {
                 t.Check("pair rules: wrists that would turn too far rest that pair, not the hand (the rest is on the two, and not on a third hand)", rested >= 0 && restedThird);
-                t.Check(N($"pair rules: a third hand within reach is taken {(took - rested) / 60f:F2} s after the wrists let go (under 1.2 s; it was 1.5 s of rest and then the usual wait)"),
+                t.Check(N($"pair rules: a third hand within reach is taken {(took - rested) / 60f:F2} s after the wrists let go (under 1.2 s, not 1.5 s of rest and then the usual wait)"),
                     rested >= 0 && took > rested && (took - rested) / 60f < 1.2f);
             }
             else
@@ -189,72 +191,72 @@ internal static class PairRuleTests
     /// <summary> Three bodies as in HandSwitchTests: the user, a pair on her right holding right hand in left hand, and a companion in front with its right hand near hers. </summary>
     private sealed class Three : IDisposable
     {
-        public readonly FakeCharacter Chocola = FakeCharacter.WithPlug(Vector3.Zero, 0f);
-        public readonly FakeCharacter Emi = FakeCharacter.WithSockets(new Vector3(-0.565f, 0, 0), 0f);
+        public readonly FakeCharacter Aria = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        public readonly FakeCharacter Brio = FakeCharacter.WithSockets(new Vector3(-0.565f, 0, 0), 0f);
         public readonly FakeCharacter Companion = FakeCharacter.WithSockets(new Vector3(-0.375f, 0, 0.14f), 180f);
         public readonly World World = new() { HandsEnabled = true, PlainHands = true };
-        public readonly Member A, E, C;
-        private readonly Vector3 grip, emiBase, emiWay, companionBase, companionWay;
+        public readonly Member A, B, C;
+        private readonly Vector3 grip, brioBase, brioWay, companionBase, companionWay;
 
         public Three()
         {
-            A = World.Add(Chocola, "Chocola");
-            E = World.Add(Emi, "Emi");
+            A = World.Add(Aria, "Aria Vale");
+            B = World.Add(Brio, "Brio Two");
             C = World.Add(Companion, "Companion");
-            grip = RestGrip(Chocola, "r");
-            (emiBase, companionBase) = (RestGrip(Emi, "l"), RestGrip(Companion, "r"));
-            emiWay = Vector3.Normalize(emiBase - grip);
+            grip = RestGrip(Aria, "r");
+            (brioBase, companionBase) = (RestGrip(Brio, "l"), RestGrip(Companion, "r"));
+            brioWay = Vector3.Normalize(brioBase - grip);
             companionWay = Vector3.Normalize(companionBase - grip);
         }
 
-        public void EmiAt(float distance) => Emi.Place(new Vector3(-0.565f, 0, 0) + (grip + emiWay * distance - emiBase), 0f, 1f);
+        public void BrioAt(float distance) => Brio.Place(new Vector3(-0.565f, 0, 0) + (grip + brioWay * distance - brioBase), 0f, 1f);
 
         public void CompanionAt(float distance) => Companion.Place(new Vector3(-0.375f, 0, 0.14f) + (grip + companionWay * distance - companionBase), 180f, 1f);
 
         public HandState Hand => A.Hands[0];
 
-        public bool HoldsEmi => ReferenceEquals(Hand.Partner, E.Hands[1]);
+        public bool HoldsBrio => ReferenceEquals(Hand.Partner, B.Hands[1]);
 
         public bool HoldsCompanion => ReferenceEquals(Hand.Partner, C.Hands[0]);
 
         public void Dispose()
         {
-            Chocola.Dispose();
-            Emi.Dispose();
+            Aria.Dispose();
+            Brio.Dispose();
             Companion.Dispose();
         }
     }
 
     /// <summary>
-    /// A hold whose hands have drifted past the grab distance shows nothing, and used to keep both hands from anybody
-    /// who did not come closer than half as far. Now a hand well within reach gets the hand after about a second; a
+    /// A hold whose hands have drifted past the grab distance shows nothing, and does not keep both hands from anybody
+    /// who does not come closer than half as far: a hand well within reach gets the hand after about a second; a
     /// hold that still shows a little keeps it, and so does one at nothing from a hand that is itself barely in reach.
     /// </summary>
     private static void NothingGivesWay(T t)
     {
-        float Changed(float emi, float companion, out bool toCompanion)
+        float Changed(float brio, float companion, out bool toCompanion)
         {
             using var scene = new Three();
 
             // Only the three hands in question: the user's right, the pair's left, the companion's right.
             scene.A.Setup.Hands!.First(h => h.End == "j_te_l").Enabled = false;
-            scene.E.Setup.Hands!.First(h => h.End == "j_te_r").Enabled = false;
+            scene.B.Setup.Hands!.First(h => h.End == "j_te_r").Enabled = false;
             scene.C.Setup.Hands!.First(h => h.End == "j_te_l").Enabled = false;
             scene.CompanionAt(0.5f);
             scene.World.Run(120);
-            scene.EmiAt(emi);
+            scene.BrioAt(brio);
             scene.CompanionAt(companion);
             var at = -1f;
             for (var frame = 0; frame < 300; frame++)
             {
                 scene.World.Frame(Frame);
-                if (at < 0f && !scene.HoldsEmi)
+                if (at < 0f && !scene.HoldsBrio)
                     at = (frame + 1) * Frame;
             }
 
             toCompanion = scene.HoldsCompanion;
             if (Environment.GetEnvironmentVariable("PAIRRULES_NOTES") != null)
-                Console.WriteLine($"  emi {emi} companion {companion}: " + string.Join(" | ", scene.World.Notes.Where(n => n.Contains("hand", StringComparison.Ordinal) && !n.Contains("found", StringComparison.Ordinal))));
+                Console.WriteLine($"  brio {brio} companion {companion}: " + string.Join(" | ", scene.World.Notes.Where(n => n.Contains("hand", StringComparison.Ordinal) && !n.Contains("found", StringComparison.Ordinal))));
             return at;
         }
 
@@ -309,8 +311,8 @@ internal static class PairRuleTests
         t.Check("pair rules: and nothing is held meanwhile", a.Hands.All(h => h.Partner == null) && b.Hands.All(h => h.Partner == null));
     }
 
-    /// <summary> The clip's stance, calm: Chocola and Emi face to face 40 cm apart, Dui at the side, everybody's grab distance 40 cm, hands hanging. </summary>
-    private static CircleTests.Ring Clip(string name, bool walksIn, float seconds = 30f)
+    /// <summary> Two face to face 40 cm apart and a third at the side, as in CircleTests.Triangles, calm: everybody's grab distance 40 cm, hands hanging. </summary>
+    private static CircleTests.Ring CalmTriangle(string name, bool walksIn, float seconds = 30f)
     {
         (Vector3, float) Place(int k, float s) => k switch
         {
@@ -323,17 +325,17 @@ internal static class PairRuleTests
     }
 
     /// <summary>
-    /// Three in the clip's stance. All there from the start: the ring closes with three right-in-left pairs, nobody
+    /// Three in that stance. All there from the start: the ring closes with three right-in-left pairs, nobody
     /// changing hands. The third walking in to two who hold both of each other's hands: they change over to it once,
     /// and stay.
     /// </summary>
     private static void RingOfThree(T t)
     {
-        var there = CircleTests.Play(Clip("pair rules: three there from the start", walksIn: false));
-        t.Check(N($"pair rules: three in the clip's stance hold as a ring of three right-in-left pairs ({there.RingClosedShare * 100f:F0} % of the second half, {there.UnnaturalPairSeconds:F1} pair-s of other holds, {there.Swaps} hands changed partners)"),
+        var there = CircleTests.Play(CalmTriangle("pair rules: three there from the start", walksIn: false));
+        t.Check(N($"pair rules: three in a triangle hold as a ring of three right-in-left pairs ({there.RingClosedShare * 100f:F0} % of the second half, {there.UnnaturalPairSeconds:F1} pair-s of other holds, {there.Swaps} hands changed partners)"),
             there.RingClosedShare > 0.8f && there.UnnaturalPairSeconds < 0.5f && there.Swaps == 0);
 
-        var walks = CircleTests.Play(Clip("pair rules: the third walks in", walksIn: true));
+        var walks = CircleTests.Play(CalmTriangle("pair rules: the third walks in", walksIn: true));
         t.Check(N($"pair rules: a third walking in to two who hold both hands: the ring closes ({walks.RingClosedShare * 100f:F0} % of the second half, closed at the end: {walks.RingClosedAtEnd})"),
             walks.RingClosedShare > 0.8f && walks.RingClosedAtEnd);
         t.Check(N($"pair rules: with one change of hands, said once in the log: the two let go, come back and take the third's ({walks.Swaps} hands changed partners, {walks.Changes} changes said, {walks.Takes} takes and {walks.LetGoes} lets go in all, a hand turning {walks.MostTravel:F0} degrees within a second at most)"),
@@ -357,6 +359,136 @@ internal static class PairRuleTests
     }
 
     /// <summary>
+    /// A ring drawn from a seed, the seeds kept as they are: each body at its own angle, distance and
+    /// turn, swaying, hands switched on one by one in the first six seconds, everybody's grab distance the same.
+    /// </summary>
+    private static CircleTests.Ring Drawn(string name, int seed, float radius, float grab, bool front, bool four)
+    {
+        var rng = new Random(seed);
+        int n;
+        float[] free;
+        float[] angles, radii, yaws;
+        var emoter = -1;
+        var seconds = 30f;
+        if (four)
+        {
+            n = 4;
+            angles = Enumerable.Range(0, 4).Select(k => 90f * k + 16f * (rng.NextSingle() - 0.5f)).ToArray();
+            radii = Enumerable.Range(0, 4).Select(_ => radius + 0.05f * (rng.NextSingle() - 0.5f)).ToArray();
+            yaws = Enumerable.Range(0, 4).Select(_ => 40f * (rng.NextSingle() - 0.5f)).ToArray();
+            free = Enumerable.Range(0, 8).Select(_ => 5f * rng.NextSingle()).ToArray();
+            seconds = 40f;
+        }
+        else
+        {
+            n = rng.Next(2) == 0 ? 3 : 4;
+            var r = radius = n == 3 ? 0.28f + 0.14f * rng.NextSingle() : 0.36f + 0.14f * rng.NextSingle();
+            grab = new[] { 0.2f, 0.3f, 0.4f }[rng.Next(3)];
+            angles = Enumerable.Range(0, n).Select(k => 360f * k / n + 20f * (rng.NextSingle() - 0.5f)).ToArray();
+            radii = Enumerable.Range(0, n).Select(_ => r + 0.06f * (rng.NextSingle() - 0.5f)).ToArray();
+            yaws = Enumerable.Range(0, n).Select(_ => 60f * (rng.NextSingle() - 0.5f)).ToArray();
+            free = Enumerable.Range(0, 2 * n).Select(_ => 6f * rng.NextSingle()).ToArray();
+            front = rng.Next(2) == 0;
+            emoter = rng.Next(2) == 0 ? rng.Next(n) : -1;
+        }
+
+        (Vector3, float) Place(int k, float s)
+        {
+            var angle = angles[k] + 2f * MathF.Sin(s * (0.37f + 0.11f * k) + k);
+            var rad = angle * MathF.PI / 180f;
+            return (new Vector3(MathF.Sin(rad), 0f, MathF.Cos(rad)) * radii[k], angle + 180f + yaws[k]);
+        }
+
+        return new CircleTests.Ring(name, n, radius, grab.ToString("F2", CultureInfo.InvariantCulture), seconds)
+        {
+            Placement = Place, FreeAt = free, Front = front, Emoter = emoter, StepJitter = 0.02f,
+        };
+    }
+
+    /// <summary>
+    /// In a ring of four with hands in front, three neighbour pairs hold and the fourth comes and goes at the edge of
+    /// reach; once it shows nothing, the four pairs straight across the ring could outnumber the three, and everybody
+    /// would let go and take both hands of the one opposite, arms crossing in the middle. In another ring two neighbour
+    /// pairs could give way to four pairs across. A pair straight across a ring counts for half a neighbour's when sets
+    /// are compared, and one the wrong way round for nothing.
+    /// </summary>
+    private static void NotAcrossTheRing(T t)
+    {
+        var pumping = CircleTests.Play(Drawn("pair rules: a ring of four, one neighbour pair at the edge of reach", 519, 0f, 0f, false, four: false));
+        t.Check(N($"pair rules: a ring of four whose fourth neighbour pair keeps coming and going does not change over to holds across the ring ({pumping.AcrossPairSeconds:F1} pair-s across, {pumping.Changes} changes, {pumping.Swaps} hands changed partners)"),
+            pumping.AcrossPairSeconds < 0.5f && pumping.Changes == 0 && pumping.Swaps == 0);
+
+        var small = CircleTests.Play(Drawn("pair rules: a small ring of four, hands in front", 916, 0.37f, 0.30f, true, four: true));
+        t.Check(N($"pair rules: a small ring of four with hands in front does not end up holding across it ({small.AcrossPairSeconds:F1} pair-s across of {small.Seconds:F0} s, at most 20)"),
+            small.AcrossPairSeconds <= 20f);
+    }
+
+    /// <summary>
+    /// The pairs of a group are chosen together. Trying every set, twelve or sixteen standing close in a ring would
+    /// have it look at up to 160,000 sets in a frame (4 to 15 ms a frame on average, 41 at the worst); it looks at no
+    /// more than
+    /// <see cref="LinkEngine.MatchLooks"/> a group. Sixteen in a ring 30 cm apart,
+    /// grab distance 20 cm: well under the time of a frame.
+    /// </summary>
+    private static void BigGroups(T t)
+    {
+        const int n = 16;
+        var world = new World { HandsEnabled = true };
+        var bodies = new List<FakeCharacter>();
+        var arms = new List<(int Body, string Side, ArmMover Arm)>();
+        try
+        {
+            for (var k = 0; k < n; k++)
+            {
+                var body = FakeCharacter.WithSockets(new Vector3(0f, 0f, 5f + k), 0f);
+                bodies.Add(body);
+                foreach (var hand in world.Add(body, $"Body{k}").Setup.Hands!)
+                    hand.GrabDistance = 0.2f;
+                arms.Add((k, "r", new ArmMover(body, "r")));
+                arms.Add((k, "l", new ArmMover(body, "l")));
+            }
+
+            var radius = 0.30f / (2f * MathF.Sin(MathF.PI / n));
+            var watch = new System.Diagnostics.Stopwatch();
+            var times = new List<double>();
+            var mostLooks = 0;
+            for (var f = 0; f < 600; f++)
+            {
+                var s = f / 60f;
+                for (var k = 0; k < n; k++)
+                {
+                    var angle = 360f * k / n + 2f * MathF.Sin(s * (0.37f + 0.11f * k) + k);
+                    var rad = angle * MathF.PI / 180f;
+                    bodies[k].Place(new Vector3(MathF.Sin(rad), 0f, MathF.Cos(rad)) * (radius + 0.03f * MathF.Sin(s * (0.9f + 0.23f * k) + 2f * k)), angle + 180f + 6f * MathF.Sin(s * (1.3f + 0.17f * k) + 0.7f * k), 1f);
+                }
+
+                // Hands in front by the belly, swaying.
+                foreach (var (k, side, arm) in arms)
+                {
+                    var phase = side == "r" ? 0f : MathF.PI;
+                    arm.Pose(20f + 3f * MathF.Sin(s * 1.3f + k + phase), -10f + 2f * MathF.Sin(s * 0.9f + k), 61f + 4f * MathF.Sin(s * 1.1f + 1f + k), 5f * MathF.Sin(s * 0.7f + k), 3f * MathF.Sin(s * 1.9f + k));
+                }
+                watch.Restart();
+                world.Frame(1f / 60f);
+                watch.Stop();
+                if (f >= 120)
+                    times.Add(watch.Elapsed.TotalMilliseconds);
+                mostLooks = Math.Max(mostLooks, world.Engine.MostPairLooks);
+            }
+
+            times.Sort();
+            var mean = times.Average();
+            t.Check(N($"pair rules: sixteen standing close in a ring: choosing pairs looks at {mostLooks} sets in a group at most in a frame ({LinkEngine.MatchLooks} allowed), and a frame takes {mean:F2} ms on average (at most 5)"),
+                mostLooks <= LinkEngine.MatchLooks && mean < 5.0);
+        }
+        finally
+        {
+            foreach (var body in bodies)
+                body.Dispose();
+        }
+    }
+
+    /// <summary>
     /// The same scenes with the members in every other order, as other clients have them: the same pairs for the same
     /// time, the same takes and changes.
     /// </summary>
@@ -364,10 +496,10 @@ internal static class PairRuleTests
     {
         var scenes = new List<CircleTests.Ring>
         {
-            Clip("pair rules: the third walks in", walksIn: true),
+            CalmTriangle("pair rules: the third walks in", walksIn: true),
             // By the ends of their names: the distances in them are written as the computer writes numbers.
             CircleTests.Triangles().Last(r => r.Name.EndsWith(" front grab=wide all free", StringComparison.Ordinal)),
-            CircleTests.Triangles().First(r => r.Name.EndsWith(" hang grab=field Emi L late", StringComparison.Ordinal)),
+            CircleTests.Triangles().First(r => r.Name.EndsWith(" hang grab=field Brio L late", StringComparison.Ordinal)),
             CircleTests.Random(1, 40)[0],
             Four(),
         };

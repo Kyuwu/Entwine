@@ -125,6 +125,12 @@ internal sealed class GuideWindow : Window
     {
         this.plugin = plugin;
 
+        // Nothing to pin, click through or blur behind: the guide leads the way and goes. Dalamud shows its window menu
+        // while any of the three is allowed, so all three are off and the title bar keeps only the close button.
+        AllowPinning = false;
+        AllowClickthrough = false;
+        AllowBackgroundBlur = false;
+
         // The Touch card is at the top of the Touch tab: the steps about it open that tab, scrolled to the top.
         void ShowTouch()
         {
@@ -166,7 +172,7 @@ internal sealed class GuideWindow : Window
                 "Only where the other person allows it. Yours are under Where others may touch me."),
 
             new(FontAwesomeIcon.HandPointer, "Place a hand",
-                () => "Press Place, then drag a pink handle onto a blue ring on someone. The hand stays there until you lift it.",
+                () => "Press the pointing-hand button on the Placed hand row, then drag a pink handle onto a blue ring on someone. The hand stays there until you lift it.",
                 ["touch-place"], ShowTouch, PlacedChecks),
 
             new(FontAwesomeIcon.PepperHot, "One more thing... for grown-ups",
@@ -218,6 +224,11 @@ internal sealed class GuideWindow : Window
 
     public override void PreDraw()
     {
+        // Dalamud may still hold a pin or click-through saved for this window from before; without the menu there would
+        // be no way to undo it, and a guide that ignores the mouse cannot be followed.
+        IsPinned = false;
+        IsClickthrough = false;
+
         Theme.Push();
         if (!placeNext)
             return;
@@ -557,16 +568,16 @@ internal sealed class GuideWindow : Window
         ];
     }
 
-    /// <summary> How to pet and hold, with the keys as they are set. Without a key, the Keep on button on the same row does it. </summary>
+    /// <summary> How to pet and hold, with the keys as they are set. Without a key, the fist button on the same row does it. </summary>
     private string PetText()
     {
         var names = ActInput.KeyNames;
         string Name(int key) => names[Math.Clamp(key, 0, names.Length - 1)];
         var how = Config.ActKey > 0 ? $"hold {Name(Config.ActKey)} and click someone"
             : Config.ActBothKey > 0 ? $"hold {Name(Config.ActBothKey)} and click someone"
-            : "press Keep on and click someone";
+            : "press the fist button on that row and click someone";
         var both = Config.ActKey > 0 && Config.ActBothKey > 0 && Config.ActBothKey != Config.ActKey ? $" {Name(Config.ActBothKey)} uses both hands." : string.Empty;
-        return $"Switch on Pet and hold. Then {how} to pet them. Keep the button down to hold, and drag to move your hand.{both}";
+        return $"Switch on Pet and hold. Then {how} to pet them. Keep the mouse button down to hold, and drag to move your hand.{both}";
     }
 
     private const string AdultWhere = "You installed a plugin tagged NSFW. If you are 18 or over, the switch is right here. We won't tell anyone.";
@@ -594,13 +605,19 @@ internal sealed class GuideWindow : Window
 
     private Check[] PlacedChecks()
     {
-        foreach (var hand in Mine()?.Hands ?? [])
+        var setup = Mine();
+        var placed = new Check(string.Empty, "No hand placed yet", false);
+        foreach (var hand in setup?.Hands ?? [])
         {
             if (hand.PinTo.Length > 0 && (!hand.PinAdult || Config.AdultContent))
-                return [new($"{hand.Name} on {hand.PinTo}'s {hand.PinSpot.ToLowerInvariant()}", string.Empty, true)];
+            {
+                placed = new($"{hand.Name} on {hand.PinTo}'s {hand.PinSpot.ToLowerInvariant()}", string.Empty, true);
+                break;
+            }
         }
 
-        return [new(string.Empty, "No hand placed yet", false)];
+        // Switched off, a placed hand rests nowhere: the step says so first.
+        return setup is { PlacedHands: false } ? [new("Placed hands are on", "Placed hands are off", false), placed] : [placed];
     }
 
     private Check[] PairedChecks()

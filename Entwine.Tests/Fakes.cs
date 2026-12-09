@@ -468,6 +468,9 @@ internal sealed unsafe class World
     /// </summary>
     public readonly HashSet<FakeCharacter> Away = new();
 
+    /// <summary> Run each frame after the editors began and before the engine's step, and after the step before the editors end: the plugin's frame has its own work there too (Line up). </summary>
+    public Action? BeforeStep = null, AfterStep = null;
+
     public World() => Engine.Note = Notes.Add;
 
     public Member Add(FakeCharacter character, string label, CharacterSetup? setup = null)
@@ -508,8 +511,10 @@ internal sealed unsafe class World
         }
 
         Engine.AutoReactions = Reactions;
+        BeforeStep?.Invoke();
         if (Enabled || Engine.HasWeight)
             Engine.Step(Members, Enabled, BlendTime, Test, dt, HandsEnabled);
+        AfterStep?.Invoke();
 
         foreach (var editor in Editors)
             editor.End();

@@ -8,6 +8,7 @@ namespace Entwine.Windows;
 // The Intimate card: everything about being entered and entering for one character, in one place (Deform/Entering.cs,
 // SocketReactions.cs, Intimate.cs). Only with adult content on, and for a body that may take part in it. What its
 // sockets do by themselves is switched here for all of its sockets at once; how far each opens stays with the socket.
+// So is whether its ready-made plugs bend out of a body's way while in no socket (PlugFree.cs).
 // On the user's own card also intimate mode (Intimate.IntimateService): its switch, and whether this body takes part
 // in its climax.
 internal sealed partial class PartsEditor
@@ -75,6 +76,31 @@ internal sealed partial class PartsEditor
             Config.Save();
         }
 
+        // The face round a plug in the mouth, on any character's card with intimate mode on, while a mouth is switched on to take one.
+        if (Config.IntimateMode && sockets.Exists(s => s.Enabled && s.Template == PartTemplates.Mouth))
+        {
+            var mouthFace = setup.MouthFace;
+            if (Ui.SwitchRow("Mouth face", "Lips and jaw open wide around what is in the mouth. Needs Opens up.", ref mouthFace))
+            {
+                setup.MouthFace = mouthFace;
+                Config.Save();
+            }
+        }
+
+        // Its ready-made plugs, all at once: whether they bend out of a body's way while in no socket (PlugFree.cs).
+        var bending = (setup.Plugs ?? []).FindAll(p => p != null && PartTemplates.BendsFree(p));
+        if (bending.Count > 0)
+        {
+            Ui.RowLine();
+            Ui.Section("Plug");
+            var bends = bending.TrueForAll(p => p.FreeBend);
+            if (Ui.SwitchRow("Bends against bodies", "Bends out of the way when it bumps into a body. Off, it follows its animation.", ref bends))
+            {
+                bending.ForEach(p => p.FreeBend = bends);
+                Config.Save();
+            }
+        }
+
         // The sockets, all at once.
         Ui.RowLine();
         Ui.Section("Opening");
@@ -89,7 +115,7 @@ internal sealed partial class PartsEditor
         if (opening.Count > 0)
         {
             var spread = opening.TrueForAll(s => s.AutoOpen);
-            if (Ui.SwitchRow("Opens up", "Widens as something goes in. A mouth opens its jaw.", ref spread))
+            if (Ui.SwitchRow("Opens up", "Widens as something goes in. A mouth opens. Off, it stays shut.", ref spread))
             {
                 opening.ForEach(s => s.AutoOpen = spread);
                 Config.Save();

@@ -11,10 +11,9 @@ namespace Entwine.Tests;
 /// <summary>
 /// Walking hand in hand while steering, as a player steers: small quick direction changes (a stick, W to W+A, a flick of
 /// the mouse), smooth mouse steering, street corners, backpedalling, shoulders that bob with the walk, a companion of
-/// the same size and bigger ones. The scenes of the review of the natural-holds fix (0.19.1), which found holds dropping
-/// on every 10 to 45 degree steering turn and a bigger companion's hold coming and going every few seconds; with that
-/// review's own arm meter, apart from <see cref="ArmMeter"/>. Run with "steer [word|word] [fps=..] [grab=..] [trace]
-/// [dump=N dumpfrom=A-B]"; held to <see cref="Checks"/> by HandInHandTests.
+/// the same size and bigger ones: holds must not drop on every 10 to 45 degree steering turn, nor a bigger companion's
+/// hold come and go every few seconds. With an arm meter of its own, apart from <see cref="ArmMeter"/>. Run with "steer
+/// [word|word] [fps=..] [grab=..] [trace] [dump=N dumpfrom=A-B]"; held to <see cref="Checks"/> by HandInHandTests.
 /// </summary>
 internal static class SteerWalks
 {
@@ -677,8 +676,8 @@ internal static class SteerWalks
     /// <summary>
     /// Walking with ordinary steering, a companion of the user's size or 1.33 times it: pairs taking hold a minute after
     /// the first, at most; and the share of the time the two walk beside each other (see <see cref="BesideWithin"/>)
-    /// that the near pair holds firmly, at least. 0.19.1's fix let go and took hold again on every steering turn of 10 to
-    /// 45 degrees (up to 19 takes a minute) and held a 1.33 companion firmly a third of the time.
+    /// that the near pair holds firmly, at least. Letting go and taking hold again on every steering turn of 10 to 45
+    /// degrees comes to up to 19 takes a minute.
     /// </summary>
     public const float RetakesMost = 2f, FirmBesideLeast = 0.85f;
 
@@ -690,12 +689,12 @@ internal static class SteerWalks
 
     /// <summary>
     /// Frames, as at 60 a second, a hold both hands want and have all but fully (0.9) may have its palms more than 10 cm
-    /// apart: the moment the arms take to give way when a quick turn leaves the companion out of reach (the review of
-    /// 0.19.1's fix: 27 frames at 144 a second, 11 as at 60, with a companion 1.5 times the user's size).
+    /// apart: the moment the arms take to give way when a quick turn leaves the companion out of reach (27 frames at
+    /// 144 a second, 11 as at 60, with a companion 1.5 times the user's size, is too long).
     /// </summary>
     public const float PalmFarMost = 9f;
 
-    /// <summary> How far the distance the host walks the companion at changes in a frame while both move, at most, in metres as at 60 frames a second: the walk's bob does not wobble it (8.6 cm a frame before it settled). </summary>
+    /// <summary> How far the distance the host walks the companion at changes in a frame while both move, at most, in metres as at 60 frames a second: the walk's bob does not wobble it. </summary>
     public const float BesideStepMost = 0.005f;
 
     /// <summary> The upper arm behind the line of the shoulders beyond the animation, at most, in degrees. </summary>
@@ -730,8 +729,8 @@ internal static class SteerWalks
     /// The runs HandInHandTests holds to <see cref="Checks"/>: zigzags of 10 to 45 degrees at 240 to 720 degrees a second,
     /// mouse steering, a straight walk and a run with the shoulders bobbing, backpedalling and street corners, with a
     /// companion of the user's size and of 1.33 times it at 60 frames a second, the mouse steering and the quickest
-    /// zigzag also at 30 and 144; a run with one 1.1 times the user's size, whose walking distance the bob wobbled; and
-    /// bigger gaps in size, for the elbows and the palms.
+    /// zigzag also at 30 and 144; a run with one 1.1 times the user's size, whose walking distance the bob can wobble;
+    /// and bigger gaps in size, for the elbows and the palms.
     /// </summary>
     public static IEnumerable<(Spec Spec, float Fps)> Held()
     {
@@ -751,7 +750,7 @@ internal static class SteerWalks
         yield return (Find("run-walk-stop A1.00 B1.10 BR"), 60f);
 
         // A big gap in size, as a user of 0.8 with a companion of 1.33 and a companion of 1.5: the elbow never bends the
-        // wrong way round (the review: past 90 degrees off its hinge), and held hands touch (27 frames apart at 144).
+        // wrong way round (past 90 degrees off its hinge), and held hands touch (not 27 frames apart at 144).
         foreach (var fps in new[] { 60f, 144f })
         {
             yield return (Find("mouse-steer A0.80 B1.33 BR"), fps);

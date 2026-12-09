@@ -9,9 +9,10 @@ namespace Entwine.Preview;
 internal static partial class Shots
 {
     /// <summary>
-    /// The Touch tab: the Touch card, and under it the intimate one: the reactions, the face, trembling, and what the
-    /// sockets do by themselves, all at once. My character with only the parts. Another character's card in the
-    /// settings. And with adult content off, the Touch tab without the intimate card.
+    /// The Touch tab: the Touch card, and under it the intimate one: the reactions, the face, trembling, whether the
+    /// plug bends against bodies, and what the sockets do by themselves, all at once. My character with only the
+    /// parts. Another character's card in the settings. And with adult content off, the Touch tab without the
+    /// intimate card.
     /// </summary>
     private static void Entering()
     {
@@ -41,6 +42,17 @@ internal static partial class Shots
         foreach (var socket in mine.Sockets!)
             socket.Bulge = true;
         (mine.Expression, mine.Excited) = (string.Empty, false);
+
+        // The plug's switch off: the row says so. Without a ready-made plug the plug's rows are not there at all.
+        foreach (var plug in mine.Plugs!)
+            plug.FreeBend = false;
+        Shoot("intimate-mine-plug-off", main, new Vector2(470, 1500));
+        foreach (var plug in mine.Plugs!)
+            plug.FreeBend = true;
+        var plugs = mine.Plugs;
+        mine.Plugs = [];
+        Shoot("intimate-mine-no-plug", main, new Vector2(470, 1500));
+        mine.Plugs = plugs;
 
         // No socket switched on: the socket rows make way for a line on where to switch one on.
         var sockets = mine.Sockets;

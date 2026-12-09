@@ -9,7 +9,7 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Scout scan (0.18 report "still trying weird hand holds", "breaking arms"): which pairs of hands two bodies take,
+/// Which pairs of hands two bodies take,
 /// whether a held hand ends up across its own body or behind its own back, and how often holds come and go. Every
 /// hand of both bodies is enabled, as in the game; only holding hands (no hugs, no reaching out to places). The first
 /// body ("A", the user) is local; the second ("B") is a pair or the user's companion. Run with "pairscan [word]

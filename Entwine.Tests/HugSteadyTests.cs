@@ -309,8 +309,8 @@ internal static class HugSteadyTests
 
         t.Check($"hug steady: she is not drawn for a fifth of a second mid-hug: his arms and body stay put ({name} {most * 100f:F1} cm a frame at most, at {at}; his hug at least {lowest:F2})",
             hugged && most < 0.03f && lowest > 0.95f);
-        t.Check($"hug steady: and the hug goes on, not ending and beginning again ({Count(world, "Chocola lets go of the hug", from)} ends, {Count(world, "Chocola hugs", from)} starts)",
-            Count(world, "Chocola lets go of the hug", from) == 0 && Count(world, "Chocola hugs", from) == 0 && a.HugWeight > 0.95f && b.HugWeight > 0.9f);
+        t.Check($"hug steady: and the hug goes on, not ending and beginning again ({Count(world, "Aria Vale lets go of the hug", from)} ends, {Count(world, "Aria Vale hugs", from)} starts)",
+            Count(world, "Aria Vale lets go of the hug", from) == 0 && Count(world, "Aria Vale hugs", from) == 0 && a.HugWeight > 0.95f && b.HugWeight > 0.9f);
     }
 
     /// <summary> A hug in full; she goes and is not drawn again. His arms stay a moment, then come away at the hug's pace. </summary>
@@ -331,15 +331,14 @@ internal static class HugSteadyTests
         }
 
         var (name, most, at) = his.Max();
-        var ended = world.Notes.Skip(from).FirstOrDefault(n => n.StartsWith("Chocola lets go of the hug", StringComparison.Ordinal)) ?? "no end";
+        var ended = world.Notes.Skip(from).FirstOrDefault(n => n.StartsWith("Aria Vale lets go of the hug", StringComparison.Ordinal)) ?? "no end";
         t.Check($"hug steady: she goes for good mid-hug: the hug ends ({ended}), his arms come away without a jump ({name} {most * 100f:F1} cm a frame at most, at {at}), and his body is left as the animation has it",
             ended.Contains("gone", StringComparison.Ordinal) && most < 0.04f && a.HugPartner == null && one.PoseIsUntouched(out _));
     }
 
     /// <summary>
-    /// As in the field: she walks up to him and they hug; his right hand takes hold from 60 cm. Before, it held her
-    /// hand for half a second on the way and let go again as the arms went round. Now no hold forms at all: the hug
-    /// comes first.
+    /// She walks up to him and they hug; his right hand takes hold from 60 cm. It does not hold her hand for half a
+    /// second on the way and let go again as the arms go round: no hold forms at all, the hug comes first.
     /// </summary>
     private static void WalkUpNoHold(T t, float yaw)
     {
@@ -362,7 +361,7 @@ internal static class HugSteadyTests
             {
                 if (note.Contains(" takes ", StringComparison.Ordinal))
                     holds.Add($"{k}: {note}");
-                if (note == "Chocola hugs Emi" && hugAt < 0)
+                if (note == "Aria Vale hugs Brio Two" && hugAt < 0)
                     hugAt = k;
             }
 

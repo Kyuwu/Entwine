@@ -12,7 +12,7 @@ namespace Entwine.Tests;
 /// against the upper arm bone's own hinge (as the skin at the elbow sees it), where the upper arm points against the
 /// body (behind it, across it, up), where the wrist is against the body (behind the back, across the middle), how far
 /// the upper arm bone is rolled beyond the animation, and how far the elbow jumps from one frame to the next beyond
-/// what the animation does. Scout's meter for "breaking arms" (0.18).
+/// what the animation does: a meter for arms that look broken.
 /// </summary>
 internal sealed class ArmMeter
 {

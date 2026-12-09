@@ -777,6 +777,13 @@ internal sealed partial class SettingsWindow : Window
             Command("/entwine guide", "starts the guide");
             Command("/entwine changelog", "shows what's new");
             Command("/entwine wheel", "opens the companion emote wheel");
+            Command("/entwine sync", "puts their animation in step with yours");
+            Command("/entwine lineup", "draws them on your spot, or lets go");
+            Command("/entwine lineup reset", "clears the nudges");
+            ImGui.SetCursorPosX(170f * S);
+            ImGui.PushTextWrapPos(0f);
+            ImGui.TextColored(Theme.Faint, $"{Entwine.Intimate.ToolsWho.Whom} Add a name for someone else.");
+            ImGui.PopTextWrapPos();
 
             // Words that mean nothing without adult content and intimate mode's own switch.
             if (Config.AdultContent && Config.IntimateMode)

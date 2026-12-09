@@ -175,6 +175,9 @@ internal sealed unsafe class FakeGame
         // Intimate mode as the plugin has it: its state, its menu's view and its menu. The deformer's own frame steps it.
         Part(nameof(Plugin.Intimate), new Entwine.Intimate.IntimateService(Plugin));
 
+        // Sync and Line up, with or without intimate mode: the deformer's own frame tells it who is around.
+        Part(nameof(Plugin.Tools), new Entwine.Intimate.PartnerTools(Plugin));
+
         // Companions are never summoned here: there is no game to summon into. The windows show what they are told.
         Companions = new Entwine.Companions.CompanionService(Plugin);
         Part(nameof(Plugin.Companions), Companions);
@@ -208,7 +211,21 @@ internal sealed unsafe class FakeGame
 
             return 0;
         };
+
+        // Line up: where a body is in its made-up game is its root, which stands on the ground here.
+        Deformer.PlaceSource = member =>
+        {
+            foreach (var body in Bodies)
+            {
+                if (ReferenceEquals(body.Member, member) && member.Present)
+                    return body.Character.Skel->Transform.Position;
+            }
+
+            return null;
+        };
     }
+
+    private MethodInfo? intimatePartnerName;
 
     private IPlayerCharacter LocalPlayer() => Stand.Make<IPlayerCharacter>((method, _) => method.Name switch
     {
@@ -292,6 +309,7 @@ internal sealed unsafe class FakeGame
 
             // As the deformer does before every step.
             engine.AllowAdult = Config.AdultContent;
+            engine.MouthFaces = Config.AdultContent && Config.IntimateMode;
             engine.LinkWith = Config.LinkWith;
             engine.Step(members, Config.Enabled, Config.BlendTime, default, 1f / 60f, Config.HandsEnabled);
 
@@ -399,12 +417,24 @@ internal sealed unsafe class FakeGame
 
             var engine = Own;
             engine.AllowAdult = Config.AdultContent;
+            engine.MouthFaces = Config.AdultContent && Config.IntimateMode;
             engine.LinkWith = Config.LinkWith;
             engine.AllowActs = Config.ActsEnabled;
 
             // As the deformer does before every step: intimate mode goes by what the last step left.
             Deformer.StepIntimate(Config, Config.Enabled, true, dt);
+
+            // Sync and Line up as the deformer runs them: told who is around before the engine's step, and the
+            // partners drawn elsewhere baked after it.
+            if (Plugin.Tools is { } tools)
+            {
+                intimatePartnerName ??= typeof(Deformer).GetMethod("IntimatePartnerName", BindingFlags.NonPublic | BindingFlags.Instance)!;
+                var own = LocalName.Length > 0 ? Deformer.Find(LocalName) : null;
+                tools.Frame(scene, own, (string)intimatePartnerName.Invoke(Deformer, null)!, Config.Enabled, dt);
+            }
+
             engine.Step(members, Config.Enabled, Config.BlendTime, default, dt, Config.HandsEnabled);
+            Plugin.Tools?.Bake();
             Stepped();
             tellActs ??= typeof(Deformer).GetMethod("TellActs", BindingFlags.NonPublic | BindingFlags.Instance)!;
             tellActs.Invoke(Deformer, null);

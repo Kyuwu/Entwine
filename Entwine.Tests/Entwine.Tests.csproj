@@ -26,6 +26,7 @@
     <Compile Include="..\Entwine\Bones\BoneTree.cs" Link="Plugin\BoneTree.cs" />
     <Compile Include="..\Entwine\Deform\PoseEditor.cs" Link="Plugin\PoseEditor.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.cs" Link="Plugin\LinkEngine.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Choice.cs" Link="Plugin\LinkEngine.Choice.cs" />
     <Compile Include="..\Entwine\Deform\PlugFree.cs" Link="Plugin\PlugFree.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Acts.cs" Link="Plugin\LinkEngine.Acts.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Gaze.cs" Link="Plugin\LinkEngine.Gaze.cs" />
@@ -42,12 +43,24 @@
     <Compile Include="..\Entwine\Deform\HeldCheck.cs" Link="Plugin\HeldCheck.cs" />
     <Compile Include="..\Entwine\Deform\Intimate.cs" Link="Plugin\Intimate.cs" />
     <Compile Include="..\Entwine\Deform\Expressions.cs" Link="Plugin\Expressions.cs" />
+    <Compile Include="..\Entwine\Deform\MouthFace.cs" Link="Plugin\MouthFace.cs" />
     <Compile Include="..\Entwine\Deform\IntimateFlow.cs" Link="Plugin\IntimateFlow.cs" />
+    <Compile Include="..\Entwine\Deform\IntimatePick.cs" Link="Plugin\IntimatePick.cs" />
     <Compile Include="..\Entwine\Deform\Climax.cs" Link="Plugin\Climax.cs" />
     <Compile Include="..\Entwine\Deform\PaceModel.cs" Link="Plugin\PaceModel.cs" />
     <Compile Include="..\Entwine\Deform\PulseCues.cs" Link="Plugin\PulseCues.cs" />
     <Compile Include="..\Entwine\Intimate\IntimateBridge.cs" Link="Plugin\IntimateBridge.cs" />
     <Compile Include="..\Entwine\Windows\IntimateView.cs" Link="Plugin\IntimateView.cs" />
+    <Compile Include="..\Entwine\Windows\ToolsView.cs" Link="Plugin\ToolsView.cs" />
+    <Compile Include="..\Entwine\Windows\LineUpView.cs" Link="Plugin\LineUpView.cs" />
+    <Compile Include="..\Entwine\Deform\LineUp.cs" Link="Plugin\LineUp.cs" />
+    <Compile Include="..\Entwine\Deform\ToolsWire.cs" Link="Plugin\ToolsWire.cs" />
+    <Compile Include="..\Entwine\Intimate\ToolsSeam.cs" Link="Plugin\ToolsSeam.cs" />
+    <Compile Include="..\Entwine\Intimate\IntimateSeams.cs" Link="Plugin\IntimateSeams.cs" />
+    <Compile Include="..\Entwine\Intimate\AnimSync.cs" Link="Plugin\AnimSync.cs" />
+    <Compile Include="..\Entwine\Deform\LoopSync.cs" Link="Plugin\LoopSync.cs" />
+    <!-- Line up -->
+    <Compile Include="..\Entwine\Deform\LineUpDriver.cs" Link="Plugin\LineUpDriver.cs" />
     <Compile Include="..\Entwine\Deform\SocketReactions.cs" Link="Plugin\SocketReactions.cs" />
     <Compile Include="..\Entwine\Deform\Grip.cs" Link="Plugin\Grip.cs" />
     <Compile Include="..\Entwine\Deform\Gesture.cs" Link="Plugin\Gesture.cs" />

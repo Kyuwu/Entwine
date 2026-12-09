@@ -32,6 +32,24 @@ internal readonly record struct LiveIn(string From, int Serial, bool Right, ActK
 internal readonly record struct IntimateIn(string From, IntimateWire.Says Says, IntimateShared Flow, int Age, bool TheirsWinsTies);
 
 /// <summary>
+/// What a pair's screen says of the line-up with the user, as it came in (see <see cref="LineUpWire"/>), with or
+/// without intimate mode. Which run of their plugin said it, and whether it heard this run's word, is filled in
+/// (<see cref="LineUpShared.From"/>, <see cref="LineUpShared.HeardYou"/>), so a plugin started anew is known by it.
+/// </summary>
+/// <param name="Age"> How long ago they wrote it, in milliseconds. </param>
+/// <param name="TheirsWinsTies"> As for <see cref="IntimateIn"/>. </param>
+internal readonly record struct LineUpIn(string From, LineUpShared Shared, int Age, bool TheirsWinsTies);
+
+/// <summary>
+/// What a pair's screen says of their last press of Sync, as it came in: from intimate mode's record or from the press
+/// record (ToolsWire), whatever the mode on either screen.
+/// </summary>
+/// <param name="Number"> The press's number, 1 to 255; 0 with <paramref name="First"/> for "nothing pressed there yet". </param>
+/// <param name="Age"> How long ago they pressed, in milliseconds: the age the record says, the mailbox's age of the box, and the wait here since. </param>
+/// <param name="First"> The first word from that screen since its plugin or this one started: it only sets where counting starts. </param>
+internal readonly record struct PressIn(string From, byte Number, int Age, bool First);
+
+/// <summary>
 /// Tells the user's pairs what their hands are doing right now, and hears the same from them, through live boxes
 /// on the mailbox: one small box per pair and direction, locked with the pair's secret, gone seconds after it was
 /// last written. A box holds a picture of the moment (the last few pets, each with a number, and the holds
@@ -82,6 +100,12 @@ internal sealed class PairLive
     /// <summary> How often the partner's box is written again while intimate mode is on, so their screen knows this one still follows. </summary>
     public static TimeSpan IntimateEvery { get; set; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// A press of Sync that could not be written is tried again after this, not after <see cref="RetryAfter"/>: it is
+    /// only acted on for 3 s (ToolsWire.PressFresh).
+    /// </summary>
+    public static TimeSpan PressRetryAfter { get; set; } = TimeSpan.FromMilliseconds(500);
+
     /// <summary> What a pair's screen says of intimate mode is taken only if they wrote it no longer ago than this. While it is on they say it every second. </summary>
     public static TimeSpan IntimateFresh { get; set; } = TimeSpan.FromSeconds(3);
 
@@ -125,6 +149,15 @@ internal sealed class PairLive
 
         // Intimate mode changed and this pair, the partner, has not been told.
         public bool IntimateNews;
+
+        // A press of Sync waits to go into this pair's box.
+        public bool ToolsNews;
+
+        // Line up with this pair (kind 17): whether anything of it is said (once either of the two pressed it), what,
+        // when that last changed, and a change they have not been told of.
+        public bool LineUpSays, LineUpNews;
+        public LineUpShared LineUpSaid;
+        public long LineUpChangedAt = LongAgo;
     }
 
     private sealed class In
@@ -146,6 +179,21 @@ internal sealed class PairLive
         public IntimateShared IntimateFlow;
         public int IntimateAge;
         public long IntimateSeenAt;
+
+        // What their Entwine knows of Sync and Line up, from the last three bytes of their newest box.
+        public ToolsWire.Knows Knows;
+
+        // Their last press of Sync as read and not yet taken: its number, how old it was then, when that was, and
+        // whether it is the first word from their screen since either plugin started.
+        public byte PressNumber;
+        public bool PressNew, PressFirst;
+        public long PressAge, PressSeenAt;
+
+        // What their screen last said of the line-up with the user (kind 17), read from each newer box once, until taken.
+        public bool HasLineUp;
+        public LineUpShared LineUp;
+        public int LineUpAge;
+        public long LineUpSeenAt;
     }
 
     private readonly IMailbox mailbox;
@@ -177,6 +225,20 @@ internal sealed class PairLive
     private IntimateShared intimateFlow;
     private long intimateAt, intimateOverAt = LongAgo;
 
+    // The user's last press of Sync per pair: its number and when it was. It rides in intimate mode's record while
+    // that goes to the pair, and otherwise in a press record for as long as it may be acted on.
+    private readonly Dictionary<string, (byte Number, long At)> pressesOut = new(StringComparer.Ordinal);
+
+    // Presses of Sync that went into a pair's box (true), or were dropped as too old before they could (false), not yet taken.
+    private readonly List<(string Pair, bool Went)> pressesSettled = new();
+
+    // What each pair's Entwine knows of Sync and Line up, from the newest box read of theirs this session, kept after
+    // their box is no longer read. A pair missing here was never heard.
+    private readonly Dictionary<string, ToolsWire.Knows> knowsHeard = new(StringComparer.Ordinal);
+
+    // When each pair's screen last said anything of the line-up with the user (a fresh record), by this screen's clock.
+    private readonly Dictionary<string, long> lineUpHeardAt = new(StringComparer.Ordinal);
+
     private double tokens = BudgetMost;
     private long budgetAt = LongAgo;
     private long nextReadAt = LongAgo;
@@ -193,6 +255,9 @@ internal sealed class PairLive
     }
 
     private static ulong NewSession() => BinaryPrimitives.ReadUInt64LittleEndian(RandomNumberGenerator.GetBytes(8));
+
+    /// <summary> A plugin run as the line-up's record names it: the low four bytes of its session, never 0. </summary>
+    private static uint RunOf(ulong session) => Math.Max((uint)session, 1u);
 
     /// <summary> True when this mailbox carries live boxes at all. One that does not is never asked or written to. </summary>
     public bool Carried => mailbox is ILiveMail { CarriesLive: true };
@@ -235,6 +300,10 @@ internal sealed class PairLive
                 EndAll();
                 ins.Clear();
                 ForgetIntimate();
+                pressesOut.Clear();
+                pressesSettled.Clear();
+                knowsHeard.Clear();
+                lineUpHeardAt.Clear();
                 session = NewSession();
                 nextSerial = 1;
             }
@@ -422,7 +491,7 @@ internal sealed class PairLive
         if (!Carried)
             return;
 
-        var writes = new List<(Out State, byte[] Blob, string Token, bool Farewell, bool WasUrgent, bool HasHolds, bool HadNews)>();
+        var writes = new List<(Out State, byte[] Blob, string Token, bool Farewell, bool WasUrgent, bool HasHolds, bool HadNews, bool HadPress)>();
         lock (gate)
         {
             if (myIdentity.Length == 0 || deviceSecret.Length == 0)
@@ -463,23 +532,44 @@ internal sealed class PairLive
                 // anything new may, and while it is on the box is written again every second.
                 var partner = intimateWith.Length > 0 && intimateWith == state.Identity;
                 var news = partner && state.IntimateNews && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
+
+                // A press of Sync goes as soon as anything new may, and is tried again soon while it may still be
+                // acted on. Once it is too old it is dropped, said once.
+                var pressWaits = state.ToolsNews && pressesOut.TryGetValue(state.Identity, out var waiting) && now - waiting.At <= ToolsWire.PressFresh;
+                if (state.ToolsNews && !pressWaits)
+                {
+                    state.ToolsNews = false;
+                    pressesSettled.Add((state.Identity, false));
+                }
+
+                var toolsNews = pressWaits && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
+
+                // Line up, with or without intimate mode: a change goes as soon as anything new may; while it is on,
+                // and for a few seconds after a change, the box is written again every second.
+                var lineUpNews = state.LineUpSays && state.LineUpNews && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
+                var lineUpKept = state.LineUpSays && (state.LineUpSaid.On || now - state.LineUpChangedAt < (long)IntimateLastKept.TotalMilliseconds)
+                                 && since >= (long)IntimateEvery.TotalMilliseconds;
+                news |= lineUpNews;
                 var due = (state.Dirty && since >= wait) || (holding && since >= (long)HoldEvery.TotalMilliseconds)
-                          || news || (partner && IntimateOn && since >= (long)IntimateEvery.TotalMilliseconds);
-                if (!due || now - state.FailedAt < (long)RetryAfter.TotalMilliseconds || (tokens < 5 && !(touched && state.Urgent) && !news))
+                          || news || (partner && IntimateOn && since >= (long)IntimateEvery.TotalMilliseconds)
+                          || toolsNews || lineUpKept;
+                var retry = pressWaits ? PressRetryAfter : RetryAfter;
+                if (!due || now - state.FailedAt < (long)retry.TotalMilliseconds || (tokens < 5 && !(touched && state.Urgent) && !news && !toolsNews))
                     continue;
 
-                writes.Add((state, Seal(state, now), PairCrypto.WriteToken(deviceSecret, state.Address), false, state.Urgent, holding, partner && state.IntimateNews));
-                state.Dirty = state.Urgent = false;
+                writes.Add((state, Seal(state, now), PairCrypto.WriteToken(deviceSecret, state.Address), false, state.Urgent, holding, (partner && state.IntimateNews) || (state.LineUpSays && state.LineUpNews), pressWaits));
+                state.Dirty = state.Urgent = state.ToolsNews = false;
                 if (partner)
                     state.IntimateNews = false;
+                state.LineUpNews = false;
             }
 
             foreach (var state in farewells)
-                writes.Add((state, Seal(state, now, nothing: true), PairCrypto.WriteToken(deviceSecret, state.Address), true, true, false, false));
+                writes.Add((state, Seal(state, now, nothing: true), PairCrypto.WriteToken(deviceSecret, state.Address), true, true, false, false, false));
             farewells.Clear();
         }
 
-        foreach (var (state, blob, token, farewell, wasUrgent, hasHolds, hadNews) in writes)
+        foreach (var (state, blob, token, farewell, wasUrgent, hasHolds, hadNews, hadPress) in writes)
         {
             bool may;
             lock (gate)
@@ -493,13 +583,18 @@ internal sealed class PairLive
                     state.WrittenAt = ticks();
                     state.HadHolds = hasHolds;
                     state.FailedAt = LongAgo;
+                    if (hadPress && !state.ToolsNews)
+                        pressesSettled.Add((state.Identity, true));
                 }
                 else if (!farewell)
                 {
-                    // Not there yet: what it was to say is still to be said, a little later.
+                    // Not there yet: what it was to say is still to be said, a little later. A press of Sync is tried
+                    // again while it may still be acted on.
                     state.Dirty = true;
                     state.Urgent |= wasUrgent;
                     state.IntimateNews |= hadNews;
+                    state.LineUpNews |= hadNews && state.LineUpSays;
+                    state.ToolsNews |= hadPress;
                     if (may)
                         state.FailedAt = ticks();
                 }
@@ -520,7 +615,15 @@ internal sealed class PairLive
             // Intimate mode's record takes one of the ten places, in the partner's box and in nobody else's. Should
             // that leave one place too few, the oldest pets are left out, never a hold.
             var intimate = intimateWith.Length > 0 && intimateWith == state.Identity;
-            var room = MaxRecords - (intimate ? 1 : 0);
+
+            // A press of Sync rides in intimate mode's record while that goes to the pair; otherwise it has a record
+            // of its own for as long as it may be acted on, after the line-up's (see ToolsSeam.cs).
+            var pressed = pressesOut.TryGetValue(state.Identity, out var press);
+            var pressRecord = pressed && !intimate && now - press.At <= ToolsWire.PressFresh;
+
+            // The line-up's record (kind 17) takes one more, after intimate mode's, once either of the two pressed it.
+            var lineUp = state.LineUpSays;
+            var room = MaxRecords - (intimate ? 1 : 0) - (lineUp ? 1 : 0) - (pressRecord ? 1 : 0);
             var tooMany = -room;
             foreach (var list in (ReadOnlySpan<List<Sent>>)[shots, holds])
             {
@@ -569,16 +672,36 @@ internal sealed class PairLive
             if (intimate)
             {
                 // The time to the climax (or since) was so when the flow was last said: it has moved on since.
-                var flow = intimateFlow;
+                var flow = intimateFlow with { KnowsSync = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.Sync), KnowsLineUp = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.LineUp) };
                 if (flow.HasClimax)
                     flow = flow with { ClimaxIn = (int)Math.Clamp(flow.ClimaxIn - (now - intimateAt), -3_600_000, 60_000) };
 
+                // So has the time since the last press of Sync, which is worked out as the record is written.
+                if (pressed)
+                    flow = flow with { SyncNumber = press.Number, SyncAgo = (int)Math.Clamp(now - press.At, 0, ushort.MaxValue) };
+
                 IntimateWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), intimateSays, flow, default);
+                count++;
+            }
+
+            if (lineUp)
+            {
+                // Its own kind of record: plugins from before the line-up skip it.
+                LineUpWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), state.LineUpSaid);
+                count++;
+            }
+
+            if (pressRecord)
+            {
+                ToolsWire.WritePress(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), press.Number, (int)(now - press.At), ToolsWire.ThisBuild);
                 count++;
             }
         }
 
         plain[16] = (byte)count;
+
+        // What this Entwine knows of Sync and Line up, after the room for ten records, where plugins from before never read.
+        ToolsWire.WriteTail(plain, ToolsWire.ThisBuild);
         return PairCrypto.SealLive(state.Secret, myIdentity, state.Address, plain);
     }
 
@@ -692,6 +815,147 @@ internal sealed class PairLive
         }
     }
 
+    /// <summary>
+    /// What a pair's Entwine knows of Sync and Line up, from the newest box of theirs read this session: nothing from
+    /// a plugin from before. Null while no box of theirs was read.
+    /// </summary>
+    /// <param name="pair"> Named as pairs are. </param>
+    public ToolsWire.Knows? KnowsOf(string pair)
+    {
+        lock (gate)
+            return knowsHeard.TryGetValue(pair, out var knows) ? knows : null;
+    }
+
+    /// <summary> True when this pair's screen said anything of the line-up with the user no longer than this many milliseconds ago. </summary>
+    /// <param name="pair"> Named as pairs are. </param>
+    public bool HeardLineUpWithin(string pair, long milliseconds)
+    {
+        lock (gate)
+            return lineUpHeardAt.TryGetValue(pair, out var at) && ticks() - at <= milliseconds;
+    }
+
+    /// <summary> The presses of Sync since the last call that went into a pair's box (true) or were dropped as too old first (false). </summary>
+    public void TakeSettledPresses(List<(string Pair, bool Went)> into)
+    {
+        lock (gate)
+        {
+            into.AddRange(pressesSettled);
+            pressesSettled.Clear();
+        }
+    }
+
+    // ---- Sync, in and out of intimate mode ----
+
+    /// <summary>
+    /// The user pressed Sync for this pair this many milliseconds ago: it goes into their box at once, in intimate
+    /// mode's record while that goes to them and otherwise in a press record. False when that pair is told nothing
+    /// (not in sight, or not shared with): then nothing is written, and whoever asks may try again.
+    /// </summary>
+    public bool SayPress(string pair, byte number, int msAgo)
+    {
+        lock (gate)
+        {
+            if (myIdentity.Length == 0 || number == 0 || !outs.TryGetValue(pair, out var state))
+                return false;
+
+            pressesOut[pair] = (number, ticks() - Math.Max(msAgo, 0));
+            state.ToolsNews = true;
+            Kick();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Every pair's last press of Sync read since the last call, each once: from every pair heard, whatever the mode
+    /// on either screen. Whether it is fresh enough to act on is the caller's to say (Deform.SyncPress). Call every frame.
+    /// </summary>
+    public void TakePresses(List<PressIn> into)
+    {
+        lock (gate)
+        {
+            var now = ticks();
+            foreach (var (identity, state) in ins)
+            {
+                if (!state.PressNew && !state.PressFirst)
+                    continue;
+
+                var age = state.PressNew ? Math.Clamp(state.PressAge + Math.Max(now - state.PressSeenAt, 0), 0, int.MaxValue) : 0;
+                into.Add(new PressIn(identity, state.PressNew ? state.PressNumber : (byte)0, (int)age, state.PressFirst));
+                (state.PressNew, state.PressFirst) = (false, false);
+            }
+        }
+    }
+
+    /// <summary> The press in one record of a newer box: kept to be taken when its number is not the one taken last. </summary>
+    private static void ReadPress(In state, ReadOnlySpan<byte> record, int age, long now)
+    {
+        if (!ToolsWire.TryReadPress(record, out var number, out var msAgo, out _) || number == 0 || number == state.PressNumber)
+            return;
+
+        (state.PressNumber, state.PressNew, state.PressAge, state.PressSeenAt) = (number, true, (long)age + msAgo, now);
+    }
+
+    // ---- Line up, with each pair, with or without intimate mode ----
+
+    /// <summary>
+    /// The line-up with this pair as this screen has it right now: its record goes into their box, at once when it
+    /// changed, every second while it is on and for a few seconds after a change. Null: nothing of it is said (it was
+    /// never pressed on either screen), and the box is as it always was. Call every frame for each pair in sight; cheap.
+    /// False when that pair is told nothing (not in sight, not shared with, or nothing calls for their box).
+    /// </summary>
+    /// <param name="news"> Something changed that the pair has not been told. </param>
+    public bool SayLineUp(string with, LineUpShared? said, bool news)
+    {
+        lock (gate)
+        {
+            if (myIdentity.Length == 0 || string.IsNullOrEmpty(with) || !outs.TryGetValue(with, out var state))
+                return false;
+
+            if (said is not { } line)
+            {
+                state.LineUpSays = state.LineUpNews = false;
+                return true;
+            }
+
+            // Which run of theirs it heard is not news by itself: it rides along in the next box.
+            news |= !state.LineUpSays || line with { Heard = 0 } != state.LineUpSaid with { Heard = 0 };
+            (state.LineUpSays, state.LineUpSaid) = (true, line);
+            if (news)
+            {
+                state.LineUpNews = true;
+                state.LineUpChangedAt = ticks();
+                Kick();
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// What pairs' screens said of the line-up with the user since the last call, from every pair heard, whatever
+    /// this screen's own mode, and only while it is fresh by the mailbox's own clock. Call every frame.
+    /// </summary>
+    public void TakeLineUps(List<LineUpIn> into)
+    {
+        lock (gate)
+        {
+            var now = ticks();
+            foreach (var (identity, state) in ins)
+            {
+                if (!state.HasLineUp)
+                    continue;
+
+                state.HasLineUp = false;
+                var age = state.LineUpAge + Math.Max(now - state.LineUpSeenAt, 0);
+                if (age <= (long)IntimateFresh.TotalMilliseconds)
+                {
+                    var said = state.LineUp with { From = RunOf(state.Session), HeardYou = state.LineUp.Heard == RunOf(session) };
+                    into.Add(new LineUpIn(identity, said, (int)age, string.CompareOrdinal(identity, myIdentity) < 0));
+                }
+            }
+        }
+    }
+
     // ---- what the pairs' hands do ----
 
     /// <summary>
@@ -787,14 +1051,22 @@ internal sealed class PairLive
             // A plugin started anew counts from one again: nothing of before is carried over.
             End(from, state);
             (state.Known, state.Session, state.Highest) = (true, theirSession, 0);
-            state.HasIntimate = false;
+            state.HasIntimate = state.HasLineUp = false;
+            state.Knows = ToolsWire.Knows.None;
+
+            // Their presses of Sync count from one again too: the next word only sets where counting starts.
+            (state.PressNumber, state.PressNew, state.PressFirst) = (0, false, true);
         }
 
         // What their screen says of intimate mode is read from each box once, and never from a box older than the
         // last one read: a box played back says nothing. A newer box without a word takes back one not yet taken.
         var newer = theirTime > state.IntimateTime;
         if (newer)
-            (state.IntimateTime, state.HasIntimate) = (theirTime, false);
+        {
+            (state.IntimateTime, state.HasIntimate, state.HasLineUp) = (theirTime, false, false);
+            state.Knows = ToolsWire.ReadTail(content);
+            knowsHeard[from] = state.Knows;
+        }
 
         var highest = state.Highest;
         var stillHeld = new HashSet<uint>();
@@ -812,12 +1084,30 @@ internal sealed class PairLive
         {
             var record = content.Slice(HeaderBytes + i * RecordBytes, RecordBytes);
             var serial = BinaryPrimitives.ReadUInt32LittleEndian(record);
+
+            // A press of Sync, in intimate mode's record or in its own: read from every newer box, whatever the mode
+            // on either screen. The press record is skipped below as any kind this plugin does not play.
+            if (newer && (record[4] == IntimateWire.Kind || record[4] == ToolsWire.PressKind))
+                ReadPress(state, record, age, now);
+
             if (record[4] == IntimateWire.Kind)
             {
                 // Kept until this screen is in intimate mode with them (see TakeIntimate), and only while it is fresh
                 // by the mailbox's own clock. A record that says what no flow can be is not read at all.
                 if (newer && !state.HasIntimate && age <= (long)IntimateFresh.TotalMilliseconds && IntimateWire.TryRead(record, out var says, out var flow, out _))
                     (state.HasIntimate, state.IntimateSays, state.IntimateFlow, state.IntimateAge, state.IntimateSeenAt) = (true, says, flow, age, now);
+                continue;
+            }
+
+            if (record[4] == LineUpWire.Kind)
+            {
+                // The line-up's own record: kept until taken, only while it is fresh by the mailbox's own clock.
+                if (newer && !state.HasLineUp && age <= (long)IntimateFresh.TotalMilliseconds && LineUpWire.TryRead(record, out var lineUp))
+                {
+                    (state.HasLineUp, state.LineUp, state.LineUpAge, state.LineUpSeenAt) = (true, lineUp, age, now);
+                    lineUpHeardAt[from] = now;
+                }
+
                 continue;
             }
 

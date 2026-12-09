@@ -56,12 +56,12 @@ internal static partial class Shots
         };
 
         var menuAt = new Vector2(24, 24);
-        var alone = new Vector2(376, 322);
+        var alone = new Vector2(376, 372);
         foreach (var (file, _, view) in moments)
             Compose(file, alone, 1f, null, new Placed(new IntimateWindow(view, () => true), menuAt, Look: Palette.Intimate));
 
         // All of them on one sheet, in the order they come.
-        var cell = new Vector2(360, 330);
+        var cell = new Vector2(360, 380);
         var sheet = new Placed[moments.Length];
         for (var i = 0; i < moments.Length; i++)
         {
@@ -181,7 +181,7 @@ internal static partial class Shots
             new Placed(beside, new Vector2(20 + 470 + 24, 20), Look: Palette.Intimate));
 
         Theme.Snap(Palette.Entwine);
-        return failed + IntimateSettings();
+        return failed + IntimateSettings() + Sockets();
     }
 
     // ---- where intimate mode is set ----

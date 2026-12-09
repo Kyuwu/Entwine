@@ -54,8 +54,8 @@ internal static class HandInHand
     /// How far beside the user it walks, going from <paramref name="current"/> toward what the two bodies ask for now
     /// (<paramref name="wanted"/>, see <see cref="BesideFor(Deform.Member, Deform.Member)"/>). The game's walk and run
     /// bob the shoulders up and down, so how high the hands hang, and with it that distance, changes with every step for
-    /// two whose hands are just under or over a height apart; taken as it comes, the companion wobbled from side to side
-    /// (by up to 8.6 cm in a frame, running, with one 1.1 times the user's size). So it settles over
+    /// two whose hands are just under or over a height apart; taken as it comes, the companion would wobble from side
+    /// to side (by up to 8.6 cm in a frame, running, with one 1.1 times the user's size). So it settles over
     /// <see cref="BesideSettles"/> seconds. The first reading (<paramref name="first"/>) is taken as it is.
     /// </summary>
     public static float BesideSettled(float current, float wanted, float dt, bool first)

@@ -119,16 +119,16 @@ internal static class TreeTests
         setup = CharacterSetup.CreateDefault("Someone");
         t.Check("templates: every part needs bones", PartTemplates.All.All(p => p.Needs.Length > 0 && p.Label.Length > 0 && p.Description.Length > 0));
 
-        // the pp: a hard one and a soft one with bones of its own, never both
-        t.Check("pp: listed by name", PartTemplates.Find(PartTemplates.Plug)!.Label == "Penis" && PartTemplates.Find(PartTemplates.SoftPlug)!.Label == "Penis (soft)" && setup.Plugs![0].Name == "Penis");
+        // the penis: a hard one and a soft one with bones of its own, never both
+        t.Check("penis: listed by name", PartTemplates.Find(PartTemplates.Plug)!.Label == "Penis" && PartTemplates.Find(PartTemplates.SoftPlug)!.Label == "Penis (soft)" && setup.Plugs![0].Name == "Penis");
         PartTemplates.Set(setup, PartTemplates.SoftPlug, true);
         var soft = setup.Plugs!.Last();
-        t.Check("pp: ticking the soft one makes it from its own bones", soft.Template == PartTemplates.SoftPlug && soft.Bones == "iv_funyachin_phy_a, iv_funyachin_phy_b, iv_funyachin_phy_c, iv_funyachin_phy_d" && soft.Enabled);
-        t.Check("pp: and unticks the hard one", !PartTemplates.IsOn(setup, PartTemplates.Plug) && setup.Plugs!.Count == 2);
+        t.Check("penis: ticking the soft one makes it from its own bones", soft.Template == PartTemplates.SoftPlug && soft.Bones == "iv_funyachin_phy_a, iv_funyachin_phy_b, iv_funyachin_phy_c, iv_funyachin_phy_d" && soft.Enabled);
+        t.Check("penis: and unticks the hard one", !PartTemplates.IsOn(setup, PartTemplates.Plug) && setup.Plugs!.Count == 2);
         PartTemplates.Set(setup, PartTemplates.Plug, true);
-        t.Check("pp: ticking the hard one unticks the soft one", PartTemplates.IsOn(setup, PartTemplates.Plug) && !PartTemplates.IsOn(setup, PartTemplates.SoftPlug) && setup.Plugs!.Count == 2);
+        t.Check("penis: ticking the hard one unticks the soft one", PartTemplates.IsOn(setup, PartTemplates.Plug) && !PartTemplates.IsOn(setup, PartTemplates.SoftPlug) && setup.Plugs!.Count == 2);
         PartTemplates.Set(setup, PartTemplates.Plug, false);
-        t.Check("pp: both can be off", !PartTemplates.IsOn(setup, PartTemplates.Plug) && !PartTemplates.IsOn(setup, PartTemplates.SoftPlug));
+        t.Check("penis: both can be off", !PartTemplates.IsOn(setup, PartTemplates.Plug) && !PartTemplates.IsOn(setup, PartTemplates.SoftPlug));
         setup = CharacterSetup.CreateDefault("Someone");
 
         var plug = setup.Plugs![0];

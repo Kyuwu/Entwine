@@ -16,9 +16,11 @@ Website: https://entwine.kyuwu.com · Discord: https://discord.gg/aSdR25rjAg
 - **Companions**: characters of your own that follow you, hold hands and hug. Your pairs see them too.
 - **Pairing**: pair with a friend, or with people Lightless, Snowcloak or PlayerSync syncs you with. Your plugins
   then share the parts you each chose.
+- **Sync and Line up**: put someone's animation in step with yours, and draw them on your spot, facing the same
+  way. A paired friend's screen does the same.
 - **Adult content** (18+, off until you switch it on): plugs and sockets that react to depth, and bodies that
   respond, as much as each of you sets. Intimate mode starts once you're joined: a small menu sets the pace for
-  both of you, and you finish together. Toys through Intiface Central follow along.
+  both of you, lets the one giving pick where, and you finish together. Toys through Intiface Central follow along.
 
 It works in GPose and in the world, on top of animation, physics, Customize+ and posing tools. It all happens in
 memory on your screen. No game files or mods are changed.
@@ -41,6 +43,8 @@ memory on your screen. No game files or mods are changed.
 3. Turn Entwine on with the switch at the top.
 4. The **Touch** tab has everything hands do, and where others may touch you.
 5. To pair, turn on pairing in **Settings > Pairs**, right-click a friend and pick **Send Entwine Pair Request**.
+
+`/entwine sync` and `/entwine lineup` work on the one you're with, else the nearest within 3 m.
 
 `/entwine off` stops everything at once. `/entwine on` starts it again.
 

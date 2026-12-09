@@ -8,8 +8,8 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Seen in the game (0.19.1): "the fingers move way too much", and a little finger sticking straight up out of a hold
-/// ("obviously a pinky cant do this"). Holds that have settled are watched here joint by joint, on the bones: how far each
+/// Held fingers that move too much, and a little finger sticking straight up out of a hold, which no little finger can
+/// do. Holds that have settled are watched here joint by joint, on the bones: how far each
 /// finger joint is closed beyond where the animation has it, how much that moves a second, how often it turns back on
 /// itself, whether it ever opens back past the animation, and whether one finger is left open while its neighbours curl.
 /// Run: Entwine.Tests.exe fingers [word] [fps=30,60,144] [trace]
@@ -382,7 +382,7 @@ internal static class FingerSteadyTests
             }
         }
 
-        // Seated, and the approved look standing: held, both swaying a little as an idle does, nobody stepping away.
+        // Seated, and side by side standing: held, both swaying a little as an idle does, nobody stepping away.
         foreach (var c in HoldSeatedTests.Cases)
         {
             list.Add(new Case(c.Drop > 0f ? "seated" : "idle side by side", new TwistTests.Scene($"still, {c.Name}", c.SideA, c.SideB, c.At, c.Yaw, c.Drop, 10f, (stage, s) =>

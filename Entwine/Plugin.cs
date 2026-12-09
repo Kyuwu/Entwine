@@ -70,6 +70,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Intimate mode: its state, its menu and its look. Does nothing without adult content and its own switch. </summary>
     internal IntimateService Intimate { get; }
 
+    /// <summary> Sync and Line up with one partner, with or without intimate mode: the Touch card, the menu's bottom row, /entwine sync and /entwine lineup. </summary>
+    internal PartnerTools Tools { get; }
+
     /// <summary>
     /// Sets the speed the two characters of intimate mode play their looping animations at, on this computer only.
     /// When its place in the game is not found it stays out of the game and the pace moves Entwine's own motion only.
@@ -135,6 +138,11 @@ public sealed class Plugin : IDalamudPlugin
         // Intimate mode: the deformer steps it, this owns it, and its menu is a window like the others.
         Intimate = new IntimateService(this);
         windowSystem.AddWindow(Intimate.Window);
+        Tools = new PartnerTools(this);
+
+        // Sync reads where a body is in its loop and sets the partner's: plain reads and one float, no hook. It
+        // switches itself off for good when the game is not laid out as it expects.
+        Tools.LoopGame = new LoopClocks();
 
         // Its pace sets the speed of the two characters' looping animations. Behind the same switches as the mode:
         // with Entwine, adult content or the mode's switch off nothing is written, and what was goes back at once.
@@ -161,7 +169,8 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Opens or closes Entwine. Add settings, guide, changelog, on or off.",
+            HelpMessage = "Opens or closes Entwine. Add settings, guide, changelog, on or off. "
+                          + "Sync and lineup act on the one you're with, else the nearest within 3 m, or on a name you add. Add lineup reset to clear the nudges.",
         });
 
         // The windows and the overlay are meant for GPose, where plugin windows are hidden by default.
@@ -290,6 +299,7 @@ public sealed class Plugin : IDalamudPlugin
     private void ReleaseEverything()
     {
         Deformer.ReleaseAll();
+        Tools.Dispose();
         Intimate.Dispose();
         AnimSpeed.Dispose();
     }
@@ -308,6 +318,16 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception e)
         {
             Failed("scene", "Entwine scene upkeep failed.", e);
+        }
+
+        // Which companions stand in the user for an emote: their loop then follows the user's by itself.
+        try
+        {
+            Tools.Tick();
+        }
+        catch (Exception e)
+        {
+            Failed("sync", "Entwine could not look at the companions for Sync.", e);
         }
 
         // The first time a character is logged in with Entwine, the guide shows itself once.
@@ -405,6 +425,14 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnCommand(string command, string args)
     {
+        // Sync and Line up keep the name typed after them as it was typed.
+        var first = args.Trim().Split(' ', 2)[0].ToLowerInvariant();
+        if (first is "sync" or "lineup")
+        {
+            Chat.Print($"[Entwine] {Tools.Command(args)}");
+            return;
+        }
+
         switch (args.Trim().ToLowerInvariant())
         {
             case "off":

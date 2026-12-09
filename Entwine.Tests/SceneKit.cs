@@ -29,19 +29,19 @@ internal static class SceneKit
     /// The first body (the user's own): hugs on, right hand takes hold from 60 cm, left from 20, both reach out at
     /// 20 cm, waist and thighs offered. The second (a pair): hugs on and six places offered.
     /// </summary>
-    public static (World World, Member A, Member B) FieldScene(FakeCharacter one, FakeCharacter two, bool emiFirst = false)
+    public static (World World, Member A, Member B) FieldScene(FakeCharacter one, FakeCharacter two, bool pairFirst = false)
     {
         var world = new World { HandsEnabled = true, PlainHands = true };
         Member a, b;
-        if (emiFirst)
+        if (pairFirst)
         {
-            b = world.Add(two, "Emi");
-            a = world.Add(one, "Chocola");
+            b = world.Add(two, "Brio Two");
+            a = world.Add(one, "Aria Vale");
         }
         else
         {
-            a = world.Add(one, "Chocola");
-            b = world.Add(two, "Emi");
+            a = world.Add(one, "Aria Vale");
+            b = world.Add(two, "Brio Two");
         }
 
         a.IsLocal = true;

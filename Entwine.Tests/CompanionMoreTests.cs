@@ -653,7 +653,7 @@ internal static class CompanionMoreTests
         return row;
     }
 
-    /// <summary> The rows of the game's Emote sheet that have to do with poses, as they stand in the game, and a few emotes beside them. </summary>
+    /// <summary> The rows of the game's Emote sheet that have to do with poses, as they stand in game version 2026.11.25.0000.0000, and a few emotes beside them. </summary>
     internal static EmoteBook SheetBook() => EmoteBook.Build(
     [
         new EmoteEntry(13, "Doze", true, 0, Row(A(703, "emote/doze"), default, A(657, "emote/j_doze"), A(646, "emote/s_doze"), A(679, "emote/u_doze"))),
@@ -858,9 +858,9 @@ internal static class CompanionMoreTests
         step = stand.Step(false, true, null, book, Loop(570));
         t.Check("companions, stand-in: switched off while it stands in the user, it steps out", step.Ended && !stand.Active);
 
-        // Seen in the game: Penumbra's "Redraw All" made the companion's body anew in the middle of the user's emote, and
-        // it got up, stepped out of the user and stood in again a third of a second later, its emote begun anew from the
-        // lead-in. Its body made anew is no end of the user's emote: it stays in the user's place, playing on.
+        // Penumbra's "Redraw All" can make the companion's body anew in the middle of the user's emote. It does not get
+        // up, step out of the user and stand in again a third of a second later, its emote begun anew from the lead-in:
+        // its body made anew is no end of the user's emote, so it stays in the user's place, playing on.
         stand = new StandIn();
         stand.Step(true, false, dance, book, Loop(653));
         var through = true;

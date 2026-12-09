@@ -9,9 +9,8 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Seen in the game (0.15.x): "still alot of wrist breaking and the hands are in each other could be better placed in
-/// the hand". Every hold of the twist scan is watched for wrists bent past what a wrist does, and for hands that pass
-/// into each other; and a few typical holds are drawn, so the clasp can be judged by eye.
+/// Every hold of the twist scan is watched for wrists bent past what a wrist does, and for hands that pass into each
+/// other; and a few typical holds are drawn, so the clasp can be judged by eye.
 /// </summary>
 internal static class ClaspTests
 {
@@ -185,7 +184,7 @@ internal static class ClaspTests
     /// other in each kind of scene of the scan, at the most, as a share of the resting frames measured: open. Where the
     /// arms keep moving, a finger of one hand can close across the other's that is closing too; two left hands' thumbs
     /// start where they cross. Fingers that have closed also stay put for small moves of the other hand, a little
-    /// inside it if so: steady fingers were chosen over never touching (0.19.2). Not to get worse.
+    /// inside it if so: steady fingers come before never touching. Not to get worse.
     /// </summary>
     internal static readonly (string Kind, float Share)[] DeepOpen =
     [
@@ -289,7 +288,7 @@ internal static class ClaspTests
         ("idle, r in l, heights 1.00 and 1.00", 1, 4f, "face-to-face-one"),
         ("idle, r in l, heights 1.10 and 0.85", 1, 4f, "face-to-face-heights"),
         ("idle, r in l, heights 1.00 and 1.00", 0, 4f, "side-by-side"),
-        ("hold, standing side by side, the approved look; steps away and back", 0, 2.9f, "side-by-side-still"),
+        ("hold, standing side by side, the wanted look; steps away and back", 0, 2.9f, "side-by-side-still"),
         ("walking side by side, r in l, 1.5 out of step", 0, 5.3f, "walking-side-by-side"),
         ("hold, seated, the standing one in front of her; steps away and back", 0, 2.9f, "seated-in-front"),
         ("hold, seated beside her, arm hanging; steps away and back", 0, 2.9f, "seated-beside"),

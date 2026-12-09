@@ -110,7 +110,7 @@ internal sealed partial class EnterState
     public float CheckedAt = -100f, HeldSaidAt = -100f, HeldSaidAsked, HeldSaidHeld;
 
     /// <summary> True while anything here still shows. </summary>
-    public bool Active => Open > 0f || Bulge > 0f;
+    public bool Active => Open > 0f || Bulge > 0f || Mouth > 0f || Hollow > 0f;
 }
 
 /// <summary> How much one body reacts by itself to what is in it, carried from frame to frame. </summary>
@@ -450,7 +450,7 @@ internal sealed partial class LinkEngine
         {
             // A ring has something through it or not: it opens all the way.
             if (e.Depth > 0f)
-                want = socket.Setup.Kind == SocketKind.Ring ? 1f : OpenAtEntrance + (1f - OpenAtEntrance) * e.Full;
+                want = MouthOpening(socket, socket.Setup.Kind == SocketKind.Ring ? 1f : OpenAtEntrance + (1f - OpenAtEntrance) * e.Full);
             want = MathF.Max(want, Anticipation * (1f - DeformMath.SmoothStep(0f, AnticipateFrom, e.Gap)));
             if (e.Light)
                 want *= 0.5f;
@@ -459,6 +459,7 @@ internal sealed partial class LinkEngine
 
         e.Open = DeformMath.Ease(e.Open, want, ref e.OpenVelocity, dt, want > e.Open ? OpenTime : CloseTime);
         e.DriveMix = DeformMath.Ease(e.DriveMix, OpensBySelf(socket) ? 1f : 0f, ref e.DriveVelocity, dt, 0.3f);
+        SettleMouth(socket, ready, dt);
 
         // Shut again: the next time it opens is told anew. A plug that lets go and takes hold again before then is
         // still the same opening.
@@ -647,7 +648,10 @@ internal sealed partial class LinkEngine
             : $"{socket.Owner.Label} \"{socket.Setup.Name}\" opens: this body has no side bones there, only {socket.Setup.Bone} widens");
     }
 
-    /// <summary> Before the plugs: a mouth that opens by itself drops its jaw, as far as it is open. Returns true when it moved. </summary>
+    /// <summary>
+    /// Before the plugs: a mouth that opens by itself drops its jaw, as far as it is open. While a plug is in it the mouth
+    /// face (MouthFace.cs) takes the jaw over as far as it shows, and goes round the plug. Returns true when it moved.
+    /// </summary>
     private bool WriteJaw(Member member, PoseEditor editor, in BodyFrame body)
     {
         var moved = false;
@@ -658,16 +662,22 @@ internal sealed partial class LinkEngine
                 continue;
 
             var level = e.Open * e.DriveMix * socket.Weight;
-            if (level <= 1e-4f)
+            var mouth = MouthShows(socket);
+            if (level <= 1e-4f && mouth <= 1e-4f)
                 continue;
 
             var jaw = editor.Find("j_f_ago");
             if (!jaw.Valid || !editor.TryGet(jaw, out var now))
+            {
+                moved |= mouth > 1e-4f && WriteMouthFace(member, socket, editor, BodyFrame.OfFace(editor, body), mouth, BoneRef.None, default, Quaternion.Identity, 0f);
                 continue;
+            }
 
             var face = BodyFrame.OfFace(editor, body);
-            var angle = JawMost * DeformMath.RadiansPerDegree * level * Math.Clamp(e.Girth, 0.6f, 1.5f);
-            editor.MoveSubtree(jaw, now.Pos, now.Pos, Quaternion.CreateFromAxisAngle(face.Side, angle), includeSelf: true, exclude: BoneRef.None);
+            var plain = JawMost * DeformMath.RadiansPerDegree * level * Math.Clamp(e.Girth, 0.6f, 1.5f);
+            var angle = mouth > 1e-4f ? plain + (MouthJaw(socket, editor, face, jaw, now.Pos) - plain) * mouth : plain;
+            var turn = Quaternion.CreateFromAxisAngle(face.Side, angle);
+            editor.MoveSubtree(jaw, now.Pos, now.Pos, turn, includeSelf: true, exclude: BoneRef.None);
             moved = true;
             if (!e.OpeningNoted)
             {
@@ -680,6 +690,9 @@ internal sealed partial class LinkEngine
                 Note?.Invoke(swing != null
                     ? $"{member.Label} \"{socket.Setup.Name}\": the jaw opens and closes with the plug's moves, {swing}; told again when that changes"
                     : $"{member.Label} \"{socket.Setup.Name}\" opens: the jaw drops {degrees:F0} degrees");
+
+            if (mouth > 1e-4f)
+                WriteMouthFace(member, socket, editor, face, mouth, jaw, now.Pos, turn, angle - plain);
         }
 
         return moved;

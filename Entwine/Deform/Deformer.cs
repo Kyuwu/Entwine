@@ -80,8 +80,8 @@ internal sealed class SceneMember
 
     /// <summary>
     /// Where the character is in the game's memory this frame, 0 while it is not drawn; and whether it plays a looping
-    /// animation (see Deformer.PlaysLoop). Both are set anew every frame in the render hook, for intimate mode, and
-    /// mean nothing in a later frame.
+    /// animation (see Deformer.PlaysLoop). Both are set anew every frame in the render hook, for intimate mode and
+    /// Sync, and mean nothing in a later frame.
     /// </summary>
     public nint Address;
     public bool Looping;
@@ -928,6 +928,7 @@ internal sealed unsafe class Deformer
             }
 
             plugin.Intimate?.Released();
+            plugin.Tools?.Released();
             marks.Clear();
 
             // Whoever was told of a hold of the user's own is told it is over: nothing holds any more.
@@ -965,16 +966,15 @@ internal sealed unsafe class Deformer
 
         var enabled = config.Enabled;
         used.Clear();
-        if (!enabled && !engine.HasWeight)
+        if (!enabled && !engine.HasWeight && plugin.Tools is not { LineUpShowing: true })
         {
-            // Fully off: nothing is read or written beyond the undo above. Intimate mode, if it was on, ends here.
+            // Fully off: nothing is read or written beyond the undo above. Intimate mode, if it was on, ends here,
+            // and so do Sync and Line up. A line-up that still shows keeps the frame going until it has eased out.
             StepIntimate(config, false, false, dt);
+            plugin.Tools?.Frame(scene, null, string.Empty, false, dt);
             Finish();
             return;
         }
-
-        // Only while intimate mode may be on, or is still fading, is anything read for it.
-        var intimate = (config.AdultContent && config.IntimateMode) || plugin.Intimate is { Busy: true };
 
         var inGPose = Plugin.ClientState.IsGPosing;
         stepping.Clear();
@@ -988,8 +988,9 @@ internal sealed unsafe class Deformer
                 editor = null;
 
             WatchEmote(member, editor != null ? actor : null, dt);
-            member.Address = intimate && editor != null ? (nint)actor : 0;
-            member.Looping = intimate && editor != null && PlaysLoop(member, actor);
+            // Read for intimate mode, and for Sync, which works without it.
+            member.Address = editor != null ? (nint)actor : 0;
+            member.Looping = editor != null && PlaysLoop(member, actor);
 
             // How the body is drawn decides whether it takes part in anything for adults. While it is not drawn, it
             // stays as it was. The user's own setup goes out without its adult parts when that changes.
@@ -1020,9 +1021,14 @@ internal sealed unsafe class Deformer
         engine.LinkWith = config.LinkWith;
         engine.AllowAdult = config.AdultContent;
         engine.AllowActs = config.ActsEnabled;
+        engine.MouthFaces = config.AdultContent && config.IntimateMode;
 
         // Intimate mode goes by what the last step left, and says what the two bodies show in this one.
         StepIntimate(config, enabled, true, dt);
+
+        // Sync and Line up, with or without intimate mode: who is drawn where, then each partner's Sync and Line up.
+        if (plugin.Tools is { } tools)
+            tools.Frame(scene, LocalName.Length > 0 ? Find(LocalName) : null, IntimatePartnerName(), enabled, dt);
 
         var test = new TestMotion
         {
@@ -1034,6 +1040,9 @@ internal sealed unsafe class Deformer
         };
 
         engine.Step(stepping, enabled, config.BlendTime, test, dt, config.HandsEnabled);
+
+        // Line up: the partners drawn on the user's spot this frame have their bones moved there, after every link.
+        plugin.Tools?.Bake();
         LastStepAt = Environment.TickCount64;
 
         // What landed this frame is kept a moment for a mark on screen, and told to whoever passes it on to pairs.
@@ -1108,6 +1117,9 @@ internal sealed unsafe class Deformer
     /// <summary> Intimate mode's service, for whoever has the deformer and not the plugin (pairing). Null only before the plugin has made it. </summary>
     public IntimateService? Intimate => plugin.Intimate;
 
+    /// <summary> Sync and Line up, which pairing hands a partner's presses to and takes the user's from. </summary>
+    public PartnerTools? Tools => plugin.Tools;
+
     /// <summary>
     /// True while a character plays a looping animation, which is what the pace of intimate mode slows down or speeds
     /// up. The game's own mode says so for a looping emote and for a pose held in place (sitting, lying, and whatever
@@ -1166,6 +1178,7 @@ internal sealed unsafe class Deformer
         if (!switches && !service.Busy)
         {
             service.Idle(dt);
+            DropPicks();
             return;
         }
 
@@ -1182,6 +1195,16 @@ internal sealed unsafe class Deformer
         foreach (var member in scene)
             member.Runtime.Climax = showing && stepped ? IntimateBridge.BodyFor(state, member.Runtime, own?.Runtime) : default;
 
+        // The socket picked in the menu goes to the body whose plug is in; the menu is told what that plug can reach.
+        state.Sockets = stepped ? IntimateBridge.SocketsOf(state, own?.Runtime) : default;
+        picksOut = false;
+        foreach (var member in scene)
+        {
+            var (pick, into) = stepped ? IntimateBridge.PickFor(state, member.Runtime, own?.Runtime) : default;
+            (member.Runtime.Pick, member.Runtime.PickIn) = (pick, into);
+            picksOut |= pick != SocketPick.None;
+        }
+
         var why = string.Empty;
         if (was && !state.Active)
         {
@@ -1195,6 +1218,45 @@ internal sealed unsafe class Deformer
 
         var with = SceneOf(state.ShownPartner as Member);
         service.Stepped(was, TargetOf(own), TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt, seen.Allowed && seen.In);
+    }
+
+    // ---- Line up ----
+
+    /// <summary> For the preview: where a scene character is in its made-up game. Null: the game's own memory is read. </summary>
+    internal Func<SceneMember, System.Numerics.Vector3?>? PlaceSource = null;
+
+    /// <summary>
+    /// Where a scene character is in the game this frame: its place, the ground it stands on, never where it is drawn
+    /// (Line up may draw it elsewhere). No number while it is not drawn. Only read. In the render hook, with the gate held.
+    /// </summary>
+    internal System.Numerics.Vector3 GamePlaceOf(SceneMember? member)
+    {
+        var none = new System.Numerics.Vector3(float.NaN);
+        if (member?.Runtime.Editor is not { } editor)
+            return none;
+        if (PlaceSource != null)
+            return PlaceSource(member) ?? none;
+
+        var actor = Lookup(GameObjectManager.Instance(), editor);
+        return actor != null ? (System.Numerics.Vector3)actor->Position : none;
+    }
+
+    /// <summary> Who intimate mode is on with, by name as the scene has it; empty while it is off. </summary>
+    private string IntimatePartnerName()
+        => plugin.Intimate is { State.Active: true } service ? SceneOf(service.State.Partner as Member)?.Name ?? string.Empty : string.Empty;
+
+    // A socket picked in intimate mode's menu was handed to a body last frame.
+    private bool picksOut;
+
+    /// <summary> Intimate mode is not looked at this frame: no body keeps a socket picked in its menu. </summary>
+    private void DropPicks()
+    {
+        if (!picksOut)
+            return;
+
+        picksOut = false;
+        foreach (var member in scene)
+            (member.Runtime.Pick, member.Runtime.PickIn) = (SocketPick.None, null);
     }
 
     private void Finish()

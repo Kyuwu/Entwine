@@ -365,6 +365,13 @@ public static class PartTemplates
         Reactions = [new Reaction { Bone = bone, Scale = new Vector3(1.25f) }],
     };
 
+    /// <summary> A ready-made penis, hard or soft: the plugs that bend out of a body's way by themselves while in no socket (PlugFree.cs). </summary>
+    public static bool BendsFree(PlugSetup plug)
+    {
+        var template = plug.Template.Length > 0 ? plug.Template : Infer(plug);
+        return template is Plug or SoftPlug;
+    }
+
     // ---- recognising parts made before templates had names ----
 
     public static string Infer(PlugSetup plug)

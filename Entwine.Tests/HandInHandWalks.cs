@@ -14,7 +14,7 @@ namespace Entwine.Tests;
 /// stairs, a companion stuck and catching up, the user strafing, emotes mid-hold, odd and jittery frame times, and
 /// three bodies (a third walking alongside, a second companion following, walking past a stranger, two hand-in-hand
 /// companions). Every frame of every arm is measured (see <see cref="ArmScan"/>), the frame a hold ends on too, and
-/// the palms of a firm hold. The scenes of the 0.19 reviews of walking hand in hand. Run with
+/// the palms of a firm hold. Run with
 /// "walks [word] [grab=..] [fps=..] [trace]".
 /// </summary>
 internal static class HandInHandWalks
@@ -75,7 +75,7 @@ internal static class HandInHandWalks
         public bool Steady;
 
         /// <summary>
-        /// Steering walks (the second review of the 0.19 fix): how often the two may let go at most (each time both hands
+        /// Steering walks: how often the two may let go at most (each time both hands
         /// note it), how often a firm hold of the user's may sag below 0.6 and come back, and the share of the time the two
         /// hold firmly at the least.
         /// </summary>
@@ -288,7 +288,7 @@ internal static class HandInHandWalks
 
                     // Round a tight circle a bigger companion out on the outside cannot keep up beside the user: it
                     // walks a step behind and close in, where the user's arm could only hold its hand folded up at the
-                    // shoulder, so the hold stays loose (0.19 did not hold there at all).
+                    // shoulder, so the hold stays loose there.
                     circle.Steady = !(outside && radius < 3f && scale > 1.2f);
                     specs.Add(circle);
                 }
@@ -326,7 +326,7 @@ internal static class HandInHandWalks
             specs.Add(spec);
         }
 
-        // Steering as players steer (the second review of the 0.19 fix): a direction change of 10, 20 or 45 degrees every
+        // Steering as players steer: a direction change of 10, 20 or 45 degrees every
         // 2.5 s at the game's quick turning pace (360 or 720 degrees a second, a key or the stick), and smooth mouse
         // steering peaking near 150 degrees a second, with a companion of the same size and of the user's 1.33 one. The
         // two walk on beside each other through all of it: the hold stays on, firm, without easing off and back.
@@ -341,8 +341,7 @@ internal static class HandInHandWalks
                     zigzag.Steady = true;
 
                     // Steering a little never loosens the hold at all; a flick of 45 degrees may ease it off for a
-                    // moment as the companion catches up (0.19 eased off 6 times in 25 s there, its fix let go 2 to 3
-                    // times and eased off 7).
+                    // moment as the companion catches up.
                     (zigzag.LetGosMost, zigzag.SagsMost, zigzag.HeldShare) = (0, degrees < 30f ? 0 : 3, 0.9f);
                     specs.Add(zigzag);
                 }
@@ -355,8 +354,8 @@ internal static class HandInHandWalks
 
                 // Mouse steering: the same size holds all along but for one let-go at most as the companion falls
                 // behind on a bend; the user's 1.33 companion, walking further out, falls behind and gets ahead on the
-                // bends and eases off there, but holds firmly at least 70 percent of the time (the fix under review: a
-                // third of it, coming and going every 5 to 8 s; 0.19: 1.3 to 1.9 s of 25).
+                // bends and eases off there, but holds firmly at least 70 percent of the time, not coming and going
+                // every 5 to 8 s.
                 (mouse.LetGosMost, mouse.SagsMost, mouse.HeldShare) = scale > 1.2f ? (4, 4, 0.7f) : (2, 2, 0.9f);
                 specs.Add(mouse);
             }
@@ -507,8 +506,8 @@ internal static class HandInHandWalks
             specs.Add(circle);
         }
 
-        // From a pose to walking hand in hand: B stood at the user's left facing the other way (left in left held, as
-        // in the 14:01 log), then walks hand in hand on the user's right.
+        // From a pose to walking hand in hand: B stood at the user's left facing the other way (left in left held),
+        // then walks hand in hand on the user's right.
         foreach (var scale in new[] { 1f, 1.33f })
         {
             var spec = new Spec { Name = N($"transition: from left-in-left pose to hand in hand on the right, x{scale:F2}"), Seconds = 16f };
@@ -684,7 +683,7 @@ internal static class HandInHandWalks
         /// <summary> Frames of any arm held over half with its elbow bent past 110 / 130 degrees and 30 more than the animation's; the most. </summary>
         public int Bent110, Bent130;
 
-        /// <summary> Both A-B hands held over 0.9: the most a palm is from the other's palm, and how much nearer the other's forearm (as HoldWristTests in 0.19); frames with palms past 10 cm. </summary>
+        /// <summary> Both A-B hands held over 0.9: the most a palm is from the other's palm, and how much nearer the other's forearm (as HoldWristTests has it); frames with palms past 10 cm. </summary>
         public float PalmApart, OnForearm;
         public int PalmApartAt;
         public int PalmFar;
@@ -772,7 +771,7 @@ internal static class HandInHandWalks
             {
                 var held = string.Join(", ", rig.Bodies.SelectMany(b => b.M.Hands).Where(h => h.Partner != null && h.Weight > 0.02f)
                     .Select(h => N($"{h.Owner.Label} {(h.IsRight ? "R" : "L")}-{h.Partner!.Owner.Label}{(h.Partner!.IsRight ? "R" : "L")} {h.Weight:F2}")));
-                var file = System.IO.Path.Combine(ShotFolder, N($"review-{new string(spec.Name.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray())}-g{grab:F1}-f{k}.png"));
+                var file = System.IO.Path.Combine(ShotFolder, N($"walk-{new string(spec.Name.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray())}-g{grab:F1}-f{k}.png"));
                 ArmPictures.Save(file, rig.Bodies[0].C, rig.Bodies[1].C, N($"{spec.Name} grab {grab:F1} frame {k} ({s:F2} s): {held}"));
                 Console.WriteLine("picture " + file);
             }
@@ -1040,23 +1039,21 @@ internal static class HandInHandWalks
     /// every frame a hold has a share in and the one it ends on (a held wrist goes with the other's swinging arm, so it
     /// may go quicker); how much the wrist's step changes from one frame to the next (a jump changes it as much as it
     /// jumps); how far the arm jumps onto its animation as a hold ends; how far round the elbow's hinge turns in a frame,
-    /// degrees. Steps are not judged where the frames themselves come at random lengths. On these walks 0.19 itself goes
-    /// to 88 mm (elbow, snap turns left out; 638 at 144 frames a second), 47 mm (jolt) and 131 degrees (hinge) a frame,
-    /// and to 27 mm onto the animation as a hold ends; the 0.19 review measured 52-315 mm there with the held hand's
-    /// speed capped. A body turning under a held hand, or the other body turning or parting from it, moves that hand
-    /// against its body as fast as the bodies go: steps count only beyond that (see ArmScan.TurnRoom). A walking hold
-    /// far from the animation is let go of only once what is left moves the hand a few millimetres (0.19.1's fix: up to
-    /// 32 mm with a user of 0.8 and a companion of 1.33). The hinge was held to 22 degrees; it is 23 since pairs are
-    /// chosen together: on the long course with a companion of 0.75 that takes one hold two frames later, and the elbow
-    /// of that hold, a quarter of the way in, goes round 22.3 degrees in the frame its upper arm comes to as far back
-    /// as it goes (14.0 before, 18.7 with the pairing alone; every other long course within 16.3).
+    /// degrees. Steps are not judged where the frames themselves come at random lengths. A body turning under a held
+    /// hand, or the other body turning or parting from it, moves that hand against its body as fast as the bodies go:
+    /// steps count only beyond that (see ArmScan.TurnRoom). A walking hold far from the animation is let go of only
+    /// once what is left moves the hand a few millimetres (letting go at once can move it up to 32 mm, with a user of
+    /// 0.8 and a companion of 1.33). The hinge is held to 23 degrees: pairs are chosen together, and on the long course
+    /// with a companion of 0.75 that takes one hold two frames later; the elbow of that hold, a quarter of the way in,
+    /// goes round 22.3 degrees in the frame its upper arm comes to as far back as it goes (every other long course
+    /// within 16.3).
     /// </summary>
     public const float ElbowStepMost = 80f, WristStepMost = 110f, JoltMost = 50f, EndPopMost = 30f, HingeStepMost = 23f;
 
     /// <summary>
     /// A firm hold's palms apart at their middles, at most, metres; frames past 10 cm; how much nearer the other's
-    /// forearm than its palm a palm may get (the 0.19 review: 14-21 cm apart, 21-62 frames past 10 cm and 2.4-16 cm
-    /// nearer the forearm with the held hand's speed capped; 0.19 itself up to 2 cm on these walks).
+    /// forearm than its palm a palm may get (capping the held hand's speed instead leaves them 14-21 cm apart, 21-62
+    /// frames past 10 cm and 2.4-16 cm nearer the forearm).
     /// </summary>
     public const float PalmApartMost = 0.10f, OnForearmMost = 0.02f;
     public const int PalmFarMost = 9;

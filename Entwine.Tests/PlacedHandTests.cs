@@ -35,10 +35,10 @@ internal static class PlacedHandTests
         foreach (var hand in a.Setup.Hands!)
             hand.Touch = false;
         var right = a.Setup.Hands[Right];
-        (right.PinTo, right.PinSpot) = ("Emi", "Left shoulder");
+        (right.PinTo, right.PinSpot) = ("Brio Two", "Left shoulder");
         world.Run(120);
         var on = a.Hands[Right].Spot?.Setup.Name;
-        (right.PinTo, right.PinSpot) = ("Emi", "Left side of the waist");
+        (right.PinTo, right.PinSpot) = ("Brio Two", "Left side of the waist");
         var story = new List<string>();
         var reach = 0;
         var last = HandUse.None;
@@ -77,12 +77,12 @@ internal static class PlacedHandTests
             var s = k / 60f;
             switch (k)
             {
-                case 60: (right.PinTo, right.PinSpot) = ("Emi", "Left shoulder"); break;
-                case 180: (left.PinTo, left.PinSpot) = ("Emi", "Right side of the waist"); break;
-                case 300: (right.PinTo, right.PinSpot) = ("Emi", "Head"); break;
-                case 420: (left.PinTo, left.PinSpot) = ("Emi", "Left side of the waist"); break;
+                case 60: (right.PinTo, right.PinSpot) = ("Brio Two", "Left shoulder"); break;
+                case 180: (left.PinTo, left.PinSpot) = ("Brio Two", "Right side of the waist"); break;
+                case 300: (right.PinTo, right.PinSpot) = ("Brio Two", "Head"); break;
+                case 420: (left.PinTo, left.PinSpot) = ("Brio Two", "Left side of the waist"); break;
                 case 540: (right.PinTo, right.PinSpot) = (string.Empty, string.Empty); break;
-                case 660: (right.PinTo, right.PinSpot) = ("Emi", "Right shoulder"); break;
+                case 660: (right.PinTo, right.PinSpot) = ("Brio Two", "Right shoulder"); break;
                 case 780: (left.PinTo, left.PinSpot) = (string.Empty, string.Empty); break;
             }
 
@@ -167,7 +167,7 @@ internal static class PlacedHandTests
             if (adultPlace)
                 PartTemplates.Set(b.Setup, PartTemplates.Chest, true);
             var right = a.Setup.Hands[Right];
-            (right.PinTo, right.PinSpot, right.PinAdult) = ("Emi", place, adultPlace);
+            (right.PinTo, right.PinSpot, right.PinAdult) = ("Brio Two", place, adultPlace);
             world.Run(120);
             if (a.Hands[Right].Spot?.Setup.Name != place)
                 return "never on the place";
@@ -185,14 +185,14 @@ internal static class PlacedHandTests
         var far = Note((_, _, _, _, two) => two.Place(new Vector3(0f, 0f, 1.4f), 180f, 0.94f));
         var self = Note((w, _, _, one, _) => w.Away.Add(one));
         t.Check($"placed hand: the log says why it came away: adult content off ({adult})", adult.EndsWith("(adult content off)", StringComparison.Ordinal));
-        t.Check($"placed hand: the place switched off ({off})", off.EndsWith("(Emi switched the place off)", StringComparison.Ordinal));
-        t.Check($"placed hand: the other not drawn ({gone})", gone.EndsWith("(Emi is not drawn)", StringComparison.Ordinal));
-        t.Check($"placed hand: not one to link with ({linking})", linking.EndsWith("(not linking with Emi)", StringComparison.Ordinal));
+        t.Check($"placed hand: the place switched off ({off})", off.EndsWith("(Brio Two switched the place off)", StringComparison.Ordinal));
+        t.Check($"placed hand: the other not drawn ({gone})", gone.EndsWith("(Brio Two is not drawn)", StringComparison.Ordinal));
+        t.Check($"placed hand: not one to link with ({linking})", linking.EndsWith("(not linking with Brio Two)", StringComparison.Ordinal));
         t.Check($"placed hand: and out of reach only when it is ({far})", far.EndsWith("(out of reach)", StringComparison.Ordinal));
 
         // The user's own character not drawn, as while the game redraws it for a new glamour: the log does not call
         // that "out of reach".
-        t.Check($"placed hand: the user's own character not drawn for two seconds ({self})", self.EndsWith("(Chocola is not drawn)", StringComparison.Ordinal));
+        t.Check($"placed hand: the user's own character not drawn for two seconds ({self})", self.EndsWith("(Aria Vale is not drawn)", StringComparison.Ordinal));
         RedrawnSelf(t);
     }
 
@@ -208,7 +208,7 @@ internal static class PlacedHandTests
         a.Setup.Hugs = b.Setup.Hugs = false;
         foreach (var hand in a.Setup.Hands!)
             hand.Touch = false;
-        (a.Setup.Hands[Right].PinTo, a.Setup.Hands[Right].PinSpot) = ("Emi", "Left shoulder");
+        (a.Setup.Hands[Right].PinTo, a.Setup.Hands[Right].PinSpot) = ("Brio Two", "Left shoulder");
         world.Run(120);
         var on = a.Hands[Right].Spot?.Setup.Name;
         var from = world.Notes.Count;

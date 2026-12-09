@@ -3,7 +3,7 @@ using System.Reflection;
 
 namespace Entwine.Tests;
 
-/// <summary> gh-plan: "fuzzseeds" prints FarSideTests' three-walking-about fuzz per seed (worst wrist step, kick, elbow), to compare builds. </summary>
+/// <summary> "fuzzseeds" prints FarSideTests' three-walking-about fuzz per seed (worst wrist step, kick, elbow), to compare builds. </summary>
 internal static class FuzzProbe
 {
     public static void Run()

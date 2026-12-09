@@ -76,7 +76,7 @@ internal sealed class IntimateService : IDisposable
             PositionCondition = ImGuiCond.FirstUseEver,
         };
 
-        IntimateBridge.Wire(View, State, gate, () => Clock(), Pressed);
+        IntimateBridge.Wire(View, State, gate, () => Clock(), Pressed, Picked);
         Plugin.ClientState.TerritoryChanged += OnZone;
         Plugin.ClientState.Logout += OnLogout;
     }
@@ -99,6 +99,16 @@ internal sealed class IntimateService : IDisposable
             IntimateButton.Slower when did == IntimateDid.HeldBack => $"intimate menu: Slower, held back (pace {pace})",
             _ => $"intimate menu: {button} (pace {pace})",
         });
+    }
+
+    /// <summary> A socket of the menu's row was pressed: one line in the log, by its name. </summary>
+    private void Picked(SocketPick pick, PickResult result)
+    {
+        string name;
+        lock (gate)
+            name = State.Sockets.NameOf(pick);
+
+        FileLog.Write(result == PickResult.Taken ? $"intimate menu: {name} picked" : $"intimate menu: {name} picked, out of reach");
     }
 
     // ---- the frame, from the render hook ----
@@ -205,12 +215,17 @@ internal sealed class IntimateService : IDisposable
 
         bool on, loop;
         int started;
+        string with;
         lock (gate)
         {
             var now = Clock();
             IntimateBridge.Fill(View, State, partnerName, State.InStep(now), now);
-            (on, loop, started) = (State.Active, anyLoop, starts);
+            (on, loop, started, with) = (State.Active, anyLoop, starts, partnerName);
         }
+
+        // Sync and Line up with the partner: the very view the Touch card draws for them.
+        if (on)
+            View.Tools = plugin.Tools.ViewOf(plugin.Tools.Who(with));
 
         // One plain line while the pace cannot set an animation's speed: nothing loops, or the speed cannot be set.
         View.Note = IntimateBridge.NoteFor(on, loop, Pace is { Works: true });

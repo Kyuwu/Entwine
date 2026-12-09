@@ -13,7 +13,8 @@ internal sealed partial class LinkEngine
     /// <summary>
     /// At full reaction, in degrees: the back arching, the head going back and aside, the hips tilting, the thighs
     /// opening, the feet pointing and the toes curling. Enough to be seen through an animation that moves the body
-    /// itself: in the game, an arch and a head turn of 4 to 5 degrees do not show.
+    /// itself: in the game, an arch and a head set to 9 and 8 degrees come out at only 4 to 5 on the body, which do not
+    /// show.
     /// </summary>
     public const float BackArch = 15f, HeadBack = 13f, HeadAside = 6f, HipTilt = 7f, ThighsOpen = 3.5f, FootPoint = 14f, ToesCurl = 28f, ToesCurlMore = 18f;
 
@@ -201,7 +202,7 @@ internal sealed partial class LinkEngine
             var posture = react.Level > 1e-4f || react.Shiver > 0f || beat > 1e-4f;
             var jaw = false;
             foreach (var socket in member.Sockets)
-                jaw |= socket.Setup.Template == PartTemplates.Mouth && socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f;
+                jaw |= socket.Setup.Template == PartTemplates.Mouth && (socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f || MouthShows(socket) > 1e-4f);
             var face = react.Face > 1e-4f || react.Peak > 1e-4f;
             var tremble = react.Excite > 1e-4f;
             var push = climax.Gives && (climax.Press > 1e-4f || climax.Beat > 1e-4f || climax.Rock > 1e-5f);

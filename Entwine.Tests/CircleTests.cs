@@ -10,7 +10,7 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// Three or four people standing in a ring facing inward, everybody's hands on, as in the field (clip of three, 2026-12-07):
+/// Three or four people standing in a ring facing inward, everybody's hands on:
 /// which hands pair up, whether the ring closes, how often hands change partners or take and let go, how long two hands
 /// that do not hold sit inside each other, and how far held wrists turn. Body k stands at angle 360k/N round the middle,
 /// facing it, so body k+1 is on body k's right: the natural ring is k's right hand in k+1's left hand.
@@ -21,7 +21,7 @@ internal static class CircleTests
     /// <summary> CIRCLE_OVERLAP=N: with trace, every Nth frame on which two hands that do not hold each other are closer than 3 cm is spelled out. </summary>
     private static readonly int OverlapEvery = int.TryParse(Environment.GetEnvironmentVariable("CIRCLE_OVERLAP"), out var every) ? every : 0;
 
-    private static readonly string[] Names = ["Chocola", "Emi", "Dui", "Vanilla", "Fifth"];
+    private static readonly string[] Names = ["Aria", "Brio", "Lina", "Tali", "Fifth"];
 
     /// <summary> With this set, <see cref="Play"/> draws every body of the ring at that time into that file (see ArmPictures). </summary>
     public static (float At, string File)? Shot;
@@ -198,10 +198,10 @@ internal static class CircleTests
     }
 
     /// <summary>
-    /// The clip's stance: Chocola and Emi face each other, Dui stands at the side facing the gap between them (on
-    /// Chocola's left, Emi's right), so the natural ring is Chocola R in Emi L (straight across), Emi R in Dui L and
-    /// Dui R in Chocola L. Played with the hands free all at once, with one hand free late, with a short emote, and with
-    /// Dui walking in to two who already hold both hands.
+    /// Aria and Brio face each other, Lina stands at the side facing the gap between them (on Aria's left, Brio's
+    /// right), so the natural ring is Aria R in Brio L (straight across), Brio R in Lina L and Lina R in Aria L. Played
+    /// with the hands free all at once, with one hand free late, with a short emote, and with Lina walking in to two
+    /// who already hold both hands.
     /// </summary>
     public static List<Ring> Triangles()
     {
@@ -230,12 +230,12 @@ internal static class CircleTests
 
                     var free = new float[6];
                     list.Add(new Ring($"{tag} all free", 3, 0f, grab, 40f) { Placement = Place, Front = front, Emoter = -1 });
-                    list.Add(new Ring($"{tag} all free, Dui loops", 3, 0f, grab, 40f) { Placement = Place, Front = front, Emoter = 2 });
-                    list.Add(new Ring($"{tag} Emi L late", 3, 0f, grab, 40f) { Placement = Place, Front = front, Emoter = 2, FreeAt = [0f, 0f, 0f, 4f, 0f, 0f] });
-                    list.Add(new Ring($"{tag} Chocola L late", 3, 0f, grab, 40f) { Placement = Place, Front = front, Emoter = 2, FreeAt = [0f, 4f, 0f, 0f, 0f, 0f] });
-                    list.Add(new Ring($"{tag} Dui walks in", 3, 0f, grab, 40f) { Placement = Walk, Front = front, Emoter = 2 });
-                    list.Add(new Ring($"{tag} Emi short emote", 3, 0f, grab, 40f) { Placement = Place, Front = front, Emoter = 2, Emotes = [(1, 12f, 14.5f)] });
-                    list.Add(new Ring($"{tag} Chocola turns to the middle", 3, 0f, grab, 40f) { Placement = Place, Front = front, Emoter = 2, Turns = [(0, 10f, 13f, 30f), (1, 10f, 13f, -30f)] });
+                    list.Add(new Ring($"{tag} all free, Lina loops", 3, 0f, grab, 40f) { Placement = Place, Front = front, Emoter = 2 });
+                    list.Add(new Ring($"{tag} Brio L late", 3, 0f, grab, 40f) { Placement = Place, Front = front, Emoter = 2, FreeAt = [0f, 0f, 0f, 4f, 0f, 0f] });
+                    list.Add(new Ring($"{tag} Aria L late", 3, 0f, grab, 40f) { Placement = Place, Front = front, Emoter = 2, FreeAt = [0f, 4f, 0f, 0f, 0f, 0f] });
+                    list.Add(new Ring($"{tag} Lina walks in", 3, 0f, grab, 40f) { Placement = Walk, Front = front, Emoter = 2 });
+                    list.Add(new Ring($"{tag} Brio short emote", 3, 0f, grab, 40f) { Placement = Place, Front = front, Emoter = 2, Emotes = [(1, 12f, 14.5f)] });
+                    list.Add(new Ring($"{tag} Aria turns to the middle", 3, 0f, grab, 40f) { Placement = Place, Front = front, Emoter = 2, Turns = [(0, 10f, 13f, 30f), (1, 10f, 13f, -30f)] });
                 }
             }
         }
@@ -246,7 +246,7 @@ internal static class CircleTests
     /// <summary>
     /// Many rings as people stand them: three or four, a little uneven, each facing somewhere near the middle (within
     /// 35 degrees), every hand switched on at its own moment in the first six seconds so holds form in a random order,
-    /// half of them with hands in front, half with Dui looping an emote, half with one short emote somewhere.
+    /// half of them with hands in front, half with Lina looping an emote, half with one short emote somewhere.
     /// </summary>
     public static List<Ring> Random(int count, int seed0 = 1)
     {
@@ -288,6 +288,7 @@ internal static class CircleTests
         "field" => body == 0 && right ? 0.6f : 0.2f,
         "wide" => 0.4f,
         "max" => 0.6f,
+        _ when float.TryParse(grab, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var metres) => metres,
         _ => 0.2f,
     };
 
@@ -385,7 +386,7 @@ internal static class CircleTests
         var arms = new Dictionary<(int, string), ArmMover>();
         try
         {
-            // Another client sees the same scene with its own character first (CIRCLE_ORDER=1,0,2 adds Emi first):
+            // Another client sees the same scene with its own character first (CIRCLE_ORDER=1,0,2 adds Brio first):
             // the engine's list order and the hands' ids differ, the scene does not.
             order ??= Environment.GetEnvironmentVariable("CIRCLE_ORDER") is { } o && o.Split(',').Length == n
                 ? o.Split(',').Select(int.Parse).ToArray() : Enumerable.Range(0, n).ToArray();
@@ -618,7 +619,7 @@ internal static class CircleTests
                             if (doing == "both free")
                             {
                                 var why2 = Regex.Replace(Why(world, a, b), @" \(.*\)", "");
-                                why2 = Regex.Replace(why2, "^(Chocola|Emi|Dui|Vanilla|Fifth) [RL] ", "a hand ");
+                                why2 = Regex.Replace(why2, "^(Aria|Brio|Lina|Tali|Fifth) [RL] ", "a hand ");
                                 outcome.OverlapFreeWhy[why2] = outcome.OverlapFreeWhy.GetValueOrDefault(why2) + dt;
                             }
                             outcome.OverlapSeconds += dt;

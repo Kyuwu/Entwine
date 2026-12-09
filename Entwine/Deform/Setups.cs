@@ -134,6 +134,12 @@ public class PlugSetup
 
     /// <summary> 0 = follows the socket exactly; higher = trails and settles a little, until it is inside. </summary>
     public float Softness { get; set; } = 0.25f;
+
+    /// <summary>
+    /// A ready-made plug in no socket bends out of the way of a body it bumps into, and trails its body's moves a
+    /// little. Off, it keeps to its animation. On to begin with, also for a setup from before the switch.
+    /// </summary>
+    public bool FreeBend { get; set; } = true;
 }
 
 /// <summary>
@@ -334,6 +340,12 @@ public class CharacterSetup
     /// </summary>
     public bool Holding { get; set; } = true;
 
+    /// <summary>
+    /// The hands put on places by dragging them there are used. On to begin with, also for a setup from before the
+    /// switch; off, they stay saved but rest nowhere, and none of them goes to pairs.
+    /// </summary>
+    public bool PlacedHands { get; set; } = true;
+
     /// <summary> Where this character's arms go in a hug. </summary>
     public HugArms HugArms { get; set; } = HugArms.Automatic;
 
@@ -351,6 +363,12 @@ public class CharacterSetup
 
     /// <summary> How much it trembles: 1 is usual. </summary>
     public float ExcitedStrength { get; set; } = 1f;
+
+    /// <summary>
+    /// While a plug is in this character's mouth, its face goes round it by itself: lips and jaw open as wide as the plug
+    /// is thick (see MouthFace.cs). On to begin with, also for a setup from before it.
+    /// </summary>
+    public bool MouthFace { get; set; } = true;
 
     /// <summary>
     /// Intimate mode: this character's body takes part in the climax (its plug swells, or its body opens and

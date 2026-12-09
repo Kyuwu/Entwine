@@ -7,7 +7,7 @@ using static Entwine.Tests.SceneKit;
 
 namespace Entwine.Tests;
 
-/// <summary> gh-plan: FarSideTests' fuzz run with notes and Chocola's left hand printed between two frames ("fuzztrace SEED FROM TO"). </summary>
+/// <summary> FarSideTests' fuzz run with notes and the first body's left hand printed between two frames ("fuzztrace SEED FROM TO"). </summary>
 internal static class FuzzTrace
 {
     public static void Trace(int seed, int from, int to)
@@ -38,7 +38,7 @@ internal static class FuzzTrace
         foreach (var j in all)
             j.Sample();
 
-        var places = new[] { ("Emi", "Left thigh"), ("Emi", "Right shoulder"), ("Emi", "Head"), ("Emi", "Left side of the waist"), ("Third", "Left shoulder"), ("Third", "Head"), ("", "") };
+        var places = new[] { ("Brio Two", "Left thigh"), ("Brio Two", "Right shoulder"), ("Brio Two", "Head"), ("Brio Two", "Left side of the waist"), ("Third", "Left shoulder"), ("Third", "Head"), ("", "") };
         for (var k = 0; k < 40 * 60; k++)
         {
             var s = k / 60f;
@@ -89,7 +89,7 @@ internal static class FuzzTrace
                 for (var n = seen; n < world.Notes.Count; n++)
                     Console.WriteLine($"  {k}: {world.Notes[n]}");
                 var hl = a.Hands[1];
-                Console.WriteLine($"  {k}: Chocola L partner={(hl.Partner == null ? "-" : hl.Partner.Owner.Label + " " + hl.Partner.Setup.Name)} w={hl.Weight:F2} spot={(hl.Spot == null ? "-" : hl.Spot.Setup.Name)} wrist={one.WorldNow("j_te_l")}");
+                Console.WriteLine($"  {k}: Aria Vale L partner={(hl.Partner == null ? "-" : hl.Partner.Owner.Label + " " + hl.Partner.Setup.Name)} w={hl.Weight:F2} spot={(hl.Spot == null ? "-" : hl.Spot.Setup.Name)} wrist={one.WorldNow("j_te_l")}");
             }
         }
 

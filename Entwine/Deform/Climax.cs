@@ -464,6 +464,13 @@ internal sealed class IntimateState
 
     private long partnerOnAt = long.MinValue;
 
+    /// <summary>
+    /// The partner's Entwine takes a socket picked in the menu: its record says it knows Sync or Line up, which came in
+    /// the same version (1.0). False for one from before, as their last record said: there a pick moves the plug only on
+    /// this screen. Only says anything while <see cref="InStep"/>.
+    /// </summary>
+    public bool PartnerTakesPicks { get; private set; }
+
     /// <summary> How much of it shows, 0 to 1: 1 while it is on, fading to 0 after. What the theme and the speed go by. </summary>
     public float Shown { get; private set; }
 
@@ -482,6 +489,19 @@ internal sealed class IntimateState
 
     /// <summary> A change the partner has not been told yet; whoever tells them sets it back. </summary>
     public bool Dirty;
+
+    /// <summary> Which socket the plug that is in goes into, as the one whose plug it is picked it in the menu (IntimatePick.cs). </summary>
+    public readonly IntimatePick Socket = new();
+
+    /// <summary> The two sockets of the body entered as the plug that is in has them, handed over by the host each frame: what the menu shows and a pick goes by. </summary>
+    public PickSockets Sockets;
+
+    /// <summary> How long the menu says that a socket pressed for is out of reach, in seconds. </summary>
+    public const float OutOfReachFor = 4f;
+
+    // The last socket pressed for that was out of reach, and when.
+    private SocketPick refused;
+    private long refusedAt = long.MinValue;
 
     private float shownVelocity;
     private ClimaxNow last = Climax.None;
@@ -528,6 +548,8 @@ internal sealed class IntimateState
         if (on && !was)
         {
             Flow.Reset();
+            Socket.Reset();
+            refusedAt = long.MinValue;
             Dirty = true;
             (LastBy, LastDid) = (IntimateWho.Nobody, IntimateDid.Nothing);
             partnerOnAt = long.MinValue;
@@ -537,6 +559,7 @@ internal sealed class IntimateState
         else if (!on && was)
         {
             Dirty = true;
+            Socket.Reset();
         }
 
         if (on)
@@ -698,6 +721,75 @@ internal sealed class IntimateState
         return true;
     }
 
+    // ---- which socket (LinkEngine.Choice.cs for what the plug does with it) ----
+
+    /// <summary>
+    /// True while the menu's row of sockets does something: intimate mode is on, the user's own plug is the one in,
+    /// the body entered has both sockets, the plug is not in another socket of that body (its mouth), and the climax is
+    /// not under way (from the press of "Climax" to its end).
+    /// </summary>
+    public bool MayPick(long now)
+    {
+        if (!Active || !Gives || !Sockets.Shows)
+            return false;
+
+        var times = Flow.Times(now);
+        return times.Phase == IntimatePhase.After || (times.Phase == IntimatePhase.Flow && !times.Leading);
+    }
+
+    /// <summary> The user pressed a socket of the menu's row. Out of reach, nothing changes, and the menu says so for a few seconds. </summary>
+    public PickResult Pick(SocketPick pick, long now)
+    {
+        if (pick is not (SocketPick.Vagina or SocketPick.Anus) || !MayPick(now))
+            return PickResult.NotNow;
+
+        if (Socket.Pick == pick)
+            return PickResult.Same;
+
+        if (Sockets.In != pick && !Sockets.InReach(pick))
+        {
+            (refused, refusedAt) = (pick, now);
+            return PickResult.OutOfReach;
+        }
+
+        Socket.Set(pick);
+        refusedAt = long.MinValue;
+        Dirty = true;
+        return PickResult.Taken;
+    }
+
+    /// <summary>
+    /// The menu's line about the sockets, empty for none: for a few seconds after a press for one out of reach, and
+    /// while the one picked is out of reach and the plug is in the other.
+    /// </summary>
+    public string SocketNote(long now)
+    {
+        if (!Active || !Gives || !Sockets.Shows)
+            return string.Empty;
+
+        if (SocketNoteFresh(now) && refused != Sockets.In)
+            return OutOfReachNote(Sockets.NameOf(refused));
+
+        var pick = Socket.Pick;
+        return pick != SocketPick.None && Sockets.In != pick && !Sockets.InReach(pick) ? OutOfReachNote(Sockets.NameOf(pick)) : string.Empty;
+    }
+
+    // The line last made, so the menu asking every frame does not make a new one each time.
+    private string noteName = string.Empty, noteText = string.Empty;
+
+    private string OutOfReachNote(string name)
+    {
+        if (!string.Equals(name, noteName, StringComparison.Ordinal) || noteText.Length == 0)
+            (noteName, noteText) = (name, OutOfReach(name));
+        return noteText;
+    }
+
+    /// <summary> True for a few seconds after a press for a socket out of reach: the menu says so before anything else. </summary>
+    public bool SocketNoteFresh(long now) => refusedAt != long.MinValue && now - refusedAt < (long)(OutOfReachFor * 1_000_000.0);
+
+    /// <summary> What the menu says of a socket out of reach. </summary>
+    public static string OutOfReach(string name) => $"{name} is out of reach.";
+
     /// <summary> The user leaves: off at once, and not on again by itself until nothing has been in for a moment. </summary>
     public void Leave()
     {
@@ -728,8 +820,8 @@ internal sealed class IntimateState
     /// <summary> What this screen says besides the flow: on with whoever reads it, or that the user has left. </summary>
     public IntimateWire.Says Says => Active ? IntimateWire.Says.On : Watch.Left ? IntimateWire.Says.Left : IntimateWire.Says.None;
 
-    /// <summary> What to tell the partner right now. </summary>
-    public IntimateShared Share(long now) => Flow.Share(now);
+    /// <summary> What to tell the partner right now: the flow, and the socket picked. </summary>
+    public IntimateShared Share(long now) => Flow.Share(now) with { Socket = Socket.Pick, SocketRev = Socket.Rev };
 
     /// <summary>
     /// The partner's screen said this. Nothing is taken while intimate mode is not on here: what a partner says never
@@ -750,9 +842,13 @@ internal sealed class IntimateState
         }
 
         partnerOnAt = now;
+        PartnerTakesPicks = theirs.KnowsSync || theirs.KnowsLineUp;
+
+        // The socket picked has a number of its own: it is taken whatever the flow does.
+        var picked = Socket.Merge(theirs.Socket, theirs.SocketRev, theirsWinsTies);
         var (step, had, wasHad) = (Flow.Step, Flow.HasClimax, Flow.WasHad(heardAt));
         if (!Flow.Merge(theirs, heardAt, theirsWinsTies))
-            return false;
+            return picked;
 
         // A climax that goes away before it was had: held back, where the partner went a step slower (or stayed at the
         // slowest, as holding back does there). Otherwise the partner changed the pace before they heard of the
@@ -768,7 +864,7 @@ internal sealed class IntimateState
         return true;
     }
 
-    /// <summary> True while the partner's screen says it is on too: "Both screens in step". Otherwise "Only on your screen". </summary>
+    /// <summary> True while the partner's screen says it is on too: "Same pace on both screens". Otherwise "Only on your screen". </summary>
     public bool InStep(long now) => Active && partnerOnAt != long.MinValue && now - partnerOnAt <= (long)(InStepFor * 1_000_000.0);
 
     /// <summary> What the user's own body, and the partner's, show of the climax this frame. </summary>

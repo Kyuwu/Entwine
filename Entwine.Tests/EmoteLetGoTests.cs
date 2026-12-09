@@ -472,7 +472,7 @@ internal static class EmoteLetGoTests
         a.Setup.Hugs = b.Setup.Hugs = false;
         foreach (var hand in a.Setup.Hands!)
             hand.Touch = false;
-        (a.Setup.Hands[Right].PinTo, a.Setup.Hands[Right].PinSpot) = ("Emi", "Left shoulder");
+        (a.Setup.Hands[Right].PinTo, a.Setup.Hands[Right].PinSpot) = ("Brio Two", "Left shoulder");
 
         // Put there in the first place, for what going back to the place is to be as smooth as.
         var first = new Steady(one, Arms);
@@ -517,7 +517,7 @@ internal static class EmoteLetGoTests
         var notes = world.Notes.Skip(from).ToList();
         t.Check($"emote while a hand is placed: it comes off for the emote ({free} of {Frames(length) - Frames(0.7f)} frames as animated) and goes straight back after ({backAt} frames), still belonging to the place ({string.Join(" | ", notes)})",
             on && kept && free == Frames(length) - Frames(0.7f) && backAt is >= 1 and <= 2 && hand0.Spot?.Setup.Name == "Left shoulder" && hand0.Weight > 0.99f
-            && !notes.Any(n => n.Contains("comes away")) && notes.Contains("Chocola plays an emote (Wave): hands let go"));
+            && !notes.Any(n => n.Contains("comes away")) && notes.Contains("Aria Vale plays an emote (Wave): hands let go"));
         t.Check($"emote while a hand is placed: as smoothly as it went there in the first place ({jumps}; put there: {first})", AsSmooth(jumps, first));
     }
 

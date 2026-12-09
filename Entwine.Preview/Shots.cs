@@ -56,6 +56,10 @@ internal static partial class Shots
             return 0;
         }
 
+        // ENTWINE_ONLY=titlebars takes only the pictures of the title bars, the guide alone and the toasts, with their checks.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "titlebars")
+            return TitleBarsAndToasts() > 0 ? 1 : 0;
+
         // ENTWINE_ONLY=companions takes only the pictures of the Companions card.
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "companions")
         {
@@ -73,6 +77,18 @@ internal static partial class Shots
         // ENTWINE_ONLY=changelog takes only the pictures of "What's new".
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "changelog")
             return WhatsNew();
+
+        // ENTWINE_ONLY=touchcard takes only the pictures of the Touch card's rows, in both looks and at both sizes.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "touchcard")
+            return TouchCardShots() > 0 ? 1 : 0;
+
+        // ENTWINE_ONLY=tools takes only the pictures of Sync and Line up in the intimate menu and on the Touch card, with their checks.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "tools")
+            return Tools() > 0 ? 1 : 0;
+
+        // ENTWINE_ONLY=together takes only Sync and Line up through the windows of the whole plugin, with their pictures.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "together")
+            return Together() > 0 ? 1 : 0;
 
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "touch")
         {
@@ -173,11 +189,14 @@ internal static partial class Shots
         PlacedCard();
         OthersPage();
         LongNames();
+        var touchFailed = TouchCardShots();
         Toys();
         ToastShots();
+        var barsFailed = TitleBarsAndToasts();
         Companions();
         Entering();
-        var lookFailed = Intimate() + IntimateScene();
+        var lookFailed = Intimate() + IntimateScene() + MouthFaceRows();
+        var toolsFailed = Tools() + Together();
         var unread = WhatsNew();
 
         // The main window as somebody sees it the first time, and switched off.
@@ -213,7 +232,7 @@ internal static partial class Shots
         news.Play(60);
         Shoot("main-feedback-updated", new MainWindow(news.Plugin), new Vector2(470, 660));
 
-        if (keysFailed > 0 || lookFailed > 0 || guideFailed > 0)
+        if (keysFailed > 0 || lookFailed > 0 || guideFailed > 0 || touchFailed > 0 || barsFailed > 0 || toolsFailed > 0)
             return 1;
 
         if (waitedInVain == 0)
@@ -574,9 +593,15 @@ internal static partial class Shots
         Check("the guide has a step on petting", pet >= 0);
         fresh.Config.ActKey = 0;
         fresh.Config.ActBothKey = 0;
-        Check("without keys, the step on petting points at Keep on", pet >= 0 && freshGuide.StepText(pet).Contains("press Keep on", StringComparison.Ordinal));
+        Check("without keys, the step on petting points at the fist button", pet >= 0 && freshGuide.StepText(pet).Contains("press the fist button", StringComparison.Ordinal));
         fresh.Config.ActBothKey = 2;
         Check("with only the both-hands key, the step on petting names that key", pet >= 0 && freshGuide.StepText(pet).Contains("hold Ctrl", StringComparison.Ordinal) && !freshGuide.StepText(pet).Contains("uses both hands", StringComparison.Ordinal));
+
+        // Placing a hand: its button has no word on it, so the step names it by its sign, as the step on petting does.
+        var place = Array.FindIndex(Enumerable.Range(0, freshGuide.StepCount).ToArray(), i => freshGuide.StepText(i).Contains("pink handle", StringComparison.Ordinal));
+        Check($"the step on placing a hand names its button by its sign (\"{(place >= 0 ? freshGuide.StepText(place) : string.Empty)}\")",
+            place >= 0 && freshGuide.StepText(place).StartsWith("Press the pointing-hand button on the Placed hand row", StringComparison.Ordinal)
+            && !freshGuide.StepText(place).Contains("Press Place", StringComparison.Ordinal));
 
         GuideMarks.Active = false;
         Console.WriteLine($"the guide, every step: {passed} passed, {failed} failed");
@@ -1185,14 +1210,14 @@ internal static partial class Shots
         var toasts = new ToastWindow();
         var request = toasts.Show(new Toast
         {
-            Title = "Pair Request Received",
+            Title = "Pair request",
             Message = "Lina Faye from Raiden wants to pair with you in Entwine.",
             Kind = ToastKind.Request,
             Duration = TimeSpan.FromMinutes(3),
             Actions =
             [
-                new ToastAction { Label = "Accept", Icon = Dalamud.Interface.FontAwesomeIcon.Check, Colour = new Vector4(0x7C / 255f, 0xD6 / 255f, 0x8A / 255f, 1f), OnClick = () => { } },
-                new ToastAction { Label = "Decline", Icon = Dalamud.Interface.FontAwesomeIcon.Times, Colour = new Vector4(0xD4 / 255f, 0x44 / 255f, 0x44 / 255f, 1f), OnClick = () => { } },
+                new ToastAction { Label = "Accept", Icon = Dalamud.Interface.FontAwesomeIcon.Check, Primary = true, OnClick = () => { } },
+                new ToastAction { Label = "Decline", Icon = Dalamud.Interface.FontAwesomeIcon.Times, OnClick = () => { } },
             ],
         });
         var paired = toasts.Show(new Toast { Title = "Paired", Message = "You and Juno Westlake are paired in Entwine.", Kind = ToastKind.Success, Duration = TimeSpan.FromSeconds(8) });
@@ -1218,8 +1243,8 @@ internal static partial class Shots
             Duration = TimeSpan.FromMinutes(3),
             Actions =
             [
-                new ToastAction { Label = "Accept", Icon = Dalamud.Interface.FontAwesomeIcon.Check, Colour = new Vector4(0x7C / 255f, 0xD6 / 255f, 0x8A / 255f, 1f), OnClick = () => { } },
-                new ToastAction { Label = "Decline", Icon = Dalamud.Interface.FontAwesomeIcon.Times, Colour = new Vector4(0xD4 / 255f, 0x44 / 255f, 0x44 / 255f, 1f), OnClick = () => { } },
+                new ToastAction { Label = "Accept", Icon = Dalamud.Interface.FontAwesomeIcon.Check, Primary = true, OnClick = () => { } },
+                new ToastAction { Label = "Decline", Icon = Dalamud.Interface.FontAwesomeIcon.Times, OnClick = () => { } },
             ],
         });
         auto.Shown = 1f;

@@ -139,6 +139,13 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public Vector3 StoodAt;
         public bool Returning;
 
+        // Lined up with the user (Line up): where it stood and faced when that began, to ease from and back to, and
+        // the last thing Line up asked of it.
+        public bool LinedUp;
+        public Vector3 LineFrom;
+        public float LineFromFacing;
+        public CompanionLineUp LineLast;
+
         // Getting up out of a pose: it stays where it is until this moment.
         public long RiseUntil;
 
@@ -1599,9 +1606,76 @@ internal sealed unsafe partial class CompanionService : IDisposable
             : $"companions: {companion.Name} steps out of you again, back to {(companion.Returning ? "where it stood" : "its spot")}");
     }
 
+    // What Line up asks of companions (see AskLineUp): where each is to stand, and when that was asked (Environment.TickCount64).
+    private readonly Dictionary<string, (CompanionLineUp Ask, long At)> lineUpAsks = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Line up asks this companion to stand on the user's spot (moved by the offset), this far on its way there. Asked
+    /// every frame while it shows; once it is no longer asked the companion steps back to where it stood. Called from
+    /// the render hook, on the game's main thread.
+    /// </summary>
+    public void AskLineUp(string name, in CompanionLineUp ask) => lineUpAsks[name] = (ask, Environment.TickCount64);
+
+    /// <summary>
+    /// While Line up asks it to: the companion eased from where it stood onto its spot by the user, and true. Once it
+    /// is no longer asked: back to where it stood (it walks from there as it does after standing in the user), easing
+    /// back by itself should Line up have stopped asking part of the way (see <see cref="LineUpMath.CompanionBack"/>).
+    /// Only the companion's own object is placed.
+    /// </summary>
+    private bool LinedUp(Summoned companion, Character* chara, float dt)
+    {
+        var asked = lineUpAsks.TryGetValue(companion.Name, out var said) && Environment.TickCount64 - said.At < 250 && said.Ask.Weight > 0f
+                    && float.IsFinite(said.Ask.Spot.X) && float.IsFinite(said.Ask.Spot.Y) && float.IsFinite(said.Ask.Spot.Z) && float.IsFinite(said.Ask.Facing);
+        var steer = companion.Steer;
+        if (!asked)
+        {
+            lineUpAsks.Remove(companion.Name);
+            if (!companion.LinedUp)
+                return false;
+
+            var back = LineUpMath.CompanionBack(companion.LineLast.Weight, dt);
+            companion.LineLast = companion.LineLast with { Weight = back };
+            if (back > 0f)
+            {
+                var (at, turn) = LineUpMath.CompanionStep(companion.LineFrom, companion.LineFromFacing, companion.LineLast.Spot, companion.LineLast.Facing, back);
+                steer.Place(at, turn);
+                Write(companion, chara);
+                return true;
+            }
+
+            companion.LinedUp = false;
+            steer.Place(companion.LineFrom, companion.LineFromFacing);
+            Write(companion, chara);
+            steer.Rouse();
+            FileLog.Write($"companions: {companion.Name} is no longer lined up with you");
+            return true;
+        }
+
+        if (!companion.LinedUp)
+        {
+            (companion.LinedUp, companion.LineFrom, companion.LineFromFacing) = (true, steer.Position, steer.Facing);
+            FileLog.Write(FormattableString.Invariant($"companions: {companion.Name} is lined up with you (from {steer.Position.X:F2} {steer.Position.Y:F2} {steer.Position.Z:F2})"));
+        }
+
+        companion.LineLast = said.Ask;
+        var (spot, facing) = LineUpMath.CompanionStep(companion.LineFrom, companion.LineFromFacing, said.Ask.Spot, said.Ask.Facing, said.Ask.Weight);
+        if (steer.Position != spot || steer.Facing != Steering.Wrap(facing) || !companion.Written)
+        {
+            steer.Place(spot, facing);
+            Write(companion, chara);
+        }
+
+        return true;
+    }
+
     private void Move(Summoned companion, Character* chara, Vector3 user, float userFacing, Heading heading, float dt, long tick)
     {
         var steer = companion.Steer;
+
+        // Lined up with the user: held where Line up puts it, whatever else it does, standing in the user included.
+        if (LinedUp(companion, chara, dt))
+            return;
+
         if (companion.StandIn.Active)
         {
             // Held exactly where the user is, and put there again whenever the user is somewhere else: onto a chair,

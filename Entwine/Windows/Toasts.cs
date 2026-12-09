@@ -7,7 +7,7 @@ using Dalamud.Interface.Windowing;
 
 namespace Entwine.Windows;
 
-/// <summary> What a toast is about; it picks the accent colour. </summary>
+/// <summary> What a toast is about; it picks the accent colour and the sign in front of the title. </summary>
 internal enum ToastKind
 {
     Info,
@@ -21,7 +21,10 @@ internal sealed class ToastAction
 {
     public required string Label { get; init; }
     public FontAwesomeIcon Icon { get; init; } = FontAwesomeIcon.None;
-    public Vector4 Colour { get; init; } = Theme.Full.Raised;
+
+    /// <summary> The one to press: filled with the accent, as the main button of a window is. </summary>
+    public bool Primary { get; init; }
+
     public required Action OnClick { get; init; }
 }
 
@@ -32,6 +35,10 @@ internal sealed class Toast
     public string Title { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public ToastKind Kind { get; set; } = ToastKind.Info;
+
+    /// <summary> The sign in front of the title; none takes the one of its kind. </summary>
+    public FontAwesomeIcon Icon { get; set; } = FontAwesomeIcon.None;
+
     public TimeSpan Duration { get; set; } = TimeSpan.FromSeconds(6);
     public List<ToastAction> Actions { get; set; } = new();
 
@@ -48,9 +55,10 @@ internal sealed class Toast
 }
 
 /// <summary>
-/// Entwine's own toasts, drawn the way Lightless draws its notifications: they slide in from the right edge of the
-/// screen and stack under each other, with an accent border, a title with a coloured line under it, a bar on the
-/// screen-side edge that empties as the time runs out, and full-width buttons along the bottom.
+/// Entwine's toasts. They come in from the right edge of the screen and stack under each other as Lightless's
+/// notifications do, and look like Entwine's own windows: the same dark surface, outline and rounding, a heading with
+/// a sign in the accent colour, the line under it, and the windows' own buttons. The bar down the left edge, as on
+/// a card, is the time left: it empties from the top.
 /// </summary>
 internal sealed class ToastWindow : Window
 {
@@ -63,17 +71,21 @@ internal sealed class ToastWindow : Window
     private const float SlideDistance = 100f;
     private const float AnimationSpeed = 10f;
     private const float OutSpeed = 0.7f;
-    private const float PadX = 12f;
-    private const float PadY = 10f;
-    private const float TitleGap = 8f;
-    private const float Rounding = 7f;
-    private const float BorderAlpha = 0.55f;
-    private const float ButtonGap = 6f;
-    private const float BottomPad = 2f;
+    private const float PadX = 14f;
+    private const float PadY = 12f;
+    private const float IconBox = 18f;
+    private const float IconGap = 7f;
+    private const float LineGap = 6f;
+    private const float MessageGap = 7f;
+    private const float ButtonsGap = 10f;
+    private const float ButtonGap = 8f;
+    private const float Rounding = 10f;
     private const float BarWidth = 3f;
+    private const float BarInset = 9f;
     private const int MaxShown = 5;
 
     private readonly List<Toast> toasts = new();
+    private float colourBefore = 1f;
 
     public ToastWindow()
         : base("Entwine Notifications##EntwineToasts")
@@ -89,6 +101,15 @@ internal sealed class ToastWindow : Window
 
     private static float S => Theme.Scale;
 
+    /// <summary> For the offline preview's checks: the toasts as they are now, the ones on their way out included. </summary>
+    internal IReadOnlyList<Toast> All => toasts;
+
+    /// <summary>
+    /// For the preview's checks only: while not null, every toast drawn adds where it is (with no label), and every
+    /// button on it where it is and what it says. Null in the plugin, so nothing is kept.
+    /// </summary>
+    internal static List<(string Toast, string Label, Vector2 Min, Vector2 Max)>? Seen { get; set; }
+
     /// <summary> Shows a toast, or updates the one already shown under the same id. </summary>
     public Toast Show(Toast toast)
     {
@@ -98,6 +119,7 @@ internal sealed class ToastWindow : Window
             existing.Title = toast.Title;
             existing.Message = toast.Message;
             existing.Kind = toast.Kind;
+            existing.Icon = toast.Icon;
             existing.Duration = toast.Duration;
             existing.Actions = toast.Actions;
             existing.RanOut = toast.RanOut;
@@ -131,11 +153,21 @@ internal sealed class ToastWindow : Window
     public override void PreDraw()
     {
         var viewport = ImGui.GetMainViewport();
-        Position = new Vector2(viewport.WorkPos.X + viewport.WorkSize.X - Width * S - EdgePadding, viewport.WorkPos.Y + OffsetY * S);
+        Position = new Vector2(viewport.WorkPos.X + viewport.WorkSize.X - Width * S - EdgePadding * S, viewport.WorkPos.Y + OffsetY * S);
+
+        // A toast is a message, not a look at what Entwine is doing: in colour whatever the main switch says.
+        colourBefore = Theme.Wake();
+        Theme.Push();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
     }
 
-    public override void PostDraw() => ImGui.PopStyleVar();
+    public override void PostDraw()
+    {
+        ImGui.PopStyleVar(2);
+        Theme.Pop();
+        Theme.Rest(colourBefore);
+    }
 
     public override void Draw()
     {
@@ -199,76 +231,88 @@ internal sealed class ToastWindow : Window
 
     private void DrawToast(Toast toast)
     {
-        var alpha = toast.Shown;
-        if (alpha <= 0f)
+        var shown = toast.Shown;
+        if (shown <= 0f)
             return;
 
+        // In from the right, slowing down as it comes to rest.
+        var eased = 1f - (1f - shown) * (1f - shown) * (1f - shown);
         var cursor = ImGui.GetCursorPos();
-        ImGui.SetCursorPos(cursor + new Vector2((1f - alpha) * SlideDistance * S, 0f));
+        ImGui.SetCursorPos(cursor + new Vector2((1f - eased) * SlideDistance * S, 0f));
         var size = new Vector2(Width * S, Height(toast));
 
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        if (ImGui.BeginChild($"toast_{toast.Id}", size, false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoBackground))
-            DrawContent(toast, alpha);
+        if (ImGui.BeginChild($"toast_{toast.Id}", size, false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoBackground))
+        {
+            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, shown);
+            DrawContent(toast);
+            ImGui.PopStyleVar();
+        }
+
         ImGui.EndChild();
         ImGui.PopStyleVar();
     }
 
-    private void DrawContent(Toast toast, float alpha)
+    private void DrawContent(Toast toast)
     {
         var list = ImGui.GetWindowDrawList();
         var pos = ImGui.GetWindowPos();
         var size = ImGui.GetWindowSize();
         var accent = Accent(toast.Kind);
         var hovered = ImGui.IsMouseHoveringRect(pos, pos + size);
+        Seen?.Add((toast.Id, string.Empty, pos, pos + size));
 
-        // Dark, faintly tinted by the accent; a little lighter under the mouse.
-        var background = new Vector4(30f / 255f + accent.X * 0.04f, 30f / 255f + accent.Y * 0.04f, 30f / 255f + accent.Z * 0.04f, 0.95f * alpha);
-        if (hovered)
-            background = new Vector4(background.X * 1.1f, background.Y * 1.1f, background.Z * 1.1f, MathF.Min(background.W, 0.98f));
+        // The surface and outline of a window, a little lighter under the mouse.
+        var surface = hovered ? Vector4.Lerp(Theme.Full.Window, Theme.Full.Card, 0.6f) with { W = Theme.Full.Window.W } : Theme.Full.Window;
+        list.AddRectFilled(pos, pos + size, Theme.U32(surface), Rounding * S);
+        list.AddRect(pos, pos + size, Theme.U32(hovered ? Theme.Full.RaisedHover : Theme.Full.Line), Rounding * S, ImDrawFlags.None, 1f);
 
-        // Rounded on the side away from the screen edge, square against it.
-        const ImDrawFlags corners = ImDrawFlags.RoundCornersLeft;
-        list.AddRectFilled(pos, pos + size, ImGui.GetColorU32(background), Rounding * S, corners);
+        // The time left: the bar down the left edge, as on a card, empties from the top.
+        var barTop = pos.Y + BarInset * S;
+        var barBottom = pos.Y + size.Y - BarInset * S;
+        var barMin = new Vector2(pos.X + 1f, barTop);
+        var barMax = new Vector2(pos.X + 1f + BarWidth * S, barBottom);
+        var gone = Math.Clamp((float)((DateTime.UtcNow - toast.CreatedAt).TotalSeconds / toast.Duration.TotalSeconds), 0f, 1f);
+        list.AddRectFilled(barMin, barMax, Theme.U32(accent, 0.22f), 2f * S);
+        if (gone < 1f)
+            list.AddRectFilled(barMin with { Y = barTop + (barBottom - barTop) * gone }, barMax, Theme.U32(accent), 2f * S);
 
-        // The time left: a bar on the screen-side edge that empties from the top.
-        var bar = BarWidth * S;
-        var left = MathF.Min(1f, (float)((DateTime.UtcNow - toast.CreatedAt).TotalSeconds / toast.Duration.TotalSeconds));
-        var barX = pos.X + size.X - bar;
-        list.AddRectFilled(new Vector2(barX, pos.Y), new Vector2(barX + bar, pos.Y + size.Y), Theme.U32(accent, 0.3f * alpha));
-        if (left < 1f)
-            list.AddRectFilled(new Vector2(barX, pos.Y + size.Y * left), new Vector2(barX + bar, pos.Y + size.Y), Theme.U32(accent, alpha));
-
-        list.AddRect(pos, pos + size, Theme.U32(accent, BorderAlpha * alpha), Rounding * S, corners, S);
-
+        // The heading: a sign in the accent colour and the title, with the line under it.
         var width = ContentWidth();
-        ImGui.SetCursorPos(new Vector2(PadX, PadY) * S);
-        var titleHeight = Wrapped(toast.Title, width, new Vector4(1f, 1f, 1f, alpha));
+        var line = ImGui.GetTextLineHeight();
+        var titleX = PadX * S + (IconBox + IconGap) * S;
+        Ui.IconAt(list, IconOf(toast), pos + new Vector2(PadX * S + IconBox * S * 0.5f, PadY * S + line * 0.5f), Theme.U32(accent));
+        ImGui.SetCursorPos(new Vector2(titleX, PadY * S));
+        var titleHeight = Wrapped(toast.Title, TitleWidth(), Theme.Full.Text);
 
-        var lineY = pos.Y + PadY * S + titleHeight + 2f * S;
-        list.AddRectFilled(new Vector2(pos.X + PadX * S, lineY), new Vector2(pos.X + PadX * S + width, lineY + 2f * S), Theme.U32(accent, alpha));
+        var lineY = pos.Y + PadY * S + titleHeight + LineGap * S;
+        var from = Theme.U32(accent, 0.9f);
+        var to = Theme.U32(accent, 0.12f);
+        list.AddRectFilledMultiColor(new Vector2(pos.X + PadX * S, lineY), new Vector2(pos.X + PadX * S + width, lineY + 2f * S), from, to, to, from);
 
         if (toast.Message.Length > 0)
         {
-            ImGui.SetCursorPos(new Vector2(PadX * S, PadY * S + titleHeight + TitleGap * S));
-            Wrapped(toast.Message, width, new Vector4(0.9f, 0.9f, 0.9f, alpha));
+            ImGui.SetCursorPos(new Vector2(PadX * S, PadY * S + titleHeight + (LineGap + 2f + MessageGap) * S));
+            Wrapped(toast.Message, width, Theme.Full.Muted);
         }
 
         if (toast.Actions.Count > 0)
-            DrawActions(toast, size.Y, width, alpha);
+            DrawActions(toast, size.Y, width);
     }
 
-    private static void DrawActions(Toast toast, float height, float width, float alpha)
+    private static void DrawActions(Toast toast, float height, float width)
     {
-        var frame = ImGui.GetFrameHeight();
         var gap = ButtonGap * S;
         var buttonWidth = (width - gap * (toast.Actions.Count - 1)) / toast.Actions.Count;
-        var y = height - PadY * S - frame;
+        var y = height - PadY * S - ImGui.GetFrameHeight();
         for (var i = 0; i < toast.Actions.Count; i++)
         {
             ImGui.SetCursorPos(new Vector2(PadX * S + i * (buttonWidth + gap), y));
             var action = toast.Actions[i];
-            if (Button(action, $"{toast.Id}_{i}", buttonWidth, alpha) && !toast.Leaving)
+            var icon = action.Icon == FontAwesomeIcon.None ? (FontAwesomeIcon?)null : action.Icon;
+            var pressed = Ui.Button($"{action.Label}##{toast.Id}_{i}", icon, action.Primary, buttonWidth);
+            Seen?.Add((toast.Id, action.Label, ImGui.GetItemRectMin(), ImGui.GetItemRectMax()));
+            if (pressed && !toast.Leaving)
             {
                 toast.Answered = true;
                 toast.Leaving = true;
@@ -284,42 +328,6 @@ internal sealed class ToastWindow : Window
         }
     }
 
-    private static bool Button(ToastAction action, string id, float width, float alpha)
-    {
-        var frame = ImGui.GetFrameHeight();
-        var pressed = ImGui.InvisibleButton($"##btn_{id}", new Vector2(width, frame));
-        var min = ImGui.GetItemRectMin();
-        var max = ImGui.GetItemRectMax();
-
-        var colour = action.Colour with { W = action.Colour.W * alpha };
-        if (ImGui.IsItemActive())
-            colour = new Vector4(colour.X * 0.9f, colour.Y * 0.9f, colour.Z * 0.9f, colour.W);
-        else if (ImGui.IsItemHovered())
-            colour = new Vector4(MathF.Min(1f, colour.X * 1.1f), MathF.Min(1f, colour.Y * 1.1f), MathF.Min(1f, colour.Z * 1.1f), colour.W);
-
-        var list = ImGui.GetWindowDrawList();
-        list.AddRectFilled(min, max, ImGui.GetColorU32(colour), Rounding * S * 0.5f);
-
-        var white = ImGui.GetColorU32(new Vector4(1f, 1f, 1f, alpha));
-        var textSize = ImGui.CalcTextSize(action.Label);
-        var iconText = action.Icon == FontAwesomeIcon.None ? string.Empty : action.Icon.ToIconString();
-        Vector2 iconSize;
-        using (Theme.PushIconFont?.Invoke())
-            iconSize = iconText.Length > 0 ? ImGui.CalcTextSize(iconText) : Vector2.Zero;
-
-        var space = iconText.Length > 0 ? 3f * S : 0f;
-        var total = iconSize.X + space + textSize.X;
-        var at = min + new Vector2((max.X - min.X - total) * 0.5f, 0f);
-        if (iconText.Length > 0)
-        {
-            using (Theme.PushIconFont?.Invoke())
-                list.AddText(at + new Vector2(0f, (frame - iconSize.Y) * 0.5f), white, iconText);
-        }
-
-        list.AddText(at + new Vector2(iconSize.X + space, (frame - textSize.Y) * 0.5f), white, action.Label);
-        return pressed;
-    }
-
     private static float Wrapped(string text, float width, Vector4 colour)
     {
         var start = ImGui.GetCursorPosY();
@@ -328,28 +336,43 @@ internal sealed class ToastWindow : Window
         ImGui.TextWrapped(text);
         ImGui.PopStyleColor();
         ImGui.PopTextWrapPos();
-        return ImGui.GetCursorPosY() - start;
+
+        // A line's height, without the spacing ImGui leaves after it.
+        return ImGui.GetCursorPosY() - start - ImGui.GetStyle().ItemSpacing.Y;
     }
 
     private static float ContentWidth() => Width * S - 2f * PadX * S;
 
+    private static float TitleWidth() => ContentWidth() - (IconBox + IconGap) * S;
+
+    /// <summary> How high a toast is: the same steps as it is drawn. </summary>
     private static float Height(Toast toast)
     {
-        var width = ContentWidth();
-        var height = PadY * S + ImGui.CalcTextSize(toast.Title, false, width).Y + TitleGap * S;
+        var height = PadY * S + MathF.Max(ImGui.GetTextLineHeight(), ImGui.CalcTextSize(toast.Title, false, TitleWidth()).Y) + (LineGap + 2f) * S;
         if (toast.Message.Length > 0)
-            height += 4f * S + ImGui.CalcTextSize(toast.Message, false, width).Y;
+            height += MessageGap * S + ImGui.CalcTextSize(toast.Message, false, ContentWidth()).Y;
 
-        height += toast.Actions.Count > 0 ? 8f * S + ImGui.GetFrameHeight() + PadY * S : BottomPad * S;
+        if (toast.Actions.Count > 0)
+            height += ButtonsGap * S + ImGui.GetFrameHeight();
+
+        height += PadY * S;
         return Math.Clamp(height, MinHeight * S, MaxHeight * S);
     }
 
     private static Vector4 Accent(ToastKind kind) => kind switch
     {
-        // Always in colour: a toast means what it says whether or not the main switch is on.
+        // The others in blue, as everywhere in Entwine: somebody nearby asks.
         ToastKind.Request => Theme.Full.Blue,
         ToastKind.Success => Theme.Full.Good,
         ToastKind.Warning => Theme.Full.Warn,
         _ => Theme.Full.Pink,
+    };
+
+    private static FontAwesomeIcon IconOf(Toast toast) => toast.Icon != FontAwesomeIcon.None ? toast.Icon : toast.Kind switch
+    {
+        ToastKind.Request => FontAwesomeIcon.UserFriends,
+        ToastKind.Success => FontAwesomeIcon.CheckCircle,
+        ToastKind.Warning => FontAwesomeIcon.ExclamationTriangle,
+        _ => FontAwesomeIcon.InfoCircle,
     };
 }

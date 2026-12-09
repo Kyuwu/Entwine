@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Entwine.Deform;
 
 namespace Entwine;
@@ -44,6 +45,25 @@ internal static class ShareCode
             fields.Remove(nameof(CharacterSetup.ClimaxStrength));
         }
 
+        // The switch for placed hands likewise: on, as it comes, it is left out, and the code is the one from before it.
+        if (setup.PlacedHands)
+            node.AsObject().Remove(nameof(CharacterSetup.PlacedHands));
+
+        // A plug's "Bends against bodies" switch only goes out where it is off, for the same reason: on, the code is
+        // the one from before the switch, and whoever reads a code without it takes it as on.
+        if (node[nameof(CharacterSetup.Plugs)] is JsonArray plugs)
+        {
+            foreach (var plug in plugs)
+            {
+                if (plug is JsonObject fields && fields[nameof(PlugSetup.FreeBend)] is JsonValue value && value.TryGetValue<bool>(out var bends) && bends)
+                    fields.Remove(nameof(PlugSetup.FreeBend));
+            }
+        }
+
+        // The same for the mouth face: only when it is switched off.
+        if (setup.MouthFace)
+            node.AsObject().Remove(nameof(CharacterSetup.MouthFace));
+
         node["SlapMost"] = OldSlapMost;
         var json = JsonSerializer.SerializeToUtf8Bytes(node, Options);
         using var packed = new MemoryStream();
@@ -56,6 +76,7 @@ internal static class ShareCode
     /// <summary>
     /// The code that travels to other players through a sync plugin: only the parts that are switched on, and
     /// without the character's name. A setup with every part off still gives a code; it says "I take no part".
+    /// With placed hands switched off, no hand says where it was put, so older plugins leave them unplaced too.
     /// </summary>
     /// <param name="adult"> Adult content is on. Off, no plug, socket or adult place goes out at all. </param>
     /// <param name="intimate"> Intimate mode's own switch is on. Off, nothing of the mode goes out, as with adult content off. </param>
@@ -70,7 +91,7 @@ internal static class ShareCode
             Name = string.Empty,
             Plugs = adult ? (setup.Plugs ?? []).FindAll(p => p is { Enabled: true }) : [],
             Sockets = adult ? (setup.Sockets ?? []).FindAll(s => s is { Enabled: true }) : [],
-            Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }).ConvertAll(h => adult || !h.PinAdult ? h : WithoutPin(h)),
+            Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }).ConvertAll(h => setup.PlacedHands && (adult || !h.PinAdult) ? h : WithoutPin(h)),
             Spots = OfferedSpots(setup, adult),
             Adult = adult,
             Hugs = setup.Hugs,
@@ -87,6 +108,11 @@ internal static class ShareCode
             Expression = adult ? setup.Expression : string.Empty,
             Excited = adult && setup.Excited,
             ExcitedStrength = setup.ExcitedStrength,
+
+            // The mouth face as well. With intimate mode's own switch off it goes out as off, so a pair with the mode on
+            // shows none on this body either; with adult content off no socket goes out, and it stays as it comes, so
+            // the code is the one from before it.
+            MouthFace = !adult || (climax && setup.MouthFace),
 
             // And for the climax of intimate mode: a plugin from before the mode skips the three, and a setup from
             // one reads as taking part. With adult content or the mode's own switch off nothing of them goes out:
@@ -192,7 +218,7 @@ internal static class ShareCode
         return ordered;
     }
 
-    /// <summary> A hand as it goes out while adult content is off: where it was put on an adult place is left out. The saved one is not changed. </summary>
+    /// <summary> A hand as it goes out without where it was put: on an adult place while adult content is off, or any place while placed hands are off. The saved one is not changed. </summary>
     private static HandSetup WithoutPin(HandSetup hand)
     {
         var copy = hand.Copy();

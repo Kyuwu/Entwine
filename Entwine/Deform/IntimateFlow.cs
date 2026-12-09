@@ -54,6 +54,15 @@ internal enum IntimateDid
     Climax,
     HeldBack,
     Again,
+
+    /// <summary> Sync: the other's looping animation was put in step with the user's. Not a change of the flow: the menu and the Touch card take it from PartnerTools. </summary>
+    Synced,
+
+    /// <summary> Line up: turned on. As <see cref="Synced"/>, not a change of the flow. </summary>
+    LinedUp,
+
+    /// <summary> Line up: turned off by a press, or it let go by itself. As <see cref="Synced"/>, not a change of the flow. </summary>
+    LetGo,
 }
 
 /// <summary> The five paces, slowest first, as a speed of the animation the two play: 1 is the animation as it was made. </summary>
@@ -303,8 +312,14 @@ internal static class Climax
 /// What the two share of the flow: which change it is, the pace, and the climax if one is on, as milliseconds until its
 /// build-up begins (below 0: since it began). <paramref name="Mine"/>: whoever says this pressed the button for that
 /// climax, so the moment it names is exact; said by the other one, it is that moment as it was heard.
+/// <paramref name="Socket"/> and <paramref name="SocketRev"/>: the socket picked in the menu and the number of that
+/// pick (IntimatePick), 0 for never picked; apart from the flow's own number.
+/// <paramref name="SyncNumber"/> and <paramref name="SyncAgo"/>: the last press of Sync with this partner (0 for none,
+/// then 1 to 255, see ToolsWire.Next) and how many milliseconds ago it was (0 to 65535). <paramref name="KnowsSync"/>
+/// and <paramref name="KnowsLineUp"/>: the sender's Entwine has Sync and Line up; false from one from before them.
 /// </summary>
-internal readonly record struct IntimateShared(ushort Rev, byte Step, bool HasClimax, int ClimaxIn, bool Mine = false);
+internal readonly record struct IntimateShared(ushort Rev, byte Step, bool HasClimax, int ClimaxIn, bool Mine = false, SocketPick Socket = SocketPick.None, ushort SocketRev = 0,
+    byte SyncNumber = 0, int SyncAgo = 0, bool KnowsSync = false, bool KnowsLineUp = false);
 
 /// <summary> The flow at one moment, for whoever shows it. </summary>
 internal readonly record struct FlowNow(IntimatePhase Phase, int Step, float Speed, ClimaxNow Climax, bool MaySlower, bool MayFaster, bool MayClimax, bool MayAgain)
@@ -743,6 +758,26 @@ internal sealed class IntimateWatch
 /// <summary>
 /// The flow as it goes to the partner: one record of a live box (30 bytes, as a pet or a hold is), of a kind plugins
 /// from before intimate mode skip, with the number where a pet's goes left at 0 so such a plugin never counts it.
+/// The socket picked and its number sit in bytes 23 to 25, which plugins from before picks never read.
+/// <code>
+/// byte  0-3    0 (where a pet's number goes; must stay 0)
+/// byte  4      16
+/// byte  5      bit 0 on, bit 1 left; bit 2 knows Sync, bit 3 knows Line up; bits 4-7 stay 0
+/// bytes 6-7    ms since the last Sync press, 0 to 65535 (aged at write, as the climax's time is)
+/// bytes 8-9    0
+/// byte  10     pace step
+/// byte  11     climax: 0 none, 1 on, 2 on and pressed by the sender
+/// bytes 12-13  flow change number
+/// byte  14     Sync press number: 0 for none, then 1 to 255
+/// byte  15     0
+/// bytes 16-19  climax in, ms
+/// bytes 20-22  loop phase and length (written 0)
+/// byte  23     socket picked
+/// bytes 24-25  socket pick number
+/// bytes 26-29  0 (27-28 must stay 0: a pet's age)
+/// </code>
+/// 0.20.x and socket-choice builds mask byte 5 with 3 and never read bytes 6-9 or 14-15, so the Sync bytes change
+/// nothing for them; their records have 0 there, which reads as "does not know Sync or Line up, no press".
 /// </summary>
 internal static class IntimateWire
 {
@@ -760,6 +795,9 @@ internal static class IntimateWire
         Left = 2,
     }
 
+    // Byte 5 above what it says: the sender's Entwine has Sync, and Line up.
+    private const byte KnowsSyncBit = 4, KnowsLineUpBit = 8;
+
     /// <summary> Where in its loop the sender's own animation is (0 to 255 for once round) and how long the loop is in hundredths of a second; 0 for no loop. </summary>
     public readonly record struct Loop(byte Phase, ushort Hundredths);
 
@@ -767,13 +805,17 @@ internal static class IntimateWire
     {
         record[..Bytes].Clear();
         record[4] = Kind;
-        record[5] = (byte)says;
+        record[5] = (byte)(((byte)says & 3) | (flow.KnowsSync ? KnowsSyncBit : 0) | (flow.KnowsLineUp ? KnowsLineUpBit : 0));
+        BinaryPrimitives.WriteUInt16LittleEndian(record[6..], (ushort)Math.Clamp(flow.SyncAgo, 0, ushort.MaxValue));
         record[10] = flow.Step;
         record[11] = (byte)(!flow.HasClimax ? 0 : flow.Mine ? 2 : 1);
         BinaryPrimitives.WriteUInt16LittleEndian(record[12..], flow.Rev);
+        record[14] = flow.SyncNumber;
         BinaryPrimitives.WriteInt32LittleEndian(record[16..], flow.ClimaxIn);
         record[20] = loop.Phase;
         BinaryPrimitives.WriteUInt16LittleEndian(record[21..], loop.Hundredths);
+        record[23] = (byte)flow.Socket;
+        BinaryPrimitives.WriteUInt16LittleEndian(record[24..], flow.SocketRev);
     }
 
     /// <summary> Reads one record. False for any other kind, and for one that says what no flow can be. </summary>
@@ -790,8 +832,16 @@ internal static class IntimateWire
         if (step >= IntimatePace.Speeds.Length || record[11] > 2 || climaxIn > 60_000 || climaxIn < -3_600_000)
             return false;
 
+        // A pick this plugin does not know (a later one may know more) is taken as no pick at all; the flow still counts.
+        var socket = (SocketPick)record[23];
+        var socketRev = BinaryPrimitives.ReadUInt16LittleEndian(record[24..]);
+        if (socket > SocketPick.Anus)
+            (socket, socketRev) = (SocketPick.None, (ushort)0);
+
+        // Bits of byte 5 above the four known here are left unread: a later plugin may say more.
         says = (Says)(record[5] & 3);
-        flow = new IntimateShared(BinaryPrimitives.ReadUInt16LittleEndian(record[12..]), step, record[11] != 0, record[11] != 0 ? climaxIn : 0, record[11] == 2);
+        flow = new IntimateShared(BinaryPrimitives.ReadUInt16LittleEndian(record[12..]), step, record[11] != 0, record[11] != 0 ? climaxIn : 0, record[11] == 2, socket, socketRev,
+            record[14], BinaryPrimitives.ReadUInt16LittleEndian(record[6..]), (record[5] & KnowsSyncBit) != 0, (record[5] & KnowsLineUpBit) != 0);
         loop = new Loop(record[20], BinaryPrimitives.ReadUInt16LittleEndian(record[21..]));
         return true;
     }

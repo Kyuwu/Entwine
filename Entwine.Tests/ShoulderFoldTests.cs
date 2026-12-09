@@ -44,7 +44,7 @@ internal static unsafe class ShoulderFoldTests
             a.Setup.Hugs = false;
         foreach (var hand in a.Setup.Hands!)
             hand.Touch = false;
-        (a.Setup.Hands[Left].PinTo, a.Setup.Hands[Left].PinSpot) = ("Emi", "Right shoulder");
+        (a.Setup.Hands[Left].PinTo, a.Setup.Hands[Left].PinSpot) = ("Brio Two", "Right shoulder");
         return (world, a, b);
     }
 

@@ -147,6 +147,7 @@ internal sealed unsafe class PoseEditor
     {
         skel = null;
         partialCount = 0;
+        drawnElsewhere = false;
 
         if (found != null && (found->PartialSkeletons == null || found->PartialSkeletonCount == 0))
             found = null;
@@ -192,6 +193,7 @@ internal sealed unsafe class PoseEditor
         RootPosition = found->Transform.Position;
         RootRotation = found->Transform.Rotation;
         RootScale = found->Transform.Scale;
+        drawnElsewhere = false;
         SettleSpaces();
 
         RestoreKeptPose();
@@ -203,6 +205,133 @@ internal sealed unsafe class PoseEditor
     {
         skel = null;
         partialCount = 0;
+        drawnElsewhere = false;
+    }
+
+    // ---- drawn somewhere else (Line up) ----
+
+    // Where the game has the root this frame, while the character is drawn somewhere else.
+    private bool drawnElsewhere;
+    private Vector3 gameRootPosition;
+    private Quaternion gameRootRotation = Quaternion.Identity;
+
+    /// <summary> True from <see cref="DrawAt"/> until <see cref="BakeDrawnAt"/> in this frame. </summary>
+    public bool DrawnElsewhere => drawnElsewhere;
+
+    /// <summary> Where the game has the root this frame, wherever the character is drawn. </summary>
+    public Vector3 GameRootPosition => drawnElsewhere ? gameRootPosition : RootPosition;
+
+    public Quaternion GameRootRotation => drawnElsewhere ? gameRootRotation : RootRotation;
+
+    /// <summary>
+    /// For the rest of this frame the character's root is here, as far as everything that reads or writes this
+    /// editor in the world is concerned: every link solves against the body where it will be drawn. Nothing is
+    /// written until <see cref="BakeDrawnAt"/>. Call right after <see cref="Begin(GameObject*)"/>. False when it was
+    /// not taken (no skeleton, or a place or turn that is no number or too far from the game's own).
+    /// </summary>
+    public bool DrawAt(Vector3 position, Quaternion rotation)
+    {
+        if (skel == null || !float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z)
+            || !float.IsFinite(rotation.X) || !float.IsFinite(rotation.Y) || !float.IsFinite(rotation.Z) || !float.IsFinite(rotation.W))
+            return false;
+
+        var length = rotation.LengthSquared();
+        if (length < 0.9f || length > 1.1f)
+            return false;
+
+        var gamePosition = GameRootPosition;
+        if (Vector3.Distance(position, gamePosition) > MaxDrawnAway)
+            return false;
+
+        if (!drawnElsewhere)
+            (gameRootPosition, gameRootRotation, drawnElsewhere) = (RootPosition, RootRotation, true);
+
+        RootPosition = position;
+        RootRotation = Quaternion.Normalize(rotation);
+        SettleSpaces();
+        DrawnAtCount++;
+        return true;
+    }
+
+    /// <summary> How many times this editor was drawn somewhere else, ever: for the checks, which make sure the user's own never is. </summary>
+    public int DrawnAtCount { get; private set; }
+
+    /// <summary> How far from where the game has it a character may be drawn, in metres. The line-up ends well before. </summary>
+    public const float MaxDrawnAway = 6f;
+
+    /// <summary>
+    /// Writes the move of <see cref="DrawAt"/> into the pose: every bone of every partial skeleton turns and moves as
+    /// one piece, so the game draws the character at the root given there. Afterwards the root is the game's own again,
+    /// and the bones say the rest. Call after the frame's other writes, before <see cref="End"/>. The same ledger as
+    /// every other write, so a pose kept between frames is put back first and nothing piles up.
+    /// </summary>
+    public void BakeDrawnAt()
+    {
+        if (!drawnElsewhere || skel == null)
+        {
+            drawnElsewhere = false;
+            return;
+        }
+
+        // In the game's model space: model' = game root ^-1 * drawn root * model. The scale stays the game's.
+        var back = Quaternion.Conjugate(gameRootRotation);
+        var turn = Quaternion.Normalize(back * RootRotation);
+        var drawnPosition = RootPosition;
+        RootPosition = gameRootPosition;
+        RootRotation = gameRootRotation;
+        drawnElsewhere = false;
+        SettleSpaces();
+        var move = Vector3.Transform(drawnPosition - gameRootPosition, back) / safeScale;
+
+        for (var p = 0; p < partialCount; p++)
+        {
+            if (poses[p] != null)
+                MoveAll(p, move, turn);
+        }
+    }
+
+    /// <summary> Turns every bone of one partial skeleton about the model's origin and moves it, as <see cref="MoveStretch"/> does a stretch. </summary>
+    private void MoveAll(int partial, Vector3 move, Quaternion turn)
+    {
+        var pose = poses[partial];
+        var data = pose->ModelPose.Data;
+        var count = pose->ModelPose.Length;
+        var slots = ledgerSlots[partial];
+        if (slots == null || slots.Length < count)
+        {
+            var grown = new int[count];
+            slots?.CopyTo(grown, 0);
+            ledgerSlots[partial] = slots = grown;
+        }
+
+        for (var index = 0; index < count; index++)
+        {
+            var target = data + index;
+            var value = new Xform(
+                new Vector3(target->Translation.X, target->Translation.Y, target->Translation.Z),
+                new Quaternion(target->Rotation.X, target->Rotation.Y, target->Rotation.Z, target->Rotation.W),
+                new Vector3(target->Scale.X, target->Scale.Y, target->Scale.Z));
+            if (!value.IsFinite)
+                continue;
+
+            value.Pos = move + Vector3.Transform(value.Pos, turn);
+            value.Rot = Quaternion.Normalize(turn * value.Rot);
+            if (!SaneMoved(value))
+                continue;
+
+            var slot = slots[index];
+            if (slot == 0)
+                slot = NewSlot(pose, partial, index);
+
+            target->Translation.X = value.Pos.X;
+            target->Translation.Y = value.Pos.Y;
+            target->Translation.Z = value.Pos.Z;
+            target->Rotation.X = value.Rot.X;
+            target->Rotation.Y = value.Rot.Y;
+            target->Rotation.Z = value.Rot.Z;
+            target->Rotation.W = value.Rot.W;
+            ledger[slot - 1].Written = *target;
+        }
     }
 
     private void RestoreKeptPose()

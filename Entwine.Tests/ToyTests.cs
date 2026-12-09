@@ -414,7 +414,12 @@ internal static class ToyTests
             link.Set(3, 0.7f);
             Until(() => intiface.Count("ScalarCmd") == 3);
             link.Stop();
-            t.Check("toys: switched off, every toy is stopped before the connection closes", intiface.Saw("StopAllDevices") && link.State == ToyState.Off && link.Devices.Count == 0);
+
+            // The fake's own thread notes what came in, so it may note the stop a moment after Stop returned. What
+            // counts is the order: the stop came in before the connection closed.
+            var stopped = Until(() => intiface.Saw("StopAllDevices"));
+            t.Check($"toys: switched off, every toy is stopped before the connection closes ({intiface.Order("StopAllDevices", Closed)})",
+                stopped && intiface.Order("StopAllDevices", Closed) < 0 && link.State == ToyState.Off && link.Devices.Count == 0);
 
             // Intiface Central goes away and comes back: the link finds it again by itself.
             link.Start(intiface.Address);
@@ -456,6 +461,9 @@ internal static class ToyTests
     }
 
     /// <summary> A made-up Intiface Central on this computer, with one toy that vibrates and squeezes. </summary>
+    /// <summary> What the fake notes when a connection ends, closed or dropped. </summary>
+    private const string Closed = "(connection closed)";
+
     private sealed class FakeIntiface : IDisposable
     {
         private readonly List<string> received = new();
@@ -501,6 +509,17 @@ internal static class ToyTests
                 return received.Any(m => m.StartsWith(kind + " ", StringComparison.Ordinal) && parts.All(m.Contains));
         }
 
+        /// <summary> Below 0 when the first of one kind came in before the first of the other, or the other never came; above 0 when after. </summary>
+        public int Order(string first, string second)
+        {
+            lock (received)
+            {
+                var a = received.FindIndex(m => m.StartsWith(first + " ", StringComparison.Ordinal));
+                var b = received.FindIndex(m => m.StartsWith(second + " ", StringComparison.Ordinal));
+                return a < 0 ? 1 : b < 0 ? -1 : a.CompareTo(b);
+            }
+        }
+
         public void DropEveryone()
         {
             lock (sockets)
@@ -520,7 +539,10 @@ internal static class ToyTests
                 {
                     var got = await ws.ReceiveAsync(buffer, CancellationToken.None);
                     if (got.MessageType == WebSocketMessageType.Close)
+                    {
+                        Note(Closed);
                         return;
+                    }
 
                     using var document = JsonDocument.Parse(Encoding.UTF8.GetString(buffer, 0, got.Count));
                     foreach (var item in document.RootElement.EnumerateArray())
@@ -545,7 +567,14 @@ internal static class ToyTests
             catch (Exception)
             {
                 // Dropped on purpose, or the test is over.
+                Note(Closed);
             }
+        }
+
+        private void Note(string kind)
+        {
+            lock (received)
+                received.Add(kind + " {}");
         }
 
         public void Dispose()

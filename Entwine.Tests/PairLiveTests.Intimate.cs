@@ -42,8 +42,18 @@ internal static partial class PairLiveTests
 
         public bool CarriesLive => true;
 
+        /// <summary> Lets a test answer a write in the mailbox's place: what it returns is the answer, with nothing stored. Null: as usual. </summary>
+        public Func<string, PutResult?>? PutAnswer;
+
+        /// <summary> How many writes were asked for, taken or not. </summary>
+        public int Puts;
+
         public Task<PutResult> PutAsync(MailKind kind, string address, byte[] data, string token, CancellationToken cancel)
         {
+            Puts++;
+            if (PutAnswer?.Invoke(address) is { } answer)
+                return Task.FromResult(answer);
+
             Written.Add((clock.Now + Up, address, (byte[])data.Clone()));
             return Task.FromResult(PutResult.Stored);
         }
@@ -801,7 +811,7 @@ internal static partial class PairLiveTests
         pair.Until(() => a.State.Active && m.State.Active, 3000);
         var began = pair.Ms;
         var soon = pair.Until(() => a.InStep(pair) && m.InStep(pair), 2000);
-        t.Check($"in step: each screen begins by what its own engine sees, {began / 1000:F2} s after the plug is in; {soon:F0} ms later both have heard the other's \"on\" and say \"Both screens in step\"",
+        t.Check($"in step: each screen begins by what its own engine sees, {began / 1000:F2} s after the plug is in; {soon:F0} ms later both have heard the other's \"on\" and say \"Same pace on both screens\"",
             none && Math.Abs(began - 1200) < 40 && soon < 250 && a.Taken.Count > 0 && m.Taken.Count > 0);
 
         // On Mira's screen the plug is not in: nothing Aria's screen says begins it there.
@@ -903,7 +913,7 @@ internal static partial class PairLiveTests
         var last = pair.Box.Written[pair.Box.Latest(pair.ToAria, long.MaxValue)].At - Pair.Start;
         m.Stopped = true;
         var lapsed = pair.Until(() => !a.InStep(pair), 8000);
-        t.Check($"in step: when the partner's screen falls silent, \"Both screens in step\" goes {(pair.Ms - last) / 1000:F1} s after its last word", !double.IsNaN(lapsed) && Math.Abs(pair.Ms - last - IntimateState.InStepFor * 1000) < 250);
+        t.Check($"in step: when the partner's screen falls silent, \"Same pace on both screens\" goes {(pair.Ms - last) / 1000:F1} s after its last word", !double.IsNaN(lapsed) && Math.Abs(pair.Ms - last - IntimateState.InStepFor * 1000) < 250);
 
         // Aria leaves (/entwine intimate off): one last word, and Mira's screen goes on alone at once.
         pair = new Pair().Begin();

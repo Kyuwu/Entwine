@@ -36,7 +36,26 @@ internal sealed class IntimateRun
     /// <summary> The partner is a pair whose screen has intimate mode too, and says so every frame; false for a companion or an older Entwine. </summary>
     public bool Paired = true;
 
+    /// <summary> The partner's Entwine is from before socket picks (0.20.1): their records say they know neither Sync nor Line up. </summary>
+    public bool PartnerOld;
+
+    /// <summary> What the partner's screen says of the flow, with the knows bits their Entwine writes. </summary>
+    private IntimateShared FromPartner(IntimateShared flow)
+        => PartnerOld ? flow with { KnowsSync = false, KnowsLineUp = false, Socket = SocketPick.None, SocketRev = 0 } : flow with { KnowsSync = true, KnowsLineUp = true };
+
     public float Fps = 60f;
+
+    /// <summary>
+    /// What the engine would say of the body entered and the plug in it: none by default, which is a body without both
+    /// sockets. With both, a pick that is in reach has the plug in it <see cref="ChangeFor"/> seconds later, as the
+    /// engine takes about that long to go over.
+    /// </summary>
+    public PickSockets Sockets;
+    public float ChangeFor = 1.2f;
+    private float changing;
+
+    /// <summary> Every press on the row of sockets that was taken or was out of reach: what the bridge reports. </summary>
+    public readonly List<(SocketPick Pick, PickResult Result)> Picks = new();
 
     /// <summary> Every press that changed the flow, in order: what the bridge's buttons report. </summary>
     public readonly List<IntimateButton> Reached = new();
@@ -44,7 +63,7 @@ internal sealed class IntimateRun
     // The partner's own flow, to make what their screen says after a press of theirs.
     private readonly IntimateFlow theirs = new();
 
-    public IntimateRun() => IntimateBridge.Wire(View, State, Gate, () => Micros, Reached.Add);
+    public IntimateRun() => IntimateBridge.Wire(View, State, Gate, () => Micros, Reached.Add, (pick, result) => Picks.Add((pick, result)));
 
     public float Seconds => Micros / 1_000_000f;
 
@@ -56,10 +75,30 @@ internal sealed class IntimateRun
         lock (Gate)
         {
             State.Step(new IntimateSeen(In, In ? Partner : null, Here, Loop, Allowed), Gives, Micros, dt);
+            FollowPick(dt);
             if (Paired && State.Active)
-                State.Hear(IntimateWire.Says.On, State.Share(Micros), Micros, false, Micros);
+                State.Hear(IntimateWire.Says.On, FromPartner(State.Share(Micros)), Micros, false, Micros);
             Fill();
         }
+    }
+
+    /// <summary> As the engine does with a pick: over to it once it has had the time, while it is in reach. The host hands the state what the engine says. </summary>
+    private void FollowPick(float dt)
+    {
+        var pick = State.Active ? State.Socket.Pick : SocketPick.None;
+        changing = pick != SocketPick.None && Sockets.Both && Sockets.In != pick && Sockets.InReach(pick) ? changing + dt : 0f;
+        if (changing >= ChangeFor)
+            (Sockets, changing) = (Sockets with { In = pick }, 0f);
+        State.Sockets = State.Active ? Sockets : default;
+    }
+
+    /// <summary> The user presses one of the two sockets of the menu's row, through the view as the window does. </summary>
+    public IntimateRun PickSocket(SocketPick pick)
+    {
+        View.PickSocket?.Invoke(IntimateBridge.IndexOf(pick));
+        lock (Gate)
+            Fill();
+        return this;
     }
 
     /// <summary> Fills the view from the state as it is at this moment of the clock. </summary>
@@ -121,7 +160,7 @@ internal sealed class IntimateRun
             if (!theirs.Press(button, Micros))
                 return false;
 
-            State.Hear(IntimateWire.Says.On, theirs.Share(Micros), Micros, true, Micros);
+            State.Hear(IntimateWire.Says.On, FromPartner(theirs.Share(Micros)), Micros, true, Micros);
             Fill();
             return true;
         }

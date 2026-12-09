@@ -131,6 +131,10 @@ internal sealed class PairSync
         public byte[]? Secret;
         public string PublishedAs = string.Empty;
 
+        // Sync and Line up: this box is to be written again as a knock, and when their screen last knocked on theirs.
+        public bool KnockWanted;
+        public long KnockedAt = LongAgo;
+
         // Their setup, coming in.
         public string? Tag;
         public string? Received;
@@ -411,7 +415,7 @@ internal sealed class PairSync
             if (SightOnly && !inSight)
                 continue;
 
-            bool due, changed;
+            bool due, changed, knock;
             lock (gate)
             {
                 // Nothing to say to a box that holds nothing of this session's: not a word.
@@ -440,7 +444,15 @@ internal sealed class PairSync
                     : quiet >= (long)AwaySettleFor.TotalMilliseconds;
                 var stale = now - state.PublishedAt > (long)RepublishEvery.TotalMilliseconds;
                 var spaced = inSight || now - awayPutAt >= (long)AwayGap.TotalMilliseconds;
-                due = ((changed && settled) || (!changed && stale)) && spaced && now - state.TriedAt >= (long)RetryAfter.TotalMilliseconds;
+
+                // A knock, only for a pair in sight: the box written again at once with the mark, tried again a second
+                // later should the mailbox not take it. Before this session's first write the mark rides on that.
+                if (state.KnockWanted && !inSight)
+                    state.KnockWanted = false;
+
+                var knockNow = state.KnockWanted && state.Published != null && now - state.TriedAt >= 1000;
+                due = (((changed && settled) || (!changed && stale)) && spaced && now - state.TriedAt >= (long)RetryAfter.TotalMilliseconds) || knockNow;
+                knock = due && state.KnockWanted;
                 if (due)
                 {
                     state.TriedAt = now;
@@ -453,7 +465,7 @@ internal sealed class PairSync
                 continue;
 
             var address = addressOf(secret, identity);
-            var blob = PairCrypto.Seal(secret, identity, address, new BoxContent(wallClock(), identity, wanted));
+            var blob = PairCrypto.Seal(secret, identity, address, new BoxContent(wallClock(), identity, wanted, knock));
             var result = await mailbox.PutAsync(MailKind.Box, address, blob, PairCrypto.WriteToken(device, address), cancel).ConfigureAwait(false);
             lock (gate)
             {
@@ -461,6 +473,12 @@ internal sealed class PairSync
                 switch (result)
                 {
                     case PutResult.Stored:
+                        if (knock)
+                        {
+                            state.KnockWanted = false;
+                            PairLog.To?.Invoke($"pairing: knocked for {link.Name}: their screen reads your live box for a while");
+                        }
+
                         state.Published = wanted;
                         state.PublishedAt = now;
                         state.TriedAt = LongAgo;
@@ -629,6 +647,11 @@ internal sealed class PairSync
                 if (content.Time <= state.ReceivedTime)
                     continue;
 
+                // Written again as a knock while this screen already had their box, or just now by both clocks as
+                // this plugin started (one from long ago says nothing): read their live box for a while.
+                if (content.Knock && (state.ReceivedTime > 0 || Math.Abs(wallClock() - content.Time) <= (long)KnockFresh.TotalMilliseconds))
+                    state.KnockedAt = ticks();
+
                 if (!string.Equals(state.Received, content.Setup, StringComparison.Ordinal))
                 {
                     news = true;
@@ -643,6 +666,32 @@ internal sealed class PairSync
                     state.Problem = string.Empty;
             }
         }
+    }
+
+    /// <summary>
+    /// Sync and Line up: the user's box for this pair is written again at once, with the setup it has now and a mark
+    /// that says "read my live box" (before this session's first write to it, the mark rides on that one). Their
+    /// screen already holds a question about this box, so it hears at once, and reads the user's live box for a while
+    /// (<see cref="KnockedWithin"/>). Nothing happens for a pair not in sight. One write; plugins from before read it as
+    /// the same setup written again.
+    /// </summary>
+    public void Knock(string identity)
+    {
+        lock (gate)
+        {
+            if (states.TryGetValue(identity, out var state))
+                state.KnockWanted = true;
+        }
+    }
+
+    /// <summary> The first box read of a pair's since this plugin started counts as a knock when it is one and was written no longer ago than this. </summary>
+    public static TimeSpan KnockFresh { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary> True when this pair's screen knocked (see <see cref="Knock"/>) no longer than this many milliseconds ago. </summary>
+    public bool KnockedWithin(string identity, long milliseconds)
+    {
+        lock (gate)
+            return states.TryGetValue(identity, out var state) && ticks() - state.KnockedAt <= milliseconds;
     }
 
     /// <summary> What is known about a pair, started afresh the first time. Null when the pair was made anew since: the next update sorts that out. </summary>

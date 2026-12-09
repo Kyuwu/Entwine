@@ -271,7 +271,7 @@ internal static class PaletteChecks
     /// </summary>
     private static void Presses(string fonts)
     {
-        var screen = new Screen(400, 340, fonts);
+        var screen = new Screen(400, 420, fonts);
         Theme.PushIconFont = () =>
         {
             ImGui.PushFont(screen.IconFont);
@@ -329,7 +329,8 @@ internal static class PaletteChecks
 
         var flow = run.State.Flow;
         Frames(6);
-        Check(FormattableString.Invariant($"the menu is compact: {size.X:0} by {size.Y:0}, within 340 by 300"), size.X > 200f && size.X <= 340f && size.Y > 150f && size.Y <= 300f);
+        // Sync and Line up added a row at the bottom; the nudges under it show only while lined up.
+        Check(FormattableString.Invariant($"the menu is compact: {size.X:0} by {size.Y:0}, within 340 by 340"), size.X > 200f && size.X <= 340f && size.Y > 150f && size.Y <= 340f);
 
         // Going at Normal: Slower and Faster each do their own thing, once.
         Press(menu.SlowerAt);

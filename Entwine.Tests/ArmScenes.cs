@@ -13,7 +13,7 @@ namespace Entwine.Tests;
 /// The scenes of the arm scan beyond the twist scan's: walking with a companion that has "Holds my hand when walking",
 /// steered as the plugin steers it (Steering.FollowBeside to HandInHand.Spot), both hands of both free; holds that
 /// start and stop as it drifts beside the user; and the companion standing all round the user, to see which pairs the
-/// engine takes (the far and same-side pairs of the 0.18 log) and what the arms do in them.
+/// engine takes (far and same-side pairs among them) and what the arms do in them.
 /// </summary>
 internal static class ArmScenes
 {

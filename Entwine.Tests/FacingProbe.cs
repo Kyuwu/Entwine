@@ -14,12 +14,12 @@ namespace Entwine.Tests;
 /// takes and let-gos per minute, swaps, seconds with a same-side pair held (and of those, crossed past a body's middle),
 /// "wrists would have to turn too far" notes, the worst wrist roll and the end state. "facing trace WORD" also prints
 /// the log of the scenes with that word. "facing checks" runs <see cref="Run"/>: what natural face to face pairing
-/// should pass (these fail on 0.19.0.0).
-/// The first body ("Chocola") stands at the origin facing +Z, its right hand at -X; the second ("Emi") faces it.
-/// Scenes and the field (log of 2026-12-07): "hip then free ... off=+0.15 grab=long-R/long-L arms=front" is 17:20:24-33
-/// (left in left alone, kept after both hands are free); "turns to face" is clip 7 and 17:20:33-42 (both same-side
-/// pairs held, she comes round, one lets go, the other is wrung, mirror pairs at last); "approach ... grab=field" with
-/// a turn of +25 to +45 is the user's long right hand taking the other's right. Build: dotnet build
+/// should pass.
+/// The first body ("Aria Vale") stands at the origin facing +Z, its right hand at -X; the second ("Brio Two") faces it.
+/// Some scenes and what they show: "hip then free ... off=+0.15 grab=long-R/long-L arms=front", a left in left alone,
+/// kept after both hands are free; "turns to face", both same-side pairs held, she comes round, one lets go, the other
+/// is wrung, mirror pairs at last; "approach ... grab=field" with a turn of +25 to +45, the first body's long right
+/// hand taking the other's right. Build: dotnet build
 /// Entwine.Tests/Entwine.Tests.csproj -c Release; run: Entwine.Tests.exe facing [word] [trace] | facing checks [all].
 /// </summary>
 internal static class FacingProbe
@@ -47,15 +47,15 @@ internal static class FacingProbe
         public static readonly Arm Cheek = new(75f, -10f, 100f, 0f, 0f);
     }
 
-    /// <summary> How close each hand of the two takes hold from: Chocola right and left, then Emi right and left. </summary>
+    /// <summary> How close each hand of the two takes hold from: Aria Vale right and left, then Brio Two right and left. </summary>
     internal readonly record struct Grabs(string Name, float AR, float AL, float BR, float BL)
     {
-        /// <summary> As the user had it in the field before: right 60 cm, left 20; the friend as made. </summary>
+        /// <summary> A long right hand as players set it: right 60 cm, left 20; the other's hands as made. </summary>
         public static readonly Grabs Field = new("field", 0.6f, 0.2f, 0.2f, 0.2f);
         public static readonly Grabs Even4 = new("even40", 0.4f, 0.4f, 0.4f, 0.4f);
         public static readonly Grabs Even6 = new("even60", 0.6f, 0.6f, 0.6f, 0.6f);
 
-        /// <summary> Both long on the hands straight across from each other (Chocola right, Emi left), short on the other two. </summary>
+        /// <summary> Both long on the hands straight across from each other (Aria Vale right, Brio Two left), short on the other two. </summary>
         public static readonly Grabs Cross = new("long-R/long-L", 0.6f, 0.2f, 0.2f, 0.6f);
     }
 
@@ -74,8 +74,8 @@ internal static class FacingProbe
             One = FakeCharacter.WithPlug(Vector3.Zero, 0f);
             Two = FakeCharacter.WithSockets(bAt, bYaw, bScale);
             World.PlainHands = plain;
-            A = World.Add(One, "Chocola");
-            B = World.Add(Two, "Emi");
+            A = World.Add(One, "Aria Vale");
+            B = World.Add(Two, "Brio Two");
             foreach (var member in new[] { A, B })
             {
                 member.Setup.Hugs = false;
@@ -117,10 +117,10 @@ internal static class FacingProbe
 
     private static bool IsMirror(string pair) => pair is "AR-BL" or "AL-BR";
 
-    private static readonly Regex TakeNote = new("^(Chocola|Emi) \"(Right|Left) hand\" takes (Chocola|Emi) \"(Right|Left) hand\"$");
-    private static readonly Regex LetNote = new("^(Chocola|Emi) \"(Right|Left) hand\" lets go of (Chocola|Emi) \"(Right|Left) hand\"(: .*)?$");
+    private static readonly Regex TakeNote = new("^(Aria Vale|Brio Two) \"(Right|Left) hand\" takes (Aria Vale|Brio Two) \"(Right|Left) hand\"$");
+    private static readonly Regex LetNote = new("^(Aria Vale|Brio Two) \"(Right|Left) hand\" lets go of (Aria Vale|Brio Two) \"(Right|Left) hand\"(: .*)?$");
 
-    private static string Key(string who, string side) => (who == "Chocola" ? "A" : "B") + (side == "Right" ? "R" : "L");
+    private static string Key(string who, string side) => (who == "Aria Vale" ? "A" : "B") + (side == "Right" ? "R" : "L");
 
     internal sealed class Meter
     {
@@ -318,9 +318,9 @@ internal static class FacingProbe
     private static string Name(Arm arm) => arm == Arm.Hang ? "hang" : arm == Arm.Front ? "front" : arm == Arm.Hip ? "hip" : arm == Arm.Cheek ? "cheek" : "other";
 
     /// <summary>
-    /// 17:14:06-09 in the field: Chocola's right holds Emi's left (the natural pair); Chocola's right goes up to Emi's
-    /// cheek (a touch, here the hand turned off and raised) for 1.2 s; meanwhile Chocola's left takes Emi's left. Then
-    /// Chocola's right comes back. At 8 s Emi's left hand swings out for half a second (an idle's gesture).
+    /// Aria Vale's right holds Brio Two's left (the natural pair); Aria Vale's right goes up to Brio Two's cheek (a
+    /// touch, here the hand turned off and raised) for 1.2 s; meanwhile Aria Vale's left takes Brio Two's left. Then
+    /// Aria Vale's right comes back. At 8 s Brio Two's left hand swings out for half a second (an idle's gesture).
     /// </summary>
     private static Scene BusyRight(float distance, Grabs grabs, Arm arms, float offset = 0f) => new($"busy right then back d={distance:F2} off={offset:+0.00;-0.00} grab={grabs.Name} arms={Name(arms)}", 20f,
         () => new Stage(new Vector3(offset, 0f, distance), 180f, 1f, grabs),
@@ -336,9 +336,10 @@ internal static class FacingProbe
         });
 
     /// <summary>
-    /// 17:20:22-42: Emi's right hand is on her hip (a "Change Pose" idle) and Chocola's right is busy, so Chocola's left
-    /// can only take Emi's left. At 6 s Chocola's right is free again; at 10 s Emi's right comes off her hip to hang.
-    /// Natural: once both of Emi's hands are free, the two mirror pairs; never right in right with left in left.
+    /// Brio Two's right hand is on her hip (a "Change Pose" idle) and Aria Vale's right is busy, so Aria Vale's left
+    /// can only take Brio Two's left. At 6 s Aria Vale's right is free again; at 10 s Brio Two's right comes off her
+    /// hip to hang. Natural: once both of Brio Two's hands are free, the two mirror pairs; never right in right with
+    /// left in left.
     /// </summary>
     private static Scene HipThenFree(float distance, Grabs grabs, Arm? arms = null, float offset = 0f) => new($"hip then free d={distance:F2} off={offset:+0.00;-0.00} grab={grabs.Name} arms={Name(arms ?? Arm.Hang)}", 24f,
         () => new Stage(new Vector3(offset, 0f, distance), 180f, 1f, grabs),
@@ -352,7 +353,7 @@ internal static class FacingProbe
     /// The second body starts with her back to the first, a step in front (as at the end of TurnedRound: each hand holds
     /// the one on its own side, right in right, left in left, which is right there), then turns round to face him over
     /// <paramref name="turnSeconds"/>. Natural: the same-side holds let go as she comes round, and the two mirror pairs
-    /// take hold, arms uncrossed. As clip 7: the arms crossed for a while, then a normal two-hand hold.
+    /// take hold, arms uncrossed. Not wanted: the arms crossed for a while before a normal two-hand hold.
     /// </summary>
     private static Scene TurnsToFace(float distance, float turnSeconds, Grabs grabs, bool left = true) => new($"turns to face d={distance:F2} over={turnSeconds:F1}s grab={grabs.Name} {(left ? "via left" : "via right")}", 16f,
         () => new Stage(new Vector3(0f, 0f, distance), 0f, 1f, grabs),
@@ -387,9 +388,9 @@ internal static class FacingProbe
         (s, time) => Idle(s, time, Arm.Front, Arm.Front with { Roll = roll }));
 
     /// <summary>
-    /// Face to face, one hand of each turned off (Chocola's right, Emi's right): the only hands left are Chocola's left
-    /// and Emi's left, a same-side pair straight across that crosses to the middle. Natural: none, unless Emi stands
-    /// well over to Chocola's left.
+    /// Face to face, one hand of each turned off (Aria Vale's right, Brio Two's right): the only hands left are Aria
+    /// Vale's left and Brio Two's left, a same-side pair straight across that crosses to the middle. Natural: none,
+    /// unless Brio Two stands well over to Aria Vale's left.
     /// </summary>
     private static Scene OnlySameSide(float distance, float offset, Arm? arms = null) => new($"same side alone d={distance:F2} off={offset:+0.00;-0.00} arms={Name(arms ?? Arm.Hang)}", 8f,
         () =>
@@ -401,8 +402,8 @@ internal static class FacingProbe
         },
         (s, time) => Idle(s, time, arms ?? Arm.Hang, arms ?? Arm.Hang));
 
-    /// <summary> One hand each: Chocola's left with both of Emi's on offer, Emi standing <paramref name="offset"/> over to Chocola's left. Natural: the nearer pair that does not cross. </summary>
-    private static Scene OneHand(float distance, float offset) => new($"one hand: Chocola left alone d={distance:F2} off={offset:+0.00;-0.00}", 8f,
+    /// <summary> One hand each: Aria Vale's left with both of Brio Two's on offer, Brio Two standing <paramref name="offset"/> over to Aria Vale's left. Natural: the nearer pair that does not cross. </summary>
+    private static Scene OneHand(float distance, float offset) => new($"one hand: Aria Vale left alone d={distance:F2} off={offset:+0.00;-0.00}", 8f,
         () =>
         {
             var s = new Stage(new Vector3(offset, 0f, distance), 180f, 1f, Grabs.Even6);
@@ -552,8 +553,7 @@ internal static class FacingProbe
     // ---- the checks a natural pairing passes ----
 
     /// <summary>
-    /// What natural face to face pairing should pass. On 0.19.0.0 several fail: see the probe. Meant to join the main run
-    /// once the pairing rule is in.
+    /// What natural face to face pairing should pass. Run with the group checks (see GroupHoldChecks).
     /// </summary>
     public static void Run(T t)
     {
@@ -595,7 +595,7 @@ internal static class FacingProbe
             stage.Dispose();
         }
 
-        // Emi's right comes off her hip: in the end the two mirror pairs, never both same-side pairs.
+        // Brio Two's right comes off her hip: in the end the two mirror pairs, never both same-side pairs.
         foreach (var grabs in new[] { Grabs.Cross, Grabs.Even6 })
         {
             var meter = Play(HipThenFree(0.5f, grabs, Arm.Front, 0.15f), out var stage);

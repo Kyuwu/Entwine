@@ -63,6 +63,24 @@ internal static class Program
         if (args.Length > 0 && args[0] == "speed")
             return RunSpeed();
 
+        // "sync" alone: only the checks of Sync: who reads and sets where a body is in its loop, on made-up memory, and
+        // Sync in the whole plugin with intimate mode and adult content off. No pictures.
+        if (args.Length > 0 && args[0] == "sync")
+            return RunSync();
+
+        // "lineup" alone: only the checks of Line up through the whole plugin, and between two of them. No pictures.
+        if (args.Length > 0 && args[0] == "lineup")
+            return RunLineUpChecks();
+
+        // "together" alone: only the checks of Sync and Line up together between two whole plugins. No pictures; the
+        // ones through the windows of one plugin are with the pictures (ENTWINE_ONLY=together).
+        if (args.Length > 0 && args[0] == "together")
+            return RunTogetherChecks();
+
+        // "traffic [seconds] [acts]": how much two paired plugins ask of the mailbox while nobody presses anything.
+        if (args.Length > 0 && args[0] == "traffic")
+            return PairingChecks.RunTrafficProbe(args);
+
         // "actprobe [write ms] [read ms] [poll]": how much of an evening of clicking gets from one plugin to the other, by kind.
         if (args.Length > 0 && args[0] == "actprobe")
             return RunProbe(args);
@@ -106,7 +124,7 @@ internal static class Program
     private const string ExtraTally = "\u0001extra ";
 
     /// <summary> Parts of the whole run that say only how many of their checks failed, in the order of the whole run. </summary>
-    private static readonly string[] Extras = ["intimate", "idle", "speed"];
+    private static readonly string[] Extras = ["intimate", "idle", "speed", "sync", "lineup", "together"];
 
     /// <summary> Some parts of the whole run, in the order of the whole run: checks, the mouse, the pictures. </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -147,6 +165,24 @@ internal static class Program
             Console.WriteLine($"{ExtraTally}speed {AnimSpeedChecks.Run()}");
         }
 
+        if (parts.Contains("sync"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "sync");
+            Console.WriteLine($"{ExtraTally}sync {LoopClocksChecks.Run() + SyncChecks.Run() + ToolsFrameChecks.Run() + PairingChecks.RunSyncPair()}");
+        }
+
+        if (parts.Contains("lineup"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "lineup");
+            Console.WriteLine($"{ExtraTally}lineup {PairingChecks.RunLineUp()}");
+        }
+
+        if (parts.Contains("together"))
+        {
+            Console.WriteLine(PairingChecks.PartBegins + "together");
+            Console.WriteLine($"{ExtraTally}together {PairingChecks.RunTogether()}");
+        }
+
         if (parts.Contains("shots"))
         {
             Console.WriteLine(PairingChecks.PartBegins + "shots");
@@ -164,8 +200,8 @@ internal static class Program
     [
         ["spoof"],
         ["shots"],
-        ["auto", "acts", "wine"],
-        ["pairs", "online", "stroke", "paircompanions", "settings", "around", "mouse", "intimate", "idle", "speed"],
+        ["auto", "acts", "wine", "lineup", "together"],
+        ["pairs", "online", "stroke", "paircompanions", "settings", "around", "mouse", "intimate", "idle", "speed", "sync"],
     ];
 
     /// <summary>
@@ -320,7 +356,24 @@ internal static class Program
     private static int RunScene(string output, string fonts) => Shots.RunIntimateScene(output, fonts) > 0 ? 1 : 0;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunLineUpChecks()
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        return PairingChecks.RunLineUp() > 0 ? 1 : 0;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunTogetherChecks()
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        return PairingChecks.RunTogether() > 0 ? 1 : 0;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunSpeed() => AnimSpeedChecks.Run() > 0 ? 1 : 0;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunSync() => LoopClocksChecks.Run() + SyncChecks.Run() + ToolsFrameChecks.Run() + PairingChecks.RunSyncPair() > 0 ? 1 : 0;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunProbe(string[] args)
@@ -342,6 +395,8 @@ internal static class Program
         failed += PairingChecks.RunIntimate(output, fonts);
         failed += PairingChecks.RunIntimateIdle();
         failed += AnimSpeedChecks.Run();
+        failed += LoopClocksChecks.Run() + SyncChecks.Run() + ToolsFrameChecks.Run() + PairingChecks.RunSyncPair();
+        failed += PairingChecks.RunLineUp() + PairingChecks.RunTogether();
         var shots = Shots.Run(output, dalamud, fonts);
         return failed > 0 ? 1 : shots;
     }

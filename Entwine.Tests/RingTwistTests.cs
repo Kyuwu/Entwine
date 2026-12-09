@@ -205,6 +205,16 @@ internal sealed class ArmGauge
 
             if (MathF.Abs(total) > 90f)
                 s.PastReal++;
+
+            // How the turn is spread along a firmly held arm turned well round: the forearm's part of the whole, and the
+            // twist bone's of what is left to the hand.
+            if (Weight[k] >= 0.99f && MathF.Abs(total) >= ShareFrom)
+            {
+                s.Spread++;
+                s.ForearmPart = MathF.Min(s.ForearmPart, fore / total);
+                if (MathF.Abs(wrist) >= ShareFrom * 0.5f)
+                    s.TwistPart = MathF.Min(s.TwistPart, TwistBone[k] / Wrist[k]);
+            }
             if (k < ToPartner.Count && float.IsFinite(ToPartner[k]) && Weight[k] > 0.95f)
             {
                 s.ToPartner = MathF.Max(s.ToPartner, ToPartner[k]);
@@ -217,10 +227,17 @@ internal sealed class ArmGauge
         return s;
     }
 
+    /// <summary> From how far round its forearm a held hand is turned, beyond the animation, in degrees, its arm counts for how the turn is spread (see <see cref="Stats.ForearmPart"/>). </summary>
+    public const float ShareFrom = 45f;
+
     internal sealed class Stats
     {
         public string Label = string.Empty, Partners = string.Empty;
         public int Held, Spins, PastReal, Swapped;
+
+        /// <summary> Over the firmly held frames turned at least <see cref="ShareFrom"/>: how many, the least share of the whole turn the forearm bone took, and the least share of the hand's own turn the twist bone took. </summary>
+        public int Spread;
+        public float ForearmPart = 1f, TwistPart = 1f;
         public float ToPartner, Facing = 180f;
         public float Wrist, Forearm, Total, Upper, Wring, TwistBone, Flex, Dev, FlexPast, DevPast, ElbowOff, Swing;
         public float StepWrist, StepForearm, StepUpper, StepTwist;
@@ -231,11 +248,11 @@ internal sealed class ArmGauge
 }
 
 /// <summary>
-/// Seen in the game (0.19.0.0, three people in a small circle facing inward): "you can see emi's arm twist like crazy
-/// like it isnt turning properly". Emi's right hand was held by Chocola's right hand, a same-side pair, while Emi's other
-/// hand hovered by Dui's. These scenes hold one arm in mirror and same-side pairs, face to face and as neighbours in a
+/// Three people in a small circle facing inward: an arm can twist wildly, as if it did not turn properly, with Brio's
+/// right hand held by Aria's right hand, a same-side pair, while Brio's other hand hovers by Lina's. These scenes
+/// hold one arm in mirror and same-side pairs, face to face and as neighbours in a
 /// ring of three, and the whole ring, and measure every held arm with an <see cref="ArmGauge"/>.
-/// Run: Entwine.Tests.exe ringtwist [word] [trace] [arm=Emi:r] [frames=600-700] [axes]
+/// Run: Entwine.Tests.exe ringtwist [word] [trace] [arm=Brio:r] [frames=600-700] [axes]
 /// </summary>
 internal static class RingTwistTests
 {
@@ -264,12 +281,12 @@ internal static class RingTwistTests
 
     private static Vector3 Ring(float degrees, float radius) => new Vector3(MathF.Sin(degrees * MathF.PI / 180f), 0f, MathF.Cos(degrees * MathF.PI / 180f)) * radius;
 
-    /// <summary> Three in a ring facing the middle: Chocola, then Dui on her right, then Emi on her left. </summary>
+    /// <summary> Three in a ring facing the middle: Aria, then Lina on her right, then Brio on her left. </summary>
     private static Body[] Three(float radius) =>
     [
-        new("Chocola", Ring(0f, radius), 180f),
-        new("Dui", Ring(120f, radius), 300f),
-        new("Emi", Ring(240f, radius), 60f),
+        new("Aria", Ring(0f, radius), 180f),
+        new("Lina", Ring(120f, radius), 300f),
+        new("Brio", Ring(240f, radius), 60f),
     ];
 
     public static List<Scene> Scenes()
@@ -279,48 +296,48 @@ internal static class RingTwistTests
         // Face to face, one pair: mirror (my right in your left) and same side (right in right), at two distances.
         foreach (var gap in new[] { 0.45f, 0.55f })
         {
-            var two = new[] { new Body("Chocola", Vector3.Zero, 0f), new Body("Emi", new Vector3(0f, 0f, gap), 180f) };
+            var two = new[] { new Body("Aria", Vector3.Zero, 0f), new Body("Brio", new Vector3(0f, 0f, gap), 180f) };
             foreach (var (a, b, kind) in new[] { ("r", "l", "mirror"), ("l", "r", "mirror"), ("r", "r", "same side"), ("l", "l", "same side") })
-                list.Add(new Scene(N($"face {gap * 100:F0} cm, {kind}, Chocola {a} in Emi {b}"), two, [new(0f, 0, a), new(0f, 1, b)], 12f));
+                list.Add(new Scene(N($"face {gap * 100:F0} cm, {kind}, Aria {a} in Brio {b}"), two, [new(0f, 0, a), new(0f, 1, b)], 12f));
             list.Add(new Scene(N($"face {gap * 100:F0} cm, both hands, as they come"), two, [new(0f, 0, "r"), new(0f, 0, "l"), new(0f, 1, "r"), new(0f, 1, "l")], 12f));
 
-            // Both same-side pairs, the way the log shows it at 17:14:08: left in left first, then right in right.
+            // Both same-side pairs: left in left first, then right in right.
             list.Add(new Scene(N($"face {gap * 100:F0} cm, both same side, left first"), two, [new(0f, 0, "l"), new(0f, 1, "l"), new(1.5f, 0, "r"), new(1.5f, 1, "r")], 12f));
         }
 
-        // Side by side (the look approved in the game, 0.8.x): Chocola's right in Emi's left.
+        // Side by side, the usual look: Aria's right in Brio's left.
         {
-            var two = new[] { new Body("Chocola", Vector3.Zero, 0f), new Body("Emi", new Vector3(-0.60f, 0f, 0f), 0f) };
-            list.Add(new Scene("side by side 60 cm, Chocola r in Emi l", two, [new(0f, 0, "r"), new(0f, 1, "l")], 12f));
-            list.Add(new Scene("side by side 60 cm, Chocola r in Emi l, Emi dances", two, [new(0f, 0, "r"), new(0f, 1, "l")], 12f) { EmoteBody = 1 });
+            var two = new[] { new Body("Aria", Vector3.Zero, 0f), new Body("Brio", new Vector3(-0.60f, 0f, 0f), 0f) };
+            list.Add(new Scene("side by side 60 cm, Aria r in Brio l", two, [new(0f, 0, "r"), new(0f, 1, "l")], 12f));
+            list.Add(new Scene("side by side 60 cm, Aria r in Brio l, Brio dances", two, [new(0f, 0, "r"), new(0f, 1, "l")], 12f) { EmoteBody = 1 });
         }
 
-        // Same-side pairs where they are natural: face to face with Emi stepped over so the two right hands (or left)
-        // are straight across, as in a handshake; and a ring neighbour with Chocola turned toward her.
+        // Same-side pairs where they are natural: face to face with Brio stepped over so the two right hands (or left)
+        // are straight across, as in a handshake; and a ring neighbour with Aria turned toward her.
         foreach (var (a, x) in new[] { ("r", -0.48f), ("l", 0.48f) })
         {
-            var two = new[] { new Body("Chocola", Vector3.Zero, 0f), new Body("Emi", new Vector3(x, 0f, 0.45f), 180f) };
-            list.Add(new Scene(N($"handshake, Chocola {a} in Emi {a}"), two, [new(0f, 0, a), new(0f, 1, a)], 12f));
-            list.Add(new Scene(N($"handshake, Chocola {a} in Emi {a}, Emi dances"), two, [new(0f, 0, a), new(0f, 1, a)], 12f) { EmoteBody = 1 });
+            var two = new[] { new Body("Aria", Vector3.Zero, 0f), new Body("Brio", new Vector3(x, 0f, 0.45f), 180f) };
+            list.Add(new Scene(N($"handshake, Aria {a} in Brio {a}"), two, [new(0f, 0, a), new(0f, 1, a)], 12f));
+            list.Add(new Scene(N($"handshake, Aria {a} in Brio {a}, Brio dances"), two, [new(0f, 0, a), new(0f, 1, a)], 12f) { EmoteBody = 1 });
         }
 
         foreach (var kept in new[] { 45f, 60f })
         {
             var ring = Three(0.40f);
             var two = new[] { ring[0], ring[2] };
-            list.Add(new Scene(N($"ring 40 cm, neighbours, same side, Chocola turned {kept:F0}, Chocola r in Emi r"), two, [new(0f, 0, "r"), new(0f, 1, "r")], 12f) { Turn = (0, kept, 0f, 0f), TurnKept = kept });
+            list.Add(new Scene(N($"ring 40 cm, neighbours, same side, Aria turned {kept:F0}, Aria r in Brio r"), two, [new(0f, 0, "r"), new(0f, 1, "r")], 12f) { Turn = (0, kept, 0f, 0f), TurnKept = kept });
         }
 
-        // Two neighbours of a ring of three (fronts 120 degrees apart), Emi on Chocola's left: every pair of hands.
+        // Two neighbours of a ring of three (fronts 120 degrees apart), Brio on Aria's left: every pair of hands.
         foreach (var radius in new[] { 0.40f, 0.48f })
         {
             var ring = Three(radius);
             var two = new[] { ring[0], ring[2] };
-            foreach (var (a, b, kind) in new[] { ("l", "r", "mirror"), ("r", "r", "same side (clip)"), ("l", "l", "same side, Emi across"), ("r", "l", "both across") })
-                list.Add(new Scene(N($"ring {radius * 100:F0} cm, neighbours, {kind}, Chocola {a} in Emi {b}"), two, [new(0f, 0, a), new(0f, 1, b)], 12f));
+            foreach (var (a, b, kind) in new[] { ("l", "r", "mirror"), ("r", "r", "same side"), ("l", "l", "same side, Brio across"), ("r", "l", "both across") })
+                list.Add(new Scene(N($"ring {radius * 100:F0} cm, neighbours, {kind}, Aria {a} in Brio {b}"), two, [new(0f, 0, a), new(0f, 1, b)], 12f));
         }
 
-        // The whole ring: every hand free; and the pairs the clip shows, taken one after the other.
+        // The whole ring: every hand free; and a set of pairs taken one after the other.
         foreach (var radius in new[] { 0.40f, 0.48f })
         {
             var ring = Three(radius);
@@ -332,29 +349,29 @@ internal static class RingTwistTests
             }
 
             list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, all hands free"), ring, all.ToArray(), 16f));
-            list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, all hands free, Dui dances"), ring, all.ToArray(), 16f) { EmoteBody = 1 });
+            list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, all hands free, Lina dances"), ring, all.ToArray(), 16f) { EmoteBody = 1 });
 
-            // Chocola R - Emi R first, then Chocola L - Dui L, then Emi L and Dui R free.
-            On[] clip = [new(0f, 0, "r"), new(0f, 2, "r"), new(1.5f, 0, "l"), new(1.5f, 1, "l"), new(3f, 2, "l"), new(3f, 1, "r")];
-            list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, the clip's pairs"), ring, clip, 16f));
-            list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, the clip's pairs, Dui dances"), ring, clip, 16f) { EmoteBody = 1 });
-            list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, the clip's pairs, Dui waves slowly"), ring, clip, 16f) { EmoteBody = 1, Emote = 1, EmoteSpeed = 0.3f });
+            // Aria R - Brio R first, then Aria L - Lina L, then Brio L and Lina R free.
+            On[] byTurns = [new(0f, 0, "r"), new(0f, 2, "r"), new(1.5f, 0, "l"), new(1.5f, 1, "l"), new(3f, 2, "l"), new(3f, 1, "r")];
+            list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, pairs by turns"), ring, byTurns, 16f));
+            list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, pairs by turns, Lina dances"), ring, byTurns, 16f) { EmoteBody = 1 });
+            list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, pairs by turns, Lina waves slowly"), ring, byTurns, 16f) { EmoteBody = 1, Emote = 1, EmoteSpeed = 0.3f });
         }
 
-        // The clip's same-side pair, led in: Chocola starts turned 60 degrees toward Emi, so Emi stands on her right and
-        // right takes right as in a handshake; then she turns back to face the middle over two seconds, the hold kept.
-        // From 5 s Emi's left and Dui's right are free (the pair that kept taking and dropping in the log), and from
-        // 6 s Chocola's left and Dui's left.
+        // A same-side pair, led in: Aria starts turned 60 degrees toward Brio, so Brio stands on her right and right
+        // takes right as in a handshake; then she turns back to face the middle over two seconds, the hold kept. From
+        // 5 s Brio's left and Lina's right are free (a pair that can keep taking and dropping), and from 6 s Aria's
+        // left and Lina's left.
         foreach (var radius in new[] { 0.40f, 0.48f })
         {
             var ring = Three(radius);
             On[] led = [new(0f, 0, "r"), new(0f, 2, "r"), new(5f, 2, "l"), new(5f, 1, "r"), new(6f, 0, "l"), new(6f, 1, "l")];
-            list.Add(new Scene(N($"clip led in {radius * 100:F0} cm"), ring, led, 18f) { Turn = (0, 60f, 2f, 4f) });
-            list.Add(new Scene(N($"clip led in {radius * 100:F0} cm, Dui dances"), ring, led, 18f) { Turn = (0, 60f, 2f, 4f), EmoteBody = 1 });
+            list.Add(new Scene(N($"same side led in {radius * 100:F0} cm"), ring, led, 18f) { Turn = (0, 60f, 2f, 4f) });
+            list.Add(new Scene(N($"same side led in {radius * 100:F0} cm, Lina dances"), ring, led, 18f) { Turn = (0, 60f, 2f, 4f), EmoteBody = 1 });
             foreach (var kept in new[] { 30f, 40f, 50f })
             {
-                list.Add(new Scene(N($"clip led in {radius * 100:F0} cm, Chocola stays turned {kept:F0}"), ring, led, 18f) { Turn = (0, 60f, 2f, 4f), TurnKept = kept });
-                list.Add(new Scene(N($"clip led in {radius * 100:F0} cm, Chocola stays turned {kept:F0}, Dui dances"), ring, led, 18f) { Turn = (0, 60f, 2f, 4f), TurnKept = kept, EmoteBody = 1 });
+                list.Add(new Scene(N($"same side led in {radius * 100:F0} cm, Aria stays turned {kept:F0}"), ring, led, 18f) { Turn = (0, 60f, 2f, 4f), TurnKept = kept });
+                list.Add(new Scene(N($"same side led in {radius * 100:F0} cm, Aria stays turned {kept:F0}, Lina dances"), ring, led, 18f) { Turn = (0, 60f, 2f, 4f), TurnKept = kept, EmoteBody = 1 });
             }
         }
 
@@ -481,21 +498,27 @@ internal static class RingTwistTests
     /// while the one it holds plays an emote. Degrees.
     /// </summary>
     /// <remarks>
-    /// The plan aimed at 110, 60, 150 and 120 for the calm wrist, the wring, the palms and the swing. Where these are held
-    /// to is what was reached: wrists settle at 105 to 110 with the upper arm taking the rest, and pass through up to 122
-    /// as a hold is taken, before the upper arm has come round; under an emote each take and let-go rolls the calm
-    /// one's wrist too. Before: 163, 94, 150 and 223.
+    /// With the forearm taking a third of a held hand's roll and the twist bone keeping up with the wrist, the calm scenes
+    /// reach a wrist of 83, a wring of 48 and palms facing at 158 at the worst; under an emote a held wrist reaches 115.
+    /// Each take and let-go under an emote rolls the calm one's wrist too, so its swing limit stays wide.
     /// </remarks>
-    public const float CalmWristMost = 125f, EmoteWristMost = 140f, CalmWringMost = 75f, CalmFacingLeast = 150f, CalmSwingMost = 185f;
+    public const float CalmWristMost = 110f, EmoteWristMost = 125f, CalmWringMost = 60f, CalmFacingLeast = 150f, CalmSwingMost = 185f;
+
+    /// <summary>
+    /// A firmly held hand turned well round (see <see cref="ArmGauge.ShareFrom"/>): the least share of its whole turn the
+    /// forearm bone takes (a third is aimed at), and the least share of what is left to
+    /// the hand the twist bone takes (a half is aimed at).
+    /// </summary>
+    public const float CalmForearmPartLeast = 0.25f, CalmTwistPartLeast = 0.4f;
 
     /// <summary> What every held arm of a scene did, worst first: for the checks and the probe's summary. </summary>
     internal sealed class Worst
     {
         public string Scene = string.Empty;
         public bool Emote;
-        public float Wrist, Wring, Facing = 180f, Swing, CalmSwing;
+        public float Wrist, Wring, Facing = 180f, Swing, CalmSwing, ForearmPart = 1f, TwistPart = 1f;
         public string WristWho = string.Empty, CalmSwingWho = string.Empty;
-        public int Spins, Held, Takes, LetGoes, TooFar;
+        public int Spins, Held, Takes, LetGoes, TooFar, Spread;
     }
 
     internal static Worst Judge(Scene scene, float fps = 60f)
@@ -517,6 +540,9 @@ internal static class RingTwistTests
             worst.Facing = MathF.Min(worst.Facing, st.Facing);
             worst.Swing = MathF.Max(worst.Swing, st.Swing);
             worst.Spins += st.Spins;
+            worst.Spread += st.Spread;
+            worst.ForearmPart = MathF.Min(worst.ForearmPart, st.ForearmPart);
+            worst.TwistPart = MathF.Min(worst.TwistPart, st.TwistPart);
 
             // The calm one of a pair under an emote: any arm of a body that does not play it.
             if (scene.EmoteBody >= 0 && !ReferenceEquals(g.Who, stage.Members[scene.EmoteBody]) && st.Swing > worst.CalmSwing)
@@ -538,6 +564,12 @@ internal static class RingTwistTests
         t.Check(N($"arms: calm holds, the skin at a held wrist is wrung no further than {CalmWringMost:F0} degrees ({wring.Wring:F0} at most, in \"{wring.Scene}\")"), wring.Wring <= CalmWringMost);
         var facing = calm.MinBy(w => w.Facing)!;
         t.Check(N($"arms: calm holds, held palms face each other to within {180f - CalmFacingLeast:F0} degrees ({180f - facing.Facing:F0} off at most, in \"{facing.Scene}\")"), facing.Facing >= CalmFacingLeast);
+        var forearm = calm.Where(w => w.Spread > 0).MinBy(w => w.ForearmPart)!;
+        t.Check(N($"arms: calm holds, a hand turned {ArmGauge.ShareFrom:F0} degrees and more round its forearm has its forearm turn along by at least {CalmForearmPartLeast:F2} of it ({forearm.ForearmPart:F2} at the least, in \"{forearm.Scene}\"; {calm.Sum(w => w.Spread)} held arm-frames)"),
+            forearm.ForearmPart >= CalmForearmPartLeast && calm.Sum(w => w.Spread) > 1000);
+        var twist = calm.Where(w => w.Spread > 0).MinBy(w => w.TwistPart)!;
+        t.Check(N($"arms: calm holds, the twist bone at the wrist turns along by at least {CalmTwistPartLeast:F2} of what is left to the hand ({twist.TwistPart:F2} at the least, in \"{twist.Scene}\")"),
+            twist.TwistPart >= CalmTwistPartLeast);
         var spins = all.Sum(w => w.Spins);
         t.Check(N($"arms: no held arm bone rolls more than 30 degrees in a frame, calm or under an emote ({spins} frames in {all.Count} scenes)"), spins == 0);
         var under = emote.MaxBy(w => w.Wrist)!;
@@ -545,7 +577,7 @@ internal static class RingTwistTests
         var swing = emote.MaxBy(w => w.CalmSwing)!;
         t.Check(N($"arms: under a partner's emote, the calm one's wrist swings no further than {CalmSwingMost:F0} degrees within a second ({swing.CalmSwing:F0} at most: {swing.CalmSwingWho} in \"{swing.Scene}\")"), swing.CalmSwing <= CalmSwingMost);
 
-        // Two of the plan's checks for groups (GroupHoldChecks), met now: a still ring of four, and a hand let go of under an emote.
+        // Two of the checks for groups (GroupHoldChecks): a still ring of four, and a hand let go of under an emote.
         var still = CircleTests.Play(CircleTests.Scenes().First(r => r.Name.StartsWith("4 still", StringComparison.Ordinal) && r.Count == 4 && MathF.Abs(r.Radius - 0.40f) < 1e-3f && r.Grab == "default"));
         t.Check(N($"arms: wrists in a still ring of four stay within 120 degrees of the animation ({still.MostFar:F0} at most)"), still.MostFar <= 120f);
         var spin = CircleTests.Play(CircleTests.Random(1, 34)[0]);
@@ -558,11 +590,11 @@ internal static class RingTwistTests
     {
         var all = Scenes().Where(s => word == null || s.Name.Contains(word, StringComparison.OrdinalIgnoreCase)).Select(s => Judge(s)).ToList();
         foreach (var w in all)
-            Console.WriteLine(N($"{w.Scene,-64} | wrist {w.Wrist,4:F0} ({w.WristWho,-9}) wring {w.Wring,4:F0} palms facing {w.Facing,4:F0} 1 s swing {w.Swing,4:F0} calm one's {w.CalmSwing,4:F0} | spins {w.Spins} | held {w.Held,5} | {w.Takes} takes, {w.LetGoes} lets go, {w.TooFar} too far"));
+            Console.WriteLine(N($"{w.Scene,-64} | wrist {w.Wrist,4:F0} ({w.WristWho,-9}) wring {w.Wring,4:F0} palms facing {w.Facing,4:F0} 1 s swing {w.Swing,4:F0} calm one's {w.CalmSwing,4:F0} | spins {w.Spins} | held {w.Held,5} | {w.Takes} takes, {w.LetGoes} lets go, {w.TooFar} too far | turned well round {w.Spread} fr: forearm part {w.ForearmPart:F2}, twist part {w.TwistPart:F2}"));
         foreach (var (name, set) in new[] { ("calm", all.Where(w => !w.Emote && w.Held > 0).ToList()), ("under an emote", all.Where(w => w.Emote && w.Held > 0).ToList()) })
         {
             if (set.Count > 0)
-                Console.WriteLine(N($"{name}: {set.Count} scenes held | worst wrist {set.Max(w => w.Wrist):F0}, wring {set.Max(w => w.Wring):F0}, palms facing at least {set.Min(w => w.Facing):F0}, 1 s swing {set.Max(w => w.Swing):F0}, the calm one's {set.Max(w => w.CalmSwing):F0}, spins {set.Sum(w => w.Spins)}, held frames {set.Sum(w => w.Held)}, takes {set.Sum(w => w.Takes)}, lets go {set.Sum(w => w.LetGoes)}, too far {set.Sum(w => w.TooFar)}"));
+                Console.WriteLine(N($"{name}: {set.Count} scenes held | worst wrist {set.Max(w => w.Wrist):F0}, wring {set.Max(w => w.Wring):F0}, palms facing at least {set.Min(w => w.Facing):F0}, 1 s swing {set.Max(w => w.Swing):F0}, the calm one's {set.Max(w => w.CalmSwing):F0}, spins {set.Sum(w => w.Spins)}, held frames {set.Sum(w => w.Held)}, takes {set.Sum(w => w.Takes)}, lets go {set.Sum(w => w.LetGoes)}, too far {set.Sum(w => w.TooFar)}, turned well round {set.Sum(w => w.Spread)} fr: forearm part at least {set.Min(w => w.ForearmPart):F2}, twist part at least {set.Min(w => w.TwistPart):F2}"));
         }
     }
 

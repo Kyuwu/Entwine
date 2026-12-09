@@ -106,6 +106,9 @@ internal sealed partial class PartsEditor
             ImGui.PopID();
         }
 
+        // Sync and Line up with someone close, under the hands' rows (PartsEditor.InStep.cs).
+        DrawInStepRow(mine, name, live);
+
         Ui.RowLine();
         var placesTop = ImGui.GetCursorScreenPos();
         ImGui.AlignTextToFramePadding();
@@ -451,14 +454,15 @@ internal sealed partial class PartsEditor
         var statusX = start + 132f * S;
         ImGui.SameLine(statusX);
         var shown = Ui.Fit(status, statusEnd - 8f * S - statusX);
+        TouchRowsSeen?.Add(new TouchRowSeen { Label = label, Status = shown });
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(colour, shown);
         if (ImGui.IsItemHovered() && (statusTip != null || !ReferenceEquals(shown, status)))
             Ui.Tooltip(statusTip ?? status);
     }
 
-    /// <summary> Where the two controls at the right of a row go: the sliders button, and the switch after it. </summary>
-    private (float Adjust, float Switch) RowControls()
+    /// <summary> Where the two controls at the right of a row go: its one small button, and the switch after it. </summary>
+    private (float Button, float Switch) RowControls()
     {
         var switchX = ImGui.GetContentRegionMax().X - Ui.SwitchSize.X;
         return (switchX - 4f * S - ImGui.GetFrameHeight(), switchX);
@@ -473,24 +477,72 @@ internal sealed partial class PartsEditor
         if (Ui.IconButton("adjust", open ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.SlidersH, open ? "Close" : "Adjust", open ? Theme.Pink : null))
             touchAdjust = open ? null : use;
         ImGui.EndDisabled();
+        SeenButton(open, can || open);
+    }
+
+    /// <summary>
+    /// The small button of a row that starts and stops something, where the sliders buttons are: lit while it is on,
+    /// the way a sliders button is while its setting is open.
+    /// </summary>
+    private static bool RowToggle(string id, FontAwesomeIcon icon, bool on, float x, bool can, string tooltip)
+    {
+        ImGui.SameLine(x);
+        ImGui.BeginDisabled(!can);
+        var clicked = Ui.IconButton(id, icon, tooltip, on ? Theme.Pink : null);
+        ImGui.EndDisabled();
+        SeenButton(on, can);
+        return clicked;
+    }
+
+    /// <summary> The switch of a row, in the column of the switches. </summary>
+    private static bool RowSwitch(string id, ref bool on, float x)
+    {
+        ImGui.SameLine(x);
+        var flipped = Ui.Switch(id, ref on, Theme.Blend(0.5f));
+        if (TouchRowsSeen is [.., var row])
+            (row.SwitchX, row.On) = (ImGui.GetItemRectMin().X, on);
+        return flipped;
+    }
+
+    /// <summary>
+    /// For the preview's checks only: while not null, every row of the Touch card adds what it showed. Null in the
+    /// plugin, so nothing is kept.
+    /// </summary>
+    internal static List<TouchRowSeen>? TouchRowsSeen { get; set; }
+
+    /// <summary> One row as drawn: its name and words, where its small button and its switch are (NaN for none), and their state. </summary>
+    internal sealed class TouchRowSeen
+    {
+        public string Label = string.Empty;
+        public string Status = string.Empty;
+        public float ButtonX = float.NaN;
+        public float SwitchX = float.NaN;
+        public bool Lit;
+        public bool Pressable;
+        public bool On;
+    }
+
+    private static void SeenButton(bool lit, bool pressable)
+    {
+        if (TouchRowsSeen is [.., var row])
+            (row.ButtonX, row.Lit, row.Pressable) = (ImGui.GetItemRectMin().X, lit, pressable);
     }
 
     /// <summary> Petting and holding: what the hand's own player does with the mouse, which comes before everything else. </summary>
     private void DrawActRow(int rank, bool mine, string name)
     {
-        var (_, switchX) = RowControls();
+        var (buttonX, switchX) = RowControls();
         var rowTop = ImGui.GetCursorScreenPos();
         var acts = plugin.Acts;
         var on = Config.ActsEnabled;
         var live = Config.Enabled && on;
         var one = KeyWords[Math.Clamp(Config.ActKey, 0, KeyWords.Length - 1)];
         var both = KeyWords[Math.Clamp(Config.ActBothKey, 0, KeyWords.Length - 1)];
-        var label = acts.KeepOn ? "Done" : "Keep on";
-        var buttonX = mine ? switchX - 6f * S - Ui.ButtonWidth(label, FontAwesomeIcon.HandRock) : switchX + Ui.SwitchSize.X;
+        var statusEnd = mine ? buttonX : switchX + Ui.SwitchSize.X;
 
         // The switch says whether it is on; the words only what to do, or what it is doing. Another character's row
         // has no switch, so there "off" is said.
-        var how = Config.ActKey > 0 ? $"hold {one}, click someone" : Config.ActBothKey > 0 ? $"hold {both}, click someone" : "press Keep on";
+        var how = Config.ActKey > 0 ? $"hold {one}, click someone" : Config.ActBothKey > 0 ? $"hold {both}, click someone" : "press the fist button";
         var (text, colour) = nowAct.Count > 0 ? (Line(nowAct, "on"), Theme.Blend(0.5f))
             : !on ? (mine ? string.Empty : "off", Theme.Faint)
             : !mine ? ("when its player does", Theme.Muted)
@@ -498,26 +550,22 @@ internal sealed partial class PartsEditor
             : (how, Theme.Muted);
         OrderRow(rank, "Pet and hold",
             mine
-                ? $"Hold {one} and click someone to pet, where they allow it. Keep the button down to hold, and drag to move your hand.\n"
+                ? $"Hold {one} and click someone to pet, where they allow it. Keep the mouse button down to hold, and drag to move your hand.\n"
                   + $"Left button: left hand. Right button: right hand. {both}: both hands. Keys: Settings, Keys."
                 : $"{name}'s player petting and holding with the mouse.",
-            on, nowAct.Count > 0, text, colour, buttonX);
+            on, nowAct.Count > 0, text, colour, statusEnd);
 
         if (!mine)
             return;
 
-        // Without a key: the rings stay on for as long as this card is on screen and the button says so.
-        ImGui.SameLine(buttonX);
-        ImGui.BeginDisabled(!live);
-        if (Ui.Button(label, FontAwesomeIcon.HandRock, primary: false,
-                tooltip: acts.KeepOn ? "Give the mouse back to the game." : "Use the mouse on others without holding a key, until you press Done."))
+        // Without a key: the rings stay on for as long as this card is on screen and the button is lit.
+        if (RowToggle("keep-on", FontAwesomeIcon.HandRock, acts.KeepOn, buttonX, live,
+                acts.KeepOn ? "Keep on: press again to give the mouse back to the game." : "Keep on: use the mouse on others without holding a key, until you press it again."))
             acts.KeepOn = !acts.KeepOn;
-        ImGui.EndDisabled();
         if (acts.KeepOn)
             acts.MarkShown();
 
-        ImGui.SameLine(switchX);
-        if (Ui.Switch("##acts", ref on, Theme.Blend(0.5f)))
+        if (RowSwitch("##acts", ref on, switchX))
         {
             Config.ActsEnabled = on;
             if (!on)
@@ -539,8 +587,10 @@ internal sealed partial class PartsEditor
     /// <summary> 1: hands the user put somewhere by dragging, and the way to put them there. </summary>
     private void DrawPlacedRow(int rank, CharacterSetup setup, SceneMember? member, bool mine, bool live, string name)
     {
+        // Switched off, placed hands stay saved but are not used, and there is nothing to place.
         var placer = plugin.Placer;
-        if (!live && placer.Active)
+        var used = setup.PlacedHands;
+        if (placer.Active && (!live || (mine && !used)))
             placer.Toggle();
 
         // The hands put somewhere, leaving out those on an adult place while adult content is off: kept, but not used.
@@ -559,7 +609,7 @@ internal sealed partial class PartsEditor
 
             pins++;
             where += (where.Length > 0 ? "\n" : string.Empty) + $"{hand.Name} on {hand.PinTo}'s {hand.PinSpot.ToLowerInvariant()}";
-            var (full, brief) = WaitingWhy(member, hand);
+            var (full, brief) = used ? WaitingWhy(member, hand) : (string.Empty, string.Empty);
             if (full.Length == 0)
                 continue;
 
@@ -569,13 +619,18 @@ internal sealed partial class PartsEditor
         }
 
         var placing = mine && live && placer.Active;
-        var label = placer.Active ? "Done" : "Place";
-        var buttonX = ImGui.GetContentRegionMax().X - Ui.ButtonWidth(label, FontAwesomeIcon.HandPointer);
-        var statusEnd = mine ? buttonX : ImGui.GetContentRegionMax().X;
+        var (buttonX, switchX) = RowControls();
+
+        // The words end where the small buttons are, also on another character's card, which has none on this row.
+        var statusEnd = buttonX;
 
         // Under the mouse, always every hand put somewhere, and why any of them is not there right now.
         string? tip = null;
-        if (pins > 0 && live && waitingCount > 0)
+        if (pins > 0 && !used)
+        {
+            tip = $"{where}\n\nSaved for when you switch this on.";
+        }
+        else if (pins > 0 && live && waitingCount > 0)
         {
             tip = pins == 1
                 ? $"{where}\n\nNot there now: {waiting}. It goes back when it can."
@@ -589,10 +644,11 @@ internal sealed partial class PartsEditor
         // While placing, the row only says so: what to do is said once, under it. A hand resting where it was put
         // comes first, with a word for any other that waits: after it on the row where that still fits, otherwise on
         // the line under the row. The place has the row's whole width, so the word never pushes it off the row.
+        // Switched off, the row says so, also while a hand is still coming away.
         string text;
         Vector4 colour;
         var below = string.Empty;
-        if (nowPlaced.Count > 0)
+        if (used && nowPlaced.Count > 0)
         {
             var width = StatusWidth(statusEnd);
             text = PlacedLine(nowPlaced, width, out var whole, out below);
@@ -626,6 +682,7 @@ internal sealed partial class PartsEditor
         else
         {
             (text, colour) = placing ? ("placing", Theme.Blue)
+                : !used ? (string.Empty, Theme.Faint)
                 : pins > 0 && live && waiting.Length > 0
                     ? (ImGui.CalcTextSize($"waiting: {waiting}").X <= StatusWidth(statusEnd) ? $"waiting: {waiting}" : $"waiting: {waitingShort}", Theme.Muted)
                 : pins > 0 ? (Words.Count(pins, "hand") + " placed", Theme.Muted)
@@ -637,9 +694,9 @@ internal sealed partial class PartsEditor
         var rowStart = ImGui.GetCursorPosX();
         OrderRow(rank, "Placed hand",
             mine
-                ? "A hand you dragged onto someone in the game. It stays while you are close, also in a hug, until you lift it. Your pairs see it too."
-                : $"A hand {name}'s player dragged onto someone.",
-            pins > 0, nowPlaced.Count > 0, text, colour, statusEnd, tip);
+                ? "A hand you dragged onto someone. It stays while you are close, also in a hug, until you lift it. Your pairs see it too. Off: kept, but not used."
+                : $"A hand {name}'s player dragged onto someone. Off: not used.",
+            used, used && nowPlaced.Count > 0, text, colour, statusEnd, tip);
 
         // Places too long for the row go on a line of their own under it, where the row's words start.
         void Below()
@@ -655,23 +712,24 @@ internal sealed partial class PartsEditor
                 Ui.Tooltip(tip);
         }
 
-        if (!mine)
+        // Only the user's own hands can be placed here; the switch is on every card, as the other rows' are.
+        if (mine)
         {
-            Below();
-            return;
+            if (RowToggle("place", FontAwesomeIcon.HandPointer, placer.Active, buttonX, live && used,
+                    placer.Active ? "Place: press again to stop placing hands." : "Place: shows your hands as pink handles. Drag one onto a blue ring on someone."))
+                placer.Toggle();
+            GuideMarks.Item("touch-place");
         }
 
-        ImGui.SameLine(buttonX);
-        ImGui.BeginDisabled(!live);
-        if (Ui.Button(label, FontAwesomeIcon.HandPointer, primary: !placer.Active,
-                tooltip: placer.Active
-                    ? "Stop placing hands."
-                    : "Shows your hands as pink handles. Drag one onto a blue ring on someone."))
-            placer.Toggle();
-        ImGui.EndDisabled();
-        GuideMarks.Item("touch-place");
-        Below();
+        if (RowSwitch("##placed", ref used, switchX))
+        {
+            setup.PlacedHands = used;
+            if (!used && mine && placer.Active)
+                placer.Toggle();
+            Config.Save();
+        }
 
+        Below();
         if (!placing)
             return;
 
@@ -701,9 +759,10 @@ internal sealed partial class PartsEditor
                 continue;
 
             // Each hand with where it was put, and in a word why it is not there right now, if it is not.
-            // The reason in full when both fit, otherwise in a word or two: the place keeps its side either way.
+            // The reason in full when both fit, otherwise in a word or two: the place keeps its side either way. The way
+            // to lift it is in the column of the rows' small buttons.
             ImGui.PushID($"pin{i}");
-            var lift = ImGui.GetContentRegionMax().X - ImGui.GetFrameHeight();
+            var lift = RowControls().Button;
             var (whyFull, whyShort) = WaitingWhy(member, hand);
             var whole = $"{hand.Name} on {hand.PinTo}'s {hand.PinSpot.ToLowerInvariant()}";
             var why = whyFull;
@@ -768,8 +827,7 @@ internal sealed partial class PartsEditor
             hugs, hugPartner != null && hugArms, text, colour, adjustX, tip);
 
         AdjustButton(HandUse.Hug, adjustX, hugs);
-        ImGui.SameLine(switchX);
-        if (Ui.Switch("##hugs", ref hugs, Theme.Blend(0.5f)))
+        if (RowSwitch("##hugs", ref hugs, switchX))
         {
             setup.Hugs = hugs;
             Config.Save();
@@ -838,8 +896,7 @@ internal sealed partial class PartsEditor
                 : $"Hands that come close take hold. Off: {name}'s hands hold nobody's.",
             any && Config.HandsEnabled, nowHolding.Count > 0, text, colour, adjustX);
         AdjustButton(HandUse.Holding, adjustX, any);
-        ImGui.SameLine(switchX);
-        if (Ui.Switch("##holding", ref holding, Theme.Blend(0.5f)))
+        if (RowSwitch("##holding", ref holding, switchX))
         {
             setup.Holding = holding;
             Config.Save();
@@ -890,8 +947,7 @@ internal sealed partial class PartsEditor
             touching, nowReach.Count > 0, text, colour, adjustX, tip);
 
         AdjustButton(HandUse.Reach, adjustX, touching);
-        ImGui.SameLine(switchX);
-        if (Ui.Switch("##reach", ref touching, Theme.Blend(0.5f)))
+        if (RowSwitch("##reach", ref touching, switchX))
         {
             foreach (var hand in hands)
                 hand.Touch = touching;

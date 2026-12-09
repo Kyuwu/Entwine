@@ -245,8 +245,8 @@ internal static unsafe class HandLookTests
         t.Check($"look: one faces forward and one back ({palmA})", MathF.Abs(palmA.Z) > 0.9f);
 
         // Touching, not inside each other: the middles of the two palms are two half hand-thicknesses apart, and the
-        // room the balls of the thumbs take (0.16: the base of a thumb stands out past the palm, and was inside the
-        // other hand), straight along the way the palms face.
+        // room the balls of the thumbs take (the base of a thumb stands out past the palm, and would otherwise be
+        // inside the other hand), straight along the way the palms face.
         var apart = Grip(two, "l") - Grip(one, "r");
         var thickness = HandShape.HalfThickness * (right.PalmLength + left.PalmLength) + LinkEngine.Hollow(right, left);
         t.Near($"look: the palms are a hand's thickness apart, with room for the balls of the thumbs ({thickness * 1000f:F1} mm)", Vector3.Dot(apart, palmA), thickness, 0.001f);
@@ -307,8 +307,8 @@ internal static unsafe class HandLookTests
             t.Check($"look, {name}: the wrist's twist bone goes about half the way round ({Turned(twistTurn):F0} of {Turned(wristTurn):F0} degrees)",
                 Turned(twistTurn) > 0.3f * Turned(wristTurn) && Turned(twistTurn) < 0.7f * Turned(wristTurn));
 
-            // Fingers close onto the other hand (0.16; before, by a fixed 0.6 of 35, 50 and 30 degrees, which took them
-            // into it): toward the palm, the pads of some of them on the other hand.
+            // Fingers close onto the other hand (not by a fixed 0.6 of 35, 50 and 30 degrees, which takes them into
+            // it): toward the palm, the pads of some of them on the other hand.
             var bend = HoldSeatedTests.IndexBend(body, side);
             t.Check($"look, {name}: the index finger closes toward the palm ({bend:F2})", bend > 0.5f);
             var resting = ClaspChecks.FingersOn(body, side, name == "first" ? two : one, name == "first" ? "l" : "r");
@@ -368,7 +368,7 @@ internal static unsafe class HandLookTests
                 placeA < 0.0005f && placeB < 0.0005f && hand.Shortfall < 0.0005f && other.Shortfall < 0.0005f);
 
             // Hanging straight down at each other, only the wrists can lay the hands across, and a wrist bends only so
-            // far sideways (0.16: 18 degrees toward the thumb, 28 toward the little finger; before, 30 either way).
+            // far sideways (18 degrees toward the thumb, 28 toward the little finger).
             var crossed = Between(Flat(Fingers(one, mine), palmA), Flat(Fingers(two, theirs), palmA));
             t.Check($"facing, {name}: the hands lie across each other ({crossed:F0} degrees)", crossed > 30f && crossed < 135f);
             t.Check($"facing, {name}: every bone is a valid number", one.Now($"j_te_{mine}").IsFinite && one.Now($"iv_hito_c_{mine}").IsFinite && two.Now($"j_te_{theirs}").IsFinite);
@@ -481,8 +481,8 @@ internal static unsafe class HandLookTests
 
     private static void HeldHandIsNotTaken(T t)
     {
-        // Seen in the game with five characters: hands kept changing partners. A hand that is held stays held,
-        // even when a third hand comes closer than the one holding it.
+        // With five characters, hands could keep changing partners. A hand that is held stays held, even when a
+        // third hand comes closer than the one holding it.
         using var one = FakeCharacter.WithSockets(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
         using var third = FakeCharacter.WithSockets(Vector3.Zero, 180f);

@@ -2,10 +2,11 @@ using System;
 using System.Linq;
 using Entwine.Tests;
 
-// gh-plan: the three scouts' probes. "facing [word] [trace]" / "facing checks [all]" (FacingProbe),
+// Probes of hands in groups: "facing [word] [trace]" / "facing checks [all]" (FacingProbe),
 // "circle [word] [trace] [why]" / "circle many N" (CircleTests), "ringtwist [word] [trace] [arm=..] [frames=..] [axes]" (RingTwistTests),
-// "ringtwist summary [word]" one line a scene; its checks run with "only ringtwist".
-// gh-plan: "fuzzseeds" prints FarSideTests' three-walking-about fuzz per seed; "fuzztrace SEED FROM TO" prints its notes and Chocola's left hand between two frames.
+// "ringtwist summary [word]" one line a scene; its checks run with "only armchecks".
+// "fuzzseeds" prints FarSideTests' three-walking-about fuzz per seed; "fuzztrace SEED FROM TO" prints its notes and the
+// first body's left hand between two frames.
 if (args.Contains("fuzzseeds"))
 {
     FuzzProbe.Run();
@@ -19,7 +20,7 @@ if (args.Contains("fuzztrace"))
     return 0;
 }
 
-// gh-plan: "groupchecks [all] [slow]" runs the checks the plan aims at (GroupHoldChecks), each naming the stage meant to pass it.
+// "groupchecks [all] [slow]" runs the checks of hands in groups and of wrists (GroupHoldChecks).
 if (args.Contains("groupchecks"))
 {
     if (args.Contains("overlap"))
@@ -112,6 +113,29 @@ if (args.Contains("fingers") && !args.Contains("only"))
     return 0;
 }
 
+// "freeshape [word] [fps=30,60,144] [brief] [trace]" prints how a free plug bends against a body, scene by scene
+// (EnteringTests.FreeShape.cs); "freeshape checks [all]" runs the free plug's checks alone.
+if (args.Contains("freeshape"))
+{
+    if (args.Contains("checks"))
+    {
+        var onlyFs = new T { ShowPasses = args.Contains("all") };
+        EnteringTests.RunFreeShape(onlyFs);
+        Console.WriteLine($"{onlyFs.Passed} passed, {onlyFs.Failed} failed");
+        return onlyFs.Failed == 0 ? 0 : 1;
+    }
+
+    var atFs = Array.IndexOf(args, "freeshape");
+    var wordFs = atFs + 1 < args.Length && !args[atFs + 1].Contains('=') && args[atFs + 1] is not ("trace" or "brief") ? args[atFs + 1] : null;
+    EnteringTests.ShapeTrace = args.Contains("trace");
+    EnteringTests.ShapeBrief = args.Contains("brief");
+    var ratesFs = args.FirstOrDefault(a => a.StartsWith("fps=", StringComparison.Ordinal)) is { } fpsFs
+        ? fpsFs[4..].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray()
+        : new[] { 30f, 60f, 144f };
+    EnteringTests.ProbeFreeShape(wordFs, ratesFs);
+    return 0;
+}
+
 // Offline checks. Nothing here needs the game. Add "all" to also list the checks that pass.
 // "emotes" spells out the worst frames of hands held through an emote instead.
 if (args.Contains("emotes"))
@@ -128,8 +152,8 @@ if (args.Contains("bench"))
 // "actwrist [word] [fps=N]" plays every pet and hold of the wrist scan (or those with the word in their name) and lists
 // the worst wrists, turns from frame to frame, and hands off or into the skin.
 // "only NAME" runs one group of checks: fold, acts, feet, stroke, touch, grip, placed, actwrist, look, seated,
-// claspchecks, natural, switch, emote, twistchecks, stay, farside, hands, posehold, armchecks, fingers, keepclear,
-// bones, cost.
+// seatedtakes, walkelbow, claspchecks, natural, switch, emote, twistchecks, stay, farside, hands, posehold, armchecks, fingers, keepclear,
+// bones, cost, mouth, mouthsteady, join.
 if (args.Contains("only"))
 {
     var which = args[Array.IndexOf(args, "only") + 1];
@@ -146,6 +170,8 @@ if (args.Contains("only"))
         case "actwrist": ActWristTests.Run(only); break;
         case "look": HandLookTests.Run(only); break;
         case "seated": HoldSeatedTests.Run(only); break;
+        case "seatedtakes": SeatedTakeTests.Run(only); break;
+        case "walkelbow": WalkElbowTests.Run(only); break;
         case "claspchecks": ClaspChecks.Run(only); break;
         case "natural": NaturalHoldTests.Run(only); break;
         case "switch": HandSwitchTests.Run(only); break;
@@ -160,6 +186,9 @@ if (args.Contains("only"))
         case "keepclear": KeepClearTests.Run(only); break;
         case "bones": SubtreeTests.Run(only); break;
         case "cost": BenchChecks.Run(only); break;
+        case "mouth": EnteringTests.RunMouth(only); break;
+        case "mouthsteady": EnteringTests.RunMouthSteady(only); break;
+        case "join": EnteringTests.RunJoin(only); break;
     }
 
     Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
@@ -212,6 +241,29 @@ if (args.Contains("hold"))
 {
     var at = Array.IndexOf(args, "hold");
     HoldSeatedTests.Probe(at + 1 < args.Length ? args[at + 1] : null);
+    return 0;
+}
+
+// "walkelbow [word] [fps=60,144]": walking hand in hand with a companion, each scene's biggest one-frame elbow move
+// beyond the animation and its kicks.
+if (args.Length > 0 && args[0] == "walkelbow")
+{
+    var rates = args.FirstOrDefault(a => a.StartsWith("fps=", StringComparison.Ordinal)) is { } r
+        ? r[4..].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray()
+        : [60f, 144f];
+    WalkElbowTests.Probe(args.Skip(1).FirstOrDefault(a => !a.StartsWith("fps=", StringComparison.Ordinal)), rates);
+    return 0;
+}
+
+// "seatdrops [fps=30,60,144] [seconds=4]": the seated sweep at each frame rate: holds let go of for an arm up behind
+// the shoulder, and scenes that end otherwise at another frame rate.
+if (args.Contains("seatdrops"))
+{
+    var rates = args.FirstOrDefault(a => a.StartsWith("fps=", StringComparison.Ordinal)) is { } r
+        ? r[4..].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray()
+        : [30f, 60f, 144f];
+    var seconds = args.FirstOrDefault(a => a.StartsWith("seconds=", StringComparison.Ordinal)) is { } sec ? float.Parse(sec[8..], System.Globalization.CultureInfo.InvariantCulture) : 4f;
+    HoldSeatedTests.DropsProbe(rates, seconds);
     return 0;
 }
 
@@ -283,6 +335,24 @@ if (args.Contains("arms"))
     var word = at + 1 < args.Length && !args[at + 1].Contains('=') && args[at + 1] != "trace" ? args[at + 1] : null;
     var outFile = args.FirstOrDefault(a => a.StartsWith("out=", StringComparison.Ordinal))?[4..];
     ArmScenes.Probe(word, outFile, args.Contains("trace"));
+    return 0;
+}
+
+// "mouthsweep [still|in|deep] [fps=N]" prints the mouth face over many scenes (EnteringTests.MouthSteady.cs).
+if (args.Contains("mouthsweep"))
+{
+    var at = Array.IndexOf(args, "mouthsweep");
+    var word = at + 1 < args.Length && !args[at + 1].Contains('=') ? args[at + 1] : null;
+    var fps = args.FirstOrDefault(a => a.StartsWith("fps=", StringComparison.Ordinal)) is { } f ? float.Parse(f[4..], System.Globalization.CultureInfo.InvariantCulture) : 60f;
+    EnteringTests.ProbeMouth(word, fps);
+    return 0;
+}
+
+// "mouth-pictures FOLDER WORD" draws the face round a plug in the mouth, from the front and the side (see EnteringTests.DrawMouth).
+if (args.Contains("mouth-pictures"))
+{
+    var at = Array.IndexOf(args, "mouth-pictures");
+    EnteringTests.DrawMouth(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now");
     return 0;
 }
 
@@ -402,7 +472,7 @@ if (args.Contains("faces"))
     return 0;
 }
 
-// "owners" prints, frame by frame, who has which hand through an evening like the one in the field.
+// "owners" prints, frame by frame, who has which hand through a scripted evening (see OwnerTests).
 if (args.Contains("owners"))
 {
     OwnerTests.Probe();
@@ -414,6 +484,26 @@ if (args.Contains("skin"))
 {
     SkinTests.Probe(args.Where(a => a != "skin").ToArray());
     return 0;
+}
+
+// "pickprobe" prints how a plug goes over to a socket picked in intimate mode's menu; "sockets" runs only the checks
+// of picking a socket: on the made-up skeletons, in the menu's state, on the wire, between two screens, and with the
+// mouth face.
+if (args.Contains("pickprobe"))
+{
+    EnteringTests.ProbePick();
+    return 0;
+}
+
+if (args.Contains("sockets"))
+{
+    var only = new T { ShowPasses = args.Contains("all") };
+    EnteringTests.RunPick(only);
+    PickTests.Run(only);
+    PairLiveTests.RunPick(only);
+    EnteringTests.RunJoin(only);
+    Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
+    return only.Failed == 0 ? 0 : 1;
 }
 
 // "frame" prints what the user's body holds of the opening and the reactions after a whole frame, still and thrusting.
@@ -463,6 +553,34 @@ if (args.Contains("wine"))
     return only.Failed == 0 ? 0 : 1;
 }
 
+// "sync" runs only the checks of Sync: the loops, the presses, a companion standing in, and two screens.
+if (args.Contains("sync"))
+{
+    var only = new T { ShowPasses = args.Contains("all") };
+    LoopSyncTests.Run(only);
+    Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
+    return only.Failed == 0 ? 0 : 1;
+}
+
+// "wire" runs only the checks of the bytes Sync and Line up add to the live boxes, and who they act on.
+if (args.Contains("wire"))
+{
+    var only = new T { ShowPasses = args.Contains("all") };
+    PairLiveTests.RunWire(only);
+    ToolsTests.Run(only);
+    Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
+    return only.Failed == 0 ? 0 : 1;
+}
+
+// "lineup" runs only the checks of Line up: the partner drawn on the user's spot, with and without intimate mode.
+if (args.Contains("lineup"))
+{
+    var only = new T { ShowPasses = args.Contains("all") };
+    LineUpTests.Run(only);
+    Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
+    return only.Failed == 0 ? 0 : 1;
+}
+
 // "entering" runs only the checks of what a body does by itself as something goes in.
 if (args.Contains("entering"))
 {
@@ -479,6 +597,6 @@ HugSteadyTests.Verbose = args.Contains("steady");
 HandSwitchTests.Verbose = args.Contains("switchprobe");
 
 // Every suite: side by side in a few processes of this same program, their lines printed in the order they always
-// had (see Suites). "serial" runs them one after another in this process, as it was before; "times" adds how long
+// had (see Suites). "serial" runs them one after another in this process; "times" adds how long
 // each process took.
 return Suites.Run(args);

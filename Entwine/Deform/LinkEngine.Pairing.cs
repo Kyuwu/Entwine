@@ -45,7 +45,7 @@ internal sealed partial class LinkEngine
     /// longer counts as a hold when sets of pairs are compared (see <see cref="Contest"/>): among three or more, a
     /// pair well within reach that needs one of its hands gets it, after <see cref="ContestAfter"/>. It stays on
     /// otherwise, so it comes back by itself when the hands do, and no hand goes from one to the next at the edge of
-    /// reach. Hands that drifted past the grab distance used to stay a pair, showing nothing, up to
+    /// reach. Without that, hands that drift past the grab distance would stay a pair, showing nothing, up to
     /// <see cref="StayFactor"/> grab distances, with nobody able to take either hand unless it came closer than half
     /// as far. Not walking hand in hand, where only the two beside each other hold.
     /// </summary>
@@ -66,7 +66,7 @@ internal sealed partial class LinkEngine
     /// <summary>
     /// A hand that held another hand less than this many seconds ago, or still holds one that shows nothing, takes a
     /// new one only within <see cref="ContestShare"/> of the grab distance: with several hands at the edge of reach it
-    /// went from one to the next and back (in the field, and 16 to 30 times a minute in made-up rings of four).
+    /// would go from one to the next and back (16 to 30 times a minute in made-up rings of four).
     /// </summary>
     public const float SwitchWithin = 3f;
 
@@ -86,7 +86,7 @@ internal sealed partial class LinkEngine
     /// Two hands that let go because their wrists would have to turn too far take each other again once a hold taken
     /// up anew would have neither wrist within this many degrees of as far round as a wrist goes
     /// (<see cref="HandShape.RollMost"/>), and no sooner than <see cref="WristRestLeast"/> seconds after: taken again
-    /// while it would, the hand was only turned right round the other way, and let go again.
+    /// while it would, the hand is only turned right round the other way, and lets go again.
     /// </summary>
     public const float WristRestBack = 20f, WristRestLeast = 1.5f;
 
@@ -131,6 +131,92 @@ internal sealed partial class LinkEngine
         }
     }
 
+    // ---- an arm raised up behind the shoulder ----
+
+    /// <summary>
+    /// A pair of hands that let go because an arm went up behind its shoulder (see UpBehind): how long ago, how long
+    /// since the two were last within reach of each other, and where each one's shoulder was then, seen from the
+    /// other's (the first hand's and the second's by <see cref="PairKey"/>; see <see cref="SeenFromShoulder"/>).
+    /// </summary>
+    private readonly record struct ArmRest(float Since, float Unseen, Vector3 First, Vector3 Second);
+
+    private readonly Dictionary<(int, int), ArmRest> armRests = new();
+
+    /// <summary>
+    /// Two hands that let go because an arm went up behind its shoulder take each other again only once that is this
+    /// many seconds ago, and one of the two has moved by <see cref="ArmRestMoved"/> of an arm's reach, seen from the
+    /// other's shoulder: as they stand, the arm would only go up again. Taken again sooner, the hold would go on and
+    /// off every 3 s, the arm going up each time. Out of each other's reach for <see cref="WristRestForget"/> seconds,
+    /// it is forgotten.
+    /// </summary>
+    public const float ArmRestLeast = 2f, ArmRestMoved = 0.25f;
+
+    /// <summary> These two hands let go of each other as an arm went up behind its shoulder, and have not moved enough since (see <see cref="ArmRestLeast"/>). Either is free for any other hand meanwhile. </summary>
+    private bool ArmsRest(HandState a, HandState b) => armRests.Count > 0 && armRests.ContainsKey(PairKey(a, b));
+
+    /// <summary> An arm of this hold went up behind its shoulder: the two let go, and rest from each other. </summary>
+    private void RestArms(HandState first, HandState second)
+    {
+        var key = PairKey(first, second);
+        if (!armRests.ContainsKey(key))
+            Note?.Invoke($"{first.Owner.Label} \"{first.Setup.Name}\" lets go of {second.Owner.Label} \"{second.Setup.Name}\": an arm would go up behind its back");
+
+        var (a, b) = first.Id < second.Id ? (first, second) : (second, first);
+        armRests[key] = new ArmRest(0f, 0f, SeenFromShoulder(a, b.ShoulderWorld), SeenFromShoulder(b, a.ShoulderWorld));
+    }
+
+    /// <summary>
+    /// For a pair resting as an arm went up behind its shoulder (see <see cref="ArmsRest"/>), now within reach of each
+    /// other: whether they go on resting. Once they have rested long enough and stand otherwise, the rest is over.
+    /// </summary>
+    private bool StillArmRest(HandState a, HandState b)
+    {
+        var key = PairKey(a, b);
+        if (!armRests.TryGetValue(key, out var rest))
+            return false;
+
+        var (first, second) = a.Id < b.Id ? (a, b) : (b, a);
+        var moved = MathF.Max(Vector3.Distance(SeenFromShoulder(first, second.ShoulderWorld), rest.First), Vector3.Distance(SeenFromShoulder(second, first.ShoulderWorld), rest.Second));
+        if (rest.Since >= ArmRestLeast && moved > ArmRestMoved)
+        {
+            armRests.Remove(key);
+            return false;
+        }
+
+        armRests[key] = rest with { Unseen = 0f };
+        return true;
+    }
+
+    /// <summary> A point as seen from a hand's shoulder, in its body's own frame (out to its side, up, to the front), in arm's reaches. </summary>
+    private static Vector3 SeenFromShoulder(HandState hand, Vector3 point)
+    {
+        if (!OwnFrame(hand, out var side, out var front, out _) || !(hand.ReachWorld > 1e-4f))
+            return Vector3.Zero;
+
+        var up = hand.IsRight ? Vector3.Cross(side, front) : Vector3.Cross(front, side);
+        var from = point - hand.ShoulderWorld;
+        var seen = new Vector3(Vector3.Dot(from, side), Vector3.Dot(from, up), Vector3.Dot(from, front)) / hand.ReachWorld;
+        return float.IsFinite(seen.X + seen.Y + seen.Z) ? seen : Vector3.Zero;
+    }
+
+    private void AgeArmRests(float dt)
+    {
+        if (armRests.Count == 0)
+            return;
+
+        restKeys.Clear();
+        restKeys.AddRange(armRests.Keys);
+        foreach (var key in restKeys)
+        {
+            var rest = armRests[key];
+            rest = rest with { Since = rest.Since + dt, Unseen = rest.Unseen + dt };
+            if (rest.Unseen > WristRestForget || !float.IsFinite(rest.Since + rest.Unseen))
+                armRests.Remove(key);
+            else
+                armRests[key] = rest;
+        }
+    }
+
     /// <summary> Whether a hold of these two taken up anew, as the arms are now, would have both wrists clear of as far round as a wrist goes (see <see cref="WristRestBack"/>). </summary>
     private bool RollEased(HandState a, HandState b, float dt)
     {
@@ -160,6 +246,9 @@ internal sealed partial class LinkEngine
 
         /// <summary> For choosing among sets with as many solid pairs and as many pairs: more is better. </summary>
         public int Rank;
+
+        /// <summary> What the pair counts for when sets are compared, first of all (see <see cref="PairPoints"/>). </summary>
+        public int Points;
 
         /// <summary> The two hold each other now; or would take up again what an emote broke off. </summary>
         public bool Held, Kept;
@@ -195,12 +284,39 @@ internal sealed partial class LinkEngine
     private readonly List<Member> offerBodies = new();
     private readonly List<int> offerRoots = new();
     private readonly List<int> matchEdges = new(), matchNow = new(), matchBest = new();
-    private readonly List<HandState> contestHands = new();
-    private int matchBestSolid, matchBestRank;
+    private readonly List<HandState> contestHands = new(), matchHands = new();
+    private readonly uint[] matchClash = new uint[MatchMost];
+    private readonly ulong[] matchHandBits = new ulong[MatchMost];
+    private int matchBestPoints, matchBestRank, matchNodes;
     private float matchBestCost;
 
-    /// <summary> Past this many pairs on offer among one group of bodies they are handed out nearest first, as they were before, instead of being chosen together. </summary>
+    /// <summary> Past this many pairs on offer among one group of bodies they are handed out nearest first instead of being chosen together. </summary>
     public const int MatchMost = 24;
+
+    /// <summary>
+    /// How many sets of pairs choosing together looks at, at the most, in one frame and one group: the nearest pairs
+    /// first, so what it has found by then is the nearest of the best sets it got to. Without a bound, twelve and
+    /// sixteen standing close in a ring have it look at up to 160,000, taking up to 40 ms a frame.
+    /// </summary>
+    public const int MatchLooks = 3000;
+
+    /// <summary> The most sets of pairs choosing together looked at in one group this frame (see <see cref="MatchLooks"/>), for the checks. </summary>
+    public int MostPairLooks { get; private set; }
+
+    /// <summary>
+    /// Among three or more bodies, how far over on its own side a hand's partner has to stand for the pair to count in
+    /// full when sets of pairs are compared, and up to how far on its far side it counts for half (as
+    /// <see cref="SideCost"/>, in metres): a neighbour's hand in full, one straight across a ring for half, one the
+    /// wrong way round for nothing. So a ring of four holding hands round is not given up for two holding both of
+    /// each other's hands straight across it.
+    /// </summary>
+    public const float SideFull = 0.05f, SideHalf = 0.15f;
+
+    /// <summary> What a pair counts for, first of all, when sets of pairs are compared: two for a solid pair, nothing for one barely in reach; among three or more bodies, one for a solid pair straight across, nothing for one the wrong way round (see <see cref="SideFull"/>). </summary>
+    private static int PairPoints(in HandOffer offer, int bodies)
+        => !offer.Sure ? 0 : bodies < 3 ? 2 : SidePoints(SideCost(offer.A, offer.B));
+
+    private static int SidePoints(float side) => side < SideFull ? 2 : side < SideHalf ? 1 : 0;
 
     /// <summary>
     /// Among three or more bodies, how much further apart a pair counts for choosing, in metres, when the other body
@@ -224,7 +340,7 @@ internal sealed partial class LinkEngine
     /// <summary>
     /// Changing over, how long a hand that has let go of one hand is back where the animation has it before it takes
     /// the next, in seconds: its wrist comes back from the one hold before it turns into the other, often the other
-    /// way round. Without it a hand turned up to 290 degrees within a second as it changed over.
+    /// way round. Without it a hand can turn up to 290 degrees within a second as it changes over.
     /// </summary>
     public const float ChangePause = 0.6f;
 
@@ -376,7 +492,8 @@ internal sealed partial class LinkEngine
     /// Hands out this frame's pairs. Holds that are settled stay (PairHands). Of the rest, among each group of bodies
     /// the set with the most solid pairs is chosen (a hold that is on and shows, or a new pair within
     /// <see cref="ContestShare"/> of its grab distance: hands at the edge of reach do not outvote a pair well within
-    /// it), of those the one with the most pairs, and of those the nearest. Pairs still waiting to have stayed close
+    /// it; among three or more, one straight across counted for half and one the wrong way round for nothing, see
+    /// <see cref="PairPoints"/>), of those the one with the most pairs, and of those the nearest. Pairs still waiting to have stayed close
     /// count too, and the hands of one that is chosen wait for it rather than take another meanwhile, so which pairs
     /// come about does not go by which hands happened to come close first. A hold that is on is not given up for a
     /// pair that still waits. Then, among three or more bodies, whether another set altogether would hold more (see
@@ -384,6 +501,7 @@ internal sealed partial class LinkEngine
     /// </summary>
     private void ChoosePairs(float dt)
     {
+        MostPairLooks = 0;
         GroupOffers();
         for (var group = 0; group < offerBodies.Count; group++)
         {
@@ -404,6 +522,7 @@ internal sealed partial class LinkEngine
 
                 offer.Cost = offer.Score + (bodies >= 3 ? SideCost(offer.A, offer.B) : 0f);
                 offer.Rank = offer.Ready ? 1 : 0;
+                offer.Points = PairPoints(offer, bodies);
                 handOffers[k] = offer;
                 matchEdges.Add(k);
             }
@@ -427,14 +546,15 @@ internal sealed partial class LinkEngine
 
     /// <summary>
     /// Whether the pairs of one group of three or more bodies, all chosen anew, holds that are firm included, would
-    /// hold more hands solidly than they do now: as when two hold both of each other's hands and a third stands by,
-    /// where a ring of three holds three. Once that has stayed so for <see cref="ContestAfter"/>, each hand that would
+    /// hold more hands solidly than they do now, counted by where the bodies stand (see <see cref="PairPoints"/>): as
+    /// when two hold both of each other's hands and a third stands by, where a ring of three holds three. Once that has stayed so for <see cref="ContestAfter"/>, each hand that would
     /// hold another is given it, and changes over (see <see cref="HandState.Pledge"/>).
     /// </summary>
     private void Contest(int group, float dt)
     {
         var now = 0;
         var solidNow = 0;
+        var pointsNow = 0;
         var sideNow = 0f;
         matchEdges.Clear();
         contestHands.Clear();
@@ -454,10 +574,12 @@ internal sealed partial class LinkEngine
 
             var current = offer.Fixed || offer.Chosen;
             var side = SideCost(offer.A, offer.B);
+            offer.Points = offer.Sure ? SidePoints(side) : 0;
             if (current)
             {
                 now++;
                 solidNow += offer.Sure ? 1 : 0;
+                pointsNow += offer.Points;
                 sideNow += side;
             }
 
@@ -482,14 +604,20 @@ internal sealed partial class LinkEngine
         Match(readyOnly: false);
         var sideBest = 0f;
         var solidBest = 0;
+        var pointsBest = 0;
         foreach (var k in matchBest)
         {
             sideBest += SideCost(handOffers[k].A, handOffers[k].B);
             solidBest += handOffers[k].Sure ? 1 : 0;
+            pointsBest += handOffers[k].Points;
         }
 
-        // More solid pairs; or as many, and more pairs; or as many of both, and the bodies clearly better placed.
-        var more = solidBest != solidNow ? solidBest > solidNow : matchBest.Count != now ? matchBest.Count > now : sideNow - sideBest >= SideWin;
+        // A solid pair more, counted by where the bodies stand (see SideFull): a neighbour's hand, or two straight
+        // across for two neighbours', or one the wrong way round for one the right way; one straight across alone is
+        // not worth a change, nor a pair that counts for nothing (one the wrong way round would take a hand from a
+        // ring). Or as much and as many, and the bodies clearly better placed.
+        var more = pointsBest - pointsNow >= 2
+                   || (pointsBest == pointsNow && matchBest.Count == now && sideNow - sideBest >= SideWin);
         if (!more)
             return;
 
@@ -541,10 +669,10 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary>
-    /// Among the pairs listed in matchEdges, the set with no two that clash (see <see cref="Clash"/>) that has the
-    /// most solid pairs; of those the most pairs; of those the highest ranks summed; of those the least far apart
-    /// summed. Into matchBest. Tried in an order that goes by where the hands are, so the answer is the same whatever
-    /// order they came in.
+    /// Among the pairs listed in matchEdges, the set with no two that clash (see <see cref="Clash"/>) that counts for
+    /// the most (see <see cref="PairPoints"/>); of those the most pairs; of those the highest ranks summed; of those
+    /// the least far apart summed. Into matchBest. Tried in an order that goes by where the hands are, so the answer is
+    /// the same whatever order they came in; no more than <see cref="MatchLooks"/> sets are looked at.
     /// </summary>
     /// <param name="readyOnly"> Past <see cref="MatchMost"/> pairs they are handed out nearest first: then only those that may be taken this frame. </param>
     private void Match(bool readyOnly)
@@ -576,10 +704,41 @@ internal sealed partial class LinkEngine
             return;
         }
 
-        (matchBestSolid, matchBestRank, matchBestCost) = (0, 0, float.PositiveInfinity);
-        Search(0, 0, 0, 0f);
+        // Which pairs cannot go with which, and which hands each takes, as bits: looking at a set is then a few steps.
+        var count = matchEdges.Count;
+        matchHands.Clear();
+        for (var i = 0; i < count; i++)
+        {
+            var offer = handOffers[matchEdges[i]];
+            matchHandBits[i] = HandBit(offer.A) | HandBit(offer.B);
+            var clash = 0u;
+            for (var j = 0; j < count; j++)
+            {
+                if (j != i && Clash(offer, handOffers[matchEdges[j]]))
+                    clash |= 1u << j;
+            }
+
+            matchClash[i] = clash;
+        }
+
+        (matchBestPoints, matchBestRank, matchBestCost, matchNodes) = (0, 0, float.PositiveInfinity, 0);
+        Search(count == 32 ? uint.MaxValue : (1u << count) - 1u, 0, 0, 0f);
+        MostPairLooks = Math.Max(MostPairLooks, matchNodes);
         for (var i = 0; i < matchBest.Count; i++)
             matchBest[i] = matchEdges[matchBest[i]];
+    }
+
+    /// <summary> This hand's bit among the hands of the pairs being chosen from (see <see cref="Match"/>). </summary>
+    private ulong HandBit(HandState hand)
+    {
+        var at = matchHands.IndexOf(hand);
+        if (at < 0)
+        {
+            at = matchHands.Count;
+            matchHands.Add(hand);
+        }
+
+        return at < 64 ? 1ul << at : 0ul;
     }
 
     private bool Clashes(in HandOffer offer, List<int> chosen)
@@ -593,43 +752,47 @@ internal sealed partial class LinkEngine
         return false;
     }
 
-    private void Search(int from, int solid, int rank, float cost)
+    /// <param name="open"> The pairs that may still be added: later in the order than any chosen, and clashing with none. </param>
+    private void Search(uint open, int points, int rank, float cost)
     {
+        matchNodes++;
         var count = matchNow.Count;
-        var better = solid != matchBestSolid ? solid > matchBestSolid
+        var better = points != matchBestPoints ? points > matchBestPoints
             : count != matchBest.Count ? count > matchBest.Count
             : rank != matchBestRank ? rank > matchBestRank
             : cost < matchBestCost;
         if (count > 0 && (matchBest.Count == 0 || better))
         {
-            (matchBestSolid, matchBestRank, matchBestCost) = (solid, rank, cost);
+            (matchBestPoints, matchBestRank, matchBestCost) = (points, rank, cost);
             matchBest.Clear();
             matchBest.AddRange(matchNow);
         }
 
-        // Not enough pairs left to catch up, on either count.
-        var left = matchEdges.Count - from;
-        if (solid + left < matchBestSolid || (solid + left == matchBestSolid && count + left < matchBest.Count))
+        if (open == 0u || matchNodes >= MatchLooks)
             return;
 
-        for (var k = from; k < matchEdges.Count; k++)
+        // Not enough left to catch up: no more pairs than there are hands for, nor points than those pairs have.
+        var hands = 0ul;
+        var most = 0;
+        for (var rest = open; rest != 0u; rest &= rest - 1u)
         {
+            var k = System.Numerics.BitOperations.TrailingZeroCount(rest);
+            hands |= matchHandBits[k];
+            most += handOffers[matchEdges[k]].Points;
+        }
+
+        var pairs = Math.Min(System.Numerics.BitOperations.PopCount(open), System.Numerics.BitOperations.PopCount(hands) / 2);
+        most = Math.Min(most, 2 * pairs);
+        if (points + most < matchBestPoints || (points + most == matchBestPoints && count + pairs < matchBest.Count))
+            return;
+
+        for (var rest = open; rest != 0u && matchNodes < MatchLooks; rest &= rest - 1u)
+        {
+            var k = System.Numerics.BitOperations.TrailingZeroCount(rest);
             var offer = handOffers[matchEdges[k]];
-            var clash = false;
-            foreach (var chosen in matchNow)
-            {
-                if (Clash(offer, handOffers[matchEdges[chosen]]))
-                {
-                    clash = true;
-                    break;
-                }
-            }
-
-            if (clash)
-                continue;
-
+            var later = k >= 31 ? 0u : ~((1u << (k + 1)) - 1u);
             matchNow.Add(k);
-            Search(k + 1, solid + (offer.Sure ? 1 : 0), rank + offer.Rank, cost + offer.Cost);
+            Search(open & later & ~matchClash[k], points + offer.Points, rank + offer.Rank, cost + offer.Cost);
             matchNow.RemoveAt(matchNow.Count - 1);
         }
     }
@@ -650,6 +813,9 @@ internal sealed partial class LinkEngine
     private const string WhyWrists = "their wrists would have to turn too far",
         WhyStand = "not the two hands to hold as they stand",
         WhySits = "a hand would be across its own body or behind its back",
+        WhyArm = "an arm would have to go in behind its back",
+        WhyUp = "an arm would go up behind its shoulder",
+        WhyRaised = "an arm went up behind its back and they stand as they did",
         WhyReach = "their arms do not reach",
         WhyAgain = "they let go a moment ago and are not close enough yet",
         WhyWait = "they have not stayed close long enough",

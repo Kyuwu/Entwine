@@ -7,10 +7,10 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// One hand between two others it could hold, as in the field: the user's right hand held a pair's left hand, the
-/// user's own companion stood close with its hand near as well, and the right hand went from one to the other and back
-/// five times in under half a second (00:03:26 to 00:03:27: takes, lets go, takes, lets go, takes the other, 13 to 60 ms
-/// apart). A hand that holds one keeps it unless the other is clearly better for a moment, and one that let go of one
+/// One hand between two others it could hold: the user's right hand holds a pair's left hand, the user's own companion
+/// stands close with its hand near as well, and the right hand must not go from one to the other and back (it could,
+/// five times in under half a second: takes, lets go, takes, lets go, takes the other, 13 to 60 ms apart). A hand that
+/// holds one keeps it unless the other is clearly better for a moment, and one that let go of one
 /// does not take another within <see cref="LinkEngine.SwitchAfter"/>. "switchprobe" on the command line prints the
 /// changes of each scene.
 /// </summary>
@@ -37,44 +37,44 @@ internal static class HandSwitchTests
         => body.World((body.Rest($"j_te_{side}").Pos + body.Rest($"j_naka_a_{side}").Pos) * 0.5f);
 
     /// <summary>
-    /// The scene: the user ("Chocola") with the pair ("Emi") on her right, holding right hand to left hand, and her
-    /// companion in front of her to that side, its right hand near hers. Each can be put with its hand a given distance
-    /// from her right hand, along the way it lies from there.
+    /// The scene: the user ("Aria Vale") with the pair ("Brio Two") on her right, holding right hand to left hand, and
+    /// her companion in front of her to that side, its right hand near hers. Each can be put with its hand a given
+    /// distance from her right hand, along the way it lies from there.
     /// </summary>
     private sealed class Scene : IDisposable
     {
-        public readonly FakeCharacter Chocola = FakeCharacter.WithPlug(Vector3.Zero, 0f);
-        public readonly FakeCharacter Emi = FakeCharacter.WithSockets(new Vector3(-0.565f, 0, 0), 0f);
+        public readonly FakeCharacter Aria = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        public readonly FakeCharacter Brio = FakeCharacter.WithSockets(new Vector3(-0.565f, 0, 0), 0f);
         public readonly FakeCharacter Companion = FakeCharacter.WithSockets(new Vector3(-0.375f, 0, 0.14f), 180f);
         public readonly World World = new() { HandsEnabled = true, PlainHands = true };
-        public readonly Member A, E, C;
-        private readonly Vector3 grip, emiBase, emiWay, companionBase, companionWay;
+        public readonly Member A, B, C;
+        private readonly Vector3 grip, brioBase, brioWay, companionBase, companionWay;
 
         public Scene()
         {
-            A = World.Add(Chocola, "Chocola");
-            E = World.Add(Emi, "Emi");
+            A = World.Add(Aria, "Aria Vale");
+            B = World.Add(Brio, "Brio Two");
             C = World.Add(Companion, "Companion");
-            grip = RestGrip(Chocola, "r");
-            (emiBase, companionBase) = (RestGrip(Emi, "l"), RestGrip(Companion, "r"));
-            emiWay = Vector3.Normalize(emiBase - grip);
+            grip = RestGrip(Aria, "r");
+            (brioBase, companionBase) = (RestGrip(Brio, "l"), RestGrip(Companion, "r"));
+            brioWay = Vector3.Normalize(brioBase - grip);
             companionWay = Vector3.Normalize(companionBase - grip);
         }
 
-        public void EmiAt(float distance) => Emi.Place(new Vector3(-0.565f, 0, 0) + (grip + emiWay * distance - emiBase), 0f, 1f);
+        public void BrioAt(float distance) => Brio.Place(new Vector3(-0.565f, 0, 0) + (grip + brioWay * distance - brioBase), 0f, 1f);
 
         public void CompanionAt(float distance) => Companion.Place(new Vector3(-0.375f, 0, 0.14f) + (grip + companionWay * distance - companionBase), 180f, 1f);
 
         public HandState Hand => A.Hands[Right];
 
-        public bool HoldsEmi => ReferenceEquals(Hand.Partner, E.Hands[Left]);
+        public bool HoldsBrio => ReferenceEquals(Hand.Partner, B.Hands[Left]);
 
         public bool HoldsCompanion => ReferenceEquals(Hand.Partner, C.Hands[Right]);
 
         public void Dispose()
         {
-            Chocola.Dispose();
-            Emi.Dispose();
+            Aria.Dispose();
+            Brio.Dispose();
             Companion.Dispose();
         }
     }
@@ -91,7 +91,7 @@ internal static class HandSwitchTests
             for (var i = before; i < scene.World.Notes.Count; i++)
             {
                 var note = scene.World.Notes[i];
-                if (note.StartsWith("Chocola \"Right hand\" takes", StringComparison.Ordinal) || note.StartsWith("Chocola \"Right hand\" lets go of", StringComparison.Ordinal))
+                if (note.StartsWith("Aria Vale \"Right hand\" takes", StringComparison.Ordinal) || note.StartsWith("Aria Vale \"Right hand\" lets go of", StringComparison.Ordinal))
                     changes.Add(((frame + 1) * Frame, note));
             }
         }
@@ -108,11 +108,10 @@ internal static class HandSwitchTests
 
     /// <summary>
     /// A hold at the very edge (the pair's hand 19 cm away with a grab distance of 20: the hold still shows a little),
-    /// with the companion's hand near all along; then the pair's hand is gone. Before, the hand took the companion's in
-    /// the very frame it let go of the pair's (as at 00:03:27.105 to .118 in the field, 13 ms); now only a moment later.
-    /// These scenes had the pair's hand at 22 cm, where the hold is on but shows nothing: such a hold now gives its hand
-    /// to one well within reach after about a second (LinkEngine.NothingAfter; PairRuleTests checks that), so the edge
-    /// hold here is one that shows.
+    /// with the companion's hand near all along; then the pair's hand is gone. The hand takes the companion's only a
+    /// moment after it lets go of the pair's, not in the very frame (13 ms later). With the pair's hand at 22 cm the
+    /// hold is on but shows nothing, and such a hold gives its hand to one well within reach after about a second
+    /// (LinkEngine.NothingAfter; PairRuleTests checks that), so the edge hold here is one that shows.
     /// </summary>
     private static void JustLetGo(T t)
     {
@@ -121,16 +120,16 @@ internal static class HandSwitchTests
         using var scene = new Scene();
         scene.CompanionAt(0.5f);
         scene.World.Run(120);
-        t.Check("one hand, two partners: the user's hand holds the pair's", scene.HoldsEmi);
-        scene.EmiAt(EdgeHold);
+        t.Check("one hand, two partners: the user's hand holds the pair's", scene.HoldsBrio);
+        scene.BrioAt(EdgeHold);
         scene.CompanionAt(0.15f);
         scene.World.Run(60);
-        t.Check("one hand, two partners: a hold at its very edge stays the hand's own, with another hand nearer than the edge", scene.HoldsEmi);
+        t.Check("one hand, two partners: a hold at its very edge stays the hand's own, with another hand nearer than the edge", scene.HoldsBrio);
 
         var changes = Play(scene, 90, frame =>
         {
             if (frame == 0)
-                scene.EmiAt(1.2f);
+                scene.BrioAt(1.2f);
         });
 
         var took = changes.FirstOrDefault(change => change.What.Contains("takes Companion", StringComparison.Ordinal));
@@ -140,8 +139,8 @@ internal static class HandSwitchTests
     }
 
     /// <summary>
-    /// The same edge hold; the companion's hand, near for a while already, comes clearly nearer and stays. Before, the
-    /// hand went over in the very frame; now once it has been clearly nearer for a moment.
+    /// The same edge hold; the companion's hand, near for a while already, comes clearly nearer and stays. The hand
+    /// goes over once it has been clearly nearer for a moment, not in the very frame.
     /// </summary>
     private static void CameCloser(T t)
     {
@@ -150,7 +149,7 @@ internal static class HandSwitchTests
         using var scene = new Scene();
         scene.CompanionAt(0.5f);
         scene.World.Run(120);
-        scene.EmiAt(EdgeHold);
+        scene.BrioAt(EdgeHold);
         scene.CompanionAt(0.15f);
         scene.World.Run(60);
 
@@ -168,7 +167,7 @@ internal static class HandSwitchTests
 
     /// <summary>
     /// The same edge hold; the companion's hand swings clearly nearer for a fifth of a second at a time, again and again,
-    /// as an animation swings it. Before, every swing took the hand over; now none does.
+    /// as an animation swings it. No swing takes the hand over.
     /// </summary>
     private static void Flicks(T t)
     {
@@ -177,13 +176,13 @@ internal static class HandSwitchTests
         using var scene = new Scene();
         scene.CompanionAt(0.5f);
         scene.World.Run(120);
-        scene.EmiAt(EdgeHold);
+        scene.BrioAt(EdgeHold);
         scene.CompanionAt(0.15f);
         scene.World.Run(60);
 
         var changes = Play(scene, 60 * 4, frame => scene.CompanionAt(frame % 36 < 12 ? 0.06f : 0.15f));
         t.Check($"one hand, two partners: another hand swinging nearer for a fifth of a second at a time does not take the hand over ({changes.Count} changes in 4 s)",
-            changes.Count == 0 && scene.HoldsEmi);
+            changes.Count == 0 && scene.HoldsBrio);
     }
 
     /// <summary> A firm hold, with the companion's hand closer than the pair's all the while: the firm hold stays, as it always did. </summary>
@@ -195,8 +194,8 @@ internal static class HandSwitchTests
         scene.CompanionAt(0.5f);
         scene.World.Run(120);
         var changes = Play(scene, 60 * 3, frame => scene.CompanionAt(0.04f + 0.03f * MathF.Sin(frame * 0.4f)));
-        t.Check($"one hand, two partners: a firm hold is kept whatever hand comes nearer ({changes.Count} changes in 3 s)", changes.Count == 0 && scene.HoldsEmi && scene.Hand.Weight > 0.9f);
-        var holds = new[] { scene.A, scene.E, scene.C }.SelectMany(m => m.Hands).Where(h => h.Partner != null).ToArray();
+        t.Check($"one hand, two partners: a firm hold is kept whatever hand comes nearer ({changes.Count} changes in 3 s)", changes.Count == 0 && scene.HoldsBrio && scene.Hand.Weight > 0.9f);
+        var holds = new[] { scene.A, scene.B, scene.C }.SelectMany(m => m.Hands).Where(h => h.Partner != null).ToArray();
         t.Check("one hand, two partners: every hold stays mutual", holds.All(h => ReferenceEquals(h.Partner!.Partner, h)));
     }
 
@@ -206,11 +205,11 @@ internal static class HandSwitchTests
         using var scene = new Scene();
         scene.CompanionAt(1.5f);
         scene.World.Run(120);
-        scene.EmiAt(0.9f);
+        scene.BrioAt(0.9f);
         scene.World.Run(60);
         t.Check("one hand, two partners: stepped away, the hand lets go", scene.Hand.Partner == null);
-        scene.EmiAt(0.08f);
+        scene.BrioAt(0.08f);
         scene.World.Run(60);
-        t.Check("one hand, two partners: with nobody else near, the same hand is taken back as before", scene.HoldsEmi && scene.Hand.Weight > 0.9f);
+        t.Check("one hand, two partners: with nobody else near, the same hand is taken back as before", scene.HoldsBrio && scene.Hand.Weight > 0.9f);
     }
 }

@@ -148,7 +148,7 @@ internal static unsafe class FarSideTests
         foreach (var j in all)
             j.Sample();
 
-        var places = new[] { ("Emi", "Left thigh"), ("Emi", "Right shoulder"), ("Emi", "Head"), ("Emi", "Left side of the waist"), ("Third", "Left shoulder"), ("Third", "Head"), ("", "") };
+        var places = new[] { ("Brio Two", "Left thigh"), ("Brio Two", "Right shoulder"), ("Brio Two", "Head"), ("Brio Two", "Left side of the waist"), ("Third", "Left shoulder"), ("Third", "Head"), ("", "") };
         for (var k = 0; k < 40 * 60; k++)
         {
             var s = k / 60f;

@@ -11,7 +11,8 @@ namespace Entwine.Pairing;
 internal readonly record struct MeetAddresses(string PromiseMine, string PromiseTheirs, string KeyMine, string KeyTheirs);
 
 /// <summary> What a setup box holds once it is opened. </summary>
-internal readonly record struct BoxContent(long Time, string From, string Setup);
+/// <param name="Knock"> Written again only to say "read my live box" (see PairSync.Knock). Plugins from before never read it. </param>
+internal readonly record struct BoxContent(long Time, string From, string Setup, bool Knock = false);
 
 /// <summary>
 /// The arithmetic behind pairing. Pure: no network, no game.
@@ -169,7 +170,7 @@ internal static class PairCrypto
 
     public static byte[] Seal(byte[] secret, string sender, string address, BoxContent content)
     {
-        var plain = JsonSerializer.SerializeToUtf8Bytes(new SealedContent { V = 1, T = content.Time, From = content.From, Setup = content.Setup });
+        var plain = JsonSerializer.SerializeToUtf8Bytes(new SealedContent { V = 1, T = content.Time, From = content.From, Setup = content.Setup, K = content.Knock ? 1 : 0 });
         var blob = new byte[1 + GcmNonce + plain.Length + GcmTag];
         blob[0] = BoxVersion;
         var nonce = blob.AsSpan(1, GcmNonce);
@@ -196,7 +197,7 @@ internal static class PairCrypto
             if (read is not { V: 1 } || read.From == null || read.Setup == null)
                 return false;
 
-            content = new BoxContent(read.T, read.From, read.Setup);
+            content = new BoxContent(read.T, read.From, read.Setup, read.K == 1);
             return true;
         }
         catch (JsonException)
@@ -346,6 +347,10 @@ internal static class PairCrypto
         public long T { get; set; }
         public string? From { get; set; }
         public string? Setup { get; set; }
+
+        // 1 on a box written again only as a knock; left out otherwise, so every other box is as it always was.
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public int K { get; set; }
     }
 }
 
