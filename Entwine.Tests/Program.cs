@@ -153,7 +153,7 @@ if (args.Contains("bench"))
 // the worst wrists, turns from frame to frame, and hands off or into the skin.
 // "only NAME" runs one group of checks: fold, acts, feet, stroke, touch, grip, placed, actwrist, look, seated,
 // seatedtakes, walkelbow, claspchecks, natural, switch, emote, twistchecks, stay, farside, hands, posehold, armchecks, fingers, keepclear,
-// bones, cost, mouth, mouthsteady, join.
+// bones, cost, mouth, mouthsteady, mouthsteadygame (the steady mouth checks on the game's own face, not in the whole run), join.
 if (args.Contains("only"))
 {
     var which = args[Array.IndexOf(args, "only") + 1];
@@ -188,6 +188,7 @@ if (args.Contains("only"))
         case "cost": BenchChecks.Run(only); break;
         case "mouth": EnteringTests.RunMouth(only); break;
         case "mouthsteady": EnteringTests.RunMouthSteady(only); break;
+        case "mouthsteadygame": EnteringTests.RunMouthSteadyGame(only); break;
         case "join": EnteringTests.RunJoin(only); break;
     }
 
@@ -338,21 +339,29 @@ if (args.Contains("arms"))
     return 0;
 }
 
-// "mouthsweep [still|in|deep] [fps=N]" prints the mouth face over many scenes (EnteringTests.MouthSteady.cs).
+// "mouthsweep [still|in|deep] [fps=N]" prints the mouth face over many scenes (EnteringTests.MouthSteady.cs); "mouthsweep game"
+// prints the game's own face round a thin, a usual and a thick plug, lip by lip (EnteringTests.MouthSeal.cs).
 if (args.Contains("mouthsweep"))
 {
     var at = Array.IndexOf(args, "mouthsweep");
     var word = at + 1 < args.Length && !args[at + 1].Contains('=') ? args[at + 1] : null;
     var fps = args.FirstOrDefault(a => a.StartsWith("fps=", StringComparison.Ordinal)) is { } f ? float.Parse(f[4..], System.Globalization.CultureInfo.InvariantCulture) : 60f;
-    EnteringTests.ProbeMouth(word, fps);
+    if (word == "game")
+        EnteringTests.ProbeGameMouth();
+    else
+        EnteringTests.ProbeMouth(word, fps);
     return 0;
 }
 
-// "mouth-pictures FOLDER WORD" draws the face round a plug in the mouth, from the front and the side (see EnteringTests.DrawMouth).
+// "mouth-pictures FOLDER WORD [game]" draws the face round a plug in the mouth, from the front and the side (see EnteringTests.DrawMouth);
+// with "game", the lips of the game's own face from the front (see EnteringTests.DrawGameMouth).
 if (args.Contains("mouth-pictures"))
 {
     var at = Array.IndexOf(args, "mouth-pictures");
-    EnteringTests.DrawMouth(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now");
+    if (args.Contains("game"))
+        EnteringTests.DrawGameMouth(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now");
+    else
+        EnteringTests.DrawMouth(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now");
     return 0;
 }
 

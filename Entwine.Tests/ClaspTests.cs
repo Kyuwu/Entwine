@@ -184,20 +184,24 @@ internal static class ClaspTests
     /// other in each kind of scene of the scan, at the most, as a share of the resting frames measured: open. Where the
     /// arms keep moving, a finger of one hand can close across the other's that is closing too; two left hands' thumbs
     /// start where they cross. Fingers that have closed also stay put for small moves of the other hand, a little
-    /// inside it if so: steady fingers come before never touching. Not to get worse.
+    /// inside it if so: steady fingers come before never touching. Since the fingers take one grip, each settled per
+    /// hold, a finger the other hand sways into opens only after a moment: about a centimetre in at the deepest while
+    /// the arms move, in return for fingers that never tangle. Not to get worse.
     /// </summary>
     internal static readonly (string Kind, float Share)[] DeepOpen =
     [
         ("hold", 0.05f),
-        ("walking round", 0.16f),
-        ("walking side by side", 0.11f),
-        ("eating", 0.25f),
-        ("waving", 0.08f),
-        ("dancing", 0.27f),
-        ("stretching", 0.27f),
-        ("the animation rolls the hand", 0.05f),
-        ("arms sweeping", 0.19f),
-        ("stepping across in front", 0.14f),
+        ("idle", 0.12f),
+        ("emotes of", 0.02f),
+        ("walking round", 0.30f),
+        ("walking side by side", 0.23f),
+        ("eating", 0.30f),
+        ("waving", 0.10f),
+        ("dancing", 0.30f),
+        ("stretching", 0.32f),
+        ("the animation rolls the hand", 0.32f),
+        ("arms sweeping", 0.56f),
+        ("stepping across in front", 0.30f),
         // A held elbow now bends the way an elbow bends, so the forearm comes in at another angle: 5 of 148 frames,
         // one more than with the steady fingers alone (10 mm at the deepest).
         ("half a hold", 0.04f),
@@ -360,6 +364,9 @@ internal static class ClaspChecks
     /// <summary> How far two hands that hold still may pass into each other, in metres: the skins of made-up bones are rounded guesses. </summary>
     public const float Still = 0.002f;
 
+    /// <summary> How far settled held hands may pass into each other, at the most, in metres: a finger of the grip resting a little in the other hand. </summary>
+    public const float RestsIn = 0.005f;
+
     /// <summary>
     /// Holds that still pass into each other further than <see cref="Still"/> as they rest, open, and the most they may:
     /// two left hands, whose thumbs' bases sit on the same side and cross where they start, which no turn of a thumb
@@ -486,8 +493,10 @@ internal static class ClaspChecks
                 // still hold with two fingers or more. (Three before held fingers kept to where they closed: one that
                 // opened as the other hand swayed into it stays that far open, a little off the skin, instead of
                 // closing and opening with every sway.)
-                t.Check(N($"clasp, {file} ({sideA} in {sideB}): the hands do not pass into each other ({depth * 1000f:F1} mm at the deepest, {where}), and fingers rest on the other hand ({on.Item1} and {on.Item2} of four)"),
-                    a.Weight == 1f && depth < Still && on.Item1 + on.Item2 >= 2);
+                // Each finger closes in the one grip as far as it goes before it comes onto the other hand: a finger of
+                // one of the two rests on the other.
+                t.Check(N($"clasp, {file} ({sideA} in {sideB}): the hands do not pass into each other ({depth * 1000f:F1} mm at the deepest, {where}), and a finger rests on the other hand ({on.Item1} and {on.Item2} of four)"),
+                    a.Weight == 1f && depth < RestsIn && on.Item1 + on.Item2 >= 1);
             }
         }
     }

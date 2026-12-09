@@ -315,6 +315,18 @@ internal sealed partial class HandState
 
     /// <summary> How far each joint of the hand is closed onto the other hand, eased from frame to frame (see HandGrip.Wrap), how far it was found to go, how fast it moves, and the step that was for. </summary>
     public readonly float[] ClaspWrap = new float[HandGrip.Slots], ClaspFound = new float[HandGrip.Slots], ClaspSpeed = new float[HandGrip.Slots];
+
+    /// <summary> How much of the holding grip each of the four fingers shows, index first, 0 flat to 1 all of it: one shape for all, eased from frame to frame (see LinkEngine.ClaspFingers). </summary>
+    public readonly float[] GripNow = new float[4];
+
+    /// <summary> How much of the grip each finger's hold settled on, which <see cref="GripNow"/> goes to; and for how long the room has been well over it. </summary>
+    public readonly float[] GripTarget = new float[4], GripOffFor = new float[4];
+
+    /// <summary> How far the fingers have gone over from the animation's to the grip's shape, eased toward the hold's weight. </summary>
+    public float GripShare;
+
+    /// <summary> How fast each finger's <see cref="GripNow"/> changes, as a share of the grip a second, kept from frame to frame. </summary>
+    public readonly float[] GripSpeed = new float[4];
     public long ClaspStep = -10;
 
     /// <summary> <see cref="ClaspWrap"/> as it was last shown: evened out between neighbouring fingers (see LinkEngine.EvenFingers). </summary>
@@ -7932,7 +7944,92 @@ internal sealed partial class LinkEngine
 
         (palm, fingers) = (Vector3.Normalize(palm), Vector3.Normalize(fingers));
         var thumb = phase == 0;
-        var (from, to) = thumb ? (HandState.Thumb, HandState.Thumb) : (HandState.Index, HandState.Little);
+        if (!thumb)
+        {
+            // The four fingers take one shape, all the same: a hand's grip, counted from straight, whatever the
+            // animation does with them, so a hand the animation has closed already does not close twice, and no finger
+            // goes its own way. The hold's own weight fades it in and out.
+            var share = MathF.Min(hand.Weight, 1f);
+            var grip = share > 1e-4f ? Math.Clamp(hand.Clasp / share, 0f, 1f) : 0f;
+
+            // Each finger in the one shape, as far as the setting asks, but no further than it goes before it comes
+            // onto the other hand's palm, thumb or knuckles, so none goes through it. Its fingers past their first part
+            // are left out: two hands that each made room for the other's fingers would chase each other.
+            Span<float> room = stackalloc float[4];
+            room.Fill(grip);
+            if (grip > 0f && PalmAndThumb(partner, other, editor, out var held))
+                GripRoom(hand, editor, palm, fingers, held, HandShape.HoldGripDegrees, room);
+
+            // Neighbours close about as far as each other: none closed right up beside one that lies open.
+            for (var pass = 0; pass < 2; pass++)
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    room[i] = MathF.Min(room[i], grip);
+                    if (i > 0)
+                        room[i] = MathF.Min(room[i], room[i - 1] + GripApart);
+                    if (i < 3)
+                        room[i] = MathF.Min(room[i], room[i + 1] + GripApart);
+                }
+            }
+
+            // The hold keeps what it settled on while the hands sway against each other: a finger opens at once where
+            // it would go well into the other hand, and closes further only once there has been room for a while.
+            var going = hand.ClaspStep >= stepCount - 1;
+            Span<float> shown = stackalloc float[4];
+            for (var i = 0; i < 4; i++)
+            {
+                if (!going)
+                {
+                    (hand.GripTarget[i], hand.GripOffFor[i]) = (room[i], 0f);
+                }
+                else if (room[i] < hand.GripTarget[i] - 2f * GripKeeps)
+                {
+                    (hand.GripTarget[i], hand.GripOffFor[i]) = (room[i], 0f);
+                }
+                else if (MathF.Abs(room[i] - hand.GripTarget[i]) > GripKeeps)
+                {
+                    // Opening a little waits a moment, closing further longer: a sway back and forth changes nothing.
+                    hand.GripOffFor[i] += dt;
+                    if (hand.GripOffFor[i] >= (room[i] < hand.GripTarget[i] ? GripOpensAfter : GripWaits))
+                        (hand.GripTarget[i], hand.GripOffFor[i]) = (room[i], 0f);
+                }
+                else
+                {
+                    hand.GripOffFor[i] = 0f;
+                }
+
+            }
+
+            // What they settled on keeps neighbours together too, by closing the one well past the others less.
+            for (var pass = 0; pass < 2; pass++)
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    if (i > 0)
+                        hand.GripTarget[i] = MathF.Min(hand.GripTarget[i], hand.GripTarget[i - 1] + GripApart);
+                    if (i < 3)
+                        hand.GripTarget[i] = MathF.Min(hand.GripTarget[i], hand.GripTarget[i + 1] + GripApart);
+                }
+            }
+
+            for (var i = 0; i < 4; i++)
+            {
+                if (going)
+                    hand.GripNow[i] = GripToward(hand.GripNow[i], hand.GripTarget[i], ref hand.GripSpeed[i], dt);
+                else
+                    (hand.GripNow[i], hand.GripSpeed[i]) = (0f, 0f);
+                shown[i] = hand.GripNow[i];
+            }
+
+            // From the animation's fingers over to the shape, never in a jump, also where the hold is already part way in.
+            hand.GripShare = going ? hand.GripShare + Math.Clamp(share - hand.GripShare, -GripShareRate * dt, GripShareRate * dt) : 0f;
+            ShapeFingers(hand, editor, palm, fingers, HandShape.HoldGripDegrees, shown, hand.GripShare, hand.ClaspShown, MathF.Min(hand.Clasp, 1f));
+            hand.ClaspStep = stepCount;
+            return;
+        }
+
+        var (from, to) = (HandState.Thumb, HandState.Thumb);
         Span<float> wanted = stackalloc float[HandGrip.Slots];
         wanted.Clear();
         var continued = hand.ClaspStep >= stepCount - 1;
@@ -8295,46 +8392,275 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary>
-    /// Closes the four fingers toward the palm, joint by joint. Called after the hand has been placed, so it
-    /// works on the fingers where they are now. The thumb stays as the animation has it.
+    /// The four fingers of a hand on a body, all in one shape: as good as flat, closed only as far as
+    /// <paramref name="amount"/> of a grip, counted from straight rather than from the animation, so a hand the
+    /// animation has closed opens flat onto the body. Called after the hand has been placed. The thumb stays as the
+    /// animation has it. <paramref name="amount"/> carries the hand's weight, which fades the shape in.
     /// </summary>
     private static void CurlFingers(HandState hand, float amount)
     {
-        if (amount <= 0f)
+        if (amount <= 0f || hand.Owner.Editor is not { } editor)
             return;
 
-        var editor = hand.Owner.Editor!;
-        var palm = Vector3.Normalize(Vector3.Transform(hand.PalmModel, hand.AppliedTurn));
-        if (!float.IsFinite(palm.X + palm.Y + palm.Z))
+        var palm = Vector3.Transform(hand.PalmModel, hand.AppliedTurn);
+        var fingers = Vector3.Transform(hand.FingersModel, hand.AppliedTurn);
+        if (!float.IsFinite(palm.X + palm.Y + palm.Z + fingers.X + fingers.Y + fingers.Z) || palm.LengthSquared() < 1e-8f || fingers.LengthSquared() < 1e-8f)
+            return;
+
+        var share = Math.Clamp(hand.Weight, 0f, 1f);
+        var grip = share > 1e-4f ? Math.Clamp(amount / share, 0f, 1f) : 0f;
+        ShapeFingers(hand, editor, Vector3.Normalize(palm), Vector3.Normalize(fingers), HandShape.FullGrip, [grip], share, default, 1f);
+    }
+
+    /// <summary> How fast the holding grip closes and opens, as a share of all of it a second: gently closing, opening quicker as the other hand comes in. </summary>
+    private const float GripCloses = 1.5f, GripOpens = 5f;
+
+    /// <summary> How far the room may be off the grip a finger settled on, as a share of all of it, before the grip follows; and for how long there has to be more room, in seconds. </summary>
+    private const float GripKeeps = 0.15f, GripWaits = 1f, GripOpensAfter = 0.35f;
+
+    /// <summary> How much further than its neighbour a held finger may close, as a share of the grip. </summary>
+    private const float GripApart = 0.2f;
+
+    /// <summary> How fast the fingers go over from the animation's shape to the grip's, as a share a second. </summary>
+    private const float GripShareRate = 3f;
+
+    /// <summary> The other hand as a surface for a holding hand's fingers: its palm and its thumb, not its fingers (see HeldSurface). </summary>
+    private static bool PalmAndThumb(HandState held, PoseEditor heldEditor, PoseEditor editor, out HandSurface surface)
+    {
+        surface = default;
+        if (!heldEditor.TryGet(held.End, out var wrist) || held.FingerJoints[HandState.Index] == 0 || held.FingerJoints[HandState.Little] == 0
+            || !heldEditor.TryGet(held.Fingers[HandState.Index * 3], out var index) || !heldEditor.TryGet(held.Fingers[HandState.Little * 3], out var little))
+            return false;
+
+        Vector3 Here(Vector3 there) => editor.ToModel(heldEditor.ToWorld(there));
+        var perWorld = 1f / MathF.Max(editor.WorldPerModel, 1e-4f);
+        surface = HandSurface.Of(Here(wrist.Pos), Here(index.Pos), Here(little.Pos), HandShape.HalfThickness * held.PalmLength * perWorld, HandGrip.PadShare * held.PalmLength * perWorld);
+        var way = Vector3.Transform(held.FingersModel, held.AppliedTurn);
+        way = way.LengthSquared() > 1e-8f ? Vector3.Normalize(way) : held.FingersModel;
+        Span<Vector3> points = stackalloc Vector3[HandGrip.Joints + 1];
+        var joints = FingerPoints(held, heldEditor, HandState.Thumb, way, points, straight: true);
+        for (var k = 0; k < joints; k++)
+            surface.Add(Here(points[k]), Here(points[k + 1]));
+
+        // And the first part of each of its fingers, which its own grip hardly moves.
+        for (var finger = HandState.Index; finger <= HandState.Little; finger++)
+        {
+            if (FingerPoints(held, heldEditor, finger, way, points, straight: true) > 0)
+                surface.Add(Here(points[0]), Here(points[1]));
+        }
+
+        return true;
+    }
+
+    /// <summary> How far a finger's bone may come nearer the other hand than its pad, in metres: a finger rests on the other hand, a little in at the most. </summary>
+    private const float GripSinks = 0.002f;
+
+    /// <summary>
+    /// A finger's share of the grip on its way to <paramref name="wanted"/>: most of the way within <see cref="GripEase"/>,
+    /// no faster than <see cref="GripCloses"/> or <see cref="GripOpens"/>, and changing pace no faster than
+    /// <see cref="GripEasePace"/>, so it starts and stops softly and never flicks. <paramref name="speed"/> is kept from frame to frame.
+    /// </summary>
+    private static float GripToward(float now, float wanted, ref float speed, float dt)
+    {
+        if (dt <= 0f || !float.IsFinite(wanted))
+            return now;
+
+        var aim = Math.Clamp((wanted - now) / GripEase, -GripOpens, GripCloses);
+        speed += Math.Clamp(aim - speed, -GripEasePace * dt, GripEasePace * dt);
+        var next = now + speed * dt;
+        if ((wanted - now) * (wanted - next) <= 0f)
+        {
+            speed = 0f;
+            return wanted;
+        }
+
+        return next;
+    }
+
+    /// <summary> See <see cref="GripToward"/>: seconds, and a share of the grip a second each second. </summary>
+    private const float GripEase = 0.15f, GripEasePace = 12f;
+
+    /// <summary>
+    /// For each of the four fingers, index first, the most of the shape (0 flat, 1 all of it) it can take before a part
+    /// of it comes nearer the other hand than its pad, less <see cref="GripSinks"/>, or nearer than it already is lying
+    /// flat; never more than <paramref name="rooms"/> holds already.
+    /// </summary>
+    private static void GripRoom(HandState hand, PoseEditor editor, Vector3 palm, Vector3 straight, in HandSurface surface, ReadOnlySpan<float> degrees, Span<float> rooms)
+    {
+        var perWorld = 1f / MathF.Max(editor.WorldPerModel, 1e-4f);
+        var nearest = (HandGrip.PadShare * hand.PalmLength - GripSinks) * perWorld;
+        const int Stride = HandGrip.Joints + 1;
+        Span<Vector3> start = stackalloc Vector3[4 * Stride];
+        Span<int> joints = stackalloc int[4];
+        for (var i = 0; i < 4; i++)
+            joints[i] = FingerPoints(hand, editor, HandState.Index + i, straight, start.Slice(i * Stride, Stride), straight: true);
+
+        // How near each part of a finger may come: no nearer than its pad, or where it is nearer already lying flat,
+        // no nearer than that (a little slack, so a finger that lies on the other hand may still close round it).
+        Span<Vector3> points = stackalloc Vector3[Stride];
+        Span<float> least = stackalloc float[4 * 2 * HandGrip.Joints];
+        least.Fill(nearest);
+        GripFits(0f, surface, start, joints, points, palm, straight, degrees, least, measure: true);
+        var slack = 0.0005f * perWorld;
+        for (var i = 0; i < least.Length; i++)
+            least[i] = MathF.Min(nearest, least[i]) - slack;
+
+        Span<int> one = stackalloc int[4];
+        for (var i = 0; i < 4; i++)
+        {
+            // One finger at a time: the others count as having no joints.
+            one.Clear();
+            one[i] = joints[i];
+            if (one[i] == 0 || GripFits(rooms[i], surface, start, one, points, palm, straight, degrees, least))
+                continue;
+
+            var (low, high) = (0f, rooms[i]);
+            for (var step = 0; step < 6; step++)
+            {
+                var middle = 0.5f * (low + high);
+                if (GripFits(middle, surface, start, one, points, palm, straight, degrees, least))
+                    low = middle;
+                else
+                    high = middle;
+            }
+
+            rooms[i] = low;
+        }
+    }
+
+    /// <summary>
+    /// For <see cref="GripRoom"/>: whether all four fingers in the shape by this much keep each part's middle and far end
+    /// at least as far from the other hand as <paramref name="least"/> says for it. With <paramref name="measure"/>, writes
+    /// how far each is into <paramref name="least"/> instead, and says true.
+    /// </summary>
+    private static bool GripFits(float grip, in HandSurface held, ReadOnlySpan<Vector3> start, ReadOnlySpan<int> joints, Span<Vector3> points, Vector3 palm, Vector3 straight,
+        ReadOnlySpan<float> degrees, Span<float> least, bool measure = false)
+    {
+        const int Stride = HandGrip.Joints + 1;
+        for (var i = 0; i < joints.Length; i++)
+        {
+            var count = joints[i];
+            if (count == 0)
+                continue;
+            start.Slice(i * Stride, count + 1).CopyTo(points);
+            ShapePoints(points[..(count + 1)], count, palm, straight, degrees, grip);
+            for (var k = 0; k < count; k++)
+            {
+                var slot = (i * HandGrip.Joints + k) * 2;
+                var (middle, end) = (held.Distance(Vector3.Lerp(points[k], points[k + 1], 0.5f)), held.Distance(points[k + 1]));
+                if (measure)
+                    (least[slot], least[slot + 1]) = (middle, end);
+                else if (middle < least[slot] || end < least[slot + 1])
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary> A finger's joints and tip (see FingerPoints) moved as ShapeFingers would bend them, without writing anything. </summary>
+    private static void ShapePoints(Span<Vector3> points, int joints, Vector3 palm, Vector3 straight, ReadOnlySpan<float> degrees, float grip)
+    {
+        var before = straight;
+        var hinge = Vector3.Zero;
+        for (var k = 0; k < joints; k++)
+        {
+            var part = points[k + 1] - points[k];
+            if (part.LengthSquared() < 1e-12f)
+                continue;
+
+            var direction = Vector3.Normalize(part);
+            var axis = HandGrip.Hinge(before, palm, hinge);
+            if (axis == Vector3.Zero)
+            {
+                before = direction;
+                continue;
+            }
+
+            hinge = axis;
+
+            // The last part has no bone of its own after it: FingerPoints put it straight on, and ShapeFingers bends
+            // it to the shape from what it reckons the animation had (see TipFollows), so here it bends by the shape.
+            var bend = k == joints - 1 ? 0f : MathF.Atan2(Vector3.Dot(Vector3.Cross(before, direction), axis), Vector3.Dot(before, direction));
+            var turnBy = degrees[Math.Min(k, degrees.Length - 1)] * grip * DeformMath.RadiansPerDegree - bend;
+            if (float.IsFinite(turnBy))
+                HandGrip.Bend(points, k, axis, turnBy);
+            before = Vector3.Normalize(points[k + 1] - points[k]);
+        }
+    }
+
+    /// <summary>
+    /// How far the animation bends a finger's last joint, which has no bone after it to show it, reckoned as this
+    /// share of how far it bends the joint before it: fingers curl together. Every bone of the game has axes of its own,
+    /// so a bone's turn alone cannot tell.
+    /// </summary>
+    private const float TipFollows = 0.8f;
+
+    /// <summary>
+    /// Puts the four fingers in one shape: every joint bent <paramref name="degrees"/> times the finger's share of it
+    /// in <paramref name="grips"/> (index first; one value for all) from straight, toward the palm, whatever the
+    /// animation has; 0 is flat. How far the animation bends a joint is read from where its part of the finger points,
+    /// against the part before it (for the first joint, against the way the fingers point when straight); the last
+    /// part has no bone after it, so its bend is reckoned from the joint before (see TipFollows).
+    /// <paramref name="share"/> fades from the animation's fingers (0) to the shape (1). Where <paramref name="shown"/>
+    /// is given, each joint's turn is kept there in the measure ApplyGrip uses, as a share <paramref name="shownShare"/> of it.
+    /// </summary>
+    private static void ShapeFingers(HandState hand, PoseEditor editor, Vector3 palm, Vector3 straight, ReadOnlySpan<float> degrees, ReadOnlySpan<float> grips, float share,
+        Span<float> shown, float shownShare)
+    {
+        if (share <= 0f)
             return;
 
         for (var finger = HandState.Index; finger <= HandState.Little; finger++)
         {
-            var joints = hand.FingerJoints[finger];
-            var direction = Vector3.Zero;
-
+            var joints = Math.Min(hand.FingerJoints[finger], HandGrip.Joints);
+            var before = straight;
+            var hinge = Vector3.Zero;
+            var bentBefore = 0f;
             for (var k = 0; k < joints; k++)
             {
                 var bone = hand.Fingers[finger * 3 + k];
                 if (!editor.TryGet(bone, out var joint))
                     break;
 
-                // Which way this joint's part of the finger points: toward the next joint, or for the last one
-                // the way the part before it points now.
-                if (k + 1 < joints && editor.TryGet(hand.Fingers[finger * 3 + k + 1], out var next) && (next.Pos - joint.Pos).LengthSquared() > 1e-10f)
+                // Where the part of the finger after this joint points: toward the next joint. The last part has no
+                // bone after it; it is taken to go on from the part before (TipFollows reckons the animation's bend).
+                var last = k + 1 >= joints;
+                var direction = before;
+                if (!last)
+                {
+                    if (!editor.TryGet(hand.Fingers[finger * 3 + k + 1], out var next) || (next.Pos - joint.Pos).LengthSquared() <= 1e-10f)
+                        break;
                     direction = Vector3.Normalize(next.Pos - joint.Pos);
-                if (direction == Vector3.Zero)
+                }
+
+                var axis = HandGrip.Hinge(before, palm, hinge);
+                if (axis == Vector3.Zero)
+                {
+                    before = direction;
+                    continue;
+                }
+
+                hinge = axis;
+                var bend = last ? TipFollows * bentBefore : MathF.Atan2(Vector3.Dot(Vector3.Cross(before, direction), axis), Vector3.Dot(before, direction));
+                bentBefore = bend;
+                var turnBy = degrees[Math.Min(k, degrees.Length - 1)] * grips[Math.Min(finger - HandState.Index, grips.Length - 1)] * DeformMath.RadiansPerDegree - bend;
+                if (!float.IsFinite(turnBy))
                     break;
 
-                var axis = Vector3.Cross(direction, palm);
-                var angle = HandShape.FullGripDegrees(k) * amount * DeformMath.RadiansPerDegree;
-                if (axis.LengthSquared() < 1e-8f || angle <= 0f)
-                    continue;
+                if (shown.Length >= HandGrip.Slots)
+                    shown[finger * HandGrip.Joints + k] = shownShare > 1e-4f ? turnBy * share / shownShare : 0f;
 
-                var turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle);
-                editor.MoveSubtree(bone, joint.Pos, joint.Pos, turn, includeSelf: false, exclude: BoneRef.None);
-                editor.Set(bone, new Xform(joint.Pos, Quaternion.Normalize(turn * joint.Rot), joint.Scale));
-                direction = Vector3.Normalize(Vector3.Transform(direction, turn));
+                var angle = turnBy * share;
+                if (MathF.Abs(angle) > 1e-5f)
+                {
+                    var turn = Quaternion.CreateFromAxisAngle(axis, angle);
+                    editor.MoveSubtree(bone, joint.Pos, joint.Pos, turn, includeSelf: false, exclude: BoneRef.None);
+                    editor.Set(bone, new Xform(joint.Pos, Quaternion.Normalize(turn * joint.Rot), joint.Scale));
+                    direction = Vector3.Normalize(Vector3.Transform(direction, turn));
+                }
+
+                before = direction;
             }
         }
     }

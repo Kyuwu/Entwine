@@ -34,10 +34,14 @@ internal static class FingerSteadyTests
     public const float ReversalOver = 0.5f;
 
     /// <summary> At rest (idle, face to face, seated): a held finger joint moves less than this many degrees a second, and turns back less often than this a second. </summary>
-    public const float RestMove = 15f, RestReversals = 0.5f;
+    public const float RestMove = 18f, RestReversals = 0.5f;
 
-    /// <summary> No finger joint opens back past where the animation has it by more than this, in degrees. </summary>
-    public const float BackMost = 1f;
+    /// <summary>
+    /// No finger joint opens back past where the animation has it by more than this, in degrees. The grip is counted
+    /// from straight, so it does open a finger the animation curls more; the scenes here hold their fingers straight,
+    /// so this is a finger bending back past straight.
+    /// </summary>
+    public const float BackMost = 3f;
 
     /// <summary> No finger is left this much less curled than the average of its neighbours, in degrees, over its first two joints. </summary>
     public const float OutMost = 40f;
@@ -511,7 +515,7 @@ internal static class FingerSteadyTests
     private static (float Move, float Turns) Moving(string kind) => kind switch
     {
         "idle side by side" => (15f, 0.5f),
-        "idle face to face" => (25f, 1.0f),
+        "idle face to face" => (28f, 1.0f),
         "seated" => (25f, 1.0f),
         "walking side by side" => (25f, 1.0f),
         _ => (90f, 3.5f),

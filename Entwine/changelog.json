@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "number": "1.1.1.0",
+      "date": "December 9th 2026",
+      "tagline": "Fingers and mouth fixes",
+      "sections": [
+        {
+          "title": "Fixes",
+          "items": [
+            "Held hands: the fingers take one grip, also where the animation already has a fist. No more finger spaghetti.",
+            "A hand resting on someone lies flat.",
+            "Mouth: the lips rest on the plug all round, the corners of the mouth stay together, and the jaw opens only as far as it needs."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.1.0.0",
       "date": "December 9th 2026",
       "tagline": "Keys for everything, and a quick switch",

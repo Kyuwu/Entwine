@@ -364,7 +364,7 @@ internal static partial class EnteringTests
                 var share = (upper.Z - p.Z) / (q.Z - p.Z);
                 var swell = c.Girth(i) + (c.Girth(i + 1) - c.Girth(i)) * share;
                 var real = LinkEngine.RadiusAtEntrance(plug, e.Outside, e.GirthOwn) * swell;
-                var (inner, _, where) = LipsInto(c.A, face, real);
+                var (inner, _, where, _) = LipsInto(c.A, face, real);
                 return (-inner, where.StartsWith("j_f_u", StringComparison.Ordinal), swell, real, e.MouthWide * LinkEngine.ShaftRadiusUsual);
             }
 
@@ -446,6 +446,9 @@ internal static partial class EnteringTests
         return new MouthClimaxRun(on, climaxed, leastShown, gapBefore, gapMost, wideMost, clearBefore, worstClear, worstWhere, lagMost, speed, kick, jawSpeed, where, eyeMost, mouthBones, jaws, row, full, overAt * dt);
     }
 
+    /// <summary> How far the lips may be behind a plug swelling in its climax, in metres: as far as they may press into its skin. </summary>
+    private const float SwellLagMost = 0.002f;
+
     private static void MouthClimax(T t)
     {
         var runs = new[] { 30f, 60f, 144f }.Select(fps => (Fps: fps, Run: PlayMouthClimax(fps))).ToList();
@@ -455,12 +458,14 @@ internal static partial class EnteringTests
             t.Check($"{at}: the plug in the mouth begins intimate mode, the climax runs through, and the mouth face stays on all through it (at least {run.LeastShown:F2})",
                 run.On && run.Climaxed && run.LeastShown > 0.95f);
             t.Check($"{at}: the lips go wider round the swelling plug ({run.GapBefore * 1000f:F1} mm apart before, up to {run.GapMost * 1000f:F1}; the plug {run.WideMost:F2}x as thick at the most), "
-                    + $"following the swelling at most {run.LagMost * 1000f:F2} mm behind (they keep {LinkEngine.MouthMargin * 1000f:F1} mm clear for that)",
-                run.GapMost > run.GapBefore + 0.002f && run.WideMost > 1.15f && run.LagMost < LinkEngine.MouthMargin);
+                    + $"following the swelling at most {run.LagMost * 1000f:F2} mm behind (under {SwellLagMost * 1000f:F1} mm)",
+                run.GapMost > run.GapBefore + 0.002f && run.WideMost > 1.15f && run.LagMost < SwellLagMost);
 
-            // Every lip, the sides as well, against the plug as swollen as it is where it passes them.
-            t.Check($"{at}: through every pulse, the inside of no lip goes more than 1 mm into the plug's skin ({-run.ClearBefore * 1000f:F1} mm before the climax, {-run.WorstClear * 1000f:F1} at worst: {run.WorstWhere})",
-                run.ClearBefore >= -0.001f && run.WorstClear >= -0.001f);
+            // Every lip, the sides as well, against the plug as swollen as it is where it passes them: resting on its skin
+            // before, and through every pulse at most as far behind the swelling as the lips may be.
+            t.Check($"{at}: the lips rest on the plug's skin before the climax, from 0.5 mm clear of it to 2 mm into it ({-run.ClearBefore * 1000f:F1} mm in), and through every pulse "
+                    + $"no lip goes more than {SwellLagMost * 1000f:F0} mm further into it ({-run.WorstClear * 1000f:F1} at worst: {run.WorstWhere})",
+                run.ClearBefore is <= 0.0005f and >= -0.002f && run.WorstClear >= run.ClearBefore - SwellLagMost);
             t.Check($"{at}: the climax face's eyes roll up over it ({run.EyeMost:F1} deg) and the menu has no row of sockets", run.EyeMost > 9f && !run.Row);
         }
 
@@ -497,12 +502,13 @@ internal static partial class EnteringTests
                 + $"({shutApart * 1e6f:F2} um and {shutJaw:F4} deg apart over {shut.Mouth.Count / 60f:F1} s)",
             shut.Mouth.Count == shutOff.Mouth.Count && shut.Mouth.Count > 0 && !shut.Full.Any(x => x) && shutApart < 1e-6f && shutJaw < 0.001f && shut.Climaxed);
 
-        // A thick plug through its climax: clear of the lips before it; at the top of a pulse it is as thick as a 1.7 one,
+        // A thick plug through its climax: the lips rest on it before; at the top of a pulse it is as thick as a 1.7 one,
         // wider than the mouth opens, and the lips go only a little way into it.
         var thick = PlayMouthClimax(60f, girth: 1.4f);
         var thickOff = PlayMouthClimax(60f, girth: 1.4f, mouthFace: false);
-        t.Check($"climax in the mouth, 1.4 thick: clear before the climax ({-thick.ClearBefore * 1000f:F1} mm); at the top of a pulse the lips go {-thick.WorstClear * 1000f:F1} mm into the plug's skin ({thick.WorstWhere}), "
-                + $"against {-thickOff.ClearBefore * 1000f:F1} and {-thickOff.WorstClear * 1000f:F1} mm with the mouth face off",
-            thick.On && thick.Climaxed && thick.ClearBefore >= -0.001f && -thick.WorstClear < 0.4f * -thickOff.WorstClear);
+        t.Check($"climax in the mouth, 1.4 thick: on its skin before the climax ({-thick.ClearBefore * 1000f:F1} mm in); at the top of a pulse the lips go {-thick.WorstClear * 1000f:F1} mm into it ({thick.WorstWhere}), "
+                + $"at most {SwellLagMost * 1000f:F0} mm further, against {-thickOff.ClearBefore * 1000f:F1} and {-thickOff.WorstClear * 1000f:F1} mm with the mouth face off",
+            thick.On && thick.Climaxed && thick.ClearBefore is <= 0.0005f and >= -0.002f && thick.WorstClear >= thick.ClearBefore - SwellLagMost
+            && -thick.WorstClear < 0.4f * -thickOff.WorstClear);
     }
 }

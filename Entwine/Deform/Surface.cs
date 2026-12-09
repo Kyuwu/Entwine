@@ -51,6 +51,17 @@ internal sealed class BodySurface
     /// <summary> How many bones of a penis's chain have a measured thickness. </summary>
     public int ShaftCount => shaft.Count;
 
+    private readonly Dictionary<string, float> across = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// How wide a penis's skin is from side to side round one bone of its chain, as half that width, in metres on the body
+    /// at its usual size: unlike <see cref="SetShaft"/> it does not care where the chain runs inside it, nor what hangs below it.
+    /// </summary>
+    public void SetShaftAcross(string bone, float half) => across[bone] = half;
+
+    /// <summary> How wide the skin was measured round a bone of a penis's chain, as half the width (see <see cref="SetShaftAcross"/>); false where it was not. </summary>
+    public bool TryShaftAcross(string bone, out float half) => across.TryGetValue(bone, out half);
+
     /// <summary>
     /// How much of the skin a bone carries at the most, 0 to 1, for the bones in <see cref="SurfaceRules.Followed"/>;
     /// and, when known, how much it carries on average of the vertices it carries at all (0 for not known).
@@ -481,8 +492,9 @@ internal static class SurfaceMeasure
         }
 
         var near = new List<float>[chain.Count];
+        var sides = new List<float>[chain.Count];
         for (var i = 0; i < near.Length; i++)
-            near[i] = new List<float>();
+            (near[i], sides[i]) = (new List<float>(), new List<float>());
 
         for (var v = 0; v < cloud.At.Count; v++)
         {
@@ -503,7 +515,19 @@ internal static class SurfaceMeasure
                     (best, bestAt, bestT) = (d, i, t);
             }
 
-            near[bestT < 0.5f ? bestAt : bestAt + 1].Add(best);
+            var bone = bestT < 0.5f ? bestAt : bestAt + 1;
+            near[bone].Add(best);
+
+            // From side to side, square to the chain there: only what lies along the chain, not past either end of it.
+            var (from, to) = (chain[bestAt].At, chain[bestAt + 1].At);
+            var along = to - from;
+            if (along.LengthSquared() > 1e-10f && !(bestAt == 0 && bestT <= 0f) && !(bestAt == chain.Count - 2 && bestT >= 1f))
+            {
+                along = Vector3.Normalize(along);
+                var side = Vector3.UnitX - along * along.X;
+                if (side.LengthSquared() > 1e-6f)
+                    sides[bone].Add(Vector3.Dot(p - (from + (to - from) * bestT), Vector3.Normalize(side)));
+            }
         }
 
         var found = new float[chain.Count];
@@ -545,7 +569,40 @@ internal static class SurfaceMeasure
             said.Add(FormattableString.Invariant($"{chain[i].Name} {found[i] * 100f:F1}"));
         }
 
-        return $"measured round its chain, as a radius in cm: {string.Join(", ", said)}";
+        // Half as wide from side to side, between where the outermost few lie on either side.
+        var wide = new float[chain.Count];
+        for (var i = 0; i < chain.Count; i++)
+        {
+            if (sides[i].Count < ShaftLeast)
+                continue;
+            sides[i].Sort();
+            var (low, high) = (sides[i][(int)(sides[i].Count * 0.05f)], sides[i][Math.Min(sides[i].Count - 1, (int)(sides[i].Count * 0.95f))]);
+            var half = 0.5f * (high - low);
+            if (half is >= SurfaceRules.ShaftRoundLeast and <= SurfaceRules.ShaftRoundMost)
+                wide[i] = half;
+        }
+
+        for (var i = 0; i < chain.Count; i++)
+        {
+            if (wide[i] > 0f)
+                continue;
+            for (var k = 1; k < chain.Count && wide[i] <= 0f; k++)
+                wide[i] = i - k >= 0 && wide[i - k] > 0f ? wide[i - k] : i + k < chain.Count && wide[i + k] > 0f ? wide[i + k] : 0f;
+        }
+
+        var anyWide = false;
+        foreach (var w in wide)
+            anyWide |= w > 0f;
+
+        var across = new List<string>();
+        for (var i = 0; i < chain.Count && anyWide; i++)
+        {
+            into.SetShaftAcross(chain[i].Name, wide[i]);
+            across.Add(FormattableString.Invariant($"{chain[i].Name} {wide[i] * 100f:F1}"));
+        }
+
+        return $"measured round its chain, as a radius in cm: {string.Join(", ", said)}"
+               + (across.Count > 0 ? $"; half as wide from side to side: {string.Join(", ", across)}" : string.Empty);
     }
 
     private static PlaceMeasure? Round(SurfaceCloud cloud, BindPose bind, bool[] speaks, int side, Vector3 anchor, Vector3 outward, in SurfaceRules.Rule rule, float most, string placeBone, out string why)

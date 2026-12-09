@@ -14,7 +14,7 @@ internal static partial class EnteringTests
 {
     private static readonly string[] ShaftBones = ["iv_ochinko_a", "iv_ochinko_b", "iv_ochinko_c", "iv_ochinko_d", "iv_ochinko_e", "iv_ochinko_f"];
 
-    /// <summary> Deep strokes, 10 cm to 2 cm away at 1.5 Hz: the quickest change of speed of any bone of the plug, in m/s2, and where. </summary>
+    /// <summary> Deep strokes, from 10 cm away to all the way in at 1.5 Hz: the quickest change of speed of any bone of the plug, in m/s2, and where. </summary>
     private static (float Kick, string Where) ShaftKick(float girth, bool mouthFace, float fps, float seconds = 4f)
     {
         var (world, a, b, plugBody, face) = MouthScene(girth, s => s.MouthFace = mouthFace);
@@ -27,7 +27,7 @@ internal static partial class EnteringTests
         var frames = (int)MathF.Round(seconds * fps);
         for (var k = 1; k <= frames; k++)
         {
-            face.Place(FaceMouthAt(0.10f + (0.02f - 0.10f) * 0.5f * (1f - MathF.Cos(2f * MathF.PI * 1.5f * k * dt))), 180f, 1f);
+            face.Place(FaceMouthAt(0.10f + (DeepIn - 0.10f) * 0.5f * (1f - MathF.Cos(2f * MathF.PI * 1.5f * k * dt))), 180f, 1f);
             world.Frame(dt);
             steps.Sample();
         }
@@ -118,7 +118,7 @@ internal static partial class EnteringTests
             smooth &= on.Kick <= 1.2f * off.Kick;
         }
 
-        t.Check($"mouth, round: deep strokes, 10 to 2 cm away at 1.5 Hz: the plug's quickest change of speed with the mouth face on is at most 1.2 times that with it off ({string.Join("; ", strokes)})", smooth);
+        t.Check($"mouth{FaceWord}, round: deep strokes, from 10 cm away to all the way in at 1.5 Hz: the plug's quickest change of speed with the mouth face on is at most 1.2 times that with it off ({string.Join("; ", strokes)})", smooth);
 
         // The plug leaves while 9 cm in: the face closes from where it was, without a step.
         var leaves = new List<string>();
@@ -132,6 +132,6 @@ internal static partial class EnteringTests
                 : slow.Kick < 6f && fast.Kick < 6f && fast.Jaw < 160f;
         }
 
-        t.Check($"mouth, round: the plug leaves while deep, at 60 and 144 fps: the face closes without a step ({string.Join("; ", leaves)})", closes);
+        t.Check($"mouth{FaceWord}, round: the plug leaves while deep, at 60 and 144 fps: the face closes without a step ({string.Join("; ", leaves)})", closes);
     }
 }

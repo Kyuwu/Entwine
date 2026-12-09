@@ -110,7 +110,7 @@ internal static partial class EnteringTests
             var rows = new[] { 30f, 60f, 144f }.Select(fps => (Fps: fps, Run: MouthSwitchedOn(how, fps))).ToArray();
             var text = string.Join("; ", rows.Select(r => FormattableString.Invariant(
                 $"{r.Fps:F0} fps: face {r.Run.Speed * 100f:F1} cm/s, {r.Run.Kick:F1} m/s2, jaw {r.Run.Jaw:F0} deg/s, plug {r.Run.PlugKick:F1} m/s2; shown {r.Run.AtTenth:F2} at 0.1 s, {r.Run.AtHalf:F2} at 0.5 s, {r.Run.AtTwo:F2} at 2 s")));
-            t.Check($"mouth, switched on while in ({how}, the plug {Cm(rows[0].Run.Depth)} cm in): it eases in and stays under the bars at every frame rate ({text})",
+            t.Check($"mouth{FaceWord}, switched on while in ({how}, the plug {Cm(rows[0].Run.Depth)} cm in): it eases in and stays under the bars at every frame rate ({text})",
                 rows.All(r => r.Run.Depth > 0.02f && r.Run.Speed < 0.3f && r.Run.Kick < 6f && r.Run.Jaw < 160f && r.Run.AtTenth < 0.35f && r.Run.AtHalf > 0.8f && r.Run.AtTwo > 0.99f)
                 && rows.Max(r => r.Run.Kick) < 1.5f * rows.Min(r => r.Run.Kick) + 0.5f && rows.Max(r => r.Run.PlugKick) < 1.5f * rows.Min(r => r.Run.PlugKick) + 0.5f);
         }

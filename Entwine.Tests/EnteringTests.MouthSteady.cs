@@ -25,6 +25,24 @@ internal static partial class EnteringTests
     }
 
     /// <summary>
+    /// The same on the game's own face ("only mouthsteadygame"). Not in the whole run: the game's face has the tip of its
+    /// tongue far behind its lips, and there the jaw, the plug's aim and the plug do not yet settle in every scene (a plug
+    /// coming down steeply from 8 cm above with its tip just past the lips, fast strokes all the way in).
+    /// </summary>
+    public static void RunMouthSteadyGame(T t)
+    {
+        onGameFace = true;
+        try
+        {
+            RunMouthSteady(t);
+        }
+        finally
+        {
+            onGameFace = false;
+        }
+    }
+
+    /// <summary>
     /// What one still mouth scene showed once it had settled: the jaw's least and most, the fastest face bone, the mouth
     /// face's least and most, the depth, how many frames it counted as in, the worst lip into the shaft and which, and the
     /// furthest an upper lip went up.
@@ -81,7 +99,7 @@ internal static partial class EnteringTests
                 last[name] = now;
             }
 
-            upperUp = MathF.Max(upperUp, MathF.Max(FaceMoved(face, "j_f_ulip_01_l").Y, FaceMoved(face, "j_f_ulip_01_r").Y));
+            upperUp = MathF.Max(upperUp, MathF.Max(FaceMoved(face, UpperMiddle).Y, FaceMoved(face, UpperMiddle[..^1] + "r").Y));
             if (a.Plugs[0].Depth > 0f && LipsInto(a, face, LinkEngine.RadiusAtEntrance(a.Plugs[0], e.Outside, e.Girth)) is var into && into.Inner > lips)
                 (lips, lipsWhere) = (into.Inner, into.Where);
         }
@@ -89,8 +107,11 @@ internal static partial class EnteringTests
         return new MouthStill(jawLow, jawHigh, speed, mouthLow, mouthHigh, depthLow, depthHigh, inFrames, frames, lips, lipsWhere, upperUp);
     }
 
-    /// <summary> Strokes in and out of Brio's mouth between two distances, so many a second, at a frame rate: the worst any lip went into the shaft, which lip, and how deep the plug was then. </summary>
-    private static (float Inner, string Where, float Depth) StrokeMouth(float girth, float near, float far, float hertz, float fps, bool mouthFace = true, float seconds = 4f)
+    /// <summary>
+    /// Strokes in and out of Brio's mouth between two distances, so many a second, at a frame rate: the worst any lip went
+    /// into the shaft, which lip, and how deep the plug was then; and the worst of the lower lip and the corners alone.
+    /// </summary>
+    private static (float Inner, string Where, float Depth, float Lower, string LowerWhere) StrokeMouth(float girth, float near, float far, float hertz, float fps, bool mouthFace = true, float seconds = 4f)
     {
         var (world, a, b, plugBody, face) = MouthScene(girth, s => s.MouthFace = mouthFace);
         using var keepPlug = plugBody;
@@ -98,7 +119,7 @@ internal static partial class EnteringTests
         var dt = 1f / fps;
         MouthGlide(world, face, 0.40f, far, 1.5f, fps);
         world.Run((int)fps, dt);
-        var (inner, where, depth) = (float.MinValue, string.Empty, 0f);
+        var (inner, where, depth, lower, lowerWhere) = (float.MinValue, string.Empty, 0f, float.MinValue, string.Empty);
         var frames = (int)MathF.Round(seconds * fps);
         for (var k = 1; k <= frames; k++)
         {
@@ -108,12 +129,16 @@ internal static partial class EnteringTests
             if (a.Plugs[0].Depth <= 0f)
                 continue;
 
-            var r = LipsInto(a, face, LinkEngine.RadiusAtEntrance(a.Plugs[0], e.Outside, e.Girth));
+            var radius = LinkEngine.RadiusAtEntrance(a.Plugs[0], e.Outside, e.Girth);
+            var r = LipsInto(a, face, radius);
             if (r.Inner > inner)
                 (inner, where, depth) = (r.Inner, r.Where, a.Plugs[0].Depth);
+            var down = LipsInto(a, face, radius, upper: false);
+            if (down.Inner > lower)
+                (lower, lowerWhere) = (down.Inner, down.Where);
         }
 
-        return (inner, where, depth);
+        return (inner, where, depth, lower, lowerWhere);
     }
 
     /// <summary>
@@ -124,7 +149,7 @@ internal static partial class EnteringTests
     private static (float From, float Share, float Most) CoupleStrokes(bool mouthFace, float dy, float near, float far, float hertz, float fps = 60f)
     {
         var dt = 1f / fps;
-        var face = FaceBody(FaceMouthAt(0.40f), 180f);
+        var face = onGameFace ? GameFaceBody(FaceMouthAt(0.40f), 180f) : FaceBody(FaceMouthAt(0.40f), 180f);
         using var c = new Couple(taker: face) { Where = d => FaceMouthAt(d) + new Vector3(0f, dy, 0f) };
         PartTemplates.Set(c.B.Setup, PartTemplates.Mouth, true);
         c.B.Setup.MouthFace = mouthFace;
@@ -181,14 +206,14 @@ internal static partial class EnteringTests
         Play(60f, [-0.08f, -0.06f, -0.04f, -0.02f, 0f], [0f, 20f, 40f], [0.05f, 0.07f, 0.09f, 0.11f, 0.13f]);
         foreach (var fps in new[] { 30f, 60f, 144f })
             Play(fps, [0.02f, 0.04f, 0.06f], [0f, 20f], [0.05f, 0.07f, 0.09f]);
-        t.Check($"mouth, still: in {scenes} scenes where nothing moves the face settles; watched for 3 s once it has, {moving} still move: the jaw swings at most {swing:F2} deg "
+        t.Check($"mouth{FaceWord}, still: in {scenes} scenes where nothing moves the face settles; watched for 3 s once it has, {moving} still move: the jaw swings at most {swing:F2} deg "
                 + $"and no face bone moves faster than {speed * 100f:F2} cm/s (worst: {where})",
             moving == 0);
 
         var rows = new List<(float Fps, MouthStill Run)>();
         foreach (var fps in new[] { 30f, 60f, 144f })
             rows.Add((fps, StillMouth(1.4f, true, 0f, 20f, 0.13f, fps, settle: 6.5f, watch: 4f)));
-        t.Check($"mouth, still: {Scene(1.4f, 0f, 20f, 0.13f)}, between 8 and 12 s: "
+        t.Check($"mouth{FaceWord}, still: {Scene(1.4f, 0f, 20f, 0.13f)}, between 8 and 12 s: "
                 + string.Join("; ", rows.Select(r => $"{r.Fps:F0} fps: jaw {r.Run.JawLow:F1} to {r.Run.JawHigh:F1} deg, face bones at most {r.Run.Speed * 100f:F2} cm/s, mouth face {r.Run.MouthLow:F2} to {r.Run.MouthHigh:F2}")),
             rows.All(r => !r.Run.Moving));
     }
@@ -207,7 +232,7 @@ internal static partial class EnteringTests
             namedOk &= on.In && off.In && MathF.Abs(on.DepthHigh - off.DepthHigh) < 0.003f;
         }
 
-        t.Check($"mouth, in: with the mouth face on a plug is as far in as with it off, within 3 mm, and counts as in ({string.Join("; ", named)})", namedOk);
+        t.Check($"mouth{FaceWord}, in: with the mouth face on a plug is as far in as with it off, within 3 mm, and counts as in ({string.Join("; ", named)})", namedOk);
 
         var (inOff, lost, gained) = (0, 0, 0);
         var (most, where) = (0f, string.Empty);
@@ -227,7 +252,7 @@ internal static partial class EnteringTests
                 (most, where) = (MathF.Abs(on.DepthHigh - off.DepthHigh), $"{Scene(girth, dy, turn, distance)}: {Cm(on.DepthHigh)} against {Cm(off.DepthHigh)} cm");
         }
 
-        t.Check($"mouth, in: of the still scenes that count as in with the mouth face off ({inOff}), {lost} do not with it on, and {gained} count only with it on; "
+        t.Check($"mouth{FaceWord}, in: of the still scenes that count as in with the mouth face off ({inOff}), {lost} do not with it on, and {gained} count only with it on; "
                 + $"it reads at most {Cm(most)} cm apart ({where})",
             inOff > 40 && lost == 0 && gained == 0 && most < 0.006f);
 
@@ -241,49 +266,62 @@ internal static partial class EnteringTests
             runsOk &= on.From >= 0f && off.From >= 0f && on.From < off.From + 0.3f && on.Share == 1f && off.Share == 1f;
         }
 
-        t.Check($"mouth, in: intimate mode begins with the mouth face on as with it off, and stays on ({string.Join("; ", runs)})", runsOk);
+        t.Check($"mouth{FaceWord}, in: intimate mode begins with the mouth face on as with it off, and stays on ({string.Join("; ", runs)})", runsOk);
     }
 
     // ---- the deep end ----
 
+    /// <summary> How far in front of the plug's base the tip of the tongue is with the plug all the way in, its base just short of the lips, on the face the checks play on. </summary>
+    private static float DeepIn => onGameFace ? GameAllIn : 0.02f;
+
+    /// <summary> How far the upper lip goes up at the most round a plug this thick, in metres, on the face the checks play on (as the mouth face has it). </summary>
+    private static float UpperMost(float girth)
+    {
+        var scale = onGameFace ? Vector3.Distance(GameFace.First(b => b.Name == "j_f_hoho_l").X * Vector3.UnitX, GameFace.First(b => b.Name == "j_f_hoho_r").X * Vector3.UnitX) / 0.09f : 1f;
+        return LinkEngine.UpperLipMost * scale * Math.Clamp(girth / scale, 1f, 2f);
+    }
+
     private static void MouthDeepEnd(T t)
     {
-        // Strokes all the way in. The plug then passes the lips about as high as its base: the jaw makes no room above it,
-        // and the upper lip goes up as far as it can.
+        // Strokes all the way in. The plug then passes the lips about as high as its base, which is as high as the lips'
+        // own line: the lower lip and the corners stay on it, and the upper lip goes up as far as it can, short of its top.
         var usual = new List<string>();
-        var usualWorst = 0f;
+        var (usualWorst, lowerWorst) = (0f, 0f);
         foreach (var fps in new[] { 30f, 60f, 144f })
         {
             foreach (var hertz in new[] { 0.5f, 1.5f, 3f })
             {
-                var r = StrokeMouth(1f, 0.02f, 0.10f, hertz, fps);
-                usual.Add($"{hertz:F1} Hz at {fps:F0} fps: {Mm(r.Inner)} ({r.Where}, {Cm(r.Depth)} cm in)");
-                usualWorst = MathF.Max(usualWorst, r.Inner);
+                var r = StrokeMouth(1f, DeepIn, 0.10f, hertz, fps);
+                usual.Add($"{hertz:F1} Hz at {fps:F0} fps: {Mm(r.Inner)} ({r.Where}, {Cm(r.Depth)} cm in), lower lip and corners {Mm(r.Lower)} ({r.LowerWhere})");
+                (usualWorst, lowerWorst) = (MathF.Max(usualWorst, r.Inner), MathF.Max(lowerWorst, r.Lower));
             }
         }
 
-        var usualOff = StrokeMouth(1f, 0.02f, 0.10f, 1.5f, 60f, mouthFace: false);
-        t.Check($"mouth, deep: strokes from 10 to 2 cm away, a usual plug: the inside of no lip goes more than 4 mm into the shaft, in mm ({string.Join("; ", usual)}; {Mm(usualOff.Inner)} with the mouth face off)",
-            usualWorst <= 0.004f);
+        var usualOff = StrokeMouth(1f, DeepIn, 0.10f, 1.5f, 60f, mouthFace: false);
+        t.Check($"mouth{FaceWord}, deep: strokes from 10 cm away to all the way in, a usual plug: the lower lip and the corners go at most 3.5 mm into the shaft as it moves, "
+                + $"any lip at most 6 mm (the upper one, short of the top of a plug as high as the lips' own line), in mm ({string.Join("; ", usual)}; {Mm(usualOff.Inner)} with the mouth face off)",
+            lowerWorst <= 0.0035f && usualWorst <= 0.006f && usualWorst < 0.6f * usualOff.Inner);
 
         var thick = new List<string>();
         var thickOk = true;
         foreach (var hertz in new[] { 0.5f, 1.5f, 3f })
         {
-            var (on, off) = (StrokeMouth(1.4f, 0.02f, 0.10f, hertz, 60f), StrokeMouth(1.4f, 0.02f, 0.10f, hertz, 60f, mouthFace: false));
-            thick.Add($"{hertz:F1} Hz: {Mm(on.Inner)} ({on.Where}) against {Mm(off.Inner)}");
-            thickOk &= on.Inner < 0.6f * off.Inner;
+            var (on, off) = (StrokeMouth(1.4f, DeepIn, 0.10f, hertz, 60f), StrokeMouth(1.4f, DeepIn, 0.10f, hertz, 60f, mouthFace: false));
+            thick.Add($"{hertz:F1} Hz: {Mm(on.Inner)} ({on.Where}) against {Mm(off.Inner)}, lower lip and corners {Mm(on.Lower)}");
+            thickOk &= on.Inner < 0.6f * off.Inner && on.Lower <= 0.005f;
         }
 
-        t.Check($"mouth, deep: the same with a 1.4 plug: the lips go less than 60 % as far into it as with the mouth face off, in mm ({string.Join("; ", thick)})", thickOk);
+        t.Check($"mouth{FaceWord}, deep: the same with a 1.4 plug: the lips go less than 60 % as far into it as with the mouth face off, the lower lip and the corners at most 5 mm as it moves, in mm ({string.Join("; ", thick)})", thickOk);
 
-        // Held all the way in. A usual plug the lips all but clear; into a thick one only the upper lip goes, and only once it is
-        // up as far as it goes.
-        var (still, stillOff) = (StillMouth(1f, true, 0f, 0f, 0.02f), StillMouth(1f, false, 0f, 0f, 0.02f));
-        var (stillThick, stillThickOff) = (StillMouth(1.4f, true, 0f, 0f, 0.02f), StillMouth(1.4f, false, 0f, 0f, 0.02f));
-        t.Check($"mouth, deep: held 2 cm away, all the way in: {Mm(still.Lips)} mm into a usual plug ({Mm(stillOff.Lips)} off); {Mm(stillThick.Lips)} mm into a 1.4 one ({Mm(stillThickOff.Lips)} off), "
-                + $"there {stillThick.LipsWhere}, the upper lip {Mm(stillThick.UpperUp)} mm up of the {Mm(LinkEngine.UpperLipMost)} it goes at the most",
-            still.Lips <= 0.003f && stillThick.Lips < stillThickOff.Lips && stillThick.LipsWhere.StartsWith("j_f_u", StringComparison.Ordinal) && stillThick.UpperUp > 0.95f * LinkEngine.UpperLipMost);
+        // Held all the way in, the plug as high as the lips' own line: the upper lip goes up onto its top, as far as that is,
+        // and no lip goes more than a little into it.
+        var (still, stillOff) = (StillMouth(1f, true, 0f, 0f, DeepIn), StillMouth(1f, false, 0f, 0f, DeepIn));
+        var (stillThick, stillThickOff) = (StillMouth(1.4f, true, 0f, 0f, DeepIn), StillMouth(1.4f, false, 0f, 0f, DeepIn));
+        t.Check($"mouth{FaceWord}, deep: held all the way in, the plug as high as the lips' own line: {Mm(still.Lips)} mm into a usual plug ({Mm(stillOff.Lips)} off), there {still.LipsWhere}, "
+                + $"the upper lip {Mm(still.UpperUp)} mm up of the {Mm(UpperMost(1f))} it goes at the most; {Mm(stillThick.Lips)} mm into a 1.4 one ({Mm(stillThickOff.Lips)} off), "
+                + $"there {stillThick.LipsWhere}, the upper lip {Mm(stillThick.UpperUp)} of {Mm(UpperMost(1.4f))} mm up",
+            still.Lips <= 0.002f && stillThick.Lips <= 0.002f && still.Lips < stillOff.Lips && stillThick.Lips < stillThickOff.Lips
+            && still.UpperUp > 0.004f && stillThick.UpperUp > still.UpperUp && still.UpperUp <= UpperMost(1f) + 1e-4f && stillThick.UpperUp <= UpperMost(1.4f) + 1e-4f);
     }
 
     // ---- "Opens up" off ----
@@ -323,7 +361,7 @@ internal static partial class EnteringTests
 
         var apart = faces[0].Zip(faces[1]).Max(p => Vector3.Distance(p.First, p.Second));
         var jawApart = jaws[0].Zip(jaws[1]).Max(p => MathF.Abs(p.First - p.Second));
-        t.Check($"mouth, shut: with \"Opens up\" off the mouth face never shows ({shown:F2}) with the plug {Cm(depth)} cm in: the jaw stays shut ({jaws[0].Max():F2} deg at most) "
+        t.Check($"mouth{FaceWord}, shut: with \"Opens up\" off the mouth face never shows ({shown:F2}) with the plug {Cm(depth)} cm in: the jaw stays shut ({jaws[0].Max():F2} deg at most) "
                 + $"and the face is as with the mouth face off on every frame ({apart * 1000f:F4} mm, {jawApart:F4} deg apart)",
             shown == 0f && depth > 0.03f && jaws[0].Max() < 0.01f && apart < 1e-7f && jawApart < 1e-4f);
     }

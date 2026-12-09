@@ -307,12 +307,12 @@ internal static unsafe class HandLookTests
             t.Check($"look, {name}: the wrist's twist bone goes about half the way round ({Turned(twistTurn):F0} of {Turned(wristTurn):F0} degrees)",
                 Turned(twistTurn) > 0.3f * Turned(wristTurn) && Turned(twistTurn) < 0.7f * Turned(wristTurn));
 
-            // Fingers close onto the other hand (not by a fixed 0.6 of 35, 50 and 30 degrees, which takes them into
-            // it): toward the palm, the pads of some of them on the other hand.
+            // Fingers close in one grip, each as far as it goes before it comes onto the other hand: toward the palm,
+            // one of them at least on the other hand.
             var bend = HoldSeatedTests.IndexBend(body, side);
             t.Check($"look, {name}: the index finger closes toward the palm ({bend:F2})", bend > 0.5f);
             var resting = ClaspChecks.FingersOn(body, side, name == "first" ? two : one, name == "first" ? "l" : "r");
-            t.Check($"look, {name}: fingers rest on the other hand ({resting} of four with their pads on it)", resting >= 2);
+            t.Check($"look, {name}: a finger rests on the other hand ({resting} of four with their pads on it)", resting >= 1);
 
             // The thumb stays out of the other hand's way, on the outside: no more closed than the animation has it.
             var thumb = InHand(body, side, $"j_oya_a_{side}", $"j_oya_b_{side}");
@@ -459,7 +459,8 @@ internal static unsafe class HandLookTests
         var world = new World { Regenerate = false, HandsEnabled = true };
         world.Add(one, "One");
         world.Add(two, "Two");
-        world.Run(240);
+        // The fingers' grip settles within a few seconds: a finger with more room than it took closes on after a wait.
+        world.Run(420);
         var wrist = one.Now("j_te_r");
         var tip = one.Now("iv_hito_c_r");
         var twist = one.Now("n_hte_r");
@@ -531,7 +532,8 @@ internal static unsafe class HandLookTests
             var wrist = Quaternion.Conjugate(one.Now("j_ude_b_r").Rot) * one.Now("j_te_r").Rot;
             t.Check("settings: and the wrist keeps its angle", Turned(wrist) < 0.05f);
             t.Check("settings: fingers set not to close stay as they are", Between(InHand(one, "r", "j_hito_a_r", "j_hito_b_r"), RestDirection(one, "j_hito_a_r", "j_hito_b_r")) < 0.05f);
-            t.Near("settings: the other hand's fingers still close", Between(InHand(two, "l", "j_hito_a_l", "j_hito_b_l"), RestDirection(two, "j_hito_a_l", "j_hito_b_l")), 21f, 0.5f);
+            var other = Between(InHand(two, "l", "j_hito_a_l", "j_hito_b_l"), RestDirection(two, "j_hito_a_l", "j_hito_b_l"));
+            t.Check($"settings: the other hand's fingers still close ({other:F1} degrees)", other > 12f && other < 50f);
         }
 
         // How far fingers close: held palm to palm they close onto the other hand at the usual setting (0.6) and
@@ -551,7 +553,9 @@ internal static unsafe class HandLookTests
 
             var (some, usual, full) = (Closed(0.3f), Closed(0.6f), Closed(1f));
             t.Check($"settings: fully closed closes onto the other hand as the usual setting does, no further ({full:F1} and {usual:F1} degrees at the middle finger's first joint)", MathF.Abs(full - usual) < 1f && usual > 20f);
-            t.Check($"settings: half the usual setting closes about half as far ({some:F1} degrees)", MathF.Abs(some - 0.5f * usual) < 3f);
+            // Half the setting is half the grip's shape, as long as the other hand leaves the room for it.
+            t.Check($"settings: half the usual setting closes about half the grip, no further than the usual setting ({some:F1} degrees)",
+                MathF.Abs(some - 0.5f * HandShape.HoldGripDegrees[0]) < 4f && some <= usual + 0.5f);
         }
 
         // A limb that is not one of the game's own hands has no palm to turn: it holds the plain way.

@@ -17,7 +17,11 @@ internal static class HandShape
     /// </summary>
     public static float FullGripDegrees(int joint) => FullGrip[joint];
 
-    private static readonly float[] FullGrip = [35f, 50f, 30f];
+    /// <summary> A hand's grip, joint by joint from the knuckle, in degrees from straight: what a hand on a body closes a share of. </summary>
+    public static readonly float[] FullGrip = [35f, 50f, 30f];
+
+    /// <summary> The grip of a hand holding a hand, joint by joint from the knuckle, in degrees from straight: all four fingers alike, round the back of the other hand. </summary>
+    public static readonly float[] HoldGripDegrees = [45f, 60f, 35f];
 
     /// <summary> Held hands lie across each other: their fingers are at least this many degrees apart... </summary>
     public const float CrossAtLeast = 60f;
