@@ -56,6 +56,15 @@ public class Configuration : IPluginConfiguration
     public int ActBothKey { get; set; } = 2;
 
     /// <summary>
+    /// The key that switches petting and holding without a key on and off, one of
+    /// <see cref="Companions.CompanionWheel.KeyNames"/> by its place; 0 for none (/entwine touch and the server info bar do the same).
+    /// </summary>
+    public int TouchKey { get; set; } = 0;
+
+    /// <summary> Entwine shows in the game's server info bar, at the top right, where a click switches it on or off. On to begin with. </summary>
+    public bool ServerBar { get; set; } = true;
+
+    /// <summary>
     /// How the rings on the places others allow show while the key is held (see Windows.ActInput.RingNames): 0 not
     /// at all, 1 faint, as a guide to where the places are, 2 clear, as they were when a ring was the only thing to click on.
     /// </summary>
@@ -316,6 +325,7 @@ public class Configuration : IPluginConfiguration
         LastSeenVersion ??= string.Empty;
         ActKey = Math.Clamp(ActKey, 0, Windows.ActInput.KeyNames.Length - 1);
         ActBothKey = Math.Clamp(ActBothKey, 0, Windows.ActInput.KeyNames.Length - 1);
+        TouchKey = Math.Clamp(TouchKey, 0, Entwine.Companions.CompanionWheel.KeyNames.Length - 1);
         ActRings = Math.Clamp(ActRings, 0, Windows.ActInput.RingNames.Length - 1);
         ToySettings ??= [];
         ToySettings.RemoveAll(setting => setting == null);

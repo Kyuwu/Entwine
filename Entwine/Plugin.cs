@@ -32,6 +32,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
     [PluginService] internal static ICondition Condition { get; private set; } = null!;
     [PluginService] internal static IDataManager Data { get; private set; } = null!;
+    [PluginService] internal static IDtrBar DtrBar { get; private set; } = null!;
 
     private const string CommandName = "/entwine";
 
@@ -84,6 +85,9 @@ public sealed class Plugin : IDalamudPlugin
     private readonly SettingsWindow settingsWindow;
     private readonly GuideWindow guideWindow;
     private readonly ChangelogWindow changelogWindow;
+
+    /// <summary> Entwine in the game's server info bar: on or off at a click. </summary>
+    private readonly ServerBar serverBar;
 
     // Failures of the upkeep that runs every frame: said once, then at most once a minute (see Faults).
     private readonly Faults faults = new();
@@ -160,6 +164,8 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(guideWindow);
         windowSystem.AddWindow(Toasts);
 
+        serverBar = new ServerBar(this);
+
         // The hook finds its place in the game by signature. When that fails it stays out of the game entirely
         // and the plugin only shows why.
         RenderHook = new RenderHook();
@@ -169,7 +175,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Opens or closes Entwine. Add settings, guide, changelog, on or off. "
+            HelpMessage = "Opens or closes Entwine. Add settings, guide, changelog, on or off. Touch: pet and hold without holding a key, until you say it again. "
                           + "Sync and lineup act on the one you're with, else the nearest within 3 m, or on a name you add. Add lineup reset to clear the nudges.",
         });
 
@@ -233,6 +239,7 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi -= OpenSettingsUi;
         CommandManager.RemoveHandler(CommandName);
+        serverBar.Dispose();
         Theme.PushIconFont = null;
 
         // The toys before anything else: a toy left running is the one thing that must not happen.
@@ -363,6 +370,15 @@ public sealed class Plugin : IDalamudPlugin
             Failed("pairing", "Entwine pairing upkeep failed.", e);
         }
 
+        try
+        {
+            serverBar.Tick();
+        }
+        catch (Exception e)
+        {
+            Failed("bar", "Entwine could not update its entry in the server info bar.", e);
+        }
+
         // Settings changed in a window are written here, once they have stood still for a moment.
         try
         {
@@ -409,6 +425,7 @@ public sealed class Plugin : IDalamudPlugin
         Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
         Overlay.Draw();
         Wheel.PollKey();
+        Acts.PollKey();
         Intimate.Draw();
         windowSystem.Draw();
     }
@@ -455,6 +472,9 @@ public sealed class Plugin : IDalamudPlugin
             case "news":
                 OpenChangelog();
                 break;
+            case "touch":
+                FlipTouch(inChat: true);
+                break;
             case "wheel":
                 if (!Wheel.Flip())
                     Chat.Print("[Entwine] No companion is out.");
@@ -492,7 +512,12 @@ public sealed class Plugin : IDalamudPlugin
     {
         Configuration.Enabled = enabled;
         if (!enabled)
+        {
             Deformer.TestRunning = false;
+
+            // Switched on again, the mouse is the game's until touch without a key is asked for again.
+            Acts.KeepOn = false;
+        }
 
         Configuration.Save();
         FileLog.Write($"main switch {(enabled ? "on" : "off")}");
@@ -500,7 +525,23 @@ public sealed class Plugin : IDalamudPlugin
             Chat.Print($"[Entwine] Switched {(enabled ? "on" : "off")}.");
     }
 
-    private void ToggleMainUi() => mainWindow.Toggle();
+    internal void ToggleMainUi() => mainWindow.Toggle();
+
+    /// <summary>
+    /// Petting and holding without a key, on or off: from /entwine touch, its key and the server info bar. What came of
+    /// it is said in chat for the command, and in a toast otherwise.
+    /// </summary>
+    internal void FlipTouch(bool inChat)
+    {
+        var why = Acts.FlipKeepOn();
+        var (title, words) = why != null ? ("Touch", why)
+            : Acts.KeepOn ? ("Touch on", "Click on someone to pet them, keep the button down to hold. Again to give the mouse back.")
+            : ("Touch off", "The mouse is the game's again.");
+        if (inChat)
+            Chat.Print($"[Entwine] {title}: {words}");
+        else
+            Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(why != null ? 5 : 3));
+    }
 
     /// <summary> Opens the guide at its first step. </summary>
     internal void OpenGuide() => guideWindow?.Start();

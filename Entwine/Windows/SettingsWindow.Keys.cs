@@ -26,6 +26,14 @@ internal sealed partial class SettingsWindow
                 Config.Save();
             }
 
+            // Not one to hold: one press and the mouse pets and holds without a key, until the next press.
+            var touch = Config.TouchKey;
+            if (Ui.ChoiceRow("Touch without a key", "Press once: clicks on others pet and hold, no key needed. Press again to give the mouse back. /entwine touch does too.", ref touch, CompanionWheel.KeyNames))
+            {
+                Config.TouchKey = touch;
+                Config.Save();
+            }
+
             Ui.RowLine();
             Ui.Section("Companions");
             var wheel = Config.WheelKey;

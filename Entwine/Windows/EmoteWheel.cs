@@ -100,27 +100,12 @@ internal sealed class EmoteWheel : Window
     public void PollKey()
     {
         var key = plugin.Configuration.WheelKey;
-        var down = key != 0 && Down(key) && !plugin.Acts.Typing();
+        var down = key != 0 && KeyPoll.Down(key) && !plugin.Acts.Typing();
         if (down && !keyWasDown && !IsOpen && plugin.Configuration.Companions is { Count: > 0 })
             Open(ImGui.GetMousePos(), true);
         keyWasDown = down;
     }
 
-    /// <summary> Whether the chosen key is held, as ImGui sees the keyboard and mouse. </summary>
-    private static bool Down(int key)
-    {
-        var io = ImGui.GetIO();
-        return key switch
-        {
-            1 => io.KeyAlt && ImGui.IsKeyDown(ImGuiKey.Q),
-            2 => io.KeyAlt && ImGui.IsKeyDown(ImGuiKey.E),
-            3 => io.KeyCtrl && ImGui.IsKeyDown(ImGuiKey.Q),
-            4 => io.KeyCtrl && ImGui.IsKeyDown(ImGuiKey.E),
-            5 => ImGui.IsMouseDown((ImGuiMouseButton)3),
-            6 => ImGui.IsMouseDown((ImGuiMouseButton)4),
-            _ => false,
-        };
-    }
 
     public override void PreDraw()
     {

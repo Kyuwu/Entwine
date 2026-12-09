@@ -558,12 +558,14 @@ internal sealed partial class PartsEditor
         if (!mine)
             return;
 
-        // Without a key: the rings stay on for as long as this card is on screen and the button is lit.
+        // Without a key: on until it is pressed again, also with this card shut. /entwine touch, its key and the
+        // server info bar flip the same.
         if (RowToggle("keep-on", FontAwesomeIcon.HandRock, acts.KeepOn, buttonX, live,
-                acts.KeepOn ? "Keep on: press again to give the mouse back to the game." : "Keep on: use the mouse on others without holding a key, until you press it again."))
+                acts.KeepOn
+                    ? "Keep on: press again to give the mouse back to the game."
+                    : "Keep on: use the mouse on others without holding a key, until you press it again. It stays on with this window shut.\n"
+                      + "Also /entwine touch, a key (Settings, Keys), or shift-click Entwine in the server info bar."))
             acts.KeepOn = !acts.KeepOn;
-        if (acts.KeepOn)
-            acts.MarkShown();
 
         if (RowSwitch("##acts", ref on, switchX))
         {
@@ -739,6 +741,10 @@ internal sealed partial class PartsEditor
         var indent = 29f * S;
         ImGui.Indent(indent);
         Ui.Wrapped(placer.Message.Length > 0 ? placer.Message : "Drag a pink handle onto a blue ring in the game.", Theme.Blue);
+
+        // The one place that has no ring here: it is for the mouse, under Pet and hold.
+        if (placer.ShaftOffered)
+            Ui.Wrapped("The penis has no ring: hands aren't placed there. Pet or hold it with the mouse instead (Pet and hold, above).", Theme.Muted);
 
         GatherWithoutPlaces(member);
         if (withoutPlaces.Count > 0)

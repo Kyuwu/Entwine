@@ -252,27 +252,12 @@ internal sealed class IntimateService : IDisposable
     private void PollKey(bool live)
     {
         var key = plugin.Configuration.IntimateKey;
-        var down = live && key != 0 && Down(key) && !plugin.Acts.Typing();
+        var down = live && key != 0 && KeyPoll.Down(key) && !plugin.Acts.Typing();
         if (down && !keyWasDown)
             Window.IsOpen = !Window.IsOpen;
         keyWasDown = down;
     }
 
-    /// <summary> Whether a key of Companions.CompanionWheel.KeyNames is held, as ImGui sees the keyboard and the mouse. </summary>
-    private static bool Down(int key)
-    {
-        var io = ImGui.GetIO();
-        return key switch
-        {
-            1 => io.KeyAlt && ImGui.IsKeyDown(ImGuiKey.Q),
-            2 => io.KeyAlt && ImGui.IsKeyDown(ImGuiKey.E),
-            3 => io.KeyCtrl && ImGui.IsKeyDown(ImGuiKey.Q),
-            4 => io.KeyCtrl && ImGui.IsKeyDown(ImGuiKey.E),
-            5 => ImGui.IsMouseDown((ImGuiMouseButton)3),
-            6 => ImGui.IsMouseDown((ImGuiMouseButton)4),
-            _ => false,
-        };
-    }
 
     /// <summary>
     /// Brings the menu back, as /entwine intimate does; after the user left, intimate mode starts again by itself

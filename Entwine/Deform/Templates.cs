@@ -216,7 +216,7 @@ public static class PartTemplates
         new PartTemplate { Id = InnerThighs, Label = "Inner thighs", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_asi_a_l", "j_asi_b_l", "j_asi_a_r", "j_asi_b_r"],
             Description = "A hand on the inside of either thigh, high up." },
         new PartTemplate { Id = Shaft, Label = "Penis", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Rests = false, Movable = false, Needs = ["iv_ochinko_a", "iv_ochinko_b"],
-            Description = "A hand round the penis, to stroke or hold it. It follows the penis as it bends. Needs the penis part on." },
+            Description = "A hand round the penis, to stroke or hold it with the mouse (Pet and hold). It follows the penis as it bends. Hands aren't placed here and don't rest here by themselves. Needs the penis part on." },
     ];
 
     /// <summary> True for a ready-made part that is for adults only; see <see cref="PartTemplate.Adult"/>. </summary>

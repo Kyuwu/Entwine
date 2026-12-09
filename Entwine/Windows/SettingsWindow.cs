@@ -320,6 +320,15 @@ internal sealed partial class SettingsWindow : Window
                 Config.LinkWith = (LinkWith)whom;
                 Config.Save();
             }
+
+            Ui.RowLine();
+            Ui.Section("Quick access");
+            var bar = Config.ServerBar;
+            if (Ui.SwitchRow("Show in the server info bar", "At the top right of the screen. Click: on or off. Right-click: this plugin's window. Shift-click: touch without a key.", ref bar))
+            {
+                Config.ServerBar = bar;
+                Config.Save();
+            }
         }
 
         Ui.EndCard();
@@ -777,6 +786,7 @@ internal sealed partial class SettingsWindow : Window
             Command("/entwine guide", "starts the guide");
             Command("/entwine changelog", "shows what's new");
             Command("/entwine wheel", "opens the companion emote wheel");
+            Command("/entwine touch", "pet and hold without a key, or stop");
             Command("/entwine sync", "puts their animation in step with yours");
             Command("/entwine lineup", "draws them on your spot, or lets go");
             Command("/entwine lineup reset", "clears the nudges");

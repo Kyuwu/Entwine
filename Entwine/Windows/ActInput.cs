@@ -131,21 +131,44 @@ internal sealed partial class ActInput
     private Press? press;
     private long lastMark;
     private static int serial;
-    private long cardFrame = -100;
+    private bool touchKeyWasDown;
 
     public ActInput(Plugin plugin) => this.plugin = plugin;
 
     /// <summary> True while the user is typing somewhere, so a held key is part of what they type. Set by whoever hosts this; never typing unless told. </summary>
     public Func<bool> Typing { get; set; } = static () => false;
 
-    /// <summary> It stays on without a key held, for as long as the card that says so is on screen. </summary>
+    /// <summary>
+    /// It stays on without a key held, until switched off again: by the button on the Touch card, /entwine touch, its
+    /// key or the server info bar. Never while typing or in combat, as with the keys.
+    /// </summary>
     public bool KeepOn { get; set; }
 
     /// <summary> What it is doing, in a few words, for the window. </summary>
     public string Status { get; private set; } = string.Empty;
 
-    /// <summary> Called by the card that holds the "keep on" button, every frame it is drawn. Without it on screen, only the keys switch this on. </summary>
-    public void MarkShown() => cardFrame = ImGui.GetFrameCount();
+    /// <summary> Switches <see cref="KeepOn"/> over. Null when it did; otherwise why it could not, in a few words. Switching it off always works. </summary>
+    public string? FlipKeepOn()
+    {
+        var config = plugin.Configuration;
+        if (!KeepOn && !config.Enabled)
+            return "Entwine is off. Switch it on first.";
+        if (!KeepOn && !config.ActsEnabled)
+            return "Pet and hold is off. Switch it on in the Touch tab.";
+
+        KeepOn = !KeepOn;
+        return null;
+    }
+
+    /// <summary> Every frame, before the windows: the key that flips <see cref="KeepOn"/>, if one is chosen. Dead while the user types. </summary>
+    public void PollKey()
+    {
+        var key = plugin.Configuration.TouchKey;
+        var down = key != 0 && KeyPoll.Down(key) && !Typing();
+        if (down && !touchKeyWasDown)
+            plugin.FlipTouch(inChat: false);
+        touchKeyWasDown = down;
+    }
 
     /// <summary> 0 while off, 1 for one hand, 2 for both hands. </summary>
     private int Mode()
@@ -161,8 +184,6 @@ internal sealed partial class ActInput
         if (Down(config.ActKey))
             return 1;
 
-        if (ImGui.GetFrameCount() - cardFrame > 1)
-            KeepOn = false;
         return KeepOn ? 1 : 0;
     }
 

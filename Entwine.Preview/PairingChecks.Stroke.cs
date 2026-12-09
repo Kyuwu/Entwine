@@ -160,7 +160,6 @@ internal static partial class PairingChecks
                 }
 
                 game.Plugin.Acts.KeepOn = true;
-                game.Plugin.Acts.MarkShown();
                 game.Plugin.Acts.DrawOverlay();
                 list.AddText(new Vector2(14, 12), 0xFFFFFFFF, caption);
                 var mouse = ImGui.GetMousePos();

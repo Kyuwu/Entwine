@@ -47,6 +47,12 @@ internal sealed class HandPlacer
     /// <summary> What happened last, in words, for the card to show. </summary>
     public string Message { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// Someone here offers the penis, which is for petting and holding with the mouse only: no hand is placed there and
+    /// it has no ring, so the card says where to go for it instead.
+    /// </summary>
+    public bool ShaftOffered { get; private set; }
+
     public void Toggle()
     {
         Active = !Active;
@@ -202,6 +208,7 @@ internal sealed class HandPlacer
         handles.Clear();
         rings.Clear();
         bare.Clear();
+        ShaftOffered = false;
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
@@ -232,7 +239,9 @@ internal sealed class HandPlacer
                 var offers = false;
                 foreach (var spot in other.Runtime.Spots)
                 {
-                    if (!spot.Setup.Enabled || !spot.Found || (spot.Adult && (!plugin.Configuration.AdultContent || mine.Runtime.NoAdult || other.Runtime.NoAdult)))
+                    var adultOut = spot.Adult && (!plugin.Configuration.AdultContent || mine.Runtime.NoAdult || other.Runtime.NoAdult);
+                    ShaftOffered |= spot.IsShaft && spot.Found && !adultOut && (spot.Setup.Pet || spot.Setup.Grab);
+                    if (!spot.Setup.Enabled || !spot.Found || adultOut)
                         continue;
 
                     offers = true;
