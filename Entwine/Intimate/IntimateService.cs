@@ -212,6 +212,16 @@ internal sealed class IntimateService : IDisposable
     /// <summary> True while anything of intimate mode is on, or still fading from the bodies. With the gate held. </summary>
     public bool Busy => busy || State.Active || State.Shown > 0f;
 
+    /// <summary> Whether intimate mode is going on now, and with whom: for the window, which says so under its switch. Any thread. </summary>
+    public (bool Running, string With) Status
+    {
+        get
+        {
+            lock (gate)
+                return (State.Active, State.Active ? partnerName : string.Empty);
+        }
+    }
+
     /// <summary>
     /// True while intimate mode could begin any moment (allowed, and a plug is in), is on or still shows, and for
     /// <see cref="EngagedFor"/> seconds after: only then does pairing listen to the partner's screen for it. Any thread.

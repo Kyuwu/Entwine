@@ -421,6 +421,7 @@ internal sealed unsafe class FakeGame
             engine.MouthFaces = Config.AdultContent && Config.IntimateMode;
             engine.LinkWith = Config.LinkWith;
             engine.AllowActs = Config.ActsEnabled;
+            engine.AllowSelfActs = Config.ActsOnSelf;
 
             // As the deformer does before every step: intimate mode goes by what the last step left.
             Deformer.StepIntimate(Config, Config.Enabled, true, dt);

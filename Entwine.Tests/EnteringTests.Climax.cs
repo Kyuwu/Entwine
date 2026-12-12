@@ -241,8 +241,8 @@ internal static partial class EnteringTests
     }
 
     /// <summary>
-    /// The six moments a sound and an effect would go by (none is built yet): when the swelling of each pulse is at the
-    /// tip. Only the numbers and where they come from; whoever plays something hangs it on Climax.PulseAt and Climax.TipAt.
+    /// The six moments the climax sound plays: when the swelling of each pulse is at the tip. Only the numbers and where
+    /// they come from (Climax.PulseAt and Climax.TipAt).
     /// </summary>
     private static void ClimaxCueMoments(T t)
     {

@@ -1,0 +1,167 @@
+# Releases Entwine from a version tag.
+#
+#   1. Set <Version> in Entwine/Entwine.csproj and add the entry at the top of Entwine/changelog.json.
+#   2. Commit and push.
+#   3. git tag v1.2.3.0 && git push origin v1.2.3.0
+#
+# The workflow checks that the tag, the csproj and the changelog say the same version, builds the plugin, runs the
+# offline checks, publishes the release with latest.zip and notes from the changelog, and brings repo.json on main
+# up to date (AssemblyVersion, TestingAssemblyVersion, LastUpdate) when it is not already.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (it must exist), e.g. v1.2.0.0'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Versions agree
+        id: version
+        shell: python
+        run: |
+          import json, os, re, sys
+          tag = os.environ["TAG"]
+          version = tag[1:] if tag.startswith("v") else tag
+          csproj = open("Entwine/Entwine.csproj", encoding="utf-8-sig").read()
+          found = re.search(r"<Version>([^<]+)</Version>", csproj)
+          changelog = json.load(open("Entwine/changelog.json", encoding="utf-8-sig"))
+          top = changelog["versions"][0]
+          problems = []
+          if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", version):
+              problems.append(f"tag {tag} is not v<major>.<minor>.<patch>.<build>")
+          if not found or found.group(1) != version:
+              problems.append(f"Entwine.csproj says {found.group(1) if found else 'no version'}, the tag {version}")
+          if top["number"] != version:
+              problems.append(f"the newest changelog entry is {top['number']}, the tag {version}")
+          if len(top.get("tagline", "")) > 42:
+              problems.append("the changelog tagline is longer than 42 characters")
+          text = open("Entwine/changelog.json", encoding="utf-8").read()
+          if any(ord(c) > 127 for c in text):
+              problems.append("changelog.json has characters outside ASCII")
+          for p in problems:
+              print(f"::error::{p}")
+          if problems:
+              sys.exit(1)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={version}\n")
+          # Release notes from the newest changelog entry.
+          lines = [f"**{top['tagline']}**", ""]
+          for section in top.get("sections", []):
+              lines.append(f"### {section['title']}")
+              lines += [f"- {item}" for item in section.get("items", [])]
+              lines.append("")
+          open(os.path.join(os.environ["RUNNER_TEMP"], "notes.md"), "w", encoding="utf-8").write("\n".join(lines))
+
+      - name: Get Dalamud
+        shell: pwsh
+        run: |
+          $dalamud = Join-Path $env:RUNNER_TEMP 'dalamud'
+          Invoke-WebRequest -Uri 'https://goatcorp.github.io/dalamud-distrib/latest.zip' -OutFile (Join-Path $env:RUNNER_TEMP 'dalamud.zip')
+          Expand-Archive -Path (Join-Path $env:RUNNER_TEMP 'dalamud.zip') -DestinationPath $dalamud -Force
+          "DALAMUD_HOME=$dalamud\" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build the plugin
+        shell: pwsh
+        run: dotnet build Entwine/Entwine.csproj -c Release
+
+      - name: Offline checks
+        shell: pwsh
+        run: |
+          dotnet build Entwine.Tests/Entwine.Tests.csproj -c Release
+          ./Entwine.Tests/bin/Release/net10.0/Entwine.Tests.exe
+          if ($LASTEXITCODE -ne 0) { throw "the offline checks failed" }
+
+      - name: The package is right
+        shell: python
+        run: |
+          import json, sys, zipfile
+          version = "${{ steps.version.outputs.version }}"
+          path = "Entwine/bin/Release/Entwine/latest.zip"
+          with zipfile.ZipFile(path) as z:
+              names = set(z.namelist())
+              manifest = json.loads(z.read("Entwine.json").decode("utf-8-sig"))
+          missing = [n for n in ("Entwine.dll", "Entwine.json", "NAudio.Core.dll", "NAudio.WinMM.dll", "NVorbis.dll") if n not in names]
+          if missing:
+              print(f"::error::latest.zip lacks {', '.join(missing)}")
+              sys.exit(1)
+          if manifest.get("AssemblyVersion") != version:
+              print(f"::error::latest.zip says {manifest.get('AssemblyVersion')}, the tag {version}")
+              sys.exit(1)
+          print(f"latest.zip: {len(names)} files, version {version}")
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = Join-Path $env:RUNNER_TEMP 'notes.md'
+          $title = "Entwine ${{ steps.version.outputs.version }}"
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG Entwine/bin/Release/Entwine/latest.zip --clobber
+          } else {
+            gh release create $env:TAG Entwine/bin/Release/Entwine/latest.zip --title $title --notes-file $notes --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) { throw "publishing failed" }
+
+      - name: Switch to main
+        shell: pwsh
+        run: |
+          git fetch origin main
+          git checkout -B main origin/main
+
+      - name: repo.json says the new version
+        shell: python
+        run: |
+          import json, re, time
+          version = "${{ steps.version.outputs.version }}"
+          text = open("repo.json", encoding="utf-8-sig").read()
+          entry = json.loads(text)[0]
+          if entry["AssemblyVersion"] == version and entry["TestingAssemblyVersion"] == version:
+              print("repo.json already says " + version)
+          else:
+              text = re.sub(r'("AssemblyVersion":\s*)"[^"]*"', r'\g<1>"' + version + '"', text, count=1)
+              text = re.sub(r'("TestingAssemblyVersion":\s*)"[^"]*"', r'\g<1>"' + version + '"', text, count=1)
+              text = re.sub(r'("LastUpdate":\s*)\d+', r'\g<1>' + str(int(time.time())), text, count=1)
+              json.loads(text)
+              open("repo.json", "w", encoding="utf-8", newline="").write(text)
+              print("repo.json now says " + version)
+
+      - name: Push repo.json
+        shell: pwsh
+        run: |
+          git diff --quiet -- repo.json
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "repo.json: ${{ steps.version.outputs.version }}" -- repo.json
+          git push origin main
+          if ($LASTEXITCODE -ne 0) { throw "pushing repo.json failed" }

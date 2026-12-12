@@ -65,6 +65,12 @@ public class Configuration : IPluginConfiguration
     public int ActRings { get; set; } = 1;
 
     /// <summary>
+    /// Petting and holding the user's own body with the mouse, as others' (see Windows.ActInput): only where its own
+    /// hands reach, never an arm. Only counts while <see cref="ActsEnabled"/> is on. Off until the user switches it on.
+    /// </summary>
+    public bool ActsOnSelf { get; set; } = false;
+
+    /// <summary>
     /// Adult content: plugs and sockets, the adult places to touch, and anything else for adults. Off, which it is
     /// until the user switches it on, all of it is hidden, does nothing, and is not passed on to pairs.
     /// </summary>
@@ -119,6 +125,56 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> After this many minutes at a pace a climax comes by itself, with the build-up above; 0 for never, as to begin with. </summary>
     public float ClimaxTimer { get; set; } = 0f;
+
+    /// <summary> In intimate mode, a plap at the deepest point of each stroke (a wet one in a mouth) and a gush with each pulse of a climax, played by the plugin (Sound.SoundService). On to begin with. </summary>
+    public bool IntimateSounds { get; set; } = true;
+
+    /// <summary> How loud those sounds are, 0 to 1, on top of the game's own sound effect volume. </summary>
+    public float IntimateVolume { get; set; } = 0.7f;
+
+    /// <summary> Where intimate mode's plaps come from: a mod's own or else the stand-ins, the user's own files, or none. </summary>
+    public SoundSource PlapSound { get; set; } = SoundSource.Default;
+
+    /// <summary> The same for a mouth's sounds. </summary>
+    public SoundSource MouthSound { get; set; } = SoundSource.Default;
+
+    /// <summary> The same for the sounds with each pulse of a climax. </summary>
+    public SoundSource CumSound { get; set; } = SoundSource.Default;
+
+    /// <summary> The user's own sound files for plaps, picked in the settings (WAV, Ogg, MP3 or .scd): one of them plays at random each time. </summary>
+    public List<string> PlapFiles { get; set; } = new();
+
+    /// <summary> The same for a mouth's sounds. </summary>
+    public List<string> MouthFiles { get; set; } = new();
+
+    /// <summary> The same for the sounds with each pulse of a climax. </summary>
+    public List<string> CumFiles { get; set; } = new();
+
+    /// <summary> Where one kind of intimate mode's sounds come from. </summary>
+    internal SoundSource SourceOf(Sound.SoundKind kind) => kind switch
+    {
+        Sound.SoundKind.Plap => PlapSound,
+        Sound.SoundKind.Mouth => MouthSound,
+        _ => CumSound,
+    };
+
+    internal void SetSource(Sound.SoundKind kind, SoundSource source)
+    {
+        if (kind == Sound.SoundKind.Plap)
+            PlapSound = source;
+        else if (kind == Sound.SoundKind.Mouth)
+            MouthSound = source;
+        else
+            CumSound = source;
+    }
+
+    /// <summary> The user's own files for one kind of intimate mode's sounds. </summary>
+    internal List<string> FilesOf(Sound.SoundKind kind) => kind switch
+    {
+        Sound.SoundKind.Plap => PlapFiles,
+        Sound.SoundKind.Mouth => MouthFiles,
+        _ => CumFiles,
+    };
 
     /// <summary> Who the parts of the user's own character may link with. Everybody in the scene, as before this setting. </summary>
     public LinkWith LinkWith { get; set; } = LinkWith.Everyone;
@@ -351,6 +407,15 @@ public class Configuration : IPluginConfiguration
         }
         ClimaxBuildUp = float.IsFinite(ClimaxBuildUp) ? Math.Clamp(ClimaxBuildUp, Intimate.ClimaxPlan.BuildLeast, Intimate.ClimaxPlan.BuildMost) : Deform.Climax.BuildFor;
         ClimaxTimer = float.IsFinite(ClimaxTimer) ? Math.Clamp(ClimaxTimer, 0f, Intimate.ClimaxPlan.TimerMost) : 0f;
+        PlapSound = Enum.IsDefined(PlapSound) ? PlapSound : SoundSource.Default;
+        MouthSound = Enum.IsDefined(MouthSound) ? MouthSound : SoundSource.Default;
+        CumSound = Enum.IsDefined(CumSound) ? CumSound : SoundSource.Default;
+        foreach (var files in new[] { PlapFiles ??= new(), MouthFiles ??= new(), CumFiles ??= new() })
+        {
+            files.RemoveAll(string.IsNullOrWhiteSpace);
+            if (files.Count > Sound.SoundFiles.MostFiles)
+                files.RemoveRange(Sound.SoundFiles.MostFiles, files.Count - Sound.SoundFiles.MostFiles);
+        }
         ActRings = Math.Clamp(ActRings, 0, Windows.ActInput.RingNames.Length - 1);
         ToySettings ??= [];
         ToySettings.RemoveAll(setting => setting == null);
@@ -546,4 +611,17 @@ public class Configuration : IPluginConfiguration
         Written++;
         Plugin.PluginInterface.SavePluginConfig(this);
     }
+}
+
+/// <summary> Where one kind of intimate mode's sounds come from. </summary>
+public enum SoundSource
+{
+    /// <summary> A Penumbra mod's own sound file, else Entwine's stand-ins. </summary>
+    Default,
+
+    /// <summary> The user's own files, picked in the settings. </summary>
+    Files,
+
+    /// <summary> None of this kind. </summary>
+    Off,
 }

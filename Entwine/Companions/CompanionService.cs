@@ -46,13 +46,13 @@ internal readonly record struct CompanionView(bool Out, bool ComingBack, bool Dr
 /// Only a character that was made here, and is still the one in its slot under its own name, is ever deleted.
 ///
 /// A companion's look is put on through Glamourer, Penumbra and Customize+ until it is on (see <see cref="LookPlan"/>),
-/// and every redraw of its body is seen and finished here (see <see cref="WatchBody"/>). It can be targeted like any
-/// character, looks at the user when it is set to (the link engine turns its head, see Deform.Gaze), plays emotes
-/// and the game's poses, and can stand exactly in the user's place for an emote (see <see cref="StandIn"/>).
+/// and every redraw of its body is seen and finished here (see <see cref="WatchBody"/>). It cannot be targeted, looks
+/// at the user when it is set to (the link engine turns its head, see Deform.Gaze), plays emotes and the game's poses,
+/// and can stand exactly in the user's place for an emote (see <see cref="StandIn"/>).
 ///
 /// Everything here runs on the game's main thread; the windows ask through <see cref="Ask"/> and it happens in the
 /// next <see cref="Tick"/>. Only the companion is ever moved, animated or written to, never the user's own character;
-/// the one thing of the user's that is ever set is their target, when they press a companion's Target button.
+/// the one thing of the user's that is ever changed is their target, cleared when it lands on a companion.
 /// </summary>
 internal sealed unsafe partial class CompanionService : IDisposable
 {

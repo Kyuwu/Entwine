@@ -17,7 +17,8 @@ namespace Entwine.Deform;
 /// <param name="SwellDepth"> How far the surface stands out from that bone, along the way the place faces. </param>
 /// <param name="Vertices"> How many vertices spoke for it. </param>
 /// <param name="Source"> Which of the models the top of the surface comes from: its place in the list the measure was made from. </param>
-internal readonly record struct PlaceMeasure(float Depth, Vector3 Aside, float Round, float Rise, string SwellBone, float SwellDepth, int Vertices, int Source);
+/// <param name="Profile"> A round part: where its outer skin is all round its top (see <see cref="SkinProfile"/>). Null where that was not measured. </param>
+internal readonly record struct PlaceMeasure(float Depth, Vector3 Aside, float Round, float Rise, string SwellBone, float SwellDepth, int Vertices, int Source, SkinProfile? Profile = null);
 
 /// <summary> The measured places of one body, by the place they are for. Made once and never changed, so any thread may read it. </summary>
 internal sealed class BodySurface
@@ -50,6 +51,16 @@ internal sealed class BodySurface
 
     /// <summary> How many bones of a penis's chain have a measured thickness. </summary>
     public int ShaftCount => shaft.Count;
+
+    /// <summary> How many shown vertices the penis chain's bones carry on the body's models, as SurfaceMeasure.Shaft counted them; -1 where it was not counted. </summary>
+    public int ShaftSkin { get; set; } = -1;
+
+    /// <summary>
+    /// True where every model of the body was read and none shows a penis on the penis chain, nor anything out in front
+    /// where an erect one stands (SurfaceMeasure.ShaftFront): a penis plug then takes no part (LinkEngine.Undrawn),
+    /// however its bones move. False where that could not be told.
+    /// </summary>
+    public bool ShaftHidden { get; set; }
 
     private readonly Dictionary<string, float> across = new(StringComparer.Ordinal);
 
@@ -467,8 +478,49 @@ internal static class SurfaceMeasure
         return measure;
     }
 
-    /// <summary> As few vertices round one bone of a penis's chain as its thickness there is measured from. </summary>
-    private const int ShaftLeast = 12;
+    /// <summary> As few vertices round one bone of a penis's chain as its thickness there is measured from; and fewer than this on the whole chain is no penis shown. </summary>
+    internal const int ShaftLeast = 12;
+
+    /// <summary> How near the outer part of an erect penis's line at rest skin counts for <see cref="ShaftFront"/>, in metres. </summary>
+    internal const float FrontNear = 0.05f;
+
+    /// <summary>
+    /// How many vertices lie near the line an erect penis has at rest, from the fourth bone of its chain to its last:
+    /// out in front of the body, where only a penis is (one on bones of its own: rigid on the waist, a strap-on) or
+    /// clothes that stand out (a loose skirt). Any bone's skin counts. Where none is, no erect penis is there at all.
+    /// -1 where the skeleton has no such chain.
+    /// </summary>
+    public static int ShaftFront(SurfaceCloud cloud, BindPose bind)
+    {
+        var line = new List<Vector3>();
+        for (var i = 3; i < SurfaceRules.ShaftChain.Length; i++)
+        {
+            if (bind.TryGet(SurfaceRules.ShaftChain[i], out var at))
+                line.Add(at);
+        }
+
+        if (line.Count < 2)
+            return -1;
+
+        var near = 0;
+        for (var v = 0; v < cloud.At.Count; v++)
+        {
+            var p = cloud.At[v];
+            for (var i = 0; i + 1 < line.Count; i++)
+            {
+                var ab = line[i + 1] - line[i];
+                var span = ab.LengthSquared();
+                var t = span > 1e-10f ? Math.Clamp(Vector3.Dot(p - line[i], ab) / span, 0f, 1f) : 0f;
+                if (Vector3.DistanceSquared(p, line[i] + ab * t) <= FrontNear * FrontNear)
+                {
+                    near++;
+                    break;
+                }
+            }
+        }
+
+        return near;
+    }
 
     /// <summary>
     /// How thick a penis is round each bone of its chain, from the skin its chain's bones carry: how far that skin is
@@ -529,6 +581,11 @@ internal static class SurfaceMeasure
                     sides[bone].Add(Vector3.Dot(p - (from + (to - from) * bestT), Vector3.Normalize(side)));
             }
         }
+
+        var skin = 0;
+        foreach (var list in near)
+            skin += list.Count;
+        into.ShaftSkin = skin;
 
         var found = new float[chain.Count];
         var any = 0;
@@ -713,11 +770,13 @@ internal static class SurfaceMeasure
                 (source, mostVotes) = (candidate, votes);
         }
 
-        return new PlaceMeasure(depthThere, aside, round, rise, swell, MathF.Max(swellDepth, 0f), picked.Count, source);
+        // Where its outer skin is all round the top, past what one ball says.
+        var profile = SkinProfile.Build(cloud, picked, depths, anchor, outward, aside, depthThere, round, share);
+        return new PlaceMeasure(depthThere, aside, round, rise, swell, MathF.Max(swellDepth, 0f), picked.Count, source, profile);
     }
 
     /// <summary> Two directions at right angles to a third and to each other, unit length. </summary>
-    private static (Vector3 One, Vector3 Two) Across(Vector3 direction)
+    internal static (Vector3 One, Vector3 Two) Across(Vector3 direction)
     {
         var one = Vector3.Cross(direction, MathF.Abs(direction.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX);
         one = Vector3.Normalize(one);
@@ -908,11 +967,34 @@ internal sealed class SurfaceJob
 
     /// <summary> Its places, as they were when the job was made: copies, which nobody changes. </summary>
     public readonly List<SpotSetup> Spots = new();
+
+    /// <summary> It has a penis plug switched on: the penis is measured, also without a penis place, so it is known whether one is shown. </summary>
+    public bool PenisPlug;
 }
 
 /// <summary> Measures a body from what was gathered about it, and says in plain words what it did. No game types: files come in through <c>read</c>. </summary>
 internal static class SurfaceWork
 {
+    /// <summary> Why a model was not read when its file is not on the disk (and it was never read before it went). </summary>
+    public const string NotThere = "the file is not there";
+
+    /// <summary>
+    /// The path of a file the game loaded, from the bytes of its name: UTF-8, as Penumbra writes it (a mod's folder
+    /// may have any letter or sign in its name), without the "|collection|" Penumbra puts before a path it resolved.
+    /// </summary>
+    public static string FilePath(ReadOnlySpan<byte> name)
+    {
+        var path = System.Text.Encoding.UTF8.GetString(name);
+        if (path.Length > 0 && path[0] == '|')
+        {
+            var end = path.IndexOf('|', 1);
+            if (end > 0)
+                return path[(end + 1)..];
+        }
+
+        return path;
+    }
+
     /// <summary> The file's own name, without the folders it lies in: all that is ever written down of a path. </summary>
     public static string NameOf(string path)
     {
@@ -937,6 +1019,7 @@ internal static class SurfaceWork
             hasShaft |= spot.Template == PartTemplates.Shaft;
         }
 
+        hasShaft |= job.PenisPlug;
         if (hasShaft)
             places++;
 
@@ -958,6 +1041,7 @@ internal static class SurfaceWork
         var cloud = new SurfaceCloud();
         var names = new List<string>();
         var without = 0;
+        var unread = 0;
         foreach (var seen in job.Models)
         {
             // A sync plugin's files go by made-up names: the game's own file it stands in for says more.
@@ -968,7 +1052,9 @@ internal static class SurfaceWork
             var (model, why) = read(seen.Path);
             if (model == null)
             {
+                // The game has it loaded, so it may show anything: a penis too.
                 said.Add($"{name}: could not be read ({why}): left out");
+                unread++;
                 continue;
             }
 
@@ -1044,7 +1130,8 @@ internal static class SurfaceWork
             if (measure.Aside.Length() >= 0.001f)
                 line += $", middle moved {measure.Aside.Length() * 100f:F1} cm to where it stands out furthest";
             if (measure.Round > 0f)
-                line += $", round as a ball of {measure.Round * 100f:F1} cm" + (measure.Rise > 0f ? $" that stands {measure.Rise * 100f:F1} cm out of the body" : string.Empty);
+                line += $", round as a ball of {measure.Round * 100f:F1} cm" + (measure.Rise > 0f ? $" that stands {measure.Rise * 100f:F1} cm out of the body" : string.Empty)
+                        + (measure.Profile != null ? $", outer skin up to {measure.Profile.Above * 100f:F1} cm above the ball" : string.Empty);
             else if (SurfaceRules.For(spot.Template).Kind == SurfaceRules.Kind.Round)
                 line += ", how round it is could not be told";
             line += $", {measure.Vertices} vertices";
@@ -1057,9 +1144,30 @@ internal static class SurfaceWork
         if (hasShaft)
         {
             if (SurfaceMeasure.Shaft(cloud, job.Bind, surface, out var shaftWhy) is { } shaftLine)
+            {
                 said.Add($"the penis: {shaftLine}");
+            }
+            else if (surface.ShaftSkin is >= 0 and < SurfaceMeasure.ShaftLeast && SurfaceMeasure.ShaftFront(cloud, job.Bind) is var front and >= SurfaceMeasure.ShaftLeast)
+            {
+                // No skin on the chain, but skin out in front where an erect penis is: one on bones of its own, or
+                // clothes that stand out. Which it is cannot be told, so the plug takes part as it always did.
+                said.Add($"the penis: none on the chain, but {front} vertices stand out where one is (a penis on other bones, or clothes), so a penis plug takes part");
+            }
+            else if (surface.ShaftSkin is >= 0 and < SurfaceMeasure.ShaftLeast && unread == 0)
+            {
+                // Every model was read and none has skin on the chain that moves an erect penis, nor anything out in front
+                // where one is: one switched off, hidden, never put on, or soft (a soft one hangs down on bones of its own).
+                surface.ShaftHidden = true;
+                said.Add("the penis: no erect one is shown on its models, so a penis plug takes no part until one is");
+            }
+            else if (surface.ShaftSkin is >= 0 and < SurfaceMeasure.ShaftLeast)
+            {
+                said.Add($"the penis: no erect one on the models that were read, but {unread} could not be read and may show one, so a penis plug takes part");
+            }
             else
+            {
                 said.Add($"the penis: not measured, how thick it is stays guessed: {shaftWhy}");
+            }
         }
 
         said.Add($"{surface.Count + (surface.ShaftCount > 0 ? 1 : 0)} of {places} places measured");

@@ -789,7 +789,8 @@ internal static class ActWristTests
             var model = new MdlGeometry { Version = MdlGeometry.Version6, Bones = ["j_kosi", "iv_ochinko_a"], Meshes = [mesh] };
             var said = new List<string>();
             var surface = SurfaceWork.Run(job, _ => (model, string.Empty), null, said);
-            t.Check("shaft thickness: with too little of its skin shown, it is not measured and the guess stays", surface is { ShaftCount: 0 } && said.Any(x => x.Contains("penis: not measured")));
+            // As good as none shown: the guess stays, and a penis plug on it takes no part (see PenisShownTests).
+            t.Check("shaft thickness: with too little of its skin shown, it is not measured and the guess stays", surface is { ShaftCount: 0, ShaftHidden: true } && said.Any(x => x.Contains("penis: no erect one is shown")));
         }
     }
 

@@ -97,7 +97,7 @@ internal static class IntimatePace
     public static float Of(int step) => Speeds[Clamp(step)];
 }
 
-/// <summary> What a climax is at one moment: everything the bodies, the toys, the effect and the sound go by. </summary>
+/// <summary> What a climax is at one moment: everything the bodies, the toys and the sound go by. </summary>
 /// <param name="Press"> How far the body whose plug is in presses its hips in, 0 to 1: in as the climax begins, out again in the first seconds after. </param>
 internal readonly record struct ClimaxNow(
     IntimatePhase Phase,
@@ -186,8 +186,8 @@ internal static class Climax
     // ---- one pulse ----
 
     /// <summary>
-    /// When the swelling of a pulse is at the tip, in seconds into the pulse: the moment a sound and an effect would
-    /// go by (7.57, 8.32, 9.18, 10.17, 11.31 and 12.63 s after the press; see PulseCues).
+    /// When the swelling of a pulse is at the tip, in seconds into the pulse: the moment the climax sound plays
+    /// (7.57, 8.32, 9.18, 10.17, 11.31 and 12.63 s after the press; see PulseCues).
     /// </summary>
     public const float TipAt = 0.46875f;
 

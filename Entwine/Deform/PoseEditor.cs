@@ -19,8 +19,8 @@ internal readonly record struct BoneRef(int Partial, int Index)
 }
 
 /// <summary>
-/// Reads and writes the model-space pose of one character for one frame. The only place in the plugin that writes
-/// to the game, and all it writes is bone transforms inside hkaPose.ModelPose.
+/// Reads and writes the model-space pose of one character for one frame: bone transforms inside hkaPose.ModelPose,
+/// which only change how the character is drawn on this screen.
 /// </summary>
 /// <remarks>
 /// The game normally builds every pose anew each frame, so a written bone lasts for one frame. Some setups keep a

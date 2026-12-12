@@ -8,7 +8,7 @@ namespace Entwine.Pairs;
 /// <summary>
 /// What Entwine offers to other plugins. It is made for sync plugins: they ask for the setup of the user's own
 /// character, carry it to the user's pairs by their own means, and hand it to Entwine on the other side for the
-/// character it belongs to. Entwine itself still sends nothing anywhere.
+/// character it belongs to. Entwine itself sends none of this anywhere.
 ///
 /// <code>
 /// Entwine.ApiVersion        ()                       -> (int Major, int Minor)

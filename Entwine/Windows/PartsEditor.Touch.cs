@@ -85,7 +85,7 @@ internal sealed partial class PartsEditor
                 switch (uses[i])
                 {
                     case HandUse.Act:
-                        DrawActRow(rank, mine, name);
+                        DrawActRow(rank, setup, mine, name);
                         break;
                     case HandUse.Placed:
                         DrawPlacedRow(rank, setup, member, mine, live, name);
@@ -151,7 +151,10 @@ internal sealed partial class PartsEditor
         if (mine)
             GuideMarks.Row("touch-places", placesTop);
 
-        // Quick choices: the usual places for a friendly hand, or none. The adult places stay as they are.
+        // Quick choices: every place shown, the usual places for a friendly hand (the adult ones stay as they are), or none.
+        if (Ui.Button("All", FontAwesomeIcon.CheckDouble, tooltip: adult ? "Every place, the ones for adults too." : "Every place."))
+            SetAllPlaces(setup, adult);
+        ImGui.SameLine(0f, 4f * S);
         if (Ui.Button("The usual places", FontAwesomeIcon.Check, tooltip: "Shoulders, upper arms, waist, back and head. Places for adults stay as they are."))
             SetUsualPlaces(setup, true);
         ImGui.SameLine(0f, 4f * S);
@@ -167,6 +170,18 @@ internal sealed partial class PartsEditor
 
     /// <summary> The places "The usual places" switches on. </summary>
     private static readonly string[] UsualPlaces = [PartTemplates.Shoulders, PartTemplates.UpperArms, PartTemplates.Waist, PartTemplates.Back, PartTemplates.Head];
+
+    /// <summary> Every place on that is shown: the adult ones only with <paramref name="adult"/>, as their chips are. </summary>
+    private void SetAllPlaces(CharacterSetup setup, bool adult)
+    {
+        foreach (var template in PartTemplates.Spots)
+        {
+            if (!template.Adult || adult)
+                PartTemplates.SetOffered(setup, template.Id, true);
+        }
+
+        Config.Save();
+    }
 
     /// <summary> On: the usual places on, the rest as they are. Off: every place off, the adult ones too. </summary>
     private void SetUsualPlaces(CharacterSetup setup, bool on)
@@ -283,7 +298,10 @@ internal sealed partial class PartsEditor
 
         Ui.RowLine();
         var soft = setup.Give * 100f;
-        if (Ui.SliderRow("How soft", mine ? "How much your body gives under a hand. 0: not at all." : $"How much {name}'s body gives under a hand. 0: not at all.", ref soft, 0f, 150f, "%.0f %%", out var softDone))
+        if (Ui.SliderRow("How soft", mine
+                ? "How much your body gives and jiggles under a hand or a bump. 0 %: firm. 100 %: normal. 150 %: extra soft."
+                : $"How much {name}'s body gives and jiggles under a hand or a bump. 0 %: firm. 100 %: normal. 150 %: extra soft.",
+                ref soft, 0f, 150f, "%.0f %%", out var softDone))
             setup.Give = Math.Clamp(soft / 100f, 0f, 1.5f);
 
         if (softDone)
@@ -329,7 +347,7 @@ internal sealed partial class PartsEditor
             switch (hand.Use)
             {
                 case HandUse.Act when hand.Act is { } act:
-                    nowAct.Add((hand.Setup.Name, $"{act.Target.Label}'s {act.Spot.Setup.Name.ToLowerInvariant()}"));
+                    nowAct.Add((hand.Setup.Name, ReferenceEquals(act.Target, runtime) ? $"your own {act.Spot.Setup.Name.ToLowerInvariant()}" : $"{act.Target.Label}'s {act.Spot.Setup.Name.ToLowerInvariant()}"));
                     break;
                 case HandUse.Placed when hand.Spot != null:
                     nowPlaced.Add((hand.Setup.Name, hand.Spot.Owner.Label, hand.Spot.Setup.Name.ToLowerInvariant()));
@@ -548,24 +566,32 @@ internal sealed partial class PartsEditor
 
     /// <summary>
     /// The left part of one row: its number in the order, filled in while it has a hand; its name; and what it is
-    /// doing, cut short to end before <paramref name="statusEnd"/> and shown whole under the mouse.
+    /// doing, cut short to end before <paramref name="statusEnd"/> and shown whole under the mouse. A row that is part
+    /// of the one above it (<paramref name="sub"/>) has no ring of its own, only a small line up to that row.
     /// </summary>
-    private void OrderRow(int rank, string label, string tip, bool on, bool active, string status, Vector4 colour, float statusEnd, string? statusTip = null)
+    private void OrderRow(int rank, string label, string tip, bool on, bool active, string status, Vector4 colour, float statusEnd, string? statusTip = null, bool sub = false)
     {
         var start = ImGui.GetCursorPosX();
         var frame = ImGui.GetFrameHeight();
         var corner = ImGui.GetCursorScreenPos();
         var side = 22f * S;
         ImGui.Dummy(new Vector2(side, frame));
-        if (ImGui.IsItemHovered())
+        if (ImGui.IsItemHovered() && !sub)
             Ui.Tooltip(OrderHelp);
 
         var list = ImGui.GetWindowDrawList();
         var centre = corner + new Vector2(side * 0.5f, frame * 0.5f);
         var radius = 8.5f * S;
         var accent = Theme.Blend(0.5f);
+        if (sub)
+        {
+            var ink = Theme.U32(Theme.Faint, 0.8f);
+            var above = corner.Y - ImGui.GetStyle().ItemSpacing.Y - (frame * 0.5f - radius * 0.75f);
+            list.AddLine(new Vector2(centre.X, above), centre, ink, 1.3f * S);
+            list.AddLine(centre, centre + new Vector2(radius, 0f), ink, 1.3f * S);
+        }
         // A ring that fills while the row has a hand; no number: the order is in the help behind the card's title.
-        if (active)
+        else if (active)
             list.AddCircleFilled(centre, radius * 0.75f, Theme.U32(accent), 20);
         else
             list.AddCircle(centre, radius * 0.75f - 0.5f * S, Theme.U32(on ? Theme.Muted : Theme.Faint, 0.8f), 20, 1.3f * S);
@@ -654,7 +680,7 @@ internal sealed partial class PartsEditor
     }
 
     /// <summary> Petting and holding: what the hand's own player does with the mouse, which comes before everything else. </summary>
-    private void DrawActRow(int rank, bool mine, string name)
+    private void DrawActRow(int rank, CharacterSetup setup, bool mine, string name)
     {
         var (buttonX, switchX) = RowControls();
         var rowTop = ImGui.GetCursorScreenPos();
@@ -701,13 +727,48 @@ internal sealed partial class PartsEditor
         }
 
         GuideMarks.Row("touch-acts", rowTop);
+        if (on)
+            DrawSelfRow(setup, switchX, statusEnd);
 
-        // A mailbox from before live boxes passes none of it on: said once here, so nobody waits for a pair to react.
+        // A mailbox from before live boxes passes none of it on: said once here, so nobody waits for a pair to react. Its
+        // words name others: Touch myself, drawn just above it, never goes to pairs.
         if (on && Config.PairingEnabled && plugin.Pairing.State == Pairing.MailboxState.Reachable && !plugin.Pairing.LiveCarried)
         {
             ImGui.Indent(29f * S);
-            Ui.Wrapped("Your pairs don't see this: your mailbox is too old for it. It still works on your screen.", Theme.Faint);
+            Ui.Wrapped(OldMailboxNote, Theme.Faint);
             ImGui.Unindent(29f * S);
+        }
+    }
+
+    /// <summary> The name of the row under Pet and hold for the user's own body. </summary>
+    internal const string SelfRowLabel = "Touch myself";
+
+    /// <summary> Under Pet and hold while the mailbox is too old for live boxes. </summary>
+    private const string OldMailboxNote = "Your pairs don't see you pet and hold them: your mailbox is too old for it. It still works on your screen.";
+
+    private const string SelfHelp = "Pet and hold your own body with the mouse, like you do others. Only the places your hands can reach.";
+
+    /// <summary>
+    /// Under Pet and hold, on the user's own card while that is on: the mouse on the user's own body too. Its words and
+    /// switch line up with the rows'; it has no ring, as it is part of the row above.
+    /// </summary>
+    private void DrawSelfRow(CharacterSetup setup, float switchX, float statusEnd)
+    {
+        var on = Config.ActsOnSelf;
+
+        // The places it goes by are the body's own, whatever others may do there. With only arm places there is nothing to touch.
+        var places = false;
+        foreach (var spot in setup.Spots ?? [])
+            places |= spot.Template is not (PartTemplates.Shoulders or PartTemplates.UpperArms);
+
+        var (text, colour, tip) = !on ? (string.Empty, Theme.Faint, (string?)null)
+            : !places ? ("no places yet", Theme.Warn, "Your places are the ones under \"Where others may touch me\". Switched off there, they still work for you.")
+            : ("where your hands reach", Theme.Muted, null);
+        OrderRow(0, SelfRowLabel, SelfHelp, on, false, text, colour, statusEnd, tip, sub: true);
+        if (RowSwitch("##self", ref on, switchX))
+        {
+            Config.ActsOnSelf = on;
+            Config.Save();
         }
     }
 

@@ -15,7 +15,10 @@ namespace Entwine.Windows;
 /// over the body for as far as its owner allows, and stops at the edge. The left button is the left hand, the right
 /// button the right; with the other key, both hands go to both sides at once. Only allowed skin under the mouse
 /// takes clicks: everywhere else they go to the game as always, so the camera keeps working. Rings on the places
-/// show as a guide to where they are, faint unless the settings say otherwise.
+/// show as a guide to where they are, faint unless the settings say otherwise. With Touch myself on, the user's own
+/// body is skin like that too, while the game draws it, where its own hands reach (see LinkEngine.SelfWhyNot). Where
+/// it and somebody else's both show under the mouse, the one nearer the camera comes first; where the screen does not
+/// tell, somebody else's, unless the user's own is clearly nearer the mouse.
 /// </summary>
 internal sealed partial class ActInput
 {
@@ -36,6 +39,12 @@ internal sealed partial class ActInput
     /// <summary> How far from the mouse a held hand may show, in pixels, before it is looked for anew on whatever allowed skin the mouse is over. </summary>
     private const float HopFrom = 14f;
 
+    /// <summary> How many pixels nearer the mouse a place on the user's own body has to be than one on somebody else, to be the one under it, where the screen does not tell which is nearer the camera. </summary>
+    private const float OwnYield = 8f;
+
+    /// <summary> How many times nearer the camera one point has to show than another to count as in front of it (see <see cref="Closeness"/>). </summary>
+    private const float NearerBy = 1.04f;
+
     private const uint RingColour = 0xFFFFC66C;   // blue, as 0xAABBGGRR: a place on somebody else
     private const uint FaintRing = 0x90FFC66C;
     private const uint GuideRing = 0x58FFC66C;
@@ -48,7 +57,7 @@ internal sealed partial class ActInput
 
     private readonly Plugin plugin;
 
-    /// <summary> One other character, with the skin the user's hands may be on: to pet, and to hold. </summary>
+    /// <summary> One character, with the skin the user's hands may be on: to pet, and to hold. </summary>
     private sealed class Body
     {
         public SceneMember Owner = null!;
@@ -56,6 +65,9 @@ internal sealed partial class ActInput
 
         /// <summary> The two are the same skin: every place switched on for the one is switched on for the other. </summary>
         public bool Same;
+
+        /// <summary> The user's own body. </summary>
+        public bool Own;
     }
 
     /// <summary> A point on somebody's skin as it shows under the mouse. </summary>
@@ -194,9 +206,23 @@ internal sealed partial class ActInput
             {
                 if (press == null)
                 {
-                    // Where everything a place is switched on for is the same, as it mostly is, one look does for both.
+                    // Where everything a place is switched on for is the same, as it mostly is, one look does for both;
+                    // not on the user's own body, which may cover a place somebody else allows only one of the two on.
                     overPat = Probe(hold: false, mouse);
-                    overHold = overPat.Found && overPat.Body.Same ? overPat : Probe(hold: true, mouse);
+                    overHold = overPat.Found && overPat.Body.Same && !overPat.Body.Own ? overPat : Probe(hold: true, mouse);
+
+                    // The user's own body under the mouse for the one and somebody else's for the other: only the one the
+                    // user sees there counts, for both.
+                    if (overPat.Found && overHold.Found && overPat.Body.Own != overHold.Body.Own)
+                    {
+                        var patOwn = overPat.Body.Own;
+                        var (own, other) = patOwn ? (overPat, overHold) : (overHold, overPat);
+                        var ownSeen = InFront(own, other, own) is { Found: true, Body.Own: true };
+                        if (ownSeen == patOwn)
+                            overHold = default;
+                        else
+                            overPat = default;
+                    }
                 }
                 else
                 {
@@ -225,7 +251,7 @@ internal sealed partial class ActInput
                 list.AddCircleFilled(over.At, size, HotFill, 24);
             list.AddCircle(over.At, size, Outline, 24, 4f);
             list.AddCircle(over.At, size, colour, 24, 2f);
-            Label(list, over.At + new Vector2(size + 8f, -9f), Words(over.Spot.Owner.Label, over.Spot.Setup.Name, over.InReach, overPat.Found, overHold.Found, mode == 2));
+            Label(list, over.At + new Vector2(size + 8f, -9f), Words(over.Body.Own ? null : over.Spot.Owner.Label, over.Spot.Setup.Name, over.InReach, overPat.Found, overHold.Found, mode == 2));
         }
         else if (handShown)
         {
@@ -236,12 +262,16 @@ internal sealed partial class ActInput
         }
 
         DrawCatcher(mouse, over, mode);
-        Status = press is { Holding: true } ? $"holding {press.Owner.Name}'s {press.Place.ToLowerInvariant()}" : bodyCount == 0 || rings.Count == 0 ? "nobody near allows it" : string.Empty;
+        Status = press is { Holding: true } ? $"holding {Whose(ReferenceEquals(press.Owner, mine) ? null : press.Owner.Name, press.Place)}"
+            : bodyCount == 0 || rings.Count == 0 ? "nobody near allows it" : string.Empty;
     }
 
-    private static string Words(string who, string place, bool inReach, bool pat, bool hold, bool both)
+    /// <summary> Somebody's place in words, "Mira's left shoulder"; with nobody named, the user's own: "your own belly". </summary>
+    private static string Whose(string? who, string place) => who == null ? $"your own {place.ToLowerInvariant()}" : $"{who}'s {place.ToLowerInvariant()}";
+
+    private static string Words(string? who, string place, bool inReach, bool pat, bool hold, bool both)
     {
-        var whose = $"{who}'s {place.ToLowerInvariant()}";
+        var whose = Whose(who, place);
         if (!inReach)
             return $"{whose}: too far";
 
@@ -310,16 +340,24 @@ internal sealed partial class ActInput
         return true;
     }
 
-    /// <summary> The point on anybody's allowed skin that shows under the mouse, to hold or to pet; the one that faces the user most where two overlap. </summary>
+    /// <summary>
+    /// The point on anybody's allowed skin that shows under the mouse, to hold or to pet; the one that faces the user
+    /// most where two overlap. On the user's own body only where one of its hands gets; where it and somebody else's
+    /// both show there, the one the user sees (see <see cref="InFront"/>).
+    /// </summary>
     private Hit Probe(bool hold, Vector2 mouse, Body? only = null)
     {
-        var best = default(Hit);
+        // The best on somebody else, the best on the user's own body where a hand of its own gets, and the best on the
+        // user's own body at all: what of it shows there, in front of whatever lies behind it, reached or not.
+        Hit other = default, own = default, cover = default;
         for (var b = 0; b < bodyCount; b++)
         {
             var body = bodies[b];
             if (only != null && !ReferenceEquals(body, only))
                 continue;
 
+            ref var best = ref body.Own ? ref own : ref other;
+            var yield = body.Own ? OwnYield : 0f;
             var map = hold ? body.Hold : body.Pat;
             for (var start = 0; start < map.Count; start++)
             {
@@ -374,29 +412,93 @@ internal sealed partial class ActInput
                 if (facing < -0.2f)
                     continue;
 
-                var score = miss - 3f * facing;
+                var score = miss - 3f * facing + yield;
+                var spot = map.Nodes[node].Spot;
+                if (body.Own && (!cover.Found || score < cover.Score))
+                    cover = new Hit { Found = true, Body = body, Spot = spot, World = world, Score = score };
                 if (best.Found && score >= best.Score)
                     continue;
 
                 var twin = map.Twin(node);
-                var spot = map.Nodes[node].Spot;
+                var inReach = Reach(body, spot, world, 1f);
+                if (body.Own && !inReach)
+                    continue;
+
                 best = new Hit
                 {
                     Found = true, Body = body, Spot = spot, Twin = twin >= 0 ? map.Nodes[twin].Spot : null, On = on, World = world,
                     At = shown, AcrossAt = acrossShown, AlongAt = alongShown, Scale = MathF.Max(one.Length(), two.Length()) / Small,
-                    InReach = Reach(world, 1f), Score = score,
+                    InReach = inReach, Score = score,
                 };
             }
 
-            ProbeShafts(body, map, mouse, ref best);
+            ProbeShafts(body, map, mouse, yield, ref best, ref cover);
         }
 
-        return best;
+        return InFront(own, other, cover);
     }
 
-    /// <summary> True when one of the user's hands gets to a point. </summary>
-    private bool Reach(Vector3 world, float margin)
-        => (rightHand != null && LinkEngine.Reaches(rightHand, world, margin)) || (leftHand != null && LinkEngine.Reaches(leftHand, world, margin));
+    /// <summary>
+    /// Of the best place under the mouse on the user's own body (where a hand of its own gets) and the best on somebody
+    /// else, the one the user sees: the one nearer the camera; where the screen does not tell, somebody else's, unless
+    /// the user's own is clearly nearer the mouse. Somebody else's is not seen where the user's own body is in front of
+    /// it (<paramref name="cover"/>: the best on it, reached or not).
+    /// </summary>
+    private static Hit InFront(in Hit own, in Hit other, in Hit cover)
+    {
+        if (!other.Found || (cover.Found && Nearer(cover.World, other.World) > 0))
+            return own;
+        if (!own.Found)
+            return other;
+
+        var nearer = Nearer(own.World, other.World);
+        return nearer > 0 || (nearer == 0 && own.Score < other.Score) ? own : other;
+    }
+
+    /// <summary> 1 where <paramref name="a"/> is clearly nearer the camera than <paramref name="b"/>, -1 where <paramref name="b"/> is, 0 where the screen does not tell. </summary>
+    private static int Nearer(Vector3 a, Vector3 b)
+    {
+        var (near, far) = (Closeness(a), Closeness(b));
+        if (!(near > 0f) || !(far > 0f))
+            return 0;
+
+        return near > far * NearerBy ? 1 : far > near * NearerBy ? -1 : 0;
+    }
+
+    /// <summary>
+    /// How near the camera a point is, as the screen shows it: how many pixels a metre is there, from how much a small
+    /// piece of space there grows on screen, whichever way it is turned. Bigger nearer the camera, and the same for two
+    /// points under the same spot of the screen at the same distance; 0 where it cannot be told.
+    /// </summary>
+    private static float Closeness(Vector3 world)
+    {
+        if (!Shows(world, out var at) || !Plugin.GameGui.WorldToScreen(world + Vector3.UnitX * Small, out var x, out _)
+            || !Plugin.GameGui.WorldToScreen(world + Vector3.UnitY * Small, out var y, out _) || !Plugin.GameGui.WorldToScreen(world + Vector3.UnitZ * Small, out var z, out _))
+            return 0f;
+
+        // How the point on screen moves as the point in the world does, across and down: the two together span as much
+        // as the square of the pixels a metre there.
+        var across = new Vector3(x.X - at.X, y.X - at.X, z.X - at.X);
+        var down = new Vector3(x.Y - at.Y, y.Y - at.Y, z.Y - at.Y);
+        var square = Vector3.Cross(across, down).Length() / (Small * Small);
+        return float.IsFinite(square) ? MathF.Sqrt(square) : 0f;
+    }
+
+    /// <summary> True when one of the user's hands gets to a point of a place on a body. </summary>
+    private bool Reach(Body body, SpotState spot, Vector3 world, float margin)
+        => (rightHand != null && Gets(rightHand, body, spot, world, margin)) || (leftHand != null && Gets(leftHand, body, spot, world, margin));
+
+    /// <summary> True when a place on the user's own body is one a hand of its own may go to at all, wherever on it (see LinkEngine.SelfWhyNot). </summary>
+    private bool OwnPlace(SpotState spot)
+        => (rightHand != null && LinkEngine.SelfWhyNot(rightHand, spot, keep: false) == null) || (leftHand != null && LinkEngine.SelfWhyNot(leftHand, spot, keep: false) == null);
+
+    /// <summary>
+    /// True when this hand gets to a point of a place on a body: on somebody else's as <see cref="LinkEngine.Reaches"/>
+    /// has it (<paramref name="both"/>: one of two hands at it together), on the user's own as the engine allows there,
+    /// without leaning over, each hand on its own side.
+    /// </summary>
+    private static bool Gets(HandState hand, Body body, SpotState spot, Vector3 world, float margin, bool both = false)
+        => body.Own ? LinkEngine.ReachesOwn(hand, spot, world, margin) : LinkEngine.Reaches(hand, world, margin, both);
 
     private Body? BodyOf(SceneMember owner)
     {
@@ -465,7 +567,8 @@ internal sealed partial class ActInput
         var twin = both && rightHand != null && leftHand != null && (!started.HasPat || started.PatTwin != null) && (!started.HasHold || started.TwinSpot != null)
             ? started.PatTwin ?? started.TwinSpot
             : null;
-        if (twin != null && twin.Found && Reach(twin.WorldPos, 1f))
+        var body = over.Body;
+        if (twin != null && twin.Found && Reach(body, twin, twin.WorldPos, 1f))
         {
             // Each hand to the side nearer to it, straight or crossed, whichever is the shorter way in all.
             var (right, left) = (rightHand!.ShoulderPlain, leftHand!.ShoulderPlain);
@@ -476,8 +579,8 @@ internal sealed partial class ActInput
             // Never a hand round to the other side of its own body where the other way has both hands get there: as
             // two hands at it together go (LinkEngine.AcrossBody), and failing that as one hand alone goes, so whichever
             // way is picked, neither hand is turned away as across its own body.
-            bool Goes(bool both) => LinkEngine.Reaches(rightHand, over.World, 1f, both) && LinkEngine.Reaches(leftHand, twin.WorldPos, 1f, both);
-            bool CrossedGoes(bool both) => LinkEngine.Reaches(leftHand, over.World, 1f, both) && LinkEngine.Reaches(rightHand, twin.WorldPos, 1f, both);
+            bool Goes(bool both) => Gets(rightHand, body, over.Spot, over.World, 1f, both) && Gets(leftHand, body, twin, twin.WorldPos, 1f, both);
+            bool CrossedGoes(bool both) => Gets(leftHand, body, over.Spot, over.World, 1f, both) && Gets(rightHand, body, twin, twin.WorldPos, 1f, both);
             var (straightGoes, crossedGoes) = (Goes(false), CrossedGoes(false));
             if (straightGoes == crossedGoes)
                 (straightGoes, crossedGoes) = (Goes(true), CrossedGoes(true));
@@ -487,7 +590,7 @@ internal sealed partial class ActInput
             started.Hands.Add(new Doing(!rightHere, ++serial, true));
         }
         else if (both && rightHand != null && leftHand != null && !over.Spot.IsShaft
-                 && LinkEngine.Reaches(rightHand, over.World, 1f, both: true) && LinkEngine.Reaches(leftHand, over.World, 1f, both: true))
+                 && Gets(rightHand, body, over.Spot, over.World, 1f, both: true) && Gets(leftHand, body, over.Spot, over.World, 1f, both: true))
         {
             // A place with no other side, as the belly: both hands on it, side by side, each toward its own side.
             LinkEngine.SkinFrame(over.Spot, out var across, out _);
@@ -501,7 +604,7 @@ internal sealed partial class ActInput
             // had, or does not get there while the other does: somebody on the left is the left hand's, whatever the button.
             var right = button == ImGuiMouseButton.Right;
             var (wanted, other) = right ? (rightHand, leftHand) : (leftHand, rightHand);
-            if (wanted == null || (other != null && !LinkEngine.Reaches(wanted, over.World, 1f) && LinkEngine.Reaches(other, over.World, 1f)))
+            if (wanted == null || (other != null && !Gets(wanted, body, over.Spot, over.World, 1f) && Gets(other, body, over.Spot, over.World, 1f)))
                 right = !right;
             started.Hands.Add(new Doing(right, ++serial, false));
         }
@@ -603,7 +706,7 @@ internal sealed partial class ActInput
         {
             // Not further than the arm goes: a hand asked for past its reach would let go.
             var hand = press.Hands[0].Right ? rightHand : leftHand;
-            if (hand == null || LinkEngine.Reaches(hand, there.At, 1.05f, both: press.Hands.Count > 1))
+            if (hand == null || Gets(hand, body, map.Nodes[node].Spot, there.At, 1.05f, both: press.Hands.Count > 1))
             {
                 (press.HoldSpot, press.HoldOn) = (map.Nodes[node].Spot, on);
                 pull = Vector3.Transform(beyond, Quaternion.Conjugate(press.HoldSpot.FrameRot));
@@ -712,14 +815,16 @@ internal sealed partial class ActInput
         mine = me;
         foreach (var other in deformer.Scene)
         {
-            if (ReferenceEquals(other, me) || !other.Present || !deformer.MayLink(me, other))
+            // The user's own body only with Touch myself on, and only while the game draws it: not in first person.
+            var own = ReferenceEquals(other, me);
+            if (own ? !config.ActsOnSelf || me.Hidden : !other.Present || !deformer.MayLink(me, other))
                 continue;
 
             if (bodies.Count <= bodyCount)
                 bodies.Add(new Body());
 
             var body = bodies[bodyCount];
-            body.Owner = other;
+            (body.Owner, body.Own) = (other, own);
             deformer.BuildSkin(me, other, hold: false, body.Pat);
             deformer.BuildSkin(me, other, hold: true, body.Hold);
             if (body.Pat.Count + body.Hold.Count == 0)
@@ -743,9 +848,13 @@ internal sealed partial class ActInput
                         || !Plugin.GameGui.WorldToScreen(place.At + place.Along * Step, out var alongAt, out _))
                         continue;
 
+                    // On the user's own body only the places a hand of its own may go to.
+                    if (body.Own && !OwnPlace(place.Spot))
+                        continue;
+
                     // About as big on screen as a hand's breadth is there, whichever way the skin is turned.
                     var pixels = Math.Clamp(MathF.Max(Vector2.Distance(at, acrossAt), Vector2.Distance(at, alongAt)) * (0.07f / Step), 10f, 48f);
-                    rings.Add(new Ring(at, pixels, Reach(place.At, 1f), place.Spot));
+                    rings.Add(new Ring(at, pixels, Reach(body, place.Spot, place.At, 1f), place.Spot));
                 }
             }
         }

@@ -127,13 +127,13 @@ internal static partial class PairingChecks
         string[] expected =
         [
             "$type", "Version", "WindowOpen", "GuideShown", "LastSeenVersion", "Enabled", "BlendTime", "PartyMode", "HandsEnabled", "ActsEnabled", "ActKey", "ActBothKey",
-            "ServerBar", "ActRings", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
-            "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "LinkWith", "ShowGuides", "Setups", "ShareWithPairs",
+            "ServerBar", "ActRings", "ActsOnSelf", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
+            "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "IntimateSounds", "IntimateVolume", "PlapSound", "MouthSound", "CumSound", "PlapFiles", "MouthFiles", "CumFiles", "LinkWith", "ShowGuides", "Setups", "ShareWithPairs",
             "AcceptFromPairs", "DebugSetups", "PreferOwn", "PairingEnabled", "AcceptPairRequests", "Findable", "AutoPair", "AutoPairSkip", "MailboxUrl", "Links",
             "DeviceSecret", "SceneNames", "Companions", "ShowCompanionsToPairs", "ShowPairsCompanions", "PairsCompanionsMost", "CompanionPaths", "WheelKey", "KeyBinds", "TestBone",
             "TestAmplitude", "TestPeriod", "BoneA", "BoneB", "AxisA", "AxisB", "ShowOverlay", "AxisLength", "SamplePoint", "LogStats", "WriteEarly",
         ];
-        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's five and 1.1's four), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
+        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's five, 1.1's four, the sounds' eight and Touch myself), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
             names.SequenceEqual(expected));
 
         // Read back and written again, it is the same text: nothing is lost on the way, nothing added.

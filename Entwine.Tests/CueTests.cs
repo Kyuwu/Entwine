@@ -8,7 +8,7 @@ namespace Entwine.Tests;
 /// <summary>
 /// The moments each pulse of a climax reaches the tip (PulseCues), on the real flow of intimate mode with a made-up
 /// clock: six of them at the six times, each once, at any frame rate and through a hitch, and none once the climax
-/// is called off or intimate mode is cut. Nothing plays on them yet.
+/// is called off or intimate mode is cut. The climax sound plays on them.
 /// </summary>
 internal static class CueTests
 {

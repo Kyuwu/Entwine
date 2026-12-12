@@ -36,9 +36,15 @@
     <Compile Include="..\Entwine\Deform\MdlGeometry.cs" Link="Plugin\MdlGeometry.cs" />
     <Compile Include="..\Entwine\Deform\RaceDeform.cs" Link="Plugin\RaceDeform.cs" />
     <Compile Include="..\Entwine\Deform\Surface.cs" Link="Plugin\Surface.cs" />
+    <Compile Include="..\Entwine\Deform\SkinProfile.cs" Link="Plugin\SkinProfile.cs" />
+    <Compile Include="..\Entwine\Deform\ArmRoom.cs" Link="Plugin\ArmRoom.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Surface.cs" Link="Plugin\LinkEngine.Surface.cs" />
     <Compile Include="..\Entwine\Deform\Entering.cs" Link="Plugin\Entering.cs" />
     <Compile Include="..\Entwine\Deform\Impacts.cs" Link="Plugin\Impacts.cs" />
+    <Compile Include="..\Entwine\Sound\ScdReader.cs" Link="Plugin\ScdReader.cs" />
+    <Compile Include="..\Entwine\Sound\SoundSynth.cs" Link="Plugin\SoundSynth.cs" />
+    <Compile Include="..\Entwine\Sound\StrokeBeat.cs" Link="Plugin\StrokeBeat.cs" />
+    <Compile Include="..\Entwine\Sound\SoundFiles.cs" Link="Plugin\SoundFiles.cs" />
     <Compile Include="..\Entwine\Deform\Bulge.cs" Link="Plugin\Bulge.cs" />
     <Compile Include="..\Entwine\Deform\HeldCheck.cs" Link="Plugin\HeldCheck.cs" />
     <Compile Include="..\Entwine\Deform\Intimate.cs" Link="Plugin\Intimate.cs" />
@@ -111,6 +117,10 @@
   <ItemGroup>
     <!-- The LZ4 stream Lightless writes its MCDF files with, to check that Entwine reads them back exactly. Only here, never in the plugin. -->
     <PackageReference Include="K4os.Compression.LZ4.Legacy" Version="1.3.8" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Ogg Vorbis, read as the plugin reads sound files (ScdReader, SoundFiles). -->
+    <PackageReference Include="NVorbis" Version="0.10.5" />
   </ItemGroup>
   <ItemGroup>
     <!-- The mailbox server itself, so one check can run through the real thing. -->

@@ -41,23 +41,41 @@ internal static class ReachSolver
         var direction = Direction(shoulder, wrist, target);
         var wanted = Vector3.Distance(target, shoulder);
 
-        var longest = (upper + lower) * AlmostStraight;
-        var shortest = MathF.Abs(upper - lower) * AlmostFolded + 1e-4f;
-        var distance = Math.Clamp(wanted, MathF.Min(shortest, longest), longest);
-
         // The elbow sits on a circle around the shoulder-to-wrist line. Keep it on the side it is on now.
-        var along = (upper * upper - lower * lower + distance * distance) / (2f * distance);
-        var out2 = upper * upper - along * along;
-        var outward = out2 > 0f ? MathF.Sqrt(out2) : 0f;
-
         side -= direction * Vector3.Dot(side, direction);
         if (side.LengthSquared() < 1e-10f)
             side = Side(shoulder, elbow, direction, out _);
 
         side = Vector3.Normalize(side);
-        newElbow = shoulder + direction * along + side * outward;
-        newWrist = shoulder + direction * distance;
+        var distance = Place(shoulder, upper, lower, direction, wanted, side, out newElbow, out newWrist);
         return MathF.Abs(wanted - distance);
+    }
+
+    /// <summary>
+    /// Where the elbow and the wrist of an arm go for a wrist <paramref name="wanted"/> away from the shoulder along
+    /// <paramref name="direction"/> (unit length), the elbow on <paramref name="side"/> of that line (not along it). Returns
+    /// how far out the wrist gets: never quite straight, never quite folded.
+    /// </summary>
+    public static float ElbowAt(Vector3 shoulder, float upper, float lower, Vector3 direction, float wanted, Vector3 side, out Vector3 elbow, out Vector3 wrist)
+    {
+        side -= direction * Vector3.Dot(side, direction);
+        if (side.LengthSquared() < 1e-10f)
+            side = Vector3.Cross(direction, Vector3.UnitX).LengthSquared() > 1e-4f ? Vector3.Cross(direction, Vector3.UnitX) : Vector3.Cross(direction, Vector3.UnitY);
+        return Place(shoulder, upper, lower, direction, wanted, Vector3.Normalize(side), out elbow, out wrist);
+    }
+
+    /// <summary> As <see cref="ElbowAt"/>, with <paramref name="side"/> unit length and at a right angle to the line already. </summary>
+    private static float Place(Vector3 shoulder, float upper, float lower, Vector3 direction, float wanted, Vector3 side, out Vector3 elbow, out Vector3 wrist)
+    {
+        var longest = (upper + lower) * AlmostStraight;
+        var shortest = MathF.Abs(upper - lower) * AlmostFolded + 1e-4f;
+        var distance = Math.Clamp(wanted, MathF.Min(shortest, longest), longest);
+        var along = (upper * upper - lower * lower + distance * distance) / (2f * distance);
+        var out2 = upper * upper - along * along;
+        var outward = out2 > 0f ? MathF.Sqrt(out2) : 0f;
+        elbow = shoulder + direction * along + side * outward;
+        wrist = shoulder + direction * distance;
+        return distance;
     }
 
     /// <summary> The unit direction from the shoulder to where the wrist should go. </summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -366,6 +367,72 @@ internal sealed unsafe class FakeCharacter : IDisposable
         return new FakeCharacter(position, yaw, scale, main, face, Hair(main));
     }
 
+    /// <summary>
+    /// <see cref="Soft"/> with the chest bones where the game's own skeleton has them (c0801), on the spine's plane
+    /// rather than out in front, and the shoulders as far apart as there. Large breasts on it come from a measure
+    /// (see BustKit.Dress), not from where the chest bones are.
+    /// </summary>
+    public static FakeCharacter Busty(Vector3 position, float yaw, float scale = 1f, bool plain = false) => MadeBusty(Soft(position, yaw, scale, plain));
+
+    /// <summary> A body made as <see cref="Busty"/> has it: its chest bones and shoulders moved where the game's own skeleton has them. </summary>
+    public static FakeCharacter MadeBusty(FakeCharacter body)
+    {
+        body.Rest("j_mune_l").Pos = new Vector3(0.033f, 1.177f, -0.009f);
+        body.Rest("j_mune_r").Pos = new Vector3(-0.033f, 1.177f, -0.009f);
+        var main = body.Partials[0];
+        foreach (var (side, sign) in new[] { ("r", -1f), ("l", 1f) })
+        {
+            var upper = main.IndexOf($"j_ude_a_{side}");
+            for (var i = 0; i < main.Bones.Count; i++)
+            {
+                var below = false;
+                for (var p = i; p >= 0 && !below; p = main.Bones[p].Parent)
+                    below = p == upper;
+                if (below)
+                    main.Bones[i].Pos.X -= sign * BustyShouldersIn;
+            }
+        }
+
+        body.ResetPose();
+        return body;
+    }
+
+    /// <summary> How much nearer the middle <see cref="Busty"/> has its arms than <see cref="Soft"/>: the shoulders 11.8 cm out, as on c0801. </summary>
+    private const float BustyShouldersIn = 0.062f;
+
+    /// <summary>
+    /// The four fingers of both hands of a body curled toward the palm as an idle hand holds them: each base joint
+    /// <paramref name="first"/> degrees, the next <paramref name="second"/>, the last as fingers curl together (four fifths
+    /// of the one before), every bone turned as far as its part points.
+    /// </summary>
+    internal static FakeCharacter CurledFingers(FakeCharacter body, float first = 30f, float second = 40f)
+    {
+        var main = body.Partials[0];
+        foreach (var (side, sign) in new[] { ("r", -1f), ("l", 1f) })
+        {
+            // Toward the palm, which faces the body's middle.
+            var axis = new Vector3(0f, 0f, -sign);
+            foreach (var stem in new[] { "hito", "naka", "kusu", "ko" })
+            {
+                var names = new[] { $"j_{stem}_a_{side}", $"j_{stem}_b_{side}", $"iv_{stem}_c_{side}" }.Where(n => main.IndexOf(n) >= 0).Select(main.IndexOf).ToArray();
+                var angles = new[] { first, second, second * 0.8f };
+                var total = 0f;
+                for (var k = 0; k < names.Length; k++)
+                {
+                    total += angles[k];
+                    var turn = Quaternion.CreateFromAxisAngle(axis, angles[k] * MathF.PI / 180f);
+                    var at = main.Bones[names[k]].Pos;
+                    for (var j = k + 1; j < names.Length; j++)
+                        main.Bones[names[j]].Pos = at + Vector3.Transform(main.Bones[names[j]].Pos - at, turn);
+                    main.Bones[names[k]].Rot = Quaternion.CreateFromAxisAngle(axis, total * MathF.PI / 180f);
+                }
+            }
+        }
+
+        body.ResetPose();
+        return body;
+    }
+
     /// <summary> The upper back, and two legs from the hips to the knees, for the places a hand can rest on. </summary>
     private static void AddBackAndLegs(FakePartial main)
     {

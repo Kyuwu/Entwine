@@ -25,6 +25,14 @@ internal static class SceneKit
     /// <summary> Both elbows and both wrists. </summary>
     public static readonly (string Name, int Partial)[] Arms = [("j_ude_b_r", 0), ("j_ude_b_l", 0), ("j_te_r", 0), ("j_te_l", 0)];
 
+    /// <summary> How far a point is from a line between two points, at its nearest. </summary>
+    public static float FromBar(Vector3 p, Vector3 a, Vector3 b)
+    {
+        var ab = b - a;
+        var share = Math.Clamp(Vector3.Dot(p - a, ab) / MathF.Max(ab.LengthSquared(), 1e-12f), 0f, 1f);
+        return Vector3.Distance(p, a + ab * share);
+    }
+
     /// <summary>
     /// The first body (the user's own): hugs on, right hand takes hold from 60 cm, left from 20, both reach out at
     /// 20 cm, waist and thighs offered. The second (a pair): hugs on and six places offered.

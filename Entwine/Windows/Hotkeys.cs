@@ -146,7 +146,7 @@ internal sealed class Hotkeys
     private static bool HeldInGame(int vk) => GameInFront() && (GetAsyncKeyState(vk) & 0x8000) != 0;
 
     /// <summary> True while a window of the game's own process is the one in front, so keys pressed elsewhere do nothing. </summary>
-    private static bool GameInFront()
+    internal static bool GameInFront()
     {
         var window = GetForegroundWindow();
         if (window == nint.Zero)
@@ -169,6 +169,16 @@ internal sealed class Hotkeys
 
     // The keys held last frame, by what they do: a key does its thing once as it goes down.
     private readonly HashSet<string> held = new();
+
+    // Since when each of those has been held (Environment.TickCount64), and whether the log was told it still reads as
+    // held long after: a key Windows never tells has gone up does nothing again until it does.
+    private readonly Dictionary<string, (long Since, bool Said)> heldSince = new();
+
+    /// <summary> How long a key may read as held before the log says so, in milliseconds. </summary>
+    private const long LongHeld = 3000;
+
+    // The keys that went down while a text field had the keyboard, so the log says so once each time, not every frame.
+    private readonly HashSet<string> typedOver = new();
 
     // The frame a click put an end to choosing a key, so the same click does not start choosing again.
     private int stoppedAt = -1;
@@ -269,18 +279,59 @@ internal sealed class Hotkeys
             return;
 
         var typing = plugin.Acts.Typing();
+        var now = Environment.TickCount64;
         foreach (var (id, chord) in binds)
         {
             if (typing || chord is not { IsSet: true } || !Down(chord))
             {
+                // Pressed while a text field has the keyboard: it is typing, not a key of Entwine's.
+                if (typing && chord is { IsSet: true } && Down(chord))
+                {
+                    if (typedOver.Add(id))
+                        FileLog.Write($"keys: {Words(chord)} for {id} left alone: a text field has the keyboard ({TypingWhere()})");
+                }
+                else
+                {
+                    typedOver.Remove(id);
+                }
+
                 held.Remove(id);
+                heldSince.Remove(id);
                 continue;
             }
 
             // The wheel looks at its key itself: it opens as it goes down and picks as it is let go.
-            if (held.Add(id) && id != Wheel)
-                Do(id);
+            if (held.Add(id))
+            {
+                heldSince[id] = (now, false);
+                if (id != Wheel)
+                {
+                    FileLog.Write($"keys: {Words(chord)} for {id}");
+                    Do(id);
+                }
+
+                continue;
+            }
+
+            // Still held long after: said once, with what Windows reads of each key of it, for looking into a key that
+            // seems to work only once.
+            if (heldSince.TryGetValue(id, out var since) && !since.Said && now - since.Since > LongHeld && id != Wheel)
+            {
+                heldSince[id] = (since.Since, true);
+                var vk = chord.Mouse is 4 or 5 ? (chord.Mouse == 4 ? VkMouse4 : VkMouse5) : VkOf(chord.Key);
+                FileLog.Write($"keys: {Words(chord)} for {id} still reads as held after {LongHeld / 1000} s (key {KeyHeld(vk)}, Ctrl {KeyHeld(VkCtrl)}, Alt {KeyHeld(VkAlt)}, Shift {KeyHeld(VkShift)}); it does nothing again until it reads as let go");
+            }
         }
+    }
+
+    /// <summary> Which text field has the keyboard, in a few words for the log. </summary>
+    private static unsafe string TypingWhere()
+    {
+        if (ImGui.GetIO().WantTextInput)
+            return "one of a plugin's windows";
+
+        var module = FFXIVClientStructs.FFXIV.Client.UI.RaptureAtkModule.Instance();
+        return module != null && module->IsTextInputActive() ? "the game's chat or another of its fields" : "none any more";
     }
 
     private void PollChoosing()

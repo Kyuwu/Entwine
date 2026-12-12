@@ -147,7 +147,11 @@ internal sealed class SkinMap
     /// <param name="adult"> The places for adults count too. </param>
     public void Build(List<SpotState> spots, bool hold, bool adult) => Build(spots, null, hold, adult);
 
-    private void Build(IReadOnlyList<SpotState> spots, Func<SpotState, bool>? allowed, bool hold, bool adult)
+    /// <summary> The same for a body's own hands on it: every place found on it but those on an arm (<see cref="SpotState.OnArm"/>), whatever others are allowed. </summary>
+    /// <param name="adult"> The places for adults count too. </param>
+    public void BuildOwn(List<SpotState> spots, bool adult) => Build(spots, null, hold: false, adult, own: true);
+
+    private void Build(IReadOnlyList<SpotState> spots, Func<SpotState, bool>? allowed, bool hold, bool adult, bool own = false)
     {
         Nodes.Clear();
         used = 0;
@@ -156,7 +160,7 @@ internal sealed class SkinMap
         for (var i = 0; i < spots.Count; i++)
         {
             var spot = spots[i];
-            if (!spot.Found || !(allowed != null ? allowed(spot) : (hold ? spot.Setup.Grab : spot.Setup.Pet) && (adult || !spot.Adult)))
+            if (!spot.Found || !(allowed != null ? allowed(spot) : (own ? !spot.OnArm : hold ? spot.Setup.Grab : spot.Setup.Pet) && (adult || !spot.Adult)))
                 continue;
 
             scale = spot.Scale > 1e-3f && float.IsFinite(spot.Scale) ? spot.Scale : 1f;

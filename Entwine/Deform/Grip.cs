@@ -44,11 +44,32 @@ internal struct GripSurface : IGripSurface
     /// </summary>
     public Vector3 Ground, Up;
 
+    /// <summary>
+    /// Where a measured place's outer skin is (see <see cref="SkinProfile"/>), the one before it while a new one comes in,
+    /// and that of the place beside it on the same body (the other breast): the skin is wherever the shape above or these
+    /// say it is furthest out. None by default.
+    /// </summary>
+    public SkinView Skin, SkinWas, Twin;
+
+    /// <summary> How much the measured outer skin counts here, 0 to 1, the one before it included. </summary>
+    public readonly float SkinShare => Skin.Profile == null ? 0f : Math.Clamp(Skin.Share + (SkinWas.Profile != null ? SkinWas.Share : 0f), 0f, 1f);
+
     /// <summary> How far a point is above the skin; below zero, inside the body. </summary>
     public readonly float Distance(Vector3 point)
     {
         var shape = ShapeDistance(point);
-        return Up != Vector3.Zero ? MathF.Min(shape, Vector3.Dot(point - Ground, Up)) : shape;
+        var distance = Up != Vector3.Zero ? MathF.Min(shape, Vector3.Dot(point - Ground, Up)) : shape;
+        return Skin.Profile == null ? distance : OnSkin(distance, point);
+    }
+
+    /// <summary> As far out as the measured outer skin says, where it says further out than <paramref name="distance"/>. </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private readonly float OnSkin(float distance, Vector3 point)
+    {
+        distance = Skin.Union(distance, point);
+        if (SkinWas.Profile != null)
+            distance = SkinWas.Union(distance, point);
+        return Twin.Profile != null ? Twin.Union(distance, point) : distance;
     }
 
     private readonly float ShapeDistance(Vector3 point)
@@ -297,8 +318,9 @@ internal static class HandGrip
     /// <param name="thumbReach"> The same for a thumb, of <see cref="ThumbMost"/>: 0 closes it no further than the animation has it. </param>
     /// <param name="hints"> How far each joint was closed a moment ago, in radians, to look from; empty to look from as far open as it goes. </param>
     /// <param name="along"> Keep points all along each piece out of the skin, not only its far end: for something with edges or thin parts, which a piece could otherwise cut through. </param>
+    /// <param name="fingerOpen"> For a finger: how much further than <see cref="Least"/> it may open, in degrees, at its base joint (and a third of that at the others), pressed back by what is under it. </param>
     public static void Wrap<TSurface>(ReadOnlySpan<Vector3> points, Vector3 palm, Vector3 fingers, in TSurface surface, float pad, bool thumb, Span<float> angles,
-        float thumbOpen = 0f, float reach = 1f, ReadOnlySpan<float> hints = default, bool along = false, float thumbReach = 1f)
+        float thumbOpen = 0f, float reach = 1f, ReadOnlySpan<float> hints = default, bool along = false, float thumbReach = 1f, float fingerOpen = 0f)
         where TSurface : struct, IGripSurface
     {
         var joints = Math.Min(points.Length - 1, Math.Min(angles.Length, Joints));
@@ -345,7 +367,7 @@ internal static class HandGrip
                     bent = HandShape.Signed(Vector3.Normalize(before), Vector3.Normalize(flat), axis);
             }
 
-            var low = (thumb ? ThumbLeast(k) - (k == 0 ? thumbOpen : 0f) : Least(k)) * Degree - bent;
+            var low = (thumb ? ThumbLeast(k) - (k == 0 ? thumbOpen : 0f) : Least(k) - (k == 0 ? fingerOpen : fingerOpen / 3f)) * Degree - bent;
             var high = (thumb ? ThumbMost(k) * thumbReach : Most(k) * reach) * Degree - bent;
             if (high < low)
                 (low, high) = (high, low);

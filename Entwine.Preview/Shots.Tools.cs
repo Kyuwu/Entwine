@@ -555,7 +555,7 @@ internal static partial class Shots
         }
     }
 
-    /// <summary> Draws a window a few frames and returns the Touch card's rows and its In step row as the last frame drew them. </summary>
+    /// <summary> Draws a window a few frames and returns the Touch card's rows (but Touch myself) and its In step row as the last frame drew them. </summary>
     private static (List<PartsEditor.TouchRowSeen> Rows, PartsEditor.InStepRowSeen InStep) CardSeen(ToolsRig rig)
     {
         var rows = new List<PartsEditor.TouchRowSeen>();
@@ -573,7 +573,7 @@ internal static partial class Shots
             PartsEditor.InStepSeen = null;
         }
 
-        return (rows, seen);
+        return (rows.Where(r => r.Label != PartsEditor.SelfRowLabel).ToList(), seen);
     }
 
     private static void ToolsCardChecks()

@@ -52,6 +52,9 @@ internal sealed partial class ActRun
     public float ShaftLow, ShaftHigh, ShaftLowVelocity, ShaftHighVelocity, ShaftHandLow, ShaftHandHigh;
     public bool ShaftRangeSet;
 
+    /// <summary> The hand's stretch stops short of where it would end: on its own body, where its arm does not get further without leaning over. </summary>
+    public bool ShaftShort;
+
     /// <summary> For a hold: where that middle is just now, following where it is asked to be softly; and how fast it moves, metres a second. </summary>
     public float ShaftHoldAt, ShaftHoldVelocity;
     public bool ShaftHoldSet;
@@ -467,6 +470,58 @@ internal sealed partial class LinkEngine
         return (low, high);
     }
 
+    /// <summary> The point of a shaft's skin <paramref name="s"/> metres from its base on the side toward a hand's shoulder. </summary>
+    internal static Vector3 ShaftNearSide(HandState hand, SpotState spot, float s)
+    {
+        var here = ShaftAt(spot, s);
+        var toward = hand.ShoulderPlain - here.At;
+        toward -= here.Way * Vector3.Dot(toward, here.Way);
+        return toward.LengthSquared() > 1e-8f ? here.At + Vector3.Normalize(toward) * here.Radius : here.At;
+    }
+
+    /// <summary>
+    /// The stretch of a shaft from <paramref name="low"/> to <paramref name="high"/> (metres from its base), cut short at
+    /// either end to where a hand gets without leaning over, round the point of it nearest the hand's shoulder: for a
+    /// hand on its own body. Where not even that point is in reach, only that point.
+    /// </summary>
+    internal static (float Low, float High) ShaftInPlainReach(HandState hand, SpotState spot, float low, float high)
+    {
+        if (!(high > low) || spot.ShaftCount < 2)
+            return (low, high);
+
+        var nearest = low;
+        var best = float.MaxValue;
+        for (var k = 0; k <= 8; k++)
+        {
+            var s = low + (high - low) * (k / 8f);
+            var away = Vector3.DistanceSquared(hand.ShoulderPlain, ShaftNearSide(hand, spot, s));
+            if (away < best)
+                (best, nearest) = (away, s);
+        }
+
+        // Out from there to either end for as long as it stays in reach: halved down to the edge, so it moves smoothly
+        // as the bodies move.
+        float Edge(float end)
+        {
+            if (InPlainReach(hand, ShaftNearSide(hand, spot, end)))
+                return end;
+
+            var (inside, outside) = (nearest, end);
+            for (var k = 0; k < 12; k++)
+            {
+                var middle = (inside + outside) * 0.5f;
+                if (InPlainReach(hand, ShaftNearSide(hand, spot, middle)))
+                    inside = middle;
+                else
+                    outside = middle;
+            }
+
+            return inside;
+        }
+
+        return (Edge(low), Edge(high));
+    }
+
     /// <summary> True when two hands this wide both fit on a shaft, one behind the other, with room left to stroke. </summary>
     internal static bool ShaftRoomForTwo(SpotState spot, HandState one, HandState two)
     {
@@ -722,6 +777,16 @@ internal sealed partial class LinkEngine
         handHigh -= act.ShaftEntranceMore;
         if (handHigh < handLow)
             handHigh = handLow;
+
+        // On its own body only as far along as the arm gets without leaning over, for a stroke and for a hold alike.
+        act.ShaftShort = false;
+        if (ReferenceEquals(act.Target, hand.Owner))
+        {
+            var (reachLow, reachHigh) = ShaftInPlainReach(hand, spot, handLow, handHigh);
+            act.ShaftShort = reachHigh < handHigh - 1e-3f;
+            (handLow, handHigh) = (reachLow, reachHigh);
+        }
+
         (act.ShaftHandLow, act.ShaftHandHigh) = (handLow, handHigh);
 
         var lane = act.ShaftMate != null ? act.ShaftLane : 0;

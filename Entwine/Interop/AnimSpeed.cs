@@ -113,6 +113,13 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
                 return false;
             }
 
+            // Two ways of finding it that point at different places: one of them is wrong after a patch. Do not guess.
+            if (called != nint.Zero && known != nint.Zero && called != known)
+            {
+                Off("the game's call and FFXIVClientStructs point at different speed functions (the game was probably patched)");
+                return false;
+            }
+
             // An address outside the game itself is no function of the game: do not guess.
             var module = Plugin.SigScanner.Module;
             var offset = (long)address - (long)module.BaseAddress;
@@ -215,12 +222,15 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         }
     }
 
-    /// <summary> Where the game calls its speed function (see <see cref="SpeedCall"/>), or 0 when that call is not found. </summary>
+    /// <summary> Where the game calls its speed function (see <see cref="SpeedCall"/>), or 0 when that call is not found in exactly one place. </summary>
     private static nint FindCall()
     {
         try
         {
-            return Plugin.SigScanner.TryScanText(SpeedCall, out var called) ? called : nint.Zero;
+            var scanner = Plugin.SigScanner;
+            if (scanner.ScanAllText(SpeedCall).Length != 1)
+                return nint.Zero;
+            return scanner.TryScanText(SpeedCall, out var called) ? called : nint.Zero;
         }
         catch (Exception)
         {

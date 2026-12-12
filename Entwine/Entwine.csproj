@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>1.1.1.0</Version>
+    <Version>1.2.0.0</Version>
     <!-- Manifest fields, read by DalamudPackager -->
     <Author>Choco</Author>
     <Name>Entwine</Name>
     <Punchline>Characters that touch: hands that hold, hugs, and (18+) parts that go in and react.</Punchline>
-    <Description>Hands hold when they come close, rest on a shoulder or a waist, and characters hug. Pet and hold others with the mouse, where they allow it. Summon companions of your own, and pair with friends, no other plugin needed. For adults (18+, off until you switch it on): plugs and sockets that react to depth, and an intimate mode where one small menu sets the pace for both of you and you finish together. Works in GPose and the world, on top of animation and posing tools. Nothing leaves your computer until you turn on pairing; then what you share goes through a small mailbox, encrypted so only you and your pair can read it. Toys talk only to Intiface Central on your own computer.</Description>
+    <Description>Hands that hold and pet, hugs, companions, and pairing with friends. Adult (18+) parts and an intimate mode, off until you switch them on. Nothing leaves your computer until you turn on pairing.</Description>
     <RepoUrl>https://github.com/Kyuwu/Entwine</RepoUrl>
     <IconUrl>https://raw.githubusercontent.com/Kyuwu/Entwine/main/Entwine/images/icon.png</IconUrl>
     <Tags>gpose;posing;bones;hands;hugs;companions;nsfw</Tags>
@@ -16,6 +16,13 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Intimate mode's sounds: played by NAudio (MP3 through Windows' decoder); Ogg Vorbis, alone or inside an .scd, read by NVorbis. -->
+    <PackageReference Include="NAudio.Core" Version="2.2.1" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- What is new in each version, shown in the plugin. Every release adds its entry at the top of this file. -->

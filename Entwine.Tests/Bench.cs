@@ -9,14 +9,15 @@ using Entwine.Deform;
 namespace Entwine.Tests;
 
 /// <summary>
-/// "Entwine.Tests.exe bench [words] [game] [sklb=FILE] [skin] [frames=N] [runs=N] [stages] [bytes] [parts]": what the
+/// "Entwine.Tests.exe bench [words] [game] [sklb=FILE] [skin] [outer=off] [frames=N] [runs=N] [stages] [bytes] [parts]": what the
 /// engine costs a frame, scene by scene, driven as the plugin drives it (begin the bone editors, one step, end
 /// them) on made-up bodies. Words pick the scenes with one of them in their name.
 ///
 /// "game": bodies with as many bones as in the game (455 in the main skeleton, 567 in all) instead of the checks'
 /// own size (97 and 129); "sklb=FILE": those bones hanging as in that skeleton file of the game. "skin": every body
 /// has its skin measured, as in the game once the plugin has looked at a character's models ("game skin" is what
-/// the game is like). "stages": where a frame's time goes, part by part; with "bytes" as well, where its
+/// the game is like). "outer=off": hands and arms do not go by a chest's measured outer skin, for its cost.
+/// "stages": where a frame's time goes, part by part; with "bytes" as well, where its
 /// allocations come from. "parts": what single bone reads, writes and arm solves cost.
 ///
 /// It prints, for every scene: the median, the 95th percentile and the worst frame by the clock; "cpu", the median
@@ -41,6 +42,9 @@ internal static unsafe class Bench
     /// <summary> With "skin": every body has its skin measured, as bodies in the game have once the plugin has looked at their models. </summary>
     private static bool Measured;
 
+    /// <summary> With "outer=off": hands and arms do not go by a chest's measured outer skin (LinkEngine.KeepToOuterSkin), for its cost. </summary>
+    private static bool OuterOff;
+
     private sealed class Scene : IDisposable
     {
         public readonly World World = new() { HandsEnabled = true, Reactions = true };
@@ -57,6 +61,7 @@ internal static unsafe class Bench
         public Scene()
         {
             World.Engine.AllowActs = true;
+            World.Engine.KeepToOuterSkin = !OuterOff;
             World.Engine.Note = _ => Notes++;
         }
 
@@ -294,6 +299,36 @@ internal static unsafe class Bench
                 ask.Pull = new Vector3(0.01f * MathF.Sin(t * 2f), 0f, 0f);
                 ask.Quiet = 0f;
                 hand.Asked = ask;
+            };
+            return s;
+        }),
+        ("act-chest", "2 face to face with large measured chests, the user's right hand holding the other's chest and moving about on it, the left on the user's own cheek", () =>
+        {
+            var s = new Scene();
+            s.World.Engine.AllowSelfActs = true;
+            var (userBody, friendBody) = (FakeCharacter.MadeBusty(Body(Vector3.Zero, 0f)), FakeCharacter.MadeBusty(Body(new Vector3(0f, 0f, 0.55f), 180f)));
+            var user = s.Add(userBody, "User", local: true);
+            var friend = s.Add(friendBody, "Friend");
+            user.Setup.Holding = friend.Setup.Holding = false;
+            user.Setup.Hugs = friend.Setup.Hugs = false;
+            BustKit.Dress(user, userBody, BustKit.Truth.Outfit);
+            BustKit.Dress(friend, friendBody, BustKit.Truth.Outfit);
+            ActAsk? hold = null, cheek = null;
+            s.Each = frame =>
+            {
+                s.Sway(frame);
+                if (frame < 30 || user.Hands.Count < 2 || friend.Spots.Count == 0)
+                    return;
+
+                // As the mouse does: the hold said again every frame, a little further along the skin.
+                var t = frame * Dt;
+                hold ??= new ActAsk { Serial = 3000, Kind = ActKind.Hold, Target = friend, Spot = friend.Spots.First(spot => spot.Setup.Name == "Left side of the chest"), Strength = 0.6f };
+                hold.On = new Vector2(0.03f * MathF.Sin(t * 1.3f), 0.03f * MathF.Cos(t * 0.9f));
+                hold.Quiet = 0f;
+                user.Hands[Right].Asked = hold;
+                cheek ??= new ActAsk { Serial = 3001, Kind = ActKind.Hold, Target = user, Spot = user.Spots.First(spot => spot.Setup.Name == "Left cheek"), Strength = 0.6f };
+                cheek.Quiet = 0f;
+                user.Hands[Left].Asked = cheek;
             };
             return s;
         }),
@@ -538,6 +573,7 @@ internal static unsafe class Bench
         var plain = args.Contains("plain");
         BenchBody.Game = args.Contains("game");
         Measured = args.Contains("skin");
+        OuterOff = args.Contains("outer=off");
         foreach (var arg in args.Skip(Array.IndexOf(args, "bench") + 1))
         {
             if (arg.StartsWith("frames=", StringComparison.Ordinal))
@@ -558,7 +594,7 @@ internal static unsafe class Bench
                     return 1;
                 }
             }
-            else if (arg is not ("game" or "stages" or "parts" or "all" or "debug" or "bytes" or "skin" or "plain" or "poses" or "record"))
+            else if (arg is not ("game" or "stages" or "parts" or "all" or "debug" or "bytes" or "skin" or "plain" or "poses" or "record" or "outer=off"))
                 words.Add(arg);
         }
 

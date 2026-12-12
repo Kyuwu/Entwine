@@ -178,13 +178,6 @@ internal static class KeepClearTests
 
     private static readonly string[] HandPoints = ["j_te", "j_naka_a", "iv_naka_c", "iv_hito_c", "j_ko_b"];
 
-    private static float FromBar(Vector3 p, Vector3 a, Vector3 b)
-    {
-        var ab = b - a;
-        var share = Math.Clamp(Vector3.Dot(p - a, ab) / MathF.Max(ab.LengthSquared(), 1e-12f), 0f, 1f);
-        return Vector3.Distance(p, a + ab * share);
-    }
-
     /// <summary>
     /// <paramref name="n"/> facing in round a ring <paramref name="radius"/> from its middle, swaying and stepping a
     /// little, hands in front by the belly or hanging. <paramref name="at"/>: called each frame before it is drawn, with
@@ -272,8 +265,8 @@ internal static class KeepClearTests
                             var (hipsWas, neckWas) = (other.World(other.Rest("j_kosi").Pos), other.World(other.Rest("j_kubi").Pos));
                             foreach (var point in HandPoints)
                             {
-                                var shown = ArmScan.TorsoRadius - FromBar(bodies[k].WorldNow($"{point}_{side}"), hips, neck);
-                                var animated = ArmScan.TorsoRadius - FromBar(bodies[k].World(bodies[k].Rest($"{point}_{side}").Pos), hipsWas, neckWas);
+                                var shown = ArmScan.TorsoRadius - SceneKit.FromBar(bodies[k].WorldNow($"{point}_{side}"), hips, neck);
+                                var animated = ArmScan.TorsoRadius - SceneKit.FromBar(bodies[k].World(bodies[k].Rest($"{point}_{side}").Pos), hipsWas, neckWas);
                                 if (!(shown > 0f))
                                     continue;
                                 var deeper = shown - MathF.Max(animated, 0f);

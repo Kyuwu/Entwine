@@ -29,6 +29,7 @@ internal readonly record struct LookChoice(Guid Id, string Name);
 ///             Glamourer.GetStateBase64               (int objectIndex, uint key) -> (int, string?)
 ///             Glamourer.ApplyState                   (object state, int objectIndex, uint key, ulong flags) -> int
 ///             Glamourer.ApplyDesign                  (Guid design, int objectIndex, uint key, ulong flags) -> int
+///             Glamourer.RevertState                  (int objectIndex, uint key, ulong flags) -> int
 ///             Glamourer.RevertStateName              (string name, uint key, ulong flags) -> int
 ///             Glamourer.CanUnlock                    (int objectIndex, uint key) -> (int, bool isLocked, bool canUnlock)
 /// Penumbra    Penumbra.ApiVersion.V5                 () -> (int, int)
@@ -232,8 +233,9 @@ internal sealed class CompanionLooks
         => Gate<int, Guid?, bool, bool, (int, (Guid, string)?)>("Penumbra.SetCollectionForObject.V5").InvokeFunc(objectIndex, collection, allowCreate, true);
 
     /// <summary>
-    /// What a companion wears and how its body is made, once it is drawn. Nothing is taken back first: the user's own
-    /// look goes on whole, and a design goes over the user's own look, so what a look before left never shows.
+    /// What a companion wears and how its body is made, once it is drawn. The user's own look goes on whole. A design
+    /// goes over the companion's own game look, put back first, so what a look before left never shows, and nothing
+    /// of the user's Glamourer look (their colours) is under it.
     /// </summary>
     /// <param name="fresh">
     /// The look is put on from scratch. Otherwise it is put on again after a redraw: then a design goes on by itself,
@@ -259,14 +261,16 @@ internal sealed class CompanionLooks
             case CompanionLook.Design:
                 Try($"putting a Glamourer design on {who}", () =>
                 {
-                    // Over the user's own look as it is now, so that every design starts from the same body and
-                    // clothes, whatever was on before. When that is refused the design is too, and says why.
+                    // Over the companion's own game look, so that every design starts from the same body and clothes,
+                    // whatever was on before; never over the user's Glamourer look, whose colours a design that does
+                    // not set its own would keep. When that is refused the design is too, and says why.
                     if (fresh)
                     {
-                        var under = CopyUser(who, objectIndex, userIndex, quiet: true, ref took);
-                        if (under.Outcome == LookOutcome.Locked)
+                        var under = Gate<int, uint, ulong, int>("Glamourer.RevertState").InvokeFunc(objectIndex, 0u, StateFlags);
+                        if (under == 6)
                         {
-                            result = under;
+                            FileLog.Write($"companions: {who}: Glamourer did not put its own look back first (it answered 6: {Meaning(6)}){LockNote(objectIndex, 6)}");
+                            result = new LookResult(LookOutcome.Locked, "Glamourer holds this companion's look locked.");
                             return;
                         }
                     }

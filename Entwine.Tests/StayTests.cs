@@ -242,7 +242,9 @@ internal static class StayTests
         s.Kin = Kin.Other;
         plugWorld.Engine.LinkWith = LinkWith.PairsOnly;
         plugWorld.Run(90);
-        t.Check("who: a plug does not link with a stranger's socket when only pairs may", p.Plugs[0].Target == null);
+        var told = plugWorld.Notes.FindAll(n => n.Contains("takes no socket of S", StringComparison.Ordinal));
+        t.Check($"who: a plug does not link with a stranger's socket when only pairs may, and the log says why once ({told.Count}: {told.FirstOrDefault()})",
+            p.Plugs[0].Target == null && told.Count == 1 && told[0].Contains("Who can link with me", StringComparison.Ordinal));
         s.Kin = Kin.Pair;
         plugWorld.Run(90);
         t.Check("who: and does with a pair's", p.Plugs[0].Target != null);

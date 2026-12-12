@@ -17,6 +17,20 @@ namespace Entwine.Preview;
 internal static partial class PairingChecks
 {
     /// <summary> Aria, the user, facing Mira, who allows everything; a camera on Aria's side, a little to one side of her. </summary>
+    /// <summary>
+    /// One of the plugin's mouse hits (ActInput's overPat or overHold) as it is now: the place, where on it, and whether
+    /// a hand reaches it; null over nothing.
+    /// </summary>
+    private static (SpotState Spot, Vector2 On, bool InReach)? MouseHit(ActInput acts, string field)
+    {
+        var hit = typeof(ActInput).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(acts)!;
+        var type = hit.GetType();
+        if (!(bool)type.GetField("Found")!.GetValue(hit)!)
+            return null;
+
+        return ((SpotState)type.GetField("Spot")!.GetValue(hit)!, (Vector2)type.GetField("On")!.GetValue(hit)!, (bool)type.GetField("InReach")!.GetValue(hit)!);
+    }
+
     private sealed class MouseScene : IDisposable
     {
         public readonly FakeGame Game = new();
@@ -24,7 +38,7 @@ internal static partial class PairingChecks
         public readonly Body Aria, Mira;
         public readonly Vector2 Size = new(760, 620);
         private readonly FakeCharacter one, two;
-        private readonly FieldInfo overPat, pressed;
+        private readonly FieldInfo pressed;
         public string Caption = string.Empty;
 
         public MouseScene(string fonts)
@@ -43,7 +57,6 @@ internal static partial class PairingChecks
             theirs.Sanitize();
             Mira = Game.Add("Mira Sol", two, SetupSource.Debug, theirs);
             Game.Camera = Project;
-            overPat = typeof(ActInput).GetField("overPat", BindingFlags.NonPublic | BindingFlags.Instance)!;
             pressed = typeof(ActInput).GetField("press", BindingFlags.NonPublic | BindingFlags.Instance)!;
             Run(30);
         }
@@ -67,15 +80,7 @@ internal static partial class PairingChecks
 
         /// <summary> The place the mouse is over, as the plugin's own mouse handling has it; null over nothing. </summary>
         public (string Place, Vector2 On, bool InReach)? Over()
-        {
-            var hit = overPat.GetValue(Game.Plugin.Acts)!;
-            var type = hit.GetType();
-            if (!(bool)type.GetField("Found")!.GetValue(hit)!)
-                return null;
-
-            var spot = (SpotState)type.GetField("Spot")!.GetValue(hit)!;
-            return (spot.Setup.Name, (Vector2)type.GetField("On")!.GetValue(hit)!, (bool)type.GetField("InReach")!.GetValue(hit)!);
-        }
+            => MouseHit(Game.Plugin.Acts, "overPat") is { } hit ? (hit.Spot.Setup.Name, hit.On, hit.InReach) : null;
 
         public bool Pressing => pressed.GetValue(Game.Plugin.Acts) != null;
 
@@ -393,6 +398,7 @@ internal static partial class PairingChecks
         Check("mouse: with the rings off, the skin under the mouse is found all the same", scene.Over() is { InReach: true });
         game.Config.ActRings = 1;
         StrokeMouse(output, fonts);
+        SelfMouse(output, fonts);
 
         Console.WriteLine($"acts with the mouse, whole plugin: {passed - passedBefore} passed, {failed - failedBefore} failed");
         return failed - failedBefore;

@@ -33,6 +33,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static ICondition Condition { get; private set; } = null!;
     [PluginService] internal static IDataManager Data { get; private set; } = null!;
     [PluginService] internal static IDtrBar DtrBar { get; private set; } = null!;
+    [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
 
     private const string CommandName = "/entwine";
 
@@ -64,6 +65,9 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary> The toy link to Intiface Central. Connects to nothing until the user switches it on. </summary>
     internal Toys.ToyService Toys { get; }
+
+    /// <summary> Intimate mode's sounds, played by the plugin itself (see Sound.SoundService). </summary>
+    internal Sound.SoundService Sounds { get; }
 
     /// <summary> The companions' emote wheel at the mouse: /entwine wheel, or its key. </summary>
     internal EmoteWheel Wheel { get; }
@@ -128,6 +132,7 @@ public sealed class Plugin : IDalamudPlugin
         Toasts = new ToastWindow();
         Prompts = new PairPrompts(this);
         Toys = new Toys.ToyService(this);
+        Sounds = new Sound.SoundService(this);
         Companions = new Companions.CompanionService(this);
 
         // What the user's companions tell their pairs goes out through pairing; the pairs' come back through it.
@@ -182,9 +187,24 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Opens or closes Entwine. Add settings, guide, changelog, on, off or toggle. Touch: pet and hold without holding a key, until you say it again. "
-                          + "Hide: nothing of Entwine on screen, for pictures. Part and a part's name: switches it on or off. Climax, faster, slower, again: as in the intimate menu. "
-                          + "Sync and lineup act on the one you're with, else the nearest within 3 m, or on a name you add. Add lineup reset to clear the nudges.",
+            HelpMessage = "Opens or closes Entwine.\n\n"
+                          + "Commands:\n"
+                          + $"    {CommandName} settings - Opens the settings\n"
+                          + $"    {CommandName} guide - Opens the guide\n"
+                          + $"    {CommandName} changelog - Shows what's new\n"
+                          + $"    {CommandName} on|off|toggle - Turns Entwine on or off\n"
+                          + $"    {CommandName} hide - Hides everything of Entwine, for pictures (again to show)\n"
+                          + $"    {CommandName} touch - Lets you pet and hold without a key (again to stop)\n"
+                          + $"    {CommandName} part <name> - Turns one of your parts on or off\n"
+                          + $"    {CommandName} wheel - Opens the companions' emote wheel\n"
+                          + $"    {CommandName} sync [name] - Puts their animation in step with yours\n"
+                          + $"    {CommandName} lineup [name] - Draws them onto your spot, or lets go\n"
+                          + $"    {CommandName} lineup reset [name] - Clears the line-up nudges\n"
+                          + $"    {CommandName} toys stop - Stops every toy and turns the toy link off\n"
+                          + $"    {CommandName} intimate - Opens the intimate menu (18+)\n"
+                          + $"    {CommandName} intimate off - Leaves intimate mode\n"
+                          + $"    {CommandName} climax|faster|slower|again - As in the intimate menu\n"
+                          + "Without a name, sync and lineup act on the one you're with, else the nearest within 3 m.",
         });
 
         // The windows and the overlay are meant for GPose, where plugin windows are hidden by default.
@@ -252,6 +272,7 @@ public sealed class Plugin : IDalamudPlugin
 
         // The toys before anything else: a toy left running is the one thing that must not happen.
         Toys.Dispose();
+        Sounds.Dispose();
 
         // The summoned characters go while the game is still as the plugin knows it.
         Companions.Dispose();
@@ -326,6 +347,7 @@ public sealed class Plugin : IDalamudPlugin
 
         Tracker.OnFrameworkUpdate(framework);
         Companions.Tick();
+        Sounds.Tick((float)framework.UpdateDelta.TotalSeconds);
         try
         {
             Deformer.Maintain();
@@ -523,8 +545,8 @@ public sealed class Plugin : IDalamudPlugin
                 Chat.Print("[Entwine] Toys stopped. The toy link is off.");
                 break;
 
-            // Intimate mode's menu, and the way out of it. Without adult content and its switch these words mean
-            // nothing, as any other word.
+            // Intimate mode's menu, and the way out of it. Without adult content these words mean nothing; with its
+            // switch off they say where to switch it on.
             case "intimate" when Configuration.AdultContent && Configuration.IntimateMode:
                 switch (Intimate.OpenMenu())
                 {
@@ -532,13 +554,17 @@ public sealed class Plugin : IDalamudPlugin
                         Chat.Print("[Entwine] Intimate mode will start again by itself.");
                         break;
                     case IntimateService.MenuAsked.NotOn:
-                        Chat.Print("[Entwine] Intimate mode is not on.");
+                        Chat.Print("[Entwine] Intimate mode is on and waiting: it starts by itself once a penis goes in. Its menu opens then.");
                         break;
                 }
 
                 break;
             case "intimate off" when Configuration.AdultContent && Configuration.IntimateMode:
-                Chat.Print(Intimate.Leave() ? "[Entwine] Left intimate mode." : "[Entwine] Intimate mode is not on.");
+                Chat.Print(Intimate.Leave() ? "[Entwine] Left intimate mode." : "[Entwine] Intimate mode isn't going on right now.");
+                break;
+
+            case "intimate" or "intimate off" when Configuration.AdultContent:
+                Chat.Print("[Entwine] Intimate mode is off. Switch it on in the Touch tab.");
                 break;
             default:
                 ToggleMainUi();

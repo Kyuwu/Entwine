@@ -13,8 +13,9 @@ namespace Entwine.Preview;
 /// <summary>
 /// The Touch card's five rows in both looks and at both sizes, in the states its buttons and switches can be in:
 /// nothing placed, placing, a hand resting where it was put, a hand waiting, Keep on on, Pet and hold off, placed
-/// hands off, and another character's card. And what the switch for placed hands does: off, nothing rests where it
-/// was put, nothing of it goes to pairs, the row says off, and the places stay saved.
+/// hands off, Touch myself on (with and without places of one's own), and another character's card. And what the
+/// switch for placed hands does: off, nothing rests where it was put, nothing of it goes to pairs, the row says off,
+/// and the places stay saved.
 /// </summary>
 internal static partial class Shots
 {
@@ -73,6 +74,14 @@ internal static partial class Shots
         });
         Mine("placed-off", placedOff);
 
+        // Touch myself on, with the places a setup comes with, and with none at all (as from before there were places).
+        var selfOn = TouchScene();
+        selfOn.Config.ActsOnSelf = true;
+        Mine("self-on", selfOn);
+        var selfBare = TouchScene(m => m.Spots = []);
+        selfBare.Config.ActsOnSelf = true;
+        Mine("self-no-places", selfBare);
+
         // Keep on on, and the sliders of holding hands open: the two ways a small button is lit, side by side.
         var lit = TouchScene();
         lit.Plugin.Acts.KeepOn = true;
@@ -108,7 +117,7 @@ internal static partial class Shots
         var (_, _, plain, plainSize) = states.First(s => s.Name == "none");
         hoverNext = new Vector2(402, 249);
         Shoot("touchcard-everyday-100-keepon-tip", plain, plainSize);
-        hoverNext = new Vector2(402, 283);
+        hoverNext = new Vector2(402, 317);
         Shoot("touchcard-everyday-100-place-tip", plain, plainSize);
 
         // ---- the rows line up ----
@@ -123,13 +132,20 @@ internal static partial class Shots
                 if (name == "others")
                     continue;
 
-                var all = TouchRowNames.All(row => rows.Exists(r => r.Label == row));
-                var buttons = rows.Select(r => r.ButtonX).ToArray();
+                // The five rows of the order, and Touch myself under Pet and hold while that is on: a switch, no small button.
+                var hands = rows.Where(r => r.Label != PartsEditor.SelfRowLabel).ToList();
+                var all = TouchRowNames.All(row => hands.Exists(r => r.Label == row));
+                var buttons = hands.Select(r => r.ButtonX).ToArray();
                 var switches = rows.Select(r => r.SwitchX).ToArray();
                 Check($"{name} at {scaleName} %: the five rows, each with a small button and a switch ({string.Join(", ", rows.Select(r => $"{r.Label} {r.ButtonX:F0}/{r.SwitchX:F0}"))})",
-                    all && rows.Count == 5 && buttons.All(float.IsFinite) && switches.All(float.IsFinite));
-                Check($"{name} at {scaleName} %: the small buttons in one column, and the switches in another",
+                    all && hands.Count == 5 && buttons.All(float.IsFinite) && switches.All(float.IsFinite));
+                Check($"{name} at {scaleName} %: the small buttons in one column, and the switches in another, Touch myself's too",
                     buttons.Max() - buttons.Min() < 0.5f && switches.Max() - switches.Min() < 0.5f && switches[0] > buttons[0]);
+                var self = rows.FindIndex(r => r.Label == PartsEditor.SelfRowLabel);
+                Check(name == "acts-off"
+                        ? $"{name} at {scaleName} %: with Pet and hold off there is no Touch myself"
+                        : $"{name} at {scaleName} %: Touch myself is right under Pet and hold, with a switch and no small button",
+                    name == "acts-off" ? self < 0 : self == 1 && rows[0].Label == "Pet and hold" && rows.Count == 6 && float.IsNaN(rows[self].ButtonX));
             }
         }
 
@@ -145,6 +161,15 @@ internal static partial class Shots
                                             && Row("resting 100", "Placed hand") is { Lit: false, On: true });
         Check("a sliders button is not lit while its setting is closed, and is while it is open",
             Row("none 100", "Holding hands") is { Lit: false } && Row("keepon-adjust 100", "Holding hands") is { Lit: true } && Row("keepon-adjust 100", "Pet and hold") is { Lit: true });
+
+        // ---- touching oneself ----
+
+        Check($"Touch myself is off as it comes, and says nothing: its switch says it ({Describe(seen["none 100"], PartsEditor.SelfRowLabel)})",
+            Row("none 100", PartsEditor.SelfRowLabel) is { On: false, Status: "" } && !new Configuration().ActsOnSelf);
+        Check($"switched on, it says where it works ({Describe(seen["self-on 100"], PartsEditor.SelfRowLabel)})",
+            Row("self-on 100", PartsEditor.SelfRowLabel) is { On: true, Status: "where your hands reach" });
+        Check($"switched on without a place of one's own, it says so ({Describe(seen["self-no-places 100"], PartsEditor.SelfRowLabel)})",
+            Row("self-no-places 100", PartsEditor.SelfRowLabel) is { On: true, Status: "no places yet" });
 
         // ---- placed hands switched off ----
 
@@ -195,8 +220,8 @@ internal static partial class Shots
         // ---- another character's card ----
 
         var other = seen["others 100"];
-        Check($"another character's card: Pet and hold has no button and no switch ({Describe(other, "Pet and hold")})",
-            other.Find(r => r.Label == "Pet and hold") is { } acts && float.IsNaN(acts.ButtonX) && float.IsNaN(acts.SwitchX));
+        Check($"another character's card: Pet and hold has no button and no switch ({Describe(other, "Pet and hold")}), and there is no Touch myself",
+            other.Find(r => r.Label == "Pet and hold") is { } acts && float.IsNaN(acts.ButtonX) && float.IsNaN(acts.SwitchX) && !other.Exists(r => r.Label == PartsEditor.SelfRowLabel));
         Check($"another character's card: Placed hand has no Place button, and its switch is with the others ({Describe(other, "Placed hand")})",
             other.Find(r => r.Label == "Placed hand") is { On: true } placed && float.IsNaN(placed.ButtonX)
             && other.Where(r => r.Label != "Pet and hold").Select(r => r.SwitchX).ToArray() is { Length: 4 } columns && columns.Max() - columns.Min() < 0.5f);

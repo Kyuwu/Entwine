@@ -5,6 +5,7 @@ using System.Linq;
 using System.Numerics;
 using System.Text.Json;
 using Entwine.Deform;
+using static Entwine.Tests.BustKit;
 
 namespace Entwine.Tests;
 
@@ -15,7 +16,7 @@ namespace Entwine.Tests;
 internal static partial class SkinTests
 {
     /// <summary> Where TexTools keeps the game's skeletons at rest and its reshaping tables as text, if it is installed. Only ever read. </summary>
-    private const string TexToolsSkeletons = @"C:\Program Files\FFXIV TexTools\FFXIV_TexTools\Skeletons";
+    internal const string TexToolsSkeletons = @"C:\Program Files\FFXIV TexTools\FFXIV_TexTools\Skeletons";
 
     /// <summary> A skeleton at rest from a TexTools .skel file: one bone a line, each with its place against the bone it hangs on. Null where the file is not there. </summary>
     internal static BindPose? TexToolsBind(string path)
@@ -65,9 +66,20 @@ internal static partial class SkinTests
         }
     }
 
+    /// <summary> The words of the skin probe that are not model files; and "chain=FILE". </summary>
+    private static readonly string[] ProbeWords = ["penis", "profile", "front", "bones", "allbones"];
+
+    private const string ChainWord = "chain=";
+
     /// <summary>
-    /// "skin [kind] file.mdl ...": measures a body that shows these models, on the skeleton TexTools has for that
-    /// kind of body (201 where none is given), and prints what the log would say.
+    /// "skin [kind] [words] file.mdl ...": measures a body that shows these models, on the skeleton TexTools has for that
+    /// kind of body (201 where none is given), and prints what the log would say. The words:
+    /// penis measures the penis too, as for a penis plug (SurfaceJob.PenisPlug);
+    /// chain=rigged.mdl estimates the penis chain from a model with an erect penis rigged on it;
+    /// profile prints how the left chest falls away from its middle;
+    /// front prints what lies in front of the crotch, slice by slice;
+    /// bones prints what each bone carries;
+    /// allbones prints every bone of each model and how many vertices it carries most of.
     /// </summary>
     public static void Probe(string[] args)
     {
@@ -77,12 +89,54 @@ internal static partial class SkinTests
         {
             if (ushort.TryParse(arg, out var number))
                 kind = number;
-            else if (arg is not "bones" and not "profile")
+            else if (!ProbeWords.Contains(arg) && !arg.StartsWith(ChainWord, StringComparison.Ordinal))
                 job.Models.Add(new SurfaceJob.ModelSeen(arg, string.Empty, uint.MaxValue));
         }
 
         job.Kind = kind;
+        job.PenisPlug = args.Contains("penis");
         job.Bind = TexToolsBind(Path.Combine(TexToolsSkeletons, $"c{kind:D4}b0001.skel"));
+
+        // TexTools' skeletons have no penis chain. "chain=model.mdl": where it lies, estimated from an erect penis rigged
+        // on it, each bone where the skin it carries most of lies on average (a bone with none halfway between its neighbours).
+        if (args.FirstOrDefault(a => a.StartsWith(ChainWord, StringComparison.Ordinal)) is { } chainArg && job.Bind != null
+            && !job.Bind.TryGet(SurfaceRules.ShaftChain[0], out _) && ReadModel(chainArg[ChainWord.Length..]).Model is { } rigged)
+        {
+            var sums = new Vector3[SurfaceRules.ShaftChain.Length];
+            var counts = new int[SurfaceRules.ShaftChain.Length];
+            foreach (var mesh in rigged.Meshes)
+            {
+                for (var v = 0; v < mesh.Positions.Length && mesh.Influences > 0; v++)
+                {
+                    var (bestBone, _) = MostCarrying(mesh, v);
+                    var link = bestBone >= 0 && bestBone < rigged.Bones.Length ? Array.IndexOf(SurfaceRules.ShaftChain, rigged.Bones[bestBone]) : -1;
+                    if (link >= 0)
+                        (sums[link], counts[link]) = (sums[link] + mesh.Positions[v], counts[link] + 1);
+                }
+            }
+
+            var at = new Vector3?[sums.Length];
+            for (var i = 0; i < sums.Length; i++)
+                at[i] = counts[i] > 0 ? sums[i] / counts[i] : null;
+            for (var i = 0; i < at.Length; i++)
+            {
+                if (at[i] != null)
+                    continue;
+                var before = Array.FindLastIndex(at, i, a => a != null);
+                var after = Array.FindIndex(at, i, a => a != null);
+                at[i] = before >= 0 && after >= 0 ? (at[before]!.Value + at[after]!.Value) / 2f : before >= 0 ? at[before] : after >= 0 ? at[after] : null;
+            }
+
+            for (var i = 0; i < at.Length; i++)
+            {
+                if (at[i] is { } point)
+                {
+                    job.Bind.Add(SurfaceRules.ShaftChain[i], -1, point);
+                    Console.WriteLine($"chain (estimated): {SurfaceRules.ShaftChain[i]} at {point:F3}");
+                }
+            }
+        }
+
         job.Spots.AddRange(MeasuredPlaces());
         var said = new List<string>();
         var surface = SurfaceWork.Run(job, ReadModel, null, said);
@@ -97,12 +151,7 @@ internal static partial class SkinTests
             var chest = job.Spots.First(s => s.Template == PartTemplates.Chest && s.Bone.EndsWith("_l", StringComparison.Ordinal));
             if (surface.TryGet(BodySurface.KeyOf(chest), out var measure) && job.Bind.TryGet(chest.Bone, out var bone))
             {
-                var cloud = new SurfaceCloud();
-                foreach (var seen in job.Models)
-                {
-                    if (ReadModel(seen.Path).Model is { } model)
-                        cloud.Add(model, seen.Attributes, null, job.Bind, 0);
-                }
+                var cloud = ModelsCloud(job);
 
                 var outward = Vector3.Normalize(chest.Out);
                 var middle = bone + chest.Shift + measure.Aside;
@@ -160,15 +209,65 @@ internal static partial class SkinTests
             }
         }
 
+        // What lies in front of the crotch, slice by slice going forward: how high and how wide, for a penis that is not on the chain.
+        if (args.Contains("front") && job.Bind != null)
+        {
+            var cloud = ModelsCloud(job);
+
+            for (var z = 0.10f; z < 0.60f; z += 0.025f)
+            {
+                var (low, high, wide, count) = (float.MaxValue, float.MinValue, 0f, 0);
+                for (var i = 0; i < cloud.At.Count; i++)
+                {
+                    var p = cloud.At[i];
+                    if (p.Z < z || p.Z >= z + 0.025f || MathF.Abs(p.X) > 0.08f || p.Y < 0.6f || p.Y > 1.1f)
+                        continue;
+                    (low, high, wide, count) = (MathF.Min(low, p.Y), MathF.Max(high, p.Y), MathF.Max(wide, MathF.Abs(p.X)), count + 1);
+                }
+
+                if (count > 0)
+                    Console.WriteLine($"  z {z:F3}: {count} vertices, height {low:F3} .. {high:F3}, half wide {wide:F3}");
+            }
+        }
+
+        // Every bone of each model and how many of its vertices it carries most of, measured parts or not.
+        if (args.Contains("allbones"))
+        {
+            foreach (var seen in job.Models)
+            {
+                if (ReadModel(seen.Path).Model is not { } model)
+                    continue;
+
+                var most = new int[model.Bones.Length];
+                var lows = new Vector3[model.Bones.Length];
+                var highs = new Vector3[model.Bones.Length];
+                Array.Fill(lows, new Vector3(float.MaxValue));
+                Array.Fill(highs, new Vector3(float.MinValue));
+                foreach (var mesh in model.Meshes)
+                {
+                    for (var v = 0; v < mesh.Positions.Length && mesh.Influences > 0; v++)
+                    {
+                        var (best, _) = MostCarrying(mesh, v);
+                        if (best < 0 || best >= most.Length)
+                            continue;
+                        most[best]++;
+                        (lows[best], highs[best]) = (Vector3.Min(lows[best], mesh.Positions[v]), Vector3.Max(highs[best], mesh.Positions[v]));
+                    }
+                }
+
+                Console.WriteLine($"{Path.GetFileName(seen.Path)}: {model.Bones.Length} bones, attributes {string.Join(" ", model.Attributes)}");
+                for (var b = 0; b < model.Bones.Length; b++)
+                {
+                    if (most[b] > 0)
+                        Console.WriteLine($"  {model.Bones[b]}: {most[b]} vertices, {lows[b]:F3} .. {highs[b]:F3}");
+                }
+            }
+        }
+
         // What each bone carries, for looking into a measure that did not come out.
         if (args.Contains("bones") && job.Bind != null)
         {
-            var cloud = new SurfaceCloud();
-            foreach (var seen in job.Models)
-            {
-                if (ReadModel(seen.Path).Model is { } model)
-                    cloud.Add(model, seen.Attributes, null, job.Bind, 0);
-            }
+            var cloud = ModelsCloud(job);
 
             for (var b = 0; b < cloud.Bones.Count; b++)
             {
@@ -188,6 +287,33 @@ internal static partial class SkinTests
         }
     }
 
+    /// <summary> The bone that carries most of a vertex, and how much; -1 for none. </summary>
+    private static (int Bone, int Weight) MostCarrying(MdlGeometry.Mesh mesh, int v)
+    {
+        var (best, bestWeight) = (-1, -1);
+        for (var k = 0; k < mesh.Influences; k++)
+        {
+            var bone = mesh.BoneOf[v * mesh.Influences + k];
+            if (bone != MdlGeometry.NoBone && mesh.Weights[v * mesh.Influences + k] > bestWeight)
+                (best, bestWeight) = (bone, mesh.Weights[v * mesh.Influences + k]);
+        }
+
+        return (best, bestWeight);
+    }
+
+    /// <summary> Every model of a probe's body that can be read, in one cloud on its skeleton. </summary>
+    private static SurfaceCloud ModelsCloud(SurfaceJob job)
+    {
+        var cloud = new SurfaceCloud();
+        foreach (var seen in job.Models)
+        {
+            if (ReadModel(seen.Path).Model is { } model)
+                cloud.Add(model, seen.Attributes, null, job.Bind!, 0);
+        }
+
+        return cloud;
+    }
+
     // ---- the checks ----
 
     /// <summary>
@@ -198,7 +324,7 @@ internal static partial class SkinTests
         .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary> The model files among them: first a Rue+ body's chest and legs (c0201e0000_top.mdl, c0201e0000_dwn.mdl), then any other body models. </summary>
-    private static readonly string[] RealModels = SkinFiles.Where(f => f.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)).ToArray();
+    internal static readonly string[] RealModels = SkinFiles.Where(f => f.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)).ToArray();
 
     /// <summary> That body mod's own reshaping table among them (human.pbd), or none. </summary>
     private static readonly string RealTable = SkinFiles.FirstOrDefault(f => f.EndsWith(".pbd", StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
@@ -479,93 +605,6 @@ internal static partial class SkinTests
         bind.Add("j_asi_a_l", 1, new Vector3(0.086f, 0.922f, 0.017f));
         bind.Add("j_asi_a_r", 1, new Vector3(-0.086f, 0.922f, 0.017f));
         return bind;
-    }
-
-    /// <summary> Builds a model from vertices, each with its bones and weights, every vertex used by a triangle. </summary>
-    private sealed class ModelMaker
-    {
-        public readonly List<string> Bones = new();
-        public readonly List<Vector3> At = new();
-        public readonly List<(int Bone, int Weight)[]> Carried = new();
-
-        public int Bone(string name)
-        {
-            var index = Bones.IndexOf(name);
-            if (index < 0)
-            {
-                Bones.Add(name);
-                index = Bones.Count - 1;
-            }
-
-            return index;
-        }
-
-        public void Add(Vector3 at, params (string Bone, int Weight)[] carried)
-        {
-            At.Add(at);
-            Carried.Add(carried.Select(c => (Bone(c.Bone), c.Weight)).ToArray());
-        }
-
-        public MdlGeometry Make()
-        {
-            var mesh = new MdlGeometry.Mesh { Positions = At.ToArray(), Influences = 4, BoneOf = new ushort[At.Count * 4], Weights = new byte[At.Count * 4] };
-            Array.Fill(mesh.BoneOf, MdlGeometry.NoBone);
-            for (var v = 0; v < At.Count; v++)
-            {
-                for (var k = 0; k < Carried[v].Length && k < 4; k++)
-                {
-                    mesh.BoneOf[v * 4 + k] = (ushort)Carried[v][k].Bone;
-                    mesh.Weights[v * 4 + k] = (byte)Carried[v][k].Weight;
-                }
-            }
-
-            var indices = new List<ushort>();
-            for (var v = 0; v < At.Count; v++)
-                indices.AddRange([(ushort)v, (ushort)((v + 1) % At.Count), (ushort)((v + 2) % At.Count)]);
-            mesh.Indices = indices.ToArray();
-            return new MdlGeometry { Version = MdlGeometry.Version6, Bones = Bones.ToArray(), Meshes = [mesh] };
-        }
-    }
-
-    /// <summary> Two directions at a right angle to a third and to each other. </summary>
-    private static (Vector3 One, Vector3 Two) Across(Vector3 direction)
-    {
-        var one = Vector3.Normalize(Vector3.Cross(direction, MathF.Abs(direction.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX));
-        return (one, Vector3.Cross(direction, one));
-    }
-
-    /// <summary>
-    /// A breast: the cap of a ball with its top at <paramref name="top"/>, facing <paramref name="facing"/>, standing
-    /// <paramref name="rise"/> out of the body, and the body round it flat out to 13 cm from the top.
-    /// </summary>
-    private static void Breast(ModelMaker maker, Vector3 top, Vector3 facing, float radius, float rise, (string Bone, int Weight)[] carried, (string Bone, int Weight)[] body, bool flatAround = true)
-    {
-        var (one, two) = Across(facing);
-        var centre = top - facing * radius;
-        var most = MathF.Acos(1f - rise / radius);
-        for (var ring = 0; ring * 0.0025f <= most * radius; ring++)
-        {
-            var angle = ring * 0.0025f / radius;
-            var count = ring == 0 ? 1 : 60;
-            for (var k = 0; k < count; k++)
-            {
-                var turn = k * MathF.Tau / count;
-                var way = one * MathF.Cos(turn) + two * MathF.Sin(turn);
-                maker.Add(centre + radius * (facing * MathF.Cos(angle) + way * MathF.Sin(angle)), carried);
-            }
-        }
-
-        if (!flatAround)
-            return;
-
-        for (var beside = radius * MathF.Sin(most) + 0.004f; beside <= 0.13f; beside += 0.004f)
-        {
-            for (var k = 0; k < 60; k++)
-            {
-                var turn = k * MathF.Tau / 60f;
-                maker.Add(top - facing * rise + (one * MathF.Cos(turn) + two * MathF.Sin(turn)) * beside, body);
-            }
-        }
     }
 
     private static PlaceMeasure? MeasureOne(SpotSetup spot, MdlGeometry model, BindPose bind, out string why)

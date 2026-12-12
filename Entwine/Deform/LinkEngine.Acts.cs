@@ -12,11 +12,17 @@ internal sealed partial class LinkEngine
     /// <summary> Holding and petting take part. Off, no act begins, and those going on end. </summary>
     public bool AllowActs { get; set; }
 
+    /// <summary> The user's own hands may pet and hold the user's own body too (see <see cref="SelfWhyNot"/>). Off, no such act begins, and those going on end. </summary>
+    public bool AllowSelfActs { get; set; }
+
     /// <summary> What landed in the last step: a pet getting to the skin. For a mark on screen and for telling pairs. </summary>
     public readonly List<ActLanded> Landed = new();
 
     /// <summary> The acts that began in the last step, each with the hand that does it. For telling pairs what the user's own hands do, as it starts. </summary>
     public readonly List<(HandState Hand, ActRun Act)> Began = new();
+
+    /// <summary> True for an act pairs may hear of: one of the user's own two hands on somebody else. What the user does to their own body stays on this screen. </summary>
+    public static bool ForPairs(HandState hand, ActRun act) => hand.Owner.IsLocal && hand.Standard && !ReferenceEquals(act.Target, hand.Owner);
 
     /// <summary> How long a hold goes on without a word from whoever asked for it, in seconds. A pair whose plugin went quiet lets go by itself. </summary>
     public const float HoldQuietMost = 3f;
@@ -32,6 +38,9 @@ internal sealed partial class LinkEngine
 
     /// <summary> How far a hold keeps on past the arm's reach, as a share of it, and for how long it may stay out there, in seconds. </summary>
     private const float ActStay = 1.2f, ActOutMost = 0.3f;
+
+    /// <summary> How far past the arm's reach a pet's strokes may go while its body does not lean over, as a share of it (see <see cref="ActsOnItself"/>). </summary>
+    private const float PetStay = 1.05f;
 
     /// <summary> How far from the middle of a place a hand may be asked to be, in metres along the skin; where it ends up is for the skin's map to say (<see cref="SkinMap"/>). </summary>
     public const float OnMost = SkinMap.OnMost;
@@ -78,10 +87,13 @@ internal sealed partial class LinkEngine
     /// <summary>
     /// Why this hand may not do this to this place right now, in a few words, or null when it may. The same answer
     /// for the user's own hand and for a pair's: whose body it is has switched the place on for it, the two may link
-    /// at all, and what is for adults stays among adults.
+    /// at all, and what is for adults stays among adults. The user's own body only for the user's own hands, while
+    /// <see cref="AllowSelfActs"/> is on: any of its places but those <see cref="SelfWhyNot"/> rules out, whatever
+    /// others are allowed, where the hand gets to the point asked for without leaning over.
     /// </summary>
     /// <param name="going"> The act is going on already: reach is looked after by itself then, with a margin. </param>
-    public string? WhyNot(HandState hand, Member target, SpotState spot, ActKind kind, List<Member> members, bool enabled, bool going = false)
+    /// <param name="at"> On one's own body: the point on the place asked for, which the hand has to get to; the place's middle otherwise. </param>
+    public string? WhyNot(HandState hand, Member target, SpotState spot, ActKind kind, List<Member> members, bool enabled, bool going = false, Vector3? at = null)
     {
         if (!enabled || !AllowActs)
             return "switched off";
@@ -89,14 +101,26 @@ internal sealed partial class LinkEngine
         var owner = hand.Owner;
         if (!hand.Standard || !hand.Setup.Enabled || !hand.Found || !owner.Ready)
             return "no hand for it";
-        if (ReferenceEquals(target, owner) || !Contains(members, target) || !target.Spots.Contains(spot))
+
+        var own = ReferenceEquals(target, owner);
+        if ((own && !(owner.IsLocal && AllowSelfActs)) || !Contains(members, target) || !target.Spots.Contains(spot))
             return "no such place";
         if (!target.Ready || !spot.Found)
             return going ? null : "not here";
-        if (!(kind == ActKind.Hold ? spot.Setup.Grab : spot.Setup.Pet))
-            return "not allowed there";
-        if (!MayLink(owner, target))
-            return "not somebody to link with";
+        if (own)
+        {
+            // Also for a hold moved on to such a place: it stays where it is instead.
+            if (SelfWhyNot(hand, spot, keep: going) is { } selfWhy)
+                return selfWhy;
+        }
+        else
+        {
+            if (!(kind == ActKind.Hold ? spot.Setup.Grab : spot.Setup.Pet))
+                return "not allowed there";
+            if (!MayLink(owner, target))
+                return "not somebody to link with";
+        }
+
         if (spot.Adult && (!AllowAdult || !owner.Setup.Adult || owner.NoAdult || target.NoAdult))
             return "adults only";
         if (spot.IsShaft && ShaftWhyNot(hand, spot, kind, going) is { } shaftWhy)
@@ -106,15 +130,63 @@ internal sealed partial class LinkEngine
         if (EmoteHas(hand))
             return "busy with an emote";
         var both = BothHands(hand, target);
-        if (ArmWay(hand, spot.WorldPos, keep: false, both) is { } way)
+        var point = own ? OwnPoint(hand, spot, at ?? spot.WorldPos) : spot.WorldPos;
+        if (ArmWay(hand, point, keep: false, both) is { } way)
             return way;
-        if (!Reaches(hand, spot.WorldPos, 1f, both))
+        if (!Reaches(hand, point, 1f, both, lean: !own))
             return "out of reach";
-        if (FarSideOf(spot, hand))
+
+        // One's own front faces away from one's own shoulders: the hand goes round to it, never through the body.
+        if (!own && FarSideOf(spot, hand))
             return "on the far side";
         if (kind != ActKind.Hold && owner.ActTimes.Count >= ActsASecond)
             return "too many at once";
         return null;
+    }
+
+    /// <summary>
+    /// How near its own shoulder a place on its own body may be for a hand to go to it, as a share of the arm's reach:
+    /// as near as a hand is ever taken to its own shoulder (see <see cref="OutOfShoulder"/>). A hold that goes on keeps a
+    /// little nearer.
+    /// </summary>
+    public const float SelfNearest = FoldShare, SelfNearestKeep = FoldShare * 0.85f;
+
+    /// <summary>
+    /// Why a hand may not go to a place on its own body, in a few words, or null when it may: a place on either arm,
+    /// which moves with the arms; one on its back; or one nearer its own shoulder than <see cref="SelfNearest"/>. A
+    /// hold that goes on (<paramref name="keep"/>) is let be a little further behind and nearer, as elsewhere.
+    /// </summary>
+    public static string? SelfWhyNot(HandState hand, SpotState spot, bool keep)
+    {
+        if (spot.OnArm)
+            return "on an arm";
+        if (spot.Setup.Template == PartTemplates.Back || BehindBack(hand, spot.WorldPos, keep))
+            return "behind its own back";
+        if (Vector3.Distance(hand.ShoulderPlain, spot.WorldPos) < hand.ReachWorld * (keep ? SelfNearestKeep : SelfNearest))
+            return "too near its own shoulder";
+        return null;
+    }
+
+    /// <summary>
+    /// True when this hand gets to a place on its own body: <see cref="SelfWhyNot"/> has nothing against it and the
+    /// point (as <see cref="OwnPoint"/> has it) is within reach without leaning over. For whoever turns the mouse into
+    /// acts, to go by what the engine allows.
+    /// </summary>
+    public static bool ReachesOwn(HandState hand, SpotState spot, Vector3 point, float margin)
+        => SelfWhyNot(hand, spot, keep: margin > 1f) == null && Reaches(hand, OwnPoint(hand, spot, point), margin, lean: false);
+
+    /// <summary>
+    /// The point a hand has to get to for a point on a place of its own body: the point itself; on a shaft, the point
+    /// of its skin nearest that where the middle of a palm may be (see <see cref="ShaftRange"/>), on the side toward the
+    /// hand's shoulder. The mouse and the engine both go by it, so what shows as in reach is what a hand goes to.
+    /// </summary>
+    public static Vector3 OwnPoint(HandState hand, SpotState spot, Vector3 point)
+    {
+        if (!spot.IsShaft || spot.ShaftCount < 2)
+            return point;
+
+        var (low, high) = ShaftRange(spot, HandWidth(hand));
+        return ShaftNearSide(hand, spot, Math.Clamp(ShaftNearest(spot, point), low, MathF.Max(low, high)));
     }
 
     /// <summary>
@@ -167,6 +239,7 @@ internal sealed partial class LinkEngine
                 {
                     if (act.Phase != ActPhase.Return)
                     {
+                        var own = ReferenceEquals(act.Target, member);
                         var why = EmoteHas(hand) ? "an emote began" : WhyNot(hand, act.Target, act.Spot, act.Kind, members, enabled, going: true);
                         if (why == null && act.Kind == ActKind.Hold)
                         {
@@ -177,18 +250,24 @@ internal sealed partial class LinkEngine
                             else if (ReferenceEquals(ask.Spot, act.Spot))
                                 (act.On, act.Pull) = (Within(ask.On), ask.Pull);
                             else if (ReferenceEquals(ask.Target, act.Target) && WhyNot(hand, ask.Target, ask.Spot, ActKind.Hold, members, enabled, going: true) == null
-                                     && !(ask.Spot.Found && hand.Found && FarSideOf(ask.Spot, hand)))
+                                     && !(!own && ask.Spot.Found && hand.Found && FarSideOf(ask.Spot, hand)))
                                 (act.Spot, act.On, act.Pull) = (ask.Spot, Within(ask.On), ask.Pull);
 
                             // Asked to move on to a place it may not be on, or one on the far side of the body, it stays where it is.
 
-                            // Carried off out of reach: it keeps on a moment, then lets go.
+                            // Carried off out of reach: it keeps on a moment, then lets go. One's own body is not leaned over for.
                             var both = BothHands(hand, act.Target);
-                            var far = act.Target.Ready && act.Spot.Found && hand.Found && !Reaches(hand, act.Point, ActStay, both);
+                            var far = act.Target.Ready && act.Spot.Found && hand.Found && !Reaches(hand, act.Point, ActStay, both, lean: !own);
                             act.OutFor = far ? act.OutFor + dt : 0f;
                             if (why == null && act.OutFor > ActOutMost)
                                 why = (hand.Found ? ArmWay(hand, act.Point, keep: true, both) : null) ?? "out of reach";
                         }
+
+                        // A pet on somebody else while a hand of the same body is on that body itself, so nothing leans:
+                        // where the arm does not get to its strokes without it, it ends instead of stroking the air.
+                        if (why == null && act.Kind != ActKind.Hold && !own && hand.Found && act.Target.Ready && act.Spot.Found && ActsOnItself(member)
+                            && !Reaches(hand, act.Furthest, PetStay, BothHands(hand, act.Target), lean: false))
+                            why = "out of reach";
 
                         if (why != null)
                             EndAct(hand, act, why);
@@ -229,10 +308,12 @@ internal sealed partial class LinkEngine
         PairShaftActs(members, dt);
 
         // How far each upper body leans over for what its hands are at: toward a place the straight arm falls short of.
+        // Not at all while a hand is on its own body: leaning over would carry that hand away from the place, also
+        // when it leans for the other hand.
         foreach (var member in members)
         {
             member.LeanWanted = Vector3.Zero;
-            if (member.Editor is not { } editor || !member.HasLeanPivot)
+            if (member.Editor is not { } editor || !member.HasLeanPivot || ActsOnItself(member))
                 continue;
 
             var most = LeanMost;
@@ -303,10 +384,11 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary>
-    /// True when this hand gets to a point, leaning its body over if it has to; <paramref name="margin"/> above 1 allows
-    /// for a place it already has; <paramref name="both"/>: one of two hands at it together (see <see cref="AcrossBody"/>).
+    /// True when this hand gets to a point, leaning its body over if it has to and may (<paramref name="lean"/>; never
+    /// while a hand is on its own body, see <see cref="ActsOnItself"/>); <paramref name="margin"/> above 1 allows for a
+    /// place it already has; <paramref name="both"/>: one of two hands at it together (see <see cref="AcrossBody"/>).
     /// </summary>
-    public static bool Reaches(HandState hand, Vector3 point, float margin, bool both = false)
+    public static bool Reaches(HandState hand, Vector3 point, float margin, bool both = false, bool lean = true)
     {
         // An arm does not go behind its own back or through its own body, however near the place is.
         if (ArmWay(hand, point, keep: margin > 1f, both) != null)
@@ -315,19 +397,42 @@ internal sealed partial class LinkEngine
         // From the shoulder as it is before anything leans this frame, so a lean already there is not counted twice.
         var reach = hand.ReachWorld * margin;
         return Vector3.Distance(hand.ShoulderPlain, point) <= reach
-               || (hand.Owner.HasLeanPivot && LeanFor(hand.Owner.LeanPivot, hand.ShoulderPlain, reach, point, out _, LeanMostFor(hand, point)));
+               || (lean && hand.Owner.HasLeanPivot && !ActsOnItself(hand.Owner) && LeanFor(hand.Owner.LeanPivot, hand.ShoulderPlain, reach, point, out _, LeanMostFor(hand, point)));
+    }
+
+    /// <summary> True while a hand of this body pets or holds the body itself: the body does not lean over then, for either hand. </summary>
+    public static bool ActsOnItself(Member member)
+    {
+        foreach (var hand in member.Hands)
+        {
+            if (hand.Act is { Phase: not ActPhase.Return } act && ReferenceEquals(act.Target, member))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
     /// True when the other hand of this hand's body is at the same body too, or asked to be: both hands at it together,
-    /// on one place or on two side by side, whoever's hands they are (a pair's are told one ask at a time).
+    /// on one place or on two side by side, whoever's hands they are (a pair's are told one ask at a time). Never on
+    /// its own body, where each hand keeps to its own side.
     /// </summary>
     private static bool BothHands(HandState hand, Member target)
     {
-        if (OtherArm(hand) is not { } other)
+        if (ReferenceEquals(hand.Owner, target) || OtherArm(hand) is not { } other)
             return false;
         return (other.Act is { Phase: not ActPhase.Return } act && ReferenceEquals(act.Target, target))
                || (other.Asked is { } ask && ReferenceEquals(ask.Target, target));
+    }
+
+    /// <summary> True when a point is within the arm's reach from its shoulder as it is before anything leans this frame. </summary>
+    private static bool InPlainReach(HandState hand, Vector3 point) => Vector3.Distance(hand.ShoulderPlain, point) <= hand.ReachWorld;
+
+    /// <summary> True when a pet on its own body may stroke to a point: within reach without leaning over, and no nearer its shoulder than a hand is taken (see <see cref="FoldShare"/>). </summary>
+    private static bool OwnStroke(HandState hand, Vector3 point)
+    {
+        var apart = Vector3.Distance(hand.ShoulderPlain, point);
+        return apart <= hand.ReachWorld && apart >= hand.ReachWorld * FoldShare;
     }
 
     private static Vector2 Within(Vector2 on)
@@ -345,7 +450,22 @@ internal sealed partial class LinkEngine
     /// </summary>
     private void BeginOrSayWhyNot(HandState hand, ActAsk ask, List<Member> members, bool enabled)
     {
-        var why = WhyNot(hand, ask.Target, ask.Spot, ask.Kind, members, enabled);
+        // On one's own body the hand has to get to where on the place it is asked to be, not only to its middle; on a
+        // shaft, to where along it it was asked for, as the mouse has it.
+        Vector3? at = null;
+        if (ReferenceEquals(ask.Target, hand.Owner) && ask.Spot.Found && ask.Spot.IsShaft)
+        {
+            at = ShaftAt(ask.Spot, Math.Clamp(ask.Spot.ShaftLength * 0.5f + Within(ask.On).Y, 0f, ask.Spot.ShaftLength)).At;
+        }
+        else if (ReferenceEquals(ask.Target, hand.Owner) && ask.Spot.Found && Contains(members, ask.Target))
+        {
+            var map = SkinFor(hand.Owner, ask.Target, ask.Kind == ActKind.Hold);
+            var node = map.IndexOf(ask.Spot);
+            if (node >= 0 && map.At(node, Within(ask.On)) is { } here)
+                at = here.At;
+        }
+
+        var why = WhyNot(hand, ask.Target, ask.Spot, ask.Kind, members, enabled, at: at);
         if (why == null)
         {
             BeginAct(hand, ask);
@@ -487,7 +607,9 @@ internal sealed partial class LinkEngine
             UpdateShaftRun(hand, act, spot, dt);
 
         // A point on that skin, moved by how the skin itself has given; where the body is not drawn, where it was last.
+        // Where a chest's outer skin was measured, out onto it as giving has moved and turned that skin.
         var shift = there ? SkinShift(target, spot) : Vector3.Zero;
+        var outer = there && !shaft && Profiled(target);
         Vector3 Skin(Vector2 on, out Vector3 facing)
         {
             if (shaft)
@@ -496,7 +618,10 @@ internal sealed partial class LinkEngine
             if (there && map!.At(node, on) is { } found)
             {
                 facing = found.Out;
-                return found.At + shift;
+                if (!outer)
+                    return found.At + shift;
+
+                return RaiseOntoSkin(target, found.At + shift, ref facing);
             }
 
             facing = act.Normal;
@@ -515,6 +640,7 @@ internal sealed partial class LinkEngine
         }
 
         // Which way a pet strokes, settled once the place is seen: as asked, or as that part of a body is stroked.
+        var own = ReferenceEquals(target, hand.Owner);
         if (there && !act.LineSet)
         {
             act.LineSet = true;
@@ -522,13 +648,19 @@ internal sealed partial class LinkEngine
             {
                 act.Line = act.Way != Vector2.Zero ? act.Way : map!.LineOf(node);
                 act.StrokeReach = map!.Nodes[node].Radius * (act.Strokes <= 1 ? 0.35f : 0.6f);
+
+                // On one's own body the strokes stay where the arm gets without leaning over, and no nearer its shoulder than a
+                // hand is ever taken (see OutOfShoulder), where the hand would stand off the skin: shorter where they would not.
+                for (var k = 0; own && !shaft && k < 4 && !(OwnStroke(hand, Skin(act.On - act.Line * act.StrokeReach, out _)) && OwnStroke(hand, Skin(act.On + act.Line * act.StrokeReach, out _))); k++)
+                    act.StrokeReach *= 0.5f;
             }
         }
 
         var palmOut = HandShape.HalfThickness * hand.PalmLength;
 
         // A pet presses into the skin a little; a hand round a shaft never does. Round a shaft the fingers close as firmly as a hold's.
-        var press = shaft ? -ShaftClear : PetPress;
+        // On a chest's measured outer skin the palm stays on it: the skin giving under it is the dent.
+        var press = shaft ? -ShaftClear : outer && spot.ProfileShare > 0f ? PetPress * (1f - spot.ProfileShare) : PetPress;
         var petCurl = shaft ? HoldCurl : PetCurl;
         var from = editor.ToWorld(act.FromModel);
         var fold = hand.ReachWorld * FoldShare;
@@ -538,6 +670,7 @@ internal sealed partial class LinkEngine
         var point = Skin(act.On, out var normal);
         var desired = point + normal * palmOut;
         var curl = 0f;
+        var glide = 0f;
         var lands = false;
         ActPhase? next = null;
         switch (act.Phase)
@@ -600,7 +733,8 @@ internal sealed partial class LinkEngine
                     var range = act.ShaftHigh - act.ShaftLow;
                     // A turn round the tip is for a hand alone there, with the tip out: beside another, its thumb would
                     // go into it; at the entrance of a socket the shaft is in, the fingers would go round into the socket.
-                    var outside = spot.ShaftOutside >= spot.ShaftLength - 1e-3f;
+                    // Not for a stretch cut short of the tip, where there is no tip to turn round.
+                    var outside = spot.ShaftOutside >= spot.ShaftLength - 1e-3f && !act.ShaftShort;
                     act.ShaftTwist = act.ShaftMate == null && outside ? twist : 0f;
                     tip &= outside;
                     shaftSpeed = pace * range / act.StrokeFor;
@@ -686,6 +820,11 @@ internal sealed partial class LinkEngine
                     point = theirs.ToWorld(act.SkinModel);
                     normal = theirs.DirectionToWorld(act.SkinOut);
                     speed = act.SkinVelocity.Length() * theirs.WorldPerModel;
+                    glide = Vector3.Distance(act.SkinModel, wanted) * theirs.WorldPerModel;
+
+                    // Gliding from one point of the skin to another, the hand goes over the outer skin, not straight through it.
+                    if (outer)
+                        point = RaiseOntoSkin(target, point, ref normal);
 
                     // The skin goes along with a hand that moves over it, a little, and comes back as the hand moves on.
                     drag = Capped(act.SkinVelocity * (theirs.WorldPerModel * HoldDrag), 0.04f);
@@ -777,6 +916,7 @@ internal sealed partial class LinkEngine
                 // Once on the skin, it never goes round the other way: only on its way there, while the arm swings.
                 lie.On = lie.Spring = true;
                 lie.Pet = act.Kind == ActKind.Tap;
+                lie.Curl = lie.Pet ? curl : 0f;
                 lie.TurnOver = act.FromShare > 0f || act.Phase is ActPhase.Out;
                 lie.Normal = editor.DirectionToModel(normal);
                 lie.Wanted = act.Kind == ActKind.Hold && act.Phase == ActPhase.Held && there && TrunkOrLimb(spot) != Vector3.Zero ? editor.DirectionToModel(reach) : Vector3.Zero;
@@ -826,8 +966,47 @@ internal sealed partial class LinkEngine
 
         var facingPalm = hand.HasPalm && (palm != Vector3.Zero || lie.On || lie.KeepJoint);
         var grip = Round(hand.ShoulderWorld, hand.GripWorld, InReach(hand, goal), hand.Weight, fold, side);
+
+        // Large breasts on the way: the elbow goes round them (WriteArm), and the hand's way passes them, as wide as the
+        // hand is while it travels, never moving where it ends up. The push out comes and goes softly, never in a frame:
+        // as a hold sets off for another place, or an act takes a hand that rested on a breast.
+        var room = !shaft ? RoomFor(hand, target, there ? spot : null) : default;
+        var push = Vector3.Zero;
+        if (room.Count > 0)
+        {
+            var travels = act.Phase == ActPhase.Return ? DeformMath.SmoothStep(0f, 0.3f, hand.Weight) : act.FromShare > 0f ? act.FromShare : DeformMath.SmoothStep(GlideFrom, GlideTo, glide);
+            if (travels > 0f)
+            {
+                var perModel = 1f / MathF.Max(editor.WorldPerModel, 1e-4f);
+                var radius = (palmOut + (0.5f * hand.PalmLength - palmOut) * travels) * perModel;
+                var way = room.OutOf(editor.ToModel(grip), radius, act.Phase == ActPhase.Return ? 0f : act.FromShare, out var depth);
+                if (depth > 0f && float.IsFinite(depth + way.X + way.Y + way.Z))
+                    push = way * (depth * DeformMath.SmoothStep(0f, 0.2f, travels));
+            }
+        }
+
+        var pushed = hand.WayPushStep == stepCount - 1 ? hand.WayPush : Vector3.Zero;
+        if (dt > 0f)
+        {
+            var step = (push - pushed) * (1f - MathF.Exp(-dt / PushSettle));
+            var most = PushFastest / MathF.Max(editor.WorldPerModel, 1e-4f) * dt;
+            pushed += step.Length() > most ? step * (most / step.Length()) : step;
+        }
+
+        // Gone by the time the hand is back.
+        if (act.Phase == ActPhase.Return)
+            pushed *= DeformMath.SmoothStep(0f, 0.1f, hand.Weight);
+        (hand.WayPush, hand.WayPushStep) = (float.IsFinite(pushed.X + pushed.Y + pushed.Z) ? pushed : Vector3.Zero, stepCount);
+        if (hand.WayPush != Vector3.Zero)
+            grip += editor.DirectionToWorld(hand.WayPush) * editor.WorldPerModel;
+
         hand.Pull = Vector3.Distance(hand.GripWorld, grip);
-        var shortfall = WriteArm(hand, editor.ToModel(grip), facingPalm ? palm : Vector3.Zero, facingPalm ? fingers : Vector3.Zero, facingPalm, hand.Weight, stepCount, dt, softReach: true, lie: lie);
+
+        // On its own body the elbow goes out to the arm's own side and a little down, never in across the body. Only once
+        // the act has had the arm a frame: from there it swings round at an arm's own pace, not in one frame from where
+        // the animation has it.
+        var elbowWay = own && hand.ArmStep >= stepCount - 1 ? new Vector3(hand.IsRight ? -1f : 1f, -0.35f, -0.1f) : Vector3.Zero;
+        var shortfall = WriteArm(hand, editor.ToModel(grip), facingPalm ? palm : Vector3.Zero, facingPalm ? fingers : Vector3.Zero, facingPalm, hand.Weight, stepCount, dt, sideHint: elbowWay, softReach: true, lie: lie, room: room);
         if (lie.On)
         {
             // What it comes back from, should the act end: the hand as it lay, lifted off the skin as far as it was.
@@ -843,7 +1022,18 @@ internal sealed partial class LinkEngine
         }
         else if (curl > 0f && hand.HasPalm)
         {
-            CurlFingers(hand, curl);
+            // Kept out of a chest's measured outer skin while on it or coming onto it; lifting off and on the way back, what
+            // was opened fades with the curl, and is not worked out anew where the hand no longer is.
+            var onSkin = outer && spot.ProfileShare > 0f && act.Phase != ActPhase.Return;
+            if (onSkin || act.WrapSet)
+            {
+                var fades = act.Phase is ActPhase.Lift or ActPhase.Return ? Math.Clamp(curl / petCurl, 0f, 1f) : 1f;
+                PetFingers(hand, act, curl, fades, onSkin ? spot.ProfileShare : 0f, dt);
+            }
+            else
+            {
+                CurlFingers(hand, curl);
+            }
         }
 
         // Round a shaft, how the hand ended up says where it goes next frame: out of it, along it, and short of the entrance of a socket it is in.
@@ -864,6 +1054,12 @@ internal sealed partial class LinkEngine
 
     /// <summary> How quickly two hands on a shaft part for play near the tip and come together again, in seconds. </summary>
     private const float ShaftPartTime = 0.12f;
+
+    /// <summary> How an act's hand is pushed out round large breasts on its way (see UpdateAct): in seconds to follow, and in metres a second at the most. </summary>
+    private const float PushSettle = 0.08f, PushFastest = 0.6f;
+
+    /// <summary> From how far behind where it is asked to be a held hand counts as on its way somewhere, to fully, in metres: a hand dragged over the skin keeps to it, one sent to another place passes breasts on its way (see UpdateAct). </summary>
+    private const float GlideFrom = 0.05f, GlideTo = 0.125f;
 
     /// <summary> How fast a wrist turns back to the animation's as a hand comes back from an act, in degrees a second, on average. </summary>
     private const float ReturnWristPace = 300f;
@@ -892,7 +1088,8 @@ internal sealed partial class LinkEngine
 
     // ---- the skin a hand may be on ----
 
-    private readonly Dictionary<(Member Target, bool Hold, bool Adult), SkinMap> skins = new();
+    // A body's own hands on it have a map of their own: what others are allowed has no say there.
+    private readonly Dictionary<(Member Target, bool Hold, bool Adult, bool Own), SkinMap> skins = new();
 
     /// <summary> True when what is for adults is between these two at all: both take part, and it is switched on. </summary>
     private bool AdultBetween(Member actor, Member target) => AllowAdult && actor.Setup.Adult && !actor.NoAdult && !target.NoAdult;
@@ -900,7 +1097,7 @@ internal sealed partial class LinkEngine
     /// <summary> The skin of a body as far as this character's hand may be on it, to take hold or to pet: worked out once a frame. </summary>
     private SkinMap SkinFor(Member actor, Member target, bool hold)
     {
-        var key = (target, hold, AdultBetween(actor, target));
+        var key = (target, hold, AdultBetween(actor, target), ReferenceEquals(actor, target));
         if (!skins.TryGetValue(key, out var map))
         {
             if (skins.Count > 64)
@@ -919,11 +1116,15 @@ internal sealed partial class LinkEngine
 
     /// <summary>
     /// Works out the skin of a body as far as this character's hand may be on it, from the places as they were last
-    /// read: for the engine itself, and for whoever turns the mouse into acts.
+    /// read: for the engine itself, and for whoever turns the mouse into acts. On its own body, every place found on
+    /// it but those on an arm, to pet and to hold alike.
     /// </summary>
     public void BuildSkin(Member actor, Member target, bool hold, SkinMap into)
     {
-        into.Build(target.Spots, hold, AdultBetween(actor, target));
+        if (ReferenceEquals(actor, target))
+            into.BuildOwn(target.Spots, AdultBetween(actor, target));
+        else
+            into.Build(target.Spots, hold, AdultBetween(actor, target));
     }
 
     /// <summary> A pet's palm comes down: if it got to the skin, the body feels it, once. </summary>
@@ -956,6 +1157,103 @@ internal sealed partial class LinkEngine
 
     /// <summary> How fast a bone has to set off to swing out to a given distance and no further, as a share of that distance times its pace. </summary>
     private const float KickShare = 1.4f;
+
+    /// <summary> True when any place of the body has a measured outer skin that counts this frame (see <see cref="ReadProfiles"/>). </summary>
+    private static bool Profiled(Member body)
+    {
+        foreach (var spot in body.Spots)
+        {
+            if (spot.ProfileShare > 0f)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// A petting hand's fingers on a measured outer skin: closed as a pet closes them, then opened where that would have
+    /// a finger in the skin, of the place or of the one beside it; never closed further than a pet closes them.
+    /// <paramref name="fades"/>: how much of that opening shows, 0 to 1; <paramref name="skin"/>: how much the outer skin
+    /// counts, 0 where it is not to be gone by any more, and what was opened then only closes back softly.
+    /// </summary>
+    private static void PetFingers(HandState hand, ActRun act, float curl, float fades, float skin, float dt)
+    {
+        CurlFingers(hand, curl);
+        if (skin > 0f)
+            FingersOffSkin(hand, act.Spot, act.Point, act.Normal, act.Wrap, ref act.WrapSet, fades * skin, dt);
+        else
+            FadeSkinWrap(hand, act.Wrap, ref act.WrapSet, fades, dt);
+    }
+
+    /// <summary>
+    /// What a hand's fingers were opened by to keep out of a chest's outer skin (see <see cref="FingersOffSkin"/>), where
+    /// there is nothing to go by: closed back softly, as fingers off the skin close, shown by <paramref name="share"/>,
+    /// and forgotten once closed or not shown at all.
+    /// </summary>
+    private static void FadeSkinWrap(HandState hand, Span<float> wrap, ref bool set, float share, float dt)
+    {
+        if (!set)
+            return;
+
+        var fade = dt > 0f ? 1f - MathF.Exp(-dt / GripSettle) : 0f;
+        var left = false;
+        for (var i = 0; i < HandGrip.Slots; i++)
+        {
+            wrap[i] -= wrap[i] * fade;
+            left |= MathF.Abs(wrap[i]) > 1e-3f;
+        }
+
+        var palm = Vector3.Transform(hand.PalmModel, hand.AppliedTurn);
+        if (!left || !(share > 0f) || hand.Owner.Editor is not { } editor || !float.IsFinite(palm.X + palm.Y + palm.Z) || palm.LengthSquared() < 1e-8f)
+        {
+            wrap.Clear();
+            set = false;
+            return;
+        }
+
+        ApplyGrip(hand, editor, Vector3.Normalize(palm), wrap, MathF.Min(share, 1f), spread: false);
+    }
+
+    /// <summary>
+    /// A hand's fingers on a chest's measured outer skin at <paramref name="point"/> (the skin under the palm, facing
+    /// <paramref name="normal"/>, in the world), as they are now: each joint opened as far as it takes to keep out of it,
+    /// of the place or of the one beside it, at once; closed back softly; never closed further than they are.
+    /// <paramref name="wrap"/> keeps what each joint was opened by; <paramref name="share"/>: how much of that shows.
+    /// A hand further from the point than that skin can be under it (on its way there or back) has nothing to go by.
+    /// </summary>
+    private static void FingersOffSkin(HandState hand, SpotState spot, Vector3 point, Vector3 normal, Span<float> wrap, ref bool set, float share, float dt)
+    {
+        var editor = hand.Owner.Editor!;
+        if (!editor.TryGet(hand.End, out var wrist) || !(Vector3.Distance(editor.ToWorld(wrist.Pos + Vector3.Transform(hand.GripInHand, wrist.Rot)), point) <= SkinFingersNear * hand.PalmLength))
+        {
+            FadeSkinWrap(hand, wrap, ref set, share, dt);
+            return;
+        }
+
+        var palm = Vector3.Transform(hand.PalmModel, hand.AppliedTurn);
+        var fingers = Vector3.Transform(hand.FingersModel, hand.AppliedTurn);
+        if (!float.IsFinite(palm.X + palm.Y + palm.Z + fingers.X + fingers.Y + fingers.Z) || palm.LengthSquared() < 1e-8f || fingers.LengthSquared() < 1e-8f)
+            return;
+
+        (palm, fingers) = (Vector3.Normalize(palm), Vector3.Normalize(fingers));
+        Span<float> wanted = stackalloc float[HandGrip.Slots];
+        wanted.Clear();
+        SolveGrip(hand, editor, palm, fingers, GripOf(spot, point, normal, editor), wanted, thumbOpen: SkinThumbOpen, spread: false, fingerOpen: SkinFingerOpen);
+
+        // Out of the skin at once; back as they were softly.
+        var follow = !set ? 1f : dt > 0f ? 1f - MathF.Exp(-dt / GripSettle) : 0f;
+        for (var i = 0; i < HandGrip.Slots; i++)
+        {
+            var open = float.IsFinite(wanted[i]) ? MathF.Min(wanted[i], 0f) : 0f;
+            wrap[i] += (open - wrap[i]) * (open < wrap[i] ? 1f : follow);
+        }
+
+        set = true;
+        ApplyGrip(hand, editor, palm, wrap, Math.Clamp(share, 0f, 1f), spread: false);
+    }
+
+    /// <summary> How far from the skin under it a hand's grip point may be, in palm lengths, for its fingers to go by that skin (see FingersOffSkin): as far as a palm is lifted off it, and a little more. </summary>
+    private const float SkinFingersNear = 1.5f;
 
     /// <summary> How far the skin under a place has moved by its own giving, in the world, for a hand to go along with: only where the place sits by another bone than the one that gives. </summary>
     private static Vector3 SkinShift(Member target, SpotState spot)

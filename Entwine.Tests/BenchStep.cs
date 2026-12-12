@@ -126,6 +126,7 @@ internal sealed partial class LinkEngine
             }
         }
 
+        ReadProfiles(members);
         Mark(Stage.Read);
 
         foreach (var member in members)

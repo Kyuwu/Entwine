@@ -104,7 +104,7 @@ internal sealed partial class SettingsWindow
 
         var find = Config.Findable;
         if (Ui.SwitchRow("Let nearby Entwine users find me",
-                "Others nearby with this on see you in their list, and you see them. Anyone who knows your name could look up that you use Entwine.",
+                "Others nearby with this on see you in their list, and you see them. Anyone who knows your name could look up, from anywhere, that you use Entwine and roughly when you're online.",
                 ref find))
         {
             Config.Findable = find;

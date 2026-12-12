@@ -18,6 +18,7 @@ small ring3 6df59b02182e4ef0
 small crowd8 c6d406404b8d273d
 small companion 5eda78f9852dd86a
 small act-hold 8800145e95b76266
+small act-chest 2fd38843498f472e
 small act-pet 024ba9cca56b0e64
 game off 72860e632d8bfbff
 game empty cbf29ce484222325
@@ -34,6 +35,7 @@ game ring3 0e64b5271e5e5fd6
 game crowd8 079b9f0a0d92a1be
 game companion cf11299342b88ffb
 game act-hold 4ac1ee8af033525d
+game act-chest 85293876b2b4f76e
 game act-pet 6010c77db0dab494
 skin off 72860e632d8bfbff
 skin empty cbf29ce484222325
@@ -50,4 +52,5 @@ skin ring3 0e64b5271e5e5fd6
 skin crowd8 079b9f0a0d92a1be
 skin companion cf11299342b88ffb
 skin act-hold a444b38209e85628
+skin act-chest 85293876b2b4f76e
 skin act-pet 6010c77db0dab494

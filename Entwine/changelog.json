@@ -1,6 +1,39 @@
 {
   "versions": [
     {
+      "number": "1.2.0.0",
+      "date": "December 12th 2026",
+      "tagline": "Sounds, and touching yourself",
+      "sections": [
+        {
+          "title": "New: Sounds",
+          "items": [
+            "Intimate mode plays sounds: a plap with each stroke, a wetter one in a mouth, and a gush with each pulse of the climax.",
+            "Settings, Intimate: Sounds and Volume. They follow the game's own volume and mute. Switch off an animation mod's own sound, or you hear both.",
+            "Pick your own sounds for plaps, mouth and climax (WAV, Ogg or MP3), or switch one kind off. A play button lets you hear them.",
+            "A Penumbra mod can give its own: sound/entwine/plap.scd, mouth.scd and cum.scd."
+          ]
+        },
+        {
+          "title": "New: Touch myself",
+          "items": [
+            "Touch myself (Touch tab, under Pet and hold): pet and hold your own body with the mouse, where your hands reach."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "The Penis part only goes in while an erect penis is shown. Soft, hidden or not worn, it no longer opens anything or starts intimate mode.",
+            "Models from mods with symbols or accented letters in their folder names are read now.",
+            "Where others may touch me: an All button, and a plainer How soft.",
+            "Hands rest on the skin of a large chest instead of sinking in, and arms go round the chest instead of through it.",
+            "Characters you make in GPose (Brio, Ktisis) always link with you, like companions, whatever Who can link with me says. The log says when that setting leaves someone out.",
+            "A companion in a Glamourer design no longer takes your own colours (skin, hair, eyes)."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.1.1.0",
       "date": "December 9th 2026",
       "tagline": "Fingers and mouth fixes",

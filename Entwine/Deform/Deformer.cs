@@ -55,6 +55,12 @@ internal sealed class SceneMember
     /// <summary> The character is loaded and has a skeleton right now. </summary>
     public bool Present;
 
+    /// <summary>
+    /// The game does not draw the character's model just now, though it is loaded: hidden, or the user's own in first
+    /// person. Set anew every frame in the render hook.
+    /// </summary>
+    public bool Hidden;
+
     /// <summary> Where the setup in use came from. </summary>
     public SetupSource Source;
 
@@ -453,6 +459,17 @@ internal sealed unsafe class Deformer
     /// <summary> True when these two may link as far as the user's choice of who goes: as the engine judged it last frame. </summary>
     public bool MayLink(SceneMember a, SceneMember b) => engine.MayLink(a.Runtime, b.Runtime);
 
+    // ---- intimate mode's sounds ----
+
+    /// <summary> When each stroke of the plug that is in reaches its deepest point: a plap. </summary>
+    private readonly Sound.StrokeBeat strokes = new();
+
+    /// <summary> Which pulses of a climax reached the tip since the last intimate step. </summary>
+    private readonly PulseCues pulseCues = new();
+
+    /// <summary> How many sounds were asked for, by kind, for the checks. </summary>
+    internal readonly int[] SoundsAsked = new int[Enum.GetValues<Sound.SoundKind>().Length];
+
     public Deformer(Plugin plugin)
     {
         this.plugin = plugin;
@@ -848,6 +865,23 @@ internal sealed unsafe class Deformer
         return draw != null && draw->GetObjectType() == ObjectType.CharacterBase;
     }
 
+    /// <summary> True when the game does not draw this character's model just now: hidden, or for the user's own, the camera in first person. </summary>
+    private static bool NotDrawn(GameObject* actor, bool local)
+    {
+        if (actor == null || actor->DrawObject == null || (actor->RenderFlags & VisibilityFlags.Model) != 0)
+            return true;
+        if (!local)
+            return false;
+
+        var cameras = FFXIVClientStructs.FFXIV.Client.Game.Control.CameraManager.Instance();
+        if (cameras == null || cameras->ActiveCameraIndex != 0 || cameras->Camera == null)
+            return false;
+
+        return cameras->Camera->ControlMode is FFXIVClientStructs.FFXIV.Client.Game.CameraControlMode.FirstPerson
+            or FFXIVClientStructs.FFXIV.Client.Game.CameraControlMode.LockonFirstPerson
+            or FFXIVClientStructs.FFXIV.Client.Game.CameraControlMode.FirstPersonUnk;
+    }
+
     // ---- the frame ----
 
     /// <summary> Called from the render hook. Never lets an error reach the game. </summary>
@@ -1012,15 +1046,20 @@ internal sealed unsafe class Deformer
             member.Runtime.Editor = editor;
             member.Runtime.Label = member.Name;
             member.Runtime.IsLocal = LocalName.Length > 0 && member.Name == LocalName;
-            // A companion is the user's own, so it is always among those the user links with, as a pair is.
-            member.Runtime.Kin = member.FromCompanion || member.Received != null || member.Source == SetupSource.Pair ? Kin.Pair : member.InParty ? Kin.Party : Kin.Other;
+            // A companion is the user's own, so it is always among those the user links with, as a pair is. So is a
+            // character a posing tool made in GPose (Brio, Ktisis): one in GPose's part of the object table with no
+            // character of its own outside it, which the scene would have followed instead.
+            var posed = inGPose && member.Slot.ObjectIndex >= ActorSlot.GPoseFirst;
+            member.Runtime.Kin = member.FromCompanion || posed || member.Received != null || member.Source == SetupSource.Pair ? Kin.Pair : member.InParty ? Kin.Party : Kin.Other;
             member.Present = editor != null;
+            member.Hidden = editor != null && NotDrawn(actor, member.Runtime.IsLocal);
             stepping.Add(member.Runtime);
         }
 
         engine.LinkWith = config.LinkWith;
         engine.AllowAdult = config.AdultContent;
         engine.AllowActs = config.ActsEnabled;
+        engine.AllowSelfActs = config.ActsOnSelf;
         engine.MouthFaces = config.AdultContent && config.IntimateMode;
 
         // Intimate mode goes by what the last step left, and says what the two bodies show in this one.
@@ -1218,6 +1257,46 @@ internal sealed unsafe class Deformer
 
         var with = SceneOf(state.ShownPartner as Member);
         service.Stepped(was, TargetOf(own), TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt, seen.Allowed && seen.In);
+        StepSounds(state, own?.Runtime, link, service.Clock(), dt);
+    }
+
+    /// <summary>
+    /// Intimate mode's sounds for this step, while it is on: a plap each time a stroke of the plug that is in reaches its
+    /// deepest point (as the bodies go, so at the pace whatever it is; see StrokeBeat), a wet one in a mouth, and a gush
+    /// for each pulse of the climax as it reaches the tip.
+    /// </summary>
+    private void StepSounds(IntimateState state, Member? own, in IntimateLink link, long now, float dt)
+    {
+        if (!state.Active || own == null)
+        {
+            strokes.Reset();
+            pulseCues.Reset();
+            return;
+        }
+
+        var socket = link.Socket;
+        if (link.In && socket != null)
+        {
+            var hard = strokes.Step(link.Depth, dt);
+            if (hard > 0f)
+            {
+                var kind = socket.Setup.Template == PartTemplates.Mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap;
+                SoundsAsked[(int)kind]++;
+                plugin.Sounds?.Play(kind, hard);
+            }
+        }
+        else
+        {
+            strokes.Reset();
+        }
+
+        Span<PulseCue> due = stackalloc PulseCue[8];
+        var count = pulseCues.Step(state.Times(now), due);
+        for (var k = 0; k < count; k++)
+        {
+            SoundsAsked[(int)Sound.SoundKind.Cum]++;
+            plugin.Sounds?.Play(Sound.SoundKind.Cum, due[k].Strength);
+        }
     }
 
     // ---- Line up ----
@@ -1361,7 +1440,7 @@ internal sealed unsafe class Deformer
 
         foreach (var (hand, act) in engine.Began)
         {
-            if (!hand.Owner.IsLocal || !hand.Standard)
+            if (!LinkEngine.ForPairs(hand, act))
                 continue;
 
             SceneMember? target = null;
@@ -1386,7 +1465,7 @@ internal sealed unsafe class Deformer
 
             foreach (var hand in member.Runtime.Hands)
             {
-                if (!hand.Standard || hand.Act is not { Kind: ActKind.Hold } act || act.Phase == ActPhase.Return)
+                if (hand.Act is not { Kind: ActKind.Hold } act || act.Phase == ActPhase.Return || !LinkEngine.ForPairs(hand, act))
                     continue;
 
                 nowHolds.Add((hand.IsRight, act.Serial));
@@ -1522,8 +1601,9 @@ internal sealed unsafe class Deformer
 
     /// <summary>
     /// Asks one of a character's two hands for a pet or a hold on a place of another character in the scene,
-    /// by the place's name. False when there is no such hand or place; whether it may be is the engine's to say when
-    /// it gets to it. A hold goes on for as long as <see cref="HoldOn"/> keeps saying so, or until <see cref="LetGo"/>.
+    /// by the place's name; or of the user's own character, on its own body, while the settings allow that. False
+    /// when there is no such hand or place; whether it may be is the engine's to say when it gets to it. A hold goes
+    /// on for as long as <see cref="HoldOn"/> keeps saying so, or until <see cref="LetGo"/>.
     /// </summary>
     /// <param name="strokes"> For a pet: how many times the palm goes across; 1 for a short pat, 0 for as many as a pet usually has. </param>
     public bool AskAct(SceneMember actor, bool rightHand, SceneMember target, string place, ActKind kind, int serial,
@@ -1531,7 +1611,7 @@ internal sealed unsafe class Deformer
     {
         lock (Gate)
         {
-            if (!scene.Contains(actor) || !scene.Contains(target) || ReferenceEquals(actor, target))
+            if (!scene.Contains(actor) || !scene.Contains(target) || (ReferenceEquals(actor, target) && !(actor.Runtime.IsLocal && plugin.Configuration.ActsOnSelf)))
                 return false;
 
             var hand = HandOf(actor, rightHand);

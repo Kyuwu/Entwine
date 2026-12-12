@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Reflection;
 using Dalamud.Bindings.ImGui;
 using Entwine.Deform;
 using Entwine.Pairing;
@@ -138,7 +137,6 @@ internal static partial class PairingChecks
 
         Vector2 At(Vector3 point) => Project(point)!.Value;
         game.Camera = Project;
-        var overPat = typeof(ActInput).GetField("overPat", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var caption = string.Empty;
         void Frame()
         {
@@ -178,13 +176,7 @@ internal static partial class PairingChecks
         }
 
         (string Place, Vector2 On)? Over()
-        {
-            var hit = overPat.GetValue(game.Plugin.Acts)!;
-            var type = hit.GetType();
-            if (!(bool)type.GetField("Found")!.GetValue(hit)!)
-                return null;
-            return (((SpotState)type.GetField("Spot")!.GetValue(hit)!).Setup.Name, (Vector2)type.GetField("On")!.GetValue(hit)!);
-        }
+            => MouseHit(game.Plugin.Acts, "overPat") is { } hit ? (hit.Spot.Setup.Name, hit.On) : null;
 
         void Save(string name)
         {

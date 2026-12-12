@@ -86,6 +86,16 @@ internal sealed unsafe class SkinReader
             places++;
         }
 
+        // A penis plug: whether its body shows a penis at all (see BodySurface.ShaftHidden).
+        var penis = false;
+        foreach (var plug in member.Plugs)
+            penis |= plug.Setup.Enabled && plug.Setup.Template == PartTemplates.Plug;
+        if (penis)
+        {
+            hash.Add(PartTemplates.Plug);
+            places++;
+        }
+
         here.Add(member);
         if (!watches.TryGetValue(member, out var watch))
             watches[member] = watch = new Watch();
@@ -132,14 +142,15 @@ internal sealed unsafe class SkinReader
         if (watch.Busy)
             return;
 
-        var job = new SurfaceJob { Kind = kind, Bind = ReadBind(body->Skeleton) };
+        var job = new SurfaceJob { Kind = kind, Bind = ReadBind(body->Skeleton), PenisPlug = penis };
         for (var slot = 0; slot < models.Length; slot++)
         {
             var model = models[slot].Value;
             if (model == null || model->ModelResourceHandle == null)
                 continue;
 
-            var path = Plain(((ResourceHandle*)model->ModelResourceHandle)->FileName.ToString());
+            // The name's own bytes: the game's string would read them one by one, which garbles any sign past plain ASCII.
+            var path = SurfaceWork.FilePath(((ResourceHandle*)model->ModelResourceHandle)->FileName.AsSpan());
             if (path.Length > 0)
                 job.Models.Add(new SurfaceJob.ModelSeen(path, string.Empty, model->EnabledAttributeIndexMask));
         }
@@ -261,19 +272,6 @@ internal sealed unsafe class SkinReader
     }
 
     // ---- reading the game ----
-
-    /// <summary> Penumbra puts "|collection|" before a path it resolved; this is the plain path. </summary>
-    private static string Plain(string resolved)
-    {
-        if (resolved.Length > 0 && resolved[0] == '|')
-        {
-            var end = resolved.IndexOf('|', 1);
-            if (end > 0)
-                return resolved[(end + 1)..];
-        }
-
-        return resolved;
-    }
 
     private static string Key(string path) => path.Replace('\\', '/').ToLowerInvariant();
 
@@ -421,9 +419,21 @@ internal sealed unsafe class SkinReader
                 long size = 0, stamp = 0;
                 if (disk)
                 {
+                    // Gone from the disk since it was read: the game still shows what it loaded, so what was read stands.
                     var info = new FileInfo(path);
                     if (!info.Exists)
-                        return (null, "the file is not there");
+                    {
+                        lock (gate)
+                        {
+                            if (models.TryGetValue(key, out var gone) && gone.Model != null)
+                            {
+                                gone.Used = ++clock;
+                                return (gone.Model, gone.Why);
+                            }
+                        }
+
+                        return (null, SurfaceWork.NotThere);
+                    }
 
                     (size, stamp) = (info.Length, info.LastWriteTimeUtc.Ticks);
                     if (size > 256L * 1024 * 1024)

@@ -123,6 +123,34 @@ internal sealed partial class SpotState
 
     /// <summary> This frame: how far the top of that ball stands out from the body it is part of, in metres in the world. Measured, or the guess for that part of a body. </summary>
     public float Rise;
+
+    /// <summary> The measured outer skin in use (see <see cref="SkinProfile"/>), the one before it while a new one comes in, and how far the new one has come, 0 to 1. </summary>
+    public SkinProfile? Profile, ProfileWas;
+    public float ProfileMix = 1f, ProfileMixVelocity;
+
+    /// <summary>
+    /// This frame, in the owner's model space: where the table's top is, without what giving or a larger bone moved the
+    /// place by; and how far the skin there has moved by those, as far as the bone carries it in full.
+    /// </summary>
+    public Vector3 ProfileOrigin, GiveShift;
+
+    /// <summary> This frame, in the owner's model space: how far giving moved the place's own bone (and the place with it), how it turned that bone, and where the bone was before. </summary>
+    public Vector3 GiveOff, GivePivot;
+    public Quaternion GiveTurn = Quaternion.Identity;
+
+    /// <summary> This frame, in the owner's model space: how far the body turned the table with it from how its animation has it (see LinkEngine.ReadProfiles). </summary>
+    public Quaternion ProfileTurn = Quaternion.Identity;
+
+    /// <summary> This frame: how much larger the bone that swells the place makes it, 1 at its usual size, and where that bone is (model space, before giving moved it). </summary>
+    public float Swell = 1f;
+    public Vector3 SwellPivot;
+
+    /// <summary> This frame: how much the outer skin counts for hands and arms, 0 to 1; 0 where there is none or it is not used. </summary>
+    public float ProfileShare;
+
+    /// <summary> Counts up every frame the outer skin is worked out anew; and the skin round a hand on it this frame. </summary>
+    public long ProfileFrame;
+    public SkinPatch? Patch;
 }
 
 /// <summary> How fast each number of a place's measure is changing: see <see cref="DeformMath.Ease"/>. </summary>
@@ -182,6 +210,23 @@ internal sealed partial class LinkEngine
                 spot.DomeShare = DeformMath.Ease(spot.DomeShare, has && target.Round > 0f ? 1f : 0f, ref spot.DomeVelocity, dt, SurfaceTime);
                 if (!has && spot.SurfaceMix <= 0f)
                     spot.HasMeasured = false;
+
+                // A new outer skin (other clothes) comes in over the one before, so a hand on it never jumps; the first one
+                // comes in as the measure does.
+                var newest = spot.HasMeasured ? spot.Measured.Profile : null;
+                if (!ReferenceEquals(newest, spot.Profile) && (newest != null || !spot.HasMeasured))
+                {
+                    spot.ProfileWas = spot.Profile != null && newest != null ? spot.Profile : null;
+                    spot.Profile = newest;
+                    (spot.ProfileMix, spot.ProfileMixVelocity) = (spot.ProfileWas != null ? 0f : 1f, 0f);
+                }
+
+                if (spot.ProfileWas != null)
+                {
+                    spot.ProfileMix = DeformMath.Ease(spot.ProfileMix, 1f, ref spot.ProfileMixVelocity, dt, SurfaceTime);
+                    if (spot.ProfileMix >= 1f)
+                        (spot.ProfileWas, spot.ProfileMix, spot.ProfileMixVelocity) = (null, 1f, 0f);
+                }
             }
         }
     }
@@ -226,6 +271,315 @@ internal sealed partial class LinkEngine
 
         (spot.Round, spot.Dome, spot.Rise) = (round * world, spot.DomeShare * mix, MathF.Min(rise, round) * world);
         return measure.Aside * mix;
+    }
+
+    // ---- the measured outer skin ----
+
+    /// <summary>
+    /// Hands and arms go by the outer skin a measure found round a chest (see <see cref="SkinProfile"/>): a hand on it
+    /// rests on it, fingers lie on it, an arm goes round it. Off only in the checks and the bench, for comparison: hands
+    /// and arms then go as on a chest with no measured outer skin.
+    /// </summary>
+    internal bool KeepToOuterSkin = true;
+
+    /// <summary> How far beside its top a place's outer skin is gone by, in metres at the body's usual size: from the first to the second it fades out. </summary>
+    private const float OuterFrom = 0.09f, OuterTo = 0.115f;
+
+    /// <summary> How far a hand is lifted onto the outer skin at the most, in metres at the body's usual size; and how many times more the skin is looked at beside where it rose to (see RaiseOntoSkin). </summary>
+    private const float OuterMost = 0.03f;
+    private const int RaisePasses = 2;
+
+    /// <summary> How far behind a place's top its outer skin still counts, past how far the place stands out of the body, in metres. </summary>
+    private const float OuterBehind = 0.01f;
+
+    /// <summary>
+    /// Works out, for every chest place with a measured outer skin, where that skin is this frame: its top in the owner's
+    /// model space without what giving moved the place by, how giving moved the skin its bone carries, and how much it
+    /// counts. Once a frame, after the places were last read.
+    /// </summary>
+    private void ReadProfiles(List<Member> members)
+    {
+        foreach (var member in members)
+        {
+            var editor = member.Ready ? member.Editor : null;
+            foreach (var spot in member.Spots)
+            {
+                spot.ProfileShare = 0f;
+                if (!KeepToOuterSkin || editor == null || !spot.Found || spot.Profile is not { } profile || !spot.Facts.OnChest || !(spot.Dome > 0f))
+                    continue;
+
+                // What giving wrote on the place's own bone this frame, which moved the place along with it.
+                var (off, turn) = (Vector3.Zero, Quaternion.Identity);
+                if (member.GiveMoved)
+                {
+                    foreach (var give in member.Give)
+                    {
+                        if (give.Bone != spot.Setup.Bone)
+                            continue;
+                        var angle = give.Turn.Length();
+                        (off, turn) = (give.Off, angle > 1e-6f ? Quaternion.CreateFromAxisAngle(give.Turn / angle, angle) : Quaternion.Identity);
+                    }
+                }
+
+                // Where the bone was before giving moved it: what it turned about.
+                var origin = editor.ToModel(spot.WorldPos) - spot.Setup.Offset - off;
+                var pivot = origin;
+                var leaned = Quaternion.Identity;
+                if (editor.Find(spot.Setup.Bone) is { Valid: true } bone && editor.TryGet(bone, out var at))
+                {
+                    pivot = at.Pos - off;
+
+                    // The body turned from how its animation has it, as the bone the place's bone hangs on shows (leaning over
+                    // for a hand, a hug): its skin turned with it, about the place's bone, though the place's way out did not.
+                    leaned = Turned(editor, bone);
+                    if (leaned != Quaternion.Identity)
+                        origin = pivot + Vector3.Transform(origin - pivot, leaned);
+                }
+                else
+                {
+                    turn = Quaternion.Identity;
+                }
+
+                if (off == Vector3.Zero && turn == Quaternion.Identity)
+                    pivot = origin;
+
+                // A chest made larger by its bone's scale: its skin goes out from that bone as far as the bone carries it.
+                // The place went out by that at its top (see OnMeasuredSkin); the table's top is where it was without.
+                var (swell, swellAt) = (1f, pivot);
+                if (spot.Measured.SwellBone.Length > 0 && editor.Find(spot.Measured.SwellBone) is { Valid: true } swells && editor.TryGet(swells, out var now))
+                {
+                    swell = Math.Clamp(MathF.Max(now.Scale.X, MathF.Max(now.Scale.Y, now.Scale.Z)), 0.5f, 3f);
+                    swellAt = spot.Measured.SwellBone == spot.Setup.Bone ? now.Pos - off : now.Pos;
+                }
+
+                var outward = spot.Setup.Out.LengthSquared() > 1e-6f ? Vector3.Normalize(spot.Setup.Out) : Vector3.UnitZ;
+                origin -= Vector3.Transform(outward, leaned) * ((swell - 1f) * spot.Measured.SwellDepth * spot.SurfaceMix);
+                var arm = origin - pivot;
+                var shift = off + Vector3.Transform(arm, turn) - arm + (origin - swellAt) * (swell - 1f);
+                (spot.ProfileOrigin, spot.GiveShift, spot.GiveOff, spot.GivePivot, spot.GiveTurn, spot.ProfileTurn) = (origin, shift, off, pivot, turn, leaned);
+                (spot.Swell, spot.SwellPivot) = (swell, swellAt);
+                spot.ProfileShare = float.IsFinite(origin.X + origin.Y + origin.Z + shift.X + shift.Y + shift.Z) ? Math.Clamp(spot.Dome, 0f, 1f) : 0f;
+                spot.ProfileFrame++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// How the bone a bone hangs on is turned from where the animation has it this frame, in model space: the body leaned
+    /// over or into a hug. None where nothing turned it.
+    /// </summary>
+    private static Quaternion Turned(PoseEditor editor, BoneRef bone)
+    {
+        var parent = editor.ParentOf(bone);
+        if (!parent.Valid || !editor.TryGet(parent, out var now) || !editor.TryGetUnwritten(parent, out var was))
+            return Quaternion.Identity;
+
+        var turn = Quaternion.Normalize(now.Rot * Quaternion.Conjugate(was.Rot));
+        if (turn.W < 0f)
+            turn = Quaternion.Negate(turn);
+        return float.IsFinite(turn.X + turn.Y + turn.Z + turn.W) && turn.W < 1f - 1e-7f ? turn : Quaternion.Identity;
+    }
+
+    /// <summary> A place's outer skin as seen from a body's model space (that of the body whose hand or arm it is), or of the newest or the one before. False where it has none this frame. </summary>
+    internal static bool ViewOf(SpotState spot, PoseEditor from, out SkinView view, bool before = false)
+    {
+        view = default;
+        var profile = before ? spot.ProfileWas : spot.Profile;
+        if (!(spot.ProfileShare > 0f) || profile == null || spot.Owner.Editor is not { } theirs)
+            return false;
+
+        // The table's ways in its owner's model space, turned as far as the body turned this frame (see ReadProfiles).
+        var (outward, one, two) = spot.ProfileTurn == Quaternion.Identity
+            ? (profile.Out, profile.One, profile.Two)
+            : (Vector3.Transform(profile.Out, spot.ProfileTurn), Vector3.Transform(profile.One, spot.ProfileTurn), Vector3.Transform(profile.Two, spot.ProfileTurn));
+        view.Profile = profile;
+        if (ReferenceEquals(from, theirs))
+        {
+            (view.Top, view.Out, view.One, view.Two, view.ToTable) = (spot.ProfileOrigin, outward, one, two, 1f);
+        }
+        else
+        {
+            Vector3 Way(Vector3 v) => Vector3.Normalize(from.DirectionToModel(theirs.DirectionToWorld(v)));
+            view.Top = from.ToModel(theirs.ToWorld(spot.ProfileOrigin));
+            (view.Out, view.One, view.Two) = (Way(outward), Way(one), Way(two));
+            view.ToTable = from.WorldPerModel / MathF.Max(theirs.WorldPerModel, 1e-4f);
+        }
+
+        // Giving in the table's own frame, which turns only as the body did: its ways are the body's.
+        Vector3 Local(Vector3 v) => new(Vector3.Dot(v, outward), Vector3.Dot(v, one), Vector3.Dot(v, two));
+        view.Given = spot.GiveOff != Vector3.Zero || spot.GiveTurn != Quaternion.Identity || spot.Swell != 1f;
+        if (view.Given)
+        {
+            (view.GiveOff, view.GivePivot, view.GiveAtTop) = (Local(spot.GiveOff), Local(spot.GivePivot - spot.ProfileOrigin), Local(spot.GiveShift));
+            (view.Swell, view.SwellPivot) = (spot.Swell - 1f, Local(spot.SwellPivot - spot.ProfileOrigin));
+            var turn = spot.GiveTurn;
+            var size = MathF.Sqrt(MathF.Max(0f, 1f - turn.W * turn.W));
+            view.GiveTurn = size > 1e-6f
+                ? Quaternion.CreateFromAxisAngle(Vector3.Normalize(Local(new Vector3(turn.X, turn.Y, turn.Z) / size)), 2f * MathF.Acos(Math.Clamp(turn.W, -1f, 1f)))
+                : Quaternion.Identity;
+        }
+        else
+        {
+            view.GiveTurn = Quaternion.Identity;
+        }
+
+        view.Floor = spot.Rise / MathF.Max(theirs.WorldPerModel, 1e-4f) + OuterBehind;
+        view.Share = spot.ProfileShare;
+        return true;
+    }
+
+    /// <summary>
+    /// The large breasts an arm keeps out of this frame (see <see cref="ArmRoom"/>): its own body's measured chests, and
+    /// those of the body it touches; <paramref name="touched"/> is the place the hand is on. None while this is switched off.
+    /// </summary>
+    private ArmRoom RoomFor(HandState hand, Member? other, SpotState? touched)
+    {
+        var room = default(ArmRoom);
+        if (!KeepToOuterSkin || hand.Owner.Editor is not { } editor)
+            return room;
+
+        void Take(Member body)
+        {
+            foreach (var spot in body.Spots)
+            {
+                // From the first bit it counts: how deep an arm is in it goes by that.
+                if (spot.ProfileShare > 0f && ViewOf(spot, editor, out var view))
+                    room.Add(view, ReferenceEquals(spot, touched));
+            }
+        }
+
+        Take(hand.Owner);
+        var own = other == null || ReferenceEquals(other, hand.Owner);
+        if (!own)
+            Take(other!);
+        if (room.Count == 0)
+            return room;
+
+        var perModel = 1f / MathF.Max(editor.WorldPerModel, 1e-4f);
+        (room.Upper, room.ForearmFrom, room.ForearmTo) = (0.29f * hand.PalmLength * perModel, 0.24f * hand.PalmLength * perModel, 0.16f * hand.PalmLength * perModel);
+        room.Own = own;
+        return room;
+    }
+
+    /// <summary> A place's outer skin as seen from somewhere, with the skin round a point there (in that space) worked out for this frame: made once, and again only for a point further off. </summary>
+    private static SkinView WithPatch(SpotState spot, SkinView view, Vector3 point)
+    {
+        var local = view.Local(point);
+        if (local.Y * local.Y + local.Z * local.Z > SkinProfile.Reach * SkinProfile.Reach * 1.44f)
+            return view;
+
+        var patch = spot.Patch ??= new SkinPatch();
+        if (patch.Frame != spot.ProfileFrame || !patch.Covers(local.Y, local.Z))
+            patch.Make(view, local.Y, local.Z, spot.ProfileFrame);
+        view.Patch = patch;
+        return view;
+    }
+
+    /// <summary> The other chest place of the same body that has an outer skin this frame, if any. </summary>
+    private static SpotState? TwinOf(SpotState spot)
+    {
+        foreach (var other in spot.Owner.Spots)
+        {
+            if (!ReferenceEquals(other, spot) && other.ProfileShare > 0f && other.Facts.OnChest && other.Setup.Template == spot.Setup.Template)
+                return other;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A point on a body's skin (in the world), with the way the skin faces there, lifted out onto the outer skin of any
+    /// of the body's chest places it lies under: never further in, at most <see cref="OuterMost"/>, and never on the
+    /// underside of a place, which faces away from it. Returns the point as it was where nothing lifts it.
+    /// </summary>
+    internal static Vector3 RaiseOntoSkin(Member body, Vector3 point, ref Vector3 normal)
+    {
+        if (body.Editor is not { } editor)
+            return point;
+
+        var (best, way) = (0f, Vector3.Zero);
+        SpotState? from = null;
+        foreach (var spot in body.Spots)
+        {
+            if (!(spot.ProfileShare > 0f) || Vector3.DistanceSquared(point, spot.WorldPos) > 0.0256f * spot.Scale * spot.Scale || Vector3.Dot(normal, spot.WorldOut) < 0.3f)
+                continue;
+
+            var model = editor.ToModel(point);
+            var facing = MathF.Max(Vector3.Dot(editor.DirectionToModel(normal), Vector3.Transform(spot.Profile!.Out, spot.ProfileTurn)), 0.3f);
+            var lift = Lift(spot, editor, model, facing, before: false, out var slope);
+            if (spot.ProfileWas != null)
+            {
+                var mix = Math.Clamp(spot.ProfileMix, 0f, 1f);
+                lift = lift * mix + Lift(spot, editor, model, facing, before: true, out _) * (1f - mix);
+            }
+
+            if (lift > best)
+                (best, way, from) = (lift, slope, spot);
+        }
+
+        if (from == null || !(best > 0f))
+            return point;
+
+        // On a slope the point goes sideways as it goes out, to where the skin is higher or lower than under where it was:
+        // looked at again from there, so it ends on the skin rather than above it or in it; never further in than it was.
+        var facingFrom = MathF.Max(Vector3.Dot(editor.DirectionToModel(normal), Vector3.Transform(from.Profile!.Out, from.ProfileTurn)), 0.3f);
+        for (var pass = 0; pass < RaisePasses; pass++)
+        {
+            var at = editor.ToModel(point + normal * (MathF.Min(best, OuterMost) * editor.WorldPerModel));
+            var more = Lift(from, editor, at, facingFrom, before: false, out var there, signed: true);
+            if (from.ProfileWas != null)
+            {
+                var mix = Math.Clamp(from.ProfileMix, 0f, 1f);
+                var was = Lift(from, editor, at, facingFrom, before: true, out _, signed: true);
+                more = float.IsFinite(more) && float.IsFinite(was) ? more * mix + was * (1f - mix) : float.IsFinite(more) ? more : was;
+            }
+
+            if (!float.IsFinite(more) || MathF.Abs(more) < 1e-4f)
+                break;
+
+            best = Math.Clamp(MathF.Min(best, OuterMost) + more, 0f, OuterMost);
+            if (there != Vector3.Zero)
+                way = there;
+        }
+
+        if (!(best > 0f))
+            return point;
+
+        var world = MathF.Min(best, OuterMost) * editor.WorldPerModel;
+        var lifted = point + normal * world;
+        if (way != Vector3.Zero)
+        {
+            var turned = Vector3.Lerp(normal, editor.DirectionToWorld(way), DeformMath.SmoothStep(0f, 0.004f, world));
+            if (turned.LengthSquared() > 1e-8f)
+                normal = Vector3.Normalize(turned);
+        }
+
+        return lifted;
+    }
+
+    /// <summary>
+    /// How far a point (model space) has to go out along a way that faces <paramref name="facing"/> of the place's way out to
+    /// be on its outer skin, in model lengths, as far as the skin counts there; and which way that skin faces. With
+    /// <paramref name="signed"/>, below zero for a point above the skin, and not a number where the skin is not known.
+    /// </summary>
+    private static float Lift(SpotState spot, PoseEditor editor, Vector3 model, float facing, bool before, out Vector3 slope, bool signed = false)
+    {
+        slope = Vector3.Zero;
+        if (!ViewOf(spot, editor, out var view, before))
+            return signed ? float.NaN : 0f;
+
+        // Height straight out, not along the skin's way out: that is how far the point is from the skin's height there.
+        var local = view.Local(model);
+        if (local.X < -view.Floor || !view.Under(local, out var skin, out _, out var carried, out var x, out var y))
+            return signed ? float.NaN : 0f;
+
+        var under = skin.X - local.X;
+        if (!signed && !(under > 0f))
+            return 0f;
+
+        slope = view.Facing(x, y, carried);
+        var fade = 1f - DeformMath.SmoothStep(OuterFrom, OuterTo, MathF.Sqrt(x * x + y * y));
+        return under / facing * view.Share * fade;
     }
 
     // ---- a holding hand ----
@@ -280,6 +634,22 @@ internal sealed partial class LinkEngine
             surface.Round = 0.02f * scale * perWorld;
         }
 
+        // Where the outer skin was measured, it is wherever that or the ball is further out; the other breast's too. A new
+        // one (other clothes) comes in over the one before as the place's measure does, so palm and fingers never jump.
+        if (ViewOf(spot, editor, out var skin))
+        {
+            if (spot.ProfileWas != null && ViewOf(spot, editor, out var was, before: true))
+            {
+                var mix = Math.Clamp(spot.ProfileMix, 0f, 1f);
+                (skin.Share, was.Share) = (skin.Share * mix, was.Share * (1f - mix));
+                surface.SkinWas = was;
+            }
+
+            surface.Skin = WithPatch(spot, skin, surface.Point);
+            if (TwinOf(spot) is { } twin && ViewOf(twin, editor, out var other))
+                surface.Twin = WithPatch(twin, other, surface.Point);
+        }
+
         return surface;
     }
 
@@ -330,6 +700,12 @@ internal sealed partial class LinkEngine
     /// <summary> How much further than usual a thumb may open to get round a shaft, in degrees. </summary>
     private const float ShaftThumbOpen = 45f;
 
+    /// <summary> How much further than usual a thumb may open to lie on a chest's measured outer skin rather than in it, in degrees: a thumb at rest points into the palm's way. </summary>
+    private const float SkinThumbOpen = 45f;
+
+    /// <summary> How much further than usual a finger's base joint may bend back on a chest's measured outer skin, in degrees, as fingers pressed on something round do. </summary>
+    private const float SkinFingerOpen = 25f;
+
     /// <summary> How thick a foot is taken to be for a hand that holds it, as the radius of what the fingers go round, in metres on a body of usual size: about as high as it is, so fingers round its sides stay above the floor it stands on. </summary>
     private const float FootRound = 0.032f;
 
@@ -367,10 +743,11 @@ internal sealed partial class LinkEngine
             if (act.Spot.IsShaft)
                 SolveGrip(hand, editor, palm, fingers, ShaftSurface.Of(act.Spot, editor), wanted, thumbOpen: ShaftThumbOpen, spread: false, along: true, straightTips: false);
             else
-                SolveGrip(hand, editor, palm, fingers, GripOf(act.Spot, act.Point, act.Normal, editor), wanted);
-            // Round a shaft a finger that would be in it is out of it at once: only closing is eased.
+                SolveGrip(hand, editor, palm, fingers, GripOf(act.Spot, act.Point, act.Normal, editor), wanted, thumbOpen: SkinThumbOpen * Math.Clamp(act.Spot.ProfileShare, 0f, 1f),
+                    fingerOpen: SkinFingerOpen * Math.Clamp(act.Spot.ProfileShare, 0f, 1f), hints: act.Spot.ProfileShare > 0f && act.WrapSet ? act.Wrap : default);
+            // Round a shaft, or on a measured outer skin, a finger that would be in it is out of it at once: only closing is eased.
             var follow = !act.WrapSet ? 1f : dt > 0f ? 1f - MathF.Exp(-dt / GripSettle) : 0f;
-            var shaft = act.Spot.IsShaft;
+            var shaft = act.Spot.IsShaft || act.Spot.ProfileShare > 0f;
             for (var i = 0; i < HandGrip.Slots; i++)
             {
                 if (float.IsFinite(wanted[i]))
@@ -457,7 +834,7 @@ internal sealed partial class LinkEngine
     /// <param name="straightTips"> Where the tips are taken to be: as for hands held in hands (see FingerPoints), or as the fingers' last joints bend; by default the first where every piece is kept out, the second otherwise. </param>
     private static void SolveGrip<TSurface>(HandState hand, PoseEditor editor, Vector3 palm, Vector3 fingers, in TSurface surface, Span<float> wanted,
         int first = HandState.Thumb, int last = HandState.Little, float thumbOpen = 0f, float reach = 1f, bool spread = true, ReadOnlySpan<float> hints = default, bool along = false, float thumbReach = 1f,
-        bool? straightTips = null)
+        bool? straightTips = null, float fingerOpen = 0f)
         where TSurface : struct, IGripSurface
     {
         var pad = HandGrip.PadShare * hand.PalmLength / MathF.Max(editor.WorldPerModel, 1e-4f);
@@ -484,7 +861,7 @@ internal sealed partial class LinkEngine
             }
 
             HandGrip.Wrap(points[..(joints + 1)], palm, fingers, surface, pad, finger == HandState.Thumb, wanted.Slice(finger * HandGrip.Joints, joints), thumbOpen, reach,
-                hints.Length >= HandGrip.Slots ? hints.Slice(finger * HandGrip.Joints, joints) : default, along, thumbReach);
+                hints.Length >= HandGrip.Slots ? hints.Slice(finger * HandGrip.Joints, joints) : default, along, thumbReach, fingerOpen);
         }
     }
 

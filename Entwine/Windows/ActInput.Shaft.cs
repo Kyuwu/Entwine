@@ -15,8 +15,12 @@ internal sealed partial class ActInput
     /// <summary> Where the mouse is on a shaft as it shows: how far along from the base, how far off its middle line and how thick it shows, in pixels, and the point on its skin there, with how that skin shows on screen. </summary>
     private readonly record struct ShaftHit(float S, float Miss, float Pixels, Vector3 World, Vector2 At, Vector2 AcrossAt, Vector2 AlongAt, float Scale);
 
-    /// <summary> Every shaft of a body under the mouse, for the probe: one beats what was found before where the mouse is closer to it. </summary>
-    private void ProbeShafts(Body body, SkinMap map, Vector2 mouse, ref Hit best)
+    /// <summary>
+    /// Every shaft of a body under the mouse, for the probe: one beats what was found before where the mouse is closer
+    /// to it, by <paramref name="yield"/> pixels more on the user's own body; there only where a hand of its own gets,
+    /// but as <paramref name="cover"/> wherever it shows (see Probe).
+    /// </summary>
+    private void ProbeShafts(Body body, SkinMap map, Vector2 mouse, float yield, ref Hit best, ref Hit cover)
     {
         for (var node = 0; node < map.Count; node++)
         {
@@ -25,14 +29,21 @@ internal sealed partial class ActInput
                 continue;
 
             // On its outline the mouse is on it, whatever skin lies behind it.
-            var score = under.Miss - under.Pixels - 4f;
+            var score = under.Miss - under.Pixels - 4f + yield;
+            if (body.Own && (!cover.Found || score < cover.Score))
+                cover = new Hit { Found = true, Body = body, Spot = spot, World = under.World, Score = score };
             if (best.Found && score >= best.Score)
+                continue;
+
+            // On the user's own body, at the point along it a hand of its own goes to for this (LinkEngine.OwnPoint), as the engine has it.
+            var inReach = Reach(body, spot, under.World, 1f);
+            if (body.Own && !inReach)
                 continue;
 
             best = new Hit
             {
                 Found = true, Body = body, Spot = spot, Twin = null, On = new Vector2(0f, under.S - spot.ShaftLength * 0.5f), World = under.World,
-                At = under.At, AcrossAt = under.AcrossAt, AlongAt = under.AlongAt, Scale = under.Scale, InReach = Reach(under.World, 1f), Score = score,
+                At = under.At, AcrossAt = under.AcrossAt, AlongAt = under.AlongAt, Scale = under.Scale, InReach = inReach, Score = score,
             };
         }
     }
@@ -90,7 +101,8 @@ internal sealed partial class ActInput
     /// <summary> Both hands for a shaft, one behind the other: where both get to it. False where only one does; then that one alone. </summary>
     private bool TwoOnShaft(Press started, in Hit over)
     {
-        if (!over.Spot.IsShaft || rightHand == null || leftHand == null || !LinkEngine.Reaches(rightHand, over.World, 1f, both: true) || !LinkEngine.Reaches(leftHand, over.World, 1f, both: true))
+        if (!over.Spot.IsShaft || rightHand == null || leftHand == null || !Gets(rightHand, over.Body, over.Spot, over.World, 1f, both: true)
+            || !Gets(leftHand, over.Body, over.Spot, over.World, 1f, both: true))
             return false;
 
         started.Hands.Add(new Doing(true, ++serial, false));

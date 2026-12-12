@@ -145,9 +145,9 @@ internal sealed partial class PartsEditor
     {
         var on = Config.IntimateMode;
         var gap = 4f * S;
-        Ui.BeginRow("Intimate mode", "Starts by itself while you are joined. A small menu sets the pace and the climax, for both of you.",
+        Ui.BeginRow("Intimate mode", "Starts by itself once a penis goes in. A small menu then sets the pace and the climax, for both of you.",
             ImGui.GetFrameHeight() + gap + Ui.SwitchSize.X);
-        if (Ui.IconButton("intimate-settings", FontAwesomeIcon.Cog, "Its look and what your partner gets: Settings, Intimate."))
+        if (Ui.IconButton("intimate-settings", FontAwesomeIcon.Cog, "Its look, the climax, sounds and what your partner gets: Settings, Intimate."))
             plugin.OpenSettings(SettingsWindow.Page.Intimate);
         ImGui.SameLine(0f, gap);
         if (Ui.Switch("##mode", ref on))
@@ -157,6 +157,15 @@ internal sealed partial class PartsEditor
         }
 
         Ui.EndRow();
+
+        // Switched on is not yet going on: it waits for a penis to go in.
+        if (on && plugin.Intimate is { } intimate)
+        {
+            var (running, with) = intimate.Status;
+            ImGui.TextColored(running ? Theme.Pink : Theme.Faint, running
+                ? (with.Length > 0 ? $"Going on with {with}." : "Going on.")
+                : "Waiting: it starts by itself once a penis goes in.");
+        }
     }
 
     /// <summary>

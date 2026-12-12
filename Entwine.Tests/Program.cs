@@ -144,16 +144,28 @@ if (args.Contains("emotes"))
     return 0;
 }
 
-// "bench [words] [game] [skin] [stages] [bytes] [parts]" prints what the engine costs a frame, scene by scene; "bench poses" holds
+// "bench [words] [game] [skin] [outer=off] [stages] [bytes] [parts]" prints what the engine costs a frame, scene by scene; "bench poses" holds
 // what every scene leaves in the bones against bench-poses.txt; "bench compare=OTHER.exe" runs two builds in turn (see Bench.cs).
 if (args.Contains("bench"))
     return Bench.Run(args);
+
+// "touchdepth dump FILE" writes what every bone does in scenes on bodies nobody measured; "touchdepth same FILE" holds this
+// build to such a file. "touchprobe" prints the made-up breasts' measures bit for bit (see TouchDepthTests).
+if (args.Contains("touchdepth") && Array.IndexOf(args, "touchdepth") + 2 < args.Length && args[Array.IndexOf(args, "touchdepth") + 1] is "dump" or "same")
+    return TouchDepthTests.Dump(args);
+
+if (args.Contains("touchprobe"))
+{
+    TouchDepthProbe.Run();
+    return 0;
+}
 
 // "actwrist [word] [fps=N]" plays every pet and hold of the wrist scan (or those with the word in their name) and lists
 // the worst wrists, turns from frame to frame, and hands off or into the skin.
 // "only NAME" runs one group of checks: fold, acts, feet, stroke, touch, grip, placed, actwrist, look, seated,
 // seatedtakes, walkelbow, claspchecks, natural, switch, emote, twistchecks, stay, farside, hands, posehold, armchecks, fingers, keepclear,
-// bones, cost, mouth, mouthsteady, mouthsteadygame (the steady mouth checks on the game's own face, not in the whole run), join.
+// bones, cost, mouth, mouthsteady, mouthsteadygame (the steady mouth checks on the game's own face, not in the whole run), join,
+// touchdepth, selfacts, sound, penisshown.
 if (args.Contains("only"))
 {
     var which = args[Array.IndexOf(args, "only") + 1];
@@ -184,6 +196,10 @@ if (args.Contains("only"))
         case "armchecks": RingTwistTests.Run(only); break;
         case "fingers": FingerSteadyTests.Run(only); break;
         case "keepclear": KeepClearTests.Run(only); break;
+        case "touchdepth": TouchDepthTests.Run(only); break;
+        case "selfacts": SelfActTests.Run(only); break;
+        case "sound": SoundTests.Run(only); break;
+        case "penisshown": PenisShownTests.Run(only); break;
         case "bones": SubtreeTests.Run(only); break;
         case "cost": BenchChecks.Run(only); break;
         case "mouth": EnteringTests.RunMouth(only); break;
@@ -488,7 +504,8 @@ if (args.Contains("owners"))
     return 0;
 }
 
-// "skin [kind] file.mdl ..." measures a body that shows these model files and prints what the log would say.
+// "skin [kind] [words] file.mdl ..." measures a body that shows these model files and prints what the log would say
+// (see SkinTests.Probe for the words).
 if (args.Contains("skin"))
 {
     SkinTests.Probe(args.Where(a => a != "skin").ToArray());

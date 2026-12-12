@@ -205,7 +205,7 @@ internal static partial class Shots
         var before = new Configuration { Version = 11, Enabled = true, AdultContent = true, ActsEnabled = true, Setups = [mine], SceneNames = ["Aria Vale"] };
         before.Prepare();
         var file = Newtonsoft.Json.Linq.JObject.FromObject(before);
-        foreach (var name in new[] { "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar" })
+        foreach (var name in new[] { "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSound", "MouthSound", "CumSound", "PlapFiles", "MouthFiles", "CumFiles", "ActsOnSelf" })
             file.Remove(name);
         foreach (var setup in (Newtonsoft.Json.Linq.JArray)file["Setups"]!)
         {
@@ -221,7 +221,7 @@ internal static partial class Shots
         old.Prepare();
         SceneCheck("settings: settings from before intimate mode are brought to the current version with the same defaults, and every other switch as it was",
             was == 11 && !text.Contains("Intimate") && !text.Contains("Climax") && old.Version == Configuration.CurrentVersion
-            && old is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, Enabled: true, AdultContent: true, ActsEnabled: true }
+            && old is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSound: SoundSource.Default, MouthSound: SoundSource.Default, CumSound: SoundSource.Default, PlapFiles.Count: 0, MouthFiles.Count: 0, CumFiles.Count: 0, Enabled: true, AdultContent: true, ActsEnabled: true, ActsOnSelf: false }
             && old.ClimaxBuildUp == Deform.Climax.BuildFor
             && old.Setups is [{ Name: "Aria Vale", Climax: true, ClimaxFace: true, ClimaxStrength: 1f }] && old.SceneNames is ["Aria Vale"]);
 
@@ -355,12 +355,18 @@ internal static partial class Shots
         SceneCheck("asked for (/entwine intimate): it is back, and nothing is said in the chat", service.Window.IsOpen && scene.Game.Chat.Count == chat);
 
         // The climax: the two bodies are handed it, the one standing by nothing.
+        var asked = scene.Game.Deformer.SoundsAsked;
+        var gushesBefore = asked[(int)Entwine.Sound.SoundKind.Cum];
         view.Climax?.Invoke();
         scene.Until(() => state.Now.Phase == IntimatePhase.Climax, 10f);
         scene.Run(0.6f);
         var (mine, brio, cleo) = (scene.Mine.Member.Runtime.Climax, scene.Brio.Member.Runtime.Climax, scene.Cleo.Member.Runtime.Climax);
         SceneCheck($"in the climax the two bodies are handed it (level {Sec(mine.Level)}, pulse {mine.PulseNumber}), each in its part; the one standing by nothing",
             mine is { Level: > 0.9f, PulseNumber: 1, Gives: true } && brio is { Level: > 0.9f, PulseNumber: 1, Gives: false } && cleo.Equals(default(ClimaxBody)) && view is { Stage: IntimateStage.Climax, PaceLabel: "Together" });
+        scene.Run(1.6f);
+        var gushes = asked[(int)Entwine.Sound.SoundKind.Cum] - gushesBefore;
+        SceneCheck($"sounds: no gush before the climax, then two to four in its first 2.2 s ({gushes})",
+            gushesBefore == 0 && gushes is >= 2 and <= 4);
 
         // Its own switch off in the middle of it: off within the frame, the look goes back, everything is given back.
         var writes = written.Count;
@@ -410,12 +416,12 @@ internal static partial class Shots
         scene.Frame();
         scene.Game.Command("intimate off");
         SceneCheck($"/entwine intimate off: \"{string.Join("\", \"", scene.Game.Chat.Skip(chat))}\"",
-            !state.Active && scene.Game.Chat.Skip(chat).SequenceEqual(["[Entwine] Left intimate mode.", "[Entwine] Intimate mode is not on."]));
+            !state.Active && scene.Game.Chat.Skip(chat).SequenceEqual(["[Entwine] Left intimate mode.", "[Entwine] Intimate mode isn't going on right now."]));
         scene.Away();
         scene.Run(IntimateWatch.LeftFor + 0.5f);
         chat = scene.Game.Chat.Count;
         scene.Game.Command("intimate");
-        SceneCheck($"apart, /entwine intimate says \"{(scene.Game.Chat.Count > chat ? scene.Game.Chat[^1] : string.Empty)}\"", scene.Game.Chat.Count == chat + 1 && scene.Game.Chat[^1] == "[Entwine] Intimate mode is not on." && !state.Active);
+        SceneCheck($"apart, /entwine intimate says \"{(scene.Game.Chat.Count > chat ? scene.Game.Chat[^1] : string.Empty)}\"", scene.Game.Chat.Count == chat + 1 && scene.Game.Chat[^1] == "[Entwine] Intimate mode is on and waiting: it starts by itself once a penis goes in. Its menu opens then." && !state.Active);
         scene.Together();
         scene.Until(() => state.Active, 4f);
 
