@@ -18,6 +18,10 @@ on:
       tag:
         description: 'Tag to release (it must exist), e.g. v1.2.0.0'
         required: true
+      publish:
+        description: 'Publish the release and update repo.json (off: only build and check)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -31,6 +35,7 @@ jobs:
     runs-on: windows-latest
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      PUBLISH: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
       DOTNET_NOLOGO: '1'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
     steps:
@@ -95,7 +100,7 @@ jobs:
       - name: Offline checks
         shell: pwsh
         run: |
-          dotnet build Entwine.Tests/Entwine.Tests.csproj -c Release
+          dotnet build Entwine.Tests/Entwine.Tests.csproj -c Release "-p:DalamudLibPath=$env:DALAMUD_HOME"
           ./Entwine.Tests/bin/Release/net10.0/Entwine.Tests.exe
           if ($LASTEXITCODE -ne 0) { throw "the offline checks failed" }
 
@@ -118,6 +123,7 @@ jobs:
           print(f"latest.zip: {len(names)} files, version {version}")
 
       - name: Publish the release
+        if: env.PUBLISH == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -133,12 +139,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "publishing failed" }
 
       - name: Switch to main
+        if: env.PUBLISH == 'true'
         shell: pwsh
         run: |
           git fetch origin main
           git checkout -B main origin/main
 
       - name: repo.json says the new version
+        if: env.PUBLISH == 'true'
         shell: python
         run: |
           import json, re, time
@@ -156,6 +164,7 @@ jobs:
               print("repo.json now says " + version)
 
       - name: Push repo.json
+        if: env.PUBLISH == 'true'
         shell: pwsh
         run: |
           git diff --quiet -- repo.json
