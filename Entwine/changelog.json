@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "number": "1.2.1.0",
+      "date": "December 12th 2026",
+      "tagline": "Animation speed works again",
+      "sections": [
+        {
+          "title": "Fixes",
+          "items": [
+            "The pace changes the animation speed again in intimate mode (1.2 switched it off by mistake)."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.2.0.0",
       "date": "December 12th 2026",
       "tagline": "Touch yourself, and better hands",

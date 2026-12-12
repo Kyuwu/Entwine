@@ -103,20 +103,14 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         made = true;
         try
         {
-            // First where the game itself calls it; failing that, where FFXIVClientStructs says it is.
+            // First where the game itself calls it, a call found in exactly one place; failing that, where FFXIVClientStructs
+            // says it is. The two need not be the same function: the call reaches the one that sets the speed.
             var known = TimelineContainer.Addresses.CalculateAndApplyOverallSpeed.Value;
             var called = FindCall();
             var address = called != nint.Zero ? called : known;
             if (address == nint.Zero)
             {
                 Off("the game's own speed function was not found (the game was probably patched)");
-                return false;
-            }
-
-            // Two ways of finding it that point at different places: one of them is wrong after a patch. Do not guess.
-            if (called != nint.Zero && known != nint.Zero && called != known)
-            {
-                Off("the game's call and FFXIVClientStructs point at different speed functions (the game was probably patched)");
                 return false;
             }
 
