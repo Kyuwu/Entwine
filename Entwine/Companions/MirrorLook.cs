@@ -2,8 +2,12 @@ using System;
 
 namespace Entwine.Companions;
 
-/// <summary> What lending a pair's companion its owner's collection came to: lent, worth asking again in a moment, which collection, and what happened in words for the log. </summary>
-internal readonly record struct Lend(bool Done, bool Again, Guid Collection, string Words);
+/// <summary>
+/// What lending a pair's companion its owner's collection came to: lent, worth asking again in a moment, which
+/// collection, and what happened in words for the log. <paramref name="Claimed"/>: the user's own Penumbra has a
+/// collection set for the name it goes by here, so under that name it can never wear its owner's mods.
+/// </summary>
+internal readonly record struct Lend(bool Done, bool Again, Guid Collection, string Words, bool Claimed = false);
 
 /// <summary>
 /// For a pair's companion that is a copy of its owner: lending it the collection the user's sync plugin made for its
@@ -68,7 +72,7 @@ internal static class MirrorLend
                 ? $"{who} wears {owner}'s new mods (collection \"{name}\")"
                 : $"{who} wears {owner}'s mods (collection \"{name}\")"),
             2 => new Lend(false, false, Guid.Empty, $"{owner} uses your own collection \"{name}\" here, not a sync plugin's, so {who} has no mods"),
-            6 => new Lend(false, false, Guid.Empty, $"your Penumbra has a collection set for the name {who}, so it keeps that one and has no mods from {owner}"),
+            6 => new Lend(false, false, Guid.Empty, $"your Penumbra has a collection set for the name {who}, so it keeps that one and has no mods from {owner}", Claimed: true),
             11 => new Lend(false, true, Guid.Empty, $"Penumbra cannot tell who {who} is yet; trying again"),
             18 => new Lend(false, false, Guid.Empty, $"Penumbra could not replace the collection Entwine lent {who} before, so it keeps the old mods"),
             255 => new Lend(false, false, Guid.Empty, $"Penumbra lists another collection under the name {who}, so it has no mods from {owner}"),

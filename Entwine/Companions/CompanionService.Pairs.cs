@@ -717,9 +717,23 @@ internal sealed unsafe partial class CompanionService
     }
 
     /// <summary> Whether a name is taken here by anything but a pair's companion: the user's own character, a companion of theirs, anybody in sight. </summary>
+    // Names the user's own Penumbra has a collection set for, as found when a pair's companion was to be lent its
+    // owner's mods under one: for this session no pair's companion goes by them, so it gets a name of its own here.
+    private readonly HashSet<string> claimedHere = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary> After a lend: a name Penumbra holds for something of the user's own is given up, and the plan made anew. </summary>
+    private void GiveUpClaimed(string name, in Lend lend)
+    {
+        if (!lend.Claimed || !claimedHere.Add(name))
+            return;
+
+        FileLog.Write($"companions: the name {name} belongs to a collection of your own in Penumbra, so a pair's companion gets another name here");
+        mirrorReplan = true;
+    }
+
     private bool Taken(string name)
     {
-        if (CompanionNames.Same(name, plugin.Deformer.LocalName))
+        if (CompanionNames.Same(name, plugin.Deformer.LocalName) || claimedHere.Contains(name))
             return true;
 
         foreach (var companion in Config.Companions ?? [])
@@ -866,6 +880,7 @@ internal sealed unsafe partial class CompanionService
             {
                 var lend = Looks.LendCollection(name, wish.OwnerName, companion.ObjectIndex, wish.OwnerIndex, Guid.Empty);
                 Lent(pair, lend, Environment.TickCount64);
+                GiveUpClaimed(name, lend);
                 mods = $"; {lend.Words}";
             }
 
@@ -917,6 +932,7 @@ internal sealed unsafe partial class CompanionService
             pair.Modded = true;
             var lend = Looks.LendCollection(companion.Name, owner, companion.ObjectIndex, wish.OwnerIndex, pair.Lent);
             Lent(pair, lend, tick);
+            GiveUpClaimed(companion.Name, lend);
             FileLog.Write($"companions: {lend.Words}");
             if (lend.Done && chara != null && companion.Drawn)
                 Redraw(companion, chara, $"it has {owner}'s mods now", tick);
@@ -1066,6 +1082,7 @@ internal sealed unsafe partial class CompanionService
 
         var lend = Looks.LendCollection(companion.Name, owner, companion.ObjectIndex, pair.OwnerIndex, pair.Lent);
         Lent(pair, lend, tick);
+        GiveUpClaimed(companion.Name, lend);
         Say(pair.Key + "|lend", $"companions: {lend.Words}");
         var chara = Mine(companion);
         if (lend.Done && chara != null && companion.Drawn)

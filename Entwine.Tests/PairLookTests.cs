@@ -478,7 +478,9 @@ internal static class PairLookTests
         penumbra = new Penumbra();
         penumbra.Answers.Enqueue(6);
         lend = penumbra.Lend();
-        t.Check($"lending: one of the user's own set for the name: kept, never forced over ({lend.Words})", !lend.Done && lend.Words.Contains("keeps that one") && penumbra.Forced.SequenceEqual([false]));
+        t.Check($"lending: one of the user's own set for the name: kept, never forced over, and the name is known as claimed so the companion can get another ({lend.Words})",
+            !lend.Done && lend.Claimed && lend.Words.Contains("keeps that one") && penumbra.Forced.SequenceEqual([false]));
+        t.Check("lending: only that answer claims a name", !new Penumbra().Lend().Claimed && !new Penumbra { Companion = (true, false, (Sync, "Lightless_ABC123")) }.Lend().Claimed);
 
         penumbra = new Penumbra();
         penumbra.Answers.Enqueue(11);

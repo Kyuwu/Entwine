@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "number": "1.2.2.0",
+      "date": "December 12th 2026",
+      "tagline": "Pairs' companions look right",
+      "sections": [
+        {
+          "title": "Fixes",
+          "items": [
+            "A pair's companion no longer shows with your own mods when its name matches a collection of yours in Penumbra (like Companion One): it gets a name of its own on your screen."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.2.1.0",
       "date": "December 12th 2026",
       "tagline": "Animation speed works again",
