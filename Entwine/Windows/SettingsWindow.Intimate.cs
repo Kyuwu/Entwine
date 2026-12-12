@@ -165,34 +165,37 @@ internal sealed partial class SettingsWindow
         Ui.EndCard();
 
         // Sounds, played by Entwine itself: the user's own files, a Penumbra mod's, or Entwine's stand-ins.
-        if (Ui.BeginCard("intimate-sounds"))
+        if (SoundService.Playable)
         {
-            Ui.Section("Sounds");
-            ImGui.BeginDisabled(!on);
-            var sounds = Config.IntimateSounds;
-            if (Ui.SwitchRow("Sounds",
-                    "A plap each time it goes in, at the pace you go, and sounds at the climax. Pick your own sounds below. Switch off an animation mod's own sound, or you hear both.",
-                    ref sounds))
+            if (Ui.BeginCard("intimate-sounds"))
             {
-                Config.IntimateSounds = sounds;
-                Config.Save();
+                Ui.Section("Sounds");
+                ImGui.BeginDisabled(!on);
+                var sounds = Config.IntimateSounds;
+                if (Ui.SwitchRow("Sounds",
+                        "A plap each time it goes in, at the pace you go, and sounds at the climax. Pick your own sounds below. Switch off an animation mod's own sound, or you hear both.",
+                        ref sounds))
+                {
+                    Config.IntimateSounds = sounds;
+                    Config.Save();
+                }
+
+                ImGui.BeginDisabled(!sounds);
+                var loud = Config.IntimateVolume * 100f;
+                if (Ui.SliderRow("Volume", "On top of the game's own sound effect volume. Muted where the game is.", ref loud, 0f, 100f, "%.0f %%", out var loudDone))
+                    Config.IntimateVolume = Math.Clamp(loud / 100f, 0f, 1f);
+                if (loudDone)
+                    Config.Save();
+
+                DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps");
+                DrawSoundRow(SoundKind.Mouth, "Mouth sounds", "mouth sounds");
+                DrawSoundRow(SoundKind.Cum, "Climax sounds", "climax sounds");
+                ImGui.EndDisabled();
+                ImGui.EndDisabled();
             }
 
-            ImGui.BeginDisabled(!sounds);
-            var loud = Config.IntimateVolume * 100f;
-            if (Ui.SliderRow("Volume", "On top of the game's own sound effect volume. Muted where the game is.", ref loud, 0f, 100f, "%.0f %%", out var loudDone))
-                Config.IntimateVolume = Math.Clamp(loud / 100f, 0f, 1f);
-            if (loudDone)
-                Config.Save();
-
-            DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps");
-            DrawSoundRow(SoundKind.Mouth, "Mouth sounds", "mouth sounds");
-            DrawSoundRow(SoundKind.Cum, "Climax sounds", "climax sounds");
-            ImGui.EndDisabled();
-            ImGui.EndDisabled();
+            Ui.EndCard();
         }
-
-        Ui.EndCard();
 
         // The menu opens by itself; this is how it comes back once it was closed, and the way out.
         if (Ui.BeginCard("intimate-menu"))

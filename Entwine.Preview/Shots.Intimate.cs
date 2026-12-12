@@ -188,7 +188,7 @@ internal static partial class Shots
 
     /// <summary> The rows only intimate mode brings, by where they are. </summary>
     private static readonly string[] CardRows = ["Intimate mode", "Climax", "Climax face"];
-    private static readonly string[] PageRows = ["Wine red and gold look", "Share with my partner", "Rock when still", "Build-up", "Climax by itself", "Sounds", "Volume", "Plap sounds", "Mouth sounds", "Climax sounds"];
+    private static readonly string[] PageRows = ["Wine red and gold look", "Share with my partner", "Rock when still", "Build-up", "Climax by itself"];
     private const string KeyRow = "Intimate menu";
 
     /// <summary>
@@ -264,7 +264,7 @@ internal static partial class Shots
 
         SetPage(settings, SettingsWindow.Page.Intimate, "Brio Two");
         var page = Rows(settings);
-        Check("the Intimate page has its ten rows: look, sharing, rocking, the climax and sounds", Array.TrueForAll(PageRows, page.Contains) && page.Count == PageRows.Length);
+        Check("the Intimate page has its five rows: look, sharing, rocking and the climax", Array.TrueForAll(PageRows, page.Contains) && page.Count == PageRows.Length);
         Shoot("intimate-settings-page", settings, new Vector2(800, 580));
         Shoot("intimate-settings-page-large", settings, new Vector2(800, 580) * 1.5f, 1.5f);
         Shoot("intimate-settings-page-smallest", settings, new Vector2(660, 420));

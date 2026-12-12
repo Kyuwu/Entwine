@@ -88,12 +88,15 @@ internal sealed class SoundService : IDisposable
     }
 
     /// <summary> True while sounds may play at all: switched on, adult content on, intimate mode on. </summary>
+    /// <summary> Sounds are held back for now: nothing plays, nothing is read, and their settings are not shown. </summary>
+    internal static readonly bool Playable = false;
+
     public bool On
     {
         get
         {
             var config = plugin.Configuration;
-            return !broken && config.IntimateSounds && config.AdultContent && config.IntimateMode;
+            return Playable && !broken && config.IntimateSounds && config.AdultContent && config.IntimateMode;
         }
     }
 

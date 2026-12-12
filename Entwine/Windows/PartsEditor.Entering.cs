@@ -147,7 +147,7 @@ internal sealed partial class PartsEditor
         var gap = 4f * S;
         Ui.BeginRow("Intimate mode", "Starts by itself once a penis goes in. A small menu then sets the pace and the climax, for both of you.",
             ImGui.GetFrameHeight() + gap + Ui.SwitchSize.X);
-        if (Ui.IconButton("intimate-settings", FontAwesomeIcon.Cog, "Its look, the climax, sounds and what your partner gets: Settings, Intimate."))
+        if (Ui.IconButton("intimate-settings", FontAwesomeIcon.Cog, "Its look, the climax and what your partner gets: Settings, Intimate."))
             plugin.OpenSettings(SettingsWindow.Page.Intimate);
         ImGui.SameLine(0f, gap);
         if (Ui.Switch("##mode", ref on))

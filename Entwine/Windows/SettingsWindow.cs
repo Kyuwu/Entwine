@@ -37,7 +37,7 @@ internal sealed partial class SettingsWindow : Window
         (Page.Pairs, "Pairs", FontAwesomeIcon.UserFriends, "Pair with friends. No other plugin needed."),
         (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "What your pairs get from you, and what you use of theirs."),
         (Page.Others, "Other characters", FontAwesomeIcon.UserEdit, "Parts of your companions, and of characters you set up by hand."),
-        (Page.Intimate, "Intimate", FontAwesomeIcon.Fire, "Intimate mode: its look, the climax, sounds, and what your partner gets."),
+        (Page.Intimate, "Intimate", FontAwesomeIcon.Fire, "Intimate mode: its look, the climax, and what your partner gets."),
         (Page.Toys, "Toys", FontAwesomeIcon.Bolt, "Toys through Intiface Central, following what your character feels."),
         (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For testing and finding faults."),
         (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
