@@ -63,6 +63,21 @@ the climax timing, for that partner only. Only you and that pair can read them. 
 looks up the players near you by a hash of their names. The mailbox is never told names, but it does see your IP
 address. Toys talk only to Intiface Central on your own computer. Details: [docs/RELAY.md](docs/RELAY.md).
 
+## AI use
+
+Entwine is designed and planned by hand: what it does, how it works and what it has to get right were worked out
+over weeks before being built.
+
+An AI coding assistant (Claude Code) is used to speed up the building. It wrote most of the tests and helps write
+the code, to that plan.
+
+- A person decides what gets built and tests each release in the game.
+- No AI runs in the plugin. Nothing you do in game is sent to an AI service.
+
+## About the author
+
+Entwine is made by Choco, who mainly worked on Lightless Sync.
+
 ## For developers
 
 Besides the mailbox, a sync plugin can carry your setup to your pairs there (Settings > Sharing). None does yet;
@@ -86,4 +101,8 @@ be read and changed safely. The settings layout borrows from Lightless Sync.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Copyright (C) 2026 Choco
+
+AGPL-3.0-or-later: free to use, change and share, as long as what you release (or run as a mailbox for
+others) stays under the same license with its source open. See [LICENSE](LICENSE). Versions up to 1.3.0.0 were
+released under MIT; everything after is AGPL.
