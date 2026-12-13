@@ -1497,6 +1497,8 @@ internal sealed partial class LinkEngine
 
         if (socket.Enter.MouthAim != Vector3.Zero)
             socket.WorldPos = editor.ToWorld(socket.Rest.Pos + (offset == Vector3.Zero ? Vector3.Zero : Vector3.Transform(offset, socket.Rest.Rot)) + socket.Enter.MouthAim);
+        else if (OpeningOnSkin(socket, editor, out var opening))
+            socket.WorldPos = editor.ToWorld(opening + (offset == Vector3.Zero ? Vector3.Zero : Vector3.Transform(offset, socket.Rest.Rot)));
 
         var parent = editor.ParentOf(bone);
         if (parent.Valid && editor.TryGet(parent, out var parentBone))
@@ -1512,6 +1514,39 @@ internal sealed partial class LinkEngine
         ReadChannel(socket, editor, parent);
         socket.Found = true;
         socket.Problem = string.Empty;
+    }
+
+    /// <summary> How far from its bone the middle of an opening's edge may lie and still be believed, in the body's own space. </summary>
+    internal const float OpeningFromBoneMost = 0.12f;
+
+    /// <summary>
+    /// Where the opening of a ready-made socket is on the skin now, in the body's own space: the hole between the two sides of its edge, as the shown models have it.
+    /// The bone such a socket sits on lies inside the body, not at the opening; a plug that aims for the bone goes in beside the opening.
+    /// </summary>
+    private static bool OpeningOnSkin(SocketState socket, PoseEditor editor, out Vector3 opening)
+    {
+        opening = default;
+        if (socket.Owner.Surface is not { RimCount: > 0 } surface || !surface.TryRim(socket.Setup.Template, out var rim) || rim.Bones.Length is 0 or > 24 || rim.Count is 0 or > RimSkin.Most)
+            return false;
+
+        Span<Xform> bones = stackalloc Xform[rim.Bones.Length];
+        for (var i = 0; i < bones.Length; i++)
+        {
+            var bone = editor.Find(rim.Bones[i]);
+            if (!bone.Valid || !editor.TryGet(bone, out bones[i]))
+                return false;
+        }
+
+        Span<Vector3> placed = stackalloc Vector3[rim.Count];
+        rim.Place(bones, placed);
+        if (!(SurfaceMeasure.SidesApart(rim, placed, out var between) >= 0f))
+            return false;
+
+        opening = rim.HoleAt(placed, between);
+        if (!float.IsFinite(opening.X + opening.Y + opening.Z))
+            return false;
+
+        return Vector3.Distance(opening, socket.Rest.Pos) <= OpeningFromBoneMost;
     }
 
     /// <summary> A socket not found now keeps where it was last seen while <see cref="SocketState.Kept"/>; one never seen has no way in and no way on inside. </summary>

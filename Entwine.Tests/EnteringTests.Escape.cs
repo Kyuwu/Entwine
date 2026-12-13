@@ -11,6 +11,7 @@ internal static partial class EnteringTests
     private static void RunEscape(T t)
     {
         KeptThroughRedraws(t);
+        LeftDuringARedraw(t);
         RedrawsDuringAThrust(t);
         AnimatedChainStaysIn(t);
         NeverJumps(t);
@@ -248,6 +249,37 @@ internal static partial class EnteringTests
         t.Check($"away for long: it lets go as smoothly as it takes hold, out of the socket as it was last seen, and is then as the animation has it ({leaving * 100f:F2} cm in a frame at the most, taking hold {taking * 100f:F2} cm)",
             leaving <= 1.2f * taking && leaving < 0.02f && untouched);
         t.Check("away for long: back, it is in its socket again", ReferenceEquals(plug.Target, socket) && plug.Weight == 1f);
+    }
+
+    /// <summary> The plug's body is being made anew and its character leaves the scene meanwhile, as a companion does when GPose ends: the socket does not wait for it. </summary>
+    private static void LeftDuringARedraw(T t)
+    {
+        using var plugBody = PlugBody(Vector3.Zero, 0f);
+        using var body = Body(At(0.06f), 180f);
+        var (world, a, b) = Scene(plugBody, body);
+        world.Run(180);
+        var socket = b.Sockets[0];
+        var open = socket.Enter.Open;
+        world.Away.Add(plugBody);
+        world.Run(5);
+        var held = a.Plugs[0].Unseen && socket.Enter.Open > open * 0.9f;
+
+        var from = world.Notes.Count;
+        world.Away.Remove(plugBody);
+        world.Characters.RemoveAt(0);
+        world.Members.RemoveAt(0);
+        world.Editors.RemoveAt(0);
+        var shutAfter = -1;
+        for (var k = 0; k < 240 && shutAfter < 0; k++)
+        {
+            world.Frame();
+            if (socket.Enter.Open <= 0.01f)
+                shutAfter = k + 1;
+        }
+
+        var said = world.Notes.Skip(from).Any(n => n.Contains("left the scene while drawn anew"));
+        t.Check($"redraw: its character leaves the scene while its body is made anew: the opening closes after {shutAfter / 60f:F2} s instead of waiting for it, and the log says why (held first {held}, open {open:F2})",
+            held && open > 0.2f && shutAfter is > 0 and <= 150 && said);
     }
 
     /// <summary> A long session: a thrusting animation, and a redraw of both bodies every eleven seconds. </summary>

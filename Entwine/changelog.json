@@ -1,6 +1,35 @@
 {
   "versions": [
     {
+      "number": "1.4.2.0",
+      "date": "December 13th 2026",
+      "tagline": "Companions in GPose, and better aim",
+      "sections": [
+        {
+          "title": "Companions in GPose",
+          "items": [
+            "Your companions stay with you in GPose. They come back a second after it starts and stand still, so you can pose them.",
+            "Brio sees them: they show up in its actor list like its own actors. Removed in Brio, one comes back once you leave GPose.",
+            "Leaving GPose, they follow you again as before."
+          ]
+        },
+        {
+          "title": "Aim",
+          "items": [
+            "A penis aims at the real opening of a vagina or anus, as the skin of the body has it, not at a bone a few cm inside. No more going in behind the lips.",
+            "Depth counts from the skin now, so the belly bulge and the knock at the base come a little earlier.",
+            "Bodies without a measured opening keep the old aim."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "A mouth or other opening no longer stays stuck open when the other character leaves while being drawn anew, as when leaving GPose."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.4.1.0",
       "date": "December 13th 2026",
       "tagline": "Hands, feet, or Auto",

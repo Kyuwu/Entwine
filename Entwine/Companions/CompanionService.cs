@@ -6,6 +6,7 @@ using Dalamud.Game.ClientState.Conditions;
 using Entwine.Deform;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 using ActionTimeline = Lumina.Excel.Sheets.ActionTimeline;
@@ -41,6 +42,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
     /// <summary> How long the user's character has to stand drawn in the world before companions are brought back. </summary>
     private const long SettledMs = 1500;
 
+    /// <summary> How long GPose has been on before companions are made in it, so the game's own GPose characters are there first. </summary>
+    private const long GPoseSettleMs = 1000;
+
+    /// <summary> Object 200: the first client slot. Posing tools leave it alone in GPose, so a companion made there is moved on. </summary>
+    private const int SkippedInGPose = 200;
+
     /// <summary> How long after a companion went Glamourer is told to forget the look it was given. </summary>
     private const long ForgetAfterMs = 150;
 
@@ -59,6 +66,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public long MadeAt;
 
         public bool Named = true;
+
+        /// <summary> Made in GPose: it stands still there and Entwine moves none of it, for posing tools such as Brio. </summary>
+        public bool Posed;
 
         public bool ModeKnown;
         public CharacterModes Mode0 = CharacterModes.Normal;
@@ -158,6 +168,13 @@ internal sealed unsafe partial class CompanionService : IDisposable
     private long lastTicks;
     private long settledSince;
     private bool inGPose;
+    private long gposeSince;
+
+    /// <summary> Companions taken away in GPose by something else, such as a posing tool: they come back once GPose is over, not in it. </summary>
+    private readonly List<(string Name, CompanionMode Mode)> afterGPose = new();
+
+    /// <summary> In GPose long enough for companions to be made in it. </summary>
+    private bool GPoseReady => inGPose && gposeSince != 0 && Environment.TickCount64 - gposeSince >= GPoseSettleMs;
     private bool inCutscene;
     private bool disposed;
     private bool disposing;
@@ -504,11 +521,25 @@ internal sealed unsafe partial class CompanionService : IDisposable
         if (gpose != inGPose)
         {
             inGPose = gpose;
-            if (gpose && summoned.Count > 0)
-                RemoveAll("GPose began", bringBack: true);
+            gposeSince = gpose ? tick : 0;
+            FileLog.Write(gpose
+                ? $"companions: GPose began with {summoned.Count} out; they are made again in GPose in a moment, standing still for posing"
+                : $"companions: GPose ended with {summoned.Count} out in it; they come back as before");
+            if (summoned.Count > 0)
+                RemoveAll(gpose ? "GPose began" : "GPose ended", bringBack: true);
+            if (!gpose)
+            {
+                foreach (var held in afterGPose)
+                {
+                    comeBack.RemoveAll(entry => entry.Name == held.Name);
+                    comeBack.Add(held);
+                }
+
+                afterGPose.Clear();
+            }
         }
 
-        var cutscene = Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent] || Plugin.Condition[ConditionFlag.WatchingCutscene] || Plugin.Condition[ConditionFlag.WatchingCutscene78];
+        var cutscene = !gpose && (Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent] || Plugin.Condition[ConditionFlag.WatchingCutscene] || Plugin.Condition[ConditionFlag.WatchingCutscene78]);
         if (cutscene != inCutscene)
         {
             inCutscene = cutscene;
@@ -524,6 +555,17 @@ internal sealed unsafe partial class CompanionService : IDisposable
             settledSince = tick;
 
         Mirrors(settled && tick - settledSince >= SettledMs, tick);
+
+        if (comeBack.Count > 0 && GPoseReady && !cutscene && local != null && Plugin.ClientState.IsLoggedIn)
+        {
+            var back = comeBack.ToArray();
+            comeBack.Clear();
+            foreach (var (name, mode) in back)
+            {
+                if (ByName(name) is { } config)
+                    Summon(config, mode, "back in GPose");
+            }
+        }
 
         if (comeBack.Count > 0 && settled && tick - settledSince >= SettledMs)
         {
@@ -617,6 +659,15 @@ internal sealed unsafe partial class CompanionService : IDisposable
             if (there && !companion.InScene && tick >= companion.SceneRetryAt)
                 JoinScene(companion, chara);
 
+            if (companion.Posed)
+            {
+                if (companion.Member is { } held)
+                    (held.Runtime.GazeAtLocal, held.Runtime.LeansIntoPets, held.Runtime.HandInHand, held.Runtime.HandInHandSide) = (false, false, false, 0);
+                if (there)
+                    StepFile(companion, chara, ExtraOf(companion), tick);
+                continue;
+            }
+
             if (there)
                 Targeting(companion, chara);
 
@@ -707,9 +758,10 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 return false;
             }
 
-            if (Plugin.ClientState.IsGPosing || inCutscene)
+            var posed = Plugin.ClientState.IsGPosing;
+            if (inCutscene || (posed && !GPoseReady))
             {
-                Problem(name, "Not in GPose or a cutscene: it comes once you are back.");
+                Problem(name, posed ? "GPose is starting: it comes in a moment." : "Not in a cutscene: it comes once you are back.");
                 comeBack.Add((name, mode ?? (config.Follows ? CompanionMode.Following : CompanionMode.Staying)));
                 return false;
             }
@@ -749,6 +801,19 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 return false;
             }
 
+            if (posed && manager->GetObjectByIndex((ushort)id) is var first && first != null && ((GameObject*)first)->ObjectIndex == SkippedInGPose)
+            {
+                var next = manager->CreateBattleCharacter();
+                manager->DeleteObjectByIndex((ushort)id, 0);
+                FileLog.Write($"companions: {name}: in GPose the game gave object #{SkippedInGPose}, which posing tools skip; made it in slot {(next == NoSlot ? "none" : next.ToString())} instead");
+                id = next;
+                if (id == NoSlot)
+                {
+                    Problem(name, "The game made no character: no free slot.");
+                    return false;
+                }
+            }
+
             var chara = (Character*)manager->GetObjectByIndex((ushort)id);
             if (chara == null)
             {
@@ -764,6 +829,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 Made = (nint)chara,
                 MadeAt = Environment.TickCount64,
                 Mode = mode ?? (config.Follows ? CompanionMode.Following : CompanionMode.Staying),
+                Posed = posed,
             };
 
             chara->GameObject.SetName(name);
@@ -805,6 +871,14 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
             FileLog.Write($"companions: {name} summoned ({why}) in slot {id}, object #{companion.ObjectIndex}, spot {companion.Spot + 1}, {Describe(companion.Mode)}; waiting to be drawn");
             FileLog.Write($"companions: {name}: to the game it is a {chara->GameObject.ObjectKind} (sub kind {chara->GameObject.SubKind}), entity id {chara->GameObject.EntityId:X8}, id {chara->GameObject.GetGameObjectId().Id:X}, targetable flags 0x{(byte)chara->GameObject.TargetableStatus:X2}");
+
+            if (posed)
+            {
+                var events = EventFramework.Instance();
+                if (events != null)
+                    events->EventSceneModule.EventGPoseController.AddCharacterToGPose(chara);
+                FileLog.Write($"companions: {name} is made in GPose as object #{companion.ObjectIndex}{(events == null ? ", but the game's GPose list was not there" : " and added to GPose")}; it stands still, for posing tools");
+            }
 
             Looks.AssignCollection(config, companion.ObjectIndex, local.ObjectIndex, out var changed, out var collection);
             NoteCollection(companion, collection, companion.MadeAt);
@@ -914,6 +988,19 @@ internal sealed unsafe partial class CompanionService : IDisposable
             if (times.Count >= 3)
                 pair.HeldBack = true;
             Gone(companion, bringBack: false);
+            return;
+        }
+
+        if (companion.Posed)
+        {
+            FileLog.Write($"companions: {Called(companion)} was taken away in GPose (a posing tool or the game); it comes back once GPose is over");
+            Gone(companion, bringBack: false);
+            if (!disposed)
+            {
+                afterGPose.RemoveAll(entry => entry.Name == companion.Name);
+                afterGPose.Add((companion.Name, companion.Mode));
+            }
+
             return;
         }
 
