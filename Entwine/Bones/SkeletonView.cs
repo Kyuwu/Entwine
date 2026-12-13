@@ -9,16 +9,12 @@ using ObjectType = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType;
 
 namespace Entwine.Bones;
 
-/// <summary>
-/// A whole skeleton read for display: every bone's name, what it hangs on, and where it is in the world right now.
-/// Read-only. Used to draw the clickable skeleton and to tell which ready-made parts a body has the bones for.
-/// </summary>
+/// <summary> A whole skeleton read for display: every bone's name, what it hangs on, and where it is in the world right now. </summary>
 internal sealed unsafe class SkeletonView
 {
     private const int LivePose = 0;
     private const int MaxPartials = 32;
 
-    // The skeleton and its Havok rigs, as pointers: while they are the same objects the names cannot have changed.
     private readonly nint[] signature = new nint[MaxPartials + 1];
     private readonly int[] firstNode = new int[MaxPartials];
 
@@ -35,7 +31,7 @@ internal sealed unsafe class SkeletonView
     /// <summary> True when the last <see cref="Refresh"/> found a different skeleton than the one before. </summary>
     public bool LayoutChanged { get; private set; }
 
-    /// <summary> Reads the character's bones as they are right now. False when there is no skeleton to read. </summary>
+    /// <summary> Reads the character's bones as they are right now. </summary>
     public bool Refresh(GameObject* actor)
     {
         LayoutChanged = false;
@@ -50,7 +46,7 @@ internal sealed unsafe class SkeletonView
         return Refresh(((CharacterBase*)draw)->Skeleton);
     }
 
-    /// <summary> Reads a skeleton's bones as they are right now. False when there is nothing to read. </summary>
+    /// <summary> Reads a skeleton's bones as they are right now. </summary>
     public bool Refresh(Skeleton* skeleton)
     {
         LayoutChanged = false;

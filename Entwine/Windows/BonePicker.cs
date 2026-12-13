@@ -16,20 +16,15 @@ internal enum PickKind
     /// <summary> A chain: a click starts it and follows the bones below, a shift-click ends it elsewhere. </summary>
     Chain,
 
-    /// <summary> A hand; the arm above it comes along. The first click finishes. </summary>
+    /// <summary> A hand; the arm above it comes along. </summary>
     Hand,
 }
 
-/// <summary>
-/// Picking bones by clicking on the body: draws a character's skeleton over the game as dots and lines, and takes
-/// clicks on the dots. Clicks anywhere else still go to the game, so the camera keeps working.
-/// </summary>
+/// <summary> Picking bones by clicking on the body: draws a character's skeleton over the game as dots and lines, and takes clicks on the dots. </summary>
 internal sealed unsafe class BonePicker
 {
     private const float HoverRadius = 11f;
 
-    // Each group of bones in the order of BoneGroup: what it is called, its colour, and whether its dots show at
-    // first. ImGui packs colours as 0xAABBGGRR.
     private static readonly (string Label, uint Colour, bool Shown)[] Groups =
     [
         ("Body", 0xFFFFFFFF, true),
@@ -55,8 +50,6 @@ internal sealed unsafe class BonePicker
     private int hovered = -1;
     private bool present;
 
-    // The frame a window last showed the banner in. The skeleton is only drawn, and only takes clicks, while the
-    // banner with its way out is on screen.
     private long bannerFrame = -100;
 
     public bool Active { get; private set; }
@@ -68,8 +61,7 @@ internal sealed unsafe class BonePicker
 
     public BonePicker(Plugin plugin) => this.plugin = plugin;
 
-    /// <summary> Shows the skeleton and waits for clicks. <paramref name="apply"/> gets the picked bone names. </summary>
-    /// <remarks> Socket: one name. Chain: base to tip. Hand: upper arm, forearm, hand, palm bone (may be empty). </remarks>
+    /// <summary> Shows the skeleton and waits for clicks. </summary>
     public void Start(SceneMember member, PickKind kind, string prompt, Action<List<string>> apply, IEnumerable<string>? preselect = null)
     {
         Active = true;
@@ -83,7 +75,6 @@ internal sealed unsafe class BonePicker
         hovered = -1;
         pending = preselect != null ? new List<string>(preselect) : null;
 
-        // Whatever is being picked has to be visible to start with.
         show[(int)BoneGroup.Body] = true;
         show[(int)BoneGroup.Ivcs] = true;
     }
@@ -112,7 +103,6 @@ internal sealed unsafe class BonePicker
         var done = apply;
         Cancel();
 
-        // The callbacks change a setup, and a sync plugin may be reading the user's setup from its own thread.
         lock (plugin.Deformer.Gate)
             done(names);
     }
@@ -155,7 +145,6 @@ internal sealed unsafe class BonePicker
             case PickKind.Chain:
                 if (shift && selected.Count > 0)
                 {
-                    // The other end: everything between the two comes along, if they hang on one another at all.
                     var path = tree.PathDown(selected[0], node);
                     if (path == null)
                     {
@@ -192,17 +181,14 @@ internal sealed unsafe class BonePicker
         return plain != null ? $"{plain} ({name})" : name;
     }
 
-    /// <summary> Where a bone's group sits in <see cref="Groups"/>. A group added later without its own entry there counts as the last one. </summary>
+    /// <summary> Where a bone's group sits in <see cref="Groups"/>. </summary>
     private static int GroupOf(BoneGroup group) => Math.Clamp((int)group, 0, Groups.Length - 1);
-
-    // ---- the banner in the window ----
 
     public void DrawBanner()
     {
         if (!Active || Member == null)
             return;
 
-        // Noted before the card, which may be scrolled out of sight: what counts is that a window with the banner is open.
         bannerFrame = ImGui.GetFrameCount();
         if (!Ui.BeginCard("picking", Theme.Blue))
         {
@@ -244,7 +230,6 @@ internal sealed unsafe class BonePicker
         if (Ui.Button("Cancel", FontAwesomeIcon.Times))
             Cancel();
 
-        // Which bones are shown as dots: the fewer, the easier to hit the right one.
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Faint, "Show");
         for (var group = 0; group < show.Length; group++)
@@ -260,16 +245,11 @@ internal sealed unsafe class BonePicker
         Ui.EndCard();
     }
 
-    // ---- the skeleton over the game ----
-
     public void DrawOverlay()
     {
         if (!Active || Member == null)
             return;
 
-        // The windows are drawn after this, so a banner from the frame before counts. Without one, every window that
-        // shows it is closed or folded away, and the dots would go on taking clicks meant for the game with nothing
-        // on screen to say why. The pick waits until a window shows the banner again.
         if (ImGui.GetFrameCount() - bannerFrame > 1)
         {
             hovered = -1;
@@ -291,7 +271,6 @@ internal sealed unsafe class BonePicker
         var tree = view.Tree;
         if (view.LayoutChanged)
         {
-            // A different skeleton: positions in the old one mean nothing here.
             selected.Clear();
             hovered = -1;
         }
@@ -344,7 +323,6 @@ internal sealed unsafe class BonePicker
             if (!visible[node])
                 continue;
 
-            // A line to the nearest bone above that is shown, so the shape stays readable with groups hidden.
             var parent = tree[node].Parent;
             var guard = 0;
             while (parent >= 0 && !visible[parent] && guard++ < 64)
@@ -353,7 +331,6 @@ internal sealed unsafe class BonePicker
                 list.AddLine(screen[node], screen[parent], LineColour, 1f);
         }
 
-        // While shift is held for a chain's end, bones that cannot be that end fade back.
         var choosingEnd = Kind == PickKind.Chain && selected.Count > 0 && ImGui.GetIO().KeyShift;
         for (var node = 0; node < tree.Count; node++)
         {
@@ -389,10 +366,7 @@ internal sealed unsafe class BonePicker
         DrawClickWindow();
     }
 
-    /// <summary>
-    /// A tiny invisible window that sits on the dot under the mouse. It is what takes the click, so the game only
-    /// loses the mouse while it is on a dot, and a dot behind another plugin window cannot be clicked through it.
-    /// </summary>
+    /// <summary> A tiny invisible window that sits on the dot under the mouse. </summary>
     private void DrawClickWindow()
     {
         const float size = HoverRadius * 2f;
@@ -430,5 +404,4 @@ internal sealed unsafe class BonePicker
         ImGui.End();
         ImGui.PopStyleVar(3);
     }
-
 }

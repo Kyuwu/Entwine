@@ -9,10 +9,7 @@ using Entwine.Pairs;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// What is only needed for trying things out and for finding faults: the test motion, a way to make the calls a
-/// sync plugin would make, the measuring probe and the diagnostics. Shown on the Tools page of the settings.
-/// </summary>
+/// <summary> What is only needed for trying things out and for finding faults. </summary>
 internal sealed class ToolsPanel
 {
     private static readonly BoneAxis[] AxisChoices = Enum.GetValues<BoneAxis>();
@@ -32,8 +29,6 @@ internal sealed class ToolsPanel
     private Configuration Config => plugin.Configuration;
 
     private static float S => Theme.Scale;
-
-    // ---- test motion ----
 
     /// <summary> Called with the deformer's gate held. </summary>
     public void DrawTestMotion()
@@ -78,12 +73,7 @@ internal sealed class ToolsPanel
         Ui.Help("n_hara moves the whole body. Any other bone moves only what hangs below it.");
     }
 
-    // ---- the calls a sync plugin makes ----
-
-    /// <summary>
-    /// Makes the same calls a sync plugin would, through the same gates, so that sharing can be tried with one
-    /// game and no sync plugin: the target stands in for a pair.
-    /// </summary>
+    /// <summary> Makes the same calls a sync plugin would, through the same gates, so that sharing can be tried with one game and no sync plugin: the target stands in for a pair. </summary>
     public void DrawPairTest()
     {
         var deformer = plugin.Deformer;
@@ -192,7 +182,7 @@ internal sealed class ToolsPanel
         return problem.Length > 0 ? ($"Entwine refused the setup. {problem}", true) : (good, false);
     }
 
-    /// <summary> Makes a call and shows what came of it. Only a call that throws counts as failed. </summary>
+    /// <summary> Makes a call and shows what came of it. </summary>
     private void Call(Func<(string Message, bool Bad)> call)
     {
         try
@@ -205,8 +195,6 @@ internal sealed class ToolsPanel
             ipcMessageBad = true;
         }
     }
-
-    // ---- measuring ----
 
     public void DrawMeasure()
     {
@@ -304,8 +292,6 @@ internal sealed class ToolsPanel
 
         ImGui.PopID();
     }
-
-    // ---- diagnostics ----
 
     public void DrawDiagnostics()
     {

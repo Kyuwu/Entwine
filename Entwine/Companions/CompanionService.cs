@@ -27,33 +27,10 @@ internal enum CompanionMode
 }
 
 /// <summary> A companion as the window shows it. </summary>
-/// <param name="LookProblem"> Why a look could not be put on it, in words; empty when all is well. </param>
-/// <param name="Targeted"> It is the user's target in the game. </param>
-/// <param name="Seated"> It sits or lies, and stays put until it is told to stand. </param>
-/// <param name="StandingIn"> It stands in the user for an emote right now. </param>
 internal readonly record struct CompanionView(bool Out, bool ComingBack, bool Drawn, CompanionMode Mode, bool Looping, string Note,
     string LookProblem = "", bool Targeted = false, bool Seated = false, bool StandingIn = false);
 
-/// <summary>
-/// The user's companions: characters made on this computer alone that are summoned beside the user, follow them
-/// around, and take part in the scene like anybody else. The game's server is told nothing; only the user's pairs in
-/// Entwine see them, through Entwine's own pairing (see CompanionService.Pairs), and the user sees theirs.
-///
-/// Each is a character in one of the game's client-only slots, made the way Brio makes its GPose actors (such a
-/// character lives outside GPose too). The game removes these on a zone change, so the ones that were out are
-/// summoned again once the new zone is there; they are taken away for GPose and for
-/// cutscenes, which use the same slots, and brought back after; and they go on logging out and when Entwine unloads.
-/// Only a character that was made here, and is still the one in its slot under its own name, is ever deleted.
-///
-/// A companion's look is put on through Glamourer, Penumbra and Customize+ until it is on (see <see cref="LookPlan"/>),
-/// and every redraw of its body is seen and finished here (see <see cref="WatchBody"/>). It cannot be targeted, looks
-/// at the user when it is set to (the link engine turns its head, see Deform.Gaze), plays emotes and the game's poses,
-/// and can stand exactly in the user's place for an emote (see <see cref="StandIn"/>).
-///
-/// Everything here runs on the game's main thread; the windows ask through <see cref="Ask"/> and it happens in the
-/// next <see cref="Tick"/>. Only the companion is ever moved, animated or written to, never the user's own character;
-/// the one thing of the user's that is ever changed is their target, cleared when it lands on a companion.
-/// </summary>
+/// <summary> The user's companions: characters made on this computer alone that are summoned beside the user, follow them around, and take part in the scene like anybody else. </summary>
 internal sealed unsafe partial class CompanionService : IDisposable
 {
     private const uint NoSlot = 0xFFFFFFFF;
@@ -67,10 +44,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
     /// <summary> How long after a companion went Glamourer is told to forget the look it was given. </summary>
     private const long ForgetAfterMs = 150;
 
-    /// <summary>
-    /// How long, at the most, a companion standing in the user stays so while its body is made anew, in milliseconds:
-    /// a redraw takes a fraction of a second (seen: 0.2 to 0.45 s).
-    /// </summary>
+    /// <summary> How long, at the most, a companion standing in the user stays so while its body is made anew, in milliseconds. </summary>
     private const long RebuildHoldMs = 3000;
 
     /// <summary> One summoned companion. </summary>
@@ -79,17 +53,13 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public required CompanionConfig Config;
         public required string Name;
 
-        // The slot in the game's list of client-only objects and the character in it as it was made. A slot that
-        // holds something else by now, or a character under another name, is not ours any more and is left alone.
         public int Slot = -1;
         public nint Made;
         public int ObjectIndex;
         public long MadeAt;
 
-        // Whether the character reads back the name it was given: then its name tells it from another in its slot.
         public bool Named = true;
 
-        // How the game had it stand before the first animation was set by hand, to give that back.
         public bool ModeKnown;
         public CharacterModes Mode0 = CharacterModes.Normal;
         public byte ModeParam0;
@@ -100,8 +70,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public bool GlamourerApplied;
         public Guid? CustomizeProfile;
 
-        // Being drawn again: by Entwine itself, or because somebody else asked (Penumbra, for Glamourer or a changed mod).
-        // Rebuilding lasts until the body is there again: no end of what it was doing meanwhile (see StandIn.Step).
         public bool Redrawing;
         public bool Rebuilding;
         public bool RedrawOurs;
@@ -109,17 +77,13 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public string RedrawWhy = string.Empty;
         public int RedrawNotes;
 
-        // Putting its look on until it is on: what it wears through Glamourer, its body through Customize+, and
-        // what Penumbra said to its collection.
         public readonly LookPlan Dress = new();
         public readonly LookPlan Shape = new();
         public string CollectionProblem = string.Empty;
 
-        // A collection Penumbra could not take because it did not see the companion yet is asked for again, a few times.
         public long CollectionAgainAt;
         public int CollectionTries;
 
-        // The look and the body shape that were last asked for, to tell which of them a change in the window is about.
         public (CompanionLook Look, Guid Design) Worn;
         public (CompanionProfile Profile, Guid Id) Shaped;
         public bool LookAgain;
@@ -128,25 +92,20 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public long SceneRetryAt;
         public SceneMember? Member;
 
-        // Being the user's target: what was told to the log so far, and whether it is the target right now.
         public bool Targeted;
         public bool TargetTold;
         public int TargetNotes;
         public bool TargetFailed;
 
-        // Standing in the user for an emote: where it stood before, to go back to.
         public readonly StandIn StandIn = new();
         public Vector3 StoodAt;
         public bool Returning;
 
-        // Lined up with the user (Line up): where it stood and faced when that began, to ease from and back to, and
-        // the last thing Line up asked of it.
         public bool LinedUp;
         public Vector3 LineFrom;
         public float LineFromFacing;
         public CompanionLineUp LineLast;
 
-        // Getting up out of a pose: it stays where it is until this moment.
         public long RiseUntil;
 
         public int Spot;
@@ -154,15 +113,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public readonly Steering Steer = new();
         public bool Written;
 
-        // The animation its legs were last told to play, and the looping emote it plays, if any.
         public Gait Shown = Gait.Idle;
         public EmoteChoice? Loop;
 
-        // A looping emote asked for while it was on the move: it begins once it stands.
         public EmoteChoice? Waiting;
         public readonly EmoteMirror Mirror = new();
 
-        // Looking back a moment after an animation was asked for, to tell the log whether the game took it.
         public long CheckAt;
         public ushort CheckFor;
         public string CheckWhat = string.Empty;
@@ -170,12 +126,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
         public string Note = string.Empty;
 
-        // Only for a pair's companion: whose it is, what its owner's plugin says about it, and how it is shown here.
         public PairMirror? Pair;
 
-        // Only for the user's own: what its pairs are told it plays and how it looks. A looping emote or one waiting to
-        // begin that was picked for it (not copied from the user), and the last emote that is over by itself that was
-        // picked, with a number that goes up each time. Its look as the game draws it, read now and then.
         public bool LoopPicked;
         public bool WaitingPicked;
         public uint OnceId;
@@ -183,12 +135,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
         public GameLook? SharedLook;
         public long LookReadAt;
 
-        // Only for the user's own: where it came to rest while following, as its pairs are told (see RestSpot), and
-        // how long it has stood still where it stands now.
         public readonly RestSpot Rest = new();
 
-        // Only for the user's own: its exact look as Glamourer has it, as its pairs are told, the look box it goes
-        // in, and what was told to the log about it.
         public string? SharedState;
         public ulong SharedStateHash, PendingStateHash;
         public int LookSlot = -1;
@@ -205,7 +153,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
     private readonly LoopHold mineHold = new();
     private readonly List<Summoned> scratch = new();
 
-    // Companions that went and whose look Glamourer still remembers, with the moment it is to forget it.
     private readonly List<(string Name, long At)> forget = new();
 
     private long lastTicks;
@@ -231,9 +178,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
     private Configuration Config => plugin.Configuration;
 
-    // ---- for the windows ----
-
-    /// <summary> How many of the user's own companions are out, or on their way back. A pair's companion is not counted. </summary>
+    /// <summary> How many of the user's own companions are out, or on their way back. </summary>
     public int OutCount => OwnOut + comeBack.Count;
 
     /// <summary> How many of the user's own companions are out. </summary>
@@ -289,7 +234,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             : companion.Shape.Failed ? companion.Shape.Problem
             : string.Empty;
 
-    /// <summary> The emotes a companion can play, by name. Empty until the game's sheets could be read. </summary>
+    /// <summary> The emotes a companion can play, by name. </summary>
     public EmoteBook Emotes
     {
         get
@@ -301,7 +246,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
     }
 
-    /// <summary> Has something done on the game's main thread, in the next tick. Safe from any thread. </summary>
+    /// <summary> Has something done on the game's main thread, in the next tick. </summary>
     public void Ask(Action what)
     {
         lock (asked)
@@ -318,7 +263,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         if (Find(config) is not { } companion)
             return;
 
-        // Told to come, one that sits or lies gets up first.
         var seated = companion.Loop is { Holds: true };
         if (seated)
         {
@@ -371,7 +315,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
     });
 
-    /// <summary> Picks a companion in Entwine, or lets it go when it is picked already. Never the game's target. </summary>
+    /// <summary> Picks a companion in Entwine, or lets it go when it is picked already. </summary>
     public void AskTarget(CompanionConfig config) => Ask(() =>
     {
         if (Find(config) is { } companion && companion.Drawn)
@@ -411,7 +355,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
     });
 
-    /// <summary> Makes a new companion under a ready-made name. Null when no more can be saved. </summary>
+    /// <summary> Makes a new companion under a ready-made name. </summary>
     public CompanionConfig? New()
     {
         var list = Config.Companions ?? [];
@@ -428,7 +372,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         var made = new CompanionConfig { Name = CompanionNames.Suggest(taken) };
         Config.Companions = new List<CompanionConfig>(list) { made };
 
-        // Its parts, saved under its name like any character set up by hand.
         lock (plugin.Deformer.Gate)
             Config.SetupFor(made.Name);
         Config.Save();
@@ -461,7 +404,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         return string.Empty;
     }
 
-    /// <summary> Gives a companion that is not out another name; its parts move along with it. False when it may not have it. </summary>
+    /// <summary> Gives a companion that is not out another name; its parts move along with it. </summary>
     public bool Rename(CompanionConfig config, string name)
     {
         if (Find(config) != null || NameProblem(config, name).Length > 0 || name == config.Name)
@@ -495,9 +438,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         return null;
     }
 
-    // ---- every frame ----
-
-    /// <summary> Every frame on the game's main thread. Never lets an error reach the game. </summary>
+    /// <summary> Every frame on the game's main thread. </summary>
     public void Tick()
     {
         if (disposed)
@@ -545,14 +486,10 @@ internal sealed unsafe partial class CompanionService : IDisposable
         var tick = Environment.TickCount64;
         var local = Plugin.ObjectTable.LocalPlayer;
 
-        // A new frame: where the pairs' characters are is looked up anew.
         frame++;
 
-        // The pets that landed since the last frame, each on the companion it landed on (see CompanionService.Extras).
         TakePets(tick);
 
-        // What Glamourer remembers of companions that went is put back a moment after they went, once Glamourer no
-        // longer counts them among the characters that are there.
         for (var i = forget.Count - 1; i >= 0; i--)
         {
             if (tick < forget[i].At)
@@ -563,7 +500,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
             Looks.Revert(name);
         }
 
-        // GPose and cutscenes use the same slots: companions make room, and come back after.
         var gpose = Plugin.ClientState.IsGPosing;
         if (gpose != inGPose)
         {
@@ -580,7 +516,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 RemoveAll("a cutscene began", bringBack: true);
         }
 
-        // The user stands drawn in the world, and has for a moment: the time to bring companions back.
         var settled = local != null && !gpose && !cutscene && Plugin.ClientState.IsLoggedIn
                       && !Plugin.Condition[ConditionFlag.BetweenAreas] && !Plugin.Condition[ConditionFlag.BetweenAreas51] && IsDrawn((GameObject*)local.Address);
         if (!settled)
@@ -588,7 +523,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         else if (settledSince == 0)
             settledSince = tick;
 
-        // The pairs' companions: which are to be here, and what they do, as their owners' plugins say.
         Mirrors(settled && tick - settledSince >= SettledMs, tick);
 
         if (comeBack.Count > 0 && settled && tick - settledSince >= SettledMs)
@@ -612,8 +546,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         var me = local.Position;
         var myFacing = local.Rotation;
         heading.Update(me, myFacing, dt);
-        // What the user plays, a held pose kept through the moments the game does not show it (see LoopHold): a
-        // companion that copies it neither stops nor starts it again at every flicker.
         var mine = mineHold.Step(plugin.Deformer.EmoteOf((GameObject*)local.Address), dt);
 
         scratch.Clear();
@@ -627,8 +559,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 continue;
             }
 
-            // Whom it follows and copies: the user, or for a pair's companion its owner's character here, which has to
-            // be in sight. A pair's companion is never there without its owner.
             var (user, facing, lead, seen) = (me, myFacing, heading, mine);
             var (did, over, began) = ("you did", "yours is over", "you began an emote");
             if (companion.Pair is { } pair)
@@ -653,7 +583,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
                     companion.DrawnAt = tick;
                     FileLog.Write($"companions: {companion.Name} is drawn after {(tick - companion.MadeAt) / 1000f:F1} s");
 
-                    // Its look goes on a moment after the body appeared: Glamourer and Customize+ work on a body that is there.
                     BeginLook(companion, tick);
                     if (companion.Pair is { } shown)
                         shown.DrawnAt = tick;
@@ -696,8 +625,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
             else if (there && companion.Pair == null)
                 ReadShared(companion, chara, tick);
 
-            // Standing in the user for an emote: there from the frame the user's emote begins, playing its own from the start.
-            // Its body made anew meanwhile (a redraw, by whoever) is no end of it: it stays, and plays on.
             var config = companion.Config;
             var picked = !config.Mirrors && Emotes.TryGet(config.Emote, out var chosen) ? chosen : (EmoteChoice?)null;
             var rebuilding = !there && companion.Rebuilding && tick - companion.RedrawAt < RebuildHoldMs;
@@ -728,8 +655,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
             Animate(companion, chara, tick);
             Extras(companion, chara, there, tick);
 
-            // Where one of the user's own came to rest while following: what its pairs are told, so it stands exactly
-            // there on their screens too.
             if (companion.Pair == null)
             {
                 var following = companion.Mode != CompanionMode.Staying && companion.Loop is not { Holds: true } && companion.RiseUntil == 0
@@ -737,7 +662,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 companion.Rest.Step(following, companion.Steer.Position, companion.Steer.Facing, companion.Steer.Speed, user, dt);
             }
 
-            // It looks at the user when it is set to; not from inside them, and not asleep.
             if (companion.Member is { } member)
             {
                 member.Runtime.GazeAtLocal = there && !companion.StandIn.Active && companion.Loop?.Pose != PoseKind.Sleep
@@ -745,8 +669,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
             }
         }
     }
-
-    // ---- summoning and dismissing ----
 
     private CompanionConfig? ByName(string name)
     {
@@ -765,7 +687,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         FileLog.Write($"companions: {name}: {text}");
     }
 
-    /// <summary> Makes the companion beside the user. False when it could not be. </summary>
+    /// <summary> Makes the companion beside the user. </summary>
     private bool Summon(CompanionConfig config, CompanionMode? mode, string why)
     {
         var name = config.Name;
@@ -774,8 +696,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
         comeBack.RemoveAll(entry => entry.Name == name);
 
-        // Summoned again before Glamourer was told to forget its last look: it forgets it now, so the new body
-        // starts from the game's own.
         if (forget.RemoveAll(entry => entry.Name == name) > 0)
             Looks.Revert(name);
         try
@@ -846,9 +766,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 Mode = mode ?? (config.Follows ? CompanionMode.Following : CompanionMode.Staying),
             };
 
-            // Its own name first, which is what Glamourer and Penumbra know it by, and what tells it from anything
-            // else that may come to sit in its slot. From here on it is on the list, so whatever fails below, it is
-            // taken away again.
             chara->GameObject.SetName(name);
             companion.Named = string.Equals(chara->GameObject.NameString, name, StringComparison.Ordinal);
             companion.ObjectIndex = chara->GameObject.ObjectIndex;
@@ -856,21 +773,15 @@ internal sealed unsafe partial class CompanionService : IDisposable
             if (!companion.Named)
                 FileLog.Write($"companions: {name}: the game shows its name as \"{chara->GameObject.NameString}\"; it is known by its slot alone");
 
-            // As Brio does: the look from the user's character, then once more from itself, which Penumbra and
-            // Glamourer need.
             var source = (Character*)local.Address;
             chara->CharacterSetup.CopyFromCharacter(source, CharacterSetupContainer.CopyFlags.WeaponHiding);
             chara->CharacterSetup.CopyFromCharacter(chara, CharacterSetupContainer.CopyFlags.None);
             if (companion.Named && !string.Equals(chara->GameObject.NameString, name, StringComparison.Ordinal))
             {
-                // The copy brought a name along: its own again.
                 chara->GameObject.SetName(name);
                 companion.Named = string.Equals(chara->GameObject.NameString, name, StringComparison.Ordinal);
             }
 
-
-
-            // On its own spot beside the user, on the ground. A pair's companion keeps a spot by its own owner.
             Span<int> taken = stackalloc int[summoned.Count];
             var others = 0;
             foreach (var other in summoned)
@@ -882,7 +793,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
             companion.Spot = FollowSpots.FirstFree(taken[..others]);
             if (others == 0)
             {
-                // Nobody was following: the way the user heads starts from the way they face now.
                 heading.Reset();
                 heading.Update(local.Position, local.Rotation, 0f);
             }
@@ -896,7 +806,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
             FileLog.Write($"companions: {name} summoned ({why}) in slot {id}, object #{companion.ObjectIndex}, spot {companion.Spot + 1}, {Describe(companion.Mode)}; waiting to be drawn");
             FileLog.Write($"companions: {name}: to the game it is a {chara->GameObject.ObjectKind} (sub kind {chara->GameObject.SubKind}), entity id {chara->GameObject.EntityId:X8}, id {chara->GameObject.GetGameObjectId().Id:X}, targetable flags 0x{(byte)chara->GameObject.TargetableStatus:X2}");
 
-            // Its collection before it is drawn, so it is drawn with it.
             Looks.AssignCollection(config, companion.ObjectIndex, local.ObjectIndex, out var changed, out var collection);
             NoteCollection(companion, collection, companion.MadeAt);
             if (changed)
@@ -954,9 +863,15 @@ internal sealed unsafe partial class CompanionService : IDisposable
             return;
 
         LeaveScene(companion);
+
+        if (companion.Pair == null && companion.Config.CollectionAssigned && Mine(companion) != null)
+        {
+            Looks.ReleaseCollection(companion.Config, companion.ObjectIndex);
+            Config.Save();
+        }
+
         try
         {
-            // The deformer reads characters in the render hook: it waits the moment this takes.
             lock (plugin.Deformer.Gate)
             {
                 var manager = ClientObjectManager.Instance();
@@ -964,7 +879,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 var still = manager != null && body != null;
                 if (still)
                 {
-                    // Nothing of the game's targeting is to point at a character that is about to be gone.
                     Untarget(companion, body);
                     manager->DeleteObjectByIndex((ushort)companion.Slot, 0);
                 }
@@ -991,14 +905,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
         var tick = Environment.TickCount64;
         FileLog.Write($"companions: the game took {Called(companion)} away by itself after {(tick - companion.MadeAt) / 1000f:F0} s");
 
-        // A companion that keeps being taken away is left away: something is wrong where the user is.
         if (!lost.TryGetValue(companion.Name, out var times))
             lost[companion.Name] = times = new List<long>();
         times.RemoveAll(at => tick - at > 60_000);
         times.Add(tick);
         if (companion.Pair is { } pair)
         {
-            // A pair's companion is asked for again by its owner's word, unless the game keeps taking it away here.
             if (times.Count >= 3)
                 pair.HeldBack = true;
             Gone(companion, bringBack: false);
@@ -1022,9 +934,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         companion.Targeted = false;
         companion.StandIn.Reset();
 
-        // What dressed it is tidied up: the temporary Customize+ profile goes now, and Glamourer forgets the look it
-        // was given a moment later, when it no longer counts the companion among the characters that are there. Told
-        // while it still does, Glamourer locks the look to wait for a redraw that never comes.
         if (companion.CustomizeProfile is { } profile)
             Looks.DropProfile(companion.Name, profile);
         companion.CustomizeProfile = null;
@@ -1038,7 +947,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 forget.Add((companion.Name, Environment.TickCount64 + ForgetAfterMs));
         }
 
-        // A pair's companion leaves the list of those shown; it comes back when its owner's word says it is still out.
         if (companion.Pair is { } pair)
         {
             MirrorGone(pair);
@@ -1049,7 +957,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         {
             comeBack.RemoveAll(entry => entry.Name == companion.Name);
 
-            // On its way to the user when it went, it is with them when it is back.
             var mode = companion.Mode == CompanionMode.Coming ? (companion.Config.Follows ? CompanionMode.Following : CompanionMode.Staying) : companion.Mode;
             comeBack.Add((companion.Name, mode));
         }
@@ -1065,7 +972,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         {
             RemoveAll("Entwine unloads", bringBack: false);
 
-            // Nothing waits for a later frame any more: what Glamourer was still to forget, it forgets now.
             foreach (var (name, _) in forget)
                 Looks.Revert(name);
             forget.Clear();
@@ -1078,8 +984,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         disposed = true;
     }
 
-    // A zone change empties the game's client-only slots by itself (Brio relies on that too). Whoever is to stay
-    // with the user is summoned again once the new zone is there.
     private void OnTerritoryChanged(uint territory)
     {
         try
@@ -1119,10 +1023,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
     }
 
-    /// <summary>
-    /// The character in a companion's slot, if it is still the one made here: the same place in memory and still
-    /// under the companion's name. Null when the slot is empty or holds another; such a character is never touched.
-    /// </summary>
+    /// <summary> The character in a companion's slot, if it is still the one made here: the same place in memory and still under the companion's name. </summary>
     private static Character* Mine(Summoned companion)
     {
         var manager = ClientObjectManager.Instance();
@@ -1133,15 +1034,11 @@ internal sealed unsafe partial class CompanionService : IDisposable
         if (there == null || (nint)there != companion.Made)
             return null;
 
-        // The slots sit at fixed places in memory, so the place alone does not tell ours from a character the game
-        // put there since. The name does: nothing of the game's own carries a companion's name.
         return !companion.Named || string.Equals(there->GameObject.NameString, companion.Name, StringComparison.Ordinal) ? there : null;
     }
 
     private static bool IsDrawn(GameObject* actor)
         => actor != null && actor->DrawObject != null && actor->RenderFlags == VisibilityFlags.None;
-
-    // ---- the look ----
 
     /// <summary> A look is wanted from scratch: what it wears and its body, each a moment after the body appeared. </summary>
     private static void BeginLook(Summoned companion, long tick, long settle = LookPlan.SettleMs)
@@ -1161,7 +1058,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
     private static void BeginShape(Summoned companion, long tick, long settle)
     {
-        // A profile that was put on before goes also when none is wanted any more.
         companion.Shaped = (companion.Config.Profile, companion.Config.ProfileId);
         if (companion.Config.Profile == CompanionProfile.Leave && companion.CustomizeProfile == null)
             companion.Shape.Nothing();
@@ -1169,12 +1065,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             companion.Shape.Begin(tick, settle);
     }
 
-    /// <summary>
-    /// Its look was changed while it is out, or is to be tried again: the collection first, drawn again if that
-    /// changed, then whichever of what it wears and its body shape the change is about, anew. Nothing is taken back
-    /// before a new look goes on; only when the look is set back to "Glamourer's own choice" does Glamourer forget
-    /// what Entwine gave it. What did not change is left on, and goes on again by itself after a redraw.
-    /// </summary>
+    /// <summary> Its look was changed while it is out, or is to be tried again. </summary>
     private void ChangeLook(Summoned companion, Character* chara, int userIndex, long tick)
     {
         var config = companion.Config;
@@ -1198,21 +1089,16 @@ internal sealed unsafe partial class CompanionService : IDisposable
         if (changed)
             Config.Save();
 
-        // With a redraw on its way, each goes on a moment after the new body; otherwise at once.
         if (dress)
             BeginDress(companion, tick, redraw ? LookPlan.SettleMs : 0);
         if (shape)
             BeginShape(companion, tick, redraw ? LookPlan.SettleMs : 0);
 
-        // As Brio does after a change of collection: not drawn, and drawn again once the game is ready to.
         if (redraw)
             Redraw(companion, chara, "its collection changed", tick);
     }
 
-    /// <summary>
-    /// Keeps what Penumbra said to the companion's collection: fine, or why not, for its row. "Not seen yet" is asked
-    /// again by itself a few times, a moment apart; anything else waits for the user.
-    /// </summary>
+    /// <summary> Keeps what Penumbra said to the companion's collection: fine, or why not, for its row. </summary>
     private static void NoteCollection(Summoned companion, LookResult collection, long tick)
     {
         companion.CollectionProblem = collection.Outcome is LookOutcome.Failed or LookOutcome.NotReady ? collection.Problem : string.Empty;
@@ -1240,31 +1126,17 @@ internal sealed unsafe partial class CompanionService : IDisposable
         FileLog.Write($"companions: {companion.Name} is drawn again: {why}");
     }
 
-    /// <summary>
-    /// Keeps an eye on the companion's body, and finishes every redraw. True while the body is there and drawn.
-    ///
-    /// Penumbra redraws a character by hiding it for one frame (a flag on the character), and Glamourer asks Penumbra
-    /// for that whenever a look changes the body itself: another race, face or build. The game answers the flag by
-    /// making the body anew for the characters it looks after itself; for a character made here it does not, and
-    /// Penumbra only does it by hand for the slots it knows from GPose (objects 201 and up), not for the first
-    /// client-only slot, object 200, which is where the first companion lives. Left alone, that one never gets its new
-    /// body, the changed look never shows, and worse: Glamourer, which locks a look while it waits for the new body
-    /// after a revert, keeps it locked for good and refuses every look after it (its answer 6). Here the flag
-    /// is seen and the redraw is done: body away, and back as soon as the flag is gone and the game is ready.
-    /// Whenever a body is back, by whoever, its animation is set again and its look goes on again.
-    /// </summary>
+    /// <summary> Keeps an eye on the companion's body, and finishes every redraw. </summary>
     private bool WatchBody(Summoned companion, Character* chara, long tick)
     {
         var obj = &chara->GameObject;
         var hidden = (obj->RenderFlags & VisibilityFlags.Model) != 0;
         if (!companion.Redrawing)
         {
-            // A body that is not there yet a moment after Entwine itself asked for it is simply still being made.
             var gone = obj->DrawObject == null;
             if (!hidden && (!gone || tick - companion.DrawnAt < 1000))
                 return !gone && obj->RenderFlags == VisibilityFlags.None;
 
-            // Asked for from outside: by Penumbra, for Glamourer or for a mod that changed.
             if (!gone)
                 obj->DisableDraw();
 
@@ -1287,7 +1159,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
         if (obj->DrawObject == null)
         {
-            // Back as soon as the game is ready and whoever hid it has let go (Penumbra does the frame after).
             if (!obj->IsReadyToDraw() || hidden)
             {
                 if (tick - companion.RedrawAt > DrawWithinMs && companion.Note.Length == 0)
@@ -1303,7 +1174,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
         else if (hidden)
         {
-            // Somebody made its body anew and still hides it.
             return false;
         }
 
@@ -1315,16 +1185,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
         if (companion.Note.StartsWith("The game does not draw it again", StringComparison.Ordinal))
             companion.Note = string.Empty;
 
-        // Its new body is told again what it was playing, and is made targetable again.
         SetBase(companion, chara, companion.Loop is { } playing ? playing.Main : LegsFor(companion.Shown));
         companion.TargetTold = false;
         return false;
     }
 
-    /// <summary>
-    /// For the log: the user's own character is hidden for a redraw, or without a body, in the same moment as a
-    /// companion. Penumbra's "Redraw All" does that to every character at once.
-    /// </summary>
+    /// <summary> For the log: the user's own character is hidden for a redraw, or without a body, in the same moment as a companion. </summary>
     private static bool EveryoneRedrawn()
     {
         var local = Plugin.ObjectTable.LocalPlayer;
@@ -1389,14 +1255,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 : $"companions: {companion.Name}: {what} was refused ({result.Problem}); tried again in {LookPlan.RetryMs} ms");
     }
 
-    // ---- picked in Entwine, never the game's target ----
-
-    /// <summary>
-    /// Keeps the companion out of the game's own targeting. The game tells the server what its player targets, and a
-    /// companion is nothing the server knows of, so it never gets the game's "can be targeted" flag: no click, Tab or
-    /// command makes it the game's target. Being picked is Entwine's own (the eye button on its line) and goes
-    /// nowhere. Should the game's target point at it anyway, that is cleared.
-    /// </summary>
+    /// <summary> Keeps the companion out of the game's own targeting. </summary>
     private void Targeting(Summoned companion, Character* chara)
     {
         if (companion.TargetFailed)
@@ -1436,10 +1295,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
     }
 
-    /// <summary>
-    /// Picks the companion in Entwine, or lets it go when it is picked already; one at a time. Entwine's own: the
-    /// game's target is never touched, so nothing of it reaches the game's server.
-    /// </summary>
+    /// <summary> Picks the companion in Entwine, or lets it go when it is picked already; one at a time. </summary>
     private void Select(Summoned companion)
     {
         var picked = !companion.Targeted;
@@ -1503,8 +1359,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
     }
 
-    // ---- the scene ----
-
     private void JoinScene(Summoned companion, Character* chara)
     {
         if (companion.Pair is { } pair)
@@ -1521,8 +1375,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
             return;
         }
 
-        // Its parts are saved under its name, like those of any character set up by hand; made the first time.
-        // The list of setups is read in the render hook, so it only grows with the deformer's gate held.
         lock (deformer.Gate)
             Config.SetupFor(companion.Name);
 
@@ -1538,7 +1390,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         companion.InScene = true;
         companion.Member = member;
 
-        // A link takes two: the scene's upkeep adds the user's own character next to a companion, and does so now.
         deformer.Refresh();
     }
 
@@ -1550,7 +1401,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         companion.InScene = false;
         if (companion.Pair != null)
         {
-            // A pair's companion took part with the setup its owner shares: that goes with it.
             plugin.Deformer.ForgetLink(companion.ObjectIndex);
             companion.Member = null;
             return;
@@ -1562,20 +1412,13 @@ internal sealed unsafe partial class CompanionService : IDisposable
         plugin.Deformer.RemoveCompanion(companion.Name);
     }
 
-    // ---- moving ----
-
-    /// <summary>
-    /// The user began an emote and this companion stands in them for it: put exactly where the user is, facing the
-    /// same way, standing still, so that the emote it then plays starts as the user's does.
-    /// </summary>
+    /// <summary> The user began an emote and this companion stands in them for it. </summary>
     private void StandInBegins(Summoned companion, Character* chara, Vector3 user, float userFacing)
     {
-        // Where it stood before the first of them, to go back to after the last.
         if (!companion.Returning && companion.Steer.Position != user)
             companion.StoodAt = companion.Steer.Position;
         companion.Returning = false;
 
-        // Out of whatever it did: a loop of its own ends, and its legs stand.
         companion.Waiting = null;
         if (companion.Loop != null && !companion.Config.Mirrors)
             StopLoop(companion, chara, "it stands in you now", rise: false);
@@ -1595,7 +1438,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
     /// <summary> The user's emote is over: the companion steps back out, to its spot, or to where it stood when it stays. </summary>
     private void StandInEnds(Summoned companion, Character* chara, string why)
     {
-        // An emote of its own that it played meanwhile ends with the user's; one it copied is ended by the copying.
         if (!companion.Config.Mirrors && companion.Loop != null)
             StopLoop(companion, chara, why);
 
@@ -1606,22 +1448,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
             : $"companions: {companion.Name} steps out of you again, back to {(companion.Returning ? "where it stood" : "its spot")}");
     }
 
-    // What Line up asks of companions (see AskLineUp): where each is to stand, and when that was asked (Environment.TickCount64).
     private readonly Dictionary<string, (CompanionLineUp Ask, long At)> lineUpAsks = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// Line up asks this companion to stand on the user's spot (moved by the offset), this far on its way there. Asked
-    /// every frame while it shows; once it is no longer asked the companion steps back to where it stood. Called from
-    /// the render hook, on the game's main thread.
-    /// </summary>
+    /// <summary> Line up asks this companion to stand on the user's spot (moved by the offset), this far on its way there. </summary>
     public void AskLineUp(string name, in CompanionLineUp ask) => lineUpAsks[name] = (ask, Environment.TickCount64);
 
-    /// <summary>
-    /// While Line up asks it to: the companion eased from where it stood onto its spot by the user, and true. Once it
-    /// is no longer asked: back to where it stood (it walks from there as it does after standing in the user), easing
-    /// back by itself should Line up have stopped asking part of the way (see <see cref="LineUpMath.CompanionBack"/>).
-    /// Only the companion's own object is placed.
-    /// </summary>
+    /// <summary> While Line up asks it to: the companion eased from where it stood onto its spot by the user, and true. </summary>
     private bool LinedUp(Summoned companion, Character* chara, float dt)
     {
         var asked = lineUpAsks.TryGetValue(companion.Name, out var said) && Environment.TickCount64 - said.At < 250 && said.Ask.Weight > 0f
@@ -1672,14 +1504,11 @@ internal sealed unsafe partial class CompanionService : IDisposable
     {
         var steer = companion.Steer;
 
-        // Lined up with the user: held where Line up puts it, whatever else it does, standing in the user included.
         if (LinedUp(companion, chara, dt))
             return;
 
         if (companion.StandIn.Active)
         {
-            // Held exactly where the user is, and put there again whenever the user is somewhere else: onto a chair,
-            // say. No easing, no ground: the user's own place, facing and height.
             if (steer.Position != user || steer.Facing != Steering.Wrap(userFacing) || !companion.Written)
             {
                 steer.Place(user, userFacing);
@@ -1692,7 +1521,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         var before = steer.Position;
         var facingBefore = steer.Facing;
 
-        // Getting up out of a pose takes a moment, in which it stays where it is.
         if (companion.RiseUntil != 0 && tick >= companion.RiseUntil)
         {
             companion.RiseUntil = 0;
@@ -1703,19 +1531,16 @@ internal sealed unsafe partial class CompanionService : IDisposable
         var held = companion.Loop is { Holds: true } || companion.RiseUntil != 0;
         if (companion.Pair is { } pair)
         {
-            // A pair's companion goes where it goes on its owner's screen: its spot by its owner, or where it stays.
             MirrorMotion.Step(steer, heading, pair.State, user, userFacing, dt, held);
             if (steer.Teleported)
                 FileLog.Write($"companions: {companion.Name} ({pair.OwnerName}'s) was too far from where it belongs and is put there");
         }
         else if (held)
         {
-            // Sitting or lying, it stays put, whatever else it is set to.
             steer.Stay(dt);
         }
         else if (companion.Mode == CompanionMode.Staying && companion.Returning)
         {
-            // Back to where it stood before it stood in the user.
             steer.Follow(companion.StoodAt, user, steer.Facing, dt);
             if (steer.Arrived || steer.Teleported)
                 companion.Returning = false;
@@ -1741,8 +1566,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         var moved = steer.Position != before;
         if (moved)
         {
-            // Onto the ground under it: looked for from a little above its feet, or from the user's height when it
-            // was put somewhere new. Where no ground is found it keeps the user's height.
             var from = steer.Teleported ? user.Y : steer.Position.Y;
             var found = GroundUnder(steer.Position, from, out var ground) || GroundUnder(steer.Position, user.Y, out ground);
             var height = found ? ground : user.Y;
@@ -1753,7 +1576,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             Write(companion, chara);
     }
 
-    /// <summary> Puts the companion where its steering says. The only place a position is ever written, and only ever the companion's. </summary>
+    /// <summary> Puts the companion where its steering says. </summary>
     private static void Write(Summoned companion, Character* chara)
     {
         var position = companion.Steer.Position;
@@ -1765,13 +1588,11 @@ internal sealed unsafe partial class CompanionService : IDisposable
         chara->GameObject.DefaultRotation = facing;
         if (companion.Drawn)
         {
-            // Through the game's own way of moving a character, which takes its body along.
             chara->GameObject.SetPosition(position.X, position.Y, position.Z);
             chara->GameObject.SetRotation(facing);
         }
         else
         {
-            // Not drawn yet: where it is to appear, as Brio places a new actor.
             chara->GameObject.Position = position;
             chara->GameObject.Rotation = facing;
         }
@@ -1798,14 +1619,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
     }
 
-    // ---- animation ----
-
-    /// <summary>
-    /// Shows the animation that fits how the companion moves. The game picks the animation of a character's legs by
-    /// itself only for characters it moves itself; for this one the base animation is set by hand, the way Brio and
-    /// Anamnesis set one on an actor: the walking, running or sprinting loop while it moves, and back to the game's own
-    /// idle when it stands. A looping emote is the base animation too, and ends when the companion has to move.
-    /// </summary>
+    /// <summary> Shows the animation that fits how the companion moves. </summary>
     private void Animate(Summoned companion, Character* chara, long tick)
     {
         var gait = companion.Steer.Gait;
@@ -1823,20 +1637,17 @@ internal sealed unsafe partial class CompanionService : IDisposable
             }
         }
 
-        // A looping emote that waited for it to stand begins now.
         if (gait == Gait.Idle && companion.Waiting is { } waiting && companion.Loop == null)
         {
             companion.Waiting = null;
             Play(companion, chara, waiting, "it stands now", companion.WaitingPicked);
         }
 
-        // A moment after an animation was asked for: does the game show it? Told for the first few, and whenever it does not.
         if (companion.CheckAt != 0 && tick >= companion.CheckAt)
         {
             companion.CheckAt = 0;
             var shown = chara->Timeline.TimelineSequencer.TimelineIds[0];
 
-            // Standing, the game picks its own idle, which may be another than the plain one: never a miss.
             var ok = shown == companion.CheckFor || companion.CheckFor == legs.Idle;
             if (companion.Checks < (ok ? 8 : 30))
             {
@@ -1854,13 +1665,10 @@ internal sealed unsafe partial class CompanionService : IDisposable
     }
 
     /// <summary> Sets the animation a character's body plays underneath everything else; 0 gives it back to the game, which then plays its idle. </summary>
-    /// <param name="leadIn"> An animation that leads into it, played first; 0 for none. With <paramref name="id"/> 0: one that leads out of what it did, played instead of going straight to the idle. </param>
     private void SetBase(Summoned companion, Character* chara, ushort id, ushort leadIn = 0)
     {
         if (id != 0)
         {
-            // As Brio sets a base animation on an actor: its mode, the override, and the animation started at once.
-            // How it stood before is kept the first time, to give back.
             if (!companion.ModeKnown && chara->Mode != CharacterModes.AnimLock)
             {
                 companion.ModeKnown = true;
@@ -1874,7 +1682,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
         else
         {
-            // And as Brio takes it away again: the override gone, the mode as it was, and the idle blended in.
             chara->Timeline.BaseOverride = 0;
             if (companion.ModeKnown)
             {
@@ -1894,18 +1701,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
         _ => 0,
     };
 
-    /// <summary>
-    /// Plays an emote or a pose on a companion: one that is over by itself on top of what it does, a looping one until
-    /// it moves or is stopped, and sitting or lying until it is told to stand, without following meanwhile.
-    /// </summary>
-    /// <param name="picked"> Picked for it, rather than copied from the user: its pairs are told, so it plays it on their screens too. </param>
-    /// <param name="fresh"> From its beginning even when it plays that loop already: standing in the user, with each emote they begin. </param>
+    /// <summary> Plays an emote or a pose on a companion: one that is over by itself on top of what it does. </summary>
     private void Play(Summoned companion, Character* chara, EmoteChoice emote, string why, bool picked = false, bool fresh = false)
     {
         if (!companion.Drawn || companion.Redrawing)
             return;
 
-        // The plain way of standing: up out of whatever it does.
         if (emote.StandsUp)
         {
             if (companion.Loop == null && companion.Waiting == null)
@@ -1923,15 +1724,12 @@ internal sealed unsafe partial class CompanionService : IDisposable
             return;
         }
 
-        // The very loop it plays already goes on as it is: started again, it would jerk back to its beginning. Only
-        // standing in the user starts it afresh, with each emote the user begins.
         if (!fresh && companion.Loop is { } playing && playing.Id == emote.Id)
         {
             companion.LoopPicked |= picked;
             return;
         }
 
-        // A looping emote only while it stands: on the move, its legs are busy, and it begins once it has arrived.
         if (companion.Steer.Gait != Gait.Idle)
         {
             if (companion.Waiting is { } waiting && waiting.Id == emote.Id)
@@ -1954,10 +1752,8 @@ internal sealed unsafe partial class CompanionService : IDisposable
         FileLog.Write($"companions: {companion.Name} plays {emote.Name} {(emote.Holds ? "and stays put until it is told to stand or it is stopped" : "until it moves or is stopped")} (animation {emote.Main}{(emote.Intro != 0 ? $", led in by {emote.Intro}" : string.Empty)}; {why})");
     }
 
-    /// <param name="rise"> Out of sitting or lying, it gets up where it is. False when it is put somewhere else this moment. </param>
     private void StopLoop(Summoned companion, Character* chara, string why, bool rise = true)
     {
-        // One that was only waiting to begin is simply not begun.
         if (companion.Loop == null)
         {
             companion.Waiting = null;
@@ -1972,7 +1768,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
         var gait = companion.Steer.Gait;
         companion.Shown = gait;
 
-        // Out of sitting or lying it gets up first, where it is, and only then goes anywhere.
         var rises = rise && emote.Outro != 0 && gait == Gait.Idle;
         SetBase(companion, chara, LegsFor(gait), rises ? emote.Outro : (ushort)0);
         if (rises)
@@ -2009,7 +1804,6 @@ internal sealed unsafe partial class CompanionService : IDisposable
                 poses.Add($"{group.Title} 1 to {group.Poses.Count}");
             FileLog.Write($"companions: poses to play: {(poses.Count > 0 ? string.Join(", ", poses) : "none found in the game's sheets")}");
 
-            // The animations of standing, walking, running and sprinting, by their names; they sit near the start.
             var found = legs;
             foreach (var timeline in Plugin.Data.GetExcelSheet<ActionTimeline>())
             {

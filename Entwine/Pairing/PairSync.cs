@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace Entwine.Pairing;
 
-/// <summary> One character the user paired with. Saved with the settings; the secret never leaves this computer. </summary>
+/// <summary> One character the user paired with. </summary>
 [Serializable]
 public class PairLink
 {
@@ -15,25 +15,22 @@ public class PairLink
     public string Name { get; set; } = string.Empty;
     public string World { get; set; } = string.Empty;
 
-    /// <summary> The user's own character that made this pair, written the same way. The pair only counts while that character is logged in. </summary>
+    /// <summary> The user's own character that made this pair, written the same way. </summary>
     public string Mine { get; set; } = string.Empty;
 
     /// <summary> True when this pair belongs to the character that is logged in. </summary>
     public bool IsFor(string identity) => Mine.Length == 0 || string.Equals(Mine, identity, StringComparison.Ordinal);
 
-    /// <summary> What the two plugins agreed on when they paired, as base64. Both sides hold the same one. </summary>
+    /// <summary> What the two plugins agreed on when they paired, as base64. </summary>
     public string Secret { get; set; } = string.Empty;
 
-    /// <summary> Hand this pair the user's setup. Off: they get an empty one, and stop using what they had. </summary>
+    /// <summary> Hand this pair the user's setup. </summary>
     public bool Share { get; set; } = true;
 
     /// <summary> When the pair was made, in seconds since 1970. </summary>
     public long Created { get; set; }
 
-    /// <summary>
-    /// Made by auto-pairing with somebody a sync plugin syncs the user with, not by asking. Shown apart from the
-    /// other pairs, and removed when auto-pairing is switched off.
-    /// </summary>
+    /// <summary> Made by auto-pairing with somebody a sync plugin syncs the user with, not by asking. </summary>
     public bool Auto { get; set; }
 
     /// <summary> The secret as bytes, or null when the saved text is not one. </summary>
@@ -59,43 +56,24 @@ internal readonly record struct PairStatus(bool Published, long PublishedAt, str
 }
 
 /// <summary> What went on with the mailbox lately, for a word of feedback in the window. </summary>
-/// <param name="Sending"> Pairs in sight whose box does not hold the user's setup as it is now. </param>
-/// <param name="SentAt"> When a changed setup last reached the box of a pair in sight; zero for never. </param>
-/// <param name="SentTo"> That pair. </param>
-/// <param name="SentAfter"> How many milliseconds after the setup last changed it was in that box. </param>
-/// <param name="GotAt"> When a pair's setup last came in changed; zero for never. </param>
-/// <param name="GotFrom"> That pair. </param>
 internal readonly record struct SyncActivity(int Sending, long SentAt, string SentTo, long SentAfter, long GotAt, string GotFrom)
 {
     public static readonly SyncActivity Nothing = new(0, 0, string.Empty, 0, 0, string.Empty);
 }
 
-/// <summary>
-/// Keeps the setups of the user and their pairs in step through the mailbox. For every pair it writes the user's
-/// setup into that pair's box when it changes, and while a pair's character is nearby it asks the mailbox for
-/// theirs and has it hold the question until theirs changes, so a change is there within a moment.
-/// It holds what came back; whoever hosts it puts that on the characters.
-/// Knows nothing of the game: it is told who the user is, what their setup is, and who is nearby.
-/// </summary>
+/// <summary> Keeps the setups of the user and their pairs in step through the mailbox. </summary>
 internal sealed class PairSync
 {
-    /// <summary>
-    /// How long a nearby pair's box is left alone after it was asked about. A mailbox that holds the question
-    /// takes longer than this to say "nothing new", so it is asked again right away; one that cannot hold is
-    /// asked this often instead.
-    /// </summary>
+    /// <summary> How long a nearby pair's box is left alone after it was asked about. </summary>
     public static TimeSpan FetchEvery { get; set; } = TimeSpan.FromSeconds(2);
 
-    /// <summary> How long the mailbox is asked to hold a question about boxes in which nothing is new. Zero: do not ask it to. </summary>
+    /// <summary> How long the mailbox is asked to hold a question about boxes in which nothing is new. </summary>
     public static TimeSpan HoldFor { get; set; } = TimeSpan.FromSeconds(20);
 
     /// <summary> How long the mailbox is left alone after it did not answer a question. </summary>
     public static TimeSpan FetchRetryAfter { get; set; } = TimeSpan.FromSeconds(5);
 
-    /// <summary>
-    /// A changed setup goes to the pairs in sight once it has stood still this long, so a slider being dragged
-    /// is not sent at every step...
-    /// </summary>
+    /// <summary> A changed setup goes to the pairs in sight once it has stood still this long, so a slider being dragged is not sent at every step... </summary>
     public static TimeSpan SettleFor { get; set; } = TimeSpan.FromMilliseconds(250);
 
     /// <summary> ...and after this long at the latest while it keeps changing, so they see it move. </summary>
@@ -117,25 +95,20 @@ internal sealed class PairSync
 
     private sealed class State
     {
-        // The pair's secret as it is saved. Pairing again gives a new one, and with it new boxes: a new start.
         public required string LinkSecret;
 
-        // The user's setup, going out.
         public string? Published;
         public long PublishedAt;
         public long TriedAt = LongAgo;
         public bool Pending;
         public long PendingSince;
 
-        // The secret it was locked with and the character it was written as, kept for the last word after the pair is removed.
         public byte[]? Secret;
         public string PublishedAs = string.Empty;
 
-        // Sync and Line up: this box is to be written again as a knock, and when their screen last knocked on theirs.
         public bool KnockWanted;
         public long KnockedAt = LongAgo;
 
-        // Their setup, coming in.
         public string? Tag;
         public string? Received;
         public long ReceivedTime;
@@ -155,21 +128,15 @@ internal sealed class PairSync
     /// <summary> Writes only to the boxes of pairs in sight; the others get what is new once they are in sight again. </summary>
     public bool SightOnly { get; init; }
 
-    /// <summary>
-    /// Never writes "nothing" to a box that was not written with something in this session: a user who never has
-    /// anything to say costs the mailbox nothing. What was said before a restart is left to run stale on its own.
-    /// </summary>
+    /// <summary> Never writes "nothing" to a box that was not written with something in this session: a user who never has anything to say costs the mailbox nothing. </summary>
     public bool SkipEmpty { get; init; }
 
-    // Boxes of removed pairs that still have to be emptied: the pair's secret, and the character they were written as.
     private const int MaxGoodbyes = 64;
     private readonly List<(byte[] Secret, string Sender)> goodbyes = new();
     private long goodbyeTriedAt = LongAgo;
 
-    // The character that was logged in last; stays through the moments in which nobody is.
     private string character = string.Empty;
 
-    // What the host said last.
     private string myIdentity = string.Empty;
     private string myCode = string.Empty;
     private long codeChangedAt = LongAgo;
@@ -179,7 +146,6 @@ internal sealed class PairSync
     private HashSet<string> sight = new(StringComparer.Ordinal);
     private int shape;
 
-    // The question the mailbox is holding right now, and for whom it was asked.
     private CancellationTokenSource? holding;
     private int holdingShape;
 
@@ -195,9 +161,6 @@ internal sealed class PairSync
     /// <summary> True after the mailbox answered, false after it did not, null before the first try. </summary>
     public bool? Reachable { get; private set; }
 
-    /// <param name="ticks"> Milliseconds that only ever go up, for "how long ago". </param>
-    /// <param name="wallClock"> Milliseconds since 1970, written into each box so an old one cannot pass for a new one. </param>
-    /// <param name="address"> Where a pair's box is, from the pair's secret and the one who writes it. Left out: the setup box. </param>
     public PairSync(IMailbox mailbox, Func<long>? ticks = null, Func<long>? wallClock = null, Func<byte[], string, string>? address = null)
     {
         this.mailbox = mailbox;
@@ -206,9 +169,7 @@ internal sealed class PairSync
         addressOf = address ?? PairCrypto.BoxAddress;
     }
 
-    /// <summary> Tells it how things are right now. Cheap; call as often as you like. </summary>
-    /// <param name="nearbyIdentities"> The pairs in sight whose setups are wanted. Their boxes are asked about. </param>
-    /// <param name="inSight"> The pairs in sight, wanted or not: a change goes to them first. Left out, the same as the ones before. </param>
+    /// <summary> Tells it how things are right now. </summary>
     public void Update(string identity, string code, IReadOnlyList<PairLink> pairs, byte[] device, IEnumerable<string> nearbyIdentities, IEnumerable<string>? inSight = null)
     {
         lock (gate)
@@ -224,8 +185,6 @@ internal sealed class PairSync
             nearby = new HashSet<string>(nearbyIdentities, StringComparer.Ordinal);
             sight = inSight == null ? nearby : new HashSet<string>(inSight, StringComparer.Ordinal);
 
-            // Who is asked about, boiled down to a number: when it changes, a question the mailbox is still
-            // holding was asked for the wrong people and is asked anew.
             var who = nearby.Count;
             foreach (var near in nearby)
                 who ^= near.GetHashCode();
@@ -238,8 +197,6 @@ internal sealed class PairSync
                 holding = null;
             }
 
-            // Between two areas nobody is logged in for a moment; that changes nothing. Another character
-            // logging in does: what is known belongs to the one before.
             if (myIdentity.Length > 0)
             {
                 if (character.Length > 0 && !string.Equals(character, myIdentity, StringComparison.Ordinal))
@@ -250,8 +207,6 @@ internal sealed class PairSync
             if (character.Length == 0)
                 return;
 
-            // A pair that was removed, or made anew, is forgotten at once. If they were handed a setup, the box
-            // it went to gets an empty one as a last word, so nobody goes on using what was in it.
             List<string>? gone = null;
             foreach (var (known, state) in states)
             {
@@ -361,7 +316,6 @@ internal sealed class PairSync
 
         var now = ticks();
 
-        // ---- last words to pairs that were removed ----
         (byte[] Secret, string Sender)[] leaving = [];
         lock (gate)
         {
@@ -381,7 +335,6 @@ internal sealed class PairSync
             {
                 Reachable = result != PutResult.Unreachable;
 
-                // Anything but "could not be reached" is final: written, or not this computer's box to write.
                 if (result != PutResult.Unreachable)
                     goodbyes.Remove(goodbye);
             }
@@ -399,7 +352,6 @@ internal sealed class PairSync
         if (identity.Length == 0)
             return;
 
-        // ---- the user's setup, going out ----
         foreach (var link in pairs)
         {
             var secret = link.SecretBytes();
@@ -418,7 +370,6 @@ internal sealed class PairSync
             bool due, changed, knock;
             lock (gate)
             {
-                // Nothing to say to a box that holds nothing of this session's: not a word.
                 if (SkipEmpty && wanted.Length == 0 && string.IsNullOrEmpty(state.Published))
                 {
                     state.Pending = false;
@@ -436,8 +387,6 @@ internal sealed class PairSync
                     state.PendingSince = now;
                 }
 
-                // A pair in sight gets a change as soon as it has stood still for a moment, or after a little
-                // while of it not standing still. The others get it once it has stood still for good.
                 var quiet = now - changedAt;
                 var settled = inSight
                     ? quiet >= (long)SettleFor.TotalMilliseconds || now - state.PendingSince >= (long)SettleAtMost.TotalMilliseconds
@@ -445,8 +394,6 @@ internal sealed class PairSync
                 var stale = now - state.PublishedAt > (long)RepublishEvery.TotalMilliseconds;
                 var spaced = inSight || now - awayPutAt >= (long)AwayGap.TotalMilliseconds;
 
-                // A knock, only for a pair in sight: the box written again at once with the mark, tried again a second
-                // later should the mailbox not take it. Before this session's first write the mark rides on that.
                 if (state.KnockWanted && !inSight)
                     state.KnockWanted = false;
 
@@ -505,11 +452,7 @@ internal sealed class PairSync
         }
     }
 
-    /// <summary>
-    /// Asks the mailbox about the boxes of the pairs in sight, when that is due. A mailbox that can holds the
-    /// question until one of them is written, so this can take as long as <see cref="HoldFor"/>; it ends early
-    /// when other people come into sight than it was asked for.
-    /// </summary>
+    /// <summary> Asks the mailbox about the boxes of the pairs in sight, when that is due. </summary>
     public async Task FetchAsync(CancellationToken cancel)
     {
         string identity;
@@ -546,7 +489,6 @@ internal sealed class PairSync
             var secret = link.SecretBytes();
             lock (gate)
             {
-                // Asked when the character shows up, and again every so often while it stays.
                 if (isNear && secret != null && (!state.WasNearby || now - state.FetchedAt >= (long)FetchEvery.TotalMilliseconds))
                     due = true;
 
@@ -556,7 +498,6 @@ internal sealed class PairSync
             if (!isNear || secret == null)
                 continue;
 
-            // One question covers everybody in sight, so whoever changes something ends the wait.
             var address = addressOf(secret, link.Identity);
             asked.Add((link, secret, address, state));
             lock (gate)
@@ -590,7 +531,6 @@ internal sealed class PairSync
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
         {
-            // Other people are in sight than this was asked for. The next round asks for them.
             lock (gate)
             {
                 foreach (var ask in asked)
@@ -628,7 +568,6 @@ internal sealed class PairSync
 
                 if (!read.Found.TryGetValue(address, out var box))
                 {
-                    // Their box is gone: it ran out, or they never wrote one.
                     state.Tag = null;
                     if (state.Received != null)
                         news = true;
@@ -643,12 +582,9 @@ internal sealed class PairSync
                     continue;
                 }
 
-                // An older box than the one already seen is somebody playing an old one back.
                 if (content.Time <= state.ReceivedTime)
                     continue;
 
-                // Written again as a knock while this screen already had their box, or just now by both clocks as
-                // this plugin started (one from long ago says nothing): read their live box for a while.
                 if (content.Knock && (state.ReceivedTime > 0 || Math.Abs(wallClock() - content.Time) <= (long)KnockFresh.TotalMilliseconds))
                     state.KnockedAt = ticks();
 
@@ -668,13 +604,7 @@ internal sealed class PairSync
         }
     }
 
-    /// <summary>
-    /// Sync and Line up: the user's box for this pair is written again at once, with the setup it has now and a mark
-    /// that says "read my live box" (before this session's first write to it, the mark rides on that one). Their
-    /// screen already holds a question about this box, so it hears at once, and reads the user's live box for a while
-    /// (<see cref="KnockedWithin"/>). Nothing happens for a pair not in sight. One write; plugins from before read it as
-    /// the same setup written again.
-    /// </summary>
+    /// <summary> Sync and Line up: the user's box for this pair is written again at once. </summary>
     public void Knock(string identity)
     {
         lock (gate)
@@ -694,7 +624,7 @@ internal sealed class PairSync
             return states.TryGetValue(identity, out var state) && ticks() - state.KnockedAt <= milliseconds;
     }
 
-    /// <summary> What is known about a pair, started afresh the first time. Null when the pair was made anew since: the next update sorts that out. </summary>
+    /// <summary> What is known about a pair, started afresh the first time. </summary>
     private State? StateOf(PairLink link)
     {
         lock (gate)

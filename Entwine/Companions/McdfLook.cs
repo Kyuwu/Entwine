@@ -25,25 +25,7 @@ internal sealed class FileLook
     public string Problem = string.Empty;
 }
 
-/// <summary>
-/// A look somebody saved to an MCDF file, put on one companion and nobody else. Lightless itself has a call for
-/// other plugins to load an MCDF onto a character (LightlessSync.LoadMcdf), but it only finds characters the game
-/// lists for players (object 0 to 199), and GPose actors while in GPose: a companion (object 200 and up, outside
-/// GPose) is never found, and the call still says yes. So Entwine reads the file itself (see <see cref="Mcdf"/>) and
-/// puts it on the way Lightless does: the files go in a folder of their own, Penumbra gets them as a temporary mod in a
-/// temporary collection assigned to the companion alone, Glamourer gets the file's look and Customize+ its body as
-/// temporary things on the companion alone. When the companion goes, or gets another look, the collection goes and
-/// the folder is deleted. Everything here runs on the game's main thread but the reading, which runs on a task.
-///
-/// <code>
-/// Penumbra    Penumbra.CreateTemporaryCollection.V6  (string identity, string name) -> (PenumbraApiEc, Guid)
-///             Penumbra.AddTemporaryMod.V5            (string tag, Guid collection, Dictionary&lt;string, string&gt; paths, string manipulations, int priority) -> int
-///             Penumbra.AssignTemporaryCollection.V5  (Guid collection, int objectIndex, bool force) -> int
-///             Penumbra.DeleteTemporaryCollection.V5  (Guid collection) -> int
-/// Glamourer   Glamourer.ApplyState                   (object state, int objectIndex, uint key, ulong flags) -> int
-/// Customize+  CustomizePlus.Profile.SetTemporaryProfileOnCharacter (ushort objectIndex, string profile) -> (int, Guid?)
-/// </code>
-/// </summary>
+/// <summary> A look somebody saved to an MCDF file, put on one companion and nobody else. </summary>
 internal static class McdfLook
 {
     private const string Tag = "Entwine look file";
@@ -65,7 +47,7 @@ internal static class McdfLook
         return look;
     }
 
-    /// <summary> Puts the file's mods with Penumbra, for the companion at this place in the object table alone. Empty when done; otherwise why not, for the row. </summary>
+    /// <summary> Puts the file's mods with Penumbra, for the companion at this place in the object table alone. </summary>
     public static string GiveMods(string who, FileLook look, int objectIndex)
     {
         var loaded = look.Loaded!;
@@ -198,11 +180,10 @@ internal static class McdfLook
         }
         catch (Exception)
         {
-            // In use still: what is left is cleared the next time Entwine starts.
         }
     }
 
-    /// <summary> Clears what earlier sessions left behind. Called once, when nothing is in use. </summary>
+    /// <summary> Clears what earlier sessions left behind. </summary>
     public static void ClearLeftovers()
     {
         try
@@ -215,7 +196,6 @@ internal static class McdfLook
         }
         catch (Exception)
         {
-            // Nothing that matters: the system clears its temporary folder by itself.
         }
     }
 }

@@ -7,11 +7,7 @@ namespace Entwine.Companions;
 /// <summary> One animation (ActionTimeline row) of an emote, as far as playing it goes. </summary>
 internal readonly record struct EmoteAnimation(ushort Id, string Key, bool Pause);
 
-/// <summary>
-/// One row of the game's Emote sheet, as far as a companion playing it goes: its name, whether players have a
-/// command for it, its emote mode, and its animations in the sheet's own order (the first is the emote itself, the
-/// second what leads into a looping one, the rest are for sitting, riding and the like).
-/// </summary>
+/// <summary> One row of the game's Emote sheet, as far as a companion playing it goes. </summary>
 internal readonly record struct EmoteEntry(uint Id, string Name, bool HasCommand, uint Mode, EmoteAnimation[] Animations);
 
 /// <summary> What kind of pose a choice is: the ones the game goes through with "change pose". </summary>
@@ -33,10 +29,7 @@ internal enum PoseKind
     Sleep,
 }
 
-/// <summary>
-/// An emote or a pose a companion can play: the animation that is it, the one that leads into it if any, whether it
-/// loops, and for a pose which kind it is and the animation of getting up out of it.
-/// </summary>
+/// <summary> An emote or a pose a companion can play: the animation that is it. </summary>
 internal readonly record struct EmoteChoice(uint Id, string Name, ushort Main, ushort Intro, bool Loops, PoseKind Pose = PoseKind.None, ushort Outro = 0)
 {
     /// <summary> Sitting or lying: the companion stays where it is until it is told to stand. </summary>
@@ -49,20 +42,16 @@ internal readonly record struct EmoteChoice(uint Id, string Name, ushort Main, u
 /// <summary> The poses of one kind, in the game's own order, under the name the picker shows them by. </summary>
 internal readonly record struct PoseGroup(PoseKind Kind, string Title, IReadOnlyList<EmoteChoice> Poses);
 
-/// <summary>
-/// The emotes and poses a companion can play, by name for the picker and by animation for copying what the user's
-/// own character does. Made once from the Emote sheet; knows nothing about the game itself, so the offline checks
-/// run it.
-/// </summary>
+/// <summary> The emotes and poses a companion can play, by name for the picker and by animation for copying what the user's own character does. </summary>
 internal sealed class EmoteBook
 {
-    /// <summary> The plain way of standing has no row in the sheet: it is what a character does anyway. This stands for it. </summary>
+    /// <summary> The plain way of standing has no row in the sheet: it is what a character does anyway. </summary>
     public const uint StandPlain = 0xFFFF_FF00;
 
     private readonly Dictionary<uint, EmoteChoice> byId = new();
     private readonly Dictionary<ushort, EmoteChoice> byAnimation = new();
 
-    /// <summary> Every emote players have a command for, by name. The poses are not among them. </summary>
+    /// <summary> Every emote players have a command for, by name. </summary>
     public IReadOnlyList<EmoteChoice> Choices { get; }
 
     /// <summary> The poses, a group for each kind: standing, sitting on a chair, sitting on the ground, asleep. </summary>
@@ -76,12 +65,7 @@ internal sealed class EmoteBook
 
     public static EmoteBook Empty { get; } = new([], []);
 
-    /// <summary>
-    /// The kind of pose an animation is, and its number among them counted from 1, by the game's own name for it:
-    /// "emote/sit" and "emote/s_pose01_loop" and so on are sitting on a chair, "emote/jmn" and "emote/j_pose.." the
-    /// ground, "emote/bed_liedown_loop" and "emote/l_pose.." asleep, and "emote/pose.." ways of standing, the plain
-    /// one being number 1 of each. None for anything else.
-    /// </summary>
+    /// <summary> The kind of pose an animation is, and its number among them counted from 1, by the game's own name for it. </summary>
     public static PoseKind PoseOf(string? key, out int number)
     {
         number = 0;
@@ -127,13 +111,7 @@ internal sealed class EmoteBook
         _ => string.Empty,
     };
 
-    /// <summary>
-    /// Sorts the sheet out. Emotes players can use themselves, with a name and an animation, are the emotes; one
-    /// loops by the same signs <see cref="EmoteSorter"/> goes by: an emote mode, an animation that holds its last
-    /// frame or is named as a loop, or one of the few that loop with nothing in the sheets to say so. The poses are
-    /// the rows whose animation is one of the game's poses (<see cref="PoseOf"/>), whether or not players have a
-    /// command for them; each gets the animation of getting up that belongs to its kind.
-    /// </summary>
+    /// <summary> Sorts the sheet out. </summary>
     public static EmoteBook Build(IEnumerable<EmoteEntry> rows)
     {
         var choices = new List<EmoteChoice>();
@@ -149,7 +127,6 @@ internal sealed class EmoteBook
             if (main.Id == 0 || main.Key == null)
                 continue;
 
-            // Getting up out of a pose is no emote to pick, but each kind of pose ends with its own.
             switch (main.Key)
             {
                 case "event_base/event_base_chair_end": chairEnd = main.Id; continue;
@@ -181,7 +158,6 @@ internal sealed class EmoteBook
             return byName != 0 ? byName : a.Id.CompareTo(b.Id);
         });
 
-        // The poses, each kind in the game's own order. Standing begins with the plain way of standing.
         posed.Sort(static (a, b) => a.Kind != b.Kind ? a.Kind.CompareTo(b.Kind) : a.Number != b.Number ? a.Number.CompareTo(b.Number) : a.Row.Id.CompareTo(b.Row.Id));
         var groups = new List<PoseGroup>();
         foreach (var kind in (ReadOnlySpan<PoseKind>)[PoseKind.Stand, PoseKind.Chair, PoseKind.Ground, PoseKind.Sleep])
@@ -199,7 +175,6 @@ internal sealed class EmoteBook
             };
             foreach (var (posedKind, number, row) in posed)
             {
-                // Two rows for one pose: the first stays.
                 if (posedKind != kind || poses.Exists(pose => pose.Name == PoseName(kind, number)))
                     continue;
 
@@ -208,7 +183,6 @@ internal sealed class EmoteBook
                 all.Add((choice, row.Animations));
             }
 
-            // Without a single pose from the sheet there is no group, not even for standing.
             if (poses.Count > (kind == PoseKind.Stand ? 1 : 0))
                 groups.Add(new PoseGroup(kind, Title(kind), poses));
         }
@@ -224,7 +198,6 @@ internal sealed class EmoteBook
         {
             book.byId.TryAdd(choice.Id, choice);
 
-            // The emote's own animation first, so that where two emotes share one, the one it is the heart of wins.
             book.byAnimation.TryAdd(choice.Main, choice);
         }
 
@@ -246,25 +219,18 @@ internal sealed class EmoteBook
     public bool ByAnimation(ushort animation, out EmoteChoice choice) => byAnimation.TryGetValue(animation, out choice);
 }
 
-/// <summary>
-/// Follows what the user's own character plays, for a companion that does what the user does: says once when an
-/// emote begins, and once when a looping one is over. An emote that is over by itself needs no end.
-/// </summary>
+/// <summary> Follows what the user's own character plays, for a companion that does what the user does: says once when an emote begins, and once when a looping one is over. </summary>
 internal sealed class EmoteMirror
 {
-    // The looping emote being copied, and the one that is over by itself that shows on top of it or alone; 0 for none.
     private uint loop;
     private uint once;
 
     /// <summary> What to do this frame, given the emote the user's character shows (see <see cref="EmoteSorter.Read"/>). </summary>
-    /// <param name="play"> Set to the emote to start, when one began. </param>
-    /// <returns> True when the companion's looping emote is to stop. </returns>
     public bool Step(EmoteBook book, EmoteSeen seen, out EmoteChoice? play)
     {
         play = null;
         if (seen.Kind == EmoteKind.None || !book.ByAnimation(seen.Timeline, out var choice))
         {
-            // Nothing shows, or something no companion can play: a loop that was copied is over.
             var stop = loop != 0;
             loop = once = 0;
             return stop;
@@ -272,7 +238,6 @@ internal sealed class EmoteMirror
 
         if (choice.Loops)
         {
-            // The lead-in and the loop of one emote are one emote; back in the loop after a wave, nothing begins anew.
             once = 0;
             if (choice.Id == loop)
                 return false;
@@ -282,7 +247,6 @@ internal sealed class EmoteMirror
             return false;
         }
 
-        // One that is over by itself, alone or on top of a loop, which goes on underneath.
         if (choice.Id == once)
             return false;
 
@@ -297,13 +261,7 @@ internal sealed class EmoteMirror
 /// <summary> What a companion that stands in the user is to do this frame. </summary>
 internal readonly record struct StandInStep(bool Began, bool Ended, EmoteChoice? Play);
 
-/// <summary>
-/// "Stands in me for emotes": while the user's own character plays an emote, the companion is exactly where the user
-/// is, facing the same way, and plays its own emote from the start: the same one when it does what the user does,
-/// otherwise the one picked for it. This only tells when that begins and ends, and what to play; putting the
-/// companion there is its owner's business. It begins anew with every emote the user starts, never for a way of
-/// standing (which a character keeps for as long as it stands), and it goes on underneath a wave on top of a dance.
-/// </summary>
+/// <summary> "Stands in me for emotes": while the user's own character plays an emote. </summary>
 internal sealed class StandIn
 {
     private uint loop;
@@ -312,21 +270,11 @@ internal sealed class StandIn
     /// <summary> The companion is in the user's place right now. </summary>
     public bool Active { get; private set; }
 
-    /// <param name="on"> The companion's switch. </param>
-    /// <param name="mirrors"> It does what the user does; then it plays the user's own emote, which <see cref="EmoteMirror"/> starts. </param>
-    /// <param name="picked"> The emote picked for it, played when it does not copy the user. </param>
-    /// <param name="seen"> What the user's own character shows. </param>
-    /// <param name="rebuilding">
-    /// The companion's body is only being made anew this moment (a redraw: Penumbra's "Redraw All" does that to every
-    /// character at once). That is no end of the user's emote: it stays in the user's place, playing on, and nothing
-    /// begins or ends until the body is back.
-    /// </param>
     public StandInStep Step(bool on, bool mirrors, EmoteChoice? picked, EmoteBook book, EmoteSeen seen, bool rebuilding = false)
     {
         if (rebuilding)
             return new StandInStep(false, false, null);
 
-        // Something to stand in for: an emote of the book that is no way of standing, and something to play meanwhile.
         var theirs = seen.Kind != EmoteKind.None && book.ByAnimation(seen.Timeline, out var found) && found.Pose != PoseKind.Stand ? found : (EmoteChoice?)null;
         var mine = mirrors ? theirs : picked is { StandsUp: false } ? picked : null;
         if (!on || theirs is not { } emote || mine == null)
@@ -350,8 +298,6 @@ internal sealed class StandIn
             once = emote.Id;
         }
 
-        // Its place is the user's from the first frame on; its emote starts with each of the user's. What it copies
-        // is started by the copying itself, so here only a picked emote is.
         began |= !Active;
         Active = true;
         return new StandInStep(began, false, began && !mirrors ? mine : null);

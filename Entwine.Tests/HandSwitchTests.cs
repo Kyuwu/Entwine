@@ -6,14 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// One hand between two others it could hold: the user's right hand holds a pair's left hand, the user's own companion
-/// stands close with its hand near as well, and the right hand must not go from one to the other and back (it could,
-/// five times in under half a second: takes, lets go, takes, lets go, takes the other, 13 to 60 ms apart). A hand that
-/// holds one keeps it unless the other is clearly better for a moment, and one that let go of one
-/// does not take another within <see cref="LinkEngine.SwitchAfter"/>. "switchprobe" on the command line prints the
-/// changes of each scene.
-/// </summary>
+/// <summary> One hand between two others it could hold: the user's right hand holds a pair's left hand. </summary>
 internal static class HandSwitchTests
 {
     private const int Right = 0, Left = 1;
@@ -36,11 +29,7 @@ internal static class HandSwitchTests
     private static Vector3 RestGrip(FakeCharacter body, string side)
         => body.World((body.Rest($"j_te_{side}").Pos + body.Rest($"j_naka_a_{side}").Pos) * 0.5f);
 
-    /// <summary>
-    /// The scene: the user ("Aria Vale") with the pair ("Brio Two") on her right, holding right hand to left hand, and
-    /// her companion in front of her to that side, its right hand near hers. Each can be put with its hand a given
-    /// distance from her right hand, along the way it lies from there.
-    /// </summary>
+    /// <summary> The scene: the user ("Aria Vale") with the pair ("Brio Two") on her right. </summary>
     private sealed class Scene : IDisposable
     {
         public readonly FakeCharacter Aria = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -106,13 +95,7 @@ internal static class HandSwitchTests
         return changes;
     }
 
-    /// <summary>
-    /// A hold at the very edge (the pair's hand 19 cm away with a grab distance of 20: the hold still shows a little),
-    /// with the companion's hand near all along; then the pair's hand is gone. The hand takes the companion's only a
-    /// moment after it lets go of the pair's, not in the very frame (13 ms later). With the pair's hand at 22 cm the
-    /// hold is on but shows nothing, and such a hold gives its hand to one well within reach after about a second
-    /// (LinkEngine.NothingAfter; PairRuleTests checks that), so the edge hold here is one that shows.
-    /// </summary>
+    /// <summary> A hold at the very edge (the pair's hand 19 cm away with a grab distance of 20: the hold still shows a little), with the companion's hand near all along. </summary>
     private static void JustLetGo(T t)
     {
         if (Verbose)
@@ -138,10 +121,7 @@ internal static class HandSwitchTests
             took.What != null && took.At >= LinkEngine.SwitchAfter);
     }
 
-    /// <summary>
-    /// The same edge hold; the companion's hand, near for a while already, comes clearly nearer and stays. The hand
-    /// goes over once it has been clearly nearer for a moment, not in the very frame.
-    /// </summary>
+    /// <summary> The same edge hold; the companion's hand, near for a while already, comes clearly nearer and stays. </summary>
     private static void CameCloser(T t)
     {
         if (Verbose)
@@ -165,10 +145,7 @@ internal static class HandSwitchTests
             took.What != null && took.At >= LinkEngine.SwitchAfter);
     }
 
-    /// <summary>
-    /// The same edge hold; the companion's hand swings clearly nearer for a fifth of a second at a time, again and again,
-    /// as an animation swings it. No swing takes the hand over.
-    /// </summary>
+    /// <summary> The same edge hold; the companion's hand swings clearly nearer for a fifth of a second at a time, again and again, as an animation swings it. </summary>
     private static void Flicks(T t)
     {
         if (Verbose)

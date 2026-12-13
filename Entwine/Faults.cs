@@ -3,11 +3,7 @@ using System.Collections.Generic;
 
 namespace Entwine;
 
-/// <summary>
-/// Keeps a failure that may come back every frame, or every round with the mailbox, from filling the logs: it is
-/// said the first time, and after that at most once a minute, with how often it came in between. Knows nothing of
-/// the game or of the logs; whoever asks does the saying. Safe from any thread.
-/// </summary>
+/// <summary> Keeps a failure that may come back every frame, or every round with the mailbox, from filling the logs. </summary>
 internal sealed class Faults
 {
     /// <summary> How long the same failure is not said again, in milliseconds. </summary>
@@ -22,14 +18,9 @@ internal sealed class Faults
     private readonly Func<long> ticks;
     private readonly Dictionary<string, Known> known = new(StringComparer.Ordinal);
 
-    /// <param name="ticks"> Milliseconds that only ever go up. </param>
     public Faults(Func<long>? ticks = null) => this.ticks = ticks ?? (() => Environment.TickCount64);
 
-    /// <summary>
-    /// True when this failure is to be said now: the first time it comes, and then once a minute at most.
-    /// <paramref name="more"/> is how many times it came without being said since it was last said.
-    /// </summary>
-    /// <param name="what"> Which failure, in a few words that stay the same every time. </param>
+    /// <summary> True when this failure is to be said now: the first time it comes, and then once a minute at most. </summary>
     public bool Due(string what, out int more)
     {
         var now = ticks();

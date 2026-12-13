@@ -7,12 +7,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// One arm, frame by frame: how far the hand is rolled round the forearm, the forearm round its own length against the
-/// upper arm, the twist bone at the wrist, and the upper arm about its own length, each as shown and as the animation has
-/// it; how far the wrist bends; and which way the elbow bends against the upper arm's own hinge. Rolls are counted on
-/// through half a turn, so a hand that winds right round shows as winding.
-/// </summary>
+/// <summary> One arm, frame by frame: how far the hand is rolled round the forearm. </summary>
 internal sealed class ArmGauge
 {
     private const float Deg = 180f / MathF.PI;
@@ -28,11 +23,7 @@ internal sealed class ArmGauge
     public readonly List<float> Flex = new(), Dev = new(), FlexAnim = new(), DevAnim = new(), ElbowOff = new(), ElbowBend = new(), Weight = new();
     public readonly List<string> Partner = new();
 
-    /// <summary>
-    /// Every frame with a partner: the angle between this palm and the way to the partner's hand (wrist to finger base,
-    /// midpoint), in degrees: near 0 where the partner's hand lies against this palm, past 90 where it is behind this
-    /// hand (the hands have swapped sides). And the angle between the two palms (180: facing). NaN without a partner.
-    /// </summary>
+    /// <summary> Every frame with a partner: the angle between this palm and the way to the partner's hand (wrist to finger base, midpoint), in degrees. </summary>
     public readonly List<float> ToPartner = new(), Facing = new();
 
     /// <summary> Every frame, in the world: the palm's direction, the forearm's (elbow to wrist), and the palm's direction the hold asks for (zero where none). </summary>
@@ -76,8 +67,6 @@ internal sealed class ArmGauge
             var l = Bone($"j_ude_b_{Side}", animated);
             var h = Bone($"j_te_{Side}", animated);
 
-            // Each joint as the child's turn against the parent, counted from how both were made; its part about the
-            // forearm's length (as made) is the roll.
             var atElbow = Quaternion.Normalize(upperMade * Quaternion.Conjugate(u.Rot) * l.Rot * Quaternion.Conjugate(lowerMade));
             if (animated)
             {
@@ -85,8 +74,6 @@ internal sealed class ArmGauge
             }
             else
             {
-                // The hand's roll about the forearm as shown, from where the forearm bone as shown would carry the
-                // animation's hand: the palm's direction round the forearm, whatever the wrist bends besides.
                 var la = Body.Rest($"j_ude_b_{Side}");
                 var carry = Quaternion.Normalize(l.Rot * Quaternion.Conjugate(la.Rot));
                 var palmAnim = ModelPalm(true);
@@ -107,7 +94,6 @@ internal sealed class ArmGauge
         var atTwist = Quaternion.Normalize(lowerMade * Quaternion.Conjugate(lowerNow.Rot) * twist.Rot * Quaternion.Conjugate(twistMade));
         Add(TwistBone, About(atTwist, alongMade));
 
-        // The upper arm's roll about its own length beyond the shortest swing from where the animation has it.
         var ua = Body.Rest($"j_ude_a_{Side}");
         var un = Body.Now($"j_ude_a_{Side}");
         var dirA = Vector3.Normalize(Body.Rest($"j_ude_b_{Side}").Pos - ua.Pos);
@@ -115,8 +101,6 @@ internal sealed class ArmGauge
         var carried = Quaternion.Normalize(DeformMath.FromTo(dirA, dirN) * ua.Rot);
         Add(Upper, About(Quaternion.Normalize(un.Rot * Quaternion.Conjugate(carried)), dirN));
 
-        // Which way the elbow bends: the forearm against the upper arm's own hinge carried along with the upper arm
-        // bone. 0 is the way an elbow bends, 180 backwards. Only means something where the elbow bends at all.
         var hingeMade = Vector3.UnitX * (Side == "r" ? 1f : 1f);
         var hingeNow = Vector3.Transform(hingeMade, Quaternion.Normalize(un.Rot * Quaternion.Conjugate(upperMade)));
         var fore = Vector3.Normalize(Body.Now($"j_te_{Side}").Pos - lowerNow.Pos);
@@ -126,7 +110,6 @@ internal sealed class ArmGauge
             bend = 180f - bend;
         ElbowBend.Add(bend);
 
-        // The animation's arm bends its elbow about -X as made (ArmMover): bending the hand forward and up.
         var wanted = -hingeNow;
         ElbowOff.Add(bendAxis.LengthSquared() > 1e-6f ? DeformMath.AngleDegrees(Vector3.Normalize(bendAxis), Vector3.Normalize(wanted - dirN * Vector3.Dot(wanted, dirN))) : 0f);
 
@@ -177,7 +160,6 @@ internal sealed class ArmGauge
                 s.ElbowOff = MathF.Max(s.ElbowOff, ElbowOff[k]);
             if (Weight[k - 1] >= least)
             {
-                // Per frame, as at 60 frames a second, beyond what the animation itself turns.
                 var scale = fps / 60f;
                 var stepW = MathF.Abs(wrist - B(Wrist, WristAnim, k - 1)) * scale;
                 var stepF = MathF.Abs(fore - B(Forearm, ForearmAnim, k - 1)) * scale;
@@ -190,7 +172,6 @@ internal sealed class ArmGauge
                 s.Spins += stepW > 30f || stepF > 30f || stepU > 30f ? 1 : 0;
             }
 
-            // Back and forth within a second: how far the roll goes, all told.
             if (k >= second)
             {
                 var (lo, hi) = (float.MaxValue, float.MinValue);
@@ -206,8 +187,6 @@ internal sealed class ArmGauge
             if (MathF.Abs(total) > 90f)
                 s.PastReal++;
 
-            // How the turn is spread along a firmly held arm turned well round: the forearm's part of the whole, and the
-            // twist bone's of what is left to the hand.
             if (Weight[k] >= 0.99f && MathF.Abs(total) >= ShareFrom)
             {
                 s.Spread++;
@@ -235,7 +214,7 @@ internal sealed class ArmGauge
         public string Label = string.Empty, Partners = string.Empty;
         public int Held, Spins, PastReal, Swapped;
 
-        /// <summary> Over the firmly held frames turned at least <see cref="ShareFrom"/>: how many, the least share of the whole turn the forearm bone took, and the least share of the hand's own turn the twist bone took. </summary>
+        /// <summary> Over the firmly held frames turned at least <see cref="ShareFrom"/>. </summary>
         public int Spread;
         public float ForearmPart = 1f, TwistPart = 1f;
         public float ToPartner, Facing = 180f;
@@ -247,13 +226,7 @@ internal sealed class ArmGauge
     }
 }
 
-/// <summary>
-/// Three people in a small circle facing inward: an arm can twist wildly, as if it did not turn properly, with Brio's
-/// right hand held by Aria's right hand, a same-side pair, while Brio's other hand hovers by Lina's. These scenes
-/// hold one arm in mirror and same-side pairs, face to face and as neighbours in a
-/// ring of three, and the whole ring, and measure every held arm with an <see cref="ArmGauge"/>.
-/// Run: Entwine.Tests.exe ringtwist [word] [trace] [arm=Brio:r] [frames=600-700] [axes]
-/// </summary>
+/// <summary> Three people in a small circle facing inward: an arm can twist wildly. </summary>
 internal static class RingTwistTests
 {
     internal sealed record Body(string Name, Vector3 At, float Yaw);
@@ -293,7 +266,6 @@ internal static class RingTwistTests
     {
         var list = new List<Scene>();
 
-        // Face to face, one pair: mirror (my right in your left) and same side (right in right), at two distances.
         foreach (var gap in new[] { 0.45f, 0.55f })
         {
             var two = new[] { new Body("Aria", Vector3.Zero, 0f), new Body("Brio", new Vector3(0f, 0f, gap), 180f) };
@@ -301,19 +273,15 @@ internal static class RingTwistTests
                 list.Add(new Scene(N($"face {gap * 100:F0} cm, {kind}, Aria {a} in Brio {b}"), two, [new(0f, 0, a), new(0f, 1, b)], 12f));
             list.Add(new Scene(N($"face {gap * 100:F0} cm, both hands, as they come"), two, [new(0f, 0, "r"), new(0f, 0, "l"), new(0f, 1, "r"), new(0f, 1, "l")], 12f));
 
-            // Both same-side pairs: left in left first, then right in right.
             list.Add(new Scene(N($"face {gap * 100:F0} cm, both same side, left first"), two, [new(0f, 0, "l"), new(0f, 1, "l"), new(1.5f, 0, "r"), new(1.5f, 1, "r")], 12f));
         }
 
-        // Side by side, the usual look: Aria's right in Brio's left.
         {
             var two = new[] { new Body("Aria", Vector3.Zero, 0f), new Body("Brio", new Vector3(-0.60f, 0f, 0f), 0f) };
             list.Add(new Scene("side by side 60 cm, Aria r in Brio l", two, [new(0f, 0, "r"), new(0f, 1, "l")], 12f));
             list.Add(new Scene("side by side 60 cm, Aria r in Brio l, Brio dances", two, [new(0f, 0, "r"), new(0f, 1, "l")], 12f) { EmoteBody = 1 });
         }
 
-        // Same-side pairs where they are natural: face to face with Brio stepped over so the two right hands (or left)
-        // are straight across, as in a handshake; and a ring neighbour with Aria turned toward her.
         foreach (var (a, x) in new[] { ("r", -0.48f), ("l", 0.48f) })
         {
             var two = new[] { new Body("Aria", Vector3.Zero, 0f), new Body("Brio", new Vector3(x, 0f, 0.45f), 180f) };
@@ -328,7 +296,6 @@ internal static class RingTwistTests
             list.Add(new Scene(N($"ring 40 cm, neighbours, same side, Aria turned {kept:F0}, Aria r in Brio r"), two, [new(0f, 0, "r"), new(0f, 1, "r")], 12f) { Turn = (0, kept, 0f, 0f), TurnKept = kept });
         }
 
-        // Two neighbours of a ring of three (fronts 120 degrees apart), Brio on Aria's left: every pair of hands.
         foreach (var radius in new[] { 0.40f, 0.48f })
         {
             var ring = Three(radius);
@@ -337,7 +304,6 @@ internal static class RingTwistTests
                 list.Add(new Scene(N($"ring {radius * 100:F0} cm, neighbours, {kind}, Aria {a} in Brio {b}"), two, [new(0f, 0, a), new(0f, 1, b)], 12f));
         }
 
-        // The whole ring: every hand free; and a set of pairs taken one after the other.
         foreach (var radius in new[] { 0.40f, 0.48f })
         {
             var ring = Three(radius);
@@ -351,17 +317,12 @@ internal static class RingTwistTests
             list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, all hands free"), ring, all.ToArray(), 16f));
             list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, all hands free, Lina dances"), ring, all.ToArray(), 16f) { EmoteBody = 1 });
 
-            // Aria R - Brio R first, then Aria L - Lina L, then Brio L and Lina R free.
             On[] byTurns = [new(0f, 0, "r"), new(0f, 2, "r"), new(1.5f, 0, "l"), new(1.5f, 1, "l"), new(3f, 2, "l"), new(3f, 1, "r")];
             list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, pairs by turns"), ring, byTurns, 16f));
             list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, pairs by turns, Lina dances"), ring, byTurns, 16f) { EmoteBody = 1 });
             list.Add(new Scene(N($"ring of three {radius * 100:F0} cm, pairs by turns, Lina waves slowly"), ring, byTurns, 16f) { EmoteBody = 1, Emote = 1, EmoteSpeed = 0.3f });
         }
 
-        // A same-side pair, led in: Aria starts turned 60 degrees toward Brio, so Brio stands on her right and right
-        // takes right as in a handshake; then she turns back to face the middle over two seconds, the hold kept. From
-        // 5 s Brio's left and Lina's right are free (a pair that can keep taking and dropping), and from 6 s Aria's
-        // left and Lina's left.
         foreach (var radius in new[] { 0.40f, 0.48f })
         {
             var ring = Three(radius);
@@ -491,24 +452,10 @@ internal static class RingTwistTests
     public static string? Arm;
     public static int From = -1, To = -1;
 
-    /// <summary>
-    /// What a real arm does, for the checks: the furthest a held wrist is rolled round its forearm from where the forearm
-    /// carries the animation's hand, in calm scenes and under a partner's emote; the most the skin at the wrist is wrung;
-    /// the least two held palms face each other (180: facing); and how far a calm arm's roll swings within a second
-    /// while the one it holds plays an emote. Degrees.
-    /// </summary>
-    /// <remarks>
-    /// With the forearm taking a third of a held hand's roll and the twist bone keeping up with the wrist, the calm scenes
-    /// reach a wrist of 83, a wring of 48 and palms facing at 158 at the worst; under an emote a held wrist reaches 115.
-    /// Each take and let-go under an emote rolls the calm one's wrist too, so its swing limit stays wide.
-    /// </remarks>
+    /// <summary> What a real arm does, for the checks: the furthest a held wrist is rolled round its forearm from where the forearm carries the animation's hand. </summary>
     public const float CalmWristMost = 110f, EmoteWristMost = 125f, CalmWringMost = 60f, CalmFacingLeast = 150f, CalmSwingMost = 185f;
 
-    /// <summary>
-    /// A firmly held hand turned well round (see <see cref="ArmGauge.ShareFrom"/>): the least share of its whole turn the
-    /// forearm bone takes (a third is aimed at), and the least share of what is left to
-    /// the hand the twist bone takes (a half is aimed at).
-    /// </summary>
+    /// <summary> A firmly held hand turned well round (see <see cref="ArmGauge.ShareFrom"/>). </summary>
     public const float CalmForearmPartLeast = 0.25f, CalmTwistPartLeast = 0.4f;
 
     /// <summary> What every held arm of a scene did, worst first: for the checks and the probe's summary. </summary>
@@ -544,7 +491,6 @@ internal static class RingTwistTests
             worst.ForearmPart = MathF.Min(worst.ForearmPart, st.ForearmPart);
             worst.TwistPart = MathF.Min(worst.TwistPart, st.TwistPart);
 
-            // The calm one of a pair under an emote: any arm of a body that does not play it.
             if (scene.EmoteBody >= 0 && !ReferenceEquals(g.Who, stage.Members[scene.EmoteBody]) && st.Swing > worst.CalmSwing)
                 (worst.CalmSwing, worst.CalmSwingWho) = (st.Swing, st.Label);
         }
@@ -577,7 +523,6 @@ internal static class RingTwistTests
         var swing = emote.MaxBy(w => w.CalmSwing)!;
         t.Check(N($"arms: under a partner's emote, the calm one's wrist swings no further than {CalmSwingMost:F0} degrees within a second ({swing.CalmSwing:F0} at most: {swing.CalmSwingWho} in \"{swing.Scene}\")"), swing.CalmSwing <= CalmSwingMost);
 
-        // Two of the checks for groups (GroupHoldChecks): a still ring of four, and a hand let go of under an emote.
         var still = CircleTests.Play(CircleTests.Scenes().First(r => r.Name.StartsWith("4 still", StringComparison.Ordinal) && r.Count == 4 && MathF.Abs(r.Radius - 0.40f) < 1e-3f && r.Grab == "default"));
         t.Check(N($"arms: wrists in a still ring of four stay within 120 degrees of the animation ({still.MostFar:F0} at most)"), still.MostFar <= 120f);
         var spin = CircleTests.Play(CircleTests.Random(1, 34)[0]);

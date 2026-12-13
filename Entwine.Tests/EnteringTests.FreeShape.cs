@@ -11,26 +11,13 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// How a free plug bends when it meets a body: a body walks into it from the front, the side and behind, stands still
-/// against it, brushes past it, comes nearer than the plug can bend clear of, walks half round it, and the plug's
-/// owner walks into a body while swaying; the owner turns from side to side with a body in front, slowly and fast; two
-/// bodies stand close either side of it; the owner sits with the knees together and crouches. At 30, 60 and 144 frames
-/// a second, with the plug's own idle animation moving all the while. Measured in the owner's own space against the
-/// animation: how often each joint's bend turns the other way, the most a joint turns in one frame, how much the shape
-/// moves while the bodies stand still touching, whether the chain bends both ways at once (an S), how far it goes into
-/// the bodies (and its own thighs), how far it bends as a whole, how far its way turns round the shaft while bent its
-/// most, and how often it swings from next to nothing to a good deal. Then its switch: off, the plug is its animation;
-/// switched while bent, it eases; it goes to pairs only where it is off. "freeshape [word] [fps=30,60,144] [brief]
-/// [trace]" prints the table, "freeshape checks [all]" runs the checks alone.
-/// </summary>
+/// <summary> How a free plug bends when it meets a body: a body walks into it from the front. </summary>
 internal static partial class EnteringTests
 {
     /// <summary> The plug's bones and its tip, base first, as the probe follows them. </summary>
     private static readonly string[] ShapeBones = ["iv_ochinko_a", .. ChainBones];
 
     /// <summary> One scene: where the two bodies are at a time, in seconds, and when they stand still touching. </summary>
-    /// <param name="TooClose"> The body comes nearer than the plug can bend clear of. </param>
     private sealed record ShapeScene(string Name, float Seconds, Func<float, (Vector3 Owner, Vector3 Other, float OtherYaw)> At, float StillFrom, float StillTo, bool Idle = true, bool OwnerWalks = false, bool TooClose = false)
     {
         /// <summary> How the plug's owner is turned at a time, in degrees about the up axis. </summary>
@@ -49,15 +36,10 @@ internal static partial class EnteringTests
         public ShapeKind Kind { get; init; }
     }
 
-    /// <summary>
-    /// What a scene is checked for. Plain: a body meets the plug and stands, the plug folds and keeps out. Round: the body
-    /// walks half round it while it is folded its most toward where the body goes, so it must turn round its shaft to
-    /// get out. Turning: its owner turns from side to side, so the body comes at it from either side in turn, and stops.
-    /// Rubbing: as turning, once a second. Gap: two bodies close either side. Thighs: its own thighs, sitting or crouching.
-    /// </summary>
+    /// <summary> What a scene is checked for. </summary>
     private enum ShapeKind { Plain, TooClose, Round, Turning, Rubbing, Gap, Thighs }
 
-    /// <summary> The owner's thighs: how far raised from hanging (0) to forward (1), how far apart the knees are (the bones, from the middle, in metres), and how much higher than the hips the knees end. </summary>
+    /// <summary> The owner's thighs: how far raised from hanging (0) to forward (1). </summary>
     private readonly record struct ThighPose(float Raise, float KneeX, float KneeRise);
 
     /// <summary> Sets the owner's thighs: from the hip, a thigh as long as it is, swung forward by the raise, the knee drawn toward the middle as it comes up. </summary>
@@ -116,7 +98,7 @@ internal static partial class EnteringTests
         /// <summary> The most the whole plug is bent from its animation (its last piece against the animation's), in degrees. </summary>
         public float MostWhole;
 
-        /// <summary> How far round its shaft the way it bends turned, in degrees, summed over the frames it was bent more than 45 degrees, and over those it was bent within 5 of its most (91). </summary>
+        /// <summary> How far round its shaft the way it bends turned, in degrees, summed over the frames it was bent more than 45 degrees. </summary>
         public float Sweep, SweepAtMost;
 
         /// <summary> How many times the whole bend rose from under 5 degrees to over 20. </summary>
@@ -151,26 +133,18 @@ internal static partial class EnteringTests
 
     private static List<ShapeScene> ShapeScenes() =>
     [
-        // Its front to the plug, the belly at the plug's height.
         new("front", 7f, t => (Vector3.Zero, new Vector3(0f, -0.2f, 0.05f + InAndOut(t) + 0.11f), 180f), 2.0f, 4.5f),
 
-        // Its front to the plug, the hips at the plug's height: the plug meets the bottom of the trunk and the thighs.
         new("front, low", 7f, t => (Vector3.Zero, new Vector3(0f, 0f, 0.05f + InAndOut(t) + 0.11f), 180f), 2.0f, 4.5f),
 
-        // Its back to the plug, the bottom of its trunk at the plug's height.
         new("behind", 7f, t => (Vector3.Zero, new Vector3(0f, -0.05f, 0.05f + InAndOut(t) + 0.11f), 0f), 2.0f, 4.5f),
 
-        // From the plug's left side, across its middle: the trunk ends 3 cm past the plug's line.
         new("side", 7f, t => (Vector3.Zero, new Vector3(0.08f + (InAndOut(t) - ShapeIn) * 0.9f, -0.2f, 0.17f), -90f), 2.0f, 4.5f),
 
-        // Walks past in front at 1.2 m/s, its trunk 3 cm over the tip.
         new("brush past", 4.5f, t => (Vector3.Zero, new Vector3(0.9f - 1.2f * Math.Clamp(t - 0.5f, 0f, 1.5f), -0.2f, 0.2f + 0.11f - 0.03f), -90f), 0f, 0f),
 
-        // The plug's owner walks up to a body that stands, swaying as it walks, stands, and walks back.
         new("owner walks", 7f, t => (new Vector3(0f, 0f, InAndOut(0f) - InAndOut(t)), new Vector3(0f, -0.2f, 0.05f + ShapeOut + 0.11f), 180f), 2.0f, 4.5f, OwnerWalks: true),
 
-        // Its front to the plug, coming in slowly and closer: its skin 2 cm from the plug's base, nearer than the plug
-        // can bend clear of. It stands, and goes.
         new("too close", 11f, t =>
         {
             var skin = t < 8f
@@ -179,7 +153,6 @@ internal static partial class EnteringTests
             return (Vector3.Zero, new Vector3(0f, -0.2f, 0.05f + skin + 0.11f), 180f);
         }, 5.0f, 8f, TooClose: true) { Kind = ShapeKind.TooClose },
 
-        // Pressed against it, the other body walks half round the plug's owner, from in front to its left side, and stands.
         new("round", 8f, t =>
         {
             var turn = DeformMath.SmoothStep(0f, 1f, Math.Clamp((t - 2f) / 3f, 0f, 1f)) * MathF.PI / 2f;
@@ -188,23 +161,18 @@ internal static partial class EnteringTests
             return (Vector3.Zero, centre, 180f + turn * 180f / MathF.PI);
         }, 5.5f, 8f) { Kind = ShapeKind.Round },
 
-        // The front again with the plug's own animation still: the fold must come to rest.
         new("front, still", 7f, t => (Vector3.Zero, new Vector3(0f, -0.2f, 0.05f + InAndOut(t) + 0.11f), 180f), 2.0f, 4.5f, Idle: false),
 
-        // A body stands in front, and the plug's owner turns on the spot from side to side, then stops: by 40 degrees
-        // each way once in four seconds, by 25 twice as often, and by 40 once a second.
         Turning("owner turns", 40f, 0.25f, 1) with { Kind = ShapeKind.Turning },
         Turning("owner turns, 25", 25f, 0.5f, 2) with { Kind = ShapeKind.Turning },
         Turning("owner turns fast", 40f, 1f, 4) with { Kind = ShapeKind.Rubbing },
 
-        // Two bodies side by side come up with a 4 cm gap between their trunks, the plug in it: its wag grazes them.
         new("gap", 11.5f, t => (Vector3.Zero, new Vector3(GapAt, -0.2f, 0.13f + InStandOut(t, 9f) - ShapeIn), 180f), 2.0f, 9f)
         {
             Second = t => (new Vector3(-GapAt, -0.2f, 0.13f + InStandOut(t, 9f) - ShapeIn), 180f),
             Kind = ShapeKind.Gap,
         },
 
-        // The owner sits down, its knees together, the plug pointing down into its thighs, and stands up again.
         new("sit", 9f, t => (Vector3.Zero, new Vector3(0f, -0.2f, 2f), 180f), 2.5f, 6.5f)
         {
             Thighs = t => new ThighPose(RaiseLower(t, 6.5f), SitKneeX, SitKneeRise),
@@ -212,7 +180,6 @@ internal static partial class EnteringTests
             Kind = ShapeKind.Thighs,
         },
 
-        // The owner crouches, its knees close, the plug between its thighs: its wag grazes them.
         new("crouch", 9f, t => (Vector3.Zero, new Vector3(0f, -0.2f, 2f), 180f), 2.5f, 6.5f)
         {
             Thighs = t => new ThighPose(RaiseLower(t, 6.5f), CrouchKneeX, CrouchKneeRise),
@@ -224,11 +191,7 @@ internal static partial class EnteringTests
     /// <summary> Where the two bodies of the gap stand either side of the plug: their trunks' flanks 2 cm from its line. </summary>
     private const float GapAt = 0.02f + 0.11f;
 
-    /// <summary>
-    /// The owner's thighs and plug sitting: the knees touching (their bones 10.5 cm apart), 15 cm lower than the hips,
-    /// the plug pointing 30 degrees down. Crouching: the knees' skin about 3 cm apart, as high as the hips, the plug
-    /// straight on.
-    /// </summary>
+    /// <summary> The owner's thighs and plug sitting: the knees touching (their bones 10.5 cm apart), 15 cm lower than the hips, the plug pointing 30 degrees down. </summary>
     private const float SitKneeX = 0.0525f, SitKneeRise = -0.15f, SitDown = 30f, CrouchKneeX = 0.06f, CrouchKneeRise = 0f, CrouchDown = 0f;
 
     /// <summary> The body walks in to stand 7 cm from the plug's base and stays; the owner turns from 1.5 s on, so many times, and stops facing it. </summary>
@@ -369,7 +332,7 @@ internal static partial class EnteringTests
         return worst;
     }
 
-    /// <summary> How far the plug's skin goes into its owner's own thighs at the most, in metres, past its first piece: the thighs as the engine takes them for their own plug, a little thinner. </summary>
+    /// <summary> How far the plug's skin goes into its owner's own thighs at the most, in metres, past its first piece. </summary>
     private static float IntoOwnThighs(FakeCharacter plugBody, bool animated = false)
     {
         var points = animated ? AnimatedChain(plugBody) : Chain(plugBody);
@@ -412,8 +375,6 @@ internal static partial class EnteringTests
         plugBody.ResetPose();
     }
 
-    /// <param name="setUp"> Changes the plug's owner before anything is played. </param>
-    /// <param name="each"> Called before every frame with the time in the scene. </param>
     private static ShapeResult PlayShape(ShapeScene scene, float fps, Action<World, Member>? setUp = null, Action<float, Member>? each = null)
     {
         var dt = 1f / fps;
@@ -430,7 +391,6 @@ internal static partial class EnteringTests
         var idle = new PlugIdle(plugBody);
         var result = new ShapeResult { Name = scene.Name, Fps = fps };
 
-        // Settle first, the other body far off.
         for (var k = 0; k < (int)(0.5f * fps); k++)
         {
             idle.Set(k * dt - 0.5f, scene.Idle, 0f);
@@ -505,8 +465,6 @@ internal static partial class EnteringTests
                 result.InsideStill = MathF.Max(result.InsideStill, inside);
         }
 
-        // The way it bends, taken over all the frames it touched: a joint counts as turning over when it goes from
-        // clearly one side of that to clearly the other.
         var joints = bends[0].Length;
         var way = Vector3.Zero;
         for (var k = 0; k < frames; k++)
@@ -534,7 +492,6 @@ internal static partial class EnteringTests
                 allSum += b.Sum(v => v.Length());
             }
 
-            // An S: one joint bent clearly one way about the chain's own bend, another clearly the other.
             var bendWay = total.LengthSquared() > 1e-6f ? Vector3.Normalize(total) : way;
             var most = 0f;
             var least = 0f;
@@ -565,8 +522,6 @@ internal static partial class EnteringTests
             }
         }
 
-        // The whole bend: how far, how far its way turns round while it is large, and how often it rises from next
-        // to nothing to a good deal.
         var low = true;
         for (var k = 0; k < frames; k++)
         {
@@ -601,7 +556,6 @@ internal static partial class EnteringTests
                     (result.MostTurn, result.MostTurnWhere) = (change, $"joint {j} at {k * dt:F2} s");
             }
 
-            // Standing still touching, the first half second let go by: how much the shape moves.
             var t = (k + 1) * dt;
             if (t >= scene.StillFrom + 0.5f && t < scene.StillTo)
             {
@@ -634,16 +588,12 @@ internal static partial class EnteringTests
             var sides = kind is ShapeKind.Turning or ShapeKind.Rubbing;
             var touched = kind is ShapeKind.Gap or ShapeKind.Thighs || results.All(r => r.Touched);
 
-            // A body that comes at it from either side in turn bends it the other way each time: one way at a time is all
-            // that is asked there.
             if (sides)
                 t.Check($"{name}: it bends one way at a time, never an S ({Each(r => $"{r.SShare * 100f:F0} %")} of frames)", touched && results.All(r => r.SShare == 0f));
             else
                 t.Check($"{name}: it bends one way and keeps to it: no joint turns over ({Each(r => r.Flips.ToString())} times at 30, 60, 144 fps), never an S ({Each(r => $"{r.SShare * 100f:F0} %")} of frames)",
                     touched && results.All(r => r.Flips == 0 && r.SShare == 0f));
 
-            // A body walking into it at 0.7 m/s folds it in a quarter of a second; bent its most it may turn round its
-            // shaft twice as fast to get out of the way.
             var fastest = kind is ShapeKind.Round or ShapeKind.TooClose or ShapeKind.Turning or ShapeKind.Rubbing ? 330f : 165f;
             t.Check($"{name}: no joint turns faster than {fastest:F0} degrees a second, so less in a frame the more frames there are ({Each(r => $"{r.MostTurn:F2}")} degrees a frame)",
                 results.All(r => r.MostTurn * r.Fps <= fastest) && results[0].MostTurn > results[1].MostTurn && results[1].MostTurn > results[2].MostTurn);
@@ -655,7 +605,6 @@ internal static partial class EnteringTests
             switch (kind)
             {
                 case ShapeKind.TooClose:
-                    // The base joint bends no further than the plug's joints may (50 degrees as it comes): the rest of the plug stays in.
                     t.Check($"{name}: it bends as far as its joints may and no further ({Each(r => $"{r.MostBend:F1}")} degrees at a joint at the most, 50 allowed), {Each(r => $"{r.InsideStill * 1000f:F1}")} mm in while the body stands, where the animation has it {results[0].AnimatedInside * 100f:F1} cm in",
                         results.All(r => r.MostBend is > 49f and < 50.5f && r.InsideStill < 0.25f * r.AnimatedInside));
                     break;
@@ -685,8 +634,6 @@ internal static partial class EnteringTests
                     break;
             }
 
-            // Standing: as the owner stops turning too. A graze where nothing else moves but the wag may start it moving
-            // a little more than the wag in a frame (it meets the skin within the frame), never more than half as much again.
             if (standing && scene.Idle)
             {
                 var (still, buzz) = kind is ShapeKind.Gap or ShapeKind.Thighs ? (1.5f, 1.5f) : (1.1f, 0f);
@@ -711,12 +658,10 @@ internal static partial class EnteringTests
 
     private static void FreeSwitch(T t)
     {
-        // Off from the start: the plug follows its animation exactly, into the body as that has it.
         var off = FrameRates.Select(fps => PlayShape(FrontScene, fps, (_, a) => a.Setup.Plugs![0].FreeBend = false)).ToArray();
         t.Check($"free plug, switch off: it is just as its animation has it every frame, into the body as that has it ({string.Join(", ", off.Select(r => $"{r.Inside * 100f:F1}"))} cm), and never says it touches",
             off.All(r => r.AlwaysAnimated && r.Inside > 0.05f && !r.EverTouching));
 
-        // Switched off while it is bent against the body, and on again a second later.
         var switched = FrameRates.Select(fps => PlayShape(FrontScene, fps, null, (time, a) => a.Setup.Plugs![0].FreeBend = time is < 3f or >= 4f)).ToArray();
         var back = FrameRates.Select(fps =>
         {
@@ -734,7 +679,6 @@ internal static partial class EnteringTests
         t.Check($"free plug, switched on again against the body: it bends out of it again, smoothly ({string.Join(", ", switched.Select(r => $"{r.MostTurn:F2}"))} degrees a frame, {string.Join(", ", switched.Select(r => r.Flips.ToString()))} turns over, {string.Join(", ", switched.Select(r => $"{r.SShare * 100f:F0} %"))} S), out of it half a second later ({string.Join(", ", switched.Select(r => $"{r.InsideBetween(4.5f, 4.6f) * 1000f:F1}"))} mm in)",
             switched.All(r => r.MostTurn * r.Fps <= 165f && r.Flips == 0 && r.SShare == 0f && r.Settled && r.InsideBetween(4.5f, 4.6f) < 0.001f));
 
-        // Without adult content nothing of it happens, the switch on.
         var everyday = FrameRates.Select(fps => PlayShape(FrontScene, fps, (world, _) => world.Engine.AllowAdult = false)).ToArray();
         t.Check("free plug, adult content off: the plug is just as its animation has it every frame, switch on", everyday.All(r => r.AlwaysAnimated && !r.EverTouching));
     }
@@ -769,7 +713,6 @@ internal static partial class EnteringTests
             ok && okCopied && Encoding.UTF8.GetString(JsonOf(code)).Contains("\"FreeBend\":false", StringComparison.Ordinal)
             && sent.Plugs is [{ FreeBend: false }] && copiedBack.Plugs is [{ FreeBend: false }]);
 
-        // A code from before the switch reads as on.
         var node = JsonNode.Parse(JsonOf(code))!.AsObject();
         foreach (var plug in node["Plugs"]!.AsArray())
             plug!.AsObject().Remove("FreeBend");
@@ -780,7 +723,6 @@ internal static partial class EnteringTests
         ok = ShareCode.TryDecode("ENT1:" + Convert.ToBase64String(packed.ToArray()), out var before, out _);
         t.Check("free plug, sharing: a setup from before the switch bends", ok && before.Plugs is [{ FreeBend: true }]);
 
-        // Entwine 0.20 reads the new code and skips the switch.
         SetupOf020? read = null;
         string? problem = null;
         try
@@ -795,11 +737,9 @@ internal static partial class EnteringTests
         t.Check($"free plug, sharing: Entwine 0.20 skips the switch and reads the rest ({problem ?? "no complaint"})",
             read is { Plugs: [{ Bones.Length: > 0 }], Sockets.Count: 2 } && read.Plugs[0].Name == mine.Plugs[0].Name);
 
-        // With adult content off no plug goes out, so neither does its switch.
         var everyday = Encoding.UTF8.GetString(JsonOf(ShareCode.EncodeForPairs(mine, adult: false)));
         t.Check("free plug, sharing: with adult content off nothing of it goes out", !everyday.Contains("FreeBend", StringComparison.Ordinal));
 
-        // A pair's own choice counts on this screen: their plug, set not to bend, keeps to its animation here.
         var pair = PlayShape(FrontScene, 60f, (_, a) =>
         {
             ShareCode.TryDecode(code, out var theirs, out var unused);

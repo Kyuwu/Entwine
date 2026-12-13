@@ -6,11 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Hands put on places (pins) next to a free hand that may hold them. Seen in the game (0.8.0.0): the user's
-/// character had both hands put on the other's thighs, the other's left hand was free, and the right hand went
-/// from the thigh to holding hands and back every two seconds or so, both hands leaving the thighs each time.
-/// </summary>
+/// <summary> Hands put on places (pins) next to a free hand that may hold them. </summary>
 internal static class PinTests
 {
     private const int Right = 0;
@@ -45,11 +41,7 @@ internal static class PinTests
             a.HugWeight > 0.9f && b.HugWeight > 0.9f && b.Hands.All(h => h.Hugging && h.Weight > 0.9f) && !s.World.Notes.Any(n => n.Contains("stops touching")));
     }
 
-    /// <summary>
-    /// A placed hand comes before a hug, also when the arm is round the other already: it comes out of the hug at the
-    /// hug's own pace and goes to the place, while the other arm hugs on. Lifted again, it comes off the place and
-    /// back round in the hug, easing in, without a jump either way.
-    /// </summary>
+    /// <summary> A placed hand comes before a hug, also when the arm is round the other already. </summary>
     private static void HugFirst(T t)
     {
         var s = Build(0.33f, hugsTwo: true);
@@ -93,10 +85,7 @@ internal static class PinTests
             hand.Hugging && hand.Weight > 0.99f && hand.Spot == null && worst < 0.04f);
     }
 
-    /// <summary>
-    /// The other walks a step back, so her thighs are well out of reach, then comes back. The hands come off once
-    /// the thighs have stayed out of reach a moment, are free only once they are off, and go back when she does.
-    /// </summary>
+    /// <summary> The other walks a step back, so her thighs are well out of reach, then comes back. </summary>
     private static void WalkingAwayAndBack(T t)
     {
         var s = Build(0.34f, hugsTwo: false);
@@ -117,7 +106,6 @@ internal static class PinTests
             world.Frame();
             if (offAt < 0 && right.Spot == null)
                 offAt = frames;
-            // Taken from either side: the other's hand takes this one as soon as the pairing says so.
             var other = s.Brio.Hands[Left];
             if (takenAt < 0 && (right.Partner != null || ReferenceEquals(other.Partner, right)))
             {
@@ -132,7 +120,6 @@ internal static class PinTests
         t.Check($"pins: and only once it is off does it hold the hand next to it ({takenAt / 60f:F2} s, still on the thigh: {takenWhileOn})",
             takenAt > offAt && !takenWhileOn && takenAt - offAt >= (int)(LinkEngine.TakeAfter * 60f) - 1);
 
-        // Back where she was: the hand goes back on the thigh, and lets go of the hand it held.
         for (frames = 0; frames < 180; frames++)
         {
             two.Place(new Vector3(0f, 0f, 0.60f - 0.26f * MathF.Min(1f, frames / 30f)), 180f, 1.25f);
@@ -153,13 +140,11 @@ internal static class PinTests
         s.World.Run(60);
         var right = s.Aria.Hands[Right];
 
-        // Half a step back: past the arm's reach, short of well out of it.
         two.Place(new Vector3(0f, 0f, 0.44f), 180f, 1.25f);
         s.World.Run(120);
         var ratio = Ratio(right, s.Brio, "Left thigh");
         t.Check($"pins: a little out of reach ({ratio:F2}), the hand stays the thigh's, and holds no hand", ratio is > 1.05f and < LinkEngineStay && right.Spot?.Setup.Name == "Left thigh" && right.Partner == null);
 
-        // The same distance for a hand that was not there yet: it is not taken, and stays free to hold.
         var fresh = Build(0.44f, hugsTwo: false);
         using var three = fresh.One;
         using var four = fresh.Two;
@@ -168,17 +153,16 @@ internal static class PinTests
             fresh.Aria.Hands[Right].Spot == null && fresh.Aria.Hands[Right].Partner != null);
     }
 
-    // How far past its reach an arm keeps a put-on hand: the stay factor of the engine.
     private const float LinkEngineStay = 1.25f;
 
-    /// <summary> Prints what happens frame by frame, for reading the mechanism. Run with "pins". </summary>
+    /// <summary> Prints what happens frame by frame, for reading the mechanism. </summary>
     public static void Probe()
     {
         foreach (var scene in Scenes)
             Play(scene, seconds: 12f, print: true);
     }
 
-    /// <summary> Tries a range of distances and sways and prints a line of notes for each. Run with "pinscan". </summary>
+    /// <summary> Tries a range of distances and sways and prints a line of notes for each. </summary>
     public static void Scan()
     {
         for (var d = 0.355f; d <= 0.421f; d += 0.005f)
@@ -192,9 +176,6 @@ internal static class PinTests
 
     internal sealed record Scene(string Name, float Distance, float Scale, float Sway, float Period, bool HugsTwo, int MostSwitches);
 
-    // The other one stands facing the user's character, a little taller, so that her thighs are within reach of a
-    // hanging arm only just: the arm is nearly straight. "Sway" is how far her body moves to and fro with her idle
-    // animation, in metres, and "Period" how long one sway takes.
     internal static readonly Scene[] Scenes =
     [
         new("still, thighs well in reach", 0.26f, 1.25f, 0f, 1.8f, false, 0),
@@ -214,7 +195,6 @@ internal static class PinTests
         var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, distance), 180f, scale);
         var world = new World { HandsEnabled = true };
 
-        // The user's character: hugs on, the right hand takes hold from 60 cm and the left from 20, both reach out at 20 cm.
         var aria = world.Add(one, "Aria Vale");
         aria.IsLocal = true;
         aria.Setup.Hugs = true;
@@ -234,7 +214,6 @@ internal static class PinTests
         left.PinTo = "Brio Two";
         left.PinSpot = "Right thigh";
 
-        // The pair: her setup as her player sent it, places on her thighs, her own hands free and as they come.
         var brio = world.Add(two, "Brio Two");
         brio.Kin = Kin.Pair;
         brio.Setup.Hugs = hugsTwo;
@@ -256,12 +235,10 @@ internal static class PinTests
         var switches = 0;
         for (var k = 0; k < frames; k++)
         {
-            // Starting at her closest, so the hands are on her thighs first, as in the game.
             var sway = -scene.Sway * MathF.Cos(2f * MathF.PI * k / 60f / scene.Period);
             two.Place(new Vector3(0f, 0f, scene.Distance + sway), 180f, scene.Scale);
             world.Frame();
 
-            // Who has each of the three hands that matter: nobody, a place, a hand, or a hug.
             foreach (var hand in new[] { aria.Hands[Right], aria.Hands[Left], brio.Hands[Left] })
             {
                 var owner = hand.Spot != null ? $"place {hand.Spot.Setup.Name}" : hand.Partner != null ? $"hand {hand.Partner.Owner.Label} {hand.Partner.Setup.Name}" : hand.Hugging && hand.Weight > 0f ? "hug" : "free";

@@ -6,24 +6,12 @@ using Entwine.Pairs;
 namespace Entwine.Windows;
 
 /// <summary> A word about sharing that is worth showing for a moment: a change went out, or one came in. </summary>
-/// <param name="Text"> The word, with a name in it where there is one. </param>
-/// <param name="Short"> The same without the name, for a narrow window. </param>
-/// <param name="Tip"> The whole of it, for when the mouse rests on the word. </param>
-/// <param name="Strength"> 1 is fully there; it goes to 0 as the word fades. </param>
 internal readonly record struct SyncWord(string Text, string Short, string Tip, Vector4 Colour, FontAwesomeIcon Icon, float Strength);
 
 /// <summary> What became of the user's own setup lately. </summary>
-/// <param name="Sending"> How many pairs nearby have yet to get the setup as it is now. </param>
-/// <param name="Stuck"> True when that has gone on for too long to call it "on its way". </param>
-/// <param name="SentAt"> When a change last went out, whichever way; zero for never. </param>
-/// <param name="SentTip"> Where it went, in a sentence. </param>
 internal readonly record struct SyncOut(int Sending, bool Stuck, long SentAt, string SentTip);
 
-/// <summary>
-/// Tells the windows what just happened with the user's setup and with the setups of their pairs, whichever
-/// way those travel: Entwine's own pairing or a sync plugin. Without it, switching a part on or off gives no
-/// sign that the change went anywhere.
-/// </summary>
+/// <summary> Tells the windows what just happened with the user's setup and with the setups of their pairs, whichever way those travel: Entwine's own pairing or a sync plugin. </summary>
 internal static class SyncFeedback
 {
     /// <summary> How long a word stays, the fade at its end included, in milliseconds. </summary>
@@ -90,7 +78,6 @@ internal static class SyncFeedback
         var now = Environment.TickCount64;
         var outgoing = Out(plugin, now);
 
-        // Coming in: the setup of a pair that arrived changed last.
         var deformer = plugin.Deformer;
         var gotAt = 0L;
         var gotName = string.Empty;
@@ -120,7 +107,6 @@ internal static class SyncFeedback
 
         if (outgoing.Sending > 0)
         {
-            // It breathes while the change is on its way.
             var breath = 0.72f + 0.28f * MathF.Sin(now % 100_000 / 150f);
             return new SyncWord("sending", "sending",
                 $"Your setup is on its way to {Words.Count(outgoing.Sending, "pair")} nearby.",

@@ -9,13 +9,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Three or four people standing in a ring facing inward, everybody's hands on:
-/// which hands pair up, whether the ring closes, how often hands change partners or take and let go, how long two hands
-/// that do not hold sit inside each other, and how far held wrists turn. Body k stands at angle 360k/N round the middle,
-/// facing it, so body k+1 is on body k's right: the natural ring is k's right hand in k+1's left hand.
-/// Run: Entwine.Tests.exe circle [word] [trace] [why]
-/// </summary>
+/// <summary> Three or four people standing in a ring facing inward, everybody's hands on. </summary>
 internal static class CircleTests
 {
     /// <summary> CIRCLE_OVERLAP=N: with trace, every Nth frame on which two hands that do not hold each other are closer than 3 cm is spelled out. </summary>
@@ -54,7 +48,7 @@ internal static class CircleTests
         /// <summary> Where each body stands and which way it faces at time s, instead of the ring: (body, s) to (place, yaw in degrees). </summary>
         public Func<int, float, (Vector3 At, float Yaw)>? Placement { get; init; }
 
-        /// <summary> When each hand is switched on, in seconds: [2k] body k's right, [2k + 1] its left. Null: all from the start. </summary>
+        /// <summary> When each hand is switched on, in seconds: [2k] body k's right, [2k + 1] its left. </summary>
         public float[]? FreeAt { get; init; }
 
         /// <summary> The idle has the hands in front of the belly, near the middle, instead of hanging at the sides. </summary>
@@ -102,16 +96,11 @@ internal static class CircleTests
             => string.Join(", ", HeldBy.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => string.Create(CultureInfo.InvariantCulture, $"{kv.Key} {kv.Value:F1}s")))
                + $"; {Takes} takes, {LetGoes} lets go, {Swaps} swaps, {Changes} changes";
 
-        /// <summary>
-        /// The same pairing as another run of the scene: the same pairs held, each as long to within a few frames (a hand
-        /// eases in a frame sooner or later by which of the two is written first), and as many takes, lets go and changes.
-        /// </summary>
+        /// <summary> The same pairing as another run of the scene: the same pairs held. </summary>
         public bool SamePairs(Outcome other)
             => Takes == other.Takes && LetGoes == other.LetGoes && Swaps == other.Swaps && Changes == other.Changes && HeldBy.Count == other.HeldBy.Count
                && HeldBy.All(kv => other.HeldBy.TryGetValue(kv.Key, out var seconds) && MathF.Abs(seconds - kv.Value) <= 0.1f);
     }
-
-    // ---- private engine helpers, read by reflection so the same file runs on any version ----
 
     private static readonly MethodInfo? SitsM = typeof(LinkEngine).GetMethod("Sits", BindingFlags.NonPublic | BindingFlags.Static);
     private static readonly MethodInfo? NaturalSideM = typeof(LinkEngine).GetMethod("NaturalSide", BindingFlags.NonPublic | BindingFlags.Static);
@@ -128,12 +117,7 @@ internal static class CircleTests
 
     private static HandState? Other(HandState hand) => hand.Owner.Hands.FirstOrDefault(h => !ReferenceEquals(h, hand) && h.Standard && h.Found && h.IsRight != hand.IsRight);
 
-    /// <summary>
-    /// Whether a hold is the one people make: each hand holds a hand whose shoulder is over on its own side of its body
-    /// (seen along the line of its own shoulders). Face to face that is straight across (my right in your left); side by
-    /// side the two near hands; in a ring each right hand in the left hand of the neighbour on its right; one behind the
-    /// other each in the one on its own side.
-    /// </summary>
+    /// <summary> Whether a hold is the one people make: each hand holds a hand whose shoulder is over on its own side of its body (seen along the line of its own shoulders). </summary>
     public static bool Natural(HandState h, HandState p)
     {
         static bool OnItsSide(HandState hand, HandState other)
@@ -148,8 +132,6 @@ internal static class CircleTests
 
         return OnItsSide(h, p) && OnItsSide(p, h);
     }
-
-    // ---- the scenes ----
 
     public static List<Ring> Scenes()
     {
@@ -166,7 +148,6 @@ internal static class CircleTests
                 list.Add(new Ring(N($"4 in a ring r={r:F2} grab={grab}"), 4, r, grab, 40f) { Emoter = 2 });
         }
 
-        // Controls: still, no emote; and the sway alone.
         foreach (var (r, grab) in new[] { (0.30f, "default"), (0.40f, "wide"), (0.50f, "max") })
         {
             list.Add(new Ring($"3 still r={r:F2} grab={grab}", 3, r, grab, 30f) { Move = false, Emoter = -1 });
@@ -179,11 +160,9 @@ internal static class CircleTests
             list.Add(new Ring($"4 sway-only r={r:F2} grab={grab}", 4, r, grab, 30f) { Emoter = -1 });
         }
 
-        // An uneven ring, as people stand: one pair of neighbours closer than the others.
         foreach (var (r, grab) in new[] { (0.32f, "default"), (0.42f, "wide"), (0.36f, "field") })
             list.Add(new Ring($"3 uneven r={r:F2} grab={grab}", 3, r, grab, 40f) { Squash = 0.25f });
 
-        // Two hold both hands face to face, a third walks in: does the ring form?
         foreach (var (r, grab) in new[] { (0.30f, "default"), (0.40f, "wide"), (0.36f, "field") })
         {
             list.Add(new Ring($"3 joins two r={r:F2} grab={grab}", 3, r, grab, 40f) { JoinLate = 2, Emoter = -1 });
@@ -197,12 +176,7 @@ internal static class CircleTests
         return list;
     }
 
-    /// <summary>
-    /// Aria and Brio face each other, Lina stands at the side facing the gap between them (on Aria's left, Brio's
-    /// right), so the natural ring is Aria R in Brio L (straight across), Brio R in Lina L and Lina R in Aria L. Played
-    /// with the hands free all at once, with one hand free late, with a short emote, and with Lina walking in to two
-    /// who already hold both hands.
-    /// </summary>
+    /// <summary> Aria and Brio face each other, Lina stands at the side facing the gap between them (on Aria's left. </summary>
     public static List<Ring> Triangles()
     {
         var list = new List<Ring>();
@@ -243,11 +217,7 @@ internal static class CircleTests
         return list;
     }
 
-    /// <summary>
-    /// Many rings as people stand them: three or four, a little uneven, each facing somewhere near the middle (within
-    /// 35 degrees), every hand switched on at its own moment in the first six seconds so holds form in a random order,
-    /// half of them with hands in front, half with Lina looping an emote, half with one short emote somewhere.
-    /// </summary>
+    /// <summary> Many rings as people stand them: three or four, a little uneven. </summary>
     public static List<Ring> Random(int count, int seed0 = 1)
     {
         var list = new List<Ring>();
@@ -281,7 +251,6 @@ internal static class CircleTests
 
         return list;
     }
-
 
     private static float GrabFor(string grab, int body, bool right) => grab switch
     {
@@ -332,7 +301,6 @@ internal static class CircleTests
 
         if (k == ring.JoinLate)
         {
-            // Out of everybody's reach until JoinAt, then two seconds walking in.
             var share = Math.Clamp((s - ring.JoinAt) / 2f, 0f, 1f);
             radius = 1.8f + (radius - 1.8f) * share;
         }
@@ -358,14 +326,12 @@ internal static class CircleTests
             var phase = side == "r" ? 0f : MathF.PI;
             if (k == ring.Emoter)
             {
-                // A looping emote that swings both arms, the two out of step: hands keep hold.
                 var e = ring.EmoteSize;
                 var w = 2f * MathF.PI * 0.7f * s + phase;
                 arm.Pose(e * (25f + 25f * MathF.Sin(w)), e * (12f + 10f * MathF.Sin(w + 1f)), e * (35f + 25f * MathF.Sin(2f * w)), e * 30f * MathF.Sin(w), e * 10f * MathF.Sin(w + 2f));
             }
             else
             {
-                // Hands in front: the upper arm a little forward and in, the elbow bent, so the hand rests by the belly.
                 var (raise, outward, bend) = ring.Front ? (20f, -12f, 55f) : (0f, 0f, 0f);
                 var m = ring.Move ? 1f : 0f;
                 arm.Pose(raise + m * 3f * MathF.Sin(s * 1.3f + k + phase), outward + m * (2f + 2f * MathF.Sin(s * 0.9f + k)), bend + m * (6f + 4f * MathF.Sin(s * 1.1f + 1f + k)), m * 5f * MathF.Sin(s * 0.7f + k), m * 3f * MathF.Sin(s * 1.9f + k));
@@ -376,7 +342,6 @@ internal static class CircleTests
     private static readonly Regex TakeNote = new("\"(Right|Left) hand\" takes \\w+ \"(Right|Left) hand\"$", RegexOptions.Compiled);
     private static readonly Regex LetNote = new("\"(Right|Left) hand\" lets go of \\w+ \"(Right|Left) hand\"($|:)", RegexOptions.Compiled);
 
-    /// <param name="order"> The order the members are added in, as another client would have them; null for the scene's own, or CIRCLE_ORDER's. </param>
     public static Outcome Play(Ring ring, bool trace = false, bool why = false, float fps = 60f, int[]? order = null)
     {
         var n = ring.Count;
@@ -386,8 +351,6 @@ internal static class CircleTests
         var arms = new Dictionary<(int, string), ArmMover>();
         try
         {
-            // Another client sees the same scene with its own character first (CIRCLE_ORDER=1,0,2 adds Brio first):
-            // the engine's list order and the hands' ids differ, the scene does not.
             order ??= Environment.GetEnvironmentVariable("CIRCLE_ORDER") is { } o && o.Split(',').Length == n
                 ? o.Split(',').Select(int.Parse).ToArray() : Enumerable.Range(0, n).ToArray();
             var made = new Dictionary<int, (FakeCharacter Body, Member Member)>();
@@ -419,7 +382,6 @@ internal static class CircleTests
                 arms[(k, "l")] = new ArmMover(body, "l");
             }
 
-            // Two face to face holding both hands before the late one walks in: start them face to face.
             var outcome = new Outcome { Name = ring.Name, Seconds = ring.Seconds };
             var meters = new List<TwistMeter>();
             for (var k = 0; k < n; k++)
@@ -447,7 +409,6 @@ internal static class CircleTests
                     var (at, yaw) = Where(ring, k, s);
                     if (ring.JoinLate >= 0 && s < ring.JoinAt + 2f && k != ring.JoinLate && n == 3)
                     {
-                        // Before the third is in, the two others stand face to face where they will be, turned to each other.
                         var other = 1 - Math.Min(k, 1);
                         var (oat, _) = Where(ring, other, s);
                         var face = oat - at;
@@ -469,7 +430,6 @@ internal static class CircleTests
                     members[k].EmoteName = emoting ? "short emote" : null;
                 }
 
-                // Last frame's wish of every hand, to catch a hold the engine no longer wants.
                 var wantedBefore = allHands.ToDictionary(h => h.Id, h => (h.Wanted, h.Partner, h.Weight));
                 world.Frame(dt);
                 allHands = members.SelectMany(m => m.Hands.Where(h => h.Standard && h.Found)).ToList();
@@ -493,7 +453,6 @@ internal static class CircleTests
                 foreach (var m in meters)
                     m.Sample();
 
-                // Notes of this frame, with the time.
                 for (; notesSeen < world.Notes.Count; notesSeen++)
                 {
                     var note = world.Notes[notesSeen];
@@ -534,7 +493,6 @@ internal static class CircleTests
                         outcome.WeakSeconds += dt;
                 }
 
-                // Holds this frame.
                 var natural = 0;
                 holding.Clear();
                 foreach (var h in allHands)
@@ -549,10 +507,8 @@ internal static class CircleTests
                     var i = members.IndexOf(h.Owner);
                     var j = members.IndexOf(p.Owner);
 
-                    // Named by the bodies' places in the scene, not by which hand was made first: the same in any order.
                     var label = i <= j ? $"{HandName(h)}-{HandName(p)}" : $"{HandName(p)}-{HandName(h)}";
                     outcome.HeldBy[label] = outcome.HeldBy.GetValueOrDefault(label) + dt;
-                    // The ring's own pairs: body k's right hand in the left hand of body k + 1, the neighbour on its right.
                     var neighbours = (i - j + n) % n is 1 || (j - i + n) % n is 1;
                     var ok = ((j - i + n) % n == 1 && h.IsRight && !p.IsRight) || ((i - j + n) % n == 1 && !h.IsRight && p.IsRight);
                     if (ok)
@@ -571,7 +527,6 @@ internal static class CircleTests
                     }
                 }
 
-                // Swaps: a hand starts holding another within 3 s of holding a different one.
                 foreach (var h in allHands)
                 {
                     var now = holding.TryGetValue(h.Id, out var pid) ? pid : -1;
@@ -594,7 +549,6 @@ internal static class CircleTests
                 foreach (var (a, b) in holding)
                     held[(a, b)] = true;
 
-                // Overlap: hands of two bodies that do not hold each other.
                 var shapes = new Dictionary<HandState, HandBody>();
                 foreach (var h in allHands)
                     shapes[h] = new HandBody(bodies[members.IndexOf(h.Owner)], h.IsRight ? "r" : "l");
@@ -626,7 +580,6 @@ internal static class CircleTests
                             var label = $"{HandName(a)}/{HandName(b)}";
                             outcome.OverlapBy[label] = outcome.OverlapBy.GetValueOrDefault(label) + dt;
 
-                            // CIRCLE_OVERLAP=N: every Nth such frame spelled out (with trace).
                             if (trace && OverlapEvery > 0 && f % OverlapEvery == 0)
                                 outcome.Story.Add(N($"{s,6:F2}s NEAR {label} gap {gap * 100f:F1} cm ({doing}); {HandName(a)} w{a.Weight:F2} with {(a.Partner != null ? HandName(a.Partner) : "-")}, {HandName(b)} w{b.Weight:F2} with {(b.Partner != null ? HandName(b.Partner) : "-")}; aside {a.MeetAside.Length() * 100f:F1}/{b.MeetAside.Length() * 100f:F1} cm, shown {a.MeetAsideShown.Length() * 100f:F1}/{b.MeetAsideShown.Length() * 100f:F1}, clear {a.Clear.Length() * 100f:F1}/{b.Clear.Length() * 100f:F1}"));
                         }
@@ -644,7 +597,6 @@ internal static class CircleTests
                     if (natural == ringPairs)
                         outcome.RingClosedShare += 1f;
 
-                    // Why each natural ring pair that is not held is not.
                     for (var k = 0; k < n; k++)
                     {
                         var right = members[k].Hands.First(h => h.IsRight);
@@ -705,10 +657,7 @@ internal static class CircleTests
         }
     }
 
-    /// <summary>
-    /// A hold at nothing keeps this hand from another it could hold instead: a hand of another body that holds nothing
-    /// (or is itself in a hold at nothing), within 0.8 of the grab distance, that pairs and sits with it as a new hold has to.
-    /// </summary>
+    /// <summary> A hold at nothing keeps this hand from another it could hold instead. </summary>
     private static bool KeepsOff(HandState hand, HandState partner, List<HandState> all)
     {
         foreach (var other in all)
@@ -751,12 +700,7 @@ internal static class CircleTests
         return gap;
     }
 
-    /// <summary>
-    /// Why two hands do not hold this frame, in the order PairHands asks (as far as can be seen from outside): one holds
-    /// another, a rest after wrists that would have turned too far, too far apart, the two bodies do not pair that way
-    /// (Paired, natural holds only), a hand would sit across its body or behind its back, still waiting to have stayed
-    /// close a moment, or else they lost to another pair or are only taking hold.
-    /// </summary>
+    /// <summary> Why two hands do not hold this frame, in the order PairHands asks (as far as can be seen from outside). </summary>
     public static string Why(World world, HandState a, HandState b, bool past = false)
     {
         string Who(HandState h) => $"{h.Owner.Label} {(h.IsRight ? "R" : "L")}";
@@ -807,12 +751,7 @@ internal static class CircleTests
 
     private static readonly MethodInfo? GrabOfM = typeof(LinkEngine).GetMethod("GrabOf", BindingFlags.NonPublic | BindingFlags.Static);
 
-    /// <summary>
-    /// Why a hold stopped being wanted this frame, by the checks PairHands makes of a hold that is on (keep figures):
-    /// too far apart as the hold takes them to be, the bodies no longer pair that way (natural holds only), a hand would
-    /// sit across its body or behind its back, it would cross a hold the other two arms want, wrists that turned too far.
-    /// Or else it lost to another pair (weak hold under 0.3), or a hand was taken by something earlier in the order.
-    /// </summary>
+    /// <summary> Why a hold stopped being wanted this frame, by the checks PairHands makes of a hold that is on (keep figures). </summary>
     public static string KeepWhy(World world, HandState a, HandState b)
     {
         string Who(HandState h) => $"{h.Owner.Label} {(h.IsRight ? "R" : "L")}";

@@ -5,22 +5,16 @@ using System.Linq;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Checks of hands in groups and of wrists, built on the probes CircleTests and FacingProbe.
-/// Run: Entwine.Tests.exe groupchecks [all] [slow]. "slow" adds 40 random rings and the triangle in another order of
-/// its members (about a minute more).
-/// </summary>
+/// <summary> Checks of hands in groups and of wrists, built on the probes CircleTests and FacingProbe. </summary>
 internal static class GroupHoldChecks
 {
-    /// <summary> "groupchecks overlap": in the triangle (CircleTests.Triangles), how long hands that do not hold each other are closer than 3 cm, by what they are doing, and the worst scenes. </summary>
+    /// <summary> "groupchecks overlap": in the triangle (CircleTests.Triangles). </summary>
     public static void Overlap(string? word = null)
     {
-        // The scenes are found by their names, which have numbers in them: written the same on every computer.
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
         if (word != null)
         {
-            // One scene spelled out: which hands, doing what, and who holds whom.
             foreach (var ring in CircleTests.Triangles().Where(r => r.Name.Contains(word, StringComparison.OrdinalIgnoreCase)))
             {
                 var o = CircleTests.Play(ring, trace: true);
@@ -62,17 +56,12 @@ internal static class GroupHoldChecks
 
     public static void Run(T t, bool slow)
     {
-        // The scenes are found by their names, which have numbers in them: written the same on every computer.
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
-        // Face to face (FacingProbe): mirror pairs only, no same-side hold across, the turned-round handover.
         FacingProbe.Run(t);
 
-        // A rest after wrists is the pair's, a hold at nothing gives way, the log says why not, and pairs chosen
-        // together, on small scenes of their own (PairRuleTests; these are in the whole suite too).
         PairRuleTests.Run(t);
 
-        // Two face to face and a third at the side (CircleTests.Triangles), 56 scenes.
         var tri = CircleTests.Triangles().Select(r => CircleTests.Play(r)).ToList();
         var same = tri.Sum(o => o.CrossedPairSeconds);
         t.Check($"groups: the triangle, {tri.Count} scenes: no same-side hold ({same:F1} pair-s in all)", same < 1f);
@@ -83,12 +72,9 @@ internal static class GroupHoldChecks
         var swapSum = tri.Sum(o => o.PerMinute(o.Swaps));
         var worstSwaps = tri.Max(o => o.PerMinute(o.Swaps));
         var worstName = tri.MaxBy(o => o.PerMinute(o.Swaps))!.Name;
-        // 3 a minute is two hands in a scene of 40 s: one change of hands.
         t.Check($"groups: the triangle, hands seldom change partners ({swapSum:F1} swaps a minute summed over the scenes, worst {worstSwaps:F1} in {worstName})",
             swapSum <= 10f && worstSwaps <= 3f);
 
-        // Pairs chosen together: with every hand well in reach the ring of three closes, whichever hand came free late,
-        // and with nobody changing hands on the way.
         var lateRing = tri.First(o => o.Name == "tri d=0.40 hang grab=wide Brio L late");
         t.Check($"groups: Brio's left hand free late, everybody well in reach: the ring of three closes all the same ({lateRing.RingClosedShare * 100f:F0} % of the second half, {lateRing.UnnaturalPairSeconds:F1} pair-s of other holds)",
             lateRing.RingClosedShare > 0.8f && lateRing.UnnaturalPairSeconds < 1f);
@@ -102,24 +88,19 @@ internal static class GroupHoldChecks
         t.Check($"groups: the triangle, {tri.Count} scenes: the ring is closed most of the second half in {closed} of them, {notOwnTri:F0} pair-s of holds not the ring's own",
             closed >= 9 && notOwnTri < 650f);
 
-        // Hands that do not hold stay out of each other (keep clear); the pairing rule alone makes this worse.
         var turning = tri.Where(o => o.Name.Contains(" front ", StringComparison.Ordinal) && o.Name.EndsWith("turns to the middle", StringComparison.Ordinal)).ToList();
         var overlap = turning.Max(o => o.OverlapSeconds);
         var overlapAll = tri.Sum(o => o.OverlapSeconds);
         t.Check($"groups: hands that do not hold do not sit inside each other ({overlap:F1} s at most closer than 3 cm turning to the middle, {overlapAll:F0} s over all {tri.Count} scenes)",
             overlap < 5f && overlapAll < 120f);
 
-        // Holds that show nothing do not keep a hand from one it could hold. They do stay on, so they come back by
-        // themselves: what is counted is the time one keeps a hand from another well within its reach.
         var zombie = tri.Sum(o => o.ZombieSeconds) / tri.Sum(o => o.Seconds) * 60f;
         var keepsOff = tri.Sum(o => o.BlockingSeconds) / tri.Sum(o => o.Seconds) * 60f;
         t.Check($"groups: no hold at nothing keeps a hand from another well within reach ({keepsOff:F2} pair-s a minute in the triangle; holds at nothing in all {zombie:F2})", keepsOff < 0.13f);
 
-        // Wrists in a still ring of four: no held wrist past 120 degrees from the animation.
         var still = CircleTests.Play(CircleTests.Scenes().First(r => r.Name == "4 still r=0.40 grab=default"));
         t.Check($"groups: wrists in a still ring of four stay within 120 degrees of the animation ({still.MostFar:F0} at most)", still.MostFar <= 120f);
 
-        // A hand let go of under a short emote does not spin round the long way.
         var spin = CircleTests.Play(CircleTests.Random(1, 34)[0]);
         t.Check($"groups: random ring 34, letting go under an emote does not spin the hand ({spin.MostTravel:F0} degrees within a second at most, {spin.MostFar:F0} from the animation, {spin.Winds} winds)",
             spin.MostTravel < 180f && spin.Winds == 0);
@@ -127,7 +108,6 @@ internal static class GroupHoldChecks
         if (!slow)
             return;
 
-        // Random rings as people stand them (CircleTests.Random), three with hands in front.
         var rings = CircleTests.Random(40).Select(r => (Ring: r, Outcome: CircleTests.Play(r))).ToList();
         var three = rings.Where(x => x.Ring.Count == 3 && x.Ring.Front).Select(x => x.Outcome).ToList();
         var minutes = three.Sum(o => o.Seconds) / 60f;
@@ -143,7 +123,6 @@ internal static class GroupHoldChecks
         t.Check($"groups: 40 random rings: ring closed {closedRings:F0} % of the second halves, {swapsRings:F1} swaps a minute, {keepsOffRings:F2} pair-s a minute of a hold at nothing keeping a hand from another",
             swapsRings < 3f && keepsOffRings < 1f);
 
-        // The same triangle as another client has it, its members in another order: the same pairs.
         var differ = CircleTests.Triangles().Select((r, k) => (Ring: r, First: tri[k])).Where(x => !CircleTests.Play(x.Ring, order: [2, 0, 1]).SamePairs(x.First)).Select(x => x.Ring.Name).ToList();
         t.Check($"groups: the triangle with the members in another order: the same pairs in all {tri.Count} scenes{(differ.Count > 0 ? $" ({differ.Count} differ, first {differ[0]})" : string.Empty)}", differ.Count == 0);
     }

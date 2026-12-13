@@ -4,15 +4,7 @@ using System.Security.Cryptography;
 
 namespace Entwine.Pairing;
 
-/// <summary>
-/// AES-256-GCM in plain C# (FIPS 197, SP 800-38D), for a computer whose system cannot do it: under Wine 11 and older
-/// .NET's AesGcm needs the host's GnuTLS, and without it every box would stay shut. It gives the very bytes AesGcm
-/// gives for a 32-byte key, a 12-byte nonce and a 16-byte tag, so a box locked by one opens with the other.
-/// </summary>
-/// <remarks>
-/// Plain and slow (about 50 µs for a live box), and its S-box is a table, so it is not hardened against somebody who
-/// measures the processor's caches from the same computer. Whoever can do that can read the game's memory anyway.
-/// </remarks>
+/// <summary> AES-256-GCM in plain C# (FIPS 197, SP 800-38D), for a computer whose system cannot do it. </summary>
 internal static class OwnGcm
 {
     public const int KeyLength = 32;
@@ -32,7 +24,7 @@ internal static class OwnGcm
         Tag(roundKeys, nonce, associated, cipher, tag);
     }
 
-    /// <summary> Opens a box. False, with <paramref name="plain"/> cleared, when the tag does not fit: the wrong key, or something changed on the way. </summary>
+    /// <summary> Opens a box. </summary>
     public static bool Decrypt(ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> cipher, ReadOnlySpan<byte> tag, Span<byte> plain, ReadOnlySpan<byte> associated)
     {
         CheckSizes(key, nonce, plain.Length, cipher.Length, tag.Length);
@@ -49,10 +41,7 @@ internal static class OwnGcm
         return true;
     }
 
-    /// <summary>
-    /// Checks the arithmetic against known answers: FIPS 197 C.3 for the block cipher, and test cases 14 and 16 of
-    /// the GCM specification for the whole.
-    /// </summary>
+    /// <summary> Checks the arithmetic against known answers: FIPS 197 C.3 for the block cipher, and test cases 14 and 16 of the GCM specification for the whole. </summary>
     public static bool SelfCheck()
     {
         var block = new byte[16];
@@ -79,10 +68,8 @@ internal static class OwnGcm
     /// <summary> Known answers for AES-256-GCM (key, nonce, plain, associated data, cipher, tag), from the GCM specification. </summary>
     internal static readonly (byte[] Key, byte[] Nonce, byte[] Plain, byte[] Associated, byte[] Cipher, byte[] Tag)[] Known =
     [
-        // Test case 14: all zeros.
         (new byte[32], new byte[12], new byte[16], [], Convert.FromHexString("cea7403d4d606b6e074ec5d3baf39d18"), Convert.FromHexString("d0d1c8a799996bf0265b98b5d48ab919")),
 
-        // Test case 16: a part block at the end, and associated data.
         (Convert.FromHexString("feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308"),
             Convert.FromHexString("cafebabefacedbaddecaf888"),
             Convert.FromHexString("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39"),
@@ -96,8 +83,6 @@ internal static class OwnGcm
         if (key.Length != KeyLength || nonce.Length != NonceLength || tag != TagLength || plain != cipher)
             throw new ArgumentException("AES-256-GCM here takes a 32-byte key, a 12-byte nonce, a 16-byte tag, and as much cipher as plain.");
     }
-
-    // ---- GCM ----
 
     /// <summary> The counter blocks start at the nonce followed by the number 2 (1 is kept for the tag), and count up in their last four bytes. </summary>
     private static void Counter(byte[] roundKeys, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> input, Span<byte> output)
@@ -151,10 +136,7 @@ internal static class OwnGcm
         }
     }
 
-    /// <summary>
-    /// x × h in GCM's field of 2^128 elements, bit by bit (SP 800-38D algorithm 1), with masks instead of branches.
-    /// GCM counts the bits from the left, so the reduction 0xE1 comes in at the top.
-    /// </summary>
+    /// <summary> x × h in GCM's field of 2^128 elements, bit by bit (SP 800-38D algorithm 1), with masks instead of branches. </summary>
     private static (ulong High, ulong Low) Times(ulong xHigh, ulong xLow, ulong hHigh, ulong hLow)
     {
         ulong zHigh = 0, zLow = 0, vHigh = hHigh, vLow = hLow;
@@ -173,8 +155,6 @@ internal static class OwnGcm
         return (zHigh, zLow);
     }
 
-    // ---- AES-256 ----
-
     /// <summary> The S-box, worked out instead of written down: the inverse in GF(2^8), then the affine step (FIPS 197 5.1.1). </summary>
     private static byte[] MakeSbox()
     {
@@ -182,7 +162,6 @@ internal static class OwnGcm
         byte p = 1, q = 1;
         do
         {
-            // p runs through every non-zero byte as a power of 3, q through their inverses.
             p = (byte)(p ^ (p << 1) ^ ((p & 0x80) != 0 ? 0x1B : 0));
             q ^= (byte)(q << 1);
             q ^= (byte)(q << 2);
@@ -229,7 +208,7 @@ internal static class OwnGcm
 
     private static byte Twice(byte value) => (byte)((value << 1) ^ ((value >> 7) * 0x1B));
 
-    /// <summary> One block through AES-256 (FIPS 197 5.1). The state is the 16 bytes column by column. Input and output may be the same. </summary>
+    /// <summary> One block through AES-256 (FIPS 197 5.1). </summary>
     private static void EncryptBlock(byte[] roundKeys, ReadOnlySpan<byte> input, Span<byte> output)
     {
         Span<byte> s = stackalloc byte[16];
@@ -239,14 +218,12 @@ internal static class OwnGcm
 
         for (var round = 1; round <= Rounds; round++)
         {
-            // SubBytes and ShiftRows together: row r moves r columns to the left.
             for (var c = 0; c < 4; c++)
             {
                 for (var r = 0; r < 4; r++)
                     shifted[4 * c + r] = Sbox[s[4 * ((c + r) & 3) + r]];
             }
 
-            // MixColumns, in every round but the last.
             for (var c = 0; c < 4; c++)
             {
                 var (a0, a1, a2, a3) = (shifted[4 * c], shifted[4 * c + 1], shifted[4 * c + 2], shifted[4 * c + 3]);

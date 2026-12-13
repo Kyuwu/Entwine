@@ -7,12 +7,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The socket picked in intimate mode's menu between two screens through their live boxes, as the flow is: the one
-/// whose plug is in picks, the other screen takes it after however long the mailbox takes, either way round; a pick
-/// and a press at the same moment both arrive; neither screen keeps it past the mode. And what Entwine 0.20.1.0 makes
-/// of a record with a pick in it: exactly what it makes of the same record without. Aria and Mira are the two.
-/// </summary>
+/// <summary> The socket picked in intimate mode's menu between two screens through their live boxes, as the flow is. </summary>
 internal static partial class PairLiveTests
 {
     public static void RunPick(T t)
@@ -71,7 +66,6 @@ internal static partial class PairLiveTests
 
     private static void APickAndAPress(T t)
     {
-        // Aria picks and presses Faster in the same moment that Mira presses Slower: both screens end up alike.
         var pair = Picking(150, 150);
         var (a, m) = (pair.A, pair.M);
         a.State.Pick(SocketPick.Anus, a.Now(pair));
@@ -90,7 +84,6 @@ internal static partial class PairLiveTests
         pair.Run(1500);
         var both = a.State.Socket.Pick == SocketPick.Anus && m.State.Socket.Pick == SocketPick.Anus;
 
-        // Out for a while on both: the mode ends; in again, it begins without a pick, and none comes back from the other screen.
         a.In = m.In = false;
         pair.Until(() => !a.State.Active && !m.State.Active, 12_000);
         a.In = m.In = true;
@@ -100,12 +93,7 @@ internal static partial class PairLiveTests
             both && a.State.Active && m.State.Active && a.State.Socket is { Pick: SocketPick.None, Rev: 0 } && m.State.Socket is { Pick: SocketPick.None, Rev: 0 });
     }
 
-    // ---- Entwine 0.20.1.0 ----
-
-    /// <summary>
-    /// What Entwine 0.20.1.0 reads of the intimate record: its IntimateShared and IntimateWire.TryRead as they stand at
-    /// commit ad6b214, copied line for line. Only the names differ, so they sit beside the new ones.
-    /// </summary>
+    /// <summary> What Entwine 0.20.1.0 reads of the intimate record: its IntimateShared and IntimateWire.TryRead as they stand at commit ad6b214, copied line for line. </summary>
     private static class Old0201
     {
         public readonly record struct Shared(ushort Rev, byte Step, bool HasClimax, int ClimaxIn, bool Mine = false);
@@ -132,7 +120,6 @@ internal static partial class PairLiveTests
 
     private static void Old0201ReadsThePickAsNothing(T t)
     {
-        // Every kind of flow, every pick and numbers from the smallest to the largest: 0.20.1 reads the same as without.
         var same = 0;
         var cases = 0;
         foreach (var flow in new[] { new IntimateShared(0, 3, false, 0), new IntimateShared(17, 0, true, 600, true), new IntimateShared(65535, 4, true, -3_600_000) })
@@ -157,7 +144,6 @@ internal static partial class PairLiveTests
 
         t.Check($"0.20.1: a record with a pick in it reads exactly as the same record without, in all {cases} cases ({same} alike)", same == cases && cases == 135);
 
-        // On a 0.20.1 screen in the mode with Aria: her pick alone is no change at all, as its flow takes it.
         var aria = new IntimateFlow();
         aria.Press(IntimateButton.Faster, 1_000_000);
         var old = new IntimateFlow();

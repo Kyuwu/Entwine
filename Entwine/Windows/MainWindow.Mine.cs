@@ -6,11 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// The My character tab: the parts of the character the user is playing, and one line on who gets them. And the Touch
-/// tab: how it touches and may be touched, and for grown-ups what it does while something is in it. This is the setup
-/// that is the user's own to decide; everybody else decides theirs.
-/// </summary>
+/// <summary> The My character tab: the parts of the character the user is playing, and one line on who gets them. </summary>
 internal sealed partial class MainWindow
 {
     private void DrawMineTab()
@@ -27,7 +23,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary> The Touch tab: how the user's character touches and may be touched, and, for grown-ups, what it does while something is in it. </summary>
+    /// <summary> The Touch tab: how the user's character touches and may be touched. </summary>
     private void DrawTouchTab()
     {
         var deformer = plugin.Deformer;
@@ -39,6 +35,20 @@ internal sealed partial class MainWindow
             DrawAbsentCard(name);
             parts.DrawTouch(name);
         }
+    }
+
+    /// <summary> The Intimate tab: intimate mode with the way to its menu, what the user's own body does while something is in it, and everything else that is set about the mode. </summary>
+    private void DrawIntimateTab()
+    {
+        intimate.DrawMode();
+        var deformer = plugin.Deformer;
+        lock (deformer.Gate)
+        {
+            if (Plugin.ObjectTable.LocalPlayer?.Name.TextValue is { Length: > 0 } name)
+                parts.DrawIntimate(name);
+        }
+
+        intimate.DrawRest();
     }
 
     /// <summary> The name of the character the user is playing; null, with a word on it, while not logged in. </summary>
@@ -81,17 +91,13 @@ internal sealed partial class MainWindow
         Ui.EndCard();
     }
 
-    /// <summary>
-    /// One line: who gets the user's setup, and what became of the last change to it. Everything that is set
-    /// once, the switches and the pairs themselves, is a click away in the settings.
-    /// </summary>
+    /// <summary> One line: who gets the user's setup, and what became of the last change to it. </summary>
     private void DrawSharingCard()
     {
         var scale = Theme.Scale;
         var deformer = plugin.Deformer;
         var pairing = plugin.Pairing;
 
-        // The pairs made in Entwine itself who get the setup, and how many of them are in sight.
         var pairs = 0;
         var nearby = 0;
         if (Config.PairingEnabled && pairing.Identity.Length > 0)
@@ -137,7 +143,6 @@ internal sealed partial class MainWindow
             var who = Words.Count(pairs, "pair");
             Ui.Pill(who, nearby > 0 ? Theme.Pink : Theme.Muted);
 
-            // The words under the mouse are only put together while the mouse is there.
             if (ImGui.IsItemHovered())
             {
                 Ui.Tooltip(nearby > 0
@@ -159,7 +164,6 @@ internal sealed partial class MainWindow
             }
         }
 
-        // What became of the last change, as long as there is room for it.
         var gear = right - ImGui.GetFrameHeight();
         var outgoing = SyncFeedback.Out(plugin, Environment.TickCount64);
         var (note, colour) = outgoing.Stuck ? ("not sent yet", Theme.Warn)

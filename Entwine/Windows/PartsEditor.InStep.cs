@@ -5,22 +5,13 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// The Touch card's "In step" row: Sync and Line up with another character, before a plug is in, with intimate mode
-/// off, and with adult content off alike. On the user's own card it is for the one intimate mode is on with, else the
-/// nearest within 3 m (ToolsWho.Pick); on another character's card, for that character. It draws the partner's own
-/// <see cref="ToolsView"/>, the very one the intimate menu draws, and every press goes back through it. Not a hand, so
-/// its ring has no number.
-/// </summary>
+/// <summary> The Touch card's "In step" row: Sync and Line up with another character, before a plug is in, with intimate mode off, and with adult content off alike. </summary>
 internal sealed partial class PartsEditor
 {
-    /// <summary>
-    /// For the preview's pictures only: while not null, the row draws the view this gives for a card (null for the
-    /// user's own) instead of asking the plugin. Null in the plugin.
-    /// </summary>
+    /// <summary> For the preview's pictures only: while not null, the row draws the view this gives for a card (null for the user's own) instead of asking the plugin. </summary>
     internal static Func<string?, ToolsView>? ToolsFor { get; set; }
 
-    /// <summary> For the preview's checks only: while not null, the row writes here what it showed. Null in the plugin. </summary>
+    /// <summary> For the preview's checks only: while not null, the row writes here what it showed. </summary>
     internal static InStepRowSeen? InStepSeen { get; set; }
 
     /// <summary> The row as drawn: its words, where its two buttons and what is under it are, and their state. </summary>
@@ -61,7 +52,6 @@ internal sealed partial class PartsEditor
         if (ImGui.IsItemHovered())
             Ui.Tooltip(tip);
 
-        // The ring of rows 1 to 5, with two small rings in it where they have a number: filled while synced or lined up.
         var list = ImGui.GetWindowDrawList();
         var centre = corner + new Vector2(side * 0.5f, frame * 0.5f);
         var radius = 8.5f * S;
@@ -80,10 +70,6 @@ internal sealed partial class PartsEditor
         if (ImGui.IsItemHovered())
             Ui.Tooltip(tip);
 
-        // Who, and whether synced or lined up; the whole name under the mouse. For a few seconds after a press, here or
-        // on the partner's screen, or after the line-up let go by itself, what happened, as the intimate menu says it:
-        // with adult content off this row is the only place for it. With Entwine off, who it is for, as the other rows
-        // say what they do while it is off.
         var status = !live ? (mine ? "nearest within 3 m" : $"with {ToolsView.FirstName(name)}")
             : tools.ToolNote.Length > 0 && someone ? tools.ToolNote
             : !someone ? tools.Status() : !tools.Here ? "not here" : tools.Status();
@@ -103,7 +89,6 @@ internal sealed partial class PartsEditor
         if (seen != null)
             (seen.Drawn, seen.Status) = (true, shown);
 
-        // Sync where the other rows have their small button; Line up in the column of the switches.
         var maySync = live && tools.MaySync;
         ImGui.SameLine(buttonX);
         ImGui.BeginDisabled(!maySync);
@@ -130,8 +115,6 @@ internal sealed partial class PartsEditor
         if (!line.On)
             return;
 
-        // Under the row while it is lined up: the nudges, as in the intimate menu, or a line saying where the
-        // partner is drawn while they are hidden. The chevron at the right hides and shows them, for both.
         BeginRowPanel(out var top);
         var foldRoom = frame + 4f * S;
         var width = ImGui.GetContentRegionMax().X - ImGui.GetCursorPosX() - foldRoom;

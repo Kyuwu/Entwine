@@ -7,8 +7,6 @@ namespace Entwine.Bones;
 /// <summary> One picked character and the bone tracked on it. </summary>
 internal sealed unsafe class ActorSlot
 {
-    // GPose puts its copies of the characters in this part of the object table: from GPoseFirst up to, but not
-    // including, GPoseEnd. Below GPoseFirst sit the characters themselves.
     internal const int GPoseFirst = 200;
     internal const int GPoseEnd = 448;
 
@@ -44,7 +42,7 @@ internal sealed unsafe class ActorSlot
         return Bone.Read(actor);
     }
 
-    /// <summary> The picked object as it exists right now, or null. Never keeps a pointer between frames. </summary>
+    /// <summary> The picked object as it exists right now, or null. </summary>
     public GameObject* Resolve(bool inGPose, out BoneStatus status)
     {
         status = BoneStatus.NoCharacter;
@@ -69,7 +67,6 @@ internal sealed unsafe class ActorSlot
 
         ResolvedIndex = ObjectIndex;
 
-        // In GPose the camera shows copies of the characters. A pick made outside GPose follows its copy.
         if (inGPose && ObjectIndex < GPoseFirst)
         {
             var copy = FindGPoseCopy(manager, actor);

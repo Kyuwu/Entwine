@@ -7,10 +7,7 @@ using static Entwine.Tests.SceneKit;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Hugs that start, turn away, lose sight of the other for a moment, or are walked into, without anything jumping
-/// while each hand has one owner at a time. Run with "steady" for the story of each.
-/// </summary>
+/// <summary> Hugs that start, turn away, lose sight of the other for a moment, or are walked into, without anything jumping while each hand has one owner at a time. </summary>
 internal static class HugSteadyTests
 {
     public static bool Verbose;
@@ -22,8 +19,6 @@ internal static class HugSteadyTests
             ArmsInLater(t, yaw, x);
         FacesApart(t);
 
-        // The field's heights first, then the same height and five to ten per cent apart either way: a turn away at
-        // nearby heights took an arm out of reach and back, which bent it all at once.
         foreach (var (sa, sb) in new[] { (1f, 0.94f), (1f, 1f), (0.95f, 1.05f), (1.05f, 0.95f), (0.9f, 1.1f), (1.1f, 0.9f) })
         {
             foreach (var (degrees, seconds) in new[] { (180f, 0.25f), (-180f, 0.25f), (120f, 0.3f), (90f, 0.2f), (180f, 0.5f), (100f, 1.5f), (120f, 1.0f), (-110f, 1.2f), (95f, 0.8f) })
@@ -38,10 +33,7 @@ internal static class HugSteadyTests
         HoldsStillForm(t);
     }
 
-    /// <summary>
-    /// Two who stand turned to each other or a little off to one side settle on one head side for the two of them,
-    /// whichever comes first in the scene: worked out from each one's own view it gives the same.
-    /// </summary>
+    /// <summary> Two who stand turned to each other or a little off to one side settle on one head side for the two of them, whichever comes first in the scene. </summary>
     private static void OneSideForTwo(T t)
     {
         var differ = new List<string>();
@@ -66,11 +58,7 @@ internal static class HugSteadyTests
             runs > 50 && differ.Count == 0);
     }
 
-    /// <summary>
-    /// She stands turned (and a little aside), and his arms come in 20 frames after hers because his right hand still
-    /// holds a third character's hand when the hug begins. While only she leans, and once he leans too, her head goes
-    /// to the same side: her face does not swing across.
-    /// </summary>
+    /// <summary> She stands turned (and a little aside), and his arms come in 20 frames after hers because his right hand still holds a third character's hand when the hug begins. </summary>
     private static void ArmsInLater(T t, float yaw, float x)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -86,7 +74,6 @@ internal static class HugSteadyTests
         world.Run(90);
         var held = a.Hands[Right].Partner?.Owner == c;
 
-        // She steps in front of him.
         two.Place(new Vector3(x, 0f, 0.40f), yaw, 1f);
         var hers = new Jumps(two, UpperBody);
         var his = new Jumps(one, UpperBody);
@@ -140,11 +127,7 @@ internal static class HugSteadyTests
         return Vector3.Distance(p, a + ab * s);
     }
 
-    /// <summary>
-    /// The faces in a hug for heights, distances and stances the face checks do not try: short and tall bodies,
-    /// standing very close or far apart, turned to each other, a little to one side. Before the two settled on one
-    /// head side together, a turned stance put the faces into each other.
-    /// </summary>
+    /// <summary> The faces in a hug for heights, distances and stances the face checks do not try. </summary>
     private static void FacesApart(T t)
     {
         var bodies = new (string Name, Func<Vector3, float, float, FakeCharacter> A, Func<Vector3, float, float, FakeCharacter> B)[]
@@ -196,12 +179,7 @@ internal static class HugSteadyTests
             hugs > 300 && bad.Count == 0);
     }
 
-    /// <summary>
-    /// Hugging; she turns away on the spot, as a player does who is about to walk off, and stays turned. The arms come
-    /// away as she turns instead of staying round in full until the hug ends, and neither one's elbows or wrists ever
-    /// move further in a frame than her turning body takes them (before, every hand swapped to the other side of
-    /// her back the moment she passed 90 degrees: 20 cm in one frame).
-    /// </summary>
+    /// <summary> Hugging; she turns away on the spot, as a player does who is about to walk off, and stays turned. </summary>
     private static void TurnsAway(T t, float degrees, float seconds, float sa, float sb)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f, sa);
@@ -226,7 +204,6 @@ internal static class HugSteadyTests
             hers.Sample();
             straightest = MathF.Max(straightest, MathF.Max(Straight(one, "r"), Straight(one, "l")));
 
-            // The first frame the hug is no longer wanted: how strong it still was.
             if (weightAtEnd < 0f && a.HugWanted == null)
                 weightAtEnd = weight;
         }
@@ -242,16 +219,12 @@ internal static class HugSteadyTests
                 Console.WriteLine($"   {note}");
         }
 
-        // A turn of a full circle a second or faster moves her own hands up to 5 cm a frame; slower ones far less.
         var limit = MathF.Abs(degrees) / seconds >= 300f ? 0.065f : 0.055f;
         var hugTurnedAway = MathF.Abs(degrees) >= 95f;
         var sizes = $"sizes {sa:F2}/{sb:F2}";
         t.Check($"hug steady: hugging, she turns away {degrees:F0} degrees in {seconds:F2} s ({sizes}): no elbow or wrist moves more than {limit * 100f:F1} cm a frame beyond her turning (his {nameA} {mostA * 100f:F1} cm at {atA}, hers {nameB} {mostB * 100f:F1} cm at {atB})",
             hugged && mostA < limit && mostB < limit);
 
-        // His body does not turn, so a kick in his arms is the arm itself snapping: an arm that went straight and
-        // then bent all at once as her back came within reach again (5 cm and more). A turn that starts at full speed
-        // kicks a little by itself, a slow one hardly.
         var kickLimit = MathF.Abs(degrees) / seconds >= 300f ? 0.04f : 0.025f;
         var straightLimit = MathF.Max(0.98f, Straight(one, "r", animated: true)) + 0.001f;
         t.Check($"hug steady: and his arms never lock straight or kick ({degrees:F0} degrees in {seconds:F2} s, {sizes}: at most {straightest * 100f:F1} % of the straight arm, limit {straightLimit * 100f:F1}; kick {kickName} {kick * 100f:F2} cm at {kickAt}, limit {kickLimit * 100f:F1})",
@@ -273,10 +246,7 @@ internal static class HugSteadyTests
         return Vector3.Distance(shoulder, wrist) / (Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, wrist));
     }
 
-    /// <summary>
-    /// A hug in full; she is not drawn for a fifth of a second, as while the game redraws her. The hug waits for her,
-    /// and his arms and body stay as they were: they do not drop to the animation and ease in again.
-    /// </summary>
+    /// <summary> A hug in full; she is not drawn for a fifth of a second, as while the game redraws her. </summary>
     private static void Redrawn(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -313,7 +283,7 @@ internal static class HugSteadyTests
             Count(world, "Aria Vale lets go of the hug", from) == 0 && Count(world, "Aria Vale hugs", from) == 0 && a.HugWeight > 0.95f && b.HugWeight > 0.9f);
     }
 
-    /// <summary> A hug in full; she goes and is not drawn again. His arms stay a moment, then come away at the hug's pace. </summary>
+    /// <summary> A hug in full; she goes and is not drawn again. </summary>
     private static void GoneForGood(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -336,10 +306,7 @@ internal static class HugSteadyTests
             ended.Contains("gone", StringComparison.Ordinal) && most < 0.04f && a.HugPartner == null && one.PoseIsUntouched(out _));
     }
 
-    /// <summary>
-    /// She walks up to him and they hug; his right hand takes hold from 60 cm. It does not hold her hand for half a
-    /// second on the way and let go again as the arms go round: no hold forms at all, the hug comes first.
-    /// </summary>
+    /// <summary> She walks up to him and they hug; his right hand takes hold from 60 cm. </summary>
     private static void WalkUpNoHold(T t, float yaw)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -380,7 +347,6 @@ internal static class HugSteadyTests
     /// <summary> Holding hands goes on as before between two who stand side by side, or where either has hugs off. </summary>
     private static void HoldsStillForm(T t)
     {
-        // Side by side, facing the same way, both with hugs on: his left hand and her right hand.
         using (var one = FakeCharacter.WithPlug(Vector3.Zero, 0f))
         using (var two = FakeCharacter.WithSockets(new Vector3(0.45f, 0f, 0f), 0f, 0.94f))
         {
@@ -393,7 +359,6 @@ internal static class HugSteadyTests
                 a.Hands[Left].Partner != null && a.Hands[Left].Weight > 0.5f);
         }
 
-        // Face to face 60 cm apart, as before a hug, but she has hugs off: the right hand takes hold.
         using (var one = FakeCharacter.WithPlug(Vector3.Zero, 0f))
         using (var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.62f), 180f, 0.94f))
         {
@@ -405,7 +370,6 @@ internal static class HugSteadyTests
             t.Check($"hug steady: face to face close with hugs off on her side, his right hand still takes hold ({(a.Hands[Right].Partner != null ? "holding" : "not holding")})",
                 a.Hands[Right].Partner != null && a.Hands[Right].Weight > 0.5f);
 
-            // And with hugs on for both, standing so, no hold forms: a hug is about to happen.
             using var three = FakeCharacter.WithPlug(Vector3.Zero, 0f);
             using var four = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.62f), 180f, 0.94f);
             var (world2, c, _) = FieldScene(three, four);

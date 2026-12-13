@@ -11,15 +11,9 @@ using Entwine.Pairs;
 
 namespace Entwine.Preview;
 
-// Line up through the whole plugin, the way it ends when Entwine is switched off (nothing on either body jumps), and
-// a line-up that is on while one of two paired plugins starts anew (both screens agree again).
 internal static unsafe partial class PairingChecks
 {
-    /// <summary>
-    /// Lined up face to face with the plug in, Entwine is switched off: the plug eases out against Mira where she is
-    /// drawn, and only then does her drawing ease back to where the game has her. The same with Mira really standing
-    /// there, for how much the plug moves anyway. A companion lined up eases back with the line-up, not at once.
-    /// </summary>
+    /// <summary> Lined up face to face with the plug in, Entwine is switched off. </summary>
     private static void LineUpSwitchedOff()
     {
         var log = new List<string>();
@@ -46,7 +40,6 @@ internal static unsafe partial class PairingChecks
                 && lined.Gone is > 0f and < 1.5f && lined.ShowedWhileEasing
                 && said.Length == 1 && said[0] == "line-up: switched off (Entwine is off), with Mira Sol");
 
-            // Fully off, as the deformer runs a frame once nothing eases out any more: whatever is left stops at once.
             using (var scene = new LineUpScene(adult: false))
             {
                 scene.Card().LineUp.Toggle!();
@@ -58,14 +51,12 @@ internal static unsafe partial class PairingChecks
                     !left.On && !left.Showing && !scene.Tools.LineUpShowing);
             }
 
-            // A companion: asked to stand part of the way every frame as the line-up eases out, never let go of at once.
             using (var scene = new LineUpScene(adult: false, SetupSource.Debug, companion: true))
             {
                 scene.Card().LineUp.Toggle!();
                 scene.Frames(30);
                 var asks = (System.Collections.IDictionary)typeof(CompanionService).GetField("lineUpAsks", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(scene.Game.Companions)!;
 
-                // What one frame asks of it: the weight, or -1 for nothing asked this frame.
                 float AskedNow()
                 {
                     asks.Remove("Lina");
@@ -100,7 +91,6 @@ internal static unsafe partial class PairingChecks
         game.Plugin.Intimate.Pace = new CountedPace();
         if (really)
         {
-            // Mira really stands where the line-up would draw her: 12 cm ahead, facing Aria, 5 cm up.
             scene.Hers.Place(new Vector3(0f, 0.05f, 0.12f), 180f, 1f);
         }
         else
@@ -158,12 +148,7 @@ internal static unsafe partial class PairingChecks
         return (isIn, depth, worst, root, rootWhilePlug, away, gone, showed);
     }
 
-    /// <summary>
-    /// Two paired plugins with pets and holds off, adult content and intimate mode off: Aria lines up, then Mira's
-    /// plugin starts anew, later Aria's, each long after the knock that went with the press (so the box read as a
-    /// plugin starts says nothing). Each time the screen still running notices the other went quiet and knocks again,
-    /// and both screens are lined up again within seconds, with the mailbox's real timings otherwise.
-    /// </summary>
+    /// <summary> Two paired plugins with pets and holds off, adult content and intimate mode off. </summary>
     private static void LineUpRestartWhileOn()
     {
         var fresh = PairSync.KnockFresh;
@@ -199,7 +184,6 @@ internal static unsafe partial class PairingChecks
 
             bool Agree(bool lined) => two.Aria.Plugin.Tools.LineUpWith("Mira Sol")?.On == lined && two.Mira.Plugin.Tools.LineUpWith("Aria Vale")?.On == lined;
 
-            // Mira's plugin starts anew: the screen still running, Aria's, knocks again once Mira's has gone quiet.
             two.RestartMira();
             var watch = Stopwatch.StartNew();
             var miraBack = two.Until(() => Agree(true), 20000);
@@ -207,7 +191,6 @@ internal static unsafe partial class PairingChecks
             var miraStayed = two.Until(() => !Agree(true), 3000) == false;
             var miraCard = two.Mira.Plugin.Tools.ViewOf(two.Mira.Plugin.Tools.Who());
 
-            // Then Aria's, the one who pressed: Mira's screen knocks, and Aria's takes the line-up from it.
             two.RestartAria();
             watch.Restart();
             var ariaBack = two.Until(() => Agree(true), 20000);
@@ -221,7 +204,6 @@ internal static unsafe partial class PairingChecks
                 ready && on && miraBack && miraStayed && ariaBack && ariaStayed && miraMs < PairService.LineUpUnheard.TotalMilliseconds + 4000
                 && ariaMs < PairService.LineUpUnheard.TotalMilliseconds + 4000 && miraCard.LineUp.On && ariaCard.LineUp.On && knocks == 2);
 
-            // Let go on one screen: both let go, and after a while with nothing changed neither writes a live box.
             two.Mira.Plugin.Tools.ViewOf(two.Mira.Plugin.Tools.Who()).LineUp.Toggle!();
             var off = two.Until(() => Agree(false), 6000);
             Check("line up on, after the restarts: Mira lets go and both screens let go", off);

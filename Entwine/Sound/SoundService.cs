@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Game.Config;
@@ -9,64 +10,36 @@ using NAudio.Wave.SampleProviders;
 
 namespace Entwine.Sound;
 
-/// <summary> What a sound is for: a stroke at its deepest point, the same in a mouth, a pulse of a climax. </summary>
-internal enum SoundKind
-{
-    Plap,
-    Mouth,
-    Cum,
-}
-
-/// <summary>
-/// Intimate mode's sounds, played by the plugin itself on this computer: one plap for each stroke at its deepest point
-/// (see <see cref="StrokeBeat"/>), so they keep to the pace, and a gush for each pulse of a climax. For each kind the user
-/// picks in the settings: their own files (<see cref="SoundFiles"/>), none, or the default: a mod's own through
-/// Penumbra at <see cref="PathOf"/> (the way an animation mod adds its own sound file), else the stand-ins of
-/// <see cref="SoundSynth"/>. As loud as the game's own sound effects, times the user's own volume; silent where the
-/// game is muted, or in the background while the game does not play sounds there. Any error switches it off for the
-/// session with one line in the log; nothing of the game is touched.
-/// </summary>
+/// <summary> Intimate mode's sounds, played by the plugin itself on this computer. </summary>
 internal sealed class SoundService : IDisposable
 {
-    public const int MixRate = 48000;
+    public const int MixRate = SoundVoice.MixRate;
 
     /// <summary> At the most this many sounds at once; more are left out. </summary>
     private const int MostVoices = 24;
 
-    /// <summary> How often the game's volume and the mods' sound files are looked at again, in seconds. </summary>
+    /// <summary> How often the game's volume and the user's sound files are looked at again, in seconds. </summary>
     private const float LookEvery = 2f;
 
-    private const string PenumbraResolve = "Penumbra.ResolveGameObjectPath";
+    /// <summary> What the settings say while Entwine's own sounds play. </summary>
+    private const string Own = "Entwine's own";
 
-    /// <summary> What the settings say while the stand-ins play. </summary>
-    private const string StandIn = "Entwine's stand-in";
-
-    /// <summary> The same, when the user's own files were picked but none could be played. </summary>
-    private const string StandInForFiles = "Entwine's stand-in (your files could not be played)";
-
-    /// <summary> Where a mod puts its own sound of each kind. </summary>
-    public static string PathOf(SoundKind kind) => kind switch
-    {
-        SoundKind.Plap => "sound/entwine/plap.scd",
-        SoundKind.Mouth => "sound/entwine/mouth.scd",
-        _ => "sound/entwine/cum.scd",
-    };
-
+    /// <summary> One kind's sounds as they play now. </summary>
     private sealed class Bank
     {
-        /// <summary> The clips played now, ready for the mixer; swapped whole when a mod's file comes or goes. </summary>
+        /// <summary> The clips, ready for the mixer; swapped whole when the choice or a file changes. </summary>
         public volatile float[][] Clips = [];
 
-        /// <summary> What they came from: a file and when it was written, or the stand-ins. </summary>
+        /// <summary> What they came from: the files and when each was written, Entwine's own, or nothing. </summary>
         public string From = string.Empty;
 
         /// <summary> The same in a few words, for the settings. </summary>
-        public volatile string Said = StandIn;
-
-        /// <summary> The log was told the user's own files are gone: not again until some are there. </summary>
-        public bool FilesGoneSaid;
+        public volatile string Said = Own;
 
         public volatile bool Loading;
+
+        /// <summary> The clip played last: not the same one twice in a row. </summary>
+        public int Last = -1;
     }
 
     private readonly Plugin plugin;
@@ -78,70 +51,57 @@ internal sealed class SoundService : IDisposable
     private volatile float volume = 1f;
     private volatile bool silent;
     private volatile bool broken;
+    private volatile bool lost;
     private int random = Environment.TickCount;
 
-    public SoundService(Plugin plugin)
-    {
-        this.plugin = plugin;
-        for (var k = 0; k < banks.Length; k++)
-            banks[k].Clips = Ready(Synth((SoundKind)k));
-    }
+    /// <summary> How many sounds play right now: counted here, the mixer's own list is the audio thread's. </summary>
+    private int voices;
+
+    public SoundService(Plugin plugin) => this.plugin = plugin;
 
     /// <summary> True while sounds may play at all: switched on, adult content on, intimate mode on. </summary>
-    /// <summary> Sounds are held back for now: nothing plays, nothing is read, and their settings are not shown. </summary>
-    internal static readonly bool Playable = false;
-
     public bool On
     {
         get
         {
             var config = plugin.Configuration;
-            return Playable && !broken && config.IntimateSounds && config.AdultContent && config.IntimateMode;
+            return !broken && config.IntimateSounds && config.AdultContent && config.IntimateMode;
         }
     }
 
-    /// <summary> Looks at the sound files again at the next tick: the user picked other ones. </summary>
+    /// <summary> Looks at the choices and the files again at the next tick: the user changed something. </summary>
     public void Refresh() => lookIn = 0f;
 
     /// <summary> Plays one sound of a kind at full strength, for the settings' button: on the game's own thread. </summary>
     public void Try(SoundKind kind)
     {
-        if (!On)
-            return;
-
-        try
-        {
-            ReadGameVolume();
-            Look(kind);
-        }
-        catch (Exception e)
-        {
-            Break(e);
-            return;
-        }
-
+        Refresh();
+        Tick(0f);
         Play(kind, 1f);
     }
 
-    /// <summary> What one kind plays now, in a few words for the settings: "2 of your sounds", "a mod's", "Entwine's stand-in", "off". </summary>
+    /// <summary> What one kind plays now, in a few words for the settings: "2 of your sounds", "Entwine's own", "off". </summary>
     public string Playing(SoundKind kind) => banks[(int)kind].Said;
 
-    /// <summary> Once a frame on the game's own thread: the game's volume, and whether a mod's sound file came or went. </summary>
+    /// <summary> Once a frame on the game's own thread: now and then, the game's volume and what each kind plays. </summary>
     public void Tick(float dt)
     {
-        if (broken || !On)
-            return;
-
         lookIn -= dt;
-        if (lookIn > 0f)
+        if (broken || lookIn > 0f)
             return;
 
         lookIn = LookEvery;
+        if (!On)
+        {
+            Close();
+            return;
+        }
+
         try
         {
             ReadGameVolume();
-            for (var k = 0; k < banks.Length; k++)
-                Look((SoundKind)k);
+            foreach (var kind in Enum.GetValues<SoundKind>())
+                Look(kind);
         }
         catch (Exception e)
         {
@@ -149,10 +109,7 @@ internal sealed class SoundService : IDisposable
         }
     }
 
-    /// <summary>
-    /// Plays one sound, from any thread: <paramref name="strength"/> 0 to 1 sets how loud, within the user's volume.
-    /// Nothing while switched off, muted or broken.
-    /// </summary>
+    /// <summary> Plays one sound, from any thread: <paramref name="strength"/> 0 to 1 sets how loud and how bright, within the user's volume. </summary>
     public void Play(SoundKind kind, float strength)
     {
         if (!On || silent)
@@ -160,26 +117,23 @@ internal sealed class SoundService : IDisposable
 
         try
         {
-            var clips = banks[(int)kind].Clips;
-            if (clips.Length == 0)
-                return;
-
-            var mix = Mixer();
-            if (mix == null)
+            var bank = banks[(int)kind];
+            var clips = bank.Clips;
+            var loudness = volume * plugin.Configuration.IntimateVolume;
+            if (clips.Length == 0 || loudness <= 0.001f || Volatile.Read(ref voices) >= MostVoices)
                 return;
 
             var pick = Next();
-            var clip = clips[(int)((uint)pick % (uint)clips.Length)];
-            var rate = 0.95f + 0.1f * ((pick >> 8 & 0xFF) / 255f);
-            var gain = volume * plugin.Configuration.IntimateVolume * (0.35f + 0.65f * Math.Clamp(strength, 0f, 1f));
-            if (gain <= 0.001f)
-                return;
-
+            var index = (int)((uint)pick % (uint)clips.Length);
+            if (clips.Length > 1 && index == bank.Last)
+                index = (index + 1) % clips.Length;
+            bank.Last = index;
+            var rate = 0.94f + 0.12f * ((pick >> 8 & 0xFF) / 255f);
             lock (gate)
             {
-                if (CountVoices(mix) >= MostVoices)
-                    return;
-                mix.AddMixerInput(new Voice(clip, rate, gain));
+                var mix = Mixer();
+                Interlocked.Increment(ref voices);
+                mix.AddMixerInput(new Voice(new SoundVoice(clips[index], rate, loudness, strength)));
             }
         }
         catch (Exception e)
@@ -188,47 +142,80 @@ internal sealed class SoundService : IDisposable
         }
     }
 
-    public void Dispose()
+    public void Dispose() => Close();
+
+    /// <summary> Lets the sound card go: opened again when the next sound plays. </summary>
+    private void Close()
     {
+        WaveOutEvent? was;
         lock (gate)
+        {
+            (was, output, mixer, lost) = (output, null, null, false);
+        }
+
+        try
+        {
+            was?.Stop();
+            was?.Dispose();
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    /// <summary> The mix the sounds go into, inside the gate. </summary>
+    private MixingSampleProvider Mixer()
+    {
+        if (mixer != null && !lost)
+            return mixer;
+
+        var was = output;
+        (output, lost, voices) = (null, false, 0);
+        var mix = new MixingSampleProvider(WaveFormat.CreateIeeeFloatWaveFormat(MixRate, 2)) { ReadFully = true };
+        mix.MixerInputEnded += (_, _) => Interlocked.Decrement(ref voices);
+        mixer = mix;
+        Task.Run(() =>
         {
             try
             {
-                output?.Stop();
-                output?.Dispose();
+                was?.Dispose();
             }
             catch (Exception)
             {
-                // Going away: nothing to tell.
             }
 
-            output = null;
-            mixer = null;
-        }
-    }
+            try
+            {
+                var card = new WaveOutEvent { DesiredLatency = 60, NumberOfBuffers = 3 };
+                card.PlaybackStopped += (_, stopped) =>
+                {
+                    if (!ReferenceEquals(output, card))
+                        return;
 
-    private MixingSampleProvider? Mixer()
-    {
-        lock (gate)
-        {
-            if (mixer != null)
-                return mixer;
+                    lost = true;
+                    FileLog.Write($"sounds: the output stopped ({stopped.Exception?.Message ?? "no reason given"}); opened again with the next sound");
+                };
+                card.Init(mix);
+                lock (gate)
+                {
+                    if (!ReferenceEquals(mixer, mix))
+                    {
+                        card.Dispose();
+                        return;
+                    }
 
-            mixer = new MixingSampleProvider(WaveFormat.CreateIeeeFloatWaveFormat(MixRate, 2)) { ReadFully = true };
-            output = new WaveOutEvent { DesiredLatency = 90, NumberOfBuffers = 3 };
-            output.Init(mixer);
-            output.Play();
-            FileLog.Write("sounds: playing through the computer's default output");
-            return mixer;
-        }
-    }
+                    output = card;
+                }
 
-    private static int CountVoices(MixingSampleProvider mix)
-    {
-        var count = 0;
-        foreach (var _ in mix.MixerInputs)
-            count++;
-        return count;
+                card.Play();
+                FileLog.Write("sounds: playing through the computer's default output");
+            }
+            catch (Exception e)
+            {
+                Break(e);
+            }
+        });
+        return mix;
     }
 
     private int Next()
@@ -251,180 +238,91 @@ internal sealed class SoundService : IDisposable
         silent = masterOff || effectsOff || (!front && !always);
     }
 
-    /// <summary> Whether a mod gives its own sound of this kind; when that changes, its clips are read off the game's thread. </summary>
+    /// <summary> What one kind should play, by the user's choice; when that changed, it is made or read off the game's thread. </summary>
     private void Look(SoundKind kind)
     {
         var bank = banks[(int)kind];
         if (bank.Loading)
             return;
 
-        // The user's own choice first: none of this kind, or their own files where any of them is still there.
-        var config = plugin.Configuration;
-        var source = config.SourceOf(kind);
-        if (source == SoundSource.Off)
+        var choice = plugin.Configuration.SoundsOf(kind);
+        var files = new List<string>();
+        var from = "own";
+        if (choice.Source == SoundSource.Off)
         {
-            if (bank.From != "off")
+            from = "off";
+        }
+        else if (choice.Source == SoundSource.Files)
+        {
+            var stamp = new StringBuilder("files:");
+            foreach (var file in choice.Files.ToArray())
             {
-                (bank.From, bank.Clips, bank.Said) = ("off", [], "off");
-                FileLog.Write($"sounds: {Name(kind)}: off");
+                if (files.Count >= SoundFiles.MostFiles || string.IsNullOrWhiteSpace(file) || !Path.IsPathRooted(file) || !File.Exists(file))
+                    continue;
+
+                files.Add(file);
+                stamp.Append(file).Append('|').Append(File.GetLastWriteTimeUtc(file).Ticks).Append(';');
             }
 
-            return;
-        }
-
-        if (source == SoundSource.Files && LookAtFiles(kind, bank, config.FilesOf(kind)))
-            return;
-
-        var path = PathOf(kind);
-        var file = string.Empty;
-        try
-        {
-            file = Plugin.PluginInterface.GetIpcSubscriber<string, int, string>(PenumbraResolve).InvokeFunc(path, 0) ?? string.Empty;
-        }
-        catch (Exception)
-        {
-            // No Penumbra: the game's own files only.
-        }
-
-        string from;
-        byte[]? bytes = null;
-        if (file.Length > 0 && Path.IsPathRooted(file) && File.Exists(file))
-        {
-            from = $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}";
-        }
-        else if (Plugin.Data.FileExists(path))
-        {
-            from = $"game:{path}";
-            bytes = Plugin.Data.GetFile(path)?.Data;
-        }
-        else
-        {
-            from = "stand-in";
+            from = files.Count > 0 ? stamp.ToString() : "own, the files are gone";
         }
 
         if (from == bank.From)
             return;
 
         bank.From = from;
-        if (from == "stand-in")
+        if (from == "off")
         {
-            (bank.Clips, bank.Said) = (Ready(Synth(kind)), StandIn);
-            FileLog.Write($"sounds: {Name(kind)}: Entwine's stand-in (a Penumbra mod can give its own at {path})");
+            (bank.Clips, bank.Said) = ([], "off");
+            FileLog.Write($"sounds: {Name(kind)}: off");
             return;
         }
 
         bank.Loading = true;
-        var name = bytes != null ? path : Path.GetFileName(file);
-        Task.Run(() =>
-        {
-            try
-            {
-                // A mod's file is read as the user's own are: no larger than they may be, each sound cut to their length.
-                var said = new List<string>();
-                var data = bytes ?? (new FileInfo(file).Length <= SoundFiles.MostBytes ? File.ReadAllBytes(file) : null);
-                if (data == null)
-                    said.Add($"larger than {SoundFiles.MostBytes / (1024 * 1024)} MB");
-                var clips = data != null ? SoundFiles.Read(data, said) : [];
-                foreach (var line in said)
-                    FileLog.Write($"sounds: {Name(kind)} from {name}: {line}");
-                if (clips.Count == 0)
-                {
-                    (bank.Clips, bank.Said) = (Ready(Synth(kind)), StandIn);
-                    FileLog.Write($"sounds: {Name(kind)}: nothing playable in {name}, Entwine's stand-in instead");
-                }
-                else
-                {
-                    (bank.Clips, bank.Said) = (Ready(clips), "a mod's");
-                    FileLog.Write($"sounds: {Name(kind)}: {clips.Count} sound(s) from {name}");
-                }
-            }
-            catch (Exception e)
-            {
-                (bank.Clips, bank.Said) = (Ready(Synth(kind)), StandIn);
-                FileLog.Write($"sounds: {Name(kind)}: {name} could not be read ({e.GetType().Name}: {e.Message}), Entwine's stand-in instead");
-            }
-            finally
-            {
-                bank.Loading = false;
-            }
-        });
+        Task.Run(() => Load(kind, bank, files, choice.Source == SoundSource.Files));
     }
 
-    /// <summary>
-    /// The user's own files for one kind: read off the game's thread when they changed. False when none of them is
-    /// there any more, so the default plays instead; true otherwise, also while they are being read.
-    /// </summary>
-    private bool LookAtFiles(SoundKind kind, Bank bank, List<string> picked)
+    /// <summary> Reads the user's files for one kind, or makes Entwine's own where there are none or none can be played. </summary>
+    private static void Load(SoundKind kind, Bank bank, List<string> files, bool picked)
     {
-        var there = new List<string>();
-        var stamp = new System.Text.StringBuilder("files:");
-        foreach (var file in picked.ToArray())
+        var clips = new List<SoundClip>();
+        try
         {
-            if (there.Count >= SoundFiles.MostFiles || string.IsNullOrWhiteSpace(file) || !Path.IsPathRooted(file) || !File.Exists(file))
-                continue;
-
-            there.Add(file);
-            stamp.Append(file).Append('|').Append(File.GetLastWriteTimeUtc(file).Ticks).Append(';');
+            foreach (var file in files)
+            {
+                var said = new List<string>();
+                clips.AddRange(SoundFiles.ReadFile(file, said, Mp3));
+                foreach (var line in said)
+                    FileLog.Write($"sounds: {Name(kind)} from {Path.GetFileName(file)}: {line}");
+            }
+        }
+        catch (Exception e)
+        {
+            clips.Clear();
+            FileLog.Write($"sounds: {Name(kind)}: your files could not be read ({e.GetType().Name}: {e.Message})");
         }
 
-        if (there.Count == 0)
+        try
         {
-            // The default is looked at instead, as if no files were picked.
-            if (!bank.FilesGoneSaid)
+            if (clips.Count > 0)
             {
-                bank.FilesGoneSaid = true;
-                FileLog.Write($"sounds: {Name(kind)}: none of your files is there, the default plays instead");
+                (bank.Clips, bank.Said) = (Ready(clips), clips.Count == 1 ? "1 of your sounds" : $"{clips.Count} of your sounds");
+                FileLog.Write($"sounds: {Name(kind)}: {clips.Count} sound(s) from your {files.Count} file(s)");
             }
-
-            return false;
+            else
+            {
+                (bank.Clips, bank.Said) = (Ready(SoundSynth.Make(kind)), picked ? $"{Own} (your files could not be played)" : Own);
+                FileLog.Write($"sounds: {Name(kind)}: Entwine's own{(picked ? ", none of your files could be played" : string.Empty)}");
+            }
         }
-
-        bank.FilesGoneSaid = false;
-        var from = stamp.ToString();
-        if (from == bank.From)
-            return true;
-
-        bank.From = from;
-        bank.Loading = true;
-        Task.Run(() =>
+        catch (Exception e)
         {
-            try
-            {
-                var clips = new List<SoundClip>();
-                foreach (var file in there)
-                {
-                    var said = new List<string>();
-                    var size = new FileInfo(file).Length;
-                    var read = size <= SoundFiles.MostBytes ? SoundFiles.Read(File.ReadAllBytes(file), said, Mp3) : [];
-                    if (size > SoundFiles.MostBytes)
-                        said.Add($"larger than {SoundFiles.MostBytes / (1024 * 1024)} MB");
-                    foreach (var line in said)
-                        FileLog.Write($"sounds: {Name(kind)} from {Path.GetFileName(file)}: {line}");
-                    clips.AddRange(read);
-                }
-
-                if (clips.Count == 0)
-                {
-                    (bank.Clips, bank.Said) = (Ready(Synth(kind)), StandInForFiles);
-                    FileLog.Write($"sounds: {Name(kind)}: none of your {there.Count} file(s) could be played, Entwine's stand-in instead");
-                }
-                else
-                {
-                    (bank.Clips, bank.Said) = (Ready(clips), clips.Count == 1 ? "1 of your sounds" : $"{clips.Count} of your sounds");
-                    FileLog.Write($"sounds: {Name(kind)}: {clips.Count} sound(s) from your {there.Count} file(s)");
-                }
-            }
-            catch (Exception e)
-            {
-                (bank.Clips, bank.Said) = (Ready(Synth(kind)), StandInForFiles);
-                FileLog.Write($"sounds: {Name(kind)}: your files could not be read ({e.GetType().Name}: {e.Message}), Entwine's stand-in instead");
-            }
-            finally
-            {
-                bank.Loading = false;
-            }
-        });
-        return true;
+            FileLog.Write($"sounds: {Name(kind)}: could not be made ready ({e.GetType().Name}: {e.Message})");
+        }
+        finally
+        {
+            bank.Loading = false;
+        }
     }
 
     /// <summary> An MP3, by Windows' own decoder: null where that is not there or the file is not right. </summary>
@@ -435,18 +333,13 @@ internal sealed class SoundService : IDisposable
             using var reader = new Mp3FileReaderBase(new MemoryStream(data), format => new AcmMp3FrameDecompressor(format));
             var provider = reader.ToSampleProvider();
             var channels = provider.WaveFormat.Channels;
-            var rate = provider.WaveFormat.SampleRate;
-            var most = (long)(rate * SoundFiles.MostSeconds) * channels;
+            var most = (int)(provider.WaveFormat.SampleRate * SoundFiles.MostSeconds) * channels;
             var samples = new List<float>();
             var buffer = new float[4096 * Math.Max(channels, 1)];
             int read;
             while (samples.Count < most && (read = provider.Read(buffer, 0, buffer.Length)) > 0)
-            {
-                for (var k = 0; k < read && samples.Count < most; k++)
-                    samples.Add(buffer[k]);
-            }
-
-            return samples.Count > 0 ? new SoundClip(samples.ToArray(), channels, rate) : null;
+                samples.AddRange(buffer.AsSpan(0, Math.Min(read, most - samples.Count)));
+            return samples.Count > 0 ? new SoundClip(samples.ToArray(), channels, provider.WaveFormat.SampleRate) : null;
         }
         catch (Exception)
         {
@@ -455,13 +348,6 @@ internal sealed class SoundService : IDisposable
     }
 
     private static string Name(SoundKind kind) => kind switch { SoundKind.Plap => "plaps", SoundKind.Mouth => "mouth", _ => "climax" };
-
-    private static List<SoundClip> Synth(SoundKind kind) => kind switch
-    {
-        SoundKind.Plap => SoundSynth.Plaps(),
-        SoundKind.Mouth => SoundSynth.Mouth(),
-        _ => SoundSynth.Cum(),
-    };
 
     private static float[][] Ready(List<SoundClip> clips)
     {
@@ -483,34 +369,14 @@ internal sealed class SoundService : IDisposable
 
         broken = true;
         FileLog.Write($"sounds: off for this session ({e.GetType().Name}: {e.Message}); everything else goes on");
-        Dispose();
+        Close();
     }
 
-    /// <summary> One clip playing once, a little faster or slower, at a set loudness: done when it has played out. </summary>
-    private sealed class Voice(float[] clip, float rate, float gain) : ISampleProvider
+    /// <summary> A sound in the mix. </summary>
+    private sealed class Voice(SoundVoice voice) : ISampleProvider
     {
-        private double at;
-
         public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(MixRate, 2);
 
-        public int Read(float[] buffer, int offset, int count)
-        {
-            var frames = clip.Length / 2;
-            var written = 0;
-            while (written + 1 < count)
-            {
-                var i = (int)at;
-                if (i + 1 >= frames)
-                    break;
-
-                var t = (float)(at - i);
-                buffer[offset + written] = (clip[i * 2] + (clip[(i + 1) * 2] - clip[i * 2]) * t) * gain;
-                buffer[offset + written + 1] = (clip[i * 2 + 1] + (clip[(i + 1) * 2 + 1] - clip[i * 2 + 1]) * t) * gain;
-                written += 2;
-                at += rate;
-            }
-
-            return written;
-        }
+        public int Read(float[] buffer, int offset, int count) => voice.Read(buffer, offset, count);
     }
 }

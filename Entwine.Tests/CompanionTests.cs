@@ -6,12 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Companions, as far as they can be judged without the game: how one finds its way to its spot beside the user
-/// (arriving, keeping its distance, standing still when the user does, speed and turning that never jump, being put
-/// on its spot when it is left behind), that several get spots of their own, what counts as a name, what is kept of
-/// a saved list, and which emotes there are to play and to copy.
-/// </summary>
+/// <summary> Companions, as far as they can be judged without the game: how one finds its way to its spot beside the user (arriving. </summary>
 internal static class CompanionTests
 {
     private const float Frame = 1f / 60f;
@@ -115,14 +110,12 @@ internal static class CompanionTests
         t.Check("companions: the next gets the lowest spot nobody has", FollowSpots.FirstFree([0, 2]) == 1);
         t.Check("companions: a spot that came free is taken again", FollowSpots.FirstFree([1, 2, 3]) == 0);
 
-        // Turning on the spot does not move the spots: the heading is the way the user walks.
         var heading2 = new Heading();
         heading2.Update(user, 0f, Frame);
         for (var i = 0; i < 120; i++)
             heading2.Update(user, i * 0.05f, Frame);
         t.Near("companions: turning on the spot leaves the heading alone", heading2.Angle, 0f, 1e-5f);
 
-        // Walking another way brings it round, at a pace.
         var at = user;
         var before = heading2.Angle;
         for (var i = 0; i < 6; i++)
@@ -140,7 +133,6 @@ internal static class CompanionTests
 
         t.Near("companions: and it ends up the way the user walks", heading2.Angle, MathF.PI / 2f, 1e-3f);
 
-        // A jump across the map is not walking.
         heading2.Update(at + new Vector3(500f, 0f, 0f), 2f, Frame);
         t.Near("companions: after a jump across the map the heading is the way the user faces", heading2.Angle, 2f, 1e-5f);
         t.Near("companions: and the jump is no speed", heading2.Speed, 0f, 1e-5f);
@@ -158,7 +150,6 @@ internal static class CompanionTests
 
     private static void Arrives(T t)
     {
-        // From five metres off, with the user standing.
         var walk = Begin(companionAt: new Vector3(4f, 0f, -3f));
         var start = Flat(walk.SpotNow - walk.Steer.Position);
         walk.Run(6f, Vector3.Zero);
@@ -170,7 +161,6 @@ internal static class CompanionTests
         t.Check("companions: it was not put there, it walked", walk.Teleports == 0);
         t.Check($"companions: it keeps its distance from the user (nearest {walk.Nearest:F2} m)", walk.Nearest >= 1f);
 
-        // From every side, to every spot.
         var all = true;
         var nearest = float.MaxValue;
         for (var spot = 0; spot < FollowSpots.Count; spot++)
@@ -183,7 +173,6 @@ internal static class CompanionTests
                 all &= each.Steer.Arrived && Flat(each.SpotNow - each.Steer.Position) <= Steering.ArriveWithin && each.Steer.Speed == 0f;
             }
 
-            // Walking along with the user for a while, then both stop: how near does it ever come?
             var along = Begin(spot);
             along.Run(4f, new Vector3(0f, 0f, 2.4f));
             along.Run(3f, new Vector3(6f, 0f, 0f));
@@ -195,9 +184,6 @@ internal static class CompanionTests
         t.Check("companions: from every side it arrives on every spot and stands", all);
         t.Check($"companions: walking along it never crowds the user (nearest {nearest:F2} m)", nearest >= 0.9f);
 
-        // The user turns right round and walks back: its spot is now on their other side, straight through them.
-        // It lets the user pass, standing where it stood, and then goes round to its spot: on the move itself, it
-        // keeps its distance.
         var through = float.MaxValue;
         var roundAll = true;
         for (var spot = 0; spot < FollowSpots.Count; spot++)
@@ -209,26 +195,22 @@ internal static class CompanionTests
                 round.Run(2f, Vector3.Zero);
                 round.NearestMoving = float.MaxValue;
 
-                // A step back to turn the heading, then on at this pace, or standing.
                 round.Run(0.6f, new Vector3(0f, 0f, -2.4f));
                 round.Run(3f, new Vector3(0f, 0f, -pace));
                 round.Run(4f, Vector3.Zero);
                 roundAll &= round.Steer.Arrived && round.Teleports == 0;
                 through = MathF.Min(through, round.NearestMoving);
-
             }
         }
 
         t.Check("companions: when the user turns right round, it still gets to its spot on their other side", roundAll);
         t.Check($"companions: and goes round the user, not through them (nearest {through:F2} m)", through >= 0.9f);
 
-        // Standing right next to the user and sent to the far side of them: round, at a distance.
         var beside = Begin(companionAt: new Vector3(0f, 0f, 1.3f));
         beside.Run(5f, Vector3.Zero);
         t.Check($"companions: sent to the other side of a standing user it goes round at arm's length (nearest {beside.Nearest:F2} m)",
             beside.Steer.Arrived && beside.Nearest >= 0.9f);
 
-        // At frame rates from 20 to 240 a second it still arrives without overshooting.
         foreach (var rate in new[] { 20f, 30f, 144f, 240f })
         {
             var each = Begin(companionAt: new Vector3(-5f, 0f, 4f));
@@ -245,7 +227,6 @@ internal static class CompanionTests
         walk.Run(6f, Vector3.Zero);
         var (position, facing) = (walk.Steer.Position, walk.Steer.Facing);
 
-        // The user stands for a long while.
         var moved = 0f;
         var turned = 0f;
         for (var i = 0; i < 1200; i++)
@@ -259,7 +240,6 @@ internal static class CompanionTests
         t.Near("companions: nor does it turn", turned, 0f, 0f);
         t.Check("companions: and its legs stay idle", walk.Steer.Gait == Gait.Idle && walk.Steer.Speed == 0f);
 
-        // The user turns on the spot, all the way round: it stays where it is.
         for (var i = 0; i < 600; i++)
         {
             walk.Facing = i * 0.02f;
@@ -269,7 +249,6 @@ internal static class CompanionTests
 
         t.Near("companions: the user turning on the spot does not move it", moved, 0f, 0f);
 
-        // The user shuffles a little, back and forth, facing the way they came: it stays, and at most turns to look.
         walk.Facing = walk.Heading.Angle;
         var away = 0f;
         for (var i = 0; i < 600; i++)
@@ -281,7 +260,6 @@ internal static class CompanionTests
 
         t.Near("companions: the user shuffling a little does not move it", away, 0f, 0f);
 
-        // The user walks up to it, right up close, and round it: it stays where it stands, so the two can touch.
         var upTo = Begin();
         upTo.Run(1f, Vector3.Zero);
         var stood = upTo.Steer.Position;
@@ -290,7 +268,6 @@ internal static class CompanionTests
         var shifted = 0f;
         for (var i = 0; i < 400; i++)
         {
-            // Up to it until half a metre is left, then sideways round it for a while.
             var gap = Flat(upTo.Steer.Position - upTo.User);
             var step = gap > 0.5f && i < 200 ? toIt * 1.2f : i is >= 200 and < 260 ? new Vector3(toIt.Z, 0f, -toIt.X) * 1.2f : Vector3.Zero;
             upTo.Step(step);
@@ -300,20 +277,17 @@ internal static class CompanionTests
 
         t.Check($"companions: the user can walk right up to it (to {closest:F2} m) and round it, and it stays where it stands", closest < 0.55f && shifted == 0f);
 
-        // And when the user then walks off, it follows again.
         upTo.Run(3f, new Vector3(0f, 0f, 2.4f));
         upTo.Run(3f, Vector3.Zero);
         t.Check("companions: when the user then walks off, it follows again and takes its spot", Vector3.Distance(upTo.Steer.Position, stood) > 2f && upTo.Steer.Arrived
             && Flat(upTo.SpotNow - upTo.Steer.Position) <= Steering.ArriveWithin);
 
-        // A real step away, and it comes along.
         walk.Run(1.5f, new Vector3(0f, 0f, 2.4f));
         t.Check("companions: when the user walks off, it comes along", Vector3.Distance(walk.Steer.Position, position) > 1f);
     }
 
     private static void Eased(T t)
     {
-        // Standing, walking, running, a sharp turn, sprinting, a sudden stop.
         var walk = Begin();
         walk.Run(1f, Vector3.Zero);
         walk.Run(3f, new Vector3(0f, 0f, 2.4f));
@@ -329,14 +303,12 @@ internal static class CompanionTests
         t.Check("companions: through all of it, it was never put on its spot", walk.Teleports == 0);
         t.Check("companions: and at the end it stands on its spot", walk.Steer.Arrived && walk.Steer.Speed == 0f);
 
-        // From a stand it takes a moment to get going.
         var from = Begin(companionAt: new Vector3(0f, 0f, -8f));
         from.Step(Vector3.Zero);
         t.Check($"companions: the first frame from a stand is slow ({from.Steer.Speed:F2} m/s)", from.Steer.Speed <= Steering.Gather * Frame + 1e-4f);
         from.Run(0.3f, Vector3.Zero);
         t.Check($"companions: a third of a second later it is under way but not at speed ({from.Steer.Speed:F2} m/s)", from.Steer.Speed is > 1f and < 4f);
 
-        // And it slows into its spot instead of stopping dead.
         var into = Begin(companionAt: new Vector3(0f, 0f, -8f));
         var fastest = 0f;
         var lastMoving = 0f;
@@ -354,13 +326,11 @@ internal static class CompanionTests
 
     private static void KeepsUp(T t)
     {
-        // A user who walks: it walks along, on its spot or close behind it.
         var walking = Begin();
         walking.Run(8f, new Vector3(0f, 0f, 2.4f));
         t.Check($"companions: beside a walking user it walks ({walking.Steer.Speed:F2} m/s)", walking.Steer.Gait == Gait.Walk && MathF.Abs(walking.Steer.Speed - Steering.WalkSpeed) < 0.05f);
         t.Check($"companions: and closes up to half a metre from its spot ({walking.Steer.Distance:F2} m)", walking.Steer.Distance < 0.5f);
 
-        // A user who runs: it runs, at the user's speed, a little behind its spot.
         var running = Begin();
         running.Run(8f, new Vector3(0f, 0f, 6f));
         t.Check($"companions: behind a running user it runs ({running.Steer.Speed:F2} m/s)", running.Steer.Gait == Gait.Run && MathF.Abs(running.Steer.Speed - 6f) < 0.1f);
@@ -369,18 +339,15 @@ internal static class CompanionTests
         running.Run(4f, new Vector3(0f, 0f, 6f));
         t.Near("companions: that place does not drift while the user keeps running", running.Steer.Distance, held, 0.02f);
 
-        // A user who sprints: it goes faster than a run and still keeps up.
         var sprinting = Begin();
         sprinting.Run(10f, new Vector3(0f, 0f, 7.8f));
         t.Check($"companions: behind a sprinting user it keeps up ({sprinting.Steer.Speed:F2} m/s, {sprinting.Steer.Distance:F2} m behind its spot)",
             MathF.Abs(sprinting.Steer.Speed - 7.8f) < 0.1f && sprinting.Steer.Distance < Steering.FarBeyond && sprinting.Teleports == 0);
         t.Check("companions: sprinting along shows as a sprint", sprinting.Steer.Gait == Gait.Sprint);
 
-        // When the user stops it catches up and stands.
         running.Run(4f, Vector3.Zero);
         t.Check("companions: when the running user stops it catches up and stands", running.Steer.Arrived && running.Teleports == 0);
 
-        // It faces the way it goes.
         var facing = Begin();
         facing.Run(4f, new Vector3(6f, 0f, 0f));
         t.Near("companions: on the move it faces the way it goes", Steering.Wrap(facing.Steer.Facing - MathF.PI / 2f), 0f, 0.05f);
@@ -388,7 +355,6 @@ internal static class CompanionTests
 
     private static void Teleport(T t)
     {
-        // The user is suddenly far away: it is put on its spot at once.
         var walk = Begin();
         walk.Run(1f, Vector3.Zero);
         walk.User += new Vector3(0f, 0f, Steering.TeleportBeyond + 5f);
@@ -400,7 +366,6 @@ internal static class CompanionTests
         walk.Step(Vector3.Zero);
         t.Check("companions: the frame after, it is simply standing", !walk.Steer.Teleported);
 
-        // Just inside that distance it runs instead.
         var near = Begin();
         near.Run(1f, Vector3.Zero);
         near.User += new Vector3(0f, 0f, Steering.TeleportBeyond - 2f);
@@ -409,7 +374,6 @@ internal static class CompanionTests
         near.Run(6f, Vector3.Zero);
         t.Check("companions: and gets there within the five seconds it has", near.Teleports == 0 && near.Steer.Arrived);
 
-        // A user a little faster than it can go: far behind for five seconds on end, it is put on its spot.
         var mount = Begin();
         var (farAt, putAt, farthest) = (-1f, -1f, 0f);
         for (var time = 0f; time < 14f && putAt < 0f; time += Frame)
@@ -426,7 +390,6 @@ internal static class CompanionTests
         t.Check($"companions: far behind a user on a mount for five seconds, it is put on its spot ({putAt - farAt:F2} s after falling behind, {farthest:F1} m back)",
             farAt > 0f && putAt - farAt is > 4.9f and < 5.2f && farthest < Steering.TeleportBeyond);
 
-        // A user much faster: it never trails further than 20 m, and is put on its spot again and again.
         var fast = Begin();
         farthest = 0f;
         for (var time = 0f; time < 20f; time += Frame)
@@ -438,12 +401,10 @@ internal static class CompanionTests
         t.Check($"companions: behind a user much faster than it, it never trails further than 20 m ({farthest:F1} m, put on its spot {fast.Teleports} times)",
             farthest <= Steering.TeleportBeyond + 0.5f && fast.Teleports >= 3);
 
-        // Behind, but keeping up, is no reason: the running user above was never put anywhere.
         var keeping = Begin();
         keeping.Run(30f, new Vector3(0f, 0f, 7.8f));
         t.Check("companions: half a minute behind a sprinting user and it is never put anywhere", keeping.Teleports == 0);
 
-        // Nothing it is given can break it.
         var odd = Begin();
         odd.Steer.Follow(new Vector3(float.NaN, 0f, 0f), odd.User, 0f, Frame);
         odd.Steer.Follow(odd.SpotNow, odd.User, float.NaN, float.NaN);
@@ -455,7 +416,6 @@ internal static class CompanionTests
 
     private static void Turning(T t)
     {
-        // Arrived, with the user walking a little way round it (not far enough to follow): it turns to look.
         var walk = Begin();
         walk.Run(1f, Vector3.Zero);
         var position = walk.Steer.Position;
@@ -473,7 +433,6 @@ internal static class CompanionTests
         t.Check($"companions: turning to look is unhurried ({most:F2} radians a second)", most <= Steering.TurnStanding + 0.01f && most > 0.5f);
         t.Near("companions: and it turned without taking a step", Vector3.Distance(walk.Steer.Position, position), 0f, 0f);
 
-        // Already looking nearly at the user, it does not fidget.
         var still = walk.Steer.Facing;
         walk.User += new Vector3(0.05f, 0f, 0f);
         walk.Run(2f, Vector3.Zero);
@@ -486,7 +445,6 @@ internal static class CompanionTests
 
     private static void Staying(T t)
     {
-        // Told to stay while running: it slows to a stop and stands, whatever the user does.
         var walk = Begin();
         walk.Run(4f, new Vector3(0f, 0f, 6f));
         var speed = walk.Steer.Speed;
@@ -511,7 +469,6 @@ internal static class CompanionTests
             walk.Steer.Stay(Frame);
         t.Near("companions: staying, it does not move however far the user goes", Vector3.Distance(walk.Steer.Position, stayed), 0f, 0f);
 
-        // Called, it comes, also from close by, where an arrived companion would not bother.
         var close = Begin();
         close.Run(1f, Vector3.Zero);
         close.User += new Vector3(0.4f, 0f, 0f);
@@ -522,7 +479,6 @@ internal static class CompanionTests
         t.Check($"companions: called from close by it comes right to its spot (was {notBothered:F2} m off, now {Flat(close.SpotNow - close.Steer.Position):F2})",
             notBothered > 0.3f && Flat(close.SpotNow - close.Steer.Position) <= Steering.ArriveWithin && close.Steer.Arrived);
 
-        // The height it is given is kept; steering only ever moves it over the ground.
         var high = Begin();
         high.Steer.SetHeight(12.5f);
         high.Run(4f, new Vector3(0f, 0f, 6f));
@@ -544,7 +500,6 @@ internal static class CompanionTests
         t.Check("companions: between a run and a sprint it keeps the one it has (running)", Steering.NextGait(Gait.Run, 7.3f) == Gait.Run);
         t.Check("companions: between a run and a sprint it keeps the one it has (sprinting)", Steering.NextGait(Gait.Sprint, 7.3f) == Gait.Sprint);
 
-        // Coming to a stop from a run, its legs change at most three times: run, walk, idle.
         var walk = Begin();
         walk.Run(5f, new Vector3(0f, 0f, 6f));
         var changes = 0;
@@ -561,7 +516,6 @@ internal static class CompanionTests
 
         t.Check($"companions: from a run to a stand its legs change at most twice ({changes})", changes <= 2 && last == Gait.Idle);
 
-        // Running steadily, its legs do not flicker.
         var steady = Begin();
         steady.Run(3f, new Vector3(0f, 0f, 6f));
         changes = 0;
@@ -704,7 +658,6 @@ internal static class CompanionTests
 
         t.Check("companions: while the user plays nothing, nothing is copied", !mirror.Step(book, None(), out var play) && play == null);
 
-        // A wave: copied once, for as long as it shows.
         mirror.Step(book, Once(706), out play);
         t.Check("companions: the user waves and the companion is to wave", play is { Id: 16 });
         var again = false;
@@ -720,13 +673,11 @@ internal static class CompanionTests
         t.Check("companions: a second wave is copied again", play is { Id: 16 });
         mirror.Step(book, None(), out _);
 
-        // A dance with a lead-in: one emote, and stopped when the user stops.
         mirror.Step(book, Loop(569), out play);
         t.Check("companions: the user starts a dance and the companion is to dance", play is { Id: 101, Loops: true });
         mirror.Step(book, Loop(570), out play);
         t.Check("companions: going from the lead-in into the loop starts nothing anew", play == null);
 
-        // A wave on top of the dance, then back to the dance.
         mirror.Step(book, Once(706), out play);
         t.Check("companions: a wave on top of the dance is copied", play is { Id: 16 });
         var stopped = mirror.Step(book, Loop(570), out play);
@@ -734,12 +685,10 @@ internal static class CompanionTests
         t.Check("companions: when the user stops dancing, so does the companion", mirror.Step(book, None(), out play) && play == null);
         t.Check("companions: and that is said once", !mirror.Step(book, None(), out _));
 
-        // From one dance straight into another.
         mirror.Step(book, Loop(570), out _);
         mirror.Step(book, Loop(700), out play);
         t.Check("companions: from one dance straight into another, the other one is copied", play is { Id: 11 });
 
-        // Something no companion can play ends what was copied.
         t.Check("companions: an emote that is none to play ends the dance that was copied", mirror.Step(book, Loop(644), out play) && play == null);
 
         mirror.Step(book, Loop(570), out _);

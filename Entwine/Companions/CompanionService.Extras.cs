@@ -6,12 +6,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Character;
 
 namespace Entwine.Companions;
 
-/// <summary>
-/// Five things companions do besides the rest: they react when petted (a lean of the head into the hand, which the
-/// link engine does, and now and then a small happy emote), they walk hand in hand with the user, they find their way
-/// round walls with vnavmesh's paths, they answer the emote wheel, and they can wear a look from a file a friend saved.
-/// Each companion's share of it is kept here by the companion, and dropped when it goes.
-/// </summary>
+/// <summary> Five things companions do besides the rest: they react when petted (a lean of the head into the hand. </summary>
 internal sealed unsafe partial class CompanionService
 {
     /// <summary> What this file keeps for one companion. </summary>
@@ -58,8 +53,6 @@ internal sealed unsafe partial class CompanionService
     /// <summary> vnavmesh answers. </summary>
     internal bool PathsPresent => paths.Present;
 
-    // ---- every frame ----
-
     /// <summary> Before the companions are looked after this frame: the pets that landed since, each noted on the companion it landed on. </summary>
     private void TakePets(long tick)
     {
@@ -71,7 +64,6 @@ internal sealed unsafe partial class CompanionService
                 if (companion.Name != name)
                     continue;
 
-                // A pair's companion reacts as its owner set it to; the user's own as the user did.
                 var choice = companion.Pair is { } pair ? pair.State.Reacts : companion.Config.Reacts;
                 if (choice == CompanionReaction.Off)
                     break;
@@ -102,7 +94,6 @@ internal sealed unsafe partial class CompanionService
             runtime.HandInHandSide = runtime.HandInHand && extra.Side is { } right ? right ? 1 : -1 : 0;
         }
 
-        // The happy emote, once it is due, while it stands and plays nothing of its own.
         var free = there && companion.Loop == null && companion.Waiting == null && !companion.StandIn.Active && companion.Steer.Gait == Gait.Idle && companion.RiseUntil == 0;
         if (extra.Reaction.Due(tick, free))
         {
@@ -126,12 +117,7 @@ internal sealed unsafe partial class CompanionService
             McdfLook.Drop(companion.Name, file);
     }
 
-    // ---- moving: hand in hand, and round walls ----
-
-    /// <summary>
-    /// One frame of following, or coming to the user: beside the user's free hand when it walks hand in hand, otherwise
-    /// to its own spot, round walls by vnavmesh's paths when something is in the way.
-    /// </summary>
+    /// <summary> One frame of following, or coming to the user: beside the user's free hand when it walks hand in hand. </summary>
     private void FollowStep(Summoned companion, Vector3 user, float userFacing, Heading heading, float dt)
     {
         var extra = ExtraOf(companion);
@@ -183,10 +169,7 @@ internal sealed unsafe partial class CompanionService
         steer.Follow(spot, user, userFacing, dt, heading.Speed, via, extra.Path.WayLeft);
     }
 
-    /// <summary>
-    /// Which of the user's hands are free for this companion to hold: holding nobody else, on nobody, not in a hug or an
-    /// act. Read while the link engine is not at work; when it is just then, what was read last stands.
-    /// </summary>
+    /// <summary> Which of the user's hands are free for this companion to hold: holding nobody else, on nobody, not in a hug or an act. </summary>
     private (bool Right, bool Left) UserHandsFree(Summoned companion, (bool Right, bool Left) last, ref float beside, ref bool besideRead, float dt)
     {
         var mine = companion.Member?.Runtime;
@@ -217,9 +200,6 @@ internal sealed unsafe partial class CompanionService
                 }
             }
 
-            // As far beside the user as these two bodies hold hands at, by their shoulders and how high their hands hang;
-            // as for two of usual size while either is not read.
-            // Settled over a moment, as the walk bobs the shoulders with every step.
             if (user != null && mine != null && LinkEngine.HandInHandBody(user, out _, out _, out _) && LinkEngine.HandInHandBody(mine, out _, out _, out _))
             {
                 beside = HandInHand.BesideSettled(beside, HandInHand.BesideFor(user, mine), dt, !besideRead);
@@ -233,8 +213,6 @@ internal sealed unsafe partial class CompanionService
 
         return (right, left);
     }
-
-    // ---- the wheel ----
 
     /// <summary> The user's own companions that are out, for the wheel: each with whether it is picked in Entwine. </summary>
     internal List<(CompanionConfig Config, string Name, bool Picked)> WheelChoices()
@@ -277,12 +255,7 @@ internal sealed unsafe partial class CompanionService
         FileLog.Write($"companions: {companion.Name} is told to stay here (wheel)");
     });
 
-    // ---- a look from a file ----
-
-    /// <summary>
-    /// For a companion whose look is to come from a file, as what it wears or its body is about to go on: true while
-    /// the file is not read and with Penumbra yet. Then the plan waits, and goes on by itself once the file is ready.
-    /// </summary>
+    /// <summary> For a companion whose look is to come from a file, as what it wears or its body is about to go on: true while the file is not read and with Penumbra yet. </summary>
     private bool FileWaits(Summoned companion, LookPlan plan, long tick)
     {
         if (companion.Config.Look != CompanionLook.File)
@@ -349,7 +322,6 @@ internal sealed unsafe partial class CompanionService
         FileLog.Write($"companions: {companion.Name}: the look file is read in {(tick - file.StartedAt) / 1000f:F1} s: {header.Files.Count} files ({header.TotalBytes / 1048576f:F1} MB), {header.Swaps.Count} swaps"
                       + $"{(header.Glamourer.Length > 0 ? ", a Glamourer look" : ", no Glamourer look")}{(header.CustomizePlus.Length > 0 ? ", a Customize+ body" : string.Empty)}");
 
-        // Its mods first, then drawn anew with them, then what it wears and its body.
         var problem = McdfLook.GiveMods(companion.Name, file, companion.ObjectIndex);
         companion.CollectionProblem = problem;
         file.Ready = true;
@@ -360,7 +332,7 @@ internal sealed unsafe partial class CompanionService
             Redraw(companion, chara, "its look file's mods are with Penumbra", tick);
     }
 
-    /// <summary> Its look was changed or is tried again: a look file it no longer wears, or wears anew, goes. True when the companion is to be drawn again for that. </summary>
+    /// <summary> Its look was changed or is tried again: a look file it no longer wears, or wears anew, goes. </summary>
     private bool FileChanged(Summoned companion, bool again)
     {
         var extra = ExtraOf(companion);

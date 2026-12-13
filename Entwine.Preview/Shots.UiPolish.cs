@@ -9,10 +9,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// The title bars of the windows that have one, with Dalamud's own buttons in them, and the toasts: alone, two pair
-/// requests at once, and among the other kinds, in both looks and at two sizes, with the guide beside them.
-/// </summary>
+/// <summary> The title bars of the windows that have one, with Dalamud's own buttons in them, and the toasts. </summary>
 internal static partial class Shots
 {
     /// <summary> Where Dalamud draws the icon of its window menu inside the button, before scaling. </summary>
@@ -50,8 +47,6 @@ internal static partial class Shots
         return failed;
     }
 
-    // ---- title bars ----
-
     private static void TitleBars(Palette look, float scale, Action<string, bool> check)
     {
         var game = Populated();
@@ -73,7 +68,6 @@ internal static partial class Shots
             ("guide", guide, null),
         };
 
-        // Dalamud's own style puts the collapse button on the right; some people move it to the left in theirs.
         var shots = new List<(string Name, Window Window, Vector2? Size, bool Right)>();
         foreach (var (name, window, fixedSize) in windows)
         {
@@ -88,7 +82,6 @@ internal static partial class Shots
             var bar = TitleBarShot($"titlebar-{name}-{lookName}-{size}{side}", window, fixedSize * scale, scale, look, collapseRight);
             var where = $"{name}, {lookName} look, {size} %{(collapseRight ? string.Empty : ", collapse button on the left")}";
 
-            // Nothing of Dalamud's lies on the buttons ImGui draws itself, nor on one another.
             var edge = bar.Native.Count > 0 ? bar.Native[^1].Min.X : float.MaxValue;
             var apart = true;
             foreach (var (min, max) in bar.Dalamud)
@@ -103,7 +96,6 @@ internal static partial class Shots
                 check($"{where}: nothing of Dalamud's in the title bar", bar.Dalamud.Count == 0);
         }
 
-        // Dalamud shows its window menu while background blur alone is allowed, as it is unless a window turns it off.
         if (look == Palette.Entwine && scale == 1f)
         {
             var blurOnly = new Bare { AllowPinning = false, AllowClickthrough = false };
@@ -123,10 +115,7 @@ internal static partial class Shots
 
     private readonly record struct TitleBar((Vector2 Min, Vector2 Max) Window, List<(Vector2 Min, Vector2 Max)> Native, List<(Vector2 Min, Vector2 Max)> Dalamud);
 
-    /// <summary>
-    /// A window drawn with its close button, as Dalamud draws it, and the buttons Dalamud adds to the title bar drawn
-    /// where Dalamud puts them. Saves the window and, three times as big, the right end of its title bar.
-    /// </summary>
+    /// <summary> A window drawn with its close button, as Dalamud draws it, and the buttons Dalamud adds to the title bar drawn where Dalamud puts them. </summary>
     private static TitleBar TitleBarShot(string name, Window window, Vector2? size, float scale, Palette look, bool collapseRight = true)
     {
         var margin = 16f * scale;
@@ -138,7 +127,6 @@ internal static partial class Shots
             return FontPop.Instance;
         };
 
-        // Dalamud's own style puts the collapse button on the right, next to the close button.
         ImGui.GetStyle().WindowMenuButtonPosition = collapseRight ? ImGuiDir.Right : ImGuiDir.Left;
         Theme.Snap(look);
 
@@ -163,7 +151,6 @@ internal static partial class Shots
             }
         }
 
-        // A step of the guide fades in over a fifth of a second.
         Frames(8);
         System.Threading.Thread.Sleep(260);
         Frames(2);
@@ -178,16 +165,7 @@ internal static partial class Shots
         return bar;
     }
 
-    /// <summary>
-    /// Draws Dalamud's own title-bar buttons where Dalamud's window host puts them: the window menu first while pinning,
-    /// click-through or background blur is allowed (blur is on by default), then the window's own buttons, from the right edge leftward, each the text size
-    /// across and ItemInnerSpacing.X apart. Dalamud starts them a button and an inner spacing per button ImGui draws
-    /// itself (the close button, and the collapse button when it is on the right) from the edge, with no FramePadding.X
-    /// in front as ImGui keeps for its own. The icons are at four fifths of the text size, as Dalamud draws them.
-    /// Call inside the window, after its contents. Returns where each of them is, and ImGui's own: a square of the text
-    /// size round the middle of each of its signs, which sit one text size apart, FramePadding.X in from the edge.
-    /// Squares that do not overlap are signs that keep as far apart as they do in Dalamud's own windows.
-    /// </summary>
+    /// <summary> Draws Dalamud's own title-bar buttons where Dalamud's window host puts them. </summary>
     private static TitleBar DalamudTitleBar(Window window, ImFontPtr iconFont)
     {
         var style = ImGui.GetStyle();
@@ -198,7 +176,6 @@ internal static partial class Shots
         var top = pos.Y + style.FramePadding.Y;
         var collapse = (window.Flags & ImGuiWindowFlags.NoCollapse) == 0 && style.WindowMenuButtonPosition == ImGuiDir.Right;
 
-        // ImGui's own, from the right: close, then the collapse button.
         var native = new List<(Vector2 Min, Vector2 Max)>();
         var padNative = style.FramePadding.X;
         for (var i = 0; i < (collapse ? 2 : 1); i++)
@@ -230,8 +207,6 @@ internal static partial class Shots
         return new TitleBar((pos, pos + whole), native, dalamud);
     }
 
-    // ---- the guide ----
-
     /// <summary> The guide alone, with its title bar as Dalamud draws it, at a few of its steps, in both looks and at two sizes. </summary>
     private static void GuideLooks()
     {
@@ -256,19 +231,13 @@ internal static partial class Shots
         }
     }
 
-    /// <summary>
-    /// The guide alone, without the window its step points at: nothing noted, and nothing left from the pictures before.
-    /// Each picture's screen counts its frames from the start, so a place noted for another picture would otherwise
-    /// come back as an outline round nothing.
-    /// </summary>
+    /// <summary> The guide alone, without the window its step points at: nothing noted, and nothing left from the pictures before. </summary>
     private static void ForgetGuideMarks()
     {
         GuideMarks.Active = false;
         var marks = (System.Collections.IDictionary)typeof(GuideMarks).GetField("Marks", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
         marks.Clear();
     }
-
-    // ---- toasts ----
 
     private static void ToastLooks()
     {
@@ -293,14 +262,11 @@ internal static partial class Shots
                 });
             }
 
-            // Beside a window, to see that they belong together.
             ToastFamily($"toasts-beside-guide-{lookName}", look);
 
-            // The mouse on Accept: the button lights up as a window's main button does.
             ToastSheet($"toasts-one-request-{lookName}-100-hover", look, 1f, toasts => Request(toasts, "Lina Faye", "Raiden"), _ => new Vector2(100f, 104f));
         }
 
-        // While Entwine is switched off the windows are gray; a toast is a message and keeps its colour.
         Theme.Snap(false);
         ToastSheet("toasts-mixed-everyday-100-while-off", Palette.Entwine, 1f, toasts =>
         {
@@ -377,7 +343,6 @@ internal static partial class Shots
     }
 
     /// <summary> Draws toasts, and a window beside them when given, the way the plugin draws them, and saves the picture. </summary>
-    /// <param name="mouse"> Where the mouse rests, found from the toasts once they are made; null for off the screen. </param>
     private static void DrawToasts(string name, Palette look, float scale, Vector2 screenSize, (ToastWindow Toasts, Vector2 At) toasts, (Window Window, Vector2 At)? beside, Func<ToastWindow, Vector2>? mouse = null)
     {
         var screen = new Screen((int)screenSize.X, (int)screenSize.Y, fonts, scale);

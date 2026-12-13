@@ -13,16 +13,7 @@ using Entwine.Tests;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// Probes, not checks: what the parts of the plugin around the engine cost, measured offline. Nothing here changes
-/// the plugin; every number is printed.
-///   Entwine.Preview.exe opprobe cold                 first-call costs in a fresh process (start-up, first frame)
-///   Entwine.Preview.exe opprobe ticks                what runs every frame or on a timer on the game's main thread
-///   Entwine.Preview.exe opprobe save [KB]            saving the settings file at the size it has on this computer
-///   Entwine.Preview.exe opprobe log                  what a line in entwine.log costs
-///   Entwine.Preview.exe opprobe windows              each window and tab: time and garbage per frame
-///   Entwine.Preview.exe opprobe traffic [seconds]    requests to the mailbox per minute, by situation
-/// </summary>
+/// <summary> Probes, not checks: what the parts of the plugin around the engine cost, measured offline. </summary>
 internal static class OpProbe
 {
     public static int Run(string[] args, string fonts)
@@ -46,8 +37,6 @@ internal static class OpProbe
 
         return 0;
     }
-
-    // ---- measuring ----
 
     public static (double Ms, long Bytes) Once(Action action)
     {
@@ -84,8 +73,6 @@ internal static class OpProbe
     private static void Say(string what, Cost cost, string? rate = null)
         => Console.WriteLine($"  {what,-74} {cost}{(rate != null ? $"   [{rate}]" : string.Empty)}");
 
-    // ---- counting what is asked of the game's services ----
-
     /// <summary> Counts every call to the game's stand-in services from now on, by service and member. </summary>
     public static Dictionary<string, int> CountServices()
     {
@@ -118,8 +105,6 @@ internal static class OpProbe
             return text;
         }
     }
-
-    // ---- cold: what the first call of a thing costs ----
 
     private static void Cold(string fonts)
     {
@@ -168,20 +153,7 @@ internal static class OpProbe
         Shots.ProbeFirstFrames(fonts);
     }
 
-    /// <summary>
-    /// The plugin's first frames in a fresh process, in the order the game runs them: the scene's first upkeep (which
-    /// makes the user's setup into a code when a sync plugin is to hear of it), pairing's first look around, the
-    /// engine's first step, and in the same frame the first frame of each window. The windows are built, and their
-    /// screen is up, before the clock runs, as the plugin builds them while it loads; nothing else runs between the
-    /// timed parts. With "warm", the work the plugin does beside the game as it loads (see Warmup) has been done
-    /// first, as at a game start, where the first frame with a character comes long after the load: it is timed apart,
-    /// since the game does not wait for it. Reading the emotes needs the game and is left out both times (the plugin
-    /// reads them on a pool thread as it loads, not on the game's thread, where they take 38 ms).
-    /// With "warm race=MS" the warm-up is not done first: it starts on another thread, as in the plugin, and the first
-    /// frame comes MS milliseconds later, with the windows in the same frame. That is a reload with a character already
-    /// there and the windows open, where the frames do not wait for the warm-up to finish.
-    /// "threads=N" has the warm-up compile on N threads instead of as many as it picks for this computer.
-    /// </summary>
+    /// <summary> The plugin's first frames in a fresh process, in the order the game runs them. </summary>
     private static void FirstFrames(string fonts, bool warm, int race = -1, int threads = 0)
     {
         var warmup = typeof(Plugin).Assembly.GetType("Entwine.Warmup");
@@ -199,20 +171,16 @@ internal static class OpProbe
         game.Config.AdultContent = true;
         game.Add("Aria Vale", FakeCharacter.WithPlug(default, 0f), SetupSource.Mine);
 
-        // Somebody close enough for hands and parts to link, so the engine's first step has all of its work to do.
         game.Config.DebugSetups = true;
         game.Add("Brio Two", FakeCharacter.WithSockets(new System.Numerics.Vector3(0f, 0f, 0.40f), 180f), SetupSource.Debug);
         for (var i = 0; i < 4; i++)
         {
-            // Pairs made earlier, with nothing in their boxes yet: making a setup into a code here would do, before
-            // the clock runs, the very work the first frame is timed for.
             var name = new[] { "Mira Sol", "Brio Two", "Nym Tavi", "Tali Moon" }[i];
             game.Paired(name, FakeGame.HomeWorld, FakeGame.HomeWorldName);
             if (i < 2)
                 game.Players.Add(new Seen(10 + i, (ulong)(1010 + i), name, FakeGame.HomeWorld, FakeGame.HomeWorldName, 2f + i, false, FakeGame.AddressAt(10 + i)));
         }
 
-        // The windows as the plugin has them once it is loaded: built, not yet drawn.
         var drawWindows = Shots.PrepareFirstFrames(fonts, game);
 
         var aside = 0.0;
@@ -247,9 +215,6 @@ internal static class OpProbe
         game.Config.PairingEnabled = true;
         var (tick, _) = Once(game.Pairing.Tick);
 
-        // The engine's first step ever with two characters close together, and in the same frame the windows' first
-        // frames. Then the worst of the engine's next 120 frames (hands and parts take a few frames to find each other,
-        // and each new thing they do runs code for the first time).
         var (step, _) = Once(() => game.Play(1));
         var windows = drawWindows();
         var firstDone = Stopwatch.GetTimestamp();
@@ -287,8 +252,6 @@ internal static class OpProbe
         Console.WriteLine($"  settings of {text.Length / 1024} KB made into text for the first time after a load: {first:F1} ms; again: {again:F1} ms (writing the file comes on top)");
     }
 
-    // ---- what runs every frame or on a timer ----
-
     private static void Ticks()
     {
         var game = new FakeGame();
@@ -299,7 +262,6 @@ internal static class OpProbe
 
         Console.WriteLine("on the game's main thread (offline; the game's own services are stand-ins here, so only what the plugin itself does is timed):");
 
-        // The user's setup as a code: asked for 4 times a second while pairing runs, changed or not.
         game.Config.AdultContent = true;
         Say("Deformer.LocalCodeForLinks (the setup made into a code), all content", Many(() => game.Deformer.LocalCodeForLinks()), "4 a second while pairing is on");
         game.Config.AdultContent = false;
@@ -308,7 +270,6 @@ internal static class OpProbe
         var code = game.Deformer.LocalCodeForLinks();
         Say("ShareCode.TryDecode (a pair's code read)", Many(() => ShareCode.TryDecode(code, out _, out _)), "once per setup a pair sends, and per sync plugin hand-over");
 
-        // Pairing's look around, forced each time; and the every-frame part.
         var lastTick = typeof(PairService).GetField("lastTick", BindingFlags.NonPublic | BindingFlags.Instance)!;
         void Forced()
         {
@@ -352,7 +313,6 @@ internal static class OpProbe
         game.Config.PairingEnabled = false;
         game.Pairing.Tick();
 
-        // A place's name as it travels: worked out for every place of a body, every frame a pair's hand holds on.
         var spots = (mine.Spots ?? []).Select(spot => spot.Name).ToArray();
         Say($"PairCrypto.PlaceTag for the {spots.Length} places of one body (Deformer.AskFrom)", Many(() =>
         {
@@ -360,7 +320,6 @@ internal static class OpProbe
                 PairCrypto.PlaceTag(spot);
         }), "every frame for each hold a pair's hand has going");
 
-        // The companions' part with none out, and the scene's upkeep: what they ask of the game.
         const int frames = 200;
         Calls(counts, 1);
         var companions = Many(game.Companions.Tick, frames, 0);
@@ -386,8 +345,6 @@ internal static class OpProbe
         Console.WriteLine($"  Toys.Tick with the toy link off: asks of the game, per frame: {Calls(counts, frames)}");
         Say("Toys.Tick with the toy link off", Many(game.Plugin.Toys.Tick), "every frame");
 
-        // What reading one player's name costs, about as Dalamud does it for IGameObject.Name.TextValue: the look
-        // around reads every player's name 4 times a second (PairService.GamePlayers), the game's own table not timed.
         try
         {
             var raw = System.Text.Encoding.UTF8.GetBytes("Kio Aster");
@@ -399,11 +356,8 @@ internal static class OpProbe
             Console.WriteLine($"  a player's name cannot be read offline: {e.GetType().Name}");
         }
 
-        // The cost of one stand-in call, to judge the numbers above and the windows' by.
         Say("(one call to a stand-in service, for scale; the game's own are faster)", Many(() => _ = Plugin.ClientState.IsGPosing));
     }
-
-    // ---- the settings file ----
 
     /// <summary> Settings with as many saved setups as it takes to be about this large on disk. </summary>
     private static Configuration Sized(int kiloBytes, out int setups)
@@ -462,7 +416,6 @@ internal static class OpProbe
             var serialize = Many(() => text = SerializeLikeDalamud(config), 40, 5);
             var write = Many(() =>
             {
-                // As Dalamud's ReliableFileStorage does for the file itself: a temporary file, flushed to the disk, moved over the old one.
                 var temp = file + ".tmp";
                 using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
@@ -485,8 +438,6 @@ internal static class OpProbe
         }
     }
 
-    // ---- the log ----
-
     private static void Log()
     {
         var folder = Path.Combine(Path.GetTempPath(), "entwine-opprobe-log");
@@ -498,7 +449,6 @@ internal static class OpProbe
         Say("FileLog.Write, for the caller (the line is queued; a pool thread writes it)", Many(() => FileLog.Write(line), 2000, 100));
         Thread.Sleep(500);
 
-        // A burst as the engine makes when a body's parts are found: 37 lines within a frame, 60 times, a frame apart.
         var file = Path.Combine(folder, "entwine.log");
         var opens = 0;
         using (var watcher = new FileSystemWatcher(folder, "entwine.log") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size, EnableRaisingEvents = true })

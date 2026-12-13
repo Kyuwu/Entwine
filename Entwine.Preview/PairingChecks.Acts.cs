@@ -11,8 +11,6 @@ using Entwine.Tests;
 
 namespace Entwine.Preview;
 
-// What a hand does, from one whole plugin to another: the user's own hand pets and takes hold in one
-// plugin, and the other plugin, which only hears of it through the mailbox, plays it on its own picture of the two.
 internal static partial class PairingChecks
 {
     /// <summary> Two plugins that see the same two bodies: each its own, and the other's across the mailbox. </summary>
@@ -32,7 +30,6 @@ internal static partial class PairingChecks
             Mira = new FakeGame { Mailbox = Aria.Mailbox };
             Mira.LogIn("Mira Sol");
 
-            // A mailbox as the real one is: it carries live boxes, says how old each is, and holds a question until there is news.
             Aria.Mailbox.Live = true;
             Aria.Mailbox.Holds = true;
             Aria.Mailbox.Clock = () => Environment.TickCount64;
@@ -45,7 +42,6 @@ internal static partial class PairingChecks
                 game.Config.ActsEnabled = true;
             }
 
-            // Aria stands at the origin facing Mira, who stands in front of her and faces back: the same in both plugins.
             FakeCharacter Made(bool soft)
             {
                 var made = soft ? FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f) : FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -249,7 +245,6 @@ internal static partial class PairingChecks
             && aria.Pairing.LiveCarried && mira.Pairing.LiveCarried);
         two.Live(400);
 
-        // A pat on the shoulder.
         var (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
         var asked = aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Tap, two.Next(), Vector2.Zero, 0.25f, Vector2.Zero, Vector3.Zero);
         var here = two.Until(() => Count(aria.Notes, "\"Right hand\" pets Mira Sol \"Left shoulder\"", ariaNotes) > 0, 2500);
@@ -260,14 +255,12 @@ internal static partial class PairingChecks
         Check("acts: and in the plugin of whoever it is done to, where the hand strokes as often", there && strokedThere);
         two.Live(2500);
 
-        // A short pat.
         (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
         asked = aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Tap, two.Next(), Vector2.Zero, 0.25f, Vector2.Zero, Vector3.Zero, strokes: 1);
         Check("acts: a short pat is a short pat in both", asked && two.Until(() => Count(aria.Notes, "\"Right hand\" pats Mira Sol \"Left shoulder\"", ariaNotes) > 0, 2500)
                                                         && two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" pats Mira Sol \"Left shoulder\"", miraNotes) > 0, 2500));
         two.Live(2000);
 
-        // A slap, as something from before slapping was taken out might still ask for one: a pet, in both plugins.
         (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
         asked = aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Slap, two.Next(), Vector2.Zero, 0.6f, new Vector2(1f, 0f), Vector3.Zero);
         here = two.Until(() => Count(aria.Notes, "\"Right hand\" pets Mira Sol \"Left shoulder\"", ariaNotes) > 0, 2500);
@@ -276,7 +269,6 @@ internal static partial class PairingChecks
             asked && here && there && !aria.Notes.Concat(mira.Notes).Any(n => n.Contains("slaps", StringComparison.Ordinal)));
         two.Live(2500);
 
-        // A hold of a second and a half, said again every frame as the mouse does.
         (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
         var hold = two.Next();
         asked = aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Hold, hold, Vector2.Zero, 0f, Vector2.Zero, Vector3.Zero);
@@ -292,7 +284,6 @@ internal static partial class PairingChecks
         Check("acts: and in the plugin of whoever it is done to, where the hand is on the place while it lasts",
             Count(mira.Notes, "Aria Vale \"Right hand\" takes hold of Mira Sol \"Left shoulder\"", miraNotes) > 0 && heldThere);
 
-        // The held hand moved on to the upper arm, as the mouse moves it: on the other side it goes there too, in the same hold.
         var wrist = (Func<Vector3>)(() => two.MiraAria.Character.WorldNow("j_te_r"));
         var (lastWrist, worstStep) = (wrist(), 0f);
         var movedThere = false;
@@ -311,8 +302,6 @@ internal static partial class PairingChecks
                                                   && Count(aria.Notes, "lets go of Mira Sol \"Left upper arm\"", ariaNotes) > 0);
         two.Live(800);
 
-        // On Mira's screen Aria stands too far off for it, as happens when the game shows the two a step apart: Mira's
-        // plugin does not play the pet, and its log says why, so nobody has to guess afterwards.
         two.MiraAria.Character.Place(new Vector3(0f, 0f, -1.6f), 0f, 1f);
         two.Live(300);
         (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);

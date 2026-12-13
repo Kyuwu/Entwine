@@ -9,15 +9,9 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-// The mouse on the user's own body, with Touch myself on: on the whole plugin, as for the mouse on somebody else.
 internal static partial class PairingChecks
 {
-    /// <summary>
-    /// Aria, the user, seen from in front: her own places under the mouse only with Touch myself on, only where her own
-    /// hands get, and not while the game does not draw her (first person); a click pets, a press holds; somebody standing
-    /// in front of her comes first under the mouse, also for what they allow only one of pet and hold on, and somebody
-    /// standing behind her, whom she covers, does not; and nothing of it is told to pairs.
-    /// </summary>
+    /// <summary> Aria, the user, seen from in front: her own places under the mouse only with Touch myself on. </summary>
     private static void SelfMouse(string output, string fonts)
     {
         var forward = Vector3.Normalize(new Vector3(0f, -0.15f, -1f));
@@ -28,7 +22,6 @@ internal static partial class PairingChecks
         game.LogIn("Aria Vale");
         (game.Config.Enabled, game.Config.HandsEnabled, game.Config.ActsEnabled, game.Config.AdultContent) = (true, false, true, true);
 
-        // Her own places only for resting: nobody else may pet or hold them, which has no say on her own body.
         var setup = game.Config.SetupFor("Aria Vale");
         foreach (var template in PartTemplates.Spots)
         {
@@ -42,7 +35,6 @@ internal static partial class PairingChecks
         theirs.Sanitize();
         var other = game.Add("Mira Sol", mira, SetupSource.Debug, theirs);
 
-        // Aria from in front and a little above, straight on.
         Vector2? Project(Vector3 point)
         {
             var lookAt = new Vector3(0f, 1.15f, 0f);
@@ -55,7 +47,6 @@ internal static partial class PairingChecks
         Vector2 At(Vector3 point) => Project(point)!.Value;
         game.Camera = Project;
 
-        // Whatever the user's own hands are said to have done, as pairs would be told it.
         var told = 0;
         var (acted, held) = (game.Deformer.Acted, game.Deformer.Held);
         game.Deformer.Acted = act =>
@@ -107,7 +98,6 @@ internal static partial class PairingChecks
                 Frame();
         }
 
-        // What is under the mouse to pet, and to hold.
         (SpotState Spot, bool InReach)? Under(string field) => MouseHit(game.Plugin.Acts, field) is { } hit ? (hit.Spot, hit.InReach) : null;
         (SpotState Spot, bool InReach)? Over() => Under("overPat");
         (SpotState Spot, bool InReach)? OverHold() => Under("overHold");
@@ -126,13 +116,11 @@ internal static partial class PairingChecks
         SpotState Place(string name) => me.Spots.First(s => s.Setup.Name == name);
         var belly = Place("Belly");
 
-        // Off, as it comes: her own body is nothing to the mouse.
         screen.MoveMouse(At(belly.WorldPos));
         Run(2);
         var off = Over();
         Check($"self mouse: with Touch myself off, one's own belly is not under the mouse ({Says(off)})", off == null);
 
-        // On: her own belly is, within reach of her own hands.
         game.Config.ActsOnSelf = true;
         caption = "Touch myself on: the mouse on her own belly";
         Run(3);
@@ -140,8 +128,6 @@ internal static partial class PairingChecks
         Check($"self mouse: with it on, one's own belly is under the mouse, within reach ({Says(on)})", on is { InReach: true } && ReferenceEquals(on.Value.Spot, belly));
         Save("act-self-hover");
 
-        // Never an arm, nor the middle of the thigh, which no hand of hers gets to without leaning over; the top of the thigh,
-        // by the hip, is.
         var arm = Place("Right upper arm");
         screen.MoveMouse(At(arm.WorldPos));
         Run(2);
@@ -161,7 +147,6 @@ internal static partial class PairingChecks
             onArm?.Spot.OnArm != true && !ReferenceEquals(onArm?.Spot.Owner, other.Member.Runtime) && midThigh == null
             && highThigh is { InReach: true } h && ReferenceEquals(h.Spot.Owner, me) && h.Spot.Setup.Name is "Right thigh" or "Right hip");
 
-        // A click: a pet on her own belly with one of her own hands.
         var click = At(belly.WorldPos);
         screen.MoveMouse(click);
         Run(2);
@@ -183,7 +168,6 @@ internal static partial class PairingChecks
         Check($"self mouse: a click on one's own belly is a pet with one's own hand, and it lands ({petting?.Setup.Name ?? "no hand"})", petting != null && landed);
         Run(200);
 
-        // Held: her hand holds her own belly, and the window says so.
         screen.MoveMouse(click);
         Run(2);
         screen.Press(click);
@@ -197,7 +181,6 @@ internal static partial class PairingChecks
         Run(200);
         Check($"self mouse: nothing of it is told to pairs ({told} told)", told == 0);
 
-        // Mira steps in front of her, between her and the camera: her belly shows where Aria's does, and comes first.
         other.Character.Place(-forward * 0.5f, 0f, 1f);
         screen.MoveMouse(click);
         caption = "Mira in front of her: Mira's belly comes first";
@@ -210,8 +193,6 @@ internal static partial class PairingChecks
         Check($"self mouse: with somebody's place over one's own under the mouse, theirs comes first ({Says(both)}); with them aside, one's own again ({Says(aside)})",
             both is { } b && ReferenceEquals(b.Spot.Owner, other.Member.Runtime) && b.Spot.Setup.Name == "Belly" && aside is { } a && ReferenceEquals(a.Spot, belly));
 
-        // Mira in front again, her belly for holding only, or for petting only: her belly comes first for what it is for,
-        // and Aria's own behind it for nothing.
         var miraBelly = other.Member.Runtime.Spots.First(s => s.Setup.Name == "Belly");
         bool Mira((SpotState Spot, bool InReach)? over) => over is { } o && ReferenceEquals(o.Spot.Owner, other.Member.Runtime);
         other.Character.Place(-forward * 0.5f, 0f, 1f);
@@ -231,8 +212,6 @@ internal static partial class PairingChecks
         Check($"self mouse: with it for petting only, petting is for theirs and nothing is for one's own ({Says(petOnlyPat)} to pet, {Says(petOnlyHold)} to hold)",
             petOnlyPat is { } pp && ReferenceEquals(pp.Spot, miraBelly) && (petOnlyHold is null || Mira(petOnlyHold)));
 
-        // Seen through a camera with depth, straight on at belly height: Mira in front of her comes first, and Mira behind
-        // her, whom Aria's own body covers, does not, whether or not Aria's hand would get to her.
         var eye = new Vector3(0f, belly.WorldPos.Y, 2.6f);
         game.Camera = point =>
         {
@@ -268,7 +247,6 @@ internal static partial class PairingChecks
         screen.MoveMouse(click);
         Run(3);
 
-        // While the game does not draw her own body, as in first person, it is nothing to the mouse.
         mine.Member.Hidden = true;
         Run(3);
         var hidden = Over();
@@ -277,7 +255,6 @@ internal static partial class PairingChecks
         Check($"self mouse: while one's own body is not drawn (first person), it is not under the mouse ({Says(hidden)}); drawn again, it is ({Says(Over())})",
             hidden == null && Over() is { } shown && ReferenceEquals(shown.Spot, belly));
 
-        // Off again: her own body is nothing to the mouse once more.
         game.Config.ActsOnSelf = false;
         Run(3);
         Check($"self mouse: switched off again, one's own belly is not under the mouse ({Says(Over())})", Over() == null);

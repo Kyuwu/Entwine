@@ -5,10 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// How held hands look: palm against palm instead of inside each other, lying across each other, fingers closed.
-/// The made-up hands have the game's layout: index finger in front, little finger behind, thumb on the palm side.
-/// </summary>
+/// <summary> How held hands look: palm against palm instead of inside each other, lying across each other, fingers closed. </summary>
 internal static unsafe class HandLookTests
 {
     private const int Right = 0;
@@ -28,8 +25,6 @@ internal static unsafe class HandLookTests
         HeldHandIsNotTaken(t);
         OtherSettings(t);
     }
-
-    // ---- reading a made-up body ----
 
     private static Vector3 Direction(FakeCharacter body, Vector3 model) => Vector3.Normalize(body.World(model) - body.World(Vector3.Zero));
 
@@ -60,20 +55,17 @@ internal static unsafe class HandLookTests
 
     private static Vector3 Flat(Vector3 v, Vector3 normal) => Vector3.Normalize(v - normal * Vector3.Dot(v, normal));
 
-    /// <summary> A direction between two bones as the hand itself sees it: the hand's own turn taken out. Made-up bones rest unturned. </summary>
+    /// <summary> A direction between two bones as the hand itself sees it: the hand's own turn taken out. </summary>
     private static Vector3 InHand(FakeCharacter body, string side, string from, string to)
         => Vector3.Normalize(Vector3.Transform(body.Now(to).Pos - body.Now(from).Pos, Quaternion.Conjugate(body.Now($"j_te_{side}").Rot)));
 
     private static Vector3 RestDirection(FakeCharacter body, string from, string to)
         => Vector3.Normalize(body.Rest(to).Pos - body.Rest(from).Pos);
 
-    // ---- the maths on its own ----
-
     private static void ContactMaths(T t)
     {
         var down = -Vector3.UnitY;
 
-        // Side by side: both forearms hang down, each palm faces its own body, the second hand 12 cm along -X.
         var c = HandShape.ContactNormal(down, Vector3.UnitX, down, -Vector3.UnitX, new Vector3(-0.12f, 0, 0), Vector3.Zero);
         t.Check($"contact: side by side, one palm faces forward and one back ({c})", MathF.Abs(c.Z) > 0.99f && MathF.Abs(c.Y) < 0.01f);
         t.Near("contact: unit length", c.Length(), 1f, 1e-5f);
@@ -82,15 +74,12 @@ internal static unsafe class HandLookTests
         var front = HandShape.ContactNormal(down, Vector3.UnitX, down, -Vector3.UnitX, new Vector3(-0.12f, 0, 0), Vector3.UnitZ);
         t.Check("contact: of two equally good ways it keeps the one it had", back.Z < -0.99f && front.Z > 0.99f);
 
-        // Reaching toward each other with the palms down: a handshake, palms upright.
         var shake = HandShape.ContactNormal(Vector3.UnitZ, down, -Vector3.UnitZ, down, new Vector3(0, 0, 0.12f), Vector3.Zero);
         t.Check($"contact: reaching toward each other gives a handshake ({shake})", MathF.Abs(shake.X) > 0.99f);
 
-        // Palms that already face each other stay as they are.
         var already = HandShape.ContactNormal(down, Vector3.UnitX, down, -Vector3.UnitX, new Vector3(0.12f, 0, 0), Vector3.Zero);
         t.Check($"contact: palms already facing each other are left alone ({already})", already.X > 0.99f);
 
-        // Backs of the hands toward each other: the hands do not go round to the other side of each other.
         var rng = new Random(5);
         var worstSwap = 1f;
         for (var k = 0; k < 500; k++)
@@ -104,7 +93,6 @@ internal static unsafe class HandLookTests
 
         t.Check($"contact: the hands never swap sides (furthest the wrong way {worstSwap:F2})", worstSwap > -0.35f);
 
-        // A palm turning slowly turns the answer slowly.
         var worstJump = 0f;
         var last = Vector3.Zero;
         for (var half = 10; half <= 170; half++)
@@ -119,7 +107,6 @@ internal static unsafe class HandLookTests
 
         t.Check($"contact: half a degree of palm turns it by at most {worstJump:F2} degrees", worstJump < 1.5f);
 
-        // Right at a tie, with a little noise in the pose, it does not flip back and forth.
         var kept = HandShape.ContactNormal(down, Vector3.UnitX, down, -Vector3.UnitX, new Vector3(-0.12f, 0, 0), Vector3.Zero);
         var flips = 0;
         for (var k = 0; k < 300; k++)
@@ -138,7 +125,6 @@ internal static unsafe class HandLookTests
     /// <summary> The turn the plugin gives a held hand: its palm where it should face, its fingers bent sideways no further than a wrist goes. </summary>
     private static void HeldTurnMaths(T t)
     {
-        // Fingers pointing down a palm that faces forward, asked to point a little to one side.
         var palm = Vector3.UnitZ;
         var down = -Vector3.UnitY;
         Vector3 At(float degrees) => Vector3.Transform(down, Quaternion.CreateFromAxisAngle(palm, degrees / Degrees));
@@ -160,8 +146,6 @@ internal static unsafe class HandLookTests
             var turn = HandShape.HeldTurn(palmNow, fingersNow, palmWanted, Flat(Any(), palmWanted), Vector3.Zero);
             worstPalm = MathF.Max(worstPalm, Vector3.Distance(Vector3.Transform(palmNow, turn), palmWanted));
 
-            // Where the fingers point by themselves is where they point now, laid flat on the wanted palm. A hand
-            // turned far over keeps little of that, and the hold goes by other signs then.
             var natural = fingersNow - palmWanted * Vector3.Dot(fingersNow, palmWanted);
             if (natural.Length() >= 0.45f)
                 worstBend = MathF.Max(worstBend, Between(Vector3.Transform(fingersNow, turn), Vector3.Normalize(natural)));
@@ -182,13 +166,11 @@ internal static unsafe class HandLookTests
         t.Near("crossing: each hand does half", Between(a, down), 30f, 0.01f);
         t.Near("crossing: both of them", Between(b, down), 30f, 0.01f);
 
-        // Whichever way round they crossed, they stay that way while the forearms give no clear answer.
         HandShape.Crossing(contact, At(-2f), At(2f), b, a, out var a2, out var b2);
         t.Check("crossing: keeps the way round it had", MathF.Sign(HandShape.Signed(a2, b2, contact)) == MathF.Sign(HandShape.Signed(b, a, contact)));
         HandShape.Crossing(contact, At(2f), At(-2f), a, b, out a2, out b2);
         t.Check("crossing: either way", MathF.Sign(HandShape.Signed(a2, b2, contact)) == MathF.Sign(HandShape.Signed(a, b, contact)));
 
-        // Clearly angled forearms decide for themselves, whatever was there before.
         HandShape.Crossing(contact, At(20f), At(-20f), a, b, out a2, out b2);
         t.Near("crossing: forearms at 40 degrees are opened to 60, on their own side", HandShape.Signed(a2, b2, contact) * Degrees, -60f, 0.01f);
 
@@ -202,8 +184,6 @@ internal static unsafe class HandLookTests
         t.Check("crossing: a forearm pointing straight into the palm gives no answer", !HandShape.Crossing(contact, contact, down, Vector3.Zero, Vector3.Zero, out _, out _));
         t.Check("crossing: the answers lie flat on the palms", MathF.Abs(Vector3.Dot(a, contact)) < 1e-5f && MathF.Abs(Vector3.Dot(b, contact)) < 1e-5f);
     }
-
-    // ---- on made-up bodies ----
 
     private static void PalmReading(T t)
     {
@@ -244,9 +224,6 @@ internal static unsafe class HandLookTests
         t.Check($"look: the palms face each other ({Between(palmA, -palmB):F2} degrees off)", Between(palmA, -palmB) < 0.5f);
         t.Check($"look: one faces forward and one back ({palmA})", MathF.Abs(palmA.Z) > 0.9f);
 
-        // Touching, not inside each other: the middles of the two palms are two half hand-thicknesses apart, and the
-        // room the balls of the thumbs take (the base of a thumb stands out past the palm, and would otherwise be
-        // inside the other hand), straight along the way the palms face.
         var apart = Grip(two, "l") - Grip(one, "r");
         var thickness = HandShape.HalfThickness * (right.PalmLength + left.PalmLength) + LinkEngine.Hollow(right, left);
         t.Near($"look: the palms are a hand's thickness apart, with room for the balls of the thumbs ({thickness * 1000f:F1} mm)", Vector3.Dot(apart, palmA), thickness, 0.001f);
@@ -255,7 +232,6 @@ internal static unsafe class HandLookTests
         t.Check("look: each hand stays on its own side of the other", Vector3.Dot(palmA, Vector3.Normalize(RestGrip(two, "l") - RestGrip(one, "r"))) > -0.35f);
         t.Check($"look: neither arm is left short ({right.Shortfall * 1000f:F2} mm)", right.Shortfall < 0.0005f && left.Shortfall < 0.0005f);
 
-        // Arms hanging almost straight, hands far enough apart that they have to stretch: still together.
         {
             using var near = FakeCharacter.WithSockets(Vector3.Zero, 0f);
             using var far = FakeCharacter.WithSockets(new Vector3(-0.65f, 0, 0), 0f);
@@ -269,7 +245,6 @@ internal static unsafe class HandLookTests
                 n.Hands[Right].Weight == 1f && off < 0.001f);
         }
 
-        // Lying across each other, so the fingers have somewhere to close.
         var fingersA = Flat(Fingers(one, "r"), palmA);
         var fingersB = Flat(Fingers(two, "l"), palmA);
         var crossed = Between(fingersA, fingersB);
@@ -281,7 +256,6 @@ internal static unsafe class HandLookTests
             float RestDistance(string x, string y) => Vector3.Distance(body.Rest(x).Pos, body.Rest(y).Pos);
             float NowDistance(string x, string y) => Vector3.Distance(body.Now(x).Pos, body.Now(y).Pos);
 
-            // Nothing stretches: every bone keeps its distance to the one it hangs on.
             var worst = 0f;
             foreach (var (x, y) in new[]
                      {
@@ -295,26 +269,21 @@ internal static unsafe class HandLookTests
             t.Check($"look, {name}: no bone of arm, hand or fingers changes length (worst {worst:E1})", worst < 2e-5f);
             t.NearV($"look, {name}: the shoulder stays", body.Now($"j_ude_a_{side}").Pos, body.Rest($"j_ude_a_{side}").Pos, 0f);
 
-            // The wrist turned, mostly around the forearm, and bent sideways no further than a wrist does.
             var forearmTurn = body.Now($"j_ude_b_{side}").Rot;
             var wristTurn = Quaternion.Conjugate(forearmTurn) * body.Now($"j_te_{side}").Rot;
             t.Check($"look, {name}: the wrist turned to get there ({Turned(wristTurn):F0} degrees)", Turned(wristTurn) > 45f && Turned(wristTurn) < 135f);
             var offLine = Between(Fingers(body, side), Forearm(body, side));
             t.Check($"look, {name}: the hand stays roughly in line with the forearm ({offLine:F0} degrees off)", offLine < 50f);
 
-            // The twist bone near the wrist goes part of the way round with the hand.
             var twistTurn = Quaternion.Conjugate(forearmTurn) * body.Now($"n_hte_{side}").Rot;
             t.Check($"look, {name}: the wrist's twist bone goes about half the way round ({Turned(twistTurn):F0} of {Turned(wristTurn):F0} degrees)",
                 Turned(twistTurn) > 0.3f * Turned(wristTurn) && Turned(twistTurn) < 0.7f * Turned(wristTurn));
 
-            // Fingers close in one grip, each as far as it goes before it comes onto the other hand: toward the palm,
-            // one of them at least on the other hand.
             var bend = HoldSeatedTests.IndexBend(body, side);
             t.Check($"look, {name}: the index finger closes toward the palm ({bend:F2})", bend > 0.5f);
             var resting = ClaspChecks.FingersOn(body, side, name == "first" ? two : one, name == "first" ? "l" : "r");
             t.Check($"look, {name}: a finger rests on the other hand ({resting} of four with their pads on it)", resting >= 1);
 
-            // The thumb stays out of the other hand's way, on the outside: no more closed than the animation has it.
             var thumb = InHand(body, side, $"j_oya_a_{side}", $"j_oya_b_{side}");
             var thumbRest = RestDirection(body, $"j_oya_a_{side}", $"j_oya_b_{side}");
             var palmInHand = Vector3.Normalize(hand.PalmModel);
@@ -337,7 +306,6 @@ internal static unsafe class HandLookTests
 
     private static void FacingEachOther(T t)
     {
-        // Face to face, close: each one's right hand hangs 12 cm from the other's left.
         using var one = FakeCharacter.WithSockets(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(0, 0, 0.19f), 180f);
         var world = new World { HandsEnabled = true };
@@ -367,8 +335,6 @@ internal static unsafe class HandLookTests
             t.Check($"facing, {name}: each hand is where it was sent ({placeA * 1000f:F2} and {placeB * 1000f:F2} mm off, arms short by {hand.Shortfall * 1000f:F2} and {other.Shortfall * 1000f:F2} mm)",
                 placeA < 0.0005f && placeB < 0.0005f && hand.Shortfall < 0.0005f && other.Shortfall < 0.0005f);
 
-            // Hanging straight down at each other, only the wrists can lay the hands across, and a wrist bends only so
-            // far sideways (18 degrees toward the thumb, 28 toward the little finger).
             var crossed = Between(Flat(Fingers(one, mine), palmA), Flat(Fingers(two, theirs), palmA));
             t.Check($"facing, {name}: the hands lie across each other ({crossed:F0} degrees)", crossed > 30f && crossed < 135f);
             t.Check($"facing, {name}: every bone is a valid number", one.Now($"j_te_{mine}").IsFinite && one.Now($"iv_hito_c_{mine}").IsFinite && two.Now($"j_te_{theirs}").IsFinite);
@@ -400,18 +366,15 @@ internal static unsafe class HandLookTests
             last = now; lastStep = step; lastTip = tip;
         }
 
-        // Taking hold.
         for (var k = 0; k < 120; k++)
         {
             world.Frame();
             Watch();
         }
 
-        // The hand's turn trails the hold a little, so at first the wrist has slightly more of the way to go.
         t.Check($"steady: takes hold smoothly (wrist {worstStep * 1000f:F2} mm and {worstTurn:F1} degrees per frame at most, change of pace {worstKick * 1000f:F2} mm, fingertip {worstFinger * 1000f:F2} mm)",
             worstStep < 0.008f && worstKick < 0.004f && worstTurn < 10f && worstFinger < 0.012f);
 
-        // Holding while the other body sways and turns a little, as an idle animation does.
         worstStep = worstKick = worstTurn = worstFinger = 0f;
         var takesBefore = world.Notes.Count(n => n.Contains(" takes "));
         for (var k = 0; k < 900; k++)
@@ -426,7 +389,6 @@ internal static unsafe class HandLookTests
         t.Check("steady: and never lets go", world.Notes.Count(n => n.Contains(" takes ")) == takesBefore && world.Notes.All(n => !n.Contains("lets go")));
         t.Check($"steady: the palms still face each other ({Between(Palm(one, "r"), -Palm(two, "l")):F2} degrees off)", Between(Palm(one, "r"), -Palm(two, "l")) < 1f);
 
-        // The swaying dies down, where it had got to.
         for (var k = 0; k < 90; k++)
         {
             var left = 1f - (k + 1) / 90f;
@@ -436,7 +398,6 @@ internal static unsafe class HandLookTests
             Watch();
         }
 
-        // The other body walks away: lets go without a jump.
         worstStep = worstKick = worstTurn = worstFinger = 0f;
         for (var k = 0; k < 300; k++)
         {
@@ -453,13 +414,11 @@ internal static unsafe class HandLookTests
 
     private static void KeptPose(T t)
     {
-        // Posing tools keep the pose from frame to frame instead of building it anew.
         using var one = FakeCharacter.WithSockets(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
         var world = new World { Regenerate = false, HandsEnabled = true };
         world.Add(one, "One");
         world.Add(two, "Two");
-        // The fingers' grip settles within a few seconds: a finger with more room than it took closes on after a wait.
         world.Run(420);
         var wrist = one.Now("j_te_r");
         var tip = one.Now("iv_hito_c_r");
@@ -482,8 +441,6 @@ internal static unsafe class HandLookTests
 
     private static void HeldHandIsNotTaken(T t)
     {
-        // With five characters, hands could keep changing partners. A hand that is held stays held, even when a
-        // third hand comes closer than the one holding it.
         using var one = FakeCharacter.WithSockets(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
         using var third = FakeCharacter.WithSockets(Vector3.Zero, 180f);
@@ -493,8 +450,6 @@ internal static unsafe class HandLookTests
         world.Run(120);
         t.Check("held: the first two hold", ReferenceEquals(a.Hands[Right].Partner, b.Hands[Left]) && a.Hands[Right].Weight == 1f);
 
-        // The third one's right hand comes to 4 cm from the first one's right hand: much closer than the 11.5 cm
-        // between the hands that hold.
         third.Place(RestGrip(one, "r") + new Vector3(0, 0, 0.04f) - RestGrip(third, "r"), 180f, 1f);
         var c = world.Add(third, "Third");
         c.Setup.Hands![Left].Enabled = false; // it would reach the second body's free hand, which is not what this is about
@@ -504,12 +459,10 @@ internal static unsafe class HandLookTests
         t.Check("held: the third hand holds nobody", c.Hands.All(h => h.Partner == null && h.Weight == 0f));
         t.Check($"held: nobody changed partners ({world.Notes.Count(n => n.Contains(" takes "))} takes, {world.Notes.Count(n => n.Contains("lets go"))} lets go)",
             world.Notes.Count(n => n.Contains(" takes ")) == 2 && world.Notes.All(n => !n.Contains("lets go")));
-        // (Untouched altogether before hands that hold nothing kept clear of other bodies' hands: now its hand goes aside, and nothing else of it moves.)
         var air = CircleTests.Gap(new HandBody(one, "r"), new HandBody(third, "r"));
         var others = new[] { "j_ude_a_l", "j_ude_b_l", "j_te_l", "j_kao", "j_sebo_a" }.All(n => Vector3.Distance(third.Now(n).Pos, third.Rest(n).Pos) < 1e-6f);
         t.Check($"held: the third hand keeps clear of the held one ({air * 100f:F1} cm of air between them), and nothing else of the third body moves", air >= 0.03f && others);
 
-        // The partner leaves: now the hand is free, and takes the one that is there.
         two.Place(new Vector3(-1.20f, 0, 0), 0f, 1f);
         world.Run(180);
         t.Check("held: once its partner has gone, the hand takes the third", ReferenceEquals(a.Hands[Right].Partner, c.Hands[Right]) && a.Hands[Right].Weight == 1f);
@@ -518,7 +471,6 @@ internal static unsafe class HandLookTests
 
     private static void OtherSettings(T t)
     {
-        // One hand set not to turn its palm: then neither does, and the hands simply meet as before.
         {
             using var one = FakeCharacter.WithSockets(Vector3.Zero, 0f);
             using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
@@ -536,8 +488,6 @@ internal static unsafe class HandLookTests
             t.Check($"settings: the other hand's fingers still close ({other:F1} degrees)", other > 12f && other < 50f);
         }
 
-        // How far fingers close: held palm to palm they close onto the other hand at the usual setting (0.6) and
-        // above, never into it; below it, that share of the way.
         {
             float Closed(float curl)
             {
@@ -553,12 +503,10 @@ internal static unsafe class HandLookTests
 
             var (some, usual, full) = (Closed(0.3f), Closed(0.6f), Closed(1f));
             t.Check($"settings: fully closed closes onto the other hand as the usual setting does, no further ({full:F1} and {usual:F1} degrees at the middle finger's first joint)", MathF.Abs(full - usual) < 1f && usual > 20f);
-            // Half the setting is half the grip's shape, as long as the other hand leaves the room for it.
             t.Check($"settings: half the usual setting closes about half the grip, no further than the usual setting ({some:F1} degrees)",
                 MathF.Abs(some - 0.5f * HandShape.HoldGripDegrees[0]) < 4f && some <= usual + 0.5f);
         }
 
-        // A limb that is not one of the game's own hands has no palm to turn: it holds the plain way.
         {
             using var one = FakeCharacter.WithSockets(Vector3.Zero, 0f);
             using var two = FakeCharacter.WithSockets(new Vector3(-0.60f, 0, 0), 0f);
@@ -575,7 +523,6 @@ internal static unsafe class HandLookTests
             t.Check("settings: its partner does not turn its palm either", Turned(Quaternion.Conjugate(two.Now("j_ude_b_l").Rot) * two.Now("j_te_l").Rot) < 0.05f);
         }
 
-        // Values from a file or a pasted code are forced into range.
         var setup = CharacterSetup.CreateDefault("x");
         setup.Hands![0].FingerCurl = 7f;
         setup.Hands[1].FingerCurl = float.NaN;

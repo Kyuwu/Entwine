@@ -5,12 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Holding hands only where it looks like holding hands: not two face to face holding right in right and left in left
-/// with their arms crossed, and not, once one has turned round, her hand held behind her own back. The first body
-/// stands at the origin facing +Z, its right hand at -X. Hands take hold from further off than usual here, so every
-/// pair of hands is on offer and only the rules decide.
-/// </summary>
+/// <summary> Holding hands only where it looks like holding hands: not two face to face holding right in right and left in left with their arms crossed. </summary>
 internal static unsafe class NaturalHoldTests
 {
     private const int Right = 0;
@@ -33,7 +28,6 @@ internal static unsafe class NaturalHoldTests
         var b = world.Add(two, "Two");
         foreach (var member in new[] { a, b })
         {
-            // Only holding hands: no hug between two face to face, no hand reaching out to a place.
             member.Setup.Hugs = false;
             foreach (var hand in member.Setup.Hands!)
             {
@@ -50,10 +44,7 @@ internal static unsafe class NaturalHoldTests
     private static string Says(Member member)
         => string.Join(", ", member.Hands.Take(2).Select(h => $"{h.Setup.Name}: {(h.Partner == null ? "free" : h.Partner.Setup.Name)} {h.Weight:F2}"));
 
-    /// <summary>
-    /// Face to face, the second a step to the first one's right, so that the two right hands are the closest pair
-    /// of all. Each hand still takes the one straight across from it, and both pairs hold, arms uncrossed.
-    /// </summary>
+    /// <summary> Face to face, the second a step to the first one's right, so that the two right hands are the closest pair of all. </summary>
     private static void StraightAcross(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -64,11 +55,7 @@ internal static unsafe class NaturalHoldTests
             Holds(a.Hands[Right], b.Hands[Left]) && Holds(a.Hands[Left], b.Hands[Right]));
     }
 
-    /// <summary>
-    /// Right hand in right hand between two face to face, she a step over to his right, where right in right
-    /// does not cross (straight across it would: see Paired). The two left hands, the only ones free, do not take hold
-    /// across that.
-    /// </summary>
+    /// <summary> Right hand in right hand between two face to face, she a step over to his right, where right in right does not cross (straight across it would: see Paired). </summary>
     private static void NoSecondHoldAcrossTheFirst(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -93,10 +80,7 @@ internal static unsafe class NaturalHoldTests
             first && crossed == 0 && Holds(a.Hands[Right], b.Hands[Right]) && a.Hands[Left].Weight == 0f && b.Hands[Left].Weight == 0f);
     }
 
-    /// <summary>
-    /// Both hands held face to face, then the second turns her back. The holds do not stay on behind her back with
-    /// the arms crossed: they let go, and each hand takes the one on its own side instead.
-    /// </summary>
+    /// <summary> Both hands held face to face, then the second turns her back. </summary>
     private static void TurnedRound(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -111,7 +95,6 @@ internal static unsafe class NaturalHoldTests
             world.Frame();
         }
 
-        // A second later the old holds are gone, and stay gone.
         world.Run(60);
         var stale = 0;
         for (var frame = 0; frame < 240; frame++)
@@ -127,10 +110,7 @@ internal static unsafe class NaturalHoldTests
             Holds(a.Hands[Right], b.Hands[Right]) && Holds(a.Hands[Left], b.Hands[Left]));
     }
 
-    /// <summary>
-    /// The other stands behind her, and the only hand of his in reach of her left hand would
-    /// take it to the middle of her back. No hold forms, and her arm hangs as the animation has it.
-    /// </summary>
+    /// <summary> The other stands behind her, and the only hand of his in reach of her left hand would take it to the middle of her back. </summary>
     private static void NotBehindTheBack(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -150,10 +130,7 @@ internal static unsafe class NaturalHoldTests
             held == 0 && one.PoseIsUntouched(out _));
     }
 
-    /// <summary>
-    /// Holding hands side by side, then the other walks round behind her: the hold lets go rather than follow behind
-    /// her back. His other hand, now right behind hers on her own side, may take it instead.
-    /// </summary>
+    /// <summary> Holding hands side by side, then the other walks round behind her: the hold lets go rather than follow behind her back. </summary>
     private static void SteppedBehind(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);

@@ -54,12 +54,7 @@ internal sealed class Toast
     internal bool Placed;
 }
 
-/// <summary>
-/// Entwine's toasts. They come in from the right edge of the screen and stack under each other as Lightless's
-/// notifications do, and look like Entwine's own windows: the same dark surface, outline and rounding, a heading with
-/// a sign in the accent colour, the line under it, and the windows' own buttons. The bar down the left edge, as on
-/// a card, is the time left: it empties from the top.
-/// </summary>
+/// <summary> Entwine's toasts. </summary>
 internal sealed class ToastWindow : Window
 {
     private const float Width = 350f;
@@ -104,10 +99,7 @@ internal sealed class ToastWindow : Window
     /// <summary> For the offline preview's checks: the toasts as they are now, the ones on their way out included. </summary>
     internal IReadOnlyList<Toast> All => toasts;
 
-    /// <summary>
-    /// For the preview's checks only: while not null, every toast drawn adds where it is (with no label), and every
-    /// button on it where it is and what it says. Null in the plugin, so nothing is kept.
-    /// </summary>
+    /// <summary> For the preview's checks only: while not null, every toast drawn adds where it is (with no label), and every button on it where it is and what it says. </summary>
     internal static List<(string Toast, string Label, Vector2 Min, Vector2 Max)>? Seen { get; set; }
 
     /// <summary> Shows a toast, or updates the one already shown under the same id. </summary>
@@ -155,7 +147,6 @@ internal sealed class ToastWindow : Window
         var viewport = ImGui.GetMainViewport();
         Position = new Vector2(viewport.WorkPos.X + viewport.WorkSize.X - Width * S - EdgePadding * S, viewport.WorkPos.Y + OffsetY * S);
 
-        // A toast is a message, not a look at what Entwine is doing: in colour whatever the main switch says.
         colourBefore = Theme.Wake();
         Theme.Push();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
@@ -188,7 +179,6 @@ internal sealed class ToastWindow : Window
 
     private void Update(float dt)
     {
-        // At most five at once: the oldest makes room.
         while (toasts.FindAll(t => !t.Leaving).Count > MaxShown)
             toasts.Find(t => !t.Leaving)!.Leaving = true;
 
@@ -235,7 +225,6 @@ internal sealed class ToastWindow : Window
         if (shown <= 0f)
             return;
 
-        // In from the right, slowing down as it comes to rest.
         var eased = 1f - (1f - shown) * (1f - shown) * (1f - shown);
         var cursor = ImGui.GetCursorPos();
         ImGui.SetCursorPos(cursor + new Vector2((1f - eased) * SlideDistance * S, 0f));
@@ -262,12 +251,10 @@ internal sealed class ToastWindow : Window
         var hovered = ImGui.IsMouseHoveringRect(pos, pos + size);
         Seen?.Add((toast.Id, string.Empty, pos, pos + size));
 
-        // The surface and outline of a window, a little lighter under the mouse.
         var surface = hovered ? Vector4.Lerp(Theme.Full.Window, Theme.Full.Card, 0.6f) with { W = Theme.Full.Window.W } : Theme.Full.Window;
         list.AddRectFilled(pos, pos + size, Theme.U32(surface), Rounding * S);
         list.AddRect(pos, pos + size, Theme.U32(hovered ? Theme.Full.RaisedHover : Theme.Full.Line), Rounding * S, ImDrawFlags.None, 1f);
 
-        // The time left: the bar down the left edge, as on a card, empties from the top.
         var barTop = pos.Y + BarInset * S;
         var barBottom = pos.Y + size.Y - BarInset * S;
         var barMin = new Vector2(pos.X + 1f, barTop);
@@ -277,7 +264,6 @@ internal sealed class ToastWindow : Window
         if (gone < 1f)
             list.AddRectFilled(barMin with { Y = barTop + (barBottom - barTop) * gone }, barMax, Theme.U32(accent), 2f * S);
 
-        // The heading: a sign in the accent colour and the title, with the line under it.
         var width = ContentWidth();
         var line = ImGui.GetTextLineHeight();
         var titleX = PadX * S + (IconBox + IconGap) * S;
@@ -337,7 +323,6 @@ internal sealed class ToastWindow : Window
         ImGui.PopStyleColor();
         ImGui.PopTextWrapPos();
 
-        // A line's height, without the spacing ImGui leaves after it.
         return ImGui.GetCursorPosY() - start - ImGui.GetStyle().ItemSpacing.Y;
     }
 
@@ -361,7 +346,6 @@ internal sealed class ToastWindow : Window
 
     private static Vector4 Accent(ToastKind kind) => kind switch
     {
-        // The others in blue, as everywhere in Entwine: somebody nearby asks.
         ToastKind.Request => Theme.Full.Blue,
         ToastKind.Success => Theme.Full.Good,
         ToastKind.Warning => Theme.Full.Warn,

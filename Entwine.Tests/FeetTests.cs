@@ -5,10 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The feet: a place on the top of each foot, left and right, for resting, petting and holding like the other places.
-/// Feet are near the floor, so what reaches them, standing or seated, is checked as well as how a hand lies on them.
-/// </summary>
+/// <summary> The feet: a place on the top of each foot, left and right, for resting, petting and holding like the other places. </summary>
 internal static class FeetTests
 {
     private static int serial = 80000;
@@ -21,10 +18,7 @@ internal static class FeetTests
         OldSetups(t);
     }
 
-    /// <summary>
-    /// Legs from the hips down to the toes, as the game's skeleton has them: thigh, knee, calf, the foot at the ankle and
-    /// the toes at the ball of the foot. <paramref name="seated"/>: thighs forward, shins down to the floor, as on a chair.
-    /// </summary>
+    /// <summary> Legs from the hips down to the toes, as the game's skeleton has them: thigh, knee, calf, the foot at the ankle and the toes at the ball of the foot. </summary>
     internal static void Legs(FakePartial main, bool seated)
     {
         var hips = main.IndexOf("j_kosi");
@@ -50,10 +44,7 @@ internal static class FeetTests
         }
     }
 
-    /// <summary>
-    /// A body whose feet are touched. Seated: on a chair, everything lowered by <paramref name="drop"/>, thighs forward and
-    /// the feet on the floor in front of it.
-    /// </summary>
+    /// <summary> A body whose feet are touched. </summary>
     internal static FakeCharacter Body(Vector3 position, float yaw, bool seated = false, float drop = 0.40f)
     {
         var main = new FakePartial()
@@ -68,7 +59,6 @@ internal static class FeetTests
         var body = new FakeCharacter(position, yaw, 1f, main, FakeCharacter.Face(main), FakeCharacter.Hair(main));
         if (seated)
         {
-            // Everything lowered as far as the seat is below the hips; the feet stay on the floor.
             foreach (var partial in body.Partials)
             {
                 foreach (var bone in partial.Bones)
@@ -138,7 +128,6 @@ internal static class FeetTests
 
     private static void StandingAndSeated(T t)
     {
-        // Standing in front of somebody standing: the feet are far below the shoulders, and out of reach.
         {
             using var target = Body(new Vector3(0f, 0f, 0.45f), 180f);
             using var actor = StrokeTests.Actor(Vector3.Zero, 0f);
@@ -150,7 +139,6 @@ internal static class FeetTests
                 hand.Act == null && actor.PoseIsUntouched(out _) && world.Notes.Any(n => n.Contains("\"Left foot\" (out of reach)")));
         }
 
-        // Sitting on the ground at the feet of somebody standing, and of somebody seated: a pet lands on the top of the foot, and a hold holds it.
         foreach (var (what, seated, drop, at) in new[]
                  {
                      ("sitting on the ground at the feet of somebody standing", false, 0.62f, 0.42f),
@@ -171,7 +159,6 @@ internal static class FeetTests
                 if (hand.Act is not { Phase: ActPhase.Stroke })
                     continue;
 
-                // The palm's middle further out by as much as it tilts off the foot (HandShape.OnSkin), its lowest part on it.
                 strokes++;
                 worstGap = MathF.Max(worstGap, Vector3.Distance(hand.ShownGripWorld, hand.Act.Point + hand.Act.Normal * (HandShape.HalfThickness * hand.PalmLength + hand.LieLift)));
             }
@@ -188,8 +175,6 @@ internal static class FeetTests
                 world.Frame();
             }
 
-            // Where the palm does not lie flat on it (the wrist kept as a wrist goes: HandShape.OnSkin), the middle of the
-            // palm is that much further out, its lowest part on the foot.
             var gap = Vector3.Distance(hand.ShownGripWorld, foot.WorldPos + foot.WorldOut * (HandShape.HalfThickness * hand.PalmLength + hand.LieLift));
             var palm = new HandBody(actor, "l");
             var below = palm.Fingers.Min(f => MathF.Min(f.From.Y, f.To.Y)) - palm.Fingers.First().Radius;
@@ -200,7 +185,6 @@ internal static class FeetTests
             t.Check($"feet: {what}, afterwards all is as it was", hand.Act == null && actor.PoseIsUntouched(out _) && target.PoseIsUntouched(out _));
         }
 
-        // The top of a foot faces up, so it is never "on the far side", from in front or behind.
         {
             using var target = Body(new Vector3(0f, 0f, -0.36f), 180f);
             using var actor = StrokeTests.Actor(Vector3.Zero, 180f, 0.62f);
@@ -214,7 +198,6 @@ internal static class FeetTests
 
     private static void BothFeet(T t)
     {
-        // The two feet are each other's twin: the both-hands key sends a hand to each, as for the other places of two sides.
         using var target = Body(new Vector3(0f, 0f, 0.42f), 180f);
         using var actor = StrokeTests.Actor(Vector3.Zero, 0f, 0.62f);
         var (world, a, b) = Scene(actor, target);
@@ -240,14 +223,12 @@ internal static class FeetTests
 
     private static void OldSetups(T t)
     {
-        // A setup saved before feet were a place has none: as with every place added before, it is there to tick.
         var old = CharacterSetup.CreateDefault("Old");
         PartTemplates.SetAllow(old, PartTemplates.Shoulders, Allow.Pet, true);
         old.Sanitize();
         t.Check("feet: a setup from before has no feet until they are ticked, and ticking makes both", !PartTemplates.IsOffered(old, PartTemplates.Feet)
             && Tick(old) && old.Spots!.Count(s => s.Template == PartTemplates.Feet) == 2);
 
-        // A plugin from before feet reads them as a place it does not know but finds by its bones, for everyday touches only.
         var setup = CharacterSetup.CreateOpen("Someone");
         setup.Sanitize();
         var ok = ShareCode.TryDecode(ShareCode.EncodeForPairs(setup, adult: false), out var sent, out _);
@@ -273,7 +254,6 @@ internal static class FeetTests
                     break;
             }
 
-            // The foot as round pieces: from the ankle to the toes, about as thick as a foot is high, resting on the floor.
             var (ankle, toes) = (target.WorldNow("j_asi_d_r"), target.WorldNow("j_asi_e_r"));
             var solids = new System.Collections.Generic.List<HandPicture.Solid>
             {

@@ -2,25 +2,7 @@ using System;
 
 namespace Entwine.Deform;
 
-// Putting the partner's looping animation in step with the user's, as far as it can be worked out without the game:
-// where a body is in its loop and how long the loop is (LoopClock, LoopMath), the presses of Sync on either screen
-// (SyncPress, carried in the live boxes by ToolsWire and IntimateWire), and what keeps the two together afterwards
-// (SyncLock). Only ever the other body moves; the user's own animation is never written. Nothing here reads or writes
-// the game: Intimate.AnimSync hands these the clocks it reads through Intimate.ILoopGame.
-//
-// How the game keeps a loop's time (read from hkaDefaultAnimationControl's update in ffxiv_dx11.exe, 2026-12-08):
-// the time is absolute in the animation, from Start (the crop at its start, which the game sets to the end of an
-// intro once it has played) to End (its length less the crop at its end). Each frame the game takes Start off, adds
-// the frame's time times the control's own speed, wraps at End - Start, and puts Start back. A time written between
-// two frames is simply where it goes on from.
-
 /// <summary> One body's main looping animation, as the game has it this frame. </summary>
-/// <param name="Control"> Which of the game's animations it is: another one after a redraw, or when the animation starts anew. </param>
-/// <param name="Timeline"> The timeline the body's base slot plays: another one when the emote or pose changes. </param>
-/// <param name="Time"> Where it is, in seconds into the animation (absolute, between <paramref name="Start"/> and <paramref name="End"/>). </param>
-/// <param name="Start"> Where its loop begins, in seconds: 0, or the end of an intro once that has played. </param>
-/// <param name="End"> Where its loop ends, in seconds: the animation's length less the crop at its end. </param>
-/// <param name="Rate"> How many seconds of it play in a second right now: the game's speed times the pace. </param>
 internal readonly record struct LoopClock(nint Control, ushort Timeline, float Time, float Start, float End, float Rate)
 {
     public static readonly LoopClock None = default;
@@ -74,11 +56,7 @@ internal static class LoopMath
     /// <summary> True when two loops are as long as each other, to within a frame. </summary>
     public static bool Matched(in LoopClock a, in LoopClock b) => MathF.Abs(a.Period - b.Period) <= SameLength;
 
-    /// <summary>
-    /// How far <paramref name="a"/> is ahead of <paramref name="b"/> in the animation, in seconds, the short way round
-    /// the loop: below 0 for behind. Absolute times are compared, so one still in its intro counts as apart from one
-    /// past it. 0 for loops not made for each other.
-    /// </summary>
+    /// <summary> How far <paramref name="a"/> is ahead of <paramref name="b"/> in the animation, in seconds, the short way round the loop: below 0 for behind. </summary>
     public static float Ahead(in LoopClock a, in LoopClock b)
     {
         if (!Matched(a, b))
@@ -96,12 +74,7 @@ internal static class LoopMath
     /// <summary> True when two loops made for each other are in step, to within <see cref="InStep"/>. </summary>
     public static bool Together(in LoopClock a, in LoopClock b) => Matched(a, b) && MathF.Abs(Ahead(a, b)) <= InStep;
 
-    /// <summary>
-    /// Both loops start together: where each is to go, <paramref name="late"/> seconds after the moment they started
-    /// (0 on the frame itself). Their common start is the later of the two loop starts, so a body still in its intro
-    /// skips the rest of it and lands on the same frame of the animation as the other. Not used by Sync, which only
-    /// ever moves the other body (<see cref="Follow"/>); kept for a shared restart, should one be wanted.
-    /// </summary>
+    /// <summary> Both loops start together: where each is to go, <paramref name="late"/> seconds after the moment they started (0 on the frame itself). </summary>
     public static (float A, float B) Restart(in LoopClock a, in LoopClock b, float late)
     {
         late = float.IsFinite(late) ? MathF.Max(late, 0f) : 0f;
@@ -125,17 +98,11 @@ internal enum SyncHeard
     /// <summary> A new press, but older than <see cref="Deform.ToolsWire.PressFresh"/>: nothing moves, the log says so once. </summary>
     TooOld,
 
-    /// <summary> The first word from that screen: its last press only sets where counting starts. Nothing moves. </summary>
+    /// <summary> The first word from that screen: its last press only sets where counting starts. </summary>
     Started,
 }
 
-/// <summary>
-/// The presses of Sync with one partner: the user's own, numbered so the partner's screen knows each once, and the last
-/// one heard from the partner's screen. A press on either screen makes that screen move the other body to its own loop:
-/// on the partner's screen it is the user's body that follows theirs. A press heard late is still right, since nothing
-/// depends on a shared moment, and two presses at once do no harm. Times are microseconds on this screen's own clock
-/// (Intimate.IntimateBridge.Now).
-/// </summary>
+/// <summary> The presses of Sync with one partner: the user's own, numbered so the partner's screen knows each once, and the last one heard from the partner's screen. </summary>
 internal sealed class SyncPress
 {
     private const long Never = long.MinValue;
@@ -156,17 +123,11 @@ internal sealed class SyncPress
         PressedAt = now;
     }
 
-    /// <summary> What to tell the partner right now: the last press's number and how many milliseconds ago it was, 0 to 65535. Number 0 for none. </summary>
+    /// <summary> What to tell the partner right now: the last press's number and how many milliseconds ago it was, 0 to 65535. </summary>
     public (byte Number, int MsAgo) Share(long now)
         => Number == 0 ? ((byte)0, 0) : (Number, (int)Math.Clamp((now - PressedAt) / 1000, 0, ushort.MaxValue));
 
-    /// <summary>
-    /// What the partner's screen says of their last press. A newer number than the last heard that is at most
-    /// <see cref="ToolsWire.PressFresh"/> old is to be followed; an older one does nothing. The first word from a screen
-    /// (<paramref name="first"/>: its plugin started anew, or this one never heard it) only sets the number to count
-    /// from, unless its press is fresh; with number 0 it forgets the last heard.
-    /// </summary>
-    /// <param name="msAgo"> How long ago they pressed: the age the record says plus how long the box lay on the mailbox. </param>
+    /// <summary> What the partner's screen says of their last press. </summary>
     public SyncHeard Hear(byte number, int msAgo, bool first)
     {
         if (first)
@@ -204,12 +165,7 @@ internal enum SyncKeep
     Over,
 }
 
-/// <summary>
-/// After a sync: keeps the two together. Two bodies in step on one screen stay so by themselves (they share the frame's
-/// time, and the pace sets both to the same speed), so this only steps in when one of them plays the same loop anew:
-/// then the partner is put back where the user is, whichever of the two it was. When either plays another loop, or is
-/// gone for longer than a redraw takes, it lets go; the next press holds them again.
-/// </summary>
+/// <summary> After a sync: keeps the two together. </summary>
 internal sealed class SyncLock
 {
     /// <summary> How long a body may be without its loop before this lets go, in seconds: a redraw takes under half a second. </summary>
@@ -266,13 +222,11 @@ internal sealed class SyncLock
 
         goneFor = 0f;
 
-        // Another loop on either: what was put in step is over.
         if (a.Timeline != timelineA || MathF.Abs(a.End - endA) > LoopMath.SameLength)
             return Over($"your loop changed ({endA:F2} s to {a.End:F2} s)");
         if (b.Timeline != timelineB || MathF.Abs(b.End - endB) > LoopMath.SameLength)
             return Over($"their loop changed ({endB:F2} s to {b.End:F2} s)");
 
-        // The same loop played anew on one of them: the partner goes back where the user is.
         var newA = a.Control != controlA;
         var newB = b.Control != controlB;
         if (newA || newB)
@@ -284,7 +238,6 @@ internal sealed class SyncLock
             return SyncKeep.Again;
         }
 
-        // Apart by themselves: said once, for the log. Nothing jumps for it.
         if (LoopMath.Together(a, b))
         {
             apartFor = 0f;

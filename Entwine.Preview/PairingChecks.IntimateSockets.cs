@@ -12,10 +12,6 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-// The socket picked in intimate mode's menu between two whole plugins: Mira bent over in front of Aria on both screens,
-// with both openings in reach of Aria's plug. Aria's menu has the row, Mira's only the name of the one in use. Aria
-// picks; on her screen her plug goes over, and on Mira's screen, once the mailbox has carried the pick, Mira's plugin
-// moves Aria's plug the same way. Part of the "intimate" checks.
 internal static partial class PairingChecks
 {
     /// <summary> Bends a body forward at the hips by this many degrees, its legs left standing, as on all fours. </summary>
@@ -50,7 +46,6 @@ internal static partial class PairingChecks
         var ready = paired && two.Until(() => two.AriaMira.Member.Source == SetupSource.Pair && two.MiraAria.Member.Source == SetupSource.Pair, 8000) && aria.Pairing.LiveCarried && mira.Pairing.LiveCarried;
         two.Live(600);
 
-        // Mira bent over in front of Aria on both screens, her two openings 4 cm in front of the plug's base.
         foreach (var body in new[] { two.AriaMira, two.MiraHers })
         {
             BendOver(body.Character, 80f);
@@ -67,7 +62,6 @@ internal static partial class PairingChecks
             ready && began && In(two.AriaHers, two.AriaMira, PartTemplates.Vagina) && In(two.MiraAria, two.MiraHers, PartTemplates.Vagina)
             && a is { ShowSockets: true, SocketIn: 0, MayPickSocket: true } && m is { ShowSockets: false, SocketUsed: "Vagina", MayPickSocket: false });
 
-        // The two menus side by side.
         var screen = new Screen(744, 446, fonts);
         var menus = new[]
         {
@@ -114,7 +108,6 @@ internal static partial class PairingChecks
 
         Picture("intimate-pair-sockets-1-vagina");
 
-        // Aria presses the anus on her menu, as the window does.
         var logged = 0;
         void Hear(string line) => logged += line.Contains("intimate menu: Anus picked", StringComparison.Ordinal) ? 1 : 0;
         FileLog.Heard += Hear;
@@ -130,13 +123,11 @@ internal static partial class PairingChecks
             && logged == 1 && In(two.AriaHers, two.AriaMira, PartTemplates.Anus) && In(two.MiraAria, two.MiraHers, PartTemplates.Anus));
         Picture("intimate-pair-sockets-2-anus");
 
-        // Mira cannot pick: her menu has no row, and the view's press does nothing.
         m.PickSocket?.Invoke(0);
         two.Live(1500);
         Check("sockets, two plugins: a press on Mira's side does nothing: still in the anus on both screens",
             In(two.AriaHers, two.AriaMira, PartTemplates.Anus) && In(two.MiraAria, two.MiraHers, PartTemplates.Anus) && theirs.State.Socket.Pick == SocketPick.Anus);
 
-        // Adult content off on Aria's side: the mode ends there, and no body keeps the pick.
         aria.Config.AdultContent = false;
         two.Live(1500);
         Check("sockets, two plugins: adult content off on Aria's side: the menu and the pick are gone there, and no body on her screen is handed it",
@@ -144,10 +135,7 @@ internal static partial class PairingChecks
         aria.Config.AdultContent = true;
     }
 
-    /// <summary>
-    /// A live box as Entwine 0.20.1.1 writes it, from one of this build: intimate mode's record without the knows bits,
-    /// the Sync press and the socket picked; no line-up or press records; nothing in the box's last three bytes.
-    /// </summary>
+    /// <summary> A live box as Entwine 0.20.1.1 writes it, from one of this build: intimate mode's record without the knows bits, the Sync press and the socket picked. </summary>
     internal static byte[] As0201(byte[] content)
     {
         var old = (byte[])content.Clone();
@@ -179,11 +167,7 @@ internal static partial class PairingChecks
         return old;
     }
 
-    /// <summary>
-    /// Socket choice with a partner on Entwine 0.20.1.1, before picks: Mira's plugin stands in for one, its boxes as that
-    /// version writes them and Aria's as it reads them (frozen in the mailbox). The pace is shared, a pick is not: Aria's
-    /// menu says so under the row, and on Mira's screen the plug stays where it was.
-    /// </summary>
+    /// <summary> Socket choice with a partner on Entwine 0.20.1.1, before picks. </summary>
     private static void IntimateSocketsOlderScenario(string output, string fonts)
     {
         using var two = new Lovers();
@@ -196,7 +180,6 @@ internal static partial class PairingChecks
             if (kind != MailKind.Live || secret.Length == 0)
                 return data;
 
-            // Mira's box as 0.20.1.1 writes it, and Aria's as 0.20.1.1 reads it: the same, as it skips what it does not know.
             foreach (var sender in new[] { mira.Identity, aria.Identity })
             {
                 if (PairCrypto.TryOpenLive(secret, sender, address, data, out var plain))
@@ -225,7 +208,6 @@ internal static partial class PairingChecks
         Check($"sockets, a partner on 0.20.1.1: the pace is shared ({a.InStep}, {m.InStep}); Aria's menu has the row and says under it \"{IntimateWindow.SocketsHereOnlyWords}\" ({a.SocketsHereOnly}); Mira's says nothing of it",
             ready && began && a is { ShowSockets: true, SocketsHereOnly: true, MayPickSocket: true } && !m.SocketsHereOnly && In(two.MiraAria, two.MiraHers, PartTemplates.Vagina));
 
-        // Aria picks the anus: on her screen her plug goes over; Mira's screen, as 0.20.1.1, keeps it where it was.
         a.PickSocket?.Invoke(1);
         var herScreen = two.Until(() => In(two.AriaHers, two.AriaMira, PartTemplates.Anus), 4000);
         two.Live(2500);

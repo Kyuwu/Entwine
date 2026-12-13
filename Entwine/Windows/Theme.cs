@@ -5,16 +5,9 @@ using Dalamud.Interface.Utility;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// Entwine's own look. Two colours that meet: pink stands for you, blue for the others, and where the two run
-/// into each other something is linked. Everything else is a quiet dark surface for them to show on.
-/// Which colours those are is the look in use (<see cref="Palette"/>): the everyday pink and blue, or the wine red
-/// and gold of the intimate mode. <see cref="Use"/> changes it, and every colour here follows.
-/// </summary>
+/// <summary> Entwine's own look. </summary>
 internal static class Theme
 {
-    // ---- the look in use ----
-
     /// <summary> How long one look takes to turn into another, in seconds. </summary>
     public const float FadeTime = 0.6f;
 
@@ -32,11 +25,7 @@ internal static class Theme
     /// <summary> How much the control that is on glows right now: 0 in the everyday look, and while Entwine is off. </summary>
     public static float Glow => shown.Glow * Life;
 
-    /// <summary>
-    /// Changes the look. The colours cross over in <see cref="FadeTime"/>, starting from whatever is shown right
-    /// now, so changing back half way does not jump. This is the one place a look is chosen: every colour below
-    /// reads what is shown, and no window needs to know.
-    /// </summary>
+    /// <summary> Changes the look. </summary>
     public static void Use(Palette look)
     {
         if (ReferenceEquals(look, target))
@@ -79,31 +68,23 @@ internal static class Theme
         return copy;
     }
 
-    /// <summary>
-    /// The colours as they are while Entwine is on. The window's own colours below start from these and go gray while
-    /// the main switch is off; what has to keep its colour whatever the switch says (the main switch itself, toasts,
-    /// the guide's outline) takes them from here.
-    /// </summary>
+    /// <summary> The colours as they are while Entwine is on. </summary>
     public static class Full
     {
-        // You, the others, and the two together.
         public static Vector4 Pink => shown[Tone.Pink];
         public static Vector4 PinkBright => shown[Tone.PinkBright];
         public static Vector4 PinkDeep => shown[Tone.PinkDeep];
         public static Vector4 Blue => shown[Tone.Blue];
         public static Vector4 Lilac => shown[Tone.Lilac];
 
-        // Signals.
         public static Vector4 Good => shown[Tone.Good];
         public static Vector4 Warn => shown[Tone.Warn];
         public static Vector4 Bad => shown[Tone.Bad];
 
-        // Text.
         public static Vector4 Text => shown[Tone.Text];
         public static Vector4 Muted => shown[Tone.Muted];
         public static Vector4 Faint => shown[Tone.Faint];
 
-        // Surfaces, from the back to the front.
         public static Vector4 Window => shown[Tone.Window];
         public static Vector4 Sidebar => shown[Tone.Sidebar];
         public static Vector4 Card => shown[Tone.Card];
@@ -111,7 +92,6 @@ internal static class Theme
         public static Vector4 RaisedHover => shown[Tone.RaisedHover];
         public static Vector4 Line => shown[Tone.Line];
 
-        // What ImGui's own controls need besides those.
         public static Vector4 Popup => shown[Tone.Popup];
         public static Vector4 Pressed => shown[Tone.Pressed];
         public static Vector4 Title => shown[Tone.Title];
@@ -126,24 +106,20 @@ internal static class Theme
         public static Vector4 Blend(float t) => Vector4.Lerp(Pink, Blue, Math.Clamp(t, 0f, 1f));
     }
 
-    // You, the others, and the two together.
     public static Vector4 Pink => Alive(Full.Pink);
     public static Vector4 PinkBright => Alive(Full.PinkBright);
     public static Vector4 PinkDeep => Alive(Full.PinkDeep);
     public static Vector4 Blue => Alive(Full.Blue);
     public static Vector4 Lilac => Alive(Full.Lilac);
 
-    // Signals. A warning and a fault keep half their colour while Entwine is off: a real problem still reads as one.
     public static Vector4 Good => Alive(Full.Good);
     public static Vector4 Warn => Alive(Full.Warn, 0.5f);
     public static Vector4 Bad => Alive(Full.Bad, 0.5f);
 
-    // Text.
     public static Vector4 Text => Alive(Full.Text);
     public static Vector4 Muted => Alive(Full.Muted);
     public static Vector4 Faint => Alive(Full.Faint);
 
-    // Surfaces, from the back to the front.
     public static Vector4 Window => Alive(Full.Window);
     public static Vector4 Sidebar => Alive(Full.Sidebar);
     public static Vector4 Card => Alive(Full.Card);
@@ -160,13 +136,7 @@ internal static class Theme
     /// <summary> The main switch's colour, on and off: the one thing that never goes gray. </summary>
     public static Vector4 MainSwitch => Vector4.Lerp(Full.Pink, Full.Blue, 0.15f);
 
-    // ---- gray while off ----
-
-    /// <summary>
-    /// How much colour the windows have: 1 while Entwine is on, 0 while the main switch is off, and on the way between
-    /// the two for a moment after it is flipped. Off, everything is gray, so a glance says that nothing is happening,
-    /// and the one thing still in colour is the switch that changes it.
-    /// </summary>
+    /// <summary> How much colour the windows have: 1 while Entwine is on, 0 while the main switch is off, and on the way between the two for a moment after it is flipped. </summary>
     public static float Life { get; private set; } = 1f;
 
     /// <summary> How long the colour takes to come or go, in seconds, near enough. </summary>
@@ -181,7 +151,6 @@ internal static class Theme
 
         Cross(dt);
 
-        // Most of the way in the time given, then there.
         Life += (target - Life) * (1f - MathF.Exp(-dt * 3f / LifeTime));
         if (MathF.Abs(target - Life) < 0.004f || !float.IsFinite(Life))
             Life = target;
@@ -190,10 +159,7 @@ internal static class Theme
     /// <summary> Colour or gray at once, with nothing in between: as the plugin loads, and for a picture. </summary>
     public static void Snap(bool on) => Life = on ? 1f : 0f;
 
-    /// <summary>
-    /// Full colour for one window that is a message rather than a look at what Entwine is doing, whatever the main
-    /// switch says. Returns what to hand to <see cref="Rest"/> once that window is drawn.
-    /// </summary>
+    /// <summary> Full colour for one window that is a message rather than a look at what Entwine is doing, whatever the main switch says. </summary>
     public static float Wake()
     {
         var was = Life;
@@ -204,10 +170,7 @@ internal static class Theme
     /// <summary> Back to the colour the windows had before <see cref="Wake"/>. </summary>
     public static void Rest(float was) => Life = was;
 
-    /// <summary>
-    /// A colour as the windows show it now: itself while Entwine is on, a gray of the same lightness while it is off.
-    /// <paramref name="keep"/> is the share of its colour it keeps even then.
-    /// </summary>
+    /// <summary> A colour as the windows show it now: itself while Entwine is on, a gray of the same lightness while it is off. </summary>
     public static Vector4 Alive(Vector4 colour, float keep = 0f)
     {
         var share = keep + (1f - keep) * Life;
@@ -218,7 +181,7 @@ internal static class Theme
         return new Vector4(gray + (colour.X - gray) * share, gray + (colour.Y - gray) * share, gray + (colour.Z - gray) * share, colour.W);
     }
 
-    /// <summary> Puts the icon font in place until the returned object is disposed. Set by whoever hosts the windows. </summary>
+    /// <summary> Puts the icon font in place until the returned object is disposed. </summary>
     public static Func<IDisposable>? PushIconFont;
 
     private static int colours;
@@ -269,7 +232,6 @@ internal static class Theme
         Colour(ImGuiCol.ScrollbarGrabHovered, Alive(Full.ScrollHover));
         Colour(ImGuiCol.ScrollbarGrabActive, PinkDeep);
         Colour(ImGuiCol.CheckMark, Pink);
-        // Darker than the accent, so the white number a slider shows stays readable where it runs over the grab.
         Colour(ImGuiCol.SliderGrab, Alive(Full.Grab));
         Colour(ImGuiCol.SliderGrabActive, Pink);
         Colour(ImGuiCol.Button, Raised);
@@ -300,10 +262,6 @@ internal static class Theme
         Var(ImGuiStyleVar.FramePadding, new Vector2(FramePadX, 5f) * scale);
         Var(ImGuiStyleVar.ItemSpacing, new Vector2(8f, 7f) * scale);
 
-        // Dalamud lines up its own title-bar buttons (the window menu, and a window's extra buttons) from the right
-        // edge, ItemInnerSpacing.X apart, but leaves out the FramePadding.X that ImGui keeps right of the close
-        // button. With the inner spacing any narrower than the frame padding, the first of them lands on the close
-        // button. As wide as the frame padding, they sit just as they do in Dalamud's own windows.
         Var(ImGuiStyleVar.ItemInnerSpacing, new Vector2(FramePadX, 4f) * scale);
         Var(ImGuiStyleVar.IndentSpacing, 20f * scale);
         Var(ImGuiStyleVar.ScrollbarSize, 10f * scale);

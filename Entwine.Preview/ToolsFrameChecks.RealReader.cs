@@ -16,11 +16,7 @@ using FFXIVClientStructs.Interop;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// The same with the real loop reader (Interop.LoopClocks) as the plugin has it, on made-up characters laid out in
-/// memory as the game's: 2, 8 and 16 characters close, each in a looping animation, nobody pressing anything and no
-/// window open. Every body is read every frame, its refused animations included, and nothing is allocated.
-/// </summary>
+/// <summary> The same with the real loop reader (Interop.LoopClocks) as the plugin has it, on made-up characters laid out in memory as the game's. </summary>
 internal static unsafe partial class ToolsFrameChecks
 {
     private static readonly List<nint> Blocks = new();
@@ -64,10 +60,7 @@ internal static unsafe partial class ToolsFrameChecks
         return animated;
     }
 
-    /// <summary>
-    /// A skeleton of a body and a face. The body: an idle easing out, then (with <paramref name="loops"/>) the loop,
-    /// then a one-off that has played its one time. Without the loop no animation of the body counts as one.
-    /// </summary>
+    /// <summary> A skeleton of a body and a face. </summary>
     private static nint Skeleton(nint table, bool loops, float time)
     {
         var body = loops
@@ -171,7 +164,6 @@ internal static unsafe partial class ToolsFrameChecks
             }
         }
 
-        // Every body was read as the plugin reads it: those in a loop have one, the others none.
         var read = 0;
         foreach (var b in bodies)
             read += clocks.TryRead(b.Member.Address, out var clock, out _) == loops && clock.Valid == loops ? 1 : 0;

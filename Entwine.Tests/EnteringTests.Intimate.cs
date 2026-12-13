@@ -5,11 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The face a body makes while something is in it, and the trembling of an excited one: each only as its setup says,
-/// only with adult content on, gone during a one-off emote, never with a jolt, and the face as the game has it again
-/// once it is over. And both travel to pairs, so older plugins skip them.
-/// </summary>
+/// <summary> The face a body makes while something is in it, and the trembling of an excited one. </summary>
 internal static partial class EnteringTests
 {
     private static void RunIntimate(T t)
@@ -67,7 +63,6 @@ internal static partial class EnteringTests
             b.React.Face > 0.6f && lidDown > 0.0012f && brow > 0.0009f && world.Notes.Any(n => n.Contains("Brio makes a face: Blissful", StringComparison.Ordinal)));
         t.Check("face: both sides alike, mirrored", MathF.Abs(FaceOff(body, "j_f_mabup_01_l") - FaceOff(body, "j_f_mabup_01_r")) < 1e-5f && lid > 0f);
 
-        // Out again: the face goes back to just as the game has it, smoothly.
         var worst = 0f;
         var last = FaceMoved(body, "j_f_mabup_01_l");
         Walk(world, body, At, 0.04f, 0.40f, 0.01f, () =>
@@ -90,7 +85,6 @@ internal static partial class EnteringTests
         t.Check($"face: out again, it hands the face back within {frames} frames, at most {worst * 1000f:F2} mm a frame, and leaves no trace",
             b.React.Face == 0f && frames < 200 && worst < 0.0005f && body.PoseIsUntouched(out _));
 
-        // None chosen: the face is left alone.
         var (plainWorld, plainB, plain, plainPlug) = Entered(_ => { });
         using var ___ = plain;
         using var ____ = plainPlug;
@@ -148,7 +142,6 @@ internal static partial class EnteringTests
         t.Check($"excited: never a jolt, at the most strength and thrusting: at most {most.Most * 1000f:F2} mm a frame, the pace changing by {most.Kick * 1000f:F2} mm ({most.Where})",
             most.Most < 0.003f && most.Kick < 0.0015f);
 
-        // Off: not a tremble.
         var (_, b, body, plugBody) = Entered(_ => { });
         using var ___ = body;
         using var ____ = plugBody;
@@ -223,7 +216,6 @@ internal static partial class EnteringTests
 
     private static void IntimateSwitchesApart(T t)
     {
-        // The face and the trembling go on with the reactions off, and the reactions without them.
         var (_, b, body, plugBody) = Entered(s =>
         {
             s.Reacts = false;
@@ -240,7 +232,6 @@ internal static partial class EnteringTests
         using var _4 = plugBody2;
         t.Check($"switches: with only the reactions on, there is no face and no trembling ({c.React.Level:F2})", c.React.Level > 0.3f && c.React.Face == 0f && c.React.Excite == 0f);
 
-        // Spread, Bulge and Jiggle off on every socket at once: nothing opens or bulges.
         var (world3, d, body3, plugBody3) = Entered(s =>
         {
             foreach (var socket in s.Sockets!)
@@ -295,7 +286,6 @@ internal static partial class EnteringTests
         odd.Sanitize();
         t.Check("pairs: a face not known here is none, and the strength is kept in range", odd.Expression.Length == 0 && odd.ExcitedStrength == CharacterSetup.MaxExcitedStrength);
 
-        // A pair's body with the setup it sent, on this screen: it makes its face and trembles.
         using var plugBody = PlugBody(Vector3.Zero, 0f);
         using var body = RueBody(At(0.30f), 180f);
         var world = new World { Reactions = true };

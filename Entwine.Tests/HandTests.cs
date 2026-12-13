@@ -5,10 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Hand-holding. Two bodies stand side by side facing +Z, 60 cm apart: the first one's right hand and the second
-/// one's left hand hang about 12 cm from each other.
-/// </summary>
+/// <summary> Hand-holding. </summary>
 internal static unsafe class HandTests
 {
     private const int Right = 0;
@@ -31,10 +28,7 @@ internal static unsafe class HandTests
         PartnerAway(t);
     }
 
-    /// <summary>
-    /// The other character stops being drawn for a while and is in the scene without a skeleton. The hand that
-    /// held it lets go at once, and takes hold again once it is back.
-    /// </summary>
+    /// <summary> The other character stops being drawn for a while and is in the scene without a skeleton. </summary>
     private static void PartnerAway(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -73,7 +67,6 @@ internal static unsafe class HandTests
         var reach = right.ReachWorld;
         t.NearV("moved grip: unmoved, the spot is where the bones put it", right.GripWorld, RestGrip(one, "r"), 1e-5f);
 
-        // 2 cm toward the other body and 1 cm forward.
         var move = new Vector3(-0.02f, 0f, 0.01f);
         a.Setup.Hands![Right].Offset = move;
         world.Frame();
@@ -85,7 +78,6 @@ internal static unsafe class HandTests
         world.Run(120);
         t.Check("moved grip: they hold", ReferenceEquals(right.Partner, left) && right.Weight == 1f && left.Weight == 1f);
 
-        // The moved spot is part of the hand: it turned with it, and it is what sits on the other hand now.
         var wrist = one.Now("j_te_r");
         var inHand = (one.Rest("j_naka_a_r").Pos - one.Rest("j_te_r").Pos) * 0.5f + move;
         var spotNow = one.World(wrist.Pos + Vector3.Transform(inHand, wrist.Rot));
@@ -97,8 +89,6 @@ internal static unsafe class HandTests
             Vector3.Distance(one.Rest("j_ude_b_r").Pos, one.Rest("j_te_r").Pos), 1e-5f);
         t.Check("moved grip: every bone is a valid number", one.Now("j_te_r").IsFinite && one.Now("j_naka_b_r").IsFinite && two.Now("j_te_l").IsFinite);
 
-        // What is drawn on the body sits on the hand as it is shown: on the raised hand while it holds, not where
-        // the animation left it.
         var held = SpotMarker.Of(right);
         t.NearV("moved grip: while holding, the marker's ring is on the moved spot of the hand as shown", held.Spot, spotNow, 1e-4f);
         t.NearV("moved grip: and it starts at the middle of that hand's palm", held.From, Grip(one, "r"), 1e-4f);
@@ -107,14 +97,11 @@ internal static unsafe class HandTests
         t.Near("moved grip: the ring is as far from the palm's middle as the numbers say", Vector3.Distance(held.Spot, held.From), move.Length(), 1e-5f);
         t.NearV("moved grip: its X line follows the hand bone as it is now", held.X - held.From, Vector3.Transform(Vector3.UnitX, wrist.Rot) * SpotMarker.AxisLength, 1e-5f);
 
-        // A spot further out along the forearm lets the arm reach that much further.
         var forearm = Vector3.Normalize(one.Rest("j_te_r").Pos - one.Rest("j_ude_b_r").Pos);
         a.Setup.Hands[Right].Offset = forearm * 0.03f;
         world.Frame();
         t.Near("moved grip: 3 cm further out is 3 cm more reach", right.ReachWorld - reach, 0.03f, 1e-5f);
 
-        // Let go, and turn the hand bone. It takes its three directions with it: a quarter turn about its Z puts
-        // its X where its Y was.
         world.HandsEnabled = false;
         world.Run(90);
         one.Rest("j_te_r").Rot = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
@@ -151,7 +138,6 @@ internal static unsafe class HandTests
         float worstMiss = 0f, worstLength = 0f, worstSide = 1f;
         for (var k = 0; k < 2000; k++)
         {
-            // targets inside the reach, all around the shoulder
             var direction = Vector3.Normalize(new Vector3((float)rng.NextDouble() - .5f, (float)rng.NextDouble() - .5f, (float)rng.NextDouble() - .5f));
             var target = shoulder + direction * (0.08f + (float)rng.NextDouble() * (upper + lower - 0.10f));
             var miss = ReachSolver.Solve(shoulder, elbow, wrist, target, out var e, out var w);
@@ -159,7 +145,6 @@ internal static unsafe class HandTests
             worstLength = MathF.Max(worstLength, MathF.Abs(Vector3.Distance(shoulder, e) - upper));
             worstLength = MathF.Max(worstLength, MathF.Abs(Vector3.Distance(e, w) - lower));
 
-            // the elbow stays on the side it was on, seen from the line shoulder-to-target
             var line = Vector3.Normalize(target - shoulder);
             var before = elbow - shoulder; before -= line * Vector3.Dot(before, line);
             var after = e - shoulder; after -= line * Vector3.Dot(after, line);
@@ -181,7 +166,6 @@ internal static unsafe class HandTests
         t.Check("reach: a target on the shoulder gives a valid arm", float.IsFinite(ce.X + ce.Y + ce.Z + cw.X + cw.Y + cw.Z)
                                                                        && MathF.Abs(Vector3.Distance(shoulder, ce) - upper) < 1e-5f && MathF.Abs(Vector3.Distance(ce, cw) - lower) < 1e-5f);
 
-        // a perfectly straight arm aimed at the target has no side to keep; it must still bend sensibly
         var straightElbow = shoulder + new Vector3(0, -0.25f, 0);
         var straightWrist = shoulder + new Vector3(0, -0.48f, 0);
         ReachSolver.Solve(shoulder, straightElbow, straightWrist, shoulder + new Vector3(0, -0.30f, 0), out var se, out var sw);
@@ -200,7 +184,6 @@ internal static unsafe class HandTests
         var halfway = (RestGrip(one, "r") + RestGrip(two, "l")) * 0.5f;
         t.Near("hold: the hands start 11.5 cm apart", Vector3.Distance(RestGrip(one, "r"), RestGrip(two, "l")), 0.115f, 1e-4f);
 
-        // Fade in: watch the wrist for jumps.
         float worstStep = 0f, worstKick = 0f;
         var last = one.Now("j_te_r").Pos;
         var lastStep = Vector3.Zero;
@@ -223,7 +206,6 @@ internal static unsafe class HandTests
         t.Near("hold: on both sides", left.Weight, 1f, 0f);
         t.Check($"hold: takes hold smoothly (fastest {worstStep * 1000f:F2} mm per frame, largest change of pace {worstKick * 1000f:F2})", worstStep < 0.008f && worstKick < 0.003f);
 
-        // Arms that hang almost straight have to rise a little to bring the hands together.
         t.Near("hold: the palms meet", Vector3.Distance(Grip(one, "r"), Grip(two, "l")), 0f, 0.001f);
         var met = (Grip(one, "r") + Grip(two, "l")) * 0.5f;
         t.Near("hold: exactly between the two bodies", met.X, halfway.X, 0.0005f);
@@ -243,21 +225,18 @@ internal static unsafe class HandTests
             t.NearV($"hold, {name}: the collar bone stays", body.Now($"j_sako_{side}").Pos, body.Rest($"j_sako_{side}").Pos, 0f);
             t.Check($"hold, {name}: the arm really moved", Vector3.Distance(body.Now($"j_te_{side}").Pos, body.Rest($"j_te_{side}").Pos) > 0.03f);
 
-            // everything hanging on the arm follows as rigid pieces
             t.Near($"hold, {name}: shoulder twist bone follows the upper arm", NowDistance($"n_hkata_{side}", $"j_ude_a_{side}"), RestDistance($"n_hkata_{side}", $"j_ude_a_{side}"), 1e-5f);
             t.Near($"hold, {name}: wrist twist bone follows the forearm", NowDistance($"n_hte_{side}", $"j_ude_b_{side}"), RestDistance($"n_hte_{side}", $"j_ude_b_{side}"), 1e-5f);
             t.Near($"hold, {name}: finger follows the hand", NowDistance($"j_naka_a_{side}", $"j_te_{side}"), RestDistance($"j_naka_a_{side}", $"j_te_{side}"), 1e-5f);
             t.Near($"hold, {name}: finger tip follows too", NowDistance($"j_naka_b_{side}", $"j_te_{side}"), RestDistance($"j_naka_b_{side}", $"j_te_{side}"), 1e-5f);
             t.Near($"hold, {name}: thumb follows", NowDistance($"j_oya_a_{side}", $"j_naka_a_{side}"), RestDistance($"j_oya_a_{side}", $"j_naka_a_{side}"), 1e-5f);
 
-            // the wrist keeps the angle it had: hand and forearm turn together
             var forearm = body.Now($"j_ude_b_{side}").Rot;
             var hand = body.Now($"j_te_{side}").Rot;
             var relative = Quaternion.Conjugate(forearm) * hand;
             var restRelative = Quaternion.Conjugate(body.Rest($"j_ude_b_{side}").Rot) * body.Rest($"j_te_{side}").Rot;
             t.Check($"hold, {name}: the wrist keeps its angle", MathF.Abs(Quaternion.Dot(relative, restRelative)) > 0.999999f);
 
-            // the elbow stays on its side of the arm
             var line = Vector3.Normalize(body.Now($"j_te_{side}").Pos - body.Now($"j_ude_a_{side}").Pos);
             var before = body.Rest($"j_ude_b_{side}").Pos - body.Rest($"j_ude_a_{side}").Pos; before -= line * Vector3.Dot(before, line);
             var after = body.Now($"j_ude_b_{side}").Pos - body.Now($"j_ude_a_{side}").Pos; after -= line * Vector3.Dot(after, line);
@@ -268,7 +247,6 @@ internal static unsafe class HandTests
         t.NearV("hold: heads are untouched", one.Now("j_kao").Pos, one.Rest("j_kao").Pos, 0f);
         t.Check("hold: noted once per hand", world.Notes.Count(n => n.Contains(" takes ")) == 2);
 
-        // Off: lets go smoothly and leaves nothing behind.
         world.Enabled = false;
         var steps = 0;
         while (world.Engine.HasWeight && steps++ < 600)
@@ -282,8 +260,6 @@ internal static unsafe class HandTests
 
     private static void NoFlutterAtTheEdge(T t)
     {
-        // Seen in the game: two characters whose hands hover right at the grab distance, moving a little with
-        // their idle animation. The hands must not take hold and let go over and over.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.685f, 0, 0), 0f);
         var world = new World { HandsEnabled = true, PlainHands = true };
@@ -295,7 +271,6 @@ internal static unsafe class HandTests
         var last = one.Now("j_te_r").Pos;
         for (var k = 0; k < 600; k++)
         {
-            // sways 1.5 cm either side of the edge, a little faster than once a second
             two.Place(new Vector3(-0.685f + 0.015f * MathF.Sin(k * 0.13f), 0, 0), 0f, 1f);
             world.Frame();
             var now = one.Now("j_te_r").Pos;
@@ -308,7 +283,6 @@ internal static unsafe class HandTests
         t.Check($"flutter: took hold once and kept the pair ({takes} takes, {letsGo} lets go in 10 seconds)", takes == 1 && letsGo == 0);
         t.Check($"flutter: the arm moves gently (fastest {worstStep * 1000f:F2} mm per frame)", worstStep < 0.004f);
 
-        // Clearly apart: now it does let go.
         two.Place(new Vector3(-0.80f, 0, 0), 0f, 1f);
         world.Run(60);
         t.Check("flutter: well past the edge it lets go", a.Hands[Right].Partner == null && one.PoseIsUntouched(out _));
@@ -337,7 +311,6 @@ internal static unsafe class HandTests
         var hand = a.Hands[Right];
         t.Near("drift: holding", hand.Weight, 1f, 0f);
 
-        // The second body walks away at 6 cm a second.
         float worstStep = 0f, worstKick = 0f, previousWeight = 1f;
         var monotone = true;
         var last = one.Now("j_te_r").Pos;
@@ -407,8 +380,6 @@ internal static unsafe class HandTests
 
     private static void OneHandOnePartner(T t)
     {
-        // Two hands both within reach of the first body's right hand, but not of each other: one 8 cm to its
-        // side, one 13 cm away in front. The nearer one gets it.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var near = FakeCharacter.WithSockets(new Vector3(-0.565f, 0, 0), 0f);
         using var further = FakeCharacter.WithSockets(new Vector3(-0.375f, 0, 0.14f), 180f);
@@ -426,7 +397,6 @@ internal static unsafe class HandTests
         var partners = new[] { a, n, f }.SelectMany(x => x.Hands).Where(h => h.Partner != null).ToArray();
         t.Check("contention: every hold is mutual", partners.All(h => ReferenceEquals(h.Partner!.Partner, h)));
 
-        // The nearer one leaves: the hand lets go, then takes the other.
         world.Characters.RemoveAt(1);
         world.Members.RemoveAt(1);
         world.Editors.RemoveAt(1);
@@ -448,14 +418,12 @@ internal static unsafe class HandTests
         world.Run(120);
         t.Near("hands off: on again, they hold", a.Hands[Right].Weight, 1f, 0f);
 
-        // One hand switched off in its setup.
         a.Setup.Hands![Right].Enabled = false;
         world.Run(120);
         t.Check("hands off: a hand switched off in its setup lets go", a.Hands[Right].Partner == null && a.Hands[Right].Weight == 0f);
         world.Frame();
         t.Check("hands off: and its arm is back", one.PoseIsUntouched(out _));
 
-        // Bones in the wrong order are refused with a reason.
         a.Setup.Hands[Right].Enabled = true;
         a.Setup.Hands[Right].Upper = "j_te_r";
         a.Setup.Hands[Right].End = "j_ude_a_r";
@@ -465,7 +433,6 @@ internal static unsafe class HandTests
 
     private static void OutOfArmsReach(T t)
     {
-        // Willing to grab from half a metre: the arms come up and stretch toward each other until the hands meet.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-1.00f, 0, 0), 0f);
         var world = new World { HandsEnabled = true, PlainHands = true };
@@ -477,8 +444,6 @@ internal static unsafe class HandTests
 
         var hand = a.Hands[Right];
         t.Check("far reach: they hold", ReferenceEquals(hand.Partner, b.Hands[Left]) && hand.Weight > 0.9f);
-        // At 51.5 cm they are just inside the edge of a 60 cm grab distance, where the hold is still tightening:
-        // the hands have closed all but that last share of the gap.
         var restGap = Vector3.Distance(RestGrip(one, "r"), RestGrip(two, "l"));
         t.Near("far reach: the gap is closed as far as the hold is tight", Vector3.Distance(Grip(one, "r"), Grip(two, "l")), (1f - hand.Weight) * restGap, 0.001f);
         t.Check($"far reach: which is nearly all the way ({hand.Weight:F3})", hand.Weight > 0.98f && hand.Shortfall < 0.0005f);
@@ -490,7 +455,6 @@ internal static unsafe class HandTests
         t.Check("far reach: the hand went toward the other one", one.WorldNow("j_te_r").X < one.World(one.Rest("j_te_r").Pos).X - 0.05f);
         t.Check("far reach: every bone is a valid number", one.Now("j_te_r").IsFinite && one.Now("j_naka_b_r").IsFinite && two.Now("j_te_l").IsFinite);
 
-        // Shoulders too far apart for the hands ever to meet: they do not strain toward each other.
         HandState Arm(Vector3 shoulder, Vector3 grip, float reach) => new(a, a.Setup.Hands![Right]) { ShoulderWorld = shoulder, GripWorld = grip, ReachWorld = reach };
         var left = Arm(new Vector3(0, 1.3f, 0), new Vector3(0.45f, 1.0f, 0), 0.5f);
         var right = Arm(new Vector3(1.3f, 1.3f, 0), new Vector3(0.85f, 1.0f, 0), 0.5f);
@@ -508,7 +472,6 @@ internal static unsafe class HandTests
     {
         using var tall = FakeCharacter.WithPlug(Vector3.Zero, 0f, 1.28f);
         using var small = FakeCharacter.WithSockets(Vector3.Zero, 0f, 0.96f);
-        // put the small one's left palm 10 cm from the tall one's right palm, a little lower as it would be
         small.Place(RestGrip(tall, "r") + new Vector3(-0.10f, -0.03f, 0.01f) - RestGrip(small, "l"), 0f, 0.96f);
 
         var world = new World { HandsEnabled = true, PlainHands = true };

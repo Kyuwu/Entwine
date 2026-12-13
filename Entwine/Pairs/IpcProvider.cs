@@ -5,24 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Pairs;
 
-/// <summary>
-/// What Entwine offers to other plugins. It is made for sync plugins: they ask for the setup of the user's own
-/// character, carry it to the user's pairs by their own means, and hand it to Entwine on the other side for the
-/// character it belongs to. Entwine itself sends none of this anywhere.
-///
-/// <code>
-/// Entwine.ApiVersion        ()                       -> (int Major, int Minor)
-/// Entwine.GetLocalSetup     ()                       -> string   empty: nothing to share
-/// Entwine.SetSetup          (int objectIndex, string setup)      empty: same as ClearSetup
-/// Entwine.ClearSetup        (int objectIndex)
-/// Entwine.LocalSetupChanged event (string setup)
-/// Entwine.Ready             event ()
-/// Entwine.Disposing         event ()
-/// </code>
-///
-/// A setup is one line of text that only Entwine needs to understand. A received setup is never saved, is forced
-/// into safe ranges before use, and is dropped by itself when its character leaves.
-/// </summary>
+/// <summary> What Entwine offers to other plugins. </summary>
 internal sealed class IpcProvider : IDisposable
 {
     public const int Major = 1;
@@ -67,8 +50,6 @@ internal sealed class IpcProvider : IDisposable
 
     /// <summary> Tells plugins that were loaded first that Entwine can be called now. </summary>
     public void AnnounceReady() => Send(() => ready.SendMessage(), ReadyName);
-
-    // Whatever goes wrong in here must stay in here: the caller is another plugin.
 
     private string GetLocalSetup()
     {
@@ -115,7 +96,6 @@ internal sealed class IpcProvider : IDisposable
         }
         catch (Exception e)
         {
-            // A listener that throws is that listener's problem.
             Plugin.Log.Warning(e, $"A plugin listening to {what} failed.");
         }
     }

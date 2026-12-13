@@ -9,14 +9,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// Intimate mode once through from beginning to end, through the whole plugin, at 30, 60 and 144 frames a second:
-/// two bodies, the plug goes in, the mode begins, the look changes, the pace goes down and up, Climax, six pulses,
-/// afterwards, Again, a second round, out, the mode ends, and every speed is given back. The speed of the two
-/// animations is set by the real writer (Interop.AnimSpeed) on made-up characters in memory; only the hook itself is
-/// missing, so the made-up game calls its speed function by hand: every frame at 30, every tenth frame at 60, never
-/// at 144.
-/// </summary>
+/// <summary> Intimate mode once through from beginning to end, through the whole plugin, at 30, 60 and 144 frames a second. </summary>
 internal static unsafe partial class Shots
 {
     private static bool SameBits(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
@@ -36,7 +29,6 @@ internal static unsafe partial class Shots
             Scene = new PlayedScene(together: false, fps);
             var config = Scene.Game.Config;
 
-            // After the made-up game: the thread that asks is the game's own, as in the render hook.
             AnimWorld.Services();
             World = new AnimWorld(1f, 0.9f, () => config.Enabled && config.AdultContent && config.IntimateMode);
             Scene.Mine.Member.Address = (nint)World.Own;
@@ -134,12 +126,10 @@ internal static unsafe partial class Shots
                 round.BrioFace = MathF.Max(round.BrioFace, brio.Face);
             }
 
-            // A toy, as the toy link works it out from the same state: the pattern eased in, through the toy's own range, under the ceiling.
             var strength = ToyMapping.Decide(false, false, 0f, toy, ToyFeel.Nothing, ease.Step(state.Toy, state.Gives, scene.Dt), ceiling);
             round.ToyMost = MathF.Max(round.ToyMost, strength);
             if (phase == IntimatePhase.Climax)
             {
-                // A burst: the pattern above the level it keeps between two pulses.
                 var now = state.Toy > 0.36f;
                 if (now && !high)
                     round.ToyBursts++;
@@ -171,7 +161,6 @@ internal static unsafe partial class Shots
                 ComposeScene(name, both, main, mainSize, service);
         }
 
-        // Apart, then the plug goes in: on 1.2 seconds later, by itself.
         scene.Run(0.5f);
         scene.Together();
         scene.Until(() => scene.In, 2f);
@@ -183,7 +172,6 @@ internal static unsafe partial class Shots
         SceneCheck($"{at}: the look is wine red and gold {Sec(Theme.FadeTime)} s later", Theme.Fade == 1f && Theme.Full.Pink == Palette.Intimate[Tone.Pink] && Theme.Glow == 1f);
         SceneCheck($"{at}: beginning changes nothing: both animations play at the game's own speed to the bit, and nothing was written ({world.Model.Writes} writes)", whole.Untouched && world.Model.Writes == 0 && state.Speed == 1f && view.Note.Length == 0);
 
-        // The pace down two steps.
         view.Slower?.Invoke();
         view.Slower?.Invoke();
         scene.Run(2f * IntimatePace.EaseFor + PaceModel.EaseFor + 0.5f);
@@ -191,7 +179,6 @@ internal static unsafe partial class Shots
             state.Flow.Step == 1 && view is { Pace: 1, PaceLabel: "Slow", LastBy: IntimateBy.You, LastMove: IntimateMove.Slower } && whole.Paced(0.55f) && view.Note.Length == 0);
         Picture("intimate-whole-1-slow");
 
-        // Nothing loops any more: the game's own speeds are back, the menu says so, and the pace still drives Entwine's own motion.
         scene.Mine.Member.Looping = scene.Brio.Member.Looping = false;
         scene.Run(PaceModel.EaseFor + 0.3f);
         var rate = scene.Brio.Member.Runtime.Climax.Rate;
@@ -201,14 +188,12 @@ internal static unsafe partial class Shots
         scene.Run(PaceModel.EaseFor + 0.3f);
         SceneCheck($"{at}: looping again: the pace is back on both, and the menu's line is gone", whole.Paced(0.55f) && view.Note.Length == 0);
 
-        // The pace up three steps.
         for (var k = 0; k < 3; k++)
             view.Faster?.Invoke();
         scene.Run(3f * IntimatePace.EaseFor + PaceModel.EaseFor + 0.5f);
         SceneCheck($"{at}: Faster three times: \"{view.PaceLabel}\", both at x{Sec(whole.Own)} and x{Sec(whole.Partner)}",
             state.Flow.Step == 4 && view is { Pace: 4, PaceLabel: "Fast", LastMove: IntimateMove.Faster } && whole.Paced(1.3f));
 
-        // Climax: the build-up, the climax together, six pulses.
         var first = PlayRound(whole);
         var cuesOnTime = first.Cues.Count == Climax.Pulses && first.Cues.Select((cue, k) => cue.Pulse == k + 1 && cue.At - PulseCues.AfterPress[k] >= -0.002f && cue.At - PulseCues.AfterPress[k] <= frame + 0.002f).All(ok => ok);
         SceneCheck($"{at}: Climax: a build-up of {Sec(first.ClimaxAt)} s that goes faster (up to x{Sec(first.Peak)}), then the climax, over {Sec(first.AfterAt)} s after the press",
@@ -221,7 +206,6 @@ internal static unsafe partial class Shots
         SceneCheck($"{at}: in the climax and after it the menu says so", view is { Stage: IntimateStage.After, PaceLabel: "Resting", MaySlower: false, MayFaster: false, MayClimax: false, MayAgain: false });
         Picture("intimate-whole-2-afterwards");
 
-        // Afterwards: slow, and Again once it is ready.
         scene.Run(Climax.AfterEase + PaceModel.EaseFor + 0.3f);
         SceneCheck($"{at}: afterwards both animations are slow (x{Sec(whole.Own)} and x{Sec(whole.Partner)}), and Again is not ready yet", whole.Paced(Climax.AfterSpeed) && !view.MayAgain && view.AgainIn > 0f);
         var again = Climax.AfterEase + PaceModel.EaseFor + 0.3f + scene.Until(() => view.MayAgain, 6f);
@@ -231,19 +215,18 @@ internal static unsafe partial class Shots
         scene.Run(IntimatePace.AgainFor);
         var soon = whole.Own;
         scene.Run(2f);
-        SceneCheck($"{at}: Again: on the way back to the pace picked before (\"{view.PaceLabel}\": x{Sec(soon)} after {Sec(IntimatePace.AgainFor)} s, x{Sec(whole.Own)} two seconds on), and Climax rests",
-            view is { Stage: IntimateStage.Going, PaceLabel: "Fast", LastMove: IntimateMove.Again, MayClimax: false } && soon is > 1.2f and <= 1.3005f && whole.Paced(1.3f, 0.005f));
+        var slowly = IntimatePace.Of(IntimatePace.Again);
+        SceneCheck($"{at}: Again: the new round begins slowly, not at the pace picked before (\"{view.PaceLabel}\": x{Sec(soon)} after {Sec(IntimatePace.AgainFor)} s, x{Sec(whole.Own)} two seconds on), and Climax rests",
+            view is { Stage: IntimateStage.Going, PaceLabel: "Slow", LastMove: IntimateMove.Again, MayClimax: false } && soon > slowly - 0.05f && soon <= slowly + 0.0005f && whole.Paced(slowly, 0.005f));
         var rested = IntimatePace.AgainFor + 2f + scene.Until(() => view.MayClimax, 12f);
         SceneCheck($"{at}: Climax can be pressed again {Sec(rested)} s after Again", MathF.Abs(rested - Climax.RestAfterAgain) <= frame + 0.01f);
 
-        // A second round: the same again.
         var second = PlayRound(whole);
         var sameTimes = second.Cues.Count == first.Cues.Count && second.Cues.Zip(first.Cues, (a, b) => a.Pulse == b.Pulse && MathF.Abs(a.At - b.At) <= frame + 0.002f).All(ok => ok);
         SceneCheck($"{at}: a second round is the first again: six pulses at the same moments after the press, on both bodies, and as many bursts for a toy",
             sameTimes && MathF.Abs(second.ClimaxAt - first.ClimaxAt) <= frame + 0.002f && MathF.Abs(second.AfterAt - first.AfterAt) <= frame + 0.002f
             && second.MinePulses.SequenceEqual([1, 2, 3, 4, 5, 6]) && second.BrioPulses.SequenceEqual([1, 2, 3, 4, 5, 6]) && second.ToyBursts == first.ToyBursts && whole.OtherHanded == 0);
 
-        // Out: fifteen seconds after a climax it ends, the look goes back, and every speed is given back.
         scene.Run(1f);
         scene.Away();
         scene.Until(() => !scene.In, 2f);
@@ -260,10 +243,9 @@ internal static unsafe partial class Shots
             whole.MenuLog.SequenceEqual(
             [
                 "intimate menu: Slower (pace Easy)", "intimate menu: Slower (pace Slow)", "intimate menu: Faster (pace Easy)", "intimate menu: Faster (pace Normal)", "intimate menu: Faster (pace Fast)",
-                "intimate menu: Climax (pace Fast)", "intimate menu: Again (back to pace Fast)", "intimate menu: Climax (pace Fast)",
+                "intimate menu: Climax (pace Fast)", "intimate menu: Again (starts at pace Slow)", "intimate menu: Climax (pace Slow)",
             ]));
 
-        // From here the speeds are the game's alone: whatever it sets stays as it set it.
         world.GameSpeed[AnimWorld.ContainerOf(world.Own)] = 1.15f;
         scene.GamePart = () => world.GameFrame();
         var writes = world.Model.Writes;
@@ -294,12 +276,7 @@ internal static unsafe partial class Shots
         return all.ToArray();
     }
 
-    /// <summary>
-    /// The same ten seconds three times: with intimate mode on and no button pressed, with its own switch off, and
-    /// with adult content off. On and never pressed, every bone of every body is in every frame what it is with the
-    /// switch off, to the byte: beginning the mode changes nothing on a body. And the scene with adult content off
-    /// shows that the comparison can tell two scenes apart.
-    /// </summary>
+    /// <summary> The same ten seconds three times: with intimate mode on and no button pressed, with its own switch off, and with adult content off. </summary>
     private static void SceneSameBones()
     {
         var scenes = new[] { new PlayedScene(together: false), new PlayedScene(together: false), new PlayedScene(together: false) };
@@ -310,7 +287,6 @@ internal static unsafe partial class Shots
             plain.Game.Config.AdultContent = false;
             foreach (var scene in scenes)
             {
-                // Both show all a body shows by itself: a face and trembling besides its reactions.
                 foreach (var body in new[] { scene.Mine, scene.Brio })
                     (body.Member.Runtime.Setup.Expression, body.Member.Runtime.Setup.Excited) = ("bliss", true);
             }
@@ -321,7 +297,6 @@ internal static unsafe partial class Shots
                 var t = k / 60f;
                 foreach (var scene in scenes)
                 {
-                    // Apart, then eight seconds on the plug and moving on it, then apart again.
                     if (t < 0.5f || t >= 8.5f)
                         scene.Away();
                     else
@@ -350,11 +325,7 @@ internal static unsafe partial class Shots
         }
     }
 
-    /// <summary>
-    /// The speed does not hold: something else puts its own value back every frame after Entwine's. The writer
-    /// switches itself off for this round, the menu says so in one line, the pace goes on moving Entwine's own
-    /// motion, and the next round is a new try.
-    /// </summary>
+    /// <summary> The speed does not hold: something else puts its own value back every frame after Entwine's. </summary>
     private static void SceneNotHolding()
     {
         Theme.Snap(Palette.Entwine);
@@ -368,7 +339,6 @@ internal static unsafe partial class Shots
         view.Slower?.Invoke();
         view.Slower?.Invoke();
 
-        // Another tool sets the user's speed back to its own after every frame.
         scene.Each = () => world.Own->Timeline.OverallSpeed = 1f;
         var after = scene.Until(() => !world.Anim.Works, 6f);
         scene.Run(1f);
@@ -378,8 +348,6 @@ internal static unsafe partial class Shots
             && whole.SpeedLog.Any(line => line.Contains("does not hold", StringComparison.Ordinal)));
         SceneCheck($"does not hold: the pace still moves Entwine's own motion (\"{view.PaceLabel}\", rate x{Sec(rate)}), and the menu's buttons still work", state.Flow.Step == 1 && rate is > 0.5f and < 0.99f && view.MayFaster);
 
-        // The picture: the menu's line once the press of a moment ago is no longer news. The menu counts that
-        // moment in the frames it is drawn in, and it was not drawn in this scene: it is told the press is old.
         scene.Run(4.5f);
         const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
         typeof(IntimateWindow).GetField("pressFor", hidden)!.SetValue(service.Window, (view.Stage, view.LastBy, view.LastMove, view.Pace));
@@ -388,7 +356,6 @@ internal static unsafe partial class Shots
         main.Show(MainWindow.Tab.Scene);
         ComposeScene("intimate-whole-4-speed-not-set", new Vector2(20 + 470 + 24 + 328 + 24, 20 + 560 + 20), main, new Vector2(470, 560), service);
 
-        // The round ends; in the next one the other tool is gone, and the pace holds.
         scene.Each = null;
         scene.Away();
         scene.Until(() => !state.Active, 10f);

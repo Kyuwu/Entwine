@@ -12,13 +12,7 @@ using K4os.Compression.LZ4.Legacy;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The five companion features of after 0.15.2.0, as far as they can be judged without the game: finding the way
-/// round a wall with a made-up path source, walking hand in hand (the spot, the pace, and the engine's hold while both
-/// walk with their arms swinging out of step), reacting to a pet (when the emote comes, the head's lean on a made-up
-/// skeleton, the choice travelling to pairs), the emote wheel's slices, and reading MCDF files as Lightless writes them,
-/// with the words for what can go wrong.
-/// </summary>
+/// <summary> The five companion features of after 0.15.2.0, as far as they can be judged without the game. </summary>
 internal static class CompanionFeatureTests
 {
     private const float Frame = 1f / 60f;
@@ -45,8 +39,6 @@ internal static class CompanionFeatureTests
         McdfProblemsSaid(t);
         LookFromFileChoice(t);
     }
-
-    // ---- paths ----
 
     /// <summary> A made-up place with one wall, and paths round its end. </summary>
     private sealed class Walls : IPathSource
@@ -86,7 +78,7 @@ internal static class CompanionFeatureTests
         return ((d1 > 0f && d2 < 0f) || (d1 < 0f && d2 > 0f)) && ((d3 > 0f && d4 < 0f) || (d3 < 0f && d4 > 0f));
     }
 
-    /// <summary> Walks a companion to a spot behind a wall: with the path source as given. Returns whether it crossed the wall, and how long it took to arrive (-1: never). </summary>
+    /// <summary> Walks a companion to a spot behind a wall: with the path source as given. </summary>
     private static (bool Crossed, float Arrived, PathFollower Follower) Walk(Walls walls, IPathSource? source, Vector3 from, Vector3 goal, int frames = 900)
     {
         var steer = new Steering();
@@ -111,7 +103,6 @@ internal static class CompanionFeatureTests
 
     private static Walls WallAhead()
     {
-        // A wall six metres wide across the way, two metres ahead; the way round goes past its right end.
         var walls = new Walls();
         walls.Segments.Add((new Vector2(-3f, 2f), new Vector2(3f, 2f)));
         walls.Paths = (from, to) => Task.FromResult(new List<Vector3> { from, new(3.6f, 0f, 1.4f), new(3.6f, 0f, 2.6f), to });
@@ -126,14 +117,12 @@ internal static class CompanionFeatureTests
             !crossed && arrived > 0f && arrived < 8f && follower.Came >= 1);
         t.Check("companions, paths: it asked only now and then, not every frame", walls.Asks is >= 1 and <= 8);
 
-        // Nothing in the way: nothing asked, straight as before.
         var open = new Walls { Paths = WallAhead().Paths };
         var (_, openArrived, _) = Walk(open, open, Vector3.Zero, new Vector3(0f, 0f, 5f));
         var (_, plainArrived, _) = Walk(open, null, Vector3.Zero, new Vector3(0f, 0f, 5f));
         t.Check($"companions, paths: with the way clear it asks for nothing and goes as before ({openArrived:F2} s against {plainArrived:F2} s)",
             open.Asks == 0 && MathF.Abs(openArrived - plainArrived) < 0.02f);
 
-        // Near the spot it never asks, even with a wall: the last steps are straight.
         var near = WallAhead();
         near.Segments.Clear();
         near.Segments.Add((new Vector2(-1f, 0.5f), new Vector2(1f, 0.5f)));
@@ -144,18 +133,15 @@ internal static class CompanionFeatureTests
 
     private static void PathsFallBack(T t)
     {
-        // No vnavmesh at all: straight through, as companions always went.
         var walls = WallAhead();
         var (crossedNone, arrivedNone, _) = Walk(walls, null, Vector3.Zero, new Vector3(0f, 0f, 5f));
         t.Check($"companions, paths: without vnavmesh it comes straight, as before ({arrivedNone:F1} s)", crossedNone && arrivedNone > 0f && walls.Asks == 0);
 
-        // vnavmesh there but without a mesh here: the same, and nothing is asked.
         var noMesh = WallAhead();
         noMesh.IsReady = false;
         var (crossedNoMesh, _, _) = Walk(noMesh, noMesh, Vector3.Zero, new Vector3(0f, 0f, 5f));
         t.Check("companions, paths: with no mesh for the place it comes straight and asks nothing", crossedNoMesh && noMesh.Asks == 0);
 
-        // Paths that fail: straight lines, and not asked again for a few seconds.
         var failing = WallAhead();
         failing.Paths = (_, _) => Task.FromException<List<Vector3>>(new InvalidOperationException("no mesh"));
         var follower = new PathFollower();
@@ -173,13 +159,11 @@ internal static class CompanionFeatureTests
 
         t.Check($"companions, paths: a path that fails means straight lines, asked again only after a rest ({failing.Asks} asks in 2 s)", failing.Asks == 1 && said.Any(s => s.Contains("no path")));
 
-        // An empty path: the same.
         var empty = WallAhead();
         empty.Paths = (_, _) => Task.FromResult(new List<Vector3>());
         var (crossedEmpty, arrivedEmpty, emptyFollower) = Walk(empty, empty, Vector3.Zero, new Vector3(0f, 0f, 5f), 300);
         t.Check("companions, paths: an empty path means straight lines too", crossedEmpty && arrivedEmpty > 0f && emptyFollower.Came == 0 && empty.Asks <= 3);
 
-        // Far beyond the spot: put on it, as always, path or none.
         var far = new Steering();
         far.Place(new Vector3(0f, 0f, -30f), 0f);
         var farFollower = new PathFollower();
@@ -190,7 +174,6 @@ internal static class CompanionFeatureTests
 
     private static void PathsLate(T t)
     {
-        // The path comes back a third of a second after it was asked for: straight meanwhile, then round.
         var walls = WallAhead();
         TaskCompletionSource<List<Vector3>>? waiting = null;
         walls.Paths = (from, to) =>
@@ -220,7 +203,6 @@ internal static class CompanionFeatureTests
 
         t.Check("companions, paths: while the path is on its way it goes straight, then round once it is there", straightFirst && !crossed && follower.Came == 1);
 
-        // A path that never comes is not waited for.
         var never = WallAhead();
         never.Paths = (_, _) => new TaskCompletionSource<List<Vector3>>().Task;
         var stuck = new PathFollower();
@@ -234,7 +216,6 @@ internal static class CompanionFeatureTests
 
         t.Check($"companions, paths: a path that never comes is given up after {PathFollower.WaitMost:F0} s, and the log hears so", heard.Contains("in time"));
 
-        // The spot moves well away from where the path ends: a new one is asked for.
         var moving = WallAhead();
         var follower2 = new PathFollower();
         follower2.Via(Vector3.Zero, goal, Frame, moving);
@@ -245,8 +226,6 @@ internal static class CompanionFeatureTests
             follower2.Via(Vector3.Zero, goal + new Vector3(-2.5f, 0f, 1f), Frame, moving);
         t.Check($"companions, paths: once the spot has moved off the path's end, a new path is asked for ({before2} then {moving.Asks})", before2 == 1 && moving.Asks == 2);
     }
-
-    // ---- hand in hand ----
 
     private static void HandSpot(T t)
     {
@@ -273,7 +252,6 @@ internal static class CompanionFeatureTests
         steer.Place(HandInHand.Spot(user, 0f, true), 0f);
         steer.FollowBeside(HandInHand.Spot(user, 0f, true), user, 0f, Frame);
 
-        // Walking at the game's walking pace.
         var worstWalk = 0f;
         var walkSpeed = 0f;
         var closest = float.MaxValue;
@@ -294,7 +272,6 @@ internal static class CompanionFeatureTests
             MathF.Abs(walkSpeed - Steering.WalkSpeed) < 0.1f && worstWalk < 0.12f && steer.Gait == Gait.Walk);
         t.Check($"companions, hand in hand: it faces the way the user goes ({steer.Facing / Degrees:F0} degrees)", MathF.Abs(steer.Facing) < 2f * Degrees);
 
-        // Running.
         var worstRun = 0f;
         for (var k = 0; k < 180; k++)
         {
@@ -308,7 +285,6 @@ internal static class CompanionFeatureTests
         t.Check($"companions, hand in hand: when the user runs it runs alongside ({steer.Speed:F2} m/s, at most {worstRun * 100f:F0} cm off)",
             steer.Gait == Gait.Run && MathF.Abs(steer.Speed - Steering.RunSpeed) < 0.2f && worstRun < 0.2f);
 
-        // Stopping: it stops with them, beside the hand, and stands.
         var stoppedIn = -1f;
         for (var k = 0; k < 120; k++)
         {
@@ -321,7 +297,6 @@ internal static class CompanionFeatureTests
             stoppedIn is >= 0f and < 1f && steer.Arrived && Vector3.Distance(steer.Position, HandInHand.Spot(user, 0f, true)) < Steering.ArriveWithin + 0.01f);
         t.Check($"companions, hand in hand: never closer to the user's middle than a body's width ({closest * 100f:F0} cm)", closest >= Steering.BesideClear - 0.01f);
 
-        // The user steps right into it: it gives way, never into them.
         var into = steer.Position - new Vector3(0.05f, 0f, 0f);
         steer.FollowBeside(HandInHand.Spot(into, 0f, true), into, 0f, Frame);
         t.Check("companions, hand in hand: a user stepping into it does not end up inside it", Vector3.Distance(steer.Position with { Y = 0f }, into with { Y = 0f }) >= Steering.BesideClear - 0.01f);
@@ -329,7 +304,6 @@ internal static class CompanionFeatureTests
 
     private static void HandCatchesUp(T t)
     {
-        // Switched on while it stands on its usual spot behind: it comes to the hand, then keeps pace there.
         var steer = new Steering();
         var user = Vector3.Zero;
         steer.Place(FollowSpots.Spot(user, 0f, 1), 0f);
@@ -343,7 +317,6 @@ internal static class CompanionFeatureTests
 
         t.Check($"companions, hand in hand: from its usual spot it comes to the hand ({there:F2} s)", there is >= 0f and < 2f);
 
-        // Far behind: it runs to catch up first, as following does.
         var behind = new Steering();
         behind.Place(new Vector3(0f, 0f, -8f), 0f);
         user = Vector3.Zero;
@@ -361,11 +334,7 @@ internal static class CompanionFeatureTests
         t.Check($"companions, hand in hand: far behind, it runs to catch up and then walks beside ({near:F1} s)", ran && near > 0f && behind.Gait == Gait.Walk);
     }
 
-    /// <summary>
-    /// The engine's own hold, between two who walk side by side with their arms swinging out of step, as a companion's
-    /// walk and the user's never quite match: with "Holds my hand when walking" the hands take each other within a
-    /// moment and keep hold, step after step, and still hold once both stop.
-    /// </summary>
+    /// <summary> The engine's own hold, between two who walk side by side with their arms swinging out of step, as a companion's walk and the user's never quite match. </summary>
     private static void WalkingHold(T t)
     {
         static (float FirstHold, float Steady, int LetGo, float Stopped) Run(bool handInHand, float speed = Steering.WalkSpeed, float swingDegrees = 22f, float hertz = 0.9f)
@@ -387,7 +356,6 @@ internal static class CompanionFeatureTests
             var z = 0f;
             for (var k = 0; k < 360; k++)
             {
-                // Walking at 2.4 m/s, about a stride a second, the two arms swinging in opposite directions.
                 z += speed * Frame;
                 one.Place(new Vector3(0f, 0f, z), 0f, 1f);
                 two.Place(new Vector3(-0.62f, 0f, z), 0f, 1f);
@@ -409,7 +377,6 @@ internal static class CompanionFeatureTests
 
             var letGo = world.Notes.Count(n => n.Contains(" lets go of "));
 
-            // Both stop; the arms hang.
             for (var k = 0; k < 120; k++)
             {
                 armOne.Pose(0f, 0f, 10f, 0f, 0f);
@@ -433,8 +400,6 @@ internal static class CompanionFeatureTests
             without.FirstHold < 0f || without.FirstHold > with.FirstHold || without.Steady < with.Steady);
     }
 
-    // ---- reacting to a pet ----
-
     private static void PetTiming(T t)
     {
         var reaction = new PetReaction();
@@ -448,7 +413,6 @@ internal static class CompanionFeatureTests
         var later = 1000 + PetReaction.AfterMs + PetReaction.RestMs + 10;
         t.Check("companions, petted: after that, now and then: a throw of the dice decides", !reaction.Petted(CompanionReaction.LeanAndEmote, later, 1) && reaction.Petted(CompanionReaction.LeanAndEmote, later, 0));
 
-        // Busy (sitting, in another emote) when it is due: it waits a little, then lets it go.
         var waits = new PetReaction();
         waits.Petted(CompanionReaction.LeanAndEmote, 0, 0);
         var busy = !waits.Due(PetReaction.AfterMs, false) && waits.Waiting;
@@ -500,7 +464,6 @@ internal static class CompanionFeatureTests
             b.LeansIntoPets = leans;
             world.Run(2);
 
-            // A pet on its head with the user's right hand, from the side it stands on.
             var spot = b.Spots.First(s => s.Setup.Name == "Head");
             a.Hands[Right].Asked = new ActAsk { Serial = 7001, Kind = ActKind.Tap, Target = b, Spot = spot, Strength = 0.2f };
             var most = 0f;
@@ -543,7 +506,6 @@ internal static class CompanionFeatureTests
 
         t.Check("companions, petted: what it does when petted goes to pairs, without touching anything else said", all);
 
-        // A box from a version before: the same flags without the new two read as a lean.
         var old = new SharedCompanion { Name = "Lina Faye" };
         t.Check("companions, petted: a pair's companion from an older Entwine leans", CompanionShare.TryDecode(CompanionShare.Encode([old], 0), out var oldRead, out _) && oldRead.Companions[0].Reacts == CompanionReaction.Lean);
 
@@ -551,8 +513,6 @@ internal static class CompanionFeatureTests
         config.Sanitize();
         t.Check("companions, petted: a saved choice that is no choice becomes a lean; a new companion leans", config.Reacts == CompanionReaction.Lean && new CompanionConfig().Reacts == CompanionReaction.Lean && !new CompanionConfig().HandInHand);
     }
-
-    // ---- the wheel ----
 
     private static EmoteBook WheelBook() => EmoteBook.Build(
     [
@@ -621,8 +581,6 @@ internal static class CompanionFeatureTests
                                                                                       && CompanionWheel.Target([("Lina Faye", false), ("Tali Moon", false)], "Mira Sol") == 0);
         t.Check("companions, wheel: none out, none", CompanionWheel.Target([], null) == -1);
     }
-
-    // ---- a look from a file ----
 
     private static readonly byte[] Random1 = MakeRandom(150_000, 7);
     private static readonly byte[] Text1 = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("chara/human/c0201/obj/body/b0001 ", 90_000)));
@@ -701,12 +659,10 @@ internal static class CompanionFeatureTests
                 !loaded.Redirects.Keys.Any(k => k.Contains("..") || k.Contains(':')) && Directory.GetFiles(Path.Combine(folder, "out")).Length == 2);
             t.Check("companions, look file: everything it wrote is in its own folder", Directory.GetFiles(Path.Combine(folder, "out")).All(f => Path.GetDirectoryName(f) == Path.Combine(folder, "out")));
 
-            // The header alone, from the start of the file.
             using var stream = File.OpenRead(path);
             var alone = Mcdf.ReadHeader(stream);
             t.Check("companions, look file: what a file says can be read without its files", alone.Files.Count == 3 && alone.TotalBytes == Random1.Length + Text1.Length + 4 && alone.Swaps.Count == 1);
 
-            // An uncompressible stream and an empty look: still fine.
             var plain = Path.Combine(folder, "plain.mcdf");
             File.WriteAllBytes(plain, WriteMcdf(json: new { Description = "", GlamourerData = "", Files = Array.Empty<object>() }, files: []));
             var empty = Mcdf.Load(plain, Path.Combine(folder, "plain"));
@@ -756,7 +712,6 @@ internal static class CompanionFeatureTests
             t.Check("companions, look file: a file that says it is huge is too big", Problem(WriteMcdf(json: new { Files = new object[] { new { GamePaths = new[] { "chara/a/b.tex" }, Length = Mcdf.MostBytes + 1, Hash = "A" } } }, files: [])) == McdfProblems.TooBig);
             t.Check("companions, look file: a length below nothing is damaged", Problem(WriteMcdf(json: new { Files = new object[] { new { GamePaths = new[] { "chara/a/b.tex" }, Length = -5, Hash = "A" } } }, files: [])) == McdfProblems.Damaged);
 
-            // The block decoder never reads or writes outside what it is given.
             t.Check("companions, look file: an LZ4 block pointing before its start is refused", BlockFails([0x0F, 0x01, 0x00], 19));
             t.Check("companions, look file: an LZ4 block whose literals run past its end is refused", BlockFails([0x50, 1, 2], 5));
             t.Check("companions, look file: an LZ4 block that comes out shorter than it says is refused", BlockFails([0x20, 1, 2], 5));

@@ -5,15 +5,7 @@ using System.Linq;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Seated holds taken and let go of again a moment later. The seated body all round the standing one, facing every way,
-/// arm hanging or hand on the seat, played at 30, 60 and 144 frames a second for three seconds each. A hold that swings
-/// her upper arm up behind her shoulder is let go of about 0.45 s later (the let-go for an arm up behind its shoulder),
-/// so such a hold is not begun: the take is played through ahead (LinkEngine.TakeStaysDown), and the elbow gets past a
-/// narrow stretch a shoulder does not allow the same way at every frame rate (LinkEngine.CrossAhead). The same scene
-/// ends the same way at every frame rate.
-/// Run: Entwine.Tests.exe seatdrops [fps=30,60,144] [seconds=4] for the wider sweep, scene by scene.
-/// </summary>
+/// <summary> Seated holds taken and let go of again a moment later. </summary>
 internal static class SeatedTakeTests
 {
     private static readonly HoldSeatedTests.ArmPose Hanging = new(0f, 5f, 10f, 0f, 0f);
@@ -48,7 +40,6 @@ internal static class SeatedTakeTests
         t.Check(N($"seated takes: {otherwise.Count} scenes end held at one frame rate and free at another ({OtherwiseMost} allowed){(otherwise.Count > 0 ? ": " + string.Join("; ", otherwise) : string.Empty)}"),
             otherwise.Count <= OtherwiseMost);
 
-        // The wanted looks of the seated scenes, at every frame rate: held at the end, never let go of on the way.
         foreach (var c in HoldSeatedTests.Cases.Where(c => c.Taken && c.Drop > 0f))
         {
             var ends = new List<string>();

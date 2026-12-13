@@ -9,34 +9,7 @@ using FFXIVClientStructs.Havok.Animation.Playback.Control.Default;
 
 namespace Entwine.Interop;
 
-/// <summary>
-/// Reads and sets where a character's body is in its looping animation, for Sync: the clock of
-/// the game's own animation control (hkaDefaultAnimationControl.LocalTime), on this computer only. Plain reads and
-/// one float written per animation; no function of the game is called and nothing is hooked.
-/// </summary>
-/// <remarks>
-/// Where it is, as checked against ffxiv_dx11.exe of 2026-12-08 (offsets as FFXIVClientStructs 7.58.1 has them):
-///   Character.DrawObject (a CharacterBase) -> Skeleton -> PartialSkeletons[0] (the body) -> the animated skeleton at
-///   +0x138 (the game adds every animation of the body there: its call of hkaAnimatedSkeleton.addAnimationControl reads
-///   +0x138 or +0x140 and keeps which in AnimationController+0x53) -> AnimationControls (+0x20 data, +0x28 count; the
-///   game steps each one through its virtual function at +0x20 every frame).
-///   The control's update (its vtable's fifth entry) reads LocalTime +0x10, PlaybackSpeed +0x5C, the binding +0x38 ->
-///   its animation +0x18 -> Duration +0x14, the crops +0x9C and +0xA0, MaxCycles +0x68, and writes Weight +0x14. It
-///   keeps the time absolute: Start = crop at the start, End = Duration less the crop at the end, and wraps at
-///   End - Start. The game's own AnimationControllerHandle.SetLocalTime writes LocalTime the same plain way.
-/// The main loop is the control of the body with the most weight that loops by itself (MaxCycles 0 or less) or has
-/// not played its cycles yet. Other controls of the body's partial skeletons that are exactly as long and at the same
-/// time (a face or an upper body that came with the same loop) are moved with it, so they stay with it.
-///
-/// What can go wrong, and what happens then:
-///   a pointer that is null, odd or outside the user part of memory, or a control whose virtual table is not inside
-///     the game: that body reads as "no loop", nothing is written;
-///   numbers that cannot be believed (not finite, a loop under a quarter of a second or over ten minutes, a time
-///     outside its loop, a speed over 4): the same;
-///   the user's own character not laid out as expected (its timelines do not point back to it): off for good, said
-///     once; any other character not laid out so: that body reads as "no loop";
-///   anything that throws: caught here, off for good, never passed on to the game.
-/// </remarks>
+/// <summary> Reads and sets where a character's body is in its looping animation, for Sync. </summary>
 internal sealed unsafe class LoopClocks : ILoopGame
 {
     private const int MostControls = 16, MostPartials = 8;
@@ -45,7 +18,6 @@ internal sealed unsafe class LoopClocks : ILoopGame
     private readonly Func<nint, nint> skeletonOf;
     private volatile bool failed;
 
-    // The virtual table of the first control taken: every other one has to have the same.
     private nint controlTable;
 
     public string? Failure { get; private set; }
@@ -110,7 +82,6 @@ internal sealed unsafe class LoopClocks : ILoopGame
             if (!Body(character, out var skeleton, out _))
                 return false;
 
-            // Only the very control read this frame, still where it was.
             var main = Main(skeleton, out var now, out _, out var index, out var count);
             if (main == null || (nint)main != read.Control || MathF.Abs(now.Time - read.Time) > 1e-4f)
                 return false;
@@ -119,7 +90,6 @@ internal sealed unsafe class LoopClocks : ILoopGame
             main->hkaAnimationControl.LocalTime = time;
             layers = MoveLayers(skeleton, main, now, shift);
 
-            // Which of the body's animations was taken, so the log shows it is the loop.
             FileLog.Write($"animation sync: set animation {index + 1} of {count} on the body (weight {now.Weight:F2}, {(now.Loops ? "loops by itself" : $"plays {main->MaxCycles} times")}, {now.End - now.Start:F2} s loop) to {time:F2} s; {layers} more moved with it");
             return true;
         }
@@ -129,8 +99,6 @@ internal sealed unsafe class LoopClocks : ILoopGame
             return false;
         }
     }
-
-    // ---- reading ----
 
     /// <summary> One control as read: its numbers, and whether they can be believed. </summary>
     private readonly record struct Read(float Time, float Start, float End, float Rate, float Weight, bool Loops)
@@ -156,9 +124,6 @@ internal sealed unsafe class LoopClocks : ILoopGame
             return false;
         }
 
-        // The game's own pointer from the timelines back to their character must lead back here. If it does not for
-        // the user's own character (the first in the game's list), nothing is where Entwine expects it, and nothing is
-        // read or written from now on; any other such character is only left alone.
         if ((nint)((Character*)character)->Timeline.OwnerObject != character)
         {
             if (actor->ObjectIndex != 0)
@@ -182,7 +147,7 @@ internal sealed unsafe class LoopClocks : ILoopGame
         return true;
     }
 
-    /// <summary> The body's main loop: on partial skeleton 0, the control with the most weight that loops. Null for none. </summary>
+    /// <summary> The body's main loop: on partial skeleton 0, the control with the most weight that loops. </summary>
     private hkaDefaultAnimationControl* Main(Skeleton* skeleton, out Read best, out LoopWhy why, out int index, out int count)
     {
         best = default;
@@ -215,7 +180,6 @@ internal sealed unsafe class LoopClocks : ILoopGame
                 continue;
             }
 
-            // One that loops by itself before one that plays a number of times; then the one with the most weight.
             if (found == null || (read.Loops && !best.Loops) || (read.Loops == best.Loops && read.Weight > best.Weight + 1e-3f))
             {
                 found = control;
@@ -239,7 +203,6 @@ internal sealed unsafe class LoopClocks : ILoopGame
             return false;
         }
 
-        // Its virtual table has to be inside the game, and the same as every other control's taken so far.
         var table = *(nint*)control;
         if (table < moduleStart || table >= moduleEnd || (controlTable != 0 && table != controlTable))
         {
@@ -268,7 +231,6 @@ internal sealed unsafe class LoopClocks : ILoopGame
             return false;
         }
 
-        // A control that played its cycles and stopped is no loop any more.
         if (cycles > 0 && control->OverflowCount >= (uint)cycles)
         {
             why = new LoopWhy(LoopNot.PlayedOut, Cycles: cycles);
@@ -297,12 +259,7 @@ internal sealed unsafe class LoopClocks : ILoopGame
         return Plausible(animated) ? animated : null;
     }
 
-    // ---- writing ----
-
-    /// <summary>
-    /// Every other control of the body's partial skeletons that plays in step with the main one (as long, from the
-    /// same start, at the same time to within a frame) is moved by as much. Returns how many.
-    /// </summary>
+    /// <summary> Every other control of the body's partial skeletons that plays in step with the main one (as long. </summary>
     private int MoveLayers(Skeleton* skeleton, hkaDefaultAnimationControl* main, in Read mainRead, float shift)
     {
         var moved = 0;
@@ -338,8 +295,6 @@ internal sealed unsafe class LoopClocks : ILoopGame
         return moved;
     }
 
-    // ---- safety ----
-
     /// <summary> True for a pointer that can be the game's: not null, inside the user part of memory, and aligned as the game aligns its objects. </summary>
     private static bool Plausible(void* p) => Plausible((nint)p);
 
@@ -359,7 +314,6 @@ internal sealed unsafe class LoopClocks : ILoopGame
         }
         catch (Exception)
         {
-            // The log is not worth an error.
         }
     }
 }

@@ -85,14 +85,7 @@ internal sealed class McdfLoaded
     public required Dictionary<string, string> Redirects { get; init; }
 }
 
-/// <summary>
-/// Reading MCDF files: the files Lightless (and Mare before it) save a character's look into, for somebody else to
-/// load. Such a file is an LZ4 stream in the old lz4net format, holding "MCDF", a version byte (1), the length of
-/// what follows as four bytes, the description of the look as JSON (Glamourer's state, a Customize+ profile,
-/// Penumbra's manipulations, and the list of files with their game paths and lengths), and then the files
-/// themselves one after the other. Everything read is checked as it is read: sizes, paths, the stream itself.
-/// Knows nothing of the game, so the offline checks run it.
-/// </summary>
+/// <summary> Reading MCDF files: the files Lightless (and Mare before it) save a character's look into, for somebody else to load. </summary>
 internal static class Mcdf
 {
     /// <summary> The largest MCDF taken, in bytes of files: well over any one character's look. </summary>
@@ -106,7 +99,7 @@ internal static class Mcdf
 
     public const int Version = 1;
 
-    /// <summary> Reads what an MCDF says, from its start. Throws <see cref="McdfException"/> with words for the row when it is no MCDF or is damaged. </summary>
+    /// <summary> Reads what an MCDF says, from its start. </summary>
     public static McdfHeader ReadHeader(Stream raw)
     {
         return ReadHeader(new Lz4LegacyReader(raw));
@@ -121,7 +114,6 @@ internal static class Mcdf
         }
         catch (EndOfStreamException)
         {
-            // Ended in the middle of what looked like the stream's first chunk: an MCDF cut short. Nothing at all: none.
             throw new McdfException(stream.Started ? McdfProblems.Damaged : McdfProblems.NotMcdf);
         }
         catch (InvalidDataException)
@@ -203,11 +195,7 @@ internal static class Mcdf
         }
     }
 
-    /// <summary>
-    /// Reads a whole MCDF: what it says, and its files, each put in <paramref name="folder"/> under a number of its
-    /// own. Returns every game path with the file to show for it. Files of game paths that make no sense are read past
-    /// and left out. Throws <see cref="McdfException"/> with words for the row.
-    /// </summary>
+    /// <summary> Reads a whole MCDF: what it says, and its files, each put in <paramref name="folder"/> under a number of its own. </summary>
     public static McdfLoaded Load(string path, string folder)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -340,12 +328,7 @@ internal sealed class McdfException : Exception
     public string Detail { get; }
 }
 
-/// <summary>
-/// The old lz4net stream format that MCDF files are written in, read back: chunks one after the other, each with a
-/// number of flags (1: compressed), its length as it was, and for a compressed one its length now, all as LEB128
-/// numbers, then its bytes; a compressed chunk is one plain LZ4 block. Read only, front to back, with every length
-/// checked before anything is read into place.
-/// </summary>
+/// <summary> The old lz4net stream format that MCDF files are written in, read back. </summary>
 internal sealed class Lz4LegacyReader : Stream
 {
     /// <summary> The largest chunk taken, as it was before compression: lz4net writes 1 MB. </summary>
@@ -437,7 +420,7 @@ internal sealed class Lz4LegacyReader : Stream
         return false;
     }
 
-    /// <summary> A LEB128 number: seven bits a byte, lowest first, the top bit saying more follow. False at the very end of the stream. </summary>
+    /// <summary> A LEB128 number: seven bits a byte, lowest first, the top bit saying more follow. </summary>
     private bool TryNumber(out ulong value)
     {
         value = 0;
@@ -494,7 +477,6 @@ internal static class Lz4Block
             ip += literals;
             op += literals;
 
-            // The last run has literals only.
             if (ip == source.Length)
                 break;
 
@@ -513,7 +495,6 @@ internal static class Lz4Block
             if (match > target.Length - op)
                 throw new InvalidDataException("match runs over");
 
-            // Byte by byte: a match may overlap what it writes.
             var from = op - back;
             for (var i = 0; i < match; i++)
                 target[op + i] = target[from + i];

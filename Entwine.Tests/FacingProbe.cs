@@ -7,21 +7,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Which hands two bodies face to face hold, measured: face to face two-hand holds should be mirror pairs (my right in
-/// your left), arms not crossed, and one hand alone the pair nearest without crossing. "facing [word]" on the command
-/// line plays every scene (or those with the word in their name) and prints, per scene: seconds each pair was held,
-/// takes and let-gos per minute, swaps, seconds with a same-side pair held (and of those, crossed past a body's middle),
-/// "wrists would have to turn too far" notes, the worst wrist roll and the end state. "facing trace WORD" also prints
-/// the log of the scenes with that word. "facing checks" runs <see cref="Run"/>: what natural face to face pairing
-/// should pass.
-/// The first body ("Aria Vale") stands at the origin facing +Z, its right hand at -X; the second ("Brio Two") faces it.
-/// Some scenes and what they show: "hip then free ... off=+0.15 grab=long-R/long-L arms=front", a left in left alone,
-/// kept after both hands are free; "turns to face", both same-side pairs held, she comes round, one lets go, the other
-/// is wrung, mirror pairs at last; "approach ... grab=field" with a turn of +25 to +45, the first body's long right
-/// hand taking the other's right. Build: dotnet build
-/// Entwine.Tests/Entwine.Tests.csproj -c Release; run: Entwine.Tests.exe facing [word] [trace] | facing checks [all].
-/// </summary>
+/// <summary> Which hands two bodies face to face hold, measured: face to face two-hand holds should be mirror pairs (my right in your left). </summary>
 internal static class FacingProbe
 {
     private const int R = 0, L = 1;
@@ -29,8 +15,6 @@ internal static class FacingProbe
     private const float Rad = MathF.PI / 180f;
 
     public static bool Trace;
-
-    // ---- the stage ----
 
     /// <summary> An arm as <see cref="ArmMover.Pose"/> takes it, in degrees. </summary>
     internal readonly record struct Arm(float Raise, float Outward, float Bend, float Roll, float Flex)
@@ -110,8 +94,6 @@ internal static class FacingProbe
             Two.Dispose();
         }
     }
-
-    // ---- measuring ----
 
     internal static readonly string[] PairNames = ["AR-BL", "AL-BR", "AR-BR", "AL-BL"];
 
@@ -280,8 +262,6 @@ internal static class FacingProbe
         return Vector3.Distance(ar, br) + Vector3.Distance(al, bl) - Vector3.Distance(ar, bl) - Vector3.Distance(al, br);
     }
 
-    // ---- scenes ----
-
     /// <summary> One scene: a name, how to set it up, and what to do each frame (time in seconds). </summary>
     internal sealed record Scene(string Name, float Seconds, Func<Stage> Make, Action<Stage, float> Each, Func<Stage, Meter, string?>? Verdict = null);
 
@@ -296,7 +276,7 @@ internal static class FacingProbe
         s.Pose(s.BL, b, w1);
     }
 
-    /// <summary> Where the second body stands: <paramref name="distance"/> in front of the first along +Z (root to root), <paramref name="offset"/> to the first one's left (+X), turned <paramref name="turn"/> degrees away from facing it. </summary>
+    /// <summary> Where the second body stands: <paramref name="distance"/> in front of the first along +Z (root to root). </summary>
     private static (Vector3 At, float Yaw) Facing(float distance, float offset, float turn) => (new Vector3(offset, 0f, distance), 180f + turn);
 
     /// <summary> Walks the second body in from 1.2 m further back along the line between them over 1.5 s, then stands with a small sway. </summary>
@@ -317,11 +297,7 @@ internal static class FacingProbe
 
     private static string Name(Arm arm) => arm == Arm.Hang ? "hang" : arm == Arm.Front ? "front" : arm == Arm.Hip ? "hip" : arm == Arm.Cheek ? "cheek" : "other";
 
-    /// <summary>
-    /// Aria Vale's right holds Brio Two's left (the natural pair); Aria Vale's right goes up to Brio Two's cheek (a
-    /// touch, here the hand turned off and raised) for 1.2 s; meanwhile Aria Vale's left takes Brio Two's left. Then
-    /// Aria Vale's right comes back. At 8 s Brio Two's left hand swings out for half a second (an idle's gesture).
-    /// </summary>
+    /// <summary> Aria Vale's right holds Brio Two's left (the natural pair); Aria Vale's right goes up to Brio Two's cheek (a touch, here the hand turned off and raised) for 1.2 s. </summary>
     private static Scene BusyRight(float distance, Grabs grabs, Arm arms, float offset = 0f) => new($"busy right then back d={distance:F2} off={offset:+0.00;-0.00} grab={grabs.Name} arms={Name(arms)}", 20f,
         () => new Stage(new Vector3(offset, 0f, distance), 180f, 1f, grabs),
         (s, time) =>
@@ -335,12 +311,7 @@ internal static class FacingProbe
                 s.Pose(s.BL, new Arm(40f, 50f, 30f, 0f, 0f));
         });
 
-    /// <summary>
-    /// Brio Two's right hand is on her hip (a "Change Pose" idle) and Aria Vale's right is busy, so Aria Vale's left
-    /// can only take Brio Two's left. At 6 s Aria Vale's right is free again; at 10 s Brio Two's right comes off her
-    /// hip to hang. Natural: once both of Brio Two's hands are free, the two mirror pairs; never right in right with
-    /// left in left.
-    /// </summary>
+    /// <summary> Brio Two's right hand is on her hip (a "Change Pose" idle) and Aria Vale's right is busy, so Aria Vale's left can only take Brio Two's left. </summary>
     private static Scene HipThenFree(float distance, Grabs grabs, Arm? arms = null, float offset = 0f) => new($"hip then free d={distance:F2} off={offset:+0.00;-0.00} grab={grabs.Name} arms={Name(arms ?? Arm.Hang)}", 24f,
         () => new Stage(new Vector3(offset, 0f, distance), 180f, 1f, grabs),
         (s, time) =>
@@ -349,12 +320,7 @@ internal static class FacingProbe
             Idle(s, time, arms ?? Arm.Hang, arms ?? Arm.Hang, time < 10f ? Arm.Hip : arms ?? Arm.Hang);
         });
 
-    /// <summary>
-    /// The second body starts with her back to the first, a step in front (as at the end of TurnedRound: each hand holds
-    /// the one on its own side, right in right, left in left, which is right there), then turns round to face him over
-    /// <paramref name="turnSeconds"/>. Natural: the same-side holds let go as she comes round, and the two mirror pairs
-    /// take hold, arms uncrossed. Not wanted: the arms crossed for a while before a normal two-hand hold.
-    /// </summary>
+    /// <summary> The second body starts with her back to the first, a step in front (as at the end of TurnedRound. </summary>
     private static Scene TurnsToFace(float distance, float turnSeconds, Grabs grabs, bool left = true) => new($"turns to face d={distance:F2} over={turnSeconds:F1}s grab={grabs.Name} {(left ? "via left" : "via right")}", 16f,
         () => new Stage(new Vector3(0f, 0f, distance), 0f, 1f, grabs),
         (s, time) =>
@@ -364,11 +330,7 @@ internal static class FacingProbe
             Idle(s, time, Arm.Hang, Arm.Hang);
         });
 
-    /// <summary>
-    /// Two face to face holding both hands as mirror pairs, then the second turns her upper body (here the whole body)
-    /// <paramref name="turn"/> degrees and stays so: how far round the mirror holds stay, and whether same-side pairs
-    /// take over.
-    /// </summary>
+    /// <summary> Two face to face holding both hands as mirror pairs, then the second turns her upper body (here the whole body) <paramref name="turn"/> degrees and stays so. </summary>
     private static Scene TurnAway(float distance, float turn, Grabs grabs) => new($"mirror then turns {turn:+0;-0} d={distance:F2} grab={grabs.Name}", 14f,
         () => new Stage(new Vector3(0f, 0f, distance), 180f, 1f, grabs),
         (s, time) =>
@@ -378,20 +340,12 @@ internal static class FacingProbe
             Idle(s, time, Arm.Hang, Arm.Hang);
         });
 
-    /// <summary>
-    /// Face to face holding both hands as mirror pairs while the second body's hands are turned round their forearms in
-    /// the animation by <paramref name="roll"/> degrees (palms back, out, forward): how often "their wrists would have to
-    /// turn too far" lets go, and what the hands take after.
-    /// </summary>
+    /// <summary> Face to face holding both hands as mirror pairs while the second body's hands are turned round their forearms in the animation by <paramref name="roll"/> degrees (palms back, out, forward): how often "their wrists would have to turn too far" lets go, and what the hands take after. </summary>
     private static Scene RolledHands(float distance, float roll, Grabs grabs) => new($"rolled hands {roll:+0;-0} d={distance:F2} grab={grabs.Name}", 16f,
         () => new Stage(new Vector3(0f, 0f, distance), 180f, 1f, grabs),
         (s, time) => Idle(s, time, Arm.Front, Arm.Front with { Roll = roll }));
 
-    /// <summary>
-    /// Face to face, one hand of each turned off (Aria Vale's right, Brio Two's right): the only hands left are Aria
-    /// Vale's left and Brio Two's left, a same-side pair straight across that crosses to the middle. Natural: none,
-    /// unless Brio Two stands well over to Aria Vale's left.
-    /// </summary>
+    /// <summary> Face to face, one hand of each turned off (Aria Vale's right, Brio Two's right). </summary>
     private static Scene OnlySameSide(float distance, float offset, Arm? arms = null) => new($"same side alone d={distance:F2} off={offset:+0.00;-0.00} arms={Name(arms ?? Arm.Hang)}", 8f,
         () =>
         {
@@ -402,7 +356,7 @@ internal static class FacingProbe
         },
         (s, time) => Idle(s, time, arms ?? Arm.Hang, arms ?? Arm.Hang));
 
-    /// <summary> One hand each: Aria Vale's left with both of Brio Two's on offer, Brio Two standing <paramref name="offset"/> over to Aria Vale's left. Natural: the nearer pair that does not cross. </summary>
+    /// <summary> One hand each: Aria Vale's left with both of Brio Two's on offer, Brio Two standing <paramref name="offset"/> over to Aria Vale's left. </summary>
     private static Scene OneHand(float distance, float offset) => new($"one hand: Aria Vale left alone d={distance:F2} off={offset:+0.00;-0.00}", 8f,
         () =>
         {
@@ -489,8 +443,6 @@ internal static class FacingProbe
         return meter;
     }
 
-    // ---- the probe ----
-
     public static void Probe(string? word)
     {
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
@@ -550,16 +502,11 @@ internal static class FacingProbe
     public static string Gaps(Stage s)
         => string.Join(", ", PairNames.Select(p => $"{p} {Vector3.Distance(s.Hand('A', p[1] == 'R' ? R : L).GripWorld, s.Hand('B', p[4] == 'R' ? R : L).GripWorld):F2}"));
 
-    // ---- the checks a natural pairing passes ----
-
-    /// <summary>
-    /// What natural face to face pairing should pass. Run with the group checks (see GroupHoldChecks).
-    /// </summary>
+    /// <summary> What natural face to face pairing should pass. </summary>
     public static void Run(T t)
     {
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
 
-        // Face to face, any distance friends stand at, a little off or turned, any height: never crossed.
         var crossedScenes = 0;
         var worst = (Name: string.Empty, Seconds: 0f);
         var count = 0;
@@ -586,7 +533,6 @@ internal static class FacingProbe
 
         t.Check($"facing: walking up face to face, only mirror pairs ({crossedScenes} of {count} scenes held a same-side pair; worst {worst.Seconds:F1} s, {worst.Name})", crossedScenes == 0);
 
-        // The hand that was busy comes back: no same-side hold across the body meanwhile, and the mirror pairs in the end.
         foreach (var grabs in new[] { Grabs.Cross, Grabs.Even6 })
         {
             var meter = Play(BusyRight(0.5f, grabs, Arm.Front, 0.15f), out var stage);
@@ -595,7 +541,6 @@ internal static class FacingProbe
             stage.Dispose();
         }
 
-        // Brio Two's right comes off her hip: in the end the two mirror pairs, never both same-side pairs.
         foreach (var grabs in new[] { Grabs.Cross, Grabs.Even6 })
         {
             var meter = Play(HipThenFree(0.5f, grabs, Arm.Front, 0.15f), out var stage);
@@ -605,7 +550,6 @@ internal static class FacingProbe
             stage.Dispose();
         }
 
-        // She turns round to face him: the same-side holds let go, the mirror pairs take hold within 3 s of her facing him.
         foreach (var d in new[] { 0.35f, 0.45f })
         {
             var meter = Play(TurnsToFace(d, 1f, Grabs.Even6), out var stage);
@@ -614,8 +558,6 @@ internal static class FacingProbe
             stage.Dispose();
         }
 
-        // NaturalHoldTests.NoSecondHoldAcrossTheFirst with her 25 cm to his right, where right in right does not cross: it
-        // holds, and the two left hands still do not take hold across it (what that test means, under the rule as well).
         {
             using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
             using var two = FakeCharacter.WithSockets(new Vector3(-0.25f, 0f, 0.30f), 180f);
@@ -644,7 +586,6 @@ internal static class FacingProbe
             t.Check($"facing: right in right with her 25 cm to his right ({(first ? "held" : "not held")}), the left hands do not take hold across it ({crossed} frames)", first && crossed == 0);
         }
 
-        // Only the two left hands free, straight across: no hold (it would cross to the middle). Well over to the left: it holds.
         {
             var meter = Play(OnlySameSide(0.6f, 0f, Arm.Front), out var stage);
             t.Check($"facing: only the two left hands, straight across: not held ({meter.Pairs()})", meter.Held["AL-BL"] < 0.1f);

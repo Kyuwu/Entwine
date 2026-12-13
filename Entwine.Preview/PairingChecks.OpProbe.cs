@@ -13,12 +13,7 @@ using Entwine.Tests;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// A probe, not a check: counts what the real pairing service asks of the mailbox per minute, with the timings the
-/// plugin ships with, in a handful of everyday situations. The mailbox is the one in memory, wrapped so every
-/// request is counted with the size of what a real request would carry in its body.
-/// Run: Entwine.Preview.exe opprobe traffic [seconds]
-/// </summary>
+/// <summary> A probe, not a check: counts what the real pairing service asks of the mailbox per minute, with the timings the plugin ships with, in a handful of everyday situations. </summary>
 internal sealed class CountingMailbox : IMailbox, IOnlineCount, ILiveMail
 {
     private readonly MemoryMailbox inner;

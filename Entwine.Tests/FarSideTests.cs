@@ -7,14 +7,7 @@ using static Entwine.Tests.SceneKit;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A hand put on a place that lies on the far side of its own shoulder from where the animation has the hand, as
-/// when somebody stands inside him with her head just above his shoulder: the way there goes round the shoulder, not
-/// through it. That way is up to a metre long against some 70 cm straight across. Done in the time of the straight
-/// way, the hand used to go 12 to 16.5 cm in a frame; and with the two ways from the shoulder nearly opposite,
-/// which way round it went was down to chance, so the wrist could swing 37 cm behind his back to reach a head right
-/// above his shoulder. Now the hand goes no faster than an arm's own pace along the way it goes, round in front of him.
-/// </summary>
+/// <summary> A hand put on a place that lies on the far side of its own shoulder from where the animation has the hand. </summary>
 internal static unsafe class FarSideTests
 {
     /// <summary> How far an elbow or wrist may move in one frame, and how much one frame's move may differ from the one before (a kick). </summary>
@@ -29,13 +22,7 @@ internal static unsafe class FarSideTests
         Fuzz(t);
     }
 
-    /// <summary>
-    /// A third standing inside him, her head and shoulders offered, at many places round his left shoulder, turned
-    /// toward him or away, still or swaying fore and aft; his left hand put on her head or one of her shoulders, lifted
-    /// off, and put on again. No frame moves his elbow or wrist more than 8 cm, nor kicks it by more than 5; and on the
-    /// way there and back the wrist never goes round behind him (more than 8 cm further back than both where the
-    /// animation has it and the place).
-    /// </summary>
+    /// <summary> A third standing inside him, her head and shoulders offered, at many places round his left shoulder, turned toward him or away, still or swaying fore and aft. </summary>
     private static void PastHisShoulder(T t)
     {
         var bad = new List<string>();
@@ -74,7 +61,6 @@ internal static unsafe class FarSideTests
                 world.Frame();
                 his.Sample();
 
-                // He stands at the origin facing +Z, so "back" is -Z in the world too.
                 var h = a.Hands[Left];
                 placedOnce |= h.Spot?.Setup.Name == place && h.Weight > 0.99f;
                 if (h.Spot != null && h.Weight > 0f)
@@ -96,13 +82,7 @@ internal static unsafe class FarSideTests
             runs == 360 && bad.Count == 0);
     }
 
-    /// <summary>
-    /// A three-character fuzz: two others walk about him and turn, everybody sways, his hands are put on places of
-    /// either (or lifted) and hugs are switched on and off at random, for 40 seconds a seed. No frame moves a wrist of
-    /// any of the three by 8 cm or more, nor kicks one by 5, nor moves an elbow by 10 (before: wrists 12 to 16.5 cm
-    /// with seeds 4, 7 and 12, elbows up to 19). Elbows get more room: one still swings round the arm a little quickly
-    /// where the animation holds the arm almost straight and the hand starts or ends a move.
-    /// </summary>
+    /// <summary> A three-character fuzz: two others walk about him and turn, everybody sways. </summary>
     private static void Fuzz(T t)
     {
         var bad = new List<string>();

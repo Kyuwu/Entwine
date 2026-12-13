@@ -3,10 +3,7 @@ using Entwine.Deform;
 
 namespace Entwine.Intimate;
 
-/// <summary>
-/// The game as <see cref="AnimSync"/> needs it: one body's main looping animation, read and put at a time
-/// (Interop.LoopClocks). Only ever called on the game's own thread, from the render hook, with pointers of this frame.
-/// </summary>
+/// <summary> The game as <see cref="AnimSync"/> needs it: one body's main looping animation, read and put at a time (Interop.LoopClocks). </summary>
 internal interface ILoopGame
 {
     /// <summary> True while it reads and writes at all: false for good once a check of the game failed. </summary>
@@ -15,17 +12,10 @@ internal interface ILoopGame
     /// <summary> Why it does not work, in words for the log; null while it does. </summary>
     string? Failure { get; }
 
-    /// <summary>
-    /// The main looping animation of the character at this place (a Character* of this frame). False when it has
-    /// none the game shows (not drawn, no loop, or numbers that cannot be believed), with why (see <see cref="LoopWhy"/>).
-    /// </summary>
+    /// <summary> The main looping animation of the character at this place (a Character* of this frame). </summary>
     bool TryRead(nint character, out LoopClock clock, out LoopWhy why);
 
-    /// <summary>
-    /// Puts the loop read this frame at this time (seconds into the animation), and every other animation of the body
-    /// that plays in step with it by as much. False when it is no longer the one read. <paramref name="layers"/>: how
-    /// many more were moved with it. Never given the user's own character.
-    /// </summary>
+    /// <summary> Puts the loop read this frame at this time (seconds into the animation), and every other animation of the body that plays in step with it by as much. </summary>
     bool TrySet(nint character, in LoopClock read, float time, out int layers);
 }
 
@@ -52,14 +42,7 @@ internal enum LoopNot : byte
     LowWeight,
 }
 
-/// <summary>
-/// Why a body has no loop to read, as a code with the numbers that go with it. Bodies are read every frame, so the
-/// words are only made for the log (<see cref="ToString"/>), never while reading.
-/// </summary>
-/// <param name="Not"> Why. </param>
-/// <param name="First"> For <see cref="LoopNot.NoneLoops"/>: why the body's first animation is none; its numbers are the ones below. </param>
-/// <param name="Count"> How many animations the body has, for <see cref="LoopNot.TooManyAnimations"/> and <see cref="LoopNot.NoneLoops"/>. </param>
-/// <param name="Cycles"> How many times it was to play, for <see cref="LoopNot.PlayedOut"/>. </param>
+/// <summary> Why a body has no loop to read, as a code with the numbers that go with it. </summary>
 internal readonly record struct LoopWhy(LoopNot Not, LoopNot First = LoopNot.None, int Count = 0, int Cycles = 0, float A = 0f, float B = 0f, float C = 0f, float D = 0f)
 {
     /// <summary> The everyday reasons a body has no loop to sync, which need no line in the log. </summary>
@@ -109,24 +92,13 @@ internal enum SyncWith
     Player,
 }
 
-/// <summary>
-/// Sync with one partner: the partner's looping animation is put where the user's is, on this screen, at the next
-/// frame; the user's own animation is never written. A press here, or one heard from the partner's screen (where it
-/// moved the user's body to their loop), does the same here. Afterwards the two are kept together across a redraw or a
-/// restart of either loop (Deform.SyncLock). Nothing is ever sent to the game's server: only how the partner is drawn
-/// on this screen changes. No game types here: the game is reached through <see cref="ILoopGame"/>, so every rule runs
-/// offline. Not an adult feature: it works with or without intimate mode.
-/// </summary>
+/// <summary> Sync with one partner: the partner's looping animation is put where the user's is, on this screen, at the next frame; the user's own animation is never written. </summary>
 internal sealed class AnimSync
 {
     /// <summary> How long the button reads "Synced" after a sync on this screen, in microseconds. </summary>
     public const long LitFor = 2_000_000;
 
-    /// <summary>
-    /// A press in the first word from the partner's screen that is too old still goes in the log when it is younger
-    /// than this, in milliseconds: the first box read of theirs is often the one with the press in it, and a slow
-    /// mailbox is worth a line. An older one is from before and says nothing.
-    /// </summary>
+    /// <summary> A press in the first word from the partner's screen that is too old still goes in the log when it is younger than this, in milliseconds. </summary>
     private const int StartedTold = 10_000;
 
     private readonly Action<string> log;
@@ -137,7 +109,7 @@ internal sealed class AnimSync
     /// <summary> What keeps the two together after a sync. </summary>
     public SyncLock Lock { get; } = new();
 
-    /// <summary> A press does something right now: both bodies play a loop the game shows, and it is not the climax. As of the last frame. </summary>
+    /// <summary> A press does something right now: both bodies play a loop the game shows, and it is not the climax. </summary>
     public bool May { get; private set; }
 
     /// <summary> Why it does not, in a few words for its tooltip; empty while it does. </summary>
@@ -161,11 +133,9 @@ internal sealed class AnimSync
     private string askedHow = string.Empty;
     private string lastNote = string.Empty;
 
-    // The last loop that could not be read, for the log: the user's own or the partner's, and why.
     private bool oddYours;
     private LoopWhy oddWhy;
 
-    // What the last frame carried out, for whoever shows it: a sync, and whether it came from a press here.
     private bool doneFlag, doneHere;
 
     public AnimSync(Action<string> log) => this.log = log;
@@ -173,7 +143,7 @@ internal sealed class AnimSync
     /// <summary> True for a sync on this screen less than <see cref="LitFor"/> ago. </summary>
     public bool Lit(long now) => Count > 0 && now - LastAt >= 0 && now - LastAt < LitFor;
 
-    /// <summary> The user pressed Sync: carried out at the next frame. False when it can do nothing (see <see cref="WhyNot"/>). </summary>
+    /// <summary> The user pressed Sync: carried out at the next frame. </summary>
     public bool Press(long now)
     {
         if (!May)
@@ -184,12 +154,7 @@ internal sealed class AnimSync
         return true;
     }
 
-    /// <summary>
-    /// The partner's screen says this of their last press: a new and fresh one is carried out here too at the next
-    /// frame, an old one only goes in the log (once).
-    /// </summary>
-    /// <param name="first"> The first word from that screen since its plugin or this one started. </param>
-    /// <param name="them"> Who, by name, for the log. </param>
+    /// <summary> The partner's screen says this of their last press: a new and fresh one is carried out here too at the next frame, an old one only goes in the log (once). </summary>
     public SyncHeard Hear(byte number, int msAgo, bool first, string them)
     {
         var heard = Presses.Hear(number, msAgo, first);
@@ -209,16 +174,7 @@ internal sealed class AnimSync
         return was;
     }
 
-    /// <summary>
-    /// Once a frame in the render hook, with the gate held: says what a press can do, carries out one that waits, and
-    /// keeps the two together. <paramref name="calm"/> false from the press of Climax until the climax is over: then
-    /// a press does nothing.
-    /// </summary>
-    /// <param name="game"> Who reads and writes the game's loops; null offline, where the button is dim. </param>
-    /// <param name="own"> The user's own character as the game has it this frame: read, never written. </param>
-    /// <param name="partner"> The partner's, <see cref="PaceTarget.None"/> while not in the scene. </param>
-    /// <param name="them"> Who, by name, for the log. </param>
-    /// <param name="noteOdd"> Say in the log when a loop is there but cannot be read: only for a partner the user is looking at. </param>
+    /// <summary> Once a frame in the render hook, with the gate held: says what a press can do, carries out one that waits, and keeps the two together. </summary>
     public void Frame(ILoopGame? game, in PaceTarget own, in PaceTarget partner, string them, bool calm, bool noteOdd, long now, float dt)
     {
         LoopWhy whyA = default;
@@ -253,7 +209,6 @@ internal sealed class AnimSync
             : !a.Valid ? "You need a looping emote or pose."
             : "They need a looping emote or pose.";
 
-        // A loop that is there but cannot be believed is said once in the log, with why; the button stays dim.
         if (noteOdd && !a.Valid && !whyA.Usual)
             NoteOdd(true, whyA, them);
         else if (noteOdd && !b.Valid && !whyB.Usual)
@@ -283,7 +238,7 @@ internal sealed class AnimSync
         Dim(string.Empty);
     }
 
-    /// <summary> The partner is put at the user's point in the loop, and the two are held there from now on. The user's own loop is left as it is. </summary>
+    /// <summary> The partner is put at the user's point in the loop, and the two are held there from now on. </summary>
     private bool Carry(ILoopGame game, in PaceTarget own, in PaceTarget partner, in LoopClock a, in LoopClock b, string what, string them, long now)
     {
         var tb = LoopMath.Follow(a, b);
@@ -311,7 +266,6 @@ internal sealed class AnimSync
         {
             case SyncKeep.Again:
                 {
-                    // Only the partner jumps: to where the user is, whichever of the two played it anew.
                     var time = LoopMath.Follow(a, b);
                     if (Set(game, own, partner, b, time, out _))
                     {
@@ -336,10 +290,7 @@ internal sealed class AnimSync
         }
     }
 
-    /// <summary>
-    /// The one way a time is written: only ever to the partner, never to the user's own character. A partner that
-    /// turns out to be the user's own body gets nothing written, and the log hears of it once.
-    /// </summary>
+    /// <summary> The one way a time is written: only ever to the partner, never to the user's own character. </summary>
     private bool Set(ILoopGame game, in PaceTarget own, in PaceTarget partner, in LoopClock read, float time, out int layers)
     {
         layers = 0;
@@ -406,11 +357,7 @@ internal sealed class AnimSync
     }
 }
 
-/// <summary>
-/// A companion that stands in the user for an emote (Companions.StandIn) lines its loop up with the user's by itself:
-/// every time its loop starts or plays anew while it stands in, its clock is put at the user's point in the loop. The
-/// user's own clock is never written. One line in the log per start.
-/// </summary>
+/// <summary> A companion that stands in the user for an emote (Companions.StandIn) lines its loop up with the user's by itself. </summary>
 internal sealed class StandInSync
 {
     private readonly Action<string> log;
@@ -422,8 +369,7 @@ internal sealed class StandInSync
 
     public StandInSync(Action<string> log) => this.log = log;
 
-    /// <summary> Once a frame in the render hook, with the gate held, while the companion stands in. True on a frame it followed a start. </summary>
-    /// <param name="name"> The companion's name, for the log. </param>
+    /// <summary> Once a frame in the render hook, with the gate held, while the companion stands in. </summary>
     public bool Step(ILoopGame game, in PaceTarget own, in PaceTarget companion, string name)
     {
         if (!game.Works || companion.Character == 0 || companion.Character == own.Character)
@@ -433,7 +379,6 @@ internal sealed class StandInSync
         if (!b.Valid || (b.Control == control && b.Timeline == timeline))
             return false;
 
-        // Its loop started, or plays anew. Without the user's loop to follow, it waits for one.
         var a = AnimSync.Read(game, own, out _);
         if (!a.Valid)
             return false;

@@ -4,25 +4,16 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary> What a hand does to a place on another body, of its player's own doing. The numbers go over the wire: never change them. </summary>
+/// <summary> What a hand does to a place on another body, of its player's own doing. </summary>
 internal enum ActKind
 {
-    /// <summary>
-    /// A pet: the palm settles on the skin, strokes back and forth a few times and lifts off. With a single stroke
-    /// asked for (<see cref="ActAsk.Strokes"/>) it is a short pat. Called a tap since it was one.
-    /// </summary>
+    /// <summary> A pet: the palm settles on the skin, strokes back and forth a few times and lifts off. </summary>
     Tap = 0,
 
-    /// <summary>
-    /// What plugins before slapping was taken out sent for a slap. Nothing sends it any more; one that comes in from
-    /// such a plugin is played as a pet. Kept so the numbers stay as they were.
-    /// </summary>
+    /// <summary> What plugins before slapping was taken out sent for a slap. </summary>
     Slap = 1,
 
-    /// <summary>
-    /// The hand on the skin for as long as it is asked for: it takes hold where it was put, and goes on over the body
-    /// to wherever it is asked to be next, for as far as the body's owner allows, taking the skin along a little.
-    /// </summary>
+    /// <summary> The hand on the skin for as long as it is asked for: it takes hold where it was put. </summary>
     Hold = 2,
 }
 
@@ -32,12 +23,7 @@ internal static class ActKinds
     public static ActKind Played(ActKind kind) => kind == ActKind.Hold ? ActKind.Hold : ActKind.Tap;
 }
 
-/// <summary>
-/// What a hand is asked to do, by the user's mouse or by what a pair's plugin sent. Whoever hosts the engine sets
-/// it on the hand; the engine decides whether it may be, and does it. A pet is taken once and gone; a hold
-/// stays for as long as it is asked for, and whoever asks keeps saying so, and may say another place of the same
-/// body and another distance from its middle as the hand moves on.
-/// </summary>
+/// <summary> What a hand is asked to do, by the user's mouse or by what a pair's plugin sent. </summary>
 internal sealed class ActAsk
 {
     /// <summary> Tells one ask from the next on the same hand. </summary>
@@ -48,14 +34,10 @@ internal sealed class ActAsk
     public Member Target = null!;
     public SpotState Spot = null!;
 
-    /// <summary>
-    /// Where on the place, in metres along the skin from its middle: see <see cref="LinkEngine.SkinFrame"/>. Past the
-    /// place's own area the way bends over with the skin toward a neighbouring place the hand may be on as well
-    /// (<see cref="SkinMap"/>); the body's owner allowing it or not, it never leaves what they allow.
-    /// </summary>
+    /// <summary> Where on the place, in metres along the skin from its middle: see <see cref="LinkEngine.SkinFrame"/>. </summary>
     public Vector2 On;
 
-    /// <summary> How firm, 0 to 1. A pet is never firmer than <see cref="LinkEngine.PetMost"/>. </summary>
+    /// <summary> How firm, 0 to 1. </summary>
     public float Strength;
 
     /// <summary> For a pet: which way it strokes along the skin; zero for the way that part of the body is stroked by itself. </summary>
@@ -67,7 +49,7 @@ internal sealed class ActAsk
     /// <summary> How far a hold pulls the skin, in metres, in the target's own directions (its left, up and front). </summary>
     public Vector3 Pull;
 
-    /// <summary> How long ago whoever asks last said so, in seconds. The engine counts it up; saying so again sets it back. </summary>
+    /// <summary> How long ago whoever asks last said so, in seconds. </summary>
     public float Quiet;
 }
 
@@ -93,7 +75,7 @@ internal enum ActPhase
     Return,
 }
 
-/// <summary> An act a hand is in the middle of. The engine's own; nothing outside it changes one. </summary>
+/// <summary> An act a hand is in the middle of. </summary>
 internal sealed partial class ActRun
 {
     public int Serial;
@@ -115,25 +97,17 @@ internal sealed partial class ActRun
     /// <summary> Where on the place the hand came off the skin: where its last stroke ended. </summary>
     public Vector2 EndOn;
 
-    /// <summary>
-    /// For a hold: where the hand is on the skin just now and how fast it moves, in the other body's model space, with
-    /// the way the skin faces there. It follows where it is asked to be softly, so a hand moved over a body glides.
-    /// </summary>
+    /// <summary> For a hold: where the hand is on the skin just now and how fast it moves, in the other body's model space, with the way the skin faces there. </summary>
     public Vector3 SkinModel, SkinVelocity, SkinOut;
     public bool SkinSet;
 
     /// <summary> How far the fingers are closed just now, 0 to 1, and how fast that changes. </summary>
     public float Curl, CurlVelocity;
 
-    /// <summary>
-    /// For a hold: how far each joint of the holding hand is closed onto what is under it (<see cref="HandGrip.Wrap"/>), in
-    /// radians, eased from frame to frame; whether that was worked out yet; and which way round a limb the fingers go.
-    /// </summary>
-    public readonly float[] Wrap = new float[HandGrip.Slots];
-    public bool WrapSet;
+    /// <summary> For a hold: which way round a limb the fingers go. </summary>
     public int WrapSide;
 
-    /// <summary> For a hold: the way the fingers point along the skin just now, in the hand's own body's model space, turned softly as the hand goes from one part of a body to another. Zero until settled. </summary>
+    /// <summary> For a hold: the way the fingers point along the skin just now, in the hand's own body's model space, turned softly as the hand goes from one part of a body to another. </summary>
     public Vector3 WrapWay;
 
     public ActPhase Phase;
@@ -144,10 +118,7 @@ internal sealed partial class ActRun
     /// <summary> How long going out takes, worked out once from how far that is; 0 until then. </summary>
     public float OutTime;
 
-    /// <summary>
-    /// Where the hand was shown as the act took it, in its own body's model space: the point, the palm and the
-    /// fingers. The act goes on from there, so the hand never jumps as it is taken from what had it.
-    /// </summary>
+    /// <summary> Where the hand was shown as the act took it, in its own body's model space: the point, the palm and the fingers. </summary>
     public Vector3 FromModel, FromPalm, FromFingers;
 
     /// <summary> How much of that still counts: 1 as the act begins, 0 once the hand is where the act has it. </summary>
@@ -156,10 +127,7 @@ internal sealed partial class ActRun
     /// <summary> Where the act last had the hand, in its own body's model space, with palm and fingers: where it comes back from. </summary>
     public Vector3 GoalModel, GoalPalm, GoalFingers;
 
-    /// <summary>
-    /// The hand's turn against its forearm as the act took it, where something had turned it (a hold, a hug), and whether
-    /// so; otherwise the animation's own counts. The wrist goes over from there (see LinkEngine.SkinLie).
-    /// </summary>
+    /// <summary> The hand's turn against its forearm as the act took it, where something had turned it (a hold, a hug), and whether so; otherwise the animation's own counts. </summary>
     public Quaternion FromJoint = Quaternion.Identity;
     public bool FromJointSet;
 
@@ -187,10 +155,7 @@ internal sealed partial class ActRun
 /// <summary> What landed this frame, for a mark on screen and for whoever tells the pairs. </summary>
 internal readonly record struct ActLanded(Member Actor, Member Target, SpotState Spot, ActKind Kind, float Strength, Vector3 World);
 
-/// <summary>
-/// One bone that gives under a hand: pressed in and swinging back after a pat, pulled along by a hold. Three springs,
-/// for where the bone is, how it is turned and how big it is, each going back to nothing by itself.
-/// </summary>
+/// <summary> One bone that gives under a hand: pressed in and swinging back after a pat, pulled along by a hold. </summary>
 internal sealed class GiveState
 {
     public readonly string Bone;
@@ -205,7 +170,7 @@ internal sealed class GiveState
     /// <summary> Grown by this share: 0.1 is a tenth bigger, below zero is squeezed. </summary>
     public float Bulge, BulgeVelocity;
 
-    /// <summary> Where a hold wants the three, and the step it last said so. Without a word they go back to nothing. </summary>
+    /// <summary> Where a hold wants the three, and the step it last said so. </summary>
     public Vector3 OffTarget, TurnTarget;
     public float BulgeTarget;
     public long HeldStep = -10;
@@ -221,14 +186,10 @@ internal sealed class GiveState
                           && MathF.Abs(Bulge) < 1e-4f && MathF.Abs(BulgeVelocity) < 1e-3f;
 }
 
-/// <summary>
-/// How one soft part of a body gives. Lengths in metres on a body of usual size, angles in degrees; "at a full impact"
-/// is the most an impact of full strength moves it at the height of its swing (<see cref="LinkEngine.Impact"/>). A pat
-/// lands at a quarter of that at the most.
-/// </summary>
+/// <summary> How one soft part of a body gives. </summary>
 internal sealed class SoftPart
 {
-    /// <summary> The bones to try, the first one the body has being the one; <c>{s}</c> stands for the side, l or r. For a chain: all of them, base first. </summary>
+    /// <summary> The bones to try, the first one the body has being the one; <c>{s}</c> stands for the side, l or r. </summary>
     public string[] Bones { get; init; } = [];
 
     /// <summary> Every bone bends, each a little, the tip trailing: a tail. </summary>
@@ -280,7 +241,6 @@ internal static class SoftParts
         ImpactOffset = 0.014f, ImpactTurn = 5f, ImpactDent = 0.055f, Squeeze = 0.02f, Lever = 0.1f,
     };
 
-    // A cheek is pinched and poked, not made bigger: bones of the face do not take kindly to that.
     private static readonly SoftPart Cheek = new()
     {
         Bones = ["j_f_hoho_{s}"], Hertz = 4f, Damping = 0.45f, MostOffset = 0.012f, MostTurn = 0f,
@@ -303,13 +263,19 @@ internal static class SoftParts
         MostOffset = 0f, MostTurn = 50f, ImpactTurn = 34f, Lever = 0.25f,
     };
 
+    private static readonly SoftPart Balls = new()
+    {
+        Bones = ["iv_kougan_l", "iv_kougan_r"], Chain = true, Hertz = 2.6f, Damping = 0.3f, MostOffset = 0.03f, MostTurn = 0f,
+        ImpactOffset = 0.03f, ImpactDent = 0.08f, Squeeze = 0.05f, Lever = 0.05f,
+    };
+
     /// <summary> The head, for a knock to the face or a pat: it turns a little and comes back. </summary>
     public static readonly SoftPart Head = new()
     {
         Bones = ["j_kao"], Hertz = 3f, Damping = 0.5f, MostTurn = 12f, ImpactTurn = 22f, Lever = 0.2f,
     };
 
-    /// <summary> The upper body, for a knock anywhere on the trunk or the legs: it leans a little and comes back. Never the hips: the feet stay where they are. </summary>
+    /// <summary> The upper body, for a knock anywhere on the trunk or the legs: it leans a little and comes back. </summary>
     public static readonly SoftPart Trunk = new()
     {
         Bones = ["j_sebo_a"], Hertz = 2.5f, Damping = 0.55f, MostTurn = 5f, ImpactTurn = 7.5f, Lever = 0.5f,
@@ -326,6 +292,7 @@ internal static class SoftParts
         PartTemplates.Ears => Ear,
         PartTemplates.Shoulders => Shoulder,
         PartTemplates.Tail => TailChain,
+        PartTemplates.Balls => Balls,
         _ => null,
     };
 
@@ -342,13 +309,15 @@ internal static class SoftParts
     /// <summary> The side a spot is on, from its bone's name: l, r, or empty for one in the middle. </summary>
     public static string SideOf(SpotSetup spot)
     {
+        if (spot.Template == PartTemplates.Balls)
+            return string.Empty;
+
         var bone = spot.Bone ?? string.Empty;
         if (bone.EndsWith("_l", StringComparison.Ordinal))
             return "l";
         if (bone.EndsWith("_r", StringComparison.Ordinal))
             return "r";
 
-        // A place by a bone in the middle, such as a buttock by the hips, is told by which way it lies and faces.
         var across = spot.Shift.X + spot.Out.X * 0.5f;
         return across > 0.01f ? "l" : across < -0.01f ? "r" : string.Empty;
     }

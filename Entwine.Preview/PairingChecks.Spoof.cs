@@ -8,13 +8,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// A stranger who only knows two names poses as a synced player: Mira has auto-pair on and Lightless syncs her with
-/// a player who need not even run Entwine. The stranger puts up that player's mark first (the first writer owns a
-/// box) and asks as them. Mira must never end up paired, or paired anew, without her own click, whichever of the two
-/// names comes first; with a click on the request it pairs, exactly as a plain request from a stranger posing as
-/// somebody would.
-/// </summary>
+/// <summary> A stranger who only knows two names poses as a synced player: Mira has auto-pair on and Lightless syncs her with a player who need not even run Entwine. </summary>
 internal static partial class PairingChecks
 {
     /// <summary> The player Lightless syncs Mira with: one whose name comes before hers (she is asked), one after (she asks). </summary>
@@ -29,7 +23,6 @@ internal static partial class PairingChecks
         mira.SyncPlugins[Lightless] = () => new List<nint> { ariaSeen.Address };
         mira.Config.PairingEnabled = true;
 
-        // Plain pair requests off: the auto-pair request still shows, and is still never answered by itself.
         mira.Config.AcceptPairRequests = false;
         mira.Config.SetupFor("Mira Sol");
         mira.Pairing.SetAutoPair(true);
@@ -44,7 +37,6 @@ internal static partial class PairingChecks
         var run = Task.Run(() => session.RunAsync(cancel.Token));
         bool Paired() => (mira.Config.Links ?? []).Any(link => link.Identity == aria);
 
-        // The request shows, with plain requests off, and waits; nothing is paired, the stranger gets no secret.
         var asked = UntilAll([mira], () => mira.Pairing.Requests is [{ Auto: true, Via: "Lightless" } request] && request.Identity == aria, 6000);
         var pairedAnyway = UntilAll([mira], Paired, 2500);
         Check("spoof: a stranger posing as a synced player only gets an auto-pair request shown",
@@ -52,7 +44,6 @@ internal static partial class PairingChecks
         Check("spoof: without a click nothing is paired, and the stranger holds no secret",
             !pairedAnyway && !Paired() && session.Secret == null && session.Stage == PairingStage.WaitingForThem);
 
-        // A click on Accept pairs, as for any request: whoever answers under a name is who you pair with.
         var accepted = mira.Pairing.Accept(aria);
         var made = UntilAll([mira], () =>
         {
@@ -71,7 +62,6 @@ internal static partial class PairingChecks
         }
         catch (AggregateException)
         {
-            // Cancelled; nothing more to see.
         }
 
         mira.Pairing.Dispose();
@@ -121,7 +111,6 @@ internal static partial class PairingChecks
             }
             catch (AggregateException)
             {
-                // Cancelled.
             }
 
             cancel?.Dispose();
@@ -159,7 +148,6 @@ internal static partial class PairingChecks
         var order = string.CompareOrdinal("Mira Sol", syncedName) < 0 ? "Mira asks" : "Mira is asked";
         var asks = order == "Mira asks";
 
-        // The stranger posts the mark and asks; nobody clicks. Mira is asked about it, and nothing more.
         {
             var (mira, synced) = Victim(syncedName);
             using var s = new Stranger();
@@ -174,7 +162,6 @@ internal static partial class PairingChecks
             Check($"spoof ({order}): the stranger first gets only a toast shown, never a pair, and Mira starts nothing by herself",
                 put == PutResult.Stored && asked && !paired && LinkCount(mira) == 0 && !s.HasSecret && mira.Pairing.Session == null);
 
-            // With her click it pairs: whoever answers under a name is who you pair with, as with any request.
             var accepted = mira.Pairing.Accept(synced);
             var made = UntilAll([mira], () =>
             {
@@ -187,7 +174,6 @@ internal static partial class PairingChecks
             mira.Pairing.Dispose();
         }
 
-        // Her switch off: nothing shows, nothing is paired.
         {
             var (mira, synced) = Victim(syncedName, autoOn: false);
             using var s = new Stranger();
@@ -199,7 +185,6 @@ internal static partial class PairingChecks
             mira.Pairing.Dispose();
         }
 
-        // Her sync plugin does not sync her with that player: nothing shows.
         {
             var (mira, synced) = Victim(syncedName, handled: false);
             using var s = new Stranger();
@@ -211,7 +196,6 @@ internal static partial class PairingChecks
             mira.Pairing.Dispose();
         }
 
-        // Posing as somebody not even in sight: nothing shows.
         {
             var (mira, _) = Victim(syncedName);
             var ghost = PairCrypto.Identity("Ghost Nobody", FakeGame.HomeWorld);
@@ -224,7 +208,6 @@ internal static partial class PairingChecks
             mira.Pairing.Dispose();
         }
 
-        // Not synced, plain requests on: it shows as a plain request, never as an auto-pair one, and waits for a click.
         {
             var (mira, synced) = Victim(syncedName, handled: false, acceptRequests: true);
             using var s = new Stranger();
@@ -236,8 +219,6 @@ internal static partial class PairingChecks
             mira.Pairing.Dispose();
         }
 
-        // A mark alone: on the side that is asked nothing shows; on the side that asks it is a question, nothing more.
-        // A promise alone: nothing shows on either side.
         {
             var (mira, synced) = Victim(syncedName);
             using var s = new Stranger();
@@ -257,7 +238,6 @@ internal static partial class PairingChecks
             mira2.Pairing.Dispose();
         }
 
-        // Declined once: the stranger's next try is not shown again, and her mark for that player comes down.
         {
             var (mira, synced) = Victim(syncedName);
             using var s = new Stranger();
@@ -272,7 +252,6 @@ internal static partial class PairingChecks
             mira.Pairing.Dispose();
         }
 
-        // Left to run out: the same.
         {
             var (mira, synced) = Victim(syncedName);
             using var s = new Stranger();
@@ -287,8 +266,6 @@ internal static partial class PairingChecks
             mira.Pairing.Dispose();
         }
 
-        // The real player is there too, with Entwine and auto-pair on, and the stranger wrote their mark first.
-        // Without a click nothing is paired anywhere, and nobody starts.
         {
             var (mira, synced) = Victim(syncedName);
             var real = new FakeGame { Mailbox = mira.Mailbox };
@@ -313,10 +290,7 @@ internal static partial class PairingChecks
         }
     }
 
-    /// <summary>
-    /// A pair Mira already holds is never made again by itself, whoever posts marks and asks: not one that stands
-    /// (auto or made by asking), and one that came apart only after her click on a fresh toast.
-    /// </summary>
+    /// <summary> A pair Mira already holds is never made again by itself, whoever posts marks and asks. </summary>
     private static void TakeoverScenario()
     {
         foreach (var syncedName in SyncedNames)
@@ -343,8 +317,6 @@ internal static partial class PairingChecks
                 mira.Pairing.Dispose();
             }
 
-            // An auto-pair that came apart (their last word was an empty setup): she is asked again, and it is only
-            // made anew with her click.
             {
                 var (mira, synced) = Victim(syncedName);
                 var old = mira.Paired(syncedName, FakeGame.HomeWorld, FakeGame.HomeWorldName);

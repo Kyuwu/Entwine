@@ -6,12 +6,7 @@ using System.Text;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A body for "Entwine.Tests.exe bench": every bone the engine looks for, laid out as on the game's own skeleton with
-/// IVCS, and, when asked, as many bones as a body in the game really has, hanging where they hang there. Made from
-/// the checks' own bodies it has 97 bones in its main skeleton; a body in the game has a few hundred (one with
-/// nofflebones and YAS: 455, read from its skeleton file), and what moving a bone costs goes by that number.
-/// </summary>
+/// <summary> A body for "Entwine.Tests.exe bench": every bone the engine looks for. </summary>
 internal static class BenchBody
 {
     /// <summary> How a body in the game is built, read from a skeleton file (.sklb): the bones' names and what each hangs on. </summary>
@@ -22,10 +17,7 @@ internal static class BenchBody
         public string From = string.Empty;
     }
 
-    /// <summary>
-    /// How many bones hang below each of these on a body with nofflebones + YAS (skl_c0801b0001.sklb, 455 bones, 6.6
-    /// deep on average): what a made-up body is filled up to when no file is given. Innermost first.
-    /// </summary>
+    /// <summary> How many bones hang below each of these on a body with nofflebones + YAS (skl_c0801b0001.sklb, 455 bones, 6.6 deep on average). </summary>
     private static readonly (string Bone, int Below)[] GameLike =
     [
         ("j_oya_a_{s}", 4), ("j_hito_a_{s}", 6), ("j_naka_a_{s}", 6), ("j_kusu_a_{s}", 6), ("j_ko_a_{s}", 6),
@@ -103,7 +95,6 @@ internal static class BenchBody
         main.Add("j_mune_l", chest, 0.07f, 1.20f, 0.08f);
         foreach (var (side, sign) in new[] { ("r", -1f), ("l", 1f) })
         {
-            // The ring and little fingers' third joints, as a body with IVCS has them: three joints a finger.
             main.Add($"iv_kusu_c_{side}", main.IndexOf($"j_kusu_b_{side}"), sign * 0.247f, 0.680f, 0.028f);
             main.Add($"iv_ko_c_{side}", main.IndexOf($"j_ko_b_{side}"), sign * 0.247f, 0.700f, 0.012f);
 
@@ -169,8 +160,6 @@ internal static class BenchBody
         return face;
     }
 
-    // ---- as many bones as in the game ----
-
     /// <summary> The body filled up with bones the engine never asks for, until as many hang below each part as in the game. </summary>
     private static FakePartial Filled(FakePartial main)
     {
@@ -216,11 +205,7 @@ internal static class BenchBody
         return count;
     }
 
-    /// <summary>
-    /// The body's bones in the order and on the bones a skeleton from the game has them: a bone the made-up body has
-    /// too is where that has it, any other sits where the bone it hangs on is. Bones only the made-up body has come
-    /// after, hanging as there.
-    /// </summary>
+    /// <summary> The body's bones in the order and on the bones a skeleton from the game has them. </summary>
     private static FakePartial OnTree(FakePartial made, Tree tree)
     {
         var real = new FakePartial();
@@ -248,11 +233,7 @@ internal static class BenchBody
         return real;
     }
 
-    /// <summary>
-    /// Reads the bones' names and what each hangs on out of a skeleton file of the game (.sklb): in its Havok part the
-    /// names stand one after another, each with its length before it, and just before them one number a bone for the
-    /// bone it hangs on. Null when the file is not laid out that way.
-    /// </summary>
+    /// <summary> Reads the bones' names and what each hangs on out of a skeleton file of the game (.sklb). </summary>
     public static Tree? Read(string path)
     {
         var data = File.ReadAllBytes(path);
@@ -285,7 +266,6 @@ internal static class BenchBody
             at += length;
         }
 
-        // The numbers end a few bytes before the names begin, and none is as high as its own place in the list.
         var count = tree.Names.Count;
         for (var first = Math.Max(0, start - 3 * count - 8); first < start - count; first++)
         {

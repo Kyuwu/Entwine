@@ -5,15 +5,7 @@ using Entwine.Windows;
 
 namespace Entwine.Intimate;
 
-/// <summary>
-/// Line up: one per partner, the partner drawn on the user's spot at an offset, with nudges kept for the session.
-/// With or without intimate mode, before a plug is in and with adult content off; intimate mode starting or ending
-/// changes nothing here. It ends by its own rules only (see <see cref="LineUpState"/>), when Entwine is switched off
-/// (easing out once the user's own hands and plugs let go, see <see cref="FrameLineUp"/>), and at once when Entwine
-/// lets go of every bone, on a zone change and on a logout. A player is moved only in how this screen
-/// draws them (bones in the pose, see <see cref="LineUpDriver"/>); a companion of the user's own is put in place by
-/// the companion service. The user's own character is never moved.
-/// </summary>
+/// <summary> Line up: one per partner, the partner drawn on the user's spot at an offset, with nudges kept for the session. </summary>
 internal sealed partial class PartnerTools
 {
     /// <summary> One partner's line-up. </summary>
@@ -21,13 +13,10 @@ internal sealed partial class PartnerTools
     {
         public readonly LineUpState State = new();
 
-        // Shown at the last frame, for the log's one line as it begins to show.
         public bool Shown;
 
-        // A companion of the user's own, as the scene last had it.
         public bool Companion;
 
-        // For pairing: the change number last looked at, and when the line-up was last on, easing out or changed (the tools' clock).
         public ushort SeenRev;
         public long BusyAt = long.MinValue;
     }
@@ -36,15 +25,11 @@ internal sealed partial class PartnerTools
     private readonly LineUpDriver lineUpDriver = new();
     private bool lineUpFailureTold;
 
-    // How long Entwine has been switched off while the frame still draws, in seconds.
     private float offFor;
 
-    // Every other scene character with a place in the game's object table, as the last frame had it: for pairing.
     private readonly List<(string Name, int Index, ulong Id, bool Companion)> seated = new();
 
-    // ---- the presses ----
-
-    /// <summary> The user turned the line-up with this partner on or off, with the gate held. The partner may not be drawn right now (<see cref="ToolPartner.Here"/>). </summary>
+    /// <summary> The user turned the line-up with this partner on or off, with the gate held. </summary>
     private ToolSaid LineUpToggled(in ToolPartner partner, long now)
     {
         var first = ToolsView.FirstName(partner.Name);
@@ -67,7 +52,7 @@ internal sealed partial class PartnerTools
         return new ToolSaid(true, state.On ? $"Lined up with {first}." : $"Let go of {first}.");
     }
 
-    /// <summary> One nudge of the line-up with this partner, in the user's own frame, with the gate held. False when it changed nothing. </summary>
+    /// <summary> One nudge of the line-up with this partner, in the user's own frame, with the gate held. </summary>
     private bool LineUpNudged(in ToolPartner partner, LineUpAxis axis, int direction, bool big)
     {
         if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.On || !line.State.Nudge(axis, direction, big))
@@ -88,8 +73,6 @@ internal sealed partial class PartnerTools
         return new ToolSaid(true, $"Nudges for {first} reset.");
     }
 
-    // ---- what the windows show ----
-
     /// <summary> The line-up part of the partner's view, with the gate held. </summary>
     private void FillLineUp(LineUpView view, in ToolPartner partner, long now)
     {
@@ -101,8 +84,6 @@ internal sealed partial class PartnerTools
         view.May = why.Length == 0;
         view.WhyNot = why;
 
-        // Both screens: a pair in sight whose Entwine knows the line-up. A companion, somebody without Entwine or a
-        // pair from before it: this screen only. A pair whose screen has said nothing yet: neither, the words say "if".
         var reach = partner.Companion ? Reach.Here : ReachOf(partner.Name, ToolsWire.Knows.LineUp);
         view.Both = reach == Reach.Both;
         view.Alone = reach == Reach.Here;
@@ -125,7 +106,7 @@ internal sealed partial class PartnerTools
         return string.Empty;
     }
 
-    /// <summary> Why the button does nothing at all, whether the line-up is on or off: it broke, or the climax. Empty while it may be pressed. </summary>
+    /// <summary> Why the button does nothing at all, whether the line-up is on or off: it broke, or the climax. </summary>
     private string WhyDim(string name, long now)
     {
         if (!lineUpDriver.Works)
@@ -133,13 +114,7 @@ internal sealed partial class PartnerTools
         return InClimax(name) ? "Not during the climax." : string.Empty;
     }
 
-    // ---- the frame ----
-
-    /// <summary>
-    /// Line up's part of the frame on its own: an error in it switches Line up off for the session, with one line in
-    /// the log, and the rest of Entwine goes on. Who sits where is still noted after that, so pairing can tell a
-    /// paired partner that it ended.
-    /// </summary>
+    /// <summary> Line up's part of the frame on its own: an error in it switches Line up off for the session, with one line in the log, and the rest of Entwine goes on. </summary>
     private void FrameLineUpSafely(IReadOnlyList<SceneMember> scene, SceneMember? own, bool live, float dt)
     {
         try
@@ -162,22 +137,14 @@ internal sealed partial class PartnerTools
         }
         catch (Exception)
         {
-            // Nothing is drawn elsewhere either way: the driver bakes nothing once it failed.
         }
     }
 
-    /// <summary>
-    /// Once a frame in the render hook, with the gate held: the rules for when a line-up ends, and the partner drawn
-    /// where it goes. Entwine switched off ends every line-up; what shows waits on the user's spot while the user's own
-    /// hands, hug and plugs ease out (<see cref="LineUpDriver.LinksWeigh"/>, at most <see cref="LineUpState.OffHoldMost"/>),
-    /// then eases out as after a press, so nothing on either body jumps. Once the frame no longer draws (fully off),
-    /// whatever is left stops at once.
-    /// </summary>
+    /// <summary> Once a frame in the render hook, with the gate held: the rules for when a line-up ends, and the partner drawn where it goes. </summary>
     private void FrameLineUp(IReadOnlyList<SceneMember> scene, SceneMember? own, bool live, float dt)
     {
         if (!live && own == null)
         {
-            // Who sits where is kept as it was, so pairing can still tell a paired partner that it ended.
             offFor = 0f;
             StopLineUp("Entwine is off");
             return;
@@ -204,7 +171,6 @@ internal sealed partial class PartnerTools
             seated.Add((member.Name, member.Slot.ObjectIndex, member.Slot.GameObjectId, member.FromCompanion));
         }
 
-        // Nothing left over from a frame whose step did not get as far as the bake.
         lineUpDriver.Drop();
         if (lineUps.Count == 0)
             return;
@@ -234,7 +200,6 @@ internal sealed partial class PartnerTools
                 Told(name, IntimateDid.LetGo, IntimateWho.Nobody, why);
             }
 
-            // Once as it begins to show, for the log: who, and how far from where the game has them.
             var showing = lineUpDriver.DrewThisFrame || ask != null;
             if (showing && !line.Shown)
             {
@@ -249,16 +214,10 @@ internal sealed partial class PartnerTools
         }
     }
 
-    /// <summary>
-    /// Right after the engine's step in the render hook, with the gate held: the partners drawn somewhere else this
-    /// frame have their bones moved there. The only thing Line up writes.
-    /// </summary>
+    /// <summary> Right after the engine's step in the render hook, with the gate held: the partners drawn somewhere else this frame have their bones moved there. </summary>
     public void Bake() => lineUpDriver.Bake();
 
-    /// <summary>
-    /// Every line-up that is on ends, for a reason in a few words for the log and the status line, and what shows
-    /// eases out as after a press (see <see cref="FrameLineUp"/>): Entwine switched off. May come every frame. With the gate held.
-    /// </summary>
+    /// <summary> Every line-up that is on ends, for a reason in a few words for the log and the status line, and what shows eases out as after a press (see <see cref="FrameLineUp"/>). </summary>
     private void EndLineUps(string why)
     {
         foreach (var (name, line) in lineUps)
@@ -272,7 +231,7 @@ internal sealed partial class PartnerTools
         }
     }
 
-    /// <summary> True while any line-up still shows: on, easing out, or waiting to (see <see cref="FrameLineUp"/>). With the gate held. </summary>
+    /// <summary> True while any line-up still shows: on, easing out, or waiting to (see <see cref="FrameLineUp"/>). </summary>
     public bool LineUpShowing
     {
         get
@@ -290,7 +249,7 @@ internal sealed partial class PartnerTools
         }
     }
 
-    /// <summary> Every line-up ends at once, for a reason in a few words for the log and the status line: a zone change, a logout, Entwine stopped or closed, or switched off with nothing drawn any more. May come twice in a row. With the gate held. </summary>
+    /// <summary> Every line-up ends at once, for a reason in a few words for the log and the status line. </summary>
     private void StopLineUp(string why)
     {
         lineUpDriver.Drop();
@@ -327,9 +286,7 @@ internal sealed partial class PartnerTools
     /// <summary> The user's own character, by the name the scene has for it. </summary>
     private bool IsOwn(string name) => plugin.Deformer.LocalName.Length > 0 && name == plugin.Deformer.LocalName;
 
-    // ---- pairing ----
-
-    /// <summary> The scene's name for the character at this place in the game's object table; null for none. With the gate held. </summary>
+    /// <summary> The scene's name for the character at this place in the game's object table; null for none. </summary>
     private string? SeatedAt(int objectIndex, ulong gameObjectId, out bool companion)
     {
         foreach (var (name, index, id, isCompanion) in seated)
@@ -345,12 +302,7 @@ internal sealed partial class PartnerTools
         return null;
     }
 
-    /// <summary>
-    /// For pairing, on the game's main thread: whether the pair at this place in the game's object table is to be read
-    /// and written to for the line-up (PairService.ToolsPairs): one a line-up was pressed with on either screen this
-    /// session, while it is on or easing out, and until <paramref name="quiet"/> milliseconds after it went off with
-    /// nothing changed since, so that its end, Entwine switched off included, reaches them too. Cheap.
-    /// </summary>
+    /// <summary> For pairing, on the game's main thread: whether the pair at this place in the game's object table is to be read and written to for the line-up (PairService.ToolsPairs). </summary>
     public bool LineUpListens(int objectIndex, ulong gameObjectId, long quiet)
     {
         lock (gate)
@@ -367,11 +319,7 @@ internal sealed partial class PartnerTools
         }
     }
 
-    /// <summary>
-    /// For pairing, on the game's main thread, every frame for each pair in sight: what the line-up with them is to
-    /// say, and whether it changed since they were last told. False when they are nobody in the scene, or the line-up
-    /// with them was never pressed: then nothing of it goes to them.
-    /// </summary>
+    /// <summary> For pairing, on the game's main thread, every frame for each pair in sight: what the line-up with them is to say, and whether it changed since they were last told. </summary>
     public bool TryShareLineUp(int objectIndex, ulong gameObjectId, out LineUpShared said, out bool dirty)
     {
         (said, dirty) = (default, false);
@@ -396,12 +344,7 @@ internal sealed partial class PartnerTools
         }
     }
 
-    /// <summary>
-    /// The screen of the pair at this place in the game's object table said this of the line-up with the user. True
-    /// when it changed anything here. Only from a character of the scene who is not a companion; Entwine switched off
-    /// takes nothing.
-    /// </summary>
-    /// <param name="theirsWinsTies"> Of two changes made at the same moment theirs counts: true on exactly one of the two screens. </param>
+    /// <summary> The screen of the pair at this place in the game's object table said this of the line-up with the user. </summary>
     public bool HearLineUp(int objectIndex, ulong gameObjectId, in LineUpShared theirs, bool theirsWinsTies)
     {
         if (!plugin.Configuration.Enabled)
@@ -417,7 +360,6 @@ internal sealed partial class PartnerTools
             var (apart, touched, heardBefore) = (line.State.CountedApart(theirs), line.State.Touched, line.State.Heard);
             var changed = line.State.Hear(theirs, theirsWinsTies);
 
-            // Once per plugin started anew on either screen, for the log: whose word counts from here on.
             if (apart && touched)
             {
                 FileLog.Write(heardBefore != 0
@@ -434,9 +376,7 @@ internal sealed partial class PartnerTools
         }
     }
 
-    // ---- for the checks ----
-
-    /// <summary> The line-up with a partner as it stands, by the scene's name for them; null when there is none. With the gate held, or offline. </summary>
+    /// <summary> The line-up with a partner as it stands, by the scene's name for them; null when there is none. </summary>
     internal LineUpState? LineUpWith(string name) => lineUps.TryGetValue(name, out var line) ? line.State : null;
 
     /// <summary> Why Line up stopped working for the session; null while it works. </summary>

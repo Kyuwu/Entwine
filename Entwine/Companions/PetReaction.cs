@@ -16,12 +16,7 @@ public enum CompanionReaction
     LeanAndEmote,
 }
 
-/// <summary>
-/// When a petted companion plays its happy emote: a moment after a pet landed, once the hand is about done, and only
-/// now and then (the first pet always, after that one pet in <see cref="OneIn"/>, never twice within
-/// <see cref="RestMs"/>). The lean itself is the link engine's (Member.LeansIntoPets). Plain arithmetic on times in
-/// milliseconds, with the dice thrown outside, so the offline checks run it.
-/// </summary>
+/// <summary> When a petted companion plays its happy emote: a moment after a pet landed. </summary>
 internal sealed class PetReaction
 {
     /// <summary> How long after a pet landed the emote comes: about when a pet's strokes are over. </summary>
@@ -33,7 +28,7 @@ internal sealed class PetReaction
     /// <summary> After the first, one pet in this many gets an emote. </summary>
     public const int OneIn = 2;
 
-    /// <summary> The emotes it may play, by their names in the game; whichever the game has. Each is over by itself. </summary>
+    /// <summary> The emotes it may play, by their names in the game; whichever the game has. </summary>
     public static readonly string[] Happy = ["Blush", "Joy", "Beam", "Dote", "Laugh", "Happy"];
 
     private long dueAt;
@@ -43,7 +38,7 @@ internal sealed class PetReaction
     /// <summary> An emote is waiting to be played. </summary>
     public bool Waiting => dueAt != 0;
 
-    /// <summary> A pet landed on the companion. <paramref name="roll"/> is a throw of the dice, 0 up to <see cref="OneIn"/>. True when an emote will follow. </summary>
+    /// <summary> A pet landed on the companion. </summary>
     public bool Petted(CompanionReaction choice, long now, int roll)
     {
         if (choice != CompanionReaction.LeanAndEmote || dueAt != 0 || now - lastAt < RestMs)
@@ -57,7 +52,7 @@ internal sealed class PetReaction
         return true;
     }
 
-    /// <summary> True once, when the emote is due. <paramref name="free"/>: it may play one now (not sitting, not in another emote); otherwise it waits a little, then is dropped. </summary>
+    /// <summary> True once, when the emote is due. </summary>
     public bool Due(long now, bool free)
     {
         if (dueAt == 0 || now < dueAt)

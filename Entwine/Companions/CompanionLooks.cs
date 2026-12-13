@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 
-// What Customize+ lists a profile as, in its own shape.
 using CustomizeProfile = (
     System.Guid UniqueId,
     string Name,
@@ -15,41 +14,9 @@ namespace Entwine.Companions;
 /// <summary> One thing of the user's own to pick for a companion: a Glamourer design, a Penumbra collection, a Customize+ profile. </summary>
 internal readonly record struct LookChoice(Guid Id, string Name);
 
-
-/// <summary>
-/// A companion's look, through the plugins that make looks: Glamourer for what it wears and how its body is made,
-/// Penumbra for the collection its mods come from, Customize+ for a body profile. Each is asked over its public IPC,
-/// by the companion's place in the object table, the way Brio does for its GPose actors. Each is optional: a plugin
-/// that is not there, or answers in another shape, is noted in the log once and left out, and the rest carries on.
-/// Everything here runs on the game's main thread.
-///
-/// <code>
-/// Glamourer   Glamourer.ApiVersion.V2                () -> (int, int)
-///             Glamourer.GetDesignList.V2             () -> Dictionary&lt;Guid, string&gt;
-///             Glamourer.GetStateBase64               (int objectIndex, uint key) -> (int, string?)
-///             Glamourer.ApplyState                   (object state, int objectIndex, uint key, ulong flags) -> int
-///             Glamourer.ApplyDesign                  (Guid design, int objectIndex, uint key, ulong flags) -> int
-///             Glamourer.RevertState                  (int objectIndex, uint key, ulong flags) -> int
-///             Glamourer.RevertStateName              (string name, uint key, ulong flags) -> int
-///             Glamourer.CanUnlock                    (int objectIndex, uint key) -> (int, bool isLocked, bool canUnlock)
-/// Penumbra    Penumbra.ApiVersion.V5                 () -> (int, int)
-///             Penumbra.GetCollections.V5             () -> Dictionary&lt;Guid, string&gt;
-///             Penumbra.GetCollectionForObject.V5     (int objectIndex) -> (bool, bool, (Guid, string))
-///             Penumbra.SetCollectionForObject.V5     (int objectIndex, Guid? collection, bool allowCreate, bool allowDelete) -> (int, (Guid, string)?)
-/// Customize+  CustomizePlus.General.GetApiVersion    () -> (int, int)
-///             CustomizePlus.Profile.GetList          () -> list of profiles
-///             CustomizePlus.Profile.GetActiveProfileIdOnCharacter (ushort objectIndex) -> (int, Guid?)
-///             CustomizePlus.Profile.GetByUniqueId    (Guid profile) -> (int, string?)
-///             CustomizePlus.Profile.SetTemporaryProfileOnCharacter (ushort objectIndex, string profile) -> (int, Guid?)
-///             CustomizePlus.Profile.DeleteTemporaryProfileByUniqueId (Guid profile) -> int
-/// </code>
-/// </summary>
+/// <summary> A companion's look, through the plugins that make looks: Glamourer for what it wears and how its body is made. </summary>
 internal sealed class CompanionLooks
 {
-    // Glamourer's flags: 1 once, 2 what is worn, 4 how the body is made, 8 lock. A design goes on once; a copied
-    // look and a revert cover what is worn and the body. Entwine never locks anything, and its key is always 0: a
-    // look that is refused as locked (answer 6) is locked by somebody else, most often by Glamourer itself while it
-    // waits for the body to be drawn again (see CompanionService.WatchBody for why that wait can last for good).
     private const ulong DesignFlags = 1 | 2 | 4;
     private const ulong StateFlags = 2 | 4;
 
@@ -81,7 +48,7 @@ internal sealed class CompanionLooks
         (Glamourer, Penumbra, Customize) = (designs.Count > 0, collections.Count > 0, profiles.Count > 0);
     }
 
-    /// <summary> Reads the three lists again, at most every few seconds unless told to. Call while a window shows them. </summary>
+    /// <summary> Reads the three lists again, at most every few seconds unless told to. </summary>
     public void Refresh(bool now = false)
     {
         if (Frozen)
@@ -94,7 +61,6 @@ internal sealed class CompanionLooks
         listedAt = tick;
         Glamourer = Try("Glamourer's designs", () =>
         {
-            // The version is only for the log, which hears it once: it is not asked for again every few seconds.
             if (!said.Contains("glamourer-version"))
             {
                 var (major, minor) = Gate<(int, int)>("Glamourer.ApiVersion.V2").InvokeFunc();
@@ -141,11 +107,7 @@ internal sealed class CompanionLooks
             Profiles = [];
     }
 
-    /// <summary>
-    /// The collection a companion's mods come from, set before it is drawn so that it is drawn with it. True when
-    /// Penumbra was told something that a companion already drawn needs to be drawn again for.
-    /// </summary>
-    /// <param name="result"> What became of it: fine, or why the companion does not have its collection, for its row. </param>
+    /// <summary> The collection a companion's mods come from, set before it is drawn so that it is drawn with it. </summary>
     public bool AssignCollection(CompanionConfig companion, int objectIndex, int userIndex, out bool settingsChanged, out LookResult result)
     {
         settingsChanged = false;
@@ -158,12 +120,7 @@ internal sealed class CompanionLooks
 
             case CompanionCollection.Leave:
             {
-                // What Entwine assigned before goes again, so Penumbra's own choice is what counts.
-                var done = Try($"taking {who}'s collection away again in Penumbra", () =>
-                {
-                    var (code, _) = SetCollection(objectIndex, null, allowCreate: false);
-                    FileLog.Write($"companions: {who}: Penumbra decides its collection by itself again (Penumbra answered {code})");
-                });
+                var done = Unassign(who, objectIndex, "Penumbra decides its collection by itself again");
                 companion.CollectionAssigned = false;
                 settingsChanged = true;
                 return done;
@@ -197,13 +154,11 @@ internal sealed class CompanionLooks
                     var (code, old) = SetCollection(objectIndex, wanted, allowCreate: true);
                     answer = LookCodes.Penumbra(code);
 
-                    // 0 is done, 1 is "it had that one already".
                     if (code is 0 or 1)
                     {
                         changed = code == 0;
                         FileLog.Write($"companions: {who}: Penumbra collection \"{name}\"{(code == 1 ? " (as before)" : old is { } was ? $" (was \"{was.Item2}\")" : string.Empty)}");
 
-                        // And asked back, to be sure: what Penumbra now names for it is the one that was wanted.
                         var (known, _, now) = Gate<int, (bool, bool, (Guid, string))>("Penumbra.GetCollectionForObject.V5").InvokeFunc(objectIndex);
                         if (known && now.Item1 != wanted)
                         {
@@ -229,21 +184,28 @@ internal sealed class CompanionLooks
         }
     }
 
+    /// <summary> As a companion goes: the collection Entwine set for its name in Penumbra goes with it. </summary>
+    public void ReleaseCollection(CompanionConfig companion, int objectIndex)
+    {
+        if (!companion.CollectionAssigned)
+            return;
+
+        Unassign(companion.Name, objectIndex, "its collection in Penumbra goes with it");
+        companion.CollectionAssigned = false;
+    }
+
+    /// <summary> Takes away what Penumbra has set for whoever is at that place in the object table, and says so in the log. </summary>
+    private bool Unassign(string who, int objectIndex, string words)
+        => Try($"taking {who}'s collection away again in Penumbra", () =>
+        {
+            var (code, _) = SetCollection(objectIndex, null, allowCreate: false);
+            FileLog.Write($"companions: {who}: {words} (Penumbra answered {code})");
+        });
+
     private static (int Code, (Guid, string)? Old) SetCollection(int objectIndex, Guid? collection, bool allowCreate)
         => Gate<int, Guid?, bool, bool, (int, (Guid, string)?)>("Penumbra.SetCollectionForObject.V5").InvokeFunc(objectIndex, collection, allowCreate, true);
 
-    /// <summary>
-    /// What a companion wears and how its body is made, once it is drawn. The user's own look goes on whole. A design
-    /// goes over the companion's own game look, put back first, so what a look before left never shows, and nothing
-    /// of the user's Glamourer look (their colours) is under it.
-    /// </summary>
-    /// <param name="fresh">
-    /// The look is put on from scratch. Otherwise it is put on again after a redraw: then a design goes on by itself,
-    /// without the user's look under it first, so that nothing changes where the look is still on. (Going to the
-    /// user's look and back to the design would have Glamourer ask for a redraw each time, round and round.)
-    /// </param>
-    /// <param name="applied"> Glamourer took something, which is put back when the companion goes. </param>
-    /// <returns> What Glamourer answered, in words for the companion's row when it is not fine. </returns>
+    /// <summary> What a companion wears and how its body is made, once it is drawn. </summary>
     public LookResult Dress(CompanionConfig companion, int objectIndex, int userIndex, bool fresh, out bool applied)
     {
         var who = companion.Name;
@@ -261,9 +223,6 @@ internal sealed class CompanionLooks
             case CompanionLook.Design:
                 Try($"putting a Glamourer design on {who}", () =>
                 {
-                    // Over the companion's own game look, so that every design starts from the same body and clothes,
-                    // whatever was on before; never over the user's Glamourer look, whose colours a design that does
-                    // not set its own would keep. When that is refused the design is too, and says why.
                     if (fresh)
                     {
                         var under = Gate<int, uint, ulong, int>("Glamourer.RevertState").InvokeFunc(objectIndex, 0u, StateFlags);
@@ -317,7 +276,7 @@ internal sealed class CompanionLooks
 
     private static string Meaning(int code) => ExactLookWords.Meaning(code);
 
-    /// <summary> For the log, after a refusal for a lock: what Glamourer itself says about the lock. Empty when it cannot be asked. </summary>
+    /// <summary> For the log, after a refusal for a lock: what Glamourer itself says about the lock. </summary>
     private string LockNote(int objectIndex, int code)
     {
         if (code != 6)
@@ -332,16 +291,7 @@ internal sealed class CompanionLooks
         return note;
     }
 
-    /// <summary>
-    /// A companion's Customize+ profile, once it is drawn. <paramref name="temporary"/> is the temporary profile
-    /// Customize+ holds for it from before, which goes first, and the one it made now, if it made one.
-    /// </summary>
-    /// <param name="fresh">
-    /// The profile is put on from scratch. Otherwise it is put on again after the companion was drawn anew: the copy
-    /// of a profile of the user's picking that Customize+ still has on it then stays, as long as the profile itself
-    /// is still word for word what the copy was made from (see <see cref="CustomizeCopy.Keeps"/>). A profile the user changed
-    /// meanwhile is copied anew: a redraw is when such a change shows.
-    /// </param>
+    /// <summary> A companion's Customize+ profile, once it is drawn. </summary>
     public LookResult Shape(CompanionConfig companion, int objectIndex, int userIndex, ref Guid? temporary, bool fresh = true)
     {
         var who = companion.Name;
@@ -372,7 +322,6 @@ internal sealed class CompanionLooks
                 var (found, active) = Gate<ushort, (int, Guid?)>("CustomizePlus.Profile.GetActiveProfileIdOnCharacter").InvokeFunc((ushort)userIndex);
                 if (found != 0 || active is not { } mine)
                 {
-                    // No profile on the user is no fault: the companion then has none either.
                     FileLog.Write($"companions: {who}: your own character has no Customize+ profile active, so {who} gets none");
                     result = LookResult.Fine;
                     return;
@@ -404,7 +353,6 @@ internal sealed class CompanionLooks
         return result;
     }
 
-    // What each temporary profile Entwine made was copied from: the profile, and its text then.
     private readonly Dictionary<Guid, (Guid Profile, string Text)> copiedFrom = new();
 
     /// <summary> The profile's text as Customize+ hands it out now; null when it cannot. </summary>
@@ -419,7 +367,7 @@ internal sealed class CompanionLooks
         return text;
     }
 
-    /// <summary> Customize+ has this temporary profile on the companion right now. False when it cannot be asked. </summary>
+    /// <summary> Customize+ has this temporary profile on the companion right now. </summary>
     private bool StillOn(string who, int objectIndex, Guid profile)
     {
         var on = false;
@@ -431,27 +379,9 @@ internal sealed class CompanionLooks
         return on;
     }
 
-    // ---- a pair's companion that is a copy of them ----
-
-    // What Entwine lent each pair's companion, by its name, for as long as Entwine runs: Penumbra keeps a lent
-    // collection for the name until the collection itself goes (it has no way to take back one assignment), so a
-    // companion shown again under that name finds Entwine's own earlier lend there, which may be replaced.
     private readonly Dictionary<string, Guid> lent = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// For a pair's companion that is a copy of its owner: the mods its owner's character has on the user's screen.
-    /// A sync plugin gives that character a temporary Penumbra collection of its own, which Penumbra names as the one
-    /// that applies to the character; any plugin may assign a temporary collection to another character it knows the
-    /// collection of, so the companion gets the very same one (see <see cref="MirrorLend"/> for how Penumbra goes about
-    /// it, and what each of its answers means). Only a temporary collection is lent like this, never forced over one of
-    /// the user's own, and a forced one only replaces Entwine's own earlier lend. Call before the companion is drawn, so
-    /// it is drawn with them.
-    /// </summary>
-    /// <param name="lentBefore"> What Entwine lent this companion before, or empty. </param>
-    /// <code>
-    /// Penumbra    Penumbra.GetCollectionForObject.V5     (int objectIndex) -> (bool, bool, (Guid, string))
-    ///             Penumbra.AssignTemporaryCollection.V5  (Guid collection, int objectIndex, bool force) -> int
-    /// </code>
+    /// <summary> For a pair's companion that is a copy of its owner: the mods its owner's character has on the user's screen. </summary>
     public Lend LendCollection(string who, string owner, int objectIndex, int ownerIndex, Guid lentBefore)
     {
         var result = new Lend(false, false, Guid.Empty, MirrorLend.Missing(who, owner));
@@ -483,16 +413,7 @@ internal sealed class CompanionLooks
     private int Assign(Guid collection, int objectIndex, bool force)
         => Ask("Penumbra.AssignTemporaryCollection.V5", () => Gate<Guid, int, bool, int>("Penumbra.AssignTemporaryCollection.V5").InvokeFunc(collection, objectIndex, force), collection, objectIndex, force);
 
-    // ---- the exact look, as Glamourer has it ----
-
-    /// <summary>
-    /// One of the user's own companions' exact look as Glamourer has it: Glamourer's own text for its state, which its
-    /// pairs put on their copy of it whole, advanced colours and dyes included. Null, with the reason, when Glamourer
-    /// gives none.
-    /// </summary>
-    /// <code>
-    /// Glamourer   Glamourer.GetStateBase64               (int objectIndex, uint key) -> (int, string?)
-    /// </code>
+    /// <summary> One of the user's own companions' exact look as Glamourer has it. </summary>
     public (string? State, string Why) ReadState(string who, int objectIndex)
     {
         string? state = null;
@@ -509,12 +430,7 @@ internal sealed class CompanionLooks
         return (state, why);
     }
 
-    /// <summary>
-    /// A pair's companion gets its owner's exact look for it, as Glamourer has it on its owner's screen: what it wears
-    /// and how its body is made, advanced colours and dyes included, put on whole, the way a companion that copies the
-    /// user gets the user's. Like any look Entwine gives, under no lock and with key 0 (see the flags above), and
-    /// Glamourer forgets it when the companion goes. Returns whether Glamourer took it, and what happened in words.
-    /// </summary>
+    /// <summary> A pair's companion gets its owner's exact look for it, as Glamourer has it on its owner's screen. </summary>
     public (bool Done, string Words) ApplyMirrorState(string who, string owner, int objectIndex, string state)
     {
         var done = false;
@@ -529,10 +445,7 @@ internal sealed class CompanionLooks
         return (done, words);
     }
 
-    /// <summary>
-    /// For the offline preview, which has no Penumbra or Glamourer: answers in their place, by the name of the call and
-    /// what it was given. A call it has no answer for (null) counts as the plugin not being there.
-    /// </summary>
+    /// <summary> For the offline preview, which has no Penumbra or Glamourer: answers in their place, by the name of the call and what it was given. </summary>
     internal Func<string, object?[], object?>? PretendIpc = null;
 
     private T Ask<T>(string name, Func<T> real, params object?[] args)
@@ -543,11 +456,7 @@ internal sealed class CompanionLooks
         return PretendIpc(name, args) is T answer ? answer : throw new InvalidOperationException($"{name} is not there");
     }
 
-    /// <summary>
-    /// For a pair's companion that is a copy of its owner: the Customize+ profile on its owner's character here, put on
-    /// it as a temporary profile. Customize+ hands out only profiles of the user's own, not the temporary ones a sync
-    /// plugin gives other characters, so with a sync plugin this nearly always finds none to copy; that is said.
-    /// </summary>
+    /// <summary> For a pair's companion that is a copy of its owner: the Customize+ profile on its owner's character here, put on it as a temporary profile. </summary>
     public string MirrorProfile(string who, string owner, int objectIndex, int ownerIndex, ref Guid? temporary)
     {
         if (temporary is { } before)
@@ -604,8 +513,6 @@ internal sealed class CompanionLooks
         });
     }
 
-    // ---- asking ----
-
     private static Dalamud.Plugin.Ipc.ICallGateSubscriber<TRet> Gate<TRet>(string name) => Plugin.PluginInterface.GetIpcSubscriber<TRet>(name);
 
     private static Dalamud.Plugin.Ipc.ICallGateSubscriber<T1, TRet> Gate<T1, TRet>(string name) => Plugin.PluginInterface.GetIpcSubscriber<T1, TRet>(name);
@@ -618,10 +525,7 @@ internal sealed class CompanionLooks
     private static Dalamud.Plugin.Ipc.ICallGateSubscriber<T1, T2, T3, T4, TRet> Gate<T1, T2, T3, T4, TRet>(string name)
         => Plugin.PluginInterface.GetIpcSubscriber<T1, T2, T3, T4, TRet>(name);
 
-    /// <summary>
-    /// Does one thing with another plugin. Whatever goes wrong stays here: the plugin is not there, it answers in
-    /// another shape, or it fails. That is told to the log the first time for each thing, and not again until it has worked once.
-    /// </summary>
+    /// <summary> Does one thing with another plugin. </summary>
     private bool Try(string what, Action ask)
     {
         try

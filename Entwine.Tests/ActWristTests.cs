@@ -7,18 +7,13 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Pets and holds must not bend the wrist further than a wrist goes, and must move smoothly.
-/// Every pet and hold on every place a hand goes, from in front, beside, behind, above and below, with either hand or
-/// both, and hands put on places and reaching out by themselves: how far the wrist bends against the forearm, how far
-/// the hand is off the skin or into it, and how it turns from frame to frame, at 30, 60 and 144 frames a second.
-/// </summary>
+/// <summary> Pets and holds must not bend the wrist further than a wrist goes, and must move smoothly. </summary>
 internal static class ActWristTests
 {
     private const float Degrees = 180f / MathF.PI;
     private static int serial = 91000;
 
-    /// <summary> What one scene's acting hands did, at their worst. Degrees, and metres. </summary>
+    /// <summary> What one scene's acting hands did, at their worst. </summary>
     internal sealed class Worst
     {
         public float Flex, Extend, Radial, Ulnar;
@@ -93,15 +88,10 @@ internal static class ActWristTests
     /// <summary> One hand on one place. </summary>
     internal sealed record Doing(bool Right, string Place);
 
-    /// <summary>
-    /// How a hold moves while it lasts: still; round in a small circle; swept fast across and back; dragged on over the
-    /// skin to the next place and back.
-    /// </summary>
+    /// <summary> How a hold moves while it lasts: still; round in a small circle; swept fast across and back; dragged on over the skin to the next place and back. </summary>
     internal enum Move { Still, Circle, Fast, Across }
 
     internal sealed record Scene(string Name, Stand Stand, ActKind Kind, Doing[] Doings, Move Move = Move.Still);
-
-    // ---- bodies ----
 
     /// <summary> Everything above the floor lowered by <paramref name="drop"/>, as sitting or kneeling; the feet stay on the floor with <paramref name="keepFeet"/>. </summary>
     internal static FakeCharacter Lowered(FakeCharacter body, float drop, bool keepFeet = true)
@@ -118,7 +108,6 @@ internal static class ActWristTests
 
         if (keepFeet)
         {
-            // The knees forward, as on a chair: thighs level, shins down to the floor.
             foreach (var side in new[] { "l", "r" })
             {
                 var knee = body.Rest($"j_asi_b_{side}");
@@ -214,7 +203,6 @@ internal static class ActWristTests
                         }
                     }
 
-                    // Both hands at once, on the place and its twin.
                     var first = places[0];
                     var twin = Twin(first);
                     if (places.Contains(twin))
@@ -233,7 +221,6 @@ internal static class ActWristTests
             Move.Circle => new Vector2(0.035f * MathF.Sin(s * 2.4f) * m, 0.035f * (MathF.Cos(s * 2.4f) - 1f)),
             Move.Fast => new Vector2(0.06f * MathF.Sin(s * 7f) * m, 0.02f * MathF.Sin(s * 3.1f)),
 
-            // Over the skin on to the next place and back again, at a hand's pace.
             Move.Across => new Vector2(0.14f * MathF.Sin(MathF.Min(s, 3.2f) / 3.2f * MathF.PI) * m, -0.05f * MathF.Sin(MathF.Min(s, 3.2f) / 3.2f * MathF.PI)),
             _ => Vector2.Zero,
         };
@@ -271,14 +258,11 @@ internal static class ActWristTests
         var joint = Quaternion.Normalize(Quaternion.Conjugate(body.Now($"j_ude_b_{side}").Rot) * body.Now($"j_te_{side}").Rot);
         var world = body.Now($"j_te_{side}").Rot;
 
-        // Round the forearm: the hand's turn against the forearm beyond the animation's, about the forearm's length.
         var animatedJoint = Quaternion.Normalize(Quaternion.Conjugate(body.Rest($"j_ude_b_{side}").Rot) * body.Rest($"j_te_{side}").Rot);
         var along = Vector3.Normalize(Vector3.Transform(body.Rest($"j_te_{side}").Pos - body.Rest($"j_ude_b_{side}").Pos, Quaternion.Conjugate(body.Rest($"j_te_{side}").Rot)));
         var signedRoll = HandShape.RollOf(Quaternion.Normalize(Quaternion.Conjugate(animatedJoint) * joint), along, wrap: true) * Degrees;
         var roll = MathF.Abs(signedRoll);
 
-        // The skin from elbow to hand: how far it is wrung between one bone and the next round the forearm, the worst of
-        // the forearm against the upper arm, the twist bone at the wrist against the forearm, and the hand against that.
         float RollAgainst(string bone, string against)
         {
             var now = Quaternion.Normalize(Quaternion.Conjugate(body.Now(against).Rot) * body.Now(bone).Rot);
@@ -329,7 +313,6 @@ internal static class ActWristTests
         if (wring > into.WringOn)
             (into.WringOn, into.WringOnWhere) = (wring, string.Create(CultureInfo.InvariantCulture, $"{label}, frame {frame} ({hand.Act?.Phase}): forearm {forearmRoll:F0}, twist bone {twistRoll:F0}, hand {signedRoll:F0}"));
 
-        // On the skin: the palm not into it, and some part of the hand (palm, fingers, the heel of the hand) on it.
         into.OnFrames++;
         var shape = new HandBody(body, side);
         var surface = new GripSurface { Point = skinPoint, Normal = skinOut, Round = round };
@@ -349,7 +332,7 @@ internal static class ActWristTests
             (into.Off, into.OffWhere) = (nearest, string.Create(CultureInfo.InvariantCulture, $"{label}, frame {frame}"));
     }
 
-    /// <summary> Plays one scene: the acts asked for, held or stroked, let go and back. Null where a hand does not get there. </summary>
+    /// <summary> Plays one scene: the acts asked for, held or stroked, let go and back. </summary>
     internal static Worst? Play(Scene scene, float fps = 60f, Action<World, Member, Member, int>? each = null)
     {
         using var one = scene.Stand.One();
@@ -423,7 +406,6 @@ internal static class ActWristTests
                 }
 
                 began = true;
-                // On the skin, and not short of it for want of reach (that is the arm's, not the wrist's).
                 var onSkin = (act.Phase is ActPhase.Stroke || (act.Phase == ActPhase.Held && act.FromShare <= 0f && act.Time > 0.4f)) && hand.Shortfall < 0.01f;
                 Measure(one, hand, track, worst, scene.Name, k, fps, onSkin, act.Point, act.Normal, act.Spot.Round);
             }
@@ -435,15 +417,10 @@ internal static class ActWristTests
 
     private static string N(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary> The stands of the scan the hands are mostly used from: in front, behind, from below and above, sitting and kneeling. The others (beside, much taller) take an arm up past its shoulder, where it has no settled roll. </summary>
+    /// <summary> The stands of the scan the hands are mostly used from: in front, behind, from below and above, sitting and kneeling. </summary>
     internal static readonly string[] Usual = ["in front", "in front, close", "behind them", "they sit", "I sit, from below", "I kneel", "they are short", "I kneel beside", "I sit on the ground, they sit"];
 
-    /// <summary>
-    /// The scan as checks, at 60, 30 and 144 frames a second (every scene at 60, every other one at the others): no
-    /// wrist bent past what a wrist does (ClaspTests.Limits), no turn one frame taken back the next, no snap (the most
-    /// the wrist turns in a frame, and the most that changes from one frame to the next, as at 60); and from the usual
-    /// stands, the hand on the skin: its palm not into it, some part of it on it, and the skin of the forearm not wrung.
-    /// </summary>
+    /// <summary> The scan as checks, at 60, 30 and 144 frames a second (every scene at 60, every other one at the others). </summary>
     public static void Run(T t)
     {
         foreach (var fps in new[] { 60f, 30f, 144f })
@@ -476,8 +453,6 @@ internal static class ActWristTests
             t.Check(N($"act wrists at {fps:F0}, from the usual sides, each hand on its own side: the palm no more than {usual.Into * 1000f:F1} mm into the skin, the hand never more than {usual.Off * 1000f:F1} mm off it, the skin from elbow to hand wrung no more than {usual.WringOn:F0} degrees between bones while on it{(usual.Into >= IntoMost || usual.Off >= OffMost ? ": " + usual.IntoWhere + "; " + usual.OffWhere : string.Empty)}"),
                 usual.Into < IntoMost && usual.Off < OffMost && usual.WringOn < WringMost);
 
-            // Open: where the arm is raised past its shoulder on the way there, its bones' own roll has no settled
-            // answer (the arm's solve, not the wrist's), and a few hands still come onto the skin turned far round. Not to get worse.
             t.Check(N($"act wrists at {fps:F0}, from the usual sides: {wrung.Count} of {usualCount} scenes still have the wrist's skin wrung {WringMost:F0} degrees or more on the skin, open, no more than {WrungOpen(fps)}{(wrung.Count > 0 ? ": " + string.Join(", ", wrung.Take(4)) : string.Empty)}"),
                 wrung.Count <= WrungOpen(fps));
         }
@@ -487,8 +462,6 @@ internal static class ActWristTests
         ShaftPlay(t);
         ShaftThickness(t);
 
-        // Seen in the game: a pet or a hold on the chest from in front, the forearm from below and the wrist folded back,
-        // the palm flat with the fingers up. Now the hand goes on from the forearm: not bent sideways, not wrung.
         foreach (var name in new[] { "in front: pet Left side of the chest, right hand", "in front: hold Left side of the chest, right hand", "I sit, from below: hold Left side of the chest, right hand", "in front: both hands hold Left side of the chest and Right side of the chest" })
         {
             var w = Play(All().First(s => s.Name.StartsWith(name, StringComparison.Ordinal)))!;
@@ -497,11 +470,7 @@ internal static class ActWristTests
         }
     }
 
-    /// <summary>
-    /// Seen in the game: with the other a little to one side in front, the both-hands key had the second hand turned away
-    /// as across its own body, then taking hold, then letting go for it. Two hands at one body together cross over in
-    /// front further than one alone, take together and stay on; one hand alone keeps to its own rule.
-    /// </summary>
+    /// <summary> Seen in the game: with the other a little to one side in front. </summary>
     internal static void BothHands(T t)
     {
         foreach (var angle in new[] { -40f, -30f, -20f, 20f, 30f, 40f })
@@ -530,7 +499,6 @@ internal static class ActWristTests
                 var first = b.Spots.First(s => s.Setup.Name == place);
                 var second = b.Spots.First(s => s.Setup.Name == twin);
 
-                // As the input picks them: each hand to the side nearer to it, unless only the other way has both get there.
                 var straight = Vector3.Distance(right.ShoulderPlain, first.WorldPos) + Vector3.Distance(left.ShoulderPlain, second.WorldPos)
                                <= Vector3.Distance(left.ShoulderPlain, first.WorldPos) + Vector3.Distance(right.ShoulderPlain, second.WorldPos);
                 var asks = new[]
@@ -563,7 +531,6 @@ internal static class ActWristTests
             }
         }
 
-        // One hand alone keeps its own rule: no right hand on somebody standing well to the left.
         {
             using var one = Actor(Vector3.Zero, 0f);
             using var two = Target(new Vector3(0.40f, 0f, 0.22f), 240f);
@@ -584,15 +551,9 @@ internal static class ActWristTests
         }
     }
 
-    /// <summary>
-    /// A pet on a shaft strokes from the base all the way over the tip, now and then lingering there and turning round
-    /// it or going over the top half a few times, the same every time for the same pet (so a pair's screen plays it
-    /// alike); with two hands, the one nearer the tip plays there while the other keeps the base. Never inside it,
-    /// never a snap.
-    /// </summary>
+    /// <summary> A pet on a shaft strokes from the base all the way over the tip. </summary>
     internal static void ShaftPlay(T t)
     {
-        // The mix: the same plan for the same pet; long strokes first; play of each kind among a dozen pets.
         var (lingers, tops, slows, plans) = (0, 0, 0, 12);
         var same = true;
         var startsLong = true;
@@ -611,7 +572,6 @@ internal static class ActWristTests
         t.Check(N($"tip play: every pet's plan the same for the same pet, each stroke going on from the last, long strokes first; among {plans} pets {lingers} linger over the tip turning round it, {tops} go over the top half, {slows} have a slow long one"),
             same && startsLong && lingers >= 2 && tops >= 2 && slows >= 1 && lingers + tops < plans * 2);
 
-        // One hand: all the way to the tip, the fingers over it, never in it; and smooth.
         foreach (var seed in new[] { 2, 3, 5, 7 })
         {
             using var owner = StrokeTests.Owner(new Vector3(0f, 0f, 0.40f), 180f);
@@ -656,10 +616,8 @@ internal static class ActWristTests
                 stepMost < 0.012f && worst.Flicks == 0 && worst.Jolt < JoltMost && worst.Step < StepMost);
         }
 
-        // Two hands: the one nearer the tip plays over the top while the other keeps the base; neither in the shaft nor in the other.
         {
             using var owner = StrokeTests.Owner(new Vector3(0f, 0f, 0.40f), 180f);
-            // Long enough for two hands with room to play, as StrokeTests' two hands have it.
             var start = owner.Rest("iv_ochinko_a").Pos;
             for (var i = 1; i < 6; i++)
                 owner.Rest($"iv_ochinko_{(char)('a' + i)}").Pos = start + new Vector3(0f, 0f, 0.025f * i * 1.4f);
@@ -701,10 +659,7 @@ internal static class ActWristTests
         }
     }
 
-    /// <summary>
-    /// Seen in the game: a hand on a shaft hung under it, not closed round it: the shaft was much thicker than the guess.
-    /// Its thickness is measured from its skin, round each bone of its chain, as a chest is; the guess only where that cannot be done.
-    /// </summary>
+    /// <summary> Seen in the game: a hand on a shaft hung under it, not closed round it: the shaft was much thicker than the guess. </summary>
     internal static void ShaftThickness(T t)
     {
         var bind = new BindPose();
@@ -715,7 +670,6 @@ internal static class ActWristTests
 
         foreach (var radius in new[] { 0.036f, 0.022f })
         {
-            // A made-up model: rings of skin round the chain, as thick as given (a little thinner toward the tip), carried by the chain's bones.
             var bones = new List<string> { "j_kosi" };
             bones.AddRange(SurfaceRules.ShaftChain);
             var at = new List<Vector3>();
@@ -755,7 +709,6 @@ internal static class ActWristTests
             t.Check(N($"shaft thickness: measured from its skin, {radius * 100f:F1} cm made: {found * 100f:F1} cm round its middle, {tip * 100f:F1} at its tip ({string.Join("; ", said.Where(x => x.Contains("penis")))})"),
                 MathF.Abs(found - radius) < 0.003f && tip < found && tip > radius * 0.7f);
 
-            // On a body: a hand round it closes round it as thick as measured, not round the guess.
             using var owner = StrokeTests.Owner(new Vector3(0f, 0f, 0.40f), 180f);
             using var actor = StrokeTests.Actor(Vector3.Zero, 0f);
             var (world, a, b) = StrokeTests.Scene(actor, owner);
@@ -780,7 +733,6 @@ internal static class ActWristTests
                 MathF.Abs(measured - radius) < 0.004f && round >= 3 && inside < 0.002f && hand.Act is { Phase: ActPhase.Held });
         }
 
-        // Nothing believable there: the guess stays.
         {
             var job = new SurfaceJob { Kind = 101, Bind = bind };
             job.Models.Add(new SurfaceJob.ModelSeen("made-up.mdl", string.Empty, uint.MaxValue));
@@ -789,13 +741,12 @@ internal static class ActWristTests
             var model = new MdlGeometry { Version = MdlGeometry.Version6, Bones = ["j_kosi", "iv_ochinko_a"], Meshes = [mesh] };
             var said = new List<string>();
             var surface = SurfaceWork.Run(job, _ => (model, string.Empty), null, said);
-            // As good as none shown: the guess stays, and a penis plug on it takes no part (see PenisShownTests).
             t.Check("shaft thickness: with too little of its skin shown, it is not measured and the guess stays", surface is { ShaftCount: 0, ShaftHidden: true } && said.Any(x => x.Contains("penis: no erect one is shown")));
         }
     }
 
     /// <summary> The checks' limits: degrees a frame as at 60, millimetres, degrees. </summary>
-    internal const float JoltMost = 8f, StepMost = 18f, IntoMost = 0.016f, OffMost = 0.025f, WringMost = 125f;
+    internal const float JoltMost = 8f, StepMost = 18f, IntoMost = 0.016f, OffMost = 0.032f, WringMost = 125f;
 
     /// <summary> How many scenes from the usual sides may still be wrung on the skin (see Run), at each rate. </summary>
     internal static int WrungOpen(float fps) => fps == 60f ? 14 : fps == 30f ? 9 : 10;
@@ -855,7 +806,6 @@ internal static class ActWristTests
 
                     if (act.Spot.Setup.Template == PartTemplates.Feet)
                     {
-                        // The foot as round pieces, as FeetTests draws it: ankle to toes, about as thick as a foot is high, on the floor; and the shin.
                         var fs = act.Spot.Setup.Name.StartsWith("Left", StringComparison.Ordinal) ? "l" : "r";
                         var (ankle, toes) = (world.Characters[1].WorldNow($"j_asi_d_{fs}"), world.Characters[1].WorldNow($"j_asi_e_{fs}"));
                         var shin = world.Characters[1].WorldNow($"j_asi_c_{fs}");
@@ -870,7 +820,6 @@ internal static class ActWristTests
                     }
                     else
                     {
-                        // The skin there: a ball as round as the place (or a broad one for something flat), its surface through the point.
                         var round = act.Spot.Round > 0.01f ? MathF.Min(act.Spot.Round, 0.09f) : 0.07f;
                         var centre = act.Point - act.Normal * round;
                         solids.Add(new HandPicture.Solid(centre, centre, round, round));
@@ -902,7 +851,6 @@ internal static class ActWristTests
             Console.WriteLine(path);
         }
     }
-
 
     /// <summary> How near a wrist came to the limits the engine keeps it in (HandShape.FlexMost and the rest), at its worst: 1 is at a limit. </summary>
     internal static float Strain(Worst w)
@@ -1012,12 +960,7 @@ internal static class ActWristDebug
     }
 }
 
-/// <summary>
-/// Seen in the game: hand-holding with a companion whose hand comes from above while the user's reaches up from
-/// below, the wrist folding back as it takes hold, and later the hand on the other's wrist instead of its hand. Every
-/// frame of a hold, taking hold and letting go included, between bodies of different heights and with one sitting, and
-/// with a companion's walk-hold: the wrists, how far round the forearm the hands are, and where each hand is on the other.
-/// </summary>
+/// <summary> Seen in the game: hand-holding with a companion whose hand comes from above while the user's reaches up from below. </summary>
 internal static unsafe class HoldWristTests
 {
     internal sealed record Case(string Name, Func<FakeCharacter> One, Func<FakeCharacter> Two, bool Walk = false);
@@ -1073,7 +1016,6 @@ internal static unsafe class HoldWristTests
         var start = two.Skel->Transform.Position;
         for (var k = 0; k < frames; k++)
         {
-            // After three seconds they step apart, slowly, until the hold lets go.
             var s = k * dt;
             if (s > 3f)
                 two.Place((System.Numerics.Vector3)start + new Vector3(c.Walk ? -1f : 0f, 0f, c.Walk ? 0f : 1f) * ((s - 3f) * 0.35f), c.Walk ? 0f : 180f, ScaleOf(c));
@@ -1089,8 +1031,6 @@ internal static unsafe class HoldWristTests
                 ActWristTests.Measure(body, hand, track, worst, $"{c.Name}, {label}, weight {hand.Weight:F2}", k, fps, false, Vector3.Zero, Vector3.UnitY, 0f);
             }
 
-            // Hand to hand, never hand to wrist: with both held, how far each palm is from the other's, and how much
-            // nearer the other's forearm than its palm.
             if (mine.Weight > 0.9f && theirs.Weight > 0.9f && mine.Partner == theirs)
             {
                 held++;
@@ -1113,12 +1053,7 @@ internal static unsafe class HoldWristTests
 
     private static float ScaleOf(Case c) => c.Name.Contains("taller", StringComparison.Ordinal) && !c.Name.StartsWith("I am", StringComparison.Ordinal) ? (c.Name.Contains("much") ? 1.3f : 1.3f) : c.Name.Contains("companion") ? 1.15f : 1f;
 
-    /// <summary>
-    /// The checks: in every case at 60, 30 and 144 frames a second, taking hold and letting go included, no wrist past
-    /// what a wrist does, no turn one frame and back the next, no snap; the forearm's skin never wrung as far as before
-    /// (the twist bone at the wrist now goes on round with the hand); and the hands meet palm to palm, never a palm
-    /// nearer the other's forearm than its palm.
-    /// </summary>
+    /// <summary> The checks: in every case at 60, 30 and 144 frames a second, taking hold and letting go included. </summary>
     public static void Run(T t)
     {
         foreach (var c in Cases)

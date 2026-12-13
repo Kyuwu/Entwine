@@ -5,15 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Toys;
 
-/// <summary>
-/// The toy link in the game: connects to Intiface Central while the user wants it, reads a few times a second what
-/// the user's own character feels, and sets each toy from that. Each player drives only their own toys, from their
-/// own plugin's scene, so a pair's toys follow the same moment without anything going over the internet.
-/// In intimate mode the climax has a pattern of its own (rising through the build-up, full with each pulse, fading
-/// after), which the toys that follow the user's side of it take in place of what is felt.
-/// Everything stops when Entwine is switched off, adult content is off, the user is in combat (unless allowed),
-/// changes area, logs out, or the plugin goes away.
-/// </summary>
+/// <summary> The toy link in the game: connects to Intiface Central while the user wants it. </summary>
 internal sealed class ToyService : IDisposable
 {
     private const long TickMs = 66;
@@ -27,11 +19,8 @@ internal sealed class ToyService : IDisposable
     private int tryIndex = -1;
     private long tryUntil;
 
-    // The first look after a pause, an absence or the start: there is no last depth to tell a movement from.
     private bool fresh = true;
 
-    // The climax of intimate mode as the last look found it: its pattern for the toys (below 0: none), and whether
-    // the user's own plug is the one that is in. And the hand-over between that and what is felt.
     private float climaxPattern = -1f;
     private bool climaxGives;
     private readonly ToyClimaxEase climaxEase = new();
@@ -114,14 +103,12 @@ internal sealed class ToyService : IDisposable
         {
             Feel = ReadFeel(dt);
 
-            // The climax's pattern only with intimate mode's own switch on; off, it is gone at once.
             if (Config.IntimateMode)
                 Climax = climaxEase.Step(climaxPattern, climaxGives, dt);
             else
                 NoClimax();
         }
 
-        // A pause wins over everything, a try and the climax included, and nothing runs above the ceiling.
         var most = Math.Clamp(Config.ToyMost, 0f, 1f);
         foreach (var device in Link.Devices)
         {
@@ -179,8 +166,6 @@ internal sealed class ToyService : IDisposable
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
-            // Intimate mode's state is read under the same lock as the scene: its pattern for the toys while a
-            // climax is on (below 0 otherwise, and always while the mode is off), and which side the user is on.
             var intimate = plugin.Intimate?.State;
             climaxPattern = intimate?.Toy ?? -1f;
             climaxGives = intimate is { Gives: true };
@@ -223,8 +208,6 @@ internal sealed class ToyService : IDisposable
                 fresh = false;
             }
 
-            // A pet lands in a moment: the firmest since the last look counts, so one that landed between two looks
-            // is felt all the same, and is then forgotten. A pat as firm as a pet gets is felt in full.
             var petted = Math.Clamp(MathF.Max(runtime.PetPulse, runtime.PetPeak) / LinkEngine.PetMost, 0f, 1f);
             runtime.PetPeak = 0f;
 

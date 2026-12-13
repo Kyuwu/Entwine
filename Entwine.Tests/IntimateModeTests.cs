@@ -7,12 +7,7 @@ using Entwine.Windows;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Intimate mode as the plugin wires it, without the game: the menu's view filled from the real state through the
-/// bridge and its buttons pressing the state, and when it begins and ends at 30, 60 and 144 frames a second.
-/// Bodies come into it only where the engine's own account of "a plug is in" matters
-/// (EnteringTests.IntimateStart.cs). Run alone with the word "mode".
-/// </summary>
+/// <summary> Intimate mode as the plugin wires it, without the game: the menu's view filled from the real state through the bridge and its buttons pressing the state. </summary>
 internal static class IntimateModeTests
 {
     private const IntimateButton Slower = IntimateButton.Slower, Faster = IntimateButton.Faster, ClimaxButton = IntimateButton.Climax, Again = IntimateButton.Again;
@@ -56,8 +51,6 @@ internal static class IntimateModeTests
         _ => view.MayAgain,
     };
 
-    // ---- the menu's one line ----
-
     /// <summary> What the menu says while the pace cannot set an animation's speed, and when it says nothing. </summary>
     private static void Notes(T t)
     {
@@ -69,8 +62,6 @@ internal static class IntimateModeTests
             IntimateBridge.NoteFor(true, true, false) == "The pace moves only Entwine's own motion.");
     }
 
-    // ---- the code a setup gives ----
-
     /// <summary> What a code holds, as the text it was made from. </summary>
     private static string Inside(string code)
     {
@@ -80,11 +71,7 @@ internal static class IntimateModeTests
         return text.ReadToEnd();
     }
 
-    /// <summary>
-    /// The code a setup gives to pairs and to sync plugins. Nothing of intimate mode is in it unless the user changed
-    /// one of the mode's three settings, so everybody else's code is the one from before the mode; and with adult
-    /// content or the mode's own switch off nothing of it goes out whatever the settings are.
-    /// </summary>
+    /// <summary> The code a setup gives to pairs and to sync plugins. </summary>
     private static void Codes(T t)
     {
         CharacterSetup Made(bool climax = true, bool face = true, float strength = 1f)
@@ -113,8 +100,6 @@ internal static class IntimateModeTests
             ShareCode.EncodeForPairs(changed, adult: true, intimate: false) == ShareCode.EncodeForPairs(plain, adult: true, intimate: false) && ShareCode.EncodeForPairs(changed) != ShareCode.EncodeForPairs(plain)
             && !Inside(ShareCode.EncodeForPairs(changed, adult: true, intimate: false)).Contains("Climax", StringComparison.Ordinal));
     }
-
-    // ---- the menu on the state ----
 
     private static void Names(T t)
     {
@@ -153,10 +138,9 @@ internal static class IntimateModeTests
 
         run.Until(() => run.View.MayAgain, 30f);
         run.Press(Again);
-        t.Check("mode, buttons: Again reaches the flow once", run.Reached.SequenceEqual([Slower, Faster, ClimaxButton, Again]) && flow is { HasClimax: false, Rev: 4, Step: 3 }
-                                                              && run.View is { Stage: IntimateStage.Going, LastMove: IntimateMove.Again, PaceLabel: "Normal" });
+        t.Check("mode, buttons: Again reaches the flow once, and the new round begins slowly", run.Reached.SequenceEqual([Slower, Faster, ClimaxButton, Again]) && flow is { HasClimax: false, Rev: 4, Step: IntimatePace.Again }
+                                                              && run.View is { Stage: IntimateStage.Going, LastMove: IntimateMove.Again, PaceLabel: "Slow" });
 
-        // Pressed while the state's lock is held by somebody else: the press waits, it is never lost or doubled.
         var held = new IntimateRun().Begin();
         var presser = new System.Threading.Thread(() => held.View.Slower?.Invoke());
         lock (held.Gate)
@@ -172,8 +156,6 @@ internal static class IntimateModeTests
 
     private static void DeadButtonsMatchTheFlow(T t)
     {
-        // A whole round and a half, frame by frame: what the view says of each button is what the flow would do with
-        // a press at that very moment.
         var run = new IntimateRun().Begin();
         var differ = 0;
         var frames = 0;
@@ -203,7 +185,6 @@ internal static class IntimateModeTests
         Watch(1f);
         t.Check($"mode, dead buttons: the view agrees with the flow in every one of {frames} frames of a round", differ == 0 && frames > 1500);
 
-        // And phase by phase: which are live, and that pressing a dead one changes nothing at all.
         void Phase(string name, IntimateRun at, string live)
         {
             at.Fill();
@@ -282,14 +263,14 @@ internal static class IntimateModeTests
             t.Check($"mode, times at {fps:F0} fps: Climax is dim for {F(rest)} s after Again", dim && MathF.Abs(rest - 10f) < frame && run.View.ClimaxIn == 0f);
         }
 
-        // After Again the pace is the one picked before, and the speed is back there within a few seconds.
         var picked = new IntimateRun().Begin().Press(Slower).Wait(2f);
         var before = picked.State.Speed;
         picked.To(IntimatePhase.After).Wait(Climax.AgainAfter + 0.1f);
         var slow = picked.State.Speed;
         picked.Press(Again).Wait(4f);
-        t.Check($"mode, times: afterwards it is slow (x{F(slow)}), and after Again back at the pace picked (x{F(picked.State.Speed)}, \"{picked.View.PaceLabel}\")",
-            MathF.Abs(before - 0.75f) < 0.01f && MathF.Abs(slow - Climax.AfterSpeed) < 0.02f && MathF.Abs(picked.State.Speed - 0.75f) < 0.01f && picked.View is { Pace: 2, PaceLabel: "Easy" });
+        t.Check($"mode, times: afterwards it is slow (x{F(slow)}), and after Again it goes on slowly, not at the pace picked before (x{F(picked.State.Speed)}, \"{picked.View.PaceLabel}\"; before x{F(before)})",
+            MathF.Abs(before - 0.75f) < 0.01f && MathF.Abs(slow - Climax.AfterSpeed) < 0.02f && MathF.Abs(picked.State.Speed - IntimatePace.Of(IntimatePace.Again)) < 0.01f
+            && picked.View is { Pace: IntimatePace.Again, PaceLabel: "Slow" });
     }
 
     private static void HeldBack(T t)
@@ -303,7 +284,6 @@ internal static class IntimateModeTests
         run.Wait(2.5f);
         t.Check($"mode, held back: the speed settles at the slower pace (x{F(run.State.Speed)})", MathF.Abs(run.State.Speed - 0.75f) < 0.01f);
 
-        // No pulse ever came: the bodies showed the build-up only, and show nothing of it a moment later.
         var body = run.State.BodyOf(own: true);
         t.Check("mode, held back: nothing of the climax stays on the bodies", body is { PulseNumber: 0, PulseStrength: 0f, Level: 0f, Face: 0f });
 
@@ -344,25 +324,21 @@ internal static class IntimateModeTests
         took = run.PartnerPress(Again);
         t.Check("mode, partner: they press Again: it goes on here, and Climax rests here as well", took && run.View is { Stage: IntimateStage.Going, LastBy: IntimateBy.Them, LastMove: IntimateMove.Again, MayClimax: false } && run.View.ClimaxIn > 9f);
 
-        // A partner who goes quiet (their plugin off, or out of the mailbox's reach): this screen says so after a moment.
         run.Paired = false;
         var quiet = run.Until(() => !run.View.InStep, 10f);
         t.Check($"mode, partner: {F(quiet)} s after they last said so it reads \"Only on your screen\", and goes on", MathF.Abs(quiet - IntimateState.InStepFor) < 0.05f && run.State.Active);
 
-        // Somebody who never says anything: a companion, or a partner on an older Entwine.
         var alone = new IntimateRun { Paired = false }.Begin().Wait(1f);
         t.Check("mode, partner: a partner who says nothing: only on this screen", alone.View is { Active: true, InStep: false });
         alone.To(IntimatePhase.Climax).Wait(1f);
         var theirs = alone.State.BodyOf(own: false);
         t.Check("mode, partner: ...and their body shows the climax here all the same", theirs.Level > 0.9f && theirs.Face > 0.5f && !theirs.Gives);
 
-        // A partner who says "left": no longer in step, and what they say of the flow is not taken.
         var left = new IntimateRun().Begin();
         left.Paired = false;
         var changed = left.State.Hear(IntimateWire.Says.Left, new IntimateShared(9, 0, false, 0), left.Micros, true, left.Micros);
         t.Check("mode, partner: one who left is not followed", !changed && left.State.Flow is { Step: 3, Rev: 0 } && !left.State.InStep(left.Micros));
 
-        // What a partner says never begins it.
         var off = new IntimateRun { In = false };
         off.Wait(0.5f);
         changed = off.State.Hear(IntimateWire.Says.On, new IntimateShared(3, 1, true, 500, true), off.Micros, true, off.Micros);
@@ -370,16 +346,11 @@ internal static class IntimateModeTests
         t.Check("mode, partner: what a partner says never begins it", !changed && !off.State.Active && !off.View.Active && off.State.Flow.Rev == 0);
     }
 
-    /// <summary>
-    /// Two screens, one a moment behind the other: the trip through the mailbox, which no clock can tell. The one
-    /// behind holds back in the last of its build-up, when on the one ahead the climax has just begun. Both are to
-    /// end up the same: no climax, one step slower, Climax to be pressed again at once, and the bodies ebbing.
-    /// </summary>
+    /// <summary> Two screens, one a moment behind the other: the trip through the mailbox, which no clock can tell. </summary>
     private static void LateHoldBack(T t)
     {
         foreach (var (trip, before) in new[] { (0.15f, 0.1f), (0.3f, 0.1f), (0.3f, 0.02f), (0.6f, 0.4f) })
         {
-            // Both begin in the same frame, so their clocks read the same from here on.
             var ahead = new IntimateRun { Paired = false }.Begin();
             var behind = new IntimateRun { Paired = false, Gives = false }.Begin();
             void Both(float seconds)
@@ -390,7 +361,6 @@ internal static class IntimateModeTests
 
             void Hears(IntimateRun who, IntimateShared said)
             {
-                // The mailbox says the record is new: what the trip took is not known.
                 lock (who.Gate)
                 {
                     who.State.Hear(IntimateWire.Says.On, said, who.Micros, ReferenceEquals(who, behind), who.Micros);
@@ -403,8 +373,6 @@ internal static class IntimateModeTests
             Both(trip);
             Hears(behind, said);
 
-            // The one behind presses Slower this long before its own build-up is over: by then the climax has begun
-            // on the one ahead.
             Both(Climax.Lead + Climax.BuildFor - before);
             var builds = behind.View.Stage == IntimateStage.BuildUp && behind.View.MaySlower;
             behind.Press(Slower);
@@ -422,9 +390,6 @@ internal static class IntimateModeTests
                 && ahead.View is { Stage: IntimateStage.Going, LastBy: IntimateBy.Them, LastMove: IntimateMove.HeldBack, MayClimax: true, ClimaxIn: 0f }
                 && behind.View is { Stage: IntimateStage.Going, LastBy: IntimateBy.You, LastMove: IntimateMove.HeldBack, MayClimax: true, ClimaxIn: 0f });
 
-            // The bodies on the screen ahead: what had come of the climax ebbs away. Nothing goes faster than the
-            // climax itself comes in (the hips press in within half a second: 3 of the whole a second at the most);
-            // gone in one frame would be 39 or more.
             var (steepest, last) = (0f, ahead.State.BodyOf(own: true));
             var (beatSteepest, tauOff, played, otherPulse) = (0f, 0f, 0, false);
             var frames = (int)MathF.Ceiling((IntimateState.EbbFor + 0.1f) * ahead.Fps);
@@ -434,8 +399,6 @@ internal static class IntimateModeTests
                 var now = ahead.State.BodyOf(own: true);
                 steepest = MathF.Max(steepest, MathF.Max(MathF.Abs(now.Level - last.Level), MathF.Max(MathF.Abs(now.Face - last.Face), MathF.Abs(now.Press - last.Press))) * ahead.Fps);
 
-                // The pulse that was going on plays out: the swelling goes on along the plug frame by frame, what
-                // the body does with it comes down as it does in any pulse, and no other pulse comes.
                 beatSteepest = MathF.Max(beatSteepest, MathF.Abs(now.Beat - last.Beat) * ahead.Fps);
                 if (now.PulseNumber != 0 && now.PulseNumber == last.PulseNumber)
                 {
@@ -456,7 +419,6 @@ internal static class IntimateModeTests
             t.Check($"{at}): {(was.PulseNumber > 0 ? $"the pulse that was on ({was.PulseNumber}, {F(was.PulseTau)} s in) plays out over {played} frames" : "no pulse had come")}, no other comes, and what the body does with it never goes faster than in a pulse ({F(beatSteepest)} a second)",
                 !otherPulse && tauOff < 1e-4f && beatSteepest < 7.6f && (was.PulseNumber == 0 || played > 0.2f * ahead.Fps));
 
-            // And Climax pressed again at once on the screen behind is a climax on both.
             behind.Press(ClimaxButton);
             said = behind.State.Share(behind.Micros);
             Both(trip);
@@ -467,10 +429,7 @@ internal static class IntimateModeTests
         }
     }
 
-    /// <summary>
-    /// The partner changed the pace before they heard of the Climax pressed here, and their change came later: the
-    /// climax is called off on both, and this screen says it as the change of pace it was, as the partner's own does.
-    /// </summary>
+    /// <summary> The partner changed the pace before they heard of the Climax pressed here, and their change came later. </summary>
     private static void Overridden(T t)
     {
         IntimateRun Pressed(params IntimateButton[] theirs)
@@ -490,7 +449,6 @@ internal static class IntimateModeTests
             return run;
         }
 
-        // One press of theirs against the Climax here has the same number: the climax counts first, on both screens.
         var one = Pressed(Faster);
         var fasterSlower = Pressed(Faster, Slower);
         var faster = Pressed(Slower, Faster, Faster);
@@ -502,11 +460,7 @@ internal static class IntimateModeTests
         t.Check($"mode, partner: ...a step slower in the end is what holding back does: \"{slower.View.LastMove}\"", !slower.State.Flow.HasClimax && slower.View is { LastBy: IntimateBy.Them, LastMove: IntimateMove.HeldBack, Pace: 2 });
     }
 
-    /// <summary>
-    /// The partner pressed Climax, and a later word of theirs says it began a moment earlier than first heard: the
-    /// climax as the bodies show it catches up, a little faster than the clock, and never jumps; at 30, 60 and 144
-    /// frames a second the same.
-    /// </summary>
+    /// <summary> The partner pressed Climax, and a later word of theirs says it began a moment earlier than first heard. </summary>
     private static void Retimed(T t)
     {
         foreach (var earlier in new[] { 40, 100, 300, 1500 })
@@ -522,15 +476,12 @@ internal static class IntimateModeTests
                 lock (run.Gate)
                     run.State.Hear(IntimateWire.Says.On, partner.Share(run.Micros), run.Micros, true, run.Micros);
 
-                // A quarter of a second into the first pulse, the same word heard again, this much earlier.
                 run.Wait(Climax.Lead + Climax.BuildFor + Climax.PulseAt[0] + 0.25f);
                 var said = partner.Share(run.Micros) with { ClimaxIn = (int)((run.State.Flow.ClimaxAt - run.Micros) / 1000) - earlier };
                 var before = run.State.Now.Climax;
                 lock (run.Gate)
                     run.State.Hear(IntimateWire.Says.On, said, run.Micros, true, run.Micros);
 
-                // From here the shown climax goes on at most half as fast again as the clock (twice as fast while
-                // over a second out), and is where the word says within a second or two.
                 var (most, least, last, caught) = (0f, float.MaxValue, before, float.NaN);
                 var frames = (int)(3.5f * fps);
                 for (var k = 0; k < frames; k++)
@@ -558,7 +509,7 @@ internal static class IntimateModeTests
         }
     }
 
-    /// <summary> A newer climax heard in the middle of a pulse of the one before (the partner held back and pressed again): the pulse that was on plays out, the one before ebbs, the new one begins. </summary>
+    /// <summary> A newer climax heard in the middle of a pulse of the one before (the partner held back and pressed again). </summary>
     private static void Replaced(T t)
     {
         foreach (var fps in new[] { 30f, 60f, 144f })
@@ -589,11 +540,7 @@ internal static class IntimateModeTests
         }
     }
 
-    /// <summary>
-    /// Held back late in a build-up, Climax pressed again at once and held back again while the first still ebbs: the
-    /// second does not take away what is left of the first in one frame. Nothing goes down faster than
-    /// <see cref="IntimateState.DropMost"/> a second, at 30, 60 and 144 frames a second.
-    /// </summary>
+    /// <summary> Held back late in a build-up, Climax pressed again at once and held back again while the first still ebbs. </summary>
     private static void HeldBackTwice(T t)
     {
         foreach (var fps in new[] { 30f, 60f, 144f })
@@ -639,12 +586,10 @@ internal static class IntimateModeTests
         t.Check("mode, off: no menu, no live button, and a press does nothing", !run.View.Active && Live(run.View).Length == 0 && run.Reached.Count == 0 && run.State.Flow.Rev == 0 && run.State.Speed == 1f && run.State.Toy < 0f);
         t.Check("mode, off: nothing for the bodies", !run.State.BodyOf(own: true).Shows && !run.State.BodyOf(own: false).Shows && run.State.Shown == 0f && run.State.ShownPartner == null);
 
-        // Never allowed (adult content off, or the switch): a plug in for as long as it likes begins nothing.
         var never = new IntimateRun { Allowed = false };
         never.Wait(10f);
         t.Check("mode, off: not allowed, it never begins", !never.State.Active && !never.View.Active && never.State.Shown == 0f && !never.State.Dirty);
 
-        // Ended in the middle of a climax by a switch: off at once, faded out within its 0.6 s, speed back at 1.
         var cut = new IntimateRun().Begin().To(IntimatePhase.Climax).Wait(1f);
         cut.Allowed = false;
         cut.Frame();
@@ -655,8 +600,6 @@ internal static class IntimateModeTests
         t.Check($"mode, off: a switch going off ends it within the frame; {F(IntimateState.FadeFor)} s later {left * 100f:F0} % of it shows, and nothing at all after {F(faded)} s",
             atOnce && left < 0.06f && faded < 1.5f && cut.State.Speed == 1f && !cut.State.BodyOf(own: true).Shows && cut.State.ShownPartner == null);
     }
-
-    // ---- what the engine saw, and what the bodies get ----
 
     private static void Seen(T t)
     {
@@ -685,7 +628,6 @@ internal static class IntimateModeTests
         (own.NoAdult, other.NoAdult) = (false, true);
         t.Check("mode, seen: ...or the partner's", !See(own, link).Allowed);
 
-        // Such a body never begins it, however long a plug is said to be in.
         long micros = 0;
         for (var k = 0; k < 600; k++)
         {
@@ -695,7 +637,6 @@ internal static class IntimateModeTests
 
         t.Check("mode, seen: with such a body it never begins", !state.Active && state.Shown == 0f);
 
-        // Once it is on, "the partner is drawn" is about who it is on with, whoever else a plug may be in with.
         other.NoAdult = false;
         for (var k = 0; k < 120; k++)
         {
@@ -732,7 +673,6 @@ internal static class IntimateModeTests
         t.Check("mode, bodies: one without the climax's face shows the rest", own.Climax is { Face: 0f, Level: > 0.9f, PulseNumber: 1 });
         (other.Setup.Climax, own.Setup.ClimaxFace) = (true, true);
 
-        // It ends: the two still show it while it fades, on the partner it was on with; then nobody shows anything.
         run.Allowed = false;
         run.Wait(0.2f);
         IntimateBridge.Bodies(run.State, all, own);
@@ -741,8 +681,6 @@ internal static class IntimateModeTests
         IntimateBridge.Bodies(run.State, all, own);
         t.Check("mode, bodies: as it ends the two fade together, and then every body is as it was", fading && all.All(m => m.Climax.Equals(default(ClimaxBody))));
     }
-
-    // ---- when it begins and ends ----
 
     private static void StartAndEnd(T t, float fps)
     {
@@ -757,14 +695,12 @@ internal static class IntimateModeTests
             return made;
         }
 
-        // Begins 1.2 s after going in.
         var run = Fresh();
         run.Wait(0.5f);
         run.In = true;
         var began = run.Until(() => run.State.Active, 5f);
         t.Check($"{at}: on {F(began)} s after in", MathF.Abs(began - IntimateWatch.StartAfter) < frame && run.View.Active && ReferenceEquals(run.State.Partner, run.Partner));
 
-        // Out for under 0.6 s in between does not start the count over; out for longer does.
         var gap = Fresh();
         gap.In = true;
         gap.Wait(0.8f);
@@ -782,7 +718,6 @@ internal static class IntimateModeTests
         var over = longGap.Until(() => longGap.State.Active, 5f);
         t.Check($"{at}: out for 0.5 s does not start the count over ({F(more)} s more), out for 0.75 s does ({F(over)} s)", stillOff && MathF.Abs(more - 0.4f) < 2f * frame && MathF.Abs(over - IntimateWatch.StartAfter) < frame);
 
-        // A brush now and then never begins it.
         var brush = Fresh();
         var brushed = false;
         for (var k = 0; k < 10; k++)
@@ -796,7 +731,6 @@ internal static class IntimateModeTests
 
         t.Check($"{at}: half a second in every two seconds never begins it", !brushed);
 
-        // Ends 6 s after out; 2.5 s when the loop the two played is over; not sooner while it still plays.
         var plain = On();
         plain.In = false;
         var ended = plain.Until(() => !plain.State.Active);
@@ -812,7 +746,6 @@ internal static class IntimateModeTests
         t.Check($"{at}: off {F(ended)} s after out when the loop is over ({looped.State.Watch.Why}), {F(whilePlaying)} s while it still plays",
             MathF.Abs(ended - IntimateWatch.EndAfterLoop) < frame && looped.State.Watch.Why == "the emote is over" && MathF.Abs(whilePlaying - IntimateWatch.EndAfter) < frame);
 
-        // Back in before that: it goes on, and the count starts over.
         var back = On();
         back.In = false;
         back.Wait(5f);
@@ -822,7 +755,6 @@ internal static class IntimateModeTests
         back.Wait(5f);
         t.Check($"{at}: back in within the six seconds, it goes on", back.State.Active);
 
-        // Never during the build-up or the climax; 15 s after out once the climax is over.
         var climax = On();
         climax.Press(ClimaxButton);
         climax.In = false;
@@ -836,7 +768,6 @@ internal static class IntimateModeTests
         t.Check($"{at}: out during the build-up and the climax, it stays on; off {F(ended)} s after the climax ({climax.State.Watch.Why})",
             through && MathF.Abs(ended - IntimateWatch.EndAfterClimax) < frame && climax.State.Watch.Why == "out for a while after the climax");
 
-        // The partner not drawn: a redraw of 0.45 s is nothing, gone for 3 s ends it.
         var redraw = On();
         (redraw.In, redraw.Here) = (false, false);
         redraw.Wait(0.45f);
@@ -848,7 +779,6 @@ internal static class IntimateModeTests
         t.Check($"{at}: a partner not drawn for 0.45 s is still the partner; gone, it is off after {F(ended)} s ({gone.State.Watch.Why})",
             redraw.State.Active && MathF.Abs(ended - IntimateWatch.GoneAfter) < frame && gone.State.Watch.Why == "the partner is gone");
 
-        // Adult content or the switch off: at once.
         var off = On();
         off.Allowed = false;
         off.Frame();
@@ -859,7 +789,6 @@ internal static class IntimateModeTests
         var again = off.Until(() => off.State.Active, 5f);
         t.Check($"{at}: adult content or the switch off ends it within one frame; back on, it begins again after {F(again)} s", stays && MathF.Abs(again - IntimateWatch.StartAfter) < frame);
 
-        // Leaving: off at once, and with the plug still in it stays off; out for three seconds and in again begins it anew.
         var left = On();
         left.State.Leave();
         left.Frame();
@@ -878,7 +807,6 @@ internal static class IntimateModeTests
         t.Check($"{at}: leaving ends it at once and it stays off with the plug in; out and in again it begins anew ({F(again)} s); asked back, after {F(returned)} s",
             offNow && staysOff && MathF.Abs(again - IntimateWatch.StartAfter) < frame && MathF.Abs(returned - IntimateWatch.StartAfter) < frame);
 
-        // Each start begins at Normal again, whatever the pace was the time before.
         var twice = On();
         twice.Press(Slower).Press(Slower);
         twice.In = false;

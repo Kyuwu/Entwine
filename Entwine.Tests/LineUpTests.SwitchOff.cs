@@ -5,12 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Entwine switched off while lined up, on the real engine: the line-up ends, waits on the user's spot while the
-/// user's hands and plug ease out, then eases out as after a press (PartnerTools.FrameLineUp). Nothing on
-/// the user's body moves more in a frame than when the partner really stands there, and the partner's drawn body
-/// glides back instead of jumping. A companion that the line-up stops asking part of the way eases back by itself.
-/// </summary>
+/// <summary> Entwine switched off while lined up, on the real engine: the line-up ends. </summary>
 internal static unsafe partial class LineUpTests
 {
     /// <summary> How the switch-off goes: the partner really stands on the spot (no line-up), the line-up stops at once, or it waits and eases out. </summary>
@@ -72,7 +67,6 @@ internal static unsafe partial class LineUpTests
     {
         var dt = 1f / fps;
 
-        // Lined up 60 cm to the user's right; the partner's real place 1.6 m off and turned. Beside: really there.
         var place = way == OffWay.Beside ? new Vector3(-0.6f, 0f, 0f) : new Vector3(-1.5f, 0f, -0.6f);
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(place, way == OffWay.Beside ? 0f : 40f);
@@ -114,7 +108,6 @@ internal static unsafe partial class LineUpTests
     {
         var dt = 1f / fps;
 
-        // Lined up face to face 14 cm ahead; the partner's real place 1.8 m off and turned. Beside: really there.
         var place = new Vector3(1.4f, 0f, 1.1f);
         using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var socketBody = way == OffWay.Beside ? FakeCharacter.WithSockets(new Vector3(0f, 0.05f, 0.14f), 180f) : FakeCharacter.WithSockets(new Vector3(1.4f, 0.05f, 1.1f), 37f);
@@ -168,7 +161,6 @@ internal static unsafe partial class LineUpTests
         {
             var dt = 1f / fps;
 
-            // After a press: the line-up's own ease-out, as the companion is asked to follow it.
             var pressed = new LineUpState();
             pressed.Toggle();
             for (var f = 0; f < (int)fps; f++)
@@ -184,7 +176,6 @@ internal static unsafe partial class LineUpTests
                 at = next;
             }
 
-            // Stopped at once from all the way there: by itself, frame by frame.
             var weight = 1f;
             var worst = 0f;
             var frames = 0;

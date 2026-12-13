@@ -5,16 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Seen in the game, with a companion standing in the user for a thrusting animation: the plug now and then left
-/// the body. Two things did it. Every redraw of either body (Penumbra's "Redraw All" redraws everybody) dropped the
-/// link at once; the plug then had to wait to take the socket again, which a quick thrust never let it do, and
-/// meanwhile it was pushed along the outside of the very body it had been in. And the animation moving the chain
-/// itself: with its first bone near the entrance the plug counted as in all the way, and then ran on from its first
-/// bone the way the chain points, under the entrance and out of the body, a few times a second. Now a plug keeps its
-/// socket through a redraw of either body, takes the same socket again at once, goes in through the opening whatever
-/// the animation does with its first bone, and is never pushed out of a body it is in or is about to go into.
-/// </summary>
+/// <summary> Seen in the game, with a companion standing in the user for a thrusting animation: the plug now and then left the body. </summary>
 internal static partial class EnteringTests
 {
     private static void RunEscape(T t)
@@ -31,7 +22,6 @@ internal static partial class EnteringTests
     /// <summary> Sets the animated chain: its first bone so far before the socket's entrance along the plug's line (negative: past it), so far below it, pitched up by so many degrees. </summary>
     private static void PoseThrust(FakeCharacter plugBody, float gap, float below, float pitchUp, float spacing = 0.025f)
     {
-        // The front socket of a body at At(0.06) is at z 0.11, at the plug's height.
         var first = new Vector3(0f, 0.85f - below, 0.11f - gap);
         var way = Vector3.Transform(Vector3.UnitZ, Quaternion.CreateFromYawPitchRoll(0f, -pitchUp * MathF.PI / 180f, 0f));
         plugBody.Rest("iv_ochinko_a").Pos = first;
@@ -49,11 +39,7 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary>
-    /// What shows of a plug in its socket, frame by frame, measured against the socket's entrance: a plane through the
-    /// socket's spot, square to the way into the body. A plug in the socket goes through that plane within the
-    /// opening, and its tip is on the body's side of it.
-    /// </summary>
+    /// <summary> What shows of a plug in its socket, frame by frame, measured against the socket's entrance: a plane through the socket's spot, square to the way into the body. </summary>
     private sealed class EscapeWatch
     {
         private readonly World world;
@@ -63,7 +49,7 @@ internal static partial class EnteringTests
         private readonly int fromNote;
         private float lastNear = -1f, lastDepth = -1f;
 
-        /// <summary> How far from the socket's spot the chain may go through the entrance, in metres: within the opening (1.2 cm), or beside it by no more than that again, where the plug's joints bend no further. </summary>
+        /// <summary> How far from the socket's spot the chain may go through the entrance, in metres. </summary>
         public const float WideMost = 0.025f;
 
         /// <summary> How close to its first bone a chain going in beside the opening is still taken to go in where the animation has its first bone up against the body, in metres. </summary>
@@ -121,7 +107,6 @@ internal static partial class EnteringTests
                 (lastNear, lastDepth) = (near, plug.DepthFraction);
             }
 
-            // What shows: nothing of a body that is not drawn.
             if (world.Away.Contains(plugBody) || plug.Weight < 0.5f || plug.Depth < 0.01f || !socket.HasIntoBody)
                 return;
 
@@ -131,7 +116,6 @@ internal static partial class EnteringTests
             var at = socket.WorldPos;
             var s = points.Select(p => Vector3.Dot(p - at, into)).ToArray();
 
-            // The tip on the body's side of the entrance.
             if (-s[^1] > 0.005f)
             {
                 TipOut++;
@@ -139,8 +123,6 @@ internal static partial class EnteringTests
                     (WorstTipOut, WorstWhere) = (-s[^1], $"tip {-s[^1] * 100f:F1} cm outside at frame {frame} ({seconds:F2} s)");
             }
 
-            // Through the opening: where it goes from outside to inside, within the opening of the spot. A first bone
-            // inside already has nothing to go through.
             if (s[0] > 0f)
                 return;
 
@@ -172,10 +154,6 @@ internal static partial class EnteringTests
                 }
             }
 
-            // Within the opening, or no more than its width beside it; or right at its own first bone, where the
-            // animation has that up against the body beside the opening. Where the animation has the first bone so far
-            // off that the plug's joints cannot turn it into the opening at all, it still goes into the body, as far
-            // as they turn (counted apart, and checked by the tip and by nothing coming back out).
             if (wide > 0.015f)
                 Beside++;
             if (plug.BendLimited)
@@ -195,10 +173,7 @@ internal static partial class EnteringTests
                                + $"in all the way: steps up to {WorstNearStep:F2}, past half {NearFlips} times; depth steps up to {WorstDepthStep:F2}; pushed along a body {Touching} frames ({TouchingLinked} linked); {WorstWhere}";
     }
 
-    /// <summary>
-    /// Both bodies made anew one after the other, overlapping, as Penumbra's "Redraw All" does to everybody: the plug
-    /// keeps its socket, stays as it was in it, and is in it at full strength again the first frame both are back.
-    /// </summary>
+    /// <summary> Both bodies made anew one after the other, overlapping, as Penumbra's "Redraw All" does to everybody. </summary>
     private static void KeptThroughRedraws(T t)
     {
         using var plugBody = PlugBody(Vector3.Zero, 0f);
@@ -214,7 +189,6 @@ internal static partial class EnteringTests
         var open = socket.Enter.Open;
         var depth = plug.DepthFraction;
 
-        // The plug's body first, for 25 frames; ten frames in, the socket's body as well, for 22.
         var kept = true;
         var asWas = 0f;
         for (var k = 0; k < 32; k++)
@@ -228,7 +202,6 @@ internal static partial class EnteringTests
             world.Frame();
             kept &= ReferenceEquals(plug.Target, socket) && plug.Weight == 1f;
 
-            // Its own body back and the other's not yet: it stays in the socket as it was last seen.
             if (k >= 25)
                 asWas = MathF.Max(asWas, Chain(plugBody).Zip(shape, Vector3.Distance).Max());
         }
@@ -245,8 +218,6 @@ internal static partial class EnteringTests
         t.Check($"redraw: as far in as before ({depth:F2}, now {plug.DepthFraction:F2}), the opening still open ({open:F2}, now {socket.Enter.Open:F2}), and the log says it stayed in",
             MathF.Abs(plug.DepthFraction - depth) < 0.02f && socket.Enter.Open > open * 0.9f && notes.Any(n => n.Contains("stays in")) && notes.Any(n => n.Contains("is still in")));
 
-        // Not drawn for longer than a redraw takes: it lets go once that has lasted, as smoothly as it takes hold (its own
-        // body is still drawn), and says why; back, it takes it again.
         world.Away.Add(body);
         var heldFor = 0;
         var before = Chain(plugBody);
@@ -279,10 +250,7 @@ internal static partial class EnteringTests
         t.Check("away for long: back, it is in its socket again", ReferenceEquals(plug.Target, socket) && plug.Weight == 1f);
     }
 
-    /// <summary>
-    /// A long session: a thrusting animation, and a redraw of both bodies every eleven seconds. The plug never
-    /// lets go, and never shows outside the body.
-    /// </summary>
+    /// <summary> A long session: a thrusting animation, and a redraw of both bodies every eleven seconds. </summary>
     private static void RedrawsDuringAThrust(T t)
     {
         foreach (var (name, move) in new[]
@@ -302,7 +270,6 @@ internal static partial class EnteringTests
                 var seconds = k / 60f;
                 move.At(plugBody, seconds);
 
-                // Every 11 s: the plug's body away for 17 frames, the socket's body for 21, the second starting 4 frames later.
                 var since = k % 660;
                 if (k >= 660 && since == 0)
                     world.Away.Add(plugBody);
@@ -321,11 +288,7 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary>
-    /// The animation moves the chain about while it is in: its first bone up to the entrance and away again, from
-    /// below, pitched up and down. The plug goes in through the opening every frame, its tip inside, and the way it
-    /// arrives follows smoothly instead of swinging with every thrust.
-    /// </summary>
+    /// <summary> The animation moves the chain about while it is in: its first bone up to the entrance and away again, from below, pitched up and down. </summary>
     private static void AnimatedChainStaysIn(T t)
     {
         foreach (var (name, move) in new[]
@@ -355,13 +318,7 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary>
-    /// The chain never jumps from one frame to the next, however the animation moves it: what the engine does to it
-    /// changes as smoothly as the animation, at any frame rate. A jump is what does not get smaller as frames come
-    /// quicker: at 144 frames a second the most it changes in a frame is well under what it is at 60. Seen once the
-    /// way in followed "in all the way" with a lag (the tip popped 12 cm in one frame), and where it goes in was
-    /// thrown out to the side by a chain running almost along the entrance (5 to 6 cm).
-    /// </summary>
+    /// <summary> The chain never jumps from one frame to the next, however the animation moves it: what the engine does to it changes as smoothly as the animation, at any frame rate. </summary>
     private static void NeverJumps(T t)
     {
         foreach (var (name, move) in new[]
@@ -384,7 +341,7 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> Plays a thrust at a frame rate, linked from the start, and measures the most the engine's change to the chain (from where the animation has it) changes in one frame, in metres. </summary>
+    /// <summary> Plays a thrust at a frame rate, linked from the start, and measures the most the engine's change to the chain (from where the animation has it) changes in one frame. </summary>
     private static (float Most, EscapeWatch Watch) MostInAFrame(ThrustMove move, float fps)
     {
         var dt = 1f / fps;
@@ -411,11 +368,7 @@ internal static partial class EnteringTests
         return (most, watch);
     }
 
-    /// <summary>
-    /// The animation has the chain go in already, in step with the other body, its first bone at the entrance or past
-    /// it: the plug takes that socket within half a second, is not pushed along the body meanwhile, and does not go
-    /// for another socket further on instead.
-    /// </summary>
+    /// <summary> The animation has the chain go in already, in step with the other body, its first bone at the entrance or past it. </summary>
     private static void TakenWhereTheAnimationHasIt(T t)
     {
         foreach (var (name, move, onlyFront) in new[]
@@ -448,7 +401,7 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> A real pulling out still lets go: the bodies walk apart. And one walking past is still not taken. </summary>
+    /// <summary> A real pulling out still lets go: the bodies walk apart. </summary>
     private static void RealPullOutsStillLetGo(T t)
     {
         using var plugBody = PlugBody(Vector3.Zero, 0f);
@@ -463,7 +416,6 @@ internal static partial class EnteringTests
         t.Check($"pulling out: walked apart, it lets go and stays out ({world.Notes.Skip(from).Count(n => n.Contains("let go of"))} let go, {world.Notes.Skip(from).Count(n => n.Contains("\" -> "))} taken again)",
             plug.Target == null && plug.Weight == 0f && world.Notes.Skip(from).Count(n => n.Contains("let go of")) == 1 && world.Notes.Skip(from).All(n => !n.Contains("\" -> ")));
 
-        // Somebody walking past at an ordinary pace, in reach for a moment: not taken.
         using var plugBody2 = PlugBody(Vector3.Zero, 0f);
         using var passer = Body(new Vector3(-0.7f, 0.05f, 0.14f), 180f);
         var (world2, a2, _) = Scene(plugBody2, passer);
@@ -479,11 +431,7 @@ internal static partial class EnteringTests
         t.Check("walking past: somebody passing close at a walk is not taken", !taken && a2.Plugs[0].Target == null);
     }
 
-    /// <summary>
-    /// Pulled out for real, and a moment later the same body is pressed against the plug elsewhere: it turned round and
-    /// backed into it, or came back a little lower. The free plug folds against it as against anybody, the body it just
-    /// left included: only a socket it is about to take, or could take, makes a body no obstacle.
-    /// </summary>
+    /// <summary> Pulled out for real, and a moment later the same body is pressed against the plug elsewhere: it turned round and backed into it, or came back a little lower. </summary>
     private static void FoldsAgainstTheBodyItLeft(T t)
     {
         foreach (var (name, heading) in new[] { ("backs into it", 0f), ("comes back lower, facing it", 180f) })

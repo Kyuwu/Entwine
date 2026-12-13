@@ -8,32 +8,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// "Entwine.Tests.exe bench [words] [game] [sklb=FILE] [skin] [outer=off] [frames=N] [runs=N] [stages] [bytes] [parts]": what the
-/// engine costs a frame, scene by scene, driven as the plugin drives it (begin the bone editors, one step, end
-/// them) on made-up bodies. Words pick the scenes with one of them in their name.
-///
-/// "game": bodies with as many bones as in the game (455 in the main skeleton, 567 in all) instead of the checks'
-/// own size (97 and 129); "sklb=FILE": those bones hanging as in that skeleton file of the game. "skin": every body
-/// has its skin measured, as in the game once the plugin has looked at a character's models ("game skin" is what
-/// the game is like). "outer=off": hands and arms do not go by a chest's measured outer skin, for its cost.
-/// "stages": where a frame's time goes, part by part; with "bytes" as well, where its
-/// allocations come from. "parts": what single bone reads, writes and arm solves cost.
-///
-/// It prints, for every scene: the median, the 95th percentile and the worst frame by the clock; "cpu", the median
-/// frame in processor time; the bytes a frame allocates; and "poses", a sum over every bone of every body for the
-/// scene's first 600 frames. A change to the engine that is meant to change no pose leaves that sum as it was.
-///
-/// "bench poses": the sums of every scene on three kinds of bodies (small, game, game with skin) against those
-/// kept in bench-poses.txt beside this file, which the checks hold the engine to as well (see
-/// <see cref="BenchChecks"/>). "bench poses record" writes the file anew, for after a change that was meant to
-/// move bones.
-///
-/// "bench compare=OTHER.exe [rounds=N] ...": this build and another build of the tests (an older one, kept in
-/// another folder) run the same scenes in turn, round after round, so other work on the computer hits both alike;
-/// then both side by side, and how many times faster this one is. Timings move by a fifth and more from run to
-/// run on a busy computer: compare builds this way, with five rounds or more, not from two separate runs.
-/// </summary>
+/// <summary> "Entwine.Tests.exe bench [words] [game] [sklb=FILE] [skin] [outer=off] [frames=N] [runs=N] [stages] [bytes] [parts]". </summary>
 internal static unsafe class Bench
 {
     private const float Dt = 1f / 60f;
@@ -50,7 +25,7 @@ internal static unsafe class Bench
         public readonly World World = new() { HandsEnabled = true, Reactions = true };
         public readonly List<FakeCharacter> Bodies = new();
 
-        /// <summary> What the game and the players do before each frame: bodies sway, walk, thrust; hands are asked for. Not timed. </summary>
+        /// <summary> What the game and the players do before each frame: bodies sway, walk, thrust; hands are asked for. </summary>
         public Action<int>? Each;
 
         /// <summary> Characters that are in the scene but not drawn: no skeleton, no editor, as the plugin has them. </summary>
@@ -72,7 +47,6 @@ internal static unsafe class Bench
             Bodies.Add(body);
             sways.Add(new SceneKit.IdleSway(body));
 
-            // What a character gets the first time: the usual parts and every ready-made place, switched on.
             var setup = CharacterSetup.CreateOpen(label);
             setup.Sanitize();
             var member = World.Add(body, label, setup);
@@ -83,10 +57,7 @@ internal static unsafe class Bench
             return member;
         }
 
-        /// <summary>
-        /// A body's skin as the plugin measures it from the models a character shows, about once per change of clothes: the
-        /// places that are measured in the game (13 of a body's 30), a little off where the guess has them, and the bones that open and bulge.
-        /// </summary>
+        /// <summary> A body's skin as the plugin measures it from the models a character shows, about once per change of clothes. </summary>
         private static BodySurface SurfaceFor(CharacterSetup setup)
         {
             var surface = new BodySurface();
@@ -121,8 +92,6 @@ internal static unsafe class Bench
                 body.Dispose();
         }
     }
-
-    // ---- the scenes ----
 
     private static FakeCharacter Body(Vector3 at, float yaw) => BenchBody.Make(at, yaw);
 
@@ -227,7 +196,6 @@ internal static unsafe class Bench
             var friendBody = Body(PlugAt(0.30f), 180f);
             var friend = s.Add(friendBody, "Friend");
 
-            // Only the one plug and what it does: no hugs, no holding hands, and the friend's own plug off.
             user.Setup.Holding = friend.Setup.Holding = false;
             friend.Setup.Plugs![0].Enabled = false;
             s.Each = frame =>
@@ -243,13 +211,11 @@ internal static unsafe class Bench
             var s = new Scene();
             for (var i = 0; i < 3; i++)
             {
-                // Each on a circle, facing its middle.
                 var angle = MathF.Tau * i / 3f;
                 var at = new Vector3(MathF.Sin(angle), 0f, MathF.Cos(angle)) * 0.33f;
                 var member = s.Add(Body(at, angle * 180f / MathF.PI + 180f), i == 0 ? "User" : $"Friend {i}", local: i == 0);
                 member.Setup.Hugs = false;
 
-                // Arms hang by the sides in these bodies; in a ring the hands are a little further apart than hands take hold from by themselves.
                 foreach (var hand in member.Setup.Hands!)
                     hand.GrabDistance = 0.45f;
             }
@@ -291,7 +257,6 @@ internal static unsafe class Bench
                 if (frame < 30 || user.Hands.Count == 0 || friend.Spots.Count == 0)
                     return;
 
-                // As the mouse does: the hold is said again every frame, a little further along the skin.
                 var hand = user.Hands[Right];
                 ask ??= new ActAsk { Serial = 1000, Kind = ActKind.Hold, Target = friend, Spot = friend.Spots.First(spot => spot.Setup.Name == "Left side of the waist"), Strength = 0.6f };
                 var t = frame * Dt;
@@ -320,7 +285,6 @@ internal static unsafe class Bench
                 if (frame < 30 || user.Hands.Count < 2 || friend.Spots.Count == 0)
                     return;
 
-                // As the mouse does: the hold said again every frame, a little further along the skin.
                 var t = frame * Dt;
                 hold ??= new ActAsk { Serial = 3000, Kind = ActKind.Hold, Target = friend, Spot = friend.Spots.First(spot => spot.Setup.Name == "Left side of the chest"), Strength = 0.6f };
                 hold.On = new Vector2(0.03f * MathF.Sin(t * 1.3f), 0.03f * MathF.Cos(t * 0.9f));
@@ -357,16 +321,7 @@ internal static unsafe class Bench
     /// <summary> Where to put the other body so its socket is this far in front of the plug's base, facing back. </summary>
     private static Vector3 PlugAt(float distance) => new(0f, 0.05f, 0.05f + distance + 0.03f);
 
-    // ---- a frame, as the plugin runs it ----
-
-    /// <summary>
-    /// One frame. The game first (not timed): the animation writes every pose anew. Then what the plugin does in its
-    /// render hook: the editors of the characters drawn take this frame's pose, the engine takes its step, the
-    /// editors let go. Switched off with nothing left to fade, the plugin does none of that.
-    /// </summary>
-    /// <param name="ticks"> With these, the step is the timed one, and each part's time is added. </param>
-    /// <returns> How long the plugin's part took, in Stopwatch ticks. </returns>
-    /// <param name="stepped"> Called after the engine's step, while the editors still have the frame: for checks that look at what the step left. </param>
+    /// <summary> One frame. </summary>
     private static long Frame(Scene s, int frame, long[]? ticks = null, long[]? bytes = null, Action? stepped = null)
     {
         var world = s.World;
@@ -389,7 +344,6 @@ internal static unsafe class Bench
                 continue;
             }
 
-            // Off: an editor that still has last frame's writes puts them back once more, and that is all.
             if (!on && !editor.HasLedger)
             {
                 member.Editor = null;
@@ -430,13 +384,6 @@ internal static unsafe class Bench
 
         return end - start;
     }
-
-    // ---- processor time ----
-    // The clock on the wall also counts the moments in which the computer took this thread off the processor to do
-    // something else. Windows also counts, for every thread, the processor's own ticks while that thread was on it:
-    // "cpu" is that, in microseconds of an undisturbed processor. It leaves those moments out, but a busy computer
-    // still makes it larger (its processor runs slower, and shares its memory with the other work), so for a fair
-    // comparison two builds still have to run in turn ("compare").
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     private static extern bool QueryThreadCycleTime(nint thread, out ulong cycles);
@@ -480,7 +427,6 @@ internal static unsafe class Bench
             cyclesPerMicro = Math.Max(cyclesPerMicro, (Cycles() - from) / took);
         }
 
-        // An empty frame: asked, the clock read twice as in Frame, asked again.
         var empty = new List<double>();
         for (var k = 0; k < 2000; k++)
         {
@@ -559,7 +505,6 @@ internal static unsafe class Bench
 
     public static int Run(string[] args)
     {
-        // Numbers with a point, whatever the computer's own way of writing them: they are read by people and by "compare".
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
         var frames = 3000;
@@ -611,7 +556,6 @@ internal static unsafe class Bench
         }
         catch (Exception)
         {
-            // Not allowed to: the numbers are a little noisier.
         }
 
         MeasureCycles();
@@ -629,13 +573,10 @@ internal static unsafe class Bench
 
         var picked = Scenes.Where(scene => words.Count == 0 || words.Exists(word => scene.Name.Contains(word, StringComparison.OrdinalIgnoreCase))).ToList();
 
-        // First of all: what every scene leaves in the bones, frame by frame.
         var hashes = new Dictionary<string, ulong>();
         foreach (var (name, _, make) in picked)
             hashes[name] = PoseSum(make).Sum;
 
-        // Then every scene a few times over, with a rest between: the runtime makes code that ran often faster in
-        // the background, as it has long since done in a game that has been running for a minute.
         for (var pass = 0; pass < 3; pass++)
         {
             foreach (var (_, _, make) in picked)
@@ -691,7 +632,6 @@ internal static unsafe class Bench
                 if (cyclesPerMicro > 0)
                     cpus.Add(Math.Max(0.0, Median(cycles) - cyclesForAsking) / cyclesPerMicro);
 
-                // What a frame allocates: the plugin's part only, so each frame is measured from after the game's part.
                 var allocated = 0L;
                 for (var k = 0; k < AllocFrames; k++)
                     allocated += FrameBytes(scene, WarmUp + frames + k);
@@ -725,7 +665,6 @@ internal static unsafe class Bench
                               + (notes > 0 ? $"; {notes} lines to the log in {runs * (frames + AllocFrames)} frames" : string.Empty)
                               + (collections > 0 ? $"; {collections} gen0 collections while timing" : string.Empty));
 
-            // For "compare", which reads these lines back: one scene a line, tabs between.
             if (plain)
                 Console.WriteLine(string.Join('\t', "#", name, Median(medians).ToString("F2"), Median(p95s).ToString("F2"), bytes.ToString("F0"), Short(hashes[name]), cpu.ToString("F2")));
 
@@ -757,16 +696,9 @@ internal static unsafe class Bench
         return 0;
     }
 
-    // ---- what every scene leaves in the bones ----
-
     private static string Short(ulong sum) => ((uint)(sum ^ (sum >> 32))).ToString("x8", CultureInfo.InvariantCulture);
 
-    /// <summary>
-    /// One scene made anew and played for <see cref="SumFrames"/> frames: a sum over every bone of every body after
-    /// each of them (FNV-1a over the bones' bits, so the smallest change anywhere gives another sum), and how many
-    /// bytes a frame the plugin's part allocated over the <paramref name="byteFrames"/> frames after that.
-    /// The same whatever ran before in this process.
-    /// </summary>
+    /// <summary> One scene made anew and played for <see cref="SumFrames"/> frames. </summary>
     internal static (ulong Sum, double Bytes) PoseSum(Func<object> make, int byteFrames = 0)
     {
         SameHandNumbers();
@@ -784,11 +716,7 @@ internal static unsafe class Bench
         return (hash, byteFrames > 0 ? allocated / (double)byteFrames : 0.0);
     }
 
-    /// <summary>
-    /// Which frame a held hand's fingers are worked out on goes by odd or even of a number that counts every hand
-    /// ever made in this process (LinkEngine.ClaspFingers), so a scene's bones depend on how many hands were made
-    /// before it. Hands are made here until the next one gets an odd number, as the first one of a process does.
-    /// </summary>
+    /// <summary> Which frame a held hand's fingers are worked out on goes by odd or even of a number that counts every hand ever made in this process (LinkEngine.ClaspFingers). </summary>
     private static void SameHandNumbers()
     {
         var nobody = new Member(CharacterSetup.CreateDefault("nobody"), "nobody");
@@ -798,13 +726,7 @@ internal static unsafe class Bench
         }
     }
 
-    /// <summary>
-    /// For the checks: the socket nearest to each plug, as the engine names it for the window after every step,
-    /// against the same worked out the long way for every socket (LinkEngine.BenchNearest). Over the bench's scenes
-    /// and one more, in which seven bodies walk up to the user's from 12 m off to right in front and past, so that
-    /// sockets come from far out of reach into reach. How many were compared, how many of those were named for a
-    /// socket more than twice the plug's reach away, and how many differ.
-    /// </summary>
+    /// <summary> For the checks: the socket nearest to each plug, as the engine names it for the window after every step. </summary>
     internal static (int Compared, int Far, int Differ) NearestSockets()
     {
         var (wasGame, wasReal, wasMeasured) = (BenchBody.Game, BenchBody.Real, Measured);
@@ -830,7 +752,6 @@ internal static unsafe class Bench
                     s.Sway(frame);
                     for (var i = 0; i < bodies.Count; i++)
                     {
-                        // Each along its own line past the user, a little to one side, at its own pace.
                         var along = 12f - (0.02f + 0.004f * i) * frame;
                         bodies[i].Place(new Vector3(0.15f * (i - 3), 0.02f * i, along), 180f + 25f * (i - 3), 1f);
                     }
@@ -858,8 +779,6 @@ internal static unsafe class Bench
                             if (socket != null && distance > 2f * reach)
                                 far++;
 
-                            // The angle to the socket a plug has, or just had, goes by how far in it was a moment
-                            // ago, which the step has since moved on: for that one only which socket and how far.
                             var own = ReferenceEquals(socket, plug.Target) || ReferenceEquals(socket, plug.LastTarget);
                             if (!ReferenceEquals(socket, plug.Nearest) || (socket != null && (distance != plug.NearestDistance || reach != plug.ReachWorld || (!own && angle != plug.NearestAngle))))
                                 differ++;
@@ -867,7 +786,6 @@ internal static unsafe class Bench
                     }
                 }
 
-                // The bench's own scenes until everything in them has been taken; the walk past until the last body has gone by.
                 for (var k = 0; k < (m == makes.Count - 1 ? 700 : 200); k++)
                     Frame(scene, k, stepped: Compare);
             }
@@ -894,10 +812,7 @@ internal static unsafe class Bench
         return folder != null && System.IO.Directory.Exists(folder) ? System.IO.Path.Combine(folder, "bench-poses.txt") : null;
     }
 
-    /// <summary>
-    /// The bodies the sums are taken on: the checks' own, bodies with as many bones as in the game, and those with
-    /// their skin measured as well, as bodies in the game have once the plugin has looked at their models.
-    /// </summary>
+    /// <summary> The bodies the sums are taken on: the checks' own, bodies with as many bones as in the game. </summary>
     internal static readonly (string Name, string What, bool Game, bool Skin)[] Sizes =
     [
         ("small", "the checks' own bodies", false, false),
@@ -990,10 +905,7 @@ internal static unsafe class Bench
         return changed == 0 ? 0 : 1;
     }
 
-    /// <summary>
-    /// "bench compare=OTHER.exe": this build and another one in turn, <paramref name="rounds"/> times over, each
-    /// running every scene once; then the median over the rounds of each scene's median, for both.
-    /// </summary>
+    /// <summary> "bench compare=OTHER.exe": this build and another one in turn, <paramref name="rounds"/> times over, each running every scene once. </summary>
     private static int Compare(string other, int rounds, string[] args)
     {
         var mine = Environment.ProcessPath;
@@ -1024,7 +936,6 @@ internal static unsafe class Bench
                     if (cells.Length < 6 || cells[0] != "#")
                         continue;
 
-                    // Processor time, from builds that print it.
                     if (cells.Length > 6 && double.TryParse(cells[6], NumberStyles.Float, CultureInfo.InvariantCulture, out var cpu) && cpu > 0)
                     {
                         if (!cpus.TryGetValue((cells[1], own), out var list))
@@ -1050,9 +961,6 @@ internal static unsafe class Bench
             Console.Error.WriteLine($"round {round + 1} of {rounds} done");
         }
 
-        // By the clock, the median over the rounds says what it is like on this computer as it is now, and the best
-        // round what the code costs with the least of other work in the way. Of processor time, which leaves out the
-        // moments the computer took for other work, the median over the rounds. All are medians over a run's frames.
         Console.WriteLine($"{rounds} rounds, microseconds a frame ({string.Join(' ', pass.Where(arg => arg is not ("bench" or "plain")))}); before: {other}");
         Console.WriteLine($"{"",-10} {"processor time",28} {"clock, median of rounds",28} {"clock, best round",28} {"bytes a frame",16}");
         Console.WriteLine($"{"scene",-10} {"before",9} {"now",9} {"times",8} {"before",9} {"now",9} {"times",8} {"before",9} {"now",9} {"times",8} {"before",8} {"now",7}  poses");
@@ -1110,7 +1018,6 @@ internal static unsafe class Bench
     /// <summary> One frame, and how many bytes the plugin's part of it allocated. </summary>
     private static long FrameBytes(Scene s, int frame)
     {
-        // The game's part first, by itself, so its own allocations are not counted: Frame does it again, to no effect.
         s.Each?.Invoke(frame);
         var each = s.Each;
         s.Each = null;
@@ -1121,10 +1028,9 @@ internal static unsafe class Bench
         return bytes;
     }
 
-    /// <summary> Where a frame's time (and with <paramref name="byBytes"/> its allocations) goes in one scene, part by part, and whether the timed step leaves the same bones as the engine's own. </summary>
+    /// <summary> Where a frame's time (and with <paramref name="byBytes"/> its allocations) goes in one scene. </summary>
     private static (string Name, double[] Micro, double[] Bytes, double Whole, bool Same) Stages(string name, Func<Scene> make, int frames, bool byBytes)
     {
-        // The same scene twice, one stepped by the engine's own step and one by the timed one: frame for frame the same bones.
         var same = true;
         using (var plain = make())
         using (var timed = make())
@@ -1151,7 +1057,6 @@ internal static unsafe class Bench
         for (var i = 0; i < ticks.Length; i++)
             micro[i] = Micro(ticks[i]) / frames;
 
-        // Allocations in a pass of their own: asking how much was allocated takes time too.
         var bytes = new double[ticks.Length];
         if (byBytes)
         {
@@ -1204,15 +1109,12 @@ internal static unsafe class Bench
         return Math.Max(1, (GC.GetAllocatedBytesForCurrentThread() - first) / 4);
     }
 
-    // ---- single parts ----
-
     /// <summary> What single bone reads, writes and moves, a character's parts read, and an arm worked out cost, each by itself. </summary>
     private static void Parts()
     {
         Console.WriteLine();
         static void Time(string what, int times, Action<int> work, Action? between = null, int every = 0)
         {
-            // The best of a few passes: the first ones warm up.
             var best = double.MaxValue;
             for (var pass = 0; pass < 6; pass++)
             {
@@ -1269,7 +1171,6 @@ internal static unsafe class Bench
             if (!bone.Valid || !editor.TryGet(bone, out var at))
                 continue;
 
-            // What moves: the bones below it, and with them the face, hair and gear that hang on one of those.
             Fresh();
             editor.MoveSubtree(bone, at.Pos, at.Pos + Vector3.UnitY, Quaternion.Identity, includeSelf: false, exclude: BoneRef.None);
             var moved = Changed(body);
@@ -1285,7 +1186,6 @@ internal static unsafe class Bench
             editor.Begin(body.Skel);
         });
 
-        // A frame in which the whole upper body was written, then the next frame's beginning: every bone written is looked at once more.
         var spine = editor.Find("j_sebo_a");
         editor.TryGet(spine, out var spineAt);
         Fresh();
@@ -1305,7 +1205,6 @@ internal static unsafe class Bench
         Time($"an editor beginning a frame after {upperBody} bones were written in the last", 20_000, _ => editor.Begin(body.Skel), UpperBodyWritten, 1);
         editor.End();
 
-        // A character's parts read, as at the start of every step; and an arm worked out, as for every hand that holds.
         Console.WriteLine();
         using var scene = Scenes.First(candidate => candidate.Name == "hands").Make();
         for (var k = 0; k < WarmUp; k++)

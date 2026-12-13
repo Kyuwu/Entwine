@@ -1,10 +1,5 @@
 namespace Entwine.Deform;
 
-// Which socket the plug that is in goes into, as the one whose plug it is picked it in intimate mode's menu: kept on
-// each screen with a number of its own, one higher with each pick, and shared with a pair's screen beside the flow
-// (IntimateWire). Apart from the flow's number, so a pick never changes how a screen from before picks were known
-// takes the flow. The engine is handed the pick each frame (LinkEngine.Choice.cs).
-
 /// <summary> What a press on the menu's row of sockets came to. </summary>
 internal enum PickResult
 {
@@ -17,7 +12,7 @@ internal enum PickResult
     /// <summary> It is not in the plug's reach: nothing changes, and the menu says so for a moment. </summary>
     OutOfReach,
 
-    /// <summary> Nothing can be picked right now: the mode is off, the user's plug is not the one in, the body entered does not have both, the plug is in its mouth, or the climax is under way. </summary>
+    /// <summary> Nothing can be picked right now: the mode is off, the user's plug is not the one in. </summary>
     NotNow,
 }
 
@@ -42,11 +37,9 @@ internal sealed class IntimatePick
             Rev = 1;
     }
 
-    /// <summary> What the partner's screen says it picked. True when that changed the pick here. </summary>
-    /// <param name="theirsWinsTies"> The partner's pick counts when both made one with the same number: true on exactly one of the two screens. </param>
+    /// <summary> What the partner's screen says it picked. </summary>
     public bool Merge(SocketPick pick, ushort rev, bool theirsWinsTies)
     {
-        // Never picked there, or a pick this plugin does not know: nothing to take.
         if (rev == 0 || pick > SocketPick.Anus)
             return false;
 

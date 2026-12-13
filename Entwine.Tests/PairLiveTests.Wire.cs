@@ -7,12 +7,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The bytes Sync and Line up add to the live boxes: intimate mode's record with the Sync press and the knows bits
-/// (kind 16), the press record (kind 18), the line-up's record (kind 17, made by hand here) and the box's last three
-/// bytes. One record with every field at its edge reads back whole; Entwine 0.19, 0.20.1 and the socket-choice build,
-/// as frozen copies of their readers, make of every new byte exactly what they make without it. Aria and Mira are the two.
-/// </summary>
+/// <summary> The bytes Sync and Line up add to the live boxes: intimate mode's record with the Sync press and the knows bits (kind 16). </summary>
 internal static partial class PairLiveTests
 {
     public static void RunWire(T t)
@@ -38,7 +33,7 @@ internal static partial class PairLiveTests
         return record;
     }
 
-    /// <summary> The line-up's record as its layout has it (LineUpWire), made by hand at its edges: on, in the sender's frame, change 65535, 1.5 m ahead, 1.5 m left, 0.5 m up, turned 180 degrees. </summary>
+    /// <summary> The line-up's record as its layout has it (LineUpWire), made by hand at its edges. </summary>
     private static byte[] LineUpRecord()
     {
         var record = new byte[30];
@@ -73,12 +68,7 @@ internal static partial class PairLiveTests
         t.Check("wire: bytes 0-3 (a pet's number) and 27-28 (a pet's age) are 0 in intimate mode's record and in the press record", zeroes);
     }
 
-    // ---- the readers of before ----
-
-    /// <summary>
-    /// What the socket-choice build reads of intimate mode's record: its IntimateShared and IntimateWire.TryRead as they
-    /// stand at the base of Sync and Line up (0.20.1.0 with socket choice), copied line for line. Only the names differ.
-    /// </summary>
+    /// <summary> What the socket-choice build reads of intimate mode's record. </summary>
     private static class OldPick
     {
         public readonly record struct Shared(ushort Rev, byte Step, bool HasClimax, int ClimaxIn, bool Mine = false, SocketPick Socket = SocketPick.None, ushort SocketRev = 0);
@@ -96,7 +86,6 @@ internal static partial class PairLiveTests
             if (step >= IntimatePace.Speeds.Length || record[11] > 2 || climaxIn > 60_000 || climaxIn < -3_600_000)
                 return false;
 
-            // A pick this plugin does not know (a later one may know more) is taken as no pick at all; the flow still counts.
             var socket = (SocketPick)record[23];
             var socketRev = BinaryPrimitives.ReadUInt16LittleEndian(record[24..]);
             if (socket > SocketPick.Anus)
@@ -123,10 +112,7 @@ internal static partial class PairLiveTests
         BinaryPrimitives.WriteUInt16LittleEndian(record[21..], loop.Hundredths);
     }
 
-    /// <summary>
-    /// Where the record loop of Entwine 0.20.1.0 and of the socket-choice build sends one record (PairLive.Accept at
-    /// commit ad6b214, unchanged by socket choice): intimate mode's reader, nowhere, or the pets and holds.
-    /// </summary>
+    /// <summary> Where the record loop of Entwine 0.20.1.0 and of the socket-choice build sends one record (PairLive.Accept at commit ad6b214, unchanged by socket choice). </summary>
     private static string Old0201Route(ReadOnlySpan<byte> record)
     {
         if (record[4] == IntimateWire.Kind)
@@ -146,7 +132,6 @@ internal static partial class PairLiveTests
         t.Check($"wire: the socket-choice build reads the same flow and socket from it ({pickFlow})",
             pick && pickSays == OnAndLeft && pickFlow == new OldPick.Shared(65535, 4, true, -3_600_000, true, SocketPick.Anus, 65535));
 
-        // Every press number and age, and every mix of the two knows bits, beside every pace and climax: nothing changes for them.
         var (cases, same) = (0, 0);
         foreach (var flow in new[] { new IntimateShared(0, 3, false, 0), new IntimateShared(17, 0, true, 600, true, SocketPick.Vagina, 3), Edge with { SyncNumber = 0, SyncAgo = 0, KnowsSync = false, KnowsLineUp = false } })
         {
@@ -169,7 +154,6 @@ internal static partial class PairLiveTests
 
         t.Check($"wire: 0.20.1 and socket choice read a record with Sync bytes exactly as the same record without, in all {cases} cases ({same} alike)", same == cases && cases == 192);
 
-        // The 0.19 record loop, the box with the record against the box without.
         long now = 1_800_000_000_000;
         var secret = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
         var pet = ActRecord(5, ActKind.Tap, 60);
@@ -180,7 +164,6 @@ internal static partial class PairLiveTests
         t.Check($"wire: 0.19 reads a box with the edge record, and one with kinds 16, 17 and 18, exactly as the box without them ({plain})",
             plain == withEdge && plain == withAll && plain.Contains("Tap #5") && plain.Contains("Hold #6"));
 
-        // Where 0.20.1 and socket choice send each kind.
         var routes = $"{Old0201Route(record)} {Old0201Route(LineUpRecord())} {Old0201Route(PressRecord())}";
         t.Check($"wire: 0.20.1 and socket choice take kind 16 as a flow and skip kinds 17 and 18 ({routes}); neither reader takes 17 or 18 as a flow",
             routes == "flow skipped skipped" && !Old0201.TryRead(LineUpRecord(), out _, out _, out _) && !Old0201.TryRead(PressRecord(), out _, out _, out _)
@@ -231,7 +214,6 @@ internal static partial class PairLiveTests
             clashes.Count == 0 && Bytes(sync) == "5,6,7,14" && sync.Count(b => b / 8 == 5) == 2 && sync.Contains(5 * 8 + 2) && sync.Contains(5 * 8 + 3)
             && groups.All(g => g.Bits.All(b => b / 8 is >= 5 and <= 25)));
 
-        // The press record has the press at the same places as intimate mode's record, and nothing else but its kind.
         var press = BitsOf(PressRecord(), new byte[30]);
         press.ExceptWith(BitsOf(new byte[] { 0, 0, 0, 0, ToolsWire.PressKind }.Concat(new byte[25]).ToArray(), new byte[30]));
         t.Check($"wire: the press record (kind 18) has its press at the same bits as intimate mode's record (bytes {Bytes(press)})", press.SetEquals(sync));
@@ -277,7 +259,6 @@ internal static partial class PairLiveTests
         long now = 1_800_000_000_000;
         var secret = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
 
-        // A full box: eight pets and two holds, the last three bytes 0 as before or all set.
         var records = Enumerable.Range(1, 8).Select(k => ActRecord((uint)k, ActKind.Tap, (ushort)(10 * k))).Concat([ActRecord(9, ActKind.Hold), ActRecord(10, ActKind.Hold)]).ToArray();
         var before = Content(77, now, 10, records);
         var after = Content(77, now, 10, records);
@@ -299,7 +280,6 @@ internal static partial class PairLiveTests
 
     private static void WireThisBuild(T t)
     {
-        // What this build writes: the last three bytes in every box, and the knows bits in intimate mode's record.
         var scene = new Scene();
         scene.A.Did(Pet(1, Mira));
         scene.A.Did(Hold(2, Mira));
@@ -313,8 +293,6 @@ internal static partial class PairLiveTests
         t.Check($"wire: this build's box ends in both knows bits, and its intimate record carries them too ({flow})",
             ToolsWire.ReadTail(plain) == ToolsWire.ThisBuild && read && flow is { KnowsSync: true, KnowsLineUp: true, Rev: 3, Step: 1 });
 
-        // Mira's screen: the same pet and hold from a box with kinds 17 and 18 in it as from the box without; and what
-        // Aria's Entwine knows, from the box's last three bytes, or nothing from a box of before.
         (string Heard, ToolsWire.Knows Knows) HeardFrom(byte[] content)
         {
             var mira = new Scene();

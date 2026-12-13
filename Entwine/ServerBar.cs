@@ -8,12 +8,7 @@ using Entwine.Windows;
 
 namespace Entwine;
 
-/// <summary>
-/// Entwine in the game's server info bar, at the top right: the link mark and the name, in colour while Entwine is on
-/// and gray while it is off, with "touch" after it while petting and holding stays on without a key. A click flips
-/// the main switch, a right click opens or closes the main window, a shift-click flips touch without a key. Its own
-/// setting hides it; Dalamud's settings for the bar can hide it too, and move it.
-/// </summary>
+/// <summary> Entwine in the game's server info bar, at the top right: the link mark and the name. </summary>
 internal sealed class ServerBar : IDisposable
 {
     private const string Title = "Entwine";
@@ -24,10 +19,8 @@ internal sealed class ServerBar : IDisposable
     private readonly Plugin plugin;
     private IDtrBarEntry? entry;
 
-    // The game's bar is not there in the first moments, or another plugin took the name: then it stays out.
     private bool failed;
 
-    // What the entry shows now, so its words are only made again when that changes.
     private (bool Show, bool On, bool Touch, bool Hidden)? shown;
 
     public ServerBar(Plugin plugin) => this.plugin = plugin;
@@ -98,7 +91,6 @@ internal sealed class ServerBar : IDisposable
 
     private void OnClick(DtrInteractionEvent click)
     {
-        // Hidden, any click shows it again first: the bar is the one thing of Entwine still in sight.
         if (plugin.Hidden)
         {
             plugin.FlipHidden(inChat: false);

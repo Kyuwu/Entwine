@@ -6,11 +6,7 @@ using System.Numerics;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Draws held hands and their forearms as shaded solids, from a few sides, and saves the picture as a PNG: a small
-/// ray marcher over the shapes of <see cref="HandBody"/>, nothing outside the solution. Skin of one hand that lies
-/// inside the other shows red, skin that touches it yellow, so overlap can be seen at a glance.
-/// </summary>
+/// <summary> Draws held hands and their forearms as shaded solids, from a few sides, and saves the picture as a PNG. </summary>
 internal static class HandPicture
 {
     /// <summary> A way of looking: from where (the direction the camera looks), which way is up, and a word for it. </summary>
@@ -18,7 +14,7 @@ internal static class HandPicture
 
     private static readonly Vector3[] Colours = [new(0.50f, 0.72f, 1.00f), new(1.00f, 0.66f, 0.52f), new(0.6f, 0.95f, 0.6f), new(0.9f, 0.8f, 0.4f)];
 
-    /// <summary> Something else in the picture, as round pieces: a shaft held, a foot. Hands' skin inside it shows red, as inside another hand. </summary>
+    /// <summary> Something else in the picture, as round pieces: a shaft held, a foot. </summary>
     internal readonly record struct Solid(Vector3 From, Vector3 To, float Radius, float RadiusTo);
 
     private static readonly Vector3 SolidColour = new(0.78f, 0.70f, 0.88f);
@@ -31,10 +27,7 @@ internal static class HandPicture
         return d;
     }
 
-    /// <summary>
-    /// The usual four views of a hold: from the side across the line between the two shoulders, then from behind each
-    /// hand (looking through it at the other, along the way its palm faces), and along the palms' edge.
-    /// </summary>
+    /// <summary> The usual four views of a hold: from the side across the line between the two shoulders. </summary>
     public static View[] Views(IReadOnlyList<HandBody> hands)
     {
         var across = hands.Count >= 2 ? hands[1].Shoulder - hands[0].Shoulder : Vector3.UnitX;
@@ -65,7 +58,6 @@ internal static class HandPicture
         for (var i = 0; i < rgb.Length; i += 3)
             (rgb[i], rgb[i + 1], rgb[i + 2]) = (24, 26, 32);
 
-        // Framed on the hands; the arms are drawn as far as they come into it.
         var min = new Vector3(float.MaxValue);
         var max = new Vector3(float.MinValue);
         foreach (var hand in hands)
@@ -114,8 +106,6 @@ internal static class HandPicture
                 var sy = (1f - (py + 0.5f) / size * 2f) * half;
                 var origin = centre + right * sx + up * sy - look * depth;
 
-                // Each hand on its own, the nearest wins: what lies inside the other hand can then be told, even
-                // where the other hides it.
                 var (best, owner) = (float.MaxValue, -1);
                 var hidden = false;
                 for (var h = 0; h < hands.Count; h++)
@@ -134,7 +124,6 @@ internal static class HandPicture
                     }
                 }
 
-                // Something else in the picture, nearer than any hand: shaded on its own, red where a hand is inside it.
                 var solidAt = solids is { Count: > 0 } ? MarchSolid(solids, origin, look, depth * 2f, eps) : float.MaxValue;
                 if (solidAt < best)
                 {
@@ -167,7 +156,6 @@ internal static class HandPicture
                 if (onArm)
                     colour *= 0.62f;
 
-                // Inside another hand: red; on it: yellow.
                 if (!onArm)
                 {
                     var closest = float.MaxValue;
@@ -239,8 +227,6 @@ internal static class HandPicture
         (rgb[i], rgb[i + 1], rgb[i + 2]) = c;
     }
 
-    // ---- a few words in a tiny font ----
-
     private static readonly Dictionary<char, string> Glyphs = new()
     {
         ['A'] = "01110100011000111111100011000110001", ['B'] = "11110100011000111110100011000111110", ['C'] = "01110100011000010000100001000101110",
@@ -277,8 +263,6 @@ internal static class HandPicture
             x += 6;
         }
     }
-
-    // ---- PNG ----
 
     private static byte[] Png(int width, int height, byte[] rgb)
     {

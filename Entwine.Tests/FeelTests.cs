@@ -6,10 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// How acts feel: a hand moved freely over the skin another body's owner allows, and a pet that strokes. "One" stands at the origin facing +Z and does things to "Two", a body with soft parts
-/// that stands in front of it and faces back. "--feel" on the command line prints what each act does frame by frame.
-/// </summary>
+/// <summary> How acts feel: a hand moved freely over the skin another body's owner allows, and a pet that strokes. </summary>
 internal static class FeelTests
 {
     private const int Right = 0;
@@ -58,7 +55,7 @@ internal static class FeelTests
     private static ActAsk Ask(Member target, string place, ActKind kind, float strength = 0.6f, Vector2 way = default, Vector2 on = default, int strokes = 0)
         => new() { Serial = ++serial, Kind = kind, Target = target, Spot = Place(target, place), Strength = strength, Way = way, On = on, Strokes = strokes };
 
-    /// <summary> How far a point is from the nearest allowed skin: the areas of the places, and the straight lines between two that are joined. A rough measure from outside the map, for telling "on it" from "off it". </summary>
+    /// <summary> How far a point is from the nearest allowed skin: the areas of the places, and the straight lines between two that are joined. </summary>
     private static float OffAllowed(Member body, Vector3 point, params string[] places)
     {
         var best = float.MaxValue;
@@ -96,7 +93,6 @@ internal static class FeelTests
         t.Check("skin: every place the body's owner switched on for it is on the map, and a place's middle is where its ring was",
             map.Count == b.Spots.Count(s => s.Found && s.Setup.Grab) && shoulder >= 0 && arm >= 0 && Vector3.Distance(top.At, Place(b, "Left shoulder").WorldPos) < 1e-5f);
 
-        // From the top of the shoulder toward the upper arm: over the round of the shoulder, without a step, to the arm's own middle.
         var shoulderNode = map.Nodes[shoulder];
         var toArm = Place(b, "Left upper arm").WorldPos - shoulderNode.At;
         var way = Vector2.Normalize(new Vector2(Vector3.Dot(toArm, shoulderNode.Across), Vector3.Dot(toArm, shoulderNode.Along)));
@@ -114,7 +110,6 @@ internal static class FeelTests
             var toMiddle = Vector3.Distance(here.At, Place(b, "Left upper arm").WorldPos);
             nearest = MathF.Min(nearest, toMiddle);
 
-            // How far outside the straight line between the two middles the skin lies: a shoulder is round.
             var line = Vector3.Normalize(toArm);
             var along = Vector3.Dot(here.At - shoulderNode.At, line);
             if (along > 0f && along < toArm.Length())
@@ -134,7 +129,6 @@ internal static class FeelTests
         var facing = map.At(shoulder, way * 0.30f)!.Value.Out;
         t.Check("skin: on the way the skin turns from facing up to facing out to the side", Vector3.Dot(top.Out, Vector3.UnitY) > 0.95f && MathF.Abs(Vector3.Dot(facing, Vector3.UnitY)) < 0.3f);
 
-        // The same point, named from either end of the band between two places.
         var worstName = 0f;
         for (var far = 0.01f; far < 0.30f; far += 0.01f)
         {
@@ -147,7 +141,6 @@ internal static class FeelTests
         t.Check($"skin: a point is named from the place nearest to it, and is the same point whichever end names it ({worstName * 1000f:F1} mm apart at the most)",
             nearEnd == shoulder && farEnd == arm && worstName < 0.004f);
 
-        // The other pairs of neighbours.
         foreach (var (from, to) in new[] { ("Left side of the waist", "Left hip"), ("Left side of the chest", "Belly"), ("Head", "Left cheek"), ("Left hip", "Left thigh") })
         {
             var start = map.IndexOf(Place(b, from));
@@ -168,7 +161,6 @@ internal static class FeelTests
             t.Check($"skin: {from.ToLowerInvariant()} to {to.ToLowerInvariant()} is one stretch of skin ({close * 1000f:F1} mm from its middle at the nearest, {step * 1000f:F1} mm a step at the most)", close < 0.01f && step < 0.005f);
         }
 
-        // What is not next to each other is not joined, however near: with only the waist switched on, each side of it is an area by itself.
         using var third = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
         var (waistWorld, waistA, waistB) = Facing(one, third, everywhere: false);
         Allow(waistWorld, waistB, PartTemplates.Waist);
@@ -188,7 +180,6 @@ internal static class FeelTests
         t.Check($"skin: the two sides of the waist are not joined through the body; a point asked for 30 cm out comes back to the edge of the side it was named from ({reached * 100f:F1} cm from its middle, {short_ * 100f:F1} cm short of what was asked)",
             waists.Count == 2 && reached <= SkinMap.Radius(PartTemplates.Waist) + 1e-4f && short_ > 0.19f);
 
-        // A bigger body has bigger areas.
         using var big = FakeCharacter.Soft(new Vector3(0f, 0f, 0.6f), 180f, 1.3f);
         var (bigWorld, bigA, bigB) = Facing(one, big);
         var bigMap = new SkinMap();
@@ -218,7 +209,6 @@ internal static class FeelTests
         t.Check($"consent: with only the shoulders switched on, no point asked for is further from a shoulder's middle than its own area goes ({furthest * 100f:F1} cm)",
             map.Count == 2 && furthest <= SkinMap.Radius(PartTemplates.Shoulders) + 1e-4f);
 
-        // Switched on for a pat only, a place is no skin for a hand that holds, and the other way round.
         Allow(world, b, PartTemplates.UpperArms, grab: false, pet: true);
         var holds = new SkinMap();
         var pats = new SkinMap();
@@ -226,7 +216,6 @@ internal static class FeelTests
         world.Engine.BuildSkin(a, b, hold: false, pats);
         t.Check("consent: a place switched on for pats only is skin for a pet and none for a hand that holds", holds.Count == 2 && pats.Count == 4);
 
-        // What is for adults is skin only while both take part in it.
         Allow(world, b, PartTemplates.Chest);
         world.Engine.BuildSkin(a, b, hold: true, holds);
         var withChest = holds.Count;
@@ -235,7 +224,6 @@ internal static class FeelTests
         t.Check("consent: an adult place is skin for nobody on a body that takes no part in it", withChest == 4 && holds.Count == 2);
         b.NoAdult = false;
 
-        // A hold dragged from the shoulder toward the upper arm, which may only be patted: the hand stops at the edge of the shoulder.
         var hand = a.Hands[Right];
         var ask = Ask(b, "Left shoulder", ActKind.Hold);
         hand.Asked = ask;
@@ -255,7 +243,6 @@ internal static class FeelTests
         t.Check($"consent: a held hand dragged toward a place it may not hold stops at the edge of the one it is on ({worst * 100f:F1} cm from the shoulder's middle)",
             hand.Act is { Phase: ActPhase.Held } && worst <= SkinMap.Radius(PartTemplates.Shoulders) + 0.002f && worst > 0.05f);
 
-        // And asked outright for the other place, it stays where it is.
         ask.Spot = Place(b, "Left upper arm");
         ask.On = Vector2.Zero;
         for (var frame = 0; frame < 60; frame++)
@@ -266,7 +253,6 @@ internal static class FeelTests
 
         t.Check("consent: nor does it go there when whoever asks names that place itself", hand.Act is { Phase: ActPhase.Held } && ReferenceEquals(hand.Act.Spot, Place(b, "Left shoulder")));
 
-        // What may not begin at all is told to the log with the reason, once, however long it is asked for.
         var free = a.Hands[Left];
         var notes = world.Notes.Count;
         var refused = Ask(b, "Left upper arm", ActKind.Hold);
@@ -282,7 +268,6 @@ internal static class FeelTests
         t.Check($"consent: a hold that may not begin is told to the log with its reason, once ({(said.Count > 0 ? said[0] : "nothing")})",
             free.Act == null && said.Count == 1 && said[0] == "One \"Left hand\" does not take hold of Two \"Left upper arm\" (not allowed there)");
 
-        // The owner switches the upper arm on while the hand is held: now it goes.
         Allow(world, b, PartTemplates.UpperArms);
         for (var frame = 0; frame < 90; frame++)
         {
@@ -347,12 +332,10 @@ internal static class FeelTests
             world.Frame();
         }
 
-        // From here on the hand is on the skin, and only goes where it is dragged.
         var jumps = new SceneKit.Jumps(one, ("j_te_r", 0), ("j_ude_b_r", 0), ("j_naka_a_r", 0));
 
         var onShoulder = hand.Act is { Phase: ActPhase.Held } && Vector3.Distance(hand.Act.Point, Place(b, "Left shoulder").WorldPos) < 0.005f;
 
-        // Dragged down over the shoulder to the upper arm, then on down the arm for as far as the arm's own area goes, and further.
         var offSkin = 0f;
         var offAllowed = float.MinValue;
         var path = 0f;
@@ -387,13 +370,11 @@ internal static class FeelTests
         t.Check($"free hand: wrist, elbow and fingers never jump on the way ({name} {step * 100f:F1} cm in a frame at the most, {kickName} changing by {kick * 100f:F2} cm between two frames, at frame {kickAt})",
             step < 0.03f && kick < 0.012f && at >= 0);
 
-        // Let go: the hand comes back, and everything is as the animation has it.
         hand.Asked = null;
         world.Run(240);
         world.Frame();
         t.Check("free hand: let go, the hand comes away and no bone holds anything of it", hand.Act == null && one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _));
 
-        // Over something soft the skin goes along with the hand a little, and comes back when it stops.
         var chest = Ask(b, "Left side of the chest", ActKind.Hold);
         hand.Asked = chest;
         var rest = two.WorldNow("j_mune_l");
@@ -427,7 +408,6 @@ internal static class FeelTests
 
     private static void AFarHandFollowsSoftly(T t)
     {
-        // A pair's hand: where it is comes in a few times a second, in steps. On this screen it glides.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
         var (world, a, b) = Facing(one, two);
@@ -446,7 +426,6 @@ internal static class FeelTests
         var last = new ActAsk();
         for (var frame = 0; frame < 150; frame++)
         {
-            // The sender's hand moves every frame; what arrives here is every fifteenth of them.
             var way = ReferenceEquals(drag.Spot, Place(b, "Left upper arm")) ? new Vector2(0f, -1f) : drag.Toward("Left upper arm");
             drag.Move(way * 0.003f, last);
             if (frame % 15 == 0)
@@ -543,7 +522,6 @@ internal static class FeelTests
         var (first, last) = watch.Of(ActPhase.Stroke);
         var strokes = first >= 0;
 
-        // How the palm goes along the top of the head: its way from the front to the back, and how often it turns round.
         var front = Vector3.Transform(Vector3.UnitZ, head.FrameRot);
         var turns = 0;
         var reach = (Min: float.MaxValue, Max: float.MinValue);
@@ -573,7 +551,6 @@ internal static class FeelTests
         t.Check($"pet: it lands lightly ({watch.Strength:F2} of full strength), and nothing on the body moves before it does", watch.Strength is > 0f and <= 0.25f && !movedBeforeLanding);
         t.Check($"pet: the head bows a little under it and no more ({bowed:F1} degrees)", bowed is > 0.5f and < 6f);
 
-        // On the skin the hand moves slowly; on the way there and back it is quicker, and nowhere does anything jump.
         var (slowest, sharpest) = (0f, 0f);
         for (var k = first + 2; strokes && k <= last; k++)
         {
@@ -592,7 +569,6 @@ internal static class FeelTests
         world.Frame();
         t.Check("pet: afterwards the body has come to rest and no bone holds anything of it", b.Give.Count == 0 && one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _));
 
-        // Along an arm it goes along the arm, whatever way the body faces.
         hand.Asked = Ask(b, "Left upper arm", ActKind.Tap, 0.25f);
         watch = Watch.Of(world, one, hand);
         (first, last) = watch.Of(ActPhase.Stroke);
@@ -608,7 +584,6 @@ internal static class FeelTests
 
         t.Check($"pet: on an upper arm it strokes along the arm ({alongArm * 100f:F1} cm along, {acrossArm * 100f:F1} cm across)", alongArm > 0.06f && acrossArm < alongArm * 0.35f);
 
-        // With a little movement of the mouse in the click, it goes that way instead.
         world.Run(120);
         hand.Asked = Ask(b, "Left upper arm", ActKind.Tap, 0.25f, way: new Vector2(1f, 0f));
         watch = Watch.Of(world, one, hand);
@@ -624,7 +599,6 @@ internal static class FeelTests
 
         t.Check($"pet: with a way given by the click it strokes that way ({asked * 100f:F1} cm across the arm, {other * 100f:F1} cm along)", asked > 0.04f && other < asked * 0.5f);
 
-        // Something soft gives gently under it.
         world.Run(120);
         var rest = two.WorldNow("j_mune_l");
         hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap, 0.25f);
@@ -661,7 +635,6 @@ internal static class FeelTests
 
     private static void PetsGoWithTheBody(T t)
     {
-        // The one being petted sways as an idle animation does: the palm stays on the skin.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
         var (world, a, b) = Facing(one, two);
@@ -693,7 +666,6 @@ internal static class FeelTests
         var jumps = new SceneKit.Jumps(one, ("j_te_r", 0), ("j_ude_b_r", 0));
         for (var frame = 0; frame < 500 && (hand.Act != null || hand.Asked != null); frame++)
         {
-            // Two more clicks while it strokes.
             if (hand.Act is { Phase: ActPhase.Stroke } && hand.Asked == null && (frame == 60 || frame == 85))
             {
                 hand.Asked = Ask(b, "Head", ActKind.Tap, 0.25f);
@@ -712,7 +684,6 @@ internal static class FeelTests
             strokeFrames > 60 * LinkEngine.PetStrokes * LinkEngine.PetStrokeFor * 1.4f && step < 0.06f);
         t.Check("petting on: each of those clicks is told like an act that began, so pairs see the pet go on too", began == 3 && hand.ActSerial == again);
 
-        // However often it is clicked, a pet ends.
         hand.Asked = Ask(b, "Head", ActKind.Tap, 0.25f);
         var frames = 0;
         var offSkinAt = 0;
@@ -728,7 +699,6 @@ internal static class FeelTests
         t.Check($"petting on: once the clicking stops, so does the pet: the palm is off the skin {(offSkinAt - 300) / 60f:F1} s after five seconds of clicking, the hand back {(frames - 300) / 60f:F1} s after",
             offSkinAt is > 300 and < 400 && frames < 540);
 
-        // A pet elsewhere asked for while the hand is still on its way to pet is not kept waiting, nor lost.
         world.Run(200);
         hand.Asked = Ask(b, "Head", ActKind.Tap, 0.25f);
         world.Run(8);
@@ -747,7 +717,6 @@ internal static class FeelTests
         t.Check($"petting on: a pet elsewhere asked for while the hand is on its way to pet takes over at once and lands ({wristMoved * 100f:F1} cm in the frame it takes over)",
             onItsWay && landed && wristMoved < 0.04f);
 
-        // A click somewhere else takes the hand there from the skin, without waiting for the pet to end.
         world.Run(60);
         hand.Asked = Ask(b, "Head", ActKind.Tap, 0.25f);
         world.Run(50);
@@ -768,7 +737,6 @@ internal static class FeelTests
         var (world, a, b) = Facing(one, two);
         var hand = a.Hands[Right];
 
-        // A short pat, asked for as firmly as anything can be: a pet never gets firmer than it may.
         (float Soft, float Head, float Trunk) Pat(string place, string bone, int partial)
         {
             world.Run(240);
@@ -800,7 +768,6 @@ internal static class FeelTests
         var head = Pat("Head", "j_kao", 0);
         t.Check($"give: a pat on the head nods it a little ({head.Head:F1} degrees), and does not move the upper body", head.Head is > 0.5f and < 16f && head.Trunk < 0.01f);
 
-        // The owner's softness setting has the last word.
         b.Setup.Give = 0f;
         var stiff = Pat("Left side of the chest", "j_mune_l", 0);
         b.Setup.Give = 1f;
@@ -812,7 +779,6 @@ internal static class FeelTests
 
     private static void WhatGoesToPairs(T t)
     {
-        // Where on the skin a hand is fits what is sent: a place and a distance from its middle, never further than fits.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
         var (world, a, b) = Facing(one, two);
@@ -834,7 +800,6 @@ internal static class FeelTests
         t.Check($"travels: wherever a hand is on the skin, it is named within {furthest * 100f:F0} cm of a place's middle, which fits what goes to pairs ({short.MaxValue / 100_000f * 100f:F0} cm)",
             furthest <= SkinMap.OnMost + 1e-4f && SkinMap.OnMost < short.MaxValue / 100_000f);
 
-        // Nonsense from outside does no harm.
         var hand = a.Hands[Right];
         var ask = Ask(b, "Left shoulder", ActKind.Hold, on: new Vector2(float.NaN, 40f));
         hand.Asked = ask;

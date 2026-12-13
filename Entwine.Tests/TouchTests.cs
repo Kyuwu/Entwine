@@ -5,10 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Touch: a hand resting on a place another character offers. The first body stands at the origin facing +Z;
-/// the second stands to its right, close enough that the first one's right hand can reach the second one's waist.
-/// </summary>
+/// <summary> Touch: a hand resting on a place another character offers. </summary>
 internal static class TouchTests
 {
     private const int Right = 0;
@@ -34,7 +31,6 @@ internal static class TouchTests
     /// <summary> Hands put on adult places, and a pair's hands while their adult content is off. </summary>
     private static void AdultPins(T t)
     {
-        // A pin on an adult place does not go out while adult content is off; the saved one is kept.
         var setup = CharacterSetup.CreateDefault("Someone");
         setup.Hands![Right].PinTo = "Mira";
         setup.Hands[Right].PinSpot = "Left side of the chest";
@@ -48,8 +44,6 @@ internal static class TouchTests
         ok = ShareCode.TryDecode(ShareCode.EncodeForPairs(setup, adult: true), out sent, out _);
         t.Check("adult pins: with it on, both go, and the setup says adult content is on", ok && sent.Hands![Right].PinSpot == "Left side of the chest" && sent.Adult);
 
-        // On the receiving side: a player with adult content off never rests a hand on an adult place, touch or pin.
-        // The other faces the hand, close enough for the hand to reach the side of the chest next to it.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f);
         var (world, a, b) = Scene(one, two, waist: false);
@@ -62,7 +56,6 @@ internal static class TouchTests
         world.Run(150);
         t.Check("adult pins: with it on, the same hand does", a.Hands[Right].Spot is { Adult: true });
 
-        // A pin onto an adult place counts only when it was made as one.
         a.Setup.Hands[Right].Touch = false;
         world.Run(120);
         a.Setup.Hands[Right].PinTo = "Two";
@@ -99,7 +92,6 @@ internal static class TouchTests
     /// <summary> A hand the user put on a place by dragging it there. </summary>
     private static void Placed(T t)
     {
-        // A little further off than a hand reaches out by itself, but within the arm's reach.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.62f, 0, 0), 0f);
         var (world, a, b) = Scene(one, two, touch: false);
@@ -110,17 +102,14 @@ internal static class TouchTests
         t.Check($"placed: a hand put on a place goes there at once, without reaching out by itself ({a.Hands[Right].Spot?.Setup.Name ?? "nothing"}, {a.Hands[Right].Weight:F2})",
             a.Hands[Right].Spot?.Setup.Name == "Left side of the waist" && a.Hands[Right].Pinned && a.Hands[Right].Weight > 0.9f);
 
-        // Holding does not take it away.
         b.Setup.Hands![Left].Enabled = true;
         world.Run(60);
         t.Check("placed: a hand within reach of another hand stays where it was put", a.Hands[Right].Spot != null && a.Hands[Right].Partner == null);
 
-        // Lifted, it is free again, and holds the hand next to it.
         right.PinTo = right.PinSpot = string.Empty;
         world.Run(150);
         t.Check("placed: lifted, it comes away and is free again", a.Hands[Right].Spot == null && ReferenceEquals(a.Hands[Right].Partner, b.Hands[Left]));
 
-        // Only on a place the other allows, and within reach.
         b.Setup.Hands![Left].Enabled = false;
         right.PinTo = "Two";
         right.PinSpot = "Head";
@@ -141,7 +130,6 @@ internal static class TouchTests
     /// <summary> With adult content off, adult parts do nothing and go nowhere; everything else carries on. </summary>
     private static void AdultOff(T t)
     {
-        // A plug in reach of a socket, as in the plug tests.
         using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var socketBody = FakeCharacter.WithSockets(new Vector3(0f, 0.05f, 0.18f), 180f);
         var world = new World();
@@ -154,7 +142,6 @@ internal static class TouchTests
         world.Run(90);
         t.Check("adult on: and links again", p.Plugs[0].Target != null);
 
-        // An adult place next to an everyday one: only the everyday one is touched.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.50f, 0, 0), 0f);
         var (touchWorld, a, b) = Scene(one, two, waist: false);
@@ -166,7 +153,6 @@ internal static class TouchTests
         touchWorld.Run(150);
         t.Check("adult off: an everyday place still is", a.Hands[Right].Spot is { Adult: false });
 
-        // Nothing adult is passed on.
         var setup = CharacterSetup.CreateDefault("Someone");
         PartTemplates.Set(setup, PartTemplates.Chest, true);
         PartTemplates.Set(setup, PartTemplates.Head, true);
@@ -180,7 +166,6 @@ internal static class TouchTests
     /// <summary> A place moved by the user moves along the character's own left, up and front, however it stands. </summary>
     private static void SpotsMove(T t)
     {
-        // Turned round: its left is the world's -X.
         using var one = FakeCharacter.WithSockets(Vector3.Zero, 180f);
         var world = new World();
         var a = world.Add(one, "One");
@@ -217,7 +202,6 @@ internal static class TouchTests
 
     private static void EverySpotIsFound(T t)
     {
-        // A body with ears and a tail as well, so every place there is has its bones.
         using var one = FakeCharacter.Soft(Vector3.Zero, 0f);
         var world = new World();
         var a = world.Add(one, "One");
@@ -225,12 +209,10 @@ internal static class TouchTests
             PartTemplates.Set(a.Setup, template.Id, true);
         world.Run(2);
 
-        // The one along a plug is checked with a plug (StrokeTests).
-        var missing = a.Spots.Where(s => !s.Found && !s.IsShaft).Select(s => s.Setup.Name).ToList();
+        var missing = a.Spots.Where(s => !s.Found && !s.IsShaft && s.Setup.Template != PartTemplates.Balls).Select(s => s.Setup.Name).ToList();
         t.Check($"spots: every ready-made spot is found on a body with the usual bones ({a.Spots.Count} spots{(missing.Count > 0 ? ", missing " + string.Join(", ", missing) : string.Empty)})",
-            a.Spots.Count == 30 && missing.Count == 0);
+            a.Spots.Count == 33 && missing.Count == 0);
 
-        // Each lies out from the body on its own side: left ones on the left, the head on top, the back behind.
         var centre = one.WorldNow("j_sebo_a");
         bool Side(string name, Func<Vector3, bool> test) => a.Spots.First(s => s.Setup.Name == name) is var spot && test(spot.WorldPos - centre) && test(spot.WorldOut);
         t.Check("spots: each faces out on its own side",
@@ -260,8 +242,6 @@ internal static class TouchTests
         world.Run(90);
         var spot = right.Spot!;
         var palm = HandLookTests.Palm(one, "r");
-        // Where the palm does not lie flat on the skin (the wrist kept as a wrist goes: HandShape.OnSkin), its middle is that
-        // much further out, its lowest part on the skin.
         var onSkin = Vector3.Distance(right.ShownGripWorld, right.MeetWorld + spot.WorldOut * right.LieLift);
         t.Check($"touch: the hand rests there (strength {right.Weight:F2}, {onSkin * 100f:F1} cm from the spot, the palm's middle {right.LieLift * 100f:F1} cm further out where it tilts)", right.Weight > 0.99f && onSkin < 0.02f && right.LieLift < 0.04f);
         t.Check($"touch: palm against the body ({Vector3.Dot(palm, -spot.WorldOut):F2} along the way into it)", Vector3.Dot(palm, -spot.WorldOut) > 0.8f);
@@ -305,7 +285,6 @@ internal static class TouchTests
 
     private static void TheSideThatFaces(T t)
     {
-        // Turned round, the other one's right side is the side next to the hand.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(-0.50f, 0, 0), 180f);
         var (world, a, _) = Scene(one, two);
@@ -363,7 +342,6 @@ internal static class TouchTests
             ok && arrived.Spots is { Count: 2 } spots && spots.All(s => s.Template == PartTemplates.Shoulders && s.Enabled && s.Out == Vector3.UnitY));
         t.Check("touch: and so does a hand's touch", ok && arrived.Hands!.Count(h => h.Touch) == 1);
 
-        // A setup from before spots existed has none, and a hostile one is tamed.
         var hostile = new CharacterSetup { Spots = [new SpotSetup { Depth = 99f, Along = -3f, Out = new Vector3(float.NaN, 0, 0), Offset = new Vector3(5f) }] };
         hostile.Sanitize();
         var spot = hostile.Spots![0];

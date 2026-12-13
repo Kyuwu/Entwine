@@ -92,6 +92,5 @@ internal static class FuzzTrace
                 Console.WriteLine($"  {k}: Aria Vale L partner={(hl.Partner == null ? "-" : hl.Partner.Owner.Label + " " + hl.Partner.Setup.Name)} w={hl.Weight:F2} spot={(hl.Spot == null ? "-" : hl.Spot.Setup.Name)} wrist={one.WorldNow("j_te_l")}");
             }
         }
-
     }
 }

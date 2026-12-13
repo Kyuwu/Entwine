@@ -6,11 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Holding and petting: a hand doing something to a place on another body because its player says so.
-/// "One" stands at the origin facing +Z; "Two", a body with soft parts, stands in front of it facing back, or with
-/// its back to it. What may be done where is Two's to say, and the checks start there.
-/// </summary>
+/// <summary> Holding and petting: a hand doing something to a place on another body because its player says so. </summary>
 internal static class ActTests
 {
     private const int Right = 0;
@@ -32,6 +28,8 @@ internal static class ActTests
         EmotesComeFirst(t);
         NotTooMany(t);
         NoAdultBodies(t);
+        TenderPlaces(t);
+        DownTheLeg(t);
         PlacesThatGo(t);
         WhatTravels(t);
         OldSlapSettings(t);
@@ -80,7 +78,6 @@ internal static class ActTests
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
         var (world, a, b) = Facing(one, two);
 
-        // A place a hand may rest on is not thereby one to pet or hold.
         PartTemplates.Set(b.Setup, PartTemplates.Shoulders, true);
         world.Run(2);
         var hand = a.Hands[Right];
@@ -92,7 +89,6 @@ internal static class ActTests
         world.Run(30);
         t.Check("acts: nor a hold", hand.Act == null && one.PoseIsUntouched(out _));
 
-        // Pets on, holds off: the one goes, the other does not.
         Allow(world, b, PartTemplates.Shoulders, grab: false, pet: true);
         hand.Asked = Ask(b, "Left shoulder", ActKind.Hold);
         world.Run(2);
@@ -102,14 +98,12 @@ internal static class ActTests
         t.Check("acts: with pats switched on there and holds not, a tap begins and a hold does not", !held && hand.Act is { Kind: ActKind.Tap });
         Finish(world, hand);
 
-        // The feature's own switch.
         world.Engine.AllowActs = false;
         hand.Asked = Ask(b, "Left shoulder", ActKind.Tap);
         world.Run(30);
         t.Check("acts: with petting and holding switched off, nothing begins", hand.Act == null && one.PoseIsUntouched(out _));
         world.Engine.AllowActs = true;
 
-        // Only the pairs may: the user's choice of who their own parts link with counts here too.
         world.Engine.LinkWith = LinkWith.PairsOnly;
         b.Kin = Kin.Other;
         hand.Asked = Ask(b, "Left shoulder", ActKind.Tap);
@@ -127,13 +121,11 @@ internal static class ActTests
         var place = b.Spots.First(s => s.Setup.Name == "Left side of the chest");
         var chestBefore = two.WorldNow("j_mune_l");
 
-        // A short pat, asked for far firmer than a pet gets.
         hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap, 0.8f, new Vector2(1f, 0f));
         hand.Asked.Strokes = 1;
         world.Frame();
         t.Check("pat: the hand is the act's from the first frame", hand.Use == HandUse.Act && hand.Act is { Phase: ActPhase.Out } && LinkEngine.Owner(hand) == HandUse.Act);
 
-        // Until it lands the body does not move; when it lands the palm is at the skin.
         var landedAt = -1;
         var movedEarly = false;
         var palmGap = float.MaxValue;
@@ -146,7 +138,6 @@ internal static class ActTests
             {
                 landedAt = frame;
                 strength = world.Engine.Landed[0].Strength;
-                // Where the palm does not lie flat on the skin (HandShape.OnSkin), its middle is that much further out, its lowest part on it.
                 palmGap = Vector3.Distance(hand.ShownGripWorld, world.Engine.Landed[0].World + place.WorldOut * (HandShape.HalfThickness * hand.PalmLength + hand.LieLift));
             }
 
@@ -168,7 +159,6 @@ internal static class ActTests
         world.Frame();
         t.Check("pat: and no bone holds anything of it", one.PoseIsUntouched(out var first) && two.PoseIsUntouched(out var second));
 
-        // Where the pose is kept between frames, as under a posing tool, nothing adds up either.
         world.Regenerate = false;
         hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap, 0.8f);
         world.Run(400);
@@ -187,7 +177,6 @@ internal static class ActTests
         Allow(world, b, PartTemplates.Chest);
         var hand = a.Hands[Right];
 
-        // A pet is always gentle.
         hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap, 1f);
         var strength = -1f;
         for (var frame = 0; frame < 120 && strength < 0f; frame++)
@@ -200,7 +189,6 @@ internal static class ActTests
         t.Check($"limit: a pet is light however hard it was asked for ({strength:F2})", strength is > 0f and <= LinkEngine.PetMost);
         Finish(world, hand);
 
-        // A slap, as a plugin from before slapping was taken out still asks for one: it is a pet, and nothing begins as a slap.
         hand.Asked = Ask(b, "Left side of the chest", ActKind.Slap, 1f);
         world.Frame();
         var began = world.Engine.Began.Select(x => x.Act.Kind).ToList();
@@ -219,7 +207,6 @@ internal static class ActTests
 
     private static void TakesAHoldingHandAtOnce(T t)
     {
-        // The two hold hands: One's right, Two's left. Then One pets Two's chest with the hand that holds.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
         var (world, a, b) = Facing(one, two);
@@ -292,7 +279,6 @@ internal static class ActTests
         var place = b.Spots.First(s => s.Setup.Name == "Left side of the chest");
         var rest = two.WorldNow("j_mune_l");
 
-        // Pulled up, by more than it gives.
         var ask = Ask(b, "Left side of the chest", ActKind.Hold, pull: new Vector3(0f, 0.2f, 0f));
         hand.Asked = ask;
         for (var frame = 0; frame < 120; frame++)
@@ -307,7 +293,6 @@ internal static class ActTests
         t.Check($"hold: what is soft there goes where it is pulled, as far as it gives and no further ({pulled.Y * 100f:F1} cm up)", pulled.Y is > 0.02f and < 0.06f && MathF.Abs(pulled.X) < 0.01f);
         t.Check("hold: the body feels it for as long as it lasts", b.GrabbedLevel > 0.9f);
 
-        // Let go: the hand comes back, and the skin swings back to where it was.
         hand.Asked = null;
         world.Frame();
         var letGo = hand.Act is { Phase: ActPhase.Return };
@@ -315,7 +300,6 @@ internal static class ActTests
         t.Check("hold: let go, the hand comes away and the skin swings back to rest",
             letGo && hand.Act == null && b.Give.Count == 0 && b.GrabbedLevel == 0f && Vector3.Distance(two.WorldNow("j_mune_l"), rest) < 1e-5f);
 
-        // Nobody says so any more, as when a pair's plugin goes quiet: it ends by itself.
         hand.Asked = Ask(b, "Left side of the chest", ActKind.Hold);
         world.Run((int)(60 * (LinkEngine.HoldQuietMost - 0.5f)));
         var still = hand.Act is { Phase: ActPhase.Held };
@@ -323,7 +307,6 @@ internal static class ActTests
         t.Check("hold: one nobody speaks for any more lets go by itself after a few seconds", still && hand.Act is null or { Phase: ActPhase.Return });
         world.Run(120);
 
-        // The place is switched off while it is held.
         ask = Ask(b, "Left side of the chest", ActKind.Hold);
         hand.Asked = ask;
         world.Run(60);
@@ -335,7 +318,6 @@ internal static class ActTests
 
     private static void LeansOverForALowPlace(T t)
     {
-        // Two has its back to One, a step ahead: a buttock is lower than a straight arm gets from the shoulder.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.36f), 0f);
         var (world, a, b) = Facing(one, two);
@@ -355,7 +337,7 @@ internal static class ActTests
         }
 
         t.Check($"lean: a place {straight * 100f:F0} cm from the shoulder, past the arm's {hand.ReachWorld * 100f:F0} cm, is reached by leaning over ({leaned:F0} degrees), and the pet lands",
-            straight > hand.ReachWorld && leaned is > 3f and <= LinkEngine.LeanMost + 0.01f && landed);
+            straight > hand.ReachWorld && leaned > 3f && leaned <= LinkEngine.LeanMostFor(hand, place.WorldPos) + 0.01f && landed);
         world.Run(240);
         t.Check("lean: afterwards the body is upright again", a.Lean == Vector3.Zero && one.PoseIsUntouched(out _));
     }
@@ -371,12 +353,10 @@ internal static class ActTests
         world.Run(30);
         t.Check("reach: a place too far off is not petted, and nothing moves", hand.Act == null && one.PoseIsUntouched(out _));
 
-        // Walking up later does not bring an old click back.
         two.Place(new Vector3(0f, 0f, 0.45f), 180f, 1f);
         world.Run(60);
         t.Check("reach: and the click is not kept for when the two are close", hand.Act == null && hand.Asked == null && world.Engine.Landed.Count == 0 && one.PoseIsUntouched(out _));
 
-        // A hold whose place is carried off lets go.
         var ask = Ask(b, "Left side of the chest", ActKind.Hold);
         hand.Asked = ask;
         for (var frame = 0; frame < 60; frame++)
@@ -396,10 +376,9 @@ internal static class ActTests
         t.Check("reach: a hold lets go when the other walks off", held && hand.Act is null or { Phase: ActPhase.Return });
     }
 
-    /// <summary> Seen in the game: a pet on somebody standing behind, the arm bent back over its own shoulder. An arm does not go there. </summary>
+    /// <summary> Seen in the game: a pet on somebody standing behind, the arm bent back over its own shoulder. </summary>
     private static void NotBehindTheBack(T t)
     {
-        // Two stands right behind One, well within an arm's length.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, -0.40f), 0f);
         var (world, a, b) = Facing(one, two);
@@ -420,7 +399,6 @@ internal static class ActTests
         t.Check("behind: and the log says why", world.Notes.Any(n => n.Contains("behind its own back")));
         t.Check("behind: the mouse is told the same, so nothing there lights up as in reach", !LinkEngine.Reaches(hand, place.WorldPos, 1f));
 
-        // In front, and out to the hand's own side, it is as before.
         two.Place(new Vector3(0f, 0f, 0.45f), 180f, 1f);
         world.Run(2);
         hand.Asked = Ask(b, "Head", ActKind.Tap);
@@ -433,7 +411,6 @@ internal static class ActTests
         var side = b.Spots.First(s => s.Setup.Name == "Left shoulder");
         t.Check("behind: somebody right beside the hand's own side is still in reach", LinkEngine.Reaches(hand, side.WorldPos, 1f) && !LinkEngine.BehindBack(hand, side.WorldPos, false));
 
-        // A hold on somebody who then steps round behind lets go.
         two.Place(new Vector3(0f, 0f, 0.45f), 180f, 1f);
         world.Run(2);
         var ask = Ask(b, "Head", ActKind.Hold);
@@ -458,7 +435,6 @@ internal static class ActTests
     /// <summary> The right hand is not for somebody on the left, where the arm would go through its own body; nor the left for the right. </summary>
     private static void NotAcrossTheBody(T t)
     {
-        // Two stands right beside One, on the left hand's side, well within an arm's length of both shoulders.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0.45f, 0f, 0f), 0f);
         var (world, a, b) = Facing(one, two);
@@ -467,7 +443,6 @@ internal static class ActTests
         var (right, left) = (a.Hands[Right], a.Hands[1 - Right]);
         var place = b.Spots.First(s => s.Setup.Name == "Head");
 
-        // Their near shoulder is within the right arm's length, straight through One's own chest.
         var through = b.Spots.First(s => s.Setup.Name == "Right shoulder");
         var near = Vector3.Distance(right.ShoulderWorld, through.WorldPos) < right.ReachWorld;
 
@@ -488,12 +463,10 @@ internal static class ActTests
         t.Check("across: the left hand's pet on them goes ahead", left.Act != null || world.Engine.Landed.Count > 0);
         Finish(world, left);
 
-        // The other way round: on the right, it is the right hand's and not the left's.
         two.Place(new Vector3(-0.45f, 0f, 0f), 0f, 1f);
         world.Run(2);
         t.Check("across: on the right it is the other way round", LinkEngine.Reaches(right, place.WorldPos, 1f) && !LinkEngine.Reaches(left, place.WorldPos, 1f) && LinkEngine.AcrossBody(left, place.WorldPos, false));
 
-        // Right in front, either hand goes, also to the far shoulder.
         two.Place(new Vector3(0f, 0f, 0.45f), 180f, 1f);
         world.Run(2);
         var front = true;
@@ -501,7 +474,6 @@ internal static class ActTests
             front &= !LinkEngine.AcrossBody(right, spot.WorldPos, false) && !LinkEngine.AcrossBody(left, spot.WorldPos, false);
         t.Check("across: right in front either hand goes to the head and to both shoulders", front);
 
-        // A hold on somebody who then steps round to the other side lets go.
         var ask = Ask(b, "Head", ActKind.Hold);
         right.Asked = ask;
         for (var frame = 0; frame < 60; frame++)
@@ -561,7 +533,6 @@ internal static class ActTests
         var landed = 0;
         for (var frame = 0; frame < 60; frame++)
         {
-            // Both hands, asked again and again as fast as they are free.
             foreach (var (index, place) in new[] { (Right, "Left shoulder"), (Left, "Right shoulder") })
             {
                 if (a.Hands[index].Asked == null && a.Hands[index].Act is null or { Phase: ActPhase.Return })
@@ -586,7 +557,6 @@ internal static class ActTests
         world.Run(1);
         var hand = a.Hands[Right];
 
-        // A body that takes no part in anything for adults: not as the one touched...
         b.NoAdult = true;
         hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap);
         world.Run(30);
@@ -596,14 +566,12 @@ internal static class ActTests
         t.Check("no adult: an adult place on such a body takes no pet, an everyday one still does", refused && hand.Act is { Kind: ActKind.Tap });
         Finish(world, hand);
 
-        // ...nor as the one touching.
         b.NoAdult = false;
         a.NoAdult = true;
         hand.Asked = Ask(b, "Left side of the chest", ActKind.Tap);
         world.Run(30);
         t.Check("no adult: nor does such a body's own hand pet an adult place", hand.Act == null && world.Engine.Landed.Count == 0);
 
-        // The same for resting hands: reaching out, and a hand the user put there.
         a.Setup.Hands![Right].Touch = true;
         a.Setup.Hands[Right].TouchDistance = 0.7f;
         world.Run(150);
@@ -623,7 +591,6 @@ internal static class ActTests
         t.Check("no adult: no hand rests on an adult place of such a body, by reaching out or put there, nor does such a body's own hand; without the rule it does",
             !reached && !reachedOther && !pinned && a.Hands[Right].PinOwner is { Adult: true });
 
-        // Plugs and sockets.
         using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var socketBody = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.30f), 180f);
         var scene = new World();
@@ -657,7 +624,6 @@ internal static class ActTests
             world.Frame();
         }
 
-        // A pair's setup comes as a fresh copy; this one no longer has the place at all.
         var held = hand.Act is { Phase: ActPhase.Held };
         b.Setup = CharacterSetup.CreateDefault("Two");
         world.Run(2);
@@ -666,9 +632,139 @@ internal static class ActTests
         t.Check("stale: and the arm is back where the animation has it", one.PoseIsUntouched(out _));
     }
 
+    /// <summary> How far a bone is turned from where the animation has it, in degrees. </summary>
+    private static float Turned(FakeCharacter body, string bone, int partial = 0)
+    {
+        var rest = body.Partials[partial].Bones[body.Partials[partial].IndexOf(bone)].Rot;
+        return 2f * MathF.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(body.Now(bone, partial).Rot, rest)), 0f, 1f)) * 180f / MathF.PI;
+    }
+
+    /// <summary> Places that feel a hand more: one for adults, the ears and the tail. </summary>
+    private static void TenderPlaces(T t)
+    {
+        const int Face = 1;
+        (float Level, float Arch, bool Touched, bool Hips, bool Said, bool Back) Held(bool reacts, bool reactions = true)
+        {
+            using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+            using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
+            var (world, a, b) = Facing(one, two);
+            world.Reactions = reactions;
+            b.Setup.Reacts = reacts;
+            Allow(world, b, PartTemplates.Chest);
+            var hand = a.Hands[Right];
+            var ask = Ask(b, "Left side of the chest", ActKind.Hold);
+            hand.Asked = ask;
+            for (var frame = 0; frame < 180; frame++)
+            {
+                ask.Quiet = 0f;
+                world.Frame();
+            }
+
+            var seen = (b.React.Level, Turned(two, "j_sebo_b"), b.React.Touched, b.React.Hips, world.Notes.Any(n => n.Contains("reacts to being touched")));
+            Finish(world, hand);
+            world.Run(300);
+            return (seen.Level, seen.Item2, seen.Touched, seen.Hips, seen.Item5, b.React.Level == 0f && one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _));
+        }
+
+        var held = Held(reacts: true);
+        t.Check($"tender: held at a place for adults, a body reacts as to something in it, by half at the most ({held.Level:F2}; the back {held.Arch:F1} degrees), without the hips, and the log says so",
+            held is { Level: > 0.2f, Touched: true, Hips: false, Said: true } && held.Level <= LinkEngine.TouchReacts + 0.02f && held.Arch > 0.8f);
+        t.Check("tender: let go, it settles, and no bone holds anything of it", held.Back);
+        var still = Held(reacts: false);
+        var older = Held(reacts: true, reactions: false);
+        t.Check($"tender: not with \"Reacts\" off in its setup ({still.Level:F2}), nor with the reactions off ({older.Level:F2})", still.Level == 0f && still.Arch < 0.01f && older.Level == 0f && older.Arch < 0.01f);
+
+        {
+            using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+            using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
+            var (world, a, b) = Facing(one, two);
+            world.Reactions = true;
+            Allow(world, b, PartTemplates.Ears);
+            var hand = a.Hands[Right];
+            hand.Asked = Ask(b, "Left ear", ActKind.Tap);
+            var (ear, brow, shiver, early) = (0f, 0f, 0f, false);
+            var landed = false;
+            for (var frame = 0; frame < 400; frame++)
+            {
+                world.Frame();
+                landed |= world.Engine.Landed.Count > 0;
+                early |= !landed && (Turned(two, "j_mimi_l", Face) > 0.01f || b.React.Shiver > 0f);
+                ear = MathF.Max(ear, MathF.Min(Turned(two, "j_mimi_l", Face), Turned(two, "j_mimi_r", Face)));
+                brow = MathF.Max(brow, b.React.Pleased);
+                shiver = MathF.Max(shiver, b.React.Shiver);
+            }
+
+            t.Check($"tender: a pet on an ear: nothing before it lands; then both ears fold and flick ({ear:F1} degrees), the face is pleased ({brow:F2}) and a shiver goes through ({shiver:F2})",
+                landed && !early && ear is > 2f and < 16f && brow is > 0.15f and <= 0.71f && shiver > 0.3f);
+            t.Check("tender: afterwards the ears and the face are as the animation has them", hand.Act == null && b.EarsFelt == 0f && b.React.Pleased < 1e-3f && two.PoseIsUntouched(out _));
+        }
+
+        {
+            using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+            using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.55f), 0f);
+            var (world, a, b) = Facing(one, two);
+            world.Reactions = true;
+            Allow(world, b, PartTemplates.Tail);
+            var hand = a.Hands[Right];
+            hand.Asked = Ask(b, "Tail", ActKind.Tap);
+            var (root, tip) = (0f, 0f);
+            var rest = (Root: two.WorldNow("n_sippo_b"), Tip: two.WorldNow("n_sippo_e"));
+            for (var frame = 0; frame < 400; frame++)
+            {
+                world.Frame();
+                root = MathF.Max(root, MathF.Abs((two.WorldNow("n_sippo_b") - rest.Root).X));
+                tip = MathF.Max(tip, MathF.Abs((two.WorldNow("n_sippo_e") - rest.Tip).X));
+            }
+
+            t.Check($"tender: a pet on the tail: it sways, {tip * 1000f:F0} mm at its tip and {root * 1000f:F0} mm near its root, and is still again afterwards",
+                tip is > 0.004f and < 0.06f && tip > 2f * root && b.TailFelt == 0f && two.PoseIsUntouched(out _));
+        }
+    }
+
+    /// <summary> The leg below the knee is a place of its own, between the thigh and the foot: a hand takes hold there, and slides down the whole leg. </summary>
+    private static void DownTheLeg(T t)
+    {
+        using var one = FakeCharacter.Seated(Vector3.Zero, 0f);
+        using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
+        var (world, a, b) = Facing(one, two);
+        foreach (var template in new[] { PartTemplates.Thighs, PartTemplates.LowerLegs, PartTemplates.Feet })
+            Allow(world, b, template);
+        world.Run(1);
+
+        var (thigh, leg, foot) = (b.Spots.First(s => s.Setup.Name == "Left thigh"), b.Spots.First(s => s.Setup.Name == "Left lower leg"), b.Spots.First(s => s.Setup.Name == "Left foot"));
+        t.Check($"leg: the lower leg lies between the thigh and the foot ({thigh.WorldPos.Y * 100f:F0}, {leg.WorldPos.Y * 100f:F0} and {foot.WorldPos.Y * 100f:F0} cm up), on the outside of the leg",
+            leg.Found && leg.WorldPos.Y < thigh.WorldPos.Y - 0.15f && leg.WorldPos.Y > foot.WorldPos.Y + 0.1f && MathF.Sign(leg.WorldOut.X) == MathF.Sign(thigh.WorldOut.X));
+        t.Check("leg: on the skin's map the thigh goes on to the lower leg and that to the foot, each on its own side; the thigh does not go straight to the foot",
+            SkinMap.NextTo(PartTemplates.Thighs, PartTemplates.LowerLegs, true) && SkinMap.NextTo(PartTemplates.LowerLegs, PartTemplates.Feet, true)
+            && !SkinMap.NextTo(PartTemplates.Thighs, PartTemplates.LowerLegs, false) && !SkinMap.NextTo(PartTemplates.Thighs, PartTemplates.Feet, true));
+
+        var map = new SkinMap();
+        map.Build(b.Spots, s => s.Setup.Grab);
+        var node = map.IndexOf(thigh);
+        var down = leg.WorldPos - thigh.WorldPos;
+        var half = node >= 0 ? map.At(node, new Vector2(Vector3.Dot(down, map.Nodes[node].Across), Vector3.Dot(down, map.Nodes[node].Along)) * 0.5f) : null;
+        t.Check($"leg: halfway down from the thigh to the lower leg there is skin under a hand ({(half is { } h ? Vector3.Distance(h.At, (thigh.WorldPos + leg.WorldPos) * 0.5f) * 100f : -1f):F1} cm from the middle between them)",
+            half is { } at && Vector3.Distance(at.At, (thigh.WorldPos + leg.WorldPos) * 0.5f) < 0.06f);
+
+        var hand = a.Hands[Right];
+        var ask = Ask(b, "Left lower leg", ActKind.Hold);
+        hand.Asked = ask;
+        for (var frame = 0; frame < 150; frame++)
+        {
+            ask.Quiet = 0f;
+            world.Frame();
+        }
+
+        var gap = Vector3.Distance(hand.ShownGripWorld, leg.WorldPos);
+        t.Check($"leg: a hand takes hold of the lower leg, leaning over for it ({a.Lean.Length() * 180f / MathF.PI:F0} degrees), and is on it ({gap * 100f:F1} cm from its middle)",
+            hand.Act is { Phase: ActPhase.Held } && ReferenceEquals(hand.Act.Spot, leg) && gap < 0.06f && !world.Notes.Any(n => n.Contains("does not take hold")));
+        Finish(world, hand);
+        world.Run(300);
+        t.Check("leg: let go, both are as the animation has them", one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _));
+    }
+
     private static void WhatTravels(T t)
     {
-        // What may be done where, and the owner's limits, go to pairs; places a hand may rest on go first.
         var setup = CharacterSetup.CreateDefault("Someone");
         PartTemplates.SetAllow(setup, PartTemplates.Ears, Deform.Allow.Grab, true);
         PartTemplates.Set(setup, PartTemplates.Waist, true);
@@ -685,8 +781,6 @@ internal static class ActTests
             spots.Count == 6 && spots[0].Enabled && spots[1].Enabled && spots.Skip(2).All(s => !s.Enabled) && spots[0].Pet);
         t.Check("travels: the owner's limits go along", MathF.Abs(sent.Give - 1.25f) < 1e-6f && !sent.Watched);
 
-        // A plugin from before slapping was taken out reads the pet switch under its old name, and is told a slap
-        // lands no firmer than a pet.
         var json = CodeJson(ShareCode.EncodeForPairs(setup));
         t.Check("travels: older plugins read where a hand may pet as before, and that a slap lands no firmer than a pet",
             json.Contains("\"Slap\":true") && !json.Contains("\"Pet\"") && json.Contains($"\"SlapMost\":{ShareCode.OldSlapMost.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
@@ -695,17 +789,14 @@ internal static class ActTests
         t.Check("travels: with adult content off, an adult place does not go out, whatever it was switched on for",
             ok && (sent.Spots ?? []).All(s => !PartTemplates.IsAdult(s.Template)) && (sent.Spots ?? []).Count == 4);
 
-        // A setup from before all this has none of it, and starts from the usual.
         var old = CharacterSetup.CreateDefault("Old");
         old.Sanitize();
         t.Check("travels: a setup from before grabbing allows none of it", (old.Spots ?? []).All(s => !s.Grab && !s.Pet) && old.Give == 1f && old.Watched);
 
-        // Nonsense is put right.
         var odd = new CharacterSetup { Give = 40f };
         odd.Sanitize();
         t.Check("travels: values that make no sense are put right", odd.Give == 1.5f);
 
-        // Every place there is fits a setup.
         var all = CharacterSetup.CreateDefault("All");
         foreach (var template in PartTemplates.Spots)
         {
@@ -716,7 +807,7 @@ internal static class ActTests
 
         all.Sanitize();
         t.Check($"travels: every ready-made place fits a setup, switched on for everything ({all.Spots!.Count} of {CharacterSetup.MaxSpots})",
-            all.Spots.Count == 30 && all.Spots.All(s => (s.Enabled || PartTemplates.Find(s.Template) is { Rests: false }) && s.Grab && s.Pet) && PartTemplates.Spots.All(p => PartTemplates.Allows(all, p.Id, Deform.Allow.Grab)));
+            all.Spots.Count == 33 && all.Spots.All(s => (s.Enabled || PartTemplates.Find(s.Template) is { Rests: false }) && s.Grab && s.Pet) && PartTemplates.Spots.All(p => PartTemplates.Allows(all, p.Id, Deform.Allow.Grab)));
     }
 
     /// <summary> What a setup code carries, as the text inside it. </summary>
@@ -743,7 +834,6 @@ internal static class ActTests
             {"Name":"Old","SlapMost":0.9,"Give":1.2,"Spots":[{"Name":"Left shoulder","Template":"spot.shoulders","Bone":"j_sako_l","Enabled":true,"Grab":false,"Slap":true}]}
             """;
 
-        // As Dalamud reads the settings file.
         var saved = Newtonsoft.Json.JsonConvert.DeserializeObject<CharacterSetup>(old)!;
         saved.Sanitize();
         var spot = saved.Spots![0];
@@ -752,7 +842,6 @@ internal static class ActTests
             saved.Name == "Old" && MathF.Abs(saved.Give - 1.2f) < 1e-6f && spot.Pet && !spot.Grab && spot.Enabled);
         t.Check("old settings: and it is saved under the same name, so an older plugin reads it as before", again.Contains("\"Slap\":true") && !again.Contains("SlapMost"));
 
-        // As a code from an older plugin, pasted or sent by a pair.
         var ok = ShareCode.TryDecode(CodeOf(old), out var pasted, out _);
         t.Check($"old settings: an older plugin's code with a hardest slap reads as well, its pat places as pet places",
             ok && pasted.Spots is [{ Pet: true, Grab: false }] && MathF.Abs(pasted.Give - 1.2f) < 1e-6f);

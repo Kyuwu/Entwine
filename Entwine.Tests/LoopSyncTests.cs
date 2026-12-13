@@ -6,15 +6,7 @@ using Entwine.Intimate;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Sync without the game: the maths of two loops (LoopMath), the presses on either screen (SyncPress), what keeps two
-/// bodies together after (SyncLock), a partner's whole Sync (AnimSync) and a companion that stands in the user
-/// (StandInSync), all on a made-up game whose animation controls step exactly as the game's own do
-/// (hkaDefaultAnimationControl's update, read from ffxiv_dx11.exe: crop at the start taken off, time times speed added,
-/// wrapped at the loop's length, crop put back; an intro's crop set once it has played). In every case the user's own
-/// body is never written. Then two screens through their real live boxes (PairLiveTests.Sync.cs).
-/// "sync" on the command line runs these alone.
-/// </summary>
+/// <summary> Sync without the game: the maths of two loops (LoopMath), the presses on either screen (SyncPress). </summary>
 internal static partial class LoopSyncTests
 {
     public static void Run(T t)
@@ -29,15 +21,12 @@ internal static partial class LoopSyncTests
         PairLiveTests.SyncChecks(t);
     }
 
-    // ---- the made-up game ----
-
     /// <summary> One animation control, stepped as the game steps its own. </summary>
     internal sealed class Control
     {
         public nint Id;
         public float Time, CropStart, Duration = 4f, Speed = 1f, Weight = 1f;
 
-        // The crop at the end, and how many times it plays (0: loops by itself), as the game's own fields.
         public float CropEnd = 0f;
         public int MaxCycles = 0;
         public uint Overflow;
@@ -77,7 +66,6 @@ internal static partial class LoopSyncTests
 
             Time = CropStart + t;
 
-            // The intro's check: once its frames have played, the loop begins after them.
             if (InIntro && (int)(Time * 30f) >= IntroFrames)
             {
                 CropStart = IntroFrames / 30f;
@@ -186,8 +174,6 @@ internal static partial class LoopSyncTests
     /// <summary> How far apart two bodies are in their loops, in seconds, the short way round. </summary>
     internal static float Apart(Body a, Body b) => MathF.Abs(LoopMath.Ahead(ClockOf(a.Main), ClockOf(b.Main)));
 
-    // ---- the maths ----
-
     private static void Maths(T t)
     {
         t.Near("sync: a time 0.5 s before a 4 s loop's start wraps to 3.5 s", LoopMath.Wrap(-0.5f, 4f), 3.5f, 1e-5f);
@@ -209,8 +195,6 @@ internal static partial class LoopSyncTests
         var (ta, tb) = LoopMath.Restart(past, inIntro, 0f);
         t.Check($"sync: a shared restart (kept, unused) starts both on the same frame past the intro of one: {ta:F2} and {tb:F2} s", MathF.Abs(ta - 0.5f) < 1e-5f && MathF.Abs(tb - 0.5f) < 1e-5f);
     }
-
-    // ---- the presses ----
 
     private static void Presses(T t)
     {
@@ -245,8 +229,6 @@ internal static partial class LoopSyncTests
         t.Check("sync: after 255 their next press is 1, and new", round.Hear(1, 100, false) == SyncHeard.Follow);
     }
 
-    // ---- the partner follows ----
-
     private enum Kind
     {
         Companion,
@@ -269,14 +251,12 @@ internal static partial class LoopSyncTests
                     var them = game.Add(0x200, 0.2f, 4.5f, 0.75f);
                     if (intro)
                     {
-                        // Both have an intro of a second: the user's has played, theirs is still in it.
                         own.Main.CropStart = 1f;
                         them.Main.InIntro = true;
                         them.Main.IntroFrames = 30;
                         them.Main.Time = 0.1f;
                     }
 
-                    // A face that came with their loop, as long and at the same time: it goes with it.
                     var face = NewControl(them.Main.Time, 4.5f, 0.75f);
                     face.InIntro = them.Main.InIntro;
                     face.IntroFrames = them.Main.IntroFrames;
@@ -296,7 +276,6 @@ internal static partial class LoopSyncTests
 
                     Frame();
 
-                    // A player without Entwine and an older Entwine never say a press; a pair's comes as a press here or one heard.
                     var took = kind switch
                     {
                         Kind.OlderEntwine => sync.Hear(0, 0, true, "Mira Sol") == SyncHeard.Nothing && sync.Press(micros),
@@ -328,8 +307,6 @@ internal static partial class LoopSyncTests
         }
     }
 
-    // ---- a press heard ----
-
     private static void Heard(T t)
     {
         var game = new Game();
@@ -348,7 +325,6 @@ internal static partial class LoopSyncTests
             }
         }
 
-        // The mode starts with a partner whose record holds a press from five minutes ago: nothing moves.
         Run(0.2f);
         var heard = sync.Hear(12, 65535, true, "Mira Sol");
         Run(1f);
@@ -368,8 +344,6 @@ internal static partial class LoopSyncTests
             fresh == SyncHeard.Follow && Apart(own, them) < 1e-3f && own.Writes == 0 && them.Writes == 1 && sync.TakeDone(out var here) && !here);
         t.Check("sync: the button reads Synced for 2 s after", sync.Lit(micros) && !sync.Lit(micros + AnimSync.LitFor));
     }
-
-    // ---- kept together, and let go ----
 
     private static void Keep(T t)
     {
@@ -394,7 +368,6 @@ internal static partial class LoopSyncTests
         sync.Press(micros);
         Run(1f);
 
-        // Their body is made anew: for a third of a second there is none, then a new one plays the loop from its start.
         them.Drawn = false;
         Run(0.35f);
         them.Drawn = true;
@@ -404,21 +377,18 @@ internal static partial class LoopSyncTests
         t.Check($"sync: their body drawn anew after a sync: put back where the user is ({back * 1000f:F3} ms apart), the user's own still never written, one line",
             back < 1e-3f && own.Writes == 0 && them.Writes == 2 && lines.Count(l => l.Contains("Mira Sol's loop plays anew", StringComparison.Ordinal)) == 1);
 
-        // The user's own loop plays anew: theirs is put back with it, the user's is not touched.
         own.Controls[0] = NewControl(0f, 4f, 1f);
         Run(0.1f);
         var withMine = Apart(own, them);
         t.Check($"sync: the user's own loop plays anew: theirs follows it ({withMine * 1000f:F3} ms apart), the user's own still never written",
             withMine < 1e-3f && own.Writes == 0 && them.Writes == 3 && lines.Count(l => l.StartsWith("animation sync: your loop plays anew; Mira Sol's put back in step with it", StringComparison.Ordinal)) == 1);
 
-        // One plays a little faster: said once, nothing jumps for it.
         them.Main.Speed = 1.1f;
         var writes = them.Writes;
         Run(3f);
         t.Check("sync: one playing 10 % faster: said once that they are apart again, and nothing jumps", lines.Count(l => l.Contains("apart again", StringComparison.Ordinal)) == 1 && them.Writes == writes);
         them.Main.Speed = 1f;
 
-        // Another emote on the user's side: let go, and nothing is written from then on.
         own.Timeline = 3137;
         own.Controls[0] = NewControl(0f, 6.53f, 1f);
         Run(0.1f);
@@ -427,7 +397,6 @@ internal static partial class LoopSyncTests
         t.Check("sync: another emote: no longer kept together, said why, and nothing written after",
             !sync.Lock.On && lines.Any(l => l.Contains($"no longer kept together, your loop changed ({4f:F2} s to {6.53f:F2} s)", StringComparison.Ordinal)) && them.Writes + own.Writes == writes);
 
-        // Gone for longer than a redraw takes: let go too.
         Run(0.1f);
         sync.Press(micros);
         Run(0.2f);
@@ -436,7 +405,6 @@ internal static partial class LoopSyncTests
         Run(3.5f);
         t.Check("sync: a body gone for 3.5 s: let go", heldAgain && !sync.Lock.On && lines.Any(l => l.EndsWith("their loop is gone", StringComparison.Ordinal)));
 
-        // Not the same length: put together all the same, and the log says they come apart.
         them.Drawn = true;
         them.Controls[0] = NewControl(0.7f, 3.5f, 1f);
         Run(0.1f);
@@ -444,15 +412,12 @@ internal static partial class LoopSyncTests
         Run(0.1f);
         t.Check("sync: loops of 6.53 and 3.50 s: put together all the same, and the line says they come apart again", lines.Any(l => l.Contains("not the same length", StringComparison.Ordinal)) && own.Writes == 0);
 
-        // Let go for a reason from outside (a zone change): one line, and nothing written after.
         writes = them.Writes;
         sync.Reset("zone change", "Mira Sol");
         sync.Reset("zone change", "Mira Sol");
         Run(1f);
         t.Check("sync: a zone change lets go at once: one line, nothing written after", !sync.Lock.On && lines.Count(l => l == "animation sync: no longer kept together with Mira Sol (zone change)") == 1 && them.Writes == writes);
     }
-
-    // ---- what is never done ----
 
     private static void Safety(T t)
     {
@@ -461,7 +426,6 @@ internal static partial class LoopSyncTests
             good.Valid && !(good with { Time = float.NaN }).Valid && !(good with { End = 0.1f }).Valid && !(good with { End = 700f }).Valid
             && !(good with { Time = 4.2f }).Valid && !(good with { Rate = 5f }).Valid && !(good with { End = float.PositiveInfinity }).Valid && !(good with { Control = 0 }).Valid);
 
-        // The game part switched itself off: one line, a dim button, and nothing written whatever is pressed.
         var game = new Game { Working = false };
         var own = game.Add(0x100, 1f);
         var them = game.Add(0x200, 2f);
@@ -480,7 +444,6 @@ internal static partial class LoopSyncTests
         sync.Frame(null, Target(own, 0), Target(them, 1), "Mira Sol", true, true, micros, 1f / 60f);
         t.Check("sync: no game part at all (offline): dim, nothing written", !sync.May && !sync.Press(micros) && own.Writes + them.Writes == 0);
 
-        // A body that plays no loop: the button is dim and says why, and a press does nothing.
         game.Working = true;
         var still = new PaceTarget(them.Address, 1, 0x1001, false, false, false);
         micros += 16_667;
@@ -490,19 +453,15 @@ internal static partial class LoopSyncTests
         sync.Frame(game, oneOff, Target(them, 1), "Mira Sol", true, true, micros, 1f / 60f);
         t.Check($"sync: the user plays an emote that is over by itself: dim (\"{sync.WhyNot}\")", !sync.May && sync.WhyNot == "You need a looping emote or pose.");
 
-        // From the press of Climax until the climax is over: dim, and a press heard meanwhile does nothing either.
         sync.Frame(game, Target(own, 0), Target(them, 1), "Mira Sol", false, true, micros, 1f / 60f);
         var pressed = sync.Press(micros);
         sync.Hear(1, 100, false, "Mira Sol");
         sync.Frame(game, Target(own, 0), Target(them, 1), "Mira Sol", false, true, micros, 1f / 60f);
         t.Check($"sync: during the climax: dim (\"{sync.WhyNot}\"), a press does nothing, and one heard meanwhile is not done", !sync.May && sync.WhyNot == "Not during the climax." && !pressed && own.Writes + them.Writes == 0);
 
-        // Handed the user's own body as the partner: never written.
         sync.Frame(game, Target(own, 0), Target(own, 1), "Mira Sol", true, true, micros, 1f / 60f);
         t.Check("sync: the user's own body as the partner: dim, and never written", !sync.May && !sync.Press(micros) && own.Writes == 0);
 
-        // Kept together, then handed the user's own body as the partner while the user's loop plays anew, three times:
-        // nothing is written to it, and the log says so once (no assert that could close the game).
         var game2 = new Game();
         var mine = game2.Add(0x400, 1f);
         var hers = game2.Add(0x500, 2.5f);
@@ -525,8 +484,6 @@ internal static partial class LoopSyncTests
         t.Check($"sync: kept together, then handed the user's own body as the partner as its loop plays anew three times: nothing written to it, one line in the log ({refused})",
             took && held && mine.Writes == 0 && hers.Writes == 1 && refused == 1);
     }
-
-    // ---- a companion that stands in the user ----
 
     private static void StandIn(T t)
     {
@@ -553,7 +510,6 @@ internal static partial class LoopSyncTests
             first < 1e-3f && Apart(own, lina) < 1e-3f && followed == 1 && own.Writes == 0 && lina.Writes == 1
             && lines.Count == 1 && lines[0].StartsWith("animation sync: Lina stands in for you and starts its loop; it follows yours", StringComparison.Ordinal));
 
-        // It plays its loop anew, then another one: each start is followed, one line each.
         lina.Controls[0] = NewControl(0f, 4f, 1f);
         Run(0.5f);
         var anew = Apart(own, lina);
@@ -563,7 +519,6 @@ internal static partial class LoopSyncTests
         t.Check($"sync, standing in: its loop played anew and another started: each followed ({anew * 1000f:F3} and {Apart(own, lina) * 1000f:F3} ms apart), one line per start, the user's own never written",
             anew < 1e-3f && Apart(own, lina) < 1e-3f && followed == 3 && lines.Count == 3 && own.Writes == 0);
 
-        // The user's own loop is not there for a moment: it waits, and follows once there is one.
         own.Drawn = false;
         lina.Controls[0] = NewControl(1.0f, 4f, 1f);
         Run(0.3f);
@@ -572,12 +527,10 @@ internal static partial class LoopSyncTests
         Run(0.1f);
         t.Check("sync, standing in: without the user's loop it waits, and follows as soon as there is one", waited == 3 && followed == 4 && Apart(own, lina) < 1e-3f && own.Writes == 0);
 
-        // It steps out and in again: its loop as it is counts as a start once more.
         stand.Reset();
         Run(0.1f);
         t.Check("sync, standing in again: followed once more", followed == 5 && stand.Count == 5 && lines.Count == 5);
 
-        // Never the user's own body, and nothing with the game part off.
         var none = stand.Step(game, Target(own, 0), Target(own, 0, true), "Lina");
         game.Working = false;
         lina.Controls[0] = NewControl(0.5f, 4f, 1f);

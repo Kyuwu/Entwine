@@ -7,11 +7,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The mouth face over many still scenes and strokes (MouthFace.cs): it settles and stays still when nothing moves; a
-/// plug counts as in for intimate mode as it does with the mouth face off; the lips keep off the shaft at the deep end
-/// of a stroke as well as the face can; and with "Opens up" off the mouth stays shut.
-/// </summary>
+/// <summary> The mouth face over many still scenes and strokes (MouthFace.cs): it settles and stays still when nothing moves. </summary>
 internal static partial class EnteringTests
 {
     public static void RunMouthSteady(T t)
@@ -24,11 +20,7 @@ internal static partial class EnteringTests
         MouthSwitchedOnWhileIn(t);
     }
 
-    /// <summary>
-    /// The same on the game's own face ("only mouthsteadygame"). Not in the whole run: the game's face has the tip of its
-    /// tongue far behind its lips, and there the jaw, the plug's aim and the plug do not yet settle in every scene (a plug
-    /// coming down steeply from 8 cm above with its tip just past the lips, fast strokes all the way in).
-    /// </summary>
+    /// <summary> The same on the game's own face ("only mouthsteadygame"). </summary>
     public static void RunMouthSteadyGame(T t)
     {
         onGameFace = true;
@@ -42,11 +34,7 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary>
-    /// What one still mouth scene showed once it had settled: the jaw's least and most, the fastest face bone, the mouth
-    /// face's least and most, the depth, how many frames it counted as in, the worst lip into the shaft and which, and the
-    /// furthest an upper lip went up.
-    /// </summary>
+    /// <summary> What one still mouth scene showed once it had settled: the jaw's least and most. </summary>
     private sealed record MouthStill(float JawLow, float JawHigh, float Speed, float MouthLow, float MouthHigh, float DepthLow, float DepthHigh, int InFrames, int Frames, float Lips, string LipsWhere, float UpperUp)
     {
         public float JawSwing => JawHigh - JawLow;
@@ -55,11 +43,7 @@ internal static partial class EnteringTests
         public bool Out => InFrames == 0;
     }
 
-    /// <summary>
-    /// Brio's face before Aria's plug, the mouth <paramref name="dy"/> above the plug's line, turned <paramref name="turn"/>
-    /// degrees, the tip of its tongue <paramref name="distance"/> in front of the plug's base: glided there, left to
-    /// settle, then watched for <paramref name="watch"/> seconds with nothing moving.
-    /// </summary>
+    /// <summary> Brio's face before Aria's plug, the mouth <paramref name="dy"/> above the plug's line. </summary>
     private static MouthStill StillMouth(float girth, bool mouthFace, float dy, float turn, float distance, float fps = 60f, float settle = 3f, float watch = 3f, Action<CharacterSetup>? setUp = null)
     {
         var (world, a, b, plugBody, face) = MouthScene(girth, s =>
@@ -107,10 +91,7 @@ internal static partial class EnteringTests
         return new MouthStill(jawLow, jawHigh, speed, mouthLow, mouthHigh, depthLow, depthHigh, inFrames, frames, lips, lipsWhere, upperUp);
     }
 
-    /// <summary>
-    /// Strokes in and out of Brio's mouth between two distances, so many a second, at a frame rate: the worst any lip went
-    /// into the shaft, which lip, and how deep the plug was then; and the worst of the lower lip and the corners alone.
-    /// </summary>
+    /// <summary> Strokes in and out of Brio's mouth between two distances, so many a second, at a frame rate. </summary>
     private static (float Inner, string Where, float Depth, float Lower, string LowerWhere) StrokeMouth(float girth, float near, float far, float hertz, float fps, bool mouthFace = true, float seconds = 4f)
     {
         var (world, a, b, plugBody, face) = MouthScene(girth, s => s.MouthFace = mouthFace);
@@ -141,11 +122,7 @@ internal static partial class EnteringTests
         return (inner, where, depth, lower, lowerWhere);
     }
 
-    /// <summary>
-    /// Aria's plug in Brio's mouth with intimate mode run as the plugin runs it (Brio reacts, trembles and has a chosen
-    /// face), Brio's mouth <paramref name="dy"/> above the plug's line and stroking between two distances for 10 s: when
-    /// intimate mode began (below 0: never), how much of the time after that it stayed on, and the deepest the plug went.
-    /// </summary>
+    /// <summary> Aria's plug in Brio's mouth with intimate mode run as the plugin runs it (Brio reacts. </summary>
     private static (float From, float Share, float Most) CoupleStrokes(bool mouthFace, float dy, float near, float far, float hertz, float fps = 60f)
     {
         var dt = 1f / fps;
@@ -179,8 +156,6 @@ internal static partial class EnteringTests
     private static string Scene(float girth, float dy, float turn, float distance)
         => $"{girth:F1} thick, the mouth {dy * 100f:F0} cm off the plug's line, turned {turn:F0} deg, {distance * 100f:F0} cm away";
 
-    // ---- still when nothing moves ----
-
     private static void MouthSettles(T t)
     {
         var (scenes, moving) = (0, 0);
@@ -202,7 +177,6 @@ internal static partial class EnteringTests
             }
         }
 
-        // The mouth level with the plug's line and below it at 60 fps; above it, where the plug comes up steeply, at 30 and 144 fps too.
         Play(60f, [-0.08f, -0.06f, -0.04f, -0.02f, 0f], [0f, 20f, 40f], [0.05f, 0.07f, 0.09f, 0.11f, 0.13f]);
         foreach (var fps in new[] { 30f, 60f, 144f })
             Play(fps, [0.02f, 0.04f, 0.06f], [0f, 20f], [0.05f, 0.07f, 0.09f]);
@@ -218,11 +192,8 @@ internal static partial class EnteringTests
             rows.All(r => !r.Run.Moving));
     }
 
-    // ---- as far in with it as without ----
-
     private static void MouthCountsAsIn(T t)
     {
-        // A plug from a little below, from below and the side, and straight on.
         var named = new List<string>();
         var namedOk = true;
         foreach (var (girth, dy, turn, distance) in new[] { (1.4f, -0.04f, 0f, 0.10f), (1.4f, -0.02f, 0f, 0.12f), (1.0f, -0.06f, 20f, 0.08f), (1.4f, 0f, 0f, 0.09f) })
@@ -256,7 +227,6 @@ internal static partial class EnteringTests
                 + $"it reads at most {Cm(most)} cm apart ({where})",
             inOff > 40 && lost == 0 && gained == 0 && most < 0.006f);
 
-        // Intimate mode as the plugin runs it, with strokes: it begins as soon with the mouth face on as with it off, and stays on.
         var runs = new List<string>();
         var runsOk = true;
         foreach (var (dy, near, far) in new[] { (-0.06f, 0.05f, 0.07f), (-0.06f, 0.055f, 0.075f) })
@@ -268,8 +238,6 @@ internal static partial class EnteringTests
 
         t.Check($"mouth{FaceWord}, in: intimate mode begins with the mouth face on as with it off, and stays on ({string.Join("; ", runs)})", runsOk);
     }
-
-    // ---- the deep end ----
 
     /// <summary> How far in front of the plug's base the tip of the tongue is with the plug all the way in, its base just short of the lips, on the face the checks play on. </summary>
     private static float DeepIn => onGameFace ? GameAllIn : 0.02f;
@@ -283,8 +251,6 @@ internal static partial class EnteringTests
 
     private static void MouthDeepEnd(T t)
     {
-        // Strokes all the way in. The plug then passes the lips about as high as its base, which is as high as the lips'
-        // own line: the lower lip and the corners stay on it, and the upper lip goes up as far as it can, short of its top.
         var usual = new List<string>();
         var (usualWorst, lowerWorst) = (0f, 0f);
         foreach (var fps in new[] { 30f, 60f, 144f })
@@ -313,8 +279,6 @@ internal static partial class EnteringTests
 
         t.Check($"mouth{FaceWord}, deep: the same with a 1.4 plug: the lips go less than 60 % as far into it as with the mouth face off, the lower lip and the corners at most 5 mm as it moves, in mm ({string.Join("; ", thick)})", thickOk);
 
-        // Held all the way in, the plug as high as the lips' own line: the upper lip goes up onto its top, as far as that is,
-        // and no lip goes more than a little into it.
         var (still, stillOff) = (StillMouth(1f, true, 0f, 0f, DeepIn), StillMouth(1f, false, 0f, 0f, DeepIn));
         var (stillThick, stillThickOff) = (StillMouth(1.4f, true, 0f, 0f, DeepIn), StillMouth(1.4f, false, 0f, 0f, DeepIn));
         t.Check($"mouth{FaceWord}, deep: held all the way in, the plug as high as the lips' own line: {Mm(still.Lips)} mm into a usual plug ({Mm(stillOff.Lips)} off), there {still.LipsWhere}, "
@@ -324,11 +288,8 @@ internal static partial class EnteringTests
             && still.UpperUp > 0.004f && stillThick.UpperUp > still.UpperUp && still.UpperUp <= UpperMost(1f) + 1e-4f && stillThick.UpperUp <= UpperMost(1.4f) + 1e-4f);
     }
 
-    // ---- "Opens up" off ----
-
     private static void MouthStaysShut(T t)
     {
-        // The same plug in, held and stroking, with the mouth face on and off: frame by frame the same face, and the jaw shut.
         var faces = new List<List<Vector3>>();
         var jaws = new List<List<float>>();
         var (shown, depth) = (0f, 0f);
@@ -366,13 +327,7 @@ internal static partial class EnteringTests
             shown == 0f && depth > 0.03f && jaws[0].Max() < 0.01f && apart < 1e-7f && jawApart < 1e-4f);
     }
 
-    // ---- the numbers, for looking into it ----
-
-    /// <summary>
-    /// "mouthsweep [still|in|deep] [fps=N]": the mouth face over many more scenes than the checks play. still: which never
-    /// settle, with the mouth face on and off; in: which count as in with it off but not on, and how far apart it reads;
-    /// deep: strokes to the deep end and still scenes there, the worst lip into the shaft.
-    /// </summary>
+    /// <summary> "mouthsweep [still|in|deep] [fps=N]": the mouth face over many more scenes than the checks play. still: which never settle, with the mouth face on and off. </summary>
     public static void ProbeMouth(string? word, float fps)
     {
         if (word is null or "still" or "in")

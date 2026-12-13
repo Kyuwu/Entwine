@@ -17,8 +17,6 @@ internal sealed partial class MainWindow
         var deformer = plugin.Deformer;
         var scale = Theme.Scale;
 
-        // A sync plugin's calls come in on its own thread and change the setups pairs sent, which this shows; they
-        // wait the moment this takes.
         lock (deformer.Gate)
         {
             var scene = deformer.Scene;
@@ -42,7 +40,6 @@ internal sealed partial class MainWindow
                 ImGui.PopID();
             }
 
-            // A companion leaves the scene by being dismissed; anybody else is simply taken out.
             if (remove is { FromCompanion: true } && plugin.Companions != null)
                 plugin.Companions.AskDismiss(remove.Name);
             else if (remove != null)
@@ -65,10 +62,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>
-    /// The row above the characters: adding one. Switches live in one place each: petting and holding on the Touch
-    /// card of My character, adding the party in the settings.
-    /// </summary>
+    /// <summary> The row above the characters: adding one. </summary>
     private void DrawSceneBar(Deformer deformer)
     {
         if (Ui.Button("Add character", FontAwesomeIcon.Plus, primary: deformer.Scene.Count < 2,
@@ -116,7 +110,7 @@ internal sealed partial class MainWindow
         ImGui.TextColored(colour, text);
     }
 
-    /// <summary> One character. Returns true when its Remove button was pressed. </summary>
+    /// <summary> One character. </summary>
     private bool DrawMemberCard(SceneMember member)
     {
         var remove = false;
@@ -136,7 +130,6 @@ internal sealed partial class MainWindow
             return false;
         }
 
-        // The first line: here or not, the name, whose setup it uses, and the two buttons.
         Ui.Dot(member.Present ? Theme.Good : Theme.Faint);
         ImGui.SameLine(0f, 7f * scale);
         ImGui.AlignTextToFramePadding();
@@ -153,7 +146,6 @@ internal sealed partial class MainWindow
             case SetupSource.Pair:
                 Ui.Pill("pair", Theme.Blue, "Uses the parts its player chose.");
 
-                // For a moment after their setup came in changed, so a change on their side shows on this one.
                 if (member.Received is { } got && SyncFeedback.Strength(got.ChangedAt, Environment.TickCount64) is > 0f and var fresh)
                 {
                     ImGui.SameLine(0f, 5f * scale);
@@ -229,7 +221,6 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // Plugs and sockets only with adult content on.
         var shown = 0;
         foreach (var plug in Config.AdultContent ? runtime.Plugs : [])
         {
@@ -249,16 +240,12 @@ internal sealed partial class MainWindow
             DrawSocketLine(socket);
         }
 
-        // In a hug, the arms say so once, instead of each hand; a hand put on a place says where it is. With no arm
-        // round the other (both hands placed, say) the two only lean in together, which is said in muted words, so
-        // nothing reads as two things having the same hands.
         var hugging = Config.HandsEnabled && runtime.HugPartner != null && runtime.HugWeight > 0.01f;
         if (hugging && runtime.Hands.Exists(Words.IsHugging))
             PartLine(FontAwesomeIcon.HandHoldingHeart, "Arms", $"hugging {runtime.HugPartner!.Label}", Theme.Text, active: true);
         else if (hugging)
             PartLine(FontAwesomeIcon.HandHoldingHeart, "Hug", $"leaning in with {runtime.HugPartner!.Label}{(runtime.Hands.Exists(h => h.Use == HandUse.Placed) ? " (hands placed)" : string.Empty)}", Theme.Muted, active: false);
 
-        // Hands only get a line while hand-holding is on.
         var hands = 0;
         var freeHands = 0;
         foreach (var hand in runtime.Hands)
@@ -311,7 +298,6 @@ internal sealed partial class MainWindow
         Ui.Icon(icon, active ? Theme.Blend(0.5f) : Theme.Faint, framed: false);
         ImGui.SameLine(0f, 6f * scale);
 
-        // A name too long for its column is cut short, and shown whole under the mouse.
         var shown = Ui.Fit(name, start + 116f * scale - ImGui.GetCursorPosX());
         ImGui.TextColored(active ? Theme.Text : Theme.Muted, shown);
         if (!ReferenceEquals(shown, name) && ImGui.IsItemHovered())
@@ -336,7 +322,6 @@ internal sealed partial class MainWindow
         if (Words.IsLinked(plug))
         {
             var inside = Words.IsInside(plug);
-            // Fully bent is said on the same line, so the card does not jump when it comes and goes.
             PartLine(icon, name, Words.Linked(plug) + (plug.BendLimited ? ", fully bent" : string.Empty), Theme.Text, active: true);
 
             var indent = 146f * Theme.Scale;
@@ -347,7 +332,6 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // Not linked: say why, so it is clear what to change.
         string why;
         if (plug.Nearest == null)
             why = "no socket on another character";

@@ -10,11 +10,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Pairing on a computer whose system has no crypto for it, as a Linux player's under Wine: Entwine's own P-256 key
-/// exchange and AES-256-GCM against published answers and against Windows' own, bad keys refused, whole pairings
-/// between the two kinds of computer, and what the log says when the system's crypto fails.
-/// </summary>
+/// <summary> Pairing on a computer whose system has no crypto for it, as a Linux player's under Wine. </summary>
 internal static class WineCryptoTests
 {
     private const string Aria = "Aria Vale@73";
@@ -85,8 +81,6 @@ internal static class WineCryptoTests
             return Heard.Count;
     }
 
-    // NIST CAVP, SP 800-56A "ECC CDH Primitive" (KAS_ECC_CDH_PrimitiveTest.txt), section [P-256]: the other side's
-    // point, our private key, our public key, and the shared value.
     private static readonly (string QCAVSx, string QCAVSy, string dIUT, string QIUTx, string QIUTy, string ZIUT)[] Cavp =
     [
         ("700c48f77f56584c5cc632ca65640db91b6bacce3a4df6b42ce7cc838833d287", "db71e509e3fd9b060ddb20ba5c51dcc5948d46fbf640dfe0441782cab85fa4ac", "7d7dc5f71eb29ddaf80d6214632eeae03d9058af1fb6d22ed80badb62bc1a534", "ead218590119e8876b29146ff89ca61770c4edbbf97d38ce385ed281d8a6b230", "28af61281fd35e2fa7002523acc85a429cb06ee6648325389f59edfce1405141", "46fc62106420ff012e54a434fbdd2d25ccc5852060561e68040dd7778997bd7b"),
@@ -120,7 +114,6 @@ internal static class WineCryptoTests
     {
         t.Check("own P-256: passes its own check, the example of RFC 5903 section 8.1", P256.SelfCheck());
 
-        // RFC 5903 section 8.1, spelled out here as well: g^i, g^r, and the x of g^ir, from either side.
         var i = Hex("c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433");
         var r = Hex("c6ef9c5d78ae012a011164acb397ce2088685d8f06bf9be0b283ab46476bee53");
         var gi = Key("dad0b65394221cf9b051e1feca5787d098dfe637fc90b9ef945d0c3772581180", "5271a0461cdb8252d61f1c456fa3e59ab1f45b33accf5f58389e0577b8990bb3");
@@ -130,7 +123,6 @@ internal static class WineCryptoTests
         t.Check("own P-256, RFC 5903 8.1: the x of g^ir, both ways", P256.Agree(i, gr).SequenceEqual(gir) && P256.Agree(r, gi).SequenceEqual(gir));
         t.Check("Windows, RFC 5903 8.1: the same", WindowsPublic(i).SequenceEqual(gi) && WindowsAgree(i, gr).SequenceEqual(gir) && WindowsAgree(r, gi).SequenceEqual(gir));
 
-        // NIST CAVP, every P-256 case: Entwine's own gives the published answers, and so does Windows.
         var (own, windows) = (0, 0);
         foreach (var (qx, qy, d, ux, uy, z) in Cavp)
         {
@@ -146,7 +138,6 @@ internal static class WineCryptoTests
         t.Check($"own P-256, NIST CAVP ECC CDH [P-256]: {own} of {Cavp.Length} cases give the published public key and shared value", own == Cavp.Length && Cavp.Length == 25);
         t.Check($"Windows, NIST CAVP ECC CDH [P-256]: {windows} of {Cavp.Length}", windows == Cavp.Length);
 
-        // Wycheproof ecdh_secp256r1_test.json, test 1 ("normal case"), whose public key is in the exact 91-byte form.
         var wycheKey = Hex("3059301306072a8648ce3d020106082a8648ce3d03010703420004"
                            + "62d5bd3372af75fe85a040715d0f502428e07046868b0bfdfa61d731afe44f26ac333a93a9e70a81cd5a95b5bf8d13990eb741c8c38872b4a07d275a014e30cf");
         var wycheScalar = Hex("0612465c89a023ab17855b0a6bcebfd3febb53aef84138647b5352e02c10c346");
@@ -154,7 +145,6 @@ internal static class WineCryptoTests
         t.Check("own P-256, Wycheproof test 1: the published shared value, as Windows gives it",
             P256.Agree(wycheScalar, wycheKey).SequenceEqual(wycheShared) && WindowsAgree(wycheScalar, wycheKey).SequenceEqual(wycheShared));
 
-        // How long it takes: a key and an agreement, as one attempt to pair needs.
         var watch = Stopwatch.StartNew();
         for (var k = 0; k < 20; k++)
         {
@@ -166,7 +156,6 @@ internal static class WineCryptoTests
         t.Check($"own P-256: a key and an agreement take {each:F1} ms", each < 100);
     }
 
-    // The GCM specification's AES-256 cases with a 96-bit nonce (its test cases 13 to 16).
     private static readonly (string Key, string Nonce, string Plain, string Associated, string Cipher, string Tag)[] Gcm =
     [
         ("0000000000000000000000000000000000000000000000000000000000000000", "000000000000000000000000", "", "", "", "530f8afbc74536b9a963b4f1c4cb738b"),
@@ -201,7 +190,6 @@ internal static class WineCryptoTests
         t.Check($"own AES-GCM, GCM test cases 13 to 16: {own} of {Gcm.Length} give the published cipher and tag, and open again", own == Gcm.Length);
         t.Check($"Windows, the same cases: {windows} of {Gcm.Length}", windows == Gcm.Length);
 
-        // Random boxes of every length from 0 to 100 bytes, and one of a live box's size: the same bytes as Windows, and each opens the other's.
         var same = 0;
         var crossed = 0;
         var refused = 0;
@@ -222,7 +210,6 @@ internal static class WineCryptoTests
             if (OwnGcm.Decrypt(key, nonce, sysCipher, sysTag, byOwn, associated) && byOwn.SequenceEqual(plain) && bySystem.SequenceEqual(plain))
                 crossed++;
 
-            // One bit changed anywhere, in the cipher, the tag or the associated data: refused.
             var bent = (byte[])ownTag.Clone();
             bent[length % 16] ^= 0x10;
             var bentAssociated = associated.Length > 0 ? (byte[])associated.Clone() : [1];
@@ -239,7 +226,6 @@ internal static class WineCryptoTests
         t.Check($"own AES-GCM: {crossed} of {lengths.Length} open with the other's", crossed == lengths.Length);
         t.Check($"own AES-GCM: {refused} of {lengths.Length} refuse one changed bit in the tag, the associated data or the cipher", refused == lengths.Length);
 
-        // How long a live box takes.
         var (liveKey, liveNonce, livePlain, liveCipher, liveTag) = (RandomNumberGenerator.GetBytes(32), RandomNumberGenerator.GetBytes(12), new byte[320], new byte[320], new byte[16]);
         var watch = Stopwatch.StartNew();
         for (var k = 0; k < 200; k++)
@@ -343,9 +329,6 @@ internal static class WineCryptoTests
         }
     }
 
-    // Private keys found once with Entwine's own and held to Windows here: the edges where a byte of zeros must be kept.
-    // The first gives a public key whose x starts with 00, the second one whose y does; the third, with the fourth's
-    // public key, a shared value that starts with 00.
     private static readonly string[] Edges =
     [
         "c3e2d821610fa28e24d503da78b77a3099f4700d2530ad25360072111f2dbfc5",
@@ -356,7 +339,6 @@ internal static class WineCryptoTests
 
     private static void AgainstWindows(T t)
     {
-        // Counted side by side on half the processor's threads: the arithmetic is slow and every round stands alone.
         const int rounds = 2000;
         const int sameKeys = 0, reread = 1, sameShared = 2, sameSecret = 3, zeroShared = 4, zeroKeys = 5;
         var counts = new int[6];
@@ -369,26 +351,22 @@ internal static class WineCryptoTests
                     Interlocked.Increment(ref counts[which]);
             }
 
-            // Windows makes one key, Entwine's own the other.
             using var windows = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
             var windowsPublic = windows.ExportSubjectPublicKeyInfo();
             var windowsScalar = windows.ExportParameters(true).D!;
             var ownScalar = P256.NewScalar();
             using var own = PairKey.OfScalar(ownScalar);
 
-            // Public keys: each works out the other's from its private key, to the byte, and reads the other's back unchanged.
             Count(sameKeys, P256.PublicKey(windowsScalar).SequenceEqual(windowsPublic) && WindowsPublic(ownScalar).SequenceEqual(own.PublicKey));
             var (x, y) = P256.Read(windowsPublic);
             Count(reread, P256.Encode(x, y).SequenceEqual(windowsPublic));
             Count(zeroKeys, windowsPublic[27] == 0 || windowsPublic[59] == 0 || own.PublicKey[27] == 0 || own.PublicKey[59] == 0);
 
-            // The shared value, each side with its own key and the other's public key.
             var byWindows = PairKey.SystemAgree(windows, own.PublicKey);
             var byOwn = own.Agree(windowsPublic);
             Count(sameShared, byOwn.Length == 32 && byOwn.SequenceEqual(byWindows));
             Count(zeroShared, byOwn[0] == 0);
 
-            // And what pairing makes of it, one side Windows and the other Entwine's own: the same secret and words.
             var (nonceA, nonceB) = (RandomNumberGenerator.GetBytes(16), RandomNumberGenerator.GetBytes(16));
             var (secretA, wordsA) = PairCrypto.Agree(own, own.PublicKey, nonceA, windowsPublic, nonceB, Aria, Mira);
             var (secretB, wordsB) = PairCrypto.Agree(PairKey.Of(windows), windowsPublic, nonceB, own.PublicKey, nonceA, Mira, Aria);
@@ -401,7 +379,6 @@ internal static class WineCryptoTests
         t.Check($"against Windows: {counts[sameShared]} of {rounds} give the same shared value both ways ({counts[zeroShared]} started with 00)", counts[sameShared] == rounds);
         t.Check($"against Windows: {counts[sameSecret]} of {rounds} give the same pair secret and words with one side each ({seconds:F1} s for all)", counts[sameSecret] == rounds);
 
-        // The edges, found once and kept: they must not wait for luck.
         var edges = Edges.Select(Hex).ToArray();
         var edgeChecks = edges.Length == 4
                          && P256.PublicKey(edges[0])[27] == 0 && P256.PublicKey(edges[0]).SequenceEqual(WindowsPublic(edges[0]))
@@ -445,7 +422,7 @@ internal static class WineCryptoTests
         return until();
     }
 
-    /// <summary> Two plugins pair through a mailbox in memory, each with its own keys or the system's. Both sessions are left at the words. </summary>
+    /// <summary> Two plugins pair through a mailbox in memory, each with its own keys or the system's. </summary>
     private static (PairingSession A, PairingSession B, bool Done) Pair(bool ownA, bool ownB)
     {
         var box = new MemoryMailbox();
@@ -503,8 +480,6 @@ internal static class WineCryptoTests
             t.Check("boxes: both on Entwine's own", BoxesCross(both.A.Secret!, ownLocks: true, ownOpens: true));
         }
 
-        // The keys and nonces every version has been held to since pairing came (see PairingTests): with Entwine's own key
-        // on one side, the same promise, secret and words, so a Linux player pairs with every Windows version.
         var knownScalarA = Hex("3559cf303a541226d462851367d41be06699e4a98d9202ca6455f136bed842d1");
         using var knownB = ECDiffieHellman.Create(new ECParameters
         {
@@ -546,7 +521,6 @@ internal static class WineCryptoTests
         }
     }
 
-    // NTE_NOT_SUPPORTED: what Wine's ncrypt answers when asked for an ECDH key.
     private const int NotSupported = unchecked((int)0x80090029);
 
     /// <summary> An attempt against a key and promise left at the meeting place, as the other side's. </summary>
@@ -560,7 +534,7 @@ internal static class WineCryptoTests
         return new PairingSession(change?.Invoke(box) ?? box, RandomNumberGenerator.GetBytes(32), Aria, Mira, "Mira Sol", "Twintania");
     }
 
-    /// <summary> Runs an attempt until it fails by itself or reaches the words, four seconds at most. False when something escaped it. </summary>
+    /// <summary> Runs an attempt until it fails by itself or reaches the words, four seconds at most. </summary>
     private static bool RunUntilDone(PairingSession session)
     {
         using var stop = new CancellationTokenSource();
@@ -583,7 +557,6 @@ internal static class WineCryptoTests
         using var other = PairKey.MakeOwn();
         const string madeNoSense = "What came back from the mailbox made no sense. Press Pair again.";
 
-        // The system cannot make a key, as Wine's ncrypt cannot: the check at the first press says so, and Entwine's own is used.
         SystemCrypto.Reset();
         PairKey.SystemMaker = () => throw new CryptographicException(NotSupported);
         var from = Mark();
@@ -595,7 +568,6 @@ internal static class WineCryptoTests
         var asLinux = Pair(ownA: false, ownB: false);
         t.Check("no key from the system: a whole pairing goes through on Entwine's own", Same(asLinux) && asLinux.A.UsedOwnKeys && asLinux.B.UsedOwnKeys);
 
-        // The system makes keys but cannot agree: the same.
         SystemCrypto.Reset();
         PairKey.SystemMaker = () => new NoAgreement();
         from = Mark();
@@ -603,8 +575,6 @@ internal static class WineCryptoTests
         t.Check("no agreement from the system: Entwine's own is used, and the log says why",
             keys == CryptoSource.Own && Since(from).Any(line => line.Contains("P-256 key exchange does not work (CryptographicException: ") && line.Contains("(0x80090029)")));
 
-        // The system passed its check, then fails in use when the keys are agreed: the attempt ends with the same words as
-        // before for the user, the log says what failed and where, and the next attempt is on Entwine's own.
         SystemCrypto.Reset();
         PairKey.SystemMaker = null;
         _ = SystemCrypto.Keys;
@@ -621,7 +591,6 @@ internal static class WineCryptoTests
         var again = Against(other.PublicKey);
         t.Check("the system fails in use: pressing Pair again works, on Entwine's own", RunUntilDone(again) && again.Stage == PairingStage.Compare && again.UsedOwnKeys);
 
-        // The system passed its check, then cannot make a key at the press: that attempt goes on with Entwine's own.
         SystemCrypto.Reset();
         PairKey.SystemMaker = null;
         _ = SystemCrypto.Keys;
@@ -634,7 +603,6 @@ internal static class WineCryptoTests
         SystemCrypto.Reset();
         _ = SystemCrypto.Keys;
 
-        // A key that is no point: the same words for the user as before, and the log says why.
         var offCurve = (byte[])other.PublicKey.Clone();
         offCurve[^1] ^= 1;
         from = Mark();
@@ -643,7 +611,6 @@ internal static class WineCryptoTests
         t.Check("a key off the curve: the log says so",
             Since(from).Any(line => line == "pairing: with Mira Sol it went wrong while agreeing on the secret: CryptographicException: The point of this key is not on the curve. (0x80131501)"));
 
-        // Something nobody thought of: the same words as before for the user, and the log has the rest.
         from = Mark();
         var odd = Against(other.PublicKey, box =>
         {
@@ -655,7 +622,6 @@ internal static class WineCryptoTests
         t.Check("something unexpected: the log has its type, message and step",
             Since(from).Any(line => line == "pairing: with Mira Sol it went wrong while waiting for their promise: InvalidOperationException: Something odd. (0x80131509)"));
 
-        // Nothing in any of it is a key's point or a secret.
         var all = Since(0);
         var secretHex = new[] { other.PublicKey[27..], asLinux.A.Secret ?? [] }.Select(Convert.ToHexString).ToArray();
         t.Check($"the log: {all.Count} lines from these checks, none with a key or a secret in it",

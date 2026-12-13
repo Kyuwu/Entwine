@@ -6,30 +6,16 @@ using System.Numerics;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Walking hand in hand with a companion, a held elbow that has to go round where a shoulder lets it be swings round
-/// over several frames, never in one: the companion's 32 walking and drifting scenes (<see cref="ArmScenes.Companions"/>)
-/// at 60 and 144 frames a second. The look-ahead a held elbow takes past a narrow stretch of the shoulder
-/// (LinkEngine.CrossAhead) is left out walking hand in hand, where it would make the elbow cross 50 to 70 mm in a single
-/// frame.
-/// Run: Entwine.Tests.exe only walkelbow, or "walkelbow [word] [fps=60,144]" for the scenes one by one.
-/// </summary>
+/// <summary> Walking hand in hand with a companion, a held elbow that has to go round where a shoulder lets it be swings round over several frames, never in one. </summary>
 internal static class WalkElbowTests
 {
-    /// <summary>
-    /// The most the elbow may move beyond the animation in a sixtieth of a second, less what the two bodies turning and
-    /// parting move a held hand (the arm scan's own step, <see cref="ArmScan.Worst.ElbowStep"/>), in millimetres: at 60
-    /// and at 144 frames a second. Two frames at 144 make up that sixtieth.
-    /// </summary>
+    /// <summary> The most the elbow may move beyond the animation in a sixtieth of a second. </summary>
     private const float ScanMost60 = 45f, ScanMost144 = 55f;
 
-    /// <summary>
-    /// At 144 frames a second, the most the elbow may move beyond the animation in a single frame while both hands of a
-    /// pair hold firmly (over half), in millimetres. At 60 a body turning while it holds moves a held arm about as far.
-    /// </summary>
+    /// <summary> At 144 frames a second, the most the elbow may move beyond the animation in a single frame while both hands of a pair hold firmly (over half), in millimetres. </summary>
     private const float FrameMost144 = 45f;
 
-    /// <summary> A kick: a frame the elbow moves over this many millimetres beyond the animation, and over <see cref="KickTimes"/> times what it moved the frame before. Shown, not held to a limit. </summary>
+    /// <summary> A kick: a frame the elbow moves over this many millimetres beyond the animation, and over <see cref="KickTimes"/> times what it moved the frame before. </summary>
     private const float KickFrom = 20f, KickTimes = 3f;
 
     internal sealed record Result(float Fps, float Worst, string Where, int Kicks, float Scan, string ScanWhere, List<(string Scene, float Worst, int Kicks, float Scan)> Scenes);

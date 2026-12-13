@@ -5,11 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A body giving under a hand: what is soft gives under a pat and goes along with a hold, a head nods under a pat,
-/// and all of it comes back to exactly where the animation has it. "One" stands at the origin facing +Z and does the
-/// petting; "Two" is the body that gives.
-/// </summary>
+/// <summary> A body giving under a hand: what is soft gives under a pat and goes along with a hold. </summary>
 internal static class GiveTests
 {
     private const int Right = 0;
@@ -94,7 +90,6 @@ internal static class GiveTests
 
     private static void ABodyWithoutSoftBones(T t)
     {
-        // The game's own bodies have no bones for the buttocks: the hand lands all the same, and nothing else moves.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.36f), 0f, plain: true);
         var (world, a, b) = Scene(one, two, PartTemplates.Butt);
@@ -116,7 +111,6 @@ internal static class GiveTests
         world.Run(200);
         t.Check("plain body: and it all comes back to rest", b.Give.Count == 0 && two.PoseIsUntouched(out _) && one.PoseIsUntouched(out _));
 
-        // A pet there moves nothing at all.
         hand.Asked = Ask(b, "Right buttock", ActKind.Tap);
         leaned = 0f;
         for (var frame = 0; frame < 120; frame++)
@@ -144,7 +138,6 @@ internal static class GiveTests
             landed |= world.Engine.Landed.Count > 0;
             nod = MathF.Max(nod, Turned(two, "j_kao"));
 
-            // The face goes down and forward when a head nods: toward One, who stands at lower z.
             forward = MathF.Min(forward, SceneKit.Off(two, "j_f_face", 1).Z);
         }
 
@@ -160,7 +153,6 @@ internal static class GiveTests
         var (world, a, b) = Scene(one, two, PartTemplates.Cheeks);
         var hand = a.Hands[Right];
 
-        // Two's left cheek is on One's right. A pat, asked for as firmly as can be, toward Two's own right.
         hand.Asked = Ask(b, "Left cheek", ActKind.Tap, 1f, new Vector2(-1f, 0f), strokes: 1);
         var turned = 0f;
         var cheek = 0f;
@@ -178,10 +170,7 @@ internal static class GiveTests
         t.Check("face: and the head comes back", b.Give.Count == 0 && two.PoseIsUntouched(out _));
     }
 
-    /// <summary>
-    /// What a hit does to a body, asked of the engine straight: the springs a pat uses, at full strength. Nothing in the
-    /// plugin hits that hard now, but other things may come to (a plug arriving, say), so it has to keep working.
-    /// </summary>
+    /// <summary> What a hit does to a body, asked of the engine straight: the springs a pat uses, at full strength. </summary>
     private static void AnImpact(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -239,7 +228,6 @@ internal static class GiveTests
             world.Frame();
         }
 
-        // Two's own left is toward -X in the world, as it faces back at One.
         var off = SceneKit.Off(two, "j_f_hoho_l", 1);
         var scale = two.Now("j_f_hoho_l", 1).Scale;
         t.Check($"pinch: a cheek held and pulled goes along a little ({off.X * 100f:F1} cm), and is not made bigger or smaller",
@@ -268,14 +256,12 @@ internal static class GiveTests
         t.Check($"tail: held and pulled aside, it bends that way, more the further along ({nearBase * 100f:F1} cm near its base, {tip * 100f:F1} cm at the tip)",
             hand.Act is { Phase: ActPhase.Held } && b.Give.Count >= 4 && tip > 0.03f && tip > nearBase * 2f && SceneKit.Off(two, "n_sippo_a").Length() < 1e-5f);
 
-        // Let go: the tip is the last to come back.
         hand.Asked = null;
         world.Run(12);
         var tipLater = MathF.Abs(SceneKit.Off(two, "n_sippo_e").X);
         world.Run(400);
         t.Check("tail: let go, it swings back and comes to rest", tipLater > 0.001f && b.Give.Count == 0 && two.PoseIsUntouched(out _));
 
-        // A body without a tail simply has no such place.
         using var three = FakeCharacter.Soft(new Vector3(0f, 0f, 0.40f), 0f, plain: true);
         var (_, _, c) = Scene(one, three, PartTemplates.Tail);
         t.Check("tail: a body without one has no such place", c.Spots.Where(s => s.Setup.Template == PartTemplates.Tail).All(s => !s.Found && s.NotOnBody));

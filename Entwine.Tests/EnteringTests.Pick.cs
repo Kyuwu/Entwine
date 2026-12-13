@@ -8,15 +8,7 @@ using Entwine.Windows;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The socket picked in intimate mode's menu, on the made-up skeletons: Aria's plug in Brio, who is bent over in front
-/// of it with both openings in its reach, one above the plug's line and one below. Picked, the plug goes over to the
-/// other one the way a plug changes sockets (out of the one first, its opening closing as usual, then into the other,
-/// which opens), smoothly at 30, 60 and 144 fps, and stays with it: through a redraw, after slipping out and coming
-/// back, until the pick is taken away. One out of reach moves nothing; one in reach for only part of each stroke of the
-/// hips is gone over to all the same, and kept, without the menu's line coming and going. A tongue, and a body without
-/// adult content, never go by a pick. Part of the checks run with the word "sockets".
-/// </summary>
+/// <summary> The socket picked in intimate mode's menu, on the made-up skeletons. </summary>
 internal static partial class EnteringTests
 {
     /// <summary> A body bent forward at the hips by this many degrees, its legs left standing: on all fours, as seen from behind. </summary>
@@ -68,11 +60,7 @@ internal static partial class EnteringTests
         PickBackAfterAway(t);
     }
 
-    /// <summary>
-    /// Going over to the picked anus, Brio steps away until the plug is out, and comes back: the plug goes straight
-    /// into the anus, never into the vagina first. At three frame rates, stepping away at four moments of the change,
-    /// and coming back either in a glide or with the vagina in reach a moment before the anus.
-    /// </summary>
+    /// <summary> Going over to the picked anus, Brio steps away until the plug is out, and comes back: the plug goes straight into the anus, never into the vagina first. </summary>
     private static void PickBackAfterAway(T t)
     {
         var detours = new List<string>();
@@ -91,13 +79,11 @@ internal static partial class EnteringTests
                 world.Run((int)((0.05f + moment / 2 * 0.1f) * fps), dt);
                 var changing = plug.Changing;
 
-                // 50 cm farther until the plug is out.
                 body.Place(BehindAt(0.54f), 0f, 1f);
                 for (var k = 0; k < (int)(3f * fps) && plug.Target != null; k++)
                     world.Frame(dt);
                 var wasOut = plug.Target == null;
 
-                // Back in a glide; or first 10 cm higher, where only the vagina is in reach, for 0.1 s, then down in 0.2 s.
                 var seen = new List<string>();
                 var last = plug.Target;
                 void Note()
@@ -165,7 +151,6 @@ internal static partial class EnteringTests
         t.Check($"pick at {fps:F0} fps: bent over in front of the plug, both openings in reach, the plug goes into the vagina by itself ({plug.Depth * 100f:F1} cm in)",
             ReferenceEquals(plug.Target, vagina) && plug.Weight > 0.99f && plug.Depth > 0.05f && LinkEngine.SocketsFor(a, b) is { Both: true, In: SocketPick.Vagina, VaginaInReach: true, AnusInReach: true });
 
-        // The anus picked: frame by frame, how far each bone of the plug moves and how that changes.
         a.Pick = SocketPick.Anus;
         a.PickIn = b;
         var steps = new Steps(plugBody, PlugBones.Skip(1).Select(n => (n, 0)).ToArray());
@@ -205,7 +190,6 @@ internal static partial class EnteringTests
         t.Check($"pick at {fps:F0} fps: the two never mix: the last frame before it takes the anus it is where the animation has it, to within {fromAnimation * 1000f:F2} mm",
             fromAnimation < 0.0005f);
 
-        // It stays: Brio steps away until it is out, and back; the plug goes back into the anus, not the vagina.
         GlideBehind(world, body, 0.04f, 0.40f, 0.6f, fps);
         world.Run((int)(1.5f * fps), dt);
         var outNow = plug.Target == null;
@@ -214,15 +198,12 @@ internal static partial class EnteringTests
         t.Check($"pick at {fps:F0} fps: out and back, it goes into the anus again ({(outNow ? "it was out" : "it never came out")}, now in {plug.Target?.Setup.Name ?? "nothing"})",
             outNow && ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f);
 
-        // Brio drawn anew for 0.45 s: still in the anus after.
         world.Away.Add(body);
         world.Run((int)(0.45f * fps), dt);
         world.Away.Remove(body);
         world.Run((int)(1.5f * fps), dt);
         t.Check($"pick at {fps:F0} fps: Brio drawn anew for 0.45 s: still in the anus", ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f);
 
-        // The pick taken away (the mode ended): it stays where it is, and after slipping out it goes into whichever is
-        // nearest again, the vagina, as without a pick.
         (a.Pick, a.PickIn) = (SocketPick.None, null);
         world.Run((int)(1f * fps), dt);
         var stayed = ReferenceEquals(plug.Target, anus);
@@ -236,7 +217,6 @@ internal static partial class EnteringTests
 
     private static void OutOfReachMovesNothing(T t)
     {
-        // Facing each other, the anus is behind Brio's body: out of the plug's reach.
         float[] Run(bool pick, out Member a, out Member b, out bool changing)
         {
             using var plugBody = PlugBody(Vector3.Zero, 0f);
@@ -270,7 +250,6 @@ internal static partial class EnteringTests
 
     private static void NeverWithoutAdultOrForATongue(T t)
     {
-        // Adult content off: nothing links, pick or not; the pose is as the animation has it.
         {
             using var plugBody = PlugBody(Vector3.Zero, 0f);
             using var body = Bent(Body(BehindAt(0.04f), 0f), 80f);
@@ -287,7 +266,6 @@ internal static partial class EnteringTests
             t.Check("pick: with adult content off, nothing at all is moved, picked or not", untouched && a.Plugs[0].Weight == 0f && LinkEngine.SocketsFor(a, b).In == SocketPick.None);
         }
 
-        // A tongue in a mouth with the anus picked on its body: it stays in the mouth.
         {
             using var tongueBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
             using var body = Body(new Vector3(0, 0, 0.21f), 180f);
@@ -311,14 +289,12 @@ internal static partial class EnteringTests
         b.Setup.Sockets![0].Name = "Front opening";
         var named = LinkEngine.SocketsFor(a, b);
 
-        // The anus switched off on Brio's side: nothing to pick between.
         b.Setup.Sockets![1].Enabled = false;
         world.Run(10);
         var one = LinkEngine.SocketsFor(a, b);
         b.Setup.Sockets![1].Enabled = true;
         world.Run(10);
 
-        // Brio takes no part in adult content (drawn as a Lalafell): nothing either.
         b.NoAdult = true;
         var small = LinkEngine.SocketsFor(a, b);
         b.NoAdult = false;
@@ -326,7 +302,6 @@ internal static partial class EnteringTests
         t.Check($"pick: the menu is told the sockets by their own names (\"{named.Vagina}\", \"{named.Anus}\"), and nothing with one of the two off or a body without adult content",
             named is { Vagina: "Front opening", Anus: "Anus", In: SocketPick.Vagina } && !one.Both && small == default && LinkEngine.SocketsFor(b, a) == default);
 
-        // A plug made before parts had names is told from its bones once, not every time: the menu asks every frame.
         var plug = a.Plugs[0];
         var template = plug.Setup.Template;
         plug.Setup.Template = string.Empty;
@@ -340,16 +315,10 @@ internal static partial class EnteringTests
         world.Run(1);
     }
 
-    // ---- a picked socket at the edge of reach ----
-
     /// <summary> What one press for the anus at the edge of reach came to. </summary>
     private sealed record EdgeRun(PickResult Press, bool StartedInVagina, float OverAfter, int Changes, bool StayedOn, SocketPick PickAtEnd, bool InAnusAtEnd, int LineChanges, float Kick, float Speed);
 
-    /// <summary>
-    /// Brio bent over and raised so far that his anus is in the plug's reach for only part of each stroke of Aria's
-    /// hips; intimate mode run as the plugin runs it, Aria pressing for the anus at the first frame the menu takes it,
-    /// then 20 s of strokes.
-    /// </summary>
+    /// <summary> Brio bent over and raised so far that his anus is in the plug's reach for only part of each stroke of Aria's hips. </summary>
     private static EdgeRun PlayEdge(float fps, float raise, float stroke, float hertz)
     {
         var dt = 1f / fps;
@@ -412,8 +381,6 @@ internal static partial class EnteringTests
                 run.LineChanges == 0 && run.Kick < 6f);
         }
 
-        // Strokes of 2, 4 and 6 cm, 0.5 to 2 times a second, the anus 4.5 to 8 cm higher than the plug's line: wherever the
-        // menu takes the press, the plug ends in the anus and stays, never half out of both.
         var rows = new List<string>();
         var (kinds, taken, over, stuck, moved) = (0, 0, 0, 0, 0);
         foreach (var hertz in new[] { 0.5f, 0.8f, 1.2f, 2.0f })
@@ -448,10 +415,7 @@ internal static partial class EnteringTests
             taken >= 20 && over == taken && stuck == 0 && moved == 0);
     }
 
-    /// <summary>
-    /// Halfway over to the anus, Brio's body jumps 10 cm up, out of reach of the anus, for 2 s, and comes back: the plug
-    /// never takes the anus while it is away, goes back into the vagina, and over to the anus once it is back.
-    /// </summary>
+    /// <summary> Halfway over to the anus, Brio's body jumps 10 cm up, out of reach of the anus, for 2 s, and comes back. </summary>
     private static void PickGoesAway(T t)
     {
         foreach (var fps in new[] { 30f, 144f })
@@ -520,7 +484,6 @@ internal static partial class EnteringTests
         for (var k = 0; k < (int)(3f * fps); k++)
             Thrust();
 
-        // The press goes through at the first frame within 2 s the menu takes it.
         var plug = a.Plugs[0];
         var anus = b.Sockets[1];
         var pressable = false;

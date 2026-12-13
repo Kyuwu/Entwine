@@ -4,13 +4,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The pace of intimate mode on the game's own animation speed (PaceModel), against a made-up game: three characters
-/// with one speed each, a game that works its speeds out anew every frame, every tenth frame or never, and other
-/// tools that write over them. What a character plays at must always be the game's own value times the pace, however
-/// long it runs; the game's own value must go back exactly; and a character that is not one of the two must never be
-/// written to.
-/// </summary>
+/// <summary> The pace of intimate mode on the game's own animation speed (PaceModel), against a made-up game. </summary>
 internal static class PaceTests
 {
     public static void Run(T t)
@@ -27,8 +21,6 @@ internal static class PaceTests
         ComingAndGoing(t);
         Contest(t);
     }
-
-    // ---- the made-up game ----
 
     private sealed class Body
     {
@@ -70,11 +62,7 @@ internal static class PaceTests
         public bool Still(nint place, ulong mark) => At.TryGetValue(place, out var body) && body.There && body.Mark == mark;
     }
 
-    /// <summary>
-    /// The user, the partner and a bystander, and a frame as the game has it: first the game works speeds out anew
-    /// (when it does) and Entwine's hook runs after it, then the animations play at what stands there, then the
-    /// render hook asks for the frame's pace.
-    /// </summary>
+    /// <summary> The user, the partner and a bystander, and a frame as the game has it. </summary>
     private sealed class World
     {
         public const nint OwnAt = 0x1000, PartnerAt = 0x2000, OtherAt = 0x3000;
@@ -162,8 +150,6 @@ internal static class PaceTests
 
     private static string Often(int every) => every switch { 1 => "every frame", 0 => "never", _ => $"every {every} frames" };
 
-    // ---- 10,000 frames ----
-
     /// <summary> A pace that never stops changing, for 10,000 frames; half way the game changes its own speeds. </summary>
     private static void LongRun(T t, int every)
     {
@@ -181,8 +167,6 @@ internal static class PaceTests
         {
             if (k == 5_000)
             {
-                // The game's own speeds change (as a slowing or hastening effect would). A game that never runs its
-                // function has put the new values in by itself.
                 (world.OwnGame, world.PartnerGame) = (1.15f, 0.7f);
                 changedAt = k;
                 if (every == 0)
@@ -192,14 +176,12 @@ internal static class PaceTests
             var speed = 0.85f + 0.45f * MathF.Sin(k * 0.013f) + 0.1f * MathF.Sin(k * 0.21f);
             world.Frame(speed);
 
-            // What the game itself has for the two right now: its new values count from when it next sets them.
             var ownGame = world.Model.Own.Base;
             var partnerGame = world.Model.Partner.Base;
             var pace = PaceModel.Clamp(before);
             var ok = Same(world.OwnShown, ownGame * pace) && Same(world.PartnerShown, partnerGame * pace);
             if (!ok && every == 0 && k == changedAt)
             {
-                // Set by the game past the hook: seen and put right within the frame, shown unpaced for that one.
                 late++;
             }
             else if (!ok)
@@ -208,7 +190,6 @@ internal static class PaceTests
                 worst = MathF.Max(worst, MathF.Max(MathF.Abs(world.OwnShown - ownGame * pace), MathF.Abs(world.PartnerShown - partnerGame * pace)));
             }
 
-            // The remembered value is the game's own, never one of Entwine's.
             var due = every == 0 || changedAt < 0 || (k / Math.Max(every, 1) * Math.Max(every, 1)) >= changedAt;
             var expectOwn = changedAt >= 0 && due ? 1.15f : 1f;
             var expectPartner = changedAt >= 0 && due ? 0.7f : 0.9f;
@@ -251,7 +232,6 @@ internal static class PaceTests
         t.Check($"pace: a game that runs its function and leaves the speed as it finds it: the pace is applied once, not again each time ({wrong} of 10,000 frames off, x{world.Own.Speed:G6})",
             wrong == 0 && Same(world.Model.Own.Base, 1f));
 
-        // And with a pace that moves: still never a value read back and multiplied.
         var moving = new World { GameLeavesAlone = true };
         var worst = 0f;
         for (var k = 0; k < 10_000; k++)
@@ -267,8 +247,6 @@ internal static class PaceTests
         t.Check("pace: and the game's own speed goes back exactly", Same(moving.Own.Speed, 1f) && Same(moving.Partner.Speed, 0.9f));
     }
 
-    // ---- a one-off emote ----
-
     private static void OneOff(T t)
     {
         foreach (var every in new[] { 1, 10, 0 })
@@ -277,7 +255,6 @@ internal static class PaceTests
             world.Run(1f, 0.4f);
             var paced = Same(world.Partner.Speed, 0.9f * 0.4f) && Same(world.Own.Speed, 0.4f);
 
-            // The partner plays an emote that is over by itself.
             world.PartnerPaced = false;
             world.Run(PaceModel.EaseFor * 0.5f, 0.4f);
             var half = world.Partner.Speed;
@@ -295,18 +272,13 @@ internal static class PaceTests
                 paced && half > 0.9f * 0.4f + 0.05f && half < 0.9f - 0.05f && back && alone && ownKept && again);
         }
 
-        // Not looping at all, from the start: never written.
         var still = new World { PartnerPaced = false };
         still.Run(3f, 0.4f);
         t.Check("pace: a character that never loops is never written to", still.Partner.Writes == 0 && Same(still.Partner.Speed, 0.9f) && Same(still.Own.Speed, 0.4f));
     }
 
-    // ---- the same at any frame rate ----
-
     private static void SameCurve(T t)
     {
-        // The partner starts a one-off emote at 1 s and is back in the loop at 2 s; the pace is x0.4 throughout.
-        // At every frame of each rate, what it plays at is on one curve of the time alone.
         static float Curve(float seconds)
         {
             var u = seconds < 1f ? Math.Clamp(seconds / PaceModel.EaseFor, 0f, 1f)
@@ -325,7 +297,6 @@ internal static class PaceTests
                 var marks = new List<float>();
                 for (var k = 1; k <= 3 * fps; k++)
                 {
-                    // The frame that ends at k / fps seconds. The emote shows from the first frame after 1 s.
                     world.PartnerPaced = k <= fps || k > 2 * fps;
                     world.Frame(0.4f);
                     worst = MathF.Max(worst, MathF.Abs(world.Partner.Speed - Curve(k / (float)fps)));
@@ -345,24 +316,19 @@ internal static class PaceTests
         t.Check($"pace: at the same moments, 30, 60 and 144 fps show the same speed (at most {apart:G3} apart over {at[30].Count} moments)", apart < 2e-4f);
     }
 
-    // ---- nobody but the two ----
-
     private static void OnlyTheTwo(T t)
     {
-        // The game's function runs for everybody; only the two are ever written.
         var world = new World();
         for (var k = 0; k < 600; k++)
             world.Frame(0.55f);
         t.Check($"pace: the game's function runs for a third character 600 times: never written, never even read ({world.Other.Writes} writes, {world.Other.Reads} reads)",
             world.Other.Writes == 0 && world.Other.Reads == 0);
 
-        // The same place with somebody else in it now (the mark differs), with a speed of their own: not touched from the game's side.
         var partnerWrites = world.Partner.Writes;
         world.Partner.Speed = 1.2f;
         var stranger = world.Model.Game(World.PartnerAt, World.OtherMark, world.Game);
         t.Check("pace: a call for one of the two places with another character in it changes nothing", !stranger && Same(world.Partner.Speed, 1.2f) && world.Partner.Writes == partnerWrites);
 
-        // The partner is another character now: the one before gets its own speed back at once and is left alone.
         world.PartnerAs = new PaceWho(World.OtherAt, 9, 300, World.OtherMark, true);
         world.Frame(0.55f);
         var writes = world.Partner.Writes;
@@ -371,20 +337,17 @@ internal static class PaceTests
         t.Check("pace: with another partner, the one before has the game's own speed back within the frame and is not written again",
             restored && world.Partner.Writes == writes && Same(world.Partner.Speed, 0.9f) && Same(world.Other.Speed, 0.55f));
 
-        // Nobody at all: both go back.
         world.OwnAs = PaceWho.Nobody;
         world.PartnerAs = PaceWho.Nobody;
         world.Frame(0.55f);
         t.Check("pace: with nobody handed in, everybody has the game's own speed back and nobody is tracked",
             Same(world.Own.Speed, 1f) && Same(world.Other.Speed, 1f) && !world.Model.Tracking);
 
-        // The same character handed in twice: the second sits out.
         var twice = new World();
         twice.PartnerAs = new PaceWho(World.OwnAt, 0, 100, World.OwnMark, true);
         twice.Run(1f, 0.5f);
         t.Check("pace: the same character in both places is paced once, not twice", Same(twice.Own.Speed, 0.5f) && !twice.Model.Partner.Named && twice.Partner.Writes == 0);
 
-        // A change of zone: forgotten, nothing written, whatever stands there.
         var zone = new World();
         zone.Run(1f, 0.4f);
         var before = zone.Game.Writes;
@@ -394,7 +357,6 @@ internal static class PaceTests
         t.Check("pace: a change of zone forgets both without a single write, and nothing is given back after it either",
             zone.Game.Writes == before && !zone.Model.Tracking && Same(zone.Own.Speed, 0.4f));
 
-        // The character is gone and somebody else is where it was: giving back writes nothing there.
         var gone = new World { Every = 0 };
         gone.Run(1f, 0.4f);
         gone.Partner.Mark = 0x0000_0007_2000_0000;
@@ -405,18 +367,12 @@ internal static class PaceTests
             gone.Game.Writes == before && Same(gone.Partner.Speed, 0.9f * 0.4f) && Same(gone.Own.Speed, 0.4f));
     }
 
-    // ---- other tools ----
-
     private static void OtherTools(T t)
     {
         foreach (var every in new[] { 1, 10, 0 })
         {
             foreach (var toolLast in new[] { true, false })
             {
-                // Another tool freezes the user's animation: a speed of 0. It hooks the same function of the game and
-                // puts its 0 back after each time the game sets the speed; its hook runs after Entwine's, or before
-                // it (then Entwine finds the 0 as if the game had set it). Where the game never runs the function,
-                // the tool has written its 0 once, past everything.
                 var world = new World { Every = every };
                 world.Run(1f, 0.55f);
                 world.Own.Speed = 0f;
@@ -433,12 +389,10 @@ internal static class PaceTests
                     kept &= world.Own.Speed == 0f && world.OwnShown == 0f;
                 }
 
-                // Entwine's hook may write its paced value before the tool's hook puts the 0 back; past that, never.
                 var wrote = world.Own.Writes - ownWrites;
                 var partnerPaced = Same(world.Partner.Speed, 0.9f * 0.55f);
                 var calm = !world.Model.Contested && !world.Model.Fault;
 
-                // The tool lets go: the game's own speed is back, and with it the pace.
                 world.AfterHook = null;
                 world.OwnGame = 1f;
                 if (every == 0)
@@ -451,7 +405,6 @@ internal static class PaceTests
             }
         }
 
-        // Another tool sets its own speed once; the pace goes on top of it, and its value is what stays at the end.
         var tool = new World { Every = 0 };
         tool.Run(1f, 0.5f);
         tool.Own.Speed = 0.8f;
@@ -464,7 +417,6 @@ internal static class PaceTests
         t.Check("pace: a speed another tool sets is taken as it is and paced from there (also one that plays backwards), and is what stays in the end",
             onTop && backwards && Same(tool.Own.Speed, -1f));
 
-        // Somebody writes between Entwine's last write and the give-back: theirs stays.
         var late = new World { Every = 0 };
         late.Run(1f, 0.5f);
         late.Own.Speed = 0.33f;
@@ -472,8 +424,6 @@ internal static class PaceTests
         late.Model.GiveBack(late.Game);
         t.Check("pace: what somebody else wrote last is not written over when the speeds go back", Same(late.Own.Speed, 0.33f) && late.Own.Writes == count && Same(late.Partner.Speed, 0.9f));
     }
-
-    // ---- limits ----
 
     private static void Limits(T t)
     {
@@ -488,13 +438,11 @@ internal static class PaceTests
         t.Check($"pace: never below x{PaceModel.Least} or above x{PaceModel.Most} of the game's own speed, and no number at all is the game's own speed",
             most && least && none && Same(world.Own.Speed, 1f));
 
-        // A pace of exactly 1 (as intimate mode begins): not one write.
         var plain = new World();
         plain.Run(5f, 1f);
         plain.Model.GiveBack(plain.Game);
         t.Check($"pace: at the pace intimate mode begins with (x1), nothing is ever written ({plain.Game.Writes} writes in 300 frames)", plain.Game.Writes == 0);
 
-        // A speed that is none: everything stops, for good, and nothing more is written.
         foreach (var bad in new[] { 4.5f, -4.01f, float.NaN, float.PositiveInfinity })
         {
             var broken = new World { Every = 0 };
@@ -507,7 +455,6 @@ internal static class PaceTests
             broken.HookOnly();
             var quiet = broken.Game.Writes == writes;
 
-            // Whoever hosts it gives back what can be given back: the user's own speed, not the one that made no sense.
             broken.Model.GiveBack(broken.Game);
             t.Check($"pace: a speed of {(float.IsInfinity(bad) ? "infinity" : bad.ToString("G4"))} read from the game switches the whole part off without a write, for good; the other character gets its own speed back",
                 stopped && quiet && Same(broken.Own.Speed, 1f) && (float.IsNaN(bad) ? float.IsNaN(broken.Partner.Speed) : broken.Partner.Speed == bad) && broken.Model.Fault);
@@ -519,7 +466,6 @@ internal static class PaceTests
         edge.Run(1f, 0.5f);
         t.Check("pace: 4 and -4 are still speeds", !edge.Model.Fault && Same(edge.Own.Speed, 2f) && Same(edge.Partner.Speed, -2f));
 
-        // The fastest pace on the fastest speed there can be: what Entwine wrote itself is never taken for a broken game.
         foreach (var (every, leaves) in new[] { (1, false), (1, true), (0, false) })
         {
             var top = new World { Every = every, GameLeavesAlone = leaves, OwnGame = 4f, PartnerGame = -4f };
@@ -531,7 +477,6 @@ internal static class PaceTests
                 held && Same(top.Own.Speed, 4f) && Same(top.Partner.Speed, -4f));
         }
 
-        // From the game's side as well.
         var hooked = new World { Every = 0 };
         hooked.Run(1f, 0.5f);
         hooked.Own.Speed = 17f;
@@ -539,7 +484,6 @@ internal static class PaceTests
         hooked.Model.Game(World.OwnAt, World.OwnMark, hooked.Game);
         t.Check("pace: the same when the game's own function leaves a speed that is none", hooked.Model.Fault && hooked.Game.Writes == before);
 
-        // A frame that takes no time, or no sensible time, changes nothing by itself.
         var odd = new World { Every = 0 };
         odd.Run(1f, 0.5f);
         odd.Model.Frame(new PaceWho(World.OwnAt, 0, 100, World.OwnMark, false), new PaceWho(World.PartnerAt, 5, 200, World.PartnerMark, true), 0.5f, 0f, odd.Game);
@@ -547,11 +491,8 @@ internal static class PaceTests
         t.Check("pace: a frame of no length changes nothing", Same(odd.Own.Speed, 0.5f) && !odd.Model.Fault);
     }
 
-    // ---- not drawn, and the copy in GPose ----
-
     private static void ComingAndGoing(T t)
     {
-        // Not drawn for half a second (a redraw): nothing is read or written meanwhile, and the pace is there again after.
         var world = new World { Every = 0 };
         world.Run(1f, 0.5f);
         var (reads, writes) = (world.Partner.Reads, world.Partner.Writes);
@@ -560,14 +501,12 @@ internal static class PaceTests
         world.Model.Game(World.PartnerAt, World.PartnerMark, world.Game);
         var untouched = world.Partner.Reads == reads && world.Partner.Writes == writes;
 
-        // The game set its own speed while it was away.
         world.Partner.Speed = 0.9f;
         world.PartnerAs = null;
         world.Frame(0.5f);
         t.Check("pace: a character that is not drawn is neither read nor written, also from the game's side; drawn again, it has the pace back within the frame",
             untouched && Same(world.Partner.Speed, 0.9f * 0.5f));
 
-        // GPose: another piece of memory stands for the user. The one before gets its own speed back; the copy starts from its own.
         const nint copyAt = 0x1100;
         const ulong copyMark = 0x0000_00C9_E000_0000;
         var copy = world.Game.Add(copyAt, copyMark, 0.75f);
@@ -581,7 +520,6 @@ internal static class PaceTests
         t.Check("pace: in GPose the copy is paced from its own speed and the character itself has its own back; leaving GPose, the other way round, and neither is written while the other stands for the user",
             swapped && world.Own.Writes == ownWrites + 1 && Same(world.Own.Speed, 0.5f) && Same(copy.Speed, 0.75f));
 
-        // Intimate mode fades out: the pace is back at 1 before the speeds are given back, so nothing jumps.
         var fade = new World();
         fade.Run(1f, 0.4f);
         var last = fade.Own.Speed;
@@ -600,13 +538,10 @@ internal static class PaceTests
             jump < 0.02f && Same(beforeBack, 1f) && Same(fade.Own.Speed, 1f) && Same(fade.Partner.Speed, 0.9f));
     }
 
-    // ---- when it does not hold ----
-
     private static void Contest(T t)
     {
         foreach (var fps in new[] { 30, 144 })
         {
-            // Something sets the user's speed again every frame, past the hook: what Entwine writes is gone by the next frame.
             var world = new World { Every = 0, Fps = fps };
             world.Run(1f, 0.5f);
             var frames = 0;
@@ -630,7 +565,6 @@ internal static class PaceTests
                 world.Model.Tracking == false && frames >= PaceModel.ContestFrames && seconds >= PaceModel.ContestFor - 1e-3f && seconds < PaceModel.ContestFor + 0.1f && quiet && back && !world.Model.Contested);
         }
 
-        // Once in a while is no contest: the game's own value changed, and that is followed.
         var now = new World { Every = 0 };
         now.Run(1f, 0.5f);
         for (var k = 0; k < 2000; k++)
@@ -642,13 +576,11 @@ internal static class PaceTests
 
         t.Check("pace: a speed set by something else every third frame is followed each time and never counts as not holding", !now.Model.Contested && Same(now.Own.Speed, 0.5f));
 
-        // And where the game's function is seen, its setting the speed every frame is no contest at all.
         var seen = new World { Every = 1 };
         seen.Run(60f, 0.5f);
         t.Check($"pace: the game setting its speeds through its function every frame for a minute is no contest ({seen.Model.Unseen} values of unknown origin in {seen.Model.Frames} frames, the function seen {seen.Model.GameCalls} times)",
             !seen.Model.Contested && seen.Model.Unseen == 0 && seen.Model.GameCalls == 2 * (seen.Model.Frames - 1));
 
-        // At the game's own speed there is nothing to hold.
         var even = new World { Every = 0 };
         even.Run(1f, 1f);
         for (var k = 0; k < 600; k++)

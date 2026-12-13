@@ -51,7 +51,7 @@ public sealed class Plugin : IDalamudPlugin
     internal ActInput Acts { get; }
     internal IpcProvider Ipc { get; }
 
-    /// <summary> Entwine's own pairing. Does nothing, and connects to nothing, until the user switches it on. </summary>
+    /// <summary> Entwine's own pairing. </summary>
     internal PairService Pairing { get; }
 
     /// <summary> Pairing in the game itself: the menu entry on players, and the notifications for requests. </summary>
@@ -63,7 +63,7 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> The user's companions: characters made on this computer that are summoned beside them and follow them. </summary>
     internal Companions.CompanionService Companions { get; }
 
-    /// <summary> The toy link to Intiface Central. Connects to nothing until the user switches it on. </summary>
+    /// <summary> The toy link to Intiface Central. </summary>
     internal Toys.ToyService Toys { get; }
 
     /// <summary> Intimate mode's sounds, played by the plugin itself (see Sound.SoundService). </summary>
@@ -72,16 +72,13 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> The companions' emote wheel at the mouse: /entwine wheel, or its key. </summary>
     internal EmoteWheel Wheel { get; }
 
-    /// <summary> Intimate mode: its state, its menu and its look. Does nothing without adult content and its own switch. </summary>
+    /// <summary> Intimate mode: its state, its menu and its look. </summary>
     internal IntimateService Intimate { get; }
 
     /// <summary> Sync and Line up with one partner, with or without intimate mode: the Touch card, the menu's bottom row, /entwine sync and /entwine lineup. </summary>
     internal PartnerTools Tools { get; }
 
-    /// <summary>
-    /// Sets the speed the two characters of intimate mode play their looping animations at, on this computer only.
-    /// When its place in the game is not found it stays out of the game and the pace moves Entwine's own motion only.
-    /// </summary>
+    /// <summary> Sets the speed the two characters of intimate mode play their looping animations at, on this computer only. </summary>
     internal AnimSpeed AnimSpeed { get; }
 
     private readonly WindowSystem windowSystem = new("Entwine");
@@ -96,13 +93,11 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Every key the user chose, for everything but the held keys of petting and holding. </summary>
     internal Hotkeys Hotkeys { get; }
 
-    /// <summary> Nothing of Entwine shows on screen: for pictures and videos. The bodies still move, keys still work. </summary>
+    /// <summary> Nothing of Entwine shows on screen: for pictures and videos. </summary>
     internal bool Hidden { get; private set; }
 
-    // Failures of the upkeep that runs every frame: said once, then at most once a minute (see Faults).
     private readonly Faults faults = new();
 
-    // How many framework updates this plugin has seen, and when it was loaded.
     private int updates;
     private readonly long loadedAt = Environment.TickCount64;
 
@@ -113,20 +108,16 @@ public sealed class Plugin : IDalamudPlugin
     {
         FileLog.Start(PluginInterface.GetPluginConfigDirectory());
 
-        // What the first frames would otherwise stop the game for is done beside it, starting now, before the rest of
-        // the loading (see Warmup).
         Warmup.Start();
 
         Configuration = LoadConfiguration();
         Configuration.Prepare();
 
-        // Gray from the start while the main switch is off; the colour only eases when it is flipped.
         Theme.Snap(Configuration.Enabled);
 
         Tracker = new LinkTracker(Configuration);
         Deformer = new Deformer(this);
 
-        // Which animations are emotes: read beside the game as well, so the first upkeep finds it done or under way.
         System.Threading.Tasks.Task.Run(Deformer.BuildEmotes);
         Pairing = new PairService(Configuration, Deformer, typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "0");
         Toasts = new ToastWindow();
@@ -135,7 +126,6 @@ public sealed class Plugin : IDalamudPlugin
         Sounds = new Sound.SoundService(this);
         Companions = new Companions.CompanionService(this);
 
-        // What the user's companions tell their pairs goes out through pairing; the pairs' come back through it.
         Pairing.CompanionsOut = Companions.SharedCode;
         Pairing.LooksOut = Companions.SharedLooks;
         Overlay = new Overlay(this);
@@ -150,27 +140,18 @@ public sealed class Plugin : IDalamudPlugin
         Wheel = new EmoteWheel(this);
         windowSystem.AddWindow(Wheel);
 
-        // Intimate mode: the deformer steps it, this owns it, and its menu is a window like the others.
         Intimate = new IntimateService(this);
         windowSystem.AddWindow(Intimate.Window);
         Tools = new PartnerTools(this);
 
-        // Sync reads where a body is in its loop and sets the partner's: plain reads and one float, no hook. It
-        // switches itself off for good when the game is not laid out as it expects.
         Tools.LoopGame = new LoopClocks();
 
-        // Its pace sets the speed of the two characters' looping animations. Behind the same switches as the mode:
-        // with Entwine, adult content or the mode's switch off nothing is written, and what was goes back at once.
-        // Nothing of it goes into the game here: its hook is made the first time the mode sets a speed, and is in
-        // the game only while it does.
         AnimSpeed = new AnimSpeed(() => Configuration.Enabled && Configuration.AdultContent && Configuration.IntimateMode);
         Intimate.Pace = AnimSpeed;
 
-        // What's new: shows itself once after an update, see OnFrameworkUpdate.
         changelogWindow = new ChangelogWindow(this);
         windowSystem.AddWindow(changelogWindow);
 
-        // Last, so it draws after the windows it points into and finds where things are this very frame.
         guideWindow = new GuideWindow(this, tab => mainWindow.Show(tab), page => settingsWindow.Show(page));
         windowSystem.AddWindow(guideWindow);
         windowSystem.AddWindow(Toasts);
@@ -178,8 +159,6 @@ public sealed class Plugin : IDalamudPlugin
         serverBar = new ServerBar(this);
         Hotkeys = new Hotkeys(this);
 
-        // The hook finds its place in the game by signature. When that fails it stays out of the game entirely
-        // and the plugin only shows why.
         RenderHook = new RenderHook();
         RenderHook.BeforeOriginal += OnBeforeOriginal;
         RenderHook.AfterPoseEdits += OnAfterPoseEdits;
@@ -207,7 +186,6 @@ public sealed class Plugin : IDalamudPlugin
                           + "Without a name, sync and lineup act on the one you're with, else the nearest within 3 m.",
         });
 
-        // The windows and the overlay are meant for GPose, where plugin windows are hidden by default.
         PluginInterface.UiBuilder.DisableGposeUiHide = true;
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
@@ -220,7 +198,6 @@ public sealed class Plugin : IDalamudPlugin
         if (RenderHook.Failure != null)
             Chat.PrintError($"[Entwine] Switched off: {RenderHook.Failure}");
 
-        // Last, so that a plugin answering "ready" finds everything in place.
         Ipc = new IpcProvider(PluginInterface, Deformer);
         Ipc.AnnounceReady();
     }
@@ -241,10 +218,7 @@ public sealed class Plugin : IDalamudPlugin
         }
     }
 
-    /// <summary>
-    /// Before it had its name this plugin was called Dovetail. Settings saved under that name are taken over the
-    /// first time, so nobody who used it then has to set their characters up again.
-    /// </summary>
+    /// <summary> Before it had its name this plugin was called Dovetail. </summary>
     private static void TakeOverSettingsFromWorkingName()
     {
         var file = PluginInterface.ConfigFile;
@@ -255,7 +229,6 @@ public sealed class Plugin : IDalamudPlugin
         if (!System.IO.File.Exists(old))
             return;
 
-        // The file names its types by the old name; nothing else in it contains that word.
         System.IO.File.WriteAllText(file.FullName, System.IO.File.ReadAllText(old).Replace("Dovetail", "Entwine"));
         FileLog.Write("settings taken over from the working name Dovetail");
     }
@@ -270,14 +243,11 @@ public sealed class Plugin : IDalamudPlugin
         serverBar.Dispose();
         Theme.PushIconFont = null;
 
-        // The toys before anything else: a toy left running is the one thing that must not happen.
         Toys.Dispose();
         Sounds.Dispose();
 
-        // The summoned characters go while the game is still as the plugin knows it.
         Companions.Dispose();
 
-        // First, so that no other plugin calls into a plugin that is half gone.
         Ipc.Dispose();
         Prompts.Dispose();
         Pairing.Dispose();
@@ -285,9 +255,6 @@ public sealed class Plugin : IDalamudPlugin
         Framework.Update -= OnFrameworkUpdate;
         RenderHook.Dispose();
 
-        // After the hook is gone nothing writes any more; put back whatever is still in place.
-        // Poses belong to the game's main thread, so that is where this has to happen. Intimate mode ends with it,
-        // and whatever it changed of an animation's speed goes back.
         try
         {
             if (Framework.IsInFrameworkUpdateThread)
@@ -300,9 +267,6 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(e, "Could not put the bones back while unloading.");
         }
 
-        // Once more in case the game's own thread has not got to it yet: off that thread it only takes the hook out
-        // of the game and writes nothing; the speeds still go back when that thread does get to it. Doing it twice is
-        // safe. Before the log stops, so its last line is kept.
         try
         {
             AnimSpeed.Dispose();
@@ -314,7 +278,6 @@ public sealed class Plugin : IDalamudPlugin
 
         windowSystem.RemoveAllWindows();
 
-        // Settings changed in the last moments, or small ones that wait for a save (the main window open or shut).
         try
         {
             Configuration.Flush();
@@ -327,7 +290,6 @@ public sealed class Plugin : IDalamudPlugin
 
         FileLog.Write("---- plugin unloaded ----");
 
-        // The log writes on a background task; the last lines reach the disk before the plugin goes away.
         FileLog.Stop();
     }
 
@@ -357,7 +319,6 @@ public sealed class Plugin : IDalamudPlugin
             Failed("scene", "Entwine scene upkeep failed.", e);
         }
 
-        // Which companions stand in the user for an emote: their loop then follows the user's by itself.
         try
         {
             Tools.Tick();
@@ -367,12 +328,9 @@ public sealed class Plugin : IDalamudPlugin
             Failed("sync", "Entwine could not look at the companions for Sync.", e);
         }
 
-        // The first time a character is logged in with Entwine, the guide shows itself once.
         if (!Configuration.GuideShown && ClientState.IsLoggedIn && ObjectTable.LocalPlayer != null)
             guideWindow.Start();
 
-        // After an update, what is new shows itself once: never over the guide, and not in the middle of something.
-        // Not in the first second after a load either, when the first frames have the scene and pairing to set up.
         if (Environment.TickCount64 - loadedAt >= NewsNotBefore)
             changelogWindow.OpenWhenDue(guideWindow.IsOpen);
 
@@ -388,7 +346,6 @@ public sealed class Plugin : IDalamudPlugin
 
         try
         {
-            // Pairing starts a frame after the scene's first upkeep, so the two do not land in the same frame.
             if (updates > 1)
             {
                 Pairing.Tick();
@@ -409,7 +366,6 @@ public sealed class Plugin : IDalamudPlugin
             Failed("bar", "Entwine could not update its entry in the server info bar.", e);
         }
 
-        // Settings changed in a window are written here, once they have stood still for a moment.
         try
         {
             Configuration.SaveWhenDue();
@@ -420,10 +376,7 @@ public sealed class Plugin : IDalamudPlugin
         }
     }
 
-    /// <summary>
-    /// Something that runs every frame failed. It is said in both logs the first time, and after that once a minute
-    /// at most, with how often it came in between: a fault that stays must not write a log entry every frame.
-    /// </summary>
+    /// <summary> Something that runs every frame failed. </summary>
     private void Failed(string what, string message, Exception e)
     {
         if (!faults.Due(what, out var more))
@@ -474,7 +427,6 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnCommand(string command, string args)
     {
-        // Sync and Line up keep the name typed after them as it was typed; so does a part's name.
         var words = args.Trim().Split(' ', 2);
         var first = words[0].ToLowerInvariant();
         if (first is "sync" or "lineup")
@@ -489,8 +441,6 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
-        // The intimate menu's buttons, for macros: as pressed in the menu. Without adult content and its switch they
-        // mean nothing, as any other word.
         if (first is "climax" or "faster" or "slower" or "again" && words.Length == 1 && Configuration.AdultContent && Configuration.IntimateMode)
         {
             Intimate.Press(first switch
@@ -545,8 +495,6 @@ public sealed class Plugin : IDalamudPlugin
                 Chat.Print("[Entwine] Toys stopped. The toy link is off.");
                 break;
 
-            // Intimate mode's menu, and the way out of it. Without adult content these words mean nothing; with its
-            // switch off they say where to switch it on.
             case "intimate" when Configuration.AdultContent && Configuration.IntimateMode:
                 switch (Intimate.OpenMenu())
                 {
@@ -564,7 +512,7 @@ public sealed class Plugin : IDalamudPlugin
                 break;
 
             case "intimate" or "intimate off" when Configuration.AdultContent:
-                Chat.Print("[Entwine] Intimate mode is off. Switch it on in the Touch tab.");
+                Chat.Print("[Entwine] Intimate mode is off. Switch it on in the Intimate tab.");
                 break;
             default:
                 ToggleMainUi();
@@ -579,7 +527,6 @@ public sealed class Plugin : IDalamudPlugin
         {
             Deformer.TestRunning = false;
 
-            // Switched on again, the mouse is the game's until touch without a key is asked for again.
             Acts.KeepOn = false;
         }
 
@@ -591,7 +538,7 @@ public sealed class Plugin : IDalamudPlugin
 
     internal void ToggleMainUi() => mainWindow.Toggle();
 
-    /// <summary> Hides all of Entwine on screen, or shows it again: from /entwine hide and its key. A hold under way lets go first. </summary>
+    /// <summary> Hides all of Entwine on screen, or shows it again: from /entwine hide and its key. </summary>
     internal void FlipHidden(bool inChat)
     {
         Hidden = !Hidden;
@@ -606,10 +553,7 @@ public sealed class Plugin : IDalamudPlugin
             Chat.Print(Hidden ? "[Entwine] Hidden. /entwine hide again, or its key, to show it." : "[Entwine] Showing again.");
     }
 
-    /// <summary>
-    /// Switches one of the user's own ready-made parts on or off, by its id (from a key) or its name as the parts list
-    /// shows it (from chat, any case). What came of it is said in chat for the command, and in a toast otherwise.
-    /// </summary>
+    /// <summary> Switches one of the user's own ready-made parts on or off, by its id (from a key) or its name as the parts list shows it (from chat, any case). </summary>
     internal void FlipPart(string which, bool inChat)
     {
         string title, words;
@@ -653,10 +597,7 @@ public sealed class Plugin : IDalamudPlugin
             Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(2));
     }
 
-    /// <summary>
-    /// Petting and holding without a key, on or off: from /entwine touch, its key and the server info bar. What came of
-    /// it is said in chat for the command, and in a toast otherwise.
-    /// </summary>
+    /// <summary> Petting and holding without a key, on or off: from /entwine touch, its key and the server info bar. </summary>
     internal void FlipTouch(bool inChat)
     {
         var why = Acts.FlipKeepOn();

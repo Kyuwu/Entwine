@@ -7,11 +7,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Auto-pairing's parts underneath: asking the sync plugins (missing, throwing, the wrong signature), and the marks
-/// two plugins put up for each other through a mailbox in memory. The whole of it, with the pairing itself, is
-/// checked by the preview, which puts two whole plugins together.
-/// </summary>
+/// <summary> Auto-pairing's parts underneath: asking the sync plugins (missing. </summary>
 internal static class AutoPairTests
 {
     private const string Aria = "Aria Vale@73";
@@ -34,7 +30,6 @@ internal static class AutoPairTests
             ["LightlessSync.GetHandledAddresses"] = () => new List<nint> { 0x1000, 0x2000, 0 },
             ["Snowcloak.GetHandledAddresses"] = () => throw new InvalidOperationException("it broke"),
 
-            // A plugin whose function has another signature: Dalamud says so by throwing.
             ["PlayerSync.GetHandledAddresses"] = () => throw new InvalidCastException("another signature"),
             ["MareSempiterne.GetHandledAddresses"] = () => Enumerable.Range(1, SyncPlugins.MostAddresses + 1).Select(i => (nint)i).ToList(),
         };
@@ -43,7 +38,6 @@ internal static class AutoPairTests
         {
             asked++;
 
-            // Not there at all: no answer.
             return answers.TryGetValue(function, out var answer) ? answer() : null;
         }
 
@@ -53,7 +47,6 @@ internal static class AutoPairTests
             sync.Found.SequenceEqual(["Lightless"]) && sync.Count == 2 && sync.Handles(0x1000) && sync.Handles(0x2000) && !sync.Handles(0x3000) && !sync.Handles(0));
         t.Check("sync plugins: every one of the five is asked", asked == SyncPlugins.Known.Length && SyncPlugins.Known.Length == 5);
 
-        // At a calm pace: not again before it is due.
         asked = 0;
         now += 1000;
         sync.Poll();
@@ -62,12 +55,10 @@ internal static class AutoPairTests
         sync.Poll();
         t.Check("sync plugins: asked a few seconds apart, not every frame", tooSoon == 0 && asked == SyncPlugins.Known.Length);
 
-        // Lightless goes away: nobody is synced any more.
         answers.Remove("LightlessSync.GetHandledAddresses");
         sync.Poll(now: true);
         t.Check("sync plugins: one that went away syncs nobody", sync.Found.Count == 0 && sync.Count == 0 && !sync.Handles(0x1000));
 
-        // Each answer stands on its own: two plugins add up, one throwing spoils nothing of the other.
         answers["LightlessSync.GetHandledAddresses"] = () => new List<nint> { 0x1000 };
         answers["MareSynchronos.GetHandledAddresses"] = () => new List<nint> { 0x2000, 0x1000 };
         sync.Poll(now: true);
@@ -76,7 +67,6 @@ internal static class AutoPairTests
         sync.Clear();
         t.Check("sync plugins: cleared, nobody is synced until they are asked again", sync.Count == 0 && sync.Found.Count == 0);
 
-        // Not one asked plugin can make it throw.
         var hostile = new SyncPlugins(_ => throw new StackOverflowException("not really"));
         var threw = false;
         try
@@ -114,7 +104,6 @@ internal static class AutoPairTests
             var ariaDevice = RandomNumberGenerator.GetBytes(32);
             var miraDevice = RandomNumberGenerator.GetBytes(32);
 
-            // Only Aria wants it so far: her mark is up, Mira sees it; Aria sees none from Mira.
             aria.Update(Aria, ariaDevice, [Mira], [Mira]);
             mira.Update(Mira, miraDevice, [Aria], []);
             Step(aria);
@@ -123,18 +112,15 @@ internal static class AutoPairTests
             t.Check("marks: only one side wants it: the other sees that, and the one sees no mark back",
                 mira.TheirMark(Aria) == true && aria.TheirMark(Mira) == false && aria.MarksUp == 1 && mira.MarksUp == 0);
 
-            // Both want it.
             mira.Update(Mira, miraDevice, [Aria], [Aria]);
             Step(mira);
             Step(aria);
             t.Check("marks: both want it: each sees the other's", aria.TheirMark(Mira) == true && mira.TheirMark(Aria) == true);
 
-            // A promise at the meeting place is seen too: that is the other side starting.
             box.Plant(MailKind.Meet, PairCrypto.Meet(Aria, Mira).PromiseMine, new byte[PairCrypto.PromiseLength]);
             Step(mira);
             t.Check("marks: the promise of the one who asks is seen", mira.TheirPromise(Aria) && !aria.TheirPromise(Mira));
 
-            // Nobody is looked up who is not watched, and nothing is known of them.
             var reads = box.Reads;
             aria.Update(Aria, ariaDevice, [], []);
             Step(aria);
@@ -143,7 +129,6 @@ internal static class AutoPairTests
             Step(mira);
             t.Check("marks: the other side sees it come down", mira.TheirMark(Aria) == false);
 
-            // Watched but no longer wanted: the mark comes down, the other side is still looked at.
             aria.Update(Aria, ariaDevice, [Mira], [Mira]);
             Step(aria);
             var upAgain = box.Peek(MailKind.Meet, mine)!.SequenceEqual(AutoPairs.On);
@@ -153,7 +138,6 @@ internal static class AutoPairTests
             t.Check("marks: watched but not wanted: the mark comes down, and the other side's is still looked at",
                 upAgain && box.Peek(MailKind.Meet, mine)!.SequenceEqual(AutoPairs.Off) && box.Reads > reads && aria.TheirMark(Mira) == true);
 
-            // A mark is written again every minute, not every round.
             AutoPairs.MarkEvery = TimeSpan.FromSeconds(60);
             aria.Update(Aria, ariaDevice, [Mira], [Mira]);
             Step(aria);
@@ -165,13 +149,11 @@ internal static class AutoPairTests
             Step(aria);
             t.Check("marks: written again every minute, not every round", quiet && box.Puts == puts + 1);
 
-            // Another character logs in: what was seen goes, and the old character's mark comes down.
             aria.Update("Tessa Rill@73", ariaDevice, [Mira], []);
             Step(aria);
             t.Check("marks: another character: the old mark comes down, and what was seen belongs to the one before",
                 box.Peek(MailKind.Meet, mine)!.SequenceEqual(AutoPairs.Off) && aria.MarksUp == 0);
 
-            // Switched off: every mark comes down.
             aria.Update(Aria, ariaDevice, [Mira, Nym], [Mira, Nym]);
             Step(aria);
             var two = aria.MarksUp == 2;
@@ -180,7 +162,6 @@ internal static class AutoPairTests
                 && box.Peek(MailKind.Meet, PairCrypto.AutoMark(Aria, Nym).Mine)!.SequenceEqual(AutoPairs.Off)
                 && box.Peek(MailKind.Meet, mine)!.SequenceEqual(AutoPairs.Off));
 
-            // Past the most watched, the rest are left out: one read stays under the mailbox's 64 boxes.
             var many = Enumerable.Range(0, 40).Select(i => $"Player {i}@73").ToList();
             var asked = 0;
             box.OnRead = (_, _, data) => data;
@@ -209,7 +190,6 @@ internal static class AutoPairTests
             var device = RandomNumberGenerator.GetBytes(32);
             var (mine, theirs) = PairCrypto.AutoMark(Aria, Mira);
 
-            // Somebody else wrote Aria's mark box first: it is not fought over, and not tried every round.
             box.Plant(MailKind.Meet, mine, AutoPairs.Off);
             aria.Update(Aria, device, [Mira], [Mira]);
             Step(aria);
@@ -217,7 +197,6 @@ internal static class AutoPairTests
             Step(aria);
             t.Check("marks: a box somebody else holds is not written every round", box.Puts == puts && aria.MarksUp == 1);
 
-            // Only a mark that says yes is one: anything else in the box is none.
             foreach (var junk in new[] { new byte[] { 2 }, new byte[] { 1, 1 }, Array.Empty<byte>(), new byte[PairCrypto.PromiseLength] })
             {
                 box.Plant(MailKind.Meet, theirs, junk);
@@ -230,7 +209,6 @@ internal static class AutoPairTests
             Step(aria);
             t.Check("marks: only a 1 is a mark", aria.TheirMark(Mira) == true);
 
-            // The mailbox goes silent: what was seen stays as it was, and it is left alone for a while.
             box.Reachable = false;
             var asked = box.Asked;
             Step(aria);

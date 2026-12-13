@@ -8,14 +8,9 @@ using Entwine.Pairs;
 
 namespace Entwine.Preview;
 
-// Sync and Line up together between two whole plugins, Aria's and Mira's, paired through the mailbox in memory, with
-// pets and holds off: first with adult content and intimate mode off (the press rides in its own record beside the
-// line-up's), then lined up face to face until the plug goes in and intimate mode starts on both screens by itself
-// (the press rides in intimate mode's record beside the line-up's), then the mode ends and the line-up stays. Each
-// plugin has its own made-up animation clocks for the two bodies as it draws them.
 internal static partial class PairingChecks
 {
-    /// <summary> Only the checks of Sync and Line up together between two whole plugins. Returns how many checks failed. </summary>
+    /// <summary> Only the checks of Sync and Line up together between two whole plugins. </summary>
     public static int RunTogether()
     {
         var (passedBefore, failedBefore) = (passed, failed);
@@ -56,7 +51,6 @@ internal static partial class PairingChecks
             game.Config.IntimateMode = false;
         }
 
-        // Each screen's clocks for the two bodies as it draws them: the user's own at place 0, the other's where the game has them.
         var (loopsA, loopsM) = (new SyncChecks.Loops(), new SyncChecks.Loops());
         foreach (var (body, index, loops, time) in new[] { (two.AriaHers, 0, loopsA, 1.0f), (two.AriaMira, MiraAt, loopsA, 2.2f), (two.MiraHers, 0, loopsM, 3.1f), (two.MiraAria, AriaAt, loopsM, 0.4f) })
         {
@@ -71,7 +65,6 @@ internal static partial class PairingChecks
         var (ariaOwn, ariaSeesMira) = (FakeGame.AddressAt(0), FakeGame.AddressAt(MiraAt));
         var (miraOwn, miraSeesAria) = (FakeGame.AddressAt(0), FakeGame.AddressAt(AriaAt));
 
-        // Every box Aria's plugin wrote for Mira, as Mira's plugin read it: its records.
         var boxes = new List<RecordSeen[]>();
         aria.Mailbox.OnRead = (kind, address, data) =>
         {
@@ -93,7 +86,6 @@ internal static partial class PairingChecks
             return data;
         };
 
-        // The boxes read since a count of them: their kinds, as one list a box.
         List<RecordSeen[]> Since(int from)
         {
             lock (boxes)
@@ -113,14 +105,12 @@ internal static partial class PairingChecks
         var ready = paired && two.Until(() => two.AriaMira.Member.Source == SetupSource.Pair && two.MiraAria.Member.Source == SetupSource.Pair && aria.Pairing.LiveCarried && mira.Pairing.LiveCarried, 8000);
         var (ta, tm) = (aria.Plugin.Tools, mira.Plugin.Tools);
 
-        // Before anything is pressed, nothing is written to a live box, and each tooltip ends "with Entwine 1.0 or newer".
         two.Live(1500);
         var knows = ta.ViewOf(ta.Who()) is { LineUp.Maybe: true, SyncTip: var a } && a.EndsWith(Entwine.Intimate.PartnerTools.ReachMaybe, StringComparison.Ordinal)
                     && tm.ViewOf(tm.Who()) is { LineUp.Maybe: true, SyncTip: var m } && m.EndsWith(Entwine.Intimate.PartnerTools.ReachMaybe, StringComparison.Ordinal);
         Check($"together, two screens, adult content off: before anything is pressed no live box was written ({aria.Mailbox.LivePuts}) and each card says theirs too with Entwine 1.0 or newer, for Sync and Line up ({ready}, {knows})",
             ready && knows && aria.Mailbox.LivePuts == 0 && loopsA.Bodies.Values.Sum(l => l.Writes) + loopsM.Bodies.Values.Sum(l => l.Writes) == 0);
 
-        // Aria presses Line up and Sync on her card in the same moment.
         var before = Read();
         var ariaCard = ta.ViewOf(ta.Who());
         ariaCard.LineUp.Toggle!();
@@ -134,7 +124,6 @@ internal static partial class PairingChecks
         Check($"together, two screens: one box carried the line-up's record and the press record side by side (boxes {KindsOf(outOfMode)}), no intimate record, bytes 0-3 and 27-28 of every record 0",
             sharedBox && outOfMode.All(box => box.All(r => r.Kind != IntimateWire.Kind && r.Clean)));
 
-        // Face to face on Aria's card: 12 cm ahead, turned round, 5 cm up. Both screens draw the same.
         for (var k = 0; k < 12; k++)
         {
             ariaCard.LineUp.Nudge!(LineUpAxis.Forward, 1, false);
@@ -145,7 +134,6 @@ internal static partial class PairingChecks
         var heard = two.Until(() => tm.LineUpWith("Aria Vale") is { View: var v } && MathF.Abs(MathF.Abs(v.Turn) - 180f) < 0.01f && MathF.Abs(v.Up + 0.05f) < 1e-4f && MathF.Abs(v.Forward - 0.12f) < 1e-4f, 6000);
         Check($"together, two screens: Aria's nudges reach Mira's screen the mirror way ({LineUpMath.Describe(tm.LineUpWith("Aria Vale")?.View ?? default)})", heard);
 
-        // Adult content and intimate mode on, on both: the plug goes in on each screen's drawn bodies, and the mode starts by itself.
         foreach (var game in new[] { aria, mira })
         {
             game.Config.AdultContent = true;
@@ -157,7 +145,6 @@ internal static partial class PairingChecks
         Check($"together, two screens: lined up face to face, the plug goes in and intimate mode starts on both screens by itself, in step, both still lined up ({began})",
             began && ta.LineUpWith("Mira Sol") is { On: true } && tm.LineUpWith("Aria Vale") is { On: true } && ReferenceEquals(aria.Plugin.Intimate.View.Tools, ta.ViewOf(ta.Who("Mira Sol"))));
 
-        // Sync in Aria's menu: the press rides in intimate mode's record, beside the line-up's.
         loopsM.Bodies[miraSeesAria].Time = LoopMath.Wrap(loopsM.Bodies[miraSeesAria].Time + 1.3f, 4f);
         var writes = loopsM.Bodies[miraSeesAria].Writes;
         before = Read();
@@ -169,7 +156,6 @@ internal static partial class PairingChecks
         Check($"together, two screens: Sync in Aria's menu moves Aria's loop on Mira's screen ({loopsM.Apart(miraOwn, miraSeesAria) * 1000f:F3} ms); the press rode in intimate mode's record beside the line-up's (boxes {KindsOf(inMode)}), no press record",
             followed && loopsM.Apart(miraOwn, miraSeesAria) < 1e-3f && rides && inMode.All(box => box.All(r => r.Kind != ToolsWire.PressKind && r.Clean)));
 
-        // Intimate mode ends on both: the line-up stays, and its record goes on alone.
         foreach (var game in new[] { aria, mira })
             game.Config.IntimateMode = false;
         var ended = two.Until(() => !aria.Plugin.Intimate.State.Active && !mira.Plugin.Intimate.State.Active, 8000);

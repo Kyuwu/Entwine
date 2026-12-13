@@ -6,16 +6,10 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Made-up breasts for the checks: the cap of a ball for the older checks, and uneven ones whose outer skin is known
-/// exactly, to tell how deep a hand or an arm goes into them. The truth here is never what the engine measured.
-/// </summary>
+/// <summary> Made-up breasts for the checks: the cap of a ball for the older checks. </summary>
 internal static class BustKit
 {
-    /// <summary>
-    /// A breast: the cap of a ball with its top at <paramref name="top"/>, facing <paramref name="facing"/>, standing
-    /// <paramref name="rise"/> out of the body, and the body round it flat out to 13 cm from the top.
-    /// </summary>
+    /// <summary> A breast: the cap of a ball with its top at <paramref name="top"/>. </summary>
     internal static void Breast(ModelMaker maker, Vector3 top, Vector3 facing, float radius, float rise, (string Bone, int Weight)[] carried, (string Bone, int Weight)[] body, bool flatAround = true)
     {
         var (one, two) = SurfaceMeasure.Across(facing);
@@ -46,11 +40,7 @@ internal static class BustKit
         }
     }
 
-    /// <summary>
-    /// An uneven breast: as round as a ball of a different size in each of eight directions round its top (to the body's
-    /// side, up and to the side, up, up and in, in, down and in, down, down and to the side), standing <see cref="Rise"/>
-    /// out of the body, with a cliff under it where the underside goes back in.
-    /// </summary>
+    /// <summary> An uneven breast: as round as a ball of a different size in each of eight directions round its top (to the body's side. </summary>
     internal sealed class Truth
     {
         public readonly string Name;
@@ -191,10 +181,7 @@ internal static class BustKit
         return cloud;
     }
 
-    /// <summary>
-    /// Measures the body's chest places from the made-up breasts as the plugin measures them from a body's models, and
-    /// gives the member that measure. Returns what was said of each place.
-    /// </summary>
+    /// <summary> Measures the body's chest places from the made-up breasts as the plugin measures them from a body's models, and gives the member that measure. </summary>
     internal static List<string> Dress(Member member, FakeCharacter body, Truth truth)
     {
         var cloud = Cloud(body, truth, out var bind, out _, out _);
@@ -220,10 +207,7 @@ internal static class BustKit
         return said;
     }
 
-    /// <summary>
-    /// The made-up breasts on a body as it is posed now: they go along with the spine bone, and their tops with the
-    /// chest bones as far as those carry them, as a body's skin goes.
-    /// </summary>
+    /// <summary> The made-up breasts on a body as it is posed now: they go along with the spine bone. </summary>
     internal sealed unsafe class Posed
     {
         private readonly FakeCharacter body;
@@ -274,7 +258,6 @@ internal static class BustKit
             var y = Back(spineRest, spineNow, model);
             var x = y;
             var frame = frames[side];
-            // Step by step, half way at a time: how much the chest bone carries changes quickly at the edge of what it carries.
             for (var k = 0; k < 24; k++)
             {
                 var (_, fx, fy) = frame.Split(x);
@@ -301,10 +284,7 @@ internal static class BustKit
 
         private float WorldScale => body.Skel->Transform.Scale.X;
 
-        /// <summary>
-        /// How far a point in the world is outside the breasts, along the skin's own way out there, in metres; below zero
-        /// inside them. Large where it is nowhere near them.
-        /// </summary>
+        /// <summary> How far a point in the world is outside the breasts, along the skin's own way out there, in metres; below zero inside them. </summary>
         public float Distance(Vector3 world)
         {
             var model = ToModel(world);
@@ -387,7 +367,7 @@ internal static class BustKit
             return best * WorldScale;
         }
 
-        /// <summary> The outer skin at rest, this far beside the top of one breast (to the side and up), as a point of the body's model space. For the checks of the measure. </summary>
+        /// <summary> The outer skin at rest, this far beside the top of one breast (to the side and up), as a point of the body's model space. </summary>
         public Vector3 SkinAt(int sign, float x, float y) => FrameOf(sign).At(-Drop(x, y), x, y);
     }
 
@@ -434,9 +414,6 @@ internal static class BustKit
             gap = MathF.Min(gap, d - hand.PalmRadius);
         }
 
-        // Above the skin only counts where the palm's middle is over a breast, within 8 cm of its top and inside where it
-        // meets the body: past that the hand may lie on the body beside it, which is not made here. A hand that rests on
-        // its fingertips (a pet from in front) rests on the skin all the same.
         var middle = (hand.Palm[0] + hand.Palm[1] + hand.Palm[2] + hand.Palm[3]) * 0.25f;
         if (fingertips)
         {
@@ -451,8 +428,6 @@ internal static class BustKit
         if (gap >= float.MaxValue || truth.Beside(middle) > 0.08f || !truth.OverCap(middle))
             gap = float.NaN;
 
-        // Each finger piece at its two ends and its middle; but not a finger's base joint, which is the palm's, nor the
-        // thumb's first piece, which is the ball of the thumb: part of the palm, and nothing a finger's joints can move.
         var fingers = float.MinValue;
         foreach (var f in hand.Fingers)
         {
@@ -472,13 +447,11 @@ internal static class BustKit
             var length = hand.PalmLength;
             for (var k = 0; k < 10; k++)
             {
-                // The forearm up to a fifth short of the wrist: what lies past that is next to the palm, which counts on its own.
                 var s = 0.8f * k / 9f;
                 var d = truth.Distance(Vector3.Lerp(hand.Elbow, hand.Wrist, s));
                 if (d < float.MaxValue)
                     forearm = MathF.Max(forearm, (0.24f + (0.16f - 0.24f) * s) * length - d);
 
-                // The upper arm from a third of the way out: by the shoulder it is the armpit's, beside the breast whatever the arm does.
                 var u = 0.3f + 0.7f * k / 9f;
                 d = truth.Distance(Vector3.Lerp(hand.Shoulder, hand.Elbow, u));
                 if (d < float.MaxValue)

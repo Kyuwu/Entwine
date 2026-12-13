@@ -5,13 +5,9 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// The Keys page: every key Entwine uses, in one place. First the two held for petting and holding, then a key of the
-/// user's own choosing for everything else (see <see cref="Hotkeys"/>), then the few that are fixed.
-/// </summary>
+/// <summary> The Keys page: every key Entwine uses, in one place. </summary>
 internal sealed partial class SettingsWindow
 {
-    // The key of each row drawn so far this frame, in words, and whose it is: two things on one key are said.
     private readonly Dictionary<string, string> keysSeen = new();
 
     private void DrawKeys()
@@ -19,7 +15,6 @@ internal sealed partial class SettingsWindow
         keysSeen.Clear();
         if (Ui.BeginCard("keys"))
         {
-            // The keys do nothing while petting and holding is off; its switch is on the Touch card.
             Ui.Section(Config.ActsEnabled ? "Pet and hold" : "Pet and hold (off: switch it on in the Touch tab)");
             var one = Config.ActKey;
             if (Ui.ChoiceRow("One hand", "Hold it and click someone: left button for the left hand, right for the right.", ref one, ActInput.KeyNames))
@@ -44,7 +39,6 @@ internal sealed partial class SettingsWindow
             var group = string.Empty;
             foreach (var action in Hotkeys.Actions)
             {
-                // Intimate mode's keys only with adult content, as everything of it.
                 if (action.Group == Hotkeys.GroupIntimate && !Config.AdultContent)
                     continue;
 
@@ -52,7 +46,7 @@ internal sealed partial class SettingsWindow
                 {
                     group = action.Group;
                     Ui.RowLine();
-                    Ui.Section(group == Hotkeys.GroupIntimate && !Config.IntimateMode ? $"{group} (off: switch it on in the Touch tab)" : group);
+                    Ui.Section(group == Hotkeys.GroupIntimate && !Config.IntimateMode ? $"{group} (off: switch it on in the Intimate tab)" : group);
                 }
 
                 KeyRow(action.Id, action.Label, action.Description);
@@ -66,7 +60,6 @@ internal sealed partial class SettingsWindow
 
         Ui.EndCard();
 
-        // The keys that cannot be changed, so that every key is found here.
         if (Ui.BeginCard("fixed-keys"))
         {
             Ui.Section("Always the same");
@@ -107,7 +100,6 @@ internal sealed partial class SettingsWindow
 
         Ui.EndRow();
 
-        // One key for two things does both at once: said, not forbidden.
         if (chord != null)
         {
             var words = Hotkeys.Words(chord);

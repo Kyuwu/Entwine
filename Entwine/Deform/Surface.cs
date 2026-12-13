@@ -4,26 +4,78 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// What was measured for one place on one body, from the models that body shows: where the skin (or what is worn
-/// over it) really is, instead of the guess every body gets. Lengths in metres on the body at its usual size, as a
-/// place's own depth is; directions in the body's own space (+X its left, +Y up, +Z its front).
-/// </summary>
-/// <param name="Depth"> How far the surface stands out from the place's bone along the way the place faces. </param>
-/// <param name="Aside"> How far the place's middle lies beside that line: on a round part, to where it stands out furthest. At a right angle to the way the place faces. </param>
-/// <param name="Round"> A round part's own radius where the hand lies: the ball it is the cap of. 0 where that was not measured. </param>
-/// <param name="Rise"> A round part: how far its top stands out from the body round it, which is less than its radius for a part that is half sunk in the body it is on. 0 where that was not measured. </param>
-/// <param name="SwellBone"> The bone that carries the surface there, whose scale makes it stand out further (a body scaling plugin, the game's own slider). Empty for none. </param>
-/// <param name="SwellDepth"> How far the surface stands out from that bone, along the way the place faces. </param>
-/// <param name="Vertices"> How many vertices spoke for it. </param>
-/// <param name="Source"> Which of the models the top of the surface comes from: its place in the list the measure was made from. </param>
-/// <param name="Profile"> A round part: where its outer skin is all round its top (see <see cref="SkinProfile"/>). Null where that was not measured. </param>
+/// <summary> What was measured for one place on one body, from the models that body shows: where the skin (or what is worn over it) really is, instead of the guess every body gets. </summary>
 internal readonly record struct PlaceMeasure(float Depth, Vector3 Aside, float Round, float Rise, string SwellBone, float SwellDepth, int Vertices, int Source, SkinProfile? Profile = null);
 
-/// <summary> The measured places of one body, by the place they are for. Made once and never changed, so any thread may read it. </summary>
+/// <summary> The edge of an opening as the body's models have it: the skin along its two sides that their bones carry most and that lies nearest the middle. </summary>
+internal sealed class RimSkin
+{
+    /// <summary> How many vertices a loop has at the most. </summary>
+    public const int Most = 48;
+
+    /// <summary> How many bones carry one vertex at the most. </summary>
+    public const int Influences = 8;
+
+    /// <summary> Every bone that carries any of the loop. </summary>
+    public string[] Bones = [];
+
+    /// <summary> The loop at rest, in the body's own space. </summary>
+    public Vector3[] At = [];
+
+    /// <summary> The loop's order: the vertices of the first side, one for the end they lead to (where <see cref="EndAfterFirst"/>). </summary>
+    public int FirstSide, SecondSide;
+    public bool EndAfterFirst, EndAfterSecond;
+
+    /// <summary> Where in the loop the second side begins. </summary>
+    public int SecondStart => FirstSide + (EndAfterFirst ? 1 : 0);
+
+    /// <summary> Along the middle half of the opening, on average: how far its edge is from its middle at rest. </summary>
+    public float HalfApart, Carry;
+
+    /// <summary> For every vertex, <see cref="Influences"/> entries: which of <see cref="Bones"/> (or <see cref="MdlGeometry.NoBone"/>). </summary>
+    public ushort[] BoneOf = [];
+    public float[] Weight = [];
+    public Vector3[] Local = [];
+
+    public int Count => At.Length;
+
+    /// <summary> Where the loop is with its bones at <paramref name="now"/> (one for each of <see cref="Bones"/>, in the body's own space), as the game moves skin with its bones. </summary>
+    public void Place(ReadOnlySpan<Xform> now, Span<Vector3> into)
+    {
+        for (var v = 0; v < At.Length && v < into.Length; v++)
+        {
+            var sum = Vector3.Zero;
+            var total = 0f;
+            for (var k = 0; k < Influences; k++)
+            {
+                var slot = v * Influences + k;
+                int bone = BoneOf[slot];
+                if (bone >= now.Length || Weight[slot] <= 0f)
+                    continue;
+
+                ref readonly var b = ref now[bone];
+                sum += (b.Pos + Vector3.Transform(Local[slot] * b.Scale, b.Rot)) * Weight[slot];
+                total += Weight[slot];
+            }
+
+            into[v] = total > 1e-6f ? sum / total : At[v];
+        }
+    }
+}
+
+/// <summary> The measured places of one body, by the place they are for. </summary>
 internal sealed class BodySurface
 {
     private readonly Dictionary<string, PlaceMeasure> places = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RimSkin> rims = new(StringComparer.Ordinal);
+
+    /// <summary> The edge of an opening, by the ready-made socket it is for (see <see cref="SurfaceRules.Openings"/>). </summary>
+    public void SetRim(string template, RimSkin rim) => rims[template] = rim;
+
+    /// <summary> The measured edge of a ready-made socket's opening; false where it was not measured. </summary>
+    public bool TryRim(string template, out RimSkin rim) => rims.TryGetValue(template, out rim!);
+
+    public int RimCount => rims.Count;
 
     public int Count => places.Count;
 
@@ -55,28 +107,18 @@ internal sealed class BodySurface
     /// <summary> How many shown vertices the penis chain's bones carry on the body's models, as SurfaceMeasure.Shaft counted them; -1 where it was not counted. </summary>
     public int ShaftSkin { get; set; } = -1;
 
-    /// <summary>
-    /// True where every model of the body was read and none shows a penis on the penis chain, nor anything out in front
-    /// where an erect one stands (SurfaceMeasure.ShaftFront): a penis plug then takes no part (LinkEngine.Undrawn),
-    /// however its bones move. False where that could not be told.
-    /// </summary>
+    /// <summary> True where every model of the body was read and none shows a penis on the penis chain, nor anything out in front where an erect one stands (SurfaceMeasure.ShaftFront). </summary>
     public bool ShaftHidden { get; set; }
 
     private readonly Dictionary<string, float> across = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// How wide a penis's skin is from side to side round one bone of its chain, as half that width, in metres on the body
-    /// at its usual size: unlike <see cref="SetShaft"/> it does not care where the chain runs inside it, nor what hangs below it.
-    /// </summary>
+    /// <summary> How wide a penis's skin is from side to side round one bone of its chain, as half that width, in metres on the body at its usual size. </summary>
     public void SetShaftAcross(string bone, float half) => across[bone] = half;
 
     /// <summary> How wide the skin was measured round a bone of a penis's chain, as half the width (see <see cref="SetShaftAcross"/>); false where it was not. </summary>
     public bool TryShaftAcross(string bone, out float half) => across.TryGetValue(bone, out half);
 
-    /// <summary>
-    /// How much of the skin a bone carries at the most, 0 to 1, for the bones in <see cref="SurfaceRules.Followed"/>;
-    /// and, when known, how much it carries on average of the vertices it carries at all (0 for not known).
-    /// </summary>
+    /// <summary> How much of the skin a bone carries at the most, 0 to 1, for the bones in <see cref="SurfaceRules.Followed"/>. </summary>
     public void SetCarry(string bone, float most, float typical = 0f)
     {
         carries[bone] = most;
@@ -86,23 +128,13 @@ internal sealed class BodySurface
             typicals.Remove(bone);
     }
 
-    /// <summary>
-    /// How much of the skin that moves with a bone follows it on average, 0 to 1: at the edge of an opening, where the
-    /// skin of both sides and of the socket meet, it is about this much rather than the most. False when not measured.
-    /// </summary>
+    /// <summary> How much of the skin that moves with a bone follows it on average, 0 to 1. </summary>
     public bool TryTypical(string bone, out float typical) => typicals.TryGetValue(bone, out typical);
 
-    /// <summary>
-    /// How much of the skin that moves with a bone follows it at the most, 0 to 1: a bone moved one centimetre moves
-    /// the skin it carries most by this much. False for a bone that no shown model carries (enough of).
-    /// </summary>
+    /// <summary> How much of the skin that moves with a bone follows it at the most, 0 to 1: a bone moved one centimetre moves the skin it carries most by this much. </summary>
     public bool TryCarry(string bone, out float most) => carries.TryGetValue(bone, out most);
 
-    /// <summary>
-    /// What tells one place from another as far as measuring goes: which ready-made place it is, the bones it sits
-    /// by, and where and which way from them. What its owner moved it by (<see cref="SpotSetup.Offset"/>) is not
-    /// part of it: that goes on top of the measure, as it goes on top of the guess.
-    /// </summary>
+    /// <summary> What tells one place from another as far as measuring goes: which ready-made place it is, the bones it sits by, and where and which way from them. </summary>
     public static string KeyOf(SpotSetup spot)
         => FormattableString.Invariant($"{spot.Template}|{spot.Bone}|{spot.Toward}|{spot.Along:F3}|{spot.Out.X:F3},{spot.Out.Y:F3},{spot.Out.Z:F3}|{spot.Shift.X:F3},{spot.Shift.Y:F3},{spot.Shift.Z:F3}|{spot.Depth:F3}");
 }
@@ -123,29 +155,20 @@ internal static class SurfaceRules
         Straight,
     }
 
-    /// <param name="Kind"> How it is measured. </param>
-    /// <param name="Bones"> A vertex speaks for the place when the bone that carries most of it has one of these in its name. </param>
-    /// <param name="Grow"> How much further out than the guess a measure may be and still be believed, in metres. </param>
-    /// <param name="Shrink"> How much further in than the guess, in metres. </param>
-    /// <param name="Reach"> For a round part: how far beside the line out from the bone its skin is looked for, in metres. </param>
     public readonly record struct Rule(Kind Kind, string[] Bones, float Grow, float Shrink, float Reach);
 
     private static readonly Rule None = new(Kind.None, [], 0f, 0f, 0f);
 
-    // A breast hangs on the chest's own bones and on whatever more a body mod adds to them (iv_c_mune of IVCS, for
-    // one), which all carry "mune"; on many bodies most of it is carried by the spine behind it, with the chest's
-    // bone only as a lesser weight for the jiggle. So the spine's skin counts as well, and where the place is on
-    // the body says the rest.
     private static readonly Rule Chest = new(Kind.Round, ["mune", "j_sebo_b", "j_sebo_c"], 0.22f, 0.045f, 0.13f);
     private static readonly Rule Butt = new(Kind.Round, ["j_kosi", "shiri", "j_asi_a"], 0.12f, 0.05f, 0.10f);
 
-    // Places that are not round were set by eye on bodies in the game: a measure may take them out to a larger
-    // body or to what is worn, and in by no more than a little.
     private static readonly Rule Belly = new(Kind.Straight, ["j_sebo_a", "j_sebo_b", "j_kosi", "fukubu"], 0.12f, 0.03f, 0f);
     private static readonly Rule Hips = new(Kind.Straight, ["j_kosi", "j_asi_a", "shiri"], 0.08f, 0.03f, 0f);
     private static readonly Rule Thighs = new(Kind.Straight, ["j_asi_a", "j_asi_b", "daitai"], 0.08f, 0.03f, 0f);
     private static readonly Rule InnerThighs = new(Kind.Straight, ["j_asi_a", "j_asi_b", "daitai"], 0.06f, 0.03f, 0f);
     private static readonly Rule Waist = new(Kind.Straight, ["j_sebo_a", "j_sebo_b", "j_kosi", "fukubu"], 0.06f, 0.03f, 0f);
+
+    private static readonly Rule Balls = new(Kind.Straight, ["kougan"], 0.06f, 0.03f, 0f);
 
     public static Rule For(string template) => template switch
     {
@@ -156,23 +179,53 @@ internal static class SurfaceRules
         PartTemplates.Thighs => Thighs,
         PartTemplates.InnerThighs => InnerThighs,
         PartTemplates.Waist => Waist,
+        PartTemplates.Balls => Balls,
         _ => None,
     };
 
-    /// <summary>
-    /// The bones a body opens and bulges with by itself (see Entering.cs and Bulge.cs), whose share of the skin is
-    /// measured: on many bodies they carry only a small part of it (on Rue+ the sides of an opening a third, the belly
-    /// a tenth), so the bone has to move that much further for the skin to move as far as it should.
-    /// </summary>
+    /// <summary> The bones a body opens and bulges with by itself (see Entering.cs and Bulge.cs), whose share of the skin is measured. </summary>
     public static readonly string[] Followed =
         ["iv_inshin_l", "iv_inshin_r", "iv_omanko", "iv_koumon", "iv_koumon_l", "iv_koumon_r", "ya_fukubu_phys", "iv_fukubu_phys", "iv_fukubu_phys_l", "iv_fukubu_phys_r"];
 
     /// <summary> How many shown vertices a bone has to carry for its share to count: a stray weight or two says nothing. </summary>
     public const int FollowedFrom = 8;
 
+    /// <summary> A ready-made socket whose opening has a bone on either side that moves its skin apart: the socket's own bone, and the two. </summary>
+    public readonly record struct Opening(string Template, string Label, string Bone, string Left, string Right);
+
+    public static readonly Opening[] Openings =
+    [
+        new(PartTemplates.Vagina, "vagina", "iv_omanko", "iv_inshin_l", "iv_inshin_r"),
+        new(PartTemplates.Anus, "anus", "iv_koumon", "iv_koumon_l", "iv_koumon_r"),
+    ];
+
+    /// <summary> True for a socket whose opening's edge is measured (see <see cref="Openings"/>). </summary>
+    public static bool HasEdge(string template)
+    {
+        foreach (var opening in Openings)
+        {
+            if (opening.Template == template)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary> True for a bone on either side of an opening: the skin it carries is kept for the opening's edge. </summary>
+    public static bool IsOpeningSide(string bone)
+    {
+        foreach (var opening in Openings)
+        {
+            if (opening.Left == bone || opening.Right == bone)
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary> True when a bone's skin speaks for any measured place at all: whatever else a model shows is not kept. </summary>
     public static bool Counts(string bone)
-        => Matches(bone, Chest.Bones) || Matches(bone, Butt.Bones) || Matches(bone, Belly.Bones) || Matches(bone, Thighs.Bones) || IsShaft(bone);
+        => Matches(bone, Chest.Bones) || Matches(bone, Butt.Bones) || Matches(bone, Belly.Bones) || Matches(bone, Thighs.Bones) || Matches(bone, Balls.Bones) || IsShaft(bone);
 
     /// <summary> The bones of a penis's chain, whose skin says how thick it is (see SurfaceMeasure.Shaft): IVCS's, first to last. </summary>
     public static readonly string[] ShaftChain = ["iv_ochinko_a", "iv_ochinko_b", "iv_ochinko_c", "iv_ochinko_d", "iv_ochinko_e", "iv_ochinko_f"];
@@ -200,10 +253,7 @@ internal static class SurfaceRules
     public static int SideOf(string bone)
         => bone.EndsWith("_l", StringComparison.Ordinal) ? 1 : bone.EndsWith("_r", StringComparison.Ordinal) ? -1 : 0;
 
-    /// <summary>
-    /// The radius of the ball a round part is taken for where nothing was measured, in metres on a body of usual
-    /// size: what a holding hand's fingers go round. 0 for a place that is not round.
-    /// </summary>
+    /// <summary> The radius of the ball a round part is taken for where nothing was measured, in metres on a body of usual size. </summary>
     public static float RoundGuess(string template) => template switch
     {
         PartTemplates.Chest => 0.09f,
@@ -215,10 +265,7 @@ internal static class SurfaceRules
         _ => 0f,
     };
 
-    /// <summary>
-    /// How far such a ball is taken to stand out from the body it is part of where that was not measured, as a
-    /// share of its radius: a breast or a buttock is half sunk in the body, a head or a shoulder is not.
-    /// </summary>
+    /// <summary> How far such a ball is taken to stand out from the body it is part of where that was not measured, as a share of its radius. </summary>
     public static float RiseGuess(string template) => template switch
     {
         PartTemplates.Chest or PartTemplates.Butt => 0.6f,
@@ -227,10 +274,7 @@ internal static class SurfaceRules
     };
 }
 
-/// <summary>
-/// The skin of one body as its models have it at rest: the vertices that are shown and that a measured place's
-/// bones carry, each where the body's own skeleton has it, with the bone that carries most of it.
-/// </summary>
+/// <summary> The skin of one body as its models have it at rest: the vertices that are shown and that a measured place's bones carry. </summary>
 internal sealed class SurfaceCloud
 {
     public readonly List<Vector3> At = new();
@@ -238,11 +282,7 @@ internal sealed class SurfaceCloud
     public readonly List<byte> Source = new();
     public readonly List<string> Bones = new();
 
-    /// <summary>
-    /// For each vertex, the bone that swells its part of the body and carries the most of it (see
-    /// <see cref="SurfaceRules.Swells"/>), as a place in <see cref="Bones"/>, and how much of the vertex it and its
-    /// like carry, 0 to 255. <see cref="MdlGeometry.NoBone"/> and 0 for a vertex none of them carries.
-    /// </summary>
+    /// <summary> For each vertex, the bone that swells its part of the body and carries the most of it (see <see cref="SurfaceRules.Swells"/>). </summary>
     public readonly List<ushort> SwellBone = new();
     public readonly List<byte> SwellShare = new();
     private readonly Dictionary<string, ushort> boneIndex = new(StringComparer.Ordinal);
@@ -250,14 +290,23 @@ internal sealed class SurfaceCloud
     /// <summary> How many vertices of the last model added were shown at all, and how many of those were kept. </summary>
     public int LastShown, LastKept;
 
-    /// <summary> For each bone of <see cref="SurfaceRules.Followed"/> a shown vertex hangs on: the most of a vertex it carries, 0 to 1, how many it carries, and the sum of what it carries of them. </summary>
+    /// <summary> For each bone of <see cref="SurfaceRules.Followed"/> a shown vertex hangs on. </summary>
     public readonly Dictionary<string, (float Most, int Count, float Sum)> Carry = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// Adds what one model shows. <paramref name="enabledAttributes"/>: which of its switchable parts are on, one
-    /// bit per attribute in the file's own order; a part is shown while all of its attributes are.
-    /// <paramref name="reshape"/>: the steps that fit a model made for another kind of body to this one, or null.
-    /// </summary>
+    /// <summary> One shown vertex that a bone on either side of an opening carries some of: where it is, and every bone that carries it with its share (the shares add up to 1). </summary>
+    public readonly record struct EdgeVertex(Vector3 At, string[] Bones, float[] Shares)
+    {
+        public float ShareOf(string bone)
+        {
+            var at = Array.IndexOf(Bones, bone);
+            return at >= 0 ? Shares[at] : 0f;
+        }
+    }
+
+    /// <summary> The skin by the openings (see <see cref="SurfaceRules.IsOpeningSide"/>), of every model added. </summary>
+    public readonly List<EdgeVertex> Edge = new();
+
+    /// <summary> Adds what one model shows. </summary>
     public void Add(MdlGeometry model, uint enabledAttributes, IReadOnlyList<RaceDeform.Step>? reshape, BindPose? skeleton, int source)
     {
         LastShown = LastKept = 0;
@@ -266,8 +315,12 @@ internal sealed class SurfaceCloud
         var index = new ushort[model.Bones.Length];
         var followed = new string?[model.Bones.Length];
         var anyFollowed = false;
+        var side = new bool[model.Bones.Length];
+        var anySide = false;
         for (var b = 0; b < model.Bones.Length; b++)
         {
+            side[b] = SurfaceRules.IsOpeningSide(model.Bones[b]);
+            anySide |= side[b];
             if (Array.IndexOf(SurfaceRules.Followed, model.Bones[b]) >= 0)
             {
                 followed[b] = model.Bones[b];
@@ -287,7 +340,6 @@ internal sealed class SurfaceCloud
             }
         }
 
-        // The matrices of each step, once per bone of this model.
         RaceDeform.Matrix[][]? matrices = null;
         if (reshape is { Count: > 0 })
         {
@@ -305,7 +357,6 @@ internal sealed class SurfaceCloud
             if (mesh.Influences == 0)
                 continue;
 
-            // Only what a shown triangle uses: parts switched off, and vertices that only a shape uses, are not on show.
             var used = new bool[mesh.Positions.Length];
             if (mesh.Parts.Length == 0)
             {
@@ -362,7 +413,15 @@ internal sealed class SurfaceCloud
                     }
                 }
 
-                if (best == MdlGeometry.NoBone || !counts[best])
+                var byOpening = false;
+                for (var k = 0; anySide && k < mesh.Influences && !byOpening; k++)
+                {
+                    int bone = mesh.BoneOf[at + k];
+                    byOpening = bone != MdlGeometry.NoBone && bone < side.Length && side[bone] && mesh.Weights[at + k] > 0;
+                }
+
+                var kept = best != MdlGeometry.NoBone && counts[best];
+                if ((!kept && !byOpening) || total <= 0)
                     continue;
 
                 var position = mesh.Positions[v];
@@ -385,6 +444,34 @@ internal sealed class SurfaceCloud
                 if (!float.IsFinite(position.X + position.Y + position.Z))
                     continue;
 
+                if (byOpening)
+                {
+                    var carriers = new List<string>(mesh.Influences);
+                    var shares = new List<float>(mesh.Influences);
+                    for (var k = 0; k < mesh.Influences; k++)
+                    {
+                        int bone = mesh.BoneOf[at + k];
+                        if (bone == MdlGeometry.NoBone || bone >= model.Bones.Length || mesh.Weights[at + k] == 0)
+                            continue;
+
+                        var known = carriers.IndexOf(model.Bones[bone]);
+                        if (known >= 0)
+                        {
+                            shares[known] += mesh.Weights[at + k] / (float)total;
+                        }
+                        else
+                        {
+                            carriers.Add(model.Bones[bone]);
+                            shares.Add(mesh.Weights[at + k] / (float)total);
+                        }
+                    }
+
+                    Edge.Add(new EdgeVertex(position, carriers.ToArray(), shares.ToArray()));
+                }
+
+                if (!kept)
+                    continue;
+
                 At.Add(position);
                 Bone.Add(index[best]);
                 Source.Add((byte)Math.Min(source, 255));
@@ -396,16 +483,13 @@ internal sealed class SurfaceCloud
     }
 }
 
-/// <summary> Works out where the skin is at a place, from a body's skin at rest. Pure maths. </summary>
+/// <summary> Works out where the skin is at a place, from a body's skin at rest. </summary>
 internal static class SurfaceMeasure
 {
     /// <summary> As few vertices as a round part, and any other place, is measured from. </summary>
     private const int RoundLeast = 30, StraightLeast = 4;
 
-    /// <summary>
-    /// Measures one place. Null, with the reason in <paramref name="why"/>, where that cannot be done or the answer
-    /// is not believable; the guess stays then.
-    /// </summary>
+    /// <summary> Measures one place. </summary>
     public static PlaceMeasure? Measure(SpotSetup spot, SurfaceCloud cloud, BindPose bind, out string why)
     {
         why = string.Empty;
@@ -422,7 +506,6 @@ internal static class SurfaceMeasure
             return null;
         }
 
-        // The place's own line out of the body, as the engine has it (LinkEngine.ReadSpot), on the body at rest.
         var outward = spot.Out.LengthSquared() > 1e-6f ? Vector3.Normalize(spot.Out) : Vector3.UnitZ;
         var anchor = bone;
         if (spot.Toward.Length > 0)
@@ -448,7 +531,6 @@ internal static class SurfaceMeasure
         var guess = MathF.Max(spot.Depth, 0.01f);
         var (least, most) = (MathF.Max(guess - rule.Shrink, 0.01f), guess + rule.Grow);
 
-        // Which side of the body the place is on: skin of the other side's bones, or across the middle, is another place's.
         var side = SoftParts.SideOf(spot) switch { "l" => 1, "r" => -1, _ => 0 };
         var speaks = new bool[cloud.Bones.Count];
         for (var b = 0; b < speaks.Length; b++)
@@ -478,18 +560,303 @@ internal static class SurfaceMeasure
         return measure;
     }
 
+    /// <summary> For the edge of an opening: a vertex is one of a side's own when that side's bone carries at least this share of what it carries at the most. </summary>
+    internal const float RimOwn = 0.5f, RimReach = 0.035f, RimDeep = 0.03f, RimStep = 0.003f, RimTie = 0.0015f;
+
+    /// <summary> A vertex this much deeper inside than most of its side's edge is skin within the opening, not its edge: left out. </summary>
+    internal const float RimInside = 0.006f;
+
+    /// <summary> A vertex this much further from the middle than most of its side's edge is where the opening has already ended, not its edge: left out. </summary>
+    internal const float RimFlare = 0.004f, RimEnd = 0.008f;
+
+    /// <summary> How few vertices along one side still make an edge. </summary>
+    internal const int RimLeast = 3;
+
+    /// <summary> The edge of an opening from the skin its two side bones carry (<see cref="SurfaceCloud.Edge"/>). </summary>
+    public static RimSkin? Rim(SurfaceCloud cloud, BindPose bind, SurfaceRules.Opening opening, out string why)
+    {
+        why = string.Empty;
+
+        var inward = Vector3.UnitY;
+        if (bind.TryGet(opening.Bone, out var socketAt) && bind.ParentOf(opening.Bone) is { } above && bind.TryGet(above, out var aboveAt) && (aboveAt - socketAt).LengthSquared() > 1e-8f)
+            inward = Vector3.Normalize(aboveAt - socketAt);
+
+        var (middleLeft, middleRight) = (Vector3.Zero, Vector3.Zero);
+        var (sumLeft, sumRight, mostLeft, mostRight) = (0f, 0f, 0f, 0f);
+        var sides = 0;
+        foreach (var vertex in cloud.Edge)
+        {
+            var (l, r) = (vertex.ShareOf(opening.Left), vertex.ShareOf(opening.Right));
+            if (l + r <= 0f)
+                continue;
+
+            sides++;
+            middleLeft += vertex.At * l;
+            middleRight += vertex.At * r;
+            sumLeft += l;
+            sumRight += r;
+            mostLeft = MathF.Max(mostLeft, l - r);
+            mostRight = MathF.Max(mostRight, r - l);
+        }
+
+        if (sides < 4 * RimLeast || sumLeft <= 0f || sumRight <= 0f)
+        {
+            why = $"only {sides} shown vertices hang on {opening.Left} and {opening.Right}";
+            return null;
+        }
+
+        if (mostLeft < 0.05f || mostRight < 0.05f)
+        {
+            why = $"{opening.Left} and {opening.Right} carry too little of the skin there to tell its two sides apart";
+            return null;
+        }
+
+        middleLeft /= sumLeft;
+        middleRight /= sumRight;
+        var middle = 0.5f * (middleLeft + middleRight);
+        var across = middleLeft - middleRight;
+        across -= inward * Vector3.Dot(across, inward);
+        if (across.LengthSquared() < 2.5e-7f)
+        {
+            across = Vector3.UnitX - inward * Vector3.Dot(Vector3.UnitX, inward);
+            if (across.LengthSquared() < 1e-6f)
+                across = Vector3.UnitZ - inward * Vector3.Dot(Vector3.UnitZ, inward);
+        }
+
+        across = Vector3.Normalize(across);
+        var along = Vector3.Cross(inward, across);
+
+        List<(int Vertex, float Far, float Deep)> Side(string own, string other, float most, float sign)
+        {
+            var found = new List<(int Vertex, int Step, float Aside, float Deep)>();
+            var nearest = new SortedDictionary<int, float>();
+            for (var i = 0; i < cloud.Edge.Count; i++)
+            {
+                var vertex = cloud.Edge[i];
+                if (vertex.ShareOf(own) - vertex.ShareOf(other) < RimOwn * most)
+                    continue;
+
+                var from = vertex.At - middle;
+                var (aside, deep, far) = (Vector3.Dot(from, across) * sign, Vector3.Dot(from, inward), Vector3.Dot(from, along));
+                if (MathF.Abs(far) > RimReach || MathF.Abs(deep) > RimDeep || aside < -RimTie)
+                    continue;
+
+                var step = (int)MathF.Floor(far / RimStep);
+                found.Add((i, step, aside, deep));
+                nearest[step] = nearest.TryGetValue(step, out var had) ? MathF.Min(had, aside) : aside;
+            }
+
+            var edge = new SortedDictionary<int, (int Vertex, float Aside, float Deep)>();
+            foreach (var one in found)
+            {
+                if (one.Aside > nearest[one.Step] + RimTie)
+                    continue;
+
+                if (!edge.TryGetValue(one.Step, out var had) || one.Deep < had.Deep)
+                    edge[one.Step] = (one.Vertex, one.Aside, one.Deep);
+            }
+
+            var (depths, asides) = (new List<float>(), new List<float>());
+            foreach (var one in edge.Values)
+            {
+                depths.Add(one.Deep);
+                asides.Add(one.Aside);
+            }
+
+            depths.Sort();
+            asides.Sort();
+            var (usualDeep, usualAside) = depths.Count > 0 ? (depths[depths.Count / 2], asides[asides.Count / 2]) : (0f, 0f);
+
+            var picked = new List<(int Vertex, float Far, float Deep)>();
+            foreach (var one in edge.Values)
+            {
+                if (one.Deep <= usualDeep + RimInside && one.Aside <= usualAside + RimFlare)
+                    picked.Add((one.Vertex, Vector3.Dot(cloud.Edge[one.Vertex].At - middle, along), one.Deep));
+            }
+
+            return picked;
+        }
+
+        var left = Side(opening.Left, opening.Right, mostLeft, 1f);
+        var right = Side(opening.Right, opening.Left, mostRight, -1f);
+        if (left.Count < RimLeast || right.Count < RimLeast)
+        {
+            why = $"too little skin along its sides ({left.Count} and {right.Count} vertices)";
+            return null;
+        }
+
+        while (left.Count + right.Count > RimSkin.Most - 2)
+        {
+            var longer = left.Count >= right.Count ? left : right;
+            for (var i = longer.Count - 2; i > 0; i -= 2)
+                longer.RemoveAt(i);
+        }
+
+        var deeps = new List<float>();
+        foreach (var one in left)
+            deeps.Add(one.Deep);
+        foreach (var one in right)
+            deeps.Add(one.Deep);
+        deeps.Sort();
+        var level = deeps[deeps.Count / 2];
+        int End(bool far)
+        {
+            var last = far ? MathF.Max(left[^1].Far, right[^1].Far) : MathF.Min(left[0].Far, right[0].Far);
+            var (best, bestGap) = (-1, RimEnd);
+            for (var i = 0; i < cloud.Edge.Count; i++)
+            {
+                var vertex = cloud.Edge[i];
+                var (l, r) = (vertex.ShareOf(opening.Left), vertex.ShareOf(opening.Right));
+                if (l + r <= 0f || MathF.Abs(l - r) > 0.25f * MathF.Min(mostLeft, mostRight))
+                    continue;
+
+                var from = vertex.At - middle;
+                var deep = Vector3.Dot(from, inward);
+                if (MathF.Abs(Vector3.Dot(from, across)) > RimTie || deep > level + RimInside || deep < level - 2f * RimInside)
+                    continue;
+
+                var gap = far ? Vector3.Dot(from, along) - last : last - Vector3.Dot(from, along);
+                if (gap < -0.5f * RimStep || gap >= bestGap)
+                    continue;
+
+                (best, bestGap) = (i, gap);
+            }
+
+            return best;
+        }
+
+        var (endFar, endNear) = (End(true), End(false));
+
+        right.Reverse();
+        var loop = new List<int>();
+        foreach (var one in left)
+            loop.Add(one.Vertex);
+        if (endFar >= 0)
+            loop.Add(endFar);
+        foreach (var one in right)
+            loop.Add(one.Vertex);
+        if (endNear >= 0)
+            loop.Add(endNear);
+
+        var bones = new List<string>();
+        var rests = new List<Xform>();
+        var rim = new RimSkin
+        {
+            At = new Vector3[loop.Count], FirstSide = left.Count, SecondSide = right.Count, EndAfterFirst = endFar >= 0, EndAfterSecond = endNear >= 0,
+            BoneOf = new ushort[loop.Count * RimSkin.Influences], Weight = new float[loop.Count * RimSkin.Influences], Local = new Vector3[loop.Count * RimSkin.Influences],
+        };
+        Array.Fill(rim.BoneOf, MdlGeometry.NoBone);
+        for (var v = 0; v < loop.Count; v++)
+        {
+            var vertex = cloud.Edge[loop[v]];
+            rim.At[v] = vertex.At;
+            var total = 0f;
+            var slot = v * RimSkin.Influences;
+            for (var k = 0; k < vertex.Bones.Length && slot < (v + 1) * RimSkin.Influences; k++)
+            {
+                var at = bones.IndexOf(vertex.Bones[k]);
+                if (at < 0)
+                {
+                    if (!bind.TryGetRest(vertex.Bones[k], out var rest))
+                        continue;
+
+                    at = bones.Count;
+                    bones.Add(vertex.Bones[k]);
+                    rests.Add(rest);
+                }
+
+                var bone = rests[at];
+                rim.BoneOf[slot] = (ushort)at;
+                rim.Weight[slot] = vertex.Shares[k];
+                rim.Local[slot] = Vector3.Transform(vertex.At - bone.Pos, Quaternion.Conjugate(bone.Rot)) / bone.Scale;
+                total += vertex.Shares[k];
+                slot++;
+            }
+
+            if (total <= 1e-4f)
+            {
+                why = "the skeleton has none of the bones that carry its edge";
+                return null;
+            }
+
+            for (var k = v * RimSkin.Influences; k < slot; k++)
+                rim.Weight[k] /= total;
+        }
+
+        rim.Bones = bones.ToArray();
+
+        var (ownLeft, ownRight) = (bones.IndexOf(opening.Left), bones.IndexOf(opening.Right));
+        var (low, high) = (float.MaxValue, float.MinValue);
+        for (var v = 0; v < rim.Count; v++)
+        {
+            var far = Vector3.Dot(rim.At[v] - middle, along);
+            (low, high) = (MathF.Min(low, far), MathF.Max(high, far));
+        }
+
+        var (sumOut, sumCarry, counted) = (0f, 0f, 0);
+        for (var v = 0; v < rim.Count; v++)
+        {
+            var first = v < rim.FirstSide;
+            if (!first && (v < rim.SecondStart || v >= rim.SecondStart + rim.SecondSide))
+                continue;
+
+            var far = Vector3.Dot(rim.At[v] - middle, along);
+            if (far < low + 0.25f * (high - low) || far > high - 0.25f * (high - low))
+                continue;
+
+            var (own, other) = (0f, 0f);
+            for (var k = v * RimSkin.Influences; k < (v + 1) * RimSkin.Influences; k++)
+            {
+                if (rim.BoneOf[k] == (first ? ownLeft : ownRight))
+                    own += rim.Weight[k];
+                else if (rim.BoneOf[k] == (first ? ownRight : ownLeft))
+                    other += rim.Weight[k];
+            }
+
+            sumOut += MathF.Abs(Vector3.Dot(rim.At[v] - middle, across));
+            sumCarry += own - other;
+            counted++;
+        }
+
+        if (counted > 0)
+            (rim.HalfApart, rim.Carry) = (sumOut / counted, sumCarry / counted);
+        return rim;
+    }
+
+    /// <summary> For the log: how far apart the two sides of an edge are at rest, on average, and how long it is, in metres. </summary>
+    public static (float Apart, float Length) RimSize(RimSkin rim)
+    {
+        var length = 0f;
+        for (var v = 1; v < rim.FirstSide; v++)
+            length += Vector3.Distance(rim.At[v - 1], rim.At[v]);
+        return (SidesApart(rim, rim.At, out _), length);
+    }
+
+    /// <summary> How far apart the middles of a loop's two sides are, with the loop at <paramref name="placed"/>; and the point between them. </summary>
+    public static float SidesApart(RimSkin rim, ReadOnlySpan<Vector3> placed, out Vector3 between)
+    {
+        var (first, second) = (Vector3.Zero, Vector3.Zero);
+        between = Vector3.Zero;
+        if (rim.FirstSide <= 0 || rim.SecondSide <= 0 || placed.Length < rim.SecondStart + rim.SecondSide)
+            return 0f;
+
+        for (var v = 0; v < rim.FirstSide; v++)
+            first += placed[v];
+        for (var v = rim.SecondStart; v < rim.SecondStart + rim.SecondSide; v++)
+            second += placed[v];
+        first /= rim.FirstSide;
+        second /= rim.SecondSide;
+        between = 0.5f * (first + second);
+        return Vector3.Distance(first, second);
+    }
+
     /// <summary> As few vertices round one bone of a penis's chain as its thickness there is measured from; and fewer than this on the whole chain is no penis shown. </summary>
     internal const int ShaftLeast = 12;
 
     /// <summary> How near the outer part of an erect penis's line at rest skin counts for <see cref="ShaftFront"/>, in metres. </summary>
     internal const float FrontNear = 0.05f;
 
-    /// <summary>
-    /// How many vertices lie near the line an erect penis has at rest, from the fourth bone of its chain to its last:
-    /// out in front of the body, where only a penis is (one on bones of its own: rigid on the waist, a strap-on) or
-    /// clothes that stand out (a loose skirt). Any bone's skin counts. Where none is, no erect penis is there at all.
-    /// -1 where the skeleton has no such chain.
-    /// </summary>
+    /// <summary> How many vertices lie near the line an erect penis has at rest, from the fourth bone of its chain to its last. </summary>
     public static int ShaftFront(SurfaceCloud cloud, BindPose bind)
     {
         var line = new List<Vector3>();
@@ -522,11 +889,7 @@ internal static class SurfaceMeasure
         return near;
     }
 
-    /// <summary>
-    /// How thick a penis is round each bone of its chain, from the skin its chain's bones carry: how far that skin is
-    /// from the chain's line at rest, the outer part of it (what three in four lie within), round each bone. Set on
-    /// <paramref name="into"/>, with a line for the log; null and why where it cannot be told or is not believable.
-    /// </summary>
+    /// <summary> How thick a penis is round each bone of its chain, from the skin its chain's bones carry. </summary>
     public static string? Shaft(SurfaceCloud cloud, BindPose bind, BodySurface into, out string why)
     {
         why = string.Empty;
@@ -553,7 +916,6 @@ internal static class SurfaceMeasure
             if (!SurfaceRules.IsShaft(cloud.Bones[cloud.Bone[v]]))
                 continue;
 
-            // The nearest piece of the chain's line, and which bone of it the point is nearest along it.
             var p = cloud.At[v];
             var (best, bestAt, bestT) = (float.MaxValue, 0, 0f);
             for (var i = 0; i + 1 < chain.Count; i++)
@@ -570,7 +932,6 @@ internal static class SurfaceMeasure
             var bone = bestT < 0.5f ? bestAt : bestAt + 1;
             near[bone].Add(best);
 
-            // From side to side, square to the chain there: only what lies along the chain, not past either end of it.
             var (from, to) = (chain[bestAt].At, chain[bestAt + 1].At);
             var along = to - from;
             if (along.LengthSquared() > 1e-10f && !(bestAt == 0 && bestT <= 0f) && !(bestAt == chain.Count - 2 && bestT >= 1f))
@@ -610,7 +971,6 @@ internal static class SurfaceMeasure
             return null;
         }
 
-        // A bone without enough skin round it takes its neighbour's.
         for (var i = 0; i < chain.Count; i++)
         {
             if (found[i] > 0f)
@@ -626,7 +986,6 @@ internal static class SurfaceMeasure
             said.Add(FormattableString.Invariant($"{chain[i].Name} {found[i] * 100f:F1}"));
         }
 
-        // Half as wide from side to side, between where the outermost few lie on either side.
         var wide = new float[chain.Count];
         for (var i = 0; i < chain.Count; i++)
         {
@@ -691,8 +1050,6 @@ internal static class SurfaceMeasure
             return null;
         }
 
-        // Where it stands out furthest: the middle of the vertices furthest out, one in twenty of them. On a rounded
-        // part the skin faces the way the place faces there, so a palm laid on it lies flat on it.
         var sorted = depths.ToArray();
         Array.Sort(sorted);
         var high = sorted[Math.Min(sorted.Length - 1, (int)(sorted.Length * 0.95f))];
@@ -720,8 +1077,6 @@ internal static class SurfaceMeasure
         if (far > AsideMost)
             aside *= AsideMost / far;
 
-        // How far out it is there: among the skin right round that middle, what most of the outermost layer says.
-        // A little under the very tip, which on a chest is not what a palm lies on.
         var near = new List<float>();
         for (var k = 0; k < picked.Count; k++)
         {
@@ -739,11 +1094,8 @@ internal static class SurfaceMeasure
         near.Sort();
         var depthThere = near[Math.Min(near.Count - 1, (int)(near.Count * 0.75f))];
 
-        // How round it is where a hand lies on it, and how far its top stands out of the body round it: see Roundness.
         var (round, rise) = Roundness(cloud, picked, depths, anchor, outward, aside, depthThere);
 
-        // The bone whose scale makes the part stand out further, and how much of the top it carries: skin that hangs
-        // on it only in part goes out by only that part.
         share /= Math.Max(tops, 1);
         var swell = string.Empty;
         var swellDepth = 0f;
@@ -754,8 +1106,6 @@ internal static class SurfaceMeasure
                 (swell, mostVotes) = (cloud.Bones[candidate], votes);
         }
 
-        // A body mod's own breast bones that this skeleton does not have hang on the chest's bone where they are: its
-        // scale is what makes them larger then.
         if (swell.Length == 0 && share > 0f && SurfaceRules.Swells(placeBone) && bind.TryGet(placeBone, out _))
             swell = placeBone;
 
@@ -770,7 +1120,6 @@ internal static class SurfaceMeasure
                 (source, mostVotes) = (candidate, votes);
         }
 
-        // Where its outer skin is all round the top, past what one ball says.
         var profile = SkinProfile.Build(cloud, picked, depths, anchor, outward, aside, depthThere, round, share);
         return new PlaceMeasure(depthThere, aside, round, rise, swell, MathF.Max(swellDepth, 0f), picked.Count, source, profile);
     }
@@ -789,21 +1138,11 @@ internal static class SurfaceMeasure
     /// <summary> How near the middle skin has to be to say how far out the middle is, in metres. </summary>
     private const float TopWithin = 0.025f;
 
-    /// <summary>
-    /// The ring round a round part's middle that says how round it is, in metres: from the edge of a palm laid on its
-    /// top to about the middle of the fingers, where they go round it. In steps of a centimetre, in eight directions.
-    /// </summary>
+    /// <summary> The ring round a round part's middle that says how round it is, in metres. </summary>
     private const float RingFrom = 0.03f, RingStep = 0.01f;
     private const int RingSteps = 7, Directions = 8;
 
-    /// <summary>
-    /// How round a round part is, and how far its top stands out of the body round it, from the outermost skin only:
-    /// what is worn over the body where something is, and never the layer under it, the underside of the part or the
-    /// inside of a garment. In each of eight directions round the middle and each centimetre of the ring, the skin
-    /// that lies highest says what ball it would be on (the second highest where there is more, so that one stray
-    /// vertex does not speak for it); each direction says what most of its centimetres say, and the part is what most
-    /// of the directions say. A patch with many vertices in it so counts for no more than one with few.
-    /// </summary>
+    /// <summary> How round a round part is, and how far its top stands out of the body round it, from the outermost skin only. </summary>
     internal static (float Round, float Rise) Roundness(SurfaceCloud cloud, List<int> picked, List<float> depths, Vector3 anchor, Vector3 outward, Vector3 aside, float top)
     {
         var (one, two) = Across(outward);
@@ -835,8 +1174,6 @@ internal static class SurfaceMeasure
             }
         }
 
-        // Each direction: the ball through the top and the highest skin of each of its centimetres, as long as that
-        // skin lies before the ball's widest (past that it is the part's underside, or the body beyond it).
         Span<float> balls = stackalloc float[RingSteps];
         Span<float> perDirection = stackalloc float[Directions];
         var directions = 0;
@@ -862,8 +1199,6 @@ internal static class SurfaceMeasure
 
         var round = Math.Clamp(Middle(perDirection[..directions]), 0.04f, 0.30f);
 
-        // How far the top stands out of the body round it: the highest skin just past where a ball that round is at
-        // its widest, in each direction, and what most directions say.
         Span<float> lowest = stackalloc float[Directions];
         lowest.Fill(float.MaxValue);
         for (var k = 0; k < picked.Count; k++)
@@ -892,7 +1227,7 @@ internal static class SurfaceMeasure
     private static int Direction(Vector3 flat, Vector3 one, Vector3 two)
         => (int)((MathF.Atan2(Vector3.Dot(flat, two), Vector3.Dot(flat, one)) + MathF.PI) / (2f * MathF.PI / Directions)) & (Directions - 1);
 
-    /// <summary> The middle one of some numbers (the mean of the two middle ones for an even count). Sorts them. </summary>
+    /// <summary> The middle one of some numbers (the mean of the two middle ones for an even count). </summary>
     private static float Middle(Span<float> values)
     {
         values.Sort();
@@ -918,8 +1253,6 @@ internal static class SurfaceMeasure
                 if (side != 0 && at.X * side < -0.01f)
                     continue;
 
-                // Only what lies out from the bone the way the place faces, and no further than is believable: the far
-                // side of the body, and the other leg, are not this place's skin.
                 var off = at - anchor;
                 var depth = Vector3.Dot(off, outward);
                 if (depth < 0.01f || depth > most + 0.03f || (off - outward * depth).LengthSquared() > within * within)
@@ -939,7 +1272,6 @@ internal static class SurfaceMeasure
             return null;
         }
 
-        // The outermost layer: what four in five lie under.
         var order = new int[depths.Count];
         for (var k = 0; k < order.Length; k++)
             order[k] = k;
@@ -952,9 +1284,6 @@ internal static class SurfaceMeasure
 /// <summary> Everything it takes to measure one body, gathered from the game in one go so that the measuring can be done elsewhere. </summary>
 internal sealed class SurfaceJob
 {
-    /// <param name="Path"> The file the game loaded for it: a file on this computer for a modded one, the game's own path otherwise. </param>
-    /// <param name="GamePath"> The game's own path it stands in for, where that is known; empty otherwise. </param>
-    /// <param name="Attributes"> Which of its switchable parts are shown, one bit per attribute in the file's own order. </param>
     public readonly record struct ModelSeen(string Path, string GamePath, uint Attributes);
 
     /// <summary> The kind of body this is, as the game numbers them (201 for c0201); 0 where that is not known. </summary>
@@ -970,18 +1299,18 @@ internal sealed class SurfaceJob
 
     /// <summary> It has a penis plug switched on: the penis is measured, also without a penis place, so it is known whether one is shown. </summary>
     public bool PenisPlug;
+
+    /// <summary> Its ready-made sockets whose opening's edge is to be measured (see <see cref="SurfaceRules.Openings"/>), by their template. </summary>
+    public readonly List<string> Openings = new();
 }
 
-/// <summary> Measures a body from what was gathered about it, and says in plain words what it did. No game types: files come in through <c>read</c>. </summary>
+/// <summary> Measures a body from what was gathered about it, and says in plain words what it did. </summary>
 internal static class SurfaceWork
 {
     /// <summary> Why a model was not read when its file is not on the disk (and it was never read before it went). </summary>
     public const string NotThere = "the file is not there";
 
-    /// <summary>
-    /// The path of a file the game loaded, from the bytes of its name: UTF-8, as Penumbra writes it (a mod's folder
-    /// may have any letter or sign in its name), without the "|collection|" Penumbra puts before a path it resolved.
-    /// </summary>
+    /// <summary> The path of a file the game loaded, from the bytes of its name. </summary>
     public static string FilePath(ReadOnlySpan<byte> name)
     {
         var path = System.Text.Encoding.UTF8.GetString(name);
@@ -1002,12 +1331,7 @@ internal static class SurfaceWork
         return slash >= 0 ? path[(slash + 1)..] : path;
     }
 
-    /// <summary>
-    /// Measures every place of the job that is of a kind that is measured. <paramref name="read"/> gives a model by
-    /// its path, or null and why not. <paramref name="table"/>: how a model made for another kind of body is
-    /// reshaped, or null where that could not be read. Every line added to <paramref name="said"/> is one for the log.
-    /// Returns null when there was nothing to measure from at all.
-    /// </summary>
+    /// <summary> Measures every place of the job that is of a kind that is measured. </summary>
     public static BodySurface? Run(SurfaceJob job, Func<string, (MdlGeometry? Model, string Why)> read, RaceDeform? table, List<string> said)
     {
         var places = 0;
@@ -1023,7 +1347,7 @@ internal static class SurfaceWork
         if (hasShaft)
             places++;
 
-        if (places == 0)
+        if (places == 0 && job.Openings.Count == 0)
             return null;
 
         if (job.Bind == null || job.Bind.Count == 0)
@@ -1044,7 +1368,6 @@ internal static class SurfaceWork
         var unread = 0;
         foreach (var seen in job.Models)
         {
-            // A sync plugin's files go by made-up names: the game's own file it stands in for says more.
             var name = NameOf(seen.Path);
             if (seen.GamePath.Length > 0 && !string.Equals(NameOf(seen.GamePath), name, StringComparison.OrdinalIgnoreCase))
                 name = $"{NameOf(seen.GamePath)} (file {name})";
@@ -1052,16 +1375,14 @@ internal static class SurfaceWork
             var (model, why) = read(seen.Path);
             if (model == null)
             {
-                // The game has it loaded, so it may show anything: a penis too.
                 said.Add($"{name}: could not be read ({why}): left out");
                 unread++;
                 continue;
             }
 
-            // Hair, a face, a ring: nothing on it that a measured part's bones carry.
             var carries = false;
             foreach (var bone in model.Bones)
-                carries |= SurfaceRules.Counts(bone);
+                carries |= SurfaceRules.Counts(bone) || (job.Openings.Count > 0 && SurfaceRules.IsOpeningSide(bone));
 
             if (!carries)
             {
@@ -1069,7 +1390,6 @@ internal static class SurfaceWork
                 continue;
             }
 
-            // Which kind of body the file was made for: by the game's own path for it, failing that by the file's name.
             var made = RaceDeform.KindIn(seen.GamePath);
             if (made == 0 || (table != null && !table.Knows(made)))
                 made = RaceDeform.KindIn(seen.Path);
@@ -1140,7 +1460,6 @@ internal static class SurfaceWork
             said.Add(line);
         }
 
-        // A penis: how thick its skin is round each bone of its chain, for a hand that closes round it.
         if (hasShaft)
         {
             if (SurfaceMeasure.Shaft(cloud, job.Bind, surface, out var shaftWhy) is { } shaftLine)
@@ -1149,14 +1468,10 @@ internal static class SurfaceWork
             }
             else if (surface.ShaftSkin is >= 0 and < SurfaceMeasure.ShaftLeast && SurfaceMeasure.ShaftFront(cloud, job.Bind) is var front and >= SurfaceMeasure.ShaftLeast)
             {
-                // No skin on the chain, but skin out in front where an erect penis is: one on bones of its own, or
-                // clothes that stand out. Which it is cannot be told, so the plug takes part as it always did.
                 said.Add($"the penis: none on the chain, but {front} vertices stand out where one is (a penis on other bones, or clothes), so a penis plug takes part");
             }
             else if (surface.ShaftSkin is >= 0 and < SurfaceMeasure.ShaftLeast && unread == 0)
             {
-                // Every model was read and none has skin on the chain that moves an erect penis, nor anything out in front
-                // where one is: one switched off, hidden, never put on, or soft (a soft one hangs down on bones of its own).
                 surface.ShaftHidden = true;
                 said.Add("the penis: no erect one is shown on its models, so a penis plug takes no part until one is");
             }
@@ -1168,6 +1483,25 @@ internal static class SurfaceWork
             {
                 said.Add($"the penis: not measured, how thick it is stays guessed: {shaftWhy}");
             }
+        }
+
+        foreach (var opening in SurfaceRules.Openings)
+        {
+            if (!job.Openings.Contains(opening.Template))
+                continue;
+
+            if (SurfaceMeasure.Rim(cloud, job.Bind, opening, out var rimWhy) is not { } rim)
+            {
+                said.Add($"the edge of the {opening.Label}: not measured: {rimWhy}");
+                continue;
+            }
+
+            surface.SetRim(opening.Template, rim);
+            var (wide, lengthOf) = SurfaceMeasure.RimSize(rim);
+            var ends = (rim.EndAfterFirst ? 1 : 0) + (rim.EndAfterSecond ? 1 : 0);
+            said.Add($"the edge of the {opening.Label}: {rim.FirstSide} and {rim.SecondSide} vertices along its two sides, {lengthOf * 100f:F1} cm long, {wide * 1000f:F0} mm apart at rest, "
+                     + $"{(ends == 2 ? "closed at both ends" : ends == 1 ? "closed at one end" : "open at its ends")}, on {rim.Bones.Length} bones; "
+                     + $"in its middle it follows its side bones {rim.Carry * 100f:F0} %");
         }
 
         said.Add($"{surface.Count + (surface.ShaftCount > 0 ? 1 : 0)} of {places} places measured");

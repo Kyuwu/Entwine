@@ -5,10 +5,7 @@ using Entwine.Windows;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Who Sync and Line up act on, with and without intimate mode (ToolsWho.Pick), and the words and the one view the
-/// menu and the Touch card draw them from. Mira Sol, Mira Vale, Brio Two and Lina (a companion) stand round the user.
-/// </summary>
+/// <summary> Who Sync and Line up act on, with and without intimate mode (ToolsWho.Pick), and the words and the one view the menu and the Touch card draw them from. </summary>
 internal static class ToolsTests
 {
     public static void Run(T t)
@@ -100,7 +97,6 @@ internal static class ToolsTests
 
     private static void OneView(T t)
     {
-        // The menu draws the partner's own view: what is set on one shows on the other.
         var tools = new ToolsView();
         var menu = new IntimateView { Tools = tools };
         var synced = 0;

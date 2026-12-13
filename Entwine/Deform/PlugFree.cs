@@ -4,20 +4,6 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-// A plug that is not in a socket is no spear. It lags a little behind its own body's turns and changes of pace, as
-// soft as its owner set it ("Softness"). Where it would go into a body (another's, or its own thighs) it bends out of
-// the way as one firm piece: mostly at its base, a little along the rest, all of it the same way, never into an S.
-// The bend is one turn across the shaft, moved each frame as a body would move it: the plug's stiffness pulls it
-// straight, every point of it in a body is pushed straight out by a far firmer spring, and what would swing on is
-// held back (see Move). So a body that grazes it nudges it aside by about the graze, bodies on both sides hold it
-// between them, and as a body moves the bend slides round with it, never across through it; pressed against skin it
-// stays where it came to lie, and it comes back calmly once it is free. A body straight ahead pushes it back along
-// its shaft and shows it no way out: then it folds up, or another way where that takes clearly less (see Seed).
-// Bodies are a few rounded sticks along their bones, as thick as their places are. Going into a socket is left as it
-// was: the body whose socket it goes for is not in the way, and a plug all the way in is where its socket has it. Only
-// ever the plug's own bones are written, only with adult content on, as all plug work, and only while the plug's own
-// switch ("Bends against bodies", PlugSetup.FreeBend) is on.
-
 /// <summary> A rounded stick standing in for part of a body, in the world: from A to B, as thick as the radius at each end. </summary>
 internal readonly record struct BodyCapsule(Vector3 A, Vector3 B, float RadiusA, float RadiusB);
 
@@ -41,12 +27,7 @@ internal sealed partial class PlugState
     /// <summary> How far the whole plug trails its body's turns, as a turn about its base (axis times angle in radians, in its body's space), and how fast that changes. </summary>
     public Vector3 LagTurn, LagSpin;
 
-    /// <summary>
-    /// Bent out of a body's way as one piece: which way its tip goes, across the shaft in its body's space, times how
-    /// far the whole shaft is bent in radians (the base joint taking the most of it, see BendShare in PlugFree.cs);
-    /// how fast that changes, in radians a second; where its stiffness pulls it this step (straight, or for a moment
-    /// toward a way out, see Seed in PlugFree.cs); and the shaft these were last made across.
-    /// </summary>
+    /// <summary> Bent out of a body's way as one piece: which way its tip goes. </summary>
     public Vector3 BendNow, BendPace, BendAim, BendShaft;
 
     /// <summary> The way round its shaft it took when a body straight ahead met it, while it folds out of that body that way; zero otherwise. </summary>
@@ -85,10 +66,7 @@ internal sealed partial class LinkEngine
     /// <summary> How far a plug's skin lies out from its bones' line, in its body's own measure (metres on a body of usual size): it lies on a body by that, not by its middle. </summary>
     private const float PlugThickness = 0.015f;
 
-    /// <summary>
-    /// How far the trunk and the top of a thigh stand out from their bones where the body's places do not say, in
-    /// metres on a body of usual size: as the back, belly and thigh places are set. A knee is this share of a thigh.
-    /// </summary>
+    /// <summary> How far the trunk and the top of a thigh stand out from their bones where the body's places do not say, in metres on a body of usual size. </summary>
     private const float TrunkGuess = 0.11f, ThighGuess = 0.075f, KneeShare = 0.7f;
 
     /// <summary> A base that moved further than this in one step was put somewhere (a body placed elsewhere): the plug starts over there, in metres. </summary>
@@ -97,11 +75,7 @@ internal sealed partial class LinkEngine
     /// <summary> A body further than this beyond a plug's length from its base is not looked at, in metres. </summary>
     private const float FreeLooksFor = 0.5f;
 
-    /// <summary>
-    /// The share of a bend its base joint takes; the rest goes to the joints after it, less the nearer the tip, as a
-    /// firm shaft bends under a push. The base takes the most, so the most a plug bends as a whole is the most one
-    /// joint may bend over this.
-    /// </summary>
+    /// <summary> The share of a bend its base joint takes; the rest goes to the joints after it, less the nearer the tip, as a firm shaft bends under a push. </summary>
     private const float BendShare = 0.55f;
 
     /// <summary> However far its joints may bend, a whole plug bends no further than this, in radians (120 degrees). </summary>
@@ -122,20 +96,10 @@ internal sealed partial class LinkEngine
     /// <summary> Trailing less than this and hardly turning, a plug is as its animation has it, in radians and radians a second. </summary>
     private const float LagAtRest = 5e-4f, LagSpinAtRest = 5e-3f;
 
-    /// <summary>
-    /// How hard a body pushes back on a plug in it against how firmly the plug keeps its shape, per square metre in
-    /// its body's measure: bent a radian, a plug rests about a tenth of a millimetre into a body that holds it near
-    /// its tip, and a body that grazes it moves it aside by all but a hair of the graze. Near its base, where a push
-    /// turns it little, the bodies' flesh gives more and the plug less. A push this firm is a stiff spring, and its
-    /// swing is gone the step it pushes (see Move), so a plug pushed along keeps no pace of its own.
-    /// </summary>
+    /// <summary> How hard a body pushes back on a plug in it against how firmly the plug keeps its shape, per square metre in its body's measure. </summary>
     private const float BodyFirm = 1e5f;
 
-    /// <summary>
-    /// How far into a body a plug's skin may be right at its base without being pushed, in metres in its body's measure,
-    /// less and less out to this far along it: there a push would hardly turn it, and the flesh of both gives instead,
-    /// as between thighs pressed together.
-    /// </summary>
+    /// <summary> How far into a body a plug's skin may be right at its base without being pushed, in metres in its body's measure, less and less out to this far along it. </summary>
     private const float BaseGive = 0.025f, BaseGiveFor = 0.06f;
 
     /// <summary> How much more a plug resists bending to the side than up or down, and down than up: lying against a body, it leans that way. </summary>
@@ -153,10 +117,7 @@ internal sealed partial class LinkEngine
     /// <summary> How firmly a plug with next to no bend is pulled toward a way out of a body straight ahead, against its own stiffness: as firmly as a body pushes, so it goes at once. </summary>
     private const float SeedFirm = 5e3f;
 
-    /// <summary>
-    /// A touch begins where the plug, bent less than this (radians), would go into a body: then a body straight ahead
-    /// has it look at <see cref="BendWays"/> ways round its shaft for one out (see Seed).
-    /// </summary>
+    /// <summary> A touch begins where the plug, bent less than this (radians), would go into a body. </summary>
     private const float BendSeedBelow = 0.15f;
 
     private const int BendWays = 8;
@@ -164,10 +125,7 @@ internal sealed partial class LinkEngine
     /// <summary> A way out costs this much more for every radian squared it is from the bend the plug has: of two near alike, it keeps to the one it took. </summary>
     private const float BendKeep = 1f;
 
-    /// <summary>
-    /// The least bend that clears every body one way is looked for on a fixed grid out to the most it bends: this many
-    /// steps, each halved this many times.
-    /// </summary>
+    /// <summary> The least bend that clears every body one way is looked for on a fixed grid out to the most it bends: this many steps, each halved this many times. </summary>
     private const int BendSteps = 12, BendHalvings = 4;
 
     /// <summary> Moved less than this in a frame (radians), and hardly moving, a plug is kept just as it was, so one held still is still to the bit. </summary>
@@ -196,23 +154,13 @@ internal sealed partial class LinkEngine
     /// <summary> How many sticks a plug remembers from one step to the next, to tell how fast they come at it. </summary>
     internal const int FreeSeenMost = 16;
 
-    /// <summary>
-    /// How far ahead a plug looks at the bodies coming at it, in seconds: it starts to bend as one comes, so a body
-    /// walking straight into it does not get ahead of how fast it may bend. A stick that went faster than
-    /// <see cref="FreeSeenFastest"/> metres a second was put somewhere, and one slower than <see cref="FreeSeenSlowest"/>
-    /// hardly moves: both are taken as still.
-    /// </summary>
+    /// <summary> How far ahead a plug looks at the bodies coming at it, in seconds. </summary>
     private const float FreeLookAhead = 0.1f, FreeSeenFastest = 4f, FreeSeenSlowest = 0.02f;
 
     /// <summary> The bodies a plug could go into this step, which are no obstacle for it: filled while its sockets are chosen. </summary>
     private readonly List<Member> freeSkips = new();
 
-    /// <summary>
-    /// The plug as it is when nothing holds it: a little behind its body's turns and changes of pace, and bent out of
-    /// the bodies it would go into. Worked out in its own body's space, so a body that walks on at a steady pace does
-    /// not leave it trailing. Before the socket is worked out; what this leaves is what the socket's pull starts from
-    /// (see <see cref="WriteChain"/>), so a plug all the way in shows only that.
-    /// </summary>
+    /// <summary> The plug as it is when nothing holds it: a little behind its body's turns and changes of pace, and bent out of the bodies it would go into. </summary>
     private void UpdateFree(PlugState plug, List<Member> members, List<Member> skips, bool want, float dt)
     {
         plug.FreeShown = false;
@@ -226,7 +174,6 @@ internal sealed partial class LinkEngine
             return;
         }
 
-        // Where the animation has the chain, in its body's space.
         Span<Vector3> rest = stackalloc Vector3[n + 1];
         for (var i = 0; i < n; i++)
             rest[i] = plug.Rest[i].Pos;
@@ -252,7 +199,6 @@ internal sealed partial class LinkEngine
         var paceChange = plug.FreeRootSeen ? rootPace - plug.FreeRootPace : Vector3.Zero;
         (plug.FreeRootAt, plug.FreeRootTurn, plug.FreeRootPace, plug.FreeRootSeen) = (rootAt, rootTurn, jumped ? Vector3.Zero : rootPace, true);
 
-        // All the way in a socket, it is where the socket has it: it starts from the animation when it lets go.
         if (plug.Solved && plug.Weight >= 0.999f)
         {
             ForgetFree(plug);
@@ -270,13 +216,11 @@ internal sealed partial class LinkEngine
             paceChange = Vector3.Zero;
         }
 
-        // Switched off, it takes in nothing new and eases back to its animation from wherever it was.
         var on = plug.Setup.FreeBend;
         var softness = Math.Clamp(plug.Setup.Softness, 0f, 1f);
         var scale = MathF.Max(editor.WorldPerModel, 1e-4f);
         Trail(plug, rest, on ? turnedBy : Quaternion.Identity, on ? paceChange : Vector3.Zero, rootTurn, scale, softness, dt);
 
-        // The chain as its animation has it, turned about its base by how far it trails: what a bend starts from.
         Span<Vector3> pieces = stackalloc Vector3[n];
         Span<float> lengths = stackalloc float[n];
         var lag = Turn(plug.LagTurn);
@@ -291,7 +235,6 @@ internal sealed partial class LinkEngine
         var maxBend = plug.Setup.MaxBend;
         var most = maxBend > 0f && maxBend < 179f ? MathF.Min(maxBend * DeformMath.RadiansPerDegree / BendShare, BendMost) : BendMost;
 
-        // The bend and how fast it changes stay across the shaft as the animation moves the shaft, as large as they were.
         var shaft = Vector3.Normalize(pieces[0]);
         if (shaft != plug.BendShaft)
         {
@@ -302,7 +245,6 @@ internal sealed partial class LinkEngine
             plug.BendShaft = shaft;
         }
 
-        // The bodies in its way, where they are and where they are about to be.
         var bendSpeedMost = BendTipSpeedMost / MathF.Max(total * scale, 0.02f);
         Span<Stick> sticksNow = stackalloc Stick[FreeSticksMost];
         Span<Stick> sticksSoon = stackalloc Stick[FreeSticksMost];
@@ -316,10 +258,8 @@ internal sealed partial class LinkEngine
                 bodies[c] = new BodyCapsule(editor.ToModel(world.A), editor.ToModel(world.B), world.RadiusA / scale, world.RadiusB / scale);
             }
 
-            // Where they will be a moment from now, going on as they went since the last step.
             var ahead = LookAhead(plug, bodies, first ? 0f : dt, scale);
 
-            // Only the sticks it could reach count from here on.
             var reach = total + PlugThickness;
             nowCount = Sticks(bodies, rest[0], reach, sticksNow);
             soonCount = ahead != null ? Sticks(ahead, rest[0], reach, sticksSoon) : 0;
@@ -329,21 +269,16 @@ internal sealed partial class LinkEngine
             ForgetSeen(plug, 0);
         }
 
-        // A body is met where it is, and where it is about to be, so a body coming fast is met a little early and is
-        // never ahead of the plug.
         var allowance = nowCount > 0 ? MathF.Max(0f, Depth(rest[0], sticksNow[..nowCount])) : 0f;
         var shape = new FreeShape(rest[0], pieces, lengths, along, shaft, sticksNow[..nowCount], sticksSoon[..soonCount], allowance, most);
         var bodiesNear = nowCount + soonCount > 0;
         var touching = bodiesNear && shape.Overlap(Vector3.Zero, soon: false) > (plug.Touching ? 0f : TouchDepth);
 
-        // How it moves: its stiffness pulls it straight and a body it is in pushes it out (see Move). Where nothing
-        // presses on it, it comes back as calmly as its softness says; switched off, nothing presses on it.
         var firm = BendBack + (BendBackSoft - BendBack) * softness;
         var seed = Vector3.Zero;
         var was = plug.BendNow;
         if (first)
         {
-            // Starting over: where it would have come to by now.
             (plug.BendNow, plug.BendPace) = (Vector3.Zero, Vector3.Zero);
             for (var k = 0; bodiesNear && k < 20; k++)
             {
@@ -361,7 +296,6 @@ internal sealed partial class LinkEngine
                 plug.BendSeedWay = Vector3.Zero;
             Move(plug, shape, seed, firm, bendSpeedMost, dt);
 
-            // Held by a body, moved next to nothing and hardly moving: it holds still, to the bit.
             if (Vector3.Distance(plug.BendNow, was) < BendStill && plug.BendPace.Length() * dt < BendStill && bodiesNear && shape.Overlap(was, soon: true) > -TouchDepth)
                 (plug.BendNow, plug.BendPace) = (was, Vector3.Zero);
         }
@@ -374,11 +308,9 @@ internal sealed partial class LinkEngine
         if (!plug.BendPressed && seed == Vector3.Zero && plug.BendNow.Length() < BendAtRest && plug.BendPace.Length() < BendAtRest / dt)
             (plug.BendNow, plug.BendPace) = (Vector3.Zero, Vector3.Zero);
 
-        // Nothing of it to show: where the animation has it.
         if (plug.BendNow == Vector3.Zero && plug.LagTurn == Vector3.Zero && plug.LagSpin == Vector3.Zero)
             return;
 
-        // As bones: each piece turned about the same line by its share of the bend so far, after the turn it trails by.
         var bend = plug.BendNow.Length();
         var axis = bend > 0f ? BendAxis(shaft, plug.BendNow) : Vector3.UnitX;
         var at = rest[0];
@@ -397,18 +329,9 @@ internal sealed partial class LinkEngine
         plug.FreeShown = true;
     }
 
-    /// <summary>
-    /// With next to no bend, a body straight ahead pushes a plug back along its shaft and shows it no way out of its
-    /// own. Then its stiffness is aimed, for as long as that lasts, at the bend that clears the bodies the cheapest of
-    /// <see cref="BendWays"/> ways round its shaft (by how far it must bend that way, a little more to the side or
-    /// down, and how far that is from the bend it has; a way that does not clear them by its most counts as bent its
-    /// most), as a shaft pushed straight on gives one way or another. A body that pushes it across its shaft, as one
-    /// that grazes it, shows it the way itself. Zero where it needs no such help.
-    /// </summary>
+    /// <summary> With next to no bend, a body straight ahead pushes a plug back along its shaft and shows it no way out of its own. </summary>
     private static Vector3 Seed(PlugState plug, in FreeShape shape, Vector3 bend)
     {
-        // A way taken is kept while it folds out of the bodies that way, so a round body does not roll it off sideways
-        // halfway: let go once it is clear, once nothing would be in its way unbent, or once that way no longer clears.
         if (plug.BendSeedWay != Vector3.Zero)
         {
             if (shape.Overlap(Vector3.Zero, soon: true) > 0f && shape.Overlap(bend, soon: true) > 0f)
@@ -443,15 +366,7 @@ internal sealed partial class LinkEngine
         return target;
     }
 
-    /// <summary>
-    /// A frame of the bend, in small steps of the same length at any frame rate: its stiffness pulls it toward
-    /// <paramref name="toward"/> and every point of it in a body is pushed straight out, both as springs, held back by
-    /// as much as stops a swing. Each step is worked out from where the pulls and pushes will be at its end (the
-    /// bodies taken as straight for the step), so the firm push of a body is steady, and what it would have swung
-    /// on with is gone the step it pushes. Its tip goes no faster than <paramref name="speedMost"/> allows (turning
-    /// round its shaft bent its most, <see cref="RoundFaster"/> times that), it gathers pace over a few frames and
-    /// loses it at once, and it bends no further than it may: what would take it further stops there.
-    /// </summary>
+    /// <summary> A frame of the bend, in small steps of the same length at any frame rate. </summary>
     private static void Move(PlugState plug, in FreeShape shape, Vector3 toward, float firm, float speedMost, float dt)
     {
         var quickenMost = speedMost * BendQuicken;
@@ -471,8 +386,6 @@ internal sealed partial class LinkEngine
             var det = a * c - b * b;
             var next = shape.Up * ((c * paceUp - b * paceSide) / det) + shape.Side * ((a * paceSide - b * paceUp) / det);
 
-            // Bent its most and pushed further: it can only go round its shaft, so the step is worked out for that alone,
-            // and a body pressing on it there turns it round as hard as it presses that way.
             var size = bend.Length();
             var fastest = speedMost;
             if (size >= shape.Most * 0.999f && Vector3.Dot(bend + next * h, bend) > size * shape.Most)
@@ -487,8 +400,6 @@ internal sealed partial class LinkEngine
             }
             else
             {
-                // Skin holds on skin: pressed against a body, it does not slide along it unless pushed that way harder
-                // than the body presses on it, so it stays where it came to lie instead of creeping off.
                 var push = MathF.Sqrt(pushUp * pushUp + pushSide * pushSide);
                 if (push > 0f)
                 {
@@ -499,8 +410,6 @@ internal sealed partial class LinkEngine
                 }
             }
 
-            // It gathers pace over a few frames, so a body meeting it starts it moving without a jolt, and loses it at
-            // once.
             var quickest = MathF.Min(fastest, pace.Length() + quickenMost * h);
             pace = next;
             if (pace.Length() > quickest)
@@ -523,11 +432,7 @@ internal sealed partial class LinkEngine
         (plug.BendNow, plug.BendPace) = (bend, pace);
     }
 
-    /// <summary>
-    /// The bodies in the plug's way as they will be <see cref="FreeLookAhead"/> from now, each stick going on as it
-    /// went since the last step (in the plug's body's space, so its own walking and turning count too); null when
-    /// none of them moves. Remembers where they are now for the next step.
-    /// </summary>
+    /// <summary> The bodies in the plug's way as they will be <see cref="FreeLookAhead"/> from now. </summary>
     private List<BodyCapsule>? LookAhead(PlugState plug, List<BodyCapsule> bodies, float dt, float scale)
     {
         freeAhead.Clear();
@@ -584,10 +489,7 @@ internal sealed partial class LinkEngine
         (plug.BendNow, plug.BendPace, plug.BendAim, plug.BendSeedWay, plug.BendLastWay) = (Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
     }
 
-    /// <summary>
-    /// How far the plug trails its body: as its body turns or changes pace, it keeps a little of how it was turned
-    /// and how fast it went, the more the softer it is set, and springs back as softly. Set to 0 it keeps nothing.
-    /// </summary>
+    /// <summary> How far the plug trails its body: as its body turns or changes pace. </summary>
     private static void Trail(PlugState plug, ReadOnlySpan<Vector3> rest, Quaternion turnedBy, Vector3 paceChange, Quaternion rootTurn, float scale, float softness, float dt)
     {
         var keep = 0.35f * softness;
@@ -595,7 +497,6 @@ internal sealed partial class LinkEngine
         {
             plug.LagTurn += Spin(Quaternion.Slerp(Quaternion.Identity, turnedBy, keep));
 
-            // A change of pace pushes the plug's middle back the other way, a little; it turns about its base by that.
             var middle = (rest[^1] - rest[0]) * 0.5f;
             if (middle.LengthSquared() > 1e-8f)
             {
@@ -619,7 +520,7 @@ internal sealed partial class LinkEngine
             (plug.LagTurn, plug.LagSpin) = (Vector3.Zero, Vector3.Zero);
     }
 
-    /// <summary> The share of the bend each joint takes, base first: <see cref="BendShare"/> at the base, the rest less and less toward the tip. And so far along, summed. </summary>
+    /// <summary> The share of the bend each joint takes, base first: <see cref="BendShare"/> at the base, the rest less and less toward the tip. </summary>
     private static void Shares(Span<float> along)
     {
         var n = along.Length;
@@ -680,7 +581,7 @@ internal sealed partial class LinkEngine
     /// <summary> At most this many sticks are looked at for one plug: as many as five bodies right up against it have. </summary>
     private const int FreeSticksMost = 16;
 
-    /// <summary> A body's stick as a plug looks at it many times a step: where it starts, its line, one over its length squared, its thickness at the start and how that grows along it, its plug's thickness added. </summary>
+    /// <summary> A body's stick as a plug looks at it many times a step: where it starts. </summary>
     private struct Stick
     {
         public Vector3 A, Line;
@@ -733,12 +634,7 @@ internal sealed partial class LinkEngine
         return worst;
     }
 
-    /// <summary>
-    /// The free chain bent one way or another as one piece, against the bodies in its way, where they are now and
-    /// where they are about to be: how far it goes into them, how its stiffness and their push pull on the bend, and
-    /// the least bend one way that clears them. The middle and the end of every piece are looked at. A bend is a way
-    /// across the shaft times how far, in radians.
-    /// </summary>
+    /// <summary> The free chain bent one way or another as one piece, against the bodies in its way, where they are now and where they are about to be. </summary>
     private readonly ref struct FreeShape
     {
         private readonly Vector3 basePoint;
@@ -755,7 +651,6 @@ internal sealed partial class LinkEngine
         /// <summary> Up and to the side across the shaft: what the ways round it are told by. </summary>
         public readonly Vector3 Up, Side;
 
-        /// <param name="allowance"> How far its base is already inside a body: so much may each point near the base be in too, less the further along, as no bend can take a base out. </param>
         public FreeShape(Vector3 basePoint, ReadOnlySpan<Vector3> pieces, ReadOnlySpan<float> lengths, ReadOnlySpan<float> along, Vector3 shaft, ReadOnlySpan<Stick> now, ReadOnlySpan<Stick> soon, float allowance, float most)
         {
             this.basePoint = basePoint;
@@ -771,11 +666,7 @@ internal sealed partial class LinkEngine
             Side = Vector3.Cross(shaft, Up);
         }
 
-        /// <summary>
-        /// How far a point this far along the plug may be in a body without being pushed: as far as its base is in,
-        /// less the further along, as no bend can take a base out; and near the base a little more, as the flesh there
-        /// gives where a push would hardly turn the plug (see <see cref="BaseGive"/>).
-        /// </summary>
+        /// <summary> How far a point this far along the plug may be in a body without being pushed: as far as its base is in, less the further along, as no bend can take a base out. </summary>
         private float Allowed(float arc) => MathF.Max(0f, allowance - arc) + BaseGive * MathF.Max(0f, 1f - arc / BaseGiveFor);
 
         /// <summary> The middle and the end of every piece, bent so, base first; and how far along the plug each lies. </summary>
@@ -797,7 +688,7 @@ internal sealed partial class LinkEngine
             }
         }
 
-        /// <summary> How far the chain, bent so, goes into the bodies at the most (by its skin), where they are now and, with <paramref name="soon"/>, where they are about to be; 0 or less where it is clear. </summary>
+        /// <summary> How far the chain, bent so, goes into the bodies at the most (by its skin), where they are now and, with <paramref name="soon"/>, where they are about to be. </summary>
         public float Overlap(Vector3 bend, bool soon)
         {
             Span<Vector3> points = stackalloc Vector3[2 * pieces.Length];
@@ -818,13 +709,7 @@ internal sealed partial class LinkEngine
             return worst;
         }
 
-        /// <summary>
-        /// The slope and the curve of what bending costs, across the shaft (up, then to the side), with its stiffness as
-        /// a spring of the given strength pulling it straight and every point in a body pushed out as one that much
-        /// firmer still (<see cref="BodyFirm"/>). Toward a way out instead of straight (see Seed), it is pulled as
-        /// firmly as a body pushes. The curve takes the bodies as straight where it is.
-        /// </summary>
-        /// <param name="pushUp"> The bodies' share of the slope alone, up and to the side: how hard and which way they push. </param>
+        /// <summary> The slope and the curve of what bending costs, across the shaft (up. </summary>
         public void Forces(Vector3 bend, Vector3 toward, float strength, out float slopeUp, out float slopeSide, out float curveUp, out float curveSide, out float curveBoth, out float pushUp, out float pushSide)
         {
             var stiff = Vector3.Dot(bend, Up) < 0f ? DownStiff : 1f;
@@ -846,11 +731,7 @@ internal sealed partial class LinkEngine
         public (float Up, float Side) Holding(Vector3 bend, float firm)
             => (2f * firm * MathF.Sqrt(Vector3.Dot(bend, Up) < 0f ? DownStiff : 1f), 2f * firm * MathF.Sqrt(SideStiff));
 
-        /// <summary>
-        /// How much of the bodies' push on the plug, bent so, goes across its shaft rather than along it, all of it
-        /// together: 1 for a body that grazes it, near 0 for one straight ahead, or for two that push it from either
-        /// side alike; 1 where nothing pushes. Each point in a body counts by how far.
-        /// </summary>
+        /// <summary> How much of the bodies' push on the plug, bent so, goes across its shaft rather than along it, all of it together. </summary>
         public float AcrossShare(Vector3 bend)
         {
             float up = 0f, side = 0f, all = 0f, unused1 = 0f, unused2 = 0f;
@@ -859,7 +740,6 @@ internal sealed partial class LinkEngine
         }
 
         /// <summary> Adds every point in a body, pushed straight out as a spring of the given firmness, to a slope and curve across the shaft. </summary>
-        /// <param name="share"> Sums instead, into the first two, how far each point is in times how fast bending up and to the side takes it out, and into the third times how fast bending moves it at all. </param>
         private void Pushes(Vector3 bend, float firmness, ref float slopeUp, ref float slopeSide, ref float curveUp, ref float curveSide, ref float curveBoth, bool share = false)
         {
             if (now.Length + soon.Length == 0)
@@ -872,7 +752,6 @@ internal sealed partial class LinkEngine
             Span<Vector3> movesSide = stackalloc Vector3[count];
             Span<float> arcs = stackalloc float[count];
 
-            // How each point moves as the bend changes up and to the side.
             Points(bend - Up * Nudge, points, arcs);
             Points(bend + Up * Nudge, movesUp, arcs);
             for (var j = 0; j < count; j++)
@@ -913,11 +792,7 @@ internal sealed partial class LinkEngine
             }
         }
 
-        /// <summary>
-        /// The least bend the given way that clears every body (where they are now, and where they are about to be), in
-        /// radians; the most it may bend where nothing that far does. Looked for on a fixed grid and taken in
-        /// proportion within the step where it clears.
-        /// </summary>
+        /// <summary> The least bend the given way that clears every body (where they are now, and where they are about to be), in radians; the most it may bend where nothing that far does. </summary>
         public float Need(Vector3 way)
         {
             const int Cells = BendSteps << BendHalvings;
@@ -954,10 +829,7 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary>
-    /// Only the ready-made plugs bend by themselves: a plug put together from an arm or a tail keeps to its animation
-    /// when nothing holds it, as before.
-    /// </summary>
+    /// <summary> Only the ready-made plugs bend by themselves: a plug put together from an arm or a tail keeps to its animation when nothing holds it, as before. </summary>
     private static bool Bends(PlugSetup setup) => PartTemplates.BendsFree(setup);
 
     /// <summary> The log is told once when a plug comes up against a body and bends out of its way, and once when it has been free again for a moment. </summary>
@@ -974,12 +846,7 @@ internal sealed partial class LinkEngine
             : $"{plug.Owner.Label} \"{plug.Setup.Name}\" is free again");
     }
 
-    /// <summary>
-    /// The bodies near enough to be in a plug's way, as rounded sticks: its own thighs (not its own trunk, which it
-    /// grows out of), and the trunk and thighs of every other body it may link with that is near, except the one
-    /// whose socket it has, is about to take, or could go into right now. A stick that already holds the plug's base is left out: there is no
-    /// way out of that.
-    /// </summary>
+    /// <summary> The bodies near enough to be in a plug's way, as rounded sticks. </summary>
     private List<BodyCapsule> GatherCapsules(PlugState plug, List<Member> members, List<Member> skips, Vector3 root, float length)
     {
         freeCapsules.Clear();
@@ -1037,13 +904,9 @@ internal sealed partial class LinkEngine
         }
     }
 
-    // Asked for every step: the names are made once, left side first as in Sides.
     private static readonly string[] ThighTops = ["j_asi_a_l", "j_asi_a_r"], Knees = ["j_asi_b_l", "j_asi_b_r"];
 
-    /// <summary>
-    /// How far a body's places on its trunk (back, belly, waist), or with <paramref name="thighs"/> on its thighs,
-    /// stand out from their bones, on the average, in metres on a body of usual size; the guess where it has none of them.
-    /// </summary>
+    /// <summary> How far a body's places on its trunk (back, belly, waist), or with <paramref name="thighs"/> on its thighs. </summary>
     private static float Measured(Member member, float guess, bool thighs)
     {
         var sum = 0f;

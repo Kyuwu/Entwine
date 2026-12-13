@@ -6,13 +6,9 @@ using Entwine.Toys;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// The Toys page: the link to Intiface Central, a way to stop everything at once, and how each toy is driven.
-/// Only shown with adult content on.
-/// </summary>
+/// <summary> The Toys page: the link to Intiface Central, a way to stop everything at once, and how each toy is driven. </summary>
 internal sealed partial class SettingsWindow
 {
-    // In the order of the ToySource and ToyCurve values.
     private static readonly string[] SourceChoices = ["Everything", "Being entered", "Entering", "Being touched", "Holding hands", "Being hugged", "Being held", "Being petted"];
     private static readonly string[] CurveChoices = ["Gently", "Evenly", "Quickly"];
 
@@ -70,7 +66,6 @@ internal sealed partial class SettingsWindow
 
         if (Ui.BeginCard("toystop"))
         {
-            // The way out, big and always in the same place.
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Text);
             if (Ui.Button("Stop all toys", FontAwesomeIcon.StopCircle, primary: true, width: ImGui.GetContentRegionAvail().X,
                     tooltip: "Stops every toy and switches the link off. In chat: /entwine toys stop."))
@@ -124,7 +119,6 @@ internal sealed partial class SettingsWindow
                 Config.Save();
             }
 
-            // How strongly it runs right now.
             Ui.LinkBar(toys.Link.LastSent(device.Index), ImGui.GetContentRegionAvail().X, $"{toys.Link.LastSent(device.Index) * 100f:F0} %");
 
             if (setting.Enabled)

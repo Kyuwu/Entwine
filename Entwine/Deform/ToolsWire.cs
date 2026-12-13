@@ -3,27 +3,10 @@ using System.Buffers.Binary;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// The bytes Sync and Line up add to a pair's live box beside intimate mode's record (see Intimate\ToolsSeam.cs for
-/// when each goes): the box's last three bytes, which say what the sender's Entwine knows, and the record of a Sync
-/// press outside intimate mode (kind 18). Line up has its own record, kind 17 (LineUpWire). Plugins from before skip
-/// both kinds and never read the last three bytes.
-/// <code>
-/// box bytes 317-319 (after the 17 of its own and room for ten records of 30)
-///   317        bit 0 knows Sync, bit 1 knows Line up; bits 2-7 stay 0
-///   318-319    0
-/// press record, kind 18 (the same places as the press in intimate mode's record)
-///   bytes 0-3    0 (where a pet's number goes)
-///   byte  4      18
-///   byte  5      bit 2 knows Sync, bit 3 knows Line up; the rest 0
-///   bytes 6-7    ms since the press, 0 to 65535 (aged at write)
-///   byte  14     press number: 1 to 255 (0 for none)
-///   the rest     0
-/// </code>
-/// </summary>
+/// <summary> The bytes Sync and Line up add to a pair's live box beside intimate mode's record (see Intimate\ToolsSeam.cs for when each goes). </summary>
 internal static class ToolsWire
 {
-    /// <summary> The kind of the line-up's record (LineUpWire), and of a Sync press outside intimate mode. Anything above 2 is skipped by plugins that do not know it. </summary>
+    /// <summary> The kind of the line-up's record (LineUpWire), and of a Sync press outside intimate mode. </summary>
     public const byte LineUpKind = 17, PressKind = 18;
 
     public const int Bytes = 30;
@@ -46,7 +29,7 @@ internal static class ToolsWire
     /// <summary> How old a press may be when it is heard and still acted on, in milliseconds: older ones are logged and do nothing. </summary>
     public const int PressFresh = 3000;
 
-    /// <summary> Writes the box's last three bytes. The box is the whole plain box, at least <see cref="TailAt"/> + 3 bytes long. </summary>
+    /// <summary> Writes the box's last three bytes. </summary>
     public static void WriteTail(Span<byte> box, Knows knows)
     {
         box[TailAt] = (byte)(knows & ThisBuild);
@@ -66,10 +49,7 @@ internal static class ToolsWire
         record[14] = number;
     }
 
-    /// <summary>
-    /// The Sync press in a record: from the press record (kind 18), or from intimate mode's record (kind 16) when that
-    /// reads as a flow. False for any other record, and for one with a pet's number in it.
-    /// </summary>
+    /// <summary> The Sync press in a record: from the press record (kind 18), or from intimate mode's record (kind 16) when that reads as a flow. </summary>
     public static bool TryReadPress(ReadOnlySpan<byte> record, out byte number, out int msAgo, out Knows knows)
     {
         (number, msAgo, knows) = (0, 0, Knows.None);

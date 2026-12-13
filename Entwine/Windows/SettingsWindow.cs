@@ -10,11 +10,7 @@ using Entwine.Pairs;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// Everything that is set once and left alone, on pages chosen from a list on the left: how Entwine behaves, the
-/// keys it uses, sharing with pairs, setting other characters up by hand, intimate mode and toys (both only with
-/// adult content on), the tools for trying things out, and what this is.
-/// </summary>
+/// <summary> Everything that is set once and left alone, on pages chosen from a list on the left. </summary>
 internal sealed partial class SettingsWindow : Window
 {
     public enum Page
@@ -24,7 +20,6 @@ internal sealed partial class SettingsWindow : Window
         Pairs,
         Sharing,
         Others,
-        Intimate,
         Toys,
         Tools,
         About,
@@ -37,16 +32,13 @@ internal sealed partial class SettingsWindow : Window
         (Page.Pairs, "Pairs", FontAwesomeIcon.UserFriends, "Pair with friends. No other plugin needed."),
         (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "What your pairs get from you, and what you use of theirs."),
         (Page.Others, "Other characters", FontAwesomeIcon.UserEdit, "Parts of your companions, and of characters you set up by hand."),
-        (Page.Intimate, "Intimate", FontAwesomeIcon.Fire, "Intimate mode: its look, the climax, and what your partner gets."),
         (Page.Toys, "Toys", FontAwesomeIcon.Bolt, "Toys through Intiface Central, following what your character feels."),
         (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For testing and finding faults."),
         (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
     ];
 
-    // In the order of the LinkWith values.
     private static readonly string[] LinkWithChoices = ["Everyone in my scene", "My pairs and party", "Only my pairs"];
 
-    // Read once: the version cannot change while the plugin runs.
     private static readonly string VersionText = $"Entwine {Changelog.Running}";
 
     private readonly Plugin plugin;
@@ -56,13 +48,11 @@ internal sealed partial class SettingsWindow : Window
     private Page page;
     private string othersName = string.Empty;
 
-    // Which of the tools are folded open.
     private bool showTestMotion;
     private bool showPairTest;
     private bool showMeasure;
     private bool showDiagnostics;
 
-    // And whether the small print on the Sharing page is.
     private bool showWhatIsShared;
 
     public SettingsWindow(Plugin plugin)
@@ -79,7 +69,6 @@ internal sealed partial class SettingsWindow : Window
         Size = new Vector2(800, 580);
         SizeCondition = ImGuiCond.FirstUseEver;
 
-        // The list of pages stays put; only the page itself scrolls.
         Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
     }
 
@@ -110,10 +99,6 @@ internal sealed partial class SettingsWindow : Window
 
     public override void Draw()
     {
-        // Without adult content there is no Intimate page: not in the list, and not as a title either.
-        if (page == Page.Intimate && !Config.AdultContent)
-            page = Page.General;
-
         DrawSidebar();
         ImGui.SameLine(0f, 14f * S);
 
@@ -132,7 +117,6 @@ internal sealed partial class SettingsWindow : Window
                 case Page.Sharing: DrawSharing(); break;
                 case Page.Others when OthersShown: DrawOthers(); break;
                 case Page.Others: DrawTools(); break;
-                case Page.Intimate: DrawIntimate(); break;
                 case Page.Toys when Config.AdultContent: DrawToys(); break;
                 case Page.Toys: DrawGeneral(); break;
                 case Page.Tools: DrawTools(); break;
@@ -141,12 +125,7 @@ internal sealed partial class SettingsWindow : Window
         }
 
         ImGui.EndChild();
-
-        // The picker for the user's own sound files, while it is open (see DrawSoundRow).
-        soundPicker.Draw();
     }
-
-    // ---- the frame ----
 
     private void DrawSidebar()
     {
@@ -158,7 +137,6 @@ internal sealed partial class SettingsWindow : Window
         ImGui.PopStyleColor();
         if (shown)
         {
-            // The mark and the name.
             var min = ImGui.GetCursorScreenPos();
             var list = ImGui.GetWindowDrawList();
             var radius = 9f * S;
@@ -166,18 +144,14 @@ internal sealed partial class SettingsWindow : Window
             list.AddText(min + new Vector2(radius * 3.24f + 18f * S, 6f * S), Theme.U32(Theme.Text), "Entwine");
             ImGui.Dummy(new Vector2(0f, 38f * S));
 
-            // Intimate mode and toys only with adult content on; other characters only while some are set up by hand:
-            // any at all with that switched on, or the user's own companions.
-            bool Listed(Page which) => !(which is Page.Toys or Page.Intimate && !Config.AdultContent) && !(which == Page.Others && !OthersShown);
+            bool Listed(Page which) => !(which == Page.Toys && !Config.AdultContent) && !(which == Page.Others && !OthersShown);
 
-            // In a short window the pages sit closer together, so the switch at the foot stays in sight.
             var listed = 0;
             foreach (var entry in Pages)
                 listed += Listed(entry.Page) ? 1 : 0;
             var spacing = ImGui.GetStyle().ItemSpacing.Y;
             var tight = listed * (Ui.NavItemHeight() + spacing) + ImGui.GetFrameHeight() + spacing > ImGui.GetContentRegionAvail().Y;
 
-            // With every page listed even that is too high for the smallest window: then they move closer yet.
             var between = spacing;
             var over = listed * (Ui.NavItemHeight(true) + spacing) + ImGui.GetFrameHeight() + spacing - ImGui.GetContentRegionAvail().Y;
             if (tight && over > 0f && listed > 0)
@@ -193,12 +167,10 @@ internal sealed partial class SettingsWindow : Window
 
             ImGui.PopStyleVar();
 
-            // At the foot: is it on, so that is always in sight while settings are changed.
             var foot = ImGui.GetFrameHeight();
             var room = ImGui.GetContentRegionAvail().Y - foot;
             if (room > 0f)
                 ImGui.Dummy(new Vector2(0f, room - ImGui.GetStyle().ItemSpacing.Y));
-            // The one switch for Entwine in this window: in colour also while everything else is gray, as in the main window.
             var on = Config.Enabled;
             var flipped = Ui.Switch("##main", ref on, Theme.MainSwitch, Theme.MainSwitch);
             ImGui.SameLine();
@@ -236,7 +208,7 @@ internal sealed partial class SettingsWindow : Window
         }
     }
 
-    /// <summary> A card with a title that folds open and shut when clicked. Close with <see cref="Ui.EndCard"/> either way. </summary>
+    /// <summary> A card with a title that folds open and shut when clicked. </summary>
     private static bool BeginFold(string id, FontAwesomeIcon icon, string title, ref bool open)
     {
         if (!Ui.BeginCard(id))
@@ -257,8 +229,6 @@ internal sealed partial class SettingsWindow : Window
         Ui.IconAt(list, open ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.ChevronDown, new Vector2(min.X + width - 9f * S, middle), Theme.U32(hovered ? Theme.Text : Theme.Faint));
         return open;
     }
-
-    // ---- General ----
 
     private void DrawGeneral()
     {
@@ -281,8 +251,6 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-        // What may show at all comes first: it decides which settings and parts there are. The guide's last step
-        // points at it, so it stays in sight in a window of the usual size.
         if (Ui.BeginCard("adult", Config.AdultContent ? Theme.Pink : null, "adult-switch"))
         {
             var adult = Config.AdultContent;
@@ -304,8 +272,6 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-        // Entwine's own switch is not repeated here: it sits at the foot of the list of pages, on every page. Petting
-        // and holding is switched on the Touch card of the Touch tab, where its row says what it is doing.
         if (Ui.BeginCard("joins"))
         {
             Ui.Section("Who joins in");
@@ -336,7 +302,6 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-        // Everything about companions that is set once; the companions themselves are on their tab.
         if (Ui.BeginCard("companions"))
         {
             Ui.Section("Companions");
@@ -364,7 +329,6 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-        // How things show: effects fading, the rings while petting, and for plugs their guide lines.
         if (Ui.BeginCard("look"))
         {
             Ui.Section("Look");
@@ -375,21 +339,10 @@ internal sealed partial class SettingsWindow : Window
                 Config.Save();
 
             var rings = Config.ActRings;
-            if (Ui.ChoiceRow("Rings while petting", "While your pet key is held, rings show the places others allow.", ref rings, ActInput.RingNames))
+            if (Ui.ChoiceRow("Marks while petting", "While your pet key is held. Outline: a thin line round the place under the mouse, pink where your hand gets there. Rings: a ring on every place others allow.", ref rings, ActInput.RingNames))
             {
                 Config.ActRings = rings;
                 Config.Save();
-            }
-
-            // Only plugs draw guide lines, so their switch is there only with adult content.
-            if (Config.AdultContent)
-            {
-                var guides = Config.ShowGuides;
-                if (Ui.SwitchRow("Guide lines", "Drawn while a plug is linked: its path, its bones and the way into the socket.", ref guides))
-                {
-                    Config.ShowGuides = guides;
-                    Config.Save();
-                }
             }
         }
 
@@ -441,8 +394,6 @@ internal sealed partial class SettingsWindow : Window
         Ui.EndRow();
     }
 
-    // ---- Sharing ----
-
     private void DrawSharing()
     {
         var deformer = plugin.Deformer;
@@ -460,7 +411,6 @@ internal sealed partial class SettingsWindow : Window
                     deformer.Refresh();
                 }
 
-                // While it is off, the switch says it all.
                 if (Config.ShareWithPairs && deformer.LastAskedForLocal == 0)
                 {
                     Status("waiting", Theme.Warn, "No sync plugin has asked for it yet.");
@@ -544,15 +494,11 @@ internal sealed partial class SettingsWindow : Window
         Ui.Wrapped(text);
     }
 
-    // ---- Other characters ----
-
     private void DrawOthers()
     {
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
-            // While setting up by hand is on, one line says so and where its switch is: on the Tools page, so it is
-            // never taken for the user's own character. With it off, this page is here for the companions alone.
             if (Config.DebugSetups)
             {
                 if (Ui.BeginCard("byhand", Theme.Lilac))
@@ -565,7 +511,6 @@ internal sealed partial class SettingsWindow : Window
                     if (Ui.Button(where, FontAwesomeIcon.Wrench))
                         page = Page.Tools;
 
-                    // As tall as a row with a switch, so nothing below moves.
                     ImGui.Dummy(Vector2.Zero);
                 }
 
@@ -575,8 +520,6 @@ internal sealed partial class SettingsWindow : Window
             if (!OthersShown)
                 return;
 
-            // Which character: the ones in the scene first, then any other with a saved setup. With setting up by
-            // hand off, only the user's own companions, whose parts are always the ones made here.
             var local = deformer.LocalName;
             var names = new List<string>();
             if (Config.DebugSetups)
@@ -614,11 +557,6 @@ internal sealed partial class SettingsWindow : Window
 
             var member = deformer.Find(othersName);
 
-            // A player who sends their own setup has chosen for their own character: while their choice is the one in
-            // use, there is nothing here to edit until the user deliberately sets it aside: the same cards as for
-            // one's own character would invite editing them as if they were one's own. Whether it is in use is what
-            // the scene says, not only whether something was sent: with "Use the setups my pairs send" off on the
-            // Sharing page, what they sent is ignored and the setup made here is the one in use.
             var theirOwn = member?.Source == SetupSource.Pair;
             if (Ui.BeginCard("who"))
             {
@@ -647,7 +585,6 @@ internal sealed partial class SettingsWindow : Window
                 }
                 else if (member.Received != null && !Config.AcceptFromPairs)
                 {
-                    // What they sent is not used at all while that switch is off: the setup made here is.
                     Ui.Wrapped($"{member.Name} sends their own setup, but using pairs' setups is off (Sharing page). You see this instead.", Theme.Blue);
                 }
                 else if (member.Received != null)
@@ -674,14 +611,10 @@ internal sealed partial class SettingsWindow : Window
         }
     }
 
-    // ---- Tools ----
-
     private void DrawTools()
     {
         var deformer = plugin.Deformer;
 
-        // Setting up other characters by hand: for characters whose players do not run Entwine. Kept here, out of
-        // the way, so nobody takes it for their own character or for a way to try pairing out.
         if (Ui.BeginCard("tools-byhand", Config.DebugSetups ? Theme.Lilac : null))
         {
             var byHand = Config.DebugSetups;
@@ -704,7 +637,6 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-
         if (BeginFold("motion", FontAwesomeIcon.Running, "Test motion", ref showTestMotion))
         {
             lock (deformer.Gate)
@@ -726,8 +658,6 @@ internal sealed partial class SettingsWindow : Window
         Ui.EndCard();
     }
 
-    // ---- About ----
-
     private void DrawAbout()
     {
         if (Ui.BeginCard("about"))
@@ -741,7 +671,6 @@ internal sealed partial class SettingsWindow : Window
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted(VersionText);
 
-            // Beside the version: what it and every version before it brought.
             const string whatsNew = "What's new";
             ImGui.SameLine();
             ImGui.SetCursorPosX(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(whatsNew, FontAwesomeIcon.Star));
@@ -755,7 +684,6 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-        // What other plugins add, and whether each is here. Entwine itself needs none of them.
         if (Ui.BeginCard("plugins"))
         {
             Ui.Heading(FontAwesomeIcon.PuzzlePiece, "Other plugins");
@@ -768,7 +696,6 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-        // Not "links": that is the first card on the General page, and the two would share one size.
         if (Ui.BeginCard("weblinks"))
         {
             LinkRow("Website", "entwine.kyuwu.com", FontAwesomeIcon.Globe, "Open", () => Open("https://entwine.kyuwu.com"));
@@ -800,7 +727,6 @@ internal sealed partial class SettingsWindow : Window
             ImGui.TextColored(Theme.Faint, $"{Entwine.Intimate.ToolsWho.Whom} Add a name for someone else.");
             ImGui.PopTextWrapPos();
 
-            // Words that mean nothing without adult content and intimate mode's own switch.
             if (Config.AdultContent && Config.IntimateMode)
             {
                 Command("/entwine intimate", "brings the intimate menu back");
@@ -829,7 +755,7 @@ internal sealed partial class SettingsWindow : Window
     private static readonly Dictionary<string, int> PluginStates = new(StringComparer.OrdinalIgnoreCase);
     private static long pluginStatesAt;
 
-    /// <summary> 2 when one of these plugins is installed and on, 1 when installed but off, 0 when none is installed. Asked of Dalamud at most every 2 seconds. </summary>
+    /// <summary> 2 when one of these plugins is installed and on, 1 when installed but off, 0 when none is installed. </summary>
     private static int PluginState(string[] names)
     {
         var now = Environment.TickCount64;
@@ -848,7 +774,6 @@ internal sealed partial class SettingsWindow : Window
             }
             catch (Exception)
             {
-                // Not told: every plugin counts as not installed.
             }
         }
 
@@ -918,7 +843,6 @@ internal sealed partial class SettingsWindow : Window
 
         try
         {
-            // What was opened carries on by itself; only the handle to it is let go.
             Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
         }
         catch (Exception e)

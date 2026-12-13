@@ -5,18 +5,11 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A held pose as the game shows it: a character in Stand pose 4 (emote 107: its loop is animation 3182, led in by
-/// 3181) for minutes has animation slots that show 3181 for a fraction of a second, then nothing, then 3181 again,
-/// over and over. Read as it is, a companion that does what its owner does stops the pose at every gap and starts it
-/// again at every return, every 0.1 to 0.5 s, and the log says "plays a looping emote" anew each time. The on and off
-/// times below are measured in the game. A loop is only over once it has not shown for <see cref="LoopHold.HoldSeconds"/>.
-/// </summary>
+/// <summary> A held pose as the game shows it: a character in Stand pose 4 (emote 107. </summary>
 internal static class PoseHoldTests
 {
     private const ushort PoseLoop = 3182, PoseStart = 3181, SitLoop = 650, Wave = 201;
 
-    // Seconds the pose showed and then did not, in turn, as the log of the field has them (the longest stretches cut to 3 s).
     private static readonly (float On, float Off)[] Field =
     [
         (2.062f, 0.204f), (0.400f, 0.186f), (0.728f, 0.153f), (0.633f, 0.408f), (1.528f, 0.064f), (3f, 0.546f), (0.946f, 0.094f),
@@ -88,7 +81,6 @@ internal static class PoseHoldTests
             if (raw.Kind == EmoteKind.Loop)
                 lastShown = frame;
 
-            // The companion that does what the user does.
             if (mirror.Step(book, hold.Step(raw, dt), out var play))
             {
                 stops++;
@@ -98,7 +90,6 @@ internal static class PoseHoldTests
             if (play != null)
                 plays++;
 
-            // The log's "plays a looping emote", as the scene tells it.
             var held = logged.Step(raw, dt);
             var now = held.Kind == EmoteKind.Loop ? held.Name : string.Empty;
             if (now != name)
@@ -150,7 +141,6 @@ internal static class PoseHoldTests
         var stops = 0;
         for (var frame = 0; frame < 60 * 6; frame++)
         {
-            // The pose, flickering; a wave from 2 s to 3 s in the second slot.
             slots[0] = frame % 20 < 14 ? PoseStart : (ushort)0;
             slots[1] = frame is >= 120 and < 180 ? Wave : (ushort)0;
             if (mirror.Step(book, hold.Step(sorter.Read(slots), 1f / 60f), out var play))

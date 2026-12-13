@@ -12,21 +12,9 @@ internal enum PlanPress
 }
 
 /// <summary> What the plan needs to know of the flow this frame. </summary>
-/// <param name="Active"> Intimate mode is on. </param>
-/// <param name="HasClimax"> A climax is on: pressed, building, had, or resting after it until "Again". </param>
-/// <param name="Step"> The pace picked. </param>
-/// <param name="TopStep"> The fastest pace there may be now (lower with a partner whose Entwine has only five). </param>
-/// <param name="MayFaster"> "Faster" does something now. </param>
-/// <param name="MayClimax"> "Climax" does something now. </param>
 internal readonly record struct PlanSees(bool Active, bool HasClimax, int Step, int TopStep, bool MayFaster, bool MayClimax);
 
-/// <summary>
-/// A longer build-up, and a climax that comes by itself. Neither is anything new between the two screens: a longer
-/// build-up is the pace stepped up evenly to the fastest there may be, then "Climax" pressed as always, with its own
-/// short build-up at the end; the timer presses "Climax" after so long at a pace. Both screens see presses they
-/// already know, so a partner's Entwine needs nothing new for it. Knows nothing of the game or of drawing, so the
-/// offline checks run it.
-/// </summary>
+/// <summary> A longer build-up, and a climax that comes by itself. </summary>
 internal sealed class ClimaxPlan
 {
     /// <summary> The shortest build-up, which is the climax's own (<see cref="Climax.BuildFor"/>); and the longest, in seconds. </summary>
@@ -46,13 +34,13 @@ internal sealed class ClimaxPlan
     /// <summary> While <see cref="Rising"/>: how long until "Climax" is pressed, in seconds. </summary>
     public float RisingLeft => rising ? MathF.Max(0f, ramp - risingFor) : 0f;
 
-    /// <summary> The climax under way, or rising, was started by the timer rather than by a press. For the log. </summary>
+    /// <summary> The climax under way, or rising, was started by the timer rather than by a press. </summary>
     public bool ByTimer { get; private set; }
 
     /// <summary> How long it has gone at a pace since intimate mode began or the last climax, in seconds: what the timer counts. </summary>
     public float GoingFor => goingFor;
 
-    /// <summary> A rising build-up is called off: by "Slower", or by the partner holding back. The timer then starts over; otherwise nothing changes. </summary>
+    /// <summary> A rising build-up is called off: by "Slower", or by the partner holding back. </summary>
     public void Cancel()
     {
         if (!rising)
@@ -61,12 +49,7 @@ internal sealed class ClimaxPlan
         goingFor = 0f;
     }
 
-    /// <summary>
-    /// "Climax" was asked for, by its button, its key or the timer. True when the plan takes it: the pace goes up first.
-    /// False when it is to be pressed at once: no longer build-up is set, or one is already rising, which a second ask
-    /// cuts short.
-    /// </summary>
-    /// <param name="buildUp"> The build-up asked for, in seconds, from the press to the climax itself. </param>
+    /// <summary> "Climax" was asked for, by its button, its key or the timer. </summary>
     public bool Ask(in PlanSees sees, float buildUp)
     {
         ByTimer = false;
@@ -88,14 +71,11 @@ internal sealed class ClimaxPlan
     }
 
     /// <summary> One frame: what to press now, if anything. </summary>
-    /// <param name="buildUp"> As for <see cref="Ask"/>, for a climax the timer starts. </param>
-    /// <param name="timerMinutes"> After how long at a pace a climax comes by itself; 0 for never. </param>
     public PlanPress Tick(in PlanSees sees, float dt, float buildUp, float timerMinutes)
     {
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f;
         if (!sees.Active || sees.HasClimax)
         {
-            // Off, or a climax is on (whoever pressed it): nothing rises, and the timer waits for the next.
             rising = false;
             goingFor = 0f;
             return PlanPress.None;
@@ -103,7 +83,6 @@ internal sealed class ClimaxPlan
 
         if (rising)
         {
-            // The partner went slower meanwhile: they held back, and so does the plan.
             if (sees.Step < highest)
             {
                 Cancel();
@@ -120,8 +99,6 @@ internal sealed class ClimaxPlan
                 return PlanPress.Climax;
             }
 
-            // The steps evenly over the ramp, the last some time before "Climax": with three to go over 14 s, at 3.5,
-            // 7 and 10.5 s.
             var steps = top - from;
             if (steps <= 0)
                 return PlanPress.None;

@@ -18,10 +18,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// Stands in for one of the game's services. Every call answers with nothing (false, zero, empty text, null)
-/// unless the preview has something better to say.
-/// </summary>
+/// <summary> Stands in for one of the game's services. </summary>
 internal class Stand : DispatchProxy
 {
     public Func<MethodInfo, object?[]?, object?>? Answer;
@@ -42,7 +39,6 @@ internal class Stand : DispatchProxy
             return string.Empty;
         if (type == typeof((int, int)))
             return (1, 0);
-        // A list that is asked for is an empty one.
         if (type == typeof(IEnumerator))
             return Array.Empty<object>().GetEnumerator();
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerator<>))
@@ -52,7 +48,6 @@ internal class Stand : DispatchProxy
             return typeof(IEnumerable<>).MakeGenericType(item).GetMethod(nameof(IEnumerable<object>.GetEnumerator))!.Invoke(empty, null);
         }
 
-        // A service handed out by a service is another stand-in.
         if (type.IsInterface && type.Namespace != null && type.Namespace.StartsWith("Dalamud.Plugin.Ipc", StringComparison.Ordinal))
             return Make(type, null);
 
@@ -83,10 +78,7 @@ internal sealed class Body
     public required PoseEditor Editor;
 }
 
-/// <summary>
-/// The plugin as the windows see it, put together without the game: real settings, the real link engine working
-/// on made-up skeletons, and stand-ins for the game's services.
-/// </summary>
+/// <summary> The plugin as the windows see it, put together without the game: real settings, the real link engine working on made-up skeletons, and stand-ins for the game's services. </summary>
 internal sealed unsafe class FakeGame
 {
     public readonly Plugin Plugin;
@@ -98,13 +90,9 @@ internal sealed unsafe class FakeGame
     /// <summary> The name of the character the user plays, or empty for "not logged in". </summary>
     public string LocalName = string.Empty;
 
-    /// <summary>
-    /// A made-up camera: where on the picture a point in the world is, or null for "not in view". Without one,
-    /// nothing that is drawn onto the game picture shows, as it was before the preview could look at bodies.
-    /// </summary>
+    /// <summary> A made-up camera: where on the picture a point in the world is, or null for "not in view". </summary>
     public Func<Vector3, Vector2?>? Camera;
 
-    // Pairing: the real service, talking to a mailbox in memory about players the preview makes up.
     public const uint HomeWorld = 73;
     public const string HomeWorldName = "Twintania";
     public readonly PairService Pairing;
@@ -112,7 +100,7 @@ internal sealed unsafe class FakeGame
     public readonly List<Seen> Players = new();
     public Seen? Target;
 
-    /// <summary> The sync plugins on this made-up computer, by the name of their IPC function: what each answers when asked. Missing: not there. </summary>
+    /// <summary> The sync plugins on this made-up computer, by the name of their IPC function: what each answers when asked. </summary>
     public readonly Dictionary<string, Func<IReadOnlyList<nint>?>> SyncPlugins = new(StringComparer.Ordinal);
 
     /// <summary> How often a sync plugin was asked. </summary>
@@ -127,7 +115,6 @@ internal sealed unsafe class FakeGame
         Service(nameof(Plugin.Targets), Stand.Make<ITargetManager>());
         Service(nameof(Plugin.GameGui), Stand.Make<IGameGui>((method, args) =>
         {
-            // Where a point in the world lands on the screen, for as long as the preview has a camera.
             if (method.Name != nameof(IGameGui.WorldToScreen) || Camera == null || args == null)
                 return null;
 
@@ -141,7 +128,6 @@ internal sealed unsafe class FakeGame
         Service(nameof(Plugin.Log), Stand.Make<IPluginLog>());
         Service(nameof(Plugin.Chat), Stand.Make<IChatGui>((method, args) =>
         {
-            // What the plugin says in the chat, as plain text, for the checks of its commands.
             if (method.Name is "Print" or "PrintError" && args is { Length: > 0 } && args[0] is string line)
                 Chat.Add(line);
             return null;
@@ -155,11 +141,9 @@ internal sealed unsafe class FakeGame
         Config = new Configuration();
         Config.Prepare();
 
-        // The pictures show somebody who uses everything, as the user does; the ones without adult content say so.
         Config.AdultContent = true;
         Config.DebugSetups = true;
 
-        // The plugin object itself is never started: starting it is what hooks into the game.
         Plugin = (Plugin)RuntimeHelpers.GetUninitializedObject(typeof(Plugin));
         Part(nameof(Plugin.Configuration), Config);
         Part(nameof(Plugin.Tracker), new LinkTracker(Config));
@@ -173,13 +157,10 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Hotkeys), new Entwine.Windows.Hotkeys(Plugin));
         Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
 
-        // Intimate mode as the plugin has it: its state, its menu's view and its menu. The deformer's own frame steps it.
         Part(nameof(Plugin.Intimate), new Entwine.Intimate.IntimateService(Plugin));
 
-        // Sync and Line up, with or without intimate mode: the deformer's own frame tells it who is around.
         Part(nameof(Plugin.Tools), new Entwine.Intimate.PartnerTools(Plugin));
 
-        // Companions are never summoned here: there is no game to summon into. The windows show what they are told.
         Companions = new Entwine.Companions.CompanionService(Plugin);
         Part(nameof(Plugin.Companions), Companions);
 
@@ -197,7 +178,6 @@ internal sealed unsafe class FakeGame
         };
         Part(nameof(Plugin.Pairing), Pairing);
 
-        // As the plugin wires them: what the user's companions tell their pairs goes out through pairing.
         Pairing.CompanionsOut = Companions.SharedCode;
         Pairing.LooksOut = Companions.SharedLooks;
 
@@ -213,7 +193,6 @@ internal sealed unsafe class FakeGame
             return 0;
         };
 
-        // Line up: where a body is in its made-up game is its root, which stands on the ground here.
         Deformer.PlaceSource = member =>
         {
             foreach (var body in Bodies)
@@ -247,7 +226,7 @@ internal sealed unsafe class FakeGame
         typeof(Deformer).GetProperty(nameof(Deformer.LocalName))!.SetValue(Deformer, name);
     }
 
-    /// <summary> Puts a character in the scene. <paramref name="character"/> null: it is in the list but not here. </summary>
+    /// <summary> Puts a character in the scene. </summary>
     public Body Add(string name, FakeCharacter? character, SetupSource source, CharacterSetup? setup = null)
     {
         var member = new SceneMember(name) { Present = character != null, Source = source };
@@ -265,10 +244,7 @@ internal sealed unsafe class FakeGame
         return body;
     }
 
-    /// <summary>
-    /// As the deformer's upkeep does after a setting that changes who uses which setup (Deformer.AssignSetups), by the
-    /// same rules, on the made-up scene: what a pair sent is kept, only which setup is in use changes.
-    /// </summary>
+    /// <summary> As the deformer's upkeep does after a setting that changes who uses which setup (Deformer.AssignSetups), by the same rules, on the made-up scene. </summary>
     public void Assign()
     {
         foreach (var body in Bodies)
@@ -308,7 +284,6 @@ internal sealed unsafe class FakeGame
                 members.Add(body.Member.Runtime);
             }
 
-            // As the deformer does before every step.
             engine.AllowAdult = Config.AdultContent;
             engine.MouthFaces = Config.AdultContent && Config.IntimateMode;
             engine.LinkWith = Config.LinkWith;
@@ -324,9 +299,7 @@ internal sealed unsafe class FakeGame
         Stepped();
     }
 
-    // ---- the deformer's own engine, for what goes between two whole plugins frame by frame ----
-
-    /// <summary> What the deformer's own engine noted, as the plugin's log would have it. Filled once <see cref="Frame"/> is used. </summary>
+    /// <summary> What the deformer's own engine noted, as the plugin's log would have it. </summary>
     public readonly List<string> Notes = new();
 
     /// <summary> Every line the plugin printed in the chat, in order. </summary>
@@ -388,10 +361,7 @@ internal sealed unsafe class FakeGame
         }
     }
 
-    /// <summary>
-    /// One frame as the deformer runs it in the game, on the made-up bodies: its own engine steps, what landed is kept
-    /// for a mark, and whoever tells the pairs hears what the user's own hands did.
-    /// </summary>
+    /// <summary> One frame as the deformer runs it in the game, on the made-up bodies. </summary>
     public void Frame(float dt = 1f / 60f)
     {
         lock (Deformer.Gate)
@@ -423,11 +393,8 @@ internal sealed unsafe class FakeGame
             engine.AllowActs = Config.ActsEnabled;
             engine.AllowSelfActs = Config.ActsOnSelf;
 
-            // As the deformer does before every step: intimate mode goes by what the last step left.
             Deformer.StepIntimate(Config, Config.Enabled, true, dt);
 
-            // Sync and Line up as the deformer runs them: told who is around before the engine's step, and the
-            // partners drawn elsewhere baked after it.
             if (Plugin.Tools is { } tools)
             {
                 intimatePartnerName ??= typeof(Deformer).GetMethod("IntimatePartnerName", BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -450,10 +417,7 @@ internal sealed unsafe class FakeGame
         }
     }
 
-    /// <summary>
-    /// As if the deformer had just worked out a frame. What is drawn over the game for placing hands only shows
-    /// while the bodies are being moved, and this engine is not the deformer's own.
-    /// </summary>
+    /// <summary> As if the deformer had just worked out a frame. </summary>
     public void Stepped() => typeof(Deformer).GetProperty(nameof(Deformer.LastStepAt))!.SetValue(Deformer, Environment.TickCount64);
 
     /// <summary> The user's own character as pairing names it. </summary>
@@ -470,10 +434,7 @@ internal sealed unsafe class FakeGame
         return seen;
     }
 
-    /// <summary>
-    /// As if the user had paired with this player earlier. With a setup, that player's box in the mailbox holds
-    /// it, locked with the pair's secret as their plugin would have.
-    /// </summary>
+    /// <summary> As if the user had paired with this player earlier. </summary>
     public PairLink Paired(string name, uint world, string worldName, CharacterSetup? theirSetup = null, string? mine = null)
     {
         var secret = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);

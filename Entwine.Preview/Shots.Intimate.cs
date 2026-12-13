@@ -9,18 +9,13 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// The intimate look and its menu: the menu in every moment of its flow, each filled by the real state of the mode
-/// run on a made-up clock (Tests.IntimateRun) through the bridge the plugin uses, the everyday windows in wine red
-/// and gold, the two looks side by side, and the way from one to the other. And the checks that go with a look: that
-/// every text reads on every surface, and that the change takes its 0.6 seconds without a jump.
-/// </summary>
+/// <summary> The intimate look and its menu: the menu in every moment of its flow. </summary>
 internal static partial class Shots
 {
     /// <summary> One window on a shared screen: where, how large (null: as large as it makes itself), and the look it wears. </summary>
     private readonly record struct Placed(Window Window, Vector2 At, Vector2? Size = null, Palette? Look = null, Action? Before = null);
 
-    /// <summary> Only these pictures and their checks, for "look" on the command line. Returns how many of the checks failed. </summary>
+    /// <summary> Only these pictures and their checks, for "look" on the command line. </summary>
     public static int RunLook(string outputFolder, string fontFolder)
     {
         output = outputFolder;
@@ -33,10 +28,6 @@ internal static partial class Shots
     {
         var failed = PaletteChecks.Run(fonts);
 
-        // ---- the menu, moment by moment ----
-
-        // Each a moment of the real flow: the mode begun, buttons pressed here or on the partner's screen, and the
-        // clock run on to where the picture is taken.
         var moments = new (string File, string Caption, IntimateView View)[]
         {
             ("intimate-menu-1-just-started", "1  Just started", Moment(_ => { })),
@@ -60,7 +51,6 @@ internal static partial class Shots
         foreach (var (file, _, view) in moments)
             Compose(file, alone, 1f, null, new Placed(new IntimateWindow(view, () => true), menuAt, Look: Palette.Intimate));
 
-        // All of them on one sheet, in the order they come.
         var cell = new Vector2(360, 380);
         var sheet = new Placed[moments.Length];
         for (var i = 0; i < moments.Length; i++)
@@ -75,7 +65,6 @@ internal static partial class Shots
                 list.AddText(new Vector2(22 + (i % 3) * cell.X, 20 + (i / 3) * cell.Y), 0xFFFFFFFF, moments[i].Caption);
         }, sheet);
 
-        // With a companion: only this screen, and pinned. A long name. And the size people with a large screen set.
         var companion = Moment(_ => { }, "Lina Faye", paired: false);
         companion.Pinned = true;
         Compose("intimate-menu-companion-pinned", alone, 1f, null, new Placed(new IntimateWindow(companion, () => true), menuAt, Look: Palette.Intimate));
@@ -83,26 +72,20 @@ internal static partial class Shots
         var longName = Moment(run => run.PartnerPress(IntimateButton.Faster), "Maximiliana Starweaver-Longfellow");
         Compose("intimate-menu-long-name", alone, 1f, null, new Placed(new IntimateWindow(longName, () => true), menuAt, Look: Palette.Intimate));
 
-        // Nothing loops, or the animations' speed cannot be set: the menu says so in its one line.
         var still = Moment(_ => { });
         still.Note = Entwine.Intimate.IntimateBridge.NoLoopNote;
         Compose("intimate-menu-no-loop", alone, 1f, null, new Placed(new IntimateWindow(still, () => true), menuAt, Look: Palette.Intimate));
 
-        // ...but a press of a moment ago comes first, for a few seconds.
         var stillPressed = Moment(run => run.PartnerPress(IntimateButton.Slower));
         stillPressed.Note = Entwine.Intimate.IntimateBridge.NoLoopNote;
         Compose("intimate-menu-no-loop-pressed", alone, 1f, null, new Placed(new IntimateWindow(stillPressed, () => true), menuAt, Look: Palette.Intimate));
 
         Compose("intimate-menu-large", alone * 1.5f, 1.5f, null, new Placed(new IntimateWindow(moments[0].View, () => true), menuAt * 1.5f, Look: Palette.Intimate));
 
-        // The mouse on the Climax button: its glow is all there.
         hoverNext = menuAt + new Vector2(164, 222);
         Compose("intimate-menu-hover", alone, 1f, null, new Placed(new IntimateWindow(moments[0].View, () => true), menuAt, Look: Palette.Intimate));
 
-        // The menu in the everyday look, as it is for the first moment of the change.
         Compose("intimate-menu-everyday-look", alone, 1f, null, new Placed(new IntimateWindow(moments[0].View, () => true), menuAt, Look: Palette.Entwine));
-
-        // ---- the everyday windows in the intimate look ----
 
         var game = Populated();
         var main = new MainWindow(game.Plugin);
@@ -126,7 +109,6 @@ internal static partial class Shots
         SetPage(settings, SettingsWindow.Page.Toys, "Brio Two");
         Shoot("intimate-look-settings-toys", settings, new Vector2(800, 580));
 
-        // Switched off in this look as well: gray, the main switch the one thing in colour.
         var off = Populated();
         off.Config.Enabled = false;
         off.Play(60);
@@ -134,8 +116,6 @@ internal static partial class Shots
         Shoot("intimate-look-main-off", new MainWindow(off.Plugin), new Vector2(470, 620));
         Theme.Snap(true);
         Theme.Snap(Palette.Entwine);
-
-        // ---- the two looks together ----
 
         main.Show(MainWindow.Tab.Scene);
         var second = new MainWindow(game.Plugin) { WindowName = "Entwine##EntwineMainSecond" };
@@ -149,7 +129,6 @@ internal static partial class Shots
             new Placed(main, new Vector2(20, 44), mainSize, Palette.Entwine),
             new Placed(second, new Vector2(520, 44), mainSize, Palette.Intimate));
 
-        // The way from one to the other, in five moments of its 0.6 seconds.
         var steps = new[] { 0f, 0.15f, 0.3f, 0.45f, 0.6f };
         var small = new Vector2(430, 340);
         var strip = new Placed[steps.Length];
@@ -167,8 +146,6 @@ internal static partial class Shots
                 list.AddText(new Vector2(22 + i * (small.X + 16), 16), 0xFFFFFFFF, $"{steps[i].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} s");
         }, strip);
 
-        // As it sits on the screen: the main window, and the menu beside it, with the one the main window has a plug
-        // in. Brio Two is set up by hand, so the menu is only on this screen, and the user set the pace.
         var withBrio = Moment(run =>
         {
             run.Press(IntimateButton.Slower);
@@ -184,18 +161,12 @@ internal static partial class Shots
         return failed + IntimateSettings() + Sockets();
     }
 
-    // ---- where intimate mode is set ----
-
     /// <summary> The rows only intimate mode brings, by where they are. </summary>
-    private static readonly string[] CardRows = ["Intimate mode", "Climax", "Climax face"];
-    private static readonly string[] PageRows = ["Wine red and gold look", "Share with my partner", "Rock when still", "Build-up", "Climax by itself"];
+    private static readonly string[] CardRows = ["Climax", "Climax face"];
+    private static readonly string[] PageRows = ["Wine red and gold look", "Share with my partner", "Rock when still", "Build-up", "Climax by itself", "Sounds", "Volume", "Plap sounds", "Mouth sounds", "Climax sounds"];
     private const string KeyRow = "Intimate menu";
 
-    /// <summary>
-    /// The switch and the two climax rows on the user's own Intimate card, the Intimate page of the settings, and the menu's key
-    /// on the Keys page: as they come, with the mode off, in both looks, and with adult content off, when nothing of
-    /// it shows anywhere. Returns how many of the checks failed.
-    /// </summary>
+    /// <summary> The switch and the two climax rows on the user's own Intimate card, the Intimate page of the settings, and the menu's key on the Keys page. </summary>
     private static int IntimateSettings()
     {
         var passed = 0;
@@ -219,9 +190,7 @@ internal static partial class Shots
         var mine = config.SetupFor("Aria Vale");
         var main = new MainWindow(game.Plugin);
         var settings = new SettingsWindow(game.Plugin);
-        var pageOf = typeof(SettingsWindow).GetField("page", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
 
-        // Every row of every tab and every page, by name; and the page the settings ended up on.
         System.Collections.Generic.List<string> Everywhere()
         {
             var rows = new System.Collections.Generic.List<string>();
@@ -250,74 +219,81 @@ internal static partial class Shots
             return rows;
         }
 
-        // ---- as it comes: adult content on, the mode on ----
+        var tabOf = typeof(MainWindow).GetField("tab", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        main.Show(MainWindow.Tab.Intimate);
+        var touch = Rows(main);
+        Check("the Intimate tab has the body's two climax rows, and the ten rows that were a page of the settings: look, sharing, rocking, the climax and the sounds",
+            Array.TrueForAll(CardRows, touch.Contains) && Array.TrueForAll(PageRows, touch.Contains));
+        Check($"beside the button for its menu it says what the mode is doing (\"{IntimatePanel.StatusSeen}\")", IntimatePanel.StatusSeen == "Waiting: it starts once a penis goes in.");
+        Shoot("intimate-card-on", main, new Vector2(470, 1800));
+        Shoot("intimate-tab-large", main, new Vector2(470, 1800) * 1.5f, 1.5f);
+        Shoot("intimate-tab-smallest", main, new Vector2(430, 660));
+
+        string[] guideRows = ["Guide lines", "Path and bones", "Opening", "Room inside"];
+        var withGuides = Rows(main);
+        Check("the Intimate tab has the guide lines and a switch for each part of them", Array.TrueForAll(guideRows, withGuides.Contains));
+        SetPage(settings, SettingsWindow.Page.General, "Brio Two");
+        Check("...and the settings no longer have their switch", !Rows(settings).Contains("Guide lines"));
+        Check("a new user sees all three parts of the guide lines", game.Config is { GuidePath: true, GuideOpening: true, GuideRoom: true });
 
         main.Show(MainWindow.Tab.Touch);
-        var touch = Rows(main);
-        Check("the user's own Intimate card has the switch, and the two climax rows", Array.TrueForAll(CardRows, touch.Contains));
-        Shoot("intimate-card-on", main, new Vector2(470, 1180));
+        var onTouch = Rows(main);
+        Check("the Touch tab has none of it any more", !Array.Exists(CardRows, onTouch.Contains) && !Array.Exists(PageRows, onTouch.Contains));
 
         SetPage(settings, SettingsWindow.Page.Others, "Brio Two");
         var others = Rows(settings);
         Check("another character's card has none of the three: it is as it was", !Array.Exists(CardRows, others.Contains) && others.Contains("Body reacts"));
         Shoot("intimate-card-others", settings, new Vector2(800, 1360));
 
-        SetPage(settings, SettingsWindow.Page.Intimate, "Brio Two");
-        var page = Rows(settings);
-        Check("the Intimate page has its five rows: look, sharing, rocking and the climax", Array.TrueForAll(PageRows, page.Contains) && page.Count == PageRows.Length);
-        Shoot("intimate-settings-page", settings, new Vector2(800, 580));
-        Shoot("intimate-settings-page-large", settings, new Vector2(800, 580) * 1.5f, 1.5f);
-        Shoot("intimate-settings-page-smallest", settings, new Vector2(660, 420));
+        Check("the settings have no page for it any more", !Array.Exists(Enum.GetNames<SettingsWindow.Page>(), name => name == "Intimate"));
 
         SetPage(settings, SettingsWindow.Page.Keys, "Brio Two");
         Check("the Keys page has the menu's key", Rows(settings).Contains(KeyRow));
         Shoot("intimate-settings-keys", settings, new Vector2(800, 580));
 
-        // A key chosen: the page of the mode names it. The same key as the emote wheel: the Keys page says so.
         (config.IntimateKey, config.WheelKey) = (2, 2);
         Shoot("intimate-settings-keys-same-key", settings, new Vector2(800, 580));
         config.WheelKey = 0;
-        SetPage(settings, SettingsWindow.Page.Intimate, "Brio Two");
-        Shoot("intimate-settings-page-key", settings, new Vector2(800, 580));
+        main.Show(MainWindow.Tab.Intimate);
+        Shoot("intimate-tab-key", main, new Vector2(470, 1560));
         config.IntimateKey = 0;
 
         SetPage(settings, SettingsWindow.Page.About, "Brio Two");
         Shoot("intimate-settings-about", settings, new Vector2(800, 1040));
 
-        // This body takes no part in the climax: its face goes with it.
+        var edged = (mine.Sockets ?? []).FindAll(s => s != null && SurfaceRules.HasEdge(s.Template));
+        main.Show(MainWindow.Tab.Intimate);
+        touch = Rows(main);
+        Check("a vagina or anus has a switch for opening as wide as what is in it, off as it comes, and no slider for how wide while it is off",
+            edged.Count > 0 && edged.TrueForAll(s => !s.OpenToFit) && touch.Contains("As wide as what is in") && !touch.Contains("How wide"));
+        edged.ForEach(s => s.OpenToFit = true);
+        touch = Rows(main);
+        Check("...switched on, it has a slider for how wide", touch.Contains("As wide as what is in") && touch.Contains("How wide"));
+        Shoot("intimate-card-fit", main, new Vector2(470, 1800));
+        edged.ForEach(s => s.OpenToFit = false);
+
         mine.Climax = false;
-        main.Show(MainWindow.Tab.Touch);
+        main.Show(MainWindow.Tab.Intimate);
         touch = Rows(main);
         Check("a body that takes no part in the climax has no row for its face", touch.Contains("Climax") && !touch.Contains("Climax face"));
-        Shoot("intimate-card-no-climax", main, new Vector2(470, 1180));
+        Shoot("intimate-card-no-climax", main, new Vector2(470, 1560));
         mine.Climax = true;
-
-        // ---- the mode's own switch off ----
 
         config.IntimateMode = false;
         touch = Rows(main);
-        Check("the mode off: the card keeps the switch, and the climax rows go", touch.Contains("Intimate mode") && !touch.Contains("Climax") && !touch.Contains("Climax face"));
-        Shoot("intimate-card-off", main, new Vector2(470, 1180));
-
-        SetPage(settings, SettingsWindow.Page.Intimate, "Brio Two");
-        Check("the mode off: its page is still there, with its rows", Array.TrueForAll(PageRows, Rows(settings).Contains) && (SettingsWindow.Page)pageOf.GetValue(settings)! == SettingsWindow.Page.Intimate);
-        Shoot("intimate-settings-page-mode-off", settings, new Vector2(800, 580));
+        Check($"the mode off: the tab keeps its rows, says so (\"{IntimatePanel.StatusSeen}\"), and the body's climax rows go",
+            Array.TrueForAll(PageRows, touch.Contains) && IntimatePanel.StatusSeen == "Off." && !touch.Contains("Climax") && !touch.Contains("Climax face"));
+        Shoot("intimate-card-off", main, new Vector2(470, 1560));
         SetPage(settings, SettingsWindow.Page.Keys, "Brio Two");
         Check("the mode off: the key is still chosen on the Keys page", Rows(settings).Contains(KeyRow));
         Shoot("intimate-settings-keys-mode-off", settings, new Vector2(800, 580));
         config.IntimateMode = true;
 
-        // ---- in the intimate look ----
-
         Theme.Snap(Palette.Intimate);
-        Shoot("intimate-look-card", main, new Vector2(470, 1180));
-        SetPage(settings, SettingsWindow.Page.Intimate, "Brio Two");
-        Shoot("intimate-look-settings-page", settings, new Vector2(800, 580));
+        Shoot("intimate-look-card", main, new Vector2(470, 1560));
         SetPage(settings, SettingsWindow.Page.Keys, "Brio Two");
         Shoot("intimate-look-settings-keys", settings, new Vector2(800, 580));
         Theme.Snap(Palette.Entwine);
-
-        // ---- adult content off: nothing of it anywhere ----
 
         var with = Everywhere();
         config.AdultContent = false;
@@ -336,11 +312,10 @@ internal static partial class Shots
         SetPage(settings, SettingsWindow.Page.About, "Brio Two");
         Shoot("intimate-no-adult-about", settings, new Vector2(800, 1040));
 
-        // The page itself asked for without adult content: the General page, under its own title.
-        SetPage(settings, SettingsWindow.Page.Intimate, "Brio Two");
-        var asked = Rows(settings);
-        Check("without adult content the Intimate page is the General page", (SettingsWindow.Page)pageOf.GetValue(settings)! == SettingsWindow.Page.General && asked.Contains("Adult content (18+)"));
-        Shoot("intimate-no-adult-page", settings, new Vector2(800, 580));
+        main.Show(MainWindow.Tab.Intimate);
+        var asked = Rows(main);
+        Check("without adult content the Intimate tab is the Touch tab", (MainWindow.Tab)tabOf.GetValue(main)! == MainWindow.Tab.Touch && !Array.Exists(PageRows, asked.Contains));
+        Shoot("intimate-no-adult-page", main, new Vector2(470, 1180));
         config.AdultContent = true;
 
         Console.WriteLine($"intimate settings, every window: {passed} passed, {failed} failed");
@@ -356,10 +331,7 @@ internal static partial class Shots
             Theme.Tick(true, 0.01f);
     }
 
-    /// <summary>
-    /// A moment of the real flow as the menu shows it: intimate mode begun on a made-up clock with Mira Sol, a pair
-    /// whose screen follows (or with somebody else, whose does not), then whatever <paramref name="then"/> does.
-    /// </summary>
+    /// <summary> A moment of the real flow as the menu shows it: intimate mode begun on a made-up clock with Mira Sol. </summary>
     private static IntimateView Moment(Action<IntimateRun> then, string partner = "Mira Sol", bool paired = true)
     {
         var run = new IntimateRun { PartnerName = partner, Paired = paired }.Begin();
@@ -369,10 +341,7 @@ internal static partial class Shots
         return run.View;
     }
 
-    /// <summary>
-    /// Several windows on one screen, each in the look it is given, drawn in this order. They are drawn for a
-    /// little while first, so what eases in them has settled. <paramref name="backdrop"/> draws behind them: captions.
-    /// </summary>
+    /// <summary> Several windows on one screen, each in the look it is given, drawn in this order. </summary>
     private static void Compose(string name, Vector2 screenSize, float scale, Action<ImDrawListPtr>? backdrop, params Placed[] windows)
     {
         var screen = new Screen((int)screenSize.X, (int)screenSize.Y, fonts, scale);

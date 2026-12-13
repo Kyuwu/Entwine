@@ -11,13 +11,10 @@ using Entwine.Deform;
 
 namespace Entwine.Pairing;
 
-/// <summary>
-/// A player in sight, with what pairing needs to know of them: how far from the user they stand, whether they target
-/// the user, and where their character is in the game's memory (which is how a sync plugin names who it syncs).
-/// </summary>
+/// <summary> A player in sight, with what pairing needs to know of them: how far from the user they stand. </summary>
 internal readonly record struct Seen(int ObjectIndex, ulong GameObjectId, string Name, uint World, string WorldName, float Distance = 0f, bool TargetsMe = false, nint Address = 0)
 {
-    /// <summary> Name, an @, and the number of the home world. Asked for many times per look around, so the text is made once per character and kept. </summary>
+    /// <summary> Name, an @, and the number of the home world. </summary>
     public string Identity
     {
         get
@@ -27,7 +24,6 @@ internal readonly record struct Seen(int ObjectIndex, ulong GameObjectId, string
             if (Identities.TryGetValue((Name, World), out var known))
                 return known;
 
-            // A busy place over a long evening: start over rather than grow.
             if (Identities.Count > MostIdentities)
                 Identities.Clear();
             return Identities.GetOrAdd((Name, World), static key => PairCrypto.Identity(key.Name, key.World));
@@ -52,17 +48,13 @@ internal enum MailboxState
     Unreachable,
 }
 
-/// <summary>
-/// Entwine's own pairing, tied to the game: it tells the mailbox work who the user is, what their setup is and
-/// which of their pairs are in sight, and puts what the pairs sent on their characters. While the switch is off
-/// it does nothing at all and holds no connection.
-/// </summary>
+/// <summary> Entwine's own pairing, tied to the game: it tells the mailbox work who the user is. </summary>
 internal sealed class PairService : IDisposable
 {
     /// <summary> The mailbox answers a read for at most 64 boxes; this stays well under it. </summary>
     public const int MaxLinks = 48;
 
-    /// <summary> The pause between two rounds with the mailbox. Most rounds have nothing to do and send nothing. </summary>
+    /// <summary> The pause between two rounds with the mailbox. </summary>
     public static TimeSpan RoundEvery { get; set; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary> How often the game is asked who is in sight and what the user's setup is, in milliseconds. </summary>
@@ -87,27 +79,20 @@ internal sealed class PairService : IDisposable
     private readonly Deformer deformer;
     private readonly string version;
 
-    // How the game is asked. The offline preview puts its own answers here.
     internal Func<Seen?> Me = GameMe;
     internal Func<List<Seen>> Players = GamePlayers;
     internal Func<Seen?> Target = GameTarget;
 
-    /// <summary> Asks one sync plugin, by the name of its IPC function, for the characters it syncs. The offline preview puts its own answers here. </summary>
+    /// <summary> Asks one sync plugin, by the name of its IPC function, for the characters it syncs. </summary>
     internal Func<string, IReadOnlyList<nint>?> AskSyncPlugin = GameAskSyncPlugin;
 
-    /// <summary> Makes the mailbox for an address. Only the offline preview and the tests set this. </summary>
+    /// <summary> Makes the mailbox for an address. </summary>
     internal Func<Uri, IMailbox>? MailboxFactory = null;
 
-    /// <summary>
-    /// The user's companions that are out, as their pairs are told (see Companions.CompanionShare); empty for none.
-    /// Set by the plugin; asked on the game's main thread, a few times a second.
-    /// </summary>
+    /// <summary> The user's companions that are out, as their pairs are told (see Companions.CompanionShare); empty for none. </summary>
     internal Func<string>? CompanionsOut = null;
 
-    /// <summary>
-    /// The user's companions' exact looks as Glamourer has them, by look box (see Companions.CompanionShare.LookSlots),
-    /// each as it goes into a box; empty for none. Set by the plugin; asked on the game's main thread.
-    /// </summary>
+    /// <summary> The user's companions' exact looks as Glamourer has them, by look box (see Companions.CompanionShare.LookSlots), each as it goes into a box; empty for none. </summary>
     internal Func<IReadOnlyList<string>>? LooksOut = null;
 
     private sealed record Applied(string Identity, ulong GameObjectId, string Code, bool Ok);
@@ -116,12 +101,8 @@ internal sealed class PairService : IDisposable
     private string mailboxAddress = string.Empty;
     private PairSync? sync;
 
-    // The companion boxes: a second box per pair and side, beside the setup box, written only to pairs in sight and
-    // only once there was something to say (see PairSync.SightOnly and SkipEmpty).
     private PairSync? companionSync;
 
-    // The look boxes: each companion's exact look as Glamourer has it, too big for the companion box, and the looks of
-    // pairs' companions shown here that the companions asked for lately (see WantLook).
     private LookSync? lookSync;
     private readonly Dictionary<(string Owner, int Slot), (ulong Hash, long At)> lookWants = new();
     private string lookProblemSaid = string.Empty;
@@ -143,20 +124,15 @@ internal sealed class PairService : IDisposable
     private readonly Dictionary<int, Applied> applied = new();
     private readonly List<int> stale = new();
 
-    // The players near the user, nearest first, as requests and marks are looked up for them.
     private readonly Dictionary<string, Seen> near = new(StringComparer.Ordinal);
     private readonly List<NearbyPlayer> nearList = new();
 
     private CancellationTokenSource? sessionStop;
     private bool sessionFailureLogged;
 
-    // The attempt whose keys have crossed and which waits a moment before the pair is made, and since when.
     private PairingSession? settling;
     private long settlingSince;
 
-    // Auto-pairing: the players nearby a sync plugin syncs the user with (nearest first), those the user would like
-    // to be auto-paired with, whose plain requests are not shown because they come as auto-pair requests instead,
-    // the auto-pair requests waiting for the user's yes, and when an accepted attempt with somebody last failed.
     private readonly List<string> autoWatch = new();
     private readonly HashSet<string> autoWant = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Seen> autoSeen = new(StringComparer.Ordinal);
@@ -167,7 +143,6 @@ internal sealed class PairService : IDisposable
     private bool autoHiddenNews;
     private readonly Dictionary<string, long> autoFailedAt = new(StringComparer.Ordinal);
 
-    // The count of who is online: the random token this session checks in with, when it is due next, and the last answer.
     private string onlineToken = string.Empty;
     private long onlineDue;
     private volatile int onlineCount = -1;
@@ -179,16 +154,12 @@ internal sealed class PairService : IDisposable
         this.deformer = deformer;
         this.version = version;
 
-        // The pairing pieces say in entwine.log which crypto they use, and what went wrong when something did.
         PairLog.To = FileLog.Write;
 
-        // What the user's own hands do is noted down as the engine says it, and passed on from the next tick.
         deformer.Acted = act => outbox.Enqueue(new Outgoing(act, 0, false, string.Empty, default, default, Ended: false));
         deformer.Held = (serial, right, place, on, pull) => outbox.Enqueue(new Outgoing(null, serial, right, place, on, pull, Ended: false));
         deformer.Released = (serial, right) => outbox.Enqueue(new Outgoing(null, serial, right, string.Empty, default, default, Ended: true));
     }
-
-    // ---- what hands are doing right now ----
 
     /// <summary> Something the engine said about the user's own hands: an act that began, or a hold that goes on or is over. </summary>
     private readonly record struct Outgoing(Deformer.LocalAct? Began, int Serial, bool Right, string Place, System.Numerics.Vector2 On, System.Numerics.Vector3 Pull, bool Ended);
@@ -198,24 +169,18 @@ internal sealed class PairService : IDisposable
     private List<Seen> lastPlayers = [];
     private readonly List<LiveIn> liveIn = new();
 
-    // The holds pairs' hands have going, by who and which: said again to the engine every frame, which is what keeps them.
     private readonly Dictionary<(string From, int Serial), LiveIn> remoteHolds = new();
     private readonly List<(string From, int Serial)> remoteOver = new();
 
-    /// <summary> True while the mailbox in use carries what hands are doing to pairs. An older one does not: holds and pets then show on the user's own screen only. </summary>
+    /// <summary> True while the mailbox in use carries what hands are doing to pairs. </summary>
     public bool LiveCarried => live?.Carried == true;
 
-    /// <summary>
-    /// Every frame: passes on what the user's own hands did since the last one, and puts what the pairs' hands do on
-    /// their characters; and, apart from that, keeps intimate mode in step with the partner's screen. Cheap when
-    /// nothing goes on.
-    /// </summary>
+    /// <summary> Every frame: passes on what the user's own hands did since the last one, and puts what the pairs' hands do on their characters. </summary>
     private void LiveTick()
     {
         var work = live;
         if (work == null || !config.ActsEnabled)
         {
-            // Nobody to tell, or nothing to tell of: what was noted is dropped, and what pairs had going is over.
             while (outbox.TryDequeue(out _))
             {
             }
@@ -231,15 +196,12 @@ internal sealed class PairService : IDisposable
             ActsTick(work);
         }
 
-        // Intimate mode has its own switches: it is shared with pets and holds off, and not shared with them on.
         if (work != null)
             IntimateTick(work);
 
-        // Sync, with or without intimate mode and pets and holds.
         if (work != null)
             SyncTick(work);
 
-        // Line up, with or without intimate mode, whatever pets and holds are set to.
         if (work != null)
             LineUpTick(work);
     }
@@ -258,8 +220,6 @@ internal sealed class PairService : IDisposable
                 continue;
             }
 
-            // Only what is done to a character whose setup came from its own player goes anywhere: one set up by hand
-            // here is this screen's business alone. And only a player in sight has a name to send.
             if (!act.FromOwnPlayer || Named(act.TargetIndex, act.TargetId) is not { Length: > 0 } target)
                 continue;
 
@@ -276,12 +236,10 @@ internal sealed class PairService : IDisposable
             else if (act.Kind == ActKind.Hold)
                 remoteHolds[key] = act;
 
-            // An end is passed on whoever it was on: the hand lets go.
             if (!Apply(act) && act.Kind == ActKind.Hold && !act.Ended)
                 remoteHolds.Remove(key);
         }
 
-        // A hold goes on for as long as it is said to: every frame, until its end comes in.
         remoteOver.Clear();
         foreach (var (key, hold) in remoteHolds)
         {
@@ -293,22 +251,12 @@ internal sealed class PairService : IDisposable
             remoteHolds.Remove(key);
     }
 
-    // ---- intimate mode, kept in step with the partner's screen ----
-
-    // Whether anything of intimate mode was handed to the live work, which pair this screen last began to tell of it,
-    // and which pair's screen last said it is on too, and when (to say so in the log once, not every second).
     private bool intimateSaid;
     private string intimateTold = string.Empty;
     private string intimateFollows = string.Empty;
     private long intimateFollowsAt;
 
-    /// <summary>
-    /// Every frame: what intimate mode is at on this screen goes into the partner's box, and what the partner's
-    /// screen says is handed to the flow. Only with adult content, the mode's own switch and its sharing all on, only
-    /// with a pair in sight whom the user shares with, and only once this screen's own engine has the two in intimate
-    /// mode: nothing a pair says begins it. With any of that off, or a mailbox that carries no live boxes, nothing is
-    /// said and nothing is taken.
-    /// </summary>
+    /// <summary> Every frame: what intimate mode is at on this screen goes into the partner's box, and what the partner's screen says is handed to the flow. </summary>
     private void IntimateTick(PairLive work)
     {
         var service = deformer.Intimate;
@@ -329,7 +277,6 @@ internal sealed class PairService : IDisposable
         var on = (said.Says & IntimateWire.Says.On) != 0;
         if (work.SayIntimate(partner, said.Says, said.Flow, said.Dirty))
         {
-            // The live work has the change and writes it at once; from here it is no news.
             if (said.Dirty)
                 service.Told();
 
@@ -341,7 +288,6 @@ internal sealed class PairService : IDisposable
         if (!on)
             intimateFollows = string.Empty;
 
-        // Their record was written this long ago by the mailbox's clock: the flow takes it as of that moment.
         if (!work.TakeIntimate(out var heard) || !here.TryGetValue(heard.From, out var from))
             return;
 
@@ -365,23 +311,13 @@ internal sealed class PairService : IDisposable
         }
     }
 
-    // ---- Sync, with or without intimate mode ----
-
-    /// <summary>
-    /// How long a pair stays told and heard for Sync and Line up after the last reason to: a line-up that went off
-    /// with nothing changed since, or a knock from their screen (see <see cref="ToolsPairs"/>). Nothing is asked of
-    /// the mailbox for Sync and Line up while nothing was pressed.
-    /// </summary>
+    /// <summary> How long a pair stays told and heard for Sync and Line up after the last reason to. </summary>
     public static TimeSpan ToolsQuiet { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary> A pair is knocked for again only after this long, a little less than their screen listens after a knock. </summary>
     public static TimeSpan KnockAgain { get; set; } = TimeSpan.FromSeconds(25);
 
-    /// <summary>
-    /// A line-up that is on, with a pair whose screen has said nothing of it for this long while this one tells them
-    /// every second: their plugin may have started anew and no longer reads this one's live box, so they are knocked
-    /// for again (see <see cref="ToolsPairs"/>).
-    /// </summary>
+    /// <summary> A line-up that is on, with a pair whose screen has said nothing of it for this long while this one tells them every second. </summary>
     public static TimeSpan LineUpUnheard { get; set; } = TimeSpan.FromSeconds(8);
 
     /// <summary> How many times in a row a pair is knocked for again while their screen says nothing of the line-up: a plugin from before never answers. </summary>
@@ -390,16 +326,11 @@ internal sealed class PairService : IDisposable
     /// <summary> A pair stays told this long after a press of Sync for them was handed over, so the box with it is written. </summary>
     private const long PressTold = ToolsWire.PressFresh + 1000;
 
-    /// <summary>
-    /// A press of Sync knocks for the pair again unless a knock went less than this ago: their plugin may have started
-    /// anew since the last one and no longer read this one's live box, and a press is acted on only this long anyway.
-    /// </summary>
+    /// <summary> A press of Sync knocks for the pair again unless a knock went less than this ago. </summary>
     private const long PressKnockAgain = ToolsWire.PressFresh;
 
-    // Pairs a press of Sync was handed over for since the last look round: each may knock again (see PressKnockAgain).
     private readonly HashSet<string> pressedAnew = new(StringComparer.Ordinal);
 
-    // Presses of Sync waiting to go into a pair's box, by pair: the number, and when it was pressed by the clock here.
     private readonly Dictionary<string, (byte Number, long At)> pressesWaiting = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> pressedFor = new(StringComparer.Ordinal), knockedAt = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> knocksUnheard = new(StringComparer.Ordinal);
@@ -410,10 +341,7 @@ internal sealed class PairService : IDisposable
     private readonly List<(int Index, ulong Id, ToolsWire.Knows? Knows)> pairsKnow = new();
     private readonly HashSet<string> toolsPairs = new(StringComparer.Ordinal), toolsWere = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// Every frame: a press of Sync on this screen goes into the pair's box, and a pair's press is handed to Sync here,
-    /// whatever the mode on either screen. Only between shared pairs, on a mailbox that carries live boxes.
-    /// </summary>
+    /// <summary> Every frame: a press of Sync on this screen goes into the pair's box, and a pair's press is handed to Sync here, whatever the mode on either screen. </summary>
     private void SyncTick(PairLive work)
     {
         var tools = deformer.Tools;
@@ -424,7 +352,6 @@ internal sealed class PairService : IDisposable
             return;
         }
 
-        // Pressed here: into the pair's box once that pair is told (one just pressed for is, from the next look round).
         pressesTaken.Clear();
         tools.TakePresses(pressesTaken);
         var now = Environment.TickCount64;
@@ -455,7 +382,6 @@ internal sealed class PairService : IDisposable
         foreach (var pair in pressesGone)
             pressesWaiting.Remove(pair);
 
-        // What became of the presses handed over: in their box, or too old before it could be written.
         pressesSettled.Clear();
         work.TakeSettledPresses(pressesSettled);
         foreach (var (pair, went) in pressesSettled)
@@ -465,7 +391,6 @@ internal sealed class PairService : IDisposable
                 : $"pairing: your press of Sync did not reach {NameOf(pair)}'s box in time (the mailbox did not take it)");
         }
 
-        // Pressed on a pair's screen: to Sync here, by who they are in the game.
         pressesIn.Clear();
         work.TakePresses(pressesIn);
         foreach (var press in pressesIn)
@@ -479,16 +404,7 @@ internal sealed class PairService : IDisposable
         }
     }
 
-    /// <summary>
-    /// The shared pairs in sight that are told and heard for Sync and Line up right now: one a press of Sync waits for
-    /// or was just handed over for, one with a line-up that is on or changed less than <see cref="ToolsQuiet"/> ago
-    /// (Entwine switched off included, so its end reaches them), and one whose screen knocked less than that ago.
-    /// While nothing is pressed this is nobody, and the mailbox is asked nothing for Sync and Line up.
-    /// A pair this screen begins to say something to is knocked for once (see PairSync.Knock): their screen reads
-    /// this one's live box only after that, unless it reads it for something else already. A pair whose screen goes
-    /// quiet about a line-up that is on is knocked for again (see <see cref="LineUpUnheard"/>), so a plugin started
-    /// anew on either side hears it again and both screens agree.
-    /// </summary>
+    /// <summary> The shared pairs in sight that are told and heard for Sync and Line up right now. </summary>
     private HashSet<string> ToolsPairs(long now)
     {
         toolsWere.Clear();
@@ -511,8 +427,6 @@ internal sealed class PairService : IDisposable
             if (says || sync.KnockedWithin(identity, quiet))
                 toolsPairs.Add(identity);
 
-            // Once as this screen begins to say something to them; again for a new press of Sync unless they were knocked
-            // for a moment ago; again when they go quiet about a line-up that is on.
             var since = knockedAt.TryGetValue(identity, out var knocked) ? now - knocked : long.MaxValue;
             var first = says && !toolsWere.Contains(identity) && since >= (long)KnockAgain.TotalMilliseconds;
             var pressAgain = pressedAnew.Contains(identity) && since >= PressKnockAgain;
@@ -527,11 +441,7 @@ internal sealed class PairService : IDisposable
         return toolsPairs;
     }
 
-    /// <summary>
-    /// True when the line-up with this pair is on and their screen has said nothing of it for <see cref="LineUpUnheard"/>,
-    /// at most <see cref="KnocksUnheard"/> times in a row, <see cref="LineUpUnheard"/> apart: they are to be knocked for
-    /// again. A word from them starts the count anew.
-    /// </summary>
+    /// <summary> True when the line-up with this pair is on and their screen has said nothing of it for <see cref="LineUpUnheard"/>. </summary>
     private bool LineUpUnheardBy(string identity, in Seen seen, Intimate.PartnerTools tools)
     {
         if (live is not { } work || !tools.TryShareLineUp(seen.ObjectIndex, seen.GameObjectId, out var said, out _) || !said.On)
@@ -568,15 +478,9 @@ internal sealed class PairService : IDisposable
         tools.PairsKnow(pairsKnow);
     }
 
-    // ---- Line up, kept in step with each pair's screen ----
-
     private readonly List<LineUpIn> lineUpsIn = new();
 
-    /// <summary>
-    /// Every frame, for each pair in sight whom the user shares with: the line-up with them goes into their box once
-    /// either of the two pressed it, and what pairs' screens said of the line-up is handed on. With or without intimate mode, before a plug is in and
-    /// with adult content off. Nothing is said to a pair the user does not share with, and nothing is taken from them.
-    /// </summary>
+    /// <summary> Every frame, for each pair in sight whom the user shares with. </summary>
     private void LineUpTick(PairLive work)
     {
         var tools = deformer.Tools;
@@ -629,10 +533,7 @@ internal sealed class PairService : IDisposable
         return string.Empty;
     }
 
-    /// <summary>
-    /// Puts one thing a pair's hand does on that pair's character: only for a pair in sight, and on the user's own
-    /// character only while the user shares with that pair. False when it comes to nothing.
-    /// </summary>
+    /// <summary> Puts one thing a pair's hand does on that pair's character: only for a pair in sight, and on the user's own character only while the user shares with that pair. </summary>
     private bool Apply(in LiveIn act)
     {
         if (!here.TryGetValue(act.From, out var from))
@@ -642,7 +543,6 @@ internal sealed class PairService : IDisposable
         Seen target = default;
         if (toMe)
         {
-            // A pair the user shares nothing with cannot see where they may be touched, and does not get to touch.
             var shared = false;
             foreach (var link in config.Links ?? [])
                 shared |= link.Identity == act.From && link.IsFor(Identity) && link.Share;
@@ -669,13 +569,9 @@ internal sealed class PairService : IDisposable
                || NotShown(act, why);
     }
 
-    // When the log was last told that something a pair's hand did could not be shown, by pair and reason.
     private readonly Dictionary<(string From, string Why), long> notShownAt = new();
 
-    /// <summary>
-    /// Something a pair's hand did comes to nothing here: the log is told why, at most every half minute for the same
-    /// pair and reason. Whether the place allows it, reach and the like are the engine's to say, and it says so itself.
-    /// </summary>
+    /// <summary> Something a pair's hand did comes to nothing here: the log is told why, at most every half minute for the same pair and reason. </summary>
     private bool NotShown(in LiveIn act, string why)
     {
         if (act.Ended || why.Length == 0)
@@ -700,11 +596,6 @@ internal sealed class PairService : IDisposable
         if (live == null)
             return;
 
-        // The boxes are for three things: what hands do (pets and holds, with their own switch), intimate mode
-        // (adult content, its own switch and its sharing all on, and only while it could begin, is on, or has just
-        // ended: nothing is asked of the mailbox for it otherwise), and Sync and Line up with a shared pair close by
-        // or one a line-up was pressed with. With one of them off the boxes stay for the others, and the live work is
-        // told which, so pets and holds switched off still means none goes out or plays.
         var acts = config.ActsEnabled;
         var hearActs = acts && config.AcceptFromPairs;
         var intimate = deformer.Intimate is { Sharing: true, Engaged: true };
@@ -718,13 +609,10 @@ internal sealed class PairService : IDisposable
                 if (!here.ContainsKey(link.Identity) || !link.IsFor(Identity))
                     continue;
 
-                // Sync and Line up, both ways between shared pairs, only while something was pressed (ToolsPairs).
                 var forTools = tools.Contains(link.Identity);
                 if (!acts && !intimate && !forTools)
                     continue;
 
-                // A pair the user shares nothing with is told nothing, and nothing of intimate mode is taken from
-                // them; with pairs' setups switched off, nothing of their hands is heard.
                 if (link.Share)
                     tell.Add(link);
                 if (hearActs || ((intimate || forTools) && link.Share))
@@ -757,7 +645,6 @@ internal sealed class PairService : IDisposable
                 }
                 catch (Exception e)
                 {
-                    // One bad round is no reason to stop; the next one tries again.
                     LiveFailed("what your hands are doing could not be passed on", e);
                 }
 
@@ -766,12 +653,9 @@ internal sealed class PairService : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Switched off, or the plugin is going away.
         }
     }
 
-    // These two rounds run many times a second, so whatever goes wrong in them is told to the log the first time,
-    // and then at most once a minute with how often it came (see Faults).
     private static readonly Faults LiveFaults = new();
 
     private static void LiveFailed(string what, Exception e)
@@ -797,7 +681,6 @@ internal sealed class PairService : IDisposable
                 }
                 catch (Exception e)
                 {
-                    // As above.
                     LiveFailed("what pairs' hands are doing could not be read", e);
                 }
 
@@ -806,7 +689,6 @@ internal sealed class PairService : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Switched off, or the plugin is going away.
         }
     }
 
@@ -821,14 +703,10 @@ internal sealed class PairService : IDisposable
 
     public long JustPairedAt { get; private set; }
 
-    /// <summary> The three words of the pair just made; both sides get the same ones. Checked offline; the windows do not show them. </summary>
+    /// <summary> The three words of the pair just made; both sides get the same ones. </summary>
     public string[] JustPairedWords { get; private set; } = [];
 
-    /// <summary>
-    /// Who is asking to pair right now, oldest first, then the synced players auto-pairing asks the user about (marked
-    /// <see cref="PairRequest.Auto"/>), on either side. A plain request of a player auto-pairing takes care of is left
-    /// out: theirs comes as an auto-pair request.
-    /// </summary>
+    /// <summary> Who is asking to pair right now, oldest first, then the synced players auto-pairing asks the user about (marked <see cref="PairRequest.Auto"/>), on either side. </summary>
     public List<PairRequest> Requests
     {
         get
@@ -932,22 +810,19 @@ internal sealed class PairService : IDisposable
         return at > 0 ? identity[..at] : identity;
     }
 
-    /// <summary> Every frame on the game's main thread. Most frames it does nothing; a few times a second it looks around. </summary>
+    /// <summary> Every frame on the game's main thread. </summary>
     public void Tick()
     {
         var now = Environment.TickCount64;
 
-        // What hands are doing does not wait for the next look around.
         LiveTick();
 
-        // What a pair just sent goes on their character now, not at the next look around.
         var fresh = sync?.TakeNews() == true;
         if (!fresh && now - lastTick < TickEvery)
             return;
 
         lastTick = now;
 
-        // Auto-pairing switched off: the pairs it made go, whichever way it was switched.
         if (!config.AutoPair)
             DropAutoPairs();
 
@@ -991,12 +866,8 @@ internal sealed class PairService : IDisposable
             }
         }
 
-        // With the setups of pairs switched off there is no reason to look into their boxes. A change of the
-        // user's own goes to whoever is in sight first, either way.
         sync!.Update(Identity, deformer.LocalCodeForLinks(), links, device, config.AcceptFromPairs ? here.Keys : [], here.Keys);
 
-        // The user's companions go to the pairs in sight while the user lets them; the pairs' come in while the user
-        // shows them. Either switch off is the same as nothing to say.
         var companions = config.ShowCompanionsToPairs && Identity.Length > 0 ? CompanionsOut?.Invoke() ?? string.Empty : string.Empty;
         companionSync!.Update(Identity, companions, links, device, config.ShowPairsCompanions ? here.Keys : [], here.Keys);
         UpdateLooks(links, now);
@@ -1005,12 +876,8 @@ internal sealed class PairService : IDisposable
         Reconcile();
         LookAround(asking ? players : null);
 
-        // Pressing Pair, sending a request or accepting one is the yes. Once the keys have crossed, this side's boxes
-        // stay up a moment longer so the other side can read its key too; then the pair is made. A side that left
-        // at once would leave the slower one without the key, and its attempt would fail.
         if (Session is { Stage: PairingStage.Compare } settled)
         {
-            // Not confirmed yet: should the user cancel meanwhile, the other side is told no, not yes.
             if (!ReferenceEquals(settling, settled))
             {
                 settling = settled;
@@ -1031,7 +898,6 @@ internal sealed class PairService : IDisposable
                 FileLog.Write(answer.Value ? "pairing: the mailbox answers" : "pairing: the mailbox cannot be reached");
         }
 
-        // Whether a change arrives the moment it is made depends on the mailbox: a newer one holds the question.
         var holds = (mailbox as HttpMailbox)?.HoldsFor ?? -1;
         if (answer == true && holds != lastHolds)
         {
@@ -1051,7 +917,6 @@ internal sealed class PairService : IDisposable
                 : $"pairing: your setup is in {NameOf(activity.SentTo)}'s box");
         }
 
-        // While the mailbox is silent, knock again now and then; with no pairs nothing else would.
         if (answer != true && now - lastKnock > 60_000)
             Knock();
 
@@ -1070,7 +935,6 @@ internal sealed class PairService : IDisposable
         nearList.Clear();
         if (players != null)
         {
-            // Whoever targets the user comes first, however crowded it is: that is how a request is usually sent.
             players.Sort(static (a, b) => a.TargetsMe != b.TargetsMe ? (a.TargetsMe ? -1 : 1) : a.Distance.CompareTo(b.Distance));
             foreach (var seen in players)
             {
@@ -1089,9 +953,7 @@ internal sealed class PairService : IDisposable
         requests!.Update(Identity, device, nearList, config.AcceptPairRequests, config.Findable, busyWith);
     }
 
-    // ---- the pairs' companions ----
-
-    /// <summary> The pairs in sight whose companion box says anything, as of the last look around. Read on the game's main thread. </summary>
+    /// <summary> The pairs in sight whose companion box says anything, as of the last look around. </summary>
     public IReadOnlyList<Companions.OwnerInSight> Owners { get; private set; } = [];
 
     /// <summary> Goes up whenever <see cref="Owners"/> changes. </summary>
@@ -1115,11 +977,7 @@ internal sealed class PairService : IDisposable
     /// <summary> How long a look asked for by a pair's companion stays wanted without being asked for again, in milliseconds. </summary>
     private const long LookWantedFor = 5000;
 
-    /// <summary>
-    /// A pair's companion shown here asks for its exact look, which its owner's companion box names by its fingerprint:
-    /// Glamourer's own text when it is here, otherwise null, and it is fetched. Asked on the game's main thread, now and
-    /// then, for as long as it is wanted.
-    /// </summary>
+    /// <summary> A pair's companion shown here asks for its exact look, which its owner's companion box names by its fingerprint. </summary>
     public string? WantLook(string owner, int slot, ulong hash)
     {
         if (hash == 0 || slot < 0 || slot >= LookSync.Slots)
@@ -1157,10 +1015,7 @@ internal sealed class PairService : IDisposable
         }
     }
 
-    /// <summary>
-    /// Who in sight has companions out, as their boxes say, with what the companions need on this screen: where their
-    /// owner's character is, whether a sync plugin syncs the user with that character, and the setup they share.
-    /// </summary>
+    /// <summary> Who in sight has companions out, as their boxes say, with what the companions need on this screen. </summary>
     private void GatherOwners()
     {
         List<Companions.OwnerInSight>? next = null;
@@ -1171,7 +1026,6 @@ internal sealed class PairService : IDisposable
             if (string.IsNullOrEmpty(said))
                 continue;
 
-            // Whether a sync plugin dresses their character here: asked only while somebody has companions out.
             if (!asked)
             {
                 asked = true;
@@ -1252,7 +1106,7 @@ internal sealed class PairService : IDisposable
         FileLog.Write($"pairing: switched on, mailbox {address.Host}, {Windows.Words.Count((config.Links ?? []).Count, "pair")}");
     }
 
-    /// <summary> Ends everything. With a goodbye, each pair's box is emptied first so they stop using the user's setup. </summary>
+    /// <summary> Ends everything. </summary>
     private void Stop(bool sayGoodbye)
     {
         EndSession();
@@ -1297,16 +1151,13 @@ internal sealed class PairService : IDisposable
         if (sayGoodbye && oldSync != null)
             oldSync.Update(lastIdentity, string.Empty, [], device, []);
 
-        // The companion boxes that said something get "none" as their last word, so pairs stop showing them now.
         if (sayGoodbye && oldCompanions != null)
             oldCompanions.Update(lastIdentity, string.Empty, [], device, []);
 
-        // Being found ends with pairing: the mark is taken back, and noes still owed are said.
         oldRequests?.Update(lastIdentity, device, [], acceptRequests: false, letFind: false, busyWith: string.Empty);
 
         FileLog.Write(sayGoodbye ? "pairing: switched off" : "pairing: stopped");
 
-        // The rest happens off the game's thread: wait for the round in flight, say the last words, let go.
         _ = Task.Run(async () =>
         {
             try
@@ -1323,7 +1174,6 @@ internal sealed class PairService : IDisposable
                 if (oldRequests != null)
                     await oldRequests.FinishAsync(brief.Token).ConfigureAwait(false);
 
-                // The auto-pair marks come down, and the count of who is online is told this one is gone.
                 if (oldAutos != null)
                     await oldAutos.FinishAsync(brief.Token).ConfigureAwait(false);
                 if (counted && oldMailbox is IOnlineCount counter)
@@ -1331,7 +1181,6 @@ internal sealed class PairService : IDisposable
             }
             catch (Exception)
             {
-                // Nothing to be done about it now; the boxes run out by themselves.
             }
             finally
             {
@@ -1341,12 +1190,7 @@ internal sealed class PairService : IDisposable
         });
     }
 
-    /// <summary>
-    /// Four rounds side by side. Asking about the pairs' boxes is held by the mailbox until something changes, and
-    /// neither the user's own changes nor the look for requests and auto-pairs must wait behind that. Beside them,
-    /// what hands are doing right now is written and asked about on rounds of its own, so trouble there never holds
-    /// up a setup.
-    /// </summary>
+    /// <summary> Four rounds side by side. </summary>
     private Task LoopAsync(PairSync work, PairLive hands, PairRequests asks, AutoPairs auto, IMailbox box, PairSync companions, LookSync looks, CancellationToken cancel)
         => Task.WhenAll(
             RoundsAsync("passing on your companions", companions.PublishAsync, cancel),
@@ -1370,10 +1214,7 @@ internal sealed class PairService : IDisposable
             RoundsAsync("looking for pair requests", asks.StepAsync, cancel),
             RoundsAsync("looking for auto-pairs", auto.StepAsync, cancel));
 
-    /// <summary>
-    /// Checks in with the mailbox's count of who is online, about once a minute, when the mailbox says it counts. An
-    /// older mailbox is never asked, and a check-in that goes wrong is simply no number: no word in the log.
-    /// </summary>
+    /// <summary> Checks in with the mailbox's count of who is online, about once a minute, when the mailbox says it counts. </summary>
     private async Task CountOnlineAsync(IMailbox box, CancellationToken cancel)
     {
         var now = Environment.TickCount64;
@@ -1388,7 +1229,6 @@ internal sealed class PairService : IDisposable
         }
     }
 
-    /// <param name="what"> What the round does, for the log. </param>
     private async Task RoundsAsync(string what, Func<CancellationToken, Task> round, CancellationToken cancel)
     {
         var complained = false;
@@ -1406,7 +1246,6 @@ internal sealed class PairService : IDisposable
                 }
                 catch (Exception e)
                 {
-                    // One bad round must not end pairing for the session; say it once.
                     if (!complained)
                     {
                         complained = true;
@@ -1419,11 +1258,10 @@ internal sealed class PairService : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Switched off, or the plugin is going away.
         }
     }
 
-    /// <summary> Asks the mailbox whether it is there. The answer shows up in <see cref="State"/>. </summary>
+    /// <summary> Asks the mailbox whether it is there. </summary>
     public void Knock()
     {
         lastKnock = Environment.TickCount64;
@@ -1440,7 +1278,6 @@ internal sealed class PairService : IDisposable
         }
         catch (FormatException)
         {
-            // Made anew below.
         }
 
         var made = RandomNumberGenerator.GetBytes(32);
@@ -1448,8 +1285,6 @@ internal sealed class PairService : IDisposable
         config.SaveNow();
         return made;
     }
-
-    // ---- pairing with somebody ----
 
     /// <summary> Who a press on "Pair" would pair with right now, and if nobody, why not. </summary>
     public Seen? Candidate(out string why)
@@ -1481,8 +1316,6 @@ internal sealed class PairService : IDisposable
             return null;
         }
 
-        // A pair is not made again while it stands: that would only swap its secret and blink both characters out of
-        // the scene for a moment. One the other side has left, or whose box no longer works, may be made again.
         if (IsPaired(target.Value.Identity) && !PairBroken(target.Value.Identity))
         {
             why = $"You and {target.Value.Name} are paired already.";
@@ -1532,10 +1365,7 @@ internal sealed class PairService : IDisposable
         return false;
     }
 
-    /// <summary>
-    /// True when a pair with this player has come apart: the other side left it (its last word was an empty setup), or
-    /// the pair's box is held elsewhere or no longer opens.
-    /// </summary>
+    /// <summary> True when a pair with this player has come apart: the other side left it (its last word was an empty setup), or the pair's box is held elsewhere or no longer opens. </summary>
     private bool PairBroken(string identity)
     {
         foreach (var link in config.Links ?? [])
@@ -1599,15 +1429,12 @@ internal sealed class PairService : IDisposable
         if (requests == null)
             return false;
 
-        // Already pairing with them: the attempt under way is the answer.
         if (Session is { Stage: not PairingStage.Failed } session && session.Theirs == identity)
         {
             requests.Ignore(identity);
             return true;
         }
 
-        // An auto-pair request: the click on its toast is the yes, on either side, and the only way an auto-pair is
-        // started or answered. Somebody the user already holds a pair with that stands is never paired anew.
         if (TakeAutoRequest(identity))
         {
             if (!config.AutoPair || !autoSeen.TryGetValue(identity, out var synced) || !autoWant.Contains(identity) || !HasRoom(Identity, identity, out _))
@@ -1622,17 +1449,12 @@ internal sealed class PairService : IDisposable
             return false;
         }
 
-        // Only a request still waiting can be accepted: a second click, or one after a no, changes nothing.
         return requests.Accept(identity) && Begin(them, "accepted the request of");
     }
 
-    /// <summary> Says no to a request. The one who asked hears of it at once. An auto-pair request is not shown again until auto-pair goes off and on. </summary>
+    /// <summary> Says no to a request. </summary>
     public void Decline(string identity)
     {
-        // An auto-pair request: this side's mark for them comes down, which ends their attempt within a few seconds
-        // if they had started one, and is never asked about on their side otherwise.
-        // No "no" is left in the meeting box: it would stay there for minutes and spoil the next ask after the switch
-        // went off and on.
         if (TakeAutoRequest(identity))
         {
             KeepAway(identity);
@@ -1644,10 +1466,7 @@ internal sealed class PairService : IDisposable
         FileLog.Write($"pairing: said no to {NameOf(identity)}");
     }
 
-    /// <summary>
-    /// Lets a request be without an answer: it is not shown again, and the one who asked just waits. An auto-pair
-    /// request left to run out is not shown again until auto-pair goes off and on.
-    /// </summary>
+    /// <summary> Lets a request be without an answer: it is not shown again, and the one who asked just waits. </summary>
     public void Ignore(string identity)
     {
         if (TakeAutoRequest(identity))
@@ -1660,10 +1479,7 @@ internal sealed class PairService : IDisposable
         requests?.Ignore(identity);
     }
 
-    /// <summary>
-    /// Takes an auto-pair request off the list, once answered: true when there was one. Its promise is remembered as
-    /// answered, so it does not come back as a plain request either.
-    /// </summary>
+    /// <summary> Takes an auto-pair request off the list, once answered: true when there was one. </summary>
     private bool TakeAutoRequest(string identity)
     {
         if (!autoAsking.Remove(identity))
@@ -1689,7 +1505,6 @@ internal sealed class PairService : IDisposable
 
     private bool Begin(Seen them, string how, bool auto = false, bool accepted = false)
     {
-        // An auto-pair is only ever started after the user's own click on its toast.
         var me = Me();
         if (me == null || mailbox == null || them.Identity == me.Value.Identity || (auto && !accepted))
             return false;
@@ -1707,7 +1522,7 @@ internal sealed class PairService : IDisposable
         return true;
     }
 
-    /// <summary> The keys have crossed: the pair is made and saved. Called by itself, since pressing Pair or accepting was the yes. </summary>
+    /// <summary> The keys have crossed: the pair is made and saved. </summary>
     public bool Confirm()
     {
         var session = Session;
@@ -1738,7 +1553,6 @@ internal sealed class PairService : IDisposable
         lastTick = 0;
         if (session.Auto)
         {
-            // Both sides said yes on a toast, so both get the word, as for any request accepted.
             autoFailedAt.Remove(link.Identity);
             JustAutoPaired = link.Name;
             FileLog.Write($"pairing: auto-paired with {link.Name}");
@@ -1757,7 +1571,6 @@ internal sealed class PairService : IDisposable
         if (Session is { Stage: not PairingStage.Failed } session)
             FileLog.Write($"pairing: with {session.TheirName} cancelled");
 
-        // An auto-pair the user cancels is not asked about again for a while.
         if (Session is { Auto: true } auto)
             autoFailedAt[auto.Theirs] = Environment.TickCount64;
 
@@ -1766,7 +1579,6 @@ internal sealed class PairService : IDisposable
 
     private void EndSession()
     {
-        // The other side's promise belonged to this attempt. Whatever it stays up for, it is no request.
         if (Session is { TheirPromise: { } promise } ended)
             requests?.Settled(ended.Theirs, promise);
 
@@ -1776,7 +1588,6 @@ internal sealed class PairService : IDisposable
         }
         catch (ObjectDisposedException)
         {
-            // It had ended by itself already.
         }
 
         sessionStop = null;
@@ -1792,7 +1603,6 @@ internal sealed class PairService : IDisposable
 
         config.Links = next;
 
-        // An auto-pair removed by hand does not come straight back: not until auto-pairing goes off and on again.
         if (link.Auto && config.AutoPair && !(config.AutoPairSkip ?? []).Contains(link.Identity))
             config.AutoPairSkip = new List<string>(config.AutoPairSkip ?? []) { link.Identity };
 
@@ -1801,10 +1611,7 @@ internal sealed class PairService : IDisposable
         FileLog.Write(link.Auto ? $"pairing: auto-pair with {link.Name} removed" : $"pairing: {link.Name} removed");
     }
 
-    /// <summary>
-    /// Switches auto-pairing on or off. Off, the pairs it made are removed at once (each told, as a last word, that it
-    /// gets nothing more), and so is the list of auto-pairs removed by hand.
-    /// </summary>
+    /// <summary> Switches auto-pairing on or off. </summary>
     public void SetAutoPair(bool on)
     {
         if (config.AutoPair == on)
@@ -1838,14 +1645,7 @@ internal sealed class PairService : IDisposable
             FileLog.Write($"pairing: auto-pair is off, so its {Windows.Words.Count(autoCount, "pair")} went");
     }
 
-    /// <summary>
-    /// Auto-pairing, every look around: which players nearby a sync plugin syncs the user with, which of them the
-    /// user would like to be auto-paired with, and whom to ask the user about. Both sides need it on: each puts up a
-    /// mark for the other. When both marks are up, the side whose name comes first asks its user; only after a click
-    /// on Accept does it start pairing, which reaches the other side as an auto-pair request that pairs only when
-    /// that user clicks Accept too. Each side asks only about somebody its own sync plugin syncs it with, and only
-    /// while its own switch is on.
-    /// </summary>
+    /// <summary> Auto-pairing, every look around: which players nearby a sync plugin syncs the user with. </summary>
     private void AutoTick(List<Seen>? players, long now)
     {
         autoWatch.Clear();
@@ -1854,7 +1654,6 @@ internal sealed class PairService : IDisposable
         var on = config.AutoPair && Identity.Length > 0;
         if (on && players != null)
         {
-            // From the game's main thread, every few seconds.
             Sync.Poll();
             var skip = config.AutoPairSkip ?? [];
             foreach (var seen in players)
@@ -1866,7 +1665,6 @@ internal sealed class PairService : IDisposable
                 if (seen.Distance > NearEnough || who == Identity || autoSeen.ContainsKey(who) || !Sync.Handles(seen.Address) || skip.Contains(who))
                     continue;
 
-                // A pair made by asking stays as it is.
                 var link = LinkWith(who);
                 if (link is { Auto: false })
                     continue;
@@ -1880,7 +1678,6 @@ internal sealed class PairService : IDisposable
 
         autos?.Update(Identity, device, autoWatch, autoWant);
 
-        // A plain request of somebody auto-pairing takes care of is not shown as one: it comes as an auto-pair request.
         autoHiddenNext.Clear();
         foreach (var who in autoWatch)
         {
@@ -1894,8 +1691,6 @@ internal sealed class PairService : IDisposable
             autoHiddenNews = true;
         }
 
-        // An attempt of auto-pairing ends quietly: when it failed, the user is not asked about that player for a while.
-        // Before the questions below, so a failed attempt never brings its question back for a moment.
         var session = Session;
         if (session is { Auto: true })
         {
@@ -1908,17 +1703,11 @@ internal sealed class PairService : IDisposable
             else if ((session.Stage != PairingStage.Compare && !autoWant.Contains(session.Theirs))
                      || (session.Stage is PairingStage.Starting or PairingStage.WaitingForThem && autos?.TheirMark(session.Theirs) == false))
             {
-                // They walked away, or switched auto-pair off before they answered: nothing to wait for.
                 FileLog.Write($"pairing: auto-pairing with {session.TheirName} stopped");
                 EndSession();
             }
         }
 
-        // Whom the user is asked about: a player this side's own sync plugin syncs it with, who has the switch on too.
-        // Shown as a request with Accept and Decline, also with plain requests off, on both sides: the side whose
-        // name comes first is asked as soon as both marks are up, and starts pairing only once its user accepts; the
-        // other side is asked once that attempt has reached it. Nothing starts or is answered without a click, since
-        // anybody who knows both names could put up a mark, and ask, under one of them.
         autoAskingNext.Clear();
         var busyWith = Session is { Stage: not PairingStage.Failed } busy ? busy.Theirs : string.Empty;
         foreach (var who in autoWatch)
@@ -1928,7 +1717,6 @@ internal sealed class PairService : IDisposable
 
             if (AutoPairs.Asks(Identity, who))
             {
-                // An attempt the user accepted that failed, or that they cancelled, is not asked about again at once.
                 if (autoFailedAt.TryGetValue(who, out var failed) && now - failed < (long)AutoRetryAfter.TotalMilliseconds)
                     continue;
             }
@@ -1947,11 +1735,7 @@ internal sealed class PairService : IDisposable
         (autoAsking, autoAskingNext) = (autoAskingNext, autoAsking);
     }
 
-    /// <summary>
-    /// Whether the user would like an auto-pair with this player, so that this side's mark goes up for them: one with
-    /// no pair yet, or whose auto-pair has come apart (they left it, or its box no longer works). A pair that stands
-    /// is never made again by itself, and one that is paused stays paused. Either way nothing is made without a click.
-    /// </summary>
+    /// <summary> Whether the user would like an auto-pair with this player, so that this side's mark goes up for them. </summary>
     private bool WantsAutoPair(string who, PairLink? link)
     {
         if (link == null)
@@ -1998,8 +1782,6 @@ internal sealed class PairService : IDisposable
         EndSession();
     }
 
-    // ---- asking the game ----
-
     /// <summary> A player as pairing knows them; given the user's own character, also how far away they are and whether they target the user. </summary>
     internal static Seen See(IPlayerCharacter player, IPlayerCharacter? me = null)
     {
@@ -2013,17 +1795,12 @@ internal sealed class PairService : IDisposable
     /// <summary> A character's name and home world as last read, with what tells that the same character is still there. </summary>
     private readonly record struct KnownPlayer(ulong GameObjectId, nint Address, string Name, uint World, string WorldName);
 
-    // By place in the game's list of characters, below where GPose puts its copies. Only ever used on the game's main thread.
     private static readonly KnownPlayer[] KnownPlayers = new KnownPlayer[Bones.ActorSlot.GPoseFirst];
 
-    /// <summary> How often a name was read from the game rather than remembered. For the offline checks. </summary>
+    /// <summary> How often a name was read from the game rather than remembered. </summary>
     internal static int NamesRead;
 
-    /// <summary>
-    /// The name and home world of a player. Reading them from the game makes text anew every time, and pairing looks
-    /// at every player in sight four times a second, so they are read once per character: again only when another
-    /// character is at that place in the game's list, or while there is no name or world yet.
-    /// </summary>
+    /// <summary> The name and home world of a player. </summary>
     private static KnownPlayer Know(IPlayerCharacter player)
     {
         var index = (int)player.ObjectIndex;
@@ -2043,13 +1820,9 @@ internal sealed class PairService : IDisposable
         return read;
     }
 
-    // The sync plugins' IPC functions, each asked through one subscriber made the first time.
     private static readonly Dictionary<string, ICallGateSubscriber<List<nint>>> SyncGates = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// Asks a sync plugin which characters it syncs, from the game's main thread. Not there: null. Whatever else goes
-    /// wrong (another signature, it throws) is thrown on, and counts as syncing nobody.
-    /// </summary>
+    /// <summary> Asks a sync plugin which characters it syncs, from the game's main thread. </summary>
     private static IReadOnlyList<nint>? GameAskSyncPlugin(string function)
     {
         if (!SyncGates.TryGetValue(function, out var gate))
@@ -2074,7 +1847,6 @@ internal sealed class PairService : IDisposable
         var me = Plugin.ObjectTable.LocalPlayer;
         foreach (var actor in Plugin.ObjectTable)
         {
-            // From GPoseFirst on sit the copies GPose makes; the characters themselves come before.
             if (actor.ObjectIndex >= Bones.ActorSlot.GPoseFirst)
                 continue;
 
@@ -2094,7 +1866,6 @@ internal sealed class PairService : IDisposable
         if (Plugin.Targets.Target is IPlayerCharacter { ObjectIndex: < Bones.ActorSlot.GPoseFirst } player && player.HomeWorld.RowId != 0)
             return See(player);
 
-        // In GPose the target is a copy; the character it was made from carries the same name.
         var copy = Plugin.ClientState.IsGPosing ? Plugin.Targets.GPoseTarget : null;
         if (copy == null)
             return null;

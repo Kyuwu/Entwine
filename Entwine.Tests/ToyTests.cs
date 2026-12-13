@@ -14,10 +14,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The toy link: how what is felt turns into a strength, and the client against a made-up Intiface Central that
-/// answers as the real one does and writes down everything it is sent.
-/// </summary>
+/// <summary> The toy link: how what is felt turns into a strength, and the client against a made-up Intiface Central that answers as the real one does and writes down everything it is sent. </summary>
 internal static class ToyTests
 {
     public static void Run(T t)
@@ -60,7 +57,6 @@ internal static class ToyTests
         var moving = ToyMapping.Felt(ToySource.BeingEntered, new ToyFeel(0.5f, 1.2f, 0f, 0f, 0f, 0f, 0f), true);
         t.Check($"toys: following movement, a thrust is felt more than holding still ({still:F2} and {moving:F2})", moving > still + 0.3f);
 
-        // The two that came later: a hand that has taken hold, and a pet as it lands.
         var grabbed = new ToyFeel(0f, 0f, 0f, 0f, 0f, 0f, 0f, Grabbed: 0.8f);
         var petted = new ToyFeel(0f, 0f, 0f, 0f, 0f, 0f, 0f, Petted: 0.7f);
         setting.Source = ToySource.Grabbed;
@@ -87,8 +83,6 @@ internal static class ToyTests
         t.Check("toys: settings with absurd values are forced into range", hostile.Min == 0.1f && hostile.Max >= hostile.Min && hostile.Source == ToySource.Everything && hostile.Name.Length == 64);
     }
 
-    // ---- the climax of intimate mode ----
-
     private static bool Same(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
 
     /// <summary> Without a climax every toy runs exactly as it did before there was one. </summary>
@@ -105,7 +99,6 @@ internal static class ToyTests
         };
         var ceilings = new[] { 0f, 0.3f, 0.65f, 1f, float.NaN };
 
-        // A climax that is none; one that is there, for a toy that does not follow it; and one on the other side.
         var compared = 0;
         var differ = 0;
         foreach (var source in Enum.GetValues<ToySource>())
@@ -126,7 +119,6 @@ internal static class ToyTests
                             if (!Same(ToyMapping.Decide(false, false, 0.3f, setting, feel, ToyClimax.None, most), plain))
                                 differ++;
 
-                            // In a climax, a toy that follows something else, or the other side of it, is left as it is.
                             foreach (var gives in new[] { false, true })
                             {
                                 if (ToyMapping.FollowsClimax(source, gives))
@@ -144,7 +136,6 @@ internal static class ToyTests
 
         t.Check($"toys: with no climax every toy runs exactly as before, and so does a toy that does not follow it ({compared} cases compared, {differ} differ)", differ == 0 && compared > 2000);
 
-        // Intimate mode on and going at a pace, no climax: the real state says "none", and nothing changes.
         var run = new IntimateRun { Gives = false }.Begin();
         var ease = new ToyClimaxEase();
         var setting2 = new ToySetting { Name = "Toy", Min = 0.2f, Max = 0.8f };
@@ -173,10 +164,7 @@ internal static class ToyTests
     /// <summary> One look of the toy link at a climax: when (seconds after the press), where the flow was, the pattern, and what a toy ran at with the ceiling at 1 and at a half. </summary>
     private readonly record struct ToyLook(float At, IntimatePhase Phase, float Pattern, float Mix, float Strength, float Capped);
 
-    /// <summary>
-    /// The real flow of intimate mode from the press of "Climax" on, looked at as the toy link does: every 4 frames of
-    /// 60 (66.7 ms), through the hand-over, for a toy that follows <paramref name="source"/>.
-    /// </summary>
+    /// <summary> The real flow of intimate mode from the press of "Climax" on, looked at as the toy link does. </summary>
     private static List<ToyLook> Follow(IntimateRun run, ToyClimaxEase ease, ToySetting setting, ToyFeel feel, float seconds, long pressedAt)
     {
         var looks = new List<ToyLook>();
@@ -197,7 +185,6 @@ internal static class ToyTests
 
     private static void ClimaxPattern(T t)
     {
-        // The user is the one entered, 0.6 deep, with a toy that follows everything between 0.2 and 0.8.
         var setting = new ToySetting { Name = "Toy", Min = 0.2f, Max = 0.8f };
         var feel = new ToyFeel(0.6f, 0f, 0f, 0f, 0f, 0f, 0f);
         var felt = ToyMapping.Strength(setting, feel, 1f);
@@ -212,11 +199,9 @@ internal static class ToyTests
         var afterAt = climaxAt + Climax.ClimaxFor;
         var looks = Follow(run, ease, setting, feel, afterAt + 12f, pressedAt);
 
-        // The lead: nothing yet.
         var lead = looks.Where(l => l.At < build - 0.01f).ToList();
         t.Check($"toys, climax: through the {Climax.Lead} s after the press the toy still goes by what is felt ({felt:F2})", lead.Count >= 7 && lead.All(l => Same(l.Strength, felt)));
 
-        // The build-up: handed over within 0.4 s, then the pattern through the toy's own range, rising.
         var handed = looks.Where(l => l.At >= build + ToyClimaxEase.MixFor + 0.07f && l.At < climaxAt - 0.01f).ToList();
         var exact = handed.All(l => l.Mix == 1f && MathF.Abs(l.Strength - Of(l.Pattern)) < 1e-5f);
         var early = handed.Where(l => l.At < build + 1.5f).Average(l => l.Pattern);
@@ -226,7 +211,6 @@ internal static class ToyTests
         t.Check($"toys, climax: the build-up takes over within {ToyClimaxEase.MixFor} s without a jump, then rises from about 0.35 to about 0.85 of the toy's range (pattern {early:F2} early, {lateOn:F2} in the last second; the toy {Of(early):F2} to {Of(lateOn):F2})",
             exact && soft && MathF.Abs(early - 0.40f) < 0.08f && MathF.Abs(lateOn - 0.83f) < 0.08f && handed.Count > 60);
 
-        // The pulses: full by how strong each is for a quarter of a second, low between.
         var pulses = true;
         var tops = new List<string>();
         for (var k = 0; k < Climax.Pulses; k++)
@@ -243,8 +227,6 @@ internal static class ToyTests
 
         t.Check($"toys, climax: each of the six pulses runs the toy at the top of its range times the pulse's strength for 0.25 s ({string.Join(", ", tops)}), and at {Of(0.35f):F2} between", pulses);
 
-        // Afterwards: low, fading, still for a while; ten seconds after the climax it goes by what is felt again,
-        // handed over as softly as at the start, however long the two rest.
         var after = looks.Where(l => l.At >= afterAt + 0.07f && l.At < afterAt + Climax.ToyAfter).ToList();
         var low = after.All(l => l.Strength <= Of(0.15f) + 1e-5f);
         var firstStill = after.FirstOrDefault(l => l.Strength == 0f).At - afterAt;
@@ -263,21 +245,18 @@ internal static class ToyTests
         t.Check($"toys, climax: afterwards the toy runs low (at most {Of(0.15f):F2}), fades, and is still {firstStill:F1} s after the climax; {Climax.ToyAfter:F0} s after it, still resting, it goes by what is felt again ({felt:F2}) without a jump",
             low && still && fades && firstStill > 3f && firstStill <= 10f && backSoftly);
 
-        // Always inside the toy's own range and under the ceiling.
         var inRange = looks.All(l => l.Strength <= 0.8f + 1e-6f && (l.Strength == 0f || l.Strength >= 0.2f - 1e-6f));
         var capped = looks.All(l => l.Capped <= 0.5f && Same(l.Capped, MathF.Min(l.Strength, 0.5f)));
         var reached = looks.Max(l => l.Strength);
         t.Check($"toys, climax: through all of it the toy stays inside its own range ({looks.Where(l => l.Strength > 0f).Min(l => l.Strength):F2} to {reached:F2} of 0.20 to 0.80), and with the ceiling at 0.5 never above it ({looks.Max(l => l.Capped):F2})",
             inRange && capped && MathF.Abs(reached - 0.8f) < 1e-5f && looks.Count > 380);
 
-        // Again: back to what is felt within the hand-over.
         run.Press(IntimateButton.Again);
         var again = Follow(run, ease, setting, feel, 2f, run.Micros);
         var back = again.Where(l => l.At >= ToyClimaxEase.MixFor + 0.07f).ToList();
         t.Check("toys, climax: after Again the toy is back to what is felt within the hand-over, without a jump past either",
             run.State.Now.Phase == IntimatePhase.Flow && back.Count > 10 && back.All(l => Same(l.Strength, felt)) && again.All(l => l.Strength <= felt + 1e-5f));
 
-        // A toy with the gentle curve: the pattern goes through its range as it is, the curve is for what is felt.
         var gentle = new ToySetting { Name = "Toy", Min = 0.1f, Max = 0.5f, Curve = ToyCurve.Gentle };
         t.Check("toys, climax: the pattern is not bent by the toy's curve, which is for what is felt",
             MathF.Abs(ToyMapping.Strength(gentle, feel, new ToyClimax(1f, 0.5f, false), 1f) - 0.3f) < 1e-6f && MathF.Abs(ToyMapping.Strength(gentle, feel, 1f) - (0.1f + 0.4f * 0.36f)) < 1e-6f);
@@ -285,7 +264,6 @@ internal static class ToyTests
 
     private static void ClimaxSides(T t)
     {
-        // The user's own plug is in. A toy on "entering" goes with the climax; one on "being entered", or on holding hands, does not.
         var feel = new ToyFeel(0f, 0f, 0.7f, 0f, 0f, 0.5f, 0f);
         var pulse = new ToyClimax(1f, 1f, true);
         var entering = new ToySetting { Name = "A", Min = 0.2f, Max = 0.8f, Source = ToySource.Entering };
@@ -301,7 +279,6 @@ internal static class ToyTests
         t.Check("toys, climax: with the user entered, it is the other way round",
             MathF.Abs(ToyMapping.Strength(entered, felt, other, 1f) - 0.8f) < 1e-6f && ToyMapping.Strength(entering, felt, other, 1f) == 0f);
 
-        // A toy switched off stays off; and no number makes it past the range or the ceiling.
         var off = new ToySetting { Name = "E", Enabled = false };
         var wild = new[] { new ToyClimax(float.NaN, 1f, false), new ToyClimax(1f, float.NaN, false), new ToyClimax(7f, 9f, false), new ToyClimax(-3f, -1f, false), new ToyClimax(1f, float.PositiveInfinity, false) };
         var sane = true;
@@ -325,7 +302,6 @@ internal static class ToyTests
         var felt = ToyMapping.Strength(setting, feel, 1f);
         var pulse = new ToyClimax(1f, 1f, false);
 
-        // A pause wins over everything: in combat (or any other pause) a toy is still, in the middle of a pulse too.
         t.Check("toys, climax: a pause wins: in combat every toy is still, also in the middle of a pulse and during a try",
             ToyMapping.Decide(true, false, 0.3f, setting, feel, pulse, 1f) == 0f && ToyMapping.Decide(true, true, 0.3f, null, feel, pulse, 1f) == 0f
             && ToyMapping.Decide(true, false, 0.3f, null, ToyFeel.Nothing, ToyClimax.None, 1f) == 0f);
@@ -334,7 +310,6 @@ internal static class ToyTests
             && MathF.Abs(ToyMapping.Decide(false, false, 0.3f, setting, feel, pulse, 1f) - 0.8f) < 1e-6f && ToyMapping.Decide(false, false, 0.3f, setting, feel, pulse, 0.25f) == 0.25f
             && ToyMapping.Decide(false, false, 0.3f, null, feel, pulse, 1f) == 0f);
 
-        // Held back in the build-up: back to what is felt, and it stays there.
         var run = new IntimateRun { Gives = false }.Begin();
         var ease = new ToyClimaxEase();
         run.Press(IntimateButton.Climax);
@@ -346,7 +321,6 @@ internal static class ToyTests
         t.Check("toys, climax: held back in the build-up, the toy is back to what is felt within the hand-over and stays there",
             building && !run.State.Flow.HasClimax && held.All(l => l.Pattern < 0f) && back.Count > 20 && back.All(l => Same(l.Strength, felt)));
 
-        // Intimate mode cut in the middle of a pulse: the state says "none" within the frame, and the toy link drops the pattern at once.
         var cut = new IntimateRun { Gives = false }.Begin();
         var cutEase = new ToyClimaxEase();
         cut.Press(IntimateButton.Climax);
@@ -360,7 +334,6 @@ internal static class ToyTests
         t.Check("toys, climax: intimate mode switched off in the middle of a pulse: no pattern within the frame, and the toy goes by what is felt at once",
             inPulse && none && dropped == ToyClimax.None && Same(ToyMapping.Strength(setting, feel, dropped, 1f), felt));
 
-        // The hand-over takes the same time whatever the rate the toy link looks at.
         foreach (var looksASecond in new[] { 5f, 15f, 60f })
         {
             var slow = new ToyClimaxEase();
@@ -415,13 +388,10 @@ internal static class ToyTests
             Until(() => intiface.Count("ScalarCmd") == 3);
             link.Stop();
 
-            // The fake's own thread notes what came in, so it may note the stop a moment after Stop returned. What
-            // counts is the order: the stop came in before the connection closed.
             var stopped = Until(() => intiface.Saw("StopAllDevices"));
             t.Check($"toys: switched off, every toy is stopped before the connection closes ({intiface.Order("StopAllDevices", Closed)})",
                 stopped && intiface.Order("StopAllDevices", Closed) < 0 && link.State == ToyState.Off && link.Devices.Count == 0);
 
-            // Intiface Central goes away and comes back: the link finds it again by itself.
             link.Start(intiface.Address);
             Until(() => link.State == ToyState.Connected && link.Devices.Count == 1);
             intiface.DropEveryone();
@@ -461,7 +431,6 @@ internal static class ToyTests
     }
 
     /// <summary> A made-up Intiface Central on this computer, with one toy that vibrates and squeezes. </summary>
-    /// <summary> What the fake notes when a connection ends, closed or dropped. </summary>
     private const string Closed = "(connection closed)";
 
     private sealed class FakeIntiface : IDisposable
@@ -566,7 +535,6 @@ internal static class ToyTests
             }
             catch (Exception)
             {
-                // Dropped on purpose, or the test is over.
                 Note(Closed);
             }
         }

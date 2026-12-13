@@ -10,13 +10,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The face round a plug in the mouth (MouthFace.cs): the lips go round the shaft as thick as it is and the jaw opens
-/// with them, a little more the deeper; it comes and goes smoothly at any frame rate and leaves nothing behind; it never
-/// fights the chosen face, the climax face, a tongue or trembling, bone by bone; switched off, the mouth is as before;
-/// nothing at all with adult content off; a face that lacks some of the bones gets what it has. And the switch travels
-/// to pairs without older plugins minding.
-/// </summary>
+/// <summary> The face round a plug in the mouth (MouthFace.cs): the lips go round the shaft as thick as it is and the jaw opens with them, a little more the deeper. </summary>
 internal static partial class EnteringTests
 {
     public static void RunMouth(T t)
@@ -32,7 +26,6 @@ internal static partial class EnteringTests
         MouthTravels(t);
         MouthSizeAtLips(t);
 
-        // The same on a face skeleton of the game, and what only it shows: its corners, its two rows of lips.
         onGameFace = true;
         try
         {
@@ -50,8 +43,6 @@ internal static partial class EnteringTests
         }
     }
 
-    // ---- the body ----
-
     /// <summary> True while the mouth checks play on the game's own face (<see cref="GameFaceBody"/>) instead of the made-up one. </summary>
     private static bool onGameFace;
 
@@ -64,12 +55,7 @@ internal static partial class EnteringTests
     /// <summary> The lips' own line on the face, in its model space: where the upper and the lower lip meet. </summary>
     private static float MouthLine => onGameFace ? GameMouthLine : 1.421f;
 
-    /// <summary>
-    /// A body with a whole face laid out as the game's face skeletons have it: jaw and tongue, cheeks and lower cheeks,
-    /// eyes, lids and brows, two upper and two lower lip bones on each side, the side lips and the corners. The lower
-    /// lips hang on the jaw. <paramref name="lips"/> false: no lip bones at all; <paramref name="jaw"/> false: no jaw;
-    /// <paramref name="lowerOnJaw"/> false: the lower lips hang on the face instead.
-    /// </summary>
+    /// <summary> A body with a whole face laid out as the game's face skeletons have it. </summary>
     private static FakeCharacter FaceBody(Vector3 position, float yaw, bool lips = true, bool jaw = true, bool lowerOnJaw = true)
     {
         var main = new FakePartial()
@@ -192,8 +178,6 @@ internal static partial class EnteringTests
 
     private static string Mm(float metres) => (metres * 1000f).ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
 
-    // ---- by thickness and by depth ----
-
     /// <summary> The middle of the upper and of the lower lip where it rests on the shaft, and the bone a corner of the mouth moves with, on the face the checks play on. </summary>
     private static string UpperMiddle => onGameFace ? "j_f_ulip_02_l" : "j_f_ulip_01_l";
 
@@ -252,13 +236,7 @@ internal static partial class EnteringTests
         "j_f_dlip_01_l", "j_f_dlip_01_r", "j_f_dlip_02_l", "j_f_dlip_02_r", "j_f_dslip_l", "j_f_dslip_r",
     ];
 
-    /// <summary>
-    /// The lips of a face that rest on a shaft, as the face has them at rest: each bone (with a second one for a corner
-    /// of the game's face, the two taken as one), whether it is of the upper lip, and how far the inside of the lip lies
-    /// from it toward the other lip. On the made-up faces every lip bone, its inside half the gap to the other lip's
-    /// bone across from it, kept between 1 and 5 mm on a face of usual size (where the lips meet); on the game's face
-    /// the bones at the edge of each lip and the corners (see <see cref="GameInside"/>).
-    /// </summary>
+    /// <summary> The lips of a face that rest on a shaft, as the face has them at rest. </summary>
     private static (string Name, string? Pair, bool Upper, float Inside)[] RestingLips(FakeCharacter face)
     {
         var bones = face.Partials[1];
@@ -284,13 +262,7 @@ internal static partial class EnteringTests
         }).ToArray();
     }
 
-    /// <summary>
-    /// How far the lips go into the plug's skin at the worst, in metres, and how far clear of it the clearest is (below
-    /// 0: clear), and which lips those are: the inside of each lip that rests on the shaft (see <see cref="RestingLips"/>),
-    /// up or down from its bone, against the plug's middle line as it is bent and its radius. Only lips over or under
-    /// the shaft count: beside a thin one the lips close on each other. <paramref name="upper"/>: only the upper lip
-    /// (true), only the lower lip and the corners (false), or all (null).
-    /// </summary>
+    /// <summary> How far the lips go into the plug's skin at the worst, in metres, and how far clear of it the clearest is (below 0. </summary>
     private static (float Inner, float Clear, string Where, string ClearWhere) LipsInto(Member a, FakeCharacter face, float radius, bool? upper = null)
     {
         var plug = a.Plugs[0];
@@ -308,7 +280,6 @@ internal static partial class EnteringTests
             return best;
         }
 
-        // Where the plug's middle is at a depth, for which lips are over or under it there.
         Vector3? MiddleAt(float depth)
         {
             for (var i = 0; i + 1 < chain.Length; i++)
@@ -326,7 +297,6 @@ internal static partial class EnteringTests
             if (upper is { } only && only != (isUpper && pair == null))
                 continue;
 
-            // A corner counts where the plug is clearly wider than the mouth there, so it had to go out to its side.
             var at = pair == null ? face.Now(name, 1).Pos : 0.5f * (face.Now(name, 1).Pos + face.Now(pair, 1).Pos);
             var rest = pair == null ? at : 0.5f * (face.Rest(name).Pos + face.Rest(pair).Pos);
             if (MiddleAt(at.Z) is not { } middle || MathF.Abs((pair == null ? at : rest).X - middle.X) >= (pair == null ? 0.97f * radius : radius - 0.001f))
@@ -342,12 +312,7 @@ internal static partial class EnteringTests
         return (inner, clear, where, clearWhere);
     }
 
-    /// <summary>
-    /// Brio's face round Aria's plug, every lip against the plug as it really is bent: by thickness, 5 and 9 cm in, with
-    /// the plug coming in from higher, lower and from the side, and with the tip of the tongue curled up or down by the
-    /// animation; and the same with the mouth face off, as it was before it.
-    /// </summary>
-    /// <summary> How far into a plug that comes into the game face's mouth more steeply than its lips can go round a lip may go, in metres. </summary>
+    /// <summary> Brio's face round Aria's plug, every lip against the plug as it really is bent. </summary>
     private const float SteepMost = 0.005f;
 
     private static void MouthOnTheShaft(T t)
@@ -402,8 +367,6 @@ internal static partial class EnteringTests
         foreach (var (label, dy, yaw, curl) in new[] { ("coming from 3 cm higher", 0.03f, 180f, 0f), ("3 cm lower", -0.03f, 180f, 0f), ("6 cm higher", 0.06f, 180f, 0f), ("6 cm lower", -0.06f, 180f, 0f),
                      ("from 15 deg to the left", 0f, 165f, 0f), ("to the right", 0f, 195f, 0f), ("the tongue curled 25 deg up", 0f, 180f, 25f), ("down", 0f, 180f, -25f) })
         {
-            // The game's face has the tip of its tongue far behind its lips: a plug coming down steeply from 6 cm above, or
-            // aimed up by a tongue curled up, passes its lips higher than the upper lip reaches, or lower than the lower.
             var r = Play(1f, 0.09f, dy: dy, yaw: yaw, curl: curl);
             ways.Add(Row(label, r));
             waysOk &= onGameFace && label is "6 cm lower" or "the tongue curled 25 deg up" ? r.Inner <= SteepMost && r.Clear >= -0.0005f : OnIt(r);
@@ -445,7 +408,6 @@ internal static partial class EnteringTests
             && (onGameFace || deepJaw - shallowJaw < LinkEngine.MouthJawDeep + 1.5f)
             && shallowLid > 0.0006f && deepLid > shallowLid && shallowBrow > 0.0006f && deepBrow > shallowBrow && deepLid < 0.00181f && deepBrow < 0.00201f);
 
-        // The tip just short of the lips: the mouth begins to open ahead of it.
         var (world2, a2, b2, plugBody2, face2) = MouthScene();
         using var keepPlug2 = plugBody2;
         using var keepFace2 = face2;
@@ -455,8 +417,6 @@ internal static partial class EnteringTests
         t.Check($"mouth{FaceWord}, depth: ahead of the tip it begins to open ({ahead:F2} of it, tip {MouthOf(b2).Enter.Gap * 1000f:F0} mm off)",
             a2.Plugs[0].Depth == 0f && ahead > 0.02f && ahead <= LinkEngine.MouthAhead + 1e-4f);
     }
-
-    // ---- smooth at any frame rate, and nothing left ----
 
     private static readonly string[] MadeUpWatched =
         ["j_f_ulip_01_l", "j_f_ulip_02_l", "j_f_uslip_l", "j_f_dlip_01_l", "j_f_dlip_02_l", "j_f_dslip_l", "j_f_lip_l", "j_f_dhoho_l", "j_f_mabup_01_l", "j_f_mmayu_l", "j_f_bero_03"];
@@ -513,7 +473,6 @@ internal static partial class EnteringTests
                 Sample();
             }
 
-            // Four strokes a second apart, four centimetres each way: the cheeks draw in as it comes back out.
             var strokes = (int)(4f * fps);
             for (var k = 1; k <= strokes; k++)
             {
@@ -552,8 +511,6 @@ internal static partial class EnteringTests
         t.Check($"mouth{FaceWord}, out: it is all gone again within {string.Join(", ", rows.Select(r => $"{r.Gone / r.Fps:F2} s"))} and nothing is left in the bones",
             rows.All(r => r.Gone < 2.5f * r.Fps && r.Untouched));
     }
-
-    // ---- whose bone is whose ----
 
     private static readonly string[] MadeUpOwned = ["j_f_ulip_01_l", "j_f_ulip_02_l", "j_f_uslip_l", "j_f_dlip_01_l", "j_f_dlip_02_l", "j_f_dslip_l", "j_f_lip_l", "j_f_hoho_l", "j_f_dhoho_l"];
 
@@ -626,7 +583,6 @@ internal static partial class EnteringTests
             new[] { gasp, peak, dazed, bite }.All(s => MathF.Abs(s.Jaw - plain.Jaw) < 0.01f && Apart(s.Mouth, plain.Mouth) < 1e-6f) && plain.Shows > 0.99f && bite.Face > 0.6f);
         t.Check($"mouth{FaceWord}, whose: switched off, the chosen face opens the jaw on top as before ({gaspOff.Jaw:F1} deg against {plainOff.Jaw:F1} with no face chosen)",
             gaspOff.Jaw > plainOff.Jaw + 7f && gaspOff.Shows == 0f && plainOff.Shows == 0f);
-        // Gasping, the lids, brows and inner brows are exactly the chosen face's, as far as it shows: nothing of the mouth face's.
         var expected = new[] { 0.0012f, -0.0006f, 0.0025f, 0.0028f, 0.0012f, 0.0028f }.Select(y => new Vector3(0f, y * gasp.Face, 0f)).ToArray();
         t.Check($"mouth{FaceWord}, whose: the eyes and brows are the chosen face's alone ({gasp.Face:F2} of it: lids {Mm(gasp.Eyes[0].Y)} mm up, {Mm(Apart(gasp.Eyes, expected) * 1000f)} um off)",
             Apart(gasp.Eyes, expected) < 1e-6f && gasp.Face > 0.6f);
@@ -637,7 +593,6 @@ internal static partial class EnteringTests
         t.Check($"mouth{FaceWord}, whose: the tongue is nobody's here: dazed, it stays in the mouth ({Mm(dazed.Tongue.Max(v => v.Length()))} mm against the jaw), where with the mouth face off it comes out ({Mm(dazedOff.Tongue.Max(v => v.Length()))} mm)",
             dazed.Tongue.All(v => v.Length() < 1e-6f) && plain.Tongue.All(v => v.Length() < 1e-6f) && dazedOff.Tongue.Max(v => v.Length()) > 0.003f);
 
-        // Trembling moves no bone of the face: a body trembling hard for a hand at one of its places keeps its face as it is.
         {
             var (shakeWorld, _, shaker, plugBody, face) = MouthScene(1f, s => (s.Excited, s.ExcitedStrength) = (true, 2f));
             using var keepPlug = plugBody;
@@ -653,7 +608,6 @@ internal static partial class EnteringTests
             t.Check($"mouth{FaceWord}, whose: trembling ({shaker.React.Excite:F2}) moves no bone of the face ({most * 1000f:F4} mm at the most)", shaker.React.Excite > 0.5f && most < 1e-6f);
         }
 
-        // A tongue in the mouth: only the jaw drops a little, as before (on the made-up face, where it is laid out for it).
         if (onGameFace)
             return;
 
@@ -674,8 +628,6 @@ internal static partial class EnteringTests
 
     private static SocketSetup MouthSetup(CharacterSetup setup) => setup.Sockets!.First(s => s.Template == PartTemplates.Mouth);
 
-    // ---- off, without adult content, and faces without some bones ----
-
     private static void MouthSwitchOff(T t)
     {
         var (world, a, b, plugBody, face) = MouthScene(1.2f, s => s.MouthFace = false);
@@ -686,7 +638,6 @@ internal static partial class EnteringTests
         float worstJaw = 0f, mostJaw = 0f, worstLip = 0f, most = 0f;
         void Frame()
         {
-            // What the jaw is written from: last frame's opening, as before the mouth face.
             var e = socket.Enter;
             var level = e.Open * e.DriveMix * socket.Weight;
             var want = level > 1e-4f ? LinkEngine.JawMost * level * Math.Clamp(e.Girth, 0.6f, 1.5f) : 0f;
@@ -742,7 +693,6 @@ internal static partial class EnteringTests
 
     private static void MouthFailsSafe(T t)
     {
-        // No lip bones: only the jaw, as far as the mouth face opens it.
         {
             var (world, a, b, plugBody, face) = MouthScene(lips: false);
             using var keepPlug = plugBody;
@@ -754,7 +704,6 @@ internal static partial class EnteringTests
                 && world.Notes.Any(n => n.Contains("no lip bones on this face, only the jaw", StringComparison.Ordinal)));
         }
 
-        // No jaw: the lips still go round the plug.
         {
             var (world, a, b, plugBody, face) = MouthScene(jaw: false);
             using var keepPlug = plugBody;
@@ -767,7 +716,6 @@ internal static partial class EnteringTests
                 a.Plugs[0].Depth > 0.02f && up > 0.002f && down > 0.002f && up <= LinkEngine.UpperLipMost + 1e-5f && down <= LinkEngine.LowerLipMost + 1e-5f);
         }
 
-        // Lower lips that hang on the face, not on the jaw: they go where they go on a face where they hang on the jaw.
         {
             var places = new List<Vector3[]>();
             foreach (var onJaw in new[] { true, false })
@@ -783,7 +731,6 @@ internal static partial class EnteringTests
             t.Check($"mouth{FaceWord}, missing bones: lower lips that do not hang on the jaw go where they would if they did ({Apart(places[0], places[1]) * 1e6f:F1} um apart)", Apart(places[0], places[1]) < 2e-6f);
         }
 
-        // A face with only some of the lips (as the made-up Rue body has: upper and side lips, no lower ones).
         {
             using var plugBody = PlugBody(Vector3.Zero, 0f);
             using var body = RueBody(MouthAt(0.40f), 180f);
@@ -825,8 +772,6 @@ internal static partial class EnteringTests
             && LinkEngine.IsMouthBone("j_f_ago") && LinkEngine.IsMouthBone("j_f_bero_01") && !LinkEngine.IsMouthBone("j_f_mabup_01_l") && !LinkEngine.IsMouthBone("j_f_hoho_l"));
     }
 
-    // ---- the switch, to pairs ----
-
     private static void MouthTravels(T t)
     {
         var mine = CharacterSetup.CreateDefault("Me");
@@ -860,7 +805,6 @@ internal static partial class EnteringTests
 
         t.Check($"mouth{FaceWord}, settings: an older Entwine skips it and reads the rest ({problem ?? "no complaint"})", read is { Reacts: true } && read.Sockets is { Count: 2 });
 
-        // A pair's body with the setup it sent, on this screen: off is off here too, and its jaw opens as before.
         var (world, a, b, plugBody, face) = MouthScene(1f);
         using var keepPlug = plugBody;
         using var keepFace = face;
@@ -874,14 +818,7 @@ internal static partial class EnteringTests
             MouthOf(b).Enter.Mouth == 0f && FaceMoved(face, "j_f_ulip_01_l").Length() < 1e-7f && Jaw(face) > 8f);
     }
 
-    // ---- a picture ----
-
-    /// <summary>
-    /// The face bones of a <see cref="FaceBody"/> with nothing in the mouth, with a thin, a usual and a thick plug in it,
-    /// and with the usual one drawing back: the mouth from the front up close, the whole face from the front and from the
-    /// side, and the plug's round where it passes the lips. Grey dots are where the animation has the bones.
-    /// "mouth-pictures FOLDER WORD" writes FOLDER\mouth-face-WORD.png. Drawn with the hand pictures' own font and PNG writer.
-    /// </summary>
+    /// <summary> The face bones of a <see cref="FaceBody"/> with nothing in the mouth, with a thin, a usual and a thick plug in it, and with the usual one drawing back. </summary>
     public static void DrawMouth(string folder, string word)
     {
         Directory.CreateDirectory(folder);
@@ -889,7 +826,6 @@ internal static partial class EnteringTests
         var states = new (string Label, float Girth, bool In, bool Back)[]
             { ("nothing in", 1f, false, false), ("thin 0.8", 0.8f, true, false), ("usual 1.0", 1f, true, false), ("thick 1.4", 1.4f, true, false), ("usual, drawing back", 1f, true, true) };
 
-        // Each view: what it is called, pixels a metre, the point in its middle (model space), and whether it looks from the side.
         var views = new (string Name, float Scale, Vector3 Middle, bool Side)[]
             { ("mouth, front", 4500f, new Vector3(0f, MouthLine - 0.008f, 0f), false), ("face, front", 1800f, new Vector3(0f, 1.455f, 0f), false), ("face, side", 1800f, new Vector3(0f, 1.455f, 0.06f), true) };
         var width = cell * states.Length;
@@ -900,7 +836,6 @@ internal static partial class EnteringTests
         var text = typeof(HandPicture).GetMethod("Text", BindingFlags.NonPublic | BindingFlags.Static)!;
         void Say(int x, int y, string words, (byte, byte, byte) colour) => text.Invoke(null, [rgb, width, x, y, words.ToUpperInvariant(), colour]);
 
-        // Everything is drawn inside the cell it belongs to.
         var (clipX, clipY) = (0, 0);
         void Dot(int x, int y, int r, (byte R, byte G, byte B) c)
         {
@@ -946,7 +881,6 @@ internal static partial class EnteringTests
                 (clipX, clipY) = (c * cell, top + v * cell);
                 var (ox, oy) = (clipX + cell / 2, clipY + cell / 2);
 
-                // From the front the face's left is on the right, as seen by someone before it; from the side its front is on the right.
                 (float X, float Y) At(Vector3 p) => (ox + (side ? p.Z - centre.Z : p.X - centre.X) * scale, oy - (p.Y - centre.Y) * scale);
                 for (var x = clipX; x < clipX + cell; x++)
                     Dot(x, clipY + 1, 0, (60, 60, 60));

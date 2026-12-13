@@ -8,11 +8,7 @@ using Dalamud.Interface.Windowing;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// What is new: every version of Entwine, the newest first, each one a line that folds open to what it brought.
-/// It opens by itself once after an update, in the middle of the screen, with the versions the user has not seen
-/// marked; "Got it", or closing it, remembers that they have. The settings and /entwine changelog open it again.
-/// </summary>
+/// <summary> What is new: every version of Entwine, the newest first, each one a line that folds open to what it brought. </summary>
 internal sealed class ChangelogWindow : Window
 {
     private const float Width = 680f;
@@ -32,7 +28,7 @@ internal sealed class ChangelogWindow : Window
     /// <summary> The update has not been shown yet: the window waits for a quiet moment to open by itself. </summary>
     private bool waiting;
 
-    /// <summary> How many versions, from the newest down, were new to the user when the window opened. They stay marked until it closes. </summary>
+    /// <summary> How many versions, from the newest down, were new to the user when the window opened. </summary>
     private int unseen;
 
     private string lead = string.Empty;
@@ -61,10 +57,7 @@ internal sealed class ChangelogWindow : Window
     /// <summary> How many versions are marked as new to the user right now. </summary>
     public int Unseen => unseen;
 
-    /// <summary>
-    /// Once a frame: after an update, opens the window by itself the first moment that suits. Not before a character
-    /// is logged in, not while the guide is open, and not in a cutscene, in GPose, in a fight or between areas.
-    /// </summary>
+    /// <summary> Once a frame: after an update, opens the window by itself the first moment that suits. </summary>
     public void OpenWhenDue(bool guideOpen)
     {
         if (!waiting || IsOpen || guideOpen || !Quiet())
@@ -94,7 +87,6 @@ internal sealed class ChangelogWindow : Window
         waiting = false;
         running = Changelog.Running;
 
-        // What is new to the user is settled here, and stays so for as long as the window is open.
         unseen = Changelog.Due(all, Config.LastSeenVersion, running) ? Changelog.Unseen(all, Config.LastSeenVersion) : 0;
         lead = unseen > 1 ? $"{unseen} updates since you last looked" : all.Count > 0 ? all[0].Tagline : string.Empty;
 
@@ -125,13 +117,11 @@ internal sealed class ChangelogWindow : Window
 
     public override void PreDraw()
     {
-        // A message, like a toast: in colour also while the main switch is off and the other windows are gray.
         colourBefore = Theme.Wake();
         Theme.Push();
         if (!placeNext)
             return;
 
-        // Each time it opens, in the middle of the screen.
         placeNext = false;
         ImGui.SetNextWindowPos(ImGui.GetIO().DisplaySize * 0.5f, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
     }
@@ -147,7 +137,6 @@ internal sealed class ChangelogWindow : Window
         var all = Changelog.Versions;
         DrawHeader();
 
-        // The button below stays where it is; only the versions scroll.
         var button = ImGui.GetTextLineHeight() + 18f * S;
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         var shown = ImGui.BeginChild("versions", new Vector2(0f, -(button + ImGui.GetStyle().ItemSpacing.Y + 4f * S)), false, ImGuiWindowFlags.None);
@@ -166,7 +155,6 @@ internal sealed class ChangelogWindow : Window
             }
             else
             {
-                // The numbers and the dates each in a column of their own, so the eye runs down one of them.
                 var numberWidth = 0f;
                 var dateWidth = 0f;
                 foreach (var version in all)
@@ -175,7 +163,6 @@ internal sealed class ChangelogWindow : Window
                     dateWidth = MathF.Max(dateWidth, ImGui.CalcTextSize(version.Date).X);
                 }
 
-                // Clear of the scrollbar.
                 var width = ImGui.GetContentRegionAvail().X - (ImGui.GetScrollMaxY() > 0f ? 6f * S : 0f);
                 for (var i = 0; i < all.Count; i++)
                     DrawVersion(all[i], i, width, numberWidth, dateWidth);
@@ -185,8 +172,6 @@ internal sealed class ChangelogWindow : Window
         ImGui.EndChild();
         DrawFooter(button);
     }
-
-    // ---- the parts of the window ----
 
     /// <summary> Entwine's mark and name with the version that is running, and under it what this window is and the newest version in a few words. </summary>
     private void DrawHeader()
@@ -241,7 +226,6 @@ internal sealed class ChangelogWindow : Window
         var max = min + new Vector2(width, height);
         var rounding = 8f * S;
 
-        // The panel, with a bar at its edge for the version that is running and for the ones not seen yet.
         list.AddRectFilled(min, max, Theme.U32(Theme.Card), rounding);
         list.AddRect(min, max, Theme.U32(Theme.Line), rounding);
         var clicked = ImGui.InvisibleButton("##fold", new Vector2(width, row));
@@ -289,7 +273,6 @@ internal sealed class ChangelogWindow : Window
             ImGui.PopStyleVar();
             ImGui.Unindent(pad);
 
-            // The panel ends a little under the last line; the next frame draws it that high.
             var under = 11f * S - 5f * S;
             heights[version.Number] = ImGui.GetCursorScreenPos().Y + under - min.Y;
             ImGui.Dummy(new Vector2(width, under));
@@ -317,7 +300,6 @@ internal sealed class ChangelogWindow : Window
         var line = ImGui.GetTextLineHeight();
         for (var s = 0; s < sections.Count; s++)
         {
-            // From pink at the first section to blue at the last.
             var accent = Theme.Blend(sections.Count > 1 ? s / (sections.Count - 1f) : 0f);
             if (s > 0)
                 ImGui.Dummy(new Vector2(0f, 2f * S));
@@ -345,7 +327,6 @@ internal sealed class ChangelogWindow : Window
     /// <summary> The one button: seen, and away. </summary>
     private void DrawFooter(float height)
     {
-        // A thin line where the list ends, so a version cut off by it reads as scrolled, not as broken.
         var edge = ImGui.GetCursorScreenPos() - new Vector2(0f, ImGui.GetStyle().ItemSpacing.Y);
         ImGui.GetWindowDrawList().AddLine(edge, edge + new Vector2(ImGui.GetContentRegionAvail().X, 0f), Theme.U32(Theme.Line, 0.8f));
 

@@ -4,17 +4,9 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-// After everything the engine writes in a frame: do the bones still hold what the opening and the reactions asked of
-// them? This is the last moment the plugin sees the pose before the game draws it (the render hook runs after every
-// other pose edit of the frame), so "held" here is what is drawn, unless something outside Entwine writes after it.
-// Only the log uses it, sparingly.
 internal sealed partial class LinkEngine
 {
-    /// <summary>
-    /// How often the check runs while something is asked; how often at the most the log hears of it when how much of
-    /// it is held changes; and how often at the most when only the amount asked changes, as it does all the time while
-    /// a plug goes in and out, in seconds.
-    /// </summary>
+    /// <summary> How often the check runs while something is asked; how often at the most the log hears of it when how much of it is held changes. </summary>
     private const float HeldCheckEvery = 1f, HeldNoteEvery = 2f, HeldRefreshEvery = 30f;
 
     /// <summary> A change of the amount asked worth a refresher: this share of what was said last, and at least this much (centimetres, or degrees). </summary>
@@ -100,10 +92,7 @@ internal sealed partial class LinkEngine
     /// <summary> True when two amounts differ by enough for a refresher. </summary>
     private static bool Differs(float said, float now, float least) => MathF.Abs(now - said) > MathF.Max(least, HeldChange * MathF.Abs(said));
 
-    /// <summary>
-    /// True when it is time for a line: the first one; one when how much of what is asked is held changed; and now and
-    /// then one when only the amount asked changed.
-    /// </summary>
+    /// <summary> True when it is time for a line: the first one; one when how much of what is asked is held changed; and now and then one when only the amount asked changed. </summary>
     private bool HeldWorthSaying(float saidAt, float saidAsked, float saidHeld, float asked, float held, float least)
     {
         if (Note == null || enterClock - saidAt < HeldNoteEvery)
@@ -127,7 +116,7 @@ internal sealed partial class LinkEngine
         e.HeldSaidAt = enterClock;
         e.HeldSaidAsked = asked;
         e.HeldSaidHeld = held;
-        var edge = EdgeCarryOf(socket.Owner, sides.Left);
+        var edge = socket.Setup.OpenToFit ? FitEdge(socket, sides).Carry : EdgeCarryOf(socket.Owner, sides.Left);
         Note?.Invoke($"{socket.Owner.Label} \"{socket.Setup.Name}\": the opening asked {asked:F1} cm a side of {sides.Left} and {sides.Right}, they hold {held:F1} cm at the end of the frame"
                     + (held < asked * HeldShare ? " (something after the opening put them back)" : string.Empty)
                     + $"; the edge of the opening follows them about {edge * 100f:F0} %, so it is about {2f * MathF.Max(held, 0f) * edge:F1} cm wider");

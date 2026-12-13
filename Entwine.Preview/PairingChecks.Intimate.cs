@@ -15,12 +15,6 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-// Intimate mode between two whole plugins: Aria's and Mira's, each with its own engine, its own settings and its own
-// picture of the two bodies, paired through the mailbox in memory. Each plugin's own engine sees the plug in and
-// begins the mode by itself; what the menu's buttons do on one screen crosses the mailbox as one record in the
-// partner's live box (PairLive, PairService.IntimateTick) and shows on the other. The offline tests cover the rules
-// underneath on a made-up clock; this covers the part that needs the plugin put together, and takes the pictures of
-// the two menus side by side.
 internal static partial class PairingChecks
 {
     private sealed class IconFontPop : IDisposable
@@ -51,12 +45,10 @@ internal static partial class PairingChecks
     {
         private static readonly Vector3 Apart = new(0f, 0f, 1.5f);
 
-        // Aria's plugin and her picture of the two bodies: made anew when her plugin starts anew (see RestartAria).
         public FakeGame Aria { get; private set; } = new();
         public Body AriaHers { get; private set; }
         public Body AriaMira { get; private set; }
 
-        // Mira's plugin and her picture of the two bodies: made anew when her plugin starts anew (see RestartMira).
         public FakeGame Mira { get; private set; }
         public Body MiraHers { get; private set; }
         public Body MiraAria { get; private set; }
@@ -77,7 +69,6 @@ internal static partial class PairingChecks
             Mira = new FakeGame { Mailbox = Aria.Mailbox };
             Mira.LogIn("Mira Sol");
 
-            // A mailbox as the real one is: it carries live boxes, says how old each is, and holds a question until there is news.
             Aria.Mailbox.Live = true;
             Aria.Mailbox.Holds = true;
             Aria.Mailbox.Clock = () => Environment.TickCount64;
@@ -108,7 +99,6 @@ internal static partial class PairingChecks
             Aria.Target = Aria.Player("Mira Sol", MiraAt);
             Mira.Target = Mira.Player("Aria Vale", AriaAt);
 
-            // Each plays a looping animation and its speed can be set, so the menus say who did what last.
             AriaHers.Member.Looping = MiraHers.Member.Looping = true;
             Aria.Plugin.Intimate.Pace = new CountedPace();
             Mira.Plugin.Intimate.Pace = new CountedPace();
@@ -163,7 +153,6 @@ internal static partial class PairingChecks
                         game.Pairing.Tick();
                     }
 
-                    // The render hook's work, the main thread's part of Sync, then what Plugin.Draw does before the windows.
                     BeforeFrame?.Invoke(game);
                     game.Frame();
                     game.Plugin.Tools.Tick();
@@ -180,11 +169,7 @@ internal static partial class PairingChecks
 
         public void Live(int milliseconds) => Until(() => false, milliseconds);
 
-        /// <summary>
-        /// Mira's plugin starts anew, as after a reload or a game restart: the old one stops as the plugin's Dispose
-        /// stops pairing (no goodbye), and a new one starts with her saved settings (pairs, device, switches) and the
-        /// same two bodies on her screen, knowing nothing else.
-        /// </summary>
+        /// <summary> Mira's plugin starts anew, as after a reload or a game restart. </summary>
         public void RestartMira()
         {
             Mira.Pairing.Dispose();
@@ -238,9 +223,7 @@ internal static partial class PairingChecks
         }
     }
 
-    /// <summary>
-    /// Only the checks of intimate mode between two whole plugins, with their pictures. Returns how many checks failed.
-    /// </summary>
+    /// <summary> Only the checks of intimate mode between two whole plugins, with their pictures. </summary>
     public static int RunIntimate(string output, string fonts)
     {
         var (passedBefore, failedBefore) = (passed, failed);
@@ -276,8 +259,6 @@ internal static partial class PairingChecks
         var (hers, theirs) = (aria.Plugin.Intimate, mira.Plugin.Intimate);
         var (a, m) = (hers.View, theirs.View);
 
-        // The two menus side by side on one screen, as each plugin's own view has them at this moment: tall enough for
-        // the whole menu, the row of sockets and Sync and Line up under it included.
         var screen = new Screen(744, 446, fonts);
         var menus = new[]
         {
@@ -295,7 +276,6 @@ internal static partial class PairingChecks
             };
             Theme.Snap(Palette.Intimate);
 
-            // Long enough for the pace's steps to have eased to where they are going: a picture shows a settled menu.
             for (var frame = 0; frame < 30; frame++)
             {
                 screen.Frame(() =>
@@ -326,8 +306,6 @@ internal static partial class PairingChecks
                 Theme.Snap(look);
         }
 
-        // The box one of the two writes for the other as it is on the mailbox right now, and what it holds by the
-        // kinds of its records; null for no box.
         byte[] secret = [];
         byte[]? Box(FakeGame from) => aria.Mailbox.Peek(MailKind.Live, PairCrypto.LiveAddress(secret, from.Identity));
 
@@ -343,7 +321,6 @@ internal static partial class PairingChecks
             return kinds;
         }
 
-        // How long it takes until something is so, in milliseconds by the clock on the wall; -1 when it never is.
         long After(Func<bool> so, int most = 2500)
         {
             var watch = Stopwatch.StartNew();
@@ -359,7 +336,6 @@ internal static partial class PairingChecks
         Check("intimate, two plugins: apart, nothing is on, no menu, and neither plugin has written a live box",
             secret.Length == 32 && !a.Active && !m.Active && Kinds(aria) == null && Kinds(mira) == null && two.Log.Count == 0);
 
-        // Mira steps up. Each plugin's own engine sees the plug in and begins by itself; then each hears the other's word.
         two.Together();
         var began = After(() => a.Active && m.Active, 6000);
         Check($"intimate, two plugins: together, each plugin's own engine begins the mode ({began} ms after stepping up), each with the other as the partner",
@@ -373,20 +349,17 @@ internal static partial class PairingChecks
             && two.Said("pairing: Mira Sol's screen has intimate mode on too") == 1 && two.Said("pairing: Aria Vale's screen has intimate mode on too") == 1);
         Picture("intimate-pair-1-in-step");
 
-        // Slower on Aria's menu, pressed through the view as the window does.
         a.Slower?.Invoke();
         var slowed = After(() => m is { Pace: 2, LastBy: IntimateBy.Them, LastMove: IntimateMove.Slower });
         Check($"intimate, two plugins: Slower on Aria's menu: hers says she slowed down, and Mira's says Aria did {slowed} ms later",
             slowed is >= 0 and < 1000 && a is { Pace: 2, PaceLabel: "Easy", LastBy: IntimateBy.You, LastMove: IntimateMove.Slower } && m.PaceLabel == "Easy" && two.Said("pairing: Aria Vale changed intimate mode") == 1);
         Picture("intimate-pair-2-slower");
 
-        // Faster on Mira's.
         m.Faster?.Invoke();
         var faster = After(() => a is { Pace: 3, LastBy: IntimateBy.Them, LastMove: IntimateMove.Faster });
         Check($"intimate, two plugins: Faster on Mira's menu: Aria's says Mira sped up {faster} ms later", faster is >= 0 and < 1000 && m is { Pace: 3, LastBy: IntimateBy.You, LastMove: IntimateMove.Faster });
         Picture("intimate-pair-3-faster");
 
-        // Climax on Aria's: the same countdown on both.
         a.Climax?.Invoke();
         two.Live(2200);
         var countdown = MathF.Abs(a.StageTime - m.StageTime);
@@ -395,14 +368,12 @@ internal static partial class PairingChecks
             && countdown < 0.15f && a.StageTime is > 2f and < 3.6f && a.MaySlower && m.MaySlower && !a.MayFaster && !m.MayClimax);
         Picture("intimate-pair-4-build-up");
 
-        // Slower on Mira's during the build-up: held back on both, one step slower, and Climax ready again at once.
         m.Slower?.Invoke();
         var held = After(() => a is { Stage: IntimateStage.Going, LastBy: IntimateBy.Them, LastMove: IntimateMove.HeldBack });
         Check($"intimate, two plugins: Slower on Mira's menu in the build-up: Aria's says Mira held back {held} ms later; both go on one step slower, with Climax ready",
             held is >= 0 and < 1000 && a is { Pace: 2, MayClimax: true } && m is { Stage: IntimateStage.Going, Pace: 2, LastBy: IntimateBy.You, LastMove: IntimateMove.HeldBack, MayClimax: true });
         Picture("intimate-pair-5-held-back");
 
-        // Climax on Mira's, all the way: on each screen both bodies are handed it, each in its part.
         m.Climax?.Invoke();
         var climax = two.Until(() => a.Stage == IntimateStage.Climax && m.Stage == IntimateStage.Climax, 9000);
         two.Live(700);
@@ -414,19 +385,15 @@ internal static partial class PairingChecks
             ariaOwn is { Level: > 0.9f, Gives: true } && ariaPartner is { Level: > 0.9f, Gives: false } && miraOwn is { Level: > 0.9f, Gives: false } && miraPartner is { Level: > 0.9f, Gives: true });
         Picture("intimate-pair-6-climax");
 
-        // Afterwards, Again on Aria's.
         var ready = two.Until(() => a.MayAgain && m.MayAgain, 14_000);
         Picture("intimate-pair-7-afterwards");
         a.Again?.Invoke();
         var again = After(() => m is { Stage: IntimateStage.Going, LastBy: IntimateBy.Them, LastMove: IntimateMove.Again });
         var rest = MathF.Abs(a.ClimaxIn - m.ClimaxIn);
-        Check($"intimate, two plugins: Again on Aria's menu: Mira's says so {again} ms later; both go on, and Climax rests the same while on both ({a.ClimaxIn:F1} s left, {rest * 1000f:F0} ms apart)",
-            ready && again is >= 0 and < 1000 && a is { Stage: IntimateStage.Going, Pace: 2, MayClimax: false } && m is { Pace: 2, MayClimax: false } && rest < 0.15f && a.ClimaxIn is > 8f and <= 10f);
+        Check($"intimate, two plugins: Again on Aria's menu: Mira's says so {again} ms later; both go on at the slow pace a new round begins at, and Climax rests the same while on both ({a.ClimaxIn:F1} s left, {rest * 1000f:F0} ms apart)",
+            ready && again is >= 0 and < 1000 && a is { Stage: IntimateStage.Going, Pace: IntimatePace.Again, MayClimax: false } && m is { Pace: IntimatePace.Again, MayClimax: false } && rest < 0.15f && a.ClimaxIn is > 8f and <= 10f);
         Picture("intimate-pair-8-again");
 
-        // Pets and holds have their own switch. Aria's hand pets Mira, as the engine would tell of it: with the switch
-        // on it goes into Mira's box beside the record; with it off the box holds the record alone, and what Mira's
-        // hand does is not played on Aria's screen. Intimate mode stays in step all the while.
         void Pet(FakeGame game, int at, int serial)
             => game.Deformer.Acted?.Invoke(new Deformer.LocalAct(serial, true, ActKind.Tap, at, (ulong)(1000 + at), "Left shoulder", Vector2.Zero, 0.25f, Vector2.Zero, Vector3.Zero, true, false, 0));
 
@@ -447,14 +414,12 @@ internal static partial class PairingChecks
         Check("intimate, two plugins: with pets and holds off on Aria's side, her pet goes nowhere (her box holds the record alone), and Mira's pet is not taken up on her screen",
             miraTold && Kinds(aria) is [IntimateWire.Kind] && Count(aria.Notes, "Mira Sol \"Right hand\"", ariaNotes) == 0 && Count(mira.Notes, "Aria Vale \"Right hand\"", miraNotes) == 0);
         m.Slower?.Invoke();
-        var apart = After(() => a is { Pace: 1, LastBy: IntimateBy.Them, LastMove: IntimateMove.Slower });
+        var apart = After(() => a is { Pace: IntimatePace.Again - 1, LastBy: IntimateBy.Them, LastMove: IntimateMove.Slower });
         Check($"intimate, two plugins: and intimate mode stays in step with pets and holds off: Slower on Mira's menu shows on Aria's {apart} ms later",
             apart is >= 0 and < 1000 && a.InStep && m.InStep);
         aria.Config.ActsEnabled = true;
         two.Live(400);
 
-        // Mira switches intimate mode off, as somebody without it (an older Entwine, or the switch off): her screen
-        // shows nothing new, Aria's goes on by itself, and on Aria's screen Mira's body still shows the climax.
         mira.Config.IntimateMode = false;
         var off = After(() => !m.Active, 1000);
         two.Live(200);
@@ -475,7 +440,6 @@ internal static partial class PairingChecks
             a is { Stage: IntimateStage.BuildUp, InStep: false } && shown.Level > 0.2f && !shown.Gives && !miraHanded && !m.Active);
         Picture("intimate-pair-9-only-on-your-screen", right: "Mira's screen: intimate mode off");
 
-        // Adult content off on Aria's side as well: nothing more is written by anybody.
         aria.Config.AdultContent = false;
         two.Live(1500);
         var puts = aria.Mailbox.LivePuts;

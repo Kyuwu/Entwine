@@ -3,7 +3,7 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary> Which way a face bone goes, in the face's own directions: across to its left, up, and out to the front. A turn is about one of them. </summary>
+/// <summary> Which way a face bone goes, in the face's own directions: across to its left, up, and out to the front. </summary>
 internal enum FaceAxis
 {
     Side,
@@ -11,26 +11,19 @@ internal enum FaceAxis
     Front,
 }
 
-/// <summary>
-/// One bone of a face as an expression has it at full: moved by <paramref name="Move"/> (metres on a face of usual
-/// size, in the face's own directions, X to its left) and turned by <paramref name="Turn"/> degrees about
-/// <paramref name="Axis"/>. "{s}" in the name stands for both sides; the right one is mirrored.
-/// </summary>
+/// <summary> One bone of a face as an expression has it at full: moved by <paramref name="Move"/> (metres on a face of usual size. </summary>
 internal readonly record struct FaceMove(string Bone, Vector3 Move, float Turn = 0f, FaceAxis Axis = FaceAxis.Side);
 
 /// <summary> One face a character can make while something is in it. </summary>
 internal sealed record Expression(string Id, string Label, string Description, FaceMove[] Moves);
 
-/// <summary>
-/// The faces a character can make while something is in it (<see cref="CharacterSetup.Expression"/>). Made of the face's
-/// own bones (lids, brows, lips, jaw, eyes, tongue) as every face skeleton of the game has them, moved by Entwine as
-/// all its bones are: on each screen only, for one frame at a time, so the face is as the game has it again as soon as
-/// it is not written. The game's own expressions (the animations of emotes such as a smile) are not used: playing one
-/// would mean starting and stopping an animation of the game's, where these only ever write bones.
-/// </summary>
+/// <summary> The faces a character can make while something is in it (<see cref="CharacterSetup.Expression"/>). </summary>
 internal static class Expressions
 {
     public const string None = "";
+
+    /// <summary> The face of somebody pleased with a hand at their ears or tail. </summary>
+    public const string Pleased = "bliss";
 
     public static readonly Expression[] All =
     [
@@ -73,10 +66,7 @@ internal static class Expressions
         ]),
     ];
 
-    /// <summary>
-    /// The face of a climax for the body entered: eyes rolled up under half closed lids, the inner brows up, the mouth
-    /// open. Not among the faces to choose from: it shows by itself (see Climax.cs).
-    /// </summary>
+    /// <summary> The face of a climax for the body entered: eyes rolled up under half closed lids, the inner brows up, the mouth open. </summary>
     public static readonly Expression PeakTaking = new("peak-taking", "Climax", "Eyes rolled up and half closed, inner brows up, mouth open.",
     [
         new("j_f_eye_{s}", Vector3.Zero, -12f),

@@ -5,11 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The moments each pulse of a climax reaches the tip (PulseCues), on the real flow of intimate mode with a made-up
-/// clock: six of them at the six times, each once, at any frame rate and through a hitch, and none once the climax
-/// is called off or intimate mode is cut. The climax sound plays on them.
-/// </summary>
+/// <summary> The moments each pulse of a climax reaches the tip (PulseCues), on the real flow of intimate mode with a made-up clock. </summary>
 internal static class CueTests
 {
     public static void Run(T t)
@@ -131,7 +127,6 @@ internal static class CueTests
 
     private static void Hitches(T t)
     {
-        // Half a second without a frame, at every quarter of a second from the press to well after the climax.
         var runs = 0;
         var bad = 0;
         var latest = 0f;
@@ -150,7 +145,6 @@ internal static class CueTests
 
         t.Check($"cues: with a 0.5 s hitch anywhere ({runs} places), still exactly six, each once, none early and none later than the hitch (latest {latest:F3} s after)", bad == 0);
 
-        // A hitch over two pulses: both come at once, in order.
         var two = new Listener();
         two.Press();
         two.Play(PulseCues.AfterPress[0] - 0.1f);
@@ -159,7 +153,6 @@ internal static class CueTests
         two.Play(8f);
         t.Check("cues: a hitch over two pulses gives both in the same frame, in order, and the other four after as usual", together && two.AllCame(1f + 1f / 60f, out _));
 
-        // From the build-up straight to afterwards: all six at once.
         var all = new Listener();
         all.Press();
         all.Play(3f);
@@ -168,7 +161,6 @@ internal static class CueTests
         all.Play(5f);
         t.Check("cues: a hitch from the build-up to after the climax gives all six at once, each once", atOnce && all.Heard.Select(h => h.Cue.Pulse).SequenceEqual(new[] { 1, 2, 3, 4, 5, 6 }));
 
-        // Room for two at a time: the rest comes with the next calls, none lost and none twice.
         var narrow = new Listener { Room = 2 };
         narrow.Press();
         narrow.Play(3f);
@@ -182,7 +174,6 @@ internal static class CueTests
 
     private static void Cut(T t)
     {
-        // Intimate mode is switched off after the second pulse: nothing more.
         var cut = new Listener();
         cut.Press();
         cut.Play(PulseCues.AfterPress[1] + 0.2f);
@@ -190,7 +181,6 @@ internal static class CueTests
         cut.Play(20f);
         t.Check($"cues: none after intimate mode is cut ({cut.Heard.Count} came, the two before the cut)", cut.Heard.Count == 2 && !cut.Run.State.Active);
 
-        // The user leaves in the build-up... which the flow does not allow to end it; the switch does.
         var left = new Listener();
         left.Press();
         left.Play(3f);
@@ -199,7 +189,6 @@ internal static class CueTests
         left.Play(20f);
         t.Check("cues: none after the user left", left.Heard.Count == 0);
 
-        // Held back in the build-up: no cue. Pressed again: six, counted from the new press.
         var held = new Listener();
         held.Press();
         held.Play(4f);
@@ -213,7 +202,6 @@ internal static class CueTests
 
     private static void JoinedLate(T t)
     {
-        // Somebody who only starts to listen 9 s after the press (after the second pulse, before the third) gets the four still to come.
         var run = new IntimateRun().Begin();
         run.Press(IntimateButton.Climax);
         var pressedAt = run.Micros;
@@ -232,7 +220,6 @@ internal static class CueTests
         var onTime = heard.All(h => h.At >= PulseCues.AfterPress[h.Pulse - 1] - 1e-4f && h.At <= PulseCues.AfterPress[h.Pulse - 1] + 1f / 60f + 1e-3f);
         t.Check($"cues: listening from 9 s after the press, only the pulses still to come are told ({string.Join(", ", heard.Select(h => h.Pulse))}), on time", heard.Select(h => h.Pulse).SequenceEqual(new[] { 3, 4, 5, 6 }) && onTime);
 
-        // First heard of afterwards: nothing.
         var after = new IntimateRun().Begin();
         after.Press(IntimateButton.Climax);
         after.Wait(14.5f);
@@ -246,7 +233,6 @@ internal static class CueTests
 
         t.Check("cues: listening only from after the climax, nothing is told", any == 0);
 
-        // Reset in the middle: what is past is past.
         var reset = new Listener();
         reset.Press();
         reset.Play(PulseCues.AfterPress[2] + 0.1f);
@@ -269,8 +255,6 @@ internal static class CueTests
         listener.Play(20f);
         t.Check("cues: after Again, a second climax gives six more at the same times after its own press", first && between && listener.AllCame(1f / 60f + 1e-3f, out _));
 
-        // And a third that this screen only hears of 9 s after the partner pressed (its build-up began 8.4 s ago):
-        // the four pulses still to come, on time. What was counted in the climax before does not carry over.
         listener.Play(Climax.AgainAfter);
         listener.Run.Press(IntimateButton.Again);
         listener.Play(Climax.RestAfterAgain + 0.5f);

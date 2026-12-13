@@ -10,11 +10,7 @@ using Entwine.Tests;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// Sync and Line up's share of every frame in the whole plugin: with two characters close and nobody pressing anything
-/// it makes no garbage, and an error in Sync's part or in Line up's part switches only that part off for the session,
-/// with one line in the log, while the rest goes on. Run with "sync", and as part of the whole run.
-/// </summary>
+/// <summary> Sync and Line up's share of every frame in the whole plugin: with two characters close and nobody pressing anything it makes no garbage. </summary>
 internal static unsafe partial class ToolsFrameChecks
 {
     private static int passed, failed;
@@ -100,10 +96,7 @@ internal static unsafe partial class ToolsFrameChecks
             Scene = (List<SceneMember>)typeof(Deformer).GetField("scene", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Game.Deformer)!;
         }
 
-        /// <summary>
-        /// Frames as the plugin runs them: the bodies drawn, Sync and Line up told who is around, the bake, then the main
-        /// thread's part and the Touch card's view. Returns the bytes Sync and Line up allocated on this thread.
-        /// </summary>
+        /// <summary> Frames as the plugin runs them: the bodies drawn, Sync and Line up told who is around, the bake, then the main thread's part and the Touch card's view. </summary>
         public long Frames(int count, bool card = true)
         {
             var tools = Game.Plugin.Tools;
@@ -150,7 +143,6 @@ internal static unsafe partial class ToolsFrameChecks
         Check($"two characters 1.2 m apart, both in a loop, nobody pressing, the Touch card open: Sync and Line up allocate {idle} bytes in 600 frames",
             idle == 0);
 
-        // Lined up and showing, and kept in step after a press: still nothing every frame.
         var tools = screen.Game.Plugin.Tools;
         var lined = tools.ToggleLineUp(tools.Who()).Took;
         var synced = tools.PressSync(tools.Who()).Took;
@@ -175,7 +167,6 @@ internal static unsafe partial class ToolsFrameChecks
         const string SyncOff = "animation sync: switched off for this session", LineUpOff = "line-up: switched off for this session";
         var (syncLines, lineUpLines) = (Count(SyncOff), Count(LineUpOff));
 
-        // Line up's part only runs while there is a line-up; it is pressed before the error.
         if (part == "lineup")
             tools.ToggleLineUp(tools.Who());
 

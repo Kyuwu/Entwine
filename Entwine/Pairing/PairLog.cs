@@ -2,10 +2,7 @@ using System;
 
 namespace Entwine.Pairing;
 
-/// <summary>
-/// Where the pairing pieces that know nothing of the game leave a line for entwine.log. The plugin points it there;
-/// the offline checks listen. A line says what went wrong and why, never what a key, secret, nonce, token or box holds.
-/// </summary>
+/// <summary> Where the pairing pieces that know nothing of the game leave a line for entwine.log. </summary>
 internal static class PairLog
 {
     private static readonly Faults Repeats = new();
@@ -20,7 +17,6 @@ internal static class PairLog
         }
         catch
         {
-            // A log must never get in the way of pairing.
         }
     }
 

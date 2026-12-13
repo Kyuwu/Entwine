@@ -31,7 +31,7 @@ public enum SamplePoint
     /// <summary> After animation, physics and other plugins' bone edits, before drawing. </summary>
     RenderHook = 0,
 
-    /// <summary> At the plugin framework update, before the frame's animation. One frame old; for comparison only. </summary>
+    /// <summary> At the plugin framework update, before the frame's animation. </summary>
     FrameworkUpdate = 1,
 }
 
@@ -42,7 +42,6 @@ internal struct BoneSample
     public Vector3 Position;
     public Quaternion Rotation;
 
-    // For the diagnostics display.
     public Vector3 ModelPosition;
     public int Partial;
     public int Index;
@@ -85,10 +84,7 @@ internal static class BoneMath
         _ => "-Z",
     };
 
-    /// <summary>
-    /// Angle between two directions in degrees, worked out as DeformMath.AngleDegrees does, except that it is NaN
-    /// rather than 0 when either has no length: for showing, where no number is better than a made-up one.
-    /// </summary>
+    /// <summary> Angle between two directions in degrees, worked out as DeformMath.AngleDegrees does, except that it is NaN rather than 0 when either has no length. </summary>
     public static float AngleDegrees(Vector3 u, Vector3 v)
         => u.Length() < 1e-6f || v.Length() < 1e-6f ? float.NaN : DeformMath.AngleDegrees(u, v);
 

@@ -23,17 +23,10 @@ internal readonly record struct EmoteSeen(EmoteKind Kind, string Name, ushort Ti
 /// <summary> One row of the game's Emote sheet, as far as sorting it goes: its name, its emote mode, and the animations it plays. </summary>
 internal readonly record struct EmoteRow(uint Id, string Name, uint Mode, (ushort Id, string Key, bool Pause)[] Animations);
 
-/// <summary>
-/// Which animations (ActionTimeline rows) belong to an emote that is over by itself, and which to one that loops; and
-/// which of the two a character's animation slots show. Knows nothing about the game itself, so the offline checks run
-/// it as it is; <see cref="EmoteWatch"/> hands it the sheet and the slots.
-/// </summary>
+/// <summary> Which animations (ActionTimeline rows) belong to an emote that is over by itself, and which to one that loops; and which of the two a character's animation slots show. </summary>
 internal sealed class EmoteSorter
 {
-    /// <summary>
-    /// Emotes that loop with nothing in the sheets to say so: their animation looks just like a pet's there, yet the
-    /// game plays it until the character moves.
-    /// </summary>
+    /// <summary> Emotes that loop with nothing in the sheets to say so: their animation looks just like a pet's there, yet the game plays it until the character moves. </summary>
     public static readonly string[] LoopsUnmarked = ["emote/dance", "emote/doze"];
 
     public readonly FrozenDictionary<ushort, string> Once, Loops;
@@ -44,13 +37,7 @@ internal sealed class EmoteSorter
         Loops = loops;
     }
 
-    /// <summary>
-    /// Sorts every animation an emote plays into "over by itself" and "loops". An emote loops when it has an emote mode
-    /// (sitting, the bought dances and the other loops all have one), when one of its animations is marked to hold its
-    /// last frame (Pause, which every looping animation has) or is named as a loop, or when it is one of
-    /// <see cref="LoopsUnmarked"/>. Faces (facial/...) are no emote here: they leave the arms alone. An animation that
-    /// both kinds of emote share counts as a loop, so a loop never makes hands let go.
-    /// </summary>
+    /// <summary> Sorts every animation an emote plays into "over by itself" and "loops". </summary>
     public static EmoteSorter Sort(IEnumerable<EmoteRow> rows)
     {
         var once = new Dictionary<ushort, string>();
@@ -80,10 +67,7 @@ internal sealed class EmoteSorter
         return new EmoteSorter(once.ToFrozenDictionary(), loops.ToFrozenDictionary());
     }
 
-    /// <summary>
-    /// The emote a character's animation slots show: one that is over by itself before a loop, as with a pet while
-    /// seated; otherwise a loop; otherwise none.
-    /// </summary>
+    /// <summary> The emote a character's animation slots show: one that is over by itself before a loop, as with a pet while seated; otherwise a loop; otherwise none. </summary>
     public EmoteSeen Read(ReadOnlySpan<ushort> slots)
     {
         var loop = default(EmoteSeen);
@@ -104,26 +88,16 @@ internal sealed class EmoteSorter
     }
 }
 
-/// <summary>
-/// A looping emote or pose as a character keeps it, through the moments its animation slots stop showing it. The
-/// game does not always show a held way of standing in the slots: in the field, a character standing in a changed
-/// pose showed the pose's animation for a fraction of a second, then nothing, then the pose again, over and over,
-/// for minutes. Read as it is, every gap was "the pose is over" and every return "a new pose began", and whatever
-/// copied it stopped and started again each time. Here a loop is only over once it has not shown for
-/// <see cref="HoldSeconds"/> on end; until then the last loop seen stands for it. Another loop, or one that is over by
-/// itself, counts at once. Knows nothing about the game, so the offline checks run it as it is.
-/// </summary>
+/// <summary> A looping emote or pose as a character keeps it, through the moments its animation slots stop showing it. </summary>
 internal sealed class LoopHold
 {
-    /// <summary> How long a loop may not show before it counts as over, in seconds. The gaps seen in the field were up to about 0.7 s. </summary>
+    /// <summary> How long a loop may not show before it counts as over, in seconds. </summary>
     public const float HoldSeconds = 0.75f;
 
     private EmoteSeen held;
     private float missing;
 
     /// <summary> What the character plays this frame, as far as anything that copies it goes. </summary>
-    /// <param name="seen"> What its animation slots show this frame (see <see cref="EmoteSorter.Read"/>). </param>
-    /// <param name="dt"> Seconds since the last step. </param>
     public EmoteSeen Step(EmoteSeen seen, float dt)
     {
         if (seen.Kind == EmoteKind.Loop)
@@ -133,12 +107,9 @@ internal sealed class LoopHold
             return seen;
         }
 
-        // One that is over by itself shows as it is, on top of the loop that goes on underneath (the slots show the
-        // one before the other, so the loop cannot be seen meanwhile, and is not counted as gone).
         if (held.Kind != EmoteKind.Loop || seen.Kind == EmoteKind.Once)
             return seen;
 
-        // Nothing at all is the loop still, for now.
         missing += float.IsFinite(dt) ? MathF.Max(dt, 0f) : 0f;
         if (missing >= HoldSeconds)
         {

@@ -4,20 +4,9 @@ using System.Security.Cryptography;
 
 namespace Entwine.Pairing;
 
-/// <summary>
-/// The P-256 key exchange (the NIST curve, also called secp256r1) in plain C#, for a computer whose system cannot do
-/// it: under Wine, which Linux players run the game in, .NET's ECDiffieHellman cannot even make a key. It gives the
-/// very bytes Windows gives: the same 91-byte public keys and the same 32-byte shared value, so either side of a pair
-/// can use either.
-/// </summary>
-/// <remarks>
-/// BigInteger does not take the same time for every number, so the time a step takes could in theory say something
-/// about a key. That is fine for these keys: each is made for one attempt to pair, used for one agreement and then
-/// dropped, and nothing outside the computer sees more of it than the finished public key.
-/// </remarks>
+/// <summary> The P-256 key exchange (the NIST curve, also called secp256r1) in plain C#, for a computer whose system cannot do it. </summary>
 internal static class P256
 {
-    // The curve y² = x³ - 3x + B over the numbers modulo P, its starting point G and the order N of G (SEC 2, FIPS 186-4 D.1.2.3).
     private static readonly BigInteger P = Number(Convert.FromHexString("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff"));
     private static readonly BigInteger B = Number(Convert.FromHexString("5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b"));
     private static readonly BigInteger N = Number(Convert.FromHexString("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"));
@@ -26,16 +15,13 @@ internal static class P256
         Number(Convert.FromHexString("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5")),
         BigInteger.One);
 
-    /// <summary>
-    /// What every P-256 public key starts with as .NET writes it (ExportSubjectPublicKeyInfo): "an EC key on the curve
-    /// P-256", then 04 for a point given by both its coordinates. X and Y follow, 32 bytes each.
-    /// </summary>
+    /// <summary> What every P-256 public key starts with as .NET writes it (ExportSubjectPublicKeyInfo): "an EC key on the curve P-256", then 04 for a point given by both its coordinates. </summary>
     private static readonly byte[] KeyStart = Convert.FromHexString("3059301306072a8648ce3d020106082a8648ce3d030107034200" + "04");
 
     public const int KeyLength = 91;
     public const int ScalarLength = 32;
 
-    /// <summary> A point in Jacobian coordinates: x = X/Z², y = Y/Z³. Z = 0 is the point at infinity. </summary>
+    /// <summary> A point in Jacobian coordinates: x = X/Z², y = Y/Z³. </summary>
     private readonly record struct Point(BigInteger X, BigInteger Y, BigInteger Z);
 
     private static readonly Point Infinity = new(BigInteger.One, BigInteger.One, BigInteger.Zero);
@@ -43,7 +29,6 @@ internal static class P256
     /// <summary> A new private key: 32 bytes, big-endian, a number from 1 to N-1. </summary>
     public static byte[] NewScalar()
     {
-        // Drawn again until it lands in range. N is so close to 2^256 that a second draw is needed about once in 2^32.
         var scalar = new byte[ScalarLength];
         while (true)
         {
@@ -61,28 +46,19 @@ internal static class P256
         return Encode(x, y);
     }
 
-    /// <summary>
-    /// The shared value with the other side's public key: the x of the shared point, 32 bytes big-endian, as
-    /// ECDiffieHellman.DeriveRawSecretAgreement gives it. Throws a CryptographicException for a key that is no point
-    /// on the curve.
-    /// </summary>
+    /// <summary> The shared value with the other side's public key: the x of the shared point, 32 bytes big-endian, as ECDiffieHellman.DeriveRawSecretAgreement gives it. </summary>
     public static byte[] Agree(ReadOnlySpan<byte> scalar, ReadOnlySpan<byte> theirKey)
     {
         var (x, y) = Read(theirKey);
         var shared = Multiply(scalar, new Point(x, y, BigInteger.One));
 
-        // Cannot happen for a point on the curve and a scalar below N, as every point but infinity has order N.
         if (shared.Z.IsZero)
             throw new CryptographicException("The key exchange came to no point.");
 
         return Bytes(Affine(shared).X);
     }
 
-    /// <summary>
-    /// Reads a public key in exactly the form Windows writes, and checks that its point is on the curve (SEC 1 3.2.2,
-    /// SP 800-56A 5.6.2.3.4: both coordinates below P, and y² = x³ - 3x + B). This form cannot name the point at
-    /// infinity, and the curve has no other small points to fear. Anything else throws a CryptographicException.
-    /// </summary>
+    /// <summary> Reads a public key in exactly the form Windows writes, and checks that its point is on the curve (SEC 1 3.2.2, SP 800-56A 5.6.2.3.4. </summary>
     public static (BigInteger X, BigInteger Y) Read(ReadOnlySpan<byte> key)
     {
         if (key.Length != KeyLength || !key[..KeyStart.Length].SequenceEqual(KeyStart))
@@ -106,10 +82,7 @@ internal static class P256
         return key;
     }
 
-    /// <summary>
-    /// Checks the arithmetic against the example of RFC 5903 section 8.1: both public keys from their private keys,
-    /// and the shared value both ways. Cheap enough to run once before the first key is made.
-    /// </summary>
+    /// <summary> Checks the arithmetic against the example of RFC 5903 section 8.1: both public keys from their private keys, and the shared value both ways. </summary>
     public static bool SelfCheck()
     {
         try
@@ -128,8 +101,6 @@ internal static class P256
             return false;
         }
     }
-
-    // ---- the arithmetic ----
 
     private static BigInteger Number(ReadOnlySpan<byte> bigEndian) => new(bigEndian, isUnsigned: true, isBigEndian: true);
 
@@ -156,17 +127,13 @@ internal static class P256
         return value;
     }
 
-    /// <summary>
-    /// scalar × point, by the Montgomery ladder: the same 256 steps of one addition and one doubling whatever the
-    /// scalar is, with no early end.
-    /// </summary>
+    /// <summary> scalar × point, by the Montgomery ladder: the same 256 steps of one addition and one doubling whatever the scalar is, with no early end. </summary>
     private static Point Multiply(ReadOnlySpan<byte> scalar, Point point)
     {
         ScalarOf(scalar);
         var (low, high) = (Infinity, point);
         for (var i = 0; i < 256; i++)
         {
-            // Always high - low = point.
             if ((scalar[i >> 3] >> (7 - (i & 7)) & 1) == 0)
                 (low, high) = (Double(low), Add(low, high));
             else
@@ -176,7 +143,7 @@ internal static class P256
         return low;
     }
 
-    /// <summary> 2 × q, for a curve with a = -3 ("dbl-2001-b"). Gives infinity for infinity and for a point with y = 0. </summary>
+    /// <summary> 2 × q, for a curve with a = -3 ("dbl-2001-b"). </summary>
     private static Point Double(Point q)
     {
         if (q.Z.IsZero || q.Y.IsZero)

@@ -5,7 +5,7 @@ using Entwine.Windows;
 
 namespace Entwine.Intimate;
 
-/// <summary> Sync: one per partner, the partner's looping animation put in step with the user's. The user's own animation is never written. </summary>
+/// <summary> Sync: one per partner, the partner's looping animation put in step with the user's. </summary>
 internal sealed partial class PartnerTools
 {
     /// <summary> How long a press waits to be handed to pairing before it is dropped, in microseconds: as long as it may be acted on. </summary>
@@ -14,17 +14,10 @@ internal sealed partial class PartnerTools
     /// <summary> How long after a partner's view was drawn or pressed their loop counts as looked at: only then does an odd one go in the log. </summary>
     private const long LookedFor = 1_000_000;
 
-    /// <summary>
-    /// A partner's loop is read every frame while it matters (kept together, a press waiting, or looked at); the others
-    /// only every this many frames, which is soon enough for what a press can do, and the user's own loop only in a
-    /// frame that reads one of them.
-    /// </summary>
+    /// <summary> A partner's loop is read every frame while it matters (kept together, a press waiting, or looked at). </summary>
     private const int IdleEvery = 8;
 
-    /// <summary>
-    /// The Sync button's tooltip while it can be pressed: with a partner whose screen does the same, a pair whose
-    /// screen has said nothing yet, and anybody else.
-    /// </summary>
+    /// <summary> The Sync button's tooltip while it can be pressed: with a partner whose screen does the same, a pair whose screen has said nothing yet, and anybody else. </summary>
     private const string TipBoth = ToolsView.SyncWords + "\nTheir screen does the same.",
         TipMaybe = ToolsView.SyncWords + "\n" + ReachMaybe,
         TipHere = ToolsView.SyncWords + "\nOnly on your screen.";
@@ -32,20 +25,13 @@ internal sealed partial class PartnerTools
     /// <summary> What a press does on the screen of a pair whose screen has said nothing yet. </summary>
     internal const string ReachMaybe = ToolsView.ReachMaybe;
 
-    /// <summary>
-    /// The game part of Sync: reads and sets where a body is in its loop (Interop.LoopClocks), put here by the plugin.
-    /// None offline: then the button is dim.
-    /// </summary>
+    /// <summary> The game part of Sync: reads and sets where a body is in its loop (Interop.LoopClocks), put here by the plugin. </summary>
     public ILoopGame? LoopGame { get; set; }
 
-    // One Sync per partner by name, kept for the session: its presses are numbered, and the partner's screen goes by the numbers.
     private readonly Dictionary<string, AnimSync> syncs = new(StringComparer.Ordinal);
 
-    // The user's companions that stand in the user for an emote, each following the user's loop by itself.
     private readonly Dictionary<string, StandInSync> standIns = new(StringComparer.Ordinal);
 
-    // Who was drawn at the last frame, as Sync reads them: the user's own body, and every other by name; and the user's
-    // own loop as read this frame (once it is needed), with why there is none.
     private PaceTarget ownTarget = PaceTarget.None;
     private LoopClock ownClock = LoopClock.None;
     private LoopWhy ownWhy;
@@ -53,22 +39,16 @@ internal sealed partial class PartnerTools
     private int syncFrames;
     private readonly Dictionary<string, PaceTarget> targets = new(StringComparer.Ordinal);
 
-    // Which companions stand in the user right now, by name: said on the game's main thread (Tick).
     private readonly HashSet<string> standingIn = new(StringComparer.Ordinal);
     private readonly HashSet<string> standingNow = new(StringComparer.Ordinal);
 
-    // What pairing says the pairs in sight know of Sync and Line up, by place in the object table and id: null for a
-    // pair whose screen has said nothing yet this session.
     private readonly Dictionary<(int Index, ulong Id), ToolsWire.Knows?> pairsKnow = new();
 
-    // Presses made here that pairing has not taken yet, and when each partner's view was last drawn or pressed.
     private readonly List<(string Name, byte Number, long At)> pressesOut = new();
     private readonly Dictionary<string, long> lookedAt = new(StringComparer.Ordinal);
 
-    // Everything let go because Entwine is off: said once, not every frame.
     private bool syncOff;
 
-    // Why Sync stopped working for the session, after an error in its part of the frame; null while it works.
     private string? syncFailure;
 
     private const string SyncBroke = "Sync stopped working. The log says why.";
@@ -80,7 +60,7 @@ internal sealed partial class PartnerTools
         return sync;
     }
 
-    /// <summary> The user pressed Sync for this partner, with the gate held. The partner may not be drawn right now (<see cref="ToolPartner.Here"/>). </summary>
+    /// <summary> The user pressed Sync for this partner, with the gate held. </summary>
     private ToolSaid SyncPressed(in ToolPartner partner, long now)
     {
         var first = ToolsView.FirstName(partner.Name);
@@ -96,7 +76,6 @@ internal sealed partial class PartnerTools
         if (!sync.Press(now))
             return new ToolSaid(false, sync.WhyNot);
 
-        // Handed to pairing at its next tick; dropped once it is too old to be acted on.
         pressesOut.RemoveAll(p => now - p.At > PressKept);
         if (pressesOut.Count >= 8)
             pressesOut.RemoveAt(0);
@@ -105,7 +84,7 @@ internal sealed partial class PartnerTools
         return new ToolSaid(true, $"{first}'s animation is put in step with yours. {(reach == Reach.Here ? "Only on your screen." : "On its way to their screen.")}");
     }
 
-    /// <summary> The Sync part of the partner's view: whether it can be pressed, its tooltip, and whether it is lit. With the gate held. </summary>
+    /// <summary> The Sync part of the partner's view: whether it can be pressed, its tooltip, and whether it is lit. </summary>
     private void FillSync(ToolsView view, in ToolPartner partner, long now)
     {
         lookedAt[partner.Name] = now;
@@ -143,10 +122,7 @@ internal sealed partial class PartnerTools
         };
     }
 
-    /// <summary>
-    /// Sync's part of the frame on its own: an error in it switches Sync off for the session, with one line in the
-    /// log, and the rest of Entwine goes on. Nothing of Sync is written after that.
-    /// </summary>
+    /// <summary> Sync's part of the frame on its own: an error in it switches Sync off for the session, with one line in the log, and the rest of Entwine goes on. </summary>
     private void FrameSyncSafely(IReadOnlyList<SceneMember> scene, SceneMember? own, bool live, float dt)
     {
         if (syncFailure != null)
@@ -168,7 +144,6 @@ internal sealed partial class PartnerTools
             }
             catch (Exception)
             {
-                // Its frame no longer runs, so nothing is written either way.
             }
         }
     }
@@ -200,9 +175,6 @@ internal sealed partial class PartnerTools
                 targets[member.Name] = TargetOf(member);
         }
 
-        // Each partner drawn: what a press can do, a press that waits, and two kept together; one that matters every
-        // frame, the others every IdleEvery-th. A partner no longer drawn who was kept together is stepped too, so it
-        // lets go once it has been gone long enough.
         var game = LoopGame;
         var now = Clock();
         var idleDue = ++syncFrames % IdleEvery == 0;
@@ -220,7 +192,6 @@ internal sealed partial class PartnerTools
                 StepSync(sync, game, PaceTarget.None, name, now, dt);
         }
 
-        // A companion that stands in the user for an emote follows the user's loop each time its own starts.
         if (game is not { Works: true })
             return;
 
@@ -233,7 +204,6 @@ internal sealed partial class PartnerTools
                 continue;
             }
 
-            // One pressed for it is kept together by its own Sync.
             if (syncs.TryGetValue(name, out var pressed) && pressed.Lock.On)
                 continue;
 
@@ -249,7 +219,6 @@ internal sealed partial class PartnerTools
 
     private void StepSync(AnimSync sync, ILoopGame? game, in PaceTarget target, string name, long now, float dt)
     {
-        // The user's own loop, read once in a frame for every partner, and only in a frame that needs it.
         if (!ownRead)
         {
             ownRead = true;
@@ -261,7 +230,7 @@ internal sealed partial class PartnerTools
             Told(name, IntimateDid.Synced, here ? IntimateWho.Me : IntimateWho.Partner);
     }
 
-    /// <summary> Every sync lets go, for a reason in a few words for the log: a zone change, a logout, Entwine stopped or closed. May come twice in a row. With the gate held. </summary>
+    /// <summary> Every sync lets go, for a reason in a few words for the log: a zone change, a logout, Entwine stopped or closed. </summary>
     private void StopSync(string why)
     {
         foreach (var (name, sync) in syncs)
@@ -290,7 +259,7 @@ internal sealed partial class PartnerTools
         Both,
     }
 
-    /// <summary> Which screens a press of this (Sync, Line up) reaches with this partner, as pairing last said. With the gate held. </summary>
+    /// <summary> Which screens a press of this (Sync, Line up) reaches with this partner, as pairing last said. </summary>
     private Reach ReachOf(string name, ToolsWire.Knows what)
     {
         if (!targets.TryGetValue(name, out var target) || target.Companion || !pairsKnow.TryGetValue((target.ObjectIndex, target.GameObjectId), out var knows))
@@ -298,8 +267,6 @@ internal sealed partial class PartnerTools
 
         return knows is not { } said ? Reach.Maybe : (said & what) != 0 ? Reach.Both : Reach.Here;
     }
-
-    // ---- the game's main thread ----
 
     /// <summary> Every frame on the game's main thread: which of the user's companions stand in the user for an emote right now. </summary>
     public void Tick()
@@ -324,12 +291,7 @@ internal sealed partial class PartnerTools
         }
     }
 
-    // ---- pairing ----
-
-    /// <summary>
-    /// Pairing: what each shared pair in sight knows of Sync and Line up, by place in the object table and id; null
-    /// for one whose screen has said nothing yet. Replaces what it said before.
-    /// </summary>
+    /// <summary> Pairing: what each shared pair in sight knows of Sync and Line up, by place in the object table and id; null for one whose screen has said nothing yet. </summary>
     public void PairsKnow(IReadOnlyList<(int Index, ulong Id, ToolsWire.Knows? Knows)> pairs)
     {
         lock (gate)
@@ -340,10 +302,7 @@ internal sealed partial class PartnerTools
         }
     }
 
-    /// <summary>
-    /// Pairing: the presses of Sync made here since it last asked, for partners drawn at the last frame: who (place in
-    /// the object table and id), the press's number, and how many milliseconds ago it was. Companions are left out.
-    /// </summary>
+    /// <summary> Pairing: the presses of Sync made here since it last asked, for partners drawn at the last frame. </summary>
     public void TakePresses(List<(int Index, ulong Id, byte Number, int MsAgo)> into)
     {
         lock (gate)
@@ -362,11 +321,7 @@ internal sealed partial class PartnerTools
         }
     }
 
-    /// <summary>
-    /// Pairing: what the screen of the pair at this place says of their last press of Sync, with how many milliseconds
-    /// ago it was (the record's own age and the mailbox's). <paramref name="first"/>: the first word from that screen
-    /// since its plugin or this one started.
-    /// </summary>
+    /// <summary> Pairing: what the screen of the pair at this place says of their last press of Sync, with how many milliseconds ago it was (the record's own age and the mailbox's). </summary>
     public void HearPress(int index, ulong id, byte number, int msAgo, bool first)
     {
         lock (gate)

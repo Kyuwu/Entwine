@@ -20,12 +20,7 @@ internal enum WheelAction
 /// <summary> One slice of the emote wheel. </summary>
 internal readonly record struct WheelEntry(WheelAction Action, string Label, EmoteChoice Emote = default);
 
-/// <summary>
-/// The emote wheel: a ring of slices round the mouse for one companion, "Come" and "Stay" first, then its pinned
-/// emotes and poses (ready-made ones until the user pins any). Which slice the mouse points at goes by the angle
-/// from the middle, so a flick toward one picks it. Knows nothing of the game or of drawing, so the offline checks
-/// run it; the window is Windows.EmoteWheel.
-/// </summary>
+/// <summary> The emote wheel: a ring of slices round the mouse for one companion, "Come" and "Stay" first, then its pinned emotes and poses (ready-made ones until the user pins any). </summary>
 internal static class CompanionWheel
 {
     /// <summary> As many emotes and poses as one companion's wheel holds, besides Come and Stay. </summary>
@@ -37,7 +32,7 @@ internal static class CompanionWheel
     /// <summary> The ready-made emotes, by their names in the game, after the ready-made poses. </summary>
     private static readonly string[] ReadyEmotes = ["Wave", "Dance", "Cheer"];
 
-    /// <summary> A saved list made sensible: no zeros, nothing twice, no more than fits. Null stays null (the ready-made ones). </summary>
+    /// <summary> A saved list made sensible: no zeros, nothing twice, no more than fits. </summary>
     public static List<uint>? Tidy(List<uint>? pinned)
     {
         if (pinned == null)
@@ -97,7 +92,7 @@ internal static class CompanionWheel
     /// <summary> True when this emote or pose is on the companion's wheel. </summary>
     public static bool Pinned(CompanionConfig config, EmoteBook book, uint id) => (config.Wheel ?? Defaults(book)).Contains(id);
 
-    /// <summary> Puts an emote on the wheel, or takes it off. False when it could not go on: the wheel is full. </summary>
+    /// <summary> Puts an emote on the wheel, or takes it off. </summary>
     public static bool Toggle(CompanionConfig config, EmoteBook book, uint id)
     {
         var list = new List<uint>(config.Wheel ?? Defaults(book));
@@ -146,11 +141,7 @@ internal static class CompanionWheel
     /// <summary> No slice: the mouse is far outside the wheel. </summary>
     public const int None = -1;
 
-    /// <summary>
-    /// The slice the mouse points at, from its offset to the middle of the wheel on screen (y down): <see cref="Middle"/>
-    /// inside <paramref name="inner"/>, the slice by its angle out to twice <paramref name="outer"/> (a flick past the
-    /// ring still counts), and <see cref="None"/> beyond.
-    /// </summary>
+    /// <summary> The slice the mouse points at, from its offset to the middle of the wheel on screen (y down). </summary>
     public static int SliceAt(Vector2 offset, int count, float inner, float outer)
     {
         var distance = offset.Length();
@@ -169,10 +160,7 @@ internal static class CompanionWheel
         return (int)((angle + width * 0.5f) / width) % count;
     }
 
-    /// <summary>
-    /// Which companion the wheel is for: the one picked with the eye button, else the one it was last used for if it
-    /// is still out, else the first one out. -1 when none is out.
-    /// </summary>
+    /// <summary> Which companion the wheel is for: the one picked with the eye button, else the one it was last used for if it is still out, else the first one out. -1 when none is out. </summary>
     public static int Target(IReadOnlyList<(string Name, bool Picked)> outNow, string? last)
     {
         for (var i = 0; i < outNow.Count; i++)

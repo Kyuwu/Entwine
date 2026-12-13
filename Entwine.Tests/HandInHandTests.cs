@@ -5,30 +5,18 @@ using System.Linq;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Walking with a companion that holds the user's hand ("Holds my hand when walking"), what can go wrong: side by side
-/// both pairs of hands taking hold at once, same-side pairs too, holds coming and going every second or two, an arm
-/// going behind the back or across the body to hold the companion's hand, and elbows bending the wrong way. Kept from
-/// coming back: which pairs hold and how often holds come and go (<see cref="PairScan"/>),
-/// and what the held arms do (<see cref="ArmScan"/>), at 30, 60 and 144 frames a second.
-/// </summary>
+/// <summary> Walking with a companion that holds the user's hand ("Holds my hand when walking"), what can go wrong. </summary>
 internal static class HandInHandTests
 {
     private static string N(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
 
-    // ---- which pairs, how often ----
-
-    /// <summary> Firm holds of anything but the two hands nearest each other, in seconds, while two do not face each other: none. A moment is allowed for the hand-over as one turns round. </summary>
+    /// <summary> Firm holds of anything but the two hands nearest each other, in seconds, while two do not face each other: none. </summary>
     private const float OddHeldMost = 0.5f;
 
     /// <summary> Seconds a firmly held wrist may be behind its own back at most, as one turns right round and the hold lets go. </summary>
     private const float BehindHeldMost = 0.5f;
 
-    /// <summary>
-    /// Hands taking hold, a minute, at most: walking a course with turns, stops, a run and turning round on the spot; and
-    /// the course of walking, a stop, a run and turns. That one takes hold three times at most: at the start, after a
-    /// running turn the companion drifts apart in, and after a quick turn on the spot (six notes, a hand's each, in 28 s).
-    /// </summary>
+    /// <summary> Hands taking hold, a minute, at most: walking a course with turns, stops, a run and turning round on the spot; and the course of walking, a stop, a run and turns. </summary>
     private const float TurnsTakesMost = 20f, CourseTakesMost = 13f;
 
     public static void Run(T t)
@@ -40,13 +28,7 @@ internal static class HandInHandTests
         FromAbove(t);
     }
 
-    /// <summary>
-    /// Walking hand in hand could let go and take hold again on every steering turn of 10 to 45 degrees, and a
-    /// companion 1.33 times the user's size could lose its hold every 5 to 8 seconds. The steering scenes
-    /// (<see cref="SteerWalks"/>), each held to <see cref="SteerWalks.Checks"/>: walking with ordinary steering
-    /// takes hold at most twice a minute after the first time and holds firmly at least 85 percent of the time the two
-    /// are beside each other, at 30, 60 and 144 frames a second.
-    /// </summary>
+    /// <summary> Walking hand in hand could let go and take hold again on every steering turn of 10 to 45 degrees. </summary>
     private static void Steering(T t)
     {
         foreach (var (spec, fps) in SteerWalks.Held())
@@ -58,12 +40,7 @@ internal static class HandInHandTests
         }
     }
 
-    /// <summary>
-    /// The wrist check's companion whose hand comes from above (HoldWristTests: the user 30 cm lower, the companion
-    /// x1.15, walk-holding), as far out as the host walks one of these two bodies hand in hand (see HandInHand.BesideFor).
-    /// 42 cm beside, as that check has it, the user's arm could only meet the hand folded up at the shoulder, so the hold
-    /// stays loose there; out where the host walks it, it holds, palm to palm, and the wrists keep to the wrist checks.
-    /// </summary>
+    /// <summary> The wrist check's companion whose hand comes from above (HoldWristTests. </summary>
     private static void FromAbove(T t)
     {
         float beside;
@@ -89,17 +66,7 @@ internal static class HandInHandTests
         }
     }
 
-    // ---- walking hand in hand, steered as the plugin steers a companion ----
-
-    /// <summary>
-    /// Every walk of <see cref="HandInHandWalks"/> (circles, stop and go, weaving, steering with flicks of 10 to 45 degrees
-    /// at 360 and 720 degrees a second, mouse steering and street corners with the same size and the user's 1.33
-    /// companion, sprints, courses with companions and users of other sizes, snap turns, stairs, a companion stuck,
-    /// strafing, U-turns, turns on the spot, emotes, odd frame times, three bodies) at 60 frames a second, and every
-    /// fourth also at 30 and 144 and with the grab distance doubled, each held to all of
-    /// <see cref="HandInHandWalks.Checks"/>: only the near pair, no churn or pumping, steering keeps hold, holding where it
-    /// should, elbows and shoulders within what they do, no jumps (letting go too) and held hands that touch.
-    /// </summary>
+    /// <summary> Every walk of <see cref="HandInHandWalks"/> (circles, stop and go. </summary>
     private static void Walks(T t)
     {
         var specs = HandInHandWalks.Specs();
@@ -124,7 +91,6 @@ internal static class HandInHandTests
         var scenes = PairScan.Scenes();
         PairScan.Scene Find(string name) => scenes.First(s => s.Name == name);
 
-        // Side by side, not hand in hand: the near pair only, as ever.
         foreach (var (name, grab) in new[] { ("beside walk, B right 62 cm", 0.2f), ("beside still, B right 45 cm", 0.6f), ("beside walk, B right 45 cm, B behind 20", 0.4f) })
         {
             var r = PairScan.Play(Find(name), 60f, grab);
@@ -132,7 +98,6 @@ internal static class HandInHandTests
                 r.HeldBy[0] > 0.6f * r.Seconds && Odd(r) == 0f && r.BothAtOnce == 0f && r.LetGoNotes == 0);
         }
 
-        // Walking hand in hand: courses with turns, a bigger companion, at three frame rates.
         var runs = new List<(string Name, float Grab, float Fps, float TakesMost)>
         {
             ("hand in hand turns, B left", 0.2f, 60f, TurnsTakesMost),
@@ -155,11 +120,6 @@ internal static class HandInHandTests
                 takes <= most && r.HeldBy.Sum() > 0.5f * r.Seconds);
         }
 
-        // A bigger companion, arms swinging wide in and out of step. As far out as the host walks one of that size (see
-        // HandInHand.BesideFor): one hold, taken once, never let go, and steady: no firm hold shorter than a second, as a
-        // hold that eases off and back with every step shows (19 of 20 holds under a second where it did). Closer
-        // in, as far apart as two of these shoulders stand, the arms could only meet strained: a steady hold or none, but
-        // never one that comes and goes with every step.
         foreach (var (scale, what) in new[] { (1.33f, "walk, B left {0} cm, B x1.33, in step +3.1, swing x1.4"), (1.45f, "walk, B left {0} cm, B x1.45, in step +3.1"), (1.33f, "run, B left {0} cm, B x1.33") })
         {
             var host = N($"beside {string.Format(CultureInfo.InvariantCulture, what, MathF.Round(HandInHandWalks.BesideOf(1f, scale) * 100f))}, hand in hand");
@@ -176,11 +136,9 @@ internal static class HandInHandTests
             }
         }
 
-        // One a step behind and off to the side: led by the hand with the near hands, not both same-side pairs reaching back.
         var behind = PairScan.Play(Find("B behind 35 cm, 25 cm right, walk"), 60f, 0.4f);
         t.Check(N($"hand in hand, pairs: one a step behind and off to the side holds the near hand only ({Says(behind)})"), Odd(behind) == 0f && behind.BothAtOnce == 0f);
 
-        // Face to face both hands still hold, each the one straight across.
         var facing = PairScan.Play(Find("face to face 45 cm"), 60f, 0.6f);
         t.Check(N($"hand in hand, pairs: face to face, both hands hold, straight across ({Says(facing)})"),
             facing.BothAtOnce > 0.6f * facing.Seconds && facing.Holds.All(h => h.Names is "R-L" or "L-R"));
@@ -194,8 +152,6 @@ internal static class HandInHandTests
 
     private static string Says(PairScan.Result r)
         => N($"near {r.HeldBy[0]:F1} s, others {Odd(r):F1} s, both at once {r.BothAtOnce:F1} s; {r.TakeNotes} takes, {r.LetGoNotes} lets go; new pairs {r.Pairs}, switching {r.PairsSwitch}, same side {r.PairsSameSide}; across {r.AcrossTime:F1} s, behind {r.BehindTime:F1} s");
-
-    // ---- the arms ----
 
     /// <summary> The upper arm behind the line of the shoulders, at most, in degrees: as far as a shoulder goes, and the moment it may take to get back there. </summary>
     private const float BehindMost = Entwine.Deform.LinkEngine.UpperBackMost + Entwine.Deform.LinkEngine.UpperBackOver + 1f;
@@ -234,9 +190,6 @@ internal static class HandInHandTests
             var name = N($"hand in hand, arms: {scene.Name} at {fps:F0} fps");
             t.Check(N($"{name}: no elbow bends the wrong way or folds past what an elbow does ({w.WrongFrames} frames the wrong way, hinge {w.Hinge:F0} degrees at most; {w.Folded} folded, flex {w.Flex:F0} at most)"),
                 w.WrongFrames == 0 && w.Folded == 0);
-            // Walking hand in hand the shoulder keeps well within what it does (LinkEngine.WalkUpperBackMost); any other
-            // hold as far as a shoulder goes (LinkEngine.UpperBackMost). The seated left hand in left hand hold keeps
-            // her hand round behind her back, as wanted (70 frames there).
             var most = companion ? WalkBehindMost : BehindMost;
             var backMost = scene.Name.Contains("left hand in left hand", StringComparison.Ordinal) ? int.MaxValue : BackFramesMost;
             t.Check(N($"{name}: the upper arm stays within what a shoulder does ({w.Behind:F0} degrees behind at most, {most:F0} allowed; {w.BehindFrames} frames past {ArmScan.BehindMost:F0}), the wrist out of the back ({w.BackFrames} frames behind it)"),

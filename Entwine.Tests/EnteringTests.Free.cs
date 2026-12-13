@@ -5,11 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A plug that is in no socket does not stay rigid and go straight through a body it is pushed against: it
-/// folds up along the body for as long as it is there, springs back after without a jolt, lags a little
-/// behind its own body's moves, and a plug in a socket is left as it is.
-/// </summary>
+/// <summary> A plug that is in no socket does not stay rigid and go straight through a body it is pushed against. </summary>
 internal static partial class EnteringTests
 {
     private static readonly string[] ChainBones = ["iv_ochinko_b", "iv_ochinko_c", "iv_ochinko_d", "iv_ochinko_e", "iv_ochinko_f"];
@@ -62,8 +58,6 @@ internal static partial class EnteringTests
         world.Run(30);
         t.Check("free: nothing near, the plug is as the animation has it", plugBody.PoseIsUntouched(out _) && !a.Plugs[0].FreeShown);
 
-        // The other body steps back against the plug, until its back is 7 cm in front of the plug's base: the
-        // plug's last 8 cm or so would be inside it.
         var steps = new Steps(plugBody, ChainBones.Select(b => (b, 0)).ToArray());
         Glide(world, body, BackAt, 0.60f, 0.07f, 1.2f, steps.Sample);
         for (var k = 0; k < 60; k++)
@@ -81,12 +75,9 @@ internal static partial class EnteringTests
             wouldBe > 0.05f && inside < 0.004f);
         t.Check($"free: it folds up along the back instead (its tip turned {bent:F0} degrees, lying {(-Inside(body, [points[^1]], 0.015f)) * 1000f:F1} mm off the skin), and the log says so",
             bent > 25f && -Inside(body, [points[^1]], 0.015f) < 0.01f && world.Notes.Count(n => n.Contains("comes up against a body", StringComparison.Ordinal)) == 1);
-        // The back comes at up to 11 mm a frame: the plug goes no faster than that, and its pace changes by no more
-        // than the back's own as it is first met.
         t.Check($"free: never a jolt on the way: at most {steps.Most * 1000f:F1} mm a frame ({steps.Where}), its pace changing by {steps.MostKick * 1000f:F1} mm ({steps.KickWhere})",
             steps.Most < 0.013f && steps.MostKick < 0.011f);
 
-        // The body stays: so does the fold, still.
         var still = new Steps(plugBody, ChainBones.Select(b => (b, 0)).ToArray());
         for (var k = 0; k < 120; k++)
         {
@@ -97,7 +88,6 @@ internal static partial class EnteringTests
         t.Check($"free: while the body stays, the fold stays, still (at most {still.Most * 1000f:F2} mm a frame, {Inside(body, Chain(plugBody), 0.015f) * 1000f:F1} mm in)",
             still.Most < 0.0005f && Inside(body, Chain(plugBody), 0.015f) < 0.004f && a.Plugs[0].Touching);
 
-        // The body steps away: the plug springs back, with a little give and no jolt, and is as the animation has it.
         var back = new Steps(plugBody, ChainBones.Select(b => (b, 0)).ToArray());
         Glide(world, body, BackAt, 0.07f, 0.60f, 0.5f, back.Sample);
         for (var k = 0; k < 90; k++)
@@ -109,7 +99,6 @@ internal static partial class EnteringTests
         t.Check($"free: the body gone, it springs back (at most {back.Most * 1000f:F1} mm a frame, its pace changing by {back.MostKick * 1000f:F1} mm), and is as the animation has it, the log saying it is free",
             back.Most < 0.015f && back.MostKick < 0.008f && plugBody.PoseIsUntouched(out _) && world.Notes.Any(n => n.Contains("is free again", StringComparison.Ordinal)));
 
-        // Without adult content nothing of it happens.
         using var plugBody2 = PlugBody(Vector3.Zero, 0f);
         using var body2 = Body(BackAt(0.07f), 0f);
         var (world2, _, _) = Scene(plugBody2, body2, setup => setup.Sockets = []);
@@ -129,7 +118,6 @@ internal static partial class EnteringTests
         using var plugBody = PlugBody(Vector3.Zero, 0f);
         foreach (var bone in ChainBones)
         {
-            // The animation has it hang down and to its left, into its own left thigh.
             var i = Array.IndexOf(ChainBones, bone) + 1;
             plugBody.Rest(bone).Pos = new Vector3(0f, 0.85f, 0.05f) + Vector3.Normalize(new Vector3(0.5f, -1f, -0.33f)) * (0.025f * i);
         }
@@ -170,7 +158,6 @@ internal static partial class EnteringTests
             world.Run(30);
             var most = 0f;
 
-            // The body turns quickly, 90 degrees in a third of a second, and stops.
             for (var k = 1; k <= 20; k++)
             {
                 plugBody.Place(Vector3.Zero, 90f * DeformMath.SmoothStep(0f, 1f, k / 20f), 1f);
@@ -204,5 +191,3 @@ internal static partial class EnteringTests
             plug.Weight == 1f && !plug.FreeShown && exact && !plug.Touching);
     }
 }
-
-

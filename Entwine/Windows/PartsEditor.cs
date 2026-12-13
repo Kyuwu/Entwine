@@ -9,28 +9,20 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// A character's parts as most people need them: a list of ready-made parts to switch on, one or two plain
-/// sliders each, and a way to add a part of your own by clicking on the body. Every other setting sits behind
-/// "Every setting". Shown for the user's own character in the main window, and for anyone else in the settings.
-/// </summary>
+/// <summary> A character's parts as most people need them: a list of ready-made parts to switch on. </summary>
 internal sealed partial class PartsEditor
 {
-    // As many parts of each kind as a setup holds, and the longest names, as CharacterSetup.Sanitize keeps them.
     private const int MaxPlugs = 4, MaxSockets = 8, MaxHands = 4, MaxReactions = 12;
     private const int NameLength = 32, BoneLength = 64, ChainLength = 512;
 
     private readonly Plugin plugin;
 
-    // Which bones the chosen character's body has.
     private readonly SkeletonView view = new();
     private readonly HashSet<string> bonesLogged = new(StringComparer.Ordinal);
     private readonly BoneCombo boneCombo = new();
 
-    // The ready-made parts the rows at the top stand for, while the list below is put together.
     private readonly HashSet<string> templatesShown = new(StringComparer.Ordinal);
 
-    // The part whose settings are open; only one at a time keeps the list short.
     private object? adjusting;
 
     private bool showEverySetting;
@@ -50,19 +42,12 @@ internal sealed partial class PartsEditor
         message = string.Empty;
     }
 
-    /// <summary>
-    /// The parts of one character. Called with the deformer's gate held. For the user's own character only the parts
-    /// (My character); its touch and the intimate settings are on the Touch tab (<see cref="DrawTouch"/>). For anyone
-    /// else's, in the settings, every card one under the other.
-    /// </summary>
-    /// <param name="mine"> The user's own character, which changes a few words. </param>
+    /// <summary> The parts of one character. </summary>
     public void Draw(string name, bool mine)
     {
         var (setup, member, has) = Look(name);
         ImGui.PushID(name);
 
-        // Another character's cards look like one's own: one line says whose they are, and that they change only
-        // what the user sees.
         if (!mine)
         {
             Ui.Icon(FontAwesomeIcon.InfoCircle, Theme.Faint, framed: false);
@@ -85,17 +70,34 @@ internal sealed partial class PartsEditor
         ImGui.PopID();
     }
 
-    /// <summary>
-    /// The user's own touch: the Touch card, and under it, with adult content on and for a body that takes part, the
-    /// intimate settings. Called with the deformer's gate held.
-    /// </summary>
+    /// <summary> The user's own touch: the Touch card. </summary>
     public void DrawTouch(string name)
     {
         var (setup, member, has) = Look(name);
         ImGui.PushID(name);
         DrawTouchCard(setup, member, has, true, name);
+        ImGui.PopID();
+    }
+
+    /// <summary> What the user's own body does while something is in it, for the Intimate tab; one line instead for a body that takes no part in anything for adults. </summary>
+    public void DrawIntimate(string name)
+    {
+        var (setup, member, _) = Look(name);
+        ImGui.PushID(name);
         if (IntimateShown(member))
+        {
             DrawIntimateCard(setup, true);
+        }
+        else if (Ui.BeginCard("intimate-none"))
+        {
+            Ui.Wrapped("This body takes no part in anything for adults.", Theme.Muted);
+            Ui.EndCard();
+        }
+        else
+        {
+            Ui.EndCard();
+        }
+
         ImGui.PopID();
     }
 
@@ -116,9 +118,6 @@ internal sealed partial class PartsEditor
         return (setup, member, has);
     }
 
-    // ---- the list ----
-
-    /// <param name="name"> Whose parts these are, for another character; null for the user's own. </param>
     private void DrawPartsCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, string? name, string? mark)
     {
         if (!Ui.BeginCard("parts", mark: mark))
@@ -127,8 +126,6 @@ internal sealed partial class PartsEditor
             return;
         }
 
-        // The title, and three quick choices at the right. With adult content off there is nothing but hands to
-        // choose between.
         var adult = Config.AdultContent;
         var everything = adult ? Ui.ButtonWidth("Everything") + 4f * S : 0f;
         var handsOnly = Ui.ButtonWidth("Hands only");
@@ -139,8 +136,6 @@ internal sealed partial class PartsEditor
         ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();
 
-        // Another character's long name is cut short to end before the buttons, keeping "'s parts", and shown whole
-        // under the mouse; where not even a few letters of it fit, the buttons go on a line of their own.
         var title = name == null ? "My parts" : $"{name}'s parts";
         var room = ImGui.GetContentRegionMax().X - buttons - 10f * S - ImGui.GetCursorPosX();
         var shown = title;
@@ -219,8 +214,6 @@ internal sealed partial class PartsEditor
     /// <summary> Parts the user made by clicking on the body. </summary>
     private void DrawOwnParts(CharacterSetup setup, SceneMember? member, HashSet<string>? has)
     {
-        // A part made on the bones of a ready-made one is taken for that part when the setup is loaded again. The
-        // row at the top stands for the first of them only, so every further one stays in this list.
         templatesShown.Clear();
         var own = new List<(object Part, string Name, PartKind Kind, bool? OnBody)>();
         var adult = Config.AdultContent;
@@ -266,19 +259,13 @@ internal sealed partial class PartsEditor
         }
     }
 
-    /// <summary>
-    /// One part on one line: its switch, its name, what it is doing, and the button that opens its settings.
-    /// Returns true when the switch was flipped.
-    /// </summary>
+    /// <summary> One part on one line: its switch, its name, what it is doing, and the button that opens its settings. </summary>
     private bool DrawRow(string label, string? kindNote, string? description, ref bool on, SceneMember? member, object? part, bool? onBody, PartKind kind, bool adjustable)
     {
         var start = ImGui.GetCursorPosX();
         var flipped = Ui.Switch("##on", ref on, kind == PartKind.Hand ? Theme.Blend(0.5f) : Theme.Pink);
         ImGui.SameLine(0f, 10f * S);
 
-        // What it is doing has a column of its own, in the room that is left before the button. A name too long to
-        // end before that column is cut short and shown whole under the mouse; the kind of part only follows the
-        // name while there is room for both.
         var frame = ImGui.GetFrameHeight();
         var buttonX = ImGui.GetContentRegionMax().X - frame;
         var statusX = start + 168f * S;
@@ -305,7 +292,6 @@ internal sealed partial class PartsEditor
             ImGui.PopTextWrapPos();
         }
 
-        // An open panel can always be closed again, also once its part is switched off.
         ImGui.SameLine(buttonX);
         var open = part != null && ReferenceEquals(adjusting, part);
         ImGui.BeginDisabled(part == null || (!adjustable && !open));
@@ -377,8 +363,6 @@ internal sealed partial class PartsEditor
         }
     }
 
-    // What the engine made of one part this frame.
-
     private static PlugState? StateOf(Member runtime, PlugSetup plug)
     {
         foreach (var state in runtime.Plugs)
@@ -436,7 +420,6 @@ internal sealed partial class PartsEditor
         if (onBody == false)
             return ("not on this body", Theme.Faint);
 
-        // Its switch says it is off.
         if (!on)
             return (string.Empty, Theme.Faint);
 
@@ -449,7 +432,6 @@ internal sealed partial class PartsEditor
         if (!Config.Enabled)
             return ("ready", Theme.Good);
 
-        // What the engine is doing with it this frame.
         switch (part)
         {
             case PlugSetup plug:
@@ -484,12 +466,9 @@ internal sealed partial class PartsEditor
         return (string.Empty, Theme.Muted);
     }
 
-    // ---- one part's own settings ----
-
     /// <summary> The few settings most people touch, plus picking other bones by clicking on the body. </summary>
     private void DrawAdjustPanel(CharacterSetup setup, SceneMember? member, bool bodyHere, object part, bool own)
     {
-        // An inset block with a line down its left side, so it reads as belonging to the row above.
         var indent = 46f * S;
         var top = ImGui.GetCursorScreenPos();
         ImGui.Indent(indent);
@@ -547,7 +526,6 @@ internal sealed partial class PartsEditor
                 break;
 
             case HandSetup hand:
-                // How close it takes hold is set on the Touch card, under Holding hands: one place for it.
                 Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", v => hand.FingerCurl = v,
                     "How far the fingers close. 0 leaves them as animated.");
                 var facePalms = hand.FacePalms;
@@ -608,7 +586,6 @@ internal sealed partial class PartsEditor
             Config.Save();
     }
 
-    // X, Y and Z in the colours of the three lines drawn on the body, a little lighter so they read on the dark window.
     private static readonly (string Name, Vector4 Colour)[] SpotAxes =
     [
         ("X", new Vector4(1f, 0.36f, 0.36f, 1f)),
@@ -616,12 +593,7 @@ internal sealed partial class PartsEditor
         ("Z", new Vector4(0.42f, 0.60f, 1f, 1f)),
     ];
 
-    /// <summary>
-    /// Three sliders that move the spot where a part takes hold (its "hitbox") off the bone, and a mark for that
-    /// spot on the body for as long as they are on screen.
-    /// </summary>
-    /// <param name="axes"> What X, Y and Z are, in words. </param>
-    /// <param name="title"> The words above the sliders. </param>
+    /// <summary> Three sliders that move the spot where a part takes hold (its "hitbox") off the bone, and a mark for that spot on the body for as long as they are on screen. </summary>
     private void DrawSpotSliders(object part, Vector3 offset, Action<Vector3> set, SceneMember? member, bool bodyHere, string what,
         string axes = "the bone's own three directions", string title = "Hitbox position")
     {
@@ -664,7 +636,6 @@ internal sealed partial class PartsEditor
 
         ImGui.EndDisabled();
 
-        // Only when there is nothing to see on the body: why not.
         if (!Config.Enabled)
             Ui.Wrapped("Switch Entwine on to see it on the body.", Theme.Warn);
         else if (member == null || !bodyHere)
@@ -681,8 +652,6 @@ internal sealed partial class PartsEditor
             start();
         ImGui.EndDisabled();
     }
-
-    // ---- adding a part by clicking on the body ----
 
     private void DrawAddCard(CharacterSetup setup, SceneMember? member, bool bodyHere)
     {
@@ -722,8 +691,6 @@ internal sealed partial class PartsEditor
         Ui.EndCard();
     }
 
-    // A pick waits for a click on the body, and meanwhile the setup can change under it: the part can be removed or
-    // replaced by a pasted code or the defaults, and parts can be added. The callbacks check again before they write.
     private const string PartGone = "That part changed while you were picking. Nothing was done.";
 
     private static string Full(int most, string kind) => $"It already has {most} {kind}, the most it can have.";
@@ -744,7 +711,6 @@ internal sealed partial class PartsEditor
             var bone = names[0];
             if (existing != null)
             {
-                // Whatever reacted on the old bone moves along to the new one.
                 foreach (var reaction in existing.Reactions ?? [])
                 {
                     if (reaction.Bone == existing.Bone)
@@ -827,8 +793,6 @@ internal sealed partial class PartsEditor
         });
     }
 
-    // ---- the whole setup at once ----
-
     private void DrawFooter(CharacterSetup setup, SceneMember? member, bool mine)
     {
         if (Ui.Button("Copy code", FontAwesomeIcon.Copy,
@@ -844,7 +808,6 @@ internal sealed partial class PartsEditor
         {
             if (ShareCode.TryDecode(ImGui.GetClipboardText(), out var pasted, out var problem))
             {
-                // Same object, new contents: the scene keeps pointing at it.
                 setup.Plugs = pasted.Plugs;
                 setup.Sockets = pasted.Sockets;
                 setup.Hands = pasted.Hands;
@@ -900,7 +863,6 @@ internal sealed partial class PartsEditor
             Say("Back to the defaults for IVCS bodies.", bad: false);
         }
 
-        // At the right, or on a line of its own where the window is too narrow for all four.
         var every = showEverySetting ? "Hide every setting" : "Every setting";
         ImGui.SameLine();
         var everyX = ImGui.GetContentRegionMax().X - Ui.ButtonWidth(every, FontAwesomeIcon.SlidersH);

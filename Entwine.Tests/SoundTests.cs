@@ -8,10 +8,7 @@ using Entwine.Sound;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Intimate mode's sounds, without the game: the game's and the user's own sound files read right, the stand-ins sound
-/// like something, and a plap comes once a stroke.
-/// </summary>
+/// <summary> Intimate mode's sounds, without the game: the game's and the user's own sound files read right, Entwine's own sounds sound like something, and a plap comes once a stroke. </summary>
 internal static class SoundTests
 {
     public static void Run(T t)
@@ -75,10 +72,7 @@ internal static class SoundTests
         t.Check(N($"sound file: a codec it does not read is left out with a line ({string.Join("; ", said)})"), unknown.Count == 0 && said.Any(x => x.Contains("0x2A")));
     }
 
-    /// <summary>
-    /// Sound files an animation mod made (MS-ADPCM), where they are on this computer: a folder of .scd files named in the
-    /// environment variable ENTWINE_SOUND_FILES. Left out where it is not set.
-    /// </summary>
+    /// <summary> Sound files an animation mod made (MS-ADPCM), where they are on this computer: a folder of .scd files named in the environment variable ENTWINE_SOUND_FILES. </summary>
     private static void ModFiles(T t)
     {
         var folder = Environment.GetEnvironmentVariable("ENTWINE_SOUND_FILES");
@@ -101,14 +95,113 @@ internal static class SoundTests
 
     private static void StandIns(T t)
     {
-        foreach (var (name, clips, longest) in new[] { ("plaps", SoundSynth.Plaps(), 0.2f), ("mouth", SoundSynth.Mouth(), 0.4f), ("climax", SoundSynth.Cum(), 0.6f) })
+        foreach (var (kind, name, longest) in new[] { (SoundKind.Plap, "plaps", 0.3f), (SoundKind.Mouth, "mouth", 0.45f), (SoundKind.Cum, "climax", 0.8f) })
         {
+            var clips = SoundSynth.Make(kind);
             var peaks = clips.Select(c => c.Samples.Max(MathF.Abs)).ToList();
             var different = clips.Count > 1 && !clips[0].Samples.SequenceEqual(clips[1].Samples);
-            t.Check(N($"stand-in {name}: {clips.Count} of them, a little different, each short ({clips.Max(c => c.Seconds):F2} s at the most) and not too loud ({peaks.Max():F2})"),
-                clips.Count >= 3 && different && clips.All(c => c.Seconds is > 0.05f && c.Seconds <= longest) && peaks.All(p => p is > 0.3f and <= 0.85f)
-                && clips.All(c => c.Samples.All(float.IsFinite)));
+
+            var early = clips.All(c => Loudest(c, 0f, 0.03f) > 0.5f * c.Samples.Max(MathF.Abs));
+            var ends = clips.All(c => MathF.Abs(c.Samples[^1]) < 0.01f && MathF.Abs(c.Samples[0]) < 0.05f);
+            t.Check(N($"Entwine's own {name}: {clips.Count} of them, a little different, each short ({clips.Max(c => c.Seconds):F2} s at the most), as loud as each other ({peaks.Min():F2} to {peaks.Max():F2}), heard at once and ending in silence"),
+                clips.Count >= 4 && different && early && ends && clips.All(c => c.Seconds is > 0.05f && c.Seconds <= longest)
+                && peaks.All(p => p is > 0.5f and <= SoundSynth.Peak + 1e-4f) && peaks.Max() - peaks.Min() < 0.01f && clips.All(c => c.Samples.All(float.IsFinite)));
         }
+
+        var clip = ScdReader.ToStereo(SoundSynth.Plaps()[0], SoundVoice.MixRate);
+        var (hard, soft) = (Played(clip, 1f), Played(clip, 0f));
+        t.Check(N($"a soft plap is quieter and duller than a hard one (loudest {soft.Max(MathF.Abs):F2} against {hard.Max(MathF.Abs):F2}; highs {Highs(soft):F2} against {Highs(hard):F2} of it)"),
+            soft.Max(MathF.Abs) < 0.6f * hard.Max(MathF.Abs) && hard.Max(MathF.Abs) <= SoundSynth.Peak + 1e-3f && Highs(soft) < 0.6f * Highs(hard));
+    }
+
+    private static float Loudest(SoundClip clip, float from, float to)
+        => clip.Samples.Skip((int)(from * clip.Rate)).Take((int)((to - from) * clip.Rate)).Max(MathF.Abs);
+
+    /// <summary> One clip played through, as the mixer would: both channels, one after the other. </summary>
+    private static float[] Played(float[] clip, float strength, float rate = 1f)
+    {
+        var voice = new SoundVoice(clip, rate, 1f, strength);
+        var buffer = new float[clip.Length + 64];
+        var read = voice.Read(buffer, 0, buffer.Length);
+        return buffer.AsSpan(0, read).ToArray();
+    }
+
+    /// <summary> How much of a sound is in its fast changes: the step from one sample to the next against the samples themselves. </summary>
+    private static float Highs(float[] stereo)
+    {
+        var (steps, all) = (0f, 1e-9f);
+        for (var i = 2; i < stereo.Length; i += 2)
+        {
+            steps += MathF.Abs(stereo[i] - stereo[i - 2]);
+            all += MathF.Abs(stereo[i]);
+        }
+
+        return steps / all;
+    }
+
+    /// <summary> For the ear: writes Entwine's own sounds into a folder as WAV files, one each, and "listen.wav". </summary>
+    public static int Write(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var banks = new Dictionary<SoundKind, float[][]>();
+        foreach (var (kind, name) in new[] { (SoundKind.Plap, "plap"), (SoundKind.Mouth, "mouth"), (SoundKind.Cum, "climax") })
+        {
+            var clips = SoundSynth.Make(kind);
+            banks[kind] = clips.Select(c => ScdReader.ToStereo(c, SoundVoice.MixRate)).ToArray();
+            for (var k = 0; k < clips.Count; k++)
+                WriteWav(Path.Combine(folder, $"{name}-{k + 1}.wav"), banks[kind][k]);
+            Console.WriteLine(N($"{name}: {clips.Count} sounds, {clips.Min(c => c.Seconds):F2} to {clips.Max(c => c.Seconds):F2} s"));
+        }
+
+        var mix = new float[SoundVoice.MixRate * 2 * 30];
+        var random = new Random(7);
+        var at = 0.3f;
+        void Add(SoundKind kind, float strength)
+        {
+            var clips = banks[kind];
+            var played = Played(clips[random.Next(clips.Length)], strength, 0.94f + 0.12f * (float)random.NextDouble());
+            var first = (int)(at * SoundVoice.MixRate) * 2;
+            for (var i = 0; i < played.Length && first + i < mix.Length; i++)
+                mix[first + i] += played[i] * 0.8f;
+        }
+
+        foreach (var kind in new[] { SoundKind.Plap, SoundKind.Mouth })
+        {
+            foreach (var (every, strength, count) in new[] { (1.1f, 0.2f, 4), (0.7f, 0.5f, 6), (0.45f, 0.8f, 8), (0.3f, 1f, 10) })
+            {
+                for (var k = 0; k < count; k++, at += every * (0.96f + 0.08f * (float)random.NextDouble()))
+                    Add(kind, Math.Clamp(strength + 0.1f * ((float)random.NextDouble() - 0.5f), 0f, 1f));
+            }
+
+            at += 0.8f;
+        }
+
+        for (var k = 0; k < 7; k++, at += 0.55f + 0.12f * k)
+            Add(SoundKind.Cum, 1f - 0.11f * k);
+        var length = Math.Min(mix.Length, (int)((at + 1f) * SoundVoice.MixRate) * 2);
+        WriteWav(Path.Combine(folder, "listen.wav"), mix.AsSpan(0, length).ToArray());
+        Console.WriteLine(N($"listen.wav: {length / 2f / SoundVoice.MixRate:F1} s, loudest {mix.Max(MathF.Abs):F2}"));
+        return 0;
+    }
+
+    private static void WriteWav(string path, float[] stereo)
+    {
+        using var file = new BinaryWriter(File.Create(path));
+        var bytes = stereo.Length * 2;
+        file.Write("RIFF"u8);
+        file.Write(36 + bytes);
+        file.Write("WAVEfmt "u8);
+        file.Write(16);
+        file.Write((short)1);
+        file.Write((short)2);
+        file.Write(SoundVoice.MixRate);
+        file.Write(SoundVoice.MixRate * 4);
+        file.Write((short)4);
+        file.Write((short)16);
+        file.Write("data"u8);
+        file.Write(bytes);
+        foreach (var sample in stereo)
+            file.Write((short)MathF.Round(Math.Clamp(sample, -1f, 1f) * 32767f));
     }
 
     private static void Stereo(T t)
@@ -197,7 +290,6 @@ internal static class SoundTests
             w.Write(new byte[14]);
         }
 
-        // A chunk of an odd length, as tools leave in: it is padded to an even one and stepped over.
         w.Write("LIST"u8);
         w.Write(3);
         w.Write(new byte[] { 1, 2, 3, 0 });
@@ -229,13 +321,11 @@ internal static class SoundTests
             f32 is [{ Samples: [0.5f, -0.25f] }] && b24 is [{ Samples: [var a, var b] }] && MathF.Abs(a - 0.5f) < 1e-6f && MathF.Abs(b + 0.5f) < 1e-6f
             && b8 is [{ Samples: [var c, var d, var e] }] && c == 0f && MathF.Abs(d - 127f / 128f) < 1e-6f && e == -1f);
 
-        // Longer than a sound may play: cut.
         var longOne = new byte[(int)(8000 * (SoundFiles.MostSeconds + 2f)) * 2];
         var cut = SoundFiles.Read(WavFile(1, 1, 8000, 16, longOne), said);
         t.Check(N($"own sounds: a sound longer than {SoundFiles.MostSeconds:F0} s is cut to that ({(cut.Count == 1 ? cut[0].Samples.Length / 8000f : 0f):F1} s)"),
             cut is [{ } c1] && c1.Samples.Length == (int)(8000 * SoundFiles.MostSeconds));
 
-        // What is no sound, a kind of WAV it does not read, a file cut short, an MP3 without a reader, a broken Ogg.
         var lines = new List<string>();
         var nothing = SoundFiles.Read("just some text, not a sound at all"u8.ToArray(), lines);
         var adpcm = SoundFiles.Read(WavFile(2, 1, 22050, 4, [1, 2, 3, 4]), lines);
@@ -249,7 +339,6 @@ internal static class SoundTests
             nothing.Count == 0 && adpcm.Count == 0 && halfWay.Count == 0 && mp3.Count == 0 && ogg.Count == 0 && none.Count == 0 && mp3Read.Count == 1
             && lines.Any(x => x.Contains("not a sound file")) && lines.Any(x => x.Contains("16-bit PCM")) && lines.Any(x => x.Contains("MP3")) && lines.Count >= 6);
 
-        // A game sound file picked as one's own goes through the .scd reader.
         var scd = SoundFiles.Read(PcmFile(made, 1, 22050), new List<string>());
         t.Check(N($"own sounds: the game's own .scd works as one's own file too ({scd.Count})"), scd is [{ Channels: 1, Rate: 22050 }]);
     }

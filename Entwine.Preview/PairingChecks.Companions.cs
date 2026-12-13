@@ -10,17 +10,11 @@ using Newtonsoft.Json;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// Companions checked with the whole plugin put together, as far as that goes without the game: settings from
-/// before companions come through the upgrade unchanged, a saved list is tidied and survives being written and read,
-/// a new companion gets its name and its parts, and in the scene a companion always uses the setup made here, never
-/// one that was sent, and nothing of it goes to pairs.
-/// </summary>
+/// <summary> Companions checked with the whole plugin put together, as far as that goes without the game. </summary>
 internal static partial class PairingChecks
 {
     private static void CompanionScenario()
     {
-        // ---- settings from before companions ----
         var theirs = CharacterSetup.CreateDefault("Brio Two");
         theirs.Sanitize();
         theirs.Hugs = true;
@@ -61,8 +55,6 @@ internal static partial class PairingChecks
         fresh.Prepare();
         Check("companions, settings: a new user has no companions", fresh.Companions is { Count: 0 } && fresh.Version == Configuration.CurrentVersion);
 
-        // Version 11: a place is one switch. One that allowed only some of resting, holding and petting allows all three;
-        // one that allowed none stays off.
         var partial = new CharacterSetup { Name = "Partial" };
         PartTemplates.SetAllow(partial, PartTemplates.Waist, Allow.Pet, true);
         var fromTen = new Configuration { Version = 10, Setups = [partial] };
@@ -72,13 +64,11 @@ internal static partial class PairingChecks
             PartTemplates.Allows(upgraded, PartTemplates.Waist, Allow.Rest) && PartTemplates.Allows(upgraded, PartTemplates.Waist, Allow.Grab) && PartTemplates.Allows(upgraded, PartTemplates.Waist, Allow.Pet));
         Check("settings: and a place that allowed nothing stays off", !PartTemplates.IsOffered(upgraded, PartTemplates.Head));
 
-        // Preparing twice changes nothing more.
         old.Companions = [new CompanionConfig { Name = "Lina Faye" }];
         old.Prepare();
         old.Prepare();
         Check("companions, settings: preparing settings again keeps the companions there are", old.Companions is { Count: 1 } && old.Companions[0].Name == "Lina Faye");
 
-        // ---- a saved list with things wrong in it ----
         var design = Guid.NewGuid();
         var messy = new Configuration
         {
@@ -98,7 +88,6 @@ internal static partial class PairingChecks
         Check("companions, settings: and keeps what was chosen for the others",
             messy.Companions![0] is { Look: CompanionLook.Design, DesignName: "Summer dress", Follows: false, Mirrors: true, Emote: 16 } && messy.Companions[0].Design == design);
 
-        // ---- written and read back, the way Dalamud keeps the file ----
         var settings = new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.Objects, TypeNameAssemblyFormatHandling = TypeNameAssemblyFormatHandling.Simple };
         var text = JsonConvert.SerializeObject(messy, Formatting.Indented, settings);
         var read = JsonConvert.DeserializeObject<Configuration>(text, settings)!;
@@ -107,7 +96,6 @@ internal static partial class PairingChecks
             read.Companions is { Count: 2 } && read.Companions[0] is { Name: "Lina Faye", Look: CompanionLook.Design, DesignName: "Summer dress", Follows: false, Mirrors: true, Emote: 16 }
             && read.Companions[0].Design == design && read.Companions[1].Name == "Tali Moon");
 
-        // A file from version 8, when companions had no "looks at me" and no "stands in me": each gets them as a new one has them.
         var eight = new Configuration
         {
             Version = 8,
@@ -130,7 +118,6 @@ internal static partial class PairingChecks
             fromEight.Companions![0] is { Name: "Lina Faye", Look: CompanionLook.Design, DesignName: "Summer dress", Mirrors: true, Emote: 52, Follows: true }
             && fromEight.Companions[0].Design == design && fromEight.Companions[1] is { Name: "Tali Moon", Follows: false, Look: CompanionLook.Me });
 
-        // What was chosen for the two since is kept through the file.
         fromEight.Companions[0].LooksAtMe = CompanionGaze.Always;
         fromEight.Companions[0].StandsInMe = true;
         fromEight.Companions[1].LooksAtMe = CompanionGaze.Never;
@@ -139,7 +126,6 @@ internal static partial class PairingChecks
         Check("companions, settings: \"looks at me\" and \"stands in me\" survive being written to the file and read back",
             nineAgain.Companions is { Count: 2 } && nineAgain.Companions[0] is { LooksAtMe: CompanionGaze.Always, StandsInMe: true } && nineAgain.Companions[1] is { LooksAtMe: CompanionGaze.Never, StandsInMe: false });
 
-        // A file from before has no such list at all.
         var before = JsonConvert.SerializeObject(new Configuration { Version = 7, DebugSetups = true, Setups = [theirs] }, Formatting.Indented, settings);
         var cut = System.Text.RegularExpressions.Regex.Replace(before, "\\s*\"Companions\": null,", string.Empty);
         var loaded = JsonConvert.DeserializeObject<Configuration>(cut, settings)!;
@@ -147,17 +133,13 @@ internal static partial class PairingChecks
         Check("companions, settings: a file from before, without any list of companions, loads with none and with its setups",
             !cut.Contains("\"Companions\"") && loaded.Companions is { Count: 0 } && loaded.Version == Configuration.CurrentVersion && loaded is { DebugSetups: true } && loaded.Setups is { Count: 1 } && loaded.Setups[0].Name == "Brio Two");
 
-        // ---- what's new: which version the user last looked at ----
-        // A first start has nothing new to it: the version that is running counts as seen, and the guide opens instead.
         Check("what's new, settings: a new user has seen the version they start with", fresh.LastSeenVersion == Changelog.Running && fresh.LastSeenVersion.Length > 0
             && !Changelog.Due(Changelog.Versions, fresh.LastSeenVersion, Changelog.Running));
 
-        // Settings from before version 10 do not say what was seen: empty, so the window shows itself once.
         Check("what's new, settings: settings from before do not say what was seen", old.LastSeenVersion.Length == 0 && fromEight.LastSeenVersion.Length == 0 && loaded.LastSeenVersion.Length == 0);
         Check("what's new, settings: and so are shown what is new once, with the newest version as the new one",
             Changelog.Versions.Count > 0 && Changelog.Due(Changelog.Versions, old.LastSeenVersion, Changelog.Versions[0].Number) && Changelog.Unseen(Changelog.Versions, old.LastSeenVersion) == 1);
 
-        // "Got it" writes the version down, and it comes back from the file.
         fromEight.LastSeenVersion = "0.13.0.0";
         var seenAgain = JsonConvert.DeserializeObject<Configuration>(JsonConvert.SerializeObject(fromEight, Formatting.Indented, settings), settings)!;
         seenAgain.Prepare();
@@ -166,7 +148,6 @@ internal static partial class PairingChecks
         nothing.Prepare();
         Check("what's new, settings: a file that says nothing there loads as not known", nothing.LastSeenVersion == string.Empty);
 
-        // ---- a new companion ----
         var game = new FakeGame();
         game.LogIn("Aria Vale");
         game.Config.DebugSetups = false;
@@ -199,7 +180,6 @@ internal static partial class PairingChecks
         Check("companions: one that is not out has no look to complain about, is nobody's target and sits nowhere",
             service.View(made) is { LookProblem: "", Targeted: false, Seated: false, StandingIn: false });
 
-        // Everything asked of one that is not out waits for the next frame and then does nothing, without an error.
         service.AskTarget(made);
         service.AskLookAgain(made);
         service.AskStayOrCome(made);
@@ -209,18 +189,15 @@ internal static partial class PairingChecks
         Check("companions: targeting, trying its look again, calling it or playing a pose on one that is not out does nothing at all",
             service.OutCount == 0 && !service.View(made).Out && service.View(made).Note.Length == 0 && game.Config.Companions!.Contains(made));
 
-        // The window has a tab of its own for them, between the scene and the user's own character; touch comes last.
         var tabs = Enum.GetNames<Entwine.Windows.MainWindow.Tab>();
-        Check($"companions: the main window's tabs are Scene, Companions, My character, Touch ({string.Join(", ", tabs)})", tabs.SequenceEqual(["Scene", "Companions", "Mine", "Touch"]));
+        Check($"companions: the main window's tabs are Scene, Companions, My character, Touch, Intimate ({string.Join(", ", tabs)})", tabs.SequenceEqual(["Scene", "Companions", "Mine", "Touch", "Intimate"]));
 
-        // Deleting is asked for and done in the next tick, like everything that touches the game.
         service.AskDelete(second);
         Check("companions: deleting waits for the game's next frame", game.Config.Companions.Contains(second));
         service.Tick();
         Check("companions: and then it is gone from the settings, its parts still saved",
             !game.Config.Companions!.Contains(second) && game.Config.Companions.Count == CompanionConfig.MaxSaved - 1 && game.Config.SavedSetup(second.Name) != null);
 
-        // ---- in the scene ----
         var scene = new FakeGame();
         scene.LogIn("Aria Vale");
         scene.Config.DebugSetups = false;
@@ -238,7 +215,6 @@ internal static partial class PairingChecks
         Check("companions, scene: while anybody else without a setup takes no part", stranger.Member.Source == SetupSource.None && ReferenceEquals(stranger.Member.Runtime.Setup, stranger.Member.NoSetup));
         Check("companions, scene: a companion counts as added by the plugin, so it is not remembered as a character the user added", companion.Member.Automatic);
 
-        // A sync plugin hands over a setup for the very place the companion is at, under its name.
         var sent = CharacterSetup.CreateDefault("Lina Faye");
         sent.Sanitize();
         sent.Hands = [];
@@ -256,7 +232,6 @@ internal static partial class PairingChecks
             companion.Member.Source == SetupSource.Debug && companion.Member.Received == null && ReferenceEquals(companion.Member.Runtime.Setup, scene.Config.SavedSetup("Lina Faye"))
             && companion.Member.Runtime.Setup.Hands!.Count == 2);
 
-        // What goes to pairs is the user's own setup and nothing else, companions or not.
         scene.Config.ShareWithPairs = true;
         var shared = scene.Deformer.LocalCodeForPairs();
         var linked = scene.Deformer.LocalCodeForLinks();
@@ -268,7 +243,6 @@ internal static partial class PairingChecks
             shared.Length > 0 && shared == plain.Deformer.LocalCodeForPairs() && linked == plain.Deformer.LocalCodeForLinks()
             && ShareCode.TryDecode(shared, out var decoded, out _) && decoded.Name != "Lina Faye");
 
-        // Taking it out again is by its own name only.
         lock (scene.Deformer.Gate)
         {
             scene.Deformer.RemoveCompanion("Brio Two");
@@ -281,7 +255,6 @@ internal static partial class PairingChecks
         Check("companions, scene: and is not kept out of it for next time", !scene.Deformer.LeftOutOfParty.Contains("Lina Faye"));
         Check("companions, scene: nor was it ever saved among the characters the user added", !(scene.Config.SceneNames ?? []).Contains("Lina Faye"));
 
-        // The emote the user's own character plays is asked for without a game: nothing, and no error.
         unsafe
         {
             Check("companions, scene: with nobody there, nobody plays an emote", scene.Deformer.EmoteOf(null).Kind == EmoteKind.None);

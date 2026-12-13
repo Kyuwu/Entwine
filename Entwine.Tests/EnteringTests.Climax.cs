@@ -11,13 +11,7 @@ using Entwine.Intimate;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The climax of intimate mode on two bodies, and what comes after it, as checks on the made-up skeletons with the
-/// real engine, the real state and the real bridge: the timeline's own numbers, the swelling bone by bone, what each
-/// body does and how fast, the same at 30, 60 and 144 frames a second, cut short every way it can be, each switch,
-/// held hands, a build-up held back, afterwards and "Again", a second round, and what travels to a pair. Run alone
-/// with "intimate checks" (and "all" to list what passes with its numbers).
-/// </summary>
+/// <summary> The climax of intimate mode on two bodies, and what comes after it, as checks on the made-up skeletons with the real engine, the real state and the real bridge. </summary>
 internal static partial class EnteringTests
 {
     public static void RunClimax(T t)
@@ -36,6 +30,7 @@ internal static partial class EnteringTests
         HandsHoldThrough(t);
         HeldBackOnBodies(t);
         AfterwardsAndAgain(t);
+        AgainBeginsSlowly(t);
         SecondRound(t);
         TwoScreensAfterAgain(t);
         EndsAfterOut(t);
@@ -49,12 +44,7 @@ internal static partial class EnteringTests
     /// <summary> From the press of "Climax" to the start of the climax, of afterwards, and to "Again", in seconds. </summary>
     private static readonly float ToClimax = Climax.Lead + Climax.BuildFor, ToAfter = ToClimax + Climax.ClimaxFor, ToAgain = ToAfter + Climax.AgainAfter;
 
-    // ---- how fast things change ----
-
-    /// <summary>
-    /// The fastest anything watched changed from one frame to the next, as a pace (per second). A move that is smooth
-    /// has the same pace at every frame rate; a jump has one that grows with the frame rate.
-    /// </summary>
+    /// <summary> The fastest anything watched changed from one frame to the next, as a pace (per second). </summary>
     private sealed class Rates
     {
         private readonly Dictionary<string, Vector3> last = new();
@@ -117,7 +107,7 @@ internal static partial class EnteringTests
 
     private static bool OfTaker(string name) => name is HeadPace or ChestPace or OpeningPace or BellyPace or LidPace or JawPace;
 
-    /// <summary> One frame's sample of everything a climax moves on the two bodies. A body that is not drawn is not sampled, nor on its first frame back. </summary>
+    /// <summary> One frame's sample of everything a climax moves on the two bodies. </summary>
     private static void Watch(Couple c, Rates rates, float dt, float at)
     {
         if (c.World.Away.Contains(c.Giver))
@@ -166,8 +156,6 @@ internal static partial class EnteringTests
         return (metres, degrees, scale);
     }
 
-    // ---- the timeline itself ----
-
     private static void ClimaxTimeline(T t)
     {
         t.Check($"climax, timeline: six pulses at {string.Join(", ", Climax.PulseAt.Select(p => F(p)))} s into it",
@@ -179,13 +167,11 @@ internal static partial class EnteringTests
         t.Check($"climax, timeline: from the press the build-up begins at {F(Climax.Lead)} s, the climax at {F(ToClimax)}, afterwards at {F(ToAfter)}, and \"Again\" shows at {F(ToAgain)}",
             MathF.Abs(Climax.Lead - 0.6f) < 1e-6f && MathF.Abs(ToClimax - 6.6f) < 1e-5f && MathF.Abs(Climax.ClimaxFor - 7.01f) < 0.006f && MathF.Abs(ToAfter - 13.61f) < 0.006f && MathF.Abs(ToAgain - 17.61f) < 0.006f);
 
-        // Each phase where it belongs, and what the bodies go by joins up across every change of phase.
         var phases = Climax.At(-0.1f, 1f).Phase == IntimatePhase.Flow && Climax.At(0f, 1f).Phase == IntimatePhase.Build && Climax.At(5.999f, 1f).Phase == IntimatePhase.Build
                      && Climax.At(6f, 1f).Phase == IntimatePhase.Climax && Climax.At(6f + Climax.ClimaxFor - 0.001f, 1f).Phase == IntimatePhase.Climax
                      && Climax.At(6f + Climax.ClimaxFor + 0.001f, 1f).Phase == IntimatePhase.After;
         t.Check("climax, timeline: going, the build-up, the climax and afterwards each where they belong", phases);
 
-        // In steps of a millisecond over half a minute: nothing the bodies go by ever steps.
         float level = 0f, beat = 0f, face = 0f, press = 0f, speed = 0f;
         var was = Climax.At(-1f, 0.75f);
         for (var ms = -999; ms <= 30_000; ms++)
@@ -217,20 +203,17 @@ internal static partial class EnteringTests
         t.Check("climax, timeline: played through, the six pulses come once each, in order, each weaker than the one before",
             pulses.SequenceEqual([0, 1, 2, 3, 4, 5]) && strengths.Zip(strengths.Skip(1), (a, b) => a > b).All(x => x));
 
-        // What a body does with a pulse: up in a fifth of a second, over before the next one.
         var top = Enumerable.Range(0, 800).Max(ms => Climax.Beat(ms / 1000f));
         var steepest = Enumerable.Range(0, 800).Max(ms => MathF.Abs(Climax.Beat((ms + 1) / 1000f) - Climax.Beat(ms / 1000f)) * 1000f);
         t.Check($"climax, timeline: a body's part in a pulse comes in {F(Climax.BeatRise)} s and is over after {F(Climax.BeatFor)} s, before the next pulse ({F(steepest, "F1")} a second at its quickest)",
             MathF.Abs(top - 1f) < 1e-3f && Climax.Beat(0f) == 0f && Climax.Beat(Climax.BeatFor) == 0f && Climax.BeatFor < Climax.FirstGap && steepest < 7.6f);
 
-        // The speed: up through the build-up, all but still through the pulses, slow afterwards.
         var build = Climax.At(Climax.BuildRamp, 1f).Speed;
         var held = Climax.At(6f + 1f, 1f).Speed;
         var after = Climax.At(6f + Climax.ClimaxFor + Climax.AfterEase, 1f).Speed;
         t.Check($"climax, timeline: the speed goes up to x{F(build)} in the build-up, down to x{F(held)} for the pulses, and is x{F(after)} afterwards",
             MathF.Abs(build - 1.6f) < 1e-4f && MathF.Abs(held - Climax.HoldSpeed) < 1e-4f && MathF.Abs(after - Climax.AfterSpeed) < 1e-4f && Climax.AfterSpeed < IntimatePace.Speeds[0]);
 
-        // The breath after: deep and quick at first, gone after twenty seconds.
         float early = 0f, late = 0f;
         for (var ms = 0; ms < 3000; ms++)
             early = MathF.Max(early, Climax.Breath(ms / 1000f));
@@ -240,19 +223,14 @@ internal static partial class EnteringTests
             early is > 1.8f and <= Climax.BreathTurn && late is > 0.2f and < 0.9f && Climax.Breath(0f) == 0f && Climax.Breath(Climax.BreathFor) == 0f && Climax.Breath(25f) == 0f && Climax.Breath(-1f) == 0f);
     }
 
-    /// <summary>
-    /// The six moments the climax sound plays: when the swelling of each pulse is at the tip. Only the numbers and where
-    /// they come from (Climax.PulseAt and Climax.TipAt).
-    /// </summary>
+    /// <summary> The six moments the climax sound plays: when the swelling of each pulse is at the tip. </summary>
     private static void ClimaxCueMoments(T t)
     {
-        // The list 7.60, 8.35, 9.20, 10.20, 11.33, 12.65 was read off a run at 60 fps, so each is a frame or two late.
         var after = Climax.PulseAt.Select(p => ToClimax + p + Climax.TipAt).ToArray();
         t.Check($"climax, cues: the swelling is at the tip {string.Join(", ", after.Select(a => F(a)))} s after the press",
             after.Zip([7.57f, 8.32f, 9.18f, 10.17f, 11.31f, 12.63f], (a, b) => MathF.Abs(a - b)).All(d => d < 0.006f)
             && after.Zip([7.60f, 8.35f, 9.20f, 10.20f, 11.33f, 12.65f], (a, b) => b - a).All(d => d is > 0f and < 0.035f));
 
-        // That moment is where the swelling really is at the tip: the plug is at its thickest there right then.
         var best = 0f;
         var bestAt = 0f;
         for (var ms = 0; ms <= 600; ms++)
@@ -265,7 +243,6 @@ internal static partial class EnteringTests
         t.Check($"climax, cues: that is when the tip is at its thickest ({F(bestAt, "F3")} s into a pulse, +{(best - 1f) * 100f:F0} %), within the pulse's {F(Climax.PulseFor)} s",
             MathF.Abs(Climax.WaveAt(Climax.TipAt) - 1f) < 1e-5f && MathF.Abs(bestAt - Climax.TipAt) < 0.012f && Climax.TipAt < Climax.PulseFor);
 
-        // As a run sees them: each pulse's tip moment falls in exactly one frame, at every frame rate.
         foreach (var fps in FrameRates)
         {
             var run = new IntimateRun { Fps = fps }.Begin();
@@ -288,8 +265,6 @@ internal static partial class EnteringTests
         }
     }
 
-    // ---- the swelling, bone by bone ----
-
     private static void PumpBoneByBone(T t)
     {
         const float dt = 1f / 60f;
@@ -306,6 +281,8 @@ internal static partial class EnteringTests
         var peakAt = new float[6][];
         for (var k = 0; k < 6; k++)
             (peak[k], peakAt[k]) = (new float[6], new float[6]);
+        var hangs = Vector3.Distance(c.Giver.Rest("iv_kougan_l").Pos, c.Giver.Rest("iv_ochinko_a").Pos);
+        var (drawn, tight) = (new float[6], Enumerable.Repeat(1f, 6).ToArray());
         c.Until(() => c.State.Now.Phase == IntimatePhase.After, dt, 10f, () =>
         {
             var now = c.State.Now.Climax;
@@ -315,7 +292,17 @@ internal static partial class EnteringTests
                 if (now.Pulse >= 0 && across > peak[now.Pulse][i])
                     (peak[now.Pulse][i], peakAt[now.Pulse][i]) = (across, now.PulseTau);
             }
+
+            if (now.Pulse >= 0)
+            {
+                var ball = c.Giver.Now("iv_kougan_l");
+                drawn[now.Pulse] = MathF.Max(drawn[now.Pulse], (hangs - Vector3.Distance(ball.Pos, c.Giver.Now("iv_ochinko_a").Pos)) * 1000f);
+                tight[now.Pulse] = MathF.Min(tight[now.Pulse], MathF.Min(ball.Scale.X, MathF.Min(ball.Scale.Y, ball.Scale.Z)));
+            }
         });
+
+        t.Check($"climax, plug: the balls pulse with it: with each pulse they draw up toward the base ({string.Join(", ", drawn.Select(d => F(d, "F1")))} mm) and draw together ({string.Join(", ", tight.Select(g => $"{(1f - g) * 100f:F0}"))} % smaller), each pulse less than the one before",
+            drawn[0] is > 7f and < 9.5f && tight[0] is > 0.85f and < 0.89f && Enumerable.Range(1, 5).All(k => drawn[k] < drawn[k - 1] - 0.3f && tight[k] > tight[k - 1] + 0.005f) && tight[5] < 0.97f);
 
         string Percents(float[] girths) => string.Join("/", girths.Select(g => $"{(g - 1f) * 100f:F0}"));
         t.Check($"climax, plug: with the first pulse each bone swells to +{Percents(peak[0])} % (base to tip)", peak[0].All(g => g is > 1.29f and < 1.335f));
@@ -324,8 +311,6 @@ internal static partial class EnteringTests
             Enumerable.Range(0, 6).All(i => Enumerable.Range(1, 5).All(k => peak[k][i] < peak[k - 1][i] - 0.02f)));
         t.Check($"climax, plug: the swelling travels from the base to the tip (each bone at its thickest {string.Join(", ", peakAt[0].Select(a => F(a)))} s into the pulse)",
             Enumerable.Range(1, 5).All(i => peakAt[0][i] > peakAt[0][i - 1] + 0.02f) && peakAt[0][0] < 0.2f && peakAt[0][5] > 0.4f && peakAt[0][5] < Climax.TipAt + 0.02f);
-        // The same climax with the swelling and without it (its body's "Climax" off), both without the push of the
-        // hips: every bone of the plug is where it is without, frame for frame, and none is any longer.
         using var with = new Couple(tremble: false);
         using var without = new Couple(tremble: false);
         (with.A.Setup.Reacts, without.A.Setup.Reacts, without.A.Setup.Climax) = (false, false, false);
@@ -352,8 +337,6 @@ internal static partial class EnteringTests
             finite && swollen > 0.29f && length < 1e-5f && apart < 1e-5f && along < 1e-6f);
     }
 
-    // ---- what the two bodies do ----
-
     private static void BodiesInTheClimax(T t)
     {
         const float dt = 1f / 60f;
@@ -369,7 +352,6 @@ internal static partial class EnteringTests
         var rates = new Rates();
         void Sample() => Watch(c, rates, dt, (float)(c.Seconds - pressed));
 
-        // The build-up: no pulse, nothing pushed, the back and the trembling on their way.
         float buildHips = 0f, buildGirth = 0f;
         var buildPulse = false;
         c.Until(() => c.State.Now.Phase == IntimatePhase.Climax, dt, 10f, () =>
@@ -382,7 +364,6 @@ internal static partial class EnteringTests
         t.Check($"climax, bodies: through the build-up no pulse comes and no hips push (the back {F(Turned(c.Taker, "j_sebo_b") - before.Arch, "F1")} degrees further, the trembling {F(c.B.React.Excite)} from {F(before.Excite)})",
             !buildPulse && buildHips == 0f && buildGirth < 1.04f && Turned(c.Taker, "j_sebo_b") > before.Arch + 1.5f && c.B.React.Excite > before.Excite + 0.15f);
 
-        // The pulses.
         var most = new (float Hips, float Opening, float Belly, float Bulge, float Arch, float Shiver)[6];
         var shivers = 0;
         float lastShiver = 0f, lastShiverTime = 0f;
@@ -410,11 +391,9 @@ internal static partial class EnteringTests
             most.All(m => m.Arch > before.Arch + 3f && m.Arch < before.Arch + 12f) && shivers == 6 && MathF.Abs(most[0].Shiver - LinkEngine.ClimaxShiver) < 0.01f && most[5].Shiver < most[0].Shiver * 0.5f);
         t.Check($"climax, bodies: an excited body trembles more ({F(c.B.React.Excite)} from {F(before.Excite)})", c.B.React.Excite > before.Excite + 0.4f);
 
-        // How fast: what reads as a body tensing, not as a jolt.
         t.Check($"climax, bodies: the head of the one entered goes no faster than {F(rates.Of(HeadPace), "F0")} mm a second, the hips of the other {F(rates.Of(HipsPace), "F0")} mm a second, the chest {F(rates.Of(ChestPace), "F1")} degrees a second",
             rates.Of(HeadPace) is > 20f and < 125f && rates.Of(HipsPace) is > 20f and < 65f && rates.Of(ChestPace) is > 3f and < 25f);
 
-        // Afterwards: the breath.
         var afterBegan = c.Seconds;
         float low = 1000f, high = 0f;
         c.Run(3f, dt, () => (low, high) = (MathF.Min(low, Turned(c.Taker, "j_sebo_b")), MathF.Max(high, Turned(c.Taker, "j_sebo_b"))));
@@ -445,7 +424,6 @@ internal static partial class EnteringTests
         t.Check($"climax, faces: the other has the eyes shut (lids {F(both.OtherLid, "F1")} mm down, eyes not turned, {F(both.OtherEye, "F1")}) and the mouth a little open ({F(both.OtherJaw, "F1")} degrees)",
             both.OtherLid > 3.3f && both.OtherEye < 0.1f && both.OtherJaw is > 4f and < 8f);
 
-        // Each character's own switch: the face it had chosen stays, the rest of the climax shows.
         var without = Faces(c => c.B.Setup.ClimaxFace = false);
         t.Check($"climax, faces: with its \"Climax face\" off the one entered keeps the face it chose (eyes {F(without.Eye, "F1")} degrees, jaw {F(without.Jaw, "F1")}), the other still makes its own (lids {F(without.OtherLid, "F1")} mm)",
             without.Eye < 0.1f && without.Jaw is > 3f and < 5f && without.OtherLid > 3.3f);
@@ -456,7 +434,6 @@ internal static partial class EnteringTests
 
     private static void NothingLeftAfter(T t)
     {
-        // The same two twice, the second time without the climax; and without the trembling, which never repeats.
         const float dt = 1f / 60f;
         using var c = new Couple(tremble: false).Begin(dt);
         using var twin = new Couple(tremble: false).Begin(dt);
@@ -530,8 +507,6 @@ internal static partial class EnteringTests
         _ = usual.Lid;
     }
 
-    // ---- the same at every frame rate ----
-
     private static void SameAtEveryFrameRate(T t)
     {
         var all = new List<Rates>();
@@ -549,7 +524,6 @@ internal static partial class EnteringTests
             float pushed = 0f, swollen = 0f;
             void Sample()
             {
-                // The frame just played was stepped a frame's time before where the clock is now.
                 var at = double.IsNaN(pressed) ? 0f : (float)(c.Seconds - pressed) - dt;
                 Watch(c, rates, dt, at);
                 var pulse = c.State.Now.Climax.Pulse;
@@ -560,7 +534,6 @@ internal static partial class EnteringTests
                 swollen = MathF.Max(swollen, c.Girth(2));
             }
 
-            // Two changes of pace, the climax, afterwards, "Again", and leaving.
             c.Press(IntimateButton.Slower);
             c.Run(1.5f, dt, Sample);
             c.Press(IntimateButton.Slower);
@@ -584,8 +557,6 @@ internal static partial class EnteringTests
         t.Check($"climax, frame rates: as far each time (hips {string.Join(", ", hips.Select(h => F(h, "F2")))} mm, the swelling +{string.Join(", ", girth.Select(g => $"{(g - 1f) * 100f:F1}"))} %)",
             hips.Max() - hips.Min() < 0.15f && girth.Max() - girth.Min() < 0.012f);
 
-        // A jump would be nearly five times as fast at 144 fps as at 30; a smooth move is as fast at both, but for what
-        // a frame of 33 ms misses of a move that takes a tenth of a second.
         foreach (var name in all[0].Names)
         {
             var paces = all.Select(r => r.Of(name)).ToArray();
@@ -611,12 +582,7 @@ internal static partial class EnteringTests
         _ => 3.5f,
     };
 
-    // ---- cut short ----
-
-    /// <summary>
-    /// The fastest each thing may go as a climax is cut short: what a body does anyway when its reactions, its face and
-    /// its opening go for a one-off emote or with adult content, within some 0.45 s. Still a move, never a jump.
-    /// </summary>
+    /// <summary> The fastest each thing may go as a climax is cut short: what a body does anyway when its reactions. </summary>
     private static float MostCut(string name) => name switch
     {
         HipsPace => 150f,
@@ -644,9 +610,6 @@ internal static partial class EnteringTests
                 using var c = new Couple().Begin(dt);
                 c.Press(IntimateButton.Climax);
 
-                // A quarter of a second into the first pulse, the swelling on its way and the hips pushing; and at the
-                // same moment at every frame rate (a sixth of a second is a whole number of frames at 30, 60 and
-                // 144), so the last frame before the cut shows the same of the pulse at each.
                 c.Run(7f + 1f / 3f, dt);
                 c.Frame(dt);
                 var tau = c.State.Now.Climax.PulseTau;
@@ -726,9 +689,6 @@ internal static partial class EnteringTests
 
             t.Check($"climax, cut short by {how}: what follows is as it should be ({ends[1]})", good);
 
-            // A jump is one frame's work: 2.4 times as fast at 144 fps as at 60. What is eased, however quick (an
-            // opening follows its plug within 0.06 s), is about as fast at both; at 30 fps a frame is too long to
-            // tell, so that run only has to stay under what a body does anyway.
             var worst = string.Empty;
             var worstRatio = 0f;
             var wrong = new List<string>();
@@ -754,8 +714,6 @@ internal static partial class EnteringTests
                     + $"jaw {string.Join(", ", all.Select(r => F(r.Of(JawPace), "F0")))} deg/s{(wrong.Count > 0 ? "; WRONG: " + string.Join("; ", wrong.Distinct()) : string.Empty)})", wrong.Count == 0);
         }
     }
-
-    // ---- each switch ----
 
     private static void ReactionSwitches(T t)
     {
@@ -803,7 +761,6 @@ internal static partial class EnteringTests
         t.Check($"climax, switches: \"Opens up\" off: the sides of the opening are left where they are ({F(shut.Before, "F2")} mm before, +{F(shut.Opening, "F2")} with a pulse), the belly still swells (+{F(shut.Belly, "F1")} mm)",
             MathF.Abs(shut.Before) < 0.01f && MathF.Abs(shut.Opening) < 0.01f && shut.Belly > 4f);
 
-        // "Climax" off for one of the two: that body shows nothing of it, the other all of its own part.
         var withoutOther = Play(c => c.A.Setup.Climax = false);
         t.Check($"climax, switches: \"Climax\" off on the one whose plug it is: no swelling (+{withoutOther.Girth * 100f:F1} %), no push ({F(withoutOther.Hips, "F2")} mm), its own face ({F(withoutOther.OtherLid, "F1")} mm); "
                 + $"the one entered still arches (+{F(withoutOther.Arch, "F1")} degrees) and makes the face ({F(withoutOther.Eye, "F1")} degrees)",
@@ -812,7 +769,6 @@ internal static partial class EnteringTests
         t.Check($"climax, switches: \"Climax\" off on the one entered: no arch (+{F(without.Arch, "F2")}), no shiver, no face ({F(without.Eye, "F2")} degrees); the plug in it still swells (+{without.Girth * 100f:F0} %) and its opening goes round it (+{F(without.Opening, "F1")} mm)",
             without.Arch < 1.3f && without.Shiver == 0f && without.Eye < 0.1f && without.Excite < 0.1f && without.Girth > 0.29f && without.Hips > 18f && without.Opening > 3f);
 
-        // Switched off in the middle of a pulse, it goes within a moment and never in one frame.
         foreach (var fps in new[] { 60f, 144f })
         {
             var step = 1f / fps;
@@ -844,7 +800,6 @@ internal static partial class EnteringTests
             var depth = c.A.Plugs[0].Depth;
             c.Press(IntimateButton.Climax);
 
-            // Between two pulses, so the jaw is as the plug alone has it.
             c.Until(() => c.State.Now.Phase == IntimatePhase.Climax && c.State.Now.Climax.Pulse < 0 && c.State.Times(c.Micros).StageTime > Climax.PulseAt[0] + Climax.PulseFor + 0.05f, dt, 12f);
             return (TurnedAgainst(c.Taker, "j_f_ago", "j_f_face", 1), TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1), FaceOff(c.Taker, "j_f_ulip_01_l") * 1000f, c.State.Active, depth);
         }
@@ -856,8 +811,6 @@ internal static partial class EnteringTests
             with.Jaw > 5f && MathF.Abs(with.Jaw - without.Jaw) < 0.05f && MathF.Abs(with.Lip - without.Lip) < 0.02f);
         t.Check($"climax, mouth busy: the eyes still roll up ({F(with.Eye, "F1")} degrees, {F(without.Eye, "F1")} without)", with.Eye > 9f && without.Eye < 0.1f);
     }
-
-    // ---- held hands ----
 
     private static void HandsHoldThrough(T t)
     {
@@ -900,13 +853,10 @@ internal static partial class EnteringTests
         }
     }
 
-    // ---- a build-up held back ----
-
     private static void HeldBackOnBodies(T t)
     {
         foreach (var fps in FrameRates)
         {
-            // The same two twice, the second time without any press; and without the trembling, which never repeats.
             var dt = 1f / fps;
             using var c = new Couple(tremble: false).Begin(dt);
             using var twin = new Couple(tremble: false).Begin(dt);
@@ -948,8 +898,6 @@ internal static partial class EnteringTests
         }
     }
 
-    // ---- afterwards, and again ----
-
     private static void AfterwardsAndAgain(T t)
     {
         foreach (var fps in FrameRates)
@@ -974,7 +922,6 @@ internal static partial class EnteringTests
                 MathF.Abs(picked - 0.75f) < 0.01f && MathF.Abs(slow - Climax.AfterSpeed) < 0.01f && stays == Climax.AfterSpeed && !early && MathF.Abs(ready - Climax.AgainAfter) < frame
                 && c.State.Now.Phase == IntimatePhase.After && c.State.Now is { MaySlower: false, MayFaster: false, MayClimax: false });
 
-            // "Again": back to the pace picked within two seconds, and the bodies go on settling as if nothing was pressed.
             var rates = new Rates();
             Watch(c, rates, dt, 0f);
             var breath = c.B.Climax.Breath;
@@ -990,14 +937,14 @@ internal static partial class EnteringTests
             });
             var back = c.State.Speed;
             c.Run(1f, dt, () => Watch(c, rates, dt, at += dt));
-            t.Check($"again at {fps:F0} fps: the round starts over: back at the pace picked two seconds later (x{F(back)}, x{F(c.State.Speed)} a second after that, picked x{F(picked)}), \"Climax\" resting",
-                again && c.State.Now.Phase == IntimatePhase.Flow && MathF.Abs(back - picked) < 0.03f && MathF.Abs(c.State.Speed - IntimatePace.Speeds[2]) < 0.005f && c.State.Flow.Step == 2
+            var slowly = IntimatePace.Of(IntimatePace.Again);
+            t.Check($"again at {fps:F0} fps: the round starts over slowly, not at the pace picked before the climax: x{F(back)} two seconds later, x{F(c.State.Speed)} a second after that (picked before: x{F(picked)}), \"Climax\" resting",
+                again && slowly < picked - 0.1f && c.State.Now.Phase == IntimatePhase.Flow && MathF.Abs(back - slowly) < 0.03f && MathF.Abs(c.State.Speed - slowly) < 0.005f && c.State.Flow.Step == IntimatePace.Again
                 && c.State.Now is { MayClimax: false, MaySlower: true, MayFaster: true, MayAgain: false } && c.State.LastDid == IntimateDid.Again);
             t.Check($"again at {fps:F0} fps: the breath goes on through the press ({F(breath, "F3")} then {F(breathNext, "F3")} degrees) and no body steps (chest {F(rates.Of(ChestPace), "F1")} deg/s, head {F(rates.Of(HeadPace), "F0")} mm/s, "
                     + $"belly {F(rates.Of(BellyPace), "F1")} mm/s, speed {F(rates.Of(SpeedPace))} x/s)",
                 breath > 0f && breathNext > 0f && MathF.Abs(breathNext - breath) < 12f * dt && rates.Of(ChestPace) < 25f && rates.Of(HeadPace) < 125f && rates.Of(BellyPace) < 85f && rates.Of(SpeedPace) < 1f);
 
-            // "Climax" may be pressed again ten seconds after "Again".
             var wait = (float)c.Seconds;
             var tooSoon = c.Press(IntimateButton.Climax);
             c.Until(() => c.State.Now.MayClimax, dt, 15f);
@@ -1009,18 +956,49 @@ internal static partial class EnteringTests
     /// <summary> One frame of a round, as far as a second round has to match it. </summary>
     private readonly record struct RoundFrame(IntimatePhase Phase, int Pulse, float Speed, float Girth, float Tip, float Hips, float Opening, float Belly, float Arch, float Eye, float OtherLid, float Toy, string Buttons);
 
+    /// <summary> "Again" begins the new round slowly, whatever the pace was before the climax, for the partner too. </summary>
+    private static void AgainBeginsSlowly(T t)
+    {
+        (int Before, int After, int Partner, bool Pressed) Round(IntimateButton button, int presses)
+        {
+            var (flow, other) = (new IntimateFlow(), new IntimateFlow());
+            long now = 1_000_000;
+            for (var i = 0; i < presses; i++)
+                flow.Press(button, now);
+            var before = flow.Step;
+            flow.Press(IntimateButton.Climax, now);
+            other.Merge(flow.Share(now), now, true);
+            now += (long)((ToAgain + 0.5) * 1_000_000.0);
+            var pressed = flow.Press(IntimateButton.Again, now);
+            other.Merge(flow.Share(now), now, true);
+            return (before, flow.Step, other.Step, pressed);
+        }
+
+        var fastest = Round(IntimateButton.Faster, 3);
+        var usual = Round(IntimateButton.Faster, 0);
+        var slow = Round(IntimateButton.Slower, 2);
+        var slowest = Round(IntimateButton.Slower, 3);
+        string Name(int step) => IntimatePace.Labels[step];
+        t.Check($"again: the new round begins at {Name(IntimatePace.Again)}, not at the pace before the climax: after {Name(fastest.Before)} it is {Name(fastest.After)}, after {Name(usual.Before)} {Name(usual.After)}, after {Name(slow.Before)} {Name(slow.After)}",
+            fastest is { Before: IntimatePace.Top, After: IntimatePace.Again, Pressed: true } && usual is { Before: IntimatePace.Start, After: IntimatePace.Again } && slow is { Before: IntimatePace.Again, After: IntimatePace.Again }
+            && IntimatePace.Of(IntimatePace.Again) < IntimatePace.Of(IntimatePace.Start));
+        t.Check($"again: a pace slower than that stays as it was (after {Name(slowest.Before)} it is {Name(slowest.After)})", slowest is { Before: 0, After: 0, Pressed: true });
+        t.Check("again: the partner's screen begins at the same pace", fastest.Partner == fastest.After && usual.Partner == usual.After && slowest.Partner == slowest.After);
+    }
+
     private static void SecondRound(T t)
     {
         foreach (var fps in new[] { 60f, 144f })
         {
             var dt = 1f / fps;
             using var c = new Couple(tremble: false).Begin(dt);
-            c.Press(IntimateButton.Slower);
+
+            while (c.State.Flow.Step > IntimatePace.Again)
+                c.Press(IntimateButton.Slower);
             c.Run(3f, dt);
 
             List<RoundFrame> Round()
             {
-                // Pressed between two frames, as a press is: no part of the round begins exactly on a frame.
                 var frames = new List<RoundFrame>();
                 c.Press(IntimateButton.Climax, earlier: 3000);
                 c.Run(ToAgain + 0.5f, dt, () =>
@@ -1057,8 +1035,6 @@ internal static partial class EnteringTests
 
             var first = Round();
 
-            // As soon as "Climax" does something again: ten seconds after "Again", with the last of the first round's
-            // breath and of what it left in the belly still fading.
             c.Until(() => c.State.Now.MayClimax, dt, 15f);
             var second = Round();
             var soon = Compare(first, second);
@@ -1068,7 +1044,6 @@ internal static partial class EnteringTests
                     + $"belly {soon.Belly:F2} mm, arch {soon.Arch:F2} degrees, faces {soon.Face:F2})",
                 soon.Girth < 0.002f && soon.Hips < 0.02f && soon.Opening < 0.05f && soon.Belly < 0.8f && soon.Arch < 0.4f && soon.Face < 0.15f);
 
-            // With nothing left of the round before, a round is the same in every number.
             c.Run(Climax.BreathFor, dt);
             var third = Round();
             var later = Compare(second, third);
@@ -1081,10 +1056,7 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary>
-    /// Two screens of the same couple, each with its own state and its own clock, telling each other as pairing will:
-    /// at once after a press and once a second, each message heard a moment later.
-    /// </summary>
+    /// <summary> Two screens of the same couple, each with its own state and its own clock, telling each other as pairing will. </summary>
     private static void TwoScreensAfterAgain(T t)
     {
         foreach (var (delay, unknown) in new[] { (100, 30), (400, 120), (900, 400) })
@@ -1134,7 +1106,6 @@ internal static partial class EnteringTests
                         continue;
                     }
 
-                    // The age the mailbox tells is short of the truth by what it cannot know of the way there.
                     var age = ms - mail[i].WrittenAt - unknown;
                     if (mail[i].ToB)
                         b.Hear(mail[i].Says, mail[i].Said, nowB - age * 1000L, theirsWinsTies: true, nowB);
@@ -1146,7 +1117,6 @@ internal static partial class EnteringTests
                 if (!a.Active || !b.Active)
                     continue;
 
-                // Apart only for as long as a message is on its way.
                 if (a.Now.Phase != b.Now.Phase)
                 {
                     phasesApart++;
@@ -1164,8 +1134,8 @@ internal static partial class EnteringTests
             }
 
             var most = 6 * (delay + 2 * unknown + 40);
-            t.Check($"two screens, mailbox {delay} ms ({unknown} ms of it unknown): slower, a climax, \"Again\" by the other and a second climax all go through on both (pressed {string.Join(",", took)})",
-                took.Count == 4 && took.All(x => x) && a.Flow.Rev == 4 && b.Flow.Rev == 4 && a.Flow.Step == 2 && b.Flow.Step == 2 && a.InStep(until * 1000L) && b.InStep(until * 1000L + offsetB)
+            t.Check($"two screens, mailbox {delay} ms ({unknown} ms of it unknown): slower, a climax, \"Again\" by the other and a second climax all go through on both, at the slow pace \"Again\" begins at (pressed {string.Join(",", took)})",
+                took.Count == 4 && took.All(x => x) && a.Flow.Rev == 4 && b.Flow.Rev == 4 && a.Flow.Step == IntimatePace.Again && b.Flow.Step == IntimatePace.Again && a.InStep(until * 1000L) && b.InStep(until * 1000L + offsetB)
                 && a.LastBy == IntimateWho.Partner && b.LastBy == IntimateWho.Me && a.LastDid == IntimateDid.Climax);
             t.Check($"two screens, mailbox {delay} ms: they are in different parts of it only while a message is on its way ({phasesApart} ms in all, {stepsApart} ms on different paces), "
                     + $"and in the second climax the two are {pulseApart:F0} ms apart at the most (speed x{speedApart:F3})",
@@ -1182,7 +1152,6 @@ internal static partial class EnteringTests
             using var c = new Couple().Begin(dt);
             c.Press(IntimateButton.Climax);
 
-            // Out during the climax: it plays through, and being out only counts from its end.
             c.Until(() => c.State.Now.Climax.Pulse == 2, dt, 15f);
             c.GlideTo(0.04f, 0.40f, 1f, dt);
             var pulses = new HashSet<int>();
@@ -1197,7 +1166,6 @@ internal static partial class EnteringTests
             t.Check($"ends at {fps:F0} fps: and both bodies are as the animation has them once it has faded", c.State.Shown == 0f && c.Giver.PoseIsUntouched(out _) && c.Taker.PoseIsUntouched(out _));
         }
 
-        // Out after "Again": the usual six seconds.
         {
             const float dt = 1f / 60f;
             using var c = new Couple().Begin(dt);
@@ -1218,14 +1186,11 @@ internal static partial class EnteringTests
         }
     }
 
-    // ---- a partner whose own screen has no intimate mode ----
-
     private static void PartnerWithoutTheMode(T t)
     {
         const float dt = 1f / 60f;
         foreach (var ownGives in new[] { false, true })
         {
-            // Nothing is ever heard from the partner's screen: an older Entwine, or their switch off.
             using var c = new Couple(ownGives).Begin(dt);
             c.Run(1f, dt);
             var arch = Turned(c.Taker, "j_sebo_b");
@@ -1247,17 +1212,11 @@ internal static partial class EnteringTests
         }
     }
 
-    // ---- the pace on Entwine's own motion ----
-
-    /// <summary>
-    /// With no looping animation to slow or speed up (or no way to), the pace still sets what Entwine itself moves:
-    /// how fast an excited body trembles and breathes, and, where that is switched on, the hips rocking by themselves.
-    /// </summary>
+    /// <summary> With no looping animation to slow or speed up (or no way to), the pace still sets what Entwine itself moves. </summary>
     private static void PaceMovesTheBodies(T t)
     {
         const float dt = 1f / 60f;
 
-        // The trembling and its breath: a little slower or faster with each pace, never a different amount.
         {
             using var c = new Couple().Begin(dt);
             for (var k = 0; k < 4; k++)
@@ -1288,7 +1247,6 @@ internal static partial class EnteringTests
             t.Check($"pace, own motion: quicker in the build-up (x{F(fast)}), slowest while the two hold still for the pulses (x{F(c.B.Climax.Rate)})", fast is > 1.2f and <= 1.25f && MathF.Abs(c.B.Climax.Rate - 0.7f) < 0.005f);
         }
 
-        // The rocking: off unless switched on; then only while nothing loops, and as fast as the pace says.
         {
             using var off = new Couple(tremble: false).Begin(dt, to: 0.075f);
             var moved = 0f;
@@ -1309,7 +1267,6 @@ internal static partial class EnteringTests
                     c.Press(IntimateButton.Faster);
                 c.Run(3f, dt);
 
-                // How many times a second the hips go in and out: half of how far they travel, by how far a stroke goes.
                 float path = 0f, most = 0f, last = c.Hips();
                 const float watch = 20f;
                 c.Run(watch, dt, () =>
@@ -1330,7 +1287,6 @@ internal static partial class EnteringTests
                 strokes.Zip(expected, (a, b) => MathF.Abs(a - b) / b).All(d => d < 0.06f) && reach.All(r => MathF.Abs(r - IntimateState.RockDepth * 1000f) < 1f)
                 && fastest < 100f * IntimatePace.Speeds[^1] / 1.30f);
 
-            // Through the pulses it all but stops; with a looping animation playing it is the animation's to move.
             c.Press(IntimateButton.Climax);
             c.Until(() => c.State.Now.Climax.Pulse == 2, dt, 15f);
             var before = c.A.Climax.Rock;
@@ -1345,8 +1301,6 @@ internal static partial class EnteringTests
                 held < 20f && c.A.Climax.Rock == 0f && c.Hips() == 0f && c.State.Active);
         }
     }
-
-    // ---- what travels to a pair ----
 
     /// <summary> A setup as Entwine 0.19 reads a code: a few of the settings it knew, and none of the climax's. </summary>
     private sealed class SetupOf019
@@ -1390,13 +1344,11 @@ internal static partial class EnteringTests
         t.Check("climax, settings: with adult content off nothing of them goes out: the code is as a new setup's", ok && everyday is { Climax: true, ClimaxFace: true, ClimaxStrength: 1f }
                                                                                                                 && SameSettings(ShareCode.EncodeForPairs(mine, adult: false), plain));
 
-        // A code from before the mode: the body takes part, as a new one does.
         var old = Strip(ShareCode.EncodeForPairs(mine), "Climax", "ClimaxFace", "ClimaxStrength");
         ok = ShareCode.TryDecode(old, out var before, out _);
         t.Check("climax, settings: a setup from before the mode takes part, with the face, at the usual strength",
             ok && !Encoding.UTF8.GetString(JsonOf(old)).Contains("Climax", StringComparison.Ordinal) && before is { Climax: true, ClimaxFace: true, ClimaxStrength: 1f, Excited: true, Expression: "bliss" });
 
-        // Entwine 0.19 reads the new code as it reads any: what it does not know it skips.
         var json = JsonOf(code);
         SetupOf019? read = null;
         string? problem = null;
@@ -1419,7 +1371,6 @@ internal static partial class EnteringTests
         small.Sanitize();
         t.Check("climax, settings: a strength that makes no sense is put right", odd.ClimaxStrength == 1f && big.ClimaxStrength == CharacterSetup.MaxClimaxStrength && small.ClimaxStrength == 0f);
 
-        // A pair's own choice counts on this screen: their body, set to take no part, shows nothing of it here.
         const float dt = 1f / 60f;
         using var c = new Couple(ownGives: true).Begin(dt);
         c.B.Kin = Kin.Pair;
@@ -1441,7 +1392,7 @@ internal static partial class EnteringTests
             c.State.Active && eye < 0.1f && further < 1.3f && girth > 0.29f);
     }
 
-    /// <summary> Two codes say the same of the climax's three settings. A code that leaves one out says "as it comes": that is how one goes out that nobody changed. </summary>
+    /// <summary> Two codes say the same of the climax's three settings. </summary>
     private static bool SameSettings(string a, string b)
     {
         using var first = JsonDocument.Parse(JsonOf(a));

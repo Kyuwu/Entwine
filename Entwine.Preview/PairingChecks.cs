@@ -8,11 +8,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// Pairing checked with the whole plugin put together, twice: two players' plugins, each with its own settings
-/// and scene, sharing one mailbox in memory. The offline tests cover the parts underneath; this covers the part
-/// that runs in the game and decides whose setup ends up on which character.
-/// </summary>
+/// <summary> Pairing checked with the whole plugin put together, twice: two players' plugins, each with its own settings and scene, sharing one mailbox in memory. </summary>
 internal static partial class PairingChecks
 {
     private const int MiraAt = 12;
@@ -55,7 +51,6 @@ internal static partial class PairingChecks
 
     private static bool Pair(FakeGame a, FakeGame b)
     {
-        // Pressing Pair is the yes: once the keys have crossed, each side makes the pair by itself.
         var started = a.Pairing.StartPairing() & b.Pairing.StartPairing();
         return started
                && Until(a, b, () => a.Pairing.JustPaired.Length > 0 && b.Pairing.JustPaired.Length > 0)
@@ -72,7 +67,6 @@ internal static partial class PairingChecks
 
     public static int Failed => failed;
 
-    /// <param name="only"> The parts to run, of <see cref="Parts"/>; null for all of them, with the summary line after. </param>
     public static int Run(string[]? only = null)
     {
         bool Wanted(string part)
@@ -134,8 +128,6 @@ internal static partial class PairingChecks
 
     private static void SettingsChecks()
     {
-        // Not pairing, but the whole plugin's settings: adult content is off for a new user, and stays on for one
-        // whose settings are from before the switch.
         var fresh = new Configuration();
         fresh.Prepare();
         var older = new Configuration { Version = 3 };
@@ -146,7 +138,6 @@ internal static partial class PairingChecks
         byHand.Prepare();
         Check("settings: setting up other characters by hand starts off, and goes off once for older settings", !fresh.DebugSetups && !byHand.DebugSetups);
 
-        // Every place others may touch is on from the start, for everything a hand may do.
         var open = new Configuration();
         open.Prepare();
         var mine = open.SetupFor("Somebody New");
@@ -155,6 +146,20 @@ internal static partial class PairingChecks
                 && Entwine.Deform.PartTemplates.Allows(mine, place.Id, Entwine.Deform.Allow.Grab) && Entwine.Deform.PartTemplates.Allows(mine, place.Id, Entwine.Deform.Allow.Pet)));
         Check("settings: with adult content off, none of the adult places goes to pairs",
             ShareCode.TryDecode(ShareCode.EncodeForPairs(mine, adult: false), out var shown, out _) && shown.Spots!.Count > 0 && shown.Spots.TrueForAll(spot => !Entwine.Deform.PartTemplates.IsAdult(spot.Template)));
+
+        var older14 = new Configuration();
+        older14.Prepare();
+        var (legs, noLegs) = (older14.SetupFor("Has Thighs"), older14.SetupFor("Has None"));
+        foreach (var setup in new[] { legs, noLegs })
+            setup.Spots = setup.Spots!.FindAll(spot => spot.Template != Entwine.Deform.PartTemplates.LowerLegs);
+        Entwine.Deform.PartTemplates.SetOffered(noLegs, Entwine.Deform.PartTemplates.Thighs, false);
+        Entwine.Deform.PartTemplates.SetOffered(noLegs, Entwine.Deform.PartTemplates.Feet, false);
+        older14.Version = 13;
+        older14.Prepare();
+        Check("settings: settings from before the lower legs get them where the thighs or the feet were on, for everything, and not where neither was",
+            older14.Version == Configuration.CurrentVersion && Entwine.Deform.PartTemplates.IsOn(legs, Entwine.Deform.PartTemplates.LowerLegs)
+            && Entwine.Deform.PartTemplates.Allows(legs, Entwine.Deform.PartTemplates.LowerLegs, Entwine.Deform.Allow.Grab) && Entwine.Deform.PartTemplates.Allows(legs, Entwine.Deform.PartTemplates.LowerLegs, Entwine.Deform.Allow.Pet)
+            && !Entwine.Deform.PartTemplates.IsOffered(noLegs, Entwine.Deform.PartTemplates.LowerLegs));
 
         var untouched = Entwine.Deform.CharacterSetup.CreateDefault("Never Touched");
         var chosen = Entwine.Deform.CharacterSetup.CreateDefault("Chose Herself");
@@ -165,7 +170,6 @@ internal static partial class PairingChecks
             Entwine.Deform.PartTemplates.IsOn(untouched, Entwine.Deform.PartTemplates.Waist) && Entwine.Deform.PartTemplates.IsOn(chosen, Entwine.Deform.PartTemplates.Head)
             && !Entwine.Deform.PartTemplates.IsOn(chosen, Entwine.Deform.PartTemplates.Waist));
 
-        // The one switch for all hands is gone: the Touch card's rows decide. Whoever had it off keeps hands that hold nobody's.
         var handsOff = Entwine.Deform.CharacterSetup.CreateDefault("Had It Off");
         var wasOff = new Configuration { Version = 6, HandsEnabled = false, Setups = [handsOff] };
         wasOff.Prepare();
@@ -175,8 +179,6 @@ internal static partial class PairingChecks
         Check("settings: the old Hands switch is always on now; whoever had it off keeps holding hands switched off on the Touch card, whoever had it on keeps it on",
             wasOff.HandsEnabled && !handsOff.Holding && wasOn.HandsEnabled && handsOn.Holding && open.HandsEnabled && mine.Holding);
 
-        // Slapping was taken out. A settings file from before, read as Dalamud reads it, still loads: its hardest slap is
-        // left unread, a place for pats and slaps is one for pets, and a toy that followed slaps follows pets.
         const string slapped = """
             {"Version":10,"ActsEnabled":true,"Setups":[{"Name":"Old Friend","SlapMost":0.9,"Give":0.8,"Spots":[{"Name":"Left shoulder","Template":"spot.shoulders","Bone":"j_sako_l","Enabled":true,"Grab":true,"Slap":true}]}],"ToySettings":[{"Name":"Old Toy","Source":7}]}
             """;
@@ -192,7 +194,6 @@ internal static partial class PairingChecks
 
     private static void Scenario()
     {
-        // Two players. Aria's plugin sees Mira at one place in the object table, Mira's sees Aria at another.
         var aria = new FakeGame();
         aria.LogIn("Aria Vale");
         var mira = new FakeGame { Mailbox = aria.Mailbox };
@@ -204,7 +205,6 @@ internal static partial class PairingChecks
         aria.Target = miraSeen;
         mira.Target = ariaSeen;
 
-        // Mira switches her hands off, so the two setups can be told apart.
         foreach (var hand in mira.Config.SetupFor("Mira Sol").Hands ?? [])
             hand.Enabled = false;
         aria.Config.SetupFor("Aria Vale");
@@ -212,14 +212,10 @@ internal static partial class PairingChecks
         var miraCode = mira.Deformer.LocalCodeForLinks();
         Check("the two players have different setups to tell apart", ariaCode.Length > 0 && miraCode.Length > 0 && ariaCode != miraCode);
 
-        // Switched off, which is how it starts: not a word to the mailbox, whatever happens in the game.
         Live(aria, mira, 150);
         Check("off: nothing at all goes to the mailbox", box.Puts == 0 && box.Reads == 0 && !aria.Pairing.Running && aria.Pairing.State == MailboxState.Off);
         Check("off: Pair cannot be pressed", aria.Pairing.Candidate(out var whyOff) == null && whyOff.Length > 0 && !aria.Pairing.StartPairing());
 
-        // Switched on, with no pairs. While pair requests are not taken either, there is still nobody to talk about:
-        // not a word. Taking requests, which is how a new user starts, means looking into the meeting places of the
-        // players nearby, so the mailbox is read then, and still nothing is written.
         aria.Config.AcceptPairRequests = mira.Config.AcceptPairRequests = false;
         aria.Config.PairingEnabled = true;
         mira.Config.PairingEnabled = true;
@@ -230,14 +226,12 @@ internal static partial class PairingChecks
         Check("on, no pairs yet, pair requests taken: the meeting places of the players nearby are looked into, and nothing is written", box.Puts == 0 && box.Reads > 0);
         Check("on: the one targeted can be paired with", aria.Pairing.Candidate(out _) is { Name: "Mira Sol" });
 
-        // Things that cannot be paired with.
         aria.Target = null;
         Check("no target: Pair says to target somebody", aria.Pairing.Candidate(out var whyNobody) == null && whyNobody.Contains("Target"));
         aria.Target = new Seen(0, 1, "Aria Vale", FakeGame.HomeWorld, FakeGame.HomeWorldName);
         Check("own character targeted: Pair says so", aria.Pairing.Candidate(out var whySelf) == null && whySelf.Contains("you"));
         aria.Target = miraSeen;
 
-        // They pair.
         Check("both press Pair, see the same words and say so", Pair(aria, mira));
         var toMira = aria.Config.Links!.Single();
         var toAria = mira.Config.Links!.Single();
@@ -245,26 +239,21 @@ internal static partial class PairingChecks
                                                                       && toMira.Mine == aria.Identity && toAria.Mine == mira.Identity && toMira.Share && toAria.Share);
         Check("the attempt is over on both sides", aria.Pairing.Session == null && mira.Pairing.Session == null && aria.Pairing.JustPaired == "Mira Sol");
 
-        // Their setups reach each other, and land on the right character.
         Check("each plugin gets the other's setup, on the other's character",
             Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode) && mira.Deformer.HoldsLink(AriaAt, ariaCode)));
         Check("and on nobody else", aria.Deformer.Links.Count == 1 && mira.Deformer.Links.Count == 1);
         Check("the window says linked", aria.Pairing.IsHere(toMira) && aria.Pairing.StatusOf(toMira) is { Published: true, Received.Length: > 0 });
         Check("what a sync plugin would hand over is left alone", aria.Deformer.Pairs.Count == 0);
 
-        // Seen in the game: Pair was still offered for somebody already paired, and pressing it paired the two again.
         Check("paired and working: Pair is not offered again",
             aria.Pairing.Candidate(out var whyPaired) == null && whyPaired.Contains("paired already") && !aria.Pairing.StartPairing() && aria.Pairing.Session == null
             && aria.Pairing.PairedTarget() is { Name: "Mira Sol" });
 
-        // Mira changes her setup: Aria's plugin follows.
         foreach (var hand in mira.Config.SetupFor("Mira Sol").Hands ?? [])
             hand.Enabled = true;
         var miraCode2 = mira.Deformer.LocalCodeForLinks();
         Check("a change of setup arrives", miraCode2 != miraCode && Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
 
-        // The windows get a word about it. On the side that changed something: that it is on its way, then that
-        // it went. On the other side: that it came, and when.
         var beforeChange = Environment.TickCount64;
         var settleWas = PairSync.SettleFor;
         PairSync.SettleFor = TimeSpan.FromMilliseconds(400);
@@ -286,12 +275,10 @@ internal static partial class PairingChecks
             hands[i].FingerCurl = curls[i];
         Check("feedback: changed back, it arrives as it was", mira.Deformer.LocalCodeForLinks() == miraCode2 && Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
 
-        // Quiet: nothing is written while nothing changes.
         var puts = box.Puts;
         Live(aria, mira, 250);
         Check($"nothing changes: nothing is written ({box.Puts - puts} writes)", box.Puts == puts);
 
-        // Aria stops using what pairs send: her plugin stops looking, and nothing of Mira's stays in use.
         aria.Config.AcceptFromPairs = false;
         Live(aria, mira, 100);
         var reads = box.Reads;
@@ -300,20 +287,17 @@ internal static partial class PairingChecks
         aria.Config.AcceptFromPairs = true;
         Check("not using pairs' setups: this side stops looking into boxes", mirasReads > 0 && Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
 
-        // Mira stops sharing with Aria: Aria's plugin lets go of Mira's setup, Mira keeps Aria's.
         mira.Pairing.SetShare(toAria, false);
         Check("share switched off: the other side lets go of the setup", Until(aria, mira, () => aria.Deformer.Links.Count == 0) && mira.Deformer.HoldsLink(AriaAt, ariaCode));
         mira.Pairing.SetShare(toAria, true);
         Check("share switched on again: it is back", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
 
-        // Mira walks off: her setup goes from Aria's scene at once, and comes back with her.
         aria.Players.Clear();
         aria.PairingTick();
         Check("the pair leaves: their setup goes", aria.Deformer.Links.Count == 0 && !aria.Pairing.IsHere(toMira));
         aria.Players.Add(miraSeen);
         Check("the pair comes back: so does their setup", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
 
-        // Somebody else takes Mira's place in the object table: they get nothing.
         aria.Players.Clear();
         aria.Player("Some Stranger", MiraAt);
         aria.PairingTick();
@@ -322,7 +306,6 @@ internal static partial class PairingChecks
         aria.Players.Add(miraSeen);
         Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2));
 
-        // Aria logs in on another character: the pair is not that character's.
         aria.LogIn("Tessa Rill");
         aria.PairingTick();
         puts = box.Puts;
@@ -331,19 +314,16 @@ internal static partial class PairingChecks
         aria.LogIn("Aria Vale");
         Check("back on the first character it carries on", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2) && mira.Deformer.HoldsLink(AriaAt, ariaCode)));
 
-        // Mira removes Aria: both sides let go.
         mira.Pairing.Remove(toAria);
         Check("removed: gone from the list and from the scene", mira.Config.Links!.Count == 0 && Until(aria, mira, () => mira.Deformer.Links.Count == 0));
         Check("removed: the other side lets go as well", Until(aria, mira, () => aria.Deformer.Links.Count == 0));
         Check("removed: the other side still has them on its list, with nothing coming", aria.Config.Links!.Count == 1 && aria.Pairing.StatusOf(toMira).Received == string.Empty);
 
-        // They pair again; the old pair is replaced, not doubled.
         Check("pairing again works", Pair(aria, mira));
         Check("pairing again replaces the old entry", aria.Config.Links!.Count == 1 && mira.Config.Links!.Count == 1 && aria.Config.Links[0].Secret != toMira.Secret);
         toMira = aria.Config.Links[0];
         Check("and the setups flow again", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2) && mira.Deformer.HoldsLink(AriaAt, ariaCode)));
 
-        // Aria switches pairing off altogether: her side is clean at once, and Mira's plugin lets go of Aria's setup.
         aria.Config.PairingEnabled = false;
         aria.PairingTick();
         Check("switched off: this side is clean at once", !aria.Pairing.Running && aria.Deformer.Links.Count == 0 && aria.Pairing.State == MailboxState.Off);
@@ -359,11 +339,9 @@ internal static partial class PairingChecks
         Check("switched off: after the last word, nothing more goes out", box.Puts == puts);
         Check("switched off: the pair stays on the list for later", aria.Config.Links!.Count == 1);
 
-        // On again: everything picks up where it was.
         aria.Config.PairingEnabled = true;
         Check("switched on again: the setups flow again", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2) && mira.Deformer.HoldsLink(AriaAt, ariaCode)));
 
-        // A setup that cannot be read is refused once, without a fuss, and what was there goes.
         var secret = toMira.SecretBytes()!;
         var address = PairCrypto.BoxAddress(secret, mira.Identity);
         var junk = new BoxContent(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000, mira.Identity, "ENT1:this-is-not-a-setup");
@@ -377,8 +355,6 @@ internal static partial class PairingChecks
         mira.Pairing.Dispose();
         Check("unloading leaves nothing running", !aria.Pairing.Running && !mira.Pairing.Running);
 
-        // The other way a setup travels: a sync plugin asks for it. That it asked again is no news; that it got
-        // something new is.
         var solo = new FakeGame();
         solo.LogIn("Aria Vale");
         solo.Config.SetupFor("Aria Vale");
@@ -394,7 +370,6 @@ internal static partial class PairingChecks
         solo.Config.SetupFor("Aria Vale").Hands![0].FingerCurl = 0.33f;
         Check("sync plugin: a changed setup picked up is", solo.Deformer.LocalCodeForPairs() != given && solo.Deformer.LocalPickedUpAt > pickedUp);
 
-        // And a setup that comes in from a pair shows with their name, for as long as a word stays.
         Thread.Sleep(40);
         lock (solo.Deformer.Gate)
         {

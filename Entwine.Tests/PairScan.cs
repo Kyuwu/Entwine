@@ -8,13 +8,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Which pairs of hands two bodies take,
-/// whether a held hand ends up across its own body or behind its own back, and how often holds come and go. Every
-/// hand of both bodies is enabled, as in the game; only holding hands (no hugs, no reaching out to places). The first
-/// body ("A", the user) is local; the second ("B") is a pair or the user's companion. Run with "pairscan [word]
-/// [fps=30,60,144] [grab=0.2,0.6] [trace]".
-/// </summary>
+/// <summary> Which pairs of hands two bodies take, whether a held hand ends up across its own body or behind its own back, and how often holds come and go. </summary>
 internal static class PairScan
 {
     private const float Deg = MathF.PI / 180f;
@@ -49,7 +43,6 @@ internal static class PairScan
         public readonly Dictionary<string, ArmMover> Arms = new();
         public float Fps, ScaleB, Dt;
 
-        // For scenes that steer B as the companion does.
         public Steering? Steer;
         public Vector3 User;
         public float Heading, UserSpeed;
@@ -68,8 +61,6 @@ internal static class PairScan
             Two.Dispose();
         }
     }
-
-    // ---- arm motions ----
 
     private static (float, float, float, float, float) IdleArm(float s, float seed)
         => (3f * MathF.Sin(s * 1.3f + seed), 2f + 2f * MathF.Sin(s * 0.9f + seed), 6f + 4f * MathF.Sin(s * 1.1f + 1f + seed), 5f * MathF.Sin(s * 0.7f + seed), 3f * MathF.Sin(s * 1.9f + seed));
@@ -109,13 +100,7 @@ internal static class PairScan
     /// <summary> Toward the body's own right, for a body heading this way. </summary>
     private static Vector3 RightOf(float heading) => new(-MathF.Cos(heading), 0f, MathF.Sin(heading));
 
-    // ---- the scenes ----
-
-    /// <summary>
-    /// Two side by side, B on A's right (or left for a negative <paramref name="lateral"/>), <paramref name="ahead"/>
-    /// metres ahead of A, turned <paramref name="turnIn"/> degrees toward A. Motion: still, walk, run, turn (walk round
-    /// a circle with B outside) or turnin (B inside).
-    /// </summary>
+    /// <summary> Two side by side, B on A's right (or left for a negative <paramref name="lateral"/>). </summary>
     private static string N(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
     private static Scene Beside(string motion, float lateral, float ahead = 0f, float turnIn = 0f, float scaleB = 1f, float stepRate = 1.07f, float stepPhase = 1.5f, bool handInHand = false, float amp = 1f)
@@ -132,7 +117,6 @@ internal static class PairScan
         var hz = speed >= Steering.RunSpeed ? 9f : 6.5f;
         var start = RightOf(0f) * lateral + Forward(0f) * ahead;
 
-        // B turned toward A: to its left when on A's right.
         var yawIn = turnIn * Deg * (lateral > 0f ? -1f : 1f);
         return new Scene
         {
@@ -203,10 +187,7 @@ internal static class PairScan
         };
     }
 
-    /// <summary>
-    /// "Holds my hand when walking": B is steered as the companion is (Steering.FollowBeside to HandInHand.Spot), A
-    /// walks a course of standing, walking, turning, stopping and running. <paramref name="right"/>: B on A's right.
-    /// </summary>
+    /// <summary> "Holds my hand when walking": B is steered as the companion is (Steering.FollowBeside to HandInHand.Spot). </summary>
     private static Scene HandInHandWalk(bool right, float scaleB, bool handInHand)
     {
         var beside = HandInHandWalks.BesideOf(1f, scaleB);
@@ -217,7 +198,6 @@ internal static class PairScan
             StartB = HandInHand.Spot(Vector3.Zero, 0f, right, beside), YawB = 0f,
             Move = (stage, s) =>
             {
-                // The course: (until, speed, turn degrees a second).
                 (float Until, float Speed, float Turn)[] course =
                 [
                     (2f, 0f, 0f), (8f, Steering.WalkSpeed, 0f), (10f, Steering.WalkSpeed, 45f), (13f, Steering.WalkSpeed, 0f), (14.5f, 0f, 0f),
@@ -233,7 +213,6 @@ internal static class PairScan
                     }
                 }
 
-                // Speed eased as a body gathers pace.
                 stage.UserSpeed += Math.Clamp(speed - stage.UserSpeed, -12f * stage.Dt, 9f * stage.Dt);
                 stage.Heading += turn * Deg * stage.Dt;
                 stage.User += Forward(stage.Heading) * (stage.UserSpeed * stage.Dt);
@@ -248,11 +227,7 @@ internal static class PairScan
         };
     }
 
-    /// <summary>
-    /// "Holds my hand when walking", with the user turning as players do: reversing while walking (the character turns
-    /// round and the companion's spot goes to the other side), and turning on the spot while standing (the way the user
-    /// heads stays, so the companion stays where it was and ends up in front of or behind the user's own body).
-    /// </summary>
+    /// <summary> "Holds my hand when walking", with the user turning as players do. </summary>
     private static Scene HandInHandTurns(bool right, float scaleB, bool handInHand)
     {
         var beside = HandInHandWalks.BesideOf(1f, scaleB);
@@ -267,7 +242,6 @@ internal static class PairScan
                 if (s == 0f)
                     facing = 0f;
 
-                // (until, speed, facing turn in degrees a second): turning while walking turns the heading too.
                 (float Until, float Speed, float Turn)[] course =
                 [
                     (2f, 0f, 0f), (6f, Steering.WalkSpeed, 0f), (6.5f, Steering.WalkSpeed, 360f), (10f, Steering.WalkSpeed, 0f), (11f, 0f, 0f),
@@ -300,10 +274,7 @@ internal static class PairScan
         };
     }
 
-    /// <summary>
-    /// Holding side by side, then A turns on the spot, once right round, at <paramref name="rate"/> degrees a second
-    /// (positive: toward B), and back again; B stays. Where the twist let-go comes, and what is taken after it.
-    /// </summary>
+    /// <summary> Holding side by side, then A turns on the spot, once right round, at <paramref name="rate"/> degrees a second (positive: toward B), and back again; B stays. </summary>
     private static Scene TurnOnSpot(float lateral, float rate, float scaleB = 1f)
     {
         var start = RightOf(0f) * lateral;
@@ -345,11 +316,7 @@ internal static class PairScan
         };
     }
 
-    /// <summary>
-    /// Side by side, holding: every two seconds B's near arm swings back hard for half a second, so the near pair's
-    /// hands come apart past the hold's margin for a moment, as walking arms out of step or an emote do. What takes
-    /// over in that moment, and what comes back?
-    /// </summary>
+    /// <summary> Side by side, holding: every two seconds B's near arm swings back hard for half a second. </summary>
     private static Scene NearDrop(float lateral, float scaleB, bool handInHand)
     {
         var start = RightOf(0f) * lateral;
@@ -393,9 +360,6 @@ internal static class PairScan
         scenes.Add(Beside("run", 0.70f, scaleB: 1.45f));
         scenes.Add(Beside("still", 0.70f, scaleB: 1.45f));
 
-        // Walking in step and out of step, with a companion of the user's size and bigger, hand in hand or not, and a
-        // wider swing: the near pair is furthest apart exactly when a same-side pair is closest (in step). As far apart
-        // as two of these shoulders walk, and hand in hand as far as the host walks a companion of that size too.
         foreach (var scale in new[] { 1f, 1.33f, 1.45f })
         {
             var lateral = HandInHand.BesideFor(0.36f, 0.36f * scale);
@@ -465,8 +429,6 @@ internal static class PairScan
         return scenes;
     }
 
-    // ---- measuring ----
-
     /// <summary> What one run of a scene did. </summary>
     internal sealed class Result
     {
@@ -484,12 +446,7 @@ internal static class PairScan
 
         public int TakeNotes, LetGoNotes, TwistNotes;
 
-        /// <summary>
-        /// New pairs between the two bodies (a hand's partner set to a hand of the other body), and of those: taken with
-        /// the hands further apart than the grab distance (only the stay margin allows it), where a hand would not sit by
-        /// the rule for a new hold (only the margin for a hold that is on allows it), before the two had been close for
-        /// <see cref="LinkEngine.TakeAfter"/>, or by a hand that held, or let go of, another a moment before (a switch).
-        /// </summary>
+        /// <summary> New pairs between the two bodies (a hand's partner set to a hand of the other body), and of those. </summary>
         public int Pairs, PairsBand, PairsSits, PairsEarly, PairsSwitch, PairsSameSide;
 
         /// <summary> Per hand: from a hold ending (weight below half) to the next hold beginning, in seconds. </summary>
@@ -507,12 +464,7 @@ internal static class PairScan
     /// <summary> Names of pair kinds, by the index <see cref="Kind"/> gives. </summary>
     public static readonly string[] KindNames = ["near", "far", "Anear-Bfar", "Afar-Bnear"];
 
-    /// <summary>
-    /// Which kind of pair two hands are, from where the bodies stand: a hand is "near" when its shoulder is the closer
-    /// of its body's two to the other body's middle. Side by side the near pair is the natural hold, the far pair would
-    /// cross both bodies, the other two cross one. Face to face both straight-across pairs come out as near/far or
-    /// the mixed ones by a hair, so for those the names count.
-    /// </summary>
+    /// <summary> Which kind of pair two hands are, from where the bodies stand: a hand is "near" when its shoulder is the closer of its body's two to the other body's middle. </summary>
     public static int Kind(HandState a, HandState b, Member ma, Member mb)
     {
         var aNear = Near(a, ma, mb);
@@ -551,11 +503,7 @@ internal static class PairScan
         return (-Vector3.Dot(from, s) / half, -Vector3.Dot(from, front));
     }
 
-    /// <summary>
-    /// The elbow as a hinge: how far it is bent from the arm as made (positive closes it, as an elbow does; the arm as
-    /// made is about 10 degrees bent, so below -10 it bends the wrong way), and how far the forearm leaves the plane the
-    /// hinge allows (degrees). Read from the upper arm bone's turn and the elbow and wrist positions, in model space.
-    /// </summary>
+    /// <summary> The elbow as a hinge: how far it is bent from the arm as made (positive closes it, as an elbow does. </summary>
     internal static (float Flex, float Side) Elbow(Quaternion upperRot, Quaternion upperMade, Vector3 elbow, Vector3 wrist, Vector3 foreMade)
     {
         var turn = Quaternion.Normalize(upperRot * Quaternion.Conjugate(upperMade));
@@ -663,7 +611,6 @@ internal static class PairScan
             var notesBefore = stage.World.Notes.Count;
             stage.World.Frame(dt);
 
-            // Firm holds between the two bodies this frame.
             var firm = new List<(int I, int J, int Kind)>();
             for (var i = 0; i < 2; i++)
             {
@@ -691,7 +638,6 @@ internal static class PairScan
             if (firm.Count >= 2)
                 result.BothAtOnce += dt;
 
-            // New pairs, and what let them be taken.
             for (var i = 0; i < 2; i++)
             {
                 for (var j = 0; j < 2; j++)
@@ -731,7 +677,6 @@ internal static class PairScan
             for (var h = 0; h < 4; h++)
                 prevPartner[h] = (h < 2 ? stage.A.Hands[h] : stage.B.Hands[h - 2]).Partner;
 
-            // Per hand: when it last stopped holding, and how soon it holds again.
             for (var h = 0; h < 4; h++)
             {
                 var holds = firm.Any(f => (h < 2 && f.I == h) || (h >= 2 && f.J == h - 2));
@@ -742,7 +687,6 @@ internal static class PairScan
                 handHeld[h] = holds;
             }
 
-            // Where the firmly held hands are on their own bodies.
             foreach (var (i, j, _) in firm)
             {
                 foreach (var (body, side) in new[] { (stage.One, i == 0 ? "r" : "l"), (stage.Two, j == 0 ? "r" : "l") })
@@ -757,7 +701,6 @@ internal static class PairScan
                 }
             }
 
-            // Elbows: bent the wrong way or sideways where the animation's is not.
             foreach (var arm in arms)
             {
                 var shown = Elbow(arm.Body.Now($"j_ude_a_{arm.Side}").Rot, arm.Upper, arm.Body.Now($"j_ude_b_{arm.Side}").Pos, arm.Body.Now($"j_te_{arm.Side}").Pos, arm.Fore);
@@ -817,14 +760,7 @@ internal static class PairScan
         return result;
     }
 
-    // ---- the map ----
-
-    /// <summary>
-    /// B stood on a grid round A (A at the middle facing up the page, its right on the left of the page), for a few
-    /// seconds each, idling or with both walking on the spot, arms swinging. For each spot: how many pairs held at the
-    /// end and whether a held hand was across its own body or behind its own back at any time, and the takes a minute.
-    /// <paramref name="facing"/>: "same" (B faces A's way), "opposite", or "at" (B faces A).
-    /// </summary>
+    /// <summary> B stood on a grid round A (A at the middle facing up the page. </summary>
     public static void Map(string facing, bool walk, float grab, bool handInHand, float scaleB = 1f, float fps = 60f)
     {
         const float step = 0.1f;
@@ -881,8 +817,6 @@ internal static class PairScan
 
         Console.WriteLine();
     }
-
-    // ---- the probe ----
 
     public static void Probe(string? only, float[] rates, float[] grabs, bool trace)
     {

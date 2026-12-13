@@ -9,12 +9,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The scenes of the arm scan beyond the twist scan's: walking with a companion that has "Holds my hand when walking",
-/// steered as the plugin steers it (Steering.FollowBeside to HandInHand.Spot), both hands of both free; holds that
-/// start and stop as it drifts beside the user; and the companion standing all round the user, to see which pairs the
-/// engine takes (far and same-side pairs among them) and what the arms do in them.
-/// </summary>
+/// <summary> The scenes of the arm scan beyond the twist scan's: walking with a companion that has "Holds my hand when walking". </summary>
 internal static class ArmScenes
 {
     private const float Rad = MathF.PI / 180f;
@@ -172,13 +167,7 @@ internal static class ArmScenes
         return scenes;
     }
 
-    // ---- the probe ----
-
-    /// <summary>
-    /// "arms pairs": the companion's walking and drifting scenes split by which pair holds: the pair beside each other
-    /// (the user's hand on the companion's side and the companion's hand on the user's side), and every other pair (the
-    /// far pair, same-side pairs). What the arms do in each.
-    /// </summary>
+    /// <summary> "arms pairs": the companion's walking and drifting scenes split by which pair holds. </summary>
     public static void PairSplit()
     {
         var totals = new Dictionary<string, (int Frames, int Wrong, int WrongBent, int Behind, int Back, int Forward, float Hinge, float BehindMost, float BackMost, float Step)>();
@@ -202,10 +191,7 @@ internal static class ArmScenes
             Console.WriteLine(N($"{key}: frames with a share {t.Frames}; wrong-way elbow {t.Wrong} fr ({t.WrongBent} bent past 30), hinge most {t.Hinge:F0}; upper arm past {ArmScan.BehindMost:F0} behind {t.Behind} fr (most {t.BehindMost:F0}); wrist behind the back {t.Back} fr (most {t.BackMost * 100f:F1} cm); elbow forward {t.Forward} fr; elbow step most {t.Step:F1} mm/fr"));
     }
 
-    /// <summary>
-    /// "arms [word] [out=FILE]": every scene of the twist scan (holds, acts, placed hands), the companion's walking and
-    /// drifting ones and the companion standing round the user, each arm measured; the worst per scene, and per kind.
-    /// </summary>
+    /// <summary> "arms [word] [out=FILE]": every scene of the twist scan (holds. </summary>
     public static void Probe(string? only, string? file, bool trace)
     {
         var writer = file != null ? new StreamWriter(file) : null;

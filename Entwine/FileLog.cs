@@ -6,36 +6,19 @@ using System.Threading.Tasks;
 
 namespace Entwine;
 
-/// <summary>
-/// A small text log next to the plugin's settings. It records things that happen rarely (a part found on a body,
-/// a link made, an error), so behaviour in the game can be read back afterwards. Nothing in it leaves the computer.
-/// It does name the characters involved and what linked with what, so it is worth a read before passing it on.
-/// </summary>
-/// <remarks>
-/// <see cref="Write"/> only queues the line; a task on the thread pool takes it to the disk. So nobody waits for the
-/// disk, least of all the render hook, which writes the link engine's notes. Every entry stays on one line: line
-/// breaks and other control characters, which a name sent by a pair could carry, become spaces.
-/// </remarks>
+/// <summary> A small text log next to the plugin's settings. </summary>
 internal static class FileLog
 {
-    // Past this size the file starts over, and the old one is kept as a single backup. An evening with two pairs
-    // and a companion writes about 130 KB an hour, so the two files together hold a day or more of play.
     private const long MaxBytes = 2 * 1024 * 1024;
 
-    // The same line again within this long is counted instead of written: a line that comes every frame is then one
-    // line and a count, not a file full of it.
     private const long RepeatWithinMs = 10_000;
 
-    // A count that waits for the next other line is written after this long at the latest while the line keeps coming.
     private const long RepeatSaidEveryMs = 60_000;
 
-    // About how much may wait for the disk, in characters. Lines past that are counted and left out.
     private const int MaxWaiting = 256 * 1024;
 
-    // What a line costs beyond its text: the time in front of it and the line break.
     private const int LineCost = 32;
 
-    // Gate guards the queue. DiskGate lets one writer at a time at the file; it is never taken while Gate is held.
     private static readonly object Gate = new();
     private static readonly object DiskGate = new();
     private static readonly Queue<(DateTime Time, string Line)> Waiting = new();
@@ -44,7 +27,6 @@ internal static class FileLog
     private static bool draining;
     private static string? path;
 
-    // The line written last, when it last came, how often it came again since, and when that count was last written.
     private static string? lastLine;
     private static long lastLineAt;
     private static int repeats;
@@ -71,7 +53,7 @@ internal static class FileLog
     /// <summary> For the offline preview: hears every line, written to a file or not. </summary>
     internal static event Action<string>? Heard;
 
-    /// <summary> Adds a line. Never waits for the disk and never throws, so it is safe anywhere, the render hook included. </summary>
+    /// <summary> Adds a line. </summary>
     public static void Write(string line)
     {
         try
@@ -80,7 +62,6 @@ internal static class FileLog
         }
         catch
         {
-            // Whoever listens must never get in the way of the game.
         }
 
         if (path == null)
@@ -93,8 +74,6 @@ internal static class FileLog
             var tick = Environment.TickCount64;
             lock (Gate)
             {
-                // The very same line as the one before, a moment later: counted, and said as a count with the next
-                // other line (or after a minute of it, or when the plugin unloads).
                 if (lastLine != null && tick - lastLineAt < RepeatWithinMs && string.Equals(line, lastLine, StringComparison.Ordinal))
                 {
                     lastLineAt = tick;
@@ -106,8 +85,6 @@ internal static class FileLog
                         repeatLast = now;
                         return;
                     }
-
-                    // A minute of it: the count so far is said, and the line itself is written once more.
                 }
 
                 var queued = false;
@@ -140,7 +117,6 @@ internal static class FileLog
         }
         catch
         {
-            // A log that cannot be written must never get in the way of the game. The next line tries again.
             if (start)
             {
                 lock (Gate)
@@ -158,17 +134,13 @@ internal static class FileLog
     private static string RepeatNote(int count, DateTime last)
         => $"(the line before came {count} more {(count == 1 ? "time" : "times")}, last at {last:HH:mm:ss.fff})";
 
-    /// <summary>
-    /// Writes every line still waiting before it returns, and takes no new ones after. For unloading the plugin, so
-    /// the last lines are not lost; it waits for the disk for two seconds at most.
-    /// </summary>
+    /// <summary> Writes every line still waiting before it returns, and takes no new ones after. </summary>
     public static void Stop()
     {
         try
         {
             lock (Gate)
             {
-                // A count of repeats still waiting for its next line is said now.
                 if (path != null && repeats > 0)
                     Queue(DateTime.Now, RepeatNote(repeats, repeatLast));
                 (lastLine, repeats) = (null, 0);
@@ -188,7 +160,6 @@ internal static class FileLog
         }
         catch
         {
-            // A log that cannot be written must never get in the way of the game.
         }
 
         path = null;
@@ -203,13 +174,12 @@ internal static class FileLog
         }
         catch
         {
-            // Nothing may leave a task on the thread pool; the next line starts another one.
             lock (Gate)
                 draining = false;
         }
     }
 
-    /// <summary> Takes the waiting lines to the disk until none are left. Called with <see cref="DiskGate"/> held. </summary>
+    /// <summary> Takes the waiting lines to the disk until none are left. </summary>
     private static void SaveWaiting()
     {
         while (true)
@@ -253,18 +223,13 @@ internal static class FileLog
         }
         catch
         {
-            // A log that cannot be written must never get in the way of the game.
         }
     }
 
     private const string SpotMiddle = ": spot \"";
     private const string SpotEnd = "\" found";
 
-    /// <summary>
-    /// Each time a body's parts are found again (a redraw, a change of clothes) the engine notes every place on it
-    /// in a line of its own, thirty at once: over a quarter of all lines of an evening. On their way to the file,
-    /// such lines for one body that follow each other become one line with every name in it. Nothing is left out.
-    /// </summary>
+    /// <summary> Each time a body's parts are found again (a redraw, a change of clothes) the engine notes every place on it in a line of its own, thirty at once. </summary>
     internal static List<(DateTime Time, string Line)> Gather((DateTime Time, string Line)[] lines)
     {
         var gathered = new List<(DateTime Time, string Line)>(lines.Length);
@@ -330,14 +295,12 @@ internal static class FileLog
         }
         catch
         {
-            // The backup may be open in another program. The log then goes on in the same file and tries again with
-            // the next lines; only at twice the size does it start over without a backup, so it never grows on and on.
             if (info.Length > 2 * MaxBytes)
                 File.WriteAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  (the lines before were dropped: entwine.log.old could not be replaced){Environment.NewLine}");
         }
     }
 
-    /// <summary> Opens the file to add to it. Another program may hold it for a moment, as a virus scanner does right after a write. </summary>
+    /// <summary> Opens the file to add to it. </summary>
     private static StreamWriter Open(string file)
     {
         for (var attempt = 1; ; attempt++)

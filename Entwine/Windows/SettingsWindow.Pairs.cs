@@ -33,7 +33,6 @@ internal sealed partial class SettingsWindow
                 plugin.Deformer.Refresh();
             }
 
-            // One word on the connection, and more only when something is wrong. While it is off the switch says it all.
             switch (state)
             {
                 case MailboxState.Off:
@@ -70,7 +69,7 @@ internal sealed partial class SettingsWindow
         DrawMailbox(pairing, state);
     }
 
-    /// <summary> Beside "Connected", small: how many Entwine users have pairing on right now. Nothing when the mailbox does not say. </summary>
+    /// <summary> Beside "Connected", small: how many Entwine users have pairing on right now. </summary>
     private static void DrawOnline(PairService pairing)
     {
         if (pairing.Online is not { } count)
@@ -81,8 +80,6 @@ internal sealed partial class SettingsWindow
         if (ImGui.IsItemHovered())
             Ui.Tooltip("Entwine users with pairing on right now, you included. Counted without names.");
     }
-
-    // ---- requests, and being found ----
 
     private void DrawRequests(PairService pairing)
     {
@@ -125,7 +122,6 @@ internal sealed partial class SettingsWindow
     /// <summary> The auto-pair switch, and while it is on, one quiet line on which sync plugin it goes by. </summary>
     private void DrawAutoPairSwitch(PairService pairing)
     {
-        // Which sync plugins are there is asked over IPC, from this thread, a few seconds apart.
         pairing.LookForSyncPlugins();
         var found = pairing.SyncPluginsFound;
         var foundText = found.Count == 0 ? "No sync plugin was found right now." : $"Found: {string.Join(", ", found)}.";
@@ -140,7 +136,6 @@ internal sealed partial class SettingsWindow
         if (!Config.AutoPair)
             return;
 
-        // Close under the switch it belongs to.
         ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6f * S);
         if (found.Count == 0)
         {
@@ -204,8 +199,6 @@ internal sealed partial class SettingsWindow
         }
     }
 
-    // ---- pairing with somebody ----
-
     private void DrawPairWithSomeone(PairService pairing)
     {
         var session = pairing.Session;
@@ -230,7 +223,6 @@ internal sealed partial class SettingsWindow
 
             var candidate = pairing.Candidate(out var why);
 
-            // Somebody the user is paired with already: their name and "Paired", as in the lists below, and no button.
             var friend = candidate == null ? pairing.PairedTarget() : null;
             var label = "Pair";
             var width = Ui.ButtonWidth(label, FontAwesomeIcon.Link);
@@ -270,7 +262,6 @@ internal sealed partial class SettingsWindow
                 ImGui.EndDisabled();
             }
 
-            // For a minute after a pair is made, a word that it worked, unless the row above says so already.
             if (pairing.JustPaired.Length > 0 && Environment.TickCount64 - pairing.JustPairedAt < 60_000 && friend?.Name != pairing.JustPaired)
                 Status("paired", Theme.Good, $"You and {pairing.JustPaired} are paired.");
         }
@@ -288,7 +279,6 @@ internal sealed partial class SettingsWindow
 
                 case var _ when session.Auto:
                     Ui.Heading(FontAwesomeIcon.HourglassHalf, $"Auto-pairing with {name}{Dots()}");
-                    // Only the side whose name comes first is ever kept waiting: the other accepted after it.
                     Ui.Wrapped(AutoPairs.Asks(session.Mine, session.Theirs) && session.Stage is PairingStage.Starting or PairingStage.WaitingForThem
                         ? $"You accepted. Waiting for {name}, up to three minutes."
                         : "You both accepted. One moment.");
@@ -313,11 +303,8 @@ internal sealed partial class SettingsWindow
     /// <summary> One to three dots that come and go, to show that something is still going on. </summary>
     private static string Dots() => new('.', 1 + (int)(Environment.TickCount64 / 500 % 3));
 
-    // ---- the people paired with ----
-
     private void DrawPairList(PairService pairing)
     {
-        // Auto-pairs have a group of their own, below.
         var links = (Config.Links ?? []).FindAll(link => !link.Auto);
         if (!Ui.BeginCard("pairlist", mark: "pairs-list"))
         {
@@ -385,7 +372,6 @@ internal sealed partial class SettingsWindow
             ImGui.TextColored(Theme.Faint, link.World);
         }
 
-        // What is going on with this pair, in one word; the rest when the mouse rests on it.
         string pill, tip;
         Vector4 colour;
         if (!active)
@@ -422,7 +408,6 @@ internal sealed partial class SettingsWindow
                 : "Not nearby.");
         }
 
-        // For a moment after something went to this pair or came from them, the word says that instead.
         if (mineNow && status.Problem.Length == 0)
         {
             var tick = Environment.TickCount64;
@@ -475,8 +460,6 @@ internal sealed partial class SettingsWindow
 
         ImGui.PopID();
     }
-
-    // ---- the mailbox ----
 
     private void DrawMailbox(PairService pairing, MailboxState state)
     {

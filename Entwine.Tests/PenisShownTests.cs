@@ -7,10 +7,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A penis plug takes part only while its body shows an erect penis: one switched off in a mod, hidden, never put on
-/// or soft leaves its bones in the skeleton, but nothing goes in, nothing opens and intimate mode does not start.
-/// </summary>
+/// <summary> A penis plug takes part only while its body shows an erect penis. </summary>
 internal static class PenisShownTests
 {
     public static void Run(T t)
@@ -41,10 +38,7 @@ internal static class PenisShownTests
     /// <summary> The bones a soft penis hangs on in the usual mods: of its own, not the chain an erect one follows. </summary>
     private static readonly string[] SoftChain = ["iv_funyachin_phy_a", "iv_funyachin_phy_b", "iv_funyachin_phy_c", "iv_funyachin_phy_d", "iv_funyachin_phy_e", "iv_funyachin_phy_f"];
 
-    /// <summary>
-    /// A made-up body model: skin round the waist, and with <paramref name="penis"/> rings of skin round the chain too,
-    /// carried by the erect chain's bones, or with <paramref name="soft"/> by a soft penis's own.
-    /// </summary>
+    /// <summary> A made-up body model: skin round the waist, and with <paramref name="penis"/> rings of skin round the chain too. </summary>
     private static MdlGeometry Model(bool penis, bool soft = false, bool rigid = false, bool hangs = false)
     {
         var maker = new ModelMaker();
@@ -58,8 +52,6 @@ internal static class PenisShownTests
             maker.Add(new Vector3(MathF.Cos(angle) * 0.15f, 0.9f, MathF.Sin(angle) * 0.12f), ("j_kosi", 255));
         }
 
-        // Rings round the chain: carried by its own bones, or all by the waist (a rigid one); one that hangs goes down
-        // from the front of the waist instead of out along the chain.
         for (var i = 0; penis && i < 6; i++)
         {
             for (var k = 0; k < 24; k++)
@@ -99,17 +91,13 @@ internal static class PenisShownTests
         var unread = Measure(penis: false, unreadable: true, out _);
         t.Check("penis shown: where one of its models could not be read, it is not taken to show none", unread is { ShaftHidden: false });
 
-        // Without a penis plug or a penis place the penis is not looked at at all.
         var job = new SurfaceJob { Kind = 101, Bind = Bind() };
         job.Models.Add(new SurfaceJob.ModelSeen("body.mdl", string.Empty, uint.MaxValue));
         var plain = SurfaceWork.Run(job, _ => (Model(false), string.Empty), null, new List<string>());
         t.Check("penis shown: a body with no penis plug or penis place is not measured for one", plain is not { ShaftHidden: true });
     }
 
-    /// <summary>
-    /// A soft penis hangs on bones of its own: shown, it is still no erect one, and the plug takes no part; nor when it
-    /// hangs on the waist. A rigid one on the waist stands out where an erect one is: it takes part, as before.
-    /// </summary>
+    /// <summary> A soft penis hangs on bones of its own: shown, it is still no erect one, and the plug takes no part; nor when it hangs on the waist. </summary>
     private static void Soft(T t)
     {
         var soft = Measure(penis: true, unreadable: false, out var said, soft: true);
@@ -122,10 +110,7 @@ internal static class PenisShownTests
             hanging is { ShaftHidden: true } && rigid is { ShaftHidden: false, ShaftSkin: 0 } && saidRigid.Any(x => x.Contains("stand out where one is", StringComparison.Ordinal)));
     }
 
-    /// <summary>
-    /// A model the game has loaded but that cannot be read (its file gone from the disk since, or cut short) may show a
-    /// penis: the plug takes part, and the log says why. A penis shown beside it is shown.
-    /// </summary>
+    /// <summary> A model the game has loaded but that cannot be read (its file gone from the disk since, or cut short) may show a penis: the plug takes part, and the log says why. </summary>
     private static void Missing(T t)
     {
         var missing = Measure(penis: false, unreadable: true, out var saidMissing, why: SurfaceWork.NotThere);
@@ -167,14 +152,12 @@ internal static class PenisShownTests
         scene.Run(90);
         var shown = p.Plugs[0].Target != null;
 
-        // Hidden while in: it keeps its socket a moment (a body being drawn anew may be measured half there), then lets go.
         p.Surface = new BodySurface { ShaftHidden = true };
         scene.Run(60);
         var kept = p.Plugs[0].Target != null;
         scene.Run((int)(LinkEngine.HiddenGrace * 60f) + 60);
         var letGo = p.Plugs[0].Target == null;
 
-        // Not measured (no surface): as before, it goes in.
         p.Surface = null;
         scene.Run(90);
         var unknown = p.Plugs[0].Target != null;

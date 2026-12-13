@@ -6,17 +6,7 @@ using System.Text;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// What a model file (.mdl, versions 5 and 6) says about where its skin is: the vertices of its most detailed
-/// meshes, which bones carry each of them, and which triangles belong to which switchable part. Nothing else of
-/// the file is read. Pure: bytes in, arrays out, no game types.
-/// </summary>
-/// <remarks>
-/// The layout is the one Lumina, Penumbra and Meddle read (file header, vertex declarations, strings, model
-/// header, element ids, three levels of detail, meshes, attribute names, submeshes, material and bone names, bone
-/// tables; vertex and index data at the offsets the file header gives for level 0). A file that is cut short or
-/// says anything that does not fit is refused with a reason, never read past its end.
-/// </remarks>
+/// <summary> What a model file (.mdl, versions 5 and 6) says about where its skin is. </summary>
 internal sealed class MdlGeometry
 {
     public const uint Version5 = 0x01000005;
@@ -44,7 +34,7 @@ internal sealed class MdlGeometry
         /// <summary> Triangles, three entries each, counted in this mesh's own vertices. </summary>
         public ushort[] Indices = [];
 
-        /// <summary> The mesh's switchable parts. None: all of it is always shown. </summary>
+        /// <summary> The mesh's switchable parts. </summary>
         public Part[] Parts = [];
     }
 
@@ -65,7 +55,7 @@ internal sealed class MdlGeometry
         }
     }
 
-    /// <summary> Reads a model file. Null with the reason in <paramref name="why"/> when it cannot be read; never throws. </summary>
+    /// <summary> Reads a model file. </summary>
     public static MdlGeometry? Parse(byte[]? data, out string why)
     {
         why = string.Empty;
@@ -166,7 +156,6 @@ internal sealed class MdlGeometry
         r.Skip(24); // vertex and index buffer sizes
         r.Skip(4); // level-of-detail count, index streaming, edge geometry, padding
 
-        // Vertex declarations: 17 elements of 8 bytes each, the list ending at stream 255.
         var declarations = new Element[declarationCount][];
         for (var i = 0; i < declarationCount; i++)
         {
@@ -184,7 +173,6 @@ internal sealed class MdlGeometry
             declarations[i] = elements.ToArray();
         }
 
-        // Strings.
         r.U16();
         r.U16();
         var stringSize = (int)r.U32();
@@ -202,7 +190,6 @@ internal sealed class MdlGeometry
             return Encoding.UTF8.GetString(d, start, end - start);
         }
 
-        // Model header.
         r.F32(); // radius
         int meshCount = r.U16(), attributeCount = r.U16(), submeshCount = r.U16(), materialCount = r.U16();
         int boneCount = r.U16(), boneTableCount = r.U16();
@@ -225,7 +212,6 @@ internal sealed class MdlGeometry
         r.Skip(6);
         r.Skip(elementIdCount * 32);
 
-        // Three levels of detail, 60 bytes each; only the most detailed one's meshes are read.
         var levels = r.Pos;
         int firstMesh = r.U16(), levelMeshes = r.U16();
         r.Pos = levels;
@@ -277,7 +263,6 @@ internal sealed class MdlGeometry
         for (var i = 0; i < boneCount; i++)
             bones[i] = Text(r.U32());
 
-        // Bone tables: which of the model's bones a mesh's own numbers stand for.
         var tables = new ushort[boneTableCount][];
         if (version >= Version6)
         {
@@ -286,7 +271,6 @@ internal sealed class MdlGeometry
             {
                 int offset = r.U16(), count = r.U16();
 
-                // Each entry says where its list is, in steps of four bytes from the entry itself.
                 var at = section + 4 * t + offset * 4;
                 var table = new ushort[count];
                 for (var k = 0; k < count; k++)
@@ -377,7 +361,6 @@ internal sealed class MdlGeometry
                 }
             }
 
-            // Which bones carry each vertex: one byte each for the number and the weight, four or eight to a vertex.
             var influences = 0;
             ushort[] boneOf = [];
             byte[] weights = [];
@@ -404,7 +387,6 @@ internal sealed class MdlGeometry
                         var amount = weightStream[v * weightStride + weight.Offset + k];
                         var slot = indexStream[v * indexStride + index.Offset + k];
 
-                        // A slot that carries nothing may hold anything; one that carries something has to name a bone.
                         var bone = slot < table.Length && table[slot] < boneCount ? table[slot] : NoBone;
                         if (amount == 0 || bone == NoBone)
                             (amount, bone) = (0, NoBone);
@@ -461,9 +443,6 @@ internal sealed class MdlGeometry
         return new MdlGeometry { Version = version, Bones = bones, Attributes = attributes, Meshes = meshes };
     }
 
-    // Vertex element types, as Penumbra and Lumina name them: 0 to 3 one to four floats, 5 four bytes, 6 and 7 two and
-    // four shorts, 8 four bytes as 0 to 1, 9 and 10 two and four shorts as -1 to 1, 13 and 14 two and four half floats,
-    // 16 and 17 two and four unsigned shorts (17 also holds eight bytes, for meshes with eight bones to a vertex).
     private static int ElementSize(byte type) => type switch
     {
         0 => 4, 1 => 8, 2 => 12, 3 => 16,

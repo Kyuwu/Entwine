@@ -7,12 +7,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// The intimate menu's row of sockets: the menu without it and with it, for the one whose plug is in (in the one, the
-/// other picked, the other out of reach, during the climax, in the mouth) and for the one entered, who sees the name and
-/// has nothing to press. Each filled by the real state run on a made-up clock through the bridge, as the other pictures of the menu.
-/// And the checks that go with them: that the row shows only where it is meant to, and that a press does what it says.
-/// </summary>
+/// <summary> The intimate menu's row of sockets: the menu without it and with it. </summary>
 internal static partial class Shots
 {
     /// <summary> Both sockets on and in reach, the plug in the vagina. </summary>
@@ -54,8 +49,6 @@ internal static partial class Shots
         var renamed = Run(new PickSockets("Front opening", "Back opening", SocketPick.Anus, true, true), true, _ => { });
         var older = Run(BothInReach, true, run => run.PickSocket(SocketPick.Anus).Wait(2f), old: true);
 
-        // The anus picked and gone over to, then the plug in the mouth: no row, no line about it, a press does nothing;
-        // back at the hips, the row is there again with the pick lit.
         var mouthPicks = -1;
         var mouthPress = PickResult.Taken;
         var mouthPick = SocketPick.None;
@@ -114,11 +107,9 @@ internal static partial class Shots
         Check($"with a partner on 0.20.1.1 the menu says under the row that a pick is only on this screen, one line taller ({giverSize.Y:0} to {olderSize.Y:0} high, as wide)",
             older is { SocketsHereOnly: true, SocketPicked: 1 } && !giver.SocketsHereOnly && olderSize.X == giverSize.X && olderSize.Y > giverSize.Y && olderSize.Y < giverSize.Y + 30f);
 
-        // The mouse on the other socket: it lights up a little, and says what a click does.
         hoverNext = menuAt + new Vector2(14f + 300f - 38f, 12f + 313f);
         Alone("intimate-menu-sockets-9-hover", giver);
 
-        // All of them on one sheet, the menu without the row first.
         var views = new[] { none, giver, going, picked, far, climax, taker, renamed };
         var captions = new[] { "Without the row", "Giver, in the vagina", "Anus picked, going over", "Anus picked, in it", "Anus out of reach", "During the climax", "The one entered", "Renamed sockets" };
         var cell = new Vector2(360, 418);
@@ -137,11 +128,7 @@ internal static partial class Shots
         return failed;
     }
 
-    /// <summary>
-    /// The menu with the row on a screen with a mouse, wired to the real state on a made-up clock as the plugin wires
-    /// it: a click on the other socket picks it once, a click on the one lit does nothing, one out of reach says so,
-    /// and during the climax the row is deaf.
-    /// </summary>
+    /// <summary> The menu with the row on a screen with a mouse, wired to the real state on a made-up clock as the plugin wires it. </summary>
     private static void Clicks(Action<string, bool> check)
     {
         var screen = new Screen(400, 400, fonts);

@@ -11,11 +11,11 @@ public enum PartKind
     Socket,
     Hand,
 
-    /// <summary> A place on the body other characters' hands may rest on. One ready-made part can be two spots, left and right. </summary>
+    /// <summary> A place on the body other characters' hands may rest on. </summary>
     Spot,
 }
 
-/// <summary> What another character's hand may do at a place on a body. Whose body it is says which. </summary>
+/// <summary> What another character's hand may do at a place on a body. </summary>
 public enum Allow
 {
     /// <summary> Rest there. </summary>
@@ -39,22 +39,22 @@ public sealed class PartTemplate
     /// <summary> Bones a body must have for this part to work on it. </summary>
     public string[] Needs { get; init; } = [];
 
-    /// <summary> For sockets: widening the socket's own bone makes sense. Not so for a mouth, whose jaw opens instead. </summary>
+    /// <summary> For sockets: widening the socket's own bone makes sense. </summary>
     public bool Opens { get; init; } = true;
 
-    /// <summary> Part of a new character's setup from the start. The rest wait until they are ticked. </summary>
+    /// <summary> Part of a new character's setup from the start. </summary>
     public bool OnByDefault { get; init; } = true;
 
     /// <summary> A part that cannot be on together with this one; ticking one unticks the other. </summary>
     public string Excludes { get; init; } = string.Empty;
 
-    /// <summary> For a place: a hand may rest there, as well as pet and hold. Off for one that is only for petting and holding. </summary>
+    /// <summary> For a place: a hand may rest there, as well as pet and hold. </summary>
     public bool Rests { get; init; } = true;
 
-    /// <summary> For a place: the user may move it on the body. Off for one that follows a part of its own, such as a plug. </summary>
+    /// <summary> For a place: the user may move it on the body. </summary>
     public bool Movable { get; init; } = true;
 
-    /// <summary> Shown, and working, only while adult content is switched on. Every plug and socket is. </summary>
+    /// <summary> Shown, and working, only while adult content is switched on. </summary>
     public bool Adult
     {
         get => adult || Kind is PartKind.Plug or PartKind.Socket;
@@ -67,16 +67,13 @@ public sealed class PartTemplate
 /// <summary> Quick choices for a whole character. </summary>
 public enum SetupPreset
 {
-    /// <summary> Every ready-made part, on. Parts the body has no bones for stay idle. </summary>
+    /// <summary> Every ready-made part, on. </summary>
     Everything,
     HandsOnly,
     Nothing,
 }
 
-/// <summary>
-/// The catalogue of ready-made parts and the plain-worded operations the window offers on a setup: tick a part,
-/// pick a preset, set how far a socket opens. Pure data handling, no game types.
-/// </summary>
+/// <summary> The catalogue of ready-made parts and the plain-worded operations the window offers on a setup: tick a part, pick a preset, set how far a socket opens. </summary>
 public static class PartTemplates
 {
     public const string Plug = "plug.ivcs";
@@ -105,18 +102,21 @@ public static class PartTemplates
     public const string Crotch = "spot.crotch";
     public const string InnerThighs = "spot.innerthighs";
     public const string Feet = "spot.feet";
+    public const string LowerLegs = "spot.lowerlegs";
 
-    /// <summary> Along a plug's chain, base to tip: it goes wherever the chain bends. See SpotState.IsShaft. </summary>
+    /// <summary> Along a plug's chain, base to tip: it goes wherever the chain bends. </summary>
     public const string Shaft = "spot.shaft";
+
+    /// <summary> Below a penis, between the two bones that carry them. </summary>
+    public const string Balls = "spot.balls";
 
     private const string SoftPlugBones = "iv_funyachin_phy_a, iv_funyachin_phy_b, iv_funyachin_phy_c, iv_funyachin_phy_d";
 
     private const string TongueBones = "j_f_bero_01, j_f_bero_02, j_f_bero_03";
 
-    /// <summary> The IVCS chain, base first. Also what a plug made from scratch starts with. </summary>
+    /// <summary> The IVCS chain, base first. </summary>
     internal const string PlugBones = "iv_ochinko_a, iv_ochinko_b, iv_ochinko_c, iv_ochinko_d, iv_ochinko_e, iv_ochinko_f";
 
-    // The bone each ready-made socket sits on: what it needs, what it is made with, and what it is known by.
     private const string VaginaBone = "iv_omanko";
     private const string AnusBone = "iv_koumon";
     private const string MouthBone = "j_f_bero_03";
@@ -173,10 +173,7 @@ public static class PartTemplates
         },
     ];
 
-    /// <summary>
-    /// The places on the body other characters' hands may rest on, in the order the window shows them. None is
-    /// on by default: whose body it is decides.
-    /// </summary>
+    /// <summary> The places on the body other characters' hands may rest on, in the order the window shows them. </summary>
     public static readonly IReadOnlyList<PartTemplate> Spots =
     [
         new PartTemplate { Id = Shoulders, Label = "Shoulders", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_ude_a_l", "j_ude_a_r"],
@@ -203,10 +200,11 @@ public static class PartTemplates
             Description = "A hand on the tail, about halfway along." },
         new PartTemplate { Id = Nose, Label = "Nose", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_kao"],
             Description = "A finger on the tip of the nose." },
+        new PartTemplate { Id = LowerLegs, Label = "Lower legs", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_asi_c_l", "j_asi_d_l", "j_asi_c_r", "j_asi_d_r"],
+            Description = "A hand on the outside of either leg below the knee." },
         new PartTemplate { Id = Feet, Label = "Feet", Kind = PartKind.Spot, OnByDefault = false, Needs = ["j_asi_d_l", "j_asi_e_l", "j_asi_d_r", "j_asi_e_r"],
             Description = "A hand on the top of either foot." },
 
-        // Only with adult content on.
         new PartTemplate { Id = Chest, Label = "Chest", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_mune_l", "j_mune_r"],
             Description = "A hand on either side of the chest." },
         new PartTemplate { Id = Butt, Label = "Butt", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_kosi"],
@@ -217,6 +215,8 @@ public static class PartTemplates
             Description = "A hand on the inside of either thigh, high up." },
         new PartTemplate { Id = Shaft, Label = "Penis", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Rests = false, Movable = false, Needs = ["iv_ochinko_a", "iv_ochinko_b"],
             Description = "A hand round the penis, to stroke or hold it with the mouse (Pet and hold). It follows the penis as it bends. Hands aren't placed here and don't rest here by themselves. Needs the penis part on." },
+        new PartTemplate { Id = Balls, Label = "Balls", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Rests = false, Needs = ["iv_kougan_l", "iv_kougan_r"],
+            Description = "A hand under the balls, to pet or hold them with the mouse (Pet and hold). Hands don't rest here by themselves. Needs the penis part on." },
     ];
 
     /// <summary> True for a ready-made part that is for adults only; see <see cref="PartTemplate.Adult"/>. </summary>
@@ -224,7 +224,6 @@ public static class PartTemplates
 
     public static PartTemplate? Find(string? id)
     {
-        // By number, not foreach: walking these lists through their interface makes garbage every time.
         for (var i = 0; i < Spots.Count; i++)
         {
             if (Spots[i].Id == id)
@@ -240,15 +239,12 @@ public static class PartTemplates
         return null;
     }
 
-    // ---- making parts ----
-
     public static PlugSetup NewPlug(string id) => new()
     {
         Template = id,
         Name = Find(id)?.Label ?? "Plug",
         Bones = id == Tongue ? TongueBones : id == SoftPlug ? SoftPlugBones : PlugBones,
 
-        // A hanging one swings; a little more give suits it.
         Softness = id == SoftPlug ? 0.5f : 0.25f,
     };
 
@@ -256,21 +252,15 @@ public static class PartTemplates
     {
         if (id == Mouth)
         {
-            // The tongue's tip sits just behind the lips, and the bone it hangs on lies further back in the mouth,
-            // so "into the body" is the way in. Nothing widens: the jaw opens instead (see Entering.cs).
             return new SocketSetup { Template = id, Name = "Mouth", Bone = MouthBone, WayIn = WayIn.IntoBody, Reactions = [] };
         }
 
-        // The others are sockets on one bone like any the user makes, that know which ready-made part they are.
         var socket = SocketOn(id == Anus ? AnusBone : VaginaBone, Find(id)?.Label ?? "Socket");
         socket.Template = id;
         return socket;
     }
 
-    /// <summary>
-    /// The spots a ready-made spot part is made of: one in the middle, or one on each side. Sides are named from
-    /// the character's own left and right. Distances are for a body of usual build; the user can move each spot.
-    /// </summary>
+    /// <summary> The spots a ready-made spot part is made of: one in the middle, or one on each side. </summary>
     public static List<SpotSetup> NewSpots(string id)
     {
         var label = Find(id)?.Label ?? "Spot";
@@ -324,8 +314,10 @@ public static class PartTemplates
                 case Ears:
                     spots.Add(Make($"{word} ear", $"j_mimi_{side}", new Vector3(sign * 0.8f, 0.6f, 0f), 0.03f));
                     break;
+                case LowerLegs:
+                    spots.Add(Make($"{word} lower leg", $"j_asi_c_{side}", new Vector3(sign, 0f, 0.35f), 0.05f, toward: $"j_asi_d_{side}", along: 0.35f));
+                    break;
                 case Feet:
-                    // On the top of the foot, from the ankle toward the toes: the skin faces up there, whichever way the foot points.
                     spots.Add(Make($"{word} foot", $"j_asi_d_{side}", new Vector3(0f, 1f, 0.3f), 0.035f, toward: $"j_asi_e_{side}", along: 0.45f));
                     break;
             }
@@ -342,10 +334,11 @@ public static class PartTemplates
         if (id == Nose)
             spots.Add(Make(label, "j_kao", Vector3.UnitZ, 0.115f, new Vector3(0f, 0.065f, 0f)));
 
-        // No bones of its own: it lies along whichever plug of the body is the penis, as that chain is this frame. A
-        // plugin that does not know it finds no bone for it, and leaves it alone.
         if (id == Shaft)
             spots.Add(Make(label, string.Empty, Vector3.UnitY, 0f));
+
+        if (id == Balls)
+            spots.Add(Make(label, "iv_kougan_l", new Vector3(0f, -0.6f, 0.8f), 0.04f, toward: "iv_kougan_r", along: 0.5f));
 
         return spots;
     }
@@ -371,8 +364,6 @@ public static class PartTemplates
         var template = plug.Template.Length > 0 ? plug.Template : Infer(plug);
         return template is Plug or SoftPlug;
     }
-
-    // ---- recognising parts made before templates had names ----
 
     public static string Infer(PlugSetup plug)
     {
@@ -401,8 +392,6 @@ public static class PartTemplates
 
     private static string Normalise(string bones)
         => string.Join(',', (bones ?? string.Empty).Split([',', ';', ' ', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-
-    // ---- what the window does ----
 
     /// <summary> True when the setup has this ready-made part and it is switched on. </summary>
     public static bool IsOn(CharacterSetup setup, string id)
@@ -437,10 +426,7 @@ public static class PartTemplates
         }
     }
 
-    /// <summary>
-    /// Switches a ready-made place on or off for everything a hand may do there at once: resting (where a hand can
-    /// rest on it), holding and petting. Places are one switch each; what is done there is not chosen apart.
-    /// </summary>
+    /// <summary> Switches a ready-made place on or off for everything a hand may do there at once: resting (where a hand can rest on it), holding and petting. </summary>
     public static void SetOffered(CharacterSetup setup, string id, bool on)
     {
         SetAllow(setup, id, Allow.Rest, on);
@@ -474,16 +460,11 @@ public static class PartTemplates
         _ => spot.Enabled,
     };
 
-    /// <summary>
-    /// Says what may be done at a ready-made place, making the place first when the setup does not have it yet: a
-    /// place made for taking hold or for pets alone is not one a hand may rest on. The list is replaced, never
-    /// changed in place.
-    /// </summary>
+    /// <summary> Says what may be done at a ready-made place, making the place first when the setup does not have it yet. </summary>
     public static void SetAllow(CharacterSetup setup, string id, Allow what, bool on)
     {
         if (what == Allow.Rest)
         {
-            // A place only for petting and holding is never one to rest on.
             if (Find(id) is not { Rests: false })
                 Set(setup, id, on);
             return;
@@ -522,10 +503,7 @@ public static class PartTemplates
         setup.Spots = new List<SpotSetup>(setup.Spots ?? []).Concat(made).ToList();
     }
 
-    /// <summary>
-    /// Switches a ready-made part on or off, making it first when the setup does not have it yet. Switching off
-    /// keeps the part and its settings. Lists are replaced, never changed in place.
-    /// </summary>
+    /// <summary> Switches a ready-made part on or off, making it first when the setup does not have it yet. </summary>
     public static void Set(CharacterSetup setup, string id, bool on)
     {
         var template = Find(id);
@@ -551,7 +529,6 @@ public static class PartTemplates
                 return;
 
             case PartKind.Spot:
-                // A place only for petting and holding is never one to rest on: switched on, it is only made.
                 var found = false;
                 foreach (var spot in setup.Spots ?? [])
                 {
@@ -609,14 +586,12 @@ public static class PartTemplates
         foreach (var hand in setup.Hands ?? [])
             hand.Enabled = preset != SetupPreset.Nothing;
 
-        // Nothing is nothing: no hugs either.
         if (preset == SetupPreset.Nothing)
         {
             setup.Hugs = false;
             return;
         }
 
-        // The everyday parts go last, so where two parts exclude each other the everyday one ends up on.
         foreach (var everyday in new[] { false, true })
         {
             foreach (var template in All)

@@ -6,12 +6,7 @@ using Entwine.Windows;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Picking a socket in intimate mode's menu, on the real state and bridge without bodies (Tests.IntimateRun): who
-/// sees the row and who can press it, what a press does and says, when it does nothing, what the engine is handed,
-/// and the bytes it goes to a pair's screen in. Mira Sol is the partner. The plug going over on the made-up skeletons
-/// is in EnteringTests.Pick.cs, two screens through a mailbox in PairLiveTests.Pick.cs.
-/// </summary>
+/// <summary> Picking a socket in intimate mode's menu, on the real state and bridge without bodies (Tests.IntimateRun). </summary>
 internal static class PickTests
 {
     private static readonly PickSockets BothInReach = new("Vagina", "Anus", SocketPick.Vagina, true, true);
@@ -84,13 +79,11 @@ internal static class PickTests
         run.PickSocket(SocketPick.Anus);
         t.Check("sockets: pressed again: nothing new", run.Picks.Count == 1 && !run.State.Dirty && run.State.Socket.Rev == 1);
 
-        // The plug goes over (in the kit after 1.2 s, as the engine takes): then it is lit as the one in use too.
         var over = run.Until(() => run.View.SocketIn == 1, 3f);
         run.PickSocket(SocketPick.Vagina);
         t.Check($"sockets: in the anus {over:F1} s later; the vagina pressed: picked, its number one higher",
             over is > 1f and < 1.5f && run.State.Socket is { Pick: SocketPick.Vagina, Rev: 2 } && run.View.SocketPicked == 0 && run.Picks.Count == 2);
 
-        // Without a pair's screen (a companion, or a pair without intimate mode) it works all the same, on this screen.
         var alone = Begun(BothInReach, paired: false);
         alone.PickSocket(SocketPick.Anus);
         t.Check("sockets: with a companion or nobody's screen following, a pick works the same on this screen", alone.State.Socket.Pick == SocketPick.Anus && !alone.View.InStep);
@@ -110,7 +103,6 @@ internal static class PickTests
         var gone = run.Until(() => run.View.SocketNote.Length == 0, 10f);
         t.Check($"sockets: it says so for {gone:F1} s, then the usual line again", MathF.Abs(gone - IntimateState.OutOfReachFor) < 0.05f);
 
-        // Picked while in reach, then out of reach before it went over: it stays in the vagina and the menu says why.
         var later = Begun(BothInReach);
         later.PickSocket(SocketPick.Anus);
         later.Sockets = later.Sockets with { AnusInReach = false };
@@ -140,14 +132,12 @@ internal static class PickTests
 
     private static void OffAndOver(T t)
     {
-        // The mode's switch, or adult content, off: the state is not on, nothing shows and nothing can be picked.
         var off = new IntimateRun { Sockets = BothInReach, Allowed = false };
         off.Wait(3f);
         off.PickSocket(SocketPick.Anus);
         t.Check("sockets: with adult content or the mode off nothing shows and a press does nothing",
             off.View is { Active: false, ShowSockets: false, MayPickSocket: false, SocketUsed.Length: 0 } && off.State.Socket.Pick == SocketPick.None && off.Picks.Count == 0);
 
-        // Picked, then the mode ends (out for a while) and begins anew: the pick is forgotten.
         var run = Begun(BothInReach);
         run.PickSocket(SocketPick.Anus);
         run.In = false;
@@ -157,7 +147,6 @@ internal static class PickTests
         t.Check("sockets: the mode over, the pick is forgotten, and it is not there when the mode begins again",
             ended == SocketPick.None && run.State.Active && run.State.Socket is { Pick: SocketPick.None, Rev: 0 } && run.View.SocketPicked == -1);
 
-        // Switched off in the middle of it: at once.
         var middle = Begun(BothInReach);
         middle.PickSocket(SocketPick.Anus);
         middle.Allowed = false;
@@ -171,7 +160,6 @@ internal static class PickTests
         var mira = new Member(CharacterSetup.CreateDefault("Mira Sol"), "Mira Sol");
         var brio = new Member(CharacterSetup.CreateDefault("Brio Two"), "Brio Two");
 
-        // On Aria's screen her plug is in Mira: Aria's body is handed the pick, in Mira.
         var mine = new IntimateRun { Partner = mira, Sockets = BothInReach }.Begin();
         var none = IntimateBridge.PickFor(mine.State, aria, aria);
         mine.PickSocket(SocketPick.Anus);
@@ -179,13 +167,11 @@ internal static class PickTests
             none == default && IntimateBridge.PickFor(mine.State, aria, aria) == (SocketPick.Anus, mira) && IntimateBridge.PickFor(mine.State, mira, aria) == default
             && IntimateBridge.PickFor(mine.State, brio, aria) == default);
 
-        // On Mira's screen Aria's plug is in her: Aria's body is handed what Aria picked, in Mira.
         var theirs = new IntimateRun { Partner = aria, Sockets = BothInReach, Gives = false }.Begin();
         theirs.State.Hear(IntimateWire.Says.On, theirs.State.Share(theirs.Micros) with { Socket = SocketPick.Anus, SocketRev = 1 }, theirs.Micros, true, theirs.Micros);
         t.Check("sockets: on the screen of the one entered the partner's body is handed what the partner picked, in the user's own",
             theirs.State.Socket.Pick == SocketPick.Anus && IntimateBridge.PickFor(theirs.State, aria, mira) == (SocketPick.Anus, mira) && IntimateBridge.PickFor(theirs.State, mira, mira) == default);
 
-        // Over: nobody is handed anything.
         mine.In = false;
         mine.Until(() => !mine.State.Active, 10f);
         t.Check("sockets: the mode over, nobody is handed a pick", IntimateBridge.PickFor(mine.State, aria, aria) == default && IntimateBridge.SocketsOf(mine.State, aria) == default);
@@ -203,12 +189,10 @@ internal static class PickTests
             differ.All(i => i is >= 23 and <= 25) && differ.Length == 3
             && IntimateWire.TryRead(with, out var says, out var read, out var loop) && says == IntimateWire.Says.On && read == picked && loop == new IntimateWire.Loop(77, 312));
 
-        // A pick a later plugin may know and this one does not: the flow still counts, the pick is no pick.
         with[23] = 3;
         t.Check("sockets, the bytes: a pick this plugin does not know is taken as none, and the flow still counts",
             IntimateWire.TryRead(with, out _, out var later, out _) && later == flow);
 
-        // What the state makes of a partner's pick: newer numbers count, older ones not, never picked is nothing.
         var pick = new IntimatePick();
         var first = pick.Merge(SocketPick.Anus, 3, false);
         var older = pick.Merge(SocketPick.Vagina, 2, true);

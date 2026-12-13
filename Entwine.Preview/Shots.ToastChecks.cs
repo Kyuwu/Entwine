@@ -14,11 +14,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// What the toasts do, clicked with the mouse on a screen: each button reaches its own action and no other, a toast
-/// that is answered goes and the ones under it move up, several stack without lying on each other, a toast that runs
-/// out says so once, and the pair requests PairPrompts shows for two players asking at once answer each of them.
-/// </summary>
+/// <summary> What the toasts do, clicked with the mouse on a screen: each button reaches its own action and no other. </summary>
 internal static partial class Shots
 {
     private static void ToastChecks(Action<string, bool> check)
@@ -123,7 +119,6 @@ internal static partial class Shots
         var view = new ToastScreen(toasts, scale);
         view.Frames(12);
 
-        // Stacked: one under the other, the same width, apart, and every button inside its own toast.
         var boxes = new[] { lina, juno, sent }.Select(toast => view.Where(toast.Id)).ToArray();
         var drawn = boxes.All(box => box != null);
         var stacked = drawn;
@@ -144,7 +139,6 @@ internal static partial class Shots
             && view.Where(lina.Id, "Accept") != null && view.Where(lina.Id, "Decline") != null && view.Where(juno.Id, "Accept") != null && view.Where(juno.Id, "Decline") != null
             && view.Where(sent.Id, "Accept") == null);
 
-        // The second one's Accept: only that, and only that toast goes.
         var junoTop = boxes[1]?.Min.Y ?? 0f;
         var sentTop = boxes[2]?.Min.Y ?? 0f;
         var clicked = view.Click(juno.Id, "Accept");
@@ -156,7 +150,6 @@ internal static partial class Shots
         check($"toasts, {size}: the answered one is gone and the one under it moves up into its place",
             !toasts.All.Contains(juno) && toasts.All.Count == 2 && after is { } moved && MathF.Abs(moved.Min.Y - junoTop) < 1f && moved.Min.Y < sentTop);
 
-        // Decline on the first, clicked twice in a row: one answer.
         view.Click(lina.Id, "Decline");
         view.Click(lina.Id, "Decline");
         check($"toasts, {size}: Decline reaches its own action once, also when clicked twice",
@@ -188,22 +181,17 @@ internal static partial class Shots
         view.Frames(30);
         check("toasts: once all are gone the window closes", toasts.All.Count == 0 && !toasts.IsOpen);
 
-        // The same id again: the toast shown is updated, not doubled.
         var first = toasts.Show(new Toast { Id = "same", Title = "Pair request", Message = "First." });
         toasts.Show(new Toast { Id = "same", Title = "Auto-pair", Message = "Second." });
         check("toasts: a toast shown again under the same id is updated, not doubled", toasts.All.Count == 1 && first.Title == "Auto-pair" && first.Message == "Second.");
 
-        // Seven at once: five stay, the oldest make room.
         for (var i = 0; i < 6; i++)
             toasts.Say($"Toast {i}", "Something happened.", ToastKind.Info, TimeSpan.FromMinutes(1));
         view.Frames(1);
         check("toasts: at most five at once, the oldest make room", toasts.All.Count(toast => !toast.Leaving) == 5 && first.Leaving);
     }
 
-    /// <summary>
-    /// Two players nearby ask at once, through the real pairing and a mailbox in memory: PairPrompts shows a toast for
-    /// each, and Accept on one and Decline on the other answer the right player.
-    /// </summary>
+    /// <summary> Two players nearby ask at once, through the real pairing and a mailbox in memory. </summary>
     private static void PromptChecks(Action<string, bool> check)
     {
         var lookEvery = PairRequests.LookEvery;
@@ -218,7 +206,6 @@ internal static partial class Shots
         var aria = PairCrypto.Identity("Aria Vale", FakeGame.HomeWorld);
         var nym = PairCrypto.Identity("Nym Tavi", FakeGame.HomeWorld);
 
-        // The plugin's toasts, and the game's menu PairPrompts adds its entry to.
         var toasts = new ToastWindow();
         typeof(Plugin).GetField("<Toasts>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(mira.Plugin, toasts);
         typeof(Plugin).GetProperty(nameof(Plugin.ContextMenu), BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, Stand.Make<IContextMenu>());
@@ -283,7 +270,6 @@ internal static partial class Shots
             }
             catch (AggregateException)
             {
-                // Cancelled.
             }
 
             prompts.Dispose();

@@ -3,7 +3,7 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary> A bone transform: position, rotation, scale. Plain numbers, no game types. </summary>
+/// <summary> A bone transform: position, rotation, scale. </summary>
 internal struct Xform
 {
     public Vector3 Pos;
@@ -22,7 +22,7 @@ internal struct Xform
            && float.IsFinite(Rot.X) && float.IsFinite(Rot.Y) && float.IsFinite(Rot.Z) && float.IsFinite(Rot.W)
            && float.IsFinite(Scale.X) && float.IsFinite(Scale.Y) && float.IsFinite(Scale.Z);
 
-    /// <summary> Mixes two transforms. Weight 0 gives <paramref name="a"/>, weight 1 gives <paramref name="b"/>. </summary>
+    /// <summary> Mixes two transforms. </summary>
     public static Xform Blend(in Xform a, in Xform b, float weight)
     {
         if (weight <= 0f)
@@ -51,7 +51,6 @@ internal static class DeformMath
 
         if (dot < -0.999999f)
         {
-            // Opposite directions: any axis at a right angle will do.
             var helper = MathF.Abs(from.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY;
             var axis = Vector3.Normalize(Vector3.Cross(from, helper));
             return Quaternion.CreateFromAxisAngle(axis, MathF.PI);
@@ -61,10 +60,7 @@ internal static class DeformMath
         return Quaternion.Normalize(new Quaternion(cross.X, cross.Y, cross.Z, 1f + dot));
     }
 
-    /// <summary>
-    /// Unit vector <paramref name="from"/> turned toward unit vector <paramref name="to"/> by at most
-    /// <paramref name="degrees"/>: by that much, or all the way to <paramref name="to"/> when it is no further.
-    /// </summary>
+    /// <summary> Unit vector <paramref name="from"/> turned toward unit vector <paramref name="to"/> by at most <paramref name="degrees"/>. </summary>
     public static Vector3 TurnToward(Vector3 from, Vector3 to, float degrees)
     {
         if (AngleDegrees(from, to) <= degrees)
@@ -73,7 +69,6 @@ internal static class DeformMath
         var axis = Vector3.Cross(from, to);
         if (axis.LengthSquared() < 1e-12f)
         {
-            // Same or opposite direction: any axis at a right angle will do.
             var helper = MathF.Abs(from.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY;
             axis = Vector3.Cross(from, helper);
         }
@@ -82,13 +77,9 @@ internal static class DeformMath
         return Vector3.Normalize(Vector3.Transform(from, turn));
     }
 
-    /// <summary>
-    /// A spring that pulls <paramref name="position"/> toward <paramref name="target"/>. <paramref name="frequency"/>
-    /// is how fast it follows (radians per second), <paramref name="damping"/> 1 settles without wobble.
-    /// </summary>
+    /// <summary> A spring that pulls <paramref name="position"/> toward <paramref name="target"/>. </summary>
     public static void Spring(ref Vector3 position, ref Vector3 velocity, Vector3 target, float frequency, float damping, float deltaSeconds)
     {
-        // Small fixed steps keep it stable at any frame rate.
         var steps = Math.Clamp((int)MathF.Ceiling(deltaSeconds * 240f), 1, 32);
         var dt = deltaSeconds / steps;
         for (var k = 0; k < steps; k++)
@@ -109,11 +100,7 @@ internal static class DeformMath
         return t * t * (3f - 2f * t);
     }
 
-    /// <summary>
-    /// Moves <paramref name="current"/> toward <paramref name="target"/> with a soft start and a soft landing and no
-    /// overshoot; about 95 % of the way after <paramref name="time"/> seconds. <paramref name="velocity"/> is the
-    /// caller's to keep between calls.
-    /// </summary>
+    /// <summary> Moves <paramref name="current"/> toward <paramref name="target"/> with a soft start and a soft landing and no overshoot. </summary>
     public static float Ease(float current, float target, ref float velocity, float deltaSeconds, float time)
     {
         if (time <= 1e-4f)
@@ -125,7 +112,6 @@ internal static class DeformMath
         if (deltaSeconds <= 0f)
             return current;
 
-        // A critically damped spring, the usual "smooth damp". (1 + wt)e^(-wt) = 0.05 at wt = 4.74.
         var omega = 4.74f / time;
         var x = omega * deltaSeconds;
         var decay = 1f / (1f + x + 0.48f * x * x + 0.235f * x * x * x);
@@ -134,7 +120,6 @@ internal static class DeformMath
         velocity = (velocity - omega * temp) * decay;
         var next = target + (change + temp) * decay;
 
-        // Never past the goal, and exactly on it once close.
         if ((target > current) == (next > target) || MathF.Abs(next - target) < 0.0005f)
         {
             velocity = 0f;

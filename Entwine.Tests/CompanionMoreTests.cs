@@ -7,13 +7,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// More of companions that can be judged without the game: putting a look on until it is on (when to try again, when
-/// to draw the companion anew, when to give up and say why), what the answers of the plugins that make looks mean,
-/// looking at the user (the angles, the limits of a neck, coming on and going smoothly, on a made-up skeleton with
-/// the game's own bone directions), standing in the user for an emote, the poses as the game's sheet has them, and
-/// the two settings that came with all this.
-/// </summary>
+/// <summary> More of companions that can be judged without the game: putting a look on until it is on (when to try again. </summary>
 internal static class CompanionMoreTests
 {
     private const float Frame = 1f / 60f;
@@ -34,8 +28,6 @@ internal static class CompanionMoreTests
         Settings(t);
     }
 
-    // ---- what the plugins answer ----
-
     private static void Answers(T t)
     {
         t.Check("companions, look: Glamourer's 0 and 1 are fine", LookCodes.Glamourer(0).Outcome == LookOutcome.Done && LookCodes.Glamourer(1).Outcome == LookOutcome.Done);
@@ -54,9 +46,6 @@ internal static class CompanionMoreTests
             LookCodes.Penumbra(0).Outcome == LookOutcome.Done && LookCodes.Penumbra(1).Outcome == LookOutcome.Done && LookCodes.Penumbra(2) is { Outcome: LookOutcome.Failed, Problem.Length: > 0 }
             && LookCodes.Penumbra(16).Outcome == LookOutcome.NotReady && LookCodes.Penumbra(14).Outcome == LookOutcome.Failed);
 
-        // After a redraw a companion keeps the copy of the Customize+ profile picked for it only while that profile is
-        // word for word what the copy was made from: one the user edited meanwhile is copied anew, so the edit shows
-        // at the next redraw.
         var picked = Guid.NewGuid();
         var made = (picked, "{\"Bones\":{\"j_kosi\":1.0}}");
         t.Check("companions, Customize+ after a redraw: the picked profile unchanged and its copy still on, the copy stays",
@@ -72,13 +61,10 @@ internal static class CompanionMoreTests
             && !CustomizeCopy.Keeps(false, CompanionProfile.Mine, picked, made, "{\"Bones\":{\"j_kosi\":1.0}}", stillOn: true));
     }
 
-    // ---- trying, trying again, drawing anew, giving up ----
-
     private static readonly LookResult Locked = LookCodes.Glamourer(6);
 
     private static void Plan(T t)
     {
-        // The plain case: a moment after the body appeared, once, and done.
         var plan = new LookPlan();
         t.Check("companions, look: before anything is wanted there is nothing to do", plan.Next(0) == LookStep.Wait && !plan.Busy && !plan.Failed);
         plan.Begin(1000);
@@ -87,7 +73,6 @@ internal static class CompanionMoreTests
         plan.Report(LookResult.Fine, 1250);
         t.Check("companions, look: taken, it is done and nothing is tried again", plan.Done && plan.Next(99999) == LookStep.Wait && plan.Problem.Length == 0 && plan.Refusals == 0);
 
-        // Locked for a moment: tried again every half second, and on when the lock is gone.
         plan = new LookPlan();
         plan.Begin(0);
         var now = LookPlan.SettleMs;
@@ -100,7 +85,6 @@ internal static class CompanionMoreTests
         plan.Report(LookResult.Fine, now);
         t.Check("companions, look: taken the second time, it is done, with the one refusal counted", plan.Done && plan.Refusals == 1);
 
-        // Locked for good: a few tries over a few seconds, one redraw, a few more tries, then it says why.
         plan = new LookPlan();
         plan.Begin(0);
         now = LookPlan.SettleMs;
@@ -137,7 +121,6 @@ internal static class CompanionMoreTests
         plan.Begin(now);
         t.Check("companions, look: until somebody asks again, which starts it all over", plan.Busy && plan.Problem.Length == 0 && plan.Next(now + LookPlan.SettleMs) == LookStep.Apply);
 
-        // The redraw opens the lock, as it does in the game.
         plan = new LookPlan();
         plan.Begin(0);
         now = LookPlan.SettleMs;
@@ -161,7 +144,6 @@ internal static class CompanionMoreTests
 
         t.Check("companions, look: when the redraw opens the lock, the look goes on with the next try", plan.Done && opened && plan.Problem.Length == 0);
 
-        // What cannot pass is not tried again.
         plan = new LookPlan();
         plan.Begin(0);
         plan.Report(LookCodes.Glamourer(4), LookPlan.SettleMs);
@@ -169,13 +151,11 @@ internal static class CompanionMoreTests
             plan.Failed && plan.Problem.Contains("design") && plan.Next(60_000) == LookStep.Wait);
         t.Check("companions, look: and a new body does not bring it back", plan.Redrawn(70_000) && plan.Failed && plan.Next(80_000) == LookStep.Wait);
 
-        // A plugin that is not there is nothing wrong with the companion.
         plan = new LookPlan();
         plan.Begin(0);
         plan.Report(LookResult.NoPlugin, LookPlan.SettleMs);
         t.Check("companions, look: a plugin that is not there leaves the look done, with nothing to say", plan.Done && plan.Problem.Length == 0);
 
-        // After every redraw, by whoever, the look goes on again.
         plan = new LookPlan();
         plan.Begin(0);
         plan.Report(LookResult.Fine, LookPlan.SettleMs);
@@ -185,7 +165,6 @@ internal static class CompanionMoreTests
         t.Check("companions, look: a moment after it is back, not before", plan.Next(10_000) == LookStep.Wait && plan.Next(10_000 + LookPlan.SettleMs) == LookStep.Apply);
         plan.Report(LookResult.Fine, 10_250);
 
-        // Unless that goes round in circles: the look itself asking for the redraw, again and again.
         var again = 0;
         now = 20_000;
         for (var i = 0; i < 20; i++)
@@ -202,13 +181,10 @@ internal static class CompanionMoreTests
         t.Check($"companions, look: a body made anew over and over stops getting its look again by itself (after {again} times)", again == LookPlan.StormRedraws);
         t.Check("companions, look: and once it has been quiet for a while, it does again", plan.Redrawn(now + LookPlan.StormMs + 1) && plan.Busy);
 
-        // No look to put on.
         plan = new LookPlan();
         plan.Nothing();
         t.Check("companions, look: with no look to put on, a new body asks for nothing", plan.Redrawn(5) && plan.Next(99999) == LookStep.Wait && !plan.Busy);
     }
-
-    // ---- looking: the angles ----
 
     private static readonly Quaternion SpineRest = new(0.5f, 0.5f, 0.5f, 0.5f);
     private static readonly Quaternion HeadRest = new(MathF.Sqrt(0.5f), 0f, MathF.Sqrt(0.5f), 0f);
@@ -217,7 +193,6 @@ internal static class CompanionMoreTests
 
     private static void GazeAngles(T t)
     {
-        // The game's own bones, as read from its skeleton files.
         var chest = Gaze.ChestFrame(SpineRest);
         t.Check("companions, gaze: a spine bone at rest faces the body's front, with its up up and its left left",
             Angle(chest.Forward, Vector3.UnitZ) < 0.01f && Angle(chest.Up, Vector3.UnitY) < 0.01f && Angle(chest.Left, Vector3.UnitX) < 0.01f);
@@ -273,8 +248,6 @@ internal static class CompanionMoreTests
         t.Check("companions, gaze: and never more than a little", Gaze.BodyYaw(3f) == Gaze.BodyMost);
     }
 
-    // ---- looking: the turns ----
-
     /// <summary> A body standing upright at the origin with its head as the animation has it, looking at a point. </summary>
     private sealed class Looker
     {
@@ -314,7 +287,6 @@ internal static class CompanionMoreTests
 
     private static void GazeTurns(T t)
     {
-        // Somebody a little to the left: the head turns to them, all the way.
         var look = new Looker();
         look.TargetAt(30f, 0f);
         look.Run(3f);
@@ -324,12 +296,10 @@ internal static class CompanionMoreTests
         var (faceYaw, _) = Gaze.Angles(GazeFrame.Model, look.Face);
         t.Check("companions, gaze: to the left is to the body's own left (+X)", faceYaw > 0f && look.Face.X > 0.3f);
 
-        // The neck takes its share: on its own it turns the face part of the way.
         var neckOnly = Vector3.Transform(Gaze.HeadForward(look.HeadRot), look.Turn.Neck);
         var neckAngle = Angle(Vector3.UnitZ, neckOnly);
         t.Check($"companions, gaze: the neck does part of the turn ({neckAngle:F1} of 30 degrees), the head the rest", neckAngle is > 8f and < 16f);
 
-        // To the right and up, and down: the same, mirrored.
         look = new Looker();
         look.TargetAt(-40f, 20f);
         look.Run(3f);
@@ -339,7 +309,6 @@ internal static class CompanionMoreTests
         look.Run(3f);
         t.Check("companions, gaze: and down", Angle(look.Face, look.ToTarget) < 0.6f && look.Face.Y < 0f);
 
-        // Far to one side: the neck goes as far as it goes, the upper body helps a little, the eyes go on.
         look = new Looker();
         look.TargetAt(100f, 0f);
         look.Run(4f);
@@ -350,7 +319,6 @@ internal static class CompanionMoreTests
         var eyeTurn = Angle(look.Sight, look.Face);
         t.Check($"companions, gaze: and the eyes go further than the face, as far as eyes turn ({eyeTurn:F1} degrees)", eyeTurn > 15f && eyeTurn <= Gaze.EyeYawMost / Degrees + 0.1f && Angle(look.Sight, look.ToTarget) < Angle(look.Face, look.ToTarget));
 
-        // High above: no further up than a neck bends.
         look = new Looker();
         look.TargetAt(0f, 75f);
         look.Run(4f);
@@ -362,19 +330,16 @@ internal static class CompanionMoreTests
         (_, pitch) = Gaze.Angles(GazeFrame.Model, look.Face);
         t.Check($"companions, gaze: and down no further either ({pitch / Degrees:F1} degrees)", MathF.Abs(pitch + Gaze.PitchDownMost) < 0.6f * Degrees);
 
-        // Behind: not looked at.
         look = new Looker();
         look.TargetAt(170f, 0f);
         look.Run(3f);
         t.Check("companions, gaze: somebody behind is not looked at: the head stays as the animation has it", look.Turn.IsNone && look.State.Weight == 0f);
 
-        // The animation has the head turned away: the look still ends on the target, not that much beside it.
         look = new Looker { HeadRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -25f * Degrees) * HeadRest };
         look.TargetAt(30f, 5f);
         look.Run(3f);
         t.Check($"companions, gaze: with the head turned away by the animation, it still ends on the one looked at ({Angle(look.Face, look.ToTarget):F2} degrees off)", Angle(look.Face, look.ToTarget) < 0.6f);
 
-        // A body that leans (seated, lying): the limits go by its own chest.
         var lean = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 60f * Degrees);
         look = new Looker { ChestRot = lean * SpineRest, HeadRot = lean * HeadRest };
         look.Target = look.Eyes + Vector3.Transform(Gaze.Direction(GazeFrame.Model, 30f * Degrees, 0f), lean) * 2f;
@@ -385,7 +350,6 @@ internal static class CompanionMoreTests
         var (leanYaw, _) = Gaze.Angles(look.Input.Chest, look.Face);
         t.Check($"companions, gaze: and its neck's limit is counted from its own chest ({leanYaw / Degrees:F1} degrees)", leanYaw <= Gaze.YawMost + Gaze.BodyMost + 0.02f && leanYaw > 30f * Degrees);
 
-        // Taken away for a hug: nothing is turned, and it comes back after.
         look = new Looker();
         look.TargetAt(40f, 0f);
         look.Run(2f);
@@ -394,7 +358,6 @@ internal static class CompanionMoreTests
         look.Run(2f);
         t.Check("companions, gaze: and on again after", Angle(look.Face, look.ToTarget) < 0.6f);
 
-        // Things that are no numbers change nothing.
         look = new Looker { Target = new Vector3(float.NaN, 1f, 1f) };
         look.Run(1f);
         t.Check("companions, gaze: a target that is no place is not looked at, and leaves nothing behind that is no number",
@@ -411,7 +374,6 @@ internal static class CompanionMoreTests
 
     private static void GazeSmooth(T t)
     {
-        // Coming on: a soft start, never faster than a head turns, never past the target.
         foreach (var rate in new[] { 30f, 60f, 144f })
         {
             var dt = 1f / rate;
@@ -444,7 +406,6 @@ internal static class CompanionMoreTests
             t.Check($"companions, gaze: at {rate:F0} frames a second it is on the one looked at within a second and a half ({settledAt:F2} s)", settledAt is > 0.15f and < 1.5f);
         }
 
-        // Going: back to the animation's own head, as smoothly, and all the way.
         var back = new Looker();
         back.TargetAt(60f, 15f);
         back.Run(3f);
@@ -460,7 +421,6 @@ internal static class CompanionMoreTests
         t.Check($"companions, gaze: no longer wanted, the head goes back smoothly ({most:F0} degrees a second at most)", most <= Gaze.Fastest / Degrees + 1f && most > 5f);
         t.Check("companions, gaze: all the way back to where the animation has it, and then nothing is turned at all", back.Turn.IsNone && back.State.Weight == 0f && Angle(back.Face, Vector3.UnitZ) < 0.001f);
 
-        // The one looked at walks all the way round: in front, to the side, behind, and back in front on the other side.
         var round = new Looker();
         var worst = 0f;
         var sawNone = false;
@@ -480,7 +440,6 @@ internal static class CompanionMoreTests
         t.Check($"companions, gaze: somebody walking right round is followed with the head and never snapped to ({worst:F0} degrees a second at most)", worst <= Gaze.Fastest / Degrees + 1f);
         t.Check("companions, gaze: looked at while in front, let go of while behind", sawFull && sawNone);
 
-        // Somebody who jumps from far left to far right: the head goes over at its own pace.
         var jump = new Looker();
         jump.TargetAt(60f, 0f);
         jump.Run(2f);
@@ -499,7 +458,6 @@ internal static class CompanionMoreTests
         t.Check($"companions, gaze: when the one looked at is suddenly on the other side, the head goes over at a head's pace ({worst:F0} degrees a second, {frames / 60f:F2} s)",
             worst <= Gaze.Fastest / Degrees + 1f && frames is > 30 and < 150);
 
-        // A step of no time changes nothing.
         var still = new Looker();
         still.TargetAt(40f, 0f);
         still.Run(0.3f);
@@ -508,8 +466,6 @@ internal static class CompanionMoreTests
         still.Step(dt: float.NaN);
         t.Check("companions, gaze: a frame of no time changes nothing", still.State.Weight == weight && still.State.Yaw == yaw);
     }
-
-    // ---- looking: on a skeleton, through the engine ----
 
     /// <summary> A body with the spine, neck, head and eyes of the game's own skeleton: the same bones, facing the same ways. </summary>
     private static FakeCharacter Body(Vector3 position, float yaw, bool eyes = true)
@@ -549,8 +505,6 @@ internal static class CompanionMoreTests
 
     private static void GazeOnASkeleton(T t)
     {
-        // The user at the origin, the companion two steps in front of them and one to the side, turned right round
-        // to face back the way the user came: the user stands half to one side of where it faces.
         using var user = Body(Vector3.Zero, 0f);
         using var friend = Body(new Vector3(0.9f, 0f, 1.6f), 180f);
         var world = new World();
@@ -588,7 +542,6 @@ internal static class CompanionMoreTests
         t.Check("companions, gaze: its shoulders stayed where they were, for a turn this small", Vector3.Distance(friend.Now("j_ude_a_l").Pos, friend.Rest("j_ude_a_l").Pos) < 1e-4f);
         t.Check("companions, gaze: the log is told once that it looks, and which way", world.Notes.Count(note => note.Contains("turns its head toward you")) == 1);
 
-        // The user walks to its far side: the head follows, the upper body comes round, the eyes go further.
         user.Place(new Vector3(2.4f, 0f, 1.45f), 0f, 1f);
         world.Run(180);
         toUser = Vector3.Normalize(EyesOf(user) - EyesOf(friend));
@@ -601,7 +554,6 @@ internal static class CompanionMoreTests
         t.Check("companions, gaze: its shoulders come round a little", Vector3.Distance(friend.Now("j_ude_a_l").Pos, friend.Rest("j_ude_a_l").Pos) > 0.01f);
         t.Check($"companions, gaze: and its eyes turn in its head ({eyesTurned:F1} degrees)", eyesTurned is > 5f and < 21f);
 
-        // The main switch off: nothing is written, the head goes back.
         world.Enabled = false;
         world.Run(180);
         t.Check("companions, gaze: with Entwine switched off its head is the animation's own again", friend.PoseIsUntouched(out _));
@@ -609,20 +561,17 @@ internal static class CompanionMoreTests
         world.Run(120);
         t.Check("companions, gaze: and switched on it looks again", Angle(FaceOf(friend), toUser) < asked - 50f);
 
-        // No longer to look: back, and then nothing is written at all.
         theirs.GazeAtLocal = false;
         world.Run(180);
         t.Check("companions, gaze: no longer set to look, its head is the animation's own again", friend.PoseIsUntouched(out _) && theirs.Gaze.Weight == 0f);
         t.Check("companions, gaze: and the log is told once that it looks ahead again", world.Notes.Count(note => note.Contains("looks where its animation has it look again")) >= 1);
 
-        // The user is not there: nobody to look at.
         theirs.GazeAtLocal = true;
         world.Away.Add(user);
         world.Run(120);
         t.Check("companions, gaze: with the user's own character not drawn, there is nobody to look at", friend.PoseIsUntouched(out _));
         world.Away.Remove(user);
 
-        // A body without eye bones looks with its head alone, and says so.
         using var plain = Body(new Vector3(-0.9f, 0f, 1.6f), 180f, eyes: false);
         var other = world.Add(plain, "Tali");
         other.Setup.Hands = [];
@@ -633,15 +582,12 @@ internal static class CompanionMoreTests
         t.Check("companions, gaze: a body without eye bones looks with its head alone", Angle(FaceOf(plain), Vector3.Normalize(EyesOf(user) - plainEyes)) < 3f);
         t.Check("companions, gaze: and the log says its eyes stay", world.Notes.Any(note => note.StartsWith("Tali turns its head", StringComparison.Ordinal) && note.Contains("no eye bones")));
 
-        // Not drawn for a while, and back: it starts looking anew, smoothly.
         world.Away.Add(friend);
         world.Run(30);
         world.Away.Remove(friend);
         world.Frame();
         t.Check("companions, gaze: drawn again after being away, it does not snap to the user in its first frame", Angle(FaceOf(friend), Vector3.Transform(Vector3.UnitZ, Facing(friend))) < 8f);
     }
-
-    // ---- the poses ----
 
     private static EmoteAnimation A(ushort id, string key, bool pause = false) => new(id, key, pause);
 
@@ -740,7 +686,6 @@ internal static class CompanionMoreTests
         var mirror = new EmoteMirror();
         EmoteSeen Loop(ushort id) => new(EmoteKind.Loop, "x", id, 0);
 
-        // The user sits down on the ground, changes pose twice, and gets up.
         mirror.Step(book, Loop(653), out var play);
         t.Check("companions, poses: the user sits down on the ground and the companion is to sit down", play is { Name: "Ground sit 1", Holds: true });
         mirror.Step(book, Loop(654), out play);
@@ -754,7 +699,6 @@ internal static class CompanionMoreTests
         var stop = mirror.Step(book, Loop(655), out play);
         t.Check("companions, poses: the user gets up and the companion is to stop sitting", stop && play == null);
 
-        // Standing: through the ways of standing and back to the plain one.
         mirror.Step(book, Loop(3123), out play);
         t.Check("companions, poses: the user changes the way they stand and the companion stands so too", play is { Name: "Stand pose 2", Holds: false });
         mirror.Step(book, Loop(7404), out play);
@@ -762,7 +706,6 @@ internal static class CompanionMoreTests
         stop = mirror.Step(book, default, out play);
         t.Check("companions, poses: back to the plain way of standing, the companion's pose ends", stop && play == null);
 
-        // A chair, then asleep.
         mirror.Step(book, Loop(642), out play);
         t.Check("companions, poses: the user sits on a chair and the companion sits where it is", play is { Name: "Sit (chair) 1", Outro: 644 });
         mirror.Step(book, Loop(8001), out play);
@@ -772,8 +715,6 @@ internal static class CompanionMoreTests
         t.Check("companions, poses: the user lies down to sleep and so does the companion", play is { Name: "Sleep (doze) 1", Pose: PoseKind.Sleep });
     }
 
-    // ---- standing in the user ----
-
     private static void StandsIn(T t)
     {
         var book = SheetBook();
@@ -782,7 +723,6 @@ internal static class CompanionMoreTests
         book.TryGet(101, out var dance);
         book.TryGet(16, out var wave);
 
-        // Copying the user: in their place for as long as their emote lasts.
         var stand = new StandIn();
         var step = stand.Step(true, true, null, book, default);
         t.Check("companions, stand-in: while the user plays nothing, the companion is not in their place", !stand.Active && !step.Began && !step.Ended);
@@ -804,7 +744,6 @@ internal static class CompanionMoreTests
         t.Check("companions, stand-in: a second emote puts it there again", step.Began && stand.Active);
         stand.Step(true, true, null, book, default);
 
-        // A dance with a lead-in, a wave on top, the dance again.
         step = stand.Step(true, true, null, book, Loop(569));
         t.Check("companions, stand-in: a dance puts it there from its lead-in on", step.Began);
         step = stand.Step(true, true, null, book, Loop(570));
@@ -816,7 +755,6 @@ internal static class CompanionMoreTests
         step = stand.Step(true, true, null, book, Loop(700));
         t.Check("companions, stand-in: something the companion cannot play ends it", step.Ended && !stand.Active);
 
-        // Sitting and lying count; a way of standing does not.
         stand = new StandIn();
         step = stand.Step(true, true, null, book, Loop(653));
         t.Check("companions, stand-in: the user sits down on the ground and the companion is in their place", step.Began && stand.Active);
@@ -832,7 +770,6 @@ internal static class CompanionMoreTests
         t.Check("companions, stand-in: and lying down does", step.Began && stand.Active);
         stand.Reset();
 
-        // With an emote picked for it instead of copying: that one, from its start, with every emote of the user's.
         stand = new StandIn();
         step = stand.Step(true, false, dance, book, Once(706));
         t.Check("companions, stand-in: not copying, it plays the emote picked for it, begun with the user's", step.Began && step.Play is { Id: 101 } && stand.Active);
@@ -844,7 +781,6 @@ internal static class CompanionMoreTests
         t.Check("companions, stand-in: also while the user sits down", step.Began && step.Play is { Id: 16 });
         stand.Reset();
 
-        // Needs the switch, and something to play.
         step = stand.Step(false, true, null, book, Once(706));
         t.Check("companions, stand-in: switched off, never", !step.Began && !stand.Active);
         step = stand.Step(true, false, null, book, Once(706));
@@ -853,14 +789,10 @@ internal static class CompanionMoreTests
         step = stand.Step(true, false, plain, book, Once(706));
         t.Check("companions, stand-in: \"stand\" picked is nothing to play there", !step.Began && !stand.Active);
 
-        // Switched off in the middle: out at once.
         stand.Step(true, true, null, book, Loop(570));
         step = stand.Step(false, true, null, book, Loop(570));
         t.Check("companions, stand-in: switched off while it stands in the user, it steps out", step.Ended && !stand.Active);
 
-        // Penumbra's "Redraw All" can make the companion's body anew in the middle of the user's emote. It does not get
-        // up, step out of the user and stand in again a third of a second later, its emote begun anew from the lead-in:
-        // its body made anew is no end of the user's emote, so it stays in the user's place, playing on.
         stand = new StandIn();
         stand.Step(true, false, dance, book, Loop(653));
         var through = true;
@@ -874,7 +806,6 @@ internal static class CompanionMoreTests
         t.Check("companions, stand-in: its body made anew while it stands in the user (a redraw), it stays there and plays on: nothing ends, nothing begins anew",
             through && !step.Began && !step.Ended && step.Play == null && stand.Active);
 
-        // The user's emote over while its body is made anew: it steps out once the body is back.
         stand.Step(true, false, dance, book, default, rebuilding: true);
         var still = stand.Active;
         step = stand.Step(true, false, dance, book, default);
@@ -884,7 +815,6 @@ internal static class CompanionMoreTests
     /// <summary> Being put in the user's place, held there, and stepping back out: the part of it that is plain steering. </summary>
     private static void StandsInPlace(T t)
     {
-        // Put there: the user's own place, facing and height, to the last bit, and standing still.
         var steer = new Steering();
         steer.Place(new Vector3(3f, 0f, 4f), 1f);
         var exact = true;
@@ -903,12 +833,10 @@ internal static class CompanionMoreTests
         steer.Place(new Vector3(1f, 2f, 3f), -MathF.PI);
         t.Check("companions, stand-in: either way round", steer.Facing == -MathF.PI);
 
-        // The user's place changes meanwhile (onto a chair, up a step): it is there again, at once, not eased.
         var seat = new Vector3(1.25f, 2.4f, 3.1f);
         steer.Place(seat, 0.5f);
         t.Check("companions, stand-in: when the user's place changes during the emote it is in the new one at once", steer.Position == seat && steer.Facing == 0.5f);
 
-        // Afterwards it steps back out to its spot: walking, away from the user, without being put there.
         var userAt = seat;
         var spot = FollowSpots.Spot(userAt, 0.5f, 0);
         steer.Rouse();
@@ -929,7 +857,6 @@ internal static class CompanionMoreTests
         t.Check($"companions, stand-in: when the emote is over it walks back out to its spot ({away * 100f:F0} cm from it)", steer.Arrived && away <= Steering.ArriveWithin + 0.01f && teleports == 0);
         t.Check($"companions, stand-in: and once out of the user it does not go back through them ({nearestAfterLeaving:F2} m)", nearestAfterLeaving > 0.55f);
 
-        // One that stays goes back to where it stood.
         var stood = new Vector3(6f, 0f, -2f);
         steer.Place(new Vector3(0f, 0f, 0f), 0f);
         steer.Rouse();
@@ -941,8 +868,6 @@ internal static class CompanionMoreTests
             steer.Stay(Frame);
         t.Check($"companions, stand-in: and comes to a stand there ({Vector3.Distance(steer.Position, before) * 100f:F1} cm on)", Vector3.Distance(steer.Position, before) < 0.05f && steer.Gait == Gait.Idle && steer.Speed == 0f);
     }
-
-    // ---- what is saved ----
 
     private static void Settings(T t)
     {

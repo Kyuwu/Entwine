@@ -10,14 +10,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// Intimate mode through the whole plugin, played frame by frame as the game would: the deformer steps it before
-/// each step of its engine, the service hears of it and is drawn before the windows. That it begins 1.2 seconds
-/// after a plug is in and ends as it should, with one line in the log each time and why; that the menu opens on each
-/// start and the look changes with it; what whoever sets the animations' speed and pairing are handed; and that with
-/// adult content, its own switch or Entwine off nothing at all changes. And two pictures of the same played scene:
-/// before it begins, and after.
-/// </summary>
+/// <summary> Intimate mode through the whole plugin, played frame by frame as the game would. </summary>
 internal static partial class Shots
 {
     private static int scenePassed, sceneFailed;
@@ -28,7 +21,6 @@ internal static partial class Shots
         {
             scenePassed++;
 
-            // ENTWINE_ALL=1 also lists the checks that pass, with what each one measured.
             if (Environment.GetEnvironmentVariable("ENTWINE_ALL") == "1")
                 Console.WriteLine($"ok    intimate mode: {name}");
             return;
@@ -38,7 +30,7 @@ internal static partial class Shots
         Console.WriteLine($"FAIL  intimate mode: {name}");
     }
 
-    /// <summary> Only these checks and their pictures. Returns how many of the checks failed. </summary>
+    /// <summary> Only these checks and their pictures. </summary>
     public static int RunIntimateScene(string outputFolder, string fontFolder)
     {
         output = outputFolder;
@@ -121,7 +113,6 @@ internal static partial class Shots
         /// <summary> One frame as the plugin has it: the render hook's work, then what Plugin.Draw does before the windows. </summary>
         public void Frame()
         {
-            // The clock is the frames' own count, so it does not drift from them at any rate.
             frames++;
             Micros = 2_000_000 + frames * 1_000_000L / rate;
             GamePart?.Invoke();
@@ -174,7 +165,6 @@ internal static partial class Shots
         SceneOff();
         SceneOn();
 
-        // The whole of it once through, at three frame rates, with the real speed writer on made-up memory.
         foreach (var fps in new[] { 30, 60, 144 })
             SceneWhole(fps);
         SceneNotHolding();
@@ -189,23 +179,20 @@ internal static partial class Shots
 
     private static string Sec(float seconds) => seconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
 
-    // ---- the settings ----
-
     private static void SceneSettings()
     {
         var fresh = new Configuration();
         fresh.Prepare();
         SceneCheck("settings: a new user has the mode, its look and its sharing on, no key, no rocking; and no adult content, so none of it does anything",
-            fresh is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 13
+            fresh is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 14
             && fresh.KeyBinds?.ContainsKey(Entwine.Windows.Hotkeys.Menu) != true);
 
-        // Settings from version 11, as Dalamud reads them from a file that has none of the new names.
         var mine = CharacterSetup.CreateDefault("Aria Vale");
         mine.Sanitize();
         var before = new Configuration { Version = 11, Enabled = true, AdultContent = true, ActsEnabled = true, Setups = [mine], SceneNames = ["Aria Vale"] };
         before.Prepare();
         var file = Newtonsoft.Json.Linq.JObject.FromObject(before);
-        foreach (var name in new[] { "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSound", "MouthSound", "CumSound", "PlapFiles", "MouthFiles", "CumFiles", "ActsOnSelf" })
+        foreach (var name in new[] { "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "ActsOnSelf" })
             file.Remove(name);
         foreach (var setup in (Newtonsoft.Json.Linq.JArray)file["Setups"]!)
         {
@@ -221,12 +208,10 @@ internal static partial class Shots
         old.Prepare();
         SceneCheck("settings: settings from before intimate mode are brought to the current version with the same defaults, and every other switch as it was",
             was == 11 && !text.Contains("Intimate") && !text.Contains("Climax") && old.Version == Configuration.CurrentVersion
-            && old is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSound: SoundSource.Default, MouthSound: SoundSource.Default, CumSound: SoundSource.Default, PlapFiles.Count: 0, MouthFiles.Count: 0, CumFiles.Count: 0, Enabled: true, AdultContent: true, ActsEnabled: true, ActsOnSelf: false }
+            && old is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSounds: { Source: SoundSource.Own, Files.Count: 0 }, MouthSounds: { Source: SoundSource.Own, Files.Count: 0 }, CumSounds: { Source: SoundSource.Own, Files.Count: 0 }, Enabled: true, AdultContent: true, ActsEnabled: true, ActsOnSelf: false }
             && old.ClimaxBuildUp == Deform.Climax.BuildFor
             && old.Setups is [{ Name: "Aria Vale", Climax: true, ClimaxFace: true, ClimaxStrength: 1f }] && old.SceneNames is ["Aria Vale"]);
 
-        // Before 1.1 the menu's key was one of a short list; it is carried over as a key like every other, and a number
-        // that was no key on that list gives no key at all.
         var kept = new Configuration { Version = 12, IntimateKey = 1 };
         kept.Prepare();
         var odd = new Configuration { Version = 12, IntimateKey = 99 };
@@ -238,8 +223,6 @@ internal static partial class Shots
             && odd.KeyBinds?.ContainsKey(Entwine.Windows.Hotkeys.Menu) != true && low.KeyBinds?.ContainsKey(Entwine.Windows.Hotkeys.Menu) != true
             && kept.IntimateKey == 0 && odd.IntimateKey == 0 && low.IntimateKey == 0);
     }
-
-    // ---- off: nothing at all ----
 
     private static void SceneOff()
     {
@@ -258,7 +241,6 @@ internal static partial class Shots
             scene.Together();
             scene.Run(5f);
 
-            // The plug is in all the same where the engine still works on such parts: the mode is what is off.
             var meaningful = what != "its own switch off" || scene.In;
             SceneCheck($"{what}: a plug in for five seconds begins nothing, and the log hears nothing of it", meaningful && !scene.State.Active && scene.State.Shown == 0f && !service.Busy && scene.Log.Count == 0);
             SceneCheck($"{what}: no menu, no look", !service.View.Active && !service.Window.IsOpen && !service.Window.DrawConditions() && ReferenceEquals(Theme.Look, Palette.Entwine) && Theme.Fade == 1f && Theme.Glow == 0f);
@@ -280,8 +262,6 @@ internal static partial class Shots
         return 0;
     }
 
-    // ---- on: one played scene ----
-
     private static void SceneOn()
     {
         Theme.Snap(Palette.Entwine);
@@ -298,7 +278,6 @@ internal static partial class Shots
         scene.Run(0.5f);
         SceneCheck("apart: nothing is in, nothing begins", !scene.In && !state.Active && scene.Log.Count == 0);
 
-        // Brio steps up. One second on: the plug is in, but it has not begun.
         scene.Together();
         var inAfter = scene.Until(() => scene.In, 2f);
         scene.Run(1f);
@@ -306,7 +285,6 @@ internal static partial class Shots
             scene.In && !state.Active && !view.Active && !service.Window.IsOpen && ReferenceEquals(Theme.Look, Palette.Entwine) && Theme.Fade == 1f && scene.Log.Count == 0 && scene.NobodyHanded);
         ComposeScene("intimate-scene-1-before", both, main, mainSize, service);
 
-        // 1.2 seconds after in: on, one line in the log, the menu open, the look on its way.
         var more = scene.Until(() => state.Active, 2f);
         SceneCheck($"on {Sec(1f + more)} s after the plug is in, with one line in the log: \"{scene.Log.FirstOrDefault()}\"",
             MathF.Abs(1f + more - IntimateWatch.StartAfter) < 0.05f && scene.Log.Count == 1 && scene.Log[0] == "intimate mode: on with Brio Two (own plug in, no looping animation)");
@@ -319,7 +297,6 @@ internal static partial class Shots
         ComposeScene("intimate-scene-2-after", both, main, mainSize, service);
         SceneCheck("starting changed nothing on the bodies: the speed is as it was, nobody shows anything", state.Speed == 1f && !scene.Mine.Member.Runtime.Climax.Shows && !scene.Brio.Member.Runtime.Climax.Shows && scene.Cleo.Member.Runtime.Climax.Equals(default(ClimaxBody)));
 
-        // Whoever sets the animations' speed: told every frame, of these two and nobody else.
         service.Pace = scene.Pace;
         scene.Mine.Member.Looping = true;
         scene.Run(0.5f);
@@ -328,12 +305,10 @@ internal static partial class Shots
             written.Count == 30 && written.All(w => w.Own is { ObjectIndex: 0, GameObjectId: 1, Loops: true, Companion: false } && w.Partner is { ObjectIndex: 5, GameObjectId: 1005, Loops: false } && w.Speed == 1f));
         SceneCheck("with a loop playing and the speed set, the menu's line is its usual one", view.Note.Length == 0);
 
-        // A press of the menu reaches the state, and the speed that is written follows.
         view.Faster?.Invoke();
         scene.Run(1.5f);
         SceneCheck($"Faster on the menu: the pace is \"{view.PaceLabel}\", and the speed written is x{Sec(written[^1].Speed)}", state.Flow.Step == 4 && view is { Pace: 4, PaceLabel: "Fast", LastBy: IntimateBy.You, LastMove: IntimateMove.Faster } && MathF.Abs(written[^1].Speed - 1.3f) < 0.01f);
 
-        // Pairing's way in and out. Brio is nobody's pair here, but the seam is the same: who, what, and when.
         var shared = service.TryShare(out var said);
         SceneCheck("for pairing: who the partner is as the game names them, that it is on, and that there is news", shared && said is { PartnerIndex: 5, PartnerId: 1005, Says: IntimateWire.Says.On, Dirty: true } && said.Flow is { Step: 4, HasClimax: false });
         service.Told();
@@ -346,7 +321,6 @@ internal static partial class Shots
         SceneCheck("sharing off: nothing for the partner, nothing taken", !service.TryShare(out _) && !service.Hear(5, 1005, IntimateWire.Says.On, new IntimateShared((ushort)(said.Flow.Rev + 5), 0, false, 0), 80, true) && state.Flow.Step == 3);
         scene.Game.Config.IntimateShare = true;
 
-        // The menu closed: the mode goes on. Asked for again: it is back.
         service.Window.IsOpen = false;
         scene.Run(0.5f);
         SceneCheck("the menu closed: the mode goes on, the menu stays closed", state.Active && !service.Window.IsOpen);
@@ -354,7 +328,6 @@ internal static partial class Shots
         scene.Game.Command("intimate");
         SceneCheck("asked for (/entwine intimate): it is back, and nothing is said in the chat", service.Window.IsOpen && scene.Game.Chat.Count == chat);
 
-        // The climax: the two bodies are handed it, the one standing by nothing.
         var asked = scene.Game.Deformer.SoundsAsked;
         var gushesBefore = asked[(int)Entwine.Sound.SoundKind.Cum];
         view.Climax?.Invoke();
@@ -368,7 +341,6 @@ internal static partial class Shots
         SceneCheck($"sounds: no gush before the climax, then two to four in its first 2.2 s ({gushes})",
             gushesBefore == 0 && gushes is >= 2 and <= 4);
 
-        // Its own switch off in the middle of it: off within the frame, the look goes back, everything is given back.
         var writes = written.Count;
         scene.Game.Config.IntimateMode = false;
         scene.Frame();
@@ -383,13 +355,11 @@ internal static partial class Shots
         scene.Run(1f);
         SceneCheck("...and stays so", written.Count == writes && scene.Log.Count == 2 && !state.Active);
 
-        // Switched on again with the plug still in: it begins as ever, and the menu opens again though it was closed.
         service.Window.IsOpen = false;
         scene.Game.Config.IntimateMode = true;
         var again = scene.Until(() => state.Active, 3f);
         SceneCheck($"the switch on again: on {Sec(again)} s later, at Normal, and the menu opens again", MathF.Abs(again - IntimateWatch.StartAfter) < 0.05f && service.Window.IsOpen && view is { Pace: 3, LastMove: IntimateMove.None } && scene.Log.Count == 3);
 
-        // Out: six seconds, then off with the reason.
         scene.Away();
         scene.Until(() => !scene.In, 2f);
         var ended = scene.Until(() => !state.Active, 10f);
@@ -397,7 +367,6 @@ internal static partial class Shots
         scene.Run(1.5f);
         SceneCheck("...and the look is the everyday one again", ReferenceEquals(Theme.Look, Palette.Entwine) && Theme.Fade == 1f && !view.Active && scene.NobodyHanded && scene.Pace.GaveBack == 2);
 
-        // In again, then the user leaves (/entwine intimate off): off at once; asked back, it begins again.
         scene.Together();
         scene.Until(() => state.Active, 4f);
         var left = service.Leave();
@@ -425,7 +394,6 @@ internal static partial class Shots
         scene.Together();
         scene.Until(() => state.Active, 4f);
 
-        // A change of zone: whoever sets the speed forgets, and is not asked to give anything back.
         var gaveBack = scene.Pace.GaveBack;
         typeof(IntimateService).GetMethod("Forget", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(service, null);
         SceneCheck("a change of zone: the speeds are forgotten, not given back", scene.Pace.Forgot == 1 && scene.Pace.GaveBack == gaveBack && !service.TryShare(out _));
@@ -434,7 +402,6 @@ internal static partial class Shots
     /// <summary> The main window and, when it is there, the menu beside it, in whatever look the theme shows right now. </summary>
     private static void ComposeScene(string name, Vector2 size, MainWindow main, Vector2 mainSize, IntimateService service)
     {
-        // Compose leaves the everyday look behind: what the theme was doing is put back after.
         var (look, fade) = (Theme.Look, Theme.Fade);
         var windows = new List<Placed> { new(main, new Vector2(20, 20), mainSize) };
         if (service.Window.IsOpen && service.Window.DrawConditions())

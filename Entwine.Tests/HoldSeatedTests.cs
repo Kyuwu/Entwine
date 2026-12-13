@@ -8,17 +8,12 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Hands held between a standing body and one sitting down, its shoulder far below the other's. Done badly, one hand
-/// lies flat on the other, then stands open like a claw with its fingers pointing up, the other hand turned right up at
-/// the wrist. The hands should clasp as they do between two standing bodies: palm to palm,
-/// wrists not bent back, lying across each other with each hand's fingers closing round the other.
-/// </summary>
+/// <summary> Hands held between a standing body and one sitting down, its shoulder far below the other's. </summary>
 internal static class HoldSeatedTests
 {
     private const float Degrees = 180f / MathF.PI;
 
-    /// <summary> How a pair of held hands sits, as seen on the bones. "A" is the standing body's hand, "B" the seated one's. </summary>
+    /// <summary> How a pair of held hands sits, as seen on the bones. </summary>
     internal struct Look
     {
         /// <summary> Degrees between the first palm and the way back from the second: 0 is palm to palm. </summary>
@@ -36,10 +31,7 @@ internal static class HoldSeatedTests
         /// <summary> How much each hand's index finger bends toward its own palm, wrist to tip: positive toward it, negative backward. </summary>
         public float BendA, BendB;
 
-        /// <summary>
-        /// How far each hand's index and middle fingertips reach past the middle of the other hand, along the way the
-        /// hand's own palm faces, in metres: positive means they wrap round it, negative that they stop short or point away.
-        /// </summary>
+        /// <summary> How far each hand's index and middle fingertips reach past the middle of the other hand, along the way the hand's own palm faces, in metres. </summary>
         public float WrapA, WrapB;
 
         /// <summary> Degrees between each hand's fingers and its forearm: how far the wrist is bent, any way. </summary>
@@ -71,11 +63,7 @@ internal static class HoldSeatedTests
         return Vector3.Dot(Vector3.Normalize(c - b) - Vector3.Normalize(a - wrist), palm);
     }
 
-    /// <summary>
-    /// How far a hand's index or middle fingertip, the further of the two, gets past the other hand's middle along its
-    /// own palm. (The further one, not the two together, so a finger may lie flat on the other hand's fingers, where
-    /// they wrap round its edge, instead of going through them.)
-    /// </summary>
+    /// <summary> How far a hand's index or middle fingertip, the further of the two, gets past the other hand's middle along its own palm. </summary>
     private static float Wrap(FakeCharacter body, string side, Vector3 palm, FakeCharacter other, string otherSide)
     {
         var middle = Grip(other, otherSide);
@@ -111,8 +99,6 @@ internal static class HoldSeatedTests
         return look;
     }
 
-    // ---- the made-up scene ----
-
     /// <summary> An arm as <see cref="ArmMover.Pose"/> takes it, in degrees: zero is hanging as the body was made. </summary>
     internal readonly record struct ArmPose(float Raise, float Outward, float Bend, float Roll, float Flex);
 
@@ -131,42 +117,28 @@ internal static class HoldSeatedTests
         return body;
     }
 
-    /// <summary>
-    /// One scene: which hand of the standing body holds which of the other's, where the other is, which way it faces,
-    /// how low it sits (0: standing), its arms. <paramref name="Settles"/>: false where the seated arm itself swings
-    /// round under the hold for a while (where the elbow goes is the arm's business, not the hands'), so the hands
-    /// turn over with it before they settle; only how they end up is checked there. <paramref name="Taken"/>: false where
-    /// no arm can hold there as an arm does, so the hold is not taken at all.
-    /// </summary>
+    /// <summary> One scene: which hand of the standing body holds which of the other's, where the other is, which way it faces, how low it sits (0: standing), its arms. </summary>
     internal readonly record struct Case(string Name, string SideA, string SideB, Vector3 At, float Yaw, float Drop, ArmPose Arms, bool Settles = true, bool Taken = true);
 
     private static Vector3 Around(float degrees, float distance) => new Vector3(MathF.Sin(degrees / Degrees), 0f, MathF.Cos(degrees / Degrees)) * distance;
 
-    /// <summary> The standing body is at the origin facing +Z, its right hand at -X. Seated bodies sit 40 cm lower. </summary>
+    /// <summary> The standing body is at the origin facing +Z, its right hand at -X. </summary>
     internal static readonly Case[] Cases =
     [
         new("standing side by side, the wanted look", "r", "l", new Vector3(-0.60f, 0f, 0f), 0f, 0f, new ArmPose(0f, 0f, 0f, 0f, 0f)),
         new("seated beside her, arm hanging", "r", "l", new Vector3(-0.55f, 0f, 0.05f), 0f, 0.40f, Hanging),
         new("seated beside her, hand on the seat", "r", "l", new Vector3(-0.55f, 0f, 0.05f), 0f, 0.40f, OnTheSeat),
         new("seated, the standing one in front of her", "r", "l", new Vector3(0f, 0f, 0.35f), 180f, 0.40f, Hanging),
-        // The standing one's hand is in fact behind her left shoulder, a little lower: her arm could only reach it with the
-        // upper arm in behind her back, the elbow up behind her shoulder (see ArmsInRange). Not taken.
         new("seated, the standing one at her front left", "r", "l", new Vector3(-0.50f, 0f, 0f), 315f, 0.40f, Hanging, Settles: false, Taken: false),
         new("seated, the standing one a step behind", "r", "l", new Vector3(-0.50f, 0f, -0.25f), 0f, 0.40f, Hanging),
         new("seated, elbow bent, hand on the lap", "r", "l", new Vector3(-0.55f, 0f, 0.05f), 0f, 0.40f, OnTheLap),
         new("seated, left hand in left hand", "l", "l", Around(30f, 0.35f), 0f, 0.40f, OnTheSeat),
     ];
 
-    /// <summary>
-    /// For the probe only: here the seated arm keeps circling round under the hold (the elbow's side never settles),
-    /// and the hands, following it, never quite face. An open matter of the arm, not of the hold's look.
-    /// </summary>
+    /// <summary> For the probe only: here the seated arm keeps circling round under the hold (the elbow's side never settles), and the hands, following it, never quite face. </summary>
     internal static readonly Case Circling = new("seated close, turned toward her (the arm keeps circling)", "r", "l", Around(300f, 0.35f), 45f, 0.40f, Hanging, Settles: false);
 
-    /// <summary>
-    /// Gives every bone a turn of its own without moving it, as the game's bones have: which way a bone's own axes
-    /// point says nothing about where it is, so the hold has to come out the same.
-    /// </summary>
+    /// <summary> Gives every bone a turn of its own without moving it, as the game's bones have. </summary>
     public static void TurnBoneAxes(FakeCharacter body, int seed)
     {
         var rng = new Random(seed);
@@ -179,6 +151,7 @@ internal static class HoldSeatedTests
             }
         }
 
+        body.TakeReference();
         body.ResetPose();
     }
 
@@ -190,7 +163,6 @@ internal static class HoldSeatedTests
         public readonly Member A, B;
         private readonly int handA, handB;
 
-        /// <param name="grab"> The standing body's grab distance: the user's own hand reaches 60 cm. </param>
         public Scene(Case c, float grab = 0.6f, bool turnAxes = false)
         {
             Case = c;
@@ -205,7 +177,6 @@ internal static class HoldSeatedTests
             A = World.Add(One, "Standing");
             B = World.Add(Two, "Seated");
 
-            // Only the two hands this is about.
             handA = c.SideA == "r" ? 0 : 1;
             handB = c.SideB == "r" ? 0 : 1;
             A.Setup.Hands![1 - handA].Enabled = false;
@@ -228,8 +199,6 @@ internal static class HoldSeatedTests
         }
     }
 
-    // ---- the checks ----
-
     public static void Run(T t)
     {
         ContactKeepsWristsStraight(t);
@@ -243,12 +212,7 @@ internal static class HoldSeatedTests
         StandingArmsStay(t);
     }
 
-    /// <summary>
-    /// Letting go for an arm up behind its shoulder (LinkEngine.UpBehind) is for the arm a hold has put there, not for
-    /// an arm the animation raises: every standing hold of the twist scan, emotes too, keeps its hold as before. An
-    /// earlier try counted an arm raised out to the side in a wave, its elbow a little behind the line of the
-    /// shoulders, and let go of the hold in the middle of the wave (held 2933 frames, then 463).
-    /// </summary>
+    /// <summary> Letting go for an arm up behind its shoulder (LinkEngine.UpBehind) is for the arm a hold has put there, not for an arm the animation raises. </summary>
     private static void StandingArmsStay(T t)
     {
         var (scenes, lets, names) = (0, 0, new List<string>());
@@ -266,12 +230,7 @@ internal static class HoldSeatedTests
         t.Check($"standing holds, {scenes} scenes of the twist scan: none lets go for an arm up behind its shoulder ({lets}{(names.Count > 0 ? ": " + string.Join("; ", names) : string.Empty)})", scenes > 30 && lets == 0);
     }
 
-    /// <summary>
-    /// Held at her side, and then she turns away from the other until he is behind her shoulder, stays so, and turns
-    /// back. Kept on, the hold would put her elbow up behind her shoulder, up to 129 degrees back from hanging, in
-    /// about half of the held arm-frames (343 of 697 turned to 45 degrees). The two let go as her arm goes up, do not
-    /// take hold again while she stays turned away, and hold again once she has turned back.
-    /// </summary>
+    /// <summary> Held at her side, and then she turns away from the other until he is behind her shoulder, stays so, and turns back. </summary>
     private static void TurnsAway(T t)
     {
         var start = new Case("seated beside her, she turns away", "r", "l", new Vector3(-0.55f, 0f, 0.05f), 0f, 0.40f, Hanging);
@@ -314,14 +273,7 @@ internal static class HoldSeatedTests
         }
     }
 
-    /// <summary>
-    /// Seated, with the standing one at her front left, her left arm can end up outside what an arm can do: the upper
-    /// arm raised backward past level, the elbow above and behind her shoulder (388 of 904 held arm-frames, if held).
-    /// Every seated scene of the twist scan and every still one, both bodies'
-    /// held arms (more than half held): the upper arm more than 75 degrees back from hanging (and not out to the side), or
-    /// the elbow above the shoulder and more than 5 cm behind it, in at most 1 in 20 held arm-frames of a scene. That one
-    /// scene is not taken at all.
-    /// </summary>
+    /// <summary> Seated, with the standing one at her front left, her left arm can end up outside what an arm can do. </summary>
     private static void ArmsInRange(T t)
     {
         var scenes = TwistTests.Scenes().Where(s => s.Kind == TwistTests.Kind.Hold && s.Drop > 0f)
@@ -367,16 +319,11 @@ internal static class HoldSeatedTests
         t.Check($"seated holds: with the standing one at her front left nothing is held ({frontLeft} held arm-frames)", frontLeft == 0);
     }
 
-    /// <summary>
-    /// The wanted look seated, left hand in left hand: her arm hangs and the forearm comes up behind her to his hand,
-    /// the hand held behind her back; not her upper arm up level with her shoulder and 50 degrees back, the elbow
-    /// pointing up, 33 cm from there. Held, her elbow stays within 3 cm of the wanted place and her upper arm hangs.
-    /// </summary>
+    /// <summary> The wanted look seated, left hand in left hand: her arm hangs and the forearm comes up behind her to his hand, the hand held behind her back. </summary>
     private static void ApprovedSeatedArm(T t)
     {
         var scene = TwistTests.Scenes().First(s => s.Name == "hold, seated, left hand in left hand; steps away and back");
 
-        // Where the wanted look has her left elbow and wrist from one second in to three, world metres.
         var (elbowThen, wristThen) = (new Vector3(0.462f, 0.670f, 0.298f), new Vector3(0.336f, 0.761f, 0.120f));
         float elbowOff = 0f, wristOff = 0f, highest = float.MinValue;
         TwistTests.Play(scene, 60f, (stage, k, _) =>
@@ -394,10 +341,7 @@ internal static class HoldSeatedTests
             elbowOff < 0.03f && wristOff < 0.05f && highest < -45f);
     }
 
-    /// <summary>
-    /// The maths on its own: forearms well apart, as when a standing body reaches down to a seated one whose forearm
-    /// comes up to meet it. However the palms start out, the direction between them never asks a wrist to bend far back.
-    /// </summary>
+    /// <summary> The maths on its own: forearms well apart, as when a standing body reaches down to a seated one whose forearm comes up to meet it. </summary>
     private static void ContactKeepsWristsStraight(T t)
     {
         var rng = new Random(31);
@@ -410,7 +354,6 @@ internal static class HoldSeatedTests
             var worst = 0f;
             for (var k = 0; k < 400; k++)
             {
-                // Palms as an arm leaves them: at a right angle to their own forearm.
                 var palmA = Flat(Any(), forearmA);
                 var palmB = Flat(Any(), forearmB);
                 var contact = HandShape.ContactNormal(forearmA, palmA, forearmB, palmB, Vector3.Zero, Vector3.Zero);
@@ -443,7 +386,6 @@ internal static class HoldSeatedTests
         {
             scene.World.Frame();
 
-            // Once fully held, the hands stay the way round they are...
             if (scene.HandA.Weight >= 0.99f)
             {
                 if (lastContact != Vector3.Zero)
@@ -451,7 +393,6 @@ internal static class HoldSeatedTests
                 lastContact = scene.Contact;
             }
 
-            // ...and from the first second on they are still.
             var wrist = scene.One.Now($"j_te_{c.SideA}");
             var other = scene.Two.Now($"j_te_{c.SideB}");
             var tip = scene.One.WorldNow($"iv_hito_c_{c.SideA}");
@@ -471,13 +412,10 @@ internal static class HoldSeatedTests
         var name = $"seated hold, {c.Name}";
         t.Check($"{name}: held at full strength", scene.HandA.Weight == 1f && scene.HandB.Weight == 1f);
         t.Check($"{name}: palm to palm ({look.Facing:F2} degrees off)", look.Facing < 1f);
-        // And the room the balls of the thumbs take, so neither thumb's base is inside the other hand.
         var thickness = HandShape.HalfThickness * (scene.HandA.PalmLength + scene.HandB.PalmLength) + LinkEngine.Hollow(scene.HandA, scene.HandB);
         t.Check($"{name}: touching, a hand's thickness apart with room for the balls of the thumbs, neither on the back of the other ({look.InFrontOfA * 1000f:F1} and {look.InFrontOfB * 1000f:F1} mm, {thickness * 1000f:F1} wanted)",
             MathF.Abs(look.InFrontOfA - thickness) < 0.001f && MathF.Abs(look.InFrontOfB - thickness) < 0.001f);
         t.Check($"{name}: neither wrist bent far back or forward ({look.WristA:F0} and {look.WristB:F0} degrees between fingers and forearm)", look.WristA < 45f && look.WristB < 45f);
-        // A wrist bends sideways only so far (18 degrees toward the thumb, 28 toward the little finger), so
-        // forearms that come in nearly straight at each other are laid across a little less.
         t.Check($"{name}: the hands lie across each other ({look.Cross:F0} degrees)", look.Cross > 45f && look.Cross < 140f);
         var (depth, where) = ClaspMeter.Overlap(new HandBody(scene.One, c.SideA), new HandBody(scene.Two, c.SideB));
         var open = ClaspChecks.StillOpen.FirstOrDefault(o => o.Scene == c.Name);
@@ -513,7 +451,7 @@ internal static class HoldSeatedTests
     private static float EmoteTestsTurn(Quaternion from, Quaternion to)
         => 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(Quaternion.Dot(from, to)))) * Degrees;
 
-    /// <summary> The game's bones each have axes of their own; the made-up ones mostly do not. Where the hands end up cannot depend on that. </summary>
+    /// <summary> The game's bones each have axes of their own; the made-up ones mostly do not. </summary>
     private static void BoneAxesDoNotMatter(T t)
     {
         var c = Cases[3];
@@ -531,24 +469,15 @@ internal static class HoldSeatedTests
         t.Check($"seated hold: bones with axes of their own end up in the same places ({worst * 1000f:F3} mm apart at most)", worst < 0.0005f);
     }
 
-    /// <summary>
-    /// The seated body all round the standing one, facing every way, a right or a left hand in its left: no hold ends
-    /// with a wrist bent far back or forward. Before the wrists counted, 1 in 6 did, as far as 83 degrees.
-    /// </summary>
+    /// <summary> The seated body all round the standing one, facing every way, a right or a left hand in its left: no hold ends with a wrist bent far back or forward. </summary>
     private static void AllRound(T t)
     {
         var (count, worst, sum, bent) = Sweep(standing: false, ["r", "l"], [0.35f, 0.5f], [Hanging, OnTheSeat], frames: 150, report: null);
-        // (A hold that would wring a wrist, take her upper arm in behind her back, or put her elbow up behind her
-        // shoulder, most of those 100 to 115 degrees back from hanging, is not taken or is let go: about 130 of the 206
-        // places that could hold do.)
         t.Check($"seated hold, all round: {count} holds; the wrists end up bent {sum / Math.Max(count, 1):F1} degrees on average, {worst:F0} at most, {bent} past 50 (fewer than 1 in 50)",
             count > 125 && worst < 60f && sum / count < 15f && bent * 50 < count);
     }
 
-    /// <summary>
-    /// One seated scene of the sweep played at one frame rate: whether the hold was ever taken, whether it was let go of
-    /// for an arm up behind the shoulder, held at the end, and in how many held frames the seated arm was up behind.
-    /// </summary>
+    /// <summary> One seated scene of the sweep played at one frame rate: whether the hold was ever taken. </summary>
     internal readonly record struct Drop(string Name, bool Took, bool UpLet, bool HeldEnd, int Raised, int Held);
 
     /// <summary> The seated sweep played at one frame rate for <paramref name="seconds"/>, one entry a scene in a fixed order. </summary>
@@ -586,7 +515,7 @@ internal static class HoldSeatedTests
         return list;
     }
 
-    /// <summary> "seatdrops [fps=30,60,144] [seconds=4]": the seated sweep at each frame rate, the takes that were let go of for an arm up behind, and the scenes that end otherwise at another rate. </summary>
+    /// <summary> "seatdrops [fps=30,60,144] [seconds=4]": the seated sweep at each frame rate. </summary>
     public static void DropsProbe(float[] rates, float seconds)
     {
         var runs = rates.Select(fps => (fps, list: Drops(fps, seconds, [0.35f, 0.5f, 0.65f], [Hanging, OnTheSeat, OnTheLap]))).ToList();
@@ -657,8 +586,6 @@ internal static class HoldSeatedTests
 
         return (count, worst, sum, bent);
     }
-
-    // ---- probes, for looking into it by hand ----
 
     /// <summary> Prints each scene's held hands over the first three seconds, and writes the bones of a few frames for drawing when given a folder. </summary>
     public static void Probe(string? folder)

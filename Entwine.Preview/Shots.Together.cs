@@ -12,14 +12,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// Sync and Line up in the whole plugin, through the windows people use: the Touch card's "In step" row and the
-/// intimate menu's bottom row drawn from the plugin itself (nothing filled by hand) and clicked, the commands, and the
-/// frame as the deformer runs it, on made-up animation clocks. Aria Vale has a plug, Mira Sol sockets, Lina is a
-/// companion. Sync before the plug; Line up before the plug with the nudges from the card; the plug goes in and
-/// intimate mode starts by itself; the menu shows and drives the same state; the climax dims both; the mode ends and
-/// both go on; a companion lined up and standing in follows the user's loop by itself; Entwine switched off lets go.
-/// </summary>
+/// <summary> Sync and Line up in the whole plugin, through the windows people use. </summary>
 internal static partial class Shots
 {
     private static int togetherPassed, togetherFailed;
@@ -114,7 +107,6 @@ internal static partial class Shots
         game.Seat(mira, 5, 1005);
         game.Seat(lina, 240, 1240);
 
-        // Each plays a looping animation: where each is in its loop, by where the body is in memory.
         var loops = new SyncChecks.Loops();
         foreach (var (body, index, time) in new[] { (aria, 0, 1.0f), (mira, 5, 2.6f), (lina, 240, 0.3f) })
         {
@@ -129,14 +121,10 @@ internal static partial class Shots
         tools.LoopGame = loops;
         intimate.Pace = new TogetherPace();
 
-        // One made-up clock for intimate mode and for Sync and Line up, a sixtieth of a second a frame, so the climax
-        // plays out in its own time however fast the frames are drawn here.
         var now = IntimateBridge.Now();
         intimate.Clock = () => now;
         tools.Clock = () => now;
 
-        // As the game runs the plugin: the render hook's frame (the deformer, with Sync and Line up in it), then the
-        // main thread's part of Sync, then what Plugin.Draw does before the windows.
         void Frames(int count)
         {
             for (var i = 0; i < count; i++)
@@ -167,9 +155,6 @@ internal static partial class Shots
 
         Frames(3);
 
-        // The Touch card of the user's own, drawn from the plugin: its In step row is for Mira, the nearest within 3 m.
-        // Each window is drawn on a pretend screen of its own, made anew for each turn, since the pictures in between
-        // take a screen of their own.
         var main = new MainWindow(game.Plugin);
         main.Show(MainWindow.Tab.Touch);
         var cardSize = new Vector2(470, 900);
@@ -183,7 +168,6 @@ internal static partial class Shots
             return CardSeen(rig).InStep;
         }
 
-        // Clicks one place of the card's row, as the row was just drawn.
         void OnCard(Func<PartsEditor.InStepRowSeen, Vector2> where, bool shift = false)
         {
             using var rig = Card();
@@ -210,7 +194,6 @@ internal static partial class Shots
             row.Drawn && row.Status == "with Mira" && row.SyncPressable && row.LineUpPressable && !intimate.State.Active);
         Shoot("together-1-card-before", main, cardSize);
 
-        // Sync on the card: at the next frame Mira's loop is where Aria's is. Aria's never moves.
         OnCard(r => r.SyncAt);
         Frames(1);
         row = Row();
@@ -219,14 +202,12 @@ internal static partial class Shots
             loops.Apart(ariaAt, miraLoop) < 1e-3f && loops.Bodies[miraLoop].Writes == 1 && row.Status == "Animations synced." && row.SyncLit && view.ToolNote == "Animations synced."
             && Count("animation sync: Mira Sol follows your loop (pressed here)") == 1);
 
-        // The row says it for as long as the menu would, then who it is with again.
         Frames((int)(PartnerTools.PressShows * 60f) + 2);
         row = Row();
         view = tools.ViewOf(tools.Who());
         TogetherCheck($"card Sync, {PartnerTools.PressShows:F0} s later: the row says who it is with again (\"{row.Status}\"), as the menu's note is gone (\"{view.ToolNote}\")",
             row.Status == "with Mira" && view.ToolNote.Length == 0);
 
-        // Line up on the card, then the nudges under the row: 12 cm ahead, turned round, 5 cm up (her socket sits lower).
         OnCard(r => r.LineUpAt);
         Frames(30);
         row = Row();
@@ -245,13 +226,11 @@ internal static partial class Shots
             Near(nudged.Forward, 0.12f) && Near(nudged.Right, 0f) && Near(nudged.Up, 0.05f) && Near(MathF.Abs(nudged.Turn), 180f));
         Shoot("together-2-card-lined-up", main, cardSize);
 
-        // "/entwine sync": the nearest, Mira, again.
         var said = Chat("sync");
         Frames(1);
         TogetherCheck($"\"/entwine sync\": \"{said}\", Mira's loop put where Aria's is again ({loops.Bodies[miraLoop].Writes} writes)",
             said == "[Entwine] Mira's animation is put in step with yours. Only on your screen." && loops.Bodies[miraLoop].Writes == 2 && loops.Apart(ariaAt, miraLoop) < 1e-3f);
 
-        // The plug goes in on the body that is only drawn lined up, and intimate mode starts by itself.
         var began = false;
         for (var k = 0; k < 240 && !began; k++)
         {
@@ -263,11 +242,9 @@ internal static partial class Shots
         TogetherCheck($"lined up before the plug: it goes in and intimate mode starts by itself, the line-up still on ({LineUpMath.Describe(Offset("Mira Sol"))})",
             began && tools.LineUpWith("Mira Sol") is { On: true, Weight: 1f });
 
-        // The menu, drawn from the plugin: its bottom row is the card's own view, lit and with the nudges open.
         TogetherCheck("menu: its bottom row is the very view the card draws, lined up, with the nudges open",
             ReferenceEquals(intimate.View.Tools, tools.ViewOf(tools.Who())) && intimate.View.Tools.LineUp.On && MenuNudgesShown() && intimate.View.Tools.MaySync);
 
-        // Sync in the menu.
         var writes = loops.Bodies[miraLoop].Writes;
         var number = intimate.View.Tools.PressNumber;
         OnMenu(m => m.SyncAt);
@@ -277,14 +254,12 @@ internal static partial class Shots
             loops.Bodies[miraLoop].Writes == writes + 1 && loops.Apart(ariaAt, miraLoop) < 1e-3f && view.ToolNote == "Animations synced." && view.PressNumber > number);
         Compose("together-3-menu-lined-up-synced", menuSize + new Vector2(48, 48), 1f, null, new Placed(menu, new Vector2(24, 24), Look: Palette.Intimate));
 
-        // The chevron in the menu hides the nudges on the card as well; the card's shows them in both again.
         OnMenu(m => m.FoldAt);
         row = Row();
         var hiddenOnCard = !row.NudgesShown && row.Status == "Animations synced." && tools.LineUpWith("Mira Sol") is { On: true };
         OnCard(r => r.FoldAt);
         TogetherCheck("the menu's chevron hides the nudges on the card too, and the card's shows them in the menu again", hiddenOnCard && MenuNudgesShown());
 
-        // Dim from the press of Climax until the climax is over, in the menu and on the card alike.
         intimate.View.Climax?.Invoke();
         Frames(2);
         row = Row();
@@ -309,7 +284,6 @@ internal static partial class Shots
         view = tools.ViewOf(tools.Who());
         TogetherCheck("after the climax: both can be pressed again", over && view.MaySync && view.LineUp.May);
 
-        // Intimate mode ends, adult content goes off: the line-up stays on, and Sync on the card still works.
         game.Config.IntimateMode = false;
         game.Config.AdultContent = false;
         var ended = false;
@@ -331,8 +305,6 @@ internal static partial class Shots
             && shown.All(text => !AdultWords.Any(word => text.Contains(word, StringComparison.OrdinalIgnoreCase))));
         Shoot("together-5-card-after-the-mode", main, cardSize);
 
-        // Lina, a companion, lined up by name and then standing in for an emote: placed by its own object, and its
-        // loop follows the user's each time it starts, with nobody pressing.
         var linaSaid = Chat("lineup Lina");
         game.Companions.Pretend = new Dictionary<string, CompanionView> { ["Lina"] = new(true, false, true, CompanionMode.Following, true, string.Empty, StandingIn: true) };
         Frames(30);
@@ -351,7 +323,6 @@ internal static partial class Shots
         TogetherCheck($"the user's own: her loop was never written ({loops.Bodies[ariaAt].Writes}), her body never drawn anywhere else ({aria.Editor.DrawnAtCount})",
             loops.Bodies[ariaAt].Writes == 0 && aria.Editor.DrawnAtCount == 0);
 
-        // Entwine switched off: everything lets go, and the line-ups ease out once nothing else on the bodies does.
         game.Companions.Pretend = null;
         game.Config.Enabled = false;
         Frames(3);

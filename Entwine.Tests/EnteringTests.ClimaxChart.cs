@@ -9,12 +9,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Two pictures of the climax, drawn from what the real state and the real engine do on the made-up skeletons:
-/// "intimate chart FOLDER" writes climax-timeline.png (the twenty-odd seconds from the press of "Climax": the speed of
-/// the animations, the pulses, the faces and the toys) and climax-girth.png (the plug through its first pulse, a
-/// twentieth of a second apart), each with its numbers as a .csv beside it.
-/// </summary>
+/// <summary> Two pictures of the climax, drawn from what the real state and the real engine do on the made-up skeletons. </summary>
 internal static partial class EnteringTests
 {
     private static void WriteClimaxCharts(string folder)
@@ -24,12 +19,8 @@ internal static partial class EnteringTests
         WriteGirthStrip(folder);
     }
 
-    // ---- the timeline ----
-
     private static void WriteTimelineChart(string folder)
     {
-        // The state by itself at 60 fps, at the pace it begins at: a second before the press, the whole round, "Again"
-        // pressed half a second after it shows, and on until the speed is back.
         const float fps = 60f, from = -1f, to = 23f;
         var run = new IntimateRun { Fps = fps, Paired = false }.Begin();
         run.Wait(3f);
@@ -85,7 +76,6 @@ internal static partial class EnteringTests
         picture.Text(left, 10, "INTIMATE MODE: FROM THE PRESS OF CLIMAX, AT THE PACE NORMAL (60 FPS, FROM THE REAL STATE)", (40, 40, 40));
         picture.Text(left, 24, $"BUILD-UP {F(Climax.Lead, "F1")} S, CLIMAX {F(ToClimax, "F1")} S, AFTERWARDS {F(ToAfter)} S, AGAIN READY {F(ToAgain)} S (PRESSED AT {F(again, "F1")} S)", (110, 110, 110));
 
-        // The parts of it, as bands behind every panel.
         var bands = new (float From, float To, string Name, (byte, byte, byte) Colour)[]
         {
             (from, 0f, "GOING", (246, 246, 246)),
@@ -105,7 +95,6 @@ internal static partial class EnteringTests
                     picture.Text(X(band.From) + 4, y0 + 3, band.Name, (150, 130, 120));
             }
 
-            // The moments the swelling is at the tip: where a sound and an effect would go.
             foreach (var pulse in Climax.PulseAt)
                 picture.Line(X(ToClimax + pulse + Climax.TipAt), y0, X(ToClimax + pulse + Climax.TipAt), y0 + panel, (225, 190, 150));
 
@@ -142,11 +131,8 @@ internal static partial class EnteringTests
         Console.WriteLine($"wrote {Path.Combine(folder, "climax-timeline.png")} and .csv ({rows.Count} frames)");
     }
 
-    // ---- the plug through one pulse ----
-
     private static void WriteGirthStrip(string folder)
     {
-        // The real engine at 144 fps: each bone's girth through the first pulse, as it is written to the bones.
         const float dt = 1f / 144f;
         using var c = new Couple().Begin(dt);
         c.Press(IntimateButton.Climax);
@@ -163,7 +149,6 @@ internal static partial class EnteringTests
             csv.Append(string.Create(CultureInfo.InvariantCulture, $"{tau:F4},{string.Join(",", girth.Select(g => g.ToString("F4", CultureInfo.InvariantCulture)))}\n"));
         File.WriteAllText(Path.Combine(folder, "climax-girth.csv"), csv.ToString());
 
-        // One row every twentieth of a second: the plug from its base (left) to its tip, as thick as its bones are.
         const int width = 900, left = 110, length = 600, row = 58, top = 62, half = 18;
         var times = Enumerable.Range(0, 14).Select(k => 0.05f * k).ToArray();
         var picture = new Canvas(width, top + times.Length * row + 30);
@@ -178,7 +163,6 @@ internal static partial class EnteringTests
             var middle = top + k * row + row / 2;
             picture.Text(16, middle - 3, $"{F(times[k])} S", (60, 60, 60));
 
-            // Where each bone's own piece of skin lies along the plug, and the girth between two bones as a straight line.
             float GirthAt(float along)
             {
                 var at = Math.Clamp(along * 6f - 0.5f, 0f, 5f);
@@ -319,7 +303,6 @@ internal static partial class EnteringTests
             stream.Write(sum);
         }
 
-        // Capital letters, digits and a few signs, five dots wide and seven high.
         private static readonly Dictionary<char, string> Glyphs = new()
         {
             ['A'] = "01110100011000111111100011000110001", ['B'] = "11110100011000111110100011000111110", ['C'] = "01110100011000010000100001000101110",

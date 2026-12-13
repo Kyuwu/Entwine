@@ -5,11 +5,7 @@ using Entwine.Intimate;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// 1.1's additions to intimate mode: the longer build-up and the climax by itself (ClimaxPlan), as presses of the
-/// buttons there were already; the two faster paces, kept from a partner whose Entwine knows only five; and the bit
-/// of the record that says which.
-/// </summary>
+/// <summary> 1.1's additions to intimate mode: the longer build-up and the climax by itself (ClimaxPlan), as presses of the buttons there were already. </summary>
 internal static class ClimaxPlanTests
 {
     public static void Run(T t)
@@ -85,7 +81,6 @@ internal static class ClimaxPlanTests
         couple.Run(plan, 9f, 60f, 30f, 0f);
         var risen = couple.Step;
 
-        // The partner pressed Slower: one step down from what the plan had reached.
         couple.Step--;
         couple.Run(plan, 30f, 60f, 30f, 0f);
         t.Check($"the partner holds back while it rises (at {risen}): the plan lets go, no more Faster and no Climax",
@@ -121,7 +116,6 @@ internal static class ClimaxPlanTests
         t.Check($"climax by itself after 2 min: none at 119 s (\"{words}\"), Climax at 120 s ({couple.Seconds:F2} s)",
             !before && words.StartsWith("Climax by itself in 0:0", StringComparison.Ordinal) && couple.HasClimax && Math.Abs(couple.Seconds - 120.0) < 0.05);
 
-        // Had, rested, Again: the timer starts over from then.
         couple.Run(plan, 30f, 60f, Climax.BuildFor, 2f);
         couple.HasClimax = false;
         var again = couple.Seconds;
@@ -150,7 +144,6 @@ internal static class ClimaxPlanTests
         t.Check($"seven paces with seven names, the top {IntimatePace.Labels[IntimatePace.Top]} at x{IntimatePace.Speeds[IntimatePace.Top]:F2}",
             IntimatePace.Speeds.Length == 7 && IntimatePace.Labels.Length == 7 && IntimatePace.Top == 6 && IntimatePace.OldTop == 4);
 
-        // The build-up still speeds up from the two new paces; from the old five it is as before.
         var old = new[] { 1.0f, 1.15f, 1.35f, 1.6f, 1.6f };
         var same = true;
         for (var i = 0; i <= IntimatePace.OldTop; i++)

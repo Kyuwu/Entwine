@@ -5,9 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Hugs: the first body stands at the origin facing +Z, the second 40 cm in front of it facing back.
-/// </summary>
+/// <summary> Hugs: the first body stands at the origin facing +Z, the second 40 cm in front of it facing back. </summary>
 internal static class HugTests
 {
     private const int Right = 0;
@@ -51,7 +49,6 @@ internal static class HugTests
 
     private static void FadesOut(T t)
     {
-        // Two who hug without their hands: when Entwine is switched off the lean fades instead of vanishing.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f);
         var (world, a, b) = Scene(one, two);
@@ -67,7 +64,6 @@ internal static class HugTests
 
     private static void EvenLean(T t)
     {
-        // Further apart than usual, so neither lean is cut short by its limit: both lean the same.
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.36f), 180f);
         var (world, _, _) = Scene(one, two);
@@ -85,8 +81,6 @@ internal static class HugTests
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f);
         var (world, a, _) = Scene(one, two);
-        // As the hug comes in, the elbow goes along with the hand reaching out and the body leaning in, and does
-        // not swing over to its hug side on its own: a jump would be a frame where it moves far more than both.
         var elbow = one.WorldNow("j_ude_b_r");
         var wrist = one.WorldNow("j_te_r");
         var neck = one.WorldNow("j_kubi");
@@ -134,7 +128,6 @@ internal static class HugTests
         t.Check($"hug: and hug fully ({a.HugWeight:F2}, {b.HugWeight:F2})", a.HugWeight > 0.99f && b.HugWeight > 0.99f);
         t.Check("hug: and it says so", world.Notes.Any(n => n == "One hugs Two"));
 
-        // One's arms go round Two's back: behind Two's spine, on the outside of Two's body.
         var right = a.Hands[Right];
         var left = a.Hands[Left];
         var spineZ = two.WorldNow("j_sebo_a").Z;
@@ -144,13 +137,11 @@ internal static class HugTests
         t.Check($"hug: with the elbows outside the other body (at {elbows.Item1 * 100f:F0} and {elbows.Item2 * 100f:F0} cm to the side)",
             elbows.Item1 < -0.13f && elbows.Item2 > 0.13f);
 
-        // One pair of arms high, the other low.
         var oneHeight = (right.ShownGripWorld.Y + left.ShownGripWorld.Y) * 0.5f;
         var twoHeight = (b.Hands[Right].ShownGripWorld.Y + b.Hands[Left].ShownGripWorld.Y) * 0.5f;
         t.Check($"hug: one pair of arms goes high and the other low ({oneHeight * 100f:F0} and {twoHeight * 100f:F0} cm up)",
             MathF.Abs(oneHeight - twoHeight) > 0.08f && a.HugHigh != b.HugHigh);
 
-        // The upper body leans in, and each head turns to its own right.
         var neckAfter = one.WorldNow("j_kubi");
         t.Check($"hug: the upper body leans in ({(neckAfter.Z - neckBefore.Z) * 100f:F1} cm forward at the neck)", neckAfter.Z - neckBefore.Z > 0.01f);
         var oneFace = one.WorldNow("j_f_face", 1) - one.WorldNow("j_kao", 1);

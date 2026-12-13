@@ -12,12 +12,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// Sync in the whole plugin, with intimate mode and adult content off: the real PartnerTools with the Touch card's view,
-/// "/entwine sync" and what pairing hands it, on a made-up scene and made-up animation clocks (Aria Vale, Mira Sol a
-/// player, Lina a companion). What the windows show, what the chat says, what moves, and that the user's own clock is
-/// never written. Run with "sync", and as part of the whole run.
-/// </summary>
+/// <summary> Sync in the whole plugin, with intimate mode and adult content off. </summary>
 internal static unsafe class SyncChecks
 {
     private static int passed, failed;
@@ -34,7 +29,7 @@ internal static unsafe class SyncChecks
         Console.WriteLine($"FAIL  sync, whole plugin: {name}");
     }
 
-    /// <summary> One made-up looping animation per body, by where the body is in memory. Counts what is written to each. </summary>
+    /// <summary> One made-up looping animation per body, by where the body is in memory. </summary>
     internal sealed class Loops : ILoopGame
     {
         public sealed class Loop
@@ -91,7 +86,7 @@ internal static unsafe class SyncChecks
         }
     }
 
-    /// <summary> Words that belong to adult content. None of them is in anything Sync shows while it is off. </summary>
+    /// <summary> Words that belong to adult content. </summary>
     private static readonly string[] Adult = ["plug", "socket", "vagina", "anus", "mouth", "climax", "intimate", "penis", "pace"];
 
     private static bool Plain(string text) => !Adult.Any(word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
@@ -148,7 +143,6 @@ internal static unsafe class SyncChecks
         game.Seat(mira, 2, 1002);
         game.Seat(lina, 240, 1240);
 
-        // Where each is in memory, as the deformer says every frame, and each plays a looping animation.
         var loops = new Loops();
         foreach (var (body, index, time) in new[] { (aria, 0, 1.0f), (mira, 2, 2.6f), (lina, 240, 0.3f) })
         {
@@ -162,7 +156,6 @@ internal static unsafe class SyncChecks
         var scene = (List<SceneMember>)typeof(Deformer).GetField("scene", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(game.Deformer)!;
         var (ariaAt, miraAt, linaAt) = (aria.Member.Address, mira.Member.Address, lina.Member.Address);
 
-        // The render hook's part, as the deformer runs it: the bodies drawn, then Sync and Line up. Then the main thread's.
         void Frames(int count)
         {
             for (var i = 0; i < count; i++)
@@ -203,13 +196,11 @@ internal static unsafe class SyncChecks
 
         Frames(3);
 
-        // The user's own card: the nearest within 3 m, a companion counting.
         var mine = tools.ViewOf(tools.Who());
         Check($"the user's own card acts on the nearest, Lina ({mine.Status()}): Sync can be pressed, and says it is on this screen only (\"{mine.SyncTip.Replace('\n', ' ')}\")",
             mine.Partner == "Lina" && mine.Companion && mine.MaySync && mine.Status() == "with Lina"
             && mine.SyncTip == "Puts their animation in step with yours. Yours never jumps.\nOnly on your screen.");
 
-        // Lina stands in for the user's emote: each time her loop starts, it follows the user's by itself.
         game.Companions.Pretend = new Dictionary<string, CompanionView> { ["Lina"] = new(true, false, true, CompanionMode.Following, true, string.Empty, StandingIn: true) };
         Frames(2);
         loops.Anew(linaAt);
@@ -222,14 +213,12 @@ internal static unsafe class SyncChecks
         game.Companions.Pretend = new Dictionary<string, CompanionView>();
         Frames(2);
 
-        // Mira's card: pressed as the window presses it.
         var hers = tools.ViewOf(tools.Who("Mira Sol"));
         var tip = hers.SyncTip;
         hers.Sync?.Invoke();
         Frames(1);
         hers = tools.ViewOf(tools.Who("Mira Sol"));
 
-        // Pairing takes what was pressed every frame; Mira is no pair here, but the press is offered all the same.
         var first = new List<(int Index, ulong Id, byte Number, int MsAgo)>();
         tools.TakePresses(first);
         Check($"Sync on Mira's card: at the next frame her loop is where the user's is ({loops.Apart(ariaAt, miraAt) * 1000f:F3} ms), the card reads \"{hers.Status()}\" and the status line \"{hers.ToolNote}\"",
@@ -238,12 +227,9 @@ internal static unsafe class SyncChecks
         Check($"the log says what moved: \"{Said("animation sync: Mira Sol follows your loop")}\"",
             Said("animation sync: Mira Sol follows your loop").Contains("(pressed here)", StringComparison.Ordinal) && Said("tools: Mira's animation is put in step with yours.").Length > 0);
 
-        // A shared pair whose screen has said nothing yet: theirs too, if new enough.
         tools.PairsKnow([(2, 1002UL, null)]);
         var maybe = tools.ViewOf(tools.Who("Mira Sol")).SyncTip;
 
-        // Her Entwine knows Sync, as pairing says: the words say her screen does the same. A press goes out to pairing,
-        // said to be on its way, and one heard from her screen moves her body here.
         tools.PairsKnow([(2, 1002UL, ToolsWire.ThisBuild)]);
         hers = tools.ViewOf(tools.Who("Mira Sol"));
         var both = hers.SyncTip;
@@ -265,20 +251,17 @@ internal static unsafe class SyncChecks
         Frames(2);
         Check("a press heard 5.2 s late: nothing moves, one line in the log", Count("animation sync: a press on Mira Sol's screen") == 1 && loops.Bodies[miraAt].Writes == 3);
 
-        // The commands, as the user's own card: the nearest without a name.
         var nearest = tools.Command("sync");
         Frames(1);
         var nobody = tools.Command("sync Zed");
         Check($"\"/entwine sync\" acts on the nearest (\"{nearest}\"), \"/entwine sync Zed\" says why nothing happened (\"{nobody}\")",
             nearest == "Lina's animation is put in step with yours. Only on your screen." && loops.Apart(ariaAt, linaAt) < 1e-3f && nobody == "Zed is not here.");
 
-        // Nothing adult in anything shown, and intimate mode had no part in it.
         var shown = new[] { mine.SyncTip, mine.Status(), tip, maybe, both, hers.ToolNote, hers.Status(), said, nearest, nobody };
         Check("with adult content off nothing shown says anything adult, and intimate mode never came on",
             shown.All(Plain) && !game.Plugin.Intimate.View.Active && !game.Plugin.Intimate.Window.IsOpen);
         Check($"the user's own clock was never written ({loops.Bodies[ariaAt].Writes} writes)", loops.Bodies[ariaAt].Writes == 0);
 
-        // Entwine switched off: everything lets go, and a press says why nothing happens.
         game.Config.Enabled = false;
         Frames(3);
         var off = tools.Command("sync");

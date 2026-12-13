@@ -4,12 +4,7 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// What the menu and the Touch card show of the line-up with one partner, and what their buttons do: one button that
-/// turns it on and off, and under it, while it is on, four rows of nudges and a reset. Filled with the rest of
-/// <see cref="ToolsView"/> (Intimate.PartnerTools.ViewOf); the windows only read it and call back. Nothing in here
-/// touches the game.
-/// </summary>
+/// <summary> What the menu and the Touch card show of the line-up with one partner, and what their buttons do. </summary>
 internal sealed class LineUpView
 {
     /// <summary> The button does something: both of you are drawn, and it is not the climax. </summary>
@@ -26,7 +21,7 @@ internal sealed class LineUpView
     /// <summary> Only this screen can draw it: a companion, somebody without Entwine, or a pair whose Entwine does not know it. </summary>
     public bool Alone { get; set; }
 
-    /// <summary> Neither: a pair whose screen has said nothing yet. Theirs draws it too if their Entwine is new enough. </summary>
+    /// <summary> Neither: a pair whose screen has said nothing yet. </summary>
     public bool Maybe => !Both && !Alone;
 
     /// <summary> Who the user is with, by first name, for the words on the button. </summary>
@@ -97,10 +92,7 @@ internal sealed class LineUpView
         };
     }
 
-    /// <summary>
-    /// The words at the left of the last nudge row: which screens draw it, once that is known; nothing while it is not
-    /// (the tooltips say it then). While on and dim (the climax) it still says which.
-    /// </summary>
+    /// <summary> The words at the left of the last nudge row: which screens draw it, once that is known; nothing while it is not (the tooltips say it then). </summary>
     public string Reach() => !May && !On ? "Both need to be drawn" : Both ? "Both screens" : Alone ? "Only your screen" : string.Empty;
 
     /// <summary> The tooltip of the button itself. </summary>

@@ -4,13 +4,7 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// The outer skin round a round place as its models have it at rest: how far below the measured top the outermost skin
-/// lies, in 16 directions round the top and in rings of a centimetre out to 12 cm. Where a breast is flatter than the
-/// one ball its measure keeps (toward the other breast, down the front), this says how far out the skin really is.
-/// Made once on the measuring thread and never changed, so any thread may read it. Lengths in metres on the body at
-/// its usual size; directions in the body's own space.
-/// </summary>
+/// <summary> The outer skin round a round place as its models have it at rest. </summary>
 internal sealed class SkinProfile
 {
     public const int Directions = 16, Rings = 12;
@@ -18,8 +12,6 @@ internal sealed class SkinProfile
     /// <summary> How wide a ring is, and how far out the table goes. </summary>
     public const float Step = 0.01f, Reach = Rings * Step;
 
-    // Per cell (direction times Rings plus ring): how far below the top the skin is (not a number where none is known),
-    // how much of it the place's swelling bone carries, and how much its skin faces the place's way out.
     private readonly float[] drop;
     private readonly byte[] carried;
     private readonly float[] facing;
@@ -49,7 +41,7 @@ internal sealed class SkinProfile
     private static int DirectionOf(float x, float y)
         => (int)((MathF.Atan2(y, x) + MathF.PI) / (MathF.Tau / Directions)) & (Directions - 1);
 
-    /// <summary> The cell a raw value goes in for a point this far beside the top, or -1 past the table. Ring 0 is one cell for every direction. </summary>
+    /// <summary> The cell a raw value goes in for a point this far beside the top, or -1 past the table. </summary>
     internal static int CellOf(float x, float y)
     {
         var beside = MathF.Sqrt(x * x + y * y);
@@ -59,11 +51,7 @@ internal sealed class SkinProfile
         return ring == 0 ? 0 : Cell(DirectionOf(x, y), ring);
     }
 
-    /// <summary>
-    /// What the table says at a point beside the top (its parts along <see cref="One"/> and <see cref="Two"/>, in metres
-    /// at the body's usual size): how far below the top the skin is, how much the swelling bone carries it, and how much
-    /// it faces out. False past the table or where too little is known round the point.
-    /// </summary>
+    /// <summary> What the table says at a point beside the top (its parts along <see cref="One"/> and <see cref="Two"/>, in metres at the body's usual size). </summary>
     public bool Sample(float x, float y, out float below, out float share, out float faces)
     {
         below = share = 0f;
@@ -72,7 +60,6 @@ internal sealed class SkinProfile
         if (!(beside <= Reach))
             return false;
 
-        // Between ring middles, and between direction middles round the top; within half a ring of the top, the top itself.
         var u = beside / Step - 0.5f;
         int r0, r1;
         float t;
@@ -138,19 +125,12 @@ internal sealed class SkinProfile
     /// <summary> How far below the top the skin is at a point beside it; not a number where the table does not say. </summary>
     public float DropAt(float x, float y) => Sample(x, y, out var below, out _, out _) ? below : float.NaN;
 
-    /// <summary>
-    /// Works the table out from the skin a round place's measure spoke for (see SurfaceMeasure): its vertices, how far each
-    /// stands out from the place's anchor along <paramref name="outward"/>, the place's middle beside that line
-    /// (<paramref name="aside"/>) and how far out its top is (<paramref name="top"/>). <paramref name="round"/>: the measure's
-    /// ball, for the log; <paramref name="carry"/>: how much of the top the swelling bone carries.
-    /// </summary>
+    /// <summary> Works the table out from the skin a round place's measure spoke for (see SurfaceMeasure). </summary>
     public static SkinProfile Build(SurfaceCloud cloud, List<int> picked, List<float> depths, Vector3 anchor, Vector3 outward, Vector3 aside, float top, float round, float carry)
     {
         var (one, two) = SurfaceMeasure.Across(outward);
         const int cells = Directions * Rings;
 
-        // In each cell the outermost skin, as the second highest vertex there (the highest where there is only one), so a
-        // stray vertex does not speak for it: how far below the top, how far beside it, and how much the swelling bone carries.
         var highest = new float[cells];
         var second = new float[cells];
         var highestAt = new float[cells];
@@ -190,10 +170,6 @@ internal sealed class SkinProfile
             (kept[c], keptAt[c], carried[c]) = value < float.MaxValue ? (value, at, share) : (float.NaN, 0f, (byte)0);
         }
 
-        // The outermost skin of a ring lies at its inner edge where the skin falls away: each direction's skin at the
-        // middle of each ring, on from the vertex kept there as the skin falls away toward it from further in. Only
-        // from further in, so a cliff past it (the underside of a breast) does not pull it down; nothing is made up
-        // where nothing was kept.
         var drop = new float[cells];
         for (var d = 0; d < Directions; d++)
         {
@@ -223,8 +199,6 @@ internal sealed class SkinProfile
         for (var d = 1; d < Directions; d++)
             drop[Cell(d, 0)] = drop[0];
 
-        // A cell nothing was kept in, between two of the same ring that have skin: what they say. Never more than twice
-        // over, and never from one side alone, so skin past the body's middle is not made up.
         for (var pass = 0; pass < 2; pass++)
         {
             var before = (float[])drop.Clone();
@@ -248,7 +222,6 @@ internal sealed class SkinProfile
         for (var d = 1; d < Directions; d++)
             carried[Cell(d, 0)] = carried[0];
 
-        // How much the skin faces the way out in each cell: from how steeply it falls away out from the top and round it.
         var facing = new float[cells];
         for (var d = 0; d < Directions; d++)
         {
@@ -273,7 +246,6 @@ internal sealed class SkinProfile
             }
         }
 
-        // For the log: how far the skin stands outside the ball the measure keeps, where that ball is.
         var above = 0f;
         for (var d = 0; d < Directions && round > 0f; d++)
         {
@@ -291,11 +263,7 @@ internal sealed class SkinProfile
     }
 }
 
-/// <summary>
-/// A place's measured outer skin as seen from some space, such as the model space of the body whose hand is on it:
-/// where its top is there and its directions, how a length there compares with one of the table, and how giving has
-/// moved and turned the skin. Plain numbers, made once a frame for whoever asks.
-/// </summary>
+/// <summary> A place's measured outer skin as seen from some space, such as the model space of the body whose hand is on it. </summary>
 internal struct SkinView
 {
     public SkinProfile? Profile;
@@ -306,10 +274,7 @@ internal struct SkinView
     /// <summary> A length in the space it is seen from, times this, is one of the table (the body's model space). </summary>
     public float ToTable;
 
-    /// <summary>
-    /// Giving, in the table's own frame (along its way out and its two ways across, from its top, in its lengths): how far
-    /// the bone that carries the skin moved, how it turned and about where, and what that and a larger bone come to at the top.
-    /// </summary>
+    /// <summary> Giving, in the table's own frame (along its way out and its two ways across, from its top, in its lengths). </summary>
     public Vector3 GiveOff, GivePivot, GiveAtTop;
     public Quaternion GiveTurn;
     public bool Given;
@@ -346,11 +311,7 @@ internal struct SkinView
         return GiveOff + Vector3.Transform(arm, GiveTurn) - arm + (rest - SwellPivot) * Swell;
     }
 
-    /// <summary>
-    /// The outer skin under a point of the table's frame (<paramref name="local"/>): where it is now, as giving moved it,
-    /// how much it faces out, how much of it the bone carries, and where beside the top it was at rest (in the table's
-    /// lengths at the body's usual size). False past the table.
-    /// </summary>
+    /// <summary> The outer skin under a point of the table's frame (<paramref name="local"/>). </summary>
     public readonly bool Under(Vector3 local, out Vector3 skin, out float faces, out float carried, out float x, out float y)
     {
         var profile = Profile!;
@@ -372,8 +333,6 @@ internal struct SkinView
                 return true;
             }
 
-            // Where the skin that is beside the point now was at rest: found step by step, half way and a bit at a time,
-            // as how much the bone carries changes quickly at the edge of what it carries.
             var (nx, ny) = (local.Y - moved.Y, local.Z - moved.Z);
             if (MathF.Abs(nx - x) + MathF.Abs(ny - y) < 2e-4f)
             {
@@ -389,7 +348,7 @@ internal struct SkinView
     /// <summary> How many times at the most <see cref="Under"/> looks again for where giving moved the skin from. </summary>
     private const int UnderPasses = 6;
 
-    /// <summary> Which way the skin faces at a point beside the top (at rest, table lengths), turned by giving as far as the bone carries it; in the space it is seen from. Zero where the table does not say. </summary>
+    /// <summary> Which way the skin faces at a point beside the top (at rest, table lengths), turned by giving as far as the bone carries it; in the space it is seen from. </summary>
     public readonly Vector3 Facing(float x, float y, float carried)
     {
         const float step = 0.005f;
@@ -404,11 +363,7 @@ internal struct SkinView
         return Way(normal);
     }
 
-    /// <summary>
-    /// How far a point (in the space it is seen from) is above the outer skin, along the skin's own way out there, in that
-    /// space's lengths; below zero, under it. Not a number past the table or behind <see cref="Floor"/>.
-    /// </summary>
-    /// <param name="deep"> Points further in than <see cref="Floor"/> count as well, under skin that is not: for fingers going round the part, never for an arm passing by it. </param>
+    /// <summary> How far a point (in the space it is seen from) is above the outer skin, along the skin's own way out there, in that space's lengths; below zero, under it. </summary>
     public readonly float Above(Vector3 point, bool deep = false)
     {
         var local = Local(point);
@@ -430,11 +385,7 @@ internal struct SkinView
     }
 }
 
-/// <summary>
-/// A place's outer skin round where a hand is, as giving has moved it this frame: its height and how much it faces out
-/// on a grid across the table's top, so the many points a hand's fingers are tried at are read off it instead of worked
-/// out each. Made again every frame for whichever hand asks first; lengths in the table's own.
-/// </summary>
+/// <summary> A place's outer skin round where a hand is, as giving has moved it this frame. </summary>
 internal sealed class SkinPatch
 {
     /// <summary> How many grid points across, how far apart, and how far round the hand's point it goes. </summary>

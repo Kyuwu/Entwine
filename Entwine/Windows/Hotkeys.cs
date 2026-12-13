@@ -7,7 +7,7 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary> A key, with Ctrl, Alt and Shift held or not, or the fourth or fifth mouse button. As the settings keep it. </summary>
+/// <summary> A key, with Ctrl, Alt and Shift held or not, or the fourth or fifth mouse button. </summary>
 [Serializable]
 public sealed class KeyChord
 {
@@ -27,11 +27,7 @@ public sealed class KeyChord
 /// <summary> Something a key can do: its name in the settings, what it does, and the group it is listed under. </summary>
 internal readonly record struct HotkeyAction(string Id, string Group, string Label, string Description);
 
-/// <summary>
-/// Every key Entwine has besides the held keys of petting and holding: one chosen per thing it does, any key with or
-/// without Ctrl, Alt and Shift, or a side mouse button. Polled once a frame before the windows; dead while the user
-/// types and while a key is being chosen. The key goes to the game as well, as it always did.
-/// </summary>
+/// <summary> Every key Entwine has besides the held keys of petting and holding: one chosen per thing it does, any key with or without Ctrl, Alt and Shift, or a side mouse button. </summary>
 internal sealed class Hotkeys
 {
     public const string Toggle = "toggle", Hide = "hide", Window = "window", Touch = "touch", Wheel = "wheel", Menu = "intimate-menu",
@@ -53,10 +49,10 @@ internal sealed class Hotkeys
         new(Sync, GroupPartner, "Sync", "Puts their animation in step with yours: the one you're with, or the nearest within 3 m."),
         new(LineUp, GroupPartner, "Line up", "Draws them onto your spot, or lets go."),
         new(Menu, GroupIntimate, "Intimate menu", "Shows or hides the menu while intimate mode is on."),
-        new(Climax, GroupIntimate, "Climax", "As the button: with the build-up set on the Intimate page. Pressed again while building up: at once."),
+        new(Climax, GroupIntimate, "Climax", "As the button: with the build-up set on the Intimate tab. Pressed again while building up: at once."),
         new(Faster, GroupIntimate, "Faster", "One pace faster."),
         new(Slower, GroupIntimate, "Slower", "One pace slower; during a build-up it holds back."),
-        new(Again, GroupIntimate, "Again", "Starts again after resting."),
+        new(Again, GroupIntimate, "Again", "Starts again slowly after resting."),
         new(Leave, GroupIntimate, "Leave intimate mode", "Leaves intimate mode, as /entwine intimate off."),
     ];
 
@@ -82,12 +78,7 @@ internal sealed class Hotkeys
            || name.StartsWith("Reserved", StringComparison.Ordinal) || name.StartsWith("NamedKey", StringComparison.Ordinal) || name.StartsWith("Mod", StringComparison.Ordinal)
            || name == "Escape" || name == "None";
 
-    // ---- reading the keys ----
-    // Dalamud gives letters and most other keys to ImGui only while one of its text fields has the keyboard, and side
-    // mouse buttons only over its windows. So the keys are read from Windows itself, and only while the game's own
-    // window is in front.
-
-    /// <summary> Whether a Windows virtual key is held right now. The offline checks put their own here. </summary>
+    /// <summary> Whether a Windows virtual key is held right now. </summary>
     internal static Func<int, bool> KeyHeld { get; set; } = HeldInGame;
 
     private const int VkShift = 0x10, VkCtrl = 0x11, VkAlt = 0x12, VkEscape = 0x1B, VkMouse4 = 0x05, VkMouse5 = 0x06;
@@ -167,23 +158,10 @@ internal sealed class Hotkeys
 
     private readonly Plugin plugin;
 
-    // The keys held last frame, by what they do: a key does its thing once as it goes down.
     private readonly HashSet<string> held = new();
 
-    // Since when each of those has been held (Environment.TickCount64), and whether the log was told it still reads as
-    // held long after: a key Windows never tells has gone up does nothing again until it does.
-    private readonly Dictionary<string, (long Since, bool Said)> heldSince = new();
-
-    /// <summary> How long a key may read as held before the log says so, in milliseconds. </summary>
-    private const long LongHeld = 3000;
-
-    // The keys that went down while a text field had the keyboard, so the log says so once each time, not every frame.
-    private readonly HashSet<string> typedOver = new();
-
-    // The frame a click put an end to choosing a key, so the same click does not start choosing again.
     private int stoppedAt = -1;
 
-    // While choosing: the virtual keys held when it last looked, so a key is taken as it goes down, not while still held.
     private readonly HashSet<int> wasHeld = new();
 
     public Hotkeys(Plugin plugin) => this.plugin = plugin;
@@ -198,7 +176,6 @@ internal sealed class Hotkeys
             return;
         Choosing = Choosing == id ? null : id;
 
-        // Whatever is held as choosing starts is not taken until it is let go and pressed again.
         wasHeld.Clear();
         foreach (var vk in KeyCodes.Select(code => code.Vk).Append(VkMouse4).Append(VkMouse5).Append(VkEscape))
         {
@@ -218,7 +195,7 @@ internal sealed class Hotkeys
             plugin.Configuration.Save();
     }
 
-    /// <summary> True while this one's key is held: for the wheel, which picks as its key is let go. Never while typing or choosing. </summary>
+    /// <summary> True while this one's key is held: for the wheel, which picks as its key is let go. </summary>
     public bool Held(string id) => Choosing == null && Of(id) is { } chord && Down(chord) && !plugin.Acts.Typing();
 
     /// <summary> True while this key is held, with exactly its Ctrl, Alt and Shift. </summary>
@@ -279,64 +256,24 @@ internal sealed class Hotkeys
             return;
 
         var typing = plugin.Acts.Typing();
-        var now = Environment.TickCount64;
         foreach (var (id, chord) in binds)
         {
             if (typing || chord is not { IsSet: true } || !Down(chord))
             {
-                // Pressed while a text field has the keyboard: it is typing, not a key of Entwine's.
-                if (typing && chord is { IsSet: true } && Down(chord))
-                {
-                    if (typedOver.Add(id))
-                        FileLog.Write($"keys: {Words(chord)} for {id} left alone: a text field has the keyboard ({TypingWhere()})");
-                }
-                else
-                {
-                    typedOver.Remove(id);
-                }
-
                 held.Remove(id);
-                heldSince.Remove(id);
                 continue;
             }
 
-            // The wheel looks at its key itself: it opens as it goes down and picks as it is let go.
-            if (held.Add(id))
+            if (held.Add(id) && id != Wheel)
             {
-                heldSince[id] = (now, false);
-                if (id != Wheel)
-                {
-                    FileLog.Write($"keys: {Words(chord)} for {id}");
-                    Do(id);
-                }
-
-                continue;
-            }
-
-            // Still held long after: said once, with what Windows reads of each key of it, for looking into a key that
-            // seems to work only once.
-            if (heldSince.TryGetValue(id, out var since) && !since.Said && now - since.Since > LongHeld && id != Wheel)
-            {
-                heldSince[id] = (since.Since, true);
-                var vk = chord.Mouse is 4 or 5 ? (chord.Mouse == 4 ? VkMouse4 : VkMouse5) : VkOf(chord.Key);
-                FileLog.Write($"keys: {Words(chord)} for {id} still reads as held after {LongHeld / 1000} s (key {KeyHeld(vk)}, Ctrl {KeyHeld(VkCtrl)}, Alt {KeyHeld(VkAlt)}, Shift {KeyHeld(VkShift)}); it does nothing again until it reads as let go");
+                FileLog.Write($"keys: {Words(chord)} for {id}");
+                Do(id);
             }
         }
     }
 
-    /// <summary> Which text field has the keyboard, in a few words for the log. </summary>
-    private static unsafe string TypingWhere()
-    {
-        if (ImGui.GetIO().WantTextInput)
-            return "one of a plugin's windows";
-
-        var module = FFXIVClientStructs.FFXIV.Client.UI.RaptureAtkModule.Instance();
-        return module != null && module->IsTextInputActive() ? "the game's chat or another of its fields" : "none any more";
-    }
-
     private void PollChoosing()
     {
-        // True once for a key as it goes down.
         bool WentDown(int vk)
         {
             if (!KeyHeld(vk))
@@ -381,7 +318,6 @@ internal sealed class Hotkeys
         config.KeyBinds[id] = chosen;
         config.Save();
 
-        // Held right now: it does nothing until it is let go and pressed again.
         held.Add(id);
         Choosing = null;
     }

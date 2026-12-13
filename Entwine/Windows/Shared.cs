@@ -26,7 +26,6 @@ internal static class Words
     public static string Count(int number, string what) => number == 1 ? $"1 {what}" : $"{number} {what}s";
 
     /// <summary> What a setup holds, in a few words. </summary>
-    /// <param name="adult"> Adult content is on; off, plugs and sockets are not counted, as they are not there. </param>
     public static string Summary(CharacterSetup setup, bool adult)
     {
         var plugs = 0;
@@ -54,9 +53,6 @@ internal static class Words
     public static string SocketLabel(SocketState socket) => $"{socket.Owner.Label}'s {NameOf(socket.Setup).ToLowerInvariant()}";
 
     public static string HandLabel(HandState hand) => $"{hand.Owner.Label}'s {hand.Setup.Name.ToLowerInvariant()}";
-
-    // What a part is doing. The top of the main window, the Scene tab and the list of parts all judge it here, so
-    // they never disagree.
 
     /// <summary> The plug bends toward a socket, strongly enough to show. </summary>
     public static bool IsLinked(PlugState plug) => plug.Found && plug.Target != null && plug.Solved && plug.Weight > 0.01f;
@@ -113,10 +109,7 @@ internal static class Pick
         return draw != null && draw->GetObjectType() == ObjectType.CharacterBase;
     }
 
-    /// <summary>
-    /// The entries of a menu that chooses a character: the target, the user's own character, or anybody nearby.
-    /// Call between BeginPopup and EndPopup. Returns the character chosen this frame, if any.
-    /// </summary>
+    /// <summary> The entries of a menu that chooses a character: the target, the user's own character, or anybody nearby. </summary>
     public static IGameObject? Menu()
     {
         IGameObject? picked = null;
@@ -158,10 +151,7 @@ internal static class Pick
     }
 }
 
-/// <summary>
-/// A drop-down with every bone on a character: common ones first, searchable by bone name or by plain words.
-/// Only one can be open at a time, so one list and one search text serve them all.
-/// </summary>
+/// <summary> A drop-down with every bone on a character: common ones first, searchable by bone name or by plain words. </summary>
 internal sealed class BoneCombo
 {
     private BoneNames.PickList list = new();
@@ -207,7 +197,6 @@ internal sealed class BoneCombo
         }
         else
         {
-            // Every section is drawn, also on the frame one of them is clicked.
             var common = Section("Common", list.Common, current);
             var ivcs = Section("IVCS", list.Ivcs, current);
             var all = Section("All bones, A to Z", list.All, current);
@@ -228,7 +217,6 @@ internal sealed class BoneCombo
         ImGui.TextColored(Theme.Faint, title);
         ImGui.Separator();
 
-        // The same bone can sit in two groups, so each group needs its own ID scope.
         ImGui.PushID(title);
         foreach (var entry in entries)
         {

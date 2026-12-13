@@ -10,55 +10,21 @@ using Entwine.Deform;
 namespace Entwine.Pairing;
 
 /// <summary> Something the user's own hand does, as it goes out to pairs: a pet, or a hold as it begins. </summary>
-/// <param name="Local"> The number the hand's own ask goes by, to speak of the same hold again. </param>
-/// <param name="Target"> Whose body: that character's name and world, as pairs are named. </param>
-/// <param name="Watched"> That body's owner lets their other pairs see it; otherwise only they are told. </param>
-/// <param name="Strokes"> For a pet: how many times the palm goes across; 1 for a short pat, 0 for as many as a pet usually has. </param>
 internal readonly record struct LiveOut(int Local, bool Right, ActKind Kind, string Target, string Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Watched, int Strokes = 0);
 
-/// <summary> Something a pair's hand does, as it came in: a pet or a hold, never a slap. For a hold: said again whenever it changes, and once with <paramref name="Ended"/> when it is over. </summary>
-/// <param name="From"> The pair whose hand it is. </param>
-/// <param name="Target"> Whose body, named as pairs are named; the user's own for "you". </param>
-/// <param name="Place"> The place on that body, as <see cref="PairCrypto.PlaceTag"/> of its name. For a hold: the place the hand is on by now, which changes as it moves over the body. </param>
-/// <param name="Strokes"> For a pet: how many times the palm goes across; 0 from a plugin that does not say. </param>
+/// <summary> Something a pair's hand does, as it came in: a pet or a hold, never a slap. </summary>
 internal readonly record struct LiveIn(string From, int Serial, bool Right, ActKind Kind, string Target, uint Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Ended, int Strokes = 0);
 
-/// <summary>
-/// What a pair's screen says of intimate mode, as it came in: whether it is on there, and its flow (the pace, and the
-/// climax if one is on). Only ever from the pair this screen says it is in intimate mode with.
-/// </summary>
-/// <param name="Age"> How long ago they wrote it, in milliseconds: the mailbox's own age of their box, and the wait here since. </param>
-/// <param name="TheirsWinsTies"> Their name and world come before the user's own: of two changes made at the same moment, theirs counts. True on exactly one of the two screens. </param>
+/// <summary> What a pair's screen says of intimate mode, as it came in: whether it is on there, and its flow (the pace, and the climax if one is on). </summary>
 internal readonly record struct IntimateIn(string From, IntimateWire.Says Says, IntimateShared Flow, int Age, bool TheirsWinsTies);
 
-/// <summary>
-/// What a pair's screen says of the line-up with the user, as it came in (see <see cref="LineUpWire"/>), with or
-/// without intimate mode. Which run of their plugin said it, and whether it heard this run's word, is filled in
-/// (<see cref="LineUpShared.From"/>, <see cref="LineUpShared.HeardYou"/>), so a plugin started anew is known by it.
-/// </summary>
-/// <param name="Age"> How long ago they wrote it, in milliseconds. </param>
-/// <param name="TheirsWinsTies"> As for <see cref="IntimateIn"/>. </param>
+/// <summary> What a pair's screen says of the line-up with the user, as it came in (see <see cref="LineUpWire"/>), with or without intimate mode. </summary>
 internal readonly record struct LineUpIn(string From, LineUpShared Shared, int Age, bool TheirsWinsTies);
 
-/// <summary>
-/// What a pair's screen says of their last press of Sync, as it came in: from intimate mode's record or from the press
-/// record (ToolsWire), whatever the mode on either screen.
-/// </summary>
-/// <param name="Number"> The press's number, 1 to 255; 0 with <paramref name="First"/> for "nothing pressed there yet". </param>
-/// <param name="Age"> How long ago they pressed, in milliseconds: the age the record says, the mailbox's age of the box, and the wait here since. </param>
-/// <param name="First"> The first word from that screen since its plugin or this one started: it only sets where counting starts. </param>
+/// <summary> What a pair's screen says of their last press of Sync, as it came in. </summary>
 internal readonly record struct PressIn(string From, byte Number, int Age, bool First);
 
-/// <summary>
-/// Tells the user's pairs what their hands are doing right now, and hears the same from them, through live boxes
-/// on the mailbox: one small box per pair and direction, locked with the pair's secret, gone seconds after it was
-/// last written. A box holds a picture of the moment (the last few pets, each with a number, and the holds
-/// that go on), so one written over before it was read loses nothing. Knows nothing of the game: it is told who
-/// the user is, who is in sight, and what the user's hands do.
-/// Between two who are in intimate mode with each other the same boxes carry one more record: where that is at on
-/// the sender's screen (IntimateWire). It goes in the partner's box and in nobody else's, and a plugin from before
-/// intimate mode skips it.
-/// </summary>
+/// <summary> Tells the user's pairs what their hands are doing right now, and hears the same from them, through live boxes on the mailbox. </summary>
 internal sealed class PairLive
 {
     /// <summary> How often a hold that goes on is written again, so the other side knows it still does. </summary>
@@ -100,13 +66,10 @@ internal sealed class PairLive
     /// <summary> How often the partner's box is written again while intimate mode is on, so their screen knows this one still follows. </summary>
     public static TimeSpan IntimateEvery { get; set; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>
-    /// A press of Sync that could not be written is tried again after this, not after <see cref="RetryAfter"/>: it is
-    /// only acted on for 3 s (ToolsWire.PressFresh).
-    /// </summary>
+    /// <summary> A press of Sync that could not be written is tried again after this, not after <see cref="RetryAfter"/>: it is only acted on for 3 s (ToolsWire.PressFresh). </summary>
     public static TimeSpan PressRetryAfter { get; set; } = TimeSpan.FromMilliseconds(500);
 
-    /// <summary> What a pair's screen says of intimate mode is taken only if they wrote it no longer ago than this. While it is on they say it every second. </summary>
+    /// <summary> What a pair's screen says of intimate mode is taken only if they wrote it no longer ago than this. </summary>
     public static TimeSpan IntimateFresh { get; set; } = TimeSpan.FromSeconds(3);
 
     /// <summary> A pet goes out with every write for this long, then is forgotten. </summary>
@@ -115,10 +78,8 @@ internal sealed class PairLive
     /// <summary> After intimate mode ended, its last word stays in the partner's box for this long, should the box be written again for something else. </summary>
     private static readonly TimeSpan IntimateLastKept = TimeSpan.FromSeconds(4);
 
-    // The requests this may make: as many at once, and as many a second after, a little under what the mailbox allows.
     private const double BudgetMost = 50, BudgetASecond = 12;
 
-    // A box has room for ten records: the last pets and the holds that go on, less one while intimate mode's record is in it.
     private const int MaxShots = 8, MaxHolds = 2, MaxRecords = MaxShots + MaxHolds, RecordBytes = 30, HeaderBytes = 17;
     private const long LongAgo = long.MinValue / 2;
 
@@ -147,14 +108,10 @@ internal sealed class PairLive
         public long WrittenAt = LongAgo, FailedAt = LongAgo;
         public bool Dirty, Urgent, HadHolds;
 
-        // Intimate mode changed and this pair, the partner, has not been told.
         public bool IntimateNews;
 
-        // A press of Sync waits to go into this pair's box.
         public bool ToolsNews;
 
-        // Line up with this pair (kind 17): whether anything of it is said (once either of the two pressed it), what,
-        // when that last changed, and a change they have not been told of.
         public bool LineUpSays, LineUpNews;
         public LineUpShared LineUpSaid;
         public long LineUpChangedAt = LongAgo;
@@ -171,8 +128,6 @@ internal sealed class PairLive
         public uint Highest;
         public readonly Dictionary<uint, (long SeenAt, LiveIn Last)> Holds = new();
 
-        // What their screen last said of intimate mode, until it is taken: the box's own time (a box played back is
-        // an older one), what it said, how old the mailbox said the box was, and when it was read here.
         public long IntimateTime = long.MinValue;
         public bool HasIntimate;
         public IntimateWire.Says IntimateSays;
@@ -180,16 +135,12 @@ internal sealed class PairLive
         public int IntimateAge;
         public long IntimateSeenAt;
 
-        // What their Entwine knows of Sync and Line up, from the last three bytes of their newest box.
         public ToolsWire.Knows Knows;
 
-        // Their last press of Sync as read and not yet taken: its number, how old it was then, when that was, and
-        // whether it is the first word from their screen since either plugin started.
         public byte PressNumber;
         public bool PressNew, PressFirst;
         public long PressAge, PressSeenAt;
 
-        // What their screen last said of the line-up with the user (kind 17), read from each newer box once, until taken.
         public bool HasLineUp;
         public LineUpShared LineUp;
         public int LineUpAge;
@@ -215,28 +166,19 @@ internal sealed class PairLive
     private ulong session = NewSession();
     private uint nextSerial = 1;
 
-    // Pets and holds go out, and those of pairs are taken in. Off, the boxes may still be there for intimate mode.
     private bool tellActs = true, hearActs = true;
 
-    // Intimate mode as this screen says it: to which pair (empty: nothing is said), what, and when that was so, from
-    // which the time to the climax counts on. And when it stopped being on, for the last word.
     private string intimateWith = string.Empty;
     private IntimateWire.Says intimateSays;
     private IntimateShared intimateFlow;
     private long intimateAt, intimateOverAt = LongAgo;
 
-    // The user's last press of Sync per pair: its number and when it was. It rides in intimate mode's record while
-    // that goes to the pair, and otherwise in a press record for as long as it may be acted on.
     private readonly Dictionary<string, (byte Number, long At)> pressesOut = new(StringComparer.Ordinal);
 
-    // Presses of Sync that went into a pair's box (true), or were dropped as too old before they could (false), not yet taken.
     private readonly List<(string Pair, bool Went)> pressesSettled = new();
 
-    // What each pair's Entwine knows of Sync and Line up, from the newest box read of theirs this session, kept after
-    // their box is no longer read. A pair missing here was never heard.
     private readonly Dictionary<string, ToolsWire.Knows> knowsHeard = new(StringComparer.Ordinal);
 
-    // When each pair's screen last said anything of the line-up with the user (a fresh record), by this screen's clock.
     private readonly Dictionary<string, long> lineUpHeardAt = new(StringComparer.Ordinal);
 
     private double tokens = BudgetMost;
@@ -245,8 +187,6 @@ internal sealed class PairLive
     private int readFailures;
     private TaskCompletionSource kick = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <param name="ticks"> Milliseconds that only ever go up, for "how long ago". </param>
-    /// <param name="wallClock"> Milliseconds since 1970, written into each box. </param>
     public PairLive(IMailbox mailbox, Func<long>? ticks = null, Func<long>? wallClock = null)
     {
         this.mailbox = mailbox;
@@ -259,7 +199,7 @@ internal sealed class PairLive
     /// <summary> A plugin run as the line-up's record names it: the low four bytes of its session, never 0. </summary>
     private static uint RunOf(ulong session) => Math.Max((uint)session, 1u);
 
-    /// <summary> True when this mailbox carries live boxes at all. One that does not is never asked or written to. </summary>
+    /// <summary> True when this mailbox carries live boxes at all. </summary>
     public bool Carried => mailbox is ILiveMail { CarriesLive: true };
 
     /// <summary> Ends when there is something new to write, so whoever writes does not wait for its next round. </summary>
@@ -279,12 +219,7 @@ internal sealed class PairLive
         was.TrySetResult();
     }
 
-    /// <summary> Tells it how things are right now. Cheap; call as often as you like. </summary>
-    /// <param name="tell"> The pairs in sight who are shared with: they are told what the user's hands do, and the one of them the user is in intimate mode with is told of that. </param>
-    /// <param name="hear"> The pairs in sight whose boxes are read. </param>
-    /// <param name="inSight"> Everybody in sight, pair or not, named as pairs are: who a pair's hand may be on. </param>
-    /// <param name="tellActs"> Pets and holds of the user's own hands go out. Off, none does, whoever is told: the boxes are then for intimate mode alone. </param>
-    /// <param name="hearActs"> Pets and holds of pairs' hands are taken in. Off, none is, whoever is heard. </param>
+    /// <summary> Tells it how things are right now. </summary>
     public void Update(string identity, byte[] device, IReadOnlyList<PairLink> tell, IReadOnlyList<PairLink> hear, IEnumerable<string> inSight, bool tellActs = true, bool hearActs = true)
     {
         lock (gate)
@@ -292,7 +227,6 @@ internal sealed class PairLive
             identity ??= string.Empty;
             if (identity.Length > 0 && myIdentity.Length > 0 && !string.Equals(identity, myIdentity, StringComparison.Ordinal))
             {
-                // Another character logged in: everything known belongs to the one before.
                 shots.Clear();
                 holds.Clear();
                 outs.Clear();
@@ -315,9 +249,6 @@ internal sealed class PairLive
             if (myIdentity.Length == 0)
                 return;
 
-            // Pets and holds switched off while the boxes stay for intimate mode: whoever was shown a hold gets one
-            // more box without it, nothing of the user's hands is kept to be told later, and whatever a pair's hand
-            // was doing is over.
             if (this.tellActs && !tellActs)
             {
                 foreach (var hold in holds)
@@ -332,8 +263,6 @@ internal sealed class PairLive
                 EndAll();
             (this.tellActs, this.hearActs) = (tellActs, hearActs);
 
-            // Who is told. A pair no longer told (out of sight, paused, removed) who was shown a hold gets one last
-            // box without it, so the hand lets go on their screen now rather than after a while.
             List<string>? gone = null;
             foreach (var (known, state) in outs)
             {
@@ -347,7 +276,6 @@ internal sealed class PairLive
                     farewells.Add(outs[known]);
                 outs.Remove(known);
 
-                // Nothing more of intimate mode is said to them, and nothing they said of it is taken.
                 if (known == intimateWith)
                     ForgetIntimate();
             }
@@ -360,7 +288,6 @@ internal sealed class PairLive
                 outs[link.Identity] = new Out { Identity = link.Identity, LinkSecret = link.Secret, Secret = secret, Address = PairCrypto.LiveAddress(secret, myIdentity) };
             }
 
-            // Who is heard. Whatever a pair no longer heard was doing is over.
             gone = null;
             foreach (var (known, state) in ins)
             {
@@ -398,8 +325,6 @@ internal sealed class PairLive
         return false;
     }
 
-    // ---- what the user's own hands do ----
-
     /// <summary> One of the user's hands did this: a pet, or a hold as it begins. </summary>
     public void Did(in LiveOut act)
     {
@@ -408,7 +333,6 @@ internal sealed class PairLive
             if (!tellActs || myIdentity.Length == 0 || string.IsNullOrEmpty(act.Target))
                 return;
 
-            // Nothing goes out as a slap: anything but a hold is a pet.
             var sent = new Sent
             {
                 Serial = nextSerial++, Local = act.Local, Right = act.Right, Kind = ActKinds.Played(act.Kind), Target = act.Target, Place = PairCrypto.PlaceTag(act.Place),
@@ -435,7 +359,7 @@ internal sealed class PairLive
         }
     }
 
-    /// <summary> A hold goes on: the hand is here on the skin now, and pulls like this. With a place named, it has moved on to that place of the same body. </summary>
+    /// <summary> A hold goes on: the hand is here on the skin now, and pulls like this. </summary>
     public void HoldOn(int local, bool right, Vector2 on, Vector3 pull, string? place = null)
     {
         lock (gate)
@@ -500,7 +424,6 @@ internal sealed class PairLive
             var now = ticks();
             shots.RemoveAll(s => now - s.At > (long)ShotKept.TotalMilliseconds);
 
-            // Intimate mode's last word has been there long enough: nothing more is said of it.
             if (intimateWith.Length > 0 && !IntimateOn && now - intimateOverAt > (long)IntimateLastKept.TotalMilliseconds)
                 ForgetIntimate();
 
@@ -522,19 +445,13 @@ internal sealed class PairLive
                 foreach (var shot in shots)
                     touched |= shot.Target == state.Identity;
 
-                // Something new goes soon, a drag a little later, a watcher's box later still; a hold that goes on
-                // is said again now and then. With little left to spend, everything waits twice as long.
                 var gap = touched ? (state.Urgent ? NewGap : DragGap) : (state.Urgent ? WatcherGap : WatcherDragGap);
                 var wait = (long)gap.TotalMilliseconds * (low ? 2 : 1);
                 var since = now - state.WrittenAt;
 
-                // Intimate mode is between the two alone: a change of it goes into the partner's box as soon as
-                // anything new may, and while it is on the box is written again every second.
                 var partner = intimateWith.Length > 0 && intimateWith == state.Identity;
                 var news = partner && state.IntimateNews && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
 
-                // A press of Sync goes as soon as anything new may, and is tried again soon while it may still be
-                // acted on. Once it is too old it is dropped, said once.
                 var pressWaits = state.ToolsNews && pressesOut.TryGetValue(state.Identity, out var waiting) && now - waiting.At <= ToolsWire.PressFresh;
                 if (state.ToolsNews && !pressWaits)
                 {
@@ -544,8 +461,6 @@ internal sealed class PairLive
 
                 var toolsNews = pressWaits && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
 
-                // Line up, with or without intimate mode: a change goes as soon as anything new may; while it is on,
-                // and for a few seconds after a change, the box is written again every second.
                 var lineUpNews = state.LineUpSays && state.LineUpNews && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
                 var lineUpKept = state.LineUpSays && (state.LineUpSaid.On || now - state.LineUpChangedAt < (long)IntimateLastKept.TotalMilliseconds)
                                  && since >= (long)IntimateEvery.TotalMilliseconds;
@@ -588,8 +503,6 @@ internal sealed class PairLive
                 }
                 else if (!farewell)
                 {
-                    // Not there yet: what it was to say is still to be said, a little later. A press of Sync is tried
-                    // again while it may still be acted on.
                     state.Dirty = true;
                     state.Urgent |= wasUrgent;
                     state.IntimateNews |= hadNews;
@@ -612,16 +525,11 @@ internal sealed class PairLive
         var count = 0;
         if (!nothing)
         {
-            // Intimate mode's record takes one of the ten places, in the partner's box and in nobody else's. Should
-            // that leave one place too few, the oldest pets are left out, never a hold.
             var intimate = intimateWith.Length > 0 && intimateWith == state.Identity;
 
-            // A press of Sync rides in intimate mode's record while that goes to the pair; otherwise it has a record
-            // of its own for as long as it may be acted on, after the line-up's (see ToolsSeam.cs).
             var pressed = pressesOut.TryGetValue(state.Identity, out var press);
             var pressRecord = pressed && !intimate && now - press.At <= ToolsWire.PressFresh;
 
-            // The line-up's record (kind 17) takes one more, after intimate mode's, once either of the two pressed it.
             var lineUp = state.LineUpSays;
             var room = MaxRecords - (intimate ? 1 : 0) - (lineUp ? 1 : 0) - (pressRecord ? 1 : 0);
             var tooMany = -room;
@@ -663,7 +571,6 @@ internal sealed class PairLive
                     BinaryPrimitives.WriteInt16LittleEndian(record[25..], Short(sent.Pull.Z, 10_000f));
                     BinaryPrimitives.WriteUInt16LittleEndian(record[27..], (ushort)Math.Clamp(now - sent.At, 0, ushort.MaxValue));
 
-                    // The last byte was left empty by plugins from before pets, which so say "as many strokes as a pet usually has".
                     record[29] = (byte)Math.Clamp(sent.Strokes, 0, byte.MaxValue);
                     count++;
                 }
@@ -671,12 +578,10 @@ internal sealed class PairLive
 
             if (intimate)
             {
-                // The time to the climax (or since) was so when the flow was last said: it has moved on since.
                 var flow = intimateFlow with { KnowsSync = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.Sync), KnowsLineUp = ToolsWire.ThisBuild.HasFlag(ToolsWire.Knows.LineUp), KnowsMorePaces = true };
                 if (flow.HasClimax)
                     flow = flow with { ClimaxIn = (int)Math.Clamp(flow.ClimaxIn - (now - intimateAt), -3_600_000, 60_000) };
 
-                // So has the time since the last press of Sync, which is worked out as the record is written.
                 if (pressed)
                     flow = flow with { SyncNumber = press.Number, SyncAgo = (int)Math.Clamp(now - press.At, 0, ushort.MaxValue) };
 
@@ -686,7 +591,6 @@ internal sealed class PairLive
 
             if (lineUp)
             {
-                // Its own kind of record: plugins from before the line-up skip it.
                 LineUpWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), state.LineUpSaid);
                 count++;
             }
@@ -700,7 +604,6 @@ internal sealed class PairLive
 
         plain[16] = (byte)count;
 
-        // What this Entwine knows of Sync and Line up, after the room for ten records, where plugins from before never read.
         ToolsWire.WriteTail(plain, ToolsWire.ThisBuild);
         return PairCrypto.SealLive(state.Secret, myIdentity, state.Address, plain);
     }
@@ -708,27 +611,15 @@ internal sealed class PairLive
     private static short Short(float value, float perUnit)
         => float.IsFinite(value) ? (short)Math.Clamp((int)MathF.Round(value * perUnit), short.MinValue, short.MaxValue) : (short)0;
 
-    // ---- intimate mode, between the two it is on with ----
-
     private bool IntimateOn => (intimateSays & IntimateWire.Says.On) != 0;
 
-    /// <summary>
-    /// Intimate mode as this screen has it right now, for the pair it is on with: it goes into that pair's box, at
-    /// once when it changed and again every second while it is on, and once more as it ends. Call every frame while
-    /// its sharing is on; cheap. False when that pair is told nothing (not in sight, or not shared with): then
-    /// nothing is written, and whoever asks keeps the news for later.
-    /// </summary>
-    /// <param name="with"> The partner, named as pairs are; after it ended, whoever it was on with. </param>
-    /// <param name="says"> On while it is on with them; otherwise that it is over, or that the user left. </param>
-    /// <param name="flow"> The flow as it is at this moment. </param>
-    /// <param name="news"> Something changed that the partner has not been told. </param>
+    /// <summary> Intimate mode as this screen has it right now, for the pair it is on with. </summary>
     public bool SayIntimate(string with, IntimateWire.Says says, in IntimateShared flow, bool news)
     {
         lock (gate)
         {
             if (myIdentity.Length == 0 || string.IsNullOrEmpty(with) || !outs.TryGetValue(with, out var state))
             {
-                // Whatever was being said, to them or to somebody it was on with before, is no longer so.
                 if (intimateWith.Length > 0)
                     ForgetIntimate();
                 return false;
@@ -738,7 +629,6 @@ internal sealed class PairLive
             var same = intimateWith == with;
             if ((says & IntimateWire.Says.On) != 0)
             {
-                // On with them: newly so, or changed, is news; otherwise only the moment is kept up.
                 news |= !same || !IntimateOn;
                 if (!same)
                     ForgetIntimate();
@@ -746,13 +636,11 @@ internal sealed class PairLive
             }
             else if (same && IntimateOn)
             {
-                // It was on with them a moment ago: one last word, that it is over.
                 (intimateSays, intimateFlow, intimateAt, intimateOverAt) = (says, flow, now, now);
                 news = true;
             }
             else
             {
-                // Over, and they were told so or never told it was on: there is nothing to say.
                 if (!same && intimateWith.Length > 0)
                     ForgetIntimate();
                 return true;
@@ -789,12 +677,7 @@ internal sealed class PairLive
             state.IntimateNews = false;
     }
 
-    /// <summary>
-    /// What the partner's screen said of intimate mode since the last call, if anything. Only from the pair this
-    /// screen itself says it is on with (<see cref="SayIntimate"/>), who is told and heard, and only while what they
-    /// said is fresh: what anybody else says is never handed on, and neither is anything while it is not on here, so
-    /// nothing a pair says can begin it. Call every frame.
-    /// </summary>
+    /// <summary> What the partner's screen said of intimate mode since the last call, if anything. </summary>
     public bool TakeIntimate(out IntimateIn heard)
     {
         lock (gate)
@@ -808,18 +691,12 @@ internal sealed class PairLive
             if (age > (long)IntimateFresh.TotalMilliseconds)
                 return false;
 
-            // Of two changes made at the same moment one has to give way on both screens alike: the one of whoever's
-            // name and world come later.
             heard = new IntimateIn(intimateWith, state.IntimateSays, state.IntimateFlow, (int)age, string.CompareOrdinal(intimateWith, myIdentity) < 0);
             return true;
         }
     }
 
-    /// <summary>
-    /// What a pair's Entwine knows of Sync and Line up, from the newest box of theirs read this session: nothing from
-    /// a plugin from before. Null while no box of theirs was read.
-    /// </summary>
-    /// <param name="pair"> Named as pairs are. </param>
+    /// <summary> What a pair's Entwine knows of Sync and Line up, from the newest box of theirs read this session: nothing from a plugin from before. </summary>
     public ToolsWire.Knows? KnowsOf(string pair)
     {
         lock (gate)
@@ -827,7 +704,6 @@ internal sealed class PairLive
     }
 
     /// <summary> True when this pair's screen said anything of the line-up with the user no longer than this many milliseconds ago. </summary>
-    /// <param name="pair"> Named as pairs are. </param>
     public bool HeardLineUpWithin(string pair, long milliseconds)
     {
         lock (gate)
@@ -844,13 +720,7 @@ internal sealed class PairLive
         }
     }
 
-    // ---- Sync, in and out of intimate mode ----
-
-    /// <summary>
-    /// The user pressed Sync for this pair this many milliseconds ago: it goes into their box at once, in intimate
-    /// mode's record while that goes to them and otherwise in a press record. False when that pair is told nothing
-    /// (not in sight, or not shared with): then nothing is written, and whoever asks may try again.
-    /// </summary>
+    /// <summary> The user pressed Sync for this pair this many milliseconds ago. </summary>
     public bool SayPress(string pair, byte number, int msAgo)
     {
         lock (gate)
@@ -865,10 +735,7 @@ internal sealed class PairLive
         }
     }
 
-    /// <summary>
-    /// Every pair's last press of Sync read since the last call, each once: from every pair heard, whatever the mode
-    /// on either screen. Whether it is fresh enough to act on is the caller's to say (Deform.SyncPress). Call every frame.
-    /// </summary>
+    /// <summary> Every pair's last press of Sync read since the last call, each once: from every pair heard, whatever the mode on either screen. </summary>
     public void TakePresses(List<PressIn> into)
     {
         lock (gate)
@@ -895,15 +762,7 @@ internal sealed class PairLive
         (state.PressNumber, state.PressNew, state.PressAge, state.PressSeenAt) = (number, true, (long)age + msAgo, now);
     }
 
-    // ---- Line up, with each pair, with or without intimate mode ----
-
-    /// <summary>
-    /// The line-up with this pair as this screen has it right now: its record goes into their box, at once when it
-    /// changed, every second while it is on and for a few seconds after a change. Null: nothing of it is said (it was
-    /// never pressed on either screen), and the box is as it always was. Call every frame for each pair in sight; cheap.
-    /// False when that pair is told nothing (not in sight, not shared with, or nothing calls for their box).
-    /// </summary>
-    /// <param name="news"> Something changed that the pair has not been told. </param>
+    /// <summary> The line-up with this pair as this screen has it right now: its record goes into their box. </summary>
     public bool SayLineUp(string with, LineUpShared? said, bool news)
     {
         lock (gate)
@@ -917,7 +776,6 @@ internal sealed class PairLive
                 return true;
             }
 
-            // Which run of theirs it heard is not news by itself: it rides along in the next box.
             news |= !state.LineUpSays || line with { Heard = 0 } != state.LineUpSaid with { Heard = 0 };
             (state.LineUpSays, state.LineUpSaid) = (true, line);
             if (news)
@@ -931,10 +789,7 @@ internal sealed class PairLive
         }
     }
 
-    /// <summary>
-    /// What pairs' screens said of the line-up with the user since the last call, from every pair heard, whatever
-    /// this screen's own mode, and only while it is fresh by the mailbox's own clock. Call every frame.
-    /// </summary>
+    /// <summary> What pairs' screens said of the line-up with the user since the last call. </summary>
     public void TakeLineUps(List<LineUpIn> into)
     {
         lock (gate)
@@ -956,13 +811,7 @@ internal sealed class PairLive
         }
     }
 
-    // ---- what the pairs' hands do ----
-
-    /// <summary>
-    /// One question to the mailbox about the live boxes of the pairs heard, held until one of them is written. It
-    /// asks again at once only after news or an answer that was held a while; a mailbox that answers quickly with
-    /// nothing is asked only now and then, and one that does not answer is left alone for a moment.
-    /// </summary>
+    /// <summary> One question to the mailbox about the live boxes of the pairs heard, held until one of them is written. </summary>
     public async Task ReadAsync(CancellationToken cancel)
     {
         if (!Carried)
@@ -1006,13 +855,11 @@ internal sealed class PairLive
             var news = false;
             foreach (var (identity, state) in asked)
             {
-                // Forgotten or made anew while the question was out: the answer is for a state that is gone.
                 if (!ins.TryGetValue(identity, out var current) || !ReferenceEquals(current, state) || read.Same.Contains(state.Address))
                     continue;
 
                 if (!read.Found.TryGetValue(state.Address, out var box))
                 {
-                    // Their box ran out: whatever it said went on has stopped.
                     state.Tag = null;
                     news |= End(identity, state);
                     continue;
@@ -1029,11 +876,7 @@ internal sealed class PairLive
         }
     }
 
-    /// <summary>
-    /// Takes in one box of a pair's. Only what is new is played, and only while it is fresh by the mailbox's own
-    /// clock: a box from an earlier session, an old box played back, or one read late shows no pet that is over, and
-    /// at worst a hold for a moment.
-    /// </summary>
+    /// <summary> Takes in one box of a pair's. </summary>
     private void Accept(string from, In state, ReadOnlySpan<byte> content, int age, long now)
     {
         if (content.Length < HeaderBytes)
@@ -1048,18 +891,14 @@ internal sealed class PairLive
         var first = !state.Known || state.Session != theirSession;
         if (first)
         {
-            // A plugin started anew counts from one again: nothing of before is carried over.
             End(from, state);
             (state.Known, state.Session, state.Highest) = (true, theirSession, 0);
             state.HasIntimate = state.HasLineUp = false;
             state.Knows = ToolsWire.Knows.None;
 
-            // Their presses of Sync count from one again too: the next word only sets where counting starts.
             (state.PressNumber, state.PressNew, state.PressFirst) = (0, false, true);
         }
 
-        // What their screen says of intimate mode is read from each box once, and never from a box older than the
-        // last one read: a box played back says nothing. A newer box without a word takes back one not yet taken.
         var newer = theirTime > state.IntimateTime;
         if (newer)
         {
@@ -1073,7 +912,6 @@ internal sealed class PairLive
         var longest = 0;
         for (var i = 0; i < count; i++)
         {
-            // The oldest of the pets that are to be played: the others are timed from it.
             var record = content.Slice(HeaderBytes + i * RecordBytes, RecordBytes);
             var before = BinaryPrimitives.ReadUInt16LittleEndian(record[27..]);
             if (record[4] != (byte)ActKind.Hold && BinaryPrimitives.ReadUInt32LittleEndian(record) > state.Highest && (long)age + before <= (long)Fresh.TotalMilliseconds)
@@ -1085,15 +923,11 @@ internal sealed class PairLive
             var record = content.Slice(HeaderBytes + i * RecordBytes, RecordBytes);
             var serial = BinaryPrimitives.ReadUInt32LittleEndian(record);
 
-            // A press of Sync, in intimate mode's record or in its own: read from every newer box, whatever the mode
-            // on either screen. The press record is skipped below as any kind this plugin does not play.
             if (newer && (record[4] == IntimateWire.Kind || record[4] == ToolsWire.PressKind))
                 ReadPress(state, record, age, now);
 
             if (record[4] == IntimateWire.Kind)
             {
-                // Kept until this screen is in intimate mode with them (see TakeIntimate), and only while it is fresh
-                // by the mailbox's own clock. A record that says what no flow can be is not read at all.
                 if (newer && !state.HasIntimate && age <= (long)IntimateFresh.TotalMilliseconds && IntimateWire.TryRead(record, out var says, out var flow, out _))
                     (state.HasIntimate, state.IntimateSays, state.IntimateFlow, state.IntimateAge, state.IntimateSeenAt) = (true, says, flow, age, now);
                 continue;
@@ -1101,7 +935,6 @@ internal sealed class PairLive
 
             if (record[4] == LineUpWire.Kind)
             {
-                // The line-up's own record: kept until taken, only while it is fresh by the mailbox's own clock.
                 if (newer && !state.HasLineUp && age <= (long)IntimateFresh.TotalMilliseconds && LineUpWire.TryRead(record, out var lineUp))
                 {
                     (state.HasLineUp, state.LineUp, state.LineUpAge, state.LineUpSeenAt) = (true, lineUp, age, now);
@@ -1116,13 +949,11 @@ internal sealed class PairLive
 
             if (!hearActs)
             {
-                // Pets and holds are not taken in. A pet is counted all the same, so it is not played later.
                 if (record[4] != (byte)ActKind.Hold)
                     highest = Math.Max(highest, serial);
                 continue;
             }
 
-            // A slap from a plugin from before slapping was taken out is played as a pet, of as many strokes as one usually has.
             var kind = ActKinds.Played((ActKind)record[4]);
             var tag = BinaryPrimitives.ReadUInt32LittleEndian(record[6..]);
             var before = BinaryPrimitives.ReadUInt16LittleEndian(record[27..]);
@@ -1135,7 +966,6 @@ internal sealed class PairLive
 
             if (kind == ActKind.Hold)
             {
-                // One already going goes on; a new one only from a box written just now.
                 stillHeld.Add(serial);
                 var known = state.Holds.TryGetValue(serial, out var had);
                 if (target.Length == 0 || (!known && age > (long)HoldFresh.TotalMilliseconds))
@@ -1152,18 +982,14 @@ internal sealed class PairLive
 
             highest = Math.Max(highest, serial);
 
-            // Not what is over by the mailbox's clock, and not on somebody who is not to be found. A pet in the
-            // first box seen of a session is played like any other, as long as it is fresh.
             if (target.Length == 0 || (long)age + before > (long)Fresh.TotalMilliseconds)
                 continue;
 
-            // Several in one box keep the time there was between them.
             pending.Add((now + (longest - before), act));
         }
 
         state.Highest = highest;
 
-        // A hold the newer box no longer has is over.
         List<uint>? over = null;
         foreach (var serial in state.Holds.Keys)
         {
@@ -1190,7 +1016,7 @@ internal sealed class PairLive
         return string.Empty;
     }
 
-    /// <summary> Everything a pair was holding is over. True when there was anything. </summary>
+    /// <summary> Everything a pair was holding is over. </summary>
     private bool End(string from, In state)
     {
         var any = state.Holds.Count > 0;
@@ -1207,10 +1033,7 @@ internal sealed class PairLive
             End(identity, state);
     }
 
-    /// <summary>
-    /// What came in and is due: pets to play, holds that began or changed, and holds that are over, which
-    /// includes any nothing was heard of for a while. Call often; it is cheap when nothing is there.
-    /// </summary>
+    /// <summary> What came in and is due: pets to play, holds that began or changed, and holds that are over, which includes any nothing was heard of for a while. </summary>
     public void Take(List<LiveIn> into)
     {
         lock (gate)
@@ -1248,8 +1071,6 @@ internal sealed class PairLive
         }
     }
 
-    // ---- the budget ----
-
     private void Refill(long now)
     {
         if (budgetAt != LongAgo)
@@ -1267,7 +1088,7 @@ internal sealed class PairLive
         return true;
     }
 
-    /// <summary> How many requests may still be made at once. For the tests. </summary>
+    /// <summary> How many requests may still be made at once. </summary>
     internal double Budget
     {
         get

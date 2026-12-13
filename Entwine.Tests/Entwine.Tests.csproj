@@ -43,6 +43,7 @@
     <Compile Include="..\Entwine\Deform\Impacts.cs" Link="Plugin\Impacts.cs" />
     <Compile Include="..\Entwine\Sound\ScdReader.cs" Link="Plugin\ScdReader.cs" />
     <Compile Include="..\Entwine\Sound\SoundSynth.cs" Link="Plugin\SoundSynth.cs" />
+    <Compile Include="..\Entwine\Sound\SoundVoice.cs" Link="Plugin\SoundVoice.cs" />
     <Compile Include="..\Entwine\Sound\StrokeBeat.cs" Link="Plugin\StrokeBeat.cs" />
     <Compile Include="..\Entwine\Sound\SoundFiles.cs" Link="Plugin\SoundFiles.cs" />
     <Compile Include="..\Entwine\Deform\Bulge.cs" Link="Plugin\Bulge.cs" />

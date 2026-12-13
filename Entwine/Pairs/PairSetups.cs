@@ -25,7 +25,7 @@ internal sealed class ReceivedSetup
 {
     public int ObjectIndex;
 
-    /// <summary> Which character it belongs to. Zero until the object at that index has been looked at. </summary>
+    /// <summary> Which character it belongs to. </summary>
     public ulong GameObjectId;
 
     public string Name = string.Empty;
@@ -41,11 +41,7 @@ internal sealed class ReceivedSetup
     public bool Settled => GameObjectId != 0;
 }
 
-/// <summary>
-/// The setups other players sent for their own characters. A sync plugin hands them over by object table index;
-/// each one is then tied to the character that sits at that index, so it can never end up on whoever takes the
-/// index over later. Nothing here is saved: when the character goes, its setup goes.
-/// </summary>
+/// <summary> The setups other players sent for their own characters. </summary>
 internal sealed class PairSetups
 {
     public const int MaxEntries = 64;
@@ -54,7 +50,6 @@ internal sealed class PairSetups
     /// <summary> How long a setup may wait for its character to show up at the index before it is dropped. </summary>
     public const long WaitForCharacterMs = 5000;
 
-    // GPose shows copies of the characters from this index on; a copy carries its original's name.
     private const int GPoseFirst = 200;
 
     private readonly Dictionary<int, ReceivedSetup> byIndex = new();
@@ -67,10 +62,7 @@ internal sealed class PairSetups
 
     public IEnumerable<ReceivedSetup> All => byIndex.Values;
 
-    /// <summary>
-    /// Takes a setup for the character at an index. An empty code takes the setup away again. A code that cannot
-    /// be read also takes it away: what the other side sent last is then unknown, and nothing is safer than stale.
-    /// </summary>
+    /// <summary> Takes a setup for the character at an index. </summary>
     public bool Set(int objectIndex, string? code, long now, out string problem)
     {
         problem = string.Empty;
@@ -95,7 +87,6 @@ internal sealed class PairSetups
 
         if (byIndex.TryGetValue(objectIndex, out var entry))
         {
-            // The same code again keeps the same setup object, so links in progress carry on undisturbed.
             if (!string.Equals(entry.Code, code, StringComparison.Ordinal))
             {
                 entry.Setup = setup;
@@ -115,7 +106,6 @@ internal sealed class PairSetups
             byIndex[objectIndex] = entry;
         }
 
-        // Who sits at the index is looked up afresh: the sender may mean a new character there.
         entry.GameObjectId = 0;
         entry.Name = string.Empty;
         entry.ReceivedAt = now;
@@ -145,10 +135,7 @@ internal sealed class PairSetups
         Version++;
     }
 
-    /// <summary>
-    /// Ties each setup to the character at its index and drops the ones whose character has gone.
-    /// <paramref name="lookup"/> tells who is at an index right now, or null when nobody is.
-    /// </summary>
+    /// <summary> Ties each setup to the character at its index and drops the ones whose character has gone. </summary>
     public void Settle(Func<int, (ulong Id, string Name)?> lookup, long now)
     {
         if (byIndex.Count == 0)
@@ -190,7 +177,6 @@ internal sealed class PairSetups
         if (gameObjectId != 0 && byIndex.TryGetValue(objectIndex, out var entry) && entry.GameObjectId == gameObjectId)
             return entry;
 
-        // A character picked while in GPose is a copy with its own index; its original is found by name.
         if (objectIndex >= GPoseFirst && !string.IsNullOrEmpty(name))
         {
             foreach (var candidate in byIndex.Values)

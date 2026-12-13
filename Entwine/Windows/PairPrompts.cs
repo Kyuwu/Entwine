@@ -7,11 +7,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// Pairing where the game is: "Send Entwine Pair Request" in the menu of a player nearby, as in Lightless, and a toast
-/// with Accept and Decline when somebody nearby asks. Also a short word when the user's own attempt ends, since a
-/// request is usually sent with no window open.
-/// </summary>
+/// <summary> Pairing where the game is: "Send Entwine Pair Request" in the menu of a player nearby, as in Lightless, and a toast with Accept and Decline when somebody nearby asks. </summary>
 internal sealed class PairPrompts : IDisposable
 {
     /// <summary> The colour of the E in front of the menu entry: a row of the game's UIColor sheet. </summary>
@@ -22,8 +18,6 @@ internal sealed class PairPrompts : IDisposable
 
     private readonly Plugin plugin;
 
-    // The toasts on screen, one per player who asked: the player's identity, the toast's id, and whether it is an
-    // auto-pair request.
     private readonly Dictionary<string, (string Id, bool Auto)> asking = new(StringComparer.Ordinal);
     private readonly List<string> gone = new();
 
@@ -55,14 +49,12 @@ internal sealed class PairPrompts : IDisposable
         }
         else if (!pairing.Running && asking.Count > 0)
         {
-            // Pairing went off: the requests went with it, and so do their notifications.
             gone.Clear();
             gone.AddRange(asking.Keys);
             foreach (var identity in gone)
                 Close(identity);
         }
 
-        // A pair made: say so.
         if (pairing.JustPairedAt != pairedAt)
         {
             pairedAt = pairing.JustPairedAt;
@@ -70,15 +62,12 @@ internal sealed class PairPrompts : IDisposable
                 Say("Paired", $"You and {pairing.JustPaired} are paired.", ToastKind.Success, TimeSpan.FromSeconds(8));
         }
 
-        // An attempt that ended without a pair. One of auto-pairing ends quietly; the user is asked again a while later.
         if (pairing.Session is { Stage: PairingStage.Failed, Auto: false } session && !ReferenceEquals(session, toldFailure))
         {
             toldFailure = session;
             Say("Pairing did not work", session.Problem, ToastKind.Warning, TimeSpan.FromSeconds(10));
         }
     }
-
-    // ---- somebody asks ----
 
     /// <summary> Shows a toast for every request that has none yet, and takes away those no longer asked. </summary>
     private void ShowRequests(PairService pairing)
@@ -87,7 +76,6 @@ internal sealed class PairPrompts : IDisposable
         gone.Clear();
         foreach (var (identity, shown) in asking)
         {
-            // Gone, or turned from a plain request into an auto-pair request (or back): its toast goes.
             if (!requests.Exists(request => request.Identity == identity && request.Auto == shown.Auto))
                 gone.Add(identity);
         }
@@ -117,9 +105,6 @@ internal sealed class PairPrompts : IDisposable
         var from = request.WorldName.Length > 0 ? $"{request.Name} from {request.WorldName}" : request.Name;
         var identity = request.Identity;
 
-        // An auto-pair request is about a player the user's sync plugin syncs them with, who has auto-pair on too; it
-        // comes on both sides. Accepting is the only way an auto-pair is started or made on this side; a no, or
-        // letting it run out, keeps them away until auto-pair goes off and on.
         var via = request.Via.Length > 0 ? request.Via : "your sync plugin";
         var toast = plugin.Toasts.Show(new Toast
         {
@@ -134,7 +119,6 @@ internal sealed class PairPrompts : IDisposable
                 new ToastAction { Label = "Decline", Icon = FontAwesomeIcon.Times, OnClick = () => Decline(identity) },
             ],
 
-            // Run out without an answer: not shown again, and the one who asked just waits.
             RanOut = () =>
             {
                 if (asking.Remove(identity))
@@ -171,13 +155,10 @@ internal sealed class PairPrompts : IDisposable
             plugin.Toasts.Dismiss(shown.Id);
     }
 
-    // ---- the user asks ----
-
     private void OnMenuOpened(IMenuOpenedArgs args)
     {
         try
         {
-            // Only the menu of a character in the world, as in Lightless: a player in a list or a chat line may be anywhere.
             if (!Plugin.PluginInterface.UiBuilder.ShouldModifyUi || args.MenuType != ContextMenuType.Default || args.AddonName != null)
                 return;
             if (args.Target is not MenuTargetDefault { TargetObject: IPlayerCharacter player })

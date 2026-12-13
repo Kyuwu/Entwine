@@ -26,11 +26,7 @@ public enum ToyState
 /// <summary> One toy Intiface Central knows, and which of its motors take a strength from 0 to 1. </summary>
 public sealed record ToyDevice(int Index, string Name, int[] Motors, string[] MotorKinds);
 
-/// <summary>
-/// A small client for Intiface Central, the app that talks to toys. It speaks version 3 of the Buttplug messages
-/// over a WebSocket to an address on this computer, and nothing else: it finds the toys, sets how strongly each
-/// one runs, and stops them. Strengths are only sent when they change. Everything about the game stays outside.
-/// </summary>
+/// <summary> A small client for Intiface Central, the app that talks to toys. </summary>
 public sealed class ToyLink : IDisposable
 {
     public const string DefaultAddress = "ws://127.0.0.1:12345";
@@ -41,7 +37,6 @@ public sealed class ToyLink : IDisposable
     /// <summary> How long to wait for an answer to the first message. </summary>
     public static TimeSpan AnswerWithin { get; set; } = TimeSpan.FromSeconds(5);
 
-    // The motors a strength is sent to: the ones that run, not the ones that move to a position.
     private static readonly HashSet<string> Driven = new(StringComparer.Ordinal) { "Vibrate", "Oscillate" };
 
     private readonly object gate = new();
@@ -78,7 +73,7 @@ public sealed class ToyLink : IDisposable
             return sent.TryGetValue(index, out var value) ? value : 0f;
     }
 
-    /// <summary> Connects to Intiface Central at an address, and keeps trying while it does not answer. Calling it again with the same address does nothing. </summary>
+    /// <summary> Connects to Intiface Central at an address, and keeps trying while it does not answer. </summary>
     public void Start(string at)
     {
         lock (gate)
@@ -136,14 +131,12 @@ public sealed class ToyLink : IDisposable
             return;
         }
 
-        // The toys first, and only then the connection: a toy left running is the one thing that must not happen.
         try
         {
             StopAllAsync().Wait(TimeSpan.FromSeconds(1));
         }
         catch (Exception)
         {
-            // Nothing more can be done from here; Intiface Central stops toys whose client goes away.
         }
 
         cancel?.Cancel();
@@ -153,7 +146,6 @@ public sealed class ToyLink : IDisposable
         }
         catch (Exception)
         {
-            // Ended by the cancel.
         }
 
         cancel?.Dispose();
@@ -165,7 +157,7 @@ public sealed class ToyLink : IDisposable
         }
     }
 
-    /// <summary> How strongly a toy runs, 0 to 1. Sent only when it differs from what the toy was last told. Any thread. </summary>
+    /// <summary> How strongly a toy runs, 0 to 1. </summary>
     public void Set(int index, float strength)
     {
         strength = float.IsFinite(strength) ? Math.Clamp(strength, 0f, 1f) : 0f;
@@ -190,7 +182,7 @@ public sealed class ToyLink : IDisposable
         _ = SendAsync("ScalarCmd", id => new { Id = id, DeviceIndex = index, Scalars = scalars });
     }
 
-    /// <summary> Stops every toy at once. Any thread. </summary>
+    /// <summary> Stops every toy at once. </summary>
     public void StopAll() => _ = StopAllAsync();
 
     private Task StopAllAsync()
@@ -224,8 +216,6 @@ public sealed class ToyLink : IDisposable
         uri = parsed;
         return true;
     }
-
-    // ---- the connection ----
 
     private async Task RunAsync(Uri uri, CancellationToken cancel)
     {
@@ -321,7 +311,6 @@ public sealed class ToyLink : IDisposable
                 }
                 catch (OperationCanceledException)
                 {
-                    // Stopped with the connection.
                 }
             }
         }
@@ -420,7 +409,6 @@ public sealed class ToyLink : IDisposable
             }
         }
 
-        // A toy with nothing that runs, only parts that move to a place, is left alone.
         if (motors.Count == 0)
             return;
 
@@ -452,7 +440,6 @@ public sealed class ToyLink : IDisposable
         }
         catch (Exception)
         {
-            // The receiving side notices a broken connection and starts over.
         }
         finally
         {

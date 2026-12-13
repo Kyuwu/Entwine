@@ -7,14 +7,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The line-up between two screens through their live boxes, with and without intimate mode: its own record (kind
-/// 17) in a pair's box once either of the two pressed it, nothing before; the two screens end up drawing the same
-/// picture the mirror way; it goes on through intimate mode starting and ending; every pair's own line-up is heard
-/// apart from the others; a pair close by is sent one box, so their screen knows what this Entwine knows before
-/// anything is pressed; the box keeps its holds; and a plugin from 0.19 reads such a box as it reads one without the
-/// record. Run from LineUpTests, with the word "lineup".
-/// </summary>
+/// <summary> The line-up between two screens through their live boxes, with and without intimate mode. </summary>
 internal static partial class PairLiveTests
 {
     internal static void RunLineUp(T t)
@@ -37,10 +30,8 @@ internal static partial class PairLiveTests
         public LineUpState LineA = new(), LineM = new();
         public readonly string ToMira;
 
-        // Intimate mode on both screens, or off; and whether each screen says anything of the line-up yet.
         public bool Intimate;
 
-        // Each screen's device, kept over a plugin starting anew as the real one is.
         private readonly byte[] ariaDevice = RandomNumberGenerator.GetBytes(32), miraDevice = RandomNumberGenerator.GetBytes(32);
 
         public LineUpTwo()
@@ -134,7 +125,6 @@ internal static partial class PairLiveTests
     {
         var two = new LineUpTwo();
 
-        // Nothing pressed yet, with and without intimate mode: no record of the line-up in any box.
         two.Round();
         var before = two.Kinds();
         two.Intimate = true;
@@ -146,7 +136,6 @@ internal static partial class PairLiveTests
         t.Check($"line-up through pairing: nothing pressed, no box carries its record (out of intimate mode: [{string.Join(",", before)}], in it: [{string.Join(",", beforeInMode)}])",
             !before.Contains(LineUpWire.Kind) && beforeInMode.SequenceEqual(new[] { IntimateWire.Kind }));
 
-        // Out of intimate mode, before any plug: Aria lines up and nudges; Mira's screen lines up the mirror way.
         two.LineA.Toggle();
         two.LineA.Nudge(LineUpAxis.Forward, 1, true);
         two.LineA.Nudge(LineUpAxis.Turn, 1, true);
@@ -164,14 +153,12 @@ internal static partial class PairLiveTests
         var tookBoth = two.Settle();
         t.Check($"line-up through pairing: both nudge at the same moment: after {tookBoth:F1} s both screens hold the same", two.Agree() && tookBoth <= 2.4f);
 
-        // Intimate mode starts: both records go, the line-up's after intimate mode's, and it stays on.
         two.Intimate = true;
         for (var k = 0; k < 5; k++)
             two.Round();
         var inMode = two.Kinds();
         var onInMode = two.LineA.On && two.LineM.On && two.Agree();
 
-        // And ends: the line-up stays on, and its record still goes, every second.
         two.Intimate = false;
         for (var k = 0; k < 20; k++)
             two.Round();
@@ -184,7 +171,6 @@ internal static partial class PairLiveTests
             onInMode && inMode.SequenceEqual(new[] { IntimateWire.Kind, LineUpWire.Kind }) && afterMode.SequenceEqual(new[] { LineUpWire.Kind })
             && two.LineA.On && two.LineM.On && two.Agree() && keptUp is >= 4 and <= 8);
 
-        // Let go on one screen: the other lets go too, and a few seconds later nothing is written any more.
         two.LineM.Toggle();
         var tookOff = two.Settle();
         for (var k = 0; k < 20; k++)
@@ -210,7 +196,6 @@ internal static partial class PairLiveTests
         mira.Update(Mira, RandomNumberGenerator.GetBytes(32), [Link(Aria, withMira)], [Link(Aria, withMira)], Everyone, tellActs: false, hearActs: false);
         brio.Update(Brio, RandomNumberGenerator.GetBytes(32), [Link(Aria, withBrio)], [Link(Aria, withBrio)], Everyone, tellActs: false, hearActs: false);
 
-        // Intimate mode on with Mira; Brio lines up with Aria, Mira too, each with an offset of their own.
         mira.SayIntimate(Aria, SaysOn, new IntimateShared(1, 2, false, 0), true);
         aria.SayIntimate(Mira, SaysOn, new IntimateShared(1, 2, false, 0), true);
         brio.SayLineUp(Aria, new LineUpShared(9, true, new LineUpOffset(0.5f, 0f, 0f, 0f), true), true);
@@ -226,7 +211,6 @@ internal static partial class PairLiveTests
         t.Check($"line-up through pairing: each pair's line-up is heard as theirs, the one intimate mode is on with or not ({heard.Count} heard: Brio {fromBrio.Shared.Offset.Forward} m ahead, Mira turned {fromMira.Shared.Offset.Turn} deg)",
             heard.Count == 2 && fromBrio.Shared is { Rev: 9, On: true } && fromBrio.Shared.Offset.Forward == 0.5f && fromMira.Shared is { Rev: 3 } && fromMira.Shared.Offset.Turn == 90f);
 
-        // Read once: the same box read again says nothing new; a box read too late (past 3 s) is not taken.
         aria.ReadAsync(default).Wait();
         heard.Clear();
         aria.TakeLineUps(heard);
@@ -239,10 +223,7 @@ internal static partial class PairLiveTests
         t.Check($"line-up through pairing: a box is read once ({heard.Count} again), and one read 3.5 s after it was written is not taken ({late.Count})", heard.Count == 0 && late.Count == 0);
     }
 
-    /// <summary>
-    /// Told and heard both ways but nothing pressed: no box goes, and neither screen knows what the other's Entwine can
-    /// do. The first box written for something else (a press of Sync) says it, and nothing more goes after.
-    /// </summary>
+    /// <summary> Told and heard both ways but nothing pressed: no box goes, and neither screen knows what the other's Entwine can do. </summary>
     private static void LineUpGreeting(T t)
     {
         var two = new LineUpTwo();
@@ -284,7 +265,6 @@ internal static partial class PairLiveTests
         t.Check($"line-up through pairing: a full box with intimate mode's record and the line-up's keeps both holds and gives up the oldest pets ([{string.Join(",", kinds)}]: {holds} holds, {pets} pets)",
             kinds.Count == 10 && holds == 2 && pets == 6 && kinds[^2] == IntimateWire.Kind && kinds[^1] == LineUpWire.Kind);
 
-        // Every record written keeps bytes 0-3 and 27-28 at 0 where it is not a pet or a hold.
         var at = box.Latest(PairCrypto.LiveAddress(secret, Aria), long.MaxValue);
         PairCrypto.TryOpenLive(secret, Aria, PairCrypto.LiveAddress(secret, Aria), box.Written[at].Data, out var plain);
         var zero = true;
@@ -327,19 +307,13 @@ internal static partial class PairLiveTests
             kinds.SequenceEqual(new byte[] { (byte)ActKind.Tap, (byte)ActKind.Tap, (byte)ActKind.Tap, IntimateWire.Kind, LineUpWire.Kind }) && old.pending.Count == 3 && old.ready.Count == 0 && old.State.Highest == 3 && heard.Length > 0);
     }
 
-    /// <summary>
-    /// One screen's plugin starts anew (a reload, a game restart) while the other's goes on, each telling and hearing
-    /// the other as pairing does once a line-up was pressed. The fresh screen counts its changes from one again, far
-    /// behind the other's: its press still counts on both screens, and a word the other screen said before never turns
-    /// it back later. Both ways round, as a tie between the two goes the other way.
-    /// </summary>
+    /// <summary> One screen's plugin starts anew (a reload, a game restart) while the other's goes on, each telling and hearing the other as pairing does once a line-up was pressed. </summary>
     private static void LineUpRestart(T t)
     {
         foreach (var fresh in new[] { true, false })
         {
             var (who, other) = fresh ? ("Mira", "Aria") : ("Aria", "Mira");
 
-            // Lined up on the screen that goes on, nudged 30 times, then off: its change number is far ahead.
             var two = new LineUpTwo();
             var keeps = two.Line(!fresh);
             keeps.Toggle();
@@ -351,7 +325,6 @@ internal static partial class PairLiveTests
             two.Rounds(30);
             var offBoth = two.Agree() && !two.LineA.On && !two.LineM.On;
 
-            // The plugin starts anew and the line-up is pressed there.
             two.Restart(fresh);
             two.Rounds(5);
             two.Line(fresh).Toggle();
@@ -359,12 +332,10 @@ internal static partial class PairLiveTests
             var soon = two.Agree() && two.LineA.On && two.LineM.On;
             var saidSoon = two.Says();
 
-            // A long while later neither screen has turned the other back.
             two.Rounds(60);
             t.Check($"line-up through pairing: {who}'s plugin starts anew and {who} presses Line up; {other}'s screen follows and both stay on (before {agreed}, off on both {offBoth}; after 6 s {saidSoon}; after 24 s {two.Says()})",
                 agreed && offBoth && soon && two.Agree() && two.LineA.On && two.LineM.On);
 
-            // The same, while the line-up is still on there: the fresh screen is lined up by the other's, and its off counts.
             var on = new LineUpTwo();
             var going = on.Line(!fresh);
             going.Toggle();
@@ -381,8 +352,6 @@ internal static partial class PairLiveTests
             t.Check($"line-up through pairing: {who}'s plugin starts anew while the line-up is on; {who}'s screen is lined up by {other}'s ({taken}), and {who}'s off counts on both (after 6 s {offSoon}, after 24 s {on.Says()})",
                 taken && offSoon && on.Agree() && !on.LineA.On && !on.LineM.On);
 
-            // In the same moment as the fresh press, the other screen writes its box for another reason (a press of
-            // Sync), still with its old word: the fresh press counts all the same.
             var race = new LineUpTwo();
             var old = race.Line(!fresh);
             old.Toggle();
@@ -402,8 +371,6 @@ internal static partial class PairLiveTests
                 race.Agree() && race.LineA.On && race.LineM.On);
         }
 
-        // No plugin starts anew; Mira is only out of sight a while, and Aria resets the nudges meanwhile: once back,
-        // the change numbers still say which came later, and Aria's reset holds on both screens.
         var away = new LineUpTwo();
         away.LineA.Toggle();
         for (var i = 0; i < 30; i++)

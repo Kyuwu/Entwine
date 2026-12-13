@@ -8,7 +8,7 @@ internal enum IntimateStage
     /// <summary> Going at the pace chosen. </summary>
     Going,
 
-    /// <summary> From the press of Climax to the climax: a short while of going faster. Slower holds it back. </summary>
+    /// <summary> From the press of Climax to the climax: a short while of going faster. </summary>
     BuildUp,
 
     /// <summary> The climax itself, for both at once. </summary>
@@ -26,7 +26,7 @@ internal enum IntimateBy
     Them,
 }
 
-/// <summary> What was pressed last. Held back: Slower during the build-up, which called the climax off. </summary>
+/// <summary> What was pressed last. </summary>
 internal enum IntimateMove
 {
     None,
@@ -36,21 +36,17 @@ internal enum IntimateMove
     Climax,
     HeldBack,
 
-    /// <summary> Sync: the other's looping animation was put in step with the user's. Shown from <see cref="ToolsView"/>, never as <see cref="IntimateView.LastMove"/>. </summary>
+    /// <summary> Sync: the other's looping animation was put in step with the user's. </summary>
     Synced,
 
-    /// <summary> Line up: turned on. As <see cref="Synced"/>. </summary>
+    /// <summary> Line up: turned on. </summary>
     LinedUp,
 
-    /// <summary> Line up: turned off by a press, or it let go by itself. As <see cref="Synced"/>. </summary>
+    /// <summary> Line up: turned off by a press, or it let go by itself. </summary>
     LetGo,
 }
 
-/// <summary>
-/// What the intimate menu shows, and what its buttons do. Whoever runs the mode fills this in and keeps it up to date
-/// (Intimate.IntimateBridge.Fill, once a frame), for both screens alike; the window only reads it and calls back.
-/// Nothing in here touches the game: the preview fills it from a flow on a made-up clock to take its pictures.
-/// </summary>
+/// <summary> What the intimate menu shows, and what its buttons do. </summary>
 internal sealed class IntimateView
 {
     /// <summary> How many paces there are, from the slowest to the fastest. </summary>
@@ -62,18 +58,18 @@ internal sealed class IntimateView
     /// <summary> Who the user is with, by name. </summary>
     public string Partner { get; set; } = string.Empty;
 
-    /// <summary> True when the other's screen follows this one: a pair who has the mode too. False for a companion, or somebody who is not paired. </summary>
+    /// <summary> True when the other's screen follows this one: a pair who has the mode too. </summary>
     public bool InStep { get; set; }
 
     public IntimateStage Stage { get; set; }
 
-    /// <summary> The pace picked, from 0, the slowest, to <see cref="Paces"/> - 1, the fastest. It stays as picked through the climax and after it. </summary>
+    /// <summary> The pace picked, from 0, the slowest, to <see cref="Paces"/> - 1, the fastest. </summary>
     public int Pace { get; set; }
 
     /// <summary> What the menu calls the pace right now: its name while going and building up, "Together" during the climax, "Resting" afterwards. </summary>
     public string PaceLabel { get; set; } = string.Empty;
 
-    /// <summary> How long the stage has been going, in seconds. What moves in the menu follows this, so both screens move alike. </summary>
+    /// <summary> How long the stage has been going, in seconds. </summary>
     public float StageTime { get; set; }
 
     /// <summary> How long the build-up or the climax lasts, in seconds; afterwards, how long until Again is ready. 0 while going at a pace. </summary>
@@ -84,9 +80,6 @@ internal sealed class IntimateView
 
     /// <summary> Going at a pace: how many seconds until Climax does something again after Again; 0 once it does. </summary>
     public float ClimaxIn { get; set; }
-
-    // Which buttons do something right now. They come from the flow, never from the stage: a button the flow would
-    // not take is dim and deaf.
 
     /// <summary> Slower does something: a step slower, or during the build-up it holds back. </summary>
     public bool MaySlower { get; set; }
@@ -108,13 +101,10 @@ internal sealed class IntimateView
 
     public IntimateMove LastMove { get; set; }
 
-    /// <summary>
-    /// One plain line the menu shows in place of its usual status while something of the mode cannot work, such as
-    /// "No looping animation to slow."; empty for none. A press still shows for a few seconds first.
-    /// </summary>
+    /// <summary> One plain line the menu shows in place of its usual status while something of the mode cannot work, such as "No looping animation to slow."; empty for none. </summary>
     public string Note { get; set; } = string.Empty;
 
-    /// <summary> A longer build-up or the climax timer, in a few words: "Climax by itself in 4:12."; empty for none. Shown in place of the usual status while going at a pace. </summary>
+    /// <summary> A longer build-up or the climax timer, in a few words: "Climax by itself in 4:12."; empty for none. </summary>
     public string AutoNote { get; set; } = string.Empty;
 
     /// <summary> <see cref="AutoNote"/> is of a build-up rising right now: it comes before any other line, also a press of a moment ago. </summary>
@@ -123,41 +113,38 @@ internal sealed class IntimateView
     /// <summary> The menu stays where it is and stays open. </summary>
     public bool Pinned { get; set; }
 
-    // Sync and Line up, the row at the bottom: the partner's own ToolsView, the one the Touch card draws as well.
-    // Whoever runs the mode puts the partner's in each frame (Intimate.IntimateService.Draw); the preview may set the
-    // fields below directly.
+    /// <summary> Intimate mode's sounds are on: the speaker in the menu's corner shows it and switches them. </summary>
+    public bool Sounds { get; set; } = true;
 
     /// <summary> Sync and Line up with the partner. </summary>
     public ToolsView Tools { get; set; } = new();
 
-    /// <inheritdoc cref="ToolsView.MaySync"/>
+    /// <inheritdoc/>
     public bool MaySync { get => Tools.MaySync; set => Tools.MaySync = value; }
 
-    /// <inheritdoc cref="ToolsView.SyncTip"/>
+    /// <inheritdoc/>
     public string SyncTip { get => Tools.SyncTip; set => Tools.SyncTip = value; }
 
-    /// <inheritdoc cref="ToolsView.SyncLit"/>
+    /// <inheritdoc/>
     public bool SyncLit { get => Tools.SyncLit; set => Tools.SyncLit = value; }
 
-    /// <inheritdoc cref="ToolsView.Sync"/>
+    /// <inheritdoc/>
     public Action? Sync { get => Tools.Sync; set => Tools.Sync = value; }
 
-    /// <inheritdoc cref="ToolsView.LineUp"/>
+    /// <inheritdoc/>
     public LineUpView LineUp => Tools.LineUp;
 
-    /// <inheritdoc cref="ToolsView.NudgesOpen"/>
+    /// <inheritdoc/>
     public bool NudgesOpen { get => Tools.NudgesOpen; set => Tools.NudgesOpen = value; }
 
-    /// <inheritdoc cref="ToolsView.ToolNote"/>
+    /// <inheritdoc/>
     public string ToolNote { get => Tools.ToolNote; set => Tools.ToolNote = value; }
 
-    /// <inheritdoc cref="ToolsView.ToolNoteFresh"/>
+    /// <inheritdoc/>
     public bool ToolNoteFresh { get => Tools.ToolNoteFresh; set => Tools.ToolNoteFresh = value; }
 
-    /// <inheritdoc cref="ToolsView.PressNumber"/>
+    /// <inheritdoc/>
     public int PressNumber { get => Tools.PressNumber; set => Tools.PressNumber = value; }
-
-    // The row of sockets: only for the one whose plug is in, while the body entered has both.
 
     /// <summary> The row of sockets shows. </summary>
     public bool ShowSockets { get; set; }
@@ -180,7 +167,7 @@ internal sealed class IntimateView
     /// <summary> The partner's screen follows the pace but its Entwine is from before socket picks: a pick moves the plug only on this screen. </summary>
     public bool SocketsHereOnly { get; set; }
 
-    /// <summary> One plain line about the sockets, such as "Anus is out of reach."; empty for none. It takes the place of the usual status. </summary>
+    /// <summary> One plain line about the sockets, such as "Anus is out of reach."; empty for none. </summary>
     public string SocketNote { get; set; } = string.Empty;
 
     /// <summary> <see cref="SocketNote"/> is about a press of a moment ago: it comes before anything else for a few seconds. </summary>
@@ -189,7 +176,7 @@ internal sealed class IntimateView
     /// <summary> For the one entered: the name of the socket in use; empty while neither, or when there is nothing to pick between. </summary>
     public string SocketUsed { get; set; } = string.Empty;
 
-    /// <summary> A step slower. During the build-up this holds back: the climax is called off and the pace goes on a step slower. </summary>
+    /// <summary> A step slower. </summary>
     public Action? Slower { get; set; }
 
     /// <summary> A step faster. </summary>
@@ -207,6 +194,9 @@ internal sealed class IntimateView
     /// <summary> Pinned or not, as the user just chose. </summary>
     public Action<bool>? Pin { get; set; }
 
-    /// <summary> The user closed the menu. The mode goes on; the key or /entwine intimate brings the menu back. </summary>
+    /// <summary> Sounds on or off, as the user just chose with the speaker. </summary>
+    public Action<bool>? SetSounds { get; set; }
+
+    /// <summary> The user closed the menu. </summary>
     public Action? Close { get; set; }
 }

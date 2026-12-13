@@ -4,7 +4,7 @@ using System.IO.Compression;
 
 namespace Entwine.Preview;
 
-/// <summary> Writes a picture as a PNG file. Just enough of the format for 8-bit RGBA. </summary>
+/// <summary> Writes a picture as a PNG file. </summary>
 internal static class Png
 {
     private static readonly uint[] CrcTable = BuildCrcTable();

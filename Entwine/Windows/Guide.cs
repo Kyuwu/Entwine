@@ -9,11 +9,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// Where things are on screen, for the guide to point at: the windows note the place of a switch or a panel under
-/// a name while they draw it, and the guide draws its outline around whatever its step is about. Nothing is noted
-/// while the guide is closed.
-/// </summary>
+/// <summary> Where things are on screen, for the guide to point at: the windows note the place of a switch or a panel under a name while they draw it. </summary>
 internal static class GuideMarks
 {
     private readonly record struct Mark(Vector2 Min, Vector2 Max, int Frame);
@@ -23,8 +19,6 @@ internal static class GuideMarks
     /// <summary> True while the guide is open. </summary>
     public static bool Active { get; set; }
 
-    // A name the guide wants brought into view, and for how many more frames: a window just opened takes a few to
-    // know how tall its contents are, and a scroll asked for before that falls short.
     private static string? scrollTo;
     private static int scrollFrames;
 
@@ -66,7 +60,7 @@ internal static class GuideMarks
         Clipped(key, min, max, list.GetClipRectMin(), list.GetClipRectMax());
     }
 
-    /// <summary> A place, as much of it as lies within what can be seen. Scrolled out of sight, it is not noted. </summary>
+    /// <summary> A place, as much of it as lies within what can be seen. </summary>
     public static void Clipped(string key, Vector2 min, Vector2 max, Vector2 seenMin, Vector2 seenMax)
     {
         if (!Active)
@@ -94,12 +88,7 @@ internal static class GuideMarks
     }
 }
 
-/// <summary>
-/// A short guide in eight steps: what Entwine does, pairing with a friend, holding hands, hugs, petting and placed hands,
-/// and where the adult switch is, with a word on intimate mode once it is on. Each step opens the window it is about,
-/// draws a glowing outline around the switch or panel it means, and ticks off what is done. It opens by itself the first
-/// time a character is logged in, and from the settings or /entwine guide after that.
-/// </summary>
+/// <summary> A short guide in eight steps: what Entwine does, pairing with a friend. </summary>
 internal sealed class GuideWindow : Window
 {
     /// <summary> One thing a step checks: what it says once done, what it says until then. </summary>
@@ -118,20 +107,15 @@ internal sealed class GuideWindow : Window
 
     private static float S => Theme.Scale;
 
-    /// <param name="showMain"> Opens the main window on a tab. </param>
-    /// <param name="showSettings"> Opens the settings window on a page. </param>
     public GuideWindow(Plugin plugin, Action<MainWindow.Tab> showMain, Action<SettingsWindow.Page> showSettings)
         : base("Entwine guide##EntwineGuide", ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar)
     {
         this.plugin = plugin;
 
-        // Nothing to pin, click through or blur behind: the guide leads the way and goes. Dalamud shows its window menu
-        // while any of the three is allowed, so all three are off and the title bar keeps only the close button.
         AllowPinning = false;
         AllowClickthrough = false;
         AllowBackgroundBlur = false;
 
-        // The Touch card is at the top of the Touch tab: the steps about it open that tab, scrolled to the top.
         void ShowTouch()
         {
             showMain(MainWindow.Tab.Touch);
@@ -215,7 +199,6 @@ internal sealed class GuideWindow : Window
         shownAt = Environment.TickCount64;
         steps[step].Go?.Invoke();
 
-        // Whatever window that opened would otherwise lie on top of the guide.
         BringToFront();
     }
 
@@ -225,8 +208,6 @@ internal sealed class GuideWindow : Window
 
     public override void PreDraw()
     {
-        // Dalamud may still hold a pin or click-through saved for this window from before; without the menu there would
-        // be no way to undo it, and a guide that ignores the mouse cannot be followed.
         IsPinned = false;
         IsClickthrough = false;
 
@@ -234,7 +215,6 @@ internal sealed class GuideWindow : Window
         if (!placeNext)
             return;
 
-        // The first time it shows, in the middle of the screen, a little above.
         placeNext = false;
         var screen = ImGui.GetIO().DisplaySize;
         ImGui.SetNextWindowPos(new Vector2(screen.X * 0.5f, screen.Y * 0.42f), ImGuiCond.Always, new Vector2(0.5f, 0.5f));
@@ -251,7 +231,6 @@ internal sealed class GuideWindow : Window
         DrawProgress(width, now);
         ImGui.Dummy(new Vector2(0f, 2f * S));
 
-        // A new step comes up out of nothing.
         var fresh = Math.Clamp((now - shownAt) / 220f, 0f, 1f);
         ImGui.PushStyleVar(ImGuiStyleVar.Alpha, 0.2f + 0.8f * fresh * fresh * (3f - 2f * fresh));
 
@@ -280,8 +259,6 @@ internal sealed class GuideWindow : Window
             ImGui.PopTextWrapPos();
         }
 
-        // Where the step points, or a way to bring it on screen when it is not.
-        // Things that sit right next to each other, as two rows of one card, get one outline and one number.
         var shown = 0;
         var boxes = new List<(Vector2 Min, Vector2 Max)>();
         for (var i = 0; i < current.Marks.Length; i++)
@@ -313,8 +290,6 @@ internal sealed class GuideWindow : Window
         DrawFooter(width, current, shown);
     }
 
-    // ---- the parts of the window ----
-
     /// <summary> A dot for each step, from pink to blue, the steps behind filled in and the one on show glowing. </summary>
     private void DrawProgress(float width, long now)
     {
@@ -326,7 +301,6 @@ internal sealed class GuideWindow : Window
         var gap = (width - radius * 2f) / (count - 1);
         Vector2 At(int i) => new(min.X + radius + gap * i, min.Y + height * 0.5f);
 
-        // The thread they hang on, coloured as far as the user got.
         list.AddLine(At(0), At(count - 1), Theme.U32(Theme.Line), 2f * S);
         if (step > 0)
         {
@@ -449,7 +423,6 @@ internal sealed class GuideWindow : Window
                 list.AddRectFilled(from, to, Theme.U32(Theme.Pink, 0.16f + 0.10f * pulse), 4f * S);
                 list.AddRect(from, to, Theme.U32(Theme.Pink, 0.45f + 0.35f * pulse), 4f * S);
 
-                // The E the game shows in front of the entry.
                 var box = new Vector2(x, top + (row - line) * 0.5f);
                 list.AddRectFilled(box, box + new Vector2(line, line), Theme.U32(Theme.Pink), 3f * S);
                 var e = ImGui.CalcTextSize("E");
@@ -460,7 +433,6 @@ internal sealed class GuideWindow : Window
             list.AddText(new Vector2(x, top + (row - line) * 0.5f), Theme.U32(mine ? Theme.Text : Theme.Muted), rows[i]);
         }
 
-        // And the mouse, on its way to it.
         var pointer = new Vector2(max.X - 30f * S + 3f * S * pulse, max.Y - row * 0.5f);
         Ui.IconAt(list, FontAwesomeIcon.MousePointer, pointer + new Vector2(6f * S, 8f * S), 0xFFFFFFFF);
 
@@ -479,7 +451,6 @@ internal sealed class GuideWindow : Window
         var last = step == steps.Length - 1;
         if (current.Marks.Length > 0 && shown == 0)
         {
-            // What the step is about is not on screen: closed, scrolled away, or on another page.
             if (Ui.Button("Show me", FontAwesomeIcon.Eye, tooltip: "Opens what this step is about."))
                 Show(step);
         }
@@ -515,12 +486,10 @@ internal sealed class GuideWindow : Window
         var list = ImGui.GetForegroundDrawList();
         var pulse = 0.5f + 0.5f * MathF.Sin(now / 1000f * 3.2f);
 
-        // In colour also while the windows are gray: it points at what to press, the main switch among them.
         var colour = Theme.Full.Blend(0.35f);
         var pad = (4f + 2f * pulse) * S;
         var rounding = 7f * S;
 
-        // A soft glow outside, then the line itself.
         for (var k = 3; k >= 1; k--)
         {
             var spread = pad + k * 3f * S;
@@ -537,8 +506,6 @@ internal sealed class GuideWindow : Window
         var size = ImGui.CalcTextSize(text);
         list.AddText(new Vector2(MathF.Round(badge.X - size.X * 0.5f), MathF.Round(badge.Y - size.Y * 0.5f)), Theme.U32(Theme.Full.OnAccent), text);
     }
-
-    // ---- what the steps check ----
 
     private Check[] PartsChecks()
     {
@@ -570,7 +537,7 @@ internal sealed class GuideWindow : Window
         ];
     }
 
-    /// <summary> How to pet and hold, with the keys as they are set. Without a key, the fist button on the same row does it. </summary>
+    /// <summary> How to pet and hold, with the keys as they are set. </summary>
     private string PetText()
     {
         var names = ActInput.KeyNames;
@@ -618,7 +585,6 @@ internal sealed class GuideWindow : Window
             }
         }
 
-        // Switched off, a placed hand rests nowhere: the step says so first.
         return setup is { PlacedHands: false } ? [new("Placed hands are on", "Placed hands are off", false), placed] : [placed];
     }
 

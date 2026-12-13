@@ -39,14 +39,12 @@ internal static class TreeTests
         Add("j_naka_a_r", "j_te_r");
         Add("j_naka_b_r", "j_naka_a_r");
 
-        // a paw with no middle finger, to see the fallback
         Add("j_ude_a_l", "j_sebo_a");
         Add("j_ude_b_l", "j_ude_a_l");
         Add("j_te_l", "j_ude_b_l");
         Add("n_buki_l", "j_te_l");
         Add("j_hito_a_l", "j_te_l");
 
-        // the face skeleton repeats the head bone it hangs on
         Add("j_kao", null, partial: 1);
         tree.Add("j_f_face", 1, 1, tree.Count - 1);
         return tree;
@@ -58,7 +56,6 @@ internal static class TreeTests
     {
         var tree = Body();
 
-        // ---- the naming series ----
         t.Check("series: a to b", BoneTree.NextInSeries("iv_ochinko_a") == "iv_ochinko_b");
         t.Check("series: keeps the side", BoneTree.NextInSeries("j_asi_a_l") == "j_asi_b_l" && BoneTree.NextInSeries("j_ko_a_r") == "j_ko_b_r");
         t.Check("series: bones outside it", BoneTree.NextInSeries("j_kao") == null && BoneTree.NextInSeries("j_te_r") == null && BoneTree.NextInSeries("n_root") == null);
@@ -66,7 +63,6 @@ internal static class TreeTests
                                           && BoneTree.NextInSeries("x_09") == "x_10" && BoneTree.NextInSeries("x_99") == null && BoneTree.NextInSeries("j_ex_h0103") == null);
         t.Check("series: nothing after z, nothing for short names", BoneTree.NextInSeries("x_z") == null && BoneTree.NextInSeries("_a") == null && BoneTree.NextInSeries("") == null);
 
-        // ---- one click on the base gives the whole chain ----
         t.Check("auto chain: the full chain from its base", Names(tree, tree.AutoChain(tree.Find("iv_ochinko_a"))).SequenceEqual(["iv_ochinko_a", "iv_ochinko_b", "iv_ochinko_c", "iv_ochinko_d", "iv_ochinko_e", "iv_ochinko_f"]));
         t.Check("auto chain: from the middle on", Names(tree, tree.AutoChain(tree.Find("iv_ochinko_d"))).SequenceEqual(["iv_ochinko_d", "iv_ochinko_e", "iv_ochinko_f"]));
         t.Check("auto chain: a tail", Names(tree, tree.AutoChain(tree.Find("n_sippo_a"))).Length == 5);
@@ -82,7 +78,6 @@ internal static class TreeTests
         face.Add("j_f_bero_03", 1, 4, 3);
         t.Check("auto chain: a tongue, by number", Names(face, face.AutoChain(face.Find("j_f_bero_01"))).SequenceEqual(["j_f_bero_01", "j_f_bero_02", "j_f_bero_03"]));
 
-        // ---- shift-click sets the other end ----
         t.Check("path: base then tip", Names(tree, tree.PathDown(tree.Find("iv_ochinko_b"), tree.Find("iv_ochinko_e"))).SequenceEqual(["iv_ochinko_b", "iv_ochinko_c", "iv_ochinko_d", "iv_ochinko_e"]));
         t.Check("path: tip then base gives the same, base first", Names(tree, tree.PathDown(tree.Find("iv_ochinko_e"), tree.Find("iv_ochinko_b"))).SequenceEqual(["iv_ochinko_b", "iv_ochinko_c", "iv_ochinko_d", "iv_ochinko_e"]));
         t.Check("path: fills in what lies between", Names(tree, tree.PathDown(tree.Find("j_kosi"), tree.Find("iv_ochinko_c"))).SequenceEqual(["j_kosi", "iv_ochinko_a", "iv_ochinko_b", "iv_ochinko_c"]));
@@ -90,21 +85,18 @@ internal static class TreeTests
         t.Check("path: bones on different branches cannot work together", tree.PathDown(tree.Find("iv_kougan_l"), tree.Find("iv_ochinko_c")) == null && tree.PathDown(tree.Find("j_te_r"), tree.Find("j_asi_a_l")) == null);
         t.Check("chain check", tree.IsChain([tree.Find("j_kosi"), tree.Find("iv_ochinko_a"), tree.Find("iv_ochinko_d")]) && !tree.IsChain([tree.Find("iv_ochinko_d"), tree.Find("iv_ochinko_a")]));
 
-        // ---- one click on a hand gives the arm ----
         t.Check("arm: found from the hand", tree.ArmFor(tree.Find("j_te_r"), out var upper, out var lower, out var grip));
         t.Check("arm: upper arm and forearm, helper bones skipped", tree[upper].Name == "j_ude_a_r" && tree[lower].Name == "j_ude_b_r");
         t.Check("arm: the middle finger marks the palm", grip >= 0 && tree[grip].Name == "j_naka_a_r");
         t.Check("arm: without a middle finger another finger does", tree.ArmFor(tree.Find("j_te_l"), out _, out _, out var other) && tree[other].Name == "j_hito_a_l");
         t.Check("arm: a bone with nothing above it is no hand", !tree.ArmFor(tree.Find("n_root"), out _, out _, out _) && !tree.ArmFor(tree.Find("n_hara"), out _, out _, out _));
 
-        // ---- repeats and groups ----
         t.Check("repeat: the face skeleton's copy of the head is recognised", tree.IsRepeat(tree.Count - 2) && !tree.IsRepeat(tree.Find("j_kao")) && tree[tree.Find("j_kao")].Partial == 0);
         t.Check("groups", BoneTree.Classify("iv_omanko", 0) == BoneGroup.Ivcs && BoneTree.Classify("ya_shiri_phys_l", 0) == BoneGroup.Ivcs
                           && BoneTree.Classify("j_te_r", 0) == BoneGroup.Body && BoneTree.Classify("j_ko_a_l", 0) == BoneGroup.Body && BoneTree.Classify("n_sippo_c", 0) == BoneGroup.Body
                           && BoneTree.Classify("j_f_face", 1) == BoneGroup.Face && BoneTree.Classify("j_kami_a", 2) == BoneGroup.Hair
                           && BoneTree.Classify("j_sk_b_c_l", 0) == BoneGroup.Other && BoneTree.Classify("n_buki_r", 0) == BoneGroup.Other && BoneTree.Classify("j_kosode", 0) == BoneGroup.Other);
 
-        // ---- ready-made parts ----
         var setup = CharacterSetup.CreateDefault("Someone");
         t.Check("templates: a new setup has the five everyday parts, switched on", PartTemplates.All.Count == 8 && PartTemplates.All.Where(p => p.OnByDefault).Count() == 5
                                                                                      && PartTemplates.All.All(p => PartTemplates.IsOn(setup, p.Id) == p.OnByDefault));
@@ -119,7 +111,6 @@ internal static class TreeTests
         setup = CharacterSetup.CreateDefault("Someone");
         t.Check("templates: every part needs bones", PartTemplates.All.All(p => p.Needs.Length > 0 && p.Label.Length > 0 && p.Description.Length > 0));
 
-        // the penis: a hard one and a soft one with bones of its own, never both
         t.Check("penis: listed by name", PartTemplates.Find(PartTemplates.Plug)!.Label == "Penis" && PartTemplates.Find(PartTemplates.SoftPlug)!.Label == "Penis (soft)" && setup.Plugs![0].Name == "Penis");
         PartTemplates.Set(setup, PartTemplates.SoftPlug, true);
         var soft = setup.Plugs!.Last();
@@ -157,12 +148,10 @@ internal static class TreeTests
         setup.Sockets = setup.Sockets!.Where(s => s.Template != PartTemplates.Mouth).ToList();
         setup.Plugs = setup.Plugs!.Where(p => p.Template == PartTemplates.Plug).ToList();
 
-        // a custom part is never touched by ticking, only by the presets' on and off
         setup.Sockets = new List<SocketSetup>(setup.Sockets!) { PartTemplates.SocketOn("j_te_l", "Left hand grip") };
         PartTemplates.Set(setup, PartTemplates.Vagina, false);
         t.Check("templates: a part of your own stays as it is", setup.Sockets[2].Enabled && setup.Sockets[2].Template.Length == 0 && setup.Sockets[2].Reactions!.Count == 1);
 
-        // ---- how far a socket opens ----
         var socket = setup.Sockets[0];
         t.Near("opening: a quarter by default", PartTemplates.GetOpening(socket), 0.25f, 1e-6f);
         PartTemplates.SetOpening(socket, 0.6f);
@@ -176,7 +165,6 @@ internal static class TreeTests
         PartTemplates.SetOpening(bare, 0.4f);
         t.Check("opening: setting it gives the socket's own bone a reaction", bare.Reactions!.Count == 1 && bare.Reactions[0].Bone == "some_bone" && bare.Reactions[0].Scale == new Vector3(1.4f));
 
-        // ---- setups from before parts had template names ----
         var old = new CharacterSetup
         {
             Plugs = [new PlugSetup { Bones = "iv_ochinko_a,iv_ochinko_b ,  iv_ochinko_c" }, new PlugSetup { Bones = "n_sippo_a, n_sippo_b" }],
@@ -202,7 +190,6 @@ internal static class TreeTests
         untidy.Sanitize();
         t.Check("old setups: bones with spaces round them are recognised on the first pass", untidy.Sockets![0].Template == PartTemplates.Anus && untidy.Hands![0].Template == PartTemplates.RightHand);
 
-        // ---- template names travel in setup codes ----
         t.Check("codes: template names survive", ShareCode.TryDecode(ShareCode.Encode(CharacterSetup.CreateDefault("x")), out var back, out _)
                                                  && PartTemplates.All.All(p => PartTemplates.IsOn(back, p.Id) == p.OnByDefault));
     }

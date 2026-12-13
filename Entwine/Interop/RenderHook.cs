@@ -3,24 +3,9 @@ using Dalamud.Hooking;
 
 namespace Entwine.Interop;
 
-/// <summary>
-/// Runs a callback once per frame at the point where every skeleton holds its final pose and nothing has been drawn yet.
-/// </summary>
-/// <remarks>
-/// Frame order in the game (Framework task priorities, low runs first), checked against game version 2026.11.25:
-///   0x13 animation sampling, 0x16 look-at IK, 0x19 bone physics (Brio applies its poses right after this),
-///   0x1E Render::Manager::Render, which runs in this order:
-///     SkeletonHelper.SyncModelSpacePoses  (every pose gets a consistent model space)
-///     the function hooked here            (Customize+ applies its bone edits in its detour, before the original)
-///     the render views                    (the poses are read for drawing)
-/// The plugin framework update runs before all of this, so bones read there are one frame old.
-///
-/// This hooks the same function as Customize+ and does its work after calling the original. Whichever of the two
-/// hooks sits outermost, Customize+ has then already written its bones for this frame.
-/// </remarks>
+/// <summary> Runs a callback once per frame at the point where every skeleton holds its final pose and nothing has been drawn yet. </summary>
 internal sealed class RenderHook : IDisposable
 {
-    // The call site inside the once-per-frame pre-render function; the same signature Customize+ uses for its render hook.
     private const string Signature = "E8 ?? ?? ?? ?? 48 81 C3 ?? ?? ?? ?? BF ?? ?? ?? ?? 33 ED";
 
     private delegate nint RenderDelegate(nint a1, nint a2, nint a3, int a4);
@@ -28,7 +13,7 @@ internal sealed class RenderHook : IDisposable
     private Hook<RenderDelegate>? hook;
     private bool faulted;
 
-    /// <summary> Null while the hook works. Otherwise the reason the plugin has switched itself off. </summary>
+    /// <summary> Null while the hook works. </summary>
     public string? Failure { get; private set; }
 
     /// <summary> Address of the hooked function relative to the game module, for the diagnostics display. </summary>
@@ -45,7 +30,6 @@ internal sealed class RenderHook : IDisposable
         {
             var scanner = Plugin.SigScanner;
 
-            // A signature that matches nowhere or in several places means the game changed: do not guess.
             var hits = scanner.ScanAllText(Signature);
             if (hits.Length != 1)
             {
@@ -78,10 +62,7 @@ internal sealed class RenderHook : IDisposable
         Plugin.Log.Error($"Entwine is switched off: {reason}");
     }
 
-    /// <summary>
-    /// Raised just before the game's function runs. Whether this comes before or after Customize+ depends on which
-    /// plugin loaded last, so it is only a fallback for testing.
-    /// </summary>
+    /// <summary> Raised just before the game's function runs. </summary>
     public event Action? BeforeOriginal;
 
     private nint Detour(nint a1, nint a2, nint a3, int a4)
@@ -101,7 +82,6 @@ internal sealed class RenderHook : IDisposable
             }
         }
 
-        // The game's own work always runs, with untouched arguments, whatever happens on our side.
         var result = hook!.Original(a1, a2, a3, a4);
 
         if (faulted)

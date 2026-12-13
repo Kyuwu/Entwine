@@ -15,12 +15,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Object;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// Interop.AnimSpeed without the game: the real class, on made-up characters laid out in memory as FFXIVClientStructs
-/// lays the game's out, with a made-up object table and a made-up "game function" where the hook would lead. The one
-/// thing that is not real here is the hook itself: the detour is called by hand, after the made-up game function.
-/// Whether the speed shows in the game, and holds there, only the game can say.
-/// </summary>
+/// <summary> Interop.AnimSpeed without the game: the real class, on made-up characters laid out in memory as FFXIVClientStructs lays the game's out. </summary>
 internal sealed unsafe class AnimWorld : IDisposable
 {
     private static bool Same(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
@@ -34,10 +29,7 @@ internal sealed unsafe class AnimWorld : IDisposable
     private static void Service(string name, object value)
         => typeof(Plugin).GetProperty(name, BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, value);
 
-    /// <summary>
-    /// The stand-ins AnimSpeed needs of the game: a thread that is the game's own, a log, where the game lies in
-    /// memory, and somebody who makes no hooks. A FakeGame made later puts its own thread and log in again.
-    /// </summary>
+    /// <summary> The stand-ins AnimSpeed needs of the game: a thread that is the game's own, a log, where the game lies in memory, and somebody who makes no hooks. </summary>
     public static void Services()
     {
         Service("Framework", Stand.Make<IFramework>((m, _) => m.Name == "get_IsInFrameworkUpdateThread" ? OnGameThread : null));
@@ -45,8 +37,6 @@ internal sealed unsafe class AnimWorld : IDisposable
         Service("SigScanner", Stand.Make<ISigScanner>((m, _) => m.Name == "get_Module" ? Process.GetCurrentProcess().MainModule : null));
         Service("Interop", Stand.Make<IGameInteropProvider>((m, _) => InteropThrows ? throw new InvalidOperationException("no hooks here") : null));
     }
-
-    // ---- made-up memory ----
 
     private static readonly List<nint> Made = new();
 
@@ -86,7 +76,7 @@ internal sealed unsafe class AnimWorld : IDisposable
         return thing;
     }
 
-    /// <summary> Gives all made-up memory back and takes the made-up table away again. Only once nothing looks at any of it. </summary>
+    /// <summary> Gives all made-up memory back and takes the made-up table away again. </summary>
     public static void FreeAll()
     {
         GameObjectManager.Addresses.Instance.Value = 0;
@@ -122,8 +112,6 @@ internal sealed unsafe class AnimWorld : IDisposable
         GameSpeed[ContainerOf(Partner)] = partnerSpeed;
         GameSpeed[ContainerOf(Other)] = 1f;
 
-        // The real class, put together without its constructor (which makes the hook): its own model, its own
-        // view of the game's memory, and a hook object that is never used for anything but being there.
         var type = typeof(AnimSpeed);
         Anim = (AnimSpeed)RuntimeHelpers.GetUninitializedObject(type);
         Set("allowed", allowed ?? (() => Allowed));
@@ -136,7 +124,6 @@ internal sealed unsafe class AnimWorld : IDisposable
         Set("original", Delegate.CreateDelegate(call, game.Target, game.Method));
         Set("watching", true);
 
-        // The hook counts as made; putting it in and taking it out is only counted here.
         Set("made", true);
         Set("turn", (Action<bool>)(on =>
         {
@@ -220,7 +207,7 @@ private static Type HookKind()
     return all.First(t => t is { IsGenericTypeDefinition: true, IsAbstract: false, BaseType.IsGenericType: true } && t.BaseType.GetGenericTypeDefinition() == hookBase)!;
 }
 
-    /// <summary> Nothing more is asked of it. The memory stays until <see cref="FreeAll"/>. </summary>
+    /// <summary> Nothing more is asked of it. </summary>
     public void Dispose() => Anim.Dispose();
 }
 
@@ -321,8 +308,6 @@ internal static unsafe class AnimSpeedChecks
             return Log.LastOrDefault(l => l.Contains(part, StringComparison.Ordinal)) ?? string.Empty;
     }
 
-    // ---- the checks ----
-
     /// <summary> The real constructor where there is no game: every way the hook can fail to be made ends in "does not work" and nothing else. </summary>
     private static void Starting()
     {
@@ -361,7 +346,6 @@ internal static unsafe class AnimSpeedChecks
         address.Value = 0x10;
         Try("the address lies outside the game", "outside the game");
 
-        // Inside "the game" (here: this program), but the hook cannot be made.
         address.Value = Process.GetCurrentProcess().MainModule!.BaseAddress + 0x1000;
         Try("making the hook gives nothing", "could not be made");
         interopThrows = true;
@@ -372,7 +356,6 @@ internal static unsafe class AnimSpeedChecks
 
     private static void Paced()
     {
-        // The game runs its function every frame.
         var world = new AnimWorld();
         var wrong = 0;
         var otherTouched = 0;
@@ -402,13 +385,11 @@ internal static unsafe class AnimSpeedChecks
         Check($"given back: both speeds are the game's own to the last bit (x{SpeedOf(world.Own):G9}, x{SpeedOf(world.Partner):G9}), with one line in the log: {Last("animation speed: given back")}",
             Same(SpeedOf(world.Own), 1.15f) && Same(SpeedOf(world.Partner), 0.7f) && Lines("animation speed: given back") == lines + 1 && !world.Model.Tracking);
 
-        // After that the detour passes everything through.
         var calls = world.Calls;
         for (var k = 0; k < 100; k++)
             world.GameFrame();
         Check("after that the detour only passes the game's call on", world.Calls == calls + 300 && Same(SpeedOf(world.Own), 1.15f) && Same(SpeedOf(world.Partner), 0.7f));
 
-        // The game never runs its function: the write once a frame holds it.
         var never = new AnimWorld();
         wrong = 0;
         before = 1f;
@@ -426,8 +407,6 @@ internal static unsafe class AnimSpeedChecks
         Check($"in memory, the game never runs its function: 3000 frames at the game's own speed times the pace ({wrong} off), and exact when given back",
             wrong == 0 && Same(SpeedOf(never.Own), 1f) && Same(SpeedOf(never.Partner), 0.9f) && never.Calls == 0);
 
-        // The game runs its function every frame, but the function leaves the speed as it finds it: what it finds
-        // is Entwine's own last write, which is never taken for the game's own speed and multiplied again.
         var alone = new AnimWorld { GameLeavesAlone = true };
         wrong = 0;
         before = 1f;
@@ -445,7 +424,6 @@ internal static unsafe class AnimSpeedChecks
         Check($"in memory, the game's function runs and leaves the speed as it finds it: 3000 frames, never a pace on top of a pace ({wrong} off), and exact when given back",
             wrong == 0 && Same(SpeedOf(alone.Own), 1f) && Same(SpeedOf(alone.Partner), 0.9f) && alone.Calls == 3 * 3060);
 
-        // A one-off emote on the partner: back to the game's own speed and left alone.
         var emote = new AnimWorld();
         emote.Run(60, 0.4f);
         emote.PartnerOneOff = true;
@@ -464,7 +442,6 @@ internal static unsafe class AnimSpeedChecks
 
     private static void NotTheirs()
     {
-        // Something that is no character (too small to hold what a character holds): never read past, never written.
         var world = new AnimWorld();
         var thing = AnimWorld.NewThing(20);
         for (var k = 0; k < 120; k++)
@@ -476,7 +453,6 @@ internal static unsafe class AnimSpeedChecks
         Check("a partner that is no character is treated as not drawn: the user is paced, nothing else is touched, and it still works",
             world.Anim.Works && Same(SpeedOf(world.Own), 0.4f) && Same(SpeedOf(world.Partner), 0.9f) && world.Model.Partner.Place == 0);
 
-        // The partner leaves (its row in the game's table is empty, or somebody else's): giving back does not write there.
         world.Run(60, 0.4f);
         var written = SpeedOf(world.Partner);
         table->Objects.IndexSorted[5] = (GameObject*)world.Other;
@@ -484,14 +460,12 @@ internal static unsafe class AnimSpeedChecks
         Check($"a character that is no longer in the game's table is not written to when the speeds go back (still x{SpeedOf(world.Partner):G4} in the memory it had); the user's is exact",
             Same(written, 0.9f * 0.4f) && Same(SpeedOf(world.Partner), written) && Same(SpeedOf(world.Own), 1f) && Same(SpeedOf(world.Other), 1f));
 
-        // The same place, another character (the id differs): not written either.
         var reuse = new AnimWorld();
         reuse.Run(60, 0.4f);
         ((GameObject*)reuse.Partner)->EntityId = 0x2222_2222;
         reuse.Anim.GiveBack();
         Check("a place that holds another character by now is not written to either", Same(SpeedOf(reuse.Partner), 0.9f * 0.4f) && Same(SpeedOf(reuse.Own), 1f));
 
-        // A change of zone: forgotten, nothing written.
         var zone = new AnimWorld();
         zone.Run(60, 0.4f, calculate: false);
         zone.Anim.Forget();
@@ -503,7 +477,6 @@ internal static unsafe class AnimSpeedChecks
 
     private static void Broken()
     {
-        // The game's own pointer from the timelines back to the character does not lead back: nothing is as expected.
         var world = new AnimWorld();
         world.Run(60, 0.4f);
         world.Partner->Timeline.OwnerObject = world.Other;
@@ -517,7 +490,6 @@ internal static unsafe class AnimSpeedChecks
         world.Anim.GiveBack();
         Check("and neither a new zone nor a new round brings it back", !world.Anim.Works);
 
-        // A speed that is none, found by the frame; and by the detour.
         foreach (var where in new[] { "frame", "detour" })
         {
             var bad = new AnimWorld();
@@ -541,7 +513,6 @@ internal static unsafe class AnimSpeedChecks
                 off2 && Same(SpeedOf(bad.Own), 1f) && (where == "frame" ? Same(SpeedOf(bad.Partner), 12f) && Same(own, 1f) : float.IsNaN(SpeedOf(bad.Partner))));
         }
 
-        // The detour before the way to the game's function is known: answered "no change", nothing touched.
         var early = new AnimWorld();
         early.Set("original", null);
         var said = early.Detour(ContainerOf(early.Own));
@@ -568,7 +539,6 @@ internal static unsafe class AnimSpeedChecks
         Check("a switch off: both speeds are the game's own within the frame and nothing is written while it is off, though frames are still asked for; on again, the pace is back",
             paced && atOnce && untouched && Same(world.OwnShown, 0.4f) && world.Anim.Works);
 
-        // The same when no frame is asked for any more: the game's own frame notices.
         world.Allowed = false;
         world.GameFrame(calculate: false);
         Check("a switch off with no frame asked for: given back at the game's next frame", Same(SpeedOf(world.Own), 1f) && Same(SpeedOf(world.Partner), 0.9f) && !world.Model.Tracking);
@@ -576,7 +546,6 @@ internal static unsafe class AnimSpeedChecks
 
     private static void Quiet()
     {
-        // The render hook stops asking (an error elsewhere, or Entwine went off): after a few frames of the game, everything goes back by itself.
         var world = new AnimWorld();
         world.Run(60, 0.4f, calculate: false);
         var frames = 0;
@@ -589,7 +558,6 @@ internal static unsafe class AnimSpeedChecks
         Check($"nobody asks for a frame any more: after {frames} frames of the game both speeds are given back by themselves", frames is > 1 and <= 6 && Same(SpeedOf(world.Own), 1f) && Same(SpeedOf(world.Partner), 0.9f)
             && Last("animation speed: given back").Contains("no frame asked", StringComparison.Ordinal));
 
-        // And a hitch is not that: two game frames between two frames asked for change nothing.
         var hitch = new AnimWorld();
         hitch.Run(60, 0.4f);
         hitch.GameFrame();
@@ -601,7 +569,6 @@ internal static unsafe class AnimSpeedChecks
 
     private static void NotHolding()
     {
-        // Something sets the user's speed every frame where Entwine's hook does not see it, after Entwine's write.
         var world = new AnimWorld();
         world.Run(60, 0.5f, calculate: false);
         var frames = 0;
@@ -620,7 +587,6 @@ internal static unsafe class AnimSpeedChecks
         Check($"a speed something else sets again every frame: after {frames / 60f:F2} s it does not work for this round, the partner's speed is given back, nothing more is written, and the log says: {said}",
             !world.Anim.Works && frames >= 90 && frames < 100 && partnerBack && quiet && said.Contains("does not hold", StringComparison.Ordinal));
 
-        // Intimate mode ends (the speeds are given back): the next round is a new try.
         world.Anim.GiveBack();
         var again = world.Anim.Works && world.Anim.Failure == null;
         world.Run(60, 0.5f, calculate: false);
@@ -630,8 +596,6 @@ internal static unsafe class AnimSpeedChecks
 
     private static void OffTheGameThread()
     {
-        // The detour meets a speed that is none on a thread that is not the game's own: nothing is written there;
-        // the game's next frame gives the other character's speed back.
         var world = new AnimWorld();
         world.Run(60, 0.4f);
         world.GameSpeed[ContainerOf(world.Partner)] = 9f;
@@ -647,7 +611,6 @@ internal static unsafe class AnimSpeedChecks
 
     private static void Unloading()
     {
-        // As the plugin unloads: on the game's thread, whatever is still written goes back; after it nothing does anything.
         var world = new AnimWorld();
         world.Run(60, 0.4f);
         world.Anim.Dispose();
@@ -661,9 +624,6 @@ internal static unsafe class AnimSpeedChecks
         Check("unloading: both speeds go back exactly; after it the detour only passes the game's call on, and writing, giving back, forgetting and unloading again do nothing",
             back && !world.Anim.Works && world.Calls == calls + 1 && said == 0 && Same(SpeedOf(world.Own), 1f) && Same(SpeedOf(world.Partner), 0.9f));
 
-        // Unloaded from another thread first (the game's thread was late): nothing is written from there, and the
-        // speeds still go back once the game's thread gets to it, in the plugin's order: intimate mode gives back,
-        // then the writer is unloaded once more.
         var other = new AnimWorld();
         other.Run(60, 0.4f, calculate: false);
         onGameThread = false;
@@ -677,7 +637,6 @@ internal static unsafe class AnimSpeedChecks
         Check($"unloading from a thread that is not the game's own writes nothing there ({nothingThere}); the game's thread then gives both speeds back exactly ({givenBack}: x{SpeedOf(other.Own):G9} and x{SpeedOf(other.Partner):G9}), and nothing is written after",
             nothingThere && givenBack && Same(SpeedOf(other.Own), 1f) && Same(SpeedOf(other.Partner), 0.9f) && Lines("given back as Entwine unloads") >= 1);
 
-        // The same when only the writer's own second unload runs on the game's thread.
         var late = new AnimWorld();
         late.Run(60, 0.4f, calculate: false);
         onGameThread = false;
@@ -687,13 +646,9 @@ internal static unsafe class AnimSpeedChecks
         Check("unloaded off the game's thread and again on it: both speeds back exactly", Same(SpeedOf(late.Own), 1f) && Same(SpeedOf(late.Partner), 0.9f) && !late.Model.Tracking);
     }
 
-    /// <summary>
-    /// Nothing of the writer is in the game before intimate mode sets a speed: the hook is made then, is in while
-    /// speeds are set, and comes out as they go back. With a switch off it is never made or put in.
-    /// </summary>
+    /// <summary> Nothing of the writer is in the game before intimate mode sets a speed: the hook is made then, is in while speeds are set, and comes out as they go back. </summary>
     private static void HookOnlyWhenBusy()
     {
-        // The real class, where there is a game function to hook: made, and nothing else, says nothing.
         NewTable();
         var own = (nint)NewCharacter(0, 1, 1f);
         var partner = (nint)NewCharacter(5, 5, 0.9f);
@@ -707,7 +662,6 @@ internal static unsafe class AnimSpeedChecks
         Check($"made with a switch off and asked for frames: the hook is never made or put in, nothing is said in the log, nothing is written ({Lines("animation speed") - lines} lines)",
             made && Lines("animation speed") == lines && !anim.Hooked && Same(SpeedOf((Character*)own), 1f) && Same(SpeedOf((Character*)partner), 0.9f));
 
-        // In: only from the first frame a speed is set, and out again as the speeds go back; in once more next round.
         var world = new AnimWorld();
         var before = !world.Anim.Hooked && world.HookedIn == 0;
         world.Run(30, 0.4f);
@@ -720,13 +674,12 @@ internal static unsafe class AnimSpeedChecks
         Check($"the hook goes in with the first speed set ({during}), comes out as the speeds go back ({after}), in again for the next round ({again}), and out at a change of zone",
             before && during && after && again && !world.Anim.Hooked && world.HookedOut == 2);
 
-        // A switch off from the start: frames asked for, but nothing put in.
         var off = new AnimWorld { Allowed = false };
         off.Run(60, 0.4f);
         Check("with a switch off frames may be asked for: the hook is not put in and nothing is written", off.HookedIn == 0 && !off.Anim.Hooked && Same(SpeedOf(off.Own), 1f) && Same(SpeedOf(off.Partner), 0.9f));
     }
 
-    /// <summary> Another tool puts its value back every frame, round after round in the same place: the first round gives up after 1.5 s, later ones after a quarter of a second; a new place gets a full try. </summary>
+    /// <summary> Another tool puts its value back every frame, round after round in the same place: the first round gives up after 1.5 s, later ones after a quarter of a second. </summary>
     private static void NotHoldingAgain()
     {
         var world = new AnimWorld();
@@ -756,7 +709,6 @@ internal static unsafe class AnimSpeedChecks
 
     private static void TwoThreads()
     {
-        // The game calls its function on another thread, as fast as it can, while frames are asked for on this one.
         var world = new AnimWorld();
         Exception? thrown = null;
         var stop = false;
@@ -801,7 +753,6 @@ internal static unsafe class AnimSpeedChecks
         var works = world.Anim.Works;
         world.Anim.GiveBack();
 
-        // What the other thread's last call left may be the game's own value or Entwine's; after one more call of the game's function with nobody tracked it is the game's own.
         world.GameFrame();
         Check($"the game's function on another thread, {world.Calls} calls against {frames} frames in 2 s: no error, no deadlock, the bystander never touched, and the game's own speeds in the end{(thrown != null ? " (THREW " + thrown + ")" : string.Empty)}",
             thrown == null && joined && !otherTouched && Same(SpeedOf(world.Own), 1f) && Same(SpeedOf(world.Partner), 0.9f) && world.Calls > 1000 && frames > 1000);

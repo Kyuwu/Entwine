@@ -5,10 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Links that start and end when they should: somebody walking past is not grabbed, an arm swung out for a
-/// moment does not drop a hold, and the user's character links only with the people the user allows.
-/// </summary>
+/// <summary> Links that start and end when they should: somebody walking past is not grabbed. </summary>
 internal static class StayTests
 {
     private const int Right = 0;
@@ -58,7 +55,6 @@ internal static class StayTests
         var a = world.Add(one, "One");
         world.Add(two, "Two");
 
-        // Walks past at a walking pace, 2.4 m/s, the two hands passing within a few centimetres of each other.
         var most = 0f;
         for (var k = 0; k <= 60; k++)
         {
@@ -70,7 +66,6 @@ internal static class StayTests
         t.Check($"passer-by: hands that only pass each other do not take hold ({world.Notes.Count(n => n.Contains(" takes "))} takes, strongest hold {most:F2})",
             world.Notes.All(n => !n.Contains(" takes ")) && most == 0f && one.PoseIsUntouched(out _));
 
-        // Somebody who stops next to them is taken by the hand, after a moment.
         two.Place(new Vector3(-0.60f, 0, 0f), 0f, 1f);
         var frames = 0;
         while (frames < 120 && a.Hands[Right].Partner == null)
@@ -120,7 +115,6 @@ internal static class StayTests
         var right = a.Hands[Right];
         t.Check("swing: holding to begin with", ReferenceEquals(right.Partner, b.Hands[Left]) && right.Weight == 1f);
 
-        // The animation swings the held arm out and back over half a second, far past the grab distance.
         var arm = new ArmMover(one, "r");
         var weakest = 1f;
         var widest = 0f;
@@ -157,7 +151,6 @@ internal static class StayTests
             var out_ = DeformMath.SmoothStep(0f, 15f, k);
             arm.Pose(25f * out_, 70f * out_, 20f * out_, 0f, 0f);
             world.Frame();
-            // Once the animation has the arm out and holds it there, what moves the hand is the hold letting go.
             var now = one.Now("j_te_r").Pos;
             if (k > 20)
                 fastest = MathF.Max(fastest, Vector3.Distance(before, now));
@@ -179,7 +172,6 @@ internal static class StayTests
         world.Run(120);
         var right = a.Hands[Right];
 
-        // Steps away at a walking pace.
         var frames = 0;
         while (frames < 60 && right.Weight > 0.02f)
         {
@@ -214,7 +206,6 @@ internal static class StayTests
         world.Run(60);
         t.Check("who: pairs and party, and the other is in the party: they hold", a.Hands[Right].Partner != null && a.Hands[Right].Weight > 0.9f);
 
-        // Switched to only pairs while holding: the hold ends.
         world.Engine.LinkWith = LinkWith.PairsOnly;
         world.Run(60);
         t.Check("who: narrowed while holding, the hold ends", a.Hands[Right].Weight <= 0.02f);
@@ -223,7 +214,6 @@ internal static class StayTests
         world.Run(60);
         t.Check("who: only pairs, and the other is a pair: they hold", a.Hands[Right].Partner != null && a.Hands[Right].Weight > 0.9f);
 
-        // Between two characters who are not the user, the user's choice says nothing.
         var engine = new LinkEngine { LinkWith = LinkWith.PairsOnly };
         var others = (new Member(CharacterSetup.CreateDefault("X"), "X"), new Member(CharacterSetup.CreateDefault("Y"), "Y"));
         var me = new Member(CharacterSetup.CreateDefault("Me"), "Me") { IsLocal = true };
@@ -232,7 +222,6 @@ internal static class StayTests
             !engine.MayLink(me, others.Item1) && !engine.MayLink(others.Item2, me)
             && new LinkEngine { LinkWith = LinkWith.Everyone }.MayLink(me, others.Item1));
 
-        // Plugs and sockets follow the same choice.
         using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var socketBody = FakeCharacter.WithSockets(new Vector3(0f, 0.05f, 0.18f), 180f);
         var plugWorld = new World();

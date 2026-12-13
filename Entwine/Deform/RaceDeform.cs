@@ -6,25 +6,26 @@ using System.Text;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// The bones of a body as its skeleton has them at rest, in the body's own space: what a model's vertices are
-/// placed against. Read from the game's skeleton by whoever hosts this; pure data here.
-/// </summary>
+/// <summary> The bones of a body as its skeleton has them at rest, in the body's own space: what a model's vertices are placed against. </summary>
 internal sealed class BindPose
 {
     private readonly Dictionary<string, int> index = new(StringComparer.Ordinal);
     private readonly List<string> names = new();
     private readonly List<int> parents = new();
     private readonly List<Vector3> at = new();
+    private readonly List<(Quaternion Rot, Vector3 Scale)> turned = new();
 
     public int Count => names.Count;
 
-    /// <summary> Adds a bone; its parent is the place in this list of the bone it hangs on, or -1. A name that is there already is left as it is. </summary>
-    public void Add(string name, int parent, Vector3 position)
+    /// <summary> Adds a bone; its parent is the place in this list of the bone it hangs on, or -1. </summary>
+    public void Add(string name, int parent, Vector3 position) => Add(name, parent, position, Quaternion.Identity, Vector3.One);
+
+    /// <summary> As <see cref="Add(string, int, Vector3)"/>, with how the bone is turned and how large it is at rest, in the body's own space. </summary>
+    public void Add(string name, int parent, Vector3 position, Quaternion rotation, Vector3 scale)
     {
+        turned.Add((rotation, scale));
         if (string.IsNullOrEmpty(name) || index.ContainsKey(name))
         {
-            // Still a place in the list, so the numbers of the bones after it stay right.
             names.Add(string.Empty);
             parents.Add(-1);
             at.Add(position);
@@ -35,6 +36,22 @@ internal sealed class BindPose
         names.Add(name);
         parents.Add(parent);
         at.Add(position);
+    }
+
+    /// <summary> A bone at rest, whole: where it is, how it is turned and how large. </summary>
+    public bool TryGetRest(string name, out Xform rest)
+    {
+        rest = default;
+        if (!index.TryGetValue(name, out var found))
+            return false;
+
+        var (rot, scale) = turned[found];
+        var length = rot.LengthSquared();
+        if (!(length > 0.9f && length < 1.1f) || !(MathF.Abs(scale.X) > 1e-4f && MathF.Abs(scale.Y) > 1e-4f && MathF.Abs(scale.Z) > 1e-4f))
+            return false;
+
+        rest = new Xform(at[found], Quaternion.Normalize(rot), scale);
+        return rest.IsFinite;
     }
 
     public bool TryGet(string name, out Vector3 position)
@@ -60,16 +77,7 @@ internal sealed class BindPose
     }
 }
 
-/// <summary>
-/// The game's table of how a model made for one kind of body is reshaped to fit another (human.pbd): for each kind
-/// of body, a matrix per bone that moves what the bone carries from where the parent kind has it to where this kind
-/// has it. Pure: bytes in.
-/// </summary>
-/// <remarks>
-/// Layout as Meddle and TexTools read it: a count; that many entries of (kind, link number, where its matrices are,
-/// a float); that many links of (parent, first child, next sibling, entry), which say which kind derives from
-/// which; and for each kind with matrices a block of bone count, name offsets, and twelve floats per bone.
-/// </remarks>
+/// <summary> The game's table of how a model made for one kind of body is reshaped to fit another (human.pbd). </summary>
 internal sealed class RaceDeform
 {
     /// <summary> Three rows of four: the new x, y and z from the old ones and 1. </summary>
@@ -205,10 +213,7 @@ internal sealed class RaceDeform
         }
     }
 
-    /// <summary>
-    /// The steps that take a model made for one kind of body to another, in the order they are applied. Empty for
-    /// the same kind. Null when the one does not derive from the other, or the table knows no way.
-    /// </summary>
+    /// <summary> The steps that take a model made for one kind of body to another, in the order they are applied. </summary>
     public IReadOnlyList<Step>? Chain(ushort from, ushort to)
     {
         var steps = new List<Step>();
@@ -234,16 +239,12 @@ internal sealed class RaceDeform
         return steps;
     }
 
-    /// <summary>
-    /// The kind of body a model file was made for, from its name: the four digits after a "c" that no letter stands
-    /// before, as in c0201e0279_top.mdl. 0 when the name says nothing.
-    /// </summary>
+    /// <summary> The kind of body a model file was made for, from its name: the four digits after a "c" that no letter stands before. </summary>
     public static ushort KindIn(string? path)
     {
         if (string.IsNullOrEmpty(path))
             return 0;
 
-        // The file's own name counts before the folders it lies in.
         var slash = Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\'));
         for (var pass = 0; pass < 2; pass++)
         {

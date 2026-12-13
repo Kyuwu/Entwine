@@ -6,13 +6,7 @@ using Entwine.Intimate;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// What is left on the two bodies when a climax goes before it is over: the partner's word that they held back comes
-/// in the middle of a pulse, a newer climax takes the place of the one that was on, the same climax is heard to have
-/// begun a moment earlier, or a switch goes off after a climax with the belly still fuller. Whatever goes, it goes as
-/// a body moves by itself, never in one frame; and what a switch takes away is gone with it, never left for later.
-/// On the real engine at 30, 60 and 144 frames a second. Run with the word "mode".
-/// </summary>
+/// <summary> What is left on the two bodies when a climax goes before it is over. </summary>
 internal static partial class EnteringTests
 {
     public static void RunTails(T t)
@@ -33,7 +27,6 @@ internal static partial class EnteringTests
         foreach (var earlier in new[] { 40, 100, 300 })
             LetGoMidPulse(t, $"the same climax heard {earlier} ms earlier", false, c =>
             {
-                // No news for anybody else: the flow only says when it began, and the bodies catch up with it.
                 var flow = c.State.Flow;
                 c.State.Hear(IntimateWire.Says.On, new IntimateShared(flow.Rev, (byte)flow.Step, true, (int)((flow.ClimaxAt - c.Micros) / 1000) - earlier, true), c.Micros, true, c.Micros);
                 return flow.ShownAt - flow.ClimaxAt >= (earlier - 1) * 1000L;
@@ -43,12 +36,7 @@ internal static partial class EnteringTests
             FillGoesWithTheSwitch(t, how);
     }
 
-    /// <summary>
-    /// A quarter of a second into the first pulse, the swelling on its way and the hips pushing, the climax goes from
-    /// under the bodies by what <paramref name="cut"/> hears. Everything a climax moves is watched for two and a half
-    /// seconds: nothing may go faster than a body does when its climax is cut short anyway, and nothing may go more
-    /// than 1.6 times as fast at 144 frames a second as at 60 (a jump in one frame would be 2.4).
-    /// </summary>
+    /// <summary> A quarter of a second into the first pulse, the swelling on its way and the hips pushing, the climax goes from under the bodies by what <paramref name="cut"/> hears. </summary>
     private static void LetGoMidPulse(T t, string what, bool ownGives, Func<Couple, bool> cut, bool partnerPressed = false)
     {
         var all = new List<Rates>();
@@ -68,7 +56,6 @@ internal static partial class EnteringTests
                 c.Press(IntimateButton.Climax);
             }
 
-            // A sixth of a second is a whole number of frames at 30, 60 and 144: the same moment at each.
             c.Run(7f + 1f / 3f, dt);
             c.Frame(dt);
             var rates = new Rates();
@@ -93,7 +80,6 @@ internal static partial class EnteringTests
         {
             var paces = all.Select(r => r.Of(name)).ToArray();
             var said = $"{name} {string.Join(", ", paces.Select(p => F(p, "F1")))}";
-            // The speed of the animations eases to a newer climax's own as it does to any pace.
             var most = name == SpeedPace ? 4f : MostCut(name);
             if (paces.Max() >= most)
                 wrong.Add(said);
@@ -112,11 +98,7 @@ internal static partial class EnteringTests
             took && wrong.Count == 0);
     }
 
-    /// <summary>
-    /// After a climax, with the plug still in and the belly still fuller from it, something takes the climax away:
-    /// the fuller belly goes with it, as everything else does, and is gone, not kept for when it comes back. The bulge
-    /// is then what it is for a couple that never had a climax.
-    /// </summary>
+    /// <summary> After a climax, with the plug still in and the belly still fuller from it, something takes the climax away. </summary>
     private static void FillGoesWithTheSwitch(T t, string how)
     {
         var good = true;
@@ -164,7 +146,6 @@ internal static partial class EnteringTests
                     break;
             }
 
-            // How fast the fuller belly goes, as a share of the whole a second; and when it is gone.
             var (steepest, last, gone, step) = (0f, full, float.NaN, 0f);
             Both(2.5f, () =>
             {
@@ -179,7 +160,6 @@ internal static partial class EnteringTests
             var bulge = c.B.Sockets[0].Enter.Bulge;
             var plain = twin.B.Sockets[0].Enter.Bulge;
 
-            // And when it comes back within the twenty seconds the belly would have stayed fuller: nothing of it is there.
             if (how.Contains("Climax", StringComparison.Ordinal))
                 (c.A.Setup.Climax, c.B.Setup.Climax, twin.A.Setup.Climax, twin.B.Setup.Climax) = (true, true, true, true);
             else
@@ -187,15 +167,12 @@ internal static partial class EnteringTests
             Both(1f);
             var back = e.Fill == 0f && e.FillTop == 0f;
 
-            // Where the plug's own climax goes as well, the bulge is a plain one again; where only the one entered
-            // takes no more part, the plug still swells a little as its climax settles, and the bulge with it.
             var plugToo = !how.StartsWith("the entered", StringComparison.Ordinal) && !how.StartsWith("a one-off", StringComparison.Ordinal);
             paces.Add(steepest);
             good &= phase == IntimatePhase.After && full > 0.1f && gone <= 1.5f && steepest < 8f && (!plugToo || MathF.Abs(bulge - plain) <= 0.01f * MathF.Max(plain, 0.1f)) && back;
             notes.Add($"{fps:F0} fps: belly fuller by {full * 100f:F0} %, gone after {F(gone)} s, at most {F(steepest)} of it a second, bulge {F(bulge, "F3")} against {F(plain, "F3")}, not back after: {back}");
         }
 
-        // Eased, not cut: about as fast at 144 frames a second as at 60 (in one frame it would be 2.4 times).
         good &= paces[2] / MathF.Max(paces[1], 1e-6f) < 1.3f;
         t.Check($"climax, the fuller belly after it goes with {how} ({notes[1]}; at 30, 60, 144 fps at most {string.Join(", ", paces.Select(p => F(p)))} of it a second)", good);
     }

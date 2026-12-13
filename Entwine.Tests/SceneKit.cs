@@ -6,10 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// What the checks of a hug's and a placed hand's steadiness share: a scene of two players with hugs on, a way to
-/// sway a body as an idle animation does, and ways to catch a bone jumping or a hand changing hands back and forth.
-/// </summary>
+/// <summary> What the checks of a hug's and a placed hand's steadiness share. </summary>
 internal static class SceneKit
 {
     public const int Right = 0;
@@ -33,10 +30,7 @@ internal static class SceneKit
         return Vector3.Distance(p, a + ab * share);
     }
 
-    /// <summary>
-    /// The first body (the user's own): hugs on, right hand takes hold from 60 cm, left from 20, both reach out at
-    /// 20 cm, waist and thighs offered. The second (a pair): hugs on and six places offered.
-    /// </summary>
+    /// <summary> The first body (the user's own): hugs on, right hand takes hold from 60 cm, left from 20, both reach out at 20 cm, waist and thighs offered. </summary>
     public static (World World, Member A, Member B) FieldScene(FakeCharacter one, FakeCharacter two, bool pairFirst = false)
     {
         var world = new World { HandsEnabled = true, PlainHands = true };
@@ -105,12 +99,7 @@ internal static class SceneKit
         }
     }
 
-    /// <summary>
-    /// Watches bones on one body for jumps, from one frame to the next, two ways: how much the engine's own change to
-    /// a bone moves (<see cref="Off"/>), and how much further the bone goes in the world than the animation takes it
-    /// that frame. The second is what the eye sees as a jump while the whole body turns fast: a hand that stays on
-    /// somebody's back while its own body spins round changes the engine's part a lot, yet moves not at all.
-    /// </summary>
+    /// <summary> Watches bones on one body for jumps, from one frame to the next, two ways. </summary>
     internal sealed class Jumps
     {
         private readonly FakeCharacter body;
@@ -118,10 +107,7 @@ internal static class SceneKit
         private readonly Dictionary<string, (Vector3 Off, Vector3 Now, Vector3 Animated, Vector3 Step)> last = new();
         public readonly Dictionary<string, (float Most, int Frame)> Worst = new(), WorstBeyond = new();
 
-        /// <summary>
-        /// How much a bone's step in the world differs from its step the frame before: a snap shows as a kick, a fast
-        /// but smooth swing does not.
-        /// </summary>
+        /// <summary> How much a bone's step in the world differs from its step the frame before: a snap shows as a kick, a fast but smooth swing does not. </summary>
         public readonly Dictionary<string, (float Most, int Frame)> WorstKick = new();
         private int frame;
 
@@ -208,7 +194,6 @@ internal static class SceneKit
             var fights = new List<string>();
             foreach (var (hand, all) in seen)
             {
-                // An act of the player's own is no fight: it takes the hand and gives it back, as it is meant to.
                 var list = all.Where(x => x.Use is not (HandUse.None or HandUse.Act)).ToList();
                 for (var i = 2; i < list.Count; i++)
                 {

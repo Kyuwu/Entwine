@@ -6,18 +6,12 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// Putting a hand somewhere by dragging it: while it is on, the user's own hands show as pink handles over the game
-/// and the places other characters allow show as blue rings. A handle dragged onto a ring puts the hand there, where
-/// it stays whenever the two are near enough; dragged off into nothing, the hand is lifted again. Clicks anywhere
-/// else still go to the game, so the camera keeps working.
-/// </summary>
+/// <summary> Putting a hand somewhere by dragging it: while it is on, the user's own hands show as pink handles over the game and the places other characters allow show as blue rings. </summary>
 internal sealed class HandPlacer
 {
     private const float GrabRadius = 14f;
     private const float SnapRadius = 42f;
 
-    // Positions older than this are from before Entwine stopped moving the bodies: not shown.
     private const long StaleAfterMs = 250;
 
     private const uint HandColour = 0xFFB67EFF;   // pink, as 0xAABBGGRR
@@ -32,7 +26,6 @@ internal sealed class HandPlacer
     private readonly List<(HandSetup Hand, Vector2 At, bool Pinned, Vector3 Shoulder, float Reach)> handles = new();
     private readonly List<(string Owner, string Spot, bool Adult, Vector2 At, Vector3 World)> rings = new();
 
-    // Characters here a hand could be put on that offer no place at all, and where to say so on screen.
     private readonly List<Vector2> bare = new();
 
     private HandSetup? dragging;
@@ -47,10 +40,7 @@ internal sealed class HandPlacer
     /// <summary> What happened last, in words, for the card to show. </summary>
     public string Message { get; private set; } = string.Empty;
 
-    /// <summary>
-    /// Someone here offers the penis, which is for petting and holding with the mouse only: no hand is placed there and
-    /// it has no ring, so the card says where to go for it instead.
-    /// </summary>
+    /// <summary> Someone here offers the penis, which is for petting and holding with the mouse only. </summary>
     public bool ShaftOffered { get; private set; }
 
     public void Toggle()
@@ -60,7 +50,7 @@ internal sealed class HandPlacer
         Message = string.Empty;
     }
 
-    /// <summary> Called by the card that holds the way out, every frame it is drawn. Only then do the handles take clicks. </summary>
+    /// <summary> Called by the card that holds the way out, every frame it is drawn. </summary>
     public void MarkShown() => cardFrame = ImGui.GetFrameCount();
 
     /// <summary> Every frame, from the overlay, before the windows. </summary>
@@ -69,7 +59,6 @@ internal sealed class HandPlacer
         if (!Active)
             return;
 
-        // Without the card on screen, the handles would take clicks with nothing to say why, or how to stop.
         if (ImGui.GetFrameCount() - cardFrame > 1)
         {
             dragging = null;
@@ -84,9 +73,6 @@ internal sealed class HandPlacer
         if (dragging != null)
             snapped = Nearest(rings, mouse, SnapRadius);
 
-        // The arm the rings are weighed against: the hand being dragged, or else the one under the mouse. Rings it
-        // can reach show in full; the rest stay small and faint, so a scene full of places does not cover the
-        // bodies. A faint ring still takes a hand, which then waits there until it is near enough.
         hoveredHandle = dragging == null ? Nearest(handles, mouse, GrabRadius) : -1;
         var arm = dragging != null ? handles.FindIndex(h => ReferenceEquals(h.Hand, dragging)) : hoveredHandle;
         for (var i = 0; i < rings.Count; i++)
@@ -112,8 +98,6 @@ internal sealed class HandPlacer
             }
         }
 
-        // Over somebody who allows no places, a faint word, so an empty body is not taken for a fault; the card says
-        // more.
         foreach (var at in bare)
         {
             var size = ImGui.CalcTextSize(NoPlaces);
@@ -132,7 +116,6 @@ internal sealed class HandPlacer
                 list.AddCircleFilled(at, 2.5f, PinnedColour, 12);
         }
 
-        // The hand being dragged may have gone out of view, or been switched off, since: then no line.
         var draggedAt = dragging == null ? -1 : handles.FindIndex(h => ReferenceEquals(h.Hand, dragging));
         if (draggedAt >= 0)
         {
@@ -146,10 +129,7 @@ internal sealed class HandPlacer
         DrawCatcher(mouse, snapped);
     }
 
-    /// <summary>
-    /// A small invisible window under the mouse where there is something to take: on a handle, or anywhere while a
-    /// hand is being dragged. It is what keeps the game from turning the camera while the user drags.
-    /// </summary>
+    /// <summary> A small invisible window under the mouse where there is something to take: on a handle, or anywhere while a hand is being dragged. </summary>
     private void DrawCatcher(Vector2 mouse, int snapped)
     {
         var over = dragging != null || hoveredHandle >= 0;
@@ -191,7 +171,6 @@ internal sealed class HandPlacer
             var hand = dragging;
             dragging = null;
 
-            // A click is not a drag: it changes nothing.
             if (Vector2.Distance(dragFrom, mouse) <= 12f)
                 return;
 
@@ -212,8 +191,6 @@ internal sealed class HandPlacer
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
-            // Only while the engine moves the bodies: otherwise handles and rings would sit where everyone stood
-            // when it stopped.
             if (!plugin.Configuration.Enabled || deformer.LastStepAt == 0 || Environment.TickCount64 - deformer.LastStepAt > StaleAfterMs)
                 return;
 
@@ -226,11 +203,9 @@ internal sealed class HandPlacer
                 if (!hand.Found || !hand.Setup.Enabled || !Plugin.GameGui.WorldToScreen(hand.ShownGripWorld, out var at, out var inView) || !inView)
                     continue;
 
-                // A hand put on an adult place shows as free while adult content is off; the place is kept.
                 handles.Add((hand.Setup, at, hand.Setup.PinTo.Length > 0 && (!hand.Setup.PinAdult || plugin.Configuration.AdultContent), hand.ShoulderWorld, hand.ReachWorld));
             }
 
-            // Only on characters the user's hands may link with: a hand put anywhere else would never go there.
             foreach (var other in deformer.Scene)
             {
                 if (ReferenceEquals(other, mine) || !other.Present || !deformer.MayLink(mine, other))
@@ -251,7 +226,6 @@ internal sealed class HandPlacer
                     rings.Add((other.Name, spot.Setup.Name, spot.Adult, at, spot.WorldPos));
                 }
 
-                // About chest high on a body that offers nothing.
                 if (!offers && other.Runtime.Editor is { } editor
                     && Plugin.GameGui.WorldToScreen(editor.RootPosition + Vector3.UnitY * (1.15f * editor.RootScale.Y), out var middle, out var shown) && shown)
                     bare.Add(middle);
@@ -259,10 +233,7 @@ internal sealed class HandPlacer
         }
     }
 
-    /// <summary>
-    /// Puts one of the user's hands on a place, or lifts it with empty names. A place takes one of the user's hands
-    /// at most: another hand that was on it is lifted.
-    /// </summary>
+    /// <summary> Puts one of the user's hands on a place, or lifts it with empty names. </summary>
     private void Pin(HandSetup target, string owner, string spot, bool adult)
     {
         var deformer = plugin.Deformer;
@@ -271,7 +242,6 @@ internal sealed class HandPlacer
             if (deformer.LocalName.Length == 0)
                 return;
 
-            // The setup may have been replaced since the drag began, by Paste code or Defaults: then nothing.
             var setup = plugin.Configuration.SetupFor(deformer.LocalName);
             var hands = setup.Hands ?? [];
             if (!hands.Exists(h => ReferenceEquals(h, target)))

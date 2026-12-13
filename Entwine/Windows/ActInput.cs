@@ -7,26 +7,14 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// Petting and holding with the mouse. While its key is held, the mouse works on the skin of the characters around:
-/// anywhere on a place its owner has switched on for it, and on the skin between two such places that lie next to
-/// each other. A click is a pet, a very quick one a short pat, and a mouse moved during the click strokes that way;
-/// holding the button puts the hand on the skin, and from then on the hand follows the mouse
-/// over the body for as far as its owner allows, and stops at the edge. The left button is the left hand, the right
-/// button the right; with the other key, both hands go to both sides at once. Only allowed skin under the mouse
-/// takes clicks: everywhere else they go to the game as always, so the camera keeps working. Rings on the places
-/// show as a guide to where they are, faint unless the settings say otherwise. With Touch myself on, the user's own
-/// body is skin like that too, while the game draws it, where its own hands reach (see LinkEngine.SelfWhyNot). Where
-/// it and somebody else's both show under the mouse, the one nearer the camera comes first; where the screen does not
-/// tell, somebody else's, unless the user's own is clearly nearer the mouse.
-/// </summary>
+/// <summary> Petting and holding with the mouse. </summary>
 internal sealed partial class ActInput
 {
     /// <summary> The keys that can switch it on, in the order the settings keep them by. </summary>
     public static readonly string[] KeyNames = ["No key", "Alt", "Ctrl", "Shift"];
 
     /// <summary> How the rings on the places show, in the order the settings keep them by. </summary>
-    public static readonly string[] RingNames = ["Off", "Faint", "Clear"];
+    public static readonly string[] RingNames = ["Off", "Outline", "Rings"];
 
     private const float Step = 0.05f;
     private const float Small = 0.01f;
@@ -39,7 +27,7 @@ internal sealed partial class ActInput
     /// <summary> How far from the mouse a held hand may show, in pixels, before it is looked for anew on whatever allowed skin the mouse is over. </summary>
     private const float HopFrom = 14f;
 
-    /// <summary> How many pixels nearer the mouse a place on the user's own body has to be than one on somebody else, to be the one under it, where the screen does not tell which is nearer the camera. </summary>
+    /// <summary> How many pixels nearer the mouse a place on the user's own body has to be than one on somebody else. </summary>
     private const float OwnYield = 8f;
 
     /// <summary> How many times nearer the camera one point has to show than another to count as in front of it (see <see cref="Closeness"/>). </summary>
@@ -89,7 +77,7 @@ internal sealed partial class ActInput
         public float Score;
     }
 
-    private readonly record struct Ring(Vector2 At, float Pixels, bool InReach, SpotState Spot);
+    private readonly record struct Ring(Vector2 At, float Pixels, bool InReach, SpotState Spot, Vector2 Across, Vector2 Along);
 
     private readonly List<Body> bodies = new();
     private int bodyCount;
@@ -98,16 +86,11 @@ internal sealed partial class ActInput
     private SceneMember? mine;
     private HandState? rightHand, leftHand;
 
-    // What is under the mouse this frame, to pet and to hold; and where a held hand is.
     private Hit overPat, overHold;
     private Vector2 handAt;
     private bool handShown;
 
-    /// <summary>
-    /// One hand of a press: which, and the number its ask goes by. The second hand of a both-hands press is the first one
-    /// mirrored, on the other side; on a place that has no other side, beside it, both <see cref="Aside"/> metres across
-    /// the skin from where it was pressed, each toward its own side.
-    /// </summary>
+    /// <summary> One hand of a press: which, and the number its ask goes by. </summary>
     private readonly record struct Doing(bool Right, int Serial, bool Mirrored, float Aside = 0f);
 
     /// <summary> How far apart from where it was pressed two hands on one place go, each to its own side, in metres along the skin. </summary>
@@ -123,42 +106,38 @@ internal sealed partial class ActInput
         public string Place = string.Empty;
         public readonly List<Doing> Hands = new();
 
-        // Where it was pressed, for a pet: the place, where on it, and how the skin there shows on screen.
         public bool HasPat;
         public SpotState PatSpot = null!;
         public SpotState? PatTwin;
         public Vector2 PatOn, PatAt, PatAcrossAt, PatAlongAt;
 
-        // Where the held hand is: it starts where it was pressed and goes with the mouse.
         public bool HasHold;
         public SpotState HoldSpot = null!;
         public Vector2 HoldOn;
         public Vector3 Pull;
 
-        // And the other hand of a both-hands press, on the other side.
         public SpotState? TwinSpot;
         public Vector2 TwinOn;
     }
 
     private Press? press;
+
+    private readonly List<Doing> arranged = new();
     private long lastMark;
     private static int serial;
 
     public ActInput(Plugin plugin) => this.plugin = plugin;
 
-    /// <summary> True while the user is typing somewhere, so a held key is part of what they type. Set by whoever hosts this; never typing unless told. </summary>
+    /// <summary> True while the user is typing somewhere, so a held key is part of what they type. </summary>
     public Func<bool> Typing { get; set; } = static () => false;
 
-    /// <summary>
-    /// It stays on without a key held, until switched off again: by the button on the Touch card, /entwine touch, its
-    /// key or the server info bar. Never while typing or in combat, as with the keys.
-    /// </summary>
+    /// <summary> It stays on without a key held, until switched off again: by the button on the Touch card, /entwine touch, its key or the server info bar. </summary>
     public bool KeepOn { get; set; }
 
     /// <summary> What it is doing, in a few words, for the window. </summary>
     public string Status { get; private set; } = string.Empty;
 
-    /// <summary> Switches <see cref="KeepOn"/> over. Null when it did; otherwise why it could not, in a few words. Switching it off always works. </summary>
+    /// <summary> Switches <see cref="KeepOn"/> over. </summary>
     public string? FlipKeepOn()
     {
         var config = plugin.Configuration;
@@ -206,13 +185,9 @@ internal sealed partial class ActInput
             {
                 if (press == null)
                 {
-                    // Where everything a place is switched on for is the same, as it mostly is, one look does for both;
-                    // not on the user's own body, which may cover a place somebody else allows only one of the two on.
                     overPat = Probe(hold: false, mouse);
                     overHold = overPat.Found && overPat.Body.Same && !overPat.Body.Own ? overPat : Probe(hold: true, mouse);
 
-                    // The user's own body under the mouse for the one and somebody else's for the other: only the one the
-                    // user sees there counts, for both.
                     if (overPat.Found && overHold.Found && overPat.Body.Own != overHold.Body.Own)
                     {
                         var patOwn = overPat.Body.Own;
@@ -241,21 +216,30 @@ internal sealed partial class ActInput
         }
 
         var over = overPat.Found ? overPat : overHold;
-        DrawRings(list, over.Found ? over.Spot : press?.HoldSpot ?? press?.PatSpot);
+        var outlined = plugin.Configuration.ActRings == 1;
+        DrawRings(list, over.Found ? over.Spot : press?.HoldSpot ?? press?.PatSpot, !over.Found || over.InReach);
         if (press == null && over.Found)
         {
-            // Where the hand would go: a mark on the skin under the mouse, and a word on what can be done there.
-            var size = Math.Clamp(over.Scale * 0.03f, 5f, 16f);
+            var size = outlined ? 3f : Math.Clamp(over.Scale * 0.03f, 5f, 16f);
             var colour = over.InReach ? HotColour : FaintRing;
-            if (over.InReach)
-                list.AddCircleFilled(over.At, size, HotFill, 24);
-            list.AddCircle(over.At, size, Outline, 24, 4f);
-            list.AddCircle(over.At, size, colour, 24, 2f);
-            Label(list, over.At + new Vector2(size + 8f, -9f), Words(over.Body.Own ? null : over.Spot.Owner.Label, over.Spot.Setup.Name, over.InReach, overPat.Found, overHold.Found, mode == 2));
+            if (outlined)
+            {
+                if (!over.Spot.IsShaft)
+                    DrawOval(list, over.At, (over.AcrossAt - over.At) / Small, (over.AlongAt - over.At) / Small, OutlineHand, over.InReach ? OutlineHot : OutlineFar);
+                list.AddCircleFilled(over.At, size, over.InReach ? OutlineHot : OutlineFar, 12);
+            }
+            else
+            {
+                if (over.InReach)
+                    list.AddCircleFilled(over.At, size, HotFill, 24);
+                list.AddCircle(over.At, size, Outline, 24, 4f);
+                list.AddCircle(over.At, size, colour, 24, 2f);
+            }
+
+            Label(list, over.At + new Vector2(size + 8f, -9f), Words(over.Body.Own ? null : over.Spot.Owner.Label, over.Spot.Setup.Name, over.InReach, overPat.Found, overHold.Found, mode == 2, over.Spot.IsShaft));
         }
         else if (handShown)
         {
-            // Where the held hand is on the skin, which is not always where the mouse is: it stops where the allowed skin ends.
             list.AddCircleFilled(handAt, 7f, HandFill, 20);
             list.AddCircle(handAt, 7f, Outline, 20, 3.5f);
             list.AddCircle(handAt, 7f, HotColour, 20, 2f);
@@ -269,24 +253,20 @@ internal sealed partial class ActInput
     /// <summary> Somebody's place in words, "Mira's left shoulder"; with nobody named, the user's own: "your own belly". </summary>
     private static string Whose(string? who, string place) => who == null ? $"your own {place.ToLowerInvariant()}" : $"{who}'s {place.ToLowerInvariant()}";
 
-    private static string Words(string? who, string place, bool inReach, bool pat, bool hold, bool both)
+    internal static string Words(string? who, string place, bool inReach, bool pat, bool hold, bool both, bool shaft = false)
     {
         var whose = Whose(who, place);
         if (!inReach)
-            return $"{whose}: too far";
+            return who == null ? $"{whose}: too far" : $"{whose}: too far, step closer";
 
-        var what = pat && hold ? "click to pet, hold the button to hold" : pat ? "click to pet" : "hold the button to hold";
+        var pet = shaft ? "stroke" : "pet";
+        var what = pat && hold ? $"click to {pet}, hold the button to hold" : pat ? $"click to {pet}" : "hold the button to hold";
         return both ? $"{whose}: {what}, with both hands" : $"{whose}: {what}";
     }
 
-    // ---- the skin under the mouse ----
-
     private static bool Shows(Vector3 world, out Vector2 at) => Plugin.GameGui.WorldToScreen(world, out at, out var inView) && inView;
 
-    /// <summary>
-    /// A point on the skin and how the skin there shows on screen: the point itself, and the points a little way from
-    /// it across and along, as "where on the place" counts. False when it is not in view.
-    /// </summary>
+    /// <summary> A point on the skin and how the skin there shows on screen: the point itself, and the points a little way from it across and along, as "where on the place" counts. </summary>
     private static bool Seen(SkinMap map, int node, Vector2 on, out Vector3 world, out Vector2 at, out Vector2 acrossAt, out Vector2 alongAt, out Vector3 across, out Vector3 along)
     {
         (world, at, acrossAt, alongAt, across, along) = (default, default, default, default, default, default);
@@ -299,11 +279,7 @@ internal sealed partial class ActInput
         return Shows(world, out at) && Plugin.GameGui.WorldToScreen(world + one, out acrossAt, out _) && Plugin.GameGui.WorldToScreen(world + two, out alongAt, out _);
     }
 
-    /// <summary>
-    /// Moves a point on the skin toward where it shows under the mouse, for as far as the allowed skin goes, naming it
-    /// from the place nearest to it as it goes. <paramref name="beyond"/> is how much further the mouse is than the
-    /// skin goes, as a way in the world; <paramref name="miss"/> how far from the mouse the point still shows, in pixels.
-    /// </summary>
+    /// <summary> Moves a point on the skin toward where it shows under the mouse, for as far as the allowed skin goes, naming it from the place nearest to it as it goes. </summary>
     private static bool Seek(SkinMap map, ref int node, ref Vector2 on, Vector2 mouse, int rounds, out Vector3 beyond, out float miss)
     {
         (beyond, miss) = (Vector3.Zero, float.MaxValue);
@@ -316,7 +292,6 @@ internal sealed partial class ActInput
             var move = Gesture.OnSkin(at, acrossAt, alongAt, Small, mouse - at);
             if (round == rounds)
             {
-                // What is left over once the skin has ended is a pull on it.
                 map.Clamp(node, on + move, out var over);
                 if (over.LengthSquared() > 1e-8f)
                     beyond = across * over.X + along * over.Y;
@@ -340,15 +315,11 @@ internal sealed partial class ActInput
         return true;
     }
 
-    /// <summary>
-    /// The point on anybody's allowed skin that shows under the mouse, to hold or to pet; the one that faces the user
-    /// most where two overlap. On the user's own body only where one of its hands gets; where it and somebody else's
-    /// both show there, the one the user sees (see <see cref="InFront"/>).
-    /// </summary>
+    /// <summary> The point on anybody's allowed skin that shows under the mouse, to hold or to pet; the one that faces the user most where two overlap. </summary>
+    private const float BallsFirst = 6f;
+
     private Hit Probe(bool hold, Vector2 mouse, Body? only = null)
     {
-        // The best on somebody else, the best on the user's own body where a hand of its own gets, and the best on the
-        // user's own body at all: what of it shows there, in front of whatever lies behind it, reached or not.
         Hit other = default, own = default, cover = default;
         for (var b = 0; b < bodyCount; b++)
         {
@@ -361,7 +332,6 @@ internal sealed partial class ActInput
             var map = hold ? body.Hold : body.Pat;
             for (var start = 0; start < map.Count; start++)
             {
-                // A place's own middle, and how its skin lies there, need no working out. A shaft is looked for below.
                 var place = map.Nodes[start];
                 if (place.Spot.IsShaft)
                     continue;
@@ -369,7 +339,6 @@ internal sealed partial class ActInput
                     || !Plugin.GameGui.WorldToScreen(place.At + place.Along * Small, out var alongAt, out _))
                     continue;
 
-                // Not a place a long way from the mouse, and not one that faces away: what the user sees is what they click on.
                 var (one, two) = (acrossAt - at, alongAt - at);
                 var scale = MathF.Max(one.Length(), two.Length()) / Small;
                 var away = Vector2.Distance(mouse, at);
@@ -385,7 +354,6 @@ internal sealed partial class ActInput
                 float miss;
                 if (MathF.Abs(turn) <= 0.06f)
                 {
-                    // Seen edge-on, the screen says nothing about where on it: its middle, if the mouse is on that.
                     miss = away;
                     if (miss > MathF.Max(place.Radius * scale * 0.6f, 10f))
                         continue;
@@ -405,15 +373,14 @@ internal sealed partial class ActInput
                 if (!Seen(map, node, on, out var world, out var shown, out var acrossShown, out var alongShown, out _, out _))
                     continue;
 
-                // As it lies there: facing the user, or at least not away from them.
                 (one, two) = (acrossShown - shown, alongShown - shown);
                 size = one.Length() * two.Length();
                 var facing = size > 1e-6f ? -(one.X * two.Y - one.Y * two.X) / size : 0f;
                 if (facing < -0.2f)
                     continue;
 
-                var score = miss - 3f * facing + yield;
                 var spot = map.Nodes[node].Spot;
+                var score = miss - 3f * facing + yield - (spot.Facts.Balls ? BallsFirst : 0f);
                 if (body.Own && (!cover.Found || score < cover.Score))
                     cover = new Hit { Found = true, Body = body, Spot = spot, World = world, Score = score };
                 if (best.Found && score >= best.Score)
@@ -438,12 +405,7 @@ internal sealed partial class ActInput
         return InFront(own, other, cover);
     }
 
-    /// <summary>
-    /// Of the best place under the mouse on the user's own body (where a hand of its own gets) and the best on somebody
-    /// else, the one the user sees: the one nearer the camera; where the screen does not tell, somebody else's, unless
-    /// the user's own is clearly nearer the mouse. Somebody else's is not seen where the user's own body is in front of
-    /// it (<paramref name="cover"/>: the best on it, reached or not).
-    /// </summary>
+    /// <summary> Of the best place under the mouse on the user's own body (where a hand of its own gets) and the best on somebody else, the one the user sees: the one nearer the camera. </summary>
     private static Hit InFront(in Hit own, in Hit other, in Hit cover)
     {
         if (!other.Found || (cover.Found && Nearer(cover.World, other.World) > 0))
@@ -465,19 +427,13 @@ internal sealed partial class ActInput
         return near > far * NearerBy ? 1 : far > near * NearerBy ? -1 : 0;
     }
 
-    /// <summary>
-    /// How near the camera a point is, as the screen shows it: how many pixels a metre is there, from how much a small
-    /// piece of space there grows on screen, whichever way it is turned. Bigger nearer the camera, and the same for two
-    /// points under the same spot of the screen at the same distance; 0 where it cannot be told.
-    /// </summary>
+    /// <summary> How near the camera a point is, as the screen shows it: how many pixels a metre is there. </summary>
     private static float Closeness(Vector3 world)
     {
         if (!Shows(world, out var at) || !Plugin.GameGui.WorldToScreen(world + Vector3.UnitX * Small, out var x, out _)
             || !Plugin.GameGui.WorldToScreen(world + Vector3.UnitY * Small, out var y, out _) || !Plugin.GameGui.WorldToScreen(world + Vector3.UnitZ * Small, out var z, out _))
             return 0f;
 
-        // How the point on screen moves as the point in the world does, across and down: the two together span as much
-        // as the square of the pixels a metre there.
         var across = new Vector3(x.X - at.X, y.X - at.X, z.X - at.X);
         var down = new Vector3(x.Y - at.Y, y.Y - at.Y, z.Y - at.Y);
         var square = Vector3.Cross(across, down).Length() / (Small * Small);
@@ -492,11 +448,7 @@ internal sealed partial class ActInput
     private bool OwnPlace(SpotState spot)
         => (rightHand != null && LinkEngine.SelfWhyNot(rightHand, spot, keep: false) == null) || (leftHand != null && LinkEngine.SelfWhyNot(leftHand, spot, keep: false) == null);
 
-    /// <summary>
-    /// True when this hand gets to a point of a place on a body: on somebody else's as <see cref="LinkEngine.Reaches"/>
-    /// has it (<paramref name="both"/>: one of two hands at it together), on the user's own as the engine allows there,
-    /// without leaning over, each hand on its own side.
-    /// </summary>
+    /// <summary> True when this hand gets to a point of a place on a body: on somebody else's as <see cref="LinkEngine.Reaches"/> has it (<paramref name="both"/>. </summary>
     private static bool Gets(HandState hand, Body body, SpotState spot, Vector3 world, float margin, bool both = false)
         => body.Own ? LinkEngine.ReachesOwn(hand, spot, world, margin) : LinkEngine.Reaches(hand, world, margin, both);
 
@@ -511,10 +463,7 @@ internal sealed partial class ActInput
         return null;
     }
 
-    /// <summary>
-    /// A small invisible window under the mouse where there is something to take: on allowed skin within reach, or
-    /// anywhere while a press goes on. It is what keeps the game from turning the camera or picking a target meanwhile.
-    /// </summary>
+    /// <summary> A small invisible window under the mouse where there is something to take: on allowed skin within reach, or anywhere while a press goes on. </summary>
     private void DrawCatcher(Vector2 mouse, in Hit over, int mode)
     {
         var take = press != null || (over.Found && over.InReach);
@@ -555,53 +504,31 @@ internal sealed partial class ActInput
         if (started.HasHold)
             (started.HoldSpot, started.TwinSpot, started.HoldOn, started.TwinOn) = (hold.Spot, hold.Twin, hold.On, Mirror(hold.On, true));
 
-        // Both hands on a shaft, one behind the other: it has no other side.
         if (both && TwoOnShaft(started, over))
         {
             press = started;
             return;
         }
 
-        // The other side of the same part, for both hands at once: the other buttock, the other shoulder. Only where
-        // whatever the press may come to can be done there too.
         var twin = both && rightHand != null && leftHand != null && (!started.HasPat || started.PatTwin != null) && (!started.HasHold || started.TwinSpot != null)
             ? started.PatTwin ?? started.TwinSpot
             : null;
         var body = over.Body;
         if (twin != null && twin.Found && Reach(body, twin, twin.WorldPos, 1f))
         {
-            // Each hand to the side nearer to it, straight or crossed, whichever is the shorter way in all.
-            var (right, left) = (rightHand!.ShoulderPlain, leftHand!.ShoulderPlain);
-            var straight = Vector3.Distance(right, over.World) + Vector3.Distance(left, twin.WorldPos);
-            var crossed = Vector3.Distance(left, over.World) + Vector3.Distance(right, twin.WorldPos);
-            var rightHere = straight <= crossed;
-
-            // Never a hand round to the other side of its own body where the other way has both hands get there: as
-            // two hands at it together go (LinkEngine.AcrossBody), and failing that as one hand alone goes, so whichever
-            // way is picked, neither hand is turned away as across its own body.
-            bool Goes(bool both) => Gets(rightHand, body, over.Spot, over.World, 1f, both) && Gets(leftHand, body, twin, twin.WorldPos, 1f, both);
-            bool CrossedGoes(bool both) => Gets(leftHand, body, over.Spot, over.World, 1f, both) && Gets(rightHand, body, twin, twin.WorldPos, 1f, both);
-            var (straightGoes, crossedGoes) = (Goes(false), CrossedGoes(false));
-            if (straightGoes == crossedGoes)
-                (straightGoes, crossedGoes) = (Goes(true), CrossedGoes(true));
-            if (straightGoes != crossedGoes)
-                rightHere = straightGoes;
+            var rightHere = RightHere(body, over.Spot, over.World, twin);
             started.Hands.Add(new Doing(rightHere, ++serial, false));
             started.Hands.Add(new Doing(!rightHere, ++serial, true));
         }
         else if (both && rightHand != null && leftHand != null && !over.Spot.IsShaft
                  && Gets(rightHand, body, over.Spot, over.World, 1f, both: true) && Gets(leftHand, body, over.Spot, over.World, 1f, both: true))
         {
-            // A place with no other side, as the belly: both hands on it, side by side, each toward its own side.
-            LinkEngine.SkinFrame(over.Spot, out var across, out _);
-            var rightIs = Vector3.Dot(across, rightHand.ShoulderPlain - leftHand.ShoulderPlain) >= 0f ? 1f : -1f;
+            var rightIs = RightAside(over.Spot);
             started.Hands.Add(new Doing(true, ++serial, false, rightIs * BothAside));
             started.Hands.Add(new Doing(false, ++serial, false, -rightIs * BothAside));
         }
         else
         {
-            // The left button is the left hand, the right button the right; the other one where that hand is not to be
-            // had, or does not get there while the other does: somebody on the left is the left hand's, whatever the button.
             var right = button == ImGuiMouseButton.Right;
             var (wanted, other) = right ? (rightHand, leftHand) : (leftHand, rightHand);
             if (wanted == null || (other != null && !Gets(wanted, body, over.Spot, over.World, 1f) && Gets(other, body, over.Spot, over.World, 1f)))
@@ -610,6 +537,54 @@ internal sealed partial class ActInput
         }
 
         press = started;
+    }
+
+    /// <summary> With both hands at a part's two sides: true where the right hand is the one for this side, the left for the other. </summary>
+    private bool RightHere(Body body, SpotState here, Vector3 at, SpotState other)
+    {
+        var (right, left) = (rightHand!.ShoulderPlain, leftHand!.ShoulderPlain);
+        var aside = Vector3.Dot(at - other.WorldPos, right - left);
+        var size = Vector3.Distance(at, other.WorldPos) * Vector3.Distance(right, left);
+        if (MathF.Abs(aside) > SideOn * size)
+            return aside > 0f;
+
+        var rightHere = Vector3.Distance(right, at) + Vector3.Distance(left, other.WorldPos) <= Vector3.Distance(left, at) + Vector3.Distance(right, other.WorldPos);
+        bool Goes(bool both) => Gets(rightHand, body, here, at, 1f, both) && Gets(leftHand, body, other, other.WorldPos, 1f, both);
+        bool OtherGoes(bool both) => Gets(leftHand, body, here, at, 1f, both) && Gets(rightHand, body, other, other.WorldPos, 1f, both);
+        var (goes, otherGoes) = (Goes(false), OtherGoes(false));
+        if (goes == otherGoes)
+            (goes, otherGoes) = (Goes(true), OtherGoes(true));
+        return goes != otherGoes ? goes : rightHere;
+    }
+
+    /// <summary> The two sides of a part count as side-on to the user below this share of how far apart they could show: about 17 degrees. </summary>
+    private const float SideOn = 0.3f;
+
+    /// <summary> With both hands side by side on a place that has no other side: 1 where the right hand's side is the way its skin goes across, -1 where it is the other way. </summary>
+    private float RightAside(SpotState spot)
+    {
+        LinkEngine.SkinFrame(spot, out var across, out _);
+        return Vector3.Dot(across, rightHand!.ShoulderPlain - leftHand!.ShoulderPlain) >= 0f ? 1f : -1f;
+    }
+
+    /// <summary> Both hands of a hold as they go when the hand at the mouse comes to another place. </summary>
+    private void Arrange(List<Doing> hands, Body body, SkinMap map, int node, Vector3 at)
+    {
+        if (hands.Count != 2 || rightHand == null || leftHand == null)
+            return;
+
+        var spot = map.Nodes[node].Spot;
+        var twin = map.Twin(node);
+        var rightHere = twin >= 0 && RightHere(body, spot, at, map.Nodes[twin].Spot);
+        var rightIs = twin >= 0 ? 0f : RightAside(spot);
+        for (var i = 0; i < hands.Count; i++)
+        {
+            var hand = hands[i];
+            hands[i] = twin >= 0 ? hand with { Mirrored = hand.Right != rightHere, Aside = 0f } : hand with { Mirrored = false, Aside = (hand.Right ? rightIs : -rightIs) * BothAside };
+        }
+
+        if (hands[0].Mirrored)
+            (hands[0], hands[1]) = (hands[1], hands[0]);
     }
 
     /// <summary> Follows a press, with the scene's gate held: held long enough it becomes a hold, whose hand goes with the mouse; let go early it is a pet. </summary>
@@ -660,8 +635,6 @@ internal sealed partial class ActInput
             return;
         }
 
-        // Let go before it became a hold: a pet, a short pat where it was let go at once. However the mouse went
-        // meanwhile, it is never more than that: moved, the pet strokes that way.
         if (press.HasPat)
         {
             var (kind, strength, strokes) = Gesture.Quick((float)held);
@@ -676,10 +649,7 @@ internal sealed partial class ActInput
         press = null;
     }
 
-    /// <summary>
-    /// Moves the held hand to where the mouse is on the skin, for as far as the allowed skin and the arm go. False
-    /// when the place it is on is no longer there to be held.
-    /// </summary>
+    /// <summary> Moves the held hand to where the mouse is on the skin, for as far as the allowed skin and the arm go. </summary>
     private bool MoveHold(Vector2 mouse)
     {
         if (press == null || BodyOf(press.Owner) is not { } body)
@@ -696,18 +666,30 @@ internal sealed partial class ActInput
         var pull = Vector3.Zero;
         var sought = Seek(map, ref node, ref on, mouse, 3, out var beyond, out var miss);
 
-        // Sliding only gets as far as the skin goes on from where the hand is. Where the mouse has gone on to other
-        // allowed skin of the same body, across something that is not allowed, the hand goes there: the engine takes it across softly.
         if ((!sought || miss > HopFrom) && Probe(hold: true, mouse, body) is { Found: true } other && map.IndexOf(other.Spot) is var hopped and >= 0
             && !(other.Spot.IsShaft && press.Hands.Count > 1))
             (node, on, beyond, sought) = (hopped, other.On, Vector3.Zero, true);
 
         if (sought && map.At(node, on) is { } there)
         {
-            // Not further than the arm goes: a hand asked for past its reach would let go.
-            var hand = press.Hands[0].Right ? rightHand : leftHand;
-            if (hand == null || Gets(hand, body, map.Nodes[node].Spot, there.At, 1.05f, both: press.Hands.Count > 1))
+            var hands = press.Hands;
+            if (hands.Count > 1 && !ReferenceEquals(map.Nodes[node].Spot, press.HoldSpot))
             {
+                arranged.Clear();
+                arranged.AddRange(hands);
+                Arrange(arranged, body, map, node, there.At);
+                hands = arranged;
+            }
+
+            var hand = hands[0].Right ? rightHand : leftHand;
+            if (hand == null || Gets(hand, body, map.Nodes[node].Spot, there.At, 1.05f, both: hands.Count > 1))
+            {
+                if (!ReferenceEquals(hands, press.Hands))
+                {
+                    press.Hands.Clear();
+                    press.Hands.AddRange(arranged);
+                }
+
                 (press.HoldSpot, press.HoldOn) = (map.Nodes[node].Spot, on);
                 pull = Vector3.Transform(beyond, Quaternion.Conjugate(press.HoldSpot.FrameRot));
             }
@@ -716,17 +698,17 @@ internal sealed partial class ActInput
         press.Pull = pull;
         press.Place = press.HoldSpot.Setup.Name;
 
-        // The other hand does the same on the other side, for as long as there is one.
         node = map.IndexOf(press.HoldSpot);
         if (press.Hands.Count > 1 && node >= 0 && map.Twin(node) is var twin and >= 0)
             (press.TwinSpot, press.TwinOn) = (map.Nodes[twin].Spot, Mirror(press.HoldOn, true));
+        else if (press.Hands.Count > 1 && press.Hands.Exists(h => h.Mirrored))
+            Arrange(press.Hands, body, map, node, press.HoldSpot.WorldPos);
 
         if (node >= 0 && map.At(node, press.HoldOn) is { } held && Shows(held.At, out handAt))
             handShown = true;
         return true;
     }
 
-    // The other side of a body is this side in a mirror: what goes toward the body's left here goes toward its right there.
     private static Vector2 Mirror(Vector2 value, bool mirrored) => mirrored ? new Vector2(-value.X, value.Y) : value;
 
     private static Vector3 Mirror(Vector3 value, bool mirrored) => mirrored ? new Vector3(-value.X, value.Y, value.Z) : value;
@@ -744,7 +726,6 @@ internal sealed partial class ActInput
         }
         else if (press.Holding)
         {
-            // The user's own character is not to be found any more: whatever its hands were asked for ends with it.
             var deformer = plugin.Deformer;
             lock (deformer.Gate)
             {
@@ -767,7 +748,6 @@ internal sealed partial class ActInput
         var config = plugin.Configuration;
         var delta = ImGui.GetIO().DeltaTime;
 
-        // What landed since the last look gets a flash where it landed.
         var now = Environment.TickCount64;
         var newest = lastMark;
         foreach (var mark in deformer.Marks)
@@ -815,7 +795,6 @@ internal sealed partial class ActInput
         mine = me;
         foreach (var other in deformer.Scene)
         {
-            // The user's own body only with Touch myself on, and only while the game draws it: not in first person.
             var own = ReferenceEquals(other, me);
             if (own ? !config.ActsOnSelf || me.Hidden : !other.Present || !deformer.MayLink(me, other))
                 continue;
@@ -835,7 +814,6 @@ internal sealed partial class ActInput
             for (var node = 0; body.Same && node < body.Pat.Count; node++)
                 body.Same = body.Hold.IndexOf(body.Pat.Nodes[node].Spot) >= 0;
 
-            // The places themselves, as a guide: each once, whatever it is switched on for.
             for (var pass = 0; pass < 2; pass++)
             {
                 var map = pass == 0 ? body.Pat : body.Hold;
@@ -848,20 +826,18 @@ internal sealed partial class ActInput
                         || !Plugin.GameGui.WorldToScreen(place.At + place.Along * Step, out var alongAt, out _))
                         continue;
 
-                    // On the user's own body only the places a hand of its own may go to.
                     if (body.Own && !OwnPlace(place.Spot))
                         continue;
 
-                    // About as big on screen as a hand's breadth is there, whichever way the skin is turned.
                     var pixels = Math.Clamp(MathF.Max(Vector2.Distance(at, acrossAt), Vector2.Distance(at, alongAt)) * (0.07f / Step), 10f, 48f);
-                    rings.Add(new Ring(at, pixels, Reach(body, place.Spot, place.At, 1f), place.Spot));
+                    rings.Add(new Ring(at, pixels, Reach(body, place.Spot, place.At, 1f), place.Spot, (acrossAt - at) / Step, (alongAt - at) / Step));
                 }
             }
         }
     }
 
-    /// <summary> The rings on the places, as the settings have them: clear, faint as a guide to where the places are, or not at all. </summary>
-    private void DrawRings(ImDrawListPtr list, SpotState? hot)
+    /// <summary> The marks on the places, as the settings have them: a ring on every place, or nothing. </summary>
+    private void DrawRings(ImDrawListPtr list, SpotState? hot, bool reached)
     {
         var how = plugin.Configuration.ActRings;
         if (how <= 0)
@@ -873,12 +849,8 @@ internal sealed partial class ActInput
             var lit = ReferenceEquals(ring.Spot, hot);
             if (how == 1)
             {
-                // A thin ring, a little clearer on the place the mouse or the hand is on.
-                if (!ring.InReach && !lit)
-                    continue;
-
-                list.AddCircle(ring.At, radius, lit ? FaintOutline : GuideOutline, 28, 3f);
-                list.AddCircle(ring.At, radius, lit ? FaintRing : GuideRing, 28, 1.5f);
+                if (lit && ring.Spot.IsShaft)
+                    DrawShaftLine(list, ring, reached);
                 continue;
             }
 
@@ -891,6 +863,121 @@ internal sealed partial class ActInput
 
             list.AddCircle(ring.At, radius, Outline, 28, lit ? 5f : 4f);
             list.AddCircle(ring.At, radius, lit ? HotColour : RingColour, 28, lit ? 3f : 2f);
+        }
+    }
+
+    /// <summary> How far round the mouse the outline on the skin goes, in metres: about a hand. </summary>
+    private const float OutlineHand = 0.045f;
+
+    private const uint OutlineHot = 0xF0A858FF, OutlineFar = 0x90FFC66C;
+
+    /// <summary> A thin oval on the skin, as the skin lies there: <paramref name="across"/> and <paramref name="along"/> are how a metre across and along it shows on screen. </summary>
+    private static void DrawOval(ImDrawListPtr list, Vector2 at, Vector2 across, Vector2 along, float radius, uint colour)
+    {
+        const int steps = 48;
+        Span<Vector2> points = stackalloc Vector2[steps];
+        for (var k = 0; k < steps; k++)
+        {
+            var (sin, cos) = MathF.SinCos(k * MathF.Tau / steps);
+            points[k] = at + (across * cos + along * sin) * radius;
+        }
+
+        DrawGlow(list, points, default, closed: true, colour);
+    }
+
+    /// <summary> How many points of the outline go to each part of a shaft between two of its bones, and round its tip. </summary>
+    private const int ShaftSteps = 6, TipSteps = 10;
+
+    /// <summary> A soft line along both sides of a shaft and round its tip, as thick as it shows and curved as it is; open at the base, where it fades out. </summary>
+    private static void DrawShaftLine(ImDrawListPtr list, in Ring ring, bool reached)
+    {
+        var spot = ring.Spot;
+        var n = spot.ShaftCount;
+        if (n < 2)
+            return;
+
+        Span<Vector2> middle = stackalloc Vector2[SpotState.ShaftMost];
+        Span<float> wide = stackalloc float[SpotState.ShaftMost];
+        var scale = MathF.Max(ring.Across.Length(), ring.Along.Length());
+        for (var i = 0; i < n; i++)
+        {
+            if (!Shows(spot.ShaftWorld[i], out middle[i]))
+                return;
+
+            wide[i] = spot.ShaftRadius[i] * scale + 3f;
+        }
+
+        const int most = (SpotState.ShaftMost - 1) * ShaftSteps + 1;
+        Span<Vector2> curve = stackalloc Vector2[most];
+        Span<float> half = stackalloc float[most];
+        var m = 0;
+        for (var i = 0; i < n - 1; i++)
+        {
+            var (before, from, to, after) = (middle[Math.Max(i - 1, 0)], middle[i], middle[i + 1], middle[Math.Min(i + 2, n - 1)]);
+            for (var k = 0; k < ShaftSteps; k++)
+            {
+                var t = k / (float)ShaftSteps;
+                curve[m] = 0.5f * (2f * from + (to - before) * t + (2f * before - 5f * from + 4f * to - after) * (t * t) + (3f * from - before - 3f * to + after) * (t * t * t));
+                half[m++] = wide[i] + (wide[i + 1] - wide[i]) * t;
+            }
+        }
+
+        (curve[m], half[m]) = (middle[n - 1], wide[n - 1]);
+        m++;
+
+        static Vector2 Along(ReadOnlySpan<Vector2> curve, int i, int m)
+        {
+            var way = curve[Math.Min(i + 1, m - 1)] - curve[Math.Max(i - 1, 0)];
+            return way.LengthSquared() > 1e-6f ? Vector2.Normalize(way) : Vector2.UnitX;
+        }
+
+        Span<Vector2> points = stackalloc Vector2[2 * most + TipSteps];
+        Span<float> shown = stackalloc float[2 * most + TipSteps];
+        var count = 0;
+        for (var i = 0; i < m; i++)
+        {
+            var way = Along(curve, i, m);
+            (points[count], shown[count]) = (curve[i] + new Vector2(-way.Y, way.X) * half[i], DeformMath.SmoothStep(0f, 0.35f, i / (float)(m - 1)));
+            count++;
+        }
+
+        var tip = Along(curve, m - 1, m);
+        var aside = new Vector2(-tip.Y, tip.X);
+        for (var k = 1; k < TipSteps; k++)
+        {
+            var (sin, cos) = MathF.SinCos(MathF.PI * k / TipSteps);
+            (points[count], shown[count]) = (curve[m - 1] + (aside * cos + tip * sin) * half[m - 1], 1f);
+            count++;
+        }
+
+        for (var i = m - 1; i >= 0; i--)
+        {
+            var way = Along(curve, i, m);
+            (points[count], shown[count]) = (curve[i] - new Vector2(-way.Y, way.X) * half[i], DeformMath.SmoothStep(0f, 0.35f, i / (float)(m - 1)));
+            count++;
+        }
+
+        DrawGlow(list, points[..count], shown[..count], closed: false, reached ? OutlineHot : OutlineFar);
+    }
+
+    /// <summary> A thin line through some points with a soft glow of its own colour round it, breathing slowly. </summary>
+    private static void DrawGlow(ImDrawListPtr list, ReadOnlySpan<Vector2> points, ReadOnlySpan<float> shown, bool closed, uint colour)
+    {
+        var breath = 0.85f + 0.15f * MathF.Sin((float)ImGui.GetTime() * 2.6f);
+        var alpha = (colour >> 24) / 255f;
+        var ink = colour & 0x00FFFFFF;
+        uint Ink(float share) => ink | ((uint)Math.Clamp(alpha * share * 255f, 0f, 255f) << 24);
+
+        var last = closed ? points.Length : points.Length - 1;
+        foreach (var (width, share) in stackalloc[] { (9f, 0.07f), (5f, 0.16f), (1.8f, 1f) })
+        {
+            for (var k = 0; k < last; k++)
+            {
+                var next = (k + 1) % points.Length;
+                var clear = shown.IsEmpty ? 1f : 0.5f * (shown[k] + shown[next]);
+                if (clear > 0.01f)
+                    list.AddLine(points[k], points[next], Ink(share * clear * (width > 2f ? breath : 1f)), width);
+            }
         }
     }
 

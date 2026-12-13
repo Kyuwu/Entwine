@@ -16,12 +16,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The mailbox server's own limits, from inside and from outside: readers waiting, a full mailbox, the box file,
-/// bodies too large or never finished, callers who make too many boxes, keep too much going or ask too often, who
-/// counts as one caller, stopping, and a log that names nobody's boxes. Each real server here is a new one, on a
-/// port of its own choosing, with no settings from the environment.
-/// </summary>
+/// <summary> The mailbox server's own limits, from inside and from outside. </summary>
 internal static class RelayTests
 {
     private const string Id = "0123456789abcdef0123456789abcdef";
@@ -62,7 +57,6 @@ internal static class RelayTests
             var young = store.TryGet(BoxKind.Live, Id, out _, out _, out age) && age == TimeSpan.Zero;
             t.Check("live: it says how long ago it was written, and written again it is new again", aged && young);
 
-            // In the file: the setup box, and nothing of the live one.
             store.Put(BoxKind.Box, "11111111111111111111111111111111", [5, 5], Token, out _);
             store.Save(file);
             var back = new MailboxStore(() => now);
@@ -75,7 +69,6 @@ internal static class RelayTests
             t.Check("live: twenty seconds after it was last written it is gone, and swept away, while the setup box stays",
                 gone && swept == 1 && store.Count(BoxKind.Live) == 0 && store.Count(BoxKind.Box) == 1);
 
-            // A full house of live boxes turns a new one away without an error, and finds room in what ran out.
             var small = new MailboxStore(() => now, null, null, new BoxLimits(16, TimeSpan.FromSeconds(20), 1));
             small.Put(BoxKind.Live, "11111111111111111111111111111111", [1], Token, out _);
             var full = small.Put(BoxKind.Live, "22222222222222222222222222222222", [2], Token, out _) == PutOutcome.Full;
@@ -107,7 +100,6 @@ internal static class RelayTests
                 Status(Put(http, "box", "11111111111111111111111111111111", [7])) == 200
                 && !http.PostAsync("/v1/box/read", Json(new { ids = new[] { "11111111111111111111111111111111" } })).Result.Content.ReadAsStringAsync().Result.Contains("\"age\""));
 
-            // The two allowances are apart: live requests until told to wait leave the others as they were, and the other way round.
             var live = 0;
             while (live < 1000 && Status(http.PostAsync("/v1/live/read", Json(new { ids = new[] { Id } })).Result) == 200)
                 live++;
@@ -169,21 +161,16 @@ internal static class RelayTests
         store.Put(BoxKind.Box, one, [1], Token, out _);
         store.Put(BoxKind.Box, two, [1], Token, out _);
 
-        // Just before the two run out it is full, and it has looked for room.
         now = now.AddSeconds(59.5);
         var full = store.Put(BoxKind.Box, three, [1], Token, out _) == PutOutcome.Full;
 
-        // Now they have run out, but it looked less than a second ago: still full, without looking at every box again.
         now = now.AddSeconds(0.7);
         var stillFull = store.Put(BoxKind.Box, three, [1], Token, out _) == PutOutcome.Full;
 
-        // A little later it looks again, and finds the room without anybody tidying up first.
         now = now.AddSeconds(0.5);
         t.Check("store: a full mailbox looks for room at most once a second, and finds it in what ran out by itself",
             full && stillFull && store.Put(BoxKind.Box, three, [1], Token, out _) == PutOutcome.Stored && store.Count(BoxKind.Box) == 1);
 
-        // Making a box that is not there yet is asked about first. Writing one's own again is not, nor a write
-        // that is refused anyway.
         const string four = "44444444444444444444444444444444";
         var asked = 0;
         var yes = false;
@@ -223,8 +210,6 @@ internal static class RelayTests
             store.Save(file);
             t.Check("box file: written when a setup box was written, and only then", nothingYet && written && !File.Exists(file));
 
-            // Cut short inside the third box (8 bytes before the boxes, 78 for each of the first two): the two
-            // before it are kept, and it says why the rest is not.
             store.Put(BoxKind.Box, "33333333333333333333333333333333", [3, 3, 3], Token, out _);
             store.Save(file);
             File.WriteAllBytes(file, File.ReadAllBytes(file)[..200]);
@@ -254,13 +239,11 @@ internal static class RelayTests
         var app = Start(store);
         try
         {
-            // Too large, and said so up front: refused before any of it is read.
             using (var box = Begin(app, $"PUT /v1/box/{Id} HTTP/1.1", $"{RelayApp.TokenHeader}: {Token}", "Content-Length: 70000"))
             using (var meet = Begin(app, $"PUT /v1/meet/{Id} HTTP/1.1", $"{RelayApp.TokenHeader}: {Token}", "Content-Length: 300"))
             using (var read = Begin(app, "POST /v1/box/read HTTP/1.1", "Content-Type: application/json", "Content-Length: 70000"))
                 t.Check("real server: a box or a read larger than may be is refused before it is read", Answer(box) == 413 && Answer(meet) == 413 && Answer(read) == 413);
 
-            // Too large, and found out on the way.
             using (var streamed = Begin(app, "POST /v1/box/read HTTP/1.1", "Content-Type: application/json", "Transfer-Encoding: chunked"))
             {
                 var size = RelayApp.MaxBodyBytes + 100;
@@ -277,7 +260,6 @@ internal static class RelayTests
             t.Check($"real server: a read that is no JSON ({malformed}), is not said to be JSON ({notJson}), has more than may be asked ({tooMuchHad}) or asks nothing ({nothingAsked}) is refused",
                 malformed == 400 && notJson == 415 && tooMuchHad == 400 && nothingAsked == 400);
 
-            // The same address three times is one address, and a wait below nothing is no wait.
             store.Put(BoxKind.Box, Id, [1, 2, 3], Token, out var tag);
             var have = new Dictionary<string, string> { [Id] = tag };
             using var thrice = http.PostAsync("/v1/box/read", Json(new { ids = new[] { Id, Id, Id }, have })).Result;
@@ -329,7 +311,6 @@ internal static class RelayTests
         {
             using var http = Client(app);
 
-            // Uploads that start and never go on: the server waits for each, and each one counts while it does.
             for (var i = 0; i < RelayApp.MaxInFlight; i++)
                 uploads.Add(Begin(app, $"PUT /v1/box/{Id} HTTP/1.1", $"{RelayApp.TokenHeader}: {Token}", "Content-Length: 10"));
 
@@ -387,7 +368,6 @@ internal static class RelayTests
             Believes("10.0.0.0/8, 192.0.2.1", "10.1.2.3") && Believes("10.0.0.0/8, 192.0.2.1", "192.0.2.1") && !Believes("10.0.0.0/8, 192.0.2.1", "192.0.2.2")
             && Believes("1", "198.51.100.1") && !Believes(null, "127.0.0.1") && !Believes("yes", "127.0.0.1"));
 
-        // Through the real server, behind a proxy it believes: each address the proxy writes down is a caller of its own.
         var app = Start(trustProxy: "127.0.0.1");
         try
         {
@@ -401,7 +381,6 @@ internal static class RelayTests
             Stop(app);
         }
 
-        // From anybody else, whatever is written down, it is the one caller it comes from.
         app = Start(trustProxy: "192.0.2.1");
         try
         {
@@ -434,7 +413,6 @@ internal static class RelayTests
         }
         catch (AggregateException)
         {
-            // Cut off rather than answered: not left hanging either way.
             done = true;
         }
 
@@ -470,7 +448,6 @@ internal static class RelayTests
                     Answer(streamed);
                 }
 
-                // An upload given up on halfway, while the server waits for the rest of it.
                 using (var cut = Begin(app, $"PUT /v1/box/{Id} HTTP/1.1", $"{RelayApp.TokenHeader}: {Token}", "Content-Length: 100"))
                 {
                     cut.GetStream().Write(new byte[10]);
@@ -498,8 +475,6 @@ internal static class RelayTests
         t.Check("quiet: and nothing of anybody's boxes or tokens, and no trouble of its own, while requests go wrong in every way",
             !log.Contains(Id) && !log.Contains(Token) && !log.Contains("token-of-somebody-else") && !log.Contains(setup) && !log.Contains("exception", StringComparison.OrdinalIgnoreCase));
     }
-
-    // ---- helpers ----
 
     /// <summary> A new real server on this computer, on a port of its own choosing, with no data file. </summary>
     private static WebApplication Start(MailboxStore? store = null, string? trustProxy = null)
@@ -582,7 +557,6 @@ internal static class RelayTests
         }
         catch (IOException)
         {
-            // Nothing came in time, or the connection went.
         }
 
         var text = Encoding.ASCII.GetString(answer, 0, got);

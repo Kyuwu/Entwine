@@ -4,18 +4,9 @@ using System.Numerics;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A face skeleton of the game, as its own file has it (an Au Ra face, skl_c1401f0003.sklb): every bone with its parent
-/// and where its reference pose puts it, in model space. Its lips are two rows on each lip, an outer one (ulip_01,
-/// umlip_01, dlip_01, dmlip_01) and the edge where the lips meet (ulip_02, umlip_02, dlip_02, dmlip_02, each hung on the
-/// outer bone above or below it), and a pair at each corner (uslip and dslip, both on the face, not on the jaw). It has
-/// no j_f_lip_l/r, no j_f_ulip_a/b and no j_f_dlip_a/b.
-/// </summary>
+/// <summary> A face skeleton of the game, as its own file has it (an Au Ra face, skl_c1401f0003.sklb): every bone with its parent and where its reference pose puts it, in model space. </summary>
 internal static partial class EnteringTests
 {
-    // Name, parent, position (metres) and turn of each bone in the reference pose, in the order of the file. The turns are
-    // all taken against j_f_face's, so the face's own axes are the model's (X its left, Y up, Z its front) as on the
-    // made-up faces; turning every bone by the same amount changes nothing about how they lie against each other.
     private static readonly (string Name, int Parent, float X, float Y, float Z, float Qx, float Qy, float Qz, float Qw)[] GameFace =
     [
         ("j_kao", -1, 0.00000f, 1.43362f, 0.03496f, -1.00000f, 0.00000f, 0.00000f, 0.00000f),
@@ -106,10 +97,7 @@ internal static partial class EnteringTests
     /// <summary> Where the game's face has its lips meet, between the edges of the two lips, in model space. </summary>
     private const float GameMouthLine = 1.4145f;
 
-    /// <summary>
-    /// A body with the game's face skeleton (<see cref="GameFace"/>) on a made-up body like <see cref="FaceBody"/>'s: the
-    /// face's own j_kao where the body's is.
-    /// </summary>
+    /// <summary> A body with the game's face skeleton (<see cref="GameFace"/>) on a made-up body like <see cref="FaceBody"/>'s: the face's own j_kao where the body's is. </summary>
     private static FakeCharacter GameFaceBody(Vector3 position, float yaw)
     {
         var kao = GameFace[0];

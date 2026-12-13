@@ -8,11 +8,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Telling pairs what one's hands are doing right now, through live boxes on a mailbox in memory with a clock the
-/// test moves: what arrives and when, what is never played twice or late, who gets to see, and how often it asks.
-/// Aria is the one who pets and holds; Mira is the one it is done to; Brio is paired with both and watches.
-/// </summary>
+/// <summary> Telling pairs what one's hands are doing right now, through live boxes on a mailbox in memory with a clock the test moves. </summary>
 internal static partial class PairLiveTests
 {
     private const string Aria = "Aria Vale@73";
@@ -61,13 +57,9 @@ internal static partial class PairLiveTests
             return (Hear(M), Hear(B));
         }
 
-        // How many live boxes had been written when each reader last asked.
         private readonly Dictionary<PairLive, int> askedAt = new();
 
-        /// <summary>
-        /// What came in for somebody. The real mailbox holds a question until one of its boxes is written; here the
-        /// question is simply only asked once something was written since the last one, which comes to the same.
-        /// </summary>
+        /// <summary> What came in for somebody. </summary>
         public List<LiveIn> Hear(PairLive who)
         {
             if (!askedAt.TryGetValue(who, out var last) || last != Box.LivePuts)
@@ -164,7 +156,6 @@ internal static partial class PairLiveTests
             && MathF.Abs(got.Strength - 0.25f) < 0.005f && Vector2.Distance(got.On, new Vector2(0.01f, -0.02f)) < 1e-4f && Vector2.Distance(got.Way, new Vector2(0.6f, 0.8f)) < 0.01f);
         t.Check("pet: the one who watches hears of it too, and of whom", brio is [{ From: Aria, Target: Mira, Kind: ActKind.Tap }] && scene.Run(600).Brio.Count == 0);
 
-        // Read again, written again, heard again: never a second time.
         scene.A.Did(Pet(2, Mira));
         var (again, _) = scene.Run(1000);
         t.Check("pet: a second one is one more, and the first is not played again with it", again.Count == 1 && again[0].Serial != got.Serial);
@@ -173,7 +164,6 @@ internal static partial class PairLiveTests
     /// <summary> Slapping was taken out: nothing goes out as a slap, and one from an older plugin comes in as a pet. </summary>
     private static void NoSlapsEitherWay(T t)
     {
-        // Even asked to, this plugin writes no slap: what goes in the box is a pet.
         var scene = new Scene();
         scene.A.Did(Pet(1, Mira, strength: 0.9f) with { Kind = ActKind.Slap });
         scene.A.WriteAsync(default).Wait();
@@ -184,7 +174,6 @@ internal static partial class PairLiveTests
             kinds.Add(plain[17 + i * 30 + 4]);
         t.Check("no slaps: nothing goes out as a slap, whatever the hand was asked for", written && kinds is [(byte)ActKind.Tap]);
 
-        // A box as a plugin from before slapping was taken out writes it: the same record, marked as a slap.
         var older = new Scene();
         older.A.Did(Pet(1, Mira, strength: 0.9f));
         older.A.WriteAsync(default).Wait();
@@ -204,7 +193,6 @@ internal static partial class PairLiveTests
         scene.A.Did(Pet(1, Mira));
         scene.A.WriteAsync(default).Wait();
 
-        // Mira's plugin gets to it a second later: over is over.
         scene.Clock.Pass(1000);
         var late = scene.Hear(scene.M);
         t.Check("stale: a pet read a second after it happened is not played", late.Count == 0);
@@ -212,7 +200,6 @@ internal static partial class PairLiveTests
         var (next, _) = scene.Soon();
         t.Check("stale: and the next one is, alone", next.Count == 1);
 
-        // A box that sat on the mailbox since before the two met: nothing of it is played, and a hold in it is not taken up.
         var before = new Scene();
         before.M.Update(Mira, before.DeviceM, [], [], Everyone);
         before.A.Did(Pet(1, Mira));
@@ -226,8 +213,6 @@ internal static partial class PairLiveTests
 
     private static void NothingIsLost(T t)
     {
-        // Two pets, each written, before the other side reads once: the second box has both, and both are played,
-        // with the time there was between them.
         var scene = new Scene();
         scene.A.Did(Pet(1, Mira));
         scene.A.WriteAsync(default).Wait();
@@ -254,7 +239,6 @@ internal static partial class PairLiveTests
         var (began, _) = scene.Round();
         t.Check("hold: it arrives as it begins, with where it pulls", began is [{ Kind: ActKind.Hold, Ended: false, Right: false }] && Vector3.Distance(began[0].Pull, new Vector3(0.01f, 0.02f, 0f)) < 1e-4f);
 
-        // Dragged: said again as it changes, at a pace; unchanged: nothing new to play, but the box is written again.
         var pull = 0.02f;
         var (dragged, _) = scene.Run(2000, () => scene.A.HoldOn(7, false, Vector2.Zero, new Vector3(0.01f, pull += 0.001f, 0f)));
         t.Check($"hold: dragged, it is said again as it goes, a few times a second ({dragged.Count} in 2 s), each time with the same number",
@@ -270,7 +254,6 @@ internal static partial class PairLiveTests
         var (ended, watcher) = scene.Soon();
         t.Check("hold: let go, both the one held and the one who watches are told that it is over", ended is [{ Ended: true }] && ended[0].Serial == began[0].Serial && watcher.Any(w => w.Ended));
 
-        // The sender goes silent mid-hold, as when the game is closed: it ends by itself.
         scene.A.Did(Hold(8, Mira));
         scene.Soon();
         var quiet = new List<LiveIn>();
@@ -282,7 +265,6 @@ internal static partial class PairLiveTests
 
         t.Check("hold: one nothing is heard of any more is over after a few seconds", quiet is [{ Ended: true, Kind: ActKind.Hold }]);
 
-        // The pair is paused or removed mid-hold: one last box without it.
         scene.Meet();
         scene.A.Did(Hold(9, Mira));
         var (holding, _) = scene.Soon();
@@ -293,7 +275,6 @@ internal static partial class PairLiveTests
 
     private static void APetAndAMovingHand(T t)
     {
-        // A pet says how often it strokes and which way; a short pat says once.
         var scene = new Scene();
         scene.A.Did(new LiveOut(1, true, ActKind.Tap, Mira, "Head", new Vector2(0.02f, -0.01f), 0.25f, new Vector2(0f, -1f), Vector3.Zero, true, Strokes: 4));
         scene.Clock.Pass(30);
@@ -306,7 +287,6 @@ internal static partial class PairLiveTests
             pet is [{ Kind: ActKind.Tap, Strokes: 4 }] && Vector2.Distance(pet[0].Way, new Vector2(0f, -1f)) < 0.01f && Vector2.Distance(pet[0].On, new Vector2(0.02f, -0.01f)) < 1e-4f
             && pat is [{ Kind: ActKind.Tap, Strokes: 1 }]);
 
-        // A plugin from before pets leaves that byte empty: its tap arrives as "as a pet usually is", and nothing else of it changes.
         scene = new Scene();
         scene.A.Did(new LiveOut(3, false, ActKind.Tap, Mira, "Left shoulder", new Vector2(0.03f, 0f), 0.25f, Vector2.Zero, Vector3.Zero, true));
         scene.Clock.Pass(30);
@@ -314,14 +294,12 @@ internal static partial class PairLiveTests
         t.Check("pet: a tap from a plugin that does not say arrives as it always did, with nothing said about strokes",
             older is [{ Kind: ActKind.Tap, Strokes: 0, Right: false }] && older[0].Place == PairCrypto.PlaceTag("Left shoulder") && Vector2.Distance(older[0].On, new Vector2(0.03f, 0f)) < 1e-4f);
 
-        // A hold says nothing about strokes, whatever was put there.
         scene = new Scene();
         scene.A.Did(Hold(4, Mira) with { Strokes = 7 });
         scene.Clock.Pass(30);
         var (hold, _) = scene.Round();
         t.Check("pet: strokes are a pet's alone", hold is [{ Kind: ActKind.Hold, Strokes: 0 }]);
 
-        // A held hand moved over the body: where it is, and the place it is on by now, said again as it goes.
         scene = new Scene();
         scene.A.Did(new LiveOut(5, false, ActKind.Hold, Mira, "Left shoulder", Vector2.Zero, 0f, Vector2.Zero, Vector3.Zero, true));
         scene.Clock.Pass(20);
@@ -343,7 +321,6 @@ internal static partial class PairLiveTests
         t.Check($"moving hand: where on the place it is fits what is sent, to a tenth of a millimetre, out to {SkinMap.OnMost * 100f:F0} cm from the middle",
             Vector2.Distance(moved[^1].On, new Vector2(0.24f - 0.3f, 0.01f)) < 1e-4f && SkinMap.OnMost * 100_000f < short.MaxValue);
 
-        // It still ends as any hold does.
         scene.A.LetGo(5, false);
         var (ended, _) = scene.Run(1500);
         t.Check("moving hand: let go, it is over for the one held, wherever it had got to", ended.Count > 0 && ended[^1].Ended && ended[^1].Serial == began[0].Serial);
@@ -351,7 +328,6 @@ internal static partial class PairLiveTests
 
     private static void WhoGetsToSee(T t)
     {
-        // The body's owner does not let pairs watch: only the two see it, and the watcher's box is not written at all.
         var scene = new Scene();
         scene.A.Did(Pet(1, Mira, watched: false));
         scene.A.Did(Hold(2, Mira, watched: false));
@@ -360,14 +336,12 @@ internal static partial class PairLiveTests
         t.Check("who sees: with watching off for that body, the one touched is told and nobody else, not even that anything happened",
             mira.Count == 2 && brio.Count == 0 && brioBox == null);
 
-        // Somebody the watcher cannot see is nobody to them.
         var apart = new Scene();
         apart.B.Update(Brio, apart.DeviceB, [Link(Aria, apart.AriaBrio)], [Link(Aria, apart.AriaBrio)], [Aria, Brio]);
         apart.A.Did(Pet(1, Mira));
         var (_, unseen) = apart.Run(1500);
         t.Check("who sees: a watcher who cannot see the one touched plays nothing", unseen.Count == 0);
 
-        // Nobody is told about somebody who is not a pair of the one told... unless watched: here Aria touches Brio, and Mira watches.
         var third = new Scene();
         third.A.Did(Pet(1, Brio));
         var (watching, touched) = third.Run(1500);
@@ -384,14 +358,12 @@ internal static partial class PairLiveTests
             scene.Run(300);
         }
 
-        // Aria's plugin starts anew: it counts from one again, and its first pet is played all the same.
         scene.A = new PairLive(scene.Box, scene.Clock.Read, scene.Clock.Read);
         scene.Meet();
         scene.A.Did(Pet(1, Mira));
         var (fresh, _) = scene.Soon();
         t.Check("session: after the other side's plugin started anew, its numbers start over and its first pet is played", fresh.Count == 1);
 
-        // Another character logs in on Mira's side: nothing of the one before is carried over.
         scene.A.Did(Hold(2, Mira));
         scene.Soon();
         scene.M.Update("Somebody Else@42", scene.DeviceM, [], [], Everyone);
@@ -402,7 +374,6 @@ internal static partial class PairLiveTests
 
     private static void AMailboxThatLies(T t)
     {
-        // An old box played back as if written just now, to a reader who knows the session: nothing.
         var scene = new Scene();
         scene.A.Did(Pet(1, Mira));
         scene.Soon();
@@ -416,7 +387,6 @@ internal static partial class PairLiveTests
         var replayed = scene.Hear(scene.M);
         t.Check("lying mailbox: a box played back to somebody who has seen it shows nothing again", replayed.Count == 0);
 
-        // A box from long ago by its own time is not believed, however young the mailbox says it is.
         var far = new Scene();
         far.M = new PairLive(far.Box, far.Clock.Read, () => far.Clock.Read() + 120_000);
         far.Meet();
@@ -425,7 +395,6 @@ internal static partial class PairLiveTests
         var (none, _) = far.Soon();
         t.Check("lying mailbox: a box whose own time is minutes off is not believed at all", none.Count == 0);
 
-        // The most it can do: say an old hold was written just now. It shows, and is over within seconds.
         var held = new Scene();
         held.M.Update(Mira, held.DeviceM, [], [], Everyone);
         held.A.Did(Hold(1, Mira));
@@ -443,7 +412,6 @@ internal static partial class PairLiveTests
 
         t.Check("lying mailbox: at the worst an old hold shows, and is over again within a few seconds", shown is [{ Ended: false }] && gone is [{ Ended: true }]);
 
-        // What somebody else writes into the box does not open.
         var junk = new Scene();
         junk.Box.Plant(MailKind.Live, PairCrypto.LiveAddress(junk.AriaMira, Aria), PairCrypto.SealLive(RandomNumberGenerator.GetBytes(32), Aria, PairCrypto.LiveAddress(junk.AriaMira, Aria), [1]));
         t.Check("lying mailbox: a box it made up itself says nothing", junk.Hear(junk.M).Count == 0);
@@ -451,7 +419,6 @@ internal static partial class PairLiveTests
 
     private static void HowOften(T t)
     {
-        // Four in sight of each other, all dragging a hold on the next one for half a minute: nobody runs out.
         var clock = new Clock();
         var box = new MemoryMailbox { Live = true, Clock = clock.Read };
         string[] names = ["One A@1", "Two B@1", "Three C@1", "Four D@1"];
@@ -488,7 +455,6 @@ internal static partial class PairLiveTests
                 lives[i].HoldOn(1, true, Vector2.Zero, new Vector3(pull, 0f, 0f));
                 lives[i].WriteAsync(default).Wait();
 
-                // A held question is answered when a box is written: asked again only once something was.
                 if (askedAt[i] != box.LivePuts)
                 {
                     var reads = box.LiveReads;
@@ -508,7 +474,6 @@ internal static partial class PairLiveTests
         t.Check($"pace: four players in sight, all dragging a hold for half a minute, each make {perSecond:F1} requests a second, under the {Relay.RelayApp.LivePerSecond} the mailbox allows, and never run out (least left: {least:F0})",
             perSecond < Relay.RelayApp.LivePerSecond && least > 3 && heard > 4 * 30 * 3);
 
-        // One who is touched hears of a drag about four times a second; one who watches, about once.
         var scene = new Scene();
         scene.A.Did(Hold(1, Mira));
         scene.Run(500);
@@ -517,7 +482,6 @@ internal static partial class PairLiveTests
         t.Check($"pace: the one touched hears of a drag {touched.Count / 5.0:F1} times a second, the one who watches {watching.Count / 5.0:F1} times",
             touched.Count is >= 15 and <= 21 && watching.Count is >= 4 and <= 6);
 
-        // A mailbox that does not answer is left alone for a while, not hammered.
         var down = new Scene();
         down.A.Did(Hold(1, Mira));
         down.Run(300);

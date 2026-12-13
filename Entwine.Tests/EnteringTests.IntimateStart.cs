@@ -6,12 +6,7 @@ using Entwine.Intimate;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Intimate mode begun and ended by what the real engine leaves on the made-up skeletons, through the bridge, frame
-/// by frame as the deformer does it: the engine's own account of "a plug is in" (a tongue does not count, a body that
-/// takes no part in adult content never), the 1.2 seconds, a partner redrawn, the six seconds after out, and what
-/// every body is handed meanwhile. Part of the checks run with the word "mode".
-/// </summary>
+/// <summary> Intimate mode begun and ended by what the real engine leaves on the made-up skeletons, through the bridge, frame by frame as the deformer does it. </summary>
 internal static partial class EnteringTests
 {
     private static string Num(float value, string format = "F2") => value.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
@@ -25,7 +20,6 @@ internal static partial class EnteringTests
 
     private static void WhatCountsAsIn(T t)
     {
-        // A plug, well in.
         {
             using var plugBody = PlugBody(Vector3.Zero, 0f);
             using var body = Body(At(0.30f), 180f);
@@ -39,14 +33,12 @@ internal static partial class EnteringTests
             t.Check($"mode, in: a plug {Num(takes.Depth * 100f, "F1")} cm in a socket is in for both bodies, each in its part",
                 !apart && gives is { In: true, Gives: true } && ReferenceEquals(gives.Partner, b) && takes is { In: true, Gives: false } && ReferenceEquals(takes.Partner, a) && takes.Depth > 0.05f);
 
-            // At the entrance only: a centimetre is not in yet.
             Glide(world, body, At, 0.04f, 0.145f, 1.5f);
             world.Run(30);
             var brush = LinkEngine.IntimateLinkOf(b);
             t.Check($"mode, in: a plug {Num(a.Plugs[0].Depth * 1000f, "F0")} mm in does not count", a.Plugs[0].Depth is > 0f and < IntimateWatch.InFrom && !brush.In && !LinkEngine.IntimateLinkOf(a).In);
         }
 
-        // A tongue in a mouth.
         {
             using var tongueBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
             using var body = Body(new Vector3(0, 0, 0.21f), 180f);
@@ -59,8 +51,6 @@ internal static partial class EnteringTests
                 tongue is { Depth: > 0f } && tongue.Setup.Template == PartTemplates.Tongue && !LinkEngine.IntimateLinkOf(a).In && !LinkEngine.IntimateLinkOf(b).In);
         }
 
-        // A body that takes no part in adult content (drawn as a Lalafell): the engine keeps the plug out, and the
-        // bridge would not allow it either.
         foreach (var small in new[] { "the one entered", "the one whose plug it is" })
         {
             using var plugBody = PlugBody(Vector3.Zero, 0f);
@@ -157,7 +147,6 @@ internal static partial class EnteringTests
         t.Check($"mode, engine at {fps:F0} fps: on {Num(onAt - inAt)} s after the plug counts as in, with the body it is in",
             before && state.Active && MathF.Abs(onAt - inAt - IntimateWatch.StartAfter) < frame && ReferenceEquals(state.Partner, a) && !state.Gives);
 
-        // The partner is drawn anew: gone for 0.45 s, which takes the link with it.
         world.Away.Add(plugBody);
         Run(0.45f);
         var whileAway = state.Active && !LinkEngine.IntimateLinkOf(b).In;
@@ -165,13 +154,11 @@ internal static partial class EnteringTests
         Run(2f);
         t.Check($"mode, engine at {fps:F0} fps: a partner drawn anew for 0.45 s is still the partner", whileAway && state.Active && float.IsNaN(offAt) && LinkEngine.IntimateLinkOf(b).In);
 
-        // Out, and away: off six seconds after it no longer counts as in.
         watchOut = true;
         GlideTo(0.04f, 0.30f, 1.0f);
         Run(7f);
         t.Check($"mode, engine at {fps:F0} fps: off {Num(offAt - outAt)} s after out ({state.Watch.Why})", !state.Active && MathF.Abs(offAt - outAt - IntimateWatch.EndAfter) < frame && state.Watch.Why == "out for a while");
 
-        // In again with a switch off: nothing, for as long as it likes. The switch on: it begins as ever.
         switches = false;
         (inAt, onAt) = (float.NaN, float.NaN);
         GlideTo(0.30f, 0.04f, 1.0f);
@@ -182,7 +169,6 @@ internal static partial class EnteringTests
         Run(2f);
         t.Check($"mode, engine at {fps:F0} fps: with a switch off nothing begins; switched on, it does {Num(onAt - allowedAt)} s later", never && state.Active && MathF.Abs(onAt - allowedAt - IntimateWatch.StartAfter) < frame);
 
-        // The switch off in the middle of it: off within the frame.
         switches = false;
         Frame();
         t.Check($"mode, engine at {fps:F0} fps: a switch going off ends it at once, and a body standing by was never handed anything", !state.Active && !othersHanded);

@@ -6,11 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Petting and holding one's own body: the user's own hands on the user's own places, while Touch myself is on.
-/// "One", the user's own character, stands at the origin facing +Z with every ready-made place made, but only for
-/// resting: nobody else may pet or hold any of them, and that has no say on one's own body.
-/// </summary>
+/// <summary> Petting and holding one's own body: the user's own hands on the user's own places, while Touch myself is on. </summary>
 internal static class SelfActTests
 {
     private const int Right = 0;
@@ -84,10 +80,7 @@ internal static class SelfActTests
         hand.Asked = ask;
     }
 
-    /// <summary>
-    /// A pet on one's own place: the frame it lands on (-1 for never), and how far the palm's middle is from where it
-    /// lies on the skin then (see ActTests.APat).
-    /// </summary>
+    /// <summary> A pet on one's own place: the frame it lands on (-1 for never), and how far the palm's middle is from where it lies on the skin then (see ActTests.APat). </summary>
     private static (int Frame, float Gap) Pet(World world, HandState hand, Member me, string place, Vector2 on = default, int most = 120)
     {
         Try(hand, Ask(me, place, ActKind.Tap, on));
@@ -128,7 +121,6 @@ internal static class SelfActTests
         t.Check("self: nor a hold, and the pose stays untouched", !held && body.PoseIsUntouched(out _));
         hand.Asked = null;
 
-        // Switched off while one's own body is held: the hold ends.
         world.Engine.AllowSelfActs = true;
         hand.Asked = Ask(me, "Belly", ActKind.Hold);
         world.Run(20);
@@ -160,10 +152,8 @@ internal static class SelfActTests
         var (world, me) = Alone(body);
         var hand = me.Hands[Right];
 
-        // Switched off for others altogether, and still one's own.
         PartTemplates.SetOffered(me.Setup, PartTemplates.Belly, false);
         world.Run(2);
-        // The thigh high up, where the hand gets without leaning over: its middle is further down than an arm hangs.
         foreach (var (place, on) in new[] { ("Belly", Vector2.Zero), ("Right thigh", new Vector2(0f, 0.09f)), ("Head", Vector2.Zero) })
         {
             var (frame, gap) = Pet(world, hand, me, place, on);
@@ -244,7 +234,6 @@ internal static class SelfActTests
         world.Run(40);
         var held = hand.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } && ReferenceEquals(hand.Act.Spot, waist);
 
-        // Dragged on to places no hand of its own goes to: it stays where it is, still holding, never on them.
         foreach (var name in new[] { "Right upper arm", "Right shoulder", "Back, right side" })
         {
             var other = Place(me, name);
@@ -263,7 +252,6 @@ internal static class SelfActTests
             hand.Asked.Spot = waist;
         }
 
-        // Moved on to a place it may be on: it goes there, as on anybody.
         var belly = Place(me, "Belly");
         hand.Asked!.Spot = belly;
         world.Run(40);
@@ -310,7 +298,6 @@ internal static class SelfActTests
 
         t.Check($"self: the body does not lean over for a pet on its own thigh ({leaned:F3} at the most)", began && leaned == 0f);
 
-        // A foot is further than the arm goes without leaning over: no hand goes, where for somebody else's foot the body would bend over.
         Try(hand, Ask(me, "Right foot", ActKind.Tap));
         world.Run(20);
         t.Check("self: one's own foot is out of reach, as nobody leans over for it", hand.Act == null && Refused(world, hand, "Right foot", "out of reach") && me.Lean == Vector3.Zero);
@@ -318,7 +305,6 @@ internal static class SelfActTests
 
     private static void NoLeaningForTheOtherHand(T t)
     {
-        // A pair to the left, a little further than the left arm goes without leaning over.
         using var one = FakeCharacter.Soft(Vector3.Zero, 0f);
         using var two = FakeCharacter.Soft(new Vector3(0.66f, 0f, 0.3f), -90f);
         var world = new World { HandsEnabled = true };
@@ -339,7 +325,6 @@ internal static class SelfActTests
         var plain = Vector3.Distance(left.ShoulderPlain, belly.WorldPos) / left.ReachWorld;
         var leans = plain > 1f && LinkEngine.Reaches(left, belly.WorldPos, 1f);
 
-        // The right hand on its own thigh high up, at the edge of where it gets without leaning over.
         var thigh = new Vector2(0f, 0.09f);
         void HoldThigh(int frames, Action<int>? each = null)
         {
@@ -352,7 +337,6 @@ internal static class SelfActTests
             }
         }
 
-        // Holding it, the left hand is asked to pet the pair's belly, which wants leaning over: nothing leans, so it does not go.
         right.Asked = Ask(me, "Right thigh", ActKind.Hold, thigh);
         HoldThigh(40);
         Try(left, Ask(pair, "Belly", ActKind.Tap));
@@ -365,8 +349,6 @@ internal static class SelfActTests
         Finish(world, right);
         Settle(world);
 
-        // The other way round: the left hand pets the pair's belly, leaning over; the right then takes hold of its own
-        // thigh. The lean goes, the pet that wanted it ends, and the right hand lies on the thigh.
         var longPet = Ask(pair, "Belly", ActKind.Tap);
         longPet.Strokes = LinkEngine.PetStrokesMost;
         Try(left, longPet);
@@ -446,7 +428,6 @@ internal static class SelfActTests
 
     private static void ArmsStayOutOfTheBody(T t)
     {
-        // The thigh and the crotch high up, where the hand gets without leaning over.
         foreach (var (place, right, kind, on) in new[]
                  {
                      ("Belly", true, ActKind.Tap, Vector2.Zero), ("Belly", false, ActKind.Hold, Vector2.Zero), ("Right side of the chest", true, ActKind.Tap, Vector2.Zero),
@@ -460,9 +441,6 @@ internal static class SelfActTests
             var hand = me.Hands[right ? Right : Left];
             var side = right ? "r" : "l";
 
-            // The body is a round piece about the spine (ArmScan.TorsoRadius). Where the skin the hand may be over during
-            // the act lies nearer the spine than that, as the belly's and the crotch's do on this body, a palm lying on it
-            // has its wrist no further out: never nearer than that skin, then.
             var (hips, neck) = (body.WorldNow("j_kosi"), body.WorldNow("j_kubi"));
             var least = MathF.Min(ArmScan.TorsoRadius, SkinFromSpine(world, me, Place(me, place), on, hand.PalmLength + SkinMap.Radius(Place(me, place).Setup.Template) * 0.6f, hips, neck));
             hand.Asked = Ask(me, place, kind, on);
@@ -511,7 +489,6 @@ internal static class SelfActTests
         PartTemplates.SetAllow(pair.Setup, PartTemplates.Chest, Allow.Pet, true);
         world.Run(3);
 
-        // Facing each other, One's right hand goes to Two's left side, and the other way round.
         var elbow = $"j_ude_b_{(right ? "r" : "l")}";
         var before = one.WorldNow(elbow);
         me.Hands[right ? Right : Left].Asked = Ask(pair, right ? "Left side of the chest" : "Right side of the chest", ActKind.Tap);
@@ -521,7 +498,6 @@ internal static class SelfActTests
 
     private static void NoJumpAtTheStart(T t)
     {
-        // What any act does to the arm in its first frame, from hanging: the same on one's own body, nothing more.
         var others = (Right: FirstFrameOnOthers(true), Left: FirstFrameOnOthers(false));
         foreach (var (place, right, kind, on) in new[]
                  {
@@ -560,10 +536,7 @@ internal static class SelfActTests
         }
     }
 
-    /// <summary>
-    /// The user's own body with a penis on it, five links of 4 cm from the hips forward and down: near the body it is
-    /// within the right arm's reach, out toward the tip it is not.
-    /// </summary>
+    /// <summary> The user's own body with a penis on it, five links of 4 cm from the hips forward and down: near the body it is within the right arm's reach, out toward the tip it is not. </summary>
     private static FakeCharacter WithShaft()
     {
         var main = new FakePartial()
@@ -599,8 +572,6 @@ internal static class SelfActTests
             return;
         }
 
-        // Along it from the base: what the mouse is told is in reach (LinkEngine.ReachesOwn at the point under it) is what
-        // the engine lets the hand go to, a pet asked for there.
         var said = new List<string>();
         var agree = true;
         var (inReach, outOfReach) = (0, 0);
@@ -620,7 +591,6 @@ internal static class SelfActTests
 
         t.Check($"self: along one's own penis, what shows as in reach is what the hand goes to ({string.Join(", ", said)})", agree && inReach > 0 && outOfReach > 0);
 
-        // A pet near the body: it strokes only as far along as the arm gets, the hand on it all the while.
         var tip = LinkEngine.ShaftAt(shaft, shaft.ShaftLength).At;
         var tipFar = Vector3.Distance(hand.ShoulderPlain, tip) / hand.ReachWorld;
         Try(hand, Ask(me, shaft.Setup.Name, ActKind.Tap, new Vector2(0f, 0.05f - shaft.ShaftLength * 0.5f)));
@@ -631,7 +601,6 @@ internal static class SelfActTests
             if (hand.Act is not { Phase: ActPhase.Stroke } act)
                 continue;
 
-            // How far the nearest part of the hand stays off the shaft (StrokeTests.Inside below zero), and how far along it the palm goes.
             stroked = true;
             off = MathF.Max(off, -StrokeTests.Inside(new HandBody(body, "r"), shaft));
             furthest = MathF.Max(furthest, Vector3.Distance(hand.ShoulderPlain, LinkEngine.ShaftNearSide(hand, shaft, act.ShaftS)) / hand.ReachWorld);
@@ -643,11 +612,7 @@ internal static class SelfActTests
         Settle(world);
     }
 
-    /// <summary>
-    /// A pair and the user's own hands on the user's own body in the same frames: each goes by its own map. Run with the
-    /// pair added first and with the user first, so whichever map is worked out first in a frame, neither is taken for
-    /// the other.
-    /// </summary>
+    /// <summary> A pair and the user's own hands on the user's own body in the same frames: each goes by its own map. </summary>
     private static void TwoMaps(T t, bool pairFirst)
     {
         using var one = FakeCharacter.Soft(Vector3.Zero, 0f);
@@ -680,8 +645,6 @@ internal static class SelfActTests
         t.Check($"self ({order}): a pair's map of the same body has only what others may pet ({Names(theirs)})",
             theirs.Count == 2 && theirs.Nodes.All(n => n.Spot.Setup.Template == PartTemplates.Chest));
 
-        // In the same frames: the pair pets one side of the chest, which it may, and the user's own hand the belly,
-        // which only the user may. Each goes by its own map.
         var mine = me.Hands[Right];
         var their = pair.Hands[Right];
         mine.Asked = Ask(me, "Belly", ActKind.Tap);
@@ -696,8 +659,6 @@ internal static class SelfActTests
         t.Check($"self ({order}): the user's own pet on the belly and the pair's on the chest both land ({string.Join(", ", landed.Select(l => $"{l.Actor.Label} on {l.Spot.Setup.Name}"))})",
             landed.Exists(l => ReferenceEquals(l.Actor, me) && l.Spot.Setup.Name == "Belly") && landed.Exists(l => ReferenceEquals(l.Actor, pair) && l.Spot.Setup.Name == "Left side of the chest"));
 
-        // The pair holds that side of the chest and is asked to be far down from it, toward the belly, while the user's
-        // own hand holds the belly: the pair's hand stops where the chest ends, and the user's stays on the belly.
         var chest = Place(me, "Left side of the chest");
         var belly = Place(me, "Belly");
         their.Asked = Ask(me, "Left side of the chest", ActKind.Hold);

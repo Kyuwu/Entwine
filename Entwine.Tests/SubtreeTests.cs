@@ -5,14 +5,7 @@ using FFXIVClientStructs.Havok.Common.Base.Math.QsTransform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The bone writer moves "all that hangs on a bone" by a walk order worked out once per rig, and keeps what it wrote
-/// in a list, where it used to climb up from every bone of the skeleton and look every write up. These checks hold
-/// it against the old way, written out here bone by bone, on made-up rigs of every awkward kind: bones in any order,
-/// several roots, a ring of bones, a bone hanging on one that is not there, a chain deeper than the climb goes, a
-/// pose shorter than its rig, face and hair hanging on the main skeleton, and a rig that changes where it is.
-/// Every bone of every pose has to come out the same to the bit.
-/// </summary>
+/// <summary> The bone writer moves "all that hangs on a bone" by a walk order worked out once per rig. </summary>
 internal static unsafe class SubtreeTests
 {
     public static void Run(T t)
@@ -33,7 +26,6 @@ internal static unsafe class SubtreeTests
                 for (var p = 0; p < partials.Length; p++)
                     lengths[p] = partials[p].Bones.Count;
 
-                // A pose shorter than its rig, as while a model is changed under a posing tool.
                 if (round % 4 == 3)
                 {
                     lengths[0] = Math.Max(2, lengths[0] - 1 - random.Next(5));
@@ -45,8 +37,6 @@ internal static unsafe class SubtreeTests
                 var old = new PoseEditor(1, 2);
                 for (var frame = 0; frame < 4; frame++)
                 {
-                    // The rig changes where it is: one bone hangs on another one from now on. Whatever was worked
-                    // out for the rig as it was has to go.
                     if (frame == 2 && kind != Kind.Deep)
                     {
                         var bones = partials[0].Bones;
@@ -57,7 +47,6 @@ internal static unsafe class SubtreeTests
                             body.Skel->PartialSkeletons[0].GetHavokPose(0)->Skeleton->ParentIndices.Data[moved] = (short)onto;
                     }
 
-                    // Every other frame the pose is kept, as posing tools do: what was written is put back first.
                     if (frame % 2 == 0)
                     {
                         quick.ResetPose();
@@ -102,7 +91,6 @@ internal static unsafe class SubtreeTests
                             first ??= $"{kind} rig {round}, frame {frame}: moving all on bone {bone.Index} of partial {bone.Partial} (itself too: {includeSelf}, but not {exclude.Partial}/{exclude.Index})";
                         }
 
-                        // A single bone written and read back, and what it was before anything wrote it.
                         var one = new BoneRef(p, random.Next(lengths[p]));
                         if (editor.TryGet(one, out var now) && old.TryGet(one, out var then))
                         {
@@ -122,7 +110,6 @@ internal static unsafe class SubtreeTests
                         }
                     }
 
-                    // "Does this bone hang below that one" for a few hundred pairs, against the climb.
                     for (var q = 0; q < 300; q++)
                     {
                         var p = random.Next(partials.Length);
@@ -167,14 +154,12 @@ internal static unsafe class SubtreeTests
         var wrote = editor.HasLedger && !Same(body, rest, [main]);
         editor.End();
 
-        // Gone for a frame: what was written is forgotten, nothing is put back later.
         editor.Begin((FFXIVClientStructs.FFXIV.Client.Graphics.Render.Skeleton*)null);
         var forgot = !editor.HasLedger;
         editor.Begin(body.Skel);
         var untouched = !Same(body, rest, [main]) && !editor.HasLedger && editor.RestoredTotal == 0;
         editor.End();
 
-        // Written again and kept: all 3000 are put back.
         body.ResetPose();
         editor.Begin(body.Skel);
         editor.MoveSubtree(new BoneRef(0, 0), Vector3.Zero, new Vector3(0.1f, 0.2f, 0.3f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.5f), includeSelf: true, exclude: BoneRef.None);
@@ -222,7 +207,6 @@ internal static unsafe class SubtreeTests
             };
         }
 
-        // The same tree with its bones renumbered at random.
         if (kind == Kind.Shuffled)
         {
             var place = new int[count];
@@ -242,7 +226,6 @@ internal static unsafe class SubtreeTests
 
         if (kind == Kind.Ring)
         {
-            // A ring of three with a few bones hanging on it, and a bone that hangs on itself.
             var a = 1 + random.Next(count - 1);
             var b = 1 + random.Next(count - 1);
             var c = 1 + random.Next(count - 1);
@@ -265,12 +248,10 @@ internal static unsafe class SubtreeTests
             main.Bones[i].Scale = new Vector3(0.8f + 0.4f * random.NextSingle());
         }
 
-        // A few bones no pose should have: not a number, far outside any body, and a turn that is none. They stay as they are.
         main.Bones[1 + random.Next(count - 1)].Pos = new Vector3(float.NaN, 0f, 0f);
         main.Bones[1 + random.Next(count - 1)].Pos = new Vector3(0f, 19.99f, 0f);
         main.Bones[1 + random.Next(count - 1)].Rot = new Quaternion(0f, 0f, 0f, 0.5f);
 
-        // A face hanging on one bone, as the game records it; and hair with two roots, each named after a main bone.
         var face = new FakePartial { ConnectedParent = (short)random.Next(count), ConnectedBone = 0 };
         var faceBones = 5 + random.Next(30);
         for (var i = 0; i < faceBones; i++)
@@ -284,8 +265,6 @@ internal static unsafe class SubtreeTests
             hair.Add($"h{i}", random.Next(i), random.NextSingle() * 0.1f, 1.6f + random.NextSingle() * 0.1f, random.NextSingle() * 0.1f);
         return [main, face, hair];
     }
-
-    // ---- the old way, bone by bone ----
 
     /// <summary> As the writer asked before: up from the bone, parent after parent, 512 at most. </summary>
     private static bool Hangs(FakePartial partial, int bone, int ancestor)
@@ -334,7 +313,6 @@ internal static unsafe class SubtreeTests
         if (bone.Partial != 0)
             return;
 
-        // Face, hair and gear: every root of another partial skeleton follows the main bone it hangs on.
         for (var p = 1; p < partials.Length; p++)
         {
             var bones = partials[p].Bones;

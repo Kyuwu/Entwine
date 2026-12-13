@@ -6,12 +6,7 @@ using static Entwine.Tests.SceneKit;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A hand the user put on a place while the place's owner is not drawn for a moment, as while the game redraws her
-/// (common with sync plugins). The hand stays where it last went, as strong as it was, and goes back onto the place
-/// once she is drawn again; if she does not come back, it comes away at the pace of letting go. It never drops to
-/// the animation in one frame (before: 57 cm in one frame).
-/// </summary>
+/// <summary> A hand the user put on a place while the place's owner is not drawn for a moment, as while the game redraws her (common with sync plugins). </summary>
 internal static class PlacedRedrawTests
 {
     public static void Run(T t)
@@ -100,10 +95,7 @@ internal static class PlacedRedrawTests
             most < 0.04f && kick < 0.02f && hand.Spot?.Setup.Name == "Right shoulder" && hand.Weight > 0.99f && on < 0.03f);
     }
 
-    /// <summary>
-    /// She is not drawn and does not come back: the hand waits as long as a hug does (a second), then comes away from
-    /// where it waited at the pace of letting go, never in one frame, and the log says why.
-    /// </summary>
+    /// <summary> She is not drawn and does not come back: the hand waits as long as a hug does (a second). </summary>
     private static void OwnerGoneForGood(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);

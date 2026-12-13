@@ -3,10 +3,7 @@ using System.Text;
 
 namespace Entwine.Relay;
 
-/// <summary>
-/// The three sorts of box: one to meet at for a few minutes while pairing, one that holds a setup, and one that
-/// says what somebody's hands are doing right now, which lasts seconds and is never written to disk.
-/// </summary>
+/// <summary> The three sorts of box: one to meet at for a few minutes while pairing. </summary>
 public enum BoxKind
 {
     Meet,
@@ -25,18 +22,14 @@ public enum PutOutcome
     Full,
     Invalid,
 
-    /// <summary> The writer has made as many new boxes as it may for a while. Writing its own boxes again still goes. </summary>
+    /// <summary> The writer has made as many new boxes as it may for a while. </summary>
     TooMany,
 }
 
 /// <summary> How much one sort of box may hold, for how long, and how many of them there may be. </summary>
 public sealed record BoxLimits(int MaxBytes, TimeSpan Lifetime, int MaxEntries);
 
-/// <summary>
-/// Everything the mailbox knows, which is very little: under each address a few bytes it cannot read, a mark of
-/// who may replace them, and when they run out. Whoever writes a box first is the only one who can write it again,
-/// so nobody can put words in somebody else's box. Nothing here knows a name, a character or an account.
-/// </summary>
+/// <summary> Everything the mailbox knows, which is very little: under each address a few bytes it cannot read, a mark of who may replace them, and when they run out. </summary>
 public sealed class MailboxStore
 {
     public static readonly BoxLimits DefaultMeet = new(256, TimeSpan.FromMinutes(3), 20_000);
@@ -64,10 +57,8 @@ public sealed class MailboxStore
     private readonly BoxLimits boxLimits;
     private readonly BoxLimits liveLimits;
 
-    // When a full sort of box was last searched for room, by kind.
     private readonly DateTimeOffset[] lookedForRoom = new DateTimeOffset[Enum.GetValues<BoxKind>().Length];
 
-    // Writes to setup boxes so far, and how many of them the file on disk has seen.
     private long changes;
     private long savedChanges;
     private readonly object saveGate = new();
@@ -121,10 +112,7 @@ public sealed class MailboxStore
 
     private static string TagOf(ReadOnlySpan<byte> data) => Convert.ToHexStringLower(SHA256.HashData(data)[..8]);
 
-    /// <summary>
-    /// Writes a box. The token is the writer's own secret for this box; the first one used owns the box. Before a
-    /// box is made that is not there yet, <paramref name="mayMake"/> is asked, and it can say no.
-    /// </summary>
+    /// <summary> Writes a box. </summary>
     public PutOutcome Put(BoxKind kind, string id, ReadOnlySpan<byte> data, string token, out string tag, Func<bool>? mayMake = null)
     {
         tag = string.Empty;
@@ -148,8 +136,6 @@ public sealed class MailboxStore
             {
                 if (boxes.Count >= limits.MaxEntries)
                 {
-                    // Full is full, once what has run out is thrown away. Finding that means looking at every box,
-                    // so a full mailbox looks at most once a second, however many writes it turns away meanwhile.
                     var last = lookedForRoom[(int)kind];
                     if (now - last >= TimeSpan.FromSeconds(1) || now < last)
                     {
@@ -170,7 +156,6 @@ public sealed class MailboxStore
             if (kind == BoxKind.Box)
                 changes++;
 
-            // Whoever is waiting for this box hears of it now. They go on by themselves, off this thread.
             if (watches.TryGetValue((kind, id), out var waiting))
             {
                 foreach (var watch in waiting)
@@ -183,10 +168,7 @@ public sealed class MailboxStore
 
     public bool TryGet(BoxKind kind, string id, out byte[] data, out string tag) => TryGet(kind, id, out data, out tag, out _);
 
-    /// <summary>
-    /// Reads a box, and says how long ago it was last written. For a live box that is what tells a reader whether
-    /// what it says is still going on: the mailbox's clock is the one clock two players share.
-    /// </summary>
+    /// <summary> Reads a box, and says how long ago it was last written. </summary>
     public bool TryGet(BoxKind kind, string id, out byte[] data, out string tag, out TimeSpan age)
     {
         data = [];
@@ -209,7 +191,7 @@ public sealed class MailboxStore
         }
     }
 
-    /// <summary> Throws away what has run out. Returns how many boxes went. </summary>
+    /// <summary> Throws away what has run out. </summary>
     public int Sweep()
     {
         var now = clock();
@@ -234,12 +216,10 @@ public sealed class MailboxStore
         return gone.Count;
     }
 
-    // ---- waiting for a box to be written ----
-
-    /// <summary> How many readers may wait at once, all callers together. Past it a reader is simply answered at once. </summary>
+    /// <summary> How many readers may wait at once, all callers together. </summary>
     public const int MaxWatches = 4000;
 
-    /// <summary> One reader waiting for any of a few boxes to be written. Dispose it when the wait is over, however it ended. </summary>
+    /// <summary> One reader waiting for any of a few boxes to be written. </summary>
     public sealed class Watch : IDisposable
     {
         private readonly MailboxStore store;
@@ -274,10 +254,7 @@ public sealed class MailboxStore
         }
     }
 
-    /// <summary>
-    /// Starts watching some boxes. Begin the watch first and look into the boxes after: a box written in between
-    /// is then never missed. Null when there is nothing to watch or too many are waiting already.
-    /// </summary>
+    /// <summary> Starts watching some boxes. </summary>
     public Watch? WatchFor(BoxKind kind, IReadOnlyList<string> ids)
     {
         var valid = ids.Where(IsAddress).Distinct(StringComparer.Ordinal).ToArray();
@@ -323,18 +300,11 @@ public sealed class MailboxStore
         }
     }
 
-    // ---- keeping the setup boxes across a restart ----
-
     private const uint FileMark = 0x31584245; // "EBX1"
 
-    /// <summary>
-    /// Writes the setup boxes to a file, unless nothing was written to them since the last time. Meeting boxes are
-    /// not kept: they last minutes. Live boxes are never kept: they last seconds, and are nobody's business later.
-    /// </summary>
+    /// <summary> Writes the setup boxes to a file, unless nothing was written to them since the last time. </summary>
     public void Save(string path)
     {
-        // One save at a time. The boxes are held still only while they are counted, not while they go to disk;
-        // a box is never changed in place, only replaced, so the ones counted can be written at leisure.
         lock (saveGate)
         {
             KeyValuePair<string, Entry>[] boxes;
@@ -363,7 +333,6 @@ public sealed class MailboxStore
                     writer.Write(entry.Data);
                 }
 
-                // On the disk before it takes the old file's place, so a power cut leaves one or the other whole.
                 writer.Flush();
                 file.Flush(flushToDisk: true);
             }
@@ -376,10 +345,7 @@ public sealed class MailboxStore
     /// <summary> Reads the boxes a <see cref="Save"/> left, and returns how many it took. </summary>
     public int Load(string path) => Load(path, out _);
 
-    /// <summary>
-    /// Reads the boxes a <see cref="Save"/> left, and returns how many it took. A file, or the part of one, that
-    /// cannot be read is left out, and <paramref name="problem"/> says why: clients fill the boxes again by themselves.
-    /// </summary>
+    /// <summary> Reads the boxes a <see cref="Save"/> left, and returns how many it took. </summary>
     public int Load(string path, out string? problem)
     {
         problem = null;
@@ -426,7 +392,6 @@ public sealed class MailboxStore
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            // What was read before the trouble stays; the rest is left out.
             problem = e.Message;
             return loaded;
         }

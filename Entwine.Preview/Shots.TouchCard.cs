@@ -10,18 +10,11 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// The Touch card's five rows in both looks and at both sizes, in the states its buttons and switches can be in:
-/// nothing placed, placing, a hand resting where it was put, a hand waiting, Keep on on, Pet and hold off, placed
-/// hands off, Touch myself on (with and without places of one's own), and another character's card. And what the
-/// switch for placed hands does: off, nothing rests where it was put, nothing of it goes to pairs, the row says off,
-/// and the places stay saved.
-/// </summary>
+/// <summary> The Touch card's five rows in both looks and at both sizes, in the states its buttons and switches can be in. </summary>
 internal static partial class Shots
 {
     private static readonly (string Name, Palette Look)[] TouchLooks = [("everyday", Palette.Entwine), ("intimate", Palette.Intimate)];
 
-    // The Touch card's rows, in their order.
     private static readonly string[] TouchRowNames = ["Pet and hold", "Placed hand", "Hug", "Holding hands", "Reaching out"];
 
     /// <summary> Returns how many of the checks failed. </summary>
@@ -43,7 +36,6 @@ internal static partial class Shots
 
         static void LeftShoulder(CharacterSetup mine) => (mine.Hands![0].PinTo, mine.Hands[0].PinSpot) = (Juno, "Left shoulder");
 
-        // Every state once, each in a scene of its own.
         var states = new List<(string Name, FakeGame Game, Window Window, Vector2 Size)>();
         MainWindow Mine(string name, FakeGame game, float height = 560f)
         {
@@ -59,7 +51,6 @@ internal static partial class Shots
         Mine("placing", placing, 640f);
         Mine("resting", TouchScene(LeftShoulder));
 
-        // Put on her waist, which she does not offer.
         Mine("waiting", TouchScene(m => (m.Hands![0].PinTo, m.Hands[0].PinSpot) = (Juno, "Left side of the waist"), juno: t => PartTemplates.Set(t, PartTemplates.Waist, false)));
         var keepOn = TouchScene();
         keepOn.Plugin.Acts.KeepOn = true;
@@ -74,7 +65,9 @@ internal static partial class Shots
         });
         Mine("placed-off", placedOff);
 
-        // Touch myself on, with the places a setup comes with, and with none at all (as from before there were places).
+        Mine("hands-off", TouchScene(m => m.Hands!.ForEach(h => h.Enabled = false)));
+        Mine("one-hand-off", TouchScene(m => m.Hands![0].Enabled = false));
+
         var selfOn = TouchScene();
         selfOn.Config.ActsOnSelf = true;
         Mine("self-on", selfOn);
@@ -82,14 +75,12 @@ internal static partial class Shots
         selfBare.Config.ActsOnSelf = true;
         Mine("self-no-places", selfBare);
 
-        // Keep on on, and the sliders of holding hands open: the two ways a small button is lit, side by side.
         var lit = TouchScene();
         lit.Plugin.Acts.KeepOn = true;
         var litParts = typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Mine("keepon-adjust", lit, 640f))!;
         var touchAdjust = typeof(PartsEditor).GetField("touchAdjust", BindingFlags.NonPublic | BindingFlags.Instance)!;
         touchAdjust.SetValue(litParts, Enum.Parse(Nullable.GetUnderlyingType(touchAdjust.FieldType)!, "Holding"));
 
-        // Another character's cards, set up by hand on the Other characters page, with a hand of theirs placed.
         var others = TouchScene();
         others.Config.DebugSetups = true;
         others.Config.SetPrefersOwn(Juno, true);
@@ -113,26 +104,24 @@ internal static partial class Shots
 
         Theme.Snap(Palette.Entwine);
 
-        // What Keep on and Place say under the mouse.
         var (_, _, plain, plainSize) = states.First(s => s.Name == "none");
         hoverNext = new Vector2(402, 249);
         Shoot("touchcard-everyday-100-keepon-tip", plain, plainSize);
         hoverNext = new Vector2(402, 317);
         Shoot("touchcard-everyday-100-place-tip", plain, plainSize);
 
-        // ---- the rows line up ----
-
         var seen = new Dictionary<string, List<PartsEditor.TouchRowSeen>>();
+        var notices = new Dictionary<string, string?>();
         foreach (var (scaleName, scale) in new[] { ("100", 1f), ("150", 1.5f) })
         {
             foreach (var (name, _, window, size) in states)
             {
                 var rows = TouchRows(window, size * scale, scale);
                 seen[$"{name} {scaleName}"] = rows;
+                notices[$"{name} {scaleName}"] = PartsEditor.TouchNoticeSeen;
                 if (name == "others")
                     continue;
 
-                // The five rows of the order, and Touch myself under Pet and hold while that is on: a switch, no small button.
                 var hands = rows.Where(r => r.Label != PartsEditor.SelfRowLabel).ToList();
                 var all = TouchRowNames.All(row => hands.Exists(r => r.Label == row));
                 var buttons = hands.Select(r => r.ButtonX).ToArray();
@@ -151,7 +140,10 @@ internal static partial class Shots
 
         PartsEditor.TouchRowSeen Row(string state, string label) => seen[state].Find(r => r.Label == label) ?? new PartsEditor.TouchRowSeen();
 
-        // ---- lit while on ----
+        Check($"with both hands off, the card says so above its rows, at both sizes (\"{notices["hands-off 100"]}\")",
+            notices["hands-off 100"] == "Your hands are off: none of this happens." && notices["hands-off 150"] == notices["hands-off 100"]);
+        Check($"with one hand off, it names that hand (\"{notices["one-hand-off 100"]}\"), and with both on it says nothing",
+            notices["one-hand-off 100"] is { } one && one.StartsWith("Your ") && one.EndsWith(" hand is off.") && notices["none 100"] == null && notices["resting 100"] == null);
 
         Check("Keep on is lit while it is on, and can be pressed", Row("keepon 100", "Pet and hold") is { Lit: true, Pressable: true });
         Check("Keep on is not lit while it is off", Row("none 100", "Pet and hold") is { Lit: false, Pressable: true });
@@ -162,16 +154,12 @@ internal static partial class Shots
         Check("a sliders button is not lit while its setting is closed, and is while it is open",
             Row("none 100", "Holding hands") is { Lit: false } && Row("keepon-adjust 100", "Holding hands") is { Lit: true } && Row("keepon-adjust 100", "Pet and hold") is { Lit: true });
 
-        // ---- touching oneself ----
-
         Check($"Touch myself is off as it comes, and says nothing: its switch says it ({Describe(seen["none 100"], PartsEditor.SelfRowLabel)})",
             Row("none 100", PartsEditor.SelfRowLabel) is { On: false, Status: "" } && !new Configuration().ActsOnSelf);
         Check($"switched on, it says where it works ({Describe(seen["self-on 100"], PartsEditor.SelfRowLabel)})",
             Row("self-on 100", PartsEditor.SelfRowLabel) is { On: true, Status: "where your hands reach" });
         Check($"switched on without a place of one's own, it says so ({Describe(seen["self-no-places 100"], PartsEditor.SelfRowLabel)})",
             Row("self-no-places 100", PartsEditor.SelfRowLabel) is { On: true, Status: "no places yet" });
-
-        // ---- placed hands switched off ----
 
         var mineOff = placedOff.Config.SetupFor("Aria Vale");
         var ariaOff = placedOff.Bodies.First(b => b.Name == "Aria Vale").Member.Runtime;
@@ -183,8 +171,6 @@ internal static partial class Shots
         Check("off: where the hand was put stays saved", mineOff.Hands![0] is { PinTo: Juno, PinSpot: "Left shoulder" });
         Check("off: the row says nothing (its switch says it), its switch is off, and Place cannot be pressed", Row("placed-off 100", "Placed hand") is { Status: "", On: false, Pressable: false, Lit: false });
 
-        // What goes to pairs: no hand says where it was put, and the code is the one the same setup gives with the hand
-        // lifted and the switch on.
         var sent = placedOff.Deformer.LocalCodeForLinks();
         var hand = mineOff.Hands[0];
         (mineOff.PlacedHands, hand.PinTo, hand.PinSpot) = (true, string.Empty, string.Empty);
@@ -201,7 +187,6 @@ internal static partial class Shots
             ShareCode.TryDecode(liftedCode, out var older, out _) && older.PlacedHands
             && ShareCode.TryDecode(ShareCode.Encode(mineOff), out var copied, out _) && !copied.PlacedHands && copied.Hands![0].PinTo == Juno);
 
-        // Switched on again: the hand goes back to her shoulder. And off once more while it rests there: it comes away.
         mineOff.PlacedHands = true;
         placedOff.Play(240);
         Check($"switched on again, the hand goes back where it was put ({ariaOff.Hands[0].Use} {ariaOff.Hands[0].Spot?.Setup.Name ?? "nothing"})",
@@ -211,13 +196,10 @@ internal static partial class Shots
         Check($"switched off while it rests there, the hand comes away ({ariaOff.Hands[0].Use} {ariaOff.Hands[0].Weight:F2})",
             ariaOff.Hands[0].Use != HandUse.Placed && ariaOff.Hands[0].PinOwner == null && mineOff.Hands[0].PinTo == Juno);
 
-        // Switched off while placing: placing stops.
         var stopping = states.First(s => s.Name == "placing");
         stopping.Game.Config.SetupFor("Aria Vale").PlacedHands = false;
         TouchRows(stopping.Window, stopping.Size, 1f);
         Check("switched off while placing, placing stops", !stopping.Game.Plugin.Placer.Active);
-
-        // ---- another character's card ----
 
         var other = seen["others 100"];
         Check($"another character's card: Pet and hold has no button and no switch ({Describe(other, "Pet and hold")}), and there is no Touch myself",

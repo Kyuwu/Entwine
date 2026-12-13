@@ -1,6 +1,74 @@
 {
   "versions": [
     {
+      "number": "1.3.0.0",
+      "date": "December 13th 2026",
+      "tagline": "Better hands, touch reactions, sounds",
+      "sections": [
+        {
+          "title": "Hands that hold like a game hand",
+          "items": [
+            "Fingers take one grip per hand and move as one, in every hold. Less finger spaghetti.",
+            "A hand on a body closes from the knuckles and lies on the skin instead of standing off it.",
+            "Fingers open out of a large chest instead of sinking in.",
+            "Stroking a penis: the hand lies across the shaft with the fingers round it and the elbow out.",
+            "Held hands: the thumbs stay out of each other's fingers, also while walking."
+          ]
+        },
+        {
+          "title": "New: bodies react to touch",
+          "items": [
+            "Held or petted at a place for adults (chest, butt, crotch, penis), a body reacts like it does to being entered, only less: the back arches, the head goes back, the toes curl. A pet sends a short shiver through it.",
+            "Ears fold back and flick under a hand, a tail sways, and the face looks pleased.",
+            "All of it follows Body reacts in the character's setup."
+          ]
+        },
+        {
+          "title": "New: sounds in intimate mode",
+          "items": [
+            "Plaps, mouth sounds and climax sounds, made by Entwine. A soft stroke sounds softer.",
+            "Intimate tab, Sounds: the volume, and for each kind Entwine's sounds, your own files, or off.",
+            "A speaker button in the intimate menu switches the sounds off and on."
+          ]
+        },
+        {
+          "title": "Petting with the mouse",
+          "items": [
+            "The bubbles on every place are gone. A thin line shows round the place under your mouse: pink where your hand gets there, pale where it is too far. The rings are still there under Settings, Marks while petting.",
+            "On a penis the words say click to stroke. With only the tip within reach they say too far, step closer. The line round it is smoother and glows.",
+            "With both hands, each hand keeps to its own side of the other body. Arms no longer cross when the mouse goes over to the other side.",
+            "What my hands do says when your hands are switched off, with a button to switch them on."
+          ]
+        },
+        {
+          "title": "New: the Intimate tab",
+          "items": [
+            "Intimate mode has a tab of its own in the main window. Everything for it is there: the mode, your body, the climax, the sounds. It is gone from the Settings and the Touch tab.",
+            "Open the menu on that tab brings the intimate menu back while the mode is going on.",
+            "Guide lines moved there too, with a switch for each part: the path and bones, the opening, and the room inside (the green lines).",
+            "The pink line round a vagina or anus now follows its real edge as it is spread.",
+      "My body, Opening: As wide as what is in. A vagina or anus then spreads as wide as the penis or toy in it is thick, with a slider for tighter or looser. Off as it comes.",
+      "Again after a climax starts slowly, not at the pace from before it."
+          ]
+        },
+        {
+          "title": "Places to touch",
+          "items": [
+            "Where others may touch me is two switches now: SFW places and NSFW places. A line under them says who is touching you where right now.",
+            "New place: lower legs, between the thighs and the feet.",
+            "New place: balls. Pet and hold them like a penis. They pulse with a climax too."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "A penis, tail or toy no longer sticks out through the other body. Inside, it follows the body, bends with it, and is shown shorter or thinner where it would not fit.",
+            "Your companion's collection in Penumbra goes when the companion goes, and comes back with it."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.2.2.0",
       "date": "December 12th 2026",
       "tagline": "Pairs' companions look right",

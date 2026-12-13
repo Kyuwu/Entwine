@@ -8,13 +8,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Walking hand in hand while steering, as a player steers: small quick direction changes (a stick, W to W+A, a flick of
-/// the mouse), smooth mouse steering, street corners, backpedalling, shoulders that bob with the walk, a companion of
-/// the same size and bigger ones: holds must not drop on every 10 to 45 degree steering turn, nor a bigger companion's
-/// hold come and go every few seconds. With an arm meter of its own, apart from <see cref="ArmMeter"/>. Run with "steer
-/// [word|word] [fps=..] [grab=..] [trace] [dump=N dumpfrom=A-B]"; held to <see cref="Checks"/> by HandInHandTests.
-/// </summary>
+/// <summary> Walking hand in hand while steering, as a player steers: small quick direction changes (a stick. </summary>
 internal static class SteerWalks
 {
     private const float Deg = MathF.PI / 180f;
@@ -49,7 +43,7 @@ internal static class SteerWalks
         /// <summary> Vertical bob of the shoulders while walking, metres at walk speed (as the game's walk animations bob). </summary>
         public float Bob;
 
-        /// <summary> Sharp turns, a street corner of 90 degrees and more in a moment: the two may let go there and take hold again once beside each other, so the walk is not held to holding on all along. </summary>
+        /// <summary> Sharp turns, a street corner of 90 degrees and more in a moment. </summary>
         public bool Sharp;
     }
 
@@ -105,7 +99,7 @@ internal static class SteerWalks
             return (flex, MathF.Atan2(Vector3.Dot(Vector3.Cross(hinge, across), ub), Vector3.Dot(hinge, across)) / Deg);
         }
 
-        /// <summary> Upper arm behind the frontal plane (deg), shown and animated; inward across (deg). Model: +Z front. </summary>
+        /// <summary> Upper arm behind the frontal plane (deg), shown and animated; inward across (deg). </summary>
         public (float Behind, float BehindAnim, float Across) Shoulder()
         {
             var u = Vector3.Normalize(C.Now($"j_ude_b_{Side}").Pos - C.Now($"j_ude_a_{Side}").Pos);
@@ -170,10 +164,7 @@ internal static class SteerWalks
         public int Retakes, PairLetGos;
     }
 
-    /// <summary>
-    /// Beside each other: each body's middle within this many degrees of the line of the other's shoulders, seen from its
-    /// own middle, and no further off than the host walks them plus <see cref="BesideSlack"/> metres.
-    /// </summary>
+    /// <summary> Beside each other: each body's middle within this many degrees of the line of the other's shoulders. </summary>
     public const float BesideWithin = 30f, BesideSlack = 0.25f;
 
     private static float TurnOf(HandState h) => h.QuickTurn / Deg;
@@ -246,7 +237,6 @@ internal static class SteerWalks
         {
             rig.Dt = dt;
 
-            // The user.
             var (speed, turn) = spec.User(s);
             rig.Speed += Math.Clamp(speed - rig.Speed, -12f * dt, 9f * dt);
             rig.Facing += turn * Deg * dt;
@@ -255,9 +245,7 @@ internal static class SteerWalks
             a.C.Place(rig.User + new Vector3(0f, BobOf(a, rig.Speed, spec.Bob), 0f), rig.Facing / Deg, spec.UserScale);
             rig.Head.Update(rig.User, rig.Facing, dt);
 
-            // The companion, as the host steers it.
             {
-                // As the host has it: read from the two bodies once both are there, then settling on what they ask for.
                 var beside = HandInHand.Beside;
                 if (LinkEngine.HandInHandBody(a.M, out _, out _, out _) && LinkEngine.HandInHandBody(b.M, out _, out _, out _))
                 {
@@ -282,7 +270,6 @@ internal static class SteerWalks
                 Gait(b, b.Steer.Speed, dt, spec.CompSwing, spec.CompRate, spec.CompPhase, s + 1.7f);
                 b.C.Place(b.Steer.Position + new Vector3(0f, BobOf(b, b.Steer.Speed, spec.Bob), 0f), b.Steer.Facing / Deg, spec.Scale);
 
-                // Sideways wobble of the companion against the user's heading (steady walking only).
                 var right = new Vector3(-MathF.Cos(rig.Head.Angle), 0f, MathF.Sin(rig.Head.Angle));
                 var lateral = Vector3.Dot(b.Steer.Position - rig.User, right);
                 if (!float.IsNaN(lateralPrev) && rig.Speed > 1f)
@@ -296,7 +283,6 @@ internal static class SteerWalks
 
             rig.W.Frame(dt);
 
-            // ---- pairs ----
             var aHands = a.M.Hands.Where(h => h.Standard).ToList();
             var bHands = b.M.Hands.Where(h => h.Standard).ToList();
             var nearRight = b.Side ?? spec.StartRight; // the user's hand on B's side
@@ -352,7 +338,6 @@ internal static class SteerWalks
             if (firmCount >= 2)
                 r.Both += dt;
 
-            // Beside each other, once the first hold began: how much of that time the near pair holds firmly.
             if (r.FirstTake >= 0f && BesideNow(a.C, b.C, r.LastBeside))
             {
                 r.BesideTime += dt;
@@ -360,7 +345,6 @@ internal static class SteerWalks
                     r.FirmBeside += dt;
             }
 
-            // Dips: a held hand of the user's whose weight falls and comes back while still paired.
             foreach (var h in aHands)
             {
                 if (h.Partner == null || !ReferenceEquals(h.Partner.Partner, h))
@@ -410,7 +394,6 @@ internal static class SteerWalks
                     r.Log.Add(N($"{s,6:F2} note: {note}"));
             }
 
-            // ---- arms ----
             foreach (var body in rig.Bodies)
             {
                 foreach (var arm in body.Arms)
@@ -510,7 +493,6 @@ internal static class SteerWalks
                 Console.WriteLine(N($"   f{k,5} s{s,6:F2} palms {palmD:F1} A{(hd.IsRight ? "R" : "L")} w{hd.Weight:F2} strain {hd.Strain * 100f:F1} heldgap {hd.HeldGap * 100f:F1} grip {(hb2 != null ? Vector3.Distance(hd.GripWorld, hb2.GripWorld) * 100f : -1f):F1} bw {(hb2?.Weight ?? 0f):F2} bstrain {(hb2 != null ? hb2.Strain : 0f) * 100f:F1} | B side {Vector3.Dot(rel, right2) * 100f:F0} fwd {Vector3.Dot(rel, Forward(rig.Facing)) * 100f:F0} cm, B facing-user {(b.Steer.Facing - rig.Facing) / Deg:F0} turnA {TurnOf(hd):F2} turnB {(hb2 != null ? TurnOf(hb2) : 0f):F2} wanted {(hd.Wanted != null)} | elbowoff {a.Arms[hd.IsRight ? 0 : 1].Offsets().Elbow.Length() * 100f:F1} wristoff {a.Arms[hd.IsRight ? 0 : 1].Offsets().Wrist.Length() * 100f:F1} flex {a.Arms[hd.IsRight ? 0 : 1].Bend(false).Flex:F0} hinge {a.Arms[hd.IsRight ? 0 : 1].Bend(false).Hinge:F0} behind {a.Arms[hd.IsRight ? 0 : 1].Shoulder().Behind:F0}"));
             }
 
-            // ---- palms ----
             foreach (var ha in aHands)
             {
                 if (ha.Partner is not { } hb || !ReferenceEquals(hb.Partner, ha) || MathF.Min(ha.Weight, hb.Weight) < 0.9f)
@@ -576,8 +558,6 @@ internal static class SteerWalks
                + N($"     at: step {r.ElbowStepAt}; flex {r.FlexAt}; hinge {r.HingeAt}; behind {r.BehindAt}; roll {r.RollAt}; back {r.BackAt}; cross {r.CrossAt}");
     }
 
-    // ---- scenes ----
-
     private static Func<float, (float, float)> Legs(params (float From, float Speed, float Turn)[] legs)
         => s => { var l = legs.Last(x => x.From <= s); return (l.Speed, l.Turn); };
 
@@ -611,31 +591,24 @@ internal static class SteerWalks
                 var side = right ? "R" : "L";
                 var tag = N($"A{u:F2} B{c:F2} B{side}");
 
-                // Zigzag 45-degree direction changes at game-like turn speeds.
                 foreach (var rate in new[] { 240f, 720f })
                     specs.Add(new Spec { Name = N($"zigzag45@{rate:F0} {tag}"), UserScale = u, Scale = c, StartRight = right, User = Turns(Steering.WalkSpeed, every, 45f, rate, true) });
 
-                // Street corners: 90 degrees every 5 s, all one way (B outside on one side, inside on the other).
                 specs.Add(new Spec { Name = N($"corners90@480 {tag}"), UserScale = u, Scale = c, StartRight = right, Sharp = true, User = Turns(Steering.WalkSpeed, [4f, 9f, 14f, 19f], 90f, 480f, false) });
 
-                // Mouse steering: smooth, varying turn (peaks 150 deg/s).
                 specs.Add(new Spec { Name = N($"mouse-steer {tag}"), UserScale = u, Scale = c, StartRight = right, User = s => (s < 1f ? 0f : Steering.WalkSpeed, s < 1f ? 0f : 150f * MathF.Sin(s * 1.3f) * MathF.Sin(s * 0.37f)) });
 
-                // Straight walk with the shoulders bobbing as the game's walk does; swing in step.
                 specs.Add(new Spec { Name = N($"straight bob3 instep {tag}"), UserScale = u, Scale = c, StartRight = right, Bob = 0.03f, CompPhase = MathF.PI, CompRate = 1f, CompSwing = 1.3f, User = Legs((0f, 0f, 0f), (1f, Steering.WalkSpeed, 0f)) });
 
-                // Run with gentle turns, then walk, stop, walk.
                 specs.Add(new Spec { Name = N($"run-walk-stop {tag}"), UserScale = u, Scale = c, StartRight = right, Bob = 0.03f, User = Legs((0f, 0f, 0f), (1f, Steering.RunSpeed, 0f), (5f, Steering.RunSpeed, 25f), (8f, Steering.WalkSpeed, 0f), (12f, 0f, 0f), (13.5f, Steering.WalkSpeed, -30f), (17f, Steering.WalkSpeed, 0f), (22f, 0f, 0f)) });
             }
         }
 
-        // Small direction changes (a gamepad stick, W to W+A), same size and the user's companion size.
         foreach (var c in new[] { 1f, 1.33f })
             foreach (var deg in new[] { 10f, 20f, 30f, 45f, 90f })
                 foreach (var rate in new[] { 120f, 170f, 240f, 360f, 720f })
                     specs.Add(new Spec { Name = N($"sweep zz{deg:F0}@{rate:F0} B{c:F2}"), Scale = c, StartRight = true, Sharp = deg > 60f, User = Turns(Steering.WalkSpeed, every, deg, rate, true) });
 
-        // Extreme sizes: a small user with a big companion and the other way round.
         foreach (var (u, c) in new[] { (0.6f, 1.5f), (1.5f, 0.6f), (0.7f, 1.33f) })
             foreach (var right in new[] { true, false })
             {
@@ -645,7 +618,6 @@ internal static class SteerWalks
                 specs.Add(new Spec { Name = N($"extreme corners90@480 {tag}"), UserScale = u, Scale = c, StartRight = right, Sharp = true, User = Turns(Steering.WalkSpeed, [4f, 9f, 14f, 19f], 90f, 480f, false) });
             }
 
-        // Backpedal (standard-mode right-mouse S): facing stays, moving backward.
         foreach (var c in new[] { 1f, 1.33f })
             specs.Add(new Spec { Name = N($"backpedal B{c:F2}"), Scale = c, User = Legs((0f, 0f, 0f), (1f, Steering.WalkSpeed, 0f), (5f, -1.6f, 0f), (9f, Steering.WalkSpeed, 0f), (13f, 0f, 0f)), Seconds = 15f });
 
@@ -671,14 +643,7 @@ internal static class SteerWalks
         }
     }
 
-    // ---- the checks ----
-
-    /// <summary>
-    /// Walking with ordinary steering, a companion of the user's size or 1.33 times it: pairs taking hold a minute after
-    /// the first, at most; and the share of the time the two walk beside each other (see <see cref="BesideWithin"/>)
-    /// that the near pair holds firmly, at least. Letting go and taking hold again on every steering turn of 10 to 45
-    /// degrees comes to up to 19 takes a minute.
-    /// </summary>
+    /// <summary> Walking with ordinary steering, a companion of the user's size or 1.33 times it: pairs taking hold a minute after the first, at most. </summary>
     public const float RetakesMost = 2f, FirmBesideLeast = 0.85f;
 
     /// <summary> Seconds of firm holds by anything but the near pair, or of two pairs at once, at most. </summary>
@@ -687,11 +652,7 @@ internal static class SteerWalks
     /// <summary> How far the arm jumps onto its animation as a hold ends, at most, in millimetres. </summary>
     public const float PopMost = 30f;
 
-    /// <summary>
-    /// Frames, as at 60 a second, a hold both hands want and have all but fully (0.9) may have its palms more than 10 cm
-    /// apart: the moment the arms take to give way when a quick turn leaves the companion out of reach (27 frames at
-    /// 144 a second, 11 as at 60, with a companion 1.5 times the user's size, is too long).
-    /// </summary>
+    /// <summary> Frames, as at 60 a second, a hold both hands want and have all but fully (0.9) may have its palms more than 10 cm apart. </summary>
     public const float PalmFarMost = 9f;
 
     /// <summary> How far the distance the host walks the companion at changes in a frame while both move, at most, in metres as at 60 frames a second: the walk's bob does not wobble it. </summary>
@@ -725,13 +686,7 @@ internal static class SteerWalks
             yield return (N($"the walk's bob does not wobble how far out it walks ({r.BesideRunMaxStep * at60 * 100f:F2} cm a frame at most, {r.BesideRunMin * 100f:F1} to {r.BesideRunMax * 100f:F1} cm while moving)"), r.BesideRunMaxStep * at60 <= BesideStepMost);
     }
 
-    /// <summary>
-    /// The runs HandInHandTests holds to <see cref="Checks"/>: zigzags of 10 to 45 degrees at 240 to 720 degrees a second,
-    /// mouse steering, a straight walk and a run with the shoulders bobbing, backpedalling and street corners, with a
-    /// companion of the user's size and of 1.33 times it at 60 frames a second, the mouse steering and the quickest
-    /// zigzag also at 30 and 144; a run with one 1.1 times the user's size, whose walking distance the bob can wobble;
-    /// and bigger gaps in size, for the elbows and the palms.
-    /// </summary>
+    /// <summary> The runs HandInHandTests holds to <see cref="Checks"/>: zigzags of 10 to 45 degrees at 240 to 720 degrees a second. </summary>
     public static IEnumerable<(Spec Spec, float Fps)> Held()
     {
         var specs = Specs();
@@ -749,8 +704,6 @@ internal static class SteerWalks
 
         yield return (Find("run-walk-stop A1.00 B1.10 BR"), 60f);
 
-        // A big gap in size, as a user of 0.8 with a companion of 1.33 and a companion of 1.5: the elbow never bends the
-        // wrong way round (past 90 degrees off its hinge), and held hands touch (not 27 frames apart at 144).
         foreach (var fps in new[] { 60f, 144f })
         {
             yield return (Find("mouse-steer A0.80 B1.33 BR"), fps);
@@ -779,7 +732,6 @@ internal static class SteerWalks
         Console.WriteLine(N($"{runs} runs, {missed} checks not met"));
     }
 
-    // ---- not hand in hand: which pairs hold, standing still, round a body ----
     public static void Map4(float grab, float seconds)
     {
         var rows = new List<string>();

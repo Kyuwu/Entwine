@@ -6,14 +6,10 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Where the two faces go in a hug: beside each other, cheek by cheek or by the ear, never into each other; while
-/// the chests still meet. Measured on the plain made-up bodies and on bodies laid out more like the game's own
-/// (a spine of three bones with the neck and arms on the top one, a face with a nose, a large or a small chest).
-/// </summary>
+/// <summary> Where the two faces go in a hug: beside each other, cheek by cheek or by the ear, never into each other; while the chests still meet. </summary>
 internal static unsafe class HugFaceTests
 {
-    /// <summary> One measured hug. Lengths in world metres, angles in degrees. </summary>
+    /// <summary> One measured hug. </summary>
     internal readonly record struct Shot(
         bool Hugging, float FaceFace, float FacePoints, float HeadHead, float FaceAside, float FaceNeck, float FaceChest,
         float ChestBones, float ChestSkin, float LeanA, float LeanB, float SideA, float SideB, float TurnA, float TurnB);
@@ -22,8 +18,6 @@ internal static unsafe class HugFaceTests
 
     public static void Run(T t)
     {
-        // Every pair of bodies at every usual hug distance: the faces stay clear of each other and of the other's
-        // neck, and bodies that stand apart still lean in.
         foreach (var (name, make) in Bodies())
         {
             foreach (var (scaleA, scaleB) in Heights)
@@ -39,7 +33,6 @@ internal static unsafe class HugFaceTests
             }
         }
 
-        // Standing a little to one side: the heads pass on that side, and as well as in the middle.
         foreach (var aside in new[] { -0.10f, 0.10f })
         {
             var shot = Measure(Bodies().Last().Make, 1f, 1f, 0.38f, aside);
@@ -47,13 +40,10 @@ internal static unsafe class HugFaceTests
                 shot.FacePoints > 0.15f && (aside < 0f ? shot.TurnA < -20f : shot.TurnA > 20f));
         }
 
-        // Standing close, as players do: the chests touch, or nearly, and the faces are apart.
         var close = Measure(GameBody(bigChest: true), 1f, 1f, 0.32f, GameBody(bigChest: false));
         t.Check($"hug faces: standing close, the chests meet (skin gap {close.ChestSkin * 100f:F1} cm) and the faces are apart (closest {close.FacePoints * 100f:F1} cm)",
             close.ChestSkin < 0.04f && close.FacePoints > 0.07f);
 
-        // Nothing jumps: the head goes aside as smoothly as the hug comes in, stays still once it is in, and
-        // follows smoothly as the two step closer while hugging.
         Smooth(t);
     }
 
@@ -96,7 +86,6 @@ internal static unsafe class HugFaceTests
                 }
             }
 
-            // Standing a little to one side of each other, and the two turned in the world.
             Console.WriteLine("  aside (cm, + = B to A's left) and turned:");
             foreach (var aside in new[] { -0.10f, -0.05f, 0.05f, 0.10f })
             {
@@ -125,10 +114,7 @@ internal static unsafe class HugFaceTests
     private static Shot Measure(BodyPair make, float scaleA, float scaleB, float distance, float aside = 0f, float yaw = 0f)
         => Measure(make.A, scaleA, scaleB, distance, make.B, aside, yaw);
 
-    /// <summary>
-    /// A stands at the origin facing <paramref name="yaw"/>; B in front of it facing back, its chest bone
-    /// <paramref name="distance"/> in front of A's and <paramref name="aside"/> to A's left (negative: to A's right).
-    /// </summary>
+    /// <summary> A stands at the origin facing <paramref name="yaw"/>; B in front of it facing back. </summary>
     private static Shot Measure(Func<Vector3, float, float, FakeCharacter> makeA, float scaleA, float scaleB, float distance, Func<Vector3, float, float, FakeCharacter> makeB, float aside = 0f, float yaw = 0f)
     {
         var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * MathF.PI / 180f);
@@ -168,10 +154,7 @@ internal static unsafe class HugFaceTests
             Turn(before, afterA), Turn(beforeB, afterB));
     }
 
-    /// <summary>
-    /// How far the face points in front of the other's upper chest are in front of its skin, in metres; negative
-    /// when inside. The skin is taken from the chest (at the chest bones' height) up to the neck.
-    /// </summary>
+    /// <summary> How far the face points in front of the other's upper chest are in front of its skin, in metres; negative when inside. </summary>
     private static float IntoChest(List<Vector3> face, FakeCharacter body, BodyFrame frame)
     {
         var scale = body.Skel->Transform.Scale.X;
@@ -267,7 +250,6 @@ internal static unsafe class HugFaceTests
         {
             if (k >= 180)
             {
-                // Two steps in, the chests from 44 to 26 cm apart over three seconds, hugging all the while.
                 var z = 0.40f - 0.18f * Math.Clamp((k - 180) / 180f, 0f, 1f);
                 two.Place(new Vector3(0f, 0f, z), 180f, 1f);
             }
@@ -304,13 +286,7 @@ internal static unsafe class HugFaceTests
         t.Check($"hug faces: stepping closer while hugging, it follows smoothly (at most {sweep * 1000f:F1} mm a frame, changing by {sweepJolt * 1000f:F2} mm)", sweep < 0.004f && sweepJolt < 0.0008f);
     }
 
-    // ---- a body laid out more like the game's ----
-
-    /// <summary>
-    /// A body with the game's spine: three spine bones, the neck and the arms on the top one, the chest bones
-    /// in front of the middle one; a face with cheeks and a nose. A large chest stands out much further than the
-    /// chest bone, a small one less.
-    /// </summary>
+    /// <summary> A body with the game's spine: three spine bones, the neck and the arms on the top one, the chest bones in front of the middle one; a face with cheeks and a nose. </summary>
     public static Func<Vector3, float, float, FakeCharacter> GameBody(bool bigChest) => (at, yaw, scale) =>
     {
         var main = new FakePartial()

@@ -9,11 +9,7 @@ namespace Entwine.Preview;
 
 internal static partial class Shots
 {
-    /// <summary>
-    /// The mouth face's switch on the Intimate card: on the user's own card and on any other character's while a mouth is
-    /// switched on, just under the face, so a companion's mouth can be kept plain too; nowhere with adult content or
-    /// intimate mode off. Returns how many of the checks failed.
-    /// </summary>
+    /// <summary> The mouth face's switch on the Intimate card: on the user's own card and on any other character's while a mouth is switched on. </summary>
     private static int MouthFaceRows()
     {
         var failed = 0;
@@ -30,7 +26,7 @@ internal static partial class Shots
         var game = Populated();
         var mine = game.Config.SetupFor("Aria Vale");
         var main = new MainWindow(game.Plugin);
-        main.Show(MainWindow.Tab.Touch);
+        main.Show(MainWindow.Tab.Intimate);
         System.Collections.Generic.List<string> Rows(Window window) => RowsOf(window, new Vector2(900, 2600)).Select(r => r.Label).ToList();
 
         Check("no mouth switched on: no row for it", !Rows(main).Contains(row) && Rows(main).Contains("Face"));
@@ -54,12 +50,13 @@ internal static partial class Shots
         Check("another character's card without a mouth has none", !Rows(settings).Contains(row) && Rows(settings).Contains("Face"));
 
         game.Config.AdultContent = false;
-        main.Show(MainWindow.Tab.Touch);
+        main.Show(MainWindow.Tab.Intimate);
         Check("adult content off: no row", !Rows(main).Contains(row));
         game.Config.AdultContent = true;
+        main.Show(MainWindow.Tab.Intimate);
 
         game.Config.IntimateMode = false;
-        main.Show(MainWindow.Tab.Touch);
+        main.Show(MainWindow.Tab.Intimate);
         Check("intimate mode off: no row", !Rows(main).Contains(row) && Rows(main).Contains("Face"));
         game.Config.IntimateMode = true;
 

@@ -7,11 +7,7 @@ using Entwine.Deform;
 
 namespace Entwine.Companions;
 
-/// <summary>
-/// A companion's look as the game itself has it: its body, its gear and its weapons, by the game's own numbers. No
-/// mods: those are files on the owner's computer, and only a sync plugin carries them. Knows nothing of the game, so
-/// the offline checks run it; reading it from a character and putting it on one is the companions' own business.
-/// </summary>
+/// <summary> A companion's look as the game itself has it: its body, its gear and its weapons, by the game's own numbers. </summary>
 internal sealed class GameLook
 {
     public const int CustomizeBytes = 26;
@@ -40,7 +36,7 @@ internal sealed class GameLook
 
     public byte Clan => Customize[4];
 
-    /// <summary> A body the game has: a race, a sex and a clan that go together. Anything else is not put on a companion. </summary>
+    /// <summary> A body the game has: a race, a sex and a clan that go together. </summary>
     public bool Plausible
         => Race is >= 1 and <= 8 && Sex <= 1 && (Clan == Race * 2 - 1 || Clan == Race * 2) && Customize[2] is >= 1 and <= 4 && Customize[3] <= 100;
 
@@ -114,12 +110,7 @@ internal enum SharedMode : byte
     Coming,
 }
 
-/// <summary>
-/// One companion of the user's as their pairs are told about it: everything a pair's Entwine needs to have the same
-/// companion on their screen do the same things, and nothing that changes from moment to moment. Where it walks while
-/// it follows is worked out on the pair's screen from where its owner walks there; only where it stays, when it
-/// stays, is said.
-/// </summary>
+/// <summary> One companion of the user's as their pairs are told about it. </summary>
 internal sealed record SharedCompanion
 {
     public string Name { get; init; } = string.Empty;
@@ -159,11 +150,7 @@ internal sealed record SharedCompanion
 
     public byte OnceSerial { get; init; }
 
-    /// <summary>
-    /// Following, it came to rest at <see cref="RestAt"/>, facing <see cref="RestFacing"/>, while its owner stood at
-    /// <see cref="RestOwnerAt"/>: on the pair's screen it goes to exactly that spot while its owner stands there, and
-    /// follows by itself while its owner moves. Said only when it settles somewhere new, never while it walks.
-    /// </summary>
+    /// <summary> Following, it came to rest at <see cref="RestAt"/>, facing <see cref="RestFacing"/>, while its owner stood at <see cref="RestOwnerAt"/>. </summary>
     public bool Rest { get; init; }
 
     public Vector3 RestAt { get; init; }
@@ -172,17 +159,13 @@ internal sealed record SharedCompanion
 
     public Vector3 RestOwnerAt { get; init; }
 
-    /// <summary>
-    /// Its exact look as Glamourer has it on its owner's screen, which travels in a look box of its own (slot
-    /// <see cref="LookSlot"/>, <see cref="LookLength"/> characters): a short fingerprint of it, so the pair knows when
-    /// it changed and that the box holds this one. 0 for none: then the plain look by the game's numbers is all.
-    /// </summary>
+    /// <summary> Its exact look as Glamourer has it on its owner's screen, which travels in a look box of its own (slot <see cref="LookSlot"/>, <see cref="LookLength"/> characters). </summary>
     public ulong LookHash { get; init; }
 
     public byte LookSlot { get; init; }
 
     public ushort LookLength { get; init; }
-    /// <summary> What it does when petted, as its owner set it. Older versions say nothing about it, which reads as a lean. </summary>
+    /// <summary> What it does when petted, as its owner set it. </summary>
     public CompanionReaction Reacts { get; init; } = CompanionReaction.Lean;
 
     /// <summary> True when both say the same, look included. </summary>
@@ -193,16 +176,7 @@ internal sealed record SharedCompanion
 /// <summary> What a pair's companion box said: their companions that are out, and when it was last said. </summary>
 internal sealed record SharedCompanions(IReadOnlyList<SharedCompanion> Companions, uint Stamp);
 
-/// <summary>
-/// The user's companions as a line of text for their pairs' companion boxes, and back. Small and plain: a few bytes
-/// of what goes on per companion (its name, its look by the game's own numbers, whether it follows or where it stays,
-/// what it plays), packed, with a stamp of the time that is said again every two minutes while any is out, so that a
-/// pair whose plugin stopped without a word stops showing them after a few minutes.
-///
-/// Later versions can add to it without older ones breaking: every companion's part says how long it is, an older
-/// reader takes what it knows and skips the rest, and only a change an older reader could not cope with gets a new
-/// prefix, which an older reader then simply does not show.
-/// </summary>
+/// <summary> The user's companions as a line of text for their pairs' companion boxes, and back. </summary>
 internal static class CompanionShare
 {
     public const string Prefix = "ENTC1:";
@@ -210,7 +184,7 @@ internal static class CompanionShare
     /// <summary> As many companions as one box says: as many as can be out at once. </summary>
     public const int MaxCompanions = CompanionConfig.MaxOut;
 
-    /// <summary> Text longer than this is no companion box. Four companions with the longest names take under 1 KB. </summary>
+    /// <summary> Text longer than this is no companion box. </summary>
     public const int MaxText = 4096;
 
     /// <summary> A stamp further from the time here than this, in minutes, is not believed: the owner's plugin is gone, or the box is an old one. </summary>
@@ -222,17 +196,12 @@ internal static class CompanionShare
 
     private const byte CopyFlag = 1, LookFlag = 2, AnchorFlag = 4, MirrorFlag = 8, StandFlag = 16, RestFlag = 32;
 
-    // After the look (or where it would be), since 0.15.3: one byte saying what follows, then where its owner stood
-    // when it came to rest (12 bytes), then the fingerprint, slot and length of its exact look (11 bytes). An older
-    // reader stops before it; it reads the place it rests as no place, as the anchor flag is not set.
     private const byte RestOwnerPart = 1, ExactLookPart = 2;
     private const int TailMost = 1 + 12 + 11;
 
     /// <summary> The look boxes there are per pair and side: one for each companion that can be out. </summary>
     public const int LookSlots = MaxCompanions;
 
-    // What it does when petted, in two flags older readers pass over: neither says nothing (a lean, as before they were),
-    // the first alone no reaction, both the lean with an emote now and then.
     private const byte NoReactFlag = 64, EmoteReactFlag = 128;
 
     /// <summary> The stamp for a moment: minutes since 1970, rounded down to an even minute, so it changes every two minutes. </summary>
@@ -245,7 +214,7 @@ internal static class CompanionShare
         return stamp <= now + 3 && now - stamp <= FreshMinutes;
     }
 
-    /// <summary> The companions as text; empty for none. At most <see cref="MaxCompanions"/>; the rest are left out. </summary>
+    /// <summary> The companions as text; empty for none. </summary>
     public static string Encode(IReadOnlyList<SharedCompanion> companions, long unixMs)
     {
         if (companions.Count == 0)
@@ -273,8 +242,6 @@ internal static class CompanionShare
             record[r++] = (byte)companion.Mode;
             record[r++] = companion.Spot;
 
-            // Where it stays, or where it came to rest while following, to the centimetre, so a companion still
-            // settling does not say something new every frame.
             var (place, facing) = companion.Anchored ? (companion.At, companion.Facing) : rest ? (companion.RestAt, companion.RestFacing) : (Vector3.Zero, 0f);
             BinaryPrimitives.WriteSingleLittleEndian(record[r..], Round(place.X, 100f));
             BinaryPrimitives.WriteSingleLittleEndian(record[(r + 4)..], Round(place.Y, 100f));
@@ -292,7 +259,6 @@ internal static class CompanionShare
                 r += GameLook.Bytes;
             }
 
-            // The tail, only when there is something in it, so a box says no more than before when it needs no more.
             var exact = companion.LookHash != 0 && companion.LookSlot < LookSlots;
             if (rest || exact)
             {
@@ -325,11 +291,7 @@ internal static class CompanionShare
 
     private static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && v.Length() <= 100_000f;
 
-    /// <summary>
-    /// Reads a pair's companion box. Empty text is "none out". Whatever it holds is checked as it is read: a name that
-    /// is no name, a second companion of the same name, a place that is no number or a body the game does not have
-    /// is left out, the companion or the look, and the rest is read on.
-    /// </summary>
+    /// <summary> Reads a pair's companion box. </summary>
     public static bool TryDecode(string? text, out SharedCompanions read, out string problem)
     {
         read = new SharedCompanions([], 0);
@@ -432,7 +394,6 @@ internal static class CompanionShare
                 look = null;
         }
 
-        // The tail, from a newer Entwine: where its owner stood when it came to rest, and its exact look.
         if ((flags & LookFlag) != 0)
             r += GameLook.Bytes;
         var restOwner = Vector3.Zero;
@@ -449,7 +410,6 @@ internal static class CompanionShare
             rest = false;
         }
 
-        // A companion rests near its owner; a spot far from where its owner stood, or no number, is no rest.
         if (rest && (!Finite(restOwner) || Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(restOwner.X, restOwner.Z)) > RestNearOwner))
         {
             rest = false;
@@ -499,13 +459,7 @@ internal static class CompanionShare
     public const float RestNearOwner = 6f;
 }
 
-/// <summary>
-/// How a pair's companion takes part in the scene on the user's screen: with its owner's own places and what may be
-/// done there (the Touch card they share with the user, adult places only where they allow those), so the user may
-/// touch, hold, pet and hug it exactly as they may its owner. It gets its owner's hands, so it can hold hands as
-/// its owner can, but no plug and no socket: nothing for adults ever links between the owner's character and their
-/// companion on somebody else's screen.
-/// </summary>
+/// <summary> How a pair's companion takes part in the scene on the user's screen. </summary>
 internal static class MirrorSetup
 {
     /// <summary> The setup for a pair's companion, from the code its owner shares with the user; empty when they share none. </summary>
@@ -520,11 +474,7 @@ internal static class MirrorSetup
     }
 }
 
-/// <summary>
-/// The name a pair's companion goes by on the user's screen. Its own, when nothing here has that name; otherwise one
-/// made of its first name and its owner's, so two pairs' "Companion One" never meet, nor one of them and the user's
-/// own. Like any companion's name it is shaped like a player's, which Glamourer and Penumbra need.
-/// </summary>
+/// <summary> The name a pair's companion goes by on the user's screen. </summary>
 internal static class MirrorNames
 {
     /// <summary> The name to show it by, or empty when every name it could have is taken. </summary>

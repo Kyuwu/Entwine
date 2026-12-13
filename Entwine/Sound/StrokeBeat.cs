@@ -2,12 +2,7 @@ using System;
 
 namespace Entwine.Sound;
 
-/// <summary>
-/// One plap a stroke: watches how deep the plug is, frame by frame, and tells when a stroke reaches its deepest point,
-/// where the bodies meet, after coming in over enough of a way and fast enough. However short the stroke and wherever
-/// in the socket it turns, so the plaps go with the bodies, at the pace whatever it is. Held still, or barely moving,
-/// it tells nothing. No game types.
-/// </summary>
+/// <summary> One plap a stroke: watches how deep the plug is, frame by frame. </summary>
 internal sealed class StrokeBeat
 {
     /// <summary> Over how many seconds the depth is smoothed, so the bones' own small shakes are no strokes. </summary>
@@ -28,7 +23,7 @@ internal sealed class StrokeBeat
     /// <summary> Forgets the strokes so far: the plug came out, or the mode ended. </summary>
     public void Reset() => started = false;
 
-    /// <summary> Once a frame with how deep the plug is, in metres. Returns how hard the stroke that just reached its deepest point was, 0 to 1; 0 when none did. </summary>
+    /// <summary> Once a frame with how deep the plug is, in metres. </summary>
     public float Step(float raw, float dt)
     {
         if (dt <= 0f || !float.IsFinite(raw))
@@ -46,7 +41,6 @@ internal sealed class StrokeBeat
         speed = (depth - last) / dt;
         last = depth;
 
-        // A new way in begins: its speed is measured afresh.
         if (was <= 0f && speed > 0f)
             fastest = 0f;
         if (speed > 0f)
@@ -55,7 +49,6 @@ internal sealed class StrokeBeat
         var hard = 0f;
         if (was > 0f && speed <= 0f && depth - lowest >= LeastWay && fastest >= LeastSpeed && since >= LeastApart)
         {
-            // As deep as this stroke goes: the bodies meet.
             hard = Smooth((fastest - LeastSpeed) / (FullSpeed - LeastSpeed));
             (lowest, since) = (depth, 0f);
         }

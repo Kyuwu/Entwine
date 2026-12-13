@@ -7,22 +7,15 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A mailbox that lives in memory, with the same rule as the real one: whoever writes a box first is the only
-/// one who may write it again. It can also be made to go silent, to say no, or to meddle with what passes through it.
-/// With <see cref="Online"/> set it also counts who is online, as a newer mailbox does; left null it is an older one.
-/// </summary>
+/// <summary> A mailbox that lives in memory, with the same rule as the real one: whoever writes a box first is the only one who may write it again. </summary>
 internal sealed class MemoryMailbox : IMailbox, IOnlineCount, ILiveMail
 {
-    /// <summary> True: it carries live boxes, as a newer mailbox does. Left false it is an older one, which is never asked for any. </summary>
+    /// <summary> True: it carries live boxes, as a newer mailbox does. </summary>
     public bool Live { get; set; }
 
     public bool CarriesLive => Live;
 
-    /// <summary>
-    /// The mailbox's own clock, in milliseconds, for live boxes: with one, a read says how long ago each live box was
-    /// written, and one not written for <see cref="LiveLasts"/> is gone, as on the real mailbox.
-    /// </summary>
+    /// <summary> The mailbox's own clock, in milliseconds, for live boxes: with one. </summary>
     public Func<long>? Clock { get; set; }
 
     public static readonly TimeSpan LiveLasts = TimeSpan.FromSeconds(20);
@@ -74,7 +67,7 @@ internal sealed class MemoryMailbox : IMailbox, IOnlineCount, ILiveMail
     /// <summary> Lets a test stand in the middle: gets the kind, the address and the stored bytes, returns what the reader is given. </summary>
     public Func<MailKind, string, byte[], byte[]>? OnRead;
 
-    /// <summary> Lets a test answer a write in the mailbox's place: gets the kind and the address, and what it returns is the answer, with nothing stored. Null: as usual. </summary>
+    /// <summary> Lets a test answer a write in the mailbox's place: gets the kind and the address, and what it returns is the answer, with nothing stored. </summary>
     public Func<MailKind, string, PutResult?>? PutAnswer;
 
     private static string Key(MailKind kind, string address) => $"{kind}/{address}";
@@ -107,7 +100,7 @@ internal sealed class MemoryMailbox : IMailbox, IOnlineCount, ILiveMail
         return Task.FromResult(PutResult.Stored);
     }
 
-    /// <summary> Like the real mailbox: a read that asks to be held is kept until one of its boxes is written. Off, it answers at once. </summary>
+    /// <summary> Like the real mailbox: a read that asks to be held is kept until one of its boxes is written. </summary>
     public bool Holds;
 
     /// <summary> How many reads are being held right now. </summary>
@@ -142,7 +135,6 @@ internal sealed class MemoryMailbox : IMailbox, IOnlineCount, ILiveMail
             lock (gate)
                 change = written.Task;
 
-            // What is left of the hold is worked out once: worked out a second time, it could already be below nothing.
             var read = Look(kind, addresses, have, cancel);
             var left = hold - held.Elapsed;
             if (read == null || read.Found.Count > 0 || !Holds || left < TimeSpan.FromMilliseconds(1))
@@ -155,7 +147,6 @@ internal sealed class MemoryMailbox : IMailbox, IOnlineCount, ILiveMail
             }
             catch (TimeoutException)
             {
-                // Nothing was written in time: the next look says so.
             }
             finally
             {
@@ -182,7 +173,6 @@ internal sealed class MemoryMailbox : IMailbox, IOnlineCount, ILiveMail
                 if (!boxes.TryGetValue(Key(kind, address), out var box))
                     continue;
 
-                // A live box says how old it is, and is gone when it was not written for a while.
                 if (kind == MailKind.Live && Clock != null)
                 {
                     var age = Clock() - (writtenAt.TryGetValue(Key(kind, address), out var at) ? at : 0);

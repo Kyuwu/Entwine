@@ -7,28 +7,9 @@ using System.Threading.Tasks;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Every suite of offline checks, and the two ways to run them all.
-///
-/// Side by side, which is what running the program without a word does: the suites are dealt out over a few
-/// processes of this same program, which run at once; when all are through, their lines are printed suite by suite in
-/// the order they always had, followed by the same two summary lines. Nothing is left out and nothing is run twice:
-/// the count at the end is the count of the one-after-another run.
-///
-/// One after another in this process ("serial"): as it was before. For telling whether a difference comes from
-/// running side by side, and for a debugger.
-/// </summary>
-/// <remarks>
-/// Processes, not threads: the plugin's code keeps a few things for the whole process (the timing knobs of pairing
-/// and toys, a counter of hands made), so two suites in one process at the same time could get in each other's way.
-/// Which suite runs in which process is fixed here, and within a process the suites keep their order, so a run gives
-/// the same lines every time. A check that prints numbers which depend on how many hands were made before it may
-/// print slightly different ones than in the serial run; it passes or fails the same.
-/// </remarks>
+/// <summary> Every suite of offline checks, and the two ways to run them all. </summary>
 internal static class Suites
 {
-    /// <param name="Group"> Which count of the summary line it belongs to, by place in <see cref="Groups"/>. </param>
-    /// <param name="Process"> Which of the processes runs it when they run side by side. </param>
     internal sealed record Suite(string Name, Action<T> Run, int Group, int Process);
 
     private static readonly string[] Groups =
@@ -38,9 +19,6 @@ internal static class Suites
         "around the engine", "intimate mode",
     ];
 
-    // The processes, by what makes each one long: the twist scan (about 40 s by itself, which is how long the whole
-    // run takes), the act wrist scan (about 24 s), everything that waits on a clock or a server (about 26 s, most
-    // of it waiting), and all the rest (about 28 s).
     private const int Twist = 0, Wrists = 1, Waiting = 2, Rest = 3, Processes = 4;
 
     public static readonly Suite[] All =
@@ -62,6 +40,7 @@ internal static class Suites
         new("TwistTests", TwistTests.Run, 2, Twist),
         new("PairRuleTests", PairRuleTests.Run, 2, Rest),
         new("FingerSteadyTests", FingerSteadyTests.Run, 2, Rest),
+        new("FingerShapeTests", FingerShapeTests.Run, 2, Rest),
         new("RingTwistTests", RingTwistTests.Run, 2, Wrists),
         new("KeepClearTests", KeepClearTests.Run, 2, Rest),
         new("StayTests", StayTests.Run, 2, Rest),
@@ -120,27 +99,22 @@ internal static class Suites
         new("SoundTests", SoundTests.Run, 13, Rest),
         new("EnteringTests.RunMouthSteady", EnteringTests.RunMouthSteady, 13, Waiting),
         new("EnteringTests.RunJoin", EnteringTests.RunJoin, 13, Rest),
+        new("EnteringTests.RunInside", EnteringTests.RunInside, 13, Rest),
         new("PaceTests", PaceTests.Run, 13, Waiting),
         new("CueTests", CueTests.Run, 13, Waiting),
         new("ClimaxPlanTests", ClimaxPlanTests.Run, 13, Waiting),
 
-        // Sync, with and without intimate mode.
         new("LoopSyncTests", LoopSyncTests.Run, 13, Waiting),
-        // Line up.
         new("LineUpTests", LineUpTests.Run, 13, Waiting),
     ];
 
-    // What a process that runs some of the suites prints around each, for the one that started it. No check's line begins like this.
     private const string Begins = "\u0001suite ";
     private const string Ends = "\u0001done ";
 
     /// <summary> Suites that another suite runs as part of itself, and so have no line of their own in <see cref="All"/>. </summary>
     private static readonly string[] RunByAnother = ["CompanionMoreTests", "HoldWristTests", "FacingProbe"];
 
-    /// <summary>
-    /// Suites that exist but are not in <see cref="All"/>: any class here with a Run that takes the counter of checks.
-    /// A suite added without a line above would otherwise never run, and nobody would notice the missing checks.
-    /// </summary>
+    /// <summary> Suites that exist but are not in <see cref="All"/>: any class here with a Run that takes the counter of checks. </summary>
     private static List<string> NotListed()
     {
         var listed = new HashSet<System.Reflection.MethodInfo>(All.Select(suite => suite.Run.Method));
@@ -293,7 +267,6 @@ internal static class Suites
 
             if (!got.Ended)
             {
-                // Its process stopped before the suite was through: that is a failure, whatever it had counted so far.
                 Console.WriteLine($"FAIL  {suite.Name}: its process ended before the suite was through (exit code {codes[suite.Process]})");
                 got.Failed++;
             }

@@ -6,10 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Moves one arm of a made-up body the way an animation does: the upper arm swings at the shoulder, the forearm
-/// bends at the elbow, the hand rolls and bends at the wrist, and everything hanging on them follows.
-/// </summary>
+/// <summary> Moves one arm of a made-up body the way an animation does: the upper arm swings at the shoulder. </summary>
 internal sealed class ArmMover
 {
     private const float Rad = MathF.PI / 180f;
@@ -45,11 +42,6 @@ internal sealed class ArmMover
     }
 
     /// <summary> All in degrees, zero being the arm hanging as it was made. </summary>
-    /// <param name="raise"> The upper arm swings forward and up. </param>
-    /// <param name="outward"> The upper arm swings away from the body. </param>
-    /// <param name="bend"> The elbow closes, bringing the hand forward and up. </param>
-    /// <param name="roll"> The hand turns about the forearm. </param>
-    /// <param name="flex"> The wrist bends. </param>
     public void Pose(float raise, float outward, float bend, float roll, float flex)
     {
         var atShoulder = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, sign * outward * Rad) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -raise * Rad);
@@ -75,10 +67,7 @@ internal sealed class ArmMover
     }
 }
 
-/// <summary>
-/// Hands held while a body plays an emote: the arm under the hold moves fast and far, and the held hands have to
-/// follow it without jumping about.
-/// </summary>
+/// <summary> Hands held while a body plays an emote: the arm under the hold moves fast and far, and the held hands have to follow it without jumping about. </summary>
 internal static unsafe class EmoteTests
 {
     private const float Degrees = 180f / MathF.PI;
@@ -91,21 +80,18 @@ internal static unsafe class EmoteTests
 
     internal static readonly (string Name, Emote Move)[] Emotes =
     [
-        // The hand comes up to the mouth and goes down again, turning as it does.
         ("eating", s =>
         {
             var bite = 0.5f - 0.5f * MathF.Cos(s * 2f * MathF.PI / 1.4f);
             return (15f + 30f * bite, 8f, 35f + 105f * bite, -70f * bite, 15f * MathF.Sin(s * 5f));
         }),
 
-        // The arm goes up beside the head and the hand waves.
         ("waving", s =>
         {
             var up = DeformMath.SmoothStep(0f, 0.6f, s);
             return (20f * up, 95f * up, 95f * up + 12f * MathF.Sin(s * 9f) * up, 40f * MathF.Sin(s * 11f) * up, 20f * MathF.Sin(s * 9f) * up);
         }),
 
-        // Both arms swing like a dance: wide, fast, and all joints at once.
         ("dancing", s => (
             40f + 55f * MathF.Sin(s * 3.1f),
             35f + 30f * MathF.Sin(s * 2.3f + 1f),
@@ -113,7 +99,6 @@ internal static unsafe class EmoteTests
             60f * MathF.Sin(s * 3.7f + 0.5f),
             25f * MathF.Sin(s * 5.9f))),
 
-        // A slow stretch through everything an arm can do.
         ("stretching", s => (
             70f + 80f * MathF.Sin(s * 0.9f),
             45f + 45f * MathF.Sin(s * 0.7f + 2f),
@@ -128,17 +113,13 @@ internal static unsafe class EmoteTests
             Held(t, name, move, both: false);
         Held(t, "both dancing", Emotes[2].Move, both: true);
 
-        // The game does not run at 60 frames a second for everybody.
         Held(t, "both dancing at 30 frames a second", Emotes[2].Move, both: true, fps: 30f);
         Held(t, "both dancing at 144 frames a second", Emotes[2].Move, both: true, fps: 144f);
 
         SetupArrivesAgain(t);
     }
 
-    /// <summary>
-    /// A pair's setup comes in as a fresh copy whenever they change anything in it. Hands that are being held
-    /// stay held through that.
-    /// </summary>
+    /// <summary> A pair's setup comes in as a fresh copy whenever they change anything in it. </summary>
     private static void SetupArrivesAgain(T t)
     {
         using var one = FakeCharacter.WithSockets(Vector3.Zero, 0f);
@@ -155,7 +136,6 @@ internal static unsafe class EmoteTests
         {
             if (k % 10 == 0)
             {
-                // The same setup again, as new objects, with a slider moved.
                 var fresh = CharacterSetup.CreateDefault("Two");
                 foreach (var hand in fresh.Hands!)
                     hand.FingerCurl = 0.5f + 0.05f * (k / 10);
@@ -172,7 +152,6 @@ internal static unsafe class EmoteTests
             world.Notes.Count(n => n.Contains(" takes ")) == takes && world.Notes.All(n => !n.Contains("lets go")) && worst < 0.0005f);
         t.Check("a pair's setup arriving again: and the new values are in use", second.Hands.All(h => MathF.Abs(h.Setup.FingerCurl - 0.75f) < 1e-4f));
 
-        // Other bones under the same name is another part: that one does start over.
         var other = CharacterSetup.CreateDefault("Two");
         other.Hands![0].End = other.Hands[1].End;
         var kept = second.Hands[0];
@@ -180,8 +159,6 @@ internal static unsafe class EmoteTests
         world.Frame();
         t.Check("a pair's setup arriving again: a hand moved to other bones starts over", !ReferenceEquals(second.Hands[0], kept));
 
-        // They switch their other hand off. What they send holds the parts that are on, so the list is one hand
-        // shorter and the held hand now comes first in it. It stays held all the same.
         var held = second.Hands.First(h => h.Setup.Upper == "j_ude_a_l");
         takes = world.Notes.Count(n => n.Contains(" takes "));
         var letsGo = world.Notes.Count(n => n.Contains("lets go"));
@@ -215,12 +192,9 @@ internal static unsafe class EmoteTests
 
     private static void Held(T t, string name, Emote move, bool both, float fps = 60f)
     {
-        // What counts is how fast a bone goes, so a frame twice as long may hold twice the turn.
         var per = 60f / fps;
         var seen = Watch(name, move, both, verbose: false, fps);
 
-        // Without a hold nothing is written and every check below passes by itself. The hands hold before the
-        // emote starts, and an arm has hardly moved in its first 0.15 seconds, so they must still hold then.
         t.Check($"emote, {name}: the hands are held as it starts (for its first {seen.Lead / fps:F2} s without a break, {seen.Held:P0} of the time in all)",
             seen.Lead >= (int)(0.15f * fps));
         t.Check($"emote, {name}: no bone of a held arm flicks one way and back ({seen.Flicks} times in {seen.Frames} frames)", seen.Flicks == 0);
@@ -229,7 +203,6 @@ internal static unsafe class EmoteTests
         t.Check($"emote, {name}: everything stays a valid number", seen.Finite);
     }
 
-    // Lead: the frames from the start in which the hands held, up to the first in which they did not.
     private readonly record struct Seen(int Frames, int Flicks, float WorstTurn, float WorstExtra, float WorstShift, float Held, int Lead, bool Finite);
 
     private static readonly string[] Watched = ["j_ude_a", "j_ude_b", "n_hte", "j_te", "j_naka_a", "j_hito_b"];
@@ -242,8 +215,6 @@ internal static unsafe class EmoteTests
         var first = world.Add(one, "One");
         var second = world.Add(two, "Two");
 
-        // As in the game where this was seen: one right hand and one left hand, and a hold that is allowed to
-        // stretch a long way before it lets go.
         foreach (var hand in first.Setup.Hands!)
         {
             hand.GrabDistance = 0.6f;
@@ -298,7 +269,6 @@ internal static unsafe class EmoteTests
         {
             var s = k / fps;
 
-            // An emote starts from the pose the body was in, as the game blends into it.
             var into = DeformMath.SmoothStep(0f, 0.4f, s);
             var (raise, outward, bend, roll, flex) = move(s);
             mine.Pose(raise * into, outward * into, bend * into, roll * into, flex * into);
@@ -308,14 +278,11 @@ internal static unsafe class EmoteTests
                 theirs.Pose(r2 * into, o2 * into, b2 * into, l2 * into, f2 * into);
             }
 
-            // The other body idles: it sways and turns a little.
             var sway = k * per;
             two.Place(new Vector3(-0.60f + 0.015f * MathF.Sin(sway * 0.13f), 0.004f * MathF.Sin(sway * 0.09f), 0.012f * MathF.Sin(sway * 0.07f)), 4f * MathF.Sin(sway * 0.05f), 1f);
             world.Frame(1f / fps);
             Read(now, nowIn);
 
-
-            // How much the animation itself moved the two arms this frame: the hold cannot be calmer than that.
             float movedTurn = 0f, movedShift = 0f;
             for (var i = 0; i < count; i++)
             {
@@ -337,7 +304,6 @@ internal static unsafe class EmoteTests
                 var turn = Quaternion.Normalize(now[i].Rot * Quaternion.Conjugate(last[i].Rot));
                 var shift = Vector3.Distance(last[i].Pos, now[i].Pos);
 
-                // A flick: a real turn one frame, and most of it taken back the next.
                 var over = Turned(Quaternion.Identity, Quaternion.Normalize(turn * lastTurn[i]));
                 var flick = angle > 6f * per && lastAngle[i] > 6f * per && over < 0.4f * (angle + lastAngle[i]);
                 if (flick)

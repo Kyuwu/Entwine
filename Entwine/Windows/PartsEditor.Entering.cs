@@ -5,12 +5,6 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-// The Intimate card: everything about being entered and entering for one character, in one place (Deform/Entering.cs,
-// SocketReactions.cs, Intimate.cs). Only with adult content on, and for a body that may take part in it. What its
-// sockets do by themselves is switched here for all of its sockets at once; how far each opens stays with the socket.
-// So is whether its ready-made plugs bend out of a body's way while in no socket (PlugFree.cs).
-// On the user's own card also intimate mode (Intimate.IntimateService): its switch, and whether this body takes part
-// in its climax.
 internal sealed partial class PartsEditor
 {
     private static readonly string[] FaceChoices = BuildFaceChoices();
@@ -27,7 +21,7 @@ internal sealed partial class PartsEditor
     /// <summary> True when the Intimate card is shown for this character: adult content on, and a body that takes part in it (or one not here to tell). </summary>
     private bool IntimateShown(SceneMember? member) => Config.AdultContent && member?.Runtime.NoAdult != true;
 
-    /// <summary> The card. Called with the deformer's gate held. </summary>
+    /// <summary> The card. </summary>
     private void DrawIntimateCard(CharacterSetup setup, bool mine)
     {
         var sockets = (setup.Sockets ?? []).FindAll(s => s != null);
@@ -41,23 +35,18 @@ internal sealed partial class PartsEditor
         Ui.Icon(FontAwesomeIcon.Fire, Theme.Pink);
         ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Intimate");
+        ImGui.TextUnformatted(mine ? "My body" : "Intimate");
         Ui.Help(mine
-            ? "Intimate mode, and what this body does by itself while something is in it. Seen the same by pairs who have adult content on."
+            ? "What your body does by itself while something is in it. Seen the same by pairs who have adult content on."
             : "What this body does by itself while something is in it. Seen the same by pairs who have adult content on.");
         Ui.RowLine();
 
-        // Intimate mode, on the user's own card only: its switch, and with it on what this body shows of the climax.
-        // Another character's card has none of it; its setup takes part as a new one does.
-        if (mine)
+        if (mine && Config.IntimateMode)
         {
-            DrawModeRow();
-            if (Config.IntimateMode)
-                DrawClimaxRows(setup);
+            DrawClimaxRows(setup);
             Ui.RowLine();
         }
 
-        // The body: each a single slider, where 0 is off.
         Ui.Section("Body");
         var reacts = LevelRow("react", "Body reacts", "Back arches, head tilts, toes curl. 0 is off.",
             setup.Reacts, setup.ReactStrength, CharacterSetup.MaxReactStrength);
@@ -76,7 +65,6 @@ internal sealed partial class PartsEditor
             Config.Save();
         }
 
-        // The face round a plug in the mouth, on any character's card with intimate mode on, while a mouth is switched on to take one.
         if (Config.IntimateMode && sockets.Exists(s => s.Enabled && s.Template == PartTemplates.Mouth))
         {
             var mouthFace = setup.MouthFace;
@@ -87,7 +75,6 @@ internal sealed partial class PartsEditor
             }
         }
 
-        // Its ready-made plugs, all at once: whether they bend out of a body's way while in no socket (PlugFree.cs).
         var bending = (setup.Plugs ?? []).FindAll(p => p != null && PartTemplates.BendsFree(p));
         if (bending.Count > 0)
         {
@@ -101,7 +88,6 @@ internal sealed partial class PartsEditor
             }
         }
 
-        // The sockets, all at once.
         Ui.RowLine();
         Ui.Section("Opening");
         if (sockets.Count == 0)
@@ -120,6 +106,30 @@ internal sealed partial class PartsEditor
                 opening.ForEach(s => s.AutoOpen = spread);
                 Config.Save();
             }
+
+            var fitting = opening.FindAll(s => SurfaceRules.HasEdge(s.Template));
+            if (fitting.Count > 0)
+            {
+                ImGui.BeginDisabled(!spread);
+                var fits = fitting.TrueForAll(s => s.OpenToFit);
+                if (Ui.SwitchRow("As wide as what is in", "A vagina or anus spreads as wide as the penis or toy in it is thick. Off, it opens a set amount.", ref fits))
+                {
+                    fitting.ForEach(s => s.OpenToFit = fits);
+                    Config.Save();
+                }
+
+                if (fits)
+                {
+                    var wide = fitting[0].FitWidth * 100f;
+                    if (Ui.SliderRow("How wide", "100 % is just as wide as what is in. Less is tighter, more is looser.", ref wide,
+                            CharacterSetup.MinFitWidth * 100f, CharacterSetup.MaxFitWidth * 100f, "%.0f %%", out var settled))
+                        fitting.ForEach(s => s.FitWidth = Math.Clamp(wide / 100f, CharacterSetup.MinFitWidth, CharacterSetup.MaxFitWidth));
+                    if (settled)
+                        Config.Save();
+                }
+
+                ImGui.EndDisabled();
+            }
         }
 
         var bulge = LevelRow("bulge", "Bulge", "Belly, or throat, bulges where the tip is. 0 is off.",
@@ -137,41 +147,7 @@ internal sealed partial class PartsEditor
         Ui.EndCard();
     }
 
-    /// <summary>
-    /// Intimate mode's own switch, and beside it the way to the rest of its settings: they are set once and left
-    /// alone, so they are a page of the settings.
-    /// </summary>
-    private void DrawModeRow()
-    {
-        var on = Config.IntimateMode;
-        var gap = 4f * S;
-        Ui.BeginRow("Intimate mode", "Starts by itself once a penis goes in. A small menu then sets the pace and the climax, for both of you.",
-            ImGui.GetFrameHeight() + gap + Ui.SwitchSize.X);
-        if (Ui.IconButton("intimate-settings", FontAwesomeIcon.Cog, "Its look, the climax and what your partner gets: Settings, Intimate."))
-            plugin.OpenSettings(SettingsWindow.Page.Intimate);
-        ImGui.SameLine(0f, gap);
-        if (Ui.Switch("##mode", ref on))
-        {
-            Config.IntimateMode = on;
-            Config.Save();
-        }
-
-        Ui.EndRow();
-
-        // Switched on is not yet going on: it waits for a penis to go in.
-        if (on && plugin.Intimate is { } intimate)
-        {
-            var (running, with) = intimate.Status;
-            ImGui.TextColored(running ? Theme.Pink : Theme.Faint, running
-                ? (with.Length > 0 ? $"Going on with {with}." : "Going on.")
-                : "Waiting: it starts by itself once a penis goes in.");
-        }
-    }
-
-    /// <summary>
-    /// How much this body shows of the climax of intimate mode, and whether its face shows it. One slider as for the
-    /// body's other reactions: 0 is off (it takes no part), 100 % as it comes.
-    /// </summary>
+    /// <summary> How much this body shows of the climax of intimate mode, and whether its face shows it. </summary>
     private void DrawClimaxRows(CharacterSetup setup)
     {
         var climax = LevelRow("climax", "Climax", "How much this body shows of the climax: a plug pumps, an entered body trembles and opens. 0 is off: it only keeps the pace.",
@@ -179,7 +155,6 @@ internal sealed partial class PartsEditor
         if (climax is { } c)
             (setup.Climax, setup.ClimaxStrength) = (c > 0f, c > 0f ? c : setup.ClimaxStrength);
 
-        // The face is a part of it: without the one there is none of the other.
         if (!setup.Climax)
             return;
 
@@ -191,10 +166,7 @@ internal sealed partial class PartsEditor
         }
     }
 
-    /// <summary>
-    /// One slider for something that can be off or more or less: 0 is off, 100 % usual. Shows 0 while it is off.
-    /// Returns the new level when it changed (0 for off), else null; saves once let go.
-    /// </summary>
+    /// <summary> One slider for something that can be off or more or less: 0 is off, 100 % usual. </summary>
     private float? LevelRow(string id, string label, string help, bool on, float level, float most)
     {
         ImGui.PushID(id);

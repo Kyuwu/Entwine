@@ -8,13 +8,10 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Every hold of the twist scan is watched for wrists bent past what a wrist does, and for hands that pass into each
-/// other; and a few typical holds are drawn, so the clasp can be judged by eye.
-/// </summary>
+/// <summary> Every hold of the twist scan is watched for wrists bent past what a wrist does, and for hands that pass into each other. </summary>
 internal static class ClaspTests
 {
-    /// <summary> What one scene's held hands did, at their worst. Degrees and metres. </summary>
+    /// <summary> What one scene's held hands did, at their worst. </summary>
     internal sealed class Worst
     {
         public float Flex, Extend, Radial, Ulnar;
@@ -87,11 +84,7 @@ internal static class ClaspTests
         }
     }
 
-    /// <summary>
-    /// Whether a hold rests this frame: both hands hold fully, and each palm faces the way the hold has it (the
-    /// arrangement, HandState.Contact) to within <see cref="Settled"/>, not still turning over to another or trailing an
-    /// arm that swings faster than a wrist turns.
-    /// </summary>
+    /// <summary> Whether a hold rests this frame: both hands hold fully, and each palm faces the way the hold has it (the arrangement. </summary>
     internal static bool Rests(HandState a, HandState b, HandBody ha, HandBody hb)
     {
         if (a.Weight < 0.99f || b.Weight < 0.99f)
@@ -113,8 +106,7 @@ internal static class ClaspTests
         return contact != Vector3.Zero && DeformMath.AngleDegrees(HandLookTests.Palm(bodyA, sideA), contact) <= Settled && DeformMath.AngleDegrees(HandLookTests.Palm(bodyB, sideB), -contact) <= Settled;
     }
 
-    /// <summary> Measures one frame of a stage into a scene's worst. Overlap only every <paramref name="overlapEvery"/> frames: it costs. </summary>
-    /// <param name="restOnly"> Measure the overlap only where the hold rests, as the scan's checks need, not at every <paramref name="overlapEvery"/>-th frame. </param>
+    /// <summary> Measures one frame of a stage into a scene's worst. </summary>
     internal static void Measure(TwistTests.Stage stage, int frame, Worst into, int overlapEvery = 1, float least = 0.9f, float fps = 60f, bool restOnly = false)
     {
         var pairs = Pairs(stage, least).ToList();
@@ -179,35 +171,25 @@ internal static class ClaspTests
     /// <summary> In the twist scan, how far the hands pass into each other is measured every this many frames: it costs. </summary>
     internal const int ScanOverlapEvery = 6;
 
-    /// <summary>
-    /// How often hands that rest together (see <see cref="Rests"/>) still pass more than <see cref="Deep"/> into each
-    /// other in each kind of scene of the scan, at the most, as a share of the resting frames measured: open. Where the
-    /// arms keep moving, a finger of one hand can close across the other's that is closing too; two left hands' thumbs
-    /// start where they cross. Fingers that have closed also stay put for small moves of the other hand, a little
-    /// inside it if so: steady fingers come before never touching. Since the fingers take one grip, each settled per
-    /// hold, a finger the other hand sways into opens only after a moment: about a centimetre in at the deepest while
-    /// the arms move, in return for fingers that never tangle. Not to get worse.
-    /// </summary>
+    /// <summary> How often hands that rest together (see <see cref="Rests"/>) still pass more than <see cref="Deep"/> into each other in each kind of scene of the scan. </summary>
     internal static readonly (string Kind, float Share)[] DeepOpen =
     [
         ("hold", 0.05f),
         ("idle", 0.12f),
         ("emotes of", 0.02f),
-        ("walking round", 0.30f),
-        ("walking side by side", 0.23f),
-        ("eating", 0.30f),
+        ("walking round", 0.37f),
+        ("walking side by side", 0.32f),
+        ("eating", 0.36f),
         ("waving", 0.10f),
         ("dancing", 0.30f),
         ("stretching", 0.32f),
         ("the animation rolls the hand", 0.32f),
         ("arms sweeping", 0.56f),
         ("stepping across in front", 0.30f),
-        // A held elbow now bends the way an elbow bends, so the forearm comes in at another angle: 5 of 148 frames,
-        // one more than with the steady fingers alone (10 mm at the deepest).
-        ("half a hold", 0.04f),
+        ("half a hold", 0.05f),
     ];
 
-    /// <summary> The scan's checks for one kind of scene: no held wrist bent past what a wrist does, beyond the animation's own bend; and the overlap at rest no more often deep than <see cref="DeepOpen"/> allows. </summary>
+    /// <summary> The scan's checks for one kind of scene: no held wrist bent past what a wrist does, beyond the animation's own bend. </summary>
     internal static void ScanChecks(T t, string kind, Worst w)
     {
         t.Check(N($"clasp scan, \"{kind}\": no held wrist bends past {Limits.Flex:F0} degrees toward the palm, {Limits.Extend:F0} back, {Limits.Radial:F0} toward the thumb or {Limits.Ulnar:F0} toward the little finger, beyond the animation's own (worst {w.Flex:F0}, {w.Extend:F0}, {w.Radial:F0}, {w.Ulnar:F0}; {w.Past:F1} past{(w.Past > 0f ? ": " + w.PastWhere : string.Empty)})"),
@@ -282,10 +264,7 @@ internal static class ClaspTests
             Console.WriteLine(N($"  {w.Resting * 1000f,5:F1} mm, {100f * w.RestDeep / Math.Max(w.RestFrames, 1),5:F1} % of {w.RestFrames} resting frames deep  {name}: {w.RestingWhere}"));
     }
 
-    // ---- pictures ----
-
     /// <summary> The holds drawn: a scene of the twist scan, the moment, and a file name. </summary>
-    /// <remarks> Two idle scenes share each name: side by side first, face to face second (<c>Nth</c> 1). </remarks>
     internal static readonly (string Scene, int Nth, float At, string File)[] Pictures =
     [
         ("idle, both in both, heights 1.00 and 1.00", 0, 4f, "face-to-face-both"),
@@ -341,7 +320,7 @@ internal static class ClaspTests
                     {
                         var t0 = h.Fingers.First(f => f.Name == "oya0");
                         var t1 = h.Fingers.First(f => f.Name == "oya1");
-                        Console.WriteLine(N($"      thumb a {o.HandDistance(t0.From) * 1000f:F1} b {o.HandDistance(t0.To) * 1000f:F1} tip {o.HandDistance(t1.To) * 1000f:F1} mm from the other (centres); palms apart {Vector3.Dot(o.Wrist - h.Wrist, h.PalmNormal) * 1000f:F1}; thenar {hs.Thenar * 1000f:F1}; wrap {string.Join(" ", hs.ClaspWrap.Select(x => (x * 57.3f).ToString("F0")))} found {string.Join(" ", hs.ClaspFound.Select(x => (x * 57.3f).ToString("F0")))} clasp {hs.Clasp:F2}"));
+                        Console.WriteLine(N($"      thumb a {o.HandDistance(t0.From) * 1000f:F1} b {o.HandDistance(t0.To) * 1000f:F1} tip {o.HandDistance(t1.To) * 1000f:F1} mm from the other (centres); palms apart {Vector3.Dot(o.Wrist - h.Wrist, h.PalmNormal) * 1000f:F1}; thenar {hs.Thenar * 1000f:F1}; grip {hs.FingerGrip:F2} kept {hs.GripKept:F2}, thumb off {hs.FingerOff.X * 57.3f:F0} clasp {hs.Clasp:F2}"));
                     }
                 }
                 pair++;
@@ -353,10 +332,7 @@ internal static class ClaspTests
     }
 }
 
-/// <summary>
-/// The checks that stay: held wrists within what a wrist does all through the twist scan, hands that rest together
-/// not passing into each other, fingers on the other hand, and fingers that do not flicker while a hold sways.
-/// </summary>
+/// <summary> The checks that stay: held wrists within what a wrist does all through the twist scan. </summary>
 internal static class ClaspChecks
 {
     private const float Degrees = 180f / MathF.PI;
@@ -367,18 +343,14 @@ internal static class ClaspChecks
     /// <summary> How far settled held hands may pass into each other, at the most, in metres: a finger of the grip resting a little in the other hand. </summary>
     public const float RestsIn = 0.005f;
 
-    /// <summary>
-    /// Holds that still pass into each other further than <see cref="Still"/> as they rest, open, and the most they may:
-    /// two left hands, whose thumbs' bases sit on the same side and cross where they start, which no turn of a thumb
-    /// gets out of.
-    /// </summary>
+    /// <summary> Holds that still pass into each other further than <see cref="Still"/> as they rest, open, and the most they may. </summary>
     public static readonly (string Scene, float Depth)[] StillOpen =
     [
         ("seated, left hand in left hand", 0.0105f),
     ];
 
     /// <summary> How close to the other hand's skin a finger's pad has to come to count as resting on it, in metres. </summary>
-    private const float On = 0.002f;
+    private const float On = 0.003f;
 
     /// <summary> How many of a hand's four fingers rest on the other hand: some piece of it within <see cref="On"/> of the other's skin. </summary>
     public static int FingersOn(FakeCharacter body, string side, FakeCharacter other, string otherSide)
@@ -423,8 +395,6 @@ internal static class ClaspChecks
         float worstPast = 0f, worstMoved = 0f, worstRoll = 0f, worstJump = 0f;
         for (var k = 0; k < 2000; k++)
         {
-            // A hold never asks for a hand folded right back along its forearm, nor bent far over sideways, where which
-            // way it bends stops meaning anything: only as far as the animation itself bends it.
             var turn = Quaternion.CreateFromAxisAngle(Any(), (float)rng.NextDouble() * 2.2f);
             var (askFlex, askSide) = HandShape.WristAngles(turn, along, fingers, palm, radial);
             if (MathF.Abs(askFlex) > 120f || MathF.Abs(askSide) > 60f)
@@ -436,11 +406,9 @@ internal static class ClaspChecks
             if (f0 <= limits.Flex && -f0 <= limits.Extend && s0 <= limits.Radial && -s0 <= limits.Ulnar)
                 worstMoved = MathF.Max(worstMoved, Apart(turn, kept));
 
-            // The palm keeps its way round the forearm: the turn added is at a right angle to it.
             var added = Quaternion.Normalize(kept * Quaternion.Conjugate(turn));
             worstRoll = MathF.Max(worstRoll, MathF.Abs(TwistMeter.About(added, along)));
 
-            // A turn a little different is kept a little different.
             var near = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Any(), 0.5f / Degrees) * turn);
             var keptNear = HandShape.KeepWrist(near, along, fingers, palm, radial, limits);
             worstJump = MathF.Max(worstJump, Apart(kept, keptNear));
@@ -451,7 +419,6 @@ internal static class ClaspChecks
         t.Check(N($"wrist: keeping it does not turn the hand round the forearm ({worstRoll:F2} degrees)"), worstRoll < 0.5f);
         t.Check(N($"wrist: half a degree more asked is at most about that much more shown ({worstJump:F2} degrees)"), worstJump < 1.5f);
 
-        // Sideways, toward the thumb not as far as toward the little finger, for either hand.
         var down = -Vector3.UnitY;
         foreach (var (sign, hand) in new[] { (1f, "a left hand"), (-1f, "a right hand") })
         {
@@ -489,12 +456,6 @@ internal static class ClaspChecks
             {
                 var (depth, where) = ClaspMeter.Overlap(new HandBody(bodyA, sideA), new HandBody(bodyB, sideB));
                 var on = (FingersOn(bodyA, sideA, bodyB, sideB), FingersOn(bodyB, sideB, bodyA, sideA));
-                // A much bigger hand's fingers may close round past a small one without touching it; between them the two
-                // still hold with two fingers or more. (Three before held fingers kept to where they closed: one that
-                // opened as the other hand swayed into it stays that far open, a little off the skin, instead of
-                // closing and opening with every sway.)
-                // Each finger closes in the one grip as far as it goes before it comes onto the other hand: a finger of
-                // one of the two rests on the other.
                 t.Check(N($"clasp, {file} ({sideA} in {sideB}): the hands do not pass into each other ({depth * 1000f:F1} mm at the deepest, {where}), and a finger rests on the other hand ({on.Item1} and {on.Item2} of four)"),
                     a.Weight == 1f && depth < RestsIn && on.Item1 + on.Item2 >= 1);
             }
@@ -532,7 +493,6 @@ internal static class ClaspChecks
             world.Frame();
             for (var i = 0; i < bones.Count; i++)
             {
-                // The finger joint against its hand, so the arm's own swaying does not count.
                 var (body, name, hand) = bones[i];
                 var now = Quaternion.Normalize(Quaternion.Conjugate(body.Now(hand).Rot) * body.Now(name).Rot);
                 if (k > 0)

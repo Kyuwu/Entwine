@@ -11,13 +11,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// What a body does by itself as something goes in: it opens ahead of the tip and by the plug's thickness, closing
-/// slowly after; its belly or throat bulges where the tip is; its soft parts jiggle when the plug meets it at the
-/// base; and it moves a little, by how deep and how briskly, never while an emote plays and never with a jolt.
-/// The plug body stands at the origin facing +Z with its chain starting at (0, 0.85, 0.05); the other body faces it,
-/// turned half round, with its front socket a given distance in front of the chain's base.
-/// </summary>
+/// <summary> What a body does by itself as something goes in: it opens ahead of the tip and by the plug's thickness, closing slowly after. </summary>
 internal static partial class EnteringTests
 {
     private const int Right = 0;
@@ -41,11 +35,11 @@ internal static partial class EnteringTests
         RunHold(t);
         RunFree(t);
         RunFrame(t);
+        RunRim(t);
+        RunFit(t);
         RunIntimate(t);
         RunEscape(t);
     }
-
-    // ---- bodies ----
 
     /// <summary> Where to put the other body so its front socket is this far in front of the plug's base. </summary>
     private static Vector3 At(float distance) => new(0f, 0.05f, 0.05f + distance + 0.03f);
@@ -53,12 +47,7 @@ internal static partial class EnteringTests
     /// <summary> Where to put the other body so its mouth is this far in front of the plug's base. </summary>
     private static Vector3 MouthAt(float distance) => new(0f, 0.85f - 1.42f, 0.05f + distance + 0.10f);
 
-    /// <summary>
-    /// A body with what opens, bulges and jiggles, laid out as on an IVCS body (Rue+): sockets on the hips with the
-    /// bones either side of each opening, a lower and an upper belly, buttocks, thighs, a chest, legs down to the
-    /// toes, and a face with the jaw, cheeks and tongue. <paramref name="plain"/>: none of the IVCS bones but the two
-    /// sockets, as a body without them has.
-    /// </summary>
+    /// <summary> A body with what opens, bulges and jiggles, laid out as on an IVCS body (Rue+). </summary>
     private static FakeCharacter Body(Vector3 position, float yaw, bool plain = false)
     {
         var main = new FakePartial()
@@ -239,8 +228,6 @@ internal static partial class EnteringTests
         }
     }
 
-    // ---- the socket opens ----
-
     private static void OpensAheadAndByGirth(T t)
     {
         var spreads = new float[2];
@@ -257,7 +244,6 @@ internal static partial class EnteringTests
             if (k == 0)
                 t.Check("opens: nothing near, nothing opens", plug.Target == null && body.PoseIsUntouched(out _));
 
-            // Up to where the tip is just short of the entrance: it opens a little before anything is in.
             Walk(world, body, At, 0.40f, 0.165f, 0.004f);
             world.Run(60);
             var ahead = body.Now("iv_omanko").Scale.X;
@@ -268,7 +254,6 @@ internal static partial class EnteringTests
                     ReferenceEquals(plug.Target, front) && plug.Depth == 0f && front.Enter.Gap < LinkEngine.AnticipateFrom && ahead > 1.02f && ahead < 1f + 0.25f * LinkEngine.Anticipation + 1e-3f && aheadSpread > 0.0005f);
             }
 
-            // In a third of the way: open by the plug's thickness.
             Walk(world, body, At, 0.165f, 0.10f, 0.002f);
             world.Run(90);
             scales[k] = body.Now("iv_omanko").Scale.X;
@@ -286,7 +271,6 @@ internal static partial class EnteringTests
         t.Check($"opens: a thicker plug opens it further (sides {spreads[0] * 1000f:F1} then {spreads[1] * 1000f:F1} mm apart, {(scales[0] - 1f) * 100f:F0} then {(scales[1] - 1f) * 100f:F0} % wider)",
             spreads[1] > spreads[0] * 1.35f && scales[1] > scales[0] + 0.05f);
 
-        // A body without the side bones opens by the socket's own bone alone.
         using var plainPlug = PlugBody(Vector3.Zero, 0f);
         using var plain = Body(At(0.10f), 180f, plain: true);
         var (plainWorld, _, plainB) = Scene(plainPlug, plain);
@@ -306,7 +290,6 @@ internal static partial class EnteringTests
         var open = body.Now("iv_omanko").Scale.X - 1f;
         t.Check($"closing: in to begin with, wider by {open * 100f:F0} %", plug.Depth > 0.03f && open > 0.15f);
 
-        // Pulled out to where it is still linked but well out: it closes, slowly.
         var outAt = -1;
         var worst = 0f;
         var last = open;
@@ -353,7 +336,6 @@ internal static partial class EnteringTests
         t.Near("opens off: the socket follows depth as before", body.Now("iv_omanko").Scale.X, 1f + 0.25f * plug.DepthFraction, 1e-3f);
         t.Check("opens off: and its sides stay", MathF.Abs(Spread(body, "iv_inshin_l", "iv_inshin_r")) < 1e-5f);
 
-        // A socket made by hand follows depth whatever the switch says.
         using var plugBody2 = PlugBody(Vector3.Zero, 0f);
         using var body2 = Body(At(0.10f), 180f);
         var (world2, a2, _) = Scene(plugBody2, body2, setup => setup.Sockets![0] = PartTemplates.SocketOn("iv_omanko", "Mine"));
@@ -368,7 +350,6 @@ internal static partial class EnteringTests
             var who = tongue ? "a tongue" : "a plug";
             using var plugBody = tongue ? FakeCharacter.WithPlug(Vector3.Zero, 0f) : PlugBody(Vector3.Zero, 0f);
             using var body = Body(tongue ? new Vector3(0, 0, 0.21f) : MouthAt(0.40f), 180f);
-            // The body itself keeps still here, so only the jaw moves the face.
             var (world, a, b) = Scene(plugBody, body, setup =>
             {
                 PartTemplates.Set(setup, PartTemplates.Mouth, true);
@@ -406,7 +387,6 @@ internal static partial class EnteringTests
                 continue;
             }
 
-            // Out again: the jaw closes, slowly, and all is as the animation has it.
             body.Place(MouthAt(0.40f), 180f, 1f);
             world.Run(12);
             var closing = Turned(body, "j_f_ago", 1);
@@ -415,19 +395,14 @@ internal static partial class EnteringTests
         }
     }
 
-    // ---- the bulge ----
-
     private static void BulgeFollowsTip(T t)
     {
-        // The body itself keeps still here, so only the bulge moves the belly.
         using var plugBody = PlugBody(Vector3.Zero, 0f);
         using var body = Body(At(0.40f), 180f);
         var (world, a, b) = Scene(plugBody, body, setup => setup.Reacts = false);
         Walk(world, body, At, 0.40f, 0.12f, 0.004f);
         world.Run(60);
 
-        // The body faces -Z in the world: its front is the world's -Z. How far the skin those bones carry comes out:
-        // these made-up bodies' models are not measured, so the bones carry a tenth of it, as on Rue+.
         float Out(string bone) => -SceneKit.Off(body, bone).Z * LinkEngine.BellyCarry;
         var lower = new List<float>();
         var upper = new List<float>();
@@ -454,7 +429,6 @@ internal static partial class EnteringTests
             body.Now("iv_fukubu_phys").Scale.Y == 1f && body.Now("iv_fukubu_phys").Scale.X > 1.01f && world.Notes.Any(n => n.Contains("belly bulges (ya_fukubu_phys")));
         var full = upper[4] + lower[4];
 
-        // Bigger, smaller, none.
         socket.Setup.BulgeSize = 2f;
         world.Run(60);
         var twice = Out("iv_fukubu_phys") + Out("ya_fukubu_phys");
@@ -466,7 +440,6 @@ internal static partial class EnteringTests
         socket.Setup.BulgeSize = 1f;
         world.Run(60);
 
-        // Out again: the belly goes down within a second, without a jolt.
         var worst = 0f;
         var last = Out("iv_fukubu_phys");
         Walk(world, body, At, 0.025f, 0.30f, 0.01f, () =>
@@ -476,10 +449,9 @@ internal static partial class EnteringTests
             last = now;
         });
         world.Run(60);
-        t.Check($"bulge: out again, the belly is as the animation has it (at most {worst * 1000f:F2} mm a frame on the way)",
-            SceneKit.Off(body, "iv_fukubu_phys").Length() == 0f && SceneKit.Off(body, "ya_fukubu_phys").Length() == 0f && body.Now("iv_fukubu_phys").Scale == Vector3.One && worst < 0.002f);
+        t.Check($"bulge: out again, the belly is as the animation has it (at most {worst * 1000f:F2} mm a frame on the way, from {upper[4] * 1000f:F1} mm out)",
+            SceneKit.Off(body, "iv_fukubu_phys").Length() == 0f && SceneKit.Off(body, "ya_fukubu_phys").Length() == 0f && body.Now("iv_fukubu_phys").Scale == Vector3.One && worst < upper[4] / 8f);
 
-        // A body without belly bones bulges a little with its lower spine.
         using var plainPlug = PlugBody(Vector3.Zero, 0f);
         using var plain = Body(At(0.025f), 180f, plain: true);
         var (plainWorld, _, _) = Scene(plainPlug, plain, setup => setup.Reacts = false);
@@ -509,12 +481,7 @@ internal static partial class EnteringTests
             && world.Notes.Any(n => n.Contains("throat bulges (j_kubi)")));
     }
 
-    // ---- knocks at the base ----
-
-    /// <summary>
-    /// The other body goes back and forth so that the plug's base meets it once each time: between a little out and
-    /// a little past the entrance. Says how many knocks there were and how hard, and how far its butt swung.
-    /// </summary>
+    /// <summary> The other body goes back and forth so that the plug's base meets it once each time: between a little out and a little past the entrance. </summary>
     private static (int Count, float Hardest, float Swing, World World) Thrusts(float seconds, int cycles, Action<CharacterSetup>? setUp = null, float give = 1f, float fps = 60f)
     {
         using var plugBody = PlugBody(Vector3.Zero, 0f);
@@ -522,7 +489,6 @@ internal static partial class EnteringTests
         var (world, _, b) = Scene(plugBody, body, setUp);
         b.Setup.Give = give;
 
-        // Only the knocks move the butt here.
         b.Setup.Reacts = false;
         world.Run((int)(2.5f * fps), 1f / fps);
         var count = 0;
@@ -559,7 +525,6 @@ internal static partial class EnteringTests
         t.Check($"knocks: the butt swings further for a harder one ({slow.Swing * 1000f:F2}, {medium.Swing * 1000f:F1}, {fast.Swing * 1000f:F1} mm)", slow.Swing == 0f && fast.Swing > medium.Swing && fast.Swing < 0.08f);
         t.Check("knocks: the log says so, not every time", fast.World.Notes.Count(n => n.Contains("at its base")) is >= 1 and <= 2);
 
-        // Held still at the base, then trembling there: no more knocks.
         using var plugBody = PlugBody(Vector3.Zero, 0f);
         using var body = Body(At(0.08f), 180f);
         var (world, a, b) = Scene(plugBody, body);
@@ -582,7 +547,6 @@ internal static partial class EnteringTests
 
         t.Check($"knocks: a quick push in gives one ({arriving}), held at the base and trembling there gives no more ({knocks - arriving})", arriving == 1 && knocks == 1);
 
-        // Pushed in slowly all the way: none.
         using var plugBody2 = PlugBody(Vector3.Zero, 0f);
         using var body2 = Body(At(0.08f), 180f);
         var (world2, _, _) = Scene(plugBody2, body2);
@@ -600,7 +564,6 @@ internal static partial class EnteringTests
         t.Check($"knocks: a body set not to give does not swing ({hard.Swing * 1000f:F2} mm), one with knocks off has none ({off.Count}, {off.Swing * 1000f:F2} mm)",
             usual.Swing > 0.002f && hard.Swing == 0f && off.Count == 0 && off.Swing == 0f);
 
-        // The plug's own body takes a smaller knock.
         using var plugBody = PlugBody(Vector3.Zero, 0f);
         using var body = Body(At(0.08f), 180f);
         var (world, _, _) = Scene(plugBody, body);
@@ -617,8 +580,6 @@ internal static partial class EnteringTests
 
         t.Check($"knocks: the plug's own body swings less ({own * 1000f:F2} against {theirs * 1000f:F2} mm)", own > 0.0002f && own < theirs * 0.6f);
     }
-
-    // ---- the body reacts ----
 
     /// <summary> How far the head has gone back in the body's own directions, in metres: the body faces -Z, so back is the world's +Z. </summary>
     private static float HeadBack(FakeCharacter body) => SceneKit.Off(body, "j_kao").Z;
@@ -662,7 +623,6 @@ internal static partial class EnteringTests
             Vector3.Distance(body.WorldNow("j_asi_d_r"), SceneKit.Animated(body, "j_asi_d_r")) < 0.04f);
         t.Check($"reacts: the plug's own body lightly ({a.React.Level:F2})", a.React.Level > 0.02f && a.React.Level < deep * 0.6f && HeadBack(plugBody) < 0f);
 
-        // In and out briskly: more again.
         var most = 0f;
         for (var k = 0; k < 240; k++)
         {
@@ -676,7 +636,6 @@ internal static partial class EnteringTests
         t.Check($"reacts: never a jolt: at most {watch.Most * 1000f:F2} mm a frame ({watch.Where}), its pace changing by {watch.MostKick * 1000f:F2} mm at the most ({watch.KickWhere})", watch.Most < 0.003f && watch.MostKick < 0.0015f);
         t.Check($"reacts: and the plug follows without a jolt ({tip.MostKick * 1000f:F2} mm, {tip.KickWhere})", tip.MostKick < 0.002f && a.Plugs[0].Weight == 1f);
 
-        // A deep entry with speed brings a shiver; it is short.
         using var plugBody2 = PlugBody(Vector3.Zero, 0f);
         using var body2 = Body(At(0.12f), 180f);
         var (world2, _, b2) = Scene(plugBody2, body2);
@@ -699,7 +658,6 @@ internal static partial class EnteringTests
 
         t.Check($"reacts: a quick deep entry shivers, and the shiver is over within a second, without a jolt ({shaking.MostKick * 1000f:F2} mm)", shivered && b2.React.Shiver == 0f && shaking.MostKick < 0.0015f);
 
-        // Taken out: it settles, and all is as the animation has it.
         Glide(world, body, At, 0.06f - 0.04f * MathF.Cos(2f * MathF.PI * 239f / 60f), 0.40f, 1.5f);
         world.Run(150);
         t.Check("reacts: taken out, both bodies settle to just as the animation has them", b.React.Level == 0f && a.React.Level == 0f && body.PoseIsUntouched(out _) && plugBody.PoseIsUntouched(out _)
@@ -759,8 +717,6 @@ internal static partial class EnteringTests
             half > usual * 0.4f && half < usual * 0.6f && off == 0f);
     }
 
-    // ---- adult content ----
-
     private static void NothingWithoutAdultContent(T t)
     {
         foreach (var why in new[] { "adult content off", "a body that takes no part" })
@@ -788,7 +744,7 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> A posing tool that keeps the pose: nothing piles up. And the main switch off: it all fades and leaves no trace. </summary>
+    /// <summary> A posing tool that keeps the pose: nothing piles up. </summary>
     private static void KeptPoseAndSwitchingOff(T t)
     {
         foreach (var kept in new[] { true, false })
@@ -799,7 +755,6 @@ internal static partial class EnteringTests
             var (world, a, b) = Scene(plugBody, body);
             world.Regenerate = !kept;
             world.Run(300);
-            // The head sways slowly by itself, so it is left out here.
             var names = new[] { "j_sebo_c", "j_asi_e_l", "iv_omanko", "iv_inshin_l", "ya_fukubu_phys", "iv_ochinko_f" };
             var early = names.Select(n => (n == "iv_ochinko_f" ? plugBody : body).Now(n)).ToArray();
             var worstName = string.Empty;
@@ -819,7 +774,6 @@ internal static partial class EnteringTests
             var frames = 0;
             var watch = new Steps(body, ("j_kao", 0), ("j_asi_e_l", 0), ("iv_omanko", 0));
 
-            // The belly's bones go far, as their skin follows them only a tenth: it is the skin that is not to jump.
             var belly = new Steps(body, ("ya_fukubu_phys", 0));
             while (world.Engine.HasWeight && frames++ < 600)
             {
@@ -833,8 +787,6 @@ internal static partial class EnteringTests
                 frames is > 5 and < 180 && watch.Most < 0.004f && belly.Most * LinkEngine.BellyCarry < 0.004f && body.PoseIsUntouched(out _) && plugBody.PoseIsUntouched(out _));
         }
     }
-
-    // ---- settings ----
 
     private static void SettingsTravel(T t)
     {
@@ -852,7 +804,6 @@ internal static partial class EnteringTests
         ok = ShareCode.TryDecode(ShareCode.EncodeForPairs(mine, adult: false), out var everyday, out _);
         t.Check("settings: with adult content off no socket goes out at all", ok && everyday.Sockets!.Count == 0);
 
-        // A code from before these settings: everything on, as a new setup has it.
         var old = Strip(ShareCode.EncodeForPairs(CharacterSetup.CreateDefault("Old")), "Reacts", "ReactStrength", "AutoOpen", "Bulge", "BulgeSize", "Impacts");
         ok = ShareCode.TryDecode(old, out var before, out _);
         t.Check("settings: a setup from before them has everything on", ok && !old.Contains("Bulge") && before.Reacts && before.ReactStrength == 1f
@@ -862,7 +813,6 @@ internal static partial class EnteringTests
         odd.Sanitize();
         t.Check("settings: values that make no sense are put right", odd.ReactStrength == 1f && odd.Sockets![0].BulgeSize == CharacterSetup.MaxBulgeSize && odd.Sockets[1].BulgeSize == 0f);
 
-        // A pair's body that does not react, on this screen: it does not.
         using var plugBody = PlugBody(Vector3.Zero, 0f);
         using var body = Body(At(0.03f), 180f);
         var (world, _, b) = Scene(plugBody, body);

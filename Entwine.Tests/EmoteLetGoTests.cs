@@ -7,12 +7,7 @@ using static Entwine.Tests.SceneKit;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A character plays an emote that is over by itself (a pet, a wave) while its hands hold something: they let go
-/// smoothly so the emote plays as animated, and take hold of the same again right after it, without the wait a new
-/// link has. Looping emotes (dances, sitting) leave hands holding. The host says which is which (Member.Emoting); the
-/// sorting of the game's emote sheet that tells it is checked here too, on rows like the game's own.
-/// </summary>
+/// <summary> A character plays an emote that is over by itself (a pet, a wave) while its hands hold something. </summary>
 internal static class EmoteLetGoTests
 {
     private const float Fps = 60f;
@@ -33,8 +28,6 @@ internal static class EmoteLetGoTests
         NothingHeld(t);
     }
 
-    // ---- the game's emote sheet ----
-
     /// <summary> Rows as the game has them (patch 7.x): the animations, their keys and Pause flags, and the emote modes. </summary>
     private static readonly EmoteRow[] Sheet =
     [
@@ -50,7 +43,6 @@ internal static class EmoteLetGoTests
         new(69, "Smile", 0, [(605, "facial/pose/smile", false)]),
         new(900, string.Empty, 0, [(9001, "emote_sp/made_up", false)]),
 
-        // Made up: an emote that is over by itself sharing an animation with a loop. The loop wins.
         new(901, "Shared", 0, [(9002, "emote/made_up", false), (6257, "emote/dance09_start", false)]),
     ];
 
@@ -66,7 +58,6 @@ internal static class EmoteLetGoTests
             sorted.Loops.ContainsKey(6257) && !sorted.Once.ContainsKey(6257) && sorted.Once.ContainsKey(9002));
         t.Check("emote sheet: an emote without a name is still one, under its row", sorted.Once.TryGetValue(9001, out var unnamed) && unnamed == "emote #900");
 
-        // The slots of a character's timeline sequencer: fourteen of them, most of them empty or the idle.
         var slots = new ushort[14];
         slots[0] = 3; // idle, no emote
         t.Check("emote slots: just the idle is no emote", sorted.Read(slots).Kind == EmoteKind.None);
@@ -79,12 +70,7 @@ internal static class EmoteLetGoTests
         t.Check("emote slots: nothing in them at all is no emote", sorted.Read(new ushort[14]).Kind == EmoteKind.None && sorted.Read(ReadOnlySpan<ushort>.Empty).Kind == EmoteKind.None);
     }
 
-    // ---- the scene ----
-
-    /// <summary>
-    /// Two side by side, facing the same way, the first one's right hand holding the second one's left: Aria Vale
-    /// holds Brio Two's hand.
-    /// </summary>
+    /// <summary> Two side by side, facing the same way, the first one's right hand holding the second one's left: Aria Vale holds Brio Two's hand. </summary>
     private sealed class Scene : IDisposable
     {
         public readonly FakeCharacter One = FakeCharacter.WithSockets(Vector3.Zero, 0f);
@@ -136,7 +122,7 @@ internal static class EmoteLetGoTests
         }
     }
 
-    /// <summary> A pet: the arm comes up and forward to the other's head, strokes, and goes down again, over <paramref name="length"/> seconds. 0 to 1 how far it is in, as the game blends into it and out. </summary>
+    /// <summary> A pet: the arm comes up and forward to the other's head, strokes. </summary>
     private static void Pet(ArmMover arm, float s, float length)
     {
         if (s < 0f || s > length)
@@ -150,11 +136,7 @@ internal static class EmoteLetGoTests
         arm.Pose(105f * up + stroke, 25f * up, 60f * up - stroke, -30f * up, 10f * MathF.Sin(s * 9f) * up);
     }
 
-    /// <summary>
-    /// Watches the arms for jumps beyond what the emote's own animation does, which is fast: how much further a joint
-    /// goes in a frame than the animation takes it, and how much more its step changes from one frame to the next than
-    /// the animation's own does (a snap shows as such a kick, a smooth swing does not).
-    /// </summary>
+    /// <summary> Watches the arms for jumps beyond what the emote's own animation does, which is fast. </summary>
     internal sealed class Steady
     {
         private readonly FakeCharacter body;
@@ -240,12 +222,7 @@ internal static class EmoteLetGoTests
 
     private static int Frames(float seconds) => (int)MathF.Round(seconds * Fps);
 
-    // ---- holding hands ----
-
-    /// <summary>
-    /// She holds his hand and pets him. Her hands let go smoothly, her arm plays the pet as animated
-    /// all the way to his head, and right after it she holds his hand again, without the usual wait.
-    /// </summary>
+    /// <summary> She holds his hand and pets him. </summary>
     private static void WhileHolding(T t)
     {
         using var scene = new Scene();
@@ -266,7 +243,6 @@ internal static class EmoteLetGoTests
             Pet(scene.MyArm, s, length);
             scene.Step();
 
-            // From 0.6 s into the emote the arm is wholly the animation's, and the hand it held hangs free.
             if (s >= 0.6f)
             {
                 var off = MathF.Max(Off(scene.One, "j_te_r").Length(), Off(scene.One, "j_ude_b_r").Length());
@@ -340,10 +316,7 @@ internal static class EmoteLetGoTests
             && scene.World.Notes.Contains("Brio Two plays an emote (Wave): hands let go"));
     }
 
-    /// <summary>
-    /// A blink of an emote, over before the hands have let go (a tenth of a second): the hold dips and comes back,
-    /// never lets go, and moves no faster than it does anyway.
-    /// </summary>
+    /// <summary> A blink of an emote, over before the hands have let go (a tenth of a second): the hold dips and comes back, never lets go, and moves no faster than it does anyway. </summary>
     private static void ShorterThanTheFade(T t)
     {
         using var scene = new Scene();
@@ -425,7 +398,6 @@ internal static class EmoteLetGoTests
             a.Partner == null && b.Partner == null && a.ResumeHand == null && b.ResumeHand == null && scene.One.PoseIsUntouched(out _)
             && notes.Contains("Aria Vale \"Right hand\" does not take hold of Brio Two \"Left hand\" again after the emote (out of reach, or taken)"));
 
-        // And when he comes back, they take hold as two hands do that have only just come close: after the usual wait.
         scene.Two.Place(new Vector3(-0.60f, 0f, 0f), 0f, 1f);
         var frames = 0;
         while (frames < 120 && a.Partner == null)
@@ -458,12 +430,7 @@ internal static class EmoteLetGoTests
             held == Frames(4f) && ReferenceEquals(a.Partner, b) && !scene.World.Notes.Skip(from).Any(n => n.Contains(" emote ") || n.Contains(" lets go of ")));
     }
 
-    // ---- a placed hand, a touch, a hug ----
-
-    /// <summary>
-    /// His right hand rests on her shoulder where he put it; he waves. The hand comes off for the emote and goes straight
-    /// back to the place afterwards: it never stops belonging to it, so the log never says it came away.
-    /// </summary>
+    /// <summary> His right hand rests on her shoulder where he put it; he waves. </summary>
     private static void WhilePlaced(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -474,7 +441,6 @@ internal static class EmoteLetGoTests
             hand.Touch = false;
         (a.Setup.Hands[Right].PinTo, a.Setup.Hands[Right].PinSpot) = ("Brio Two", "Left shoulder");
 
-        // Put there in the first place, for what going back to the place is to be as smooth as.
         var first = new Steady(one, Arms);
         for (var k = 0; k < 120; k++)
         {
@@ -521,10 +487,7 @@ internal static class EmoteLetGoTests
         t.Check($"emote while a hand is placed: as smoothly as it went there in the first place ({jumps}; put there: {first})", AsSmooth(jumps, first));
     }
 
-    /// <summary>
-    /// Two players have each put a hand on his head; hers is there, the other's waits. She cheers: her hand comes off
-    /// for the emote, but the place stays hers, so the other hand does not take it, and hers goes back after.
-    /// </summary>
+    /// <summary> Two players have each put a hand on his head; hers is there, the other's waits. </summary>
     private static void PlaceKeptMeanwhile(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -559,7 +522,7 @@ internal static class EmoteLetGoTests
             brioOn && !thirdTook && b.Hands[Right].Spot?.Setup.Name == "Head" && b.Hands[Right].Weight > 0.99f && c.Hands[Left].Spot == null && !notes.Any(n => n.Contains("comes away")));
     }
 
-    /// <summary> His hand rests on her waist, having reached out to it; he pets her. Off for the emote, and on again right after, without the wait. </summary>
+    /// <summary> His hand rests on her waist, having reached out to it; he pets her. </summary>
     private static void WhileTouching(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -619,10 +582,7 @@ internal static class EmoteLetGoTests
         t.Check($"emote while touching: as smoothly as it reached out in the first place ({jumps}; reaching out: {first})", AsSmooth(jumps, first));
     }
 
-    /// <summary>
-    /// The two hug; he waves. His arms come out of the hug for the emote, hers stay round him, and his go round her
-    /// again after it. The hug itself goes on.
-    /// </summary>
+    /// <summary> The two hug; he waves. </summary>
     private static void WhileHugging(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);

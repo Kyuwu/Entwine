@@ -6,16 +6,7 @@ using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 
 namespace Entwine.Companions;
 
-/// <summary>
-/// Paths from the vnavmesh plugin, when it is installed and has a mesh for where the user is, over its public IPC.
-/// It works a path out on a task of its own and hands it back on the game's main thread; nothing here waits for it.
-/// Whether the straight line is clear is asked of the game's own collision, as the ground under a companion is.
-///
-/// <code>
-/// vnavmesh    vnavmesh.Nav.IsReady    () -> bool
-///             vnavmesh.Nav.Pathfind   (Vector3 from, Vector3 to, bool fly) -> Task&lt;List&lt;Vector3&gt;&gt;
-/// </code>
-/// </summary>
+/// <summary> Paths from the vnavmesh plugin, when it is installed and has a mesh for where the user is, over its public IPC. </summary>
 internal sealed class VnavPaths : IPathSource
 {
     /// <summary> At what height above the feet the straight line is looked along, in metres: over a kerb, under a railing. </summary>
@@ -49,7 +40,7 @@ internal sealed class VnavPaths : IPathSource
         }
     }
 
-    /// <summary> Asks vnavmesh whether it is there and ready, at most every two seconds. Tells the log when that changes. </summary>
+    /// <summary> Asks vnavmesh whether it is there and ready, at most every two seconds. </summary>
     private void Check()
     {
         var tick = Environment.TickCount64;
@@ -92,7 +83,6 @@ internal sealed class VnavPaths : IPathSource
             if (!BGCollisionModule.RaycastMaterialFilter(start, way / length, out var hit, length))
                 return true;
 
-            // Something within the line, short of its end.
             return Vector3.Distance(start, hit.Point) >= length - 0.3f;
         }
         catch (Exception)

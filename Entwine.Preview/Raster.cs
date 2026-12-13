@@ -23,17 +23,12 @@ internal unsafe struct RawVector
 #pragma warning restore CS0649
 }
 
-/// <summary>
-/// Turns what ImGui wants drawn into pixels, on the processor. ImGui hands over triangles with a colour and a
-/// texture position at every corner; this fills them the way a graphics card would, slowly but with no window,
-/// no device and no game.
-/// </summary>
+/// <summary> Turns what ImGui wants drawn into pixels, on the processor. </summary>
 internal sealed unsafe class Raster
 {
     public readonly int Width;
     public readonly int Height;
 
-    // Red, green, blue and coverage per pixel, each 0 to 1.
     private readonly float[] colour;
 
     public Raster(int width, int height)
@@ -108,7 +103,6 @@ internal sealed unsafe class Raster
 
     private static float Edge(Vector2 a, Vector2 b, float x, float y) => (b.X - a.X) * (y - a.Y) - (b.Y - a.Y) * (x - a.X);
 
-    // A pixel exactly on an edge belongs to one of the two triangles that share it, never to both.
     private static bool Owns(Vector2 a, Vector2 b)
     {
         var dx = b.X - a.X;
@@ -122,7 +116,6 @@ internal sealed unsafe class Raster
         if (MathF.Abs(area) < 1e-6f)
             return;
 
-        // Keep one winding, so the edge tests below read the same for every triangle.
         if (area < 0f)
         {
             (b, c) = (c, b);

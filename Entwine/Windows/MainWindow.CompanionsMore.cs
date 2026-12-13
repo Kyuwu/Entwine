@@ -8,24 +8,20 @@ using Entwine.Companions;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// The rows of the Companions tab for what companions do besides the rest: a look from a file, reacting when petted,
-/// walking hand in hand, and the emote wheel. The wheel's key and finding the way round walls are in the settings.
-/// </summary>
+/// <summary> The rows of the Companions tab for what companions do besides the rest: a look from a file, reacting when petted, walking hand in hand, and the emote wheel. </summary>
 internal sealed partial class MainWindow
 {
     private const string LookFromFile = "From a file (MCDF)";
 
     private static readonly string[] ReactChoices = ["Nothing", "Leans in", "Leans in, emotes"];
 
-    // The file picker, made when first needed, and the path while it is being typed.
     private FileDialogManager? lookFiles;
     private CompanionConfig? lookFileFor;
     private string lookFileTyped = string.Empty;
     private bool lookFileTyping;
     private bool lookFileFocus;
 
-    /// <summary> In the Look list: a look from a file. Picking it without a file opens the file picker. </summary>
+    /// <summary> In the Look list: a look from a file. </summary>
     private void LookFileChoice(CompanionService service, CompanionConfig companion)
     {
         if (!ImGui.Selectable(LookFromFile, companion.Look == CompanionLook.File))
@@ -41,7 +37,7 @@ internal sealed partial class MainWindow
     private static string LookFileShown(CompanionConfig companion)
         => companion.LookFile.Length > 0 ? Path.GetFileNameWithoutExtension(companion.LookFile) : LookFromFile;
 
-    /// <summary> Under Look, while it comes from a file: the file, to type or pick. Draws the file picker when it is open. </summary>
+    /// <summary> Under Look, while it comes from a file: the file, to type or pick. </summary>
     private void DrawLookFileRow(CompanionService service, CompanionConfig companion)
     {
         if (companion.Look == CompanionLook.File)
@@ -58,7 +54,6 @@ internal sealed partial class MainWindow
             Ui.BeginRow("File", "A look a friend saved for you: an MCDF file from Lightless. Its mods, glamour and body go on this companion only.", Ui.RowControl);
             if (!lookFileTyping)
             {
-                // The file's name in a field; a click on it lets the whole path be typed or pasted.
                 ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.FrameBg));
                 ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ImGui.GetColorU32(ImGuiCol.FrameBgHovered));
                 ImGui.PushStyleColor(ImGuiCol.ButtonActive, ImGui.GetColorU32(ImGuiCol.FrameBgActive));

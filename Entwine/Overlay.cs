@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
@@ -9,7 +10,6 @@ namespace Entwine;
 /// <summary> Draws over the game picture: the probe line and bone axes, and the path the chain is bent along. </summary>
 internal sealed class Overlay
 {
-    // ImGui packs colours as 0xAABBGGRR.
     private const uint Red = 0xFF3030FF;
     private const uint Green = 0xFF30E030;
     private const uint Blue = 0xFFFF6030;
@@ -20,25 +20,21 @@ internal sealed class Overlay
     private const uint Orange = 0xFF2090FF;
     private const uint Magenta = 0xFFFF40FF;
     private const uint SpotPink = 0xFFB67EFF;
+    private const uint MagentaFill = 0x38FF40FF;
 
     private readonly Plugin plugin;
 
     /// <summary> Set by the window each frame its diagnostics are on screen, so the lag probe only runs when someone looks. </summary>
     public long DiagnosticsSeenFrame { get; set; } = -100;
 
-    // The frame the lag probe last ran in. After a pause it starts afresh instead of measuring across the gap.
     private long lagProbeFrame = -100;
 
-    // The parts whose spot is being moved in a window, and the frame the windows last said so.
     private readonly List<object> spotParts = new();
     private long spotFrame = -100;
 
     public Overlay(Plugin plugin) => this.plugin = plugin;
 
-    /// <summary>
-    /// Called by a window each frame it shows the sliders that move a part's spot. While it does, the spot is
-    /// marked on the body, linked or not, so the user can watch it move.
-    /// </summary>
+    /// <summary> Called by a window each frame it shows the sliders that move a part's spot. </summary>
     public void ShowSpotOf(object part)
     {
         var frame = plugin.Tracker.Frame;
@@ -61,19 +57,15 @@ internal sealed class Overlay
         if (config.LogStats || tracker.Frame - DiagnosticsSeenFrame <= 1)
             RunLagProbe(snap);
 
-        // The clickable skeleton, while the user is picking bones on a body.
         plugin.Picker.DrawOverlay();
         plugin.Placer.DrawOverlay();
         plugin.Acts.DrawOverlay();
 
-        // Anything from an earlier frame would trail behind the picture; draw nothing instead.
         if (snap.Frame != tracker.Frame)
             return;
 
         var list = ImGui.GetBackgroundDrawList();
 
-        // The lines of the hands are for finding faults, so only while the diagnostics are on screen: in a hug they
-        // would cross both bodies, and they are drawn for every hand that is moved.
         if (config.ShowGuides)
             DrawGuides(list, hands: tracker.Frame - DiagnosticsSeenFrame <= 1);
 
@@ -93,8 +85,7 @@ internal sealed class Overlay
             Axes(list, snap.B, "B", config.AxisLength);
     }
 
-    /// <summary> Cyan: the path a chain aims for. Orange: the chain bones as written. Magenta: the socket and the way in. </summary>
-    /// <param name="hands"> Also a line for each hand that is moved, from where the animation has it to where it goes. </param>
+    /// <summary> Cyan: the path a chain aims for. </summary>
     private void DrawGuides(ImDrawListPtr list, bool hands)
     {
         lock (plugin.Deformer.Gate)
@@ -106,21 +97,27 @@ internal sealed class Overlay
                     if (!plug.Solved || plug.Weight <= 0f)
                         continue;
 
-                    for (var k = 0; k + 1 < plug.PathWorld.Length; k++)
+                    var config = plugin.Configuration;
+                    for (var k = 0; config.GuidePath && k + 1 < plug.PathWorld.Length; k++)
                         Line(list, plug.PathWorld[k], plug.PathWorld[k + 1], Cyan, 1.5f);
 
-                    for (var i = 0; i <= plug.Count && i < plug.ChainWorld.Length; i++)
+                    for (var i = 0; config.GuidePath && i <= plug.Count && i < plug.ChainWorld.Length; i++)
                     {
                         if (Plugin.GameGui.WorldToScreen(plug.ChainWorld[i], out var point, out _))
                             list.AddCircleFilled(point, i == plug.Count ? 2.5f : 3.5f, Orange);
                     }
 
-                    Line(list, plug.SocketWorld, plug.SocketWorld + plug.InwardWorld * 0.06f, Magenta, 2f);
-                    if (Plugin.GameGui.WorldToScreen(plug.SocketWorld, out var socket, out _))
-                        list.AddCircle(socket, 6f, Magenta, 16, 2f);
+                    if (config.GuideOpening)
+                    {
+                        Line(list, plug.SocketWorld, plug.SocketWorld + plug.InwardWorld * 0.06f, Magenta, 2f);
+                        if (!DrawRim(list, plug) && !DrawSpread(list, plug) && Plugin.GameGui.WorldToScreen(plug.SocketWorld, out var socket, out _))
+                            list.AddCircle(socket, 6f, Magenta, 16, 2f);
+                    }
+
+                    if (config.GuideRoom && plug.Target is { ChannelCount: >= 2 } inside)
+                        DrawTube(list, inside);
                 }
 
-                // Hands: a line from where the hand would hang to where the two meet.
                 foreach (var hand in hands ? member.Runtime.Hands : [])
                 {
                     if (!hand.Holding)
@@ -134,10 +131,71 @@ internal sealed class Overlay
         }
     }
 
-    /// <summary>
-    /// Where a part takes hold, for the parts whose spot is being moved: the bone's three directions in red, green
-    /// and blue (X, Y, Z, as the sliders are marked), and a pink ring on the spot itself.
-    /// </summary>
+    /// <summary> The edge of the opening a plug is at, as the body's own skin has it this frame: a loop along its two sides, lightly filled. </summary>
+    private static bool DrawRim(ImDrawListPtr list, PlugState plug)
+    {
+        if (plug.Target is not { RimCount: >= 6 } socket)
+            return false;
+
+        var count = socket.RimCount;
+        Span<Vector2> loop = stackalloc Vector2[count];
+        var middle = Vector2.Zero;
+        for (var i = 0; i < count; i++)
+        {
+            if (!Plugin.GameGui.WorldToScreen(socket.RimWorld[i], out loop[i], out _))
+                return false;
+
+            middle += loop[i];
+        }
+
+        middle /= count;
+        for (var i = 0; i < count; i++)
+            list.AddTriangleFilled(middle, loop[i], loop[(i + 1) % count], MagentaFill);
+
+        foreach (var point in loop)
+            list.PathLineTo(point);
+        list.PathStroke(Magenta, ImDrawFlags.Closed, 2f);
+        return true;
+    }
+
+    /// <summary> How wide the ring of an opening is drawn before anything spreads it, in metres; how much of the spread shows up and down as well; and how many points the ring has. </summary>
+    private const float OpeningRest = 0.006f, SpreadUpDown = 0.45f;
+    private const int OpeningSteps = 28;
+
+    /// <summary> The opening a plug is in, as far as its two sides are spread just now: a ring in the plane of the opening, wider across than up and down, lightly filled. </summary>
+    private static bool DrawSpread(ImDrawListPtr list, PlugState plug)
+    {
+        if (plug.Target is not { } socket || socket.Enter.SpreadWorld <= 2e-4f)
+            return false;
+
+        var inward = plug.InwardWorld;
+        var across = socket.Enter.SpreadAcrossWorld;
+        across -= inward * Vector3.Dot(across, inward);
+        if (inward.LengthSquared() < 1e-8f || across.LengthSquared() < 1e-8f)
+            return false;
+
+        across = Vector3.Normalize(across);
+        var up = Vector3.Normalize(Vector3.Cross(Vector3.Normalize(inward), across));
+        var wide = OpeningRest + socket.Enter.SpreadWorld;
+        var high = OpeningRest + SpreadUpDown * socket.Enter.SpreadWorld;
+        Span<Vector2> ring = stackalloc Vector2[OpeningSteps];
+        for (var i = 0; i < OpeningSteps; i++)
+        {
+            var (sin, cos) = MathF.SinCos(MathF.Tau * i / OpeningSteps);
+            if (!Plugin.GameGui.WorldToScreen(plug.SocketWorld + across * (cos * wide) + up * (sin * high), out ring[i], out _))
+                return false;
+        }
+
+        foreach (var point in ring)
+            list.PathLineTo(point);
+        list.PathFillConvex(MagentaFill);
+        foreach (var point in ring)
+            list.PathLineTo(point);
+        list.PathStroke(Magenta, ImDrawFlags.Closed, 2f);
+        return true;
+    }
+
+    /// <summary> Where a part takes hold, for the parts whose spot is being moved. </summary>
     private void DrawSpots(ImDrawListPtr list)
     {
         lock (plugin.Deformer.Gate)
@@ -233,9 +291,39 @@ internal sealed class Overlay
         list.AddText(screen + new Vector2(6f, -18f), White, label);
     }
 
+    /// <summary> The tube inside a socket's body: its middle line, how far the body reaches from it at each point, and its sides. </summary>
+    private static void DrawTube(ImDrawListPtr list, SocketState socket)
+    {
+        var count = socket.ChannelCount;
+        var (lastA, lastB) = (Vector3.Zero, Vector3.Zero);
+        for (var i = 0; i < count; i++)
+        {
+            var at = socket.ChannelWorld[i];
+            var along = socket.ChannelWorld[Math.Min(i + 1, count - 1)] - socket.ChannelWorld[Math.Max(i - 1, 0)];
+            if (along.LengthSquared() < 1e-10f)
+                continue;
+
+            along = Vector3.Normalize(along);
+            var a = Vector3.Cross(along, MathF.Abs(along.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX);
+            a = Vector3.Normalize(a) * socket.ChannelWidth[i];
+            var b = Vector3.Cross(along, a);
+            Line(list, at - a, at + a, Green, 1f);
+            Line(list, at - b, at + b, Green, 1f);
+            if (i > 0)
+            {
+                Line(list, socket.ChannelWorld[i - 1], at, Green, 1.5f);
+                Line(list, socket.ChannelWorld[i - 1] + lastA, at + a, Green, 1f);
+                Line(list, socket.ChannelWorld[i - 1] - lastA, at - a, Green, 1f);
+                Line(list, socket.ChannelWorld[i - 1] + lastB, at + b, Green, 1f);
+                Line(list, socket.ChannelWorld[i - 1] - lastB, at - b, Green, 1f);
+            }
+
+            (lastA, lastB) = (a, b);
+        }
+    }
+
     private static void Line(ImDrawListPtr list, Vector3 from, Vector3 to, uint colour, float thickness)
     {
-        // WorldToScreen returns whether the point is in front of the camera; a point behind it has no usable position.
         if (!Plugin.GameGui.WorldToScreen(from, out var a, out _) || !Plugin.GameGui.WorldToScreen(to, out var b, out _))
             return;
 

@@ -7,13 +7,7 @@ using Entwine.Companions;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// The emote wheel: a ring of slices at the mouse for one companion, "Come" and "Stay" and its pinned emotes and
-/// poses (see <see cref="CompanionWheel"/>). Opened with /entwine wheel, which can sit in a macro on a hotbar, or with
-/// the key chosen on the Companions tab: held, letting go over a slice picks it; tapped, it stays until a click. The
-/// middle shows whose wheel it is, and a click there goes to the next companion that is out. Escape, a right click
-/// or a click outside closes it. It reads the keys as ImGui sees them and takes nothing away from the game.
-/// </summary>
+/// <summary> The emote wheel: a ring of slices at the mouse for one companion, "Come" and "Stay" and its pinned emotes and poses (see <see cref="CompanionWheel"/>). </summary>
 internal sealed class EmoteWheel : Window
 {
     private const float Outer = 112f, Inner = 36f, Margin = 18f;
@@ -50,7 +44,7 @@ internal sealed class EmoteWheel : Window
 
     private static float Span => 2f * (Outer + Margin) * S;
 
-    /// <summary> /entwine wheel: opens it at the mouse, or closes it when it is open. False when no companion is out. </summary>
+    /// <summary> /entwine wheel: opens it at the mouse, or closes it when it is open. </summary>
     public bool Flip()
     {
         if (IsOpen)
@@ -62,7 +56,7 @@ internal sealed class EmoteWheel : Window
         return Open(ImGui.GetMousePos(), false);
     }
 
-    /// <summary> Opens it here, for the picked companion, or the one it was last used for, or the first one out. False when none is out. </summary>
+    /// <summary> Opens it here, for the picked companion, or the one it was last used for, or the first one out. </summary>
     public bool Open(Vector2 at, bool fromKey)
     {
         var service = plugin.Companions;
@@ -72,7 +66,6 @@ internal sealed class EmoteWheel : Window
         if (target < 0)
             return false;
 
-        // Wholly on screen.
         var viewport = ImGui.GetMainViewport();
         var half = Span * 0.5f;
         centre = new Vector2(Math.Clamp(at.X, viewport.WorkPos.X + half, MathF.Max(viewport.WorkPos.X + half, viewport.WorkPos.X + viewport.WorkSize.X - half)),
@@ -105,7 +98,6 @@ internal sealed class EmoteWheel : Window
         keyWasDown = down;
     }
 
-
     public override void PreDraw()
     {
         Position = centre - new Vector2(Span * 0.5f);
@@ -130,7 +122,6 @@ internal sealed class EmoteWheel : Window
         var inner = Inner * S;
         var hover = PretendHover ?? CompanionWheel.SliceAt(mouse - centre, count, inner, outer);
 
-        // The slices: a thick arc each, with a gap between, the one pointed at in pink.
         var width = MathF.Tau / count;
         var gap = MathF.Min(0.05f, width * 0.08f);
         var middle = (outer + inner) * 0.5f + 2f * S;
@@ -142,7 +133,6 @@ internal sealed class EmoteWheel : Window
             list.PathArcTo(centre, middle, angle - width * 0.5f + gap, angle + width * 0.5f - gap, 24);
             list.PathStroke(Theme.U32(colour, on ? 0.95f : 0.93f), ImDrawFlags.None, outer - inner);
 
-            // The word in the middle of the slice: on two lines when it does not fit on one, cut to what fits.
             var at = centre + CompanionWheel.OffsetOf(i, count, middle);
             var room = MathF.Max(MathF.Min(2f * middle * MathF.Sin(width * 0.5f) + 2f * S, outer - inner + 20f * S), 30f * S);
             var text = entries[i].Label;
@@ -159,7 +149,6 @@ internal sealed class EmoteWheel : Window
             }
         }
 
-        // The middle: whose wheel it is, and a hint when there are more.
         var midHover = hover == CompanionWheel.Middle && choices.Count > 1;
         list.AddCircleFilled(centre, inner - 4f * S, Theme.U32(midHover ? Theme.RaisedHover : Theme.Card, 0.96f), 40);
         list.AddCircle(centre, inner - 4f * S, Theme.U32(Theme.Pink, midHover ? 1f : 0.7f), 40, (midHover ? 2.5f : 1.5f) * S);
@@ -175,7 +164,6 @@ internal sealed class EmoteWheel : Window
             list.AddText(centre + new Vector2(-moreSize.X * 0.5f, line * 0.05f), Theme.U32(midHover ? Theme.Pink : Theme.Muted), more);
         }
 
-        // The window covers the wheel, so its clicks are its own and do not reach the game.
         ImGui.SetCursorScreenPos(centre - new Vector2(Span * 0.5f));
         ImGui.InvisibleButton("##wheel", new Vector2(Span));
         if (PretendHover != null)
@@ -193,7 +181,6 @@ internal sealed class EmoteWheel : Window
             return;
         }
 
-        // Opened by the key: letting go over a slice picks it; a quick tap leaves it open for a click.
         if (byKey && !keyWasDown)
         {
             byKey = false;

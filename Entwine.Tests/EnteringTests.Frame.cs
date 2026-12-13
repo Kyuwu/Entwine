@@ -5,13 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Seen in the game: the log said the opening went 4 cm out a side and the body reacted, yet neither showed while the
-/// bulge did. These run the engine's whole frame on a body laid out as Rue+ on a skeleton with nofflebones (the
-/// opening's side bones hang on the hips with bones of their own on them, turned as that skeleton has them; its own
-/// plug, arms and hands), still and thrusting, and read the pose as the game would draw it: after everything the
-/// engine wrote in the frame. What was asked has to be what is held.
-/// </summary>
+/// <summary> Seen in the game: the log said the opening went 4 cm out a side and the body reacted, yet neither showed while the bulge did. </summary>
 internal static partial class EnteringTests
 {
     /// <summary> The crotch of a nofflebones + YAS skeleton for c0801, in model space, against its iv_omanko. </summary>
@@ -29,10 +23,7 @@ internal static partial class EnteringTests
         ("nf_labia_outer_r", "iv_inshin_r", new Vector3(-0.0061f, -0.0179f, 0.0586f), new Quaternion(-0.517f, 0.482f, -0.517f, 0.482f)),
     ];
 
-    /// <summary>
-    /// The Rue+ body as far as being entered goes: <see cref="Body"/>'s spine, legs, belly and face, the crotch as in
-    /// <see cref="RueCrotch"/>, a plug of its own pointing forward, arms with hands, and the face's brows, lids and lips.
-    /// </summary>
+    /// <summary> The Rue+ body as far as being entered goes: <see cref="Body"/>'s spine. </summary>
     private static FakeCharacter RueBody(Vector3 position, float yaw)
     {
         var main = new FakePartial()
@@ -99,6 +90,9 @@ internal static partial class EnteringTests
         public int Frames, OpenFrames, ReactFrames, Checks;
         private float lastChecked = -100f;
 
+        /// <summary> For the guide lines: the edge's spread as the overlay draws it, summed over the open frames. </summary>
+        public float SpreadShown, WorstSpread, SpreadWhileShut;
+
         public void Sample(FakeCharacter body, Member member)
         {
             Frames++;
@@ -107,20 +101,20 @@ internal static partial class EnteringTests
             Level += react.Level;
             if (e.AskedOut > 1e-4f)
             {
-                // Measured on the pose itself, as the game would draw it: how far each side is out along the way across.
                 var across = e.AskedAcross;
                 var pose = 0.5f * (Vector3.Dot(body.Now("iv_inshin_l").Pos - body.Now("iv_inshin_r").Pos, across)
                                    - Vector3.Dot(body.Rest("iv_inshin_l").Pos - body.Rest("iv_inshin_r").Pos, across));
                 var child = 0.5f * (Vector3.Dot(body.Now("nf_labia_inner_l").Pos - body.Now("nf_labia_inner_r").Pos, across)
                                     - Vector3.Dot(body.Rest("nf_labia_inner_l").Pos - body.Rest("nf_labia_inner_r").Pos, across));
                 OpenFrames++;
+                SpreadShown += e.SpreadWorld;
+                WorstSpread = MathF.Max(WorstSpread, MathF.Abs(e.SpreadWorld - pose * LinkEngine.SideEdgeCarry));
                 AskedOut += e.AskedOut;
                 HeldOut += e.HeldOut;
                 PoseOut += pose;
                 ChildOut += child;
                 WorstOutShare = MathF.Min(WorstOutShare, pose / e.AskedOut);
 
-                // The check runs once a second: on its frames it says what the pose holds.
                 if (e.CheckedAt != lastChecked)
                 {
                     lastChecked = e.CheckedAt;
@@ -128,6 +122,9 @@ internal static partial class EnteringTests
                     WorstCheck = MathF.Max(WorstCheck, MathF.Abs(e.HeldOut - pose));
                 }
             }
+
+            if (e.AskedOut <= 0f)
+                SpreadWhileShut = MathF.Max(SpreadWhileShut, e.SpreadWorld);
 
             if (react.AskedBack > 0.05f)
             {
@@ -155,7 +152,7 @@ internal static partial class EnteringTests
         }
     }
 
-    /// <summary> Runs the Rue+ body with the plug in: held still at a depth, or thrusting between two. Hands and everything on. </summary>
+    /// <summary> Runs the Rue+ body with the plug in: held still at a depth, or thrusting between two. </summary>
     private static (FrameWatch Watch, World World, Member Body) RunRue(float near, float far, float period, float seconds, Action<Member>? setUp = null, Func<int, bool>? emoting = null)
     {
         using var plugBody = PlugBody(Vector3.Zero, 0f);
@@ -212,10 +209,11 @@ internal static partial class EnteringTests
             t.Check($"whole frame, {name}: the pose holds the opening that was asked ({w.Say()})",
                 w.OpenFrames > 100 && w.WorstOutShare > 0.97f && w.Checks >= 3 && w.WorstCheck < 1e-4f);
             t.Check($"whole frame, {name}: what hangs on the side bones goes with them ({w.ChildOut / Math.Max(w.OpenFrames, 1) * 100f:F2} cm a side)", MathF.Abs(w.ChildOut - w.PoseOut) < 1e-4f * w.OpenFrames);
+            t.Check($"whole frame, {name}: the guide lines' ring is as wide as the edge is spread ({w.SpreadShown / Math.Max(w.OpenFrames, 1) * 2000f:F1} mm across on top of its own, at most {w.WorstSpread * 1000f:F2} mm off) and nothing while shut",
+                w.SpreadShown > 1e-3f * w.OpenFrames && w.WorstSpread < 3e-4f && w.SpreadWhileShut == 0f);
             t.Check($"whole frame, {name}: and the reaction that was asked", w.ReactFrames > 100 && w.WorstBackShare > 0.97f);
         }
 
-        // Seen in the game: going in and out for minutes, the log said how far the belly was out every few seconds.
         var minute = RunRue(0.01f, 0.10f, 5f, 60f);
         int Lines(string text) => minute.World.Notes.Count(n => n.Contains(text, StringComparison.Ordinal));
         var amounts = Lines("belly out") + Lines("goes out and in") + Lines("cm across at its edge") + Lines("opens and closes");

@@ -9,25 +9,16 @@ using ObjectType = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType;
 
 namespace Entwine.Bones;
 
-/// <summary>
-/// One named bone on a character. Read-only: nothing in here writes to the game.
-/// </summary>
-/// <remarks>
-/// The path is GameObject.DrawObject (a CharacterBase) -> Skeleton -> PartialSkeletons[i] -> hkaPose 0 -> ModelPose[bone].
-/// Model space becomes world space through Skeleton.Transform, the draw object's world transform as the skeleton holds it.
-/// </remarks>
+/// <summary> One named bone on a character. </summary>
 internal sealed unsafe class BoneSlot
 {
-    // The pose every posing plugin treats as the live one.
     private const int LivePose = 0;
 
-    // Frames to wait before searching the same skeleton again for a name it does not have.
     private const int RetryFrames = 30;
 
     private string name = string.Empty;
     private byte[] nameUtf8 = [0];
 
-    // Where the bone was last found. Checked again on every read, never trusted blindly.
     private nint skeleton;
     private nint havokSkeleton;
     private int partial = -1;
@@ -170,7 +161,6 @@ internal sealed unsafe class BoneSlot
                 return true;
         }
 
-        // A skeleton searched recently without success is left alone for a few frames.
         if ((nint)skel == skeleton && partial < 0 && retryIn > 0)
         {
             retryIn--;
@@ -212,12 +202,10 @@ internal sealed unsafe class BoneSlot
         if (havok == null || havok->Bones.Data == null || boneIndex < 0 || boneIndex >= havok->Bones.Length)
             return false;
 
-        // hkStringPtr keeps a flag in the lowest bit of the pointer.
         var text = (byte*)((ulong)havok->Bones.Data[boneIndex].Name.StringAndFlag & ~1UL);
         if (text == null)
             return false;
 
-        // nameUtf8 ends with a zero, so the comparison stops at the end of the shorter string.
         for (var k = 0; k < nameUtf8.Length; k++)
         {
             if (text[k] != nameUtf8[k])

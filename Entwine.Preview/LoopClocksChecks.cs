@@ -15,12 +15,7 @@ using FFXIVClientStructs.Interop;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// Interop.LoopClocks without the game: the real class on made-up characters laid out in memory as FFXIVClientStructs
-/// lays the game's out (a body's partial skeletons, their animated skeletons, the animation controls with their bindings
-/// and animations). Which control it takes as the loop, what it writes, what it moves with it, and what it refuses.
-/// Whether the loop then shows in step, only the game can say. Run with "sync", and as part of "look".
-/// </summary>
+/// <summary> Interop.LoopClocks without the game: the real class on made-up characters laid out in memory as FFXIVClientStructs lays the game's out (a body's partial skeletons. </summary>
 internal static unsafe class LoopClocksChecks
 {
     private static int passed, failed;
@@ -111,14 +106,12 @@ internal static unsafe class LoopClocksChecks
             var character = AnimWorld.NewCharacter(5, 0x1000_0005);
             character->Timeline.TimelineSequencer.TimelineIds[0] = 3136;
 
-            // The body: an idle easing out first, then the loop, then a one-off that played its one time.
             var easing = Control(2.0f, 1.1f, weight: 0.3f);
             var loop = Control(4.5f, 2.31f, speed: 0.75f);
             var done = Control(1.0f, 1.0f, cycles: 1);
             done->OverflowCount = 1;
             loop->CropStartAmountLocalTime = 0.5f;
 
-            // The face: one that came with the loop (as long, the same crop, the same time), one that did not.
             var faceLoop = Control(4.5f, 2.31f);
             faceLoop->CropStartAmountLocalTime = 0.5f;
             var faceOther = Control(3.0f, 0.4f);
@@ -140,7 +133,6 @@ internal static unsafe class LoopClocksChecks
             Check("a read of an earlier moment is not written over", !clocks.TrySet((nint)character, clock, 1.5f, out _) && loop->hkaAnimationControl.LocalTime == 0.8f);
             Check("a time outside the loop is not written", !clocks.TrySet((nint)character, clock with { Time = 0.8f }, 9f, out _) && loop->hkaAnimationControl.LocalTime == 0.8f);
 
-            // What is refused, each time with nothing written and the class still working.
             loop->PlaybackSpeed = 9f;
             Check("a speed of 9: no loop", !clocks.TryRead((nint)character, out _, out _) && clocks.Works);
             loop->PlaybackSpeed = 0.75f;
@@ -174,8 +166,6 @@ internal static unsafe class LoopClocksChecks
             var thing = AnimWorld.NewThing(9);
             Check("something that is no character: not read, and still working", !clocks.TryRead((nint)thing, out _, out var notOne) && notOne.ToString() == "not a character" && clocks.Works);
 
-            // A character whose timelines do not point back to it: left alone. The user's own like that: the game is
-            // not laid out as expected, and everything stops.
             Log.Clear();
             var odd = AnimWorld.NewCharacter(7, 0x1000_0007);
             odd->Timeline.OwnerObject = character;

@@ -12,10 +12,7 @@ public sealed class ReadRequest
     public List<string>? Ids { get; set; }
     public Dictionary<string, string>? Have { get; set; }
 
-    /// <summary>
-    /// How many seconds the mailbox may hold the answer while none of the boxes is new to the client. It answers
-    /// the moment one is written, so a change reaches the other side at once instead of at its next look.
-    /// </summary>
+    /// <summary> How many seconds the mailbox may hold the answer while none of the boxes is new to the client. </summary>
     public int Wait { get; set; }
 }
 
@@ -24,12 +21,12 @@ public sealed class FoundBox
     public string Etag { get; set; } = string.Empty;
     public string Data { get; set; } = string.Empty;
 
-    /// <summary> For a live box only: how many milliseconds ago it was last written. Left out for the others. </summary>
+    /// <summary> For a live box only: how many milliseconds ago it was last written. </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? Age { get; set; }
 }
 
-/// <summary> The answer: the boxes that are new to the client, and the ones that are still as it has them. Anything else is not there. </summary>
+/// <summary> The answer: the boxes that are new to the client, and the ones that are still as it has them. </summary>
 public sealed class ReadResponse
 {
     public Dictionary<string, FoundBox> Found { get; set; } = new();
@@ -43,20 +40,16 @@ public sealed class OnlineRequest
     public bool Gone { get; set; }
 }
 
-/// <summary>
-/// The web face of the mailbox. Four things can be asked of it: who are you, write this box, read these boxes,
-/// and how many are online. A read may ask to be held until one of its boxes is written. It keeps no log of
-/// addresses or contents.
-/// </summary>
+/// <summary> The web face of the mailbox. </summary>
 public static class RelayApp
 {
     public const int MaxIdsPerRead = 64;
     public const string TokenHeader = "X-Write-Token";
 
-    /// <summary> The longest a read is held, in seconds. Told to clients in the greeting. </summary>
+    /// <summary> The longest a read is held, in seconds. </summary>
     public const int MaxWaitSeconds = 25;
 
-    /// <summary> The most any request may carry. A read of 64 boxes is about 6 KB, and a box holds 4 KB at most. </summary>
+    /// <summary> The most any request may carry. </summary>
     public const int MaxBodyBytes = 16 * 1024;
 
     /// <summary> How many reads of one address may be held at the same time; one more is answered at once. </summary>
@@ -66,27 +59,20 @@ public static class RelayApp
     public const double Burst = 120;
     public const double PerSecond = 3;
 
-    /// <summary>
-    /// The same for live boxes, which have an allowance of their own: what hands are doing is said often while it
-    /// lasts, and must neither be held up by nor hold up the slow traffic of setups and pairing.
-    /// </summary>
+    /// <summary> The same for live boxes, which have an allowance of their own. </summary>
     public const double LiveBurst = 60;
     public const double LivePerSecond = 15;
 
     /// <summary> Requests one address may have going at the same time, held reads included. </summary>
     public const int MaxInFlight = 32;
 
-    /// <summary>
-    /// New boxes one address may make, as opposed to writing its own again: this many at once, and as many again
-    /// over a day (setup boxes) or three minutes (meeting boxes). A plugin makes one setup box per pair, 48 at most,
-    /// and two meeting boxes each time it pairs.
-    /// </summary>
+    /// <summary> New boxes one address may make, as opposed to writing its own again: this many at once, and as many again over a day (setup boxes) or three minutes (meeting boxes). </summary>
     public const int NewSetupBoxes = 256;
     public const int NewMeetingBoxes = 64;
     private const double SetupBoxesRefillMs = 24 * 60 * 60 * 1000.0;
     private const double MeetingBoxesRefillMs = 3 * 60 * 1000.0;
 
-    /// <summary> New live boxes one address may make: this many at once, and as many again over ten minutes. A live box runs out after seconds of quiet, so the next act makes it anew. </summary>
+    /// <summary> New live boxes one address may make: this many at once, and as many again over ten minutes. </summary>
     public const int NewLiveBoxes = 256;
     private const double LiveBoxesRefillMs = 10 * 60 * 1000.0;
 
@@ -96,7 +82,6 @@ public static class RelayApp
     /// <summary> How often, at most, it says that it is full. </summary>
     private const long FullSaidEveryMs = 60 * 60 * 1000;
 
-    // Where a request's caller is kept for the endpoints, once the door has let it in: its allowances, and its name.
     private static readonly object CallerItem = new();
     private static readonly object CallerKeyItem = new();
     private static readonly object LiveItem = new();
@@ -104,7 +89,7 @@ public static class RelayApp
     /// <summary> The most a check-in may carry: a token and a word. </summary>
     private const int MaxOnlineBytes = 256;
 
-    /// <summary> What one caller may still do. Each allowance fills up again by itself, at its own pace. </summary>
+    /// <summary> What one caller may still do. </summary>
     private sealed class Bucket
     {
         public double Tokens = Burst;
@@ -118,7 +103,7 @@ public static class RelayApp
         public int InFlight;
         public int Holding;
 
-        /// <summary> Tops the allowances up for the time since the last time. Call under the lock. </summary>
+        /// <summary> Tops the allowances up for the time since the last time. </summary>
         public void Refill()
         {
             var now = Environment.TickCount64;
@@ -131,7 +116,7 @@ public static class RelayApp
             MeetingBoxes = Math.Min(NewMeetingBoxes, MeetingBoxes + elapsed * (NewMeetingBoxes / MeetingBoxesRefillMs));
         }
 
-        /// <summary> Full again in every way, with nothing going: no different from a new one. Call under the lock, after a refill. </summary>
+        /// <summary> Full again in every way, with nothing going: no different from a new one. </summary>
         public bool AsGoodAsNew => InFlight == 0 && Tokens >= Burst && LiveTokens >= LiveBurst && SetupBoxes >= NewSetupBoxes && MeetingBoxes >= NewMeetingBoxes && LiveBoxes >= NewLiveBoxes;
 
         /// <summary> Takes one new box of the kind out of the allowance; false when none is left. </summary>
@@ -164,16 +149,7 @@ public static class RelayApp
         }
     }
 
-    /// <summary>
-    /// Sets the mailbox up. It reads no settings from the environment itself: Program hands them over, so a test
-    /// can start one exactly as it asks.
-    /// </summary>
-    /// <param name="dataFile"> The file the setup boxes are kept in across a restart; null keeps nothing. </param>
-    /// <param name="trustProxy">
-    /// Whose X-Forwarded-For is believed: "1" for any peer, or the reverse proxy's own addresses or networks,
-    /// separated by commas. Null believes nobody's.
-    /// </param>
-    /// <param name="presence"> Who is online; the tests hand in one with a clock of their own. </param>
+    /// <summary> Sets the mailbox up. </summary>
     public static WebApplication Build(string[] args, MailboxStore? store = null, string? dataFile = null, string? trustProxy = null, Presence? presence = null)
     {
         var builder = WebApplication.CreateBuilder(args);
@@ -181,7 +157,6 @@ public static class RelayApp
         builder.Logging.AddSimpleConsole(options => options.SingleLine = true);
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
-        // Its own few lines go in as well: they name no box and no caller.
         builder.Logging.AddFilter(LogCategory, LogLevel.Information);
         builder.Services.Configure<KestrelServerOptions>(options =>
         {
@@ -196,7 +171,6 @@ public static class RelayApp
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LogCategory);
         var lifetime = app.Lifetime;
 
-        // Behind a reverse proxy the caller's address is the last one the proxy wrote down, believed from the proxy alone.
         var believed = TrustedProxy(trustProxy, log);
         var buckets = new ConcurrentDictionary<string, Bucket>(StringComparer.Ordinal);
 
@@ -205,8 +179,6 @@ public static class RelayApp
             var caller = Caller(context, believed);
             var bucket = buckets.GetOrAdd(caller, static _ => new Bucket());
 
-            // Live boxes are let in on an allowance of their own, told by the path alone. The endpoints check that
-            // what they serve is what was let in, so neither sort can be had on the other's allowance.
             var live = context.Request.Path.StartsWithSegments("/v1/live", StringComparison.Ordinal);
             bool allowed;
             lock (bucket)
@@ -246,11 +218,8 @@ public static class RelayApp
             }
         });
 
-        // "online": 1 says it counts who is online (POST /v1/online). An older mailbox does not say so, and is not asked.
         app.MapGet("/", () => Results.Json(new { name = "entwine-mailbox", version = 1, wait = MaxWaitSeconds, online = 1, live = 1 }));
 
-        // A plugin with pairing on checks in about once a minute with a random token, and is told how many are online.
-        // The token is kept in memory for a few minutes, with the caller's name only to limit how many one caller adds.
         app.MapPost("/v1/online", async (HttpRequest request) =>
         {
             if (!request.HasJsonContentType())
@@ -283,7 +252,6 @@ public static class RelayApp
             return Results.Json(new { online });
         });
 
-        // Now and then, while the mailbox is full, it says so, without saying whose write it turned away.
         var saidFullAt = -FullSaidEveryMs;
         void SayFull(BoxKind which)
         {
@@ -302,7 +270,6 @@ public static class RelayApp
             if (!MailboxStore.IsToken(token))
                 return Results.BadRequest();
 
-            // One byte more than a box may hold is enough to know it is too much.
             var limit = boxes.Limits(which).MaxBytes;
             if (request.ContentLength > limit)
                 return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
@@ -312,7 +279,6 @@ public static class RelayApp
             if (failed is { } refusal)
                 return refusal;
 
-            // A box that is not there yet comes out of the writer's allowance of new ones.
             var bucket = BucketOf(request.HttpContext);
             var outcome = boxes.Put(which, id, buffer.AsSpan(0, read), token, out var tag, () => bucket.TryMake(which));
             if (outcome == PutOutcome.Full)
@@ -340,7 +306,6 @@ public static class RelayApp
             if (body == null || body.Ids is not { Count: > 0 and <= MaxIdsPerRead } || body.Have is { Count: > MaxIdsPerRead })
                 return Results.BadRequest();
 
-            // Each address once, and only what can be one; of what the client has, only what goes with those.
             var ids = body.Ids.Where(MailboxStore.IsAddress).Distinct(StringComparer.Ordinal).ToArray();
             var have = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var id in ids)
@@ -353,8 +318,6 @@ public static class RelayApp
             if (wait == 0)
                 return Results.Json(Look(boxes, which, ids, have));
 
-            // Held until one of the boxes is written, for as long as was asked. A caller holding many already
-            // is answered at once, and so is everybody while very many are waiting.
             var bucket = BucketOf(request.HttpContext);
             bool holds;
             lock (bucket)
@@ -369,13 +332,11 @@ public static class RelayApp
 
             try
             {
-                // Watching begins before the look, so a box written in between is not missed.
                 using var watch = boxes.WatchFor(which, ids);
                 var answer = Look(boxes, which, ids, have);
                 if (answer.Found.Count > 0 || watch == null)
                     return Results.Json(answer);
 
-                // The wait also ends when the mailbox is stopping, so a restart does not have to sit it out.
                 using var ending = CancellationTokenSource.CreateLinkedTokenSource(request.HttpContext.RequestAborted, lifetime.ApplicationStopping);
                 try
                 {
@@ -383,12 +344,9 @@ public static class RelayApp
                 }
                 catch (TimeoutException)
                 {
-                    // Nothing was written: the answer says so.
                 }
                 catch (OperationCanceledException)
                 {
-                    // The caller went away, and nobody is left to answer. Or the mailbox is stopping: the answer
-                    // is what there is now.
                     if (request.HttpContext.RequestAborted.IsCancellationRequested)
                         return Results.Empty;
                 }
@@ -402,7 +360,6 @@ public static class RelayApp
             }
         });
 
-        // Keeps the place tidy, and the setup boxes in the file dataFile names (ENTWINE_DATA), when there is one.
         if (!string.IsNullOrWhiteSpace(dataFile))
         {
             var loaded = store.Load(dataFile, out var problem);
@@ -431,7 +388,6 @@ public static class RelayApp
                     store.Sweep();
                     presence.Sweep();
 
-                    // A caller who may do everything again that a new one may is no different from a new one.
                     foreach (var (caller, bucket) in buckets)
                     {
                         lock (bucket)
@@ -450,7 +406,6 @@ public static class RelayApp
                 }
                 catch (Exception e)
                 {
-                    // One bad round must not end the tidying for good. Only the sort of trouble goes in the log.
                     log.LogWarning("Tidying up went wrong: {Trouble}", e.GetType().Name);
                 }
             }
@@ -483,10 +438,7 @@ public static class RelayApp
         return answer;
     }
 
-    /// <summary>
-    /// Reads what a read asks: the whole body first, and only then what it says, so nothing is built from a body
-    /// that is still on its way. A question that is no question gets its answer here.
-    /// </summary>
+    /// <summary> Reads what a read asks: the whole body first, and only then what it says, so nothing is built from a body that is still on its way. </summary>
     private static async Task<(ReadRequest? Body, IResult? Failed)> ReadQuestionAsync(HttpRequest request)
     {
         if (!request.HasJsonContentType())
@@ -514,10 +466,7 @@ public static class RelayApp
         }
     }
 
-    /// <summary>
-    /// Reads a request's body into the buffer, to its end or until the buffer is full, so a buffer one byte larger
-    /// than allowed tells a body that is too large. A body that does not arrive as it should gets its answer here.
-    /// </summary>
+    /// <summary> Reads a request's body into the buffer, to its end or until the buffer is full, so a buffer one byte larger than allowed tells a body that is too large. </summary>
     private static async Task<(int Read, IResult? Failed)> ReadBodyAsync(HttpRequest request, byte[] buffer)
     {
         var read = 0;
@@ -535,12 +484,10 @@ public static class RelayApp
         }
         catch (Microsoft.AspNetCore.Http.BadHttpRequestException e)
         {
-            // Larger than any request may be, too slow, or cut short. Kestrel says which, and how to answer.
             return (read, Results.StatusCode(e.StatusCode));
         }
         catch (Exception e) when (e is IOException or OperationCanceledException)
         {
-            // The caller went away halfway through, and nobody is left to answer.
             return (read, Results.Empty);
         }
     }
@@ -571,10 +518,7 @@ public static class RelayApp
     private static Bucket BucketOf(HttpContext context)
         => context.Items.TryGetValue(CallerItem, out var found) && found is Bucket bucket ? bucket : new Bucket();
 
-    /// <summary>
-    /// Who is asking, as far as the limits go. Behind a reverse proxy it is the last address the proxy wrote down,
-    /// believed only when the request did come from the proxy.
-    /// </summary>
+    /// <summary> Who is asking, as far as the limits go. </summary>
     private static string Caller(HttpContext context, Func<IPAddress, bool> believed)
     {
         var peer = context.Connection.RemoteIpAddress;
@@ -589,10 +533,7 @@ public static class RelayApp
         return peer != null ? CallerKey(peer) : "unknown";
     }
 
-    /// <summary>
-    /// The name one caller's limits go under: its IPv4 address, also when that came in over IPv6, or else the /64
-    /// its IPv6 address is in, as a home or a server gets a whole /64 to pick addresses from.
-    /// </summary>
+    /// <summary> The name one caller's limits go under: its IPv4 address, also when that came in over IPv6. </summary>
     internal static string CallerKey(IPAddress address)
     {
         address = Plain(address);
@@ -604,11 +545,7 @@ public static class RelayApp
         return $"{new IPAddress(bytes)}/64";
     }
 
-    /// <summary>
-    /// Which peers are believed when they write down a caller's address in X-Forwarded-For: with "1" any peer, for a
-    /// mailbox nobody can reach but through its proxy; otherwise only the addresses and networks listed, separated
-    /// by commas. Without a setting, nobody.
-    /// </summary>
+    /// <summary> Which peers are believed when they write down a caller's address in X-Forwarded-For: with "1" any peer, for a mailbox nobody can reach but through its proxy. </summary>
     internal static Func<IPAddress, bool> TrustedProxy(string? setting, ILogger log)
     {
         if (string.IsNullOrWhiteSpace(setting))

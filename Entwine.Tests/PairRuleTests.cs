@@ -7,12 +7,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// How hands are paired, beyond two bodies: a rest after wrists that would have to turn too far keeps only that pair
-/// apart; a hold that shows nothing gives its hand to one well within reach; the log says why two hands close together
-/// do not hold; and three or four people have their pairs chosen together, so a ring closes and nobody holds both hands
-/// of one while a third stands by, whatever order the bodies come in. "pairrules" on the command line runs only these.
-/// </summary>
+/// <summary> How hands are paired, beyond two bodies: a rest after wrists that would have to turn too far keeps only that pair apart. </summary>
 internal static class PairRuleTests
 {
     private const float Frame = 1f / 60f;
@@ -35,12 +30,7 @@ internal static class PairRuleTests
     private static Vector3 RestGrip(FakeCharacter body, string side)
         => body.World((body.Rest($"j_te_{side}").Pos + body.Rest($"j_naka_a_{side}").Pos) * 0.5f);
 
-    /// <summary>
-    /// One walks round the other holding hands until the wrists would have to turn too far, and the hold lets go. That
-    /// rest is the pair's: a third hand within reach of the hand that let go is taken about as soon as the hand is
-    /// back, rather than either hand taking nobody at all for 1.5 s. And the two take each other again only when a new
-    /// hold would not have a wrist as far round again.
-    /// </summary>
+    /// <summary> One walks round the other holding hands until the wrists would have to turn too far, and the hold lets go. </summary>
     private static void WristRestIsThePairs(T t)
     {
         var scene = TwistTests.Scenes().First(s => s.Name == "walking round, r in l, 45 cm, facing along, one way");
@@ -51,7 +41,6 @@ internal static class PairRuleTests
             Member? c = null;
             if (withThird)
             {
-                // Beside the first body, on its right: its left hand hangs 10 cm from that body's right hand.
                 third.Place(new Vector3(-3f, 0f, 0f) + (RestGrip(stage.One, "r") + new Vector3(-0.10f, 0f, 0f) - RestGrip(third, "l")), 0f, 1f);
                 c = stage.World.Add(third, "Third");
                 c.Setup.Hugs = false;
@@ -112,12 +101,7 @@ internal static class PairRuleTests
         }
     }
 
-    /// <summary>
-    /// A hold is not begun where a wrist would have to turn further than a wrist goes (LinkEngine.WristsFit): the pair
-    /// is not on offer at all, so the log says why, nothing is taken and let go of meanwhile, and a hand that has
-    /// another hand to hold takes that one and keeps it. The scene: face to face, a taller one's right hand and a
-    /// shorter one's left, which reach each other only once the arms have swayed round (about 5 s in).
-    /// </summary>
+    /// <summary> A hold is not begun where a wrist would have to turn further than a wrist goes (LinkEngine.WristsFit). </summary>
     private static void WristsThatDoNotReach(T t)
     {
         var scene = TwistTests.Scenes().Where(s => s.Name == "idle, r in l, heights 1.10 and 0.85").ElementAt(1);
@@ -127,7 +111,6 @@ internal static class PairRuleTests
             using var third = FakeCharacter.WithSockets(new Vector3(-3f, 0f, 0f), 0f);
             if (withThird)
             {
-                // Beside the first body, on its right: its left hand hangs 10 cm from that body's right hand.
                 scene.Move(stage, 0f);
                 third.Place(new Vector3(-3f, 0f, 0f) + (RestGrip(stage.One, "r") + new Vector3(-0.10f, 0f, 0f) - RestGrip(third, "l")), 0f, 1f);
                 var c = stage.World.Add(third, "Third");
@@ -227,18 +210,13 @@ internal static class PairRuleTests
         }
     }
 
-    /// <summary>
-    /// A hold whose hands have drifted past the grab distance shows nothing, and does not keep both hands from anybody
-    /// who does not come closer than half as far: a hand well within reach gets the hand after about a second; a
-    /// hold that still shows a little keeps it, and so does one at nothing from a hand that is itself barely in reach.
-    /// </summary>
+    /// <summary> A hold whose hands have drifted past the grab distance shows nothing, and does not keep both hands from anybody who does not come closer than half as far. </summary>
     private static void NothingGivesWay(T t)
     {
         float Changed(float brio, float companion, out bool toCompanion)
         {
             using var scene = new Three();
 
-            // Only the three hands in question: the user's right, the pair's left, the companion's right.
             scene.A.Setup.Hands!.First(h => h.End == "j_te_l").Enabled = false;
             scene.B.Setup.Hands!.First(h => h.End == "j_te_r").Enabled = false;
             scene.C.Setup.Hands!.First(h => h.End == "j_te_l").Enabled = false;
@@ -260,7 +238,6 @@ internal static class PairRuleTests
             return at;
         }
 
-        // 22 cm with a 20 cm grab distance: the hold is on and shows nothing. 13 cm is well within reach, further than half as far.
         var nothing = Changed(0.22f, 0.13f, out var went);
         t.Check(N($"pair rules: a hold that shows nothing gives its hand to one well within reach (after {nothing:F2} s; between 1 and 2 s)"), went && nothing is > 1f and < 2f);
 
@@ -271,11 +248,7 @@ internal static class PairRuleTests
         t.Check(N($"pair rules: and a hold at nothing keeps it from a hand that is itself at the edge of reach ({(edge < 0f ? "all 5 s" : N($"let go after {edge:F2} s"))})"), edge < 0f && !hopped);
     }
 
-    /// <summary>
-    /// Two face to face, 30 cm apart, with only their right hands on and a grab distance of 60 cm: right in right is not
-    /// a pair there (see LinkEngine.Paired), so the hands hang within reach and do not hold. The log says so once, a
-    /// second after, and not again for a while.
-    /// </summary>
+    /// <summary> Two face to face, 30 cm apart, with only their right hands on and a grab distance of 60 cm. </summary>
     private static void SaysWhyNot(T t)
     {
         using var one = FakeCharacter.WithSockets(Vector3.Zero, 0f);
@@ -324,11 +297,7 @@ internal static class PairRuleTests
         return new CircleTests.Ring(name, 3, 0f, "wide", seconds) { Placement = Place, Emoter = -1 };
     }
 
-    /// <summary>
-    /// Three in that stance. All there from the start: the ring closes with three right-in-left pairs, nobody
-    /// changing hands. The third walking in to two who hold both of each other's hands: they change over to it once,
-    /// and stay.
-    /// </summary>
+    /// <summary> Three in that stance. </summary>
     private static void RingOfThree(T t)
     {
         var there = CircleTests.Play(CalmTriangle("pair rules: three there from the start", walksIn: false));
@@ -342,15 +311,11 @@ internal static class PairRuleTests
             walks.Swaps == 2 && walks.Changes == 1 && walks.Takes == 4 && walks.LetGoes == 1 && walks.MostTravel < 200f);
     }
 
-    /// <summary> Four in a ring 42 cm from its middle, hands in front, everybody's grab distance 40 cm; the two across from each other (the first and third) have their hands on from the start, the other two after 3 s. </summary>
+    /// <summary> Four in a ring 42 cm from its middle, hands in front, everybody's grab distance 40 cm. </summary>
     private static CircleTests.Ring Four()
         => new("pair rules: four in a ring, two across first", 4, 0.42f, "wide", 30f) { Emoter = -1, Front = true, FreeAt = [0f, 0f, 3f, 3f, 0f, 0f, 3f, 3f] };
 
-    /// <summary>
-    /// Four in a ring with their hands in front. The two across from each other are there first and hold both of each
-    /// other's hands; when the other two join, everybody changes over once to the neighbours' hands and the ring of four
-    /// closes. (Hands hanging, across is out of reach and the ring forms by itself.)
-    /// </summary>
+    /// <summary> Four in a ring with their hands in front. </summary>
     private static void RingOfFour(T t)
     {
         var four = CircleTests.Play(Four());
@@ -358,10 +323,7 @@ internal static class PairRuleTests
             four.RingClosedShare > 0.9f && four.RingClosedAtEnd && four.Changes == 1 && four.Swaps == 8 && four.AcrossPairSeconds < 15f);
     }
 
-    /// <summary>
-    /// A ring drawn from a seed, the seeds kept as they are: each body at its own angle, distance and
-    /// turn, swaying, hands switched on one by one in the first six seconds, everybody's grab distance the same.
-    /// </summary>
+    /// <summary> A ring drawn from a seed, the seeds kept as they are: each body at its own angle. </summary>
     private static CircleTests.Ring Drawn(string name, int seed, float radius, float grab, bool front, bool four)
     {
         var rng = new Random(seed);
@@ -405,13 +367,7 @@ internal static class PairRuleTests
         };
     }
 
-    /// <summary>
-    /// In a ring of four with hands in front, three neighbour pairs hold and the fourth comes and goes at the edge of
-    /// reach; once it shows nothing, the four pairs straight across the ring could outnumber the three, and everybody
-    /// would let go and take both hands of the one opposite, arms crossing in the middle. In another ring two neighbour
-    /// pairs could give way to four pairs across. A pair straight across a ring counts for half a neighbour's when sets
-    /// are compared, and one the wrong way round for nothing.
-    /// </summary>
+    /// <summary> In a ring of four with hands in front, three neighbour pairs hold and the fourth comes and goes at the edge of reach. </summary>
     private static void NotAcrossTheRing(T t)
     {
         var pumping = CircleTests.Play(Drawn("pair rules: a ring of four, one neighbour pair at the edge of reach", 519, 0f, 0f, false, four: false));
@@ -423,13 +379,7 @@ internal static class PairRuleTests
             small.AcrossPairSeconds <= 20f);
     }
 
-    /// <summary>
-    /// The pairs of a group are chosen together. Trying every set, twelve or sixteen standing close in a ring would
-    /// have it look at up to 160,000 sets in a frame (4 to 15 ms a frame on average, 41 at the worst); it looks at no
-    /// more than
-    /// <see cref="LinkEngine.MatchLooks"/> a group. Sixteen in a ring 30 cm apart,
-    /// grab distance 20 cm: well under the time of a frame.
-    /// </summary>
+    /// <summary> The pairs of a group are chosen together. </summary>
     private static void BigGroups(T t)
     {
         const int n = 16;
@@ -462,7 +412,6 @@ internal static class PairRuleTests
                     bodies[k].Place(new Vector3(MathF.Sin(rad), 0f, MathF.Cos(rad)) * (radius + 0.03f * MathF.Sin(s * (0.9f + 0.23f * k) + 2f * k)), angle + 180f + 6f * MathF.Sin(s * (1.3f + 0.17f * k) + 0.7f * k), 1f);
                 }
 
-                // Hands in front by the belly, swaying.
                 foreach (var (k, side, arm) in arms)
                 {
                     var phase = side == "r" ? 0f : MathF.PI;
@@ -488,16 +437,12 @@ internal static class PairRuleTests
         }
     }
 
-    /// <summary>
-    /// The same scenes with the members in every other order, as other clients have them: the same pairs for the same
-    /// time, the same takes and changes.
-    /// </summary>
+    /// <summary> The same scenes with the members in every other order, as other clients have them: the same pairs for the same time, the same takes and changes. </summary>
     private static void AnyOrder(T t)
     {
         var scenes = new List<CircleTests.Ring>
         {
             CalmTriangle("pair rules: the third walks in", walksIn: true),
-            // By the ends of their names: the distances in them are written as the computer writes numbers.
             CircleTests.Triangles().Last(r => r.Name.EndsWith(" front grab=wide all free", StringComparison.Ordinal)),
             CircleTests.Triangles().First(r => r.Name.EndsWith(" hang grab=field Brio L late", StringComparison.Ordinal)),
             CircleTests.Random(1, 40)[0],

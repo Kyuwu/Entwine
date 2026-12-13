@@ -7,12 +7,7 @@ using static Entwine.Tests.SceneKit;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A hand the user put on a place, while that place comes as close to the hand's own shoulder as an arm folds, or
-/// passes right through it: two characters can stand inside each other, and a placed hand outranks a hug, so it
-/// happens. The way from the shoulder to the place may then turn right round from one frame to the next; the arm
-/// must not follow it round (before: up to 50 cm in one frame at full strength).
-/// </summary>
+/// <summary> A hand the user put on a place, while that place comes as close to the hand's own shoulder as an arm folds, or passes right through it. </summary>
 internal static unsafe class ShoulderFoldTests
 {
     public static void Run(T t)
@@ -48,15 +43,7 @@ internal static unsafe class ShoulderFoldTests
         return (world, a, b);
     }
 
-    /// <summary>
-    /// His left hand on her right shoulder; she walks from his left side round toward his front, close, turning, so
-    /// her shoulder passes within 2 cm of his, for one, one and a half or two seconds, and then stands. Watched until
-    /// the hand's way back has finished: back on her shoulder as far as the arm gets (within 3 cm, and short by as much
-    /// more as her shoulder is beyond 95 % of his reach: the arm stops short of locking straight), or, with her walked
-    /// on out of reach, let go: hanging as the animation has it, or round the third with the hug.
-    /// His elbow and wrist never move more than 6 cm in a frame, nor kick by more than 4 (before: the return ended with
-    /// the arm locking straight, the elbow popping 7 cm in a frame and kicking 6).
-    /// </summary>
+    /// <summary> His left hand on her right shoulder; she walks from his left side round toward his front. </summary>
     private static void WalksRoundClose(T t, bool hugging, int walk)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -83,11 +70,7 @@ internal static unsafe class ShoulderFoldTests
             && (walk > 60 || resting));
     }
 
-    /// <summary>
-    /// The same walk round from a little nearer or further, slower or faster, turning or not, with and without his
-    /// other arm round a third, on past him until she is out of reach and he has let go: no frame moves his elbow or
-    /// wrist more than 6 cm, nor kicks it by more than 4 (before: 7 of these 60 over 6 cm, 29 kicking over 4 cm).
-    /// </summary>
+    /// <summary> The same walk round from a little nearer or further, slower or faster. </summary>
     private static void WalkRoundScan(T t)
     {
         var bad = new List<string>();
@@ -117,13 +100,7 @@ internal static unsafe class ShoulderFoldTests
             runs == 60 && bad.Count == 0);
     }
 
-    /// <summary>
-    /// She walks round in front of him close (see <see cref="WalksRoundClose"/>), from <paramref name="start"/>, for
-    /// <paramref name="walk"/> frames at <paramref name="speed"/> times a pace of about 1.3 cm a frame, turning
-    /// <paramref name="turn"/> degrees a frame, then stands; and on until his left hand is still: resting on her
-    /// shoulder with nothing left to go over, or let go, for half a second, at most eight seconds. Returns whether it
-    /// came to that, the frames it took and how close her shoulder came to his.
-    /// </summary>
+    /// <summary> She walks round in front of him close (see <see cref="WalksRoundClose"/>). </summary>
     private static (bool Still, int Frames, float Closest) WalkRound(World world, Member a, FakeCharacter one, FakeCharacter two, Vector3 start, int walk, float speed, float turn, out Jumps his)
     {
         his = new Jumps(one, ("j_ude_b_l", 0), ("j_te_l", 0));
@@ -155,11 +132,7 @@ internal static unsafe class ShoulderFoldTests
         return (settled >= 30, k, closest);
     }
 
-    /// <summary>
-    /// The place passes right through his shoulder (or 5 cm beside it), at walking pace, from in front and to his left
-    /// on into him, with and without his upper body leaning into a hug: the arm never moves more than 6 cm in a frame,
-    /// nor kicks by more than 4.
-    /// </summary>
+    /// <summary> The place passes right through his shoulder (or 5 cm beside it). </summary>
     private static void ThroughTheShoulder(T t, bool hugging, float beside)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -169,7 +142,6 @@ internal static unsafe class ShoulderFoldTests
         world.Run(240);
         var spot = b.Spots.First(s => s.Setup.Name == "Right shoulder");
 
-        // Where her place sits from her root, so she can be walked to put it on any point; and the line it goes along.
         var offset = spot.WorldPos - (Vector3)two.Skel->Transform.Position;
         var shoulder = a.Hands[Left].ShoulderWorld;
         var start = new Vector3(0.30f, 0f, 0.25f);
@@ -190,7 +162,6 @@ internal static unsafe class ShoulderFoldTests
         var closest = 1f;
         for (var k = 0; k < 150; k++)
         {
-            // From 39 cm out, through (or by) the shoulder, on to 39 cm past it, at 0.8 m/s.
             two.Place(Root(MathF.Min(k / 60f * 0.8f, 0.78f)), 240f, 0.94f);
             world.Frame();
             his.Sample();
@@ -205,10 +176,7 @@ internal static unsafe class ShoulderFoldTests
             placed && hugged && closest < 0.03f + beside && most < 0.06f && kick < 0.04f);
     }
 
-    /// <summary>
-    /// Hugging a third with one arm, his other hand on the partner's shoulder; she stands still, swaying a little, at
-    /// many places round his side, close or a little further, turned three ways. The placed arm never thrashes.
-    /// </summary>
+    /// <summary> Hugging a third with one arm, his other hand on the partner's shoulder. </summary>
     private static void StandsBeside(T t)
     {
         var bad = new List<string>();

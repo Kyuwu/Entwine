@@ -6,11 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// "What's new": the list of versions that is built into the plugin. These checks are what keeps a release from
-/// going out without its entry: the newest entry has to be the version the plugin is built as, and every entry has
-/// to be whole. And the rules for when the window shows itself, and what it marks as new.
-/// </summary>
+/// <summary> "What's new": the list of versions that is built into the plugin. </summary>
 internal static class ChangelogTests
 {
     private static readonly string[] Months =
@@ -69,7 +65,6 @@ internal static class ChangelogTests
         if (all.Count == 0)
             return;
 
-        // The one that fails at a release that forgot its entry.
         var project = ProjectVersion();
         t.Check("changelog: the plugin's project file says which version it is", Changelog.TryNumber(project, out _));
         t.Check($"changelog: the newest entry ({all[0].Number}) is the version in Entwine.csproj ({project}). Add the release at the top of Entwine/changelog.json",
@@ -105,7 +100,6 @@ internal static class ChangelogTests
             t.Check($"{name}: every section has a title and something under it", sections.All(section => section.Title.Trim().Length > 0 && section.Items.Count > 0));
             t.Check($"{name}: no point is empty", sections.All(section => section.Items.All(item => !string.IsNullOrWhiteSpace(item))));
 
-            // Dalamud's font has these letters for certain; a curly quote or a long dash may show as a box.
             var words = string.Concat(sections.SelectMany(section => section.Items.Append(section.Title))) + message + tagline + version.Date;
             t.Check($"{name}: only plain letters and signs", words.All(letter => letter is >= ' ' and <= '~'));
         }
@@ -134,19 +128,15 @@ internal static class ChangelogTests
         t.Check("changelog: a version is not newer than itself", !Changelog.IsNewer("0.4.0.0", "0.4.0.0"));
         t.Check("changelog: something that is no version is neither newer nor older", !Changelog.IsNewer("", "0.4.0.0") && !Changelog.IsNewer("0.4.0.0", "") && !Changelog.IsNewer("0.4.0.0", null));
 
-        // After an update: shown, with everything since the last look counted as new.
         t.Check("changelog: updated by one version: due, one is new", Changelog.Due(all, "0.3.1.0", "0.4.0.0") && Changelog.Unseen(all, "0.3.1.0") == 1);
         t.Check("changelog: skipped two versions: due, three are new", Changelog.Due(all, "0.2.0.0", "0.4.0.0") && Changelog.Unseen(all, "0.2.0.0") == 3);
         t.Check("changelog: last looked at a version that is not in the list: the ones after it are new", Changelog.Unseen(all, "0.3.0.5") == 2);
 
-        // Seen already, a first start (which remembers the running version at once), or an older version put back.
         t.Check("changelog: seen already: not due", !Changelog.Due(all, "0.4.0.0", "0.4.0.0"));
         t.Check("changelog: an older version put back: not due", !Changelog.Due(all, "0.4.0.0", "0.3.1.0"));
 
-        // Settings from before the window existed do not say what was seen: shown once, with only the newest as new.
         t.Check("changelog: last seen not known: due, the newest is new", Changelog.Due(all, "", "0.4.0.0") && Changelog.Unseen(all, "") == 1 && Changelog.Unseen(all, null) == 1);
 
-        // Nothing to show is never a reason to open.
         t.Check("changelog: a newer plugin than the list knows of, all of it seen: not due", !Changelog.Due(all, "0.4.0.0", "0.5.0.0"));
         t.Check("changelog: an empty list: not due", !Changelog.Due([], "", "0.4.0.0") && Changelog.Unseen([], "0.1.0.0") == 0);
         t.Check("changelog: the running version not known: not due", !Changelog.Due(all, "0.3.0.0", ""));

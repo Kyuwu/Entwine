@@ -5,11 +5,7 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// The bottom of the intimate menu: Sync and Line up side by side, and while the line-up is on, its nudges under
-/// them unless they were hidden. Everything comes from <see cref="IntimateView.Tools"/>, the partner's own view that
-/// the Touch card draws too; every press goes back through it.
-/// </summary>
+/// <summary> The bottom of the intimate menu: Sync and Line up side by side, and while the line-up is on, its nudges under them unless they were hidden. </summary>
 internal sealed partial class IntimateWindow
 {
     /// <summary> For the offline preview's checks: where the middle of Sync, of Line up and of its chevron was drawn last. </summary>
@@ -18,7 +14,7 @@ internal sealed partial class IntimateWindow
     /// <summary> For the offline preview's checks: where the middle of each nudge button and of Reset was drawn last. </summary>
     internal Vector2[] NudgeAt => nudges.NudgeAt;
 
-    /// <inheritdoc cref="NudgeAt"/>
+    /// <inheritdoc/>
     internal Vector2 ResetAt => nudges.ResetAt;
 
     /// <summary> For the offline preview's checks: the nudges showed in the last frame. </summary>
@@ -26,7 +22,6 @@ internal sealed partial class IntimateWindow
 
     private readonly LineUpNudges nudges = new();
 
-    /// <param name="afterSockets"> The row of sockets showed, and drew the faint line above the bottom of the menu. </param>
     private void DrawTools(bool afterSockets)
     {
         var tools = view.Tools;
@@ -34,8 +29,6 @@ internal sealed partial class IntimateWindow
         var width = Width * S;
         var list = ImGui.GetWindowDrawList();
 
-        // The faint line once above the bottom of the menu: the row of sockets drew it when it showed, and then a
-        // little room between the two rows.
         if (!afterSockets)
         {
             var top = ImGui.GetCursorScreenPos() + new Vector2(0f, 5f * S);
@@ -52,7 +45,6 @@ internal sealed partial class IntimateWindow
         var each = MathF.Floor((width - gap) * 0.5f);
         var min = ImGui.GetCursorScreenPos();
 
-        // Sync: "Synced" with a check, lit, for a moment after a sync on this screen.
         var syncSize = new Vector2(each, height);
         SyncAt = min + syncSize * 0.5f;
         ImGui.SetCursorScreenPos(min);
@@ -64,7 +56,6 @@ internal sealed partial class IntimateWindow
         if (sync.Clicked)
             tools.Sync?.Invoke();
 
-        // Line up: "Lined up" with a check, lit, while on. Then a chevron at its right end hides or shows the nudges.
         var lineMin = new Vector2(min.X + width - each, min.Y);
         var fold = line.On ? height : 0f;
         var mainSize = new Vector2(each - fold, height);
@@ -111,10 +102,10 @@ internal sealed partial class IntimateWindow
         nudges.Draw(line, width);
     }
 
-    /// <summary> What happened to one of the bottom buttons this frame. Hovered also while it cannot be pressed, for its tooltip. </summary>
+    /// <summary> What happened to one of the bottom buttons this frame. </summary>
     private readonly record struct BarState(bool Clicked, bool Hovered, bool Held);
 
-    /// <summary> The pressable part of a button at the bottom. Deaf when it cannot be pressed. </summary>
+    /// <summary> The pressable part of a button at the bottom. </summary>
     private static BarState Bar(string id, Vector2 size, bool may)
     {
         var clicked = ImGui.InvisibleButton(id, size) && may;

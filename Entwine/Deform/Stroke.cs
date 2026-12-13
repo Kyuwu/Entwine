@@ -5,11 +5,6 @@ using System.Runtime.CompilerServices;
 
 namespace Entwine.Deform;
 
-// A place that lies along a plug's chain (PartTemplates.Shaft) instead of by bones of its own, and a hand on it: the
-// hand closes round the shaft and strokes along it, base to near the tip and back, or holds it where it is asked to
-// be. It follows the chain as it bends, also while it is in a socket; then only the part outside is offered. Two
-// hands of one body on it take it one behind the other, a hand's width apart, and stroke together.
-
 internal sealed partial class SpotState
 {
     /// <summary> A place along a plug's chain (see <see cref="PartTemplates.Shaft"/>), read from the chain each frame. </summary>
@@ -18,7 +13,7 @@ internal sealed partial class SpotState
     /// <summary> As many points as a shaft has at the most: one per chain bone and the tip past the last. </summary>
     public const int ShaftMost = PlugSolver.MaxBones + 1;
 
-    /// <summary> For a shaft, this frame: the points along its middle line, base first and the tip last, in the world; how far each is from the base along the line, and how thick it is there, as a radius, both in metres. </summary>
+    /// <summary> For a shaft, this frame: the points along its middle line, base first and the tip last, in the world. </summary>
     public readonly Vector3[] ShaftWorld = new Vector3[ShaftMost];
     public readonly float[] ShaftAt = new float[ShaftMost], ShaftRadius = new float[ShaftMost];
     public int ShaftCount;
@@ -32,23 +27,20 @@ internal sealed partial class SpotState
 
 internal sealed partial class ActRun
 {
-    /// <summary> For a hand on a shaft: the side of it the palm is on, in the shaft's own body's model space, turned softly as either body moves. Zero until settled. </summary>
+    /// <summary> For a hand on a shaft: the side of it the palm is on, in the shaft's own body's model space, turned softly as either body moves. </summary>
     public Vector3 ShaftSide;
 
     /// <summary> The other hand of the same body on the same shaft this frame, if any: the two take it one behind the other. </summary>
     public ActRun? ShaftMate;
 
-    /// <summary> Which of the two this hand is, once settled: -1 the one nearer the base, 1 the one nearer the tip, 0 alone. And where it is between, eased. </summary>
+    /// <summary> Which of the two this hand is, once settled: -1 the one nearer the base, 1 the one nearer the tip, 0 alone. </summary>
     public int ShaftLane;
     public float ShaftLaneNow, ShaftLaneVelocity;
 
     /// <summary> How far apart the two hands' middles are along the shaft, in metres. </summary>
     public float ShaftSpacing;
 
-    /// <summary>
-    /// Where along the shaft the middle between the two hands (or the one hand) may be, in metres from the base, eased:
-    /// a stroke goes from the first to the second. And where a single hand's own middle may be at all.
-    /// </summary>
+    /// <summary> Where along the shaft the middle between the two hands (or the one hand) may be, in metres from the base, eased: a stroke goes from the first to the second. </summary>
     public float ShaftLow, ShaftHigh, ShaftLowVelocity, ShaftHighVelocity, ShaftHandLow, ShaftHandHigh;
     public bool ShaftRangeSet;
 
@@ -71,13 +63,10 @@ internal sealed partial class ActRun
     /// <summary> How much further from the entrance of a socket the shaft is in the hand keeps, in metres: as far as its fingers, lying aslant, went past it. </summary>
     public float ShaftEntranceMore, ShaftEntranceVelocity;
 
-    /// <summary>
-    /// For a pet on a shaft: the strokes it goes through, worked out once as it begins stroking (see LinkEngine.ShaftStrokes):
-    /// each from one point of the stretch to another (0 the base end, 1 the tip end), and how long it takes, in strokes.
-    /// </summary>
+    /// <summary> For a pet on a shaft: the strokes it goes through, worked out once as it begins stroking (see LinkEngine.ShaftStrokes). </summary>
     public ShaftStroke[]? ShaftPlan;
 
-    /// <summary> For two hands on a shaft: how much further apart they are just now than side by side, in metres, as the one nearer the tip plays there while the other keeps the base; and how far they have gone over to that, 0 to 1. </summary>
+    /// <summary> For two hands on a shaft: how much further apart they are just now than side by side, in metres, as the one nearer the tip plays there while the other keeps the base. </summary>
     public float ShaftSpread, ShaftTipWeight;
 
     /// <summary> How far the palm is turned round the shaft just now, from its side, in radians: a twist round the tip. </summary>
@@ -87,22 +76,13 @@ internal sealed partial class ActRun
 /// <summary> A point on a shaft's middle line: where it is, which way the line runs there (base to tip, unit length), and how thick it is there as a radius. </summary>
 internal readonly record struct ShaftPoint(Vector3 At, Vector3 Way, float Radius);
 
-/// <summary>
-/// One stroke of a pet on a shaft: from one point of the stretch to another, 0 at the base end and 1 at the tip end,
-/// taking <see cref="Length"/> strokes' time. <see cref="Twist"/>: lingers where it is, the palm turning round the tip
-/// and back by that much, in radians. <see cref="Tip"/>: two hands part, the one nearer the tip doing this, the other
-/// keeping the base.
-/// </summary>
+/// <summary> One stroke of a pet on a shaft: from one point of the stretch to another, 0 at the base end and 1 at the tip end, taking <see cref="Length"/> strokes' time. </summary>
 internal readonly record struct ShaftStroke(float From, float To, float Length, float Twist = 0f, bool Tip = false);
 
 /// <summary> Pure arithmetic on a line of points with a thickness at each: no game, no window. </summary>
 internal static class ShaftLine
 {
-    /// <summary>
-    /// The point <paramref name="s"/> along the line from its first point (brought within it). Which way the line runs
-    /// turns smoothly from one piece to the next instead of all at once at a joint, so a hand going along it turns
-    /// with it evenly.
-    /// </summary>
+    /// <summary> The point <paramref name="s"/> along the line from its first point (brought within it). </summary>
     public static ShaftPoint Sample(ReadOnlySpan<Vector3> points, ReadOnlySpan<float> at, ReadOnlySpan<float> radius, float s)
     {
         var n = points.Length;
@@ -160,10 +140,7 @@ internal static class ShaftLine
     }
 }
 
-/// <summary>
-/// A shaft as the fingers round it find it: round pieces from point to point of its middle line, as thick as it is
-/// there, bent as it is. In the hand's own body's model space.
-/// </summary>
+/// <summary> A shaft as the fingers round it find it: round pieces from point to point of its middle line, as thick as it is there, bent as it is. </summary>
 internal struct ShaftSurface : IGripSurface
 {
     /// <summary> The points of the middle line, and how thick the shaft is at each as a radius (the fourth number). </summary>
@@ -193,12 +170,6 @@ internal struct ShaftSurface : IGripSurface
         }
 
         return best;
-    }
-
-    public readonly bool Within(Vector3 point, float distance) => Distance(point) <= distance;
-
-    public void Keep(Vector3 centre, float reach)
-    {
     }
 }
 
@@ -239,22 +210,19 @@ internal static class ShaftParts
 
 internal sealed partial class LinkEngine
 {
-    /// <summary> How thick a shaft is taken to be on a body of usual size with its chain bones at their usual size, as a radius in metres; never thinner than <see cref="ShaftRadiusShare"/> of its length. </summary>
+    /// <summary> How thick a shaft is taken to be on a body of usual size with its chain bones at their usual size, as a radius in metres. </summary>
     public const float ShaftRadiusUsual = 0.018f, ShaftRadiusShare = 0.11f;
 
     /// <summary> How far the edge of a hand on a shaft stays from the body at its base, and from the entrance of a socket it is in, in metres. </summary>
     public const float ShaftBaseGap = 0.012f, ShaftEntranceGap = 0.01f;
 
-    /// <summary>
-    /// How far short of the tip a hand goes, as a share of the hand's width counted from the middle of the palm: a pet's
-    /// strokes all the way, the fingers closing over the tip itself at the top; a hold a little short, so it stays on.
-    /// </summary>
+    /// <summary> How far short of the tip a hand goes, as a share of the hand's width counted from the middle of the palm. </summary>
     public const float ShaftTipShare = 0.05f, ShaftHoldTipShare = 0.3f;
 
     /// <summary> How far a palm on a shaft stays off its skin, in metres: it is never pressed in. </summary>
     public const float ShaftClear = 0.003f;
 
-    /// <summary> Between two hands on one shaft, as well as their widths, in metres: room for the thumb of the one nearer the tip, which lies along the shaft toward the other; and how far the two have to be able to go together for both to be on it. </summary>
+    /// <summary> Between two hands on one shaft, as well as their widths, in metres: room for the thumb of the one nearer the tip, which lies along the shaft toward the other. </summary>
     public const float ShaftHandsGap = 0.01f, ShaftTravelTwo = 0.01f;
 
     /// <summary> How far a shaft bends toward a hand on it at the most, in degrees, along the whole chain. </summary>
@@ -268,32 +236,28 @@ internal sealed partial class LinkEngine
 
     private readonly List<(HandState Hand, ActRun Act)> shaftActs = new();
 
-    // ---- reading ----
-
-    /// <summary>
-    /// Where a shaft is this frame: along the first penis plug of its body that is on and found, as its chain is in
-    /// the pose right now, out to the tip. How much of it is outside a socket is only worked out anew once the plugs
-    /// have been bent (<paramref name="afterPlugs"/>); before that, the last frame's answer stands.
-    /// </summary>
-    private static void ReadShaft(SpotState spot, PoseEditor editor, bool afterPlugs)
+    /// <summary> Where a shaft is this frame: along the first penis plug of its body that is on and found, as its chain is in the pose right now, out to the tip. </summary>
+    internal static PlugState? PenisOf(Member owner, out bool onBody)
     {
-        spot.LineWorld = Vector3.Zero;
-        (spot.Round, spot.Dome, spot.Rise) = (0f, 0f, 0f);
-        PlugState? plug = null;
-        var onBody = false;
-        foreach (var candidate in spot.Owner.Plugs)
+        onBody = false;
+        foreach (var candidate in owner.Plugs)
         {
             if (candidate.Setup.Template is not (PartTemplates.Plug or PartTemplates.SoftPlug))
                 continue;
 
             onBody |= !candidate.NotOnBody;
             if (candidate.Setup.Enabled && candidate.Found && candidate.Count >= 2)
-            {
-                plug = candidate;
-                break;
-            }
+                return candidate;
         }
 
+        return null;
+    }
+
+    private static void ReadShaft(SpotState spot, PoseEditor editor, bool afterPlugs)
+    {
+        spot.LineWorld = Vector3.Zero;
+        (spot.Round, spot.Dome, spot.Rise) = (0f, 0f, 0f);
+        var plug = PenisOf(spot.Owner, out var onBody);
         spot.ShaftPlug = plug;
         if (plug == null)
         {
@@ -321,7 +285,6 @@ internal sealed partial class LinkEngine
             (model[i], scale[i], turned[i]) = (bone.Pos, bone.Scale, bone.Rot);
         }
 
-        // How thick the chain is at each bone: its scale across the chain, as the plug's own girth is read.
         for (var i = 0; i < n; i++)
         {
             var along = i + 1 < n ? model[i + 1] - model[i] : model[i] - model[i - 1];
@@ -331,6 +294,9 @@ internal sealed partial class LinkEngine
                 1 => 0.5f * (MathF.Abs(scale[i].X) + MathF.Abs(scale[i].Z)),
                 _ => 0.5f * (MathF.Abs(scale[i].X) + MathF.Abs(scale[i].Y)),
             };
+
+            if (plug.ThinnedNow && plug.Thinned[i] > 1e-3f)
+                across /= plug.Thinned[i];
             girth[i] = float.IsFinite(across) ? Math.Clamp(across, 0.2f, 5f) : 1f;
         }
 
@@ -359,9 +325,7 @@ internal sealed partial class LinkEngine
             return;
         }
 
-        // As thick as its skin was measured round each bone of its chain (see SurfaceMeasure.Shaft), as its bones are
-        // scaled now; where that was not measured, a guess: a longer one is thicker as well, as the same model made bigger is.
-        var usual = MathF.Max(ShaftRadiusUsual * world, ShaftRadiusShare * length);
+        var usual = MathF.Max(ShaftRadiusUsual * world, ShaftRadiusShare * (plug.Solved && plug.Short < 1f ? MathF.Max(length, plug.Length) : length));
         var measured = spot.Owner.Surface;
         for (var i = 0; i < count; i++)
         {
@@ -375,8 +339,6 @@ internal sealed partial class LinkEngine
         var was = spot.ShaftLength;
         spot.ShaftLength = length;
 
-        // In a socket: only the part from the base to the entrance is outside, where the chain as it is bent now
-        // passes the entrance. Before the plugs are bent this frame, what was outside last frame is kept.
         if (afterPlugs || was <= 0f)
         {
             var outside = length;
@@ -389,7 +351,6 @@ internal sealed partial class LinkEngine
             spot.ShaftOutside = Math.Clamp(spot.ShaftOutside, 0f, length);
         }
 
-        // The place itself: the middle of what is outside, on its upper side; the way the shaft runs there.
         var middle = ShaftAt(spot, MathF.Min(length, spot.ShaftOutside) * 0.5f);
         var side = UpSide(editor, middle.Way);
         spot.AnchorWorld = middle.At;
@@ -402,7 +363,7 @@ internal sealed partial class LinkEngine
         spot.Problem = spot.Found ? string.Empty : "pose not ready";
     }
 
-    /// <summary> The body's up, at a right angle to a way; its front where the way runs up or down. Unit length, in the world. </summary>
+    /// <summary> The body's up, at a right angle to a way; its front where the way runs up or down. </summary>
     private static Vector3 UpSide(PoseEditor editor, Vector3 way)
     {
         var up = editor.DirectionToWorld(Vector3.UnitY);
@@ -443,8 +404,6 @@ internal sealed partial class LinkEngine
         return n < 2 ? 0f : ShaftLine.Nearest(spot.ShaftWorld.AsSpan(0, n), spot.ShaftAt.AsSpan(0, n), point, out _);
     }
 
-    // ---- what fits ----
-
     /// <summary> How wide a hand is across the palm, in metres: from the index finger's knuckle to the little finger's, and a finger's thickness either side. </summary>
     internal static float HandWidth(HandState hand)
     {
@@ -457,13 +416,9 @@ internal sealed partial class LinkEngine
         return float.IsFinite(span) ? Math.Clamp(span, palm * 0.6f, palm * 1.1f) : palm * 0.85f;
     }
 
-    /// <summary>
-    /// Where along a shaft the middle of a palm this wide may be, in metres from the base: a little off the body at the
-    /// base, and up to near the tip, or while it is in a socket, up to a little short of the entrance.
-    /// </summary>
+    /// <summary> Where along a shaft the middle of a palm this wide may be, in metres from the base. </summary>
     internal static (float Low, float High) ShaftRange(SpotState spot, float width, float tipShare = ShaftHoldTipShare)
     {
-        // A hand round it lies a little aslant, its fingers toward the base: a little more room is left there.
         var low = width * 0.6f + ShaftBaseGap;
         var inside = spot.ShaftOutside < spot.ShaftLength - 1e-3f;
         var high = inside ? spot.ShaftOutside - ShaftEntranceGap - width * 0.85f : spot.ShaftLength - width * tipShare;
@@ -479,11 +434,7 @@ internal sealed partial class LinkEngine
         return toward.LengthSquared() > 1e-8f ? here.At + Vector3.Normalize(toward) * here.Radius : here.At;
     }
 
-    /// <summary>
-    /// The stretch of a shaft from <paramref name="low"/> to <paramref name="high"/> (metres from its base), cut short at
-    /// either end to where a hand gets without leaning over, round the point of it nearest the hand's shoulder: for a
-    /// hand on its own body. Where not even that point is in reach, only that point.
-    /// </summary>
+    /// <summary> The stretch of a shaft from <paramref name="low"/> to <paramref name="high"/> (metres from its base). </summary>
     internal static (float Low, float High) ShaftInPlainReach(HandState hand, SpotState spot, float low, float high)
     {
         if (!(high > low) || spot.ShaftCount < 2)
@@ -499,8 +450,6 @@ internal sealed partial class LinkEngine
                 (best, nearest) = (away, s);
         }
 
-        // Out from there to either end for as long as it stays in reach: halved down to the edge, so it moves smoothly
-        // as the bodies move.
         float Edge(float end)
         {
             if (InPlainReach(hand, ShaftNearSide(hand, spot, end)))
@@ -530,7 +479,7 @@ internal sealed partial class LinkEngine
         return high - low - ((a + b) * 0.5f + ShaftHandsGap) >= ShaftTravelTwo;
     }
 
-    /// <summary> Why a hand may not be on a shaft just now, or null: too little of it outside the socket it is in, or no room beside the other hand, or the other hand doing something else there. </summary>
+    /// <summary> Why a hand may not be on a shaft just now, or null: too little of it outside the socket it is in. </summary>
     private static string? ShaftWhyNot(HandState hand, SpotState spot, ActKind kind, bool going)
     {
         var (low, high) = ShaftRange(spot, HandWidth(hand));
@@ -566,13 +515,7 @@ internal sealed partial class LinkEngine
     /// <summary> On the far side of the body from a hand: by the way the place faces, or for a shaft, by the body's front. </summary>
     private static bool FarSideOf(SpotState spot, HandState hand) => spot.IsShaft ? ShaftFarSide(spot, hand) : FarSide(spot, hand, -0.15f);
 
-    // ---- two hands on one shaft ----
-
-    /// <summary>
-    /// After the acts are settled, before any hand moves: two hands of one body on the same shaft become a pair, one
-    /// behind the other, and a pair's pets go in step: out together, down together, and every stroke together. Where
-    /// the two no longer fit, the second lets go.
-    /// </summary>
+    /// <summary> After the acts are settled, before any hand moves: two hands of one body on the same shaft become a pair, one behind the other, and a pair's pets go in step. </summary>
     private void PairShaftActs(List<Member> members, float dt)
     {
         foreach (var member in members)
@@ -601,7 +544,6 @@ internal sealed partial class LinkEngine
                     var spot = a.Spot;
                     if (a.Kind != b.Kind || !ShaftRoomForTwo(spot, handA, handB))
                     {
-                        // The one that came second lets go; the first goes on alone.
                         var (hand, act) = a.Serial > b.Serial ? (handA, a) : (handB, b);
                         EndAct(hand, act, a.Kind != b.Kind ? "the other hand does something else there" : "no room for two hands");
                         continue;
@@ -611,7 +553,6 @@ internal sealed partial class LinkEngine
                     a.ShaftSpacing = b.ShaftSpacing = (HandWidth(handA) + HandWidth(handB)) * 0.5f + ShaftHandsGap;
                     if (a.ShaftLane == 0 || b.ShaftLane == 0 || a.ShaftLane == b.ShaftLane)
                     {
-                        // Each to the end nearer to it, straight or crossed, whichever is the shorter way in all.
                         var (low, high) = ShaftRange(spot, MathF.Max(HandWidth(handA), HandWidth(handB)));
                         var middle = (low + high) * 0.5f;
                         var back = ShaftAt(spot, middle - a.ShaftSpacing * 0.5f).At;
@@ -626,7 +567,6 @@ internal sealed partial class LinkEngine
                 }
             }
 
-            // A hand alone on a shaft goes back to the middle of it.
             foreach (var (_, act) in shaftActs)
             {
                 if (act.ShaftMate == null)
@@ -635,14 +575,7 @@ internal sealed partial class LinkEngine
         }
     }
 
-    // ---- what a pet on a shaft does ----
-
-    /// <summary>
-    /// The strokes of a pet on a shaft, about <paramref name="strokes"/> of them: long ones, base to tip and back, with
-    /// play near the tip mixed in now and then: a slower one up that lingers over the tip, the palm turning round it and
-    /// back; a few short ones over the top half; a slow long one. Which, and where, goes by <paramref name="seed"/> alone,
-    /// so a pair's screen plays the same. It starts at the base end and every stroke begins where the last one ended.
-    /// </summary>
+    /// <summary> The strokes of a pet on a shaft, about <paramref name="strokes"/> of them. </summary>
     internal static ShaftStroke[] ShaftStrokes(int strokes, int seed)
     {
         var plan = new List<ShaftStroke>();
@@ -651,19 +584,16 @@ internal sealed partial class LinkEngine
         var cycle = 0;
         while (done < Math.Max(strokes, 2))
         {
-            // The first and every other cycle long; play only once the hand is going, and never twice in a row.
             var kind = cycle == 0 || plan.Count == 0 || plan[^1].Twist != 0f || plan[^1].Tip ? 0 : random.Next(4);
             switch (kind)
             {
                 case 1:
-                    // Up slower, lingers over the tip turning round it and back, and down.
                     plan.Add(new ShaftStroke(0f, 1f, 1.3f));
                     plan.Add(new ShaftStroke(1f, 1f, 1.4f, (random.Next(2) == 0 ? -1f : 1f) * ShaftTwistMost * DeformMath.RadiansPerDegree));
                     plan.Add(new ShaftStroke(1f, 0f, 1f));
                     done += 2;
                     break;
                 case 2:
-                    // Up, a few short ones over the top half, and down.
                     plan.Add(new ShaftStroke(0f, 1f, 1f));
                     for (var k = 0; k < 2; k++)
                     {
@@ -675,7 +605,6 @@ internal sealed partial class LinkEngine
                     done += 4;
                     break;
                 case 3:
-                    // A slow long one.
                     plan.Add(new ShaftStroke(0f, 1f, 1.6f));
                     plan.Add(new ShaftStroke(1f, 0f, 1.3f));
                     done += 2;
@@ -705,11 +634,7 @@ internal sealed partial class LinkEngine
         return length;
     }
 
-    /// <summary>
-    /// Where a plan of strokes has the hand <paramref name="time"/> strokes' time into it: how far along the stretch
-    /// (0 to 1), how far the palm is turned round the tip, and whether the one nearer the tip plays there alone. Every
-    /// stroke sets off and stops gently, so nothing moves in a jump from one to the next.
-    /// </summary>
+    /// <summary> Where a plan of strokes has the hand <paramref name="time"/> strokes' time into it. </summary>
     internal static (float Along, float Twist, bool Tip, float Speed) ShaftPlanAt(ShaftStroke[] plan, float time)
     {
         var start = 0f;
@@ -749,7 +674,6 @@ internal sealed partial class LinkEngine
         if (a.Phase != b.Phase || a.Phase is not (ActPhase.Down or ActPhase.Stroke))
             return;
 
-        // The one further on leads; the other catches up softly rather than all at once.
         var (lead, follow) = a.Time >= b.Time ? (a, b) : (b, a);
         if (a.Phase == ActPhase.Down)
         {
@@ -764,12 +688,7 @@ internal sealed partial class LinkEngine
             follow.Time = lead.Time;
     }
 
-    // ---- a hand on a shaft ----
-
-    /// <summary>
-    /// Once a frame for a hand on a shaft, before it is placed: how far along the shaft it may go, where it is between
-    /// the two of a pair, which side of the shaft its palm is on, and for a pet, the stretch it strokes over.
-    /// </summary>
+    /// <summary> Once a frame for a hand on a shaft, before it is placed: how far along the shaft it may go. </summary>
     private void UpdateShaftRun(HandState hand, ActRun act, SpotState spot, float dt)
     {
         var width = HandWidth(hand);
@@ -778,7 +697,6 @@ internal sealed partial class LinkEngine
         if (handHigh < handLow)
             handHigh = handLow;
 
-        // On its own body only as far along as the arm gets without leaning over, for a stroke and for a hold alike.
         act.ShaftShort = false;
         if (ReferenceEquals(act.Target, hand.Owner))
         {
@@ -797,7 +715,6 @@ internal sealed partial class LinkEngine
         var half = MathF.Abs(act.ShaftLaneNow) * act.ShaftSpacing * 0.5f;
         var (low, high) = (handLow + half, handHigh - half);
 
-        // Two hands share one stretch, so they go as one: what fits the one and the other.
         if (act.ShaftMate is { ShaftRangeSet: true } mate)
             (low, high) = (MathF.Max(low, mate.ShaftHandLow + half), MathF.Min(high, mate.ShaftHandHigh - half));
         if (high < low)
@@ -816,14 +733,27 @@ internal sealed partial class LinkEngine
         if (act.ShaftHigh < act.ShaftLow)
             act.ShaftHigh = act.ShaftLow;
 
-        // The side its palm is on, turned softly, kept in the shaft's own body's space: the side toward its own
-        // shoulder, and a little over the top from there, so the fingers go round underneath and the thumb over the top,
-        // as a hand that comes from above holds anything that points at it. Straight over the top the wrist would have
-        // to bend further than a wrist does.
         if (act.Target.Editor is { } theirs)
         {
             var here = ShaftAt(spot, act.ShaftS > 0f ? act.ShaftS : (act.ShaftLow + act.ShaftHigh) * 0.5f);
-            var wanted = theirs.DirectionToModel(PalmSide(hand, here, UpSide(theirs, here.Way)));
+            var side = PalmSide(hand, here, UpSide(theirs, here.Way));
+
+            if (hand.ShownStep == stepCount - 1 && hand.ShownForearmModel != Vector3.Zero && hand.Owner.Editor is { } own)
+            {
+                var forearm = own.DirectionToWorld(hand.ShownForearmModel);
+                var acrossIt = forearm - here.Way * Vector3.Dot(forearm, here.Way);
+                var says = DeformMath.SmoothStep(ForearmSaysFrom, ForearmSaysAll, acrossIt.Length());
+                if (says > 0f)
+                {
+                    var beside = Vector3.Normalize(Vector3.Cross(here.Way, acrossIt));
+                    var was = act.ShaftSide != Vector3.Zero ? theirs.DirectionToWorld(act.ShaftSide) : side;
+                    var mixed = Vector3.Lerp(side, Vector3.Dot(beside, was) < 0f ? -beside : beside, says);
+                    if (mixed.LengthSquared() > 1e-6f)
+                        side = Vector3.Normalize(mixed);
+                }
+            }
+
+            var wanted = theirs.DirectionToModel(side);
             if (act.ShaftSide == Vector3.Zero || !float.IsFinite(act.ShaftSide.X + act.ShaftSide.Y + act.ShaftSide.Z))
             {
                 act.ShaftSide = wanted;
@@ -835,7 +765,6 @@ internal sealed partial class LinkEngine
             }
         }
 
-        // A pet strokes the whole stretch, base to near the tip, whatever spot of it was clicked.
         if (act.Kind == ActKind.Tap)
         {
             act.Line = Vector2.UnitY;
@@ -845,13 +774,7 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary>
-    /// Which side of a shaft a hand's palm goes on, in the world, at a right angle to it. Pointing at the hand, as from
-    /// in front: the side toward the hand's own shoulder, a little over the top, so the fingers go round underneath and
-    /// the thumb over the top. Running across in front of the hand, as from beside: on top, the fingers over the far
-    /// side, as a bar in front of anybody is taken. In between, in between; from below, the other way up. Where the
-    /// shoulder is right above, the hand's own side.
-    /// </summary>
+    /// <summary> Which side of a shaft a hand's palm goes on, in the world, at a right angle to it. </summary>
     internal static Vector3 PalmSide(HandState hand, in ShaftPoint here, Vector3 up)
     {
         var toward = hand.ShoulderPlain - here.At;
@@ -866,7 +789,6 @@ internal sealed partial class LinkEngine
         var aside = toward - up * high;
         if (aside.LengthSquared() < 0.03f * 0.03f && hand.Owner.Editor is { } own)
         {
-            // Its own side, as the hand lies by itself: the right hand's to the right.
             aside = own.DirectionToWorld(hand.IsRight ? -Vector3.UnitX : Vector3.UnitX);
             aside -= here.Way * Vector3.Dot(aside, here.Way) + up * Vector3.Dot(aside, up);
         }
@@ -876,14 +798,13 @@ internal sealed partial class LinkEngine
         return side.LengthSquared() > 1e-8f ? Vector3.Normalize(side) : up;
     }
 
+    /// <summary> How much of the forearm has to run across a shaft before it says which side the palm is on, and from how much it alone says: the sine of the angle between them. </summary>
+    private const float ForearmSaysFrom = 0.2f, ForearmSaysAll = 0.5f;
+
     /// <summary> How far over the top (or underneath) from its side a palm on a shaft goes: 0.45 is about 25 degrees. </summary>
     private const float PalmOver = 0.45f;
 
-    /// <summary>
-    /// The point on a shaft's skin that a hand's palm lies on, for "where on the place" <paramref name="on"/>: along the
-    /// shaft from its middle for the middle of a pair (or the one hand), this hand's own place in the pair added, on the
-    /// side the palm is on. <paramref name="facing"/> is the way the skin faces there, away from the middle line.
-    /// </summary>
+    /// <summary> The point on a shaft's skin that a hand's palm lies on, for "where on the place" <paramref name="on"/>. </summary>
     private static Vector3 ShaftSkin(ActRun act, SpotState spot, Vector2 on, out Vector3 facing, out float s)
     {
         var middle = Math.Clamp(spot.ShaftLength * 0.5f + on.Y, act.ShaftLow, MathF.Max(act.ShaftHigh, act.ShaftLow));
@@ -897,7 +818,7 @@ internal sealed partial class LinkEngine
         return here.At + facing * here.Radius;
     }
 
-    /// <summary> For a hold on a shaft: the middle of the pair (or the one hand) follows where it is asked to be along it, softly, within what fits. Both hands of a pair go by the two asks together. </summary>
+    /// <summary> For a hold on a shaft: the middle of the pair (or the one hand) follows where it is asked to be along it, softly, within what fits. </summary>
     private static float ShaftHoldOn(HandState hand, ActRun act, SpotState spot, float dt)
     {
         var asked = act.On.Y;
@@ -920,26 +841,14 @@ internal sealed partial class LinkEngine
         return act.ShaftHoldAt - spot.ShaftLength * 0.5f;
     }
 
-    /// <summary>
-    /// How far a hand round a shaft sits back from it toward its wrist, in metres: a thin shaft goes under the bases of
-    /// the fingers, as anything held in a fist does, not under the middle of the palm, or the fingers could not get round it.
-    /// </summary>
+    /// <summary> How far a hand round a shaft sits back from it toward its wrist, in metres. </summary>
     private static float ShaftGripShift(HandState hand, SpotState spot, float s)
     {
         var radius = ShaftAt(spot, s).Radius;
         return Math.Clamp(0.5f * hand.PalmLength - 0.9f * radius, 0f, 0.3f * hand.PalmLength);
     }
 
-    /// <summary>
-    /// Once the arm is placed: how far the palm of a hand on a shaft went into it, at its corners, its middle and the
-    /// base of the thumb, where the wrist could not turn the palm as flat to it as asked; the hand is held out by that
-    /// much from the next frame on, eased, so it never sinks in.
-    /// </summary>
-    /// <summary>
-    /// How far a flat palm would go into a shaft, in metres, put with its middle at <paramref name="grip"/>, facing
-    /// against <paramref name="side"/>, its fingers pointing <paramref name="fingers"/> (all in the world): where the
-    /// shaft bends, or thickens, under a palm that lies flat.
-    /// </summary>
+    /// <summary> Once the arm is placed: how far the palm of a hand on a shaft went into it. </summary>
     private static float PalmIntoShaft(HandState hand, SpotState spot, Vector3 grip, Vector3 side, Vector3 fingers)
     {
         var length = hand.PalmLength;
@@ -976,8 +885,10 @@ internal sealed partial class LinkEngine
         return MathF.Min(deepest, ShaftPushMost);
     }
 
-    /// <param name="fingersModel"> The way the hand's fingers were asked to point, in its own body's model space, for a finger the body has no joints of. </param>
-    private static void FitOnShaft(HandState hand, ActRun act, SpotState spot, Vector3 fingersModel, float dt)
+    /// <summary> How near the first part of a finger may come to a shaft before the hand is moved out of it, as a share of a palm's length: half a pad. </summary>
+    private const float FirstPartShare = 0.5f * HandGrip.PadShare;
+
+    private static void FitOnShaft(HandState hand, ActRun act, SpotState spot, float dt)
     {
         var editor = hand.Owner.Editor!;
         if (!hand.HasPalm || hand.FingerJoints[HandState.Index] == 0 || hand.FingerJoints[HandState.Little] == 0
@@ -1007,21 +918,35 @@ internal sealed partial class LinkEngine
                 Try(Vector3.Lerp(Vector3.Lerp(corners[0], corners[3], u * 0.5f), Vector3.Lerp(corners[1], corners[2], u * 0.5f), v * 0.5f), round);
         }
 
-        if (hand.FingerJoints[HandState.Thumb] > 0 && editor.TryGet(hand.Fingers[HandState.Thumb * 3], out var thumb))
+        Span<Vector3> joints = stackalloc Vector3[HandGrip.Joints + 1];
+        var known = RestOf(hand, editor, out var rest);
+        if (known && FingerShown(hand, rest[HandState.Thumb], HandState.Thumb, joints) > 0)
+        {
+            for (var k = 0; k <= 2; k++)
+                Try(editor.ToWorld(Vector3.Lerp(joints[0], joints[1], k * 0.5f)), HandGrip.PadShare * hand.PalmLength);
+        }
+        else if (hand.FingerJoints[HandState.Thumb] > 0 && editor.TryGet(hand.Fingers[HandState.Thumb * 3], out var thumb))
+        {
             Try(editor.ToWorld(thumb.Pos), HandGrip.PadShare * hand.PalmLength);
+        }
+
+        for (var finger = HandState.Index; known && finger <= HandState.Little; finger++)
+        {
+            if (FingerShown(hand, rest[finger], finger, joints) > 0)
+            {
+                Try(editor.ToWorld(Vector3.Lerp(joints[0], joints[1], 0.5f)), FirstPartShare * hand.PalmLength);
+                Try(editor.ToWorld(joints[1]), FirstPartShare * hand.PalmLength);
+            }
+        }
 
         var wanted = deepest > float.MinValue ? Math.Clamp(act.ShaftPush + deepest, 0f, ShaftPushMost) : 0f;
         act.ShaftPush = wanted > act.ShaftPush ? wanted : DeformMath.Ease(act.ShaftPush, wanted, ref act.ShaftPushVelocity, dt, 0.4f);
 
-        // The middle of the palm where it was asked to be along the shaft: a little more of the way each frame.
         var middle = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25f;
         var off = act.ShaftS - ShaftNearest(spot, middle);
         if (float.IsFinite(off))
             act.ShaftSlide = Math.Clamp(act.ShaftSlide + off * MathF.Min(1f, dt * 12f), -ShaftPushMost, ShaftPushMost);
 
-        // How far along the shaft the hand reaches toward the tip, fingers and thumb as they lie now: never past the
-        // entrance of a socket it is in, where the other body is. At the base it may touch the skin round it, as any
-        // hand going all the way down does.
         if (spot.ShaftOutside >= spot.ShaftLength - 1e-3f && act.ShaftEntranceMore <= 0f)
             return;
 
@@ -1035,10 +960,9 @@ internal sealed partial class LinkEngine
 
         foreach (var corner in corners)
             Reach(corner);
-        Span<Vector3> joints = stackalloc Vector3[HandGrip.Joints + 1];
-        for (var finger = HandState.Thumb; finger <= HandState.Little; finger++)
+        for (var finger = HandState.Thumb; known && finger <= HandState.Little; finger++)
         {
-            var count = FingerPoints(hand, editor, finger, fingersModel, joints);
+            var count = FingerShown(hand, rest[finger], finger, joints);
             for (var k = 0; k <= count && count > 0; k++)
                 Reach(editor.ToWorld(joints[k]));
         }
@@ -1086,11 +1010,7 @@ internal sealed partial class LinkEngine
         return surface;
     }
 
-    /// <summary>
-    /// A hand on a shaft: the shaft bends a little toward it, more the nearer the tip the hand is, and the body feels it
-    /// as a pet for as long as it is stroked. Said anew every frame; gone once the hand lets go.
-    /// </summary>
-    /// <param name="push"> How much the hand takes it along, 0 to 1. </param>
+    /// <summary> A hand on a shaft: the shaft bends a little toward it, more the nearer the tip the hand is, and the body feels it as a pet for as long as it is stroked. </summary>
     private void ShaftGive(Member target, SpotState spot, ActRun act, Vector3 side, float push, bool stroking)
     {
         if (stroking)
@@ -1108,7 +1028,6 @@ internal sealed partial class LinkEngine
         if (give <= 0f)
             return;
 
-        // While it is in a socket, the socket has it: nothing to bend.
         if (spot.ShaftOutside < spot.ShaftLength - 1e-3f)
             return;
 
@@ -1134,7 +1053,6 @@ internal sealed partial class LinkEngine
 
             var turn = Vector3.Normalize(axis) * angle;
 
-            // Two hands on it: both pull, together no further than one would alone.
             state.TurnTarget = state.HeldStep == stepCount ? SoftParts.SoftLimit(state.TurnTarget + turn, ShaftBend * DeformMath.RadiansPerDegree * give / giveScratch.Count) : turn;
             state.OffTarget = Vector3.Zero;
             state.BulgeTarget = 0f;

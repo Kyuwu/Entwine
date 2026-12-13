@@ -12,25 +12,10 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Intimate mode kept in step between two screens through their live boxes: one record in the partner's box and in
-/// nobody else's, written at once on a change and once a second while it is on; what a plugin from before intimate
-/// mode makes of it (nothing); who it is taken from and when; and what both screens end up with when both press,
-/// whatever the order things arrive in and however long the mailbox takes. Aria and Mira are the two; Brio is
-/// paired with both and stands by. Each screen has the real state of the mode on its own clock and the real live
-/// work; between them stands what the plugin does each frame, which needs the game (PairService.IntimateTick,
-/// IntimateService.TryShare, Told and Hear): the same few lines, here in <see cref="Screen.Tick"/>.
-/// </summary>
+/// <summary> Intimate mode kept in step between two screens through their live boxes. </summary>
 internal static partial class PairLiveTests
 {
-    // ---- a mailbox a way off ----
-
-    /// <summary>
-    /// A mailbox on the test's clock that keeps every box ever written, so a check can say when each went. A write
-    /// reaches it after <see cref="Up"/> milliseconds and an answer comes back after <see cref="Down"/>; neither is in
-    /// the age it tells of a box, as on the real one. A box can also be made to lie there for <see cref="Lies"/>
-    /// milliseconds before anybody gets to read it, which the age does tell.
-    /// </summary>
+    /// <summary> A mailbox on the test's clock that keeps every box ever written, so a check can say when each went. </summary>
     private sealed class FarBox(Clock clock) : IMailbox, ILiveMail
     {
         public int Up, Down, Lies;
@@ -42,7 +27,7 @@ internal static partial class PairLiveTests
 
         public bool CarriesLive => true;
 
-        /// <summary> Lets a test answer a write in the mailbox's place: what it returns is the answer, with nothing stored. Null: as usual. </summary>
+        /// <summary> Lets a test answer a write in the mailbox's place: what it returns is the answer, with nothing stored. </summary>
         public Func<string, PutResult?>? PutAnswer;
 
         /// <summary> How many writes were asked for, taken or not. </summary>
@@ -100,8 +85,6 @@ internal static partial class PairLiveTests
         }
     }
 
-    // ---- two screens ----
-
     /// <summary> One of the two screens: the mode's real state on this screen's own clock, and the real live work. </summary>
     private sealed class Screen
     {
@@ -123,7 +106,7 @@ internal static partial class PairLiveTests
         /// <summary> What this screen's engine sees: the plug is in, the partner is drawn, a loop plays. </summary>
         public bool In = true, Here = true, Loop = true, Gives;
 
-        /// <summary> Entwine, adult content, the mode's switch and its sharing are all on. Off: nothing is said and nothing is taken. </summary>
+        /// <summary> Entwine, adult content, the mode's switch and its sharing are all on. </summary>
         public bool Sharing = true;
 
         /// <summary> Pets and holds are on, and the setups of pairs are used. </summary>
@@ -139,7 +122,6 @@ internal static partial class PairLiveTests
         public readonly List<IntimateIn> Taken = new();
         public int Changed, Asked;
 
-        // The service knows a partner once the mode was on, and keeps naming them after it ended.
         private bool known, said;
         private int askedFor = -1;
 
@@ -163,7 +145,6 @@ internal static partial class PairLiveTests
             Tick(now);
             Live.WriteAsync(default).Wait();
 
-            // The mailbox holds a question until one of its boxes is written: here it is asked once there is news.
             var news = 0;
             foreach (var address in Hears)
                 news += pair.Box.Latest(address, pair.Clock.Now - pair.Box.Down - pair.Box.Lies) + 1;
@@ -179,13 +160,9 @@ internal static partial class PairLiveTests
             Asked++;
         }
 
-        /// <summary>
-        /// What the plugin does each frame between the mode's state and the live work: PairService.IntimateTick, with
-        /// IntimateService.TryShare, Told and Hear.
-        /// </summary>
+        /// <summary> What the plugin does each frame between the mode's state and the live work: PairService.IntimateTick, with IntimateService.TryShare, Told and Hear. </summary>
         private void Tick(long now)
         {
-            // TryShare: nothing with its sharing off, or before there ever was a partner.
             if (!Sharing || !known || !Partner.Share)
             {
                 if (said)
@@ -205,14 +182,13 @@ internal static partial class PairLiveTests
             if (!Live.TakeIntimate(out var heard))
                 return;
 
-            // Hear: only while it is on here, with exactly this character.
             Taken.Add(heard);
             if (State.Active && heard.From == Them && State.Hear(heard.Says, heard.Flow, IntimateBridge.Before(now, heard.Age), heard.TheirsWinsTies, now))
                 Changed++;
         }
     }
 
-    /// <summary> Aria's screen and Mira's, with Brio's live work beside them, on one mailbox. Aria's plug is the one in. </summary>
+    /// <summary> Aria's screen and Mira's, with Brio's live work beside them, on one mailbox. </summary>
     private sealed class Pair
     {
         public const long Start = 1_800_000_000_000;
@@ -231,7 +207,6 @@ internal static partial class PairLiveTests
         {
             Box = new FarBox(Clock) { Up = up, Down = down };
 
-            // Each computer has its own clock on the wall too, a few seconds off the other's.
             A = new Screen
             {
                 Me = Aria, Them = Mira, Live = new PairLive(Box, Clock.Read, Clock.Read), Device = RandomNumberGenerator.GetBytes(32),
@@ -340,8 +315,6 @@ internal static partial class PairLiveTests
         }
     }
 
-    // ---- boxes made by hand ----
-
     private static byte[] IntimateRecord(IntimateWire.Says says, IntimateShared flow)
     {
         var record = new byte[IntimateWire.Bytes];
@@ -374,14 +347,7 @@ internal static partial class PairLiveTests
         return plain;
     }
 
-    // ---- Entwine 0.19 ----
-
-    /// <summary>
-    /// What Entwine 0.19.2.0 makes of a live box: its PairLive.Accept, End and Named as they stand at commit 61046b2,
-    /// copied line for line. Only where its fields live differs (they are here instead of in PairLive and its In),
-    /// and its three settings are written out as the numbers they have there. For showing that a plugin from before
-    /// intimate mode makes of a box with the new record exactly what it makes of the same box without it.
-    /// </summary>
+    /// <summary> What Entwine 0.19.2.0 makes of a live box: its PairLive.Accept, End and Named as they stand at commit 61046b2, copied line for line. </summary>
     private sealed class Old019(string myIdentity, byte[] secret, string[] around, Func<long> wallClock)
     {
         private static readonly TimeSpan Fresh = TimeSpan.FromMilliseconds(400), HoldFresh = TimeSpan.FromSeconds(1), ClockSlack = TimeSpan.FromSeconds(60);
@@ -413,7 +379,6 @@ internal static partial class PairLiveTests
             var first = !state.Known || state.Session != theirSession;
             if (first)
             {
-                // A plugin started anew counts from one again: nothing of before is carried over.
                 End(from, state);
                 (state.Known, state.Session, state.Highest) = (true, theirSession, 0);
             }
@@ -423,7 +388,6 @@ internal static partial class PairLiveTests
             var longest = 0;
             for (var i = 0; i < count; i++)
             {
-                // The oldest of the pets that are to be played: the others are timed from it.
                 var record = content.Slice(HeaderBytes + i * RecordBytes, RecordBytes);
                 var before = BinaryPrimitives.ReadUInt16LittleEndian(record[27..]);
                 if (record[4] != (byte)ActKind.Hold && BinaryPrimitives.ReadUInt32LittleEndian(record) > state.Highest && (long)age + before <= (long)Fresh.TotalMilliseconds)
@@ -437,7 +401,6 @@ internal static partial class PairLiveTests
                 if (record[4] > (byte)ActKind.Hold)
                     continue;
 
-                // A slap from a plugin from before slapping was taken out is played as a pet, of as many strokes as one usually has.
                 var kind = ActKinds.Played((ActKind)record[4]);
                 var tag = BinaryPrimitives.ReadUInt32LittleEndian(record[6..]);
                 var before = BinaryPrimitives.ReadUInt16LittleEndian(record[27..]);
@@ -450,7 +413,6 @@ internal static partial class PairLiveTests
 
                 if (kind == ActKind.Hold)
                 {
-                    // One already going goes on; a new one only from a box written just now.
                     stillHeld.Add(serial);
                     var known = state.Holds.TryGetValue(serial, out var had);
                     if (target.Length == 0 || (!known && age > (long)HoldFresh.TotalMilliseconds))
@@ -467,18 +429,14 @@ internal static partial class PairLiveTests
 
                 highest = Math.Max(highest, serial);
 
-                // Not what is over by the mailbox's clock, and not on somebody who is not to be found. A pet in the
-                // first box seen of a session is played like any other, as long as it is fresh.
                 if (target.Length == 0 || (long)age + before > (long)Fresh.TotalMilliseconds)
                     continue;
 
-                // Several in one box keep the time there was between them.
                 pending.Add((now + (longest - before), act));
             }
 
             state.Highest = highest;
 
-            // A hold the newer box no longer has is over.
             List<uint>? over = null;
             foreach (var serial in state.Holds.Keys)
             {
@@ -505,7 +463,7 @@ internal static partial class PairLiveTests
             return string.Empty;
         }
 
-        /// <summary> Everything a pair was holding is over. True when there was anything. </summary>
+        /// <summary> Everything a pair was holding is over. </summary>
         private bool End(string from, In state)
         {
             var any = state.Holds.Count > 0;
@@ -544,13 +502,8 @@ internal static partial class PairLiveTests
         IntimateDelays(t);
     }
 
-    // ---- a plugin from before intimate mode ----
-
     private static void IntimateAndOld019(T t)
     {
-        // The same evening twice: Aria's hand pets Mira, takes hold, moves, lets go, pets again. Once with intimate
-        // mode on with Mira and a press now and then, once without. Every box Aria's plugin writes for Mira is read
-        // by 0.19's own loop.
         (List<string> Said, List<List<byte>> Kinds) Evening(bool intimate)
         {
             var clock = new Clock();
@@ -618,7 +571,6 @@ internal static partial class PairLiveTests
             && with.Said[3].Contains("Hold #2") && with.Said[3].Contains(" over") && with.Said[3].EndsWith("highest pet 1, holds ")
             && with.Said[4].Contains("Tap #3") && with.Said[4].EndsWith("highest pet 3, holds "));
 
-        // Wherever the record sits among the others, and whatever its bytes: 0.19 reads the pet and the hold beside it.
         var secret = RandomNumberGenerator.GetBytes(32);
         long now = 1_800_000_000_000;
         var orders = new List<string>();
@@ -639,7 +591,6 @@ internal static partial class PairLiveTests
 
     private static void IntimateTenRecords(T t)
     {
-        // Eight pets inside a quarter of a second, a hold with each hand, and intimate mode: eleven things for ten places.
         (byte[] Plain, PairLive Mira, Clock Clock, byte[] Secret) Full(bool intimate)
         {
             var clock = new Clock();
@@ -688,7 +639,6 @@ internal static partial class PairLiveTests
             kinds.Count == 10 && kinds.Take(7).All(k => k == (byte)ActKind.Tap) && kinds[7] == (byte)ActKind.Hold && kinds[8] == (byte)ActKind.Hold && kinds[9] == IntimateWire.Kind
             && serials.SequenceEqual(new uint[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 0 }));
 
-        // Mira's plugin of today reads all ten: seven pets, two holds, and what Aria's screen says.
         full.Clock.Pass(20);
         full.Mira.SayIntimate(Aria, SaysOn, new IntimateShared(0, 3, false, 0), true);
         full.Mira.ReadAsync(default).Wait();
@@ -703,14 +653,11 @@ internal static partial class PairLiveTests
         t.Check("ten records: the partner's plugin reads all ten: seven pets, two holds, and the record",
             acts.Count(a => a.Kind == ActKind.Tap) == 7 && acts.Count(a => a.Kind == ActKind.Hold && !a.Ended) == 2 && took && heard is { From: Aria, Says: IntimateWire.Says.On } && heard.Flow is { Rev: 12, Step: 4, HasClimax: true, Mine: true });
 
-        // And 0.19 reads the nine it knows.
         var old = new Old019(Mira, full.Secret, Everyone, full.Clock.Read);
         var said = old.Read(full.Plain, 20, full.Clock.Now);
         t.Check("ten records: 0.19 reads the same box without trouble: seven pets, two holds",
             old.pending.Count == 7 && old.ready.Count == 2 && old.State.Highest == 8 && old.State.Holds.Count == 2 && said.Length > 0);
     }
-
-    // ---- there and back ----
 
     private static void IntimateRoundTrip(T t)
     {
@@ -733,8 +680,6 @@ internal static partial class PairLiveTests
             string.CompareOrdinal(Aria, Mira) < 0 && m.Taken.All(h => h.TheirsWinsTies) && a.Taken.Count > 0 && a.Taken.All(h => !h.TheirsWinsTies && h.From == Mira));
         t.Check("round trip: Mira's menu says who did it", m.State is { LastBy: IntimateWho.Partner, LastDid: IntimateDid.Climax } && a.State is { LastBy: IntimateWho.Me, LastDid: IntimateDid.Climax });
 
-        // The game hitches: nothing is said for 700 ms, and the box is written after that; and again a second later
-        // without a word in between. The time to the climax has moved on each time.
         var clock = new Clock();
         var box = new FarBox(clock);
         var secret = RandomNumberGenerator.GetBytes(32);
@@ -757,7 +702,6 @@ internal static partial class PairLiveTests
 
     private static void IntimateRefused(T t)
     {
-        // Aria's game is closed; what is in her box from here on is made by hand, each box newer than the last.
         var pair = new Pair().Begin();
         var m = pair.M;
         pair.A.Stopped = true;
@@ -793,18 +737,14 @@ internal static partial class PairLiveTests
         Try("a box locked by somebody else", () => Changed(_ => { }), RandomNumberGenerator.GetBytes(32));
         t.Check($"refused: a record that says what no flow can be is not taken, nor a box that cannot be Aria's ({(wronglyTaken.Count == 0 ? "9 of 9 refused" : "taken: " + string.Join(", ", wronglyTaken))})", wronglyTaken.Count == 0);
 
-        // The same by hand, with nothing wrong: taken.
         pair.Run(120);
         pair.Box.Plant(pair.ToMira, PairCrypto.SealLive(pair.AriaMira, Aria, pair.ToMira, Content(session, pair.Clock.Now, 1, IntimateRecord(SaysOn, new IntimateShared((ushort)(rev + 1), 0, true, 500, true)))));
         pair.Run(400);
         t.Check("refused: the same box with nothing wrong in it is taken", m.Taken.Count == taken + 1 && m.State.Flow.Rev == rev + 1 && m.State.Flow is { Step: 0, HasClimax: true });
     }
 
-    // ---- who it is taken from, and when ----
-
     private static void IntimateWhoAndWhen(T t)
     {
-        // Both screens begin by themselves; each says "on" at once; "in step" follows the other's own word.
         var pair = new Pair();
         var (a, m) = (pair.A, pair.M);
         var none = !a.InStep(pair) && !m.InStep(pair);
@@ -814,7 +754,6 @@ internal static partial class PairLiveTests
         t.Check($"in step: each screen begins by what its own engine sees, {began / 1000:F2} s after the plug is in; {soon:F0} ms later both have heard the other's \"on\" and say \"Same pace on both screens\"",
             none && Math.Abs(began - 1200) < 40 && soon < 250 && a.Taken.Count > 0 && m.Taken.Count > 0);
 
-        // On Mira's screen the plug is not in: nothing Aria's screen says begins it there.
         pair = new Pair();
         (a, m) = (pair.A, pair.M);
         m.In = false;
@@ -832,7 +771,6 @@ internal static partial class PairLiveTests
         t.Check($"never begun by a record: once Mira's own engine sees it ({on / 1000:F2} s after the plug is in there), her screen takes what Aria's says {took:F0} ms later and is where Aria's is",
             Math.Abs(on - 1200) < 40 && took < 60 && m.State.Flow is { Step: 2, HasClimax: true } && pair.Until(() => a.InStep(pair), 400) < 400);
 
-        // Mira does not share with Aria: she tells her nothing, and takes nothing from her.
         pair = new Pair();
         (a, m) = (pair.A, pair.M);
         m.Partner.Share = false;
@@ -845,7 +783,6 @@ internal static partial class PairLiveTests
         t.Check("not shared with: a pair the user shares nothing with is told nothing of intimate mode, and nothing they say of it is taken, also when the live work is asked to all the same",
             a.State.Active && m.State.Active && refusedByLive && pair.Box.Count(pair.ToAria, 0, long.MaxValue) == 0 && m.Taken.Count == 0 && m.State.Flow is { Rev: 0, Step: IntimatePace.Start } && !m.InStep(pair) && !a.InStep(pair));
 
-        // Brio's plugin says it is in intimate mode with Mira, who is in it with Aria: nobody but the partner is heard.
         pair = new Pair().Begin();
         (a, m) = (pair.A, pair.M);
         var taken = m.Taken.Count;
@@ -859,7 +796,6 @@ internal static partial class PairLiveTests
         t.Check($"not the partner: {fromBrio} records from another pair, in that pair's own box, are not handed on while intimate mode is on with somebody else",
             fromBrio >= 2 && m.Taken.Count > taken && m.Taken.All(h => h.From == Aria) && m.State.Flow is { Rev: 0, HasClimax: false } && pair.Agree);
 
-        // Aria's game closes. Her last record is in the box; Mira's screen begins four seconds later.
         pair = new Pair();
         (a, m) = (pair.A, pair.M);
         m.In = false;
@@ -874,7 +810,6 @@ internal static partial class PairLiveTests
         t.Check($"stale: what a screen said more than {PairLive.IntimateFresh.TotalSeconds:0} s ago is not taken when intimate mode begins here: no climax from a game that has closed, and \"Only on your screen\"",
             m.State.Active && m.Taken.Count == 0 && !m.State.Flow.HasClimax && !m.InStep(pair));
 
-        // A box of an earlier round played back by the mailbox as if written just now.
         pair = new Pair().Begin();
         (a, m) = (pair.A, pair.M);
         a.Press(pair, IntimateButton.Faster);
@@ -896,7 +831,6 @@ internal static partial class PairLiveTests
         t.Check("played back: a box of an earlier round, played back by the mailbox as new, starts no climax: a box older than the last one read says nothing",
             hadClimax && fresh && replayed && m.State.Flow is { Rev: 0, HasClimax: false } && pair.Agree && m.InStep(pair));
 
-        // A partner whose plugin is from before intimate mode, or who has it switched off: this screen goes on alone.
         pair = new Pair();
         (a, m) = (pair.A, pair.M);
         m.Sharing = false;
@@ -907,7 +841,6 @@ internal static partial class PairLiveTests
         t.Check("older partner: one who says nothing of intimate mode (Entwine 0.19, or the switch off) leaves this screen on by itself: \"Only on your screen\", and its buttons work",
             a.State.Active && !a.InStep(pair) && a.Taken.Count == 0 && a.State.Flow.Step == 4 && pair.Box.Count(pair.ToAria, 0, long.MaxValue) == 0);
 
-        // The partner's game closes in the middle of it.
         pair = new Pair().Begin();
         (a, m) = (pair.A, pair.M);
         var last = pair.Box.Written[pair.Box.Latest(pair.ToAria, long.MaxValue)].At - Pair.Start;
@@ -915,7 +848,6 @@ internal static partial class PairLiveTests
         var lapsed = pair.Until(() => !a.InStep(pair), 8000);
         t.Check($"in step: when the partner's screen falls silent, \"Same pace on both screens\" goes {(pair.Ms - last) / 1000:F1} s after its last word", !double.IsNaN(lapsed) && Math.Abs(pair.Ms - last - IntimateState.InStepFor * 1000) < 250);
 
-        // Aria leaves (/entwine intimate off): one last word, and Mira's screen goes on alone at once.
         pair = new Pair().Begin();
         (a, m) = (pair.A, pair.M);
         var (before, takenBefore) = (pair.Box.Written.Count, a.Taken.Count);
@@ -930,21 +862,17 @@ internal static partial class PairLiveTests
         t.Check($"leaving: from then on nothing the other's screen says is handed on here ({stillSaid} records in 5 s, none taken)", stillSaid >= 4 && a.Taken.Count == takenBefore);
     }
 
-    // ---- how often ----
-
     private static void IntimateHowOften(T t)
     {
         var pair = new Pair().Begin();
         var (a, m) = (pair.A, pair.M);
         pair.Run(2000);
 
-        // Nothing changes for ten seconds: once a second each way.
         var from = pair.Clock.Now;
         pair.Run(10_000);
         var (toMira, toAria) = (pair.Box.Count(pair.ToMira, from, pair.Clock.Now), pair.Box.Count(pair.ToAria, from, pair.Clock.Now));
         t.Check($"how often: while it is on and nothing changes, each screen writes its record once a second ({toMira} and {toAria} writes in 10 s)", toMira is >= 9 and <= 11 && toAria is >= 9 and <= 11);
 
-        // Twenty presses at odd moments: each is in the partner's box within the 100 ms there has to be between two writes.
         var random = new Random(11);
         var (worst, worstHeard) = (0.0, 0.0);
         for (var k = 0; k < 20; k++)
@@ -960,7 +888,6 @@ internal static partial class PairLiveTests
         t.Check($"how often: a press is written for the partner at once: after {worst:F0} ms at the most over 20 presses, and on the partner's screen after {worstHeard:F0} ms at the most (a mailbox next door)",
             worst <= PairLive.NewGap.TotalMilliseconds + 20 && worstHeard <= PairLive.NewGap.TotalMilliseconds + PairLive.Gather.TotalMilliseconds + 40);
 
-        // A burst: five presses 30 ms apart are still only a write every 100 ms, and the last one counts.
         var burst = pair.Box.Written.Count;
         for (var k = 0; k < 5; k++)
         {
@@ -981,7 +908,6 @@ internal static partial class PairLiveTests
         t.Check($"how often: never two writes to the partner's box less than {PairLive.NewGap.TotalMilliseconds:0} ms apart (the least was {gaps.Min()} ms), also through five presses in 150 ms, after which both screens agree",
             gaps.Min() >= (long)PairLive.NewGap.TotalMilliseconds && pair.Box.Written.Skip(burst).Count(w => w.Address == pair.ToMira) is >= 2 and <= 4 && pair.Agree);
 
-        // Nobody else hears of it: Brio is paired with both, in sight, and told what hands do. His boxes stay unwritten.
         t.Check("only the partner: in all of this nothing was written for the pair who stands by", pair.Box.Count(pair.AriaToBrio, 0, long.MaxValue) == 0 && pair.Box.Count(pair.MiraToBrio, 0, long.MaxValue) == 0);
         a.Live.Did(Pet(1, Mira));
         pair.Run(600);
@@ -990,7 +916,6 @@ internal static partial class PairLiveTests
         t.Check("only the partner: a pet Brio may watch goes into his box as ever, without the record; the partner's box holds the pet and the record",
             forBrio is [(byte)ActKind.Tap] && forMira >= 1);
 
-        // What it costs: an evening of it, with a press every 700 ms.
         var cost = new Pair().Begin();
         var (requests, since, least) = (cost.Box.Written.Count + cost.Box.Reads, cost.Clock.Now, double.MaxValue);
         for (var k = 0; k < 85; k++)
@@ -1006,21 +931,18 @@ internal static partial class PairLiveTests
         t.Check($"how often: a minute with a press every 700 ms costs each screen {perSecond:F1} requests a second, under the {Relay.RelayApp.LivePerSecond} the mailbox allows, and never runs low (least left: {least:F0})",
             perSecond < Relay.RelayApp.LivePerSecond / 2.0 && least > 30 && cost.Agree);
 
-        // It ends on both screens (the plug is out for a while): one last word each, then nothing.
         a.In = m.In = false;
         var out6 = pair.Until(() => !a.State.Active && !m.State.Active, 20_000);
         pair.Run(400);
         var ended = pair.Box.Written.Count;
         pair.Run(15_000);
 
-        // What each box Aria wrote for Mira, and Mira for Aria, said of the mode, in order.
         List<string> Words(string address, string sender) => pair.Box.Written.Where(w => w.Address == address)
             .Select(w => PairCrypto.TryOpenLive(pair.AriaMira, sender, address, w.Data, out var plain) && plain[16] > 0 && IntimateWire.TryRead(plain.AsSpan(17 + (plain[16] - 1) * 30, 30), out var says, out _, out _) ? says.ToString() : "no record").ToList();
         var (wordsA, wordsM) = (Words(pair.ToMira, Aria), Words(pair.ToAria, Mira));
         t.Check($"stops when off: {out6 / 1000:F1} s after the plug is out it ends on both screens; each says so once (\"{wordsA[^1]}\"), and in the 15 s after neither writes anything ({pair.Box.Written.Count - ended} writes)",
             Math.Abs(out6 - 6000) < 100 && pair.Box.Written.Count == ended && wordsA[^1] == "None" && wordsM[^1] == "None" && wordsA.Count(w => w != "On") == 1 && wordsM.Count(w => w != "On") == 1);
 
-        // Its sharing switched off in the middle: nothing more goes out, at once, and nothing is taken.
         pair = new Pair().Begin();
         (a, m) = (pair.A, pair.M);
         a.Sharing = false;
@@ -1034,11 +956,8 @@ internal static partial class PairLiveTests
             pair.Box.Written.Count(w => w.Address == pair.ToMira) == off && a.State.Active && a.State.Flow.Step == step0 + 1 && m.State.Flow.Step == step0 - 1 && !m.InStep(pair) && !a.InStep(pair));
     }
 
-    // ---- pets and holds have their own switch ----
-
     private static void IntimateAndActs(T t)
     {
-        // Aria has pets and holds off, and intimate mode shared. Mira has both on.
         var pair = new Pair();
         var (a, m) = (pair.A, pair.M);
         a.Acts = false;
@@ -1066,13 +985,11 @@ internal static partial class PairLiveTests
         pair.Run(400);
         t.Check("acts off: intimate mode goes both ways all the same", pair.Agree && a.State.Flow.Step == IntimatePace.Start - 1 && a.State.LastBy == IntimateWho.Partner);
 
-        // Switched on again: the hold Mira still has going shows, and nothing that is over is played.
         a.Acts = true;
         pair.Meet();
         pair.Run(1500, () => a.Live.Take(toAria));
         t.Check("acts on again: the hold that still goes on is taken up, and the pet from before is not played late", toAria is [{ Kind: ActKind.Hold, Ended: false }]);
 
-        // Switched off in the middle of a hold of Aria's own: Mira is told it is over, in the box that still carries the record.
         a.Live.Did(Hold(5, Mira));
         pair.Run(600, () => m.Live.Take(toMira));
         var held = toMira is [{ Kind: ActKind.Hold, Ended: false }];
@@ -1082,7 +999,6 @@ internal static partial class PairLiveTests
         t.Check("acts off: switched off in the middle of a hold, the hand lets go on the partner's screen at once, and intimate mode stays in step",
             held && toMira is [_, { Kind: ActKind.Hold, Ended: true }] && pair.Kinds(pair.ToMira, pair.AriaMira, Aria) is [IntimateWire.Kind] && a.InStep(pair) && m.InStep(pair));
 
-        // The other way round: pets and holds on, intimate mode's sharing off. As it was before there was any.
         pair = new Pair();
         (a, m) = (pair.A, pair.M);
         a.Sharing = m.Sharing = false;
@@ -1106,7 +1022,6 @@ internal static partial class PairLiveTests
         t.Check($"sharing off: with pets and holds on and intimate mode not shared, the boxes hold pets and holds and never the record, and the hold is written about once a second as ever ({written} writes in 3 s of it)",
             kinds.SetEquals([(byte)ActKind.Tap, (byte)ActKind.Hold]) && toMira.Count == 2 && written is >= 3 and <= 6 && a.State.Flow.HasClimax && !m.State.Flow.HasClimax && m.Taken.Count == 0);
 
-        // With the setups of pairs not used, hands are not heard of; intimate mode with a pair set up by hand still is.
         pair = new Pair();
         (a, m) = (pair.A, pair.M);
         a.AcceptFromPairs = false;
@@ -1118,13 +1033,10 @@ internal static partial class PairLiveTests
         t.Check("pairs' setups off: nothing of a pair's hands is heard, as ever; what their screen says of intimate mode is", toAria.Count == 0 && a.InStep(pair) && pair.Agree);
     }
 
-    // ---- both press ----
-
     private static void IntimateBothPress(T t)
     {
         const int up = 150, down = 150;
 
-        // Both change the pace before either has heard of the other's: the lower name's counts, on both screens.
         foreach (var ariaFirst in new[] { true, false })
         {
             var pair = new Pair(up, down).Begin();
@@ -1143,13 +1055,11 @@ internal static partial class PairLiveTests
             t.Check($"both change the pace ({(ariaFirst ? "Aria" : "Mira")} first, the other 100 ms later, the mailbox {up + down} ms away): both screens end at Aria's pace, and Mira's menu says Aria slowed down",
                 apart && pair.Agree && a.State.Flow is { Step: 2, Rev: 1 } && m.State is { LastBy: IntimateWho.Partner, LastDid: IntimateDid.Slower } && a.State.LastBy == IntimateWho.Me);
 
-            // The next press, heard before anything else is pressed, simply counts.
             m.Press(pair, IntimateButton.Faster);
             pair.Run(800);
             t.Check("both change the pace: a press after that, by whoever, counts on both", pair.Agree && a.State.Flow is { Step: 3, Rev: 2 } && a.State is { LastBy: IntimateWho.Partner, LastDid: IntimateDid.Faster });
         }
 
-        // Both press Climax 200 ms apart, in both orders: one climax, at one moment.
         foreach (var ariaFirst in new[] { true, false })
         {
             var pair = new Pair(up, down).Begin();
@@ -1163,7 +1073,6 @@ internal static partial class PairLiveTests
             t.Check($"both press Climax ({(ariaFirst ? "Aria" : "Mira")} first, the other 200 ms later): the two screens were {Math.Abs(before):F0} ms apart, and end with one climax, Aria's, {pair.Apart:F0} ms apart (the {up + down} ms the mailbox is away)",
                 both && Math.Abs(Math.Abs(before) - 200) < 20 && pair.Agree && a.State.Flow is { Rev: 1, HasClimax: true, ClimaxIsMine: true } && !m.State.Flow.ClimaxIsMine && pair.Apart > up + down - 10 && pair.Apart < up + down + 30);
 
-            // Through the climax the two stay that far apart, and afterwards both are at the same place.
             var (pulsesA, pulsesM) = (new List<double>(), new List<double>());
             var (lastA, lastM) = (-1, -1);
             pair.Until(() => a.State.Now.Phase == IntimatePhase.After && m.State.Now.Phase == IntimatePhase.After, 20_000, () =>
@@ -1178,7 +1087,6 @@ internal static partial class PairLiveTests
             t.Check($"both press Climax: each screen has its six pulses, once each, Mira's that far after Aria's to within {worst:F0} ms", worst < 25 && pair.Agree);
         }
 
-        // With the mailbox next door the second press finds the climax already on, and does nothing.
         {
             var pair = new Pair(10, 10).Begin();
             pair.A.Press(pair, IntimateButton.Climax);
@@ -1189,7 +1097,6 @@ internal static partial class PairLiveTests
                 !second && pair.Agree && pair.M.State.Flow.Rev == 1 && Math.Abs(pair.Apart - 20) < 25);
         }
 
-        // Climax on one screen against a change of pace on the other: the climax counts.
         foreach (var climaxFirst in new[] { true, false })
         {
             var pair = new Pair(up, down).Begin();
@@ -1208,7 +1115,6 @@ internal static partial class PairLiveTests
                 pair.Agree && a.State.Flow is { Rev: 1, Step: IntimatePace.Start, HasClimax: true } && m.State is { LastBy: IntimateWho.Partner, LastDid: IntimateDid.Climax } && pair.Apart > up + down - 10 && pair.Apart < up + down + 30);
         }
 
-        // Slower on one screen calls the build-up off while the other is in the middle of it.
         foreach (var byPartner in new[] { true, false })
         {
             var pair = new Pair(up, down).Begin();
@@ -1231,7 +1137,6 @@ internal static partial class PairLiveTests
             t.Check("held back: and pressed again, it is on for both", pair.Agree && a.State.Flow is { Rev: 3, HasClimax: true });
         }
 
-        // Both press Slower during the build-up before either hears: held back once, one step slower, not two.
         {
             var pair = new Pair(up, down).Begin();
             var (a, m) = (pair.A, pair.M);
@@ -1244,7 +1149,6 @@ internal static partial class PairLiveTests
             t.Check("held back by both at once: called off once, one step slower on both screens", pair.Agree && a.State.Flow is { Rev: 2, Step: IntimatePace.Start - 1, HasClimax: false });
         }
 
-        // Both press Again.
         foreach (var ariaFirst in new[] { true, false })
         {
             var pair = new Pair(up, down).Begin();
@@ -1258,18 +1162,16 @@ internal static partial class PairLiveTests
             var both = second.Press(pair, IntimateButton.Again);
             pair.Run(1500);
             var (restA, restM) = (a.State.Times(a.Now(pair)).ClimaxIn, m.State.Times(m.Now(pair)).ClimaxIn);
-            t.Check($"both press Again ({(ariaFirst ? "Aria" : "Mira")} first, the other 120 ms later): both screens go on at the pace picked, with Climax resting for the same while ({restA:F2} s and {restM:F2} s left)",
-                both && pair.Agree && a.State.Flow is { Rev: 2, Step: IntimatePace.Start, HasClimax: false } && a.State.Now.Phase == IntimatePhase.Flow && m.State.Now.Phase == IntimatePhase.Flow
+            t.Check($"both press Again ({(ariaFirst ? "Aria" : "Mira")} first, the other 120 ms later): both screens go on at the slow pace a new round begins at, with Climax resting for the same while ({restA:F2} s and {restM:F2} s left)",
+                both && pair.Agree && a.State.Flow is { Rev: 2, Step: IntimatePace.Again, HasClimax: false } && m.State.Flow.Step == IntimatePace.Again && a.State.Now.Phase == IntimatePhase.Flow && m.State.Now.Phase == IntimatePhase.Flow
                 && MathF.Abs(restA - restM) < 0.15f && restA is > 8f and < 8.6f);
 
-            // One Again only, heard by the other: its rest counts from the press, not from when it was heard.
             pair.Until(() => a.State.May(IntimateButton.Climax, a.Now(pair)) && m.State.May(IntimateButton.Climax, m.Now(pair)), 12_000);
             a.Press(pair, IntimateButton.Climax);
             pair.Run(1000);
             t.Check("both press Again: ten seconds on, the next round begins for both", pair.Agree && a.State.Flow is { Rev: 3, HasClimax: true });
         }
 
-        // Again by one, heard by the other: the rest before the next climax ends at the same moment on both screens.
         {
             var pair = new Pair(up, down).Begin();
             var (a, m) = (pair.A, pair.M);
@@ -1284,11 +1186,8 @@ internal static partial class PairLiveTests
         }
     }
 
-    // ---- the number of a change, past 65535 ----
-
     private static void IntimateWrap(T t)
     {
-        // An evening of 65 532 changes, made on both screens alike.
         var pair = new Pair(40, 40).Begin();
         var (a, m) = (pair.A, pair.M);
         foreach (var screen in new[] { a, m })
@@ -1313,7 +1212,6 @@ internal static partial class PairLiveTests
         t.Check($"number wrap: eight presses in turn across 65535, each followed by the other screen (numbers {string.Join(", ", followed)})",
             ready && ok && a.State.Flow is { Rev: 4, Step: IntimatePace.Start });
 
-        // Both press at once exactly at the wrap.
         pair = new Pair(150, 150).Begin();
         (a, m) = (pair.A, pair.M);
         foreach (var screen in new[] { a, m })
@@ -1335,11 +1233,8 @@ internal static partial class PairLiveTests
         t.Check("number wrap: and a climax after it is taken", pair.Agree && a.State.Flow is { Rev: 1, HasClimax: true });
     }
 
-    // ---- a screen that joins late ----
-
     private static void IntimateJoinsLate(T t)
     {
-        // On Mira's screen the plug is not in yet (her game shows the two a step apart). Aria presses Climax.
         var pair = new Pair(30, 30);
         var (a, m) = (pair.A, pair.M);
         m.In = false;
@@ -1357,7 +1252,6 @@ internal static partial class PairLiveTests
                 if (screen.State.Now.Phase != IntimatePhase.Climax || pulse < 0)
                     continue;
 
-                // A pulse that begins anew after a later one began would be one played twice.
                 doubled |= pulses.Keys.Any(k => k > pulse);
                 pulses.TryAdd(pulse, pair.Ms);
             }
@@ -1382,12 +1276,8 @@ internal static partial class PairLiveTests
         t.Check("joining late: afterwards the one who joined late presses Again, and it counts for both", pair.Agree && a.State.Flow is { HasClimax: false } && a.State is { LastBy: IntimateWho.Partner, LastDid: IntimateDid.Again });
     }
 
-    // ---- a mailbox that takes its time ----
-
     private static void IntimateDelays(T t)
     {
-        // What the mailbox knows of a delay (how long a box lay there before it was read) is made up for exactly. The
-        // way there and back it cannot know: by that much the partner's screen is behind, and no more.
         foreach (var (up, down, lay) in new[] { (50, 50, 0), (200, 200, 0), (200, 200, 500), (0, 0, 900) })
         {
             var total = up + down + lay;
@@ -1417,7 +1307,6 @@ internal static partial class PairLiveTests
                     pulsesM.Add(pair.Ms);
                 (lastA, lastM) = (Math.Max(lastA, a.State.Now.Climax.Pulse), Math.Max(lastM, m.State.Now.Climax.Pulse));
 
-                // The countdown the two menus show.
                 var (timesA, timesM) = (a.State.Times(a.Now(pair)), m.State.Times(m.Now(pair)));
                 if (timesA.Phase == timesM.Phase && timesA.Phase is IntimatePhase.Build or IntimatePhase.Climax)
                     worstCount = MathF.Max(worstCount, MathF.Abs(timesA.StageTime - timesM.StageTime));

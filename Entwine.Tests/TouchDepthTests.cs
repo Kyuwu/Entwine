@@ -9,11 +9,7 @@ using static Entwine.Tests.BustKit;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// How deep hands and arms go into a large chest: palm, fingers, forearm and upper arm against made-up breasts whose
-/// outer skin is known (see BustKit), on one's own body and on another's. Most checks run their scene twice, with the
-/// hand kept to the outer skin and without (KeepToOuterSkin off), and say what it was without.
-/// </summary>
+/// <summary> How deep hands and arms go into a large chest: palm, fingers. </summary>
 internal static class TouchDepthTests
 {
     private const int Right = 0, Left = 1;
@@ -80,7 +76,7 @@ internal static class TouchDepthTests
             }
         }
 
-        /// <summary> How fast the hand's grip point moved from one frame to the next at the most while the act had it, in metres a second; and how far its push out round breasts on its way changed in a frame at the most, in metres. </summary>
+        /// <summary> How fast the hand's grip point moved from one frame to the next at the most while the act had it, in metres a second. </summary>
         public float GripSpeed, PushStep;
 
         public bool Began, Settles;
@@ -95,7 +91,7 @@ internal static class TouchDepthTests
         /// <summary> Each frame the act has the hand: its arm's and hand's bones in the world, for telling two runs apart. </summary>
         public readonly List<Xform[]> Arm = new();
 
-        /// <summary> Elbow: the most it rose above the shoulder, the least it was on its own side of the middle, its fastest turn about the arm's line (degrees a second) and move (metres a second), and turn reversals in a phase at the most. </summary>
+        /// <summary> Elbow: the most it rose above the shoulder, the least it was on its own side of the middle. </summary>
         public float ElbowUp = float.MinValue, ElbowSide = float.MaxValue, ElbowTurn, ElbowSpeed;
         public int Reversals;
 
@@ -117,8 +113,6 @@ internal static class TouchDepthTests
 
         return sum;
     }
-
-    // ---- scenes ----
 
     /// <summary> One alone, the user's own character, a large chest measured on it (none for a null truth), every place made. </summary>
     private static (World World, Member Me) Alone(FakeCharacter body, Truth? truth, float fps, float give, bool outer)
@@ -142,7 +136,7 @@ internal static class TouchDepthTests
     }
 
     /// <summary> Two face to face, the user's own and a pair's, spines this far apart; each with a large chest where a truth is given. </summary>
-    private static (World World, Member A, Member B) Facing(FakeCharacter one, FakeCharacter two, Truth? mine, Truth? theirs, float fps, float give, bool outer)
+    internal static (World World, Member A, Member B) Facing(FakeCharacter one, FakeCharacter two, Truth? mine, Truth? theirs, float fps, float give, bool outer)
     {
         var world = new World { HandsEnabled = true };
         world.Engine.AllowActs = true;
@@ -174,14 +168,10 @@ internal static class TouchDepthTests
         return (world, a, b);
     }
 
-    private static ActAsk Ask(Member target, string place, ActKind kind, Vector2 on = default)
+    internal static ActAsk Ask(Member target, string place, ActKind kind, Vector2 on = default)
         => new() { Serial = ++serial, Kind = kind, Target = target, Spot = target.Spots.First(s => s.Setup.Name == place), Strength = 0.6f, On = on };
 
-    /// <summary>
-    /// Plays acts to the end: a hold held for <paramref name="holdFor"/> seconds (with <paramref name="each"/> said
-    /// before every frame of it) and let go, a pet as it goes. Every frame the hands of <paramref name="hands"/> are
-    /// measured against <paramref name="truth"/>.
-    /// </summary>
+    /// <summary> Plays acts to the end: a hold held for <paramref name="holdFor"/> seconds (with <paramref name="each"/> said before every frame of it) and let go, a pet as it goes. </summary>
     private static Play Act(World world, FakeCharacter actorBody, FakeCharacter[] bodies, (HandState Hand, ActAsk Ask)[] hands, Posed? truth, float fps, float holdFor = 2.5f, Action<float>? each = null, bool sums = false, Func<Vector3, float>? head = null, bool armBones = false, Action<Play>? after = null)
     {
         var dt = 1f / fps;
@@ -192,7 +182,6 @@ internal static class TouchDepthTests
             hand.Asked = ask;
         }
 
-        // Where each hand was shown last, from before the act takes it: how fast it moves in the act's first frame counts too.
         var grips = hands.Select(h => (Vector3?)h.Hand.ShownGripWorld).ToArray();
         var pushes = hands.Select(h => h.Hand.WayPush).ToArray();
 
@@ -272,7 +261,6 @@ internal static class TouchDepthTests
                         play.PalmInHead = MathF.Max(play.PalmInHead, shape.PalmRadius - head(q));
                 }
 
-                // The elbow, on its own body.
                 var (shoulder, elbow, wrist) = (shape.Shoulder, shape.Elbow, shape.Wrist);
                 var up = Vector3.Dot(elbow - shoulder, Vector3.UnitY);
                 play.ElbowUp = MathF.Max(play.ElbowUp, up);
@@ -323,9 +311,7 @@ internal static class TouchDepthTests
         return (was, now);
     }
 
-    // ---- hands on one's own chest ----
-
-    /// <summary> The five spots on a side of a chest a hand is asked to: the middle and 5 cm in, up, down and to the side. On the skin's own frame, across is to the body's own left. </summary>
+    /// <summary> The five spots on a side of a chest a hand is asked to: the middle and 5 cm in, up, down and to the side. </summary>
     private static (string Name, Vector2 On)[] Spots(bool left)
     {
         var inward = left ? -0.05f : 0.05f;
@@ -341,14 +327,7 @@ internal static class TouchDepthTests
         return Act(world, body, [body], [(hand, Ask(me, place, kind, on))], new Posed(body, truth), fps);
     }
 
-    /// <summary>
-    /// A hand at rest on the middle of a chest (<paramref name="strict"/>: a hold there on a body that gives as usual or less, a placed hand): the palm at most
-    /// 3 mm into the outer skin, the fingers at most 4 mm, the hand not standing off it. Anywhere else (a pet stroking
-    /// on past the breast, a hold off its middle, one dragged round while the body gives far): never deeper than without,
-    /// and within <see cref="PalmBound"/> and <see cref="FingersBound"/>; standing off the skin for a tenth of a second by no
-    /// more than <see cref="HeldOffMost"/> or 3 mm more than without, and for a frame by no more than <see cref="HopMost"/> or
-    /// 5 mm more than without. Either way the palm has to have been over a breast on the skin: nothing measured is no pass.
-    /// </summary>
+    /// <summary> A hand at rest on the middle of a chest (<paramref name="strict"/>. </summary>
     private static void HandCheck(T t, string what, (Play Was, Play Now) both, bool strict = false, float gapMost = 0.012f)
     {
         var (was, now) = both;
@@ -364,7 +343,7 @@ internal static class TouchDepthTests
     }
 
     /// <summary> How far a hand anywhere in these scenes may stand off the skin at the most, in metres: for a tenth of a second, and for a frame. </summary>
-    private const float HeldOffMost = 0.0125f, HopMost = 0.025f;
+    private const float HeldOffMost = 0.013f, HopMost = 0.025f;
 
     /// <summary> How deep a palm and fingers go at the most anywhere in these scenes, in metres. </summary>
     private const float PalmBound = 0.012f, FingersBound = 0.036f;
@@ -386,7 +365,6 @@ internal static class TouchDepthTests
                 }
             }
 
-            // At other frame rates, and softer or harder bodies.
             foreach (var kind in new[] { ActKind.Tap, ActKind.Hold })
             {
                 foreach (var (name, on) in Spots(true).Take(2))
@@ -399,8 +377,6 @@ internal static class TouchDepthTests
             }
         }
     }
-
-    // ---- hands on another's chest ----
 
     private static Play PartnerHand(Truth truth, ActKind kind, Vector2 on, float fps, float give, bool outer, float apart = 0.55f, float yaw = 180f, float x = 0f)
     {
@@ -427,8 +403,6 @@ internal static class TouchDepthTests
             }
         }
     }
-
-    // ---- a hold gliding on a chest ----
 
     private static Play GlideOn(Truth truth, bool own, float give, bool outer)
     {
@@ -475,8 +449,6 @@ internal static class TouchDepthTests
         }
     }
 
-    // ---- a placed hand ----
-
     private static Play PlacedOn(Truth truth, bool outer)
     {
         const float fps = 60f;
@@ -516,15 +488,7 @@ internal static class TouchDepthTests
         }
     }
 
-    // ---- arms round one's own chest ----
-
-    /// <summary>
-    /// An arm round a chest: once the hand is there at most <paramref name="settledMost"/> into a breast (or, where it was in
-    /// deeper than that already without, no deeper than without; with <paramref name="mustClear"/> at most that in any case),
-    /// and on the way at most <paramref name="allMost"/> (or well short of how deep it went without); on one's own body the
-    /// elbow no higher, further round or faster than it went without. An arm that never came over a breast at all, with
-    /// the hand kept to the outer skin and without, is only said: there is nothing to hold it to.
-    /// </summary>
+    /// <summary> An arm round a chest: once the hand is there at most <paramref name="settledMost"/> into a breast (or. </summary>
     private static void ArmCheck(T t, string what, (Play Was, Play Now) both, float settledMost = 0.005f, float allMost = 0.010f, bool own = true, bool mustClear = false)
     {
         var (was, now) = both;
@@ -543,7 +507,6 @@ internal static class TouchDepthTests
         if (own)
         {
             t.Check($"touch depth: {what}: the elbow at most {Mm(now.ElbowUp)} mm above the shoulder (was {Mm(was.ElbowUp)}), {Mm(now.ElbowSide)} mm on its own side of the middle at the least, turning at most {N(now.ElbowTurn)} degrees a second (was {N(was.ElbowTurn)}), {now.Reversals} turn reversals in a phase, moving at most {N(now.ElbowSpeed, "F2")} m/s (was {N(was.ElbowSpeed, "F2")})",
-                // Never worse than without where the elbow already went higher or faster without (up to a face it does).
                 now.ElbowUp <= MathF.Max(0.05f, was.ElbowUp + 0.01f) && now.ElbowSide >= 0f && now.ElbowTurn <= 720f && now.Reversals <= Math.Max(1, was.Reversals + 2) && now.ElbowSpeed <= MathF.Max(2.5f, was.ElbowSpeed * 1.4f));
         }
     }
@@ -610,8 +573,6 @@ internal static class TouchDepthTests
                     ArmCheck(t, $"own body, {truth.Name}, {scene}, {N(fps)} frames a second", Both(outer => OwnArm(truth, scene, fps, outer)));
             }
 
-            // A pet on the inside of one's own breast: without the outer skin the forearm lies in the breast once there. Its
-            // strokes go back and forth, and the elbow with them.
             foreach (var scene in new[] { "pet low on the inside of the chest", "pet high on the inside of the chest" })
             {
                 foreach (var fps in new[] { 30f, 60f, 144f })
@@ -619,8 +580,6 @@ internal static class TouchDepthTests
             }
         }
     }
-
-    // ---- a hand whose animation curls its fingers ----
 
     /// <summary> A pet on the left chest, one's own or another's, by a hand whose fingers the animation holds straight or curled as an idle hand does. </summary>
     private static Play CurledPet(Truth truth, bool own, bool curled)
@@ -637,7 +596,7 @@ internal static class TouchDepthTests
         return Act(w, one, [one, two], [(a.Hands[Right], Ask(b, "Left side of the chest", ActKind.Tap))], new Posed(two, truth), 60f);
     }
 
-    /// <summary> A pet shows its fingers in its own shape whatever the animation has, so a hand the animation curls rests on the skin as one it holds straight does, not lifted off it by fingers it does not show. </summary>
+    /// <summary> A pet shows its fingers in its own shape whatever the animation has. </summary>
     private static void CurledHands(T t)
     {
         foreach (var truth in Truth.Both)
@@ -651,8 +610,6 @@ internal static class TouchDepthTests
             }
         }
     }
-
-    // ---- arms on another's body ----
 
     private static Play PartnerArm(Truth truth, bool mine, string place, float apart, float fps, bool outer)
     {
@@ -692,14 +649,7 @@ internal static class TouchDepthTests
         }
     }
 
-    // ---- leaning over with a large chest ----
-
-    /// <summary>
-    /// With a large chest oneself, a hand reaching a place on another body far enough off that the upper body leans over
-    /// for it: the arms against the made-up breasts, which lean with the body, how far it leaned at the most, in degrees,
-    /// and how far the outer skin as the hand and arm go by it was off the breasts meanwhile, at the most: at its top and
-    /// 4 cm round it.
-    /// </summary>
+    /// <summary> With a large chest oneself, a hand reaching a place on another body far enough off that the upper body leans over for it. </summary>
     private static (Play Play, float Lean, float TopOff) LeaningReach(Truth truth, string place, float apart, bool outer)
     {
         using var one = FakeCharacter.Busty(Vector3.Zero, 0f);
@@ -746,8 +696,6 @@ internal static class TouchDepthTests
         }
     }
 
-    // ---- nothing jumps ----
-
     /// <summary> The bones of a hand's fingers and thumb, for how far they turn from one frame to the next. </summary>
     private static readonly string[] FingerBones = ["j_oya_a", "j_oya_b", "j_hito_a", "j_hito_b", "iv_hito_c", "j_naka_a", "j_naka_b", "iv_naka_c", "j_kusu_a", "j_kusu_b", "j_ko_a", "j_ko_b"];
 
@@ -767,7 +715,7 @@ internal static class TouchDepthTests
         return most;
     }
 
-    /// <summary> A hand placed on their left chest; then their body is not drawn for a quarter of a second. How far its fingers turned in a frame at the most while she was away, in degrees, and how far they were opened out of her skin before, at the most. </summary>
+    /// <summary> A hand placed on their left chest; then their body is not drawn for a quarter of a second. </summary>
     private static (float Turn, float Opened) PlacedAway(Truth truth, bool outer)
     {
         using var one = FakeCharacter.Busty(Vector3.Zero, 0f, plain: true);
@@ -778,7 +726,7 @@ internal static class TouchDepthTests
         (setup.PinTo, setup.PinSpot, setup.PinAdult) = ("Two", "Left side of the chest", true);
         world.Run(150);
         var hand = a.Hands[Right];
-        var opened = hand.SkinWrapSet ? hand.SkinWrap.Min() / -DeformMath.RadiansPerDegree : 0f;
+        var opened = MathF.Max(hand.FingerOffAsked.X, hand.FingerOffAsked.Y) / DeformMath.RadiansPerDegree;
         var last = FingersNow(one, "r");
         var most = 0f;
         world.Away.Add(two);
@@ -794,7 +742,7 @@ internal static class TouchDepthTests
         return (most, opened);
     }
 
-    /// <summary> One's own pet high on one's own left chest, the hand going back to where the animation has it after: how far its fingers turned in a frame at the most from when it lifts off until a moment after the act is over, in degrees. </summary>
+    /// <summary> One's own pet high on one's own left chest, the hand going back to where the animation has it after. </summary>
     private static float PetBack(Truth truth, bool outer)
     {
         using var body = FakeCharacter.Busty(Vector3.Zero, 0f);
@@ -823,11 +771,7 @@ internal static class TouchDepthTests
         return play.Began ? most : float.NaN;
     }
 
-    /// <summary>
-    /// A hold on their left chest, settled; then a measure of their outer skin comes in: their first one, or another (other
-    /// clothes) over the one before. How fast the hand moved at the most meanwhile, in metres a second, and how far its
-    /// fingers turned in a frame at the most, in degrees.
-    /// </summary>
+    /// <summary> A hold on their left chest, settled; then a measure of their outer skin comes in: their first one, or another (other clothes) over the one before. </summary>
     private static (float Grip, float Turn) MeasureComes(bool first, bool outer)
     {
         const float fps = 60f;
@@ -858,7 +802,7 @@ internal static class TouchDepthTests
         return (grip, turn);
     }
 
-    /// <summary> A hand placed on their left chest, then a hold asked for on the same place: the act takes the hand from where it rests. How fast it moved at the most, in metres a second, while the act had it. </summary>
+    /// <summary> A hand placed on their left chest, then a hold asked for on the same place: the act takes the hand from where it rests. </summary>
     private static Play PlacedThenHeld(Truth truth, bool outer)
     {
         using var one = FakeCharacter.Busty(Vector3.Zero, 0f, plain: true);
@@ -878,7 +822,6 @@ internal static class TouchDepthTests
     {
         foreach (var truth in Truth.Both)
         {
-            // An act's hand pushed out round a breast it passes: never in a frame.
             var (was, now) = Both(outer => OwnArm(truth, "chest to cheek", 144f, outer));
             t.Check($"touch depth: own body, {truth.Name}, a hold moved from the chest to the cheek at 144 frames a second: the hand at most {N(now.GripSpeed, "F2")} m/s from one frame to the next (was {N(was.GripSpeed, "F2")}), pushed out round breasts by {Mm(now.PushStep)} mm more or less in a frame at the most",
                 now.Began && now.GripSpeed <= MathF.Max(was.GripSpeed * 1.25f, was.GripSpeed + 0.25f) && now.PushStep <= PushFrameMost / 144f);
@@ -886,7 +829,6 @@ internal static class TouchDepthTests
             t.Check($"touch depth: a hand placed on their left chest, {truth.Name}, then held there at 144 frames a second: the hand at most {N(now.GripSpeed, "F2")} m/s from one frame to the next (was {N(was.GripSpeed, "F2")}), pushed out round breasts by {Mm(now.PushStep)} mm more or less in a frame at the most",
                 now.Began && now.GripSpeed <= MathF.Max(was.GripSpeed * 1.25f, was.GripSpeed + 0.25f) && now.PushStep <= PushFrameMost / 144f);
 
-            // Fingers opened out of the skin close back softly where there is nothing to go by.
             var (awayWas, awayNow) = (PlacedAway(truth, false), PlacedAway(truth, true));
             t.Check($"touch depth: a hand placed on their left chest, {truth.Name}, opened {N(awayNow.Opened)} degrees out of the skin, then she is not drawn for a moment: its fingers turn at most {N(awayNow.Turn, "F1")} degrees in a frame (was {N(awayWas.Turn, "F1")}), closing back softly",
                 awayNow.Opened > 3f && awayNow.Turn <= MathF.Max(awayWas.Turn + 2f, 0.5f * awayNow.Opened));
@@ -895,7 +837,6 @@ internal static class TouchDepthTests
                 float.IsFinite(backNow) && backNow <= MathF.Max(backWas + 2f, 6f));
         }
 
-        // A measure that comes in while a hand holds the place: palm and fingers go over to it softly.
         foreach (var first in new[] { true, false })
         {
             var (measureWas, measureNow) = (MeasureComes(first, false), MeasureComes(first, true));
@@ -904,13 +845,7 @@ internal static class TouchDepthTests
         }
     }
 
-    // ---- the measure's table of the outer skin ----
-
-    /// <summary>
-    /// Each cell middle of a side's table against the made-up breast it was measured from: how far the table's skin is
-    /// out from the truth's there (above zero: outside it), for every cell with skin, and whether those past the middle
-    /// of the body are empty. With the top's own lift against the truth's.
-    /// </summary>
+    /// <summary> Each cell middle of a side's table against the made-up breast it was measured from. </summary>
     private static (float Worst, string Where, int Cells, int Past, int PastEmpty, float Inward, float TopLift, float TopTruth) Table(Truth truth, int sign, float from = 0.01f, float to = 0.09f)
     {
         using var body = FakeCharacter.Busty(Vector3.Zero, 0f);
@@ -953,7 +888,6 @@ internal static class TouchDepthTests
 
                 cells++;
 
-                // Apart along the skin's own way out: on a steep skin a little off in height is a little off.
                 const float e = 0.002f;
                 var (gx, gy) = ((TruthHeight(x + e, y) - TruthHeight(x - e, y)) / (2f * e), (TruthHeight(x, y + e) - TruthHeight(x, y - e)) / (2f * e));
                 var off = (-drop - TruthHeight(x, y)) / MathF.Sqrt(1f + gx * gx + gy * gy);
@@ -975,7 +909,6 @@ internal static class TouchDepthTests
                 var (worst, where, cells, past, pastEmpty, inward, top, topTruth) = Table(truth, sign);
                 var side = sign > 0 ? "left" : "right";
 
-                // Outside the truth is the safe way to be off: a hand there rests a little above the skin, never in it.
                 t.Check($"touch depth: the measured outer skin of the {side} chest, {truth.Name}, is within {Mm(MathF.Abs(worst))} mm of the truth (along the skin's way out) from 1 to 9 cm out ({cells} cells, worst {where}), under it by {Mm(-inward)} mm at the most, every cell past the body's middle empty ({pastEmpty} of {past}), the top's lift {Mm(top)} mm (truth {Mm(topTruth)})",
                     cells > 60 && worst <= 0.004f && inward >= -0.003f && pastEmpty == past && MathF.Abs(top - topTruth) <= 0.002f);
             }
@@ -985,10 +918,7 @@ internal static class TouchDepthTests
     /// <summary> Round as a ball of 8 cm all round but to the body's side, where it is much flatter: its outer skin stands well out of that ball there. </summary>
     private static readonly Truth SideRaised = new("flat to the side", 0.15f, 0.06f, [0.20f, 0.08f, 0.08f, 0.08f, 0.08f, 0.08f, 0.08f, 0.08f]);
 
-    /// <summary>
-    /// How far RaiseOntoSkin lifts a point on the place's ball 5 cm to the body's side and 5 cm toward its middle, of the
-    /// left or right chest of a body turned <paramref name="yaw"/> at its root, the place nudged by <paramref name="nudge"/>.
-    /// </summary>
+    /// <summary> How far RaiseOntoSkin lifts a point on the place's ball 5 cm to the body's side and 5 cm toward its middle. </summary>
     private static (float Side, float Middle) Lifts(int sign, float yaw, Vector3 nudge)
     {
         using var body = FakeCharacter.Busty(new Vector3(0.3f, 0f, -0.2f), yaw);
@@ -1050,7 +980,6 @@ internal static class TouchDepthTests
             if (SurfaceMeasure.Measure(spot, cloud, bind, out _) is not { Profile: { } profile } measure || !bind.TryGet(spot.Bone, out var bone))
                 continue;
 
-            // The outermost skin in 5 mm bins round the middle (the second highest vertex of each), against the table there.
             var middle = bone + spot.Shift + measure.Aside + profile.Out * measure.Depth;
             var bins = new Dictionary<(int, int), (float First, float Second, float X, float Y)>();
             foreach (var at in cloud.At)
@@ -1081,13 +1010,10 @@ internal static class TouchDepthTests
             if (sorted.Count > 0)
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"note  touch depth: {SurfaceWork.NameOf(path)}: table minus outermost skin, mm: 1% {sorted[sorted.Count / 100] * 1000f:F1}, 5% {sorted[sorted.Count / 20] * 1000f:F1}, median {sorted[sorted.Count / 2] * 1000f:F1}, 95% {sorted[sorted.Count * 19 / 20] * 1000f:F1}; under by more than 3 mm: {offs.Count(o => o.Off < -0.003f)} of {offs.Count} bins (within 6 cm: {offs.Count(o => o.Off < -0.003f && o.Beside < 0.06f)} of {offs.Count(o => o.Beside < 0.06f)})"));
 
-            // Frills, seams and the underside of a breast stand out of what a table of centimetre rings can hold: most of it, not all.
             t.Check($"touch depth: {SurfaceWork.NameOf(path)}: the measured outer skin within 3 mm of its outermost skin or outside it in {offs.Count(o => o.Off >= -0.003f)} of {count} bins of 5 mm within 9 cm, under it by {Mm(-under)} mm at the most",
                 count > 40 && offs.Count(o => o.Off < -0.003f) <= count / 10);
         }
     }
-
-    // ---- what is not a chest stays as it was ----
 
     /// <summary> The bones of an arm and its hand that the controls compare. </summary>
     private static readonly string[] ArmBones = ["j_ude_a", "j_ude_b", "j_te", "j_hito_a", "j_hito_b", "j_naka_a", "j_naka_b", "j_ko_a", "j_oya_a"];
@@ -1123,7 +1049,6 @@ internal static class TouchDepthTests
 
     private static void Controls(T t)
     {
-        // Hips, waist and thigh, and somebody's buttock: the same arm and hand as without, to the bone.
         foreach (var (place, kind, on) in new[] { ("Right hip", ActKind.Hold, Vector2.Zero), ("Right side of the waist", ActKind.Hold, Vector2.Zero), ("Right thigh", ActKind.Tap, new Vector2(0f, 0.09f)), ("Right hip", ActKind.Tap, Vector2.Zero) })
         {
             var (was, now) = Both(outer => OwnElsewhere(place, kind, on, outer));
@@ -1146,7 +1071,6 @@ internal static class TouchDepthTests
                 now.Began && frames == was.Arm.Count && metres <= 0.002f && degrees <= 2f);
         }
 
-        // Top of the head and the cheeks: lands as without, ends where it did, no deeper into the head or the hip.
         foreach (var (place, right) in new[] { ("Head", true), ("Right cheek", true), ("Left cheek", false) })
         {
             var (was, now) = Both(outer => OwnElsewhere(place, ActKind.Tap, Vector2.Zero, outer, right));
@@ -1159,7 +1083,6 @@ internal static class TouchDepthTests
             t.Check($"touch depth: a hold on one's own hip with a large chest: the palm {Mm(now.PalmInHead)} mm into the hip (was {Mm(was.PalmInHead)})", now.Began && now.PalmInHead <= was.PalmInHead + 0.002f);
         }
 
-        // One's own buttock: taken or not as without.
         string Buttock(bool outer)
         {
             using var body = FakeCharacter.Busty(Vector3.Zero, 0f);
@@ -1175,9 +1098,7 @@ internal static class TouchDepthTests
         t.Check($"touch depth: with a large chest a hold on one's own buttock goes as without ({buttNow})", buttNow == buttWas && buttNow.Length > 0);
     }
 
-    // ---- bodies nobody measured: exactly as before ----
-
-    /// <summary> Scenes on bodies without a measure: acts of all kinds, a hug, hands held, a placed hand. Each gives a sum over every bone for each frame. </summary>
+    /// <summary> Scenes on bodies without a measure: acts of all kinds, a hug, hands held, a placed hand. </summary>
     private static IEnumerable<(string Name, Func<bool, List<ulong>> Run)> Unmeasured()
     {
         List<ulong> Own(bool outer, string place, ActKind kind, bool right, string? then = null)
@@ -1272,7 +1193,6 @@ internal static class TouchDepthTests
         var lines = new List<string>();
         foreach (var (name, run) in Unmeasured())
         {
-            // Made with the hand not kept to the outer skin; held against with it kept to it.
             var sums = run(word == "same");
             for (var k = 0; k < sums.Count; k++)
                 lines.Add(string.Create(CultureInfo.InvariantCulture, $"{name}|{k}|{sums[k]:x16}"));

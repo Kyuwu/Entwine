@@ -4,12 +4,10 @@ using System.Collections.Generic;
 namespace Entwine.Bones;
 
 /// <summary> Plain-word names for the bones people look for most, and the grouped list the picker shows. </summary>
-/// <remarks> The plain names follow the ones Customize+ shows for the same bones, so both plugins speak the same language. </remarks>
 internal static class BoneNames
 {
     private static readonly Dictionary<string, string> Plain = Build();
 
-    // Shown first in the picker, in this order, when the character has them.
     private static readonly string[] CommonOrder =
     [
         "j_kao", "j_kubi", "j_sebo_c", "j_sebo_b", "j_sebo_a", "j_kosi", "n_hara",
@@ -80,7 +78,6 @@ internal static class BoneNames
             ["ya_fukubu_phys"] = "Lower Belly",
         };
 
-        // Bones that come as a left and a right one.
         (string Bone, string Name)[] sided =
         [
             ("j_mimi", "Ear"),

@@ -13,14 +13,7 @@ using ObjectType = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// Finds out where the skin of the characters in the scene really is, from the models each of them shows: which
-/// files, which of their parts are on, which kind of body, and the skeleton at rest are read from the game on its
-/// main thread, about once a second and only to see whether anything changed; the files themselves are read and
-/// measured on a thread of their own, and the answer is handed to the engine (<see cref="Member.Surface"/>), which
-/// eases it in. Whatever goes wrong ends as a line in the log and "not measured": the guess stays, the game never
-/// waits and never sees an error. Nothing is written anywhere but the log, and nothing leaves this computer.
-/// </summary>
+/// <summary> Finds out where the skin of the characters in the scene really is, from the models each of them shows. </summary>
 internal sealed unsafe class SkinReader
 {
     /// <summary> The game's own table of how a model for one kind of body is reshaped for another. </summary>
@@ -59,11 +52,7 @@ internal sealed unsafe class SkinReader
         ready.Clear();
     }
 
-    /// <summary>
-    /// A look at one character of the scene: cheap, and it only goes on to gather things when the character shows
-    /// something else than at the last measure and has done so for two looks in a row, so that a body that is
-    /// still loading its clothes is not measured piece by piece. On the game's main thread, with the scene held.
-    /// </summary>
+    /// <summary> A look at one character of the scene: cheap, and it only goes on to gather things when the character shows something else than at the last measure and has done so for two looks in a row, so that a body that is still loading its clothes is not measured piece by piece. </summary>
     public void Look(Member member, string who, GameObject* actor)
     {
         if (actor == null)
@@ -78,7 +67,6 @@ internal sealed unsafe class SkinReader
         var places = 0;
         foreach (var spot in member.Spots)
         {
-            // A penis is measured too: how thick it is, for a hand round it (SurfaceMeasure.Shaft).
             if (SurfaceRules.For(spot.Setup.Template).Kind == SurfaceRules.Kind.None && spot.Setup.Template != PartTemplates.Shaft)
                 continue;
 
@@ -86,7 +74,6 @@ internal sealed unsafe class SkinReader
             places++;
         }
 
-        // A penis plug: whether its body shows a penis at all (see BodySurface.ShaftHidden).
         var penis = false;
         foreach (var plug in member.Plugs)
             penis |= plug.Setup.Enabled && plug.Setup.Template == PartTemplates.Plug;
@@ -96,13 +83,22 @@ internal sealed unsafe class SkinReader
             places++;
         }
 
+        var openings = 0;
+        foreach (var socket in member.Sockets)
+        {
+            if (!socket.Setup.Enabled || !SurfaceRules.HasEdge(socket.Setup.Template))
+                continue;
+
+            hash.Add(socket.Setup.Template);
+            openings++;
+        }
+
         here.Add(member);
         if (!watches.TryGetValue(member, out var watch))
             watches[member] = watch = new Watch();
 
-        if (places == 0)
+        if (places + openings == 0)
         {
-            // Nothing of it is measured: whatever was, is not any more.
             if (watch.Measured != 0)
             {
                 (watch.Seen, watch.Measured) = (0, 0);
@@ -149,7 +145,6 @@ internal sealed unsafe class SkinReader
             if (model == null || model->ModelResourceHandle == null)
                 continue;
 
-            // The name's own bytes: the game's string would read them one by one, which garbles any sign past plain ASCII.
             var path = SurfaceWork.FilePath(((ResourceHandle*)model->ModelResourceHandle)->FileName.AsSpan());
             if (path.Length > 0)
                 job.Models.Add(new SurfaceJob.ModelSeen(path, string.Empty, model->EnabledAttributeIndexMask));
@@ -168,15 +163,17 @@ internal sealed unsafe class SkinReader
             });
         }
 
+        foreach (var socket in member.Sockets)
+        {
+            if (socket.Setup.Enabled && SurfaceRules.HasEdge(socket.Setup.Template) && !job.Openings.Contains(socket.Setup.Template))
+                job.Openings.Add(socket.Setup.Template);
+        }
+
         watch.Measured = looks;
         ready.Add(new Ready(member, watch, job, who, actor->ObjectIndex));
     }
 
-    /// <summary>
-    /// After a look at the scene, with the scene no longer held: asks Penumbra which of the game's files each
-    /// gathered file stands in for (another plugin is never asked while the scene is held), and sets the measuring
-    /// off on a thread of its own. Characters that are not in the scene any more are forgotten.
-    /// </summary>
+    /// <summary> After a look at the scene, with the scene no longer held: asks Penumbra which of the game's files each gathered file stands in for (another plugin is never asked while the scene is held), and sets the measuring off on a thread of its own. </summary>
     public void Launch()
     {
         gone.Clear();
@@ -188,7 +185,6 @@ internal sealed unsafe class SkinReader
 
         foreach (var member in gone)
         {
-            // Not drawn, or out of the scene: its next body is measured anew.
             watches[member].Serial++;
             watches.Remove(member);
             member.Surface = null;
@@ -207,7 +203,6 @@ internal sealed unsafe class SkinReader
                 }
             }
 
-            // A body mod may put a reshaping table of its own in the game's place for this character.
             var table = TableFor(index);
 
             watch.Busy = true;
@@ -246,7 +241,6 @@ internal sealed unsafe class SkinReader
         }
         catch (Exception e)
         {
-            // Nothing here may ever reach the game: the guess stays.
             surface = null;
             said.Add($"measuring failed ({e.GetType().Name}: {e.Message}): every place stays where the guess has it");
         }
@@ -271,15 +265,9 @@ internal sealed unsafe class SkinReader
         }
     }
 
-    // ---- reading the game ----
-
     private static string Key(string path) => path.Replace('\\', '/').ToLowerInvariant();
 
-    /// <summary>
-    /// For every file a character has loaded, the game's own path it stands in for, as Penumbra tells it. Null,
-    /// with a line for the log, where Penumbra is not there or does not answer: the files' own names then say what
-    /// they can.
-    /// </summary>
+    /// <summary> For every file a character has loaded, the game's own path it stands in for, as Penumbra tells it. </summary>
     private static Dictionary<string, string>? GamePaths(int objectIndex, out string said)
     {
         said = string.Empty;
@@ -329,7 +317,7 @@ internal sealed unsafe class SkinReader
         }
     }
 
-    /// <summary> A body's skeleton at rest: every bone where the skeleton's own file has it, in the body's own space. Null where it cannot be read. </summary>
+    /// <summary> A body's skeleton at rest: every bone where the skeleton's own file has it, in the body's own space. </summary>
     private static BindPose? ReadBind(Skeleton* skeleton)
     {
         if (skeleton == null || skeleton->PartialSkeletons == null || skeleton->PartialSkeletonCount == 0)
@@ -357,7 +345,6 @@ internal sealed unsafe class SkinReader
                 continue;
             }
 
-            // Each bone's place is given against the bone it hangs on, which always comes before it.
             var first = bind.Count;
             at.Clear();
             var length = Math.Min(bones.Length, Math.Min(parents.Length, rest.Length));
@@ -378,21 +365,18 @@ internal sealed unsafe class SkinReader
                 }
                 else if (p > 0 && name.Length > 0 && bind.TryGet(name, out var main))
                 {
-                    // A further part of the skeleton starts at a bone the main part has as well: where the main part has it.
                     pos = main;
                 }
 
                 at.Add((pos, rot, scale));
-                bind.Add(name, parent >= 0 && parent < i ? first + parent : -1, pos);
+                bind.Add(name, parent >= 0 && parent < i ? first + parent : -1, pos, rot, scale);
             }
         }
 
         return bind.Count > 0 ? bind : null;
     }
 
-    // ---- files ----
-
-    /// <summary> Reads and keeps models and reshaping tables, by path. Any thread; never throws. </summary>
+    /// <summary> Reads and keeps models and reshaping tables, by path. </summary>
     private sealed class SkinFiles
     {
         /// <summary> As many models as are kept, and as many vertices in all (some 25 MB): a few characters' worth. </summary>
@@ -419,7 +403,6 @@ internal sealed unsafe class SkinReader
                 long size = 0, stamp = 0;
                 if (disk)
                 {
-                    // Gone from the disk since it was read: the game still shows what it loaded, so what was read stands.
                     var info = new FileInfo(path);
                     if (!info.Exists)
                     {
@@ -453,7 +436,6 @@ internal sealed unsafe class SkinReader
                 var why = "the file could not be read";
                 var model = data != null ? MdlGeometry.Parse(data, out why) : null;
 
-                // Hair, a face, a ring: nothing on it is ever measured, so only its bones are kept, to say so.
                 if (model != null && !Array.Exists(model.Bones, SurfaceRules.Counts))
                     model = new MdlGeometry { Version = model.Version, Bones = model.Bones, Attributes = model.Attributes };
 
@@ -504,7 +486,7 @@ internal sealed unsafe class SkinReader
             }
         }
 
-        /// <summary> A file on this computer, or one of the game's own. Only ever read. </summary>
+        /// <summary> A file on this computer, or one of the game's own. </summary>
         private static byte[]? Read(string path, bool disk)
         {
             if (disk)

@@ -10,38 +10,9 @@ using FFXIVClientStructs.FFXIV.Client.Game.Object;
 
 namespace Entwine.Interop;
 
-/// <summary>
-/// Sets the speed two characters play their looping animations at, for the pace of intimate mode: the user's own
-/// character and the one it is with, on this computer only. Nothing is sent anywhere, and no other character is
-/// ever written to.
-/// </summary>
-/// <remarks>
-/// The game keeps one number per character that every animation of it plays at (TimelineContainer.OverallSpeed) and
-/// works it out anew in one function (CalculateAndApplyOverallSpeed). Both are public game structures of
-/// FFXIVClientStructs. The function is found by the one place that calls it, the update of every character's
-/// timelines each frame (<see cref="SpeedCall"/>); the address FFXIVClientStructs resolves is used only when that
-/// call is not found. (In game version 7.4 the two differ: the resolved one is a look-alike function nothing calls,
-/// and a hook there never ran.) After the game's function has run for one of the two, its own value is remembered and that
-/// value times the pace written in its stead; the same is written once a frame from the render hook, in case the
-/// game does not run its function every frame. What is written is always the remembered value times the pace,
-/// never a value read back and multiplied again (see <see cref="PaceModel"/>).
-///
-/// Nothing of this is in the game until intimate mode first sets a speed: the hook is made then, is in only while
-/// intimate mode is on or fading, and comes out again as every speed goes back. With adult content or the mode's own
-/// switch off it is never made at all.
-///
-/// What can go wrong with a game patch, and what happens then:
-///   the function is not found, lies outside the game, or the hook cannot be made: no hook and no write, ever;
-///   a character is not laid out as expected, or its speed is no number between -4 and 4: everything written goes
-///     back and this switches itself off for good;
-///   something else puts its own value back every frame: everything goes back, and this stays off until intimate
-///     mode next begins or the zone changes (the next time in the same place it gives up sooner);
-///   anything throws: caught here, switched off, never passed on to the game.
-/// In each case <see cref="Works"/> is false, the pace still drives Entwine's own motion, and the menu says so.
-/// </remarks>
+/// <summary> Sets the speed two characters play their looping animations at, for the pace of intimate mode: the user's own character and the one it is with, on this computer only. </summary>
 internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
 {
-    // After this many frames of the game in which nobody asked for a frame here, everything goes back by itself.
     private const int QuietAfter = 4;
 
     private delegate byte SpeedDelegate(nint container);
@@ -50,21 +21,15 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
     private readonly PaceModel model = new();
     private readonly Speeds speeds = new();
 
-    // Guards the model and the two places. Nothing that takes another lock is called with it held, and the game's
-    // own function never runs inside it, so it cannot be part of a deadlock whichever thread the game calls on.
     private readonly object sync = new();
 
     private Hook<SpeedDelegate>? hook;
     private volatile SpeedDelegate? original;
     private bool watching;
 
-    // The hook was tried (made, or found impossible); it is in the game right now; and how it is put in and taken
-    // out (none in the offline checks, which have no game to hook).
     private bool made, hooked;
     private Action<bool>? turn;
 
-    // The two characters' timeline containers this frame, for the detour to tell at a glance whether a call is for
-    // one of them; 0 for none.
     private nint placeA, placeB;
     private int inDetour, quietFrames;
     private volatile bool failed, contested, disposed;
@@ -76,10 +41,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
     /// <summary> Where the hooked function is in the game, for the log. </summary>
     public long ModuleOffset { get; private set; }
 
-    /// <summary>
-    /// Where the game calls its speed function: the update of a character's timelines, which passes the character's
-    /// timeline container and then updates two more of its parts. The call's target is the function.
-    /// </summary>
+    /// <summary> Where the game calls its speed function: the update of a character's timelines, which passes the character's timeline container and then updates two more of its parts. </summary>
     internal const string SpeedCall = "E8 ?? ?? ?? ?? 48 8D 8B ?? ?? ?? ?? 48 8B 01 FF 50 ?? 48 8D 8B ?? ?? ?? ?? 48 8B 01 FF 50 ?? F6 83 ?? ?? ?? ?? 01";
 
     /// <summary> True while it can write, as far as is known: before the hook is first needed that is not known yet, and it counts as working. </summary>
@@ -88,13 +50,9 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
     /// <summary> True while the hook is in the game: only while intimate mode sets a speed. </summary>
     public bool Hooked => hooked;
 
-    /// <param name="allowed">
-    /// True while speeds may be written at all: Entwine on, adult content on, intimate mode's switch on. The moment
-    /// it says no, everything goes back at once and nothing is written. Nothing of the game is touched here.
-    /// </param>
     public AnimSpeed(Func<bool> allowed) => this.allowed = allowed;
 
-    /// <summary> The first time a speed is to be set: the hook is made, not yet put in. False when it cannot be. </summary>
+    /// <summary> The first time a speed is to be set: the hook is made, not yet put in. </summary>
     private bool Make()
     {
         if (made)
@@ -103,8 +61,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         made = true;
         try
         {
-            // First where the game itself calls it, a call found in exactly one place; failing that, where FFXIVClientStructs
-            // says it is. The two need not be the same function: the call reaches the one that sets the speed.
             var known = TimelineContainer.Addresses.CalculateAndApplyOverallSpeed.Value;
             var called = FindCall();
             var address = called != nint.Zero ? called : known;
@@ -114,7 +70,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
                 return false;
             }
 
-            // An address outside the game itself is no function of the game: do not guess.
             var module = Plugin.SigScanner.Module;
             var offset = (long)address - (long)module.BaseAddress;
             if (offset <= 0 || offset >= module.ModuleMemorySize)
@@ -146,7 +101,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             }
             catch (Exception)
             {
-                // Nothing more to do about a hook that never was.
             }
 
             hook = null;
@@ -157,7 +111,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         }
     }
 
-    /// <summary> Puts the hook in, and has the game's frames watched, while speeds are set. On the game's own thread. False when there is no hook. </summary>
+    /// <summary> Puts the hook in, and has the game's frames watched, while speeds are set. </summary>
     private bool Engage()
     {
         if (!Make() || failed || disposed)
@@ -212,7 +166,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         }
         catch (Exception)
         {
-            // The log is not worth an error.
         }
     }
 
@@ -228,22 +181,16 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         }
         catch (Exception)
         {
-            // A scanner that cannot answer counts as the call not found.
             return nint.Zero;
         }
     }
 
-    // ---- the game's own function ----
-
     private byte Detour(nint container)
     {
-        // For a moment while the hook is being made, the detour is in before the way to the game's own function is
-        // known here. A call in that moment is answered "the speed did not change": the game works it out again soon.
         var game = original;
         if (game == null)
             return 0;
 
-        // The game's own work always runs, first, with its own argument, whatever happens on this side.
         Interlocked.Increment(ref inDetour);
         try
         {
@@ -257,7 +204,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             }
             catch (Exception e)
             {
-                // Whatever went wrong on this side stays on this side: off, and the game gets its own answer.
                 try
                 {
                     Trip($"an error after the game's speed function ({e.GetType().Name}: {e.Message})", false);
@@ -276,7 +222,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         }
     }
 
-    /// <summary> After the game set the speed of one of the two: its value is remembered and the paced one written. True when the speed is now another than the game left. </summary>
+    /// <summary> After the game set the speed of one of the two: its value is remembered and the paced one written. </summary>
     private bool After(nint container)
     {
         string? why = null;
@@ -286,7 +232,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             if (failed || disposed || contested)
                 return false;
 
-            // The character this container belongs to must be the one it sits in, and one of the two.
             var owner = (nint)((TimelineContainer*)container)->OwnerObject;
             if (owner == 0 || Speeds.ContainerOf(owner) != container || !Speeds.Knows(owner, out var mark))
                 return false;
@@ -301,8 +246,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         return changed;
     }
 
-    // ---- once a frame ----
-
     public void Write(in PaceTarget own, in PaceTarget partner, float speed, float dt)
     {
         if (!Works)
@@ -315,7 +258,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             var soft = false;
             var may = allowed();
 
-            // The hook goes in only now, and only while a speed may be set.
             if (may && !Engage())
                 return;
 
@@ -369,7 +311,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         }
     }
 
-    /// <summary> One of the two as the model takes it: where it is this frame, and what it says of itself. Anything that is no character counts as not drawn. </summary>
+    /// <summary> One of the two as the model takes it: where it is this frame, and what it says of itself. </summary>
     private PaceWho Who(in PaceTarget target)
     {
         if (target.ObjectIndex < 0)
@@ -380,8 +322,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         if (place == 0 || !Speeds.Knows(place, out var mark))
             return new PaceWho(0, target.ObjectIndex, target.GameObjectId, 0, paced);
 
-        // The game's own pointer from the timelines back to their character must lead back here. If it does not,
-        // nothing is where Entwine expects it, and nothing is read or written at all.
         if ((nint)((Character*)place)->Timeline.OwnerObject != place)
         {
             speeds.Broken = "a character is not laid out as expected (the game was probably patched)";
@@ -391,10 +331,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         return new PaceWho(place, target.ObjectIndex, target.GameObjectId, mark, paced);
     }
 
-    /// <summary>
-    /// Every speed goes back exactly as the game had it, and the hook comes out of the game. On the game's own thread;
-    /// also after <see cref="Dispose"/> ran elsewhere first, which could not give anything back there.
-    /// </summary>
+    /// <summary> Every speed goes back exactly as the game had it, and the hook comes out of the game. </summary>
     public void GiveBack()
     {
         try
@@ -404,7 +341,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             {
                 left = Release(disposed ? "given back as Entwine unloads" : "given back");
 
-                // A pace that did not hold gets a new try the next time intimate mode begins.
                 TryAgain();
             }
 
@@ -423,8 +359,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
     {
         lock (sync)
         {
-            // The characters are gone: nothing is written. A pace that did not hold gets a new try in the new place,
-            // and a full one.
             model.Forget();
             Volatile.Write(ref placeA, 0);
             Volatile.Write(ref placeB, 0);
@@ -436,10 +370,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             Disengage();
     }
 
-    /// <summary>
-    /// After a pace that did not hold: it may be tried again, and in this place it is given up on sooner if it still
-    /// does not hold. With the lock held, and with nobody tracked.
-    /// </summary>
+    /// <summary> After a pace that did not hold: it may be tried again, and in this place it is given up on sooner if it still does not hold. </summary>
     private void TryAgain()
     {
         if (!contested || failed)
@@ -451,11 +382,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         Failure = null;
     }
 
-    /// <summary>
-    /// Every remembered speed goes back exactly as the game had it, where the character is still there and Entwine's
-    /// value still the one in it; nobody is tracked after. With the lock held. Returns one line for the log when
-    /// anything had been tracked.
-    /// </summary>
+    /// <summary> Every remembered speed goes back exactly as the game had it, where the character is still there and Entwine's value still the one in it; nobody is tracked after. </summary>
     private string? Release(string why)
     {
         Volatile.Write(ref placeA, 0);
@@ -471,11 +398,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
                + $"The game's own speeds: x{own.Base:F2}{(partner.Named ? $" and x{partner.Base:F2}" : string.Empty)}. {model.Writes} writes.";
     }
 
-    /// <summary>
-    /// Switches this off: for good, or (a pace that does not hold) for this time round. Whatever is still written goes
-    /// back: at once on the thread the game's own frame runs on, otherwise at the next frame of the game (see
-    /// <see cref="Watch"/>), because only there is a character safe to look up and write to.
-    /// </summary>
+    /// <summary> Switches this off: for good, or (a pace that does not hold) for this time round. </summary>
     private void Trip(string why, bool soft)
     {
         string? left = null;
@@ -499,7 +422,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             }
             catch (Exception)
             {
-                // Giving back failed as well: the characters are left as they are, and forgotten.
                 model.Forget();
             }
         }
@@ -516,18 +438,10 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         }
         catch (Exception)
         {
-            // The log is not worth an error.
         }
     }
 
-    // ---- the game's own frame ----
-
-    /// <summary>
-    /// Every frame of the game while the hook is in, on the game's own thread. If nobody has asked for a frame here
-    /// for a few of them (the render hook stopped, or Entwine went off in a way that never reached this), or a
-    /// switch is off, everything goes back by itself. And after a failure, what could not be given back where it
-    /// happened goes back here, and the hook is taken out.
-    /// </summary>
+    /// <summary> Every frame of the game while the hook is in, on the game's own thread. </summary>
     private void Watch(IFramework framework)
     {
         try
@@ -564,17 +478,11 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         }
     }
 
-    /// <summary>
-    /// As the plugin unloads. The detour goes first, and only once no call is inside it any more; nothing it uses is
-    /// touched before that. Then whatever is still written goes back, on the game's own thread. Safe to call twice:
-    /// called first off the game's thread it only takes the hook out, and what is still written goes back when it, or
-    /// <see cref="GiveBack"/>, is called again on the game's thread. Nothing new is ever written after it.
-    /// </summary>
+    /// <summary> As the plugin unloads. </summary>
     public void Dispose()
     {
         if (!disposed)
         {
-            // From here the detour only passes the game's own call on, and nothing new is written.
             disposed = true;
             try
             {
@@ -584,7 +492,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             }
             catch (Exception)
             {
-                // Nothing to take off.
             }
 
             try
@@ -592,7 +499,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
                 hooked = false;
                 hook?.Disable();
 
-                // Whatever call is inside the detour right now gets out before the detour is taken away.
                 var until = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4;
                 var spin = new SpinWait();
                 while (Volatile.Read(ref inDetour) > 0 && Stopwatch.GetTimestamp() < until)
@@ -608,9 +514,6 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             turn = null;
         }
 
-        // Only now, with the detour gone: what is still written goes back. Intimate mode gives everything back
-        // before this is reached, so there is normally nothing left. Off the game's thread nothing can be looked up
-        // or written: it stays remembered for a call on that thread.
         try
         {
             string? left = null;
@@ -638,10 +541,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         /// <summary> Where a character keeps its animations' speed and the rest of its timelines; 0 for nobody. </summary>
         public static nint ContainerOf(nint place) => place == 0 ? 0 : (nint)(&((Character*)place)->Timeline);
 
-        /// <summary>
-        /// True for a character (only those have animations to pace), with what it says of itself: its place in the
-        /// game's object table and its id. Only plain reads of the object, no call into the game.
-        /// </summary>
+        /// <summary> True for a character (only those have animations to pace), with what it says of itself: its place in the game's object table and its id. </summary>
         public static bool Knows(nint place, out ulong mark)
         {
             mark = 0;

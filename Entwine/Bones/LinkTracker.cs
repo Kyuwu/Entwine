@@ -12,8 +12,6 @@ internal sealed unsafe class LinkTracker
 
     private LinkSnapshot snapshot;
 
-    // Set when reading the bones failed. The probe then stays off until the plugin is loaded again, so an error in
-    // it can never reach the render hook and stop the bone changes along with it.
     private bool failed;
 
     public readonly ActorSlot A = new();
@@ -118,14 +116,7 @@ internal sealed unsafe class LinkTracker
     }
 }
 
-/// <summary>
-/// Measures how far the per-frame snapshot is from the pose the frame was drawn with.
-/// </summary>
-/// <remarks>
-/// Called while the UI is drawn, which is after the frame's 3D render. A snapshot taken at the right moment equals
-/// the pose read here, so its error stays at zero while the bones move. A snapshot taken a frame early is off by
-/// about one frame of movement.
-/// </remarks>
+/// <summary> Measures how far the per-frame snapshot is from the pose the frame was drawn with. </summary>
 internal sealed class LagProbe
 {
     public struct Window
@@ -144,10 +135,7 @@ internal sealed class LagProbe
     /// <summary> The last finished one-second window. </summary>
     public Window Last { get; private set; }
 
-    /// <summary>
-    /// Forgets the window under way and the positions it compares with. For when probing starts again after a pause,
-    /// so the first frame is not measured against a pose from long before.
-    /// </summary>
+    /// <summary> Forgets the window under way and the positions it compares with. </summary>
     public void Reset()
     {
         current = default;

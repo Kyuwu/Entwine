@@ -6,11 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The mouth face switched on while a plug is already in the mouth: by its own switch, by intimate mode's switch (the
-/// engine's MouthFaces), or by a pair's setup arriving with it on. The face eases in rather than at once, and the face,
-/// the jaw and the plug stay under the same bars as when the plug comes in, at 30, 60 and 144 frames a second.
-/// </summary>
+/// <summary> The mouth face switched on while a plug is already in the mouth. </summary>
 internal static partial class EnteringTests
 {
     /// <summary> How the mouth face comes on while the plug is in. </summary>

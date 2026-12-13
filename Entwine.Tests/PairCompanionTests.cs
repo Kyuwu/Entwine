@@ -10,13 +10,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Companions seen by pairs, as far as that goes without the game: what travels about them and how it is read (old
-/// and unknown data included), how big it is with the most companions there can be, which of the pairs' companions
-/// show and under which names (the switches, the cap, hiding, an owner out of sight or gone quiet), the setup a pair's
-/// companion takes part in the scene with (the owner's Touch card and adult rules), a pair's companion following its
-/// owner on the other screen, and the companion boxes going between two plugins through a mailbox in memory.
-/// </summary>
+/// <summary> Companions seen by pairs, as far as that goes without the game. </summary>
 internal static class PairCompanionTests
 {
     private const float Frame = 1f / 60f;
@@ -24,7 +18,6 @@ internal static class PairCompanionTests
     private const string Mira = "Mira Sol@42";
     private const string Brio = "Brio Two@73";
 
-    // A fixed moment, so stamps are what the checks say they are.
     private const long Now = 1_800_000_000_000;
 
     public static void Run(T t)
@@ -41,8 +34,6 @@ internal static class PairCompanionTests
         Stays(t);
         Boxes(t);
     }
-
-    // ---- what travels ----
 
     private static GameLook Look(byte race = 4, byte clan = 8)
     {
@@ -114,7 +105,6 @@ internal static class PairCompanionTests
 
     private static void Sizes(T t)
     {
-        // The most there can be: four out, each with the longest name a companion can have and a look.
         var names = new[] { "Wilhelmina Featherton", "Bartholomew Stirlings", "Seraphina Brookfields", "Maximilianna Stoneway" };
         var four = names.Select(name => Lina(name)).ToList();
         t.Check("pairs' companions, sizes: the four longest names are names of twenty letters", names.All(CompanionNames.IsValid) && names.All(name => name.Replace(" ", string.Empty).Length == CompanionNames.MostLetters));
@@ -127,11 +117,9 @@ internal static class PairCompanionTests
         var one = PairCrypto.Seal(secret, Aria, address, new BoxContent(Now, Aria, CompanionShare.Encode([Lina()], Now)));
         t.Check($"pairs' companions, sizes: one out: {one.Length} bytes in the box", one.Length < 450);
 
-        // Five asked for: four go, as many as can be out at once.
         var five = CompanionShare.Encode([.. four, Lina("Extra Name")], Now);
         t.Check("pairs' companions, sizes: never more than four in a box", CompanionShare.TryDecode(five, out var read, out _) && read.Companions.Count == CompanionConfig.MaxOut && five.Length == text.Length);
 
-        // The box opens with the pair's secret at the companions' address, and at no other.
         t.Check("pairs' companions, sizes: the companion box is apart from the setup box and the live box, and opens only where it was written",
             address != PairCrypto.BoxAddress(secret, Aria) && address != PairCrypto.LiveAddress(secret, Aria) && address != PairCrypto.CompanionAddress(secret, Mira)
             && PairCrypto.TryOpen(secret, Aria, address, sealedBox, out var opened) && opened.Setup == text
@@ -143,7 +131,6 @@ internal static class PairCompanionTests
         var text = CompanionShare.Encode([Lina(), new SharedCompanion { Name = "Tali Moon" }], Now);
         var bytes = Convert.FromBase64String(text[CompanionShare.Prefix.Length..]);
 
-        // A newer plugin adds a field at the end of a companion's part, and more after the last one.
         var first = BitConverter.ToUInt16(bytes, 6);
         var grown = new List<byte>(bytes[..6]);
         grown.AddRange(BitConverter.GetBytes((ushort)(first + 5)));
@@ -161,7 +148,6 @@ internal static class PairCompanionTests
             !CompanionShare.TryDecode("ENT1:abc", out _, out _) && !CompanionShare.TryDecode(CompanionShare.Prefix + "!!!", out _, out _) && !CompanionShare.TryDecode(CompanionShare.Prefix + "AAA=", out _, out _));
         t.Check("pairs' companions, old and new: far too long is refused", !CompanionShare.TryDecode(CompanionShare.Prefix + new string('A', CompanionShare.MaxText), out _, out _));
 
-        // One that says more companions than it holds, or a part longer than what is left: what is there is read.
         var claims = (byte[])bytes.Clone();
         claims[5] = 200;
         t.Check("pairs' companions, old and new: a box that says it holds more than it does gives the ones it holds",
@@ -170,7 +156,6 @@ internal static class PairCompanionTests
         t.Check("pairs' companions, old and new: one cut short is left out, the one before it is not",
             CompanionShare.TryDecode(CompanionShare.Prefix + Convert.ToBase64String(cut), out var shortened, out _) && shortened.Companions.Count == 1 && shortened.Companions[0].Name == "Lina Faye");
 
-        // What is wrong in one is left out of that one. The place is made no number by hand: the writer never writes one.
         var odd = Convert.FromBase64String(CompanionShare.Encode(
         [
             Lina("Tali Moon") with { Look = null },
@@ -193,8 +178,6 @@ internal static class PairCompanionTests
             !CompanionShare.Fresh(stamp, Now + 8 * 60_000));
         t.Check("pairs' companions, freshness: a clock a little ahead is fine; one far ahead is not", CompanionShare.Fresh(stamp, Now - 2 * 60_000) && !CompanionShare.Fresh(stamp, Now - 10 * 60_000));
     }
-
-    // ---- which show, and under which names ----
 
     private static void Names(T t)
     {
@@ -230,34 +213,28 @@ internal static class PairCompanionTests
             lina.Modded && !plan.Wishes[1].Modded && !Decide([brio with { Synced = false }]).Wishes[0].Modded);
         t.Check("pairs' companions, plan: each takes part with the setup its owner shares", lina.Scene == "scene:ENT1:brio" && Decide([brio with { Setup = null }]).Wishes[0].Scene == string.Empty);
 
-        // The switch.
         var off = Decide([brio], show: false);
         t.Check("pairs' companions, plan: pairs' companions switched off: none shows, and each says why",
             off.Wishes.Count == 0 && off.Rows.Count == 2 && off.Rows.All(row => row.Status == MirrorStatus.NotShown && row.Why.Contains("switched off")));
 
-        // Out of sight: not among those in sight, so nothing at all.
         t.Check("pairs' companions, plan: its owner out of sight: none of theirs is there", Decide([]).Wishes.Count == 0 && Decide([]).Rows.Count == 0);
         t.Check("pairs' companions, plan: its owner dismissed it: gone from the plan",
             Decide([brio with { Companions = CompanionShare.Encode([new SharedCompanion { Name = "Tali Moon" }], Now) }]).Wishes.Select(w => w.Original).SequenceEqual(["Tali Moon"]));
         t.Check("pairs' companions, plan: dismissed the last one: nothing", Decide([brio with { Companions = string.Empty }]).Rows.Count == 0);
 
-        // Hidden.
         var hidden = new HashSet<string> { MirrorPlan.KeyOf(Brio, "Lina Faye") };
         var hid = Decide([brio], hidden: hidden);
         t.Check("pairs' companions, plan: one the user hid stays hidden, the other shows",
             hid.Wishes.Count == 1 && hid.Wishes[0].Original == "Tali Moon" && hid.Rows.Single(row => row.Original == "Lina Faye").Status == MirrorStatus.Hidden);
 
-        // Gone quiet: the owner's plugin stopped without a word.
         var quiet = Decide([brio], now: Now + 9 * 60_000);
         t.Check("pairs' companions, plan: a box not said again for a while shows nothing, and says why",
             quiet.Wishes.Count == 0 && quiet.Rows.All(row => row.Status == MirrorStatus.NotShown && row.Why.Contains("for a while")));
 
-        // Something that cannot be read.
         var odd = Decide([brio with { Companions = "ENTC9:xyz" }]);
         t.Check("pairs' companions, plan: what cannot be read shows nothing, and is noted for the log", odd.Wishes.Count == 0 && odd.Unreadable.Count == 1 && odd.Unreadable[0].Problem.Contains("newer"));
         t.Check("pairs' companions, plan: and what each owner says is there for the log", plan.Heard.Count == 1 && plan.Heard[0].Fresh && plan.Heard[0].Said.Companions.Count == 2);
 
-        // Names: two pairs with a "Companion One" each, and the user with one of their own.
         var one = new SharedCompanion { Name = "Companion One" };
         var two = Decide([Owner(Brio, 2f, CompanionShare.Encode([one], Now)), Owner(Mira, 4f, CompanionShare.Encode([one], Now), index: 14)],
             taken: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Companion One" });
@@ -267,13 +244,11 @@ internal static class PairCompanionTests
         t.Check("pairs' companions, plan: nothing here has the name: the nearer owner's keeps it, the other's gets one of its own",
             unclaimed.Wishes[0].Shown == "Companion One" && unclaimed.Wishes[1].Shown == "Companion Mira");
 
-        // The name one got is kept, even when the one who would have it otherwise comes nearer.
         var named = new Dictionary<string, string> { [MirrorPlan.KeyOf(Mira, "Companion One")] = "Companion One", [MirrorPlan.KeyOf(Brio, "Companion One")] = "Companion Brio" };
         var kept = Decide([Owner(Brio, 1f, CompanionShare.Encode([one], Now)), Owner(Mira, 6f, CompanionShare.Encode([one], Now), index: 14)], named: named);
         t.Check("pairs' companions, plan: one shown keeps the name it got",
             kept.Wishes.Single(w => w.Owner == Mira).Shown == "Companion One" && kept.Wishes.Single(w => w.Owner == Brio).Shown == "Companion Brio");
 
-        // A zone change takes it away; once its owner is in sight again and it is still out, the plan has it again, as it was.
         var after = Decide([brio], named: plan.Wishes.ToDictionary(w => w.Key, w => w.Shown));
         t.Check("pairs' companions, plan: after a zone change, with its owner in sight again and it still out, it is wanted again under the same name",
             after.Wishes.Count == 2 && after.Wishes.Select(w => (w.Key, w.Shown)).SequenceEqual(plan.Wishes.Select(w => (w.Key, w.Shown))));
@@ -295,8 +270,6 @@ internal static class PairCompanionTests
         var hidden = new HashSet<string> { MirrorPlan.KeyOf(Brio, "Lina Faye") };
         t.Check("pairs' companions, cap: a hidden one leaves its room to the next", Decide([far, near], most: 2, hidden: hidden).Wishes.Select(w => w.Original).SequenceEqual(["Tali Moon", "Nym Tavi"]));
     }
-
-    // ---- the scene: the owner's Touch card and adult rules ----
 
     private static void Scene(T t)
     {
@@ -323,19 +296,14 @@ internal static class PairCompanionTests
         t.Check($"pairs' companions, scene: an owner who allows adult places keeps them on their companion ({adultSpots})",
             adultSpots > 0 && setup.Spots!.Count(spot => PartTemplates.IsAdult(spot.Template)) == adultSpots);
 
-        // Adult content off on the owner's side: nothing adult comes, so their companion has none either. Off on the
-        // user's side, the engine does no adult part anyway, as for the owner themselves.
         var noAdult = MirrorSetup.From(ShareCode.EncodeForPairs(owner, adult: false));
         t.Check("pairs' companions, scene: an owner with adult content off: no adult place on their companion",
             ShareCode.TryDecode(noAdult, out var plain, out _) && plain is { Adult: false } && plain.Spots!.Count > 0 && plain.Spots.All(spot => !PartTemplates.IsAdult(spot.Template)));
         t.Check("pairs' companions, scene: an owner who shares nothing: their companion takes no part", MirrorSetup.From(string.Empty) == string.Empty && MirrorSetup.From(null) == string.Empty && MirrorSetup.From("junk") == string.Empty);
     }
 
-    // ---- moving on the other screen ----
-
     private static void Follows(T t)
     {
-        // The owner walks off, turns, and stops; on the pair's screen their companion follows them by its own spot.
         var steer = new Steering();
         var heading = new Heading();
         var state = new SharedCompanion { Name = "Lina Faye", Mode = SharedMode.Following, Spot = 1 };
@@ -372,7 +340,6 @@ internal static class PairCompanionTests
         var side = Vector3.Dot(Vector3.Normalize(steer.Position - owner), new Vector3(MathF.Cos(heading.Angle), 0f, -MathF.Sin(heading.Angle)));
         t.Check("pairs' companions, following: on the side its spot is on, as on its owner's screen", side > 0f);
 
-        // Sitting where it is: it stays put, whatever its owner does.
         var sitting = steer.Position;
         for (var frame = 0; frame < 120; frame++)
         {
@@ -383,7 +350,6 @@ internal static class PairCompanionTests
 
         t.Check("pairs' companions, following: sitting or lying, it stays put", Vector3.Distance(steer.Position, sitting) < 0.01f);
 
-        // Its owner jumps far away (a teleport here): it is put on its spot.
         owner += new Vector3(80f, 0f, 0f);
         heading.Update(owner, facing, Frame);
         MirrorMotion.Step(steer, heading, state, owner, facing, Frame, held: false);
@@ -392,7 +358,6 @@ internal static class PairCompanionTests
 
     private static void Stays(T t)
     {
-        // Told to stay on its owner's screen, a few metres from where it is here: it walks there, stands, faces as there.
         var steer = new Steering();
         var heading = new Heading();
         var owner = new Vector3(0f, 0f, 0f);
@@ -409,7 +374,6 @@ internal static class PairCompanionTests
         t.Check($"pairs' companions, staying: it goes to where it stays on its owner's screen ({Vector3.Distance(steer.Position, state.At):F2} m off)", Vector3.Distance(steer.Position, state.At) < 0.2f && steer.Gait == Gait.Idle);
         t.Near("pairs' companions, staying: and faces the way it faces there", Steering.Wrap(steer.Facing - state.Facing), 0f, 0.02f);
 
-        // Its owner walks off: it stays.
         var stood = steer.Position;
         for (var frame = 0; frame < 60 * 3; frame++)
         {
@@ -420,7 +384,6 @@ internal static class PairCompanionTests
 
         t.Check("pairs' companions, staying: its owner walking off, it stays where it is", Vector3.Distance(steer.Position, stood) < 0.05f);
 
-        // Called: it follows again.
         var called = state with { Mode = SharedMode.Coming, Anchored = false, At = Vector3.Zero };
         steer.Rouse();
         for (var frame = 0; frame < 60 * 8; frame++)
@@ -431,8 +394,6 @@ internal static class PairCompanionTests
 
         t.Check("pairs' companions, staying: called, it comes to its owner", Vector3.Distance(steer.Position, FollowSpots.Spot(owner, heading.Angle, called.Spot)) < 0.3f);
     }
-
-    // ---- the boxes between two plugins ----
 
     private static PairLink Link(string identity, byte[] secret) => new() { Identity = identity, Name = identity.Split('@')[0], World = "World", Secret = Convert.ToBase64String(secret) };
 
@@ -462,12 +423,10 @@ internal static class PairCompanionTests
                 mira.StepAsync(CancellationToken.None).Wait();
             }
 
-            // Nobody has anything out: not a single write, together or apart.
             Round(string.Empty, together: false);
             Round(string.Empty, together: true);
             t.Check("pairs' companions, boxes: with nothing out, nothing is ever written", box.Puts == 0);
 
-            // Out, but apart: still nothing written; whoever comes into sight gets it at once.
             var out1 = CompanionShare.Encode([Lina()], Now);
             Round(out1, together: false);
             t.Check("pairs' companions, boxes: out, with the pair out of sight: nothing is written", box.Puts == 0);
@@ -476,26 +435,22 @@ internal static class PairCompanionTests
                 box.Puts == 1 && box.Peek(MailKind.Box, PairCrypto.CompanionAddress(secret, Aria)) != null && box.Peek(MailKind.Box, PairCrypto.BoxAddress(secret, Aria)) == null
                 && mira.ReceivedOf(Aria) == out1);
 
-            // A setup box reader (any older plugin) sees no companion box: it never looks at that address.
             var old = new PairSync(box, Read, Read);
             old.Update(Mira, "ENT1:mira", [toAria], RandomNumberGenerator.GetBytes(32), [Aria]);
             old.StepAsync(CancellationToken.None).Wait();
             t.Check("pairs' companions, boxes: an older plugin, which reads only setup boxes, finds nothing of it", old.ReceivedOf(Aria) == null);
 
-            // Quiet: nothing more.
             var puts = box.Puts;
             for (var i = 0; i < 10; i++)
                 Round(out1, together: true);
             t.Check("pairs' companions, boxes: nothing changes, nothing is written", box.Puts == puts);
 
-            // Dismissed: "none" is written once, and the pair reads it.
             clock += 25_000;
             Round(string.Empty, together: true);
             t.Check("pairs' companions, boxes: dismissed: \"none\" is written once, and the pair has nothing", box.Puts == puts + 1 && mira.ReceivedOf(Aria) == string.Empty);
             Round(string.Empty, together: true);
             t.Check("pairs' companions, boxes: and nothing after", box.Puts == puts + 1);
 
-            // The pair with pairs' companions off does not look: what is written now does not reach them.
             clock += 25_000;
             Round(out1, together: true, miraShows: false);
             t.Check("pairs' companions, boxes: a pair with pairs' companions switched off does not look into the box", mira.ReceivedOf(Aria) == string.Empty);
@@ -503,14 +458,12 @@ internal static class PairCompanionTests
             Round(out1, together: true);
             t.Check("pairs' companions, boxes: switched on again, they look, and have it", mira.ReceivedOf(Aria) == out1);
 
-            // Sharing paused for this pair: they are told "none".
             toMira.Share = false;
             clock += 25_000;
             Round(out1, together: true);
             t.Check("pairs' companions, boxes: a pair the user shares nothing with is told none is out", mira.ReceivedOf(Aria) == string.Empty);
             toMira.Share = true;
 
-            // Removing the pair: the box that said something gets "none" as the last word, at the companion address.
             clock += 25_000;
             Round(out1, together: true);
             aria.Update(Aria, out1, [], deviceA, [], []);

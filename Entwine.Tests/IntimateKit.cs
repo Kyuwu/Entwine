@@ -6,12 +6,7 @@ using Entwine.Windows;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Intimate mode of one couple on a made-up clock, without bodies and without the game: the real state, the real
-/// bridge and the menu's view, wired as the plugin wires them. Each frame the state is told what the engine would
-/// have seen (<see cref="In"/>, <see cref="Here"/>, <see cref="Loop"/>, <see cref="Allowed"/>) and the view is
-/// filled. For the offline checks, and for the preview's pictures of the menu.
-/// </summary>
+/// <summary> Intimate mode of one couple on a made-up clock, without bodies and without the game: the real state, the real bridge and the menu's view, wired as the plugin wires them. </summary>
 internal sealed class IntimateRun
 {
     public readonly IntimateState State = new();
@@ -45,11 +40,7 @@ internal sealed class IntimateRun
 
     public float Fps = 60f;
 
-    /// <summary>
-    /// What the engine would say of the body entered and the plug in it: none by default, which is a body without both
-    /// sockets. With both, a pick that is in reach has the plug in it <see cref="ChangeFor"/> seconds later, as the
-    /// engine takes about that long to go over.
-    /// </summary>
+    /// <summary> What the engine would say of the body entered and the plug in it: none by default, which is a body without both sockets. </summary>
     public PickSockets Sockets;
     public float ChangeFor = 1.2f;
     private float changing;
@@ -60,7 +51,6 @@ internal sealed class IntimateRun
     /// <summary> Every press that changed the flow, in order: what the bridge's buttons report. </summary>
     public readonly List<IntimateButton> Reached = new();
 
-    // The partner's own flow, to make what their screen says after a press of theirs.
     private readonly IntimateFlow theirs = new();
 
     public IntimateRun() => IntimateBridge.Wire(View, State, Gate, () => Micros, Reached.Add, (pick, result) => Picks.Add((pick, result)));
@@ -82,7 +72,7 @@ internal sealed class IntimateRun
         }
     }
 
-    /// <summary> As the engine does with a pick: over to it once it has had the time, while it is in reach. The host hands the state what the engine says. </summary>
+    /// <summary> As the engine does with a pick: over to it once it has had the time, while it is in reach. </summary>
     private void FollowPick(float dt)
     {
         var pick = State.Active ? State.Socket.Pick : SocketPick.None;
@@ -150,12 +140,11 @@ internal sealed class IntimateRun
         return this;
     }
 
-    /// <summary> The partner presses a button on their screen, and this screen hears of it at once. True when their screen took the press. </summary>
+    /// <summary> The partner presses a button on their screen, and this screen hears of it at once. </summary>
     public bool PartnerPress(IntimateButton button)
     {
         lock (Gate)
         {
-            // Their screen is where this one is, then they press.
             theirs.Merge(State.Share(Micros) with { Mine = false }, Micros, true);
             if (!theirs.Press(button, Micros))
                 return false;

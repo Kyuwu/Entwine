@@ -6,15 +6,10 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// The building blocks every Entwine window is made of: switches, cards, pills, icon buttons, rows of settings.
-/// They carry the look, so the windows themselves only say what goes where.
-/// </summary>
+/// <summary> The building blocks every Entwine window is made of: switches, cards, pills, icon buttons, rows of settings. </summary>
 internal static class Ui
 {
     private static float S => Theme.Scale;
-
-    // ---- icons ----
 
     private static IDisposable? IconFont() => Theme.PushIconFont?.Invoke();
 
@@ -62,9 +57,7 @@ internal static class Ui
         return clicked;
     }
 
-    // ---- buttons ----
-
-    /// <summary> A button with an optional icon in front of its words. <paramref name="primary"/> makes it the one to press. </summary>
+    /// <summary> A button with an optional icon in front of its words. </summary>
     public static bool Button(string label, FontAwesomeIcon? icon = null, bool primary = false, float width = 0f, string? tooltip = null)
     {
         var shown = Visible(label);
@@ -114,7 +107,7 @@ internal static class Ui
     public static float ChipWidth(string label, FontAwesomeIcon? icon)
         => ImGui.CalcTextSize(Visible(label)).X + (icon is { } i ? IconSize(i).X + 6f * S : 0f) + 20f * S;
 
-    /// <summary> A rounded label that switches something on and off, for a toolbar. Without an icon it is only its words. </summary>
+    /// <summary> A rounded label that switches something on and off, for a toolbar. </summary>
     public static bool Chip(string label, FontAwesomeIcon? icon, bool on, Vector4 colour, string? tooltip = null)
     {
         var shown = Visible(label);
@@ -152,12 +145,9 @@ internal static class Ui
         return clicked;
     }
 
-    // ---- switches ----
-
     public static Vector2 SwitchSize => new Vector2(36f, 20f) * S;
 
-    /// <summary> A sliding switch in a box as high as a framed control. Returns true when it was flipped. </summary>
-    /// <param name="offTint"> A colour the switch shows while it is off as well, as an outline and its knob: for the main switch, which is to be found at a glance while everything else is gray. </param>
+    /// <summary> A sliding switch in a box as high as a framed control. </summary>
     public static bool Switch(string id, ref bool on, Vector4? colour = null, Vector4? offTint = null)
     {
         var size = SwitchSize;
@@ -201,19 +191,12 @@ internal static class Ui
         return changed;
     }
 
-    // ---- sliders ----
-
-    /// <summary>
-    /// A slider of the usual width that keeps its value within its range, also when a number is typed in with
-    /// Ctrl-click. A sign with <paramref name="help"/> follows it when given. Returns true the moment it is let go
-    /// after a change, which is the time to save.
-    /// </summary>
+    /// <summary> A slider of the usual width that keeps its value within its range, also when a number is typed in with Ctrl-click. </summary>
     public static bool Slider(string label, float value, float min, float max, string format, Action<float> set, string? help = null)
     {
         ImGui.SetNextItemWidth(200f * S);
         var v = value;
 
-        // A typed number can be anything, "nan" included, which is no number at all: that one is ignored.
         if (ImGui.SliderFloat(label, ref v, min, max, format) && !float.IsNaN(v))
             set(Math.Clamp(v, min, max));
         var finished = ImGui.IsItemDeactivatedAfterEdit();
@@ -222,9 +205,7 @@ internal static class Ui
         return finished;
     }
 
-    // ---- small labels ----
-
-    /// <summary> A small rounded label. It takes the height of a framed control unless told otherwise, so it sits level with text and buttons. </summary>
+    /// <summary> A small rounded label. </summary>
     public static void Pill(string text, Vector4 colour, string? tooltip = null, bool framed = true)
     {
         text = PillText(text);
@@ -250,7 +231,7 @@ internal static class Ui
 
     private static readonly Dictionary<string, string> Capitalised = new(StringComparer.Ordinal);
 
-    /// <summary> A pill's word as it is shown: with a capital first letter. Made once per word, not every frame. </summary>
+    /// <summary> A pill's word as it is shown: with a capital first letter. </summary>
     private static string PillText(string text)
     {
         if (text.Length == 0 || !char.IsLower(text[0]))
@@ -269,19 +250,10 @@ internal static class Ui
     /// <summary> How high a pill is: the line of text with a little room above and below. </summary>
     private static float PillHeight(float line) => MathF.Round(line + 4f * S);
 
-    /// <summary>
-    /// Where a pill's text starts, from the top. A line of text keeps room above its capitals for accents and
-    /// little below for the tails of y and g, so text centred by its line sits low; a pixel higher, the letters
-    /// themselves are in the middle.
-    /// </summary>
+    /// <summary> Where a pill's text starts, from the top. </summary>
     private static float PillTextTop(float top, float height, float line) => MathF.Round(top + (height - line) * 0.5f - 1f * S);
 
-    /// <summary>
-    /// A small rounded label drawn at a place without taking any room, for a word that comes and goes.
-    /// Returns the two corners of what was drawn.
-    /// </summary>
-    /// <param name="leftMiddle"> Where its left edge is, and the height of its middle. </param>
-    /// <param name="strength"> 1 is fully there; lower fades it out. </param>
+    /// <summary> A small rounded label drawn at a place without taking any room, for a word that comes and goes. </summary>
     public static (Vector2 Min, Vector2 Max) PillAt(ImDrawListPtr list, Vector2 leftMiddle, string text, Vector4 colour, float strength = 1f, FontAwesomeIcon? icon = null)
     {
         strength = Math.Clamp(strength, 0f, 1f);
@@ -318,7 +290,6 @@ internal static class Ui
     /// <summary> A small sign that explains the thing before it when the mouse rests on it. </summary>
     public static void Help(string text)
     {
-        // Level with the middle of whatever it follows, be that plain text or a framed control.
         var middle = (ImGui.GetItemRectMin().Y + ImGui.GetItemRectMax().Y) * 0.5f;
         ImGui.SameLine(0f, 6f * S);
         var side = ImGui.GetTextLineHeight();
@@ -341,8 +312,6 @@ internal static class Ui
         ImGui.EndTooltip();
         ImGui.PopStyleVar();
     }
-
-    // ---- text ----
 
     /// <summary> Text that wraps at the right edge of whatever it is in. </summary>
     public static void Wrapped(string text, Vector4? colour = null)
@@ -372,10 +341,7 @@ internal static class Ui
 
     private static readonly Dictionary<(string Text, float Width), string> Shortened = new();
 
-    /// <summary>
-    /// The text as it fits in a width: as it is when it fits, otherwise cut short and ended with "...". What was
-    /// cut is remembered, so a long name does not make new strings frame after frame.
-    /// </summary>
+    /// <summary> The text as it fits in a width: as it is when it fits, otherwise cut short and ended with "...". </summary>
     public static string Fit(string text, float width)
     {
         if (text.Length == 0 || ImGui.CalcTextSize(text).X <= width)
@@ -384,7 +350,6 @@ internal static class Ui
         if (Shortened.TryGetValue((text, width), out var known))
             return known;
 
-        // The longest start of the text that still leaves room for the dots.
         var keep = 0;
         var most = text.Length - 1;
         while (keep < most)
@@ -403,27 +368,18 @@ internal static class Ui
         return shown;
     }
 
-    // ---- cards ----
-
     private readonly record struct OpenCard(uint Key, bool Drawn, Vector4? Accent, float PadBottom, Vector2 SeenMin, Vector2 SeenMax, string? Mark);
 
     private static readonly Dictionary<uint, float> CardHeights = new();
     private static readonly Stack<OpenCard> Cards = new();
 
-    /// <summary>
-    /// Starts a panel that groups what follows, as high as its contents. Always close it with <see cref="EndCard"/>;
-    /// when this returns false the panel is out of view and its contents can be skipped.
-    /// </summary>
-    /// <param name="mark"> A name the guide can point at this panel by; see <see cref="GuideMarks"/>. </param>
+    /// <summary> Starts a panel that groups what follows, as high as its contents. </summary>
     public static bool BeginCard(string id, Vector4? accent = null, string? mark = null)
     {
-        // A panel is a window inside the window, which needs its height before its contents are known. So it is
-        // as high as its contents turned out to be the frame before.
         var key = ImGui.GetID(id);
         var pad = new Vector2(12f, 10f) * S;
         var height = CardHeights.TryGetValue(key, out var known) ? known : 56f * S;
 
-        // What can be seen of whatever holds the panel: a panel may be scrolled half out of it.
         var outside = ImGui.GetWindowDrawList();
         var seenMin = outside.GetClipRectMin();
         var seenMax = outside.GetClipRectMax();
@@ -453,9 +409,6 @@ internal static class Ui
                 var size = ImGui.GetWindowSize();
                 var inset = 9f * S;
 
-                // The panel clips what is drawn in it a little inside its edge, and this sits right on the edge.
-                // So it is cut off at the panel's own outline instead, and at the edge of whatever the panel
-                // is scrolled out of: without that it shows on top of what lies above the scrolling part.
                 var from = Vector2.Max(min, card.SeenMin);
                 var to = Vector2.Min(min + size, card.SeenMax);
                 if (to.X > from.X && to.Y > from.Y)
@@ -471,10 +424,7 @@ internal static class Ui
         ImGui.EndChild();
     }
 
-    // ---- rows of settings ----
-
     /// <summary> One setting on a row: its name on the left, what it does behind a small sign, a switch at the right edge. </summary>
-    /// <param name="offTint"> As for <see cref="Switch"/>: a colour the switch keeps while off. </param>
     public static bool SwitchRow(string label, string description, ref bool value, Vector4? colour = null, Vector4? offTint = null)
     {
         ImGui.PushID(label);
@@ -488,10 +438,7 @@ internal static class Ui
         return changed;
     }
 
-    /// <summary>
-    /// One setting on a row with a slider at the right edge. Returns true when the value changed this frame, typed
-    /// values included. <paramref name="finished"/> is true the moment it is let go after a change: the time to save.
-    /// </summary>
+    /// <summary> One setting on a row with a slider at the right edge. </summary>
     public static bool SliderRow(string label, string description, ref float value, float min, float max, string format, out bool finished)
     {
         ImGui.PushID(label);
@@ -502,7 +449,6 @@ internal static class Ui
         var before = value;
         var changed = ImGui.SliderFloat("##slider", ref value, min, max, format);
 
-        // As in Slider: a typed "nan" is no number, and is ignored.
         if (changed && float.IsNaN(value))
         {
             value = before;
@@ -520,7 +466,7 @@ internal static class Ui
         return changed;
     }
 
-    /// <summary> One setting on a row with a choice of a few at the right edge. Returns true when another was chosen. </summary>
+    /// <summary> One setting on a row with a choice of a few at the right edge. </summary>
     public static bool ChoiceRow(string label, string description, ref int value, string[] choices)
     {
         ImGui.PushID(label);
@@ -550,16 +496,10 @@ internal static class Ui
         return changed;
     }
 
-    /// <summary>
-    /// For the preview's checks only: while not null, every setting row drawn adds its name here, with the list it
-    /// chooses from when it has one. Null in the plugin, so nothing is kept.
-    /// </summary>
+    /// <summary> For the preview's checks only: while not null, every setting row drawn adds its name here, with the list it chooses from when it has one. </summary>
     internal static List<(string Label, string[]? Choices)>? RowsSeen { get; set; }
 
-    /// <summary>
-    /// Draws the left part of a setting row and leaves room for a control this wide on the right. The row is one
-    /// line: the name of the setting, and what it does behind a small sign for whoever wants to know.
-    /// </summary>
+    /// <summary> Draws the left part of a setting row and leaves room for a control this wide on the right. </summary>
     private static Vector2 RowText(string label, string description, float control, out Vector2 end, string[]? choices = null)
     {
         RowsSeen?.Add((label, choices));
@@ -584,11 +524,7 @@ internal static class Ui
 
     private static readonly Stack<Vector2> RowEnds = new();
 
-    /// <summary>
-    /// Starts a row like the ones above for a control of the caller's own: the name on the left with what it does
-    /// behind a small sign, and the cursor where a control this wide begins at the right edge, with that width set
-    /// for the next item. Draw the control, then always close with <see cref="EndRow"/>.
-    /// </summary>
+    /// <summary> Starts a row like the ones above for a control of the caller's own. </summary>
     public static void BeginRow(string label, string description, float control)
     {
         ImGui.PushID(label);
@@ -617,9 +553,10 @@ internal static class Ui
         ImGui.Dummy(new Vector2(width, 5f * S));
     }
 
-    // ---- navigation ----
+    /// <summary> As many choices as <see cref="Segmented"/> shows at the most. </summary>
+    private const int SegmentedMost = 8;
 
-    /// <summary> A row of choices of which one is picked, shown as one rounded bar. Returns the choice that is now picked. </summary>
+    /// <summary> A row of choices of which one is picked, shown as one rounded bar. </summary>
     public static int Segmented(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons)
     {
         var width = ImGui.GetContentRegionAvail().X;
@@ -628,12 +565,34 @@ internal static class Ui
         var list = ImGui.GetWindowDrawList();
         list.AddRectFilled(min, min + new Vector2(width, height), Theme.U32(Theme.Card), height * 0.5f);
 
-        var each = width / labels.Length;
         var inset = 3f * S;
-        ImGui.PushID(id);
-        for (var i = 0; i < labels.Length; i++)
+        var gap = 7f * S;
+        var count = Math.Min(labels.Length, SegmentedMost);
+        Span<float> wide = stackalloc float[SegmentedMost];
+        var widest = 0f;
+        for (var i = 0; i < count; i++)
         {
-            var segmentMin = new Vector2(min.X + each * i, min.Y);
+            wide[i] = ImGui.CalcTextSize(labels[i]).X + IconSize(icons[i]).X + gap + 12f * S;
+            widest = MathF.Max(widest, wide[i]);
+        }
+
+        var even = widest <= width / Math.Max(count, 1);
+        var total = 0f;
+        for (var i = 0; i < count; i++)
+        {
+            if (!even && i != selected)
+                wide[i] -= IconSize(icons[i]).X + gap;
+            total += wide[i];
+        }
+
+        var from = min.X;
+        ImGui.PushID(id);
+        for (var i = 0; i < count; i++)
+        {
+            var each = even ? width / count : wide[i] * width / MathF.Max(total, 1f);
+            var segmentMin = new Vector2(from, min.Y);
+            from += each;
+            var withIcon = even || i == selected;
             ImGui.SetCursorScreenPos(segmentMin);
             if (ImGui.InvisibleButton(labels[i], new Vector2(each, height)))
                 selected = i;
@@ -651,13 +610,12 @@ internal static class Ui
                 list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.Raised, 0.45f), (height - inset * 2f) * 0.5f);
 
             var textSize = ImGui.CalcTextSize(labels[i]);
-            var iconSize = IconSize(icons[i]);
-            var gap = 7f * S;
-            var x = segmentMin.X + (each - textSize.X - iconSize.X - gap) * 0.5f;
+            var iconWidth = withIcon ? IconSize(icons[i]).X + gap : 0f;
+            var x = segmentMin.X + (each - textSize.X - iconWidth) * 0.5f;
             var middle = segmentMin.Y + height * 0.5f;
-            // The last choice is the user's own, so it is the pink one; the first is everybody, in blue.
-            IconAt(list, icons[i], new Vector2(x + iconSize.X * 0.5f, middle), Theme.U32(on ? Theme.Blend(1f - i / (float)Math.Max(1, labels.Length - 1)) : Theme.Faint));
-            list.AddText(new Vector2(MathF.Round(x + iconSize.X + gap), middle - textSize.Y * 0.5f), Theme.U32(on ? Theme.Text : Theme.Muted), labels[i]);
+            if (withIcon)
+                IconAt(list, icons[i], new Vector2(x + (iconWidth - gap) * 0.5f, middle), Theme.U32(on ? Theme.Blend(1f - i / (float)Math.Max(1, count - 1)) : Theme.Faint));
+            list.AddText(new Vector2(MathF.Round(x + iconWidth), middle - textSize.Y * 0.5f), Theme.U32(on ? Theme.Text : Theme.Muted), labels[i]);
         }
 
         ImGui.PopID();
@@ -698,14 +656,9 @@ internal static class Ui
         return clicked;
     }
 
-    // ---- drawings ----
-
     /// <summary> Entwine's mark: two rings, one pink and one blue, each passing through the other. </summary>
-    /// <param name="strength"> 1 is full colour; lower fades the rings toward the window behind them. </param>
     public static void Rings(ImDrawListPtr list, Vector2 centre, float radius, float thickness, float strength = 1f)
     {
-        // Faded by mixing with the background rather than by letting it show through: where the two rings
-        // overlap, see-through colours would add up and show the joins.
         var behind = Theme.Window with { W = 1f };
         var apart = new Vector2(radius * 0.62f, 0f);
         var pink = Theme.U32(Vector4.Lerp(behind, Theme.Pink, strength));
@@ -713,15 +666,11 @@ internal static class Ui
         list.AddCircle(centre - apart, radius, pink, 40, thickness);
         list.AddCircle(centre + apart, radius, blue, 40, thickness);
 
-        // Blue lies over pink where they cross; putting pink back over blue at the upper crossing links the two.
         list.PathArcTo(centre - apart, radius, -1.35f, -0.45f, 14);
         list.PathStroke(pink, ImDrawFlags.None, thickness);
     }
 
-    /// <summary>
-    /// A soft glow that comes and goes round something to press, about once every two seconds: slow enough to
-    /// sit in the corner of the eye without nagging.
-    /// </summary>
+    /// <summary> A soft glow that comes and goes round something to press, about once every two seconds: slow enough to sit in the corner of the eye without nagging. </summary>
     public static void Beckon(ImDrawListPtr list, Vector2 min, Vector2 max, Vector4 colour)
     {
         var breath = 0.5f + 0.5f * MathF.Sin((float)(ImGui.GetTime() * Math.PI));
@@ -733,11 +682,7 @@ internal static class Ui
         }
     }
 
-    /// <summary>
-    /// A soft halo round the control that is on, for looks that have one (<see cref="Palette.Glow"/>); in the
-    /// everyday look it draws nothing. A thin outline in the accent, and a few fainter ones round it.
-    /// </summary>
-    /// <param name="reach"> How many faint outlines lie round the first: fewer where there is little room. </param>
+    /// <summary> A soft halo round the control that is on, for looks that have one (<see cref="Palette.Glow"/>); in the everyday look it draws nothing. </summary>
     public static void Glow(ImDrawListPtr list, Vector2 min, Vector2 max, float rounding, Vector4? colour = null, float strength = 1f, int reach = 4)
     {
         var glow = Theme.Glow * strength;

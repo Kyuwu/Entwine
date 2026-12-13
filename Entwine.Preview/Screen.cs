@@ -7,10 +7,7 @@ using Dalamud.Bindings.ImGui;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// A pretend screen: an ImGui context with Dalamud's own fonts, a size, a mouse, and a way to save what was
-/// drawn as a picture.
-/// </summary>
+/// <summary> A pretend screen: an ImGui context with Dalamud's own fonts, a size, a mouse, and a way to save what was drawn as a picture. </summary>
 internal sealed unsafe class Screen
 {
     /// <summary> Dalamud draws its text at this size before the user's own scaling. </summary>
@@ -33,7 +30,6 @@ internal sealed unsafe class Screen
 #pragma warning restore CS0649
     }
 
-    /// <param name="scale"> The size people set for Dalamud's windows: 1 is the usual, 1.5 is large. </param>
     public Screen(int width, int height, string fontFolder, float scale = 1f)
     {
         Width = width;
@@ -46,10 +42,8 @@ internal sealed unsafe class Screen
         io.DisplaySize = new Vector2(width, height);
         io.DeltaTime = 1f / 60f;
 
-        // Dalamud scales its fonts and tells plugins by how much; the windows scale everything else themselves.
         Entwine.Windows.Theme.ScaleSource = () => scale;
 
-        // Western letters, punctuation and the few signs a window may use.
         TextFont = AddFont(io, Path.Combine(fontFolder, "NotoSansCJKjp-Medium.otf"), FontSize * scale, [0x0020, 0x00FF, 0x2010, 0x2027, 0x2190, 0x2193, 0]);
         IconFont = AddFont(io, Path.Combine(fontFolder, "FontAwesomeFreeSolid.otf"), FontSize * scale, [0xE000, 0xF8FF, 0]);
         io.Fonts.Build();
@@ -73,12 +67,10 @@ internal sealed unsafe class Screen
         if (!File.Exists(file))
             throw new FileNotFoundException("A font Dalamud ships with was not found.", file);
 
-        // The atlas reads the ranges when it is built, so they have to outlive this call.
         var kept = (ushort*)NativeMemory.Alloc((nuint)(ranges.Length * sizeof(ushort)));
         for (var i = 0; i < ranges.Length; i++)
             kept[i] = ranges[i];
 
-        // The values ImGui's own constructor gives a font, which the plain struct does not have.
         var config = new ImFontConfig
         {
             FontDataOwnedByAtlas = 1,
@@ -93,10 +85,10 @@ internal sealed unsafe class Screen
         return ImGui.AddFontFromFileTTF(io.Fonts, file, size, new ImFontConfigPtr(&config), kept);
     }
 
-    /// <summary> Where the mouse is, for things that look different under it. Off the screen by default. </summary>
+    /// <summary> Where the mouse is, for things that look different under it. </summary>
     public void MoveMouse(Vector2 to) => ImGui.GetIO().AddMousePosEvent(to.X, to.Y);
 
-    /// <summary> Holds the left mouse button down at a place. The frame after, let it go with <see cref="Release"/>. </summary>
+    /// <summary> Holds the left mouse button down at a place. </summary>
     public void Press(Vector2 at)
     {
         var io = ImGui.GetIO();
@@ -106,7 +98,7 @@ internal sealed unsafe class Screen
 
     public void Release() => ImGui.GetIO().AddMouseButtonEvent(0, false);
 
-    /// <summary> Turns the mouse wheel with the mouse at a place. Negative scrolls down. </summary>
+    /// <summary> Turns the mouse wheel with the mouse at a place. </summary>
     public void Wheel(Vector2 at, float amount)
     {
         var io = ImGui.GetIO();
@@ -132,10 +124,7 @@ internal sealed unsafe class Screen
         Png.Save(path, Width, Height, raster.ToRgba());
     }
 
-    /// <summary>
-    /// Saves pieces of the last frame, each made bigger by a whole number, one under the other: to look closely at
-    /// something small, such as the buttons of a title bar. Call after <see cref="Save"/>, which draws the frame.
-    /// </summary>
+    /// <summary> Saves pieces of the last frame, each made bigger by a whole number, one under the other: to look closely at something small, such as the buttons of a title bar. </summary>
     public void SaveCrops(string path, int zoom, params (Vector2 Min, Vector2 Max)[] pieces)
     {
         var whole = raster.ToRgba();

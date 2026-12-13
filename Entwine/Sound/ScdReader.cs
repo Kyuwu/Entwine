@@ -11,11 +11,7 @@ internal sealed record SoundClip(float[] Samples, int Channels, int Rate)
     public float Seconds => Samples.Length / (float)Math.Max(Channels * Rate, 1);
 }
 
-/// <summary>
-/// Reads the game's sound files (.scd) into plain samples, one clip per sound in the file. Knows what mod tools write:
-/// 16-bit PCM, MS-ADPCM, and Ogg Vorbis as it is or with its header scrambled the way the game's version 2 does.
-/// Anything else is left out, with a line saying why. No game types: the bytes come in, the clips go out.
-/// </summary>
+/// <summary> Reads the game's sound files (.scd) into plain samples, one clip per sound in the file. </summary>
 internal static class ScdReader
 {
     private const int CodecPcm16 = 0x01, CodecOgg = 0x06, CodecAdpcm = 0x0C;
@@ -32,7 +28,6 @@ internal static class ScdReader
         int I32(int at) => at >= 0 && at + 4 <= file.Length ? BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(at)) : -1;
         int U16(int at) => at >= 0 && at + 2 <= file.Length ? BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(at)) : -1;
 
-        // The tables start where the header says; the third count is the sounds, the second offset their list.
         var tables = U16(0x0E);
         var count = U16(tables + 0x04);
         var list = I32(tables + 0x0C);
@@ -55,7 +50,6 @@ internal static class ScdReader
             var extraSize = I32(at + 0x18);
             var auxCount = U16(at + 0x1C);
 
-            // Empty places in the list: no sound there.
             if (size <= 0 || codec < 0 || channels is < 1 or > 8 || rate is < 4000 or > 192000)
                 continue;
 
@@ -107,10 +101,7 @@ internal static class ScdReader
 
     private static readonly int[] AdaptationTable = [230, 230, 230, 230, 307, 409, 512, 614, 768, 614, 512, 409, 307, 230, 230, 230];
 
-    /// <summary>
-    /// MS-ADPCM: the format block before the data says how long a block is, how many samples it holds and the seven
-    /// (or more) pairs of coefficients. Each block starts with a header per channel, then four bits per sample.
-    /// </summary>
+    /// <summary> MS-ADPCM: the format block before the data says how long a block is, how many samples it holds and the seven (or more) pairs of coefficients. </summary>
     private static SoundClip? Adpcm(byte[] file, int extra, int extraSize, int start, int size, int channels, int rate)
     {
         if (extraSize < 0x16)
@@ -152,7 +143,6 @@ internal static class ScdReader
                 s2[ch] = S16(at + ch * 2);
             at += 2 * channels;
 
-            // The two samples in the header come first, the older one first.
             for (var ch = 0; ch < channels; ch++)
                 output.Add(s2[ch] / 32768f);
             for (var ch = 0; ch < channels; ch++)
@@ -177,11 +167,7 @@ internal static class ScdReader
         return output.Count > 0 ? new SoundClip(output.ToArray(), channels, rate) : null;
     }
 
-    /// <summary>
-    /// Ogg Vorbis: after a header of its own and a seek table comes the Ogg stream. Version 2 scrambles the start of it
-    /// (the Vorbis headers) with one byte; version 0 does not. Version 3 scrambles all of it with a table the game keeps,
-    /// which Entwine does not: such a sound is left out, with a line saying so.
-    /// </summary>
+    /// <summary> Ogg Vorbis: after a header of its own and a seek table comes the Ogg stream. </summary>
     private static SoundClip? Ogg(byte[] file, int extra, int size, List<string> said, int index)
     {
         var version = file[extra];
@@ -194,7 +180,6 @@ internal static class ScdReader
             return null;
         }
 
-        // The Ogg stream starts after the 0x20-byte header and the seek table, header first.
         var from = extra + 0x20 + Math.Max(seekTable, 0);
         var length = Math.Min(file.Length - from, Math.Max(vorbisHeader, 0) + size);
         if (from <= 0 || length <= 0)
@@ -210,7 +195,7 @@ internal static class ScdReader
         return OggVorbis(bytes, 60f);
     }
 
-    /// <summary> An Ogg Vorbis stream as it is, decoded: at most <paramref name="mostSeconds"/> of it. Null when it holds nothing. </summary>
+    /// <summary> An Ogg Vorbis stream as it is, decoded: at most <paramref name="mostSeconds"/> of it. </summary>
     public static SoundClip? OggVorbis(byte[] bytes, float mostSeconds)
     {
         using var reader = new NVorbis.VorbisReader(new MemoryStream(bytes), true);

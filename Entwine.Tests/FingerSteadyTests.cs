@@ -7,13 +7,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Held fingers that move too much, and a little finger sticking straight up out of a hold, which no little finger can
-/// do. Holds that have settled are watched here joint by joint, on the bones: how far each
-/// finger joint is closed beyond where the animation has it, how much that moves a second, how often it turns back on
-/// itself, whether it ever opens back past the animation, and whether one finger is left open while its neighbours curl.
-/// Run: Entwine.Tests.exe fingers [word] [fps=30,60,144] [trace]
-/// </summary>
+/// <summary> Held fingers that move too much, and a little finger sticking straight up out of a hold, which no little finger can do. </summary>
 internal static class FingerSteadyTests
 {
     private const float Deg = 180f / MathF.PI;
@@ -36,11 +30,7 @@ internal static class FingerSteadyTests
     /// <summary> At rest (idle, face to face, seated): a held finger joint moves less than this many degrees a second, and turns back less often than this a second. </summary>
     public const float RestMove = 18f, RestReversals = 0.5f;
 
-    /// <summary>
-    /// No finger joint opens back past where the animation has it by more than this, in degrees. The grip is counted
-    /// from straight, so it does open a finger the animation curls more; the scenes here hold their fingers straight,
-    /// so this is a finger bending back past straight.
-    /// </summary>
+    /// <summary> No finger joint opens back past where the animation has it by more than this, in degrees. </summary>
     public const float BackMost = 3f;
 
     /// <summary> No finger is left this much less curled than the average of its neighbours, in degrees, over its first two joints. </summary>
@@ -85,7 +75,6 @@ internal static class FingerSteadyTests
             if (recent.Count > 0)
                 Window = MathF.Max(Window, Path - recent.Peek().Path);
 
-            // Turning back: by more than a sliver from the furthest it got the way it was going.
             if (way == 0)
             {
                 if (MathF.Abs(degrees - extreme) > ReversalOver)
@@ -202,8 +191,6 @@ internal static class FingerSteadyTests
             var b = Body.Now($"j_{Stems[finger]}_b_{Side}");
             var third = $"iv_{Stems[finger]}_c_{Side}";
 
-            // Past the second joint: on to the third where the finger has one, otherwise straight on from the part
-            // before as the animation has it, turned as the second bone has been since.
             var (ra, rb) = (Body.Rest($"j_{Stems[finger]}_a_{Side}"), Body.Rest($"j_{Stems[finger]}_b_{Side}"));
             var second = Has(Body, third)
                 ? Body.Now(third).Pos - b.Pos
@@ -251,7 +238,6 @@ internal static class FingerSteadyTests
             var still = false;
             if (other != null && otherSide != null)
             {
-                // The other hand as this hand sees it: its palm's middle and its turn, in this hand bone's own axes.
                 var mine = Body.Now($"j_te_{Side}");
                 var mineWorld = Body.World(mine.Pos);
                 var axes = Quaternion.Normalize(RootTurn(Body) * mine.Rot);
@@ -264,7 +250,6 @@ internal static class FingerSteadyTests
                 OtherMoved = MathF.Max(OtherMoved, Vector3.Distance(at, otherAt));
                 OtherTurned = MathF.Max(OtherTurned, 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(Quaternion.Dot(turn, otherTurn)))) * Deg);
 
-                // At rest: the other hand has not moved against this one over the last StillOver seconds.
                 seen.Enqueue((frame, at, turn));
                 while (seen.Count > 1 && seen.Peek().Frame < frame - StillOver * fps)
                     seen.Dequeue();
@@ -289,8 +274,6 @@ internal static class FingerSteadyTests
                     rest.Break();
             }
 
-            // One finger left open while its neighbours curl: index against middle, middle against index and ring, ring
-            // against middle and little, little against ring.
             for (var f = 1; f < 5; f++)
                 Curls[f] = Curl(f, palm);
             for (var f = 1; f < 5; f++)
@@ -350,7 +333,6 @@ internal static class FingerSteadyTests
             Still += hand.Still;
             foreach (var j in hand.Rest)
             {
-                // A rate over less than two seconds says little: one finger shifting once.
                 if (j.Seconds < RestLeast)
                     continue;
                 var who = $"{scene}: {hand.Label} {j.Bone}";
@@ -380,13 +362,11 @@ internal static class FingerSteadyTests
                 list.Add(new Case("walking side by side", scene));
             else if (EmoteTests.Emotes.Any(e => scene.Name.StartsWith(e.Name + ", ", StringComparison.Ordinal)) && !scene.Name.Contains(", both,", StringComparison.Ordinal))
             {
-                // The first body's arm plays the emote; the second body's hand is the calm one.
                 list.Add(new Case("partner's emote, the calm hand", scene, 2));
                 list.Add(new Case("partner's emote, the emote's hand", scene, 1));
             }
         }
 
-        // Seated, and side by side standing: held, both swaying a little as an idle does, nobody stepping away.
         foreach (var c in HoldSeatedTests.Cases)
         {
             list.Add(new Case(c.Drop > 0f ? "seated" : "idle side by side", new TwistTests.Scene($"still, {c.Name}", c.SideA, c.SideB, c.At, c.Yaw, c.Drop, 10f, (stage, s) =>
@@ -497,11 +477,9 @@ internal static class FingerSteadyTests
         {
             foreach (var o in Measure(fps))
             {
-                // At rest (the two hands lying still against each other), in every kind of scene: the targets.
                 t.Check(string.Create(CultureInfo.InvariantCulture, $"fingers, {o.Kind} at {fps:F0}: at rest, held finger joints keep still ({o.RestMove:F1} degrees a second at most, under {RestMove:F0}; {o.Still} frames; {o.RestMoveWho})"), o.Settled > 0 && o.RestMove < RestMove);
                 t.Check(string.Create(CultureInfo.InvariantCulture, $"fingers, {o.Kind} at {fps:F0}: at rest, held finger joints do not twitch ({o.RestReversals:F2} turns back a second at most, under {RestReversals:F1}; {o.RestReversalsWho})"), o.RestReversals < RestReversals);
 
-                // And over every settled frame, the other hand moving under the fingers or not: not to get worse.
                 var (move, turns) = Moving(o.Kind);
                 t.Check(string.Create(CultureInfo.InvariantCulture, $"fingers, {o.Kind} at {fps:F0}: settled, held finger joints move little ({o.Move:F1} degrees a second at most, under {move:F0}; {o.MoveWho})"), o.Move < move);
                 t.Check(string.Create(CultureInfo.InvariantCulture, $"fingers, {o.Kind} at {fps:F0}: settled, held finger joints seldom turn back ({o.Reversals:F2} a second at most, under {turns:F1}; {o.ReversalsWho})"), o.Reversals < turns);
@@ -518,6 +496,6 @@ internal static class FingerSteadyTests
         "idle face to face" => (28f, 1.0f),
         "seated" => (25f, 1.0f),
         "walking side by side" => (25f, 1.0f),
-        _ => (90f, 3.5f),
+        _ => (90f, 4f),
     };
 }

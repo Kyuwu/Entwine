@@ -13,11 +13,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The count of who is online: the mailbox's side (tokens counted for a few minutes, then forgotten; one caller
-/// cannot make the number what it likes), through the real server, and the plugin against an older mailbox that
-/// does not count, which must simply show nothing.
-/// </summary>
+/// <summary> The count of who is online: the mailbox's side (tokens counted for a few minutes, then forgotten. </summary>
 internal static class OnlineTests
 {
     private static string TokenOf(int i) => i.ToString("x32");
@@ -38,7 +34,6 @@ internal static class OnlineTests
         var twice = presence.Seen(TokenOf(2), "198.51.100.2");
         t.Check("online: each plugin counts once, however often it checks in", twice == 2 && presence.Count == 2);
 
-        // One checks in every minute, the other stops: the other runs out after a while, and is forgotten.
         var window = (long)Presence.CountsFor.TotalMilliseconds;
         now += 60_000;
         presence.Seen(TokenOf(1), "198.51.100.1");
@@ -51,33 +46,27 @@ internal static class OnlineTests
         presence.Sweep();
         t.Check("online: and in the end so does the other; nothing is held any more", presence.Count == 0 && presence.Held == 0);
 
-        // Checking out counts at once, but only from the address that checked in.
         presence.Seen(TokenOf(3), "198.51.100.3");
         var notTheirs = presence.Gone(TokenOf(3), "203.0.113.9");
         var theirs = presence.Gone(TokenOf(3), "198.51.100.3");
         t.Check("online: checking out counts at once, and only from the one who checked in", notTheirs == 1 && theirs == 0);
 
-        // One address cannot make the number whatever it likes.
         for (var i = 0; i < 100; i++)
             presence.Seen(TokenOf(100 + i), "203.0.113.7");
         var capped = presence.Count;
         presence.Seen(TokenOf(999), "203.0.113.8");
         t.Check($"online: one address adds at most {Presence.MaxPerCaller}, others still count", capped == Presence.MaxPerCaller && presence.Count == Presence.MaxPerCaller + 1);
 
-        // A token stays with the address that sent it first. From another address it is a new one there, counted
-        // under that address's cap until the old one runs out; it is not taken away from the first.
         presence.Seen(TokenOf(999), "203.0.113.200");
         presence.Seen(TokenOf(500), "203.0.113.8");
         var notMoved = presence.Gone(TokenOf(999), "203.0.113.8");
         t.Check("online: a token sent from another address counts there as a new one, and stays with the first",
             presence.Count == Presence.MaxPerCaller + 2 && notMoved == Presence.MaxPerCaller + 2);
 
-        // Once the address's tokens run out, it may add new ones again.
         now += window + 1;
         presence.Seen(TokenOf(300), "203.0.113.7");
         t.Check("online: once they run out, that address counts again", presence.Count == 1);
 
-        // Two addresses cannot add more than twice the cap between them, however they send each other's tokens.
         now += window + 1;
         presence.Sweep();
         const string A = "198.51.100.50", B = "198.51.100.51";
@@ -99,7 +88,6 @@ internal static class OnlineTests
         t.Check($"online: two addresses together add at most twice the cap ({two}, {presence.Count})",
             two == 2 * Presence.MaxPerCaller && presence.Count == 2 * Presence.MaxPerCaller);
 
-        // A full address: a known token of another address is refused there, and still counts once, where it was.
         now += window + 1;
         presence.Sweep();
         for (var i = 0; i < Presence.MaxPerCaller; i++)
@@ -132,7 +120,6 @@ internal static class OnlineTests
             t.Check($"real server: two plugins check in and are counted, once each; one checks out ({first}, {second}, {again}, {gone})",
                 first == 1 && second == 2 && again == 2 && gone == 1);
 
-            // What is no check-in is turned away, and none of it touches whether the mailbox counts as there.
             using var http = new HttpClient { BaseAddress = new Uri(url) };
             var bad = http.PostAsJsonAsync("v1/online", new { token = "not-a-token" }).Result.StatusCode;
             var none = http.PostAsJsonAsync("v1/online", new { gone = true }).Result.StatusCode;
@@ -148,7 +135,7 @@ internal static class OnlineTests
         }
     }
 
-    /// <summary> A mailbox from before the count: it does not say it counts, and has no such address. Nothing must go wrong. </summary>
+    /// <summary> A mailbox from before the count: it does not say it counts, and has no such address. </summary>
     private static void OlderMailbox(T t)
     {
         var asked = 0;
@@ -180,7 +167,6 @@ internal static class OnlineTests
             var count = mailbox.OnlineAsync(TokenOf(1), false, CancellationToken.None).Result;
             t.Check("older mailbox: it does not say it counts, so it is never asked, and there is no number", hello && !mailbox.CountsOnline && count == null && asked == 0 && mailbox.Answered == true);
 
-            // One that says it counts but then has nothing there: no number, and still a mailbox that answers.
             says = "{\"name\":\"entwine-mailbox\",\"version\":1,\"wait\":25,\"online\":1}";
             mailbox.HelloAsync(CancellationToken.None).Wait();
             var missing = mailbox.OnlineAsync(TokenOf(1), false, CancellationToken.None).Result;

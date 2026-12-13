@@ -25,7 +25,6 @@ internal sealed partial class PartsEditor
         Ui.Heading(FontAwesomeIcon.SlidersH, "Every setting");
         Ui.Wrapped("Parts this body can't use stay idle. No need to remove them.");
 
-        // Plugs and sockets only with adult content on.
         var adult = Config.AdultContent;
         var plugs = setup.Plugs ??= [];
         for (var i = 0; adult && i < plugs.Count; i++)
@@ -33,8 +32,6 @@ internal sealed partial class PartsEditor
             ImGui.PushID($"plug{i}");
             if (DrawPlug(plugs[i], sceneMember, bones, i))
             {
-                // Replaced, never changed in place, as every list in a setup is. The gate, held while this is drawn,
-                // is what keeps a sync plugin that reads the setup from its own thread from seeing it half changed.
                 var next = new List<PlugSetup>(plugs);
                 next.RemoveAt(i);
                 setup.Plugs = next;
@@ -133,7 +130,7 @@ internal sealed partial class PartsEditor
             Config.Save();
     }
 
-    /// <summary> One plug. Returns true when it should be removed. </summary>
+    /// <summary> One plug. </summary>
     private bool DrawPlug(PlugSetup plug, SceneMember? sceneMember, Func<List<string>> bones, int index)
     {
         if (!ImGui.CollapsingHeader($"Plug: {plug.Name}###header"))
@@ -158,7 +155,6 @@ internal sealed partial class PartsEditor
 
         ImGui.TextColored(Theme.Muted, "Chain bones from base to tip, separated by commas.");
 
-        // What the engine made of it, when the character is in the scene and Entwine is on.
         if (sceneMember != null && Config.Enabled && index < sceneMember.Runtime.Plugs.Count && ReferenceEquals(sceneMember.Runtime.Plugs[index].Setup, plug))
         {
             var state = sceneMember.Runtime.Plugs[index];
@@ -189,7 +185,7 @@ internal sealed partial class PartsEditor
         return remove;
     }
 
-    /// <summary> One socket. Returns true when it should be removed. </summary>
+    /// <summary> One socket. </summary>
     private bool DrawSocket(SocketSetup socket, SceneMember? sceneMember, Func<List<string>> bones, int index)
     {
         if (!ImGui.CollapsingHeader($"Socket: {socket.Name}###header"))
@@ -262,7 +258,7 @@ internal sealed partial class PartsEditor
         return remove;
     }
 
-    /// <summary> One hand. Returns true when it should be removed. </summary>
+    /// <summary> One hand. </summary>
     private bool DrawHand(HandSetup hand, SceneMember? sceneMember, Func<List<string>> bones, int index)
     {
         if (!ImGui.CollapsingHeader($"Hand: {hand.Name}###header"))
@@ -313,7 +309,7 @@ internal sealed partial class PartsEditor
         return remove;
     }
 
-    /// <summary> The spot where a part takes hold, as three numbers. It is marked on the body while the mouse is on them. </summary>
+    /// <summary> The spot where a part takes hold, as three numbers. </summary>
     private void SpotField(object part, Vector3 offset, Action<Vector3> set, string help)
     {
         var limit = new Vector3(CharacterSetup.SpotLimit);

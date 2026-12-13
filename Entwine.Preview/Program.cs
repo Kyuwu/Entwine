@@ -22,19 +22,15 @@ internal static class Program
             return 2;
         }
 
-        // Dalamud's libraries stay where Dalamud keeps them. This has to be in place before any of them is
-        // touched, which is why the real work sits in another method.
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
             var file = Path.Combine(dalamud, name.Name + ".dll");
             return File.Exists(file) ? context.LoadFromAssemblyPath(file) : null;
         };
 
-        // "acts" alone: only the checks of what hands do between two whole plugins, without the pictures.
         if (args.Length > 0 && args[0] == "acts")
             return RunActs();
 
-        // "mouse <folder>": only the checks of the mouse on a body, with their pictures.
         if (args.Length > 0 && args[0] == "mouse")
         {
             var folder = args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "shots");
@@ -42,8 +38,6 @@ internal static class Program
             return RunMouse(folder, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
         }
 
-        // "look <folder>": only intimate mode: who sets the animations' speed, the look, the menu, the mode played
-        // through the whole plugin and between two of them, their checks and their pictures.
         if (args.Length > 0 && args[0] == "look")
         {
             var folder = args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "shots");
@@ -51,7 +45,6 @@ internal static class Program
             return RunLook(folder, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
         }
 
-        // "scene <folder>": only intimate mode played through the whole plugin, with its pictures.
         if (args.Length > 0 && args[0] == "scene")
         {
             var folder = args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "shots");
@@ -59,49 +52,36 @@ internal static class Program
             return RunScene(folder, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
         }
 
-        // "speed" alone: only the checks of who sets the animations' speed, on made-up memory. No pictures.
         if (args.Length > 0 && args[0] == "speed")
             return RunSpeed();
 
-        // "sync" alone: only the checks of Sync: who reads and sets where a body is in its loop, on made-up memory, and
-        // Sync in the whole plugin with intimate mode and adult content off. No pictures.
         if (args.Length > 0 && args[0] == "sync")
             return RunSync();
 
-        // "lineup" alone: only the checks of Line up through the whole plugin, and between two of them. No pictures.
         if (args.Length > 0 && args[0] == "lineup")
             return RunLineUpChecks();
 
-        // "together" alone: only the checks of Sync and Line up together between two whole plugins. No pictures; the
-        // ones through the windows of one plugin are with the pictures (ENTWINE_ONLY=together).
         if (args.Length > 0 && args[0] == "together")
             return RunTogetherChecks();
 
-        // "traffic [seconds] [acts]": how much two paired plugins ask of the mailbox while nobody presses anything.
         if (args.Length > 0 && args[0] == "traffic")
             return PairingChecks.RunTrafficProbe(args);
 
-        // "actprobe [write ms] [read ms] [poll]": how much of an evening of clicking gets from one plugin to the other, by kind.
         if (args.Length > 0 && args[0] == "actprobe")
             return RunProbe(args);
 
-        // "opprobe <what>": probes of what the parts around the engine cost; see OpProbe.
         if (args.Length > 0 && args[0] == "opprobe")
             return RunOpProbe(args, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
 
-        // "part NAMES <folder>": some parts of the whole run, as the whole run starts them side by side (see RunSideBySide).
         if (args.Length > 2 && args[0] == "part")
         {
             Directory.CreateDirectory(args[2]);
             return RunParts(args[1].Split(','), args[2], dalamud, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
         }
 
-        // "around": only the checks of what was made cheaper around the engine (saving, the log, names, warm-up).
         if (args.Length > 0 && args[0] == "around")
             return RunAround();
 
-        // The whole run: every check that needs the whole plugin, then every picture. Its parts run side by side in a
-        // few processes of this program; "serial" after the folder runs them one after another in this one, as before.
         var output = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "shots");
         Directory.CreateDirectory(output);
         return args.Contains("serial")
@@ -117,7 +97,6 @@ internal static class Program
         return failed > 0 ? 1 : 0;
     }
 
-    // What a process that runs some parts prints for the one that started it, besides PairingChecks.PartBegins.
     private const string CheckTally = "\u0001checks ";
     private const string MouseTally = "\u0001mouse ";
     private const string ShotsTally = "\u0001shots ";
@@ -192,10 +171,6 @@ internal static class Program
         return 0;
     }
 
-    // Which parts run together in one process, by how long they take: the longest scenario by itself (about 55 s,
-    // which is how long the whole run takes), the pictures (about 45 s), the two next longest scenarios with the short
-    // one of pairing as under Wine (about 55 s), and everything else (about 25 s). Within a process the parts keep
-    // the order of the whole run.
     private static readonly string[][] Together =
     [
         ["spoof"],
@@ -204,10 +179,7 @@ internal static class Program
         ["pairs", "online", "stroke", "paircompanions", "settings", "around", "mouse", "intimate", "idle", "speed", "sync"],
     ];
 
-    /// <summary>
-    /// The whole run with its parts side by side. Every line is printed as the one-after-another run prints it, part
-    /// by part in the same order, with the same summary lines; the pictures are the same files.
-    /// </summary>
+    /// <summary> The whole run with its parts side by side. </summary>
     private static int RunSideBySide(string output, bool times)
     {
         var program = Environment.ProcessPath!;
@@ -294,7 +266,6 @@ internal static class Program
 
         Task.WaitAll(running);
 
-        // A process that ended before it said how its parts went: that is a failure, whatever it had printed.
         for (var i = 0; i < Together.Length; i++)
         {
             var parts = Together[i];
@@ -385,11 +356,9 @@ internal static class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int Run(string output, string dalamud, string fonts)
     {
-        // The preview is not the plugin and has no version of its own: it stands for the newest one in "What's new".
         if (Entwine.Changelog.Versions.Count > 0)
             Entwine.Changelog.Running = Entwine.Changelog.Versions[0].Number;
 
-        // First the checks that need the whole plugin put together, then the pictures.
         var failed = PairingChecks.Run();
         failed += PairingChecks.RunMouse(output, fonts);
         failed += PairingChecks.RunIntimate(output, fonts);

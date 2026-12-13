@@ -3,98 +3,190 @@ using System.Collections.Generic;
 
 namespace Entwine.Sound;
 
-/// <summary>
-/// Stand-in sounds, made here from noise and tones, for while no mod gives its own: a plap, a wet one for a mouth, and
-/// a gush for each pulse of a climax. A few of each, a little different, so they do not sound the same every time. No
-/// files, no recordings: nothing of anyone else's.
-/// </summary>
+/// <summary> Entwine's own sounds, made here from noise, tones and bubbles: a plap of skin on skin, a wet gulp for a mouth, and a spurt for each pulse of a climax. </summary>
 internal static class SoundSynth
 {
     public const int Rate = 48000;
 
-    /// <summary> Short knocks of skin on skin: a soft thump under a slap of noise. </summary>
-    public static List<SoundClip> Plaps() => Make(4, 101, (random, k) => Plap(random, 1f + 0.06f * k));
+    /// <summary> The sounds of one kind. </summary>
+    public static List<SoundClip> Make(SoundKind kind) => kind switch
+    {
+        SoundKind.Plap => Plaps(),
+        SoundKind.Mouth => Mouth(),
+        _ => Cum(),
+    };
 
-    /// <summary> Wet sounds for a mouth: noise that opens and closes, with a little wobble. </summary>
-    public static List<SoundClip> Mouth() => Make(3, 202, (random, k) => Wet(random, 0.22f + 0.03f * k));
+    /// <summary> Skin on skin: two quick slaps of noise a few milliseconds apart, a low thud under them, a little wet. </summary>
+    public static List<SoundClip> Plaps() => Make(6, 101, Plap, 1f);
 
-    /// <summary> A gush for a pulse of a climax: low, bubbly, longer. </summary>
-    public static List<SoundClip> Cum() => Make(3, 303, (random, k) => Gush(random, 0.42f + 0.05f * k));
+    /// <summary> A mouth: a low gulp, then air and spit drawn in, with small bubbles. </summary>
+    public static List<SoundClip> Mouth() => Make(5, 202, Gulp, 0.7f);
 
-    private static List<SoundClip> Make(int count, int seed, Func<Random, int, float[]> make)
+    /// <summary> A pulse of a climax: a spurt that falls in pitch, a low squelch and many bubbles, then a drip or two. </summary>
+    public static List<SoundClip> Cum() => Make(4, 303, Spurt, 0.85f);
+
+    private static List<SoundClip> Make(int count, int seed, Func<Random, float[]> make, float level)
     {
         var clips = new List<SoundClip>();
         var random = new Random(seed);
         for (var k = 0; k < count; k++)
-            clips.Add(new SoundClip(make(random, k), 1, Rate));
+            clips.Add(new SoundClip(Finish(make(random), level), 1, Rate));
         return clips;
     }
 
-    private static float[] Plap(Random random, float pitch)
+    private static float[] Plap(Random random)
     {
-        var length = (int)(0.14f * Rate);
-        var samples = new float[length];
-        var low = 0f;
-        for (var i = 0; i < length; i++)
-        {
-            var t = i / (float)Rate;
-            var noise = (float)(random.NextDouble() * 2.0 - 1.0);
-            low += (noise - low) * 0.35f;
-            var slap = low * MathF.Exp(-t / 0.016f);
-            var thump = MathF.Sin(2f * MathF.PI * 105f * pitch * t) * MathF.Exp(-t / 0.035f);
-            samples[i] = 0.75f * slap + 0.55f * thump;
-        }
+        var pitch = Between(random, 0.88f, 1.14f);
+        var samples = new float[(int)(0.22f * Rate)];
 
-        return Normalise(samples, 0.8f);
+        Noise(samples, random, 0f, 0.09f, 1300f * pitch, 950f * pitch, 1.1f, 0.0005f, 0.02f, 1f);
+        Noise(samples, random, Between(random, 0.006f, 0.011f), 0.1f, 850f * pitch, 650f * pitch, 1f, 0.001f, 0.03f, 0.65f);
+
+        Noise(samples, random, 0f, 0.03f, 3800f, 3200f, 1.3f, 0.0003f, 0.005f, 0.18f);
+        Tone(samples, 0f, 190f * pitch, 95f, 0.026f, 0.28f);
+        Noise(samples, random, 0.002f, 0.24f, 380f * pitch, 280f * pitch, 0.9f, 0.003f, 0.045f, 0.5f);
+
+        var bubbles = 2 + random.Next(3);
+        for (var k = 0; k < bubbles; k++)
+            Bubble(samples, Between(random, 0.008f, 0.05f), Between(random, 700f, 2200f), Between(random, 0.06f, 0.14f));
+        return samples;
     }
 
-    private static float[] Wet(Random random, float seconds)
+    private static float[] Gulp(Random random)
     {
-        var length = (int)(seconds * Rate);
-        var samples = new float[length];
-        var low = 0f;
-        for (var i = 0; i < length; i++)
+        var pitch = Between(random, 0.85f, 1.2f);
+        var seconds = Between(random, 0.28f, 0.36f);
+        var samples = new float[(int)(seconds * Rate)];
+
+        Tone(samples, 0f, 420f * pitch, 190f * pitch, 0.028f, 0.6f);
+        Bubble(samples, 0.004f, Between(random, 340f, 480f) * pitch, 0.5f);
+        Noise(samples, random, 0f, 0.05f, 1500f, 900f, 0.8f, 0.001f, 0.012f, 0.3f);
+
+        Noise(samples, random, 0.02f, seconds - 0.02f, 520f * pitch, 1500f * pitch, 0.3f, 0.05f, seconds * 0.38f, 0.6f, flutter: 0.5f);
+        Noise(samples, random, 0.02f, seconds - 0.02f, 2400f, 3200f, 0.6f, 0.06f, seconds * 0.3f, 0.15f, flutter: 0.7f);
+
+        var bubbles = 10 + random.Next(7);
+        for (var k = 0; k < bubbles; k++)
         {
-            var t = i / (float)Rate;
-            var share = t / seconds;
-            var noise = (float)(random.NextDouble() * 2.0 - 1.0);
-            var open = 0.05f + 0.25f * MathF.Sin(MathF.PI * share);
-            low += (noise - low) * open;
-            var envelope = MathF.Sin(MathF.PI * share) * (0.7f + 0.3f * MathF.Sin(2f * MathF.PI * 28f * t));
-            samples[i] = low * envelope;
+            var at = Between(random, 0.02f, seconds * 0.8f);
+            Bubble(samples, at, Log(random, 600f, 3200f), Between(random, 0.1f, 0.3f) * (1f - 0.7f * at / seconds));
         }
 
-        return Normalise(samples, 0.6f);
+        if (random.Next(2) == 0)
+            Bubble(samples, seconds * 0.82f, Between(random, 800f, 1200f), 0.3f);
+        return samples;
     }
 
-    private static float[] Gush(Random random, float seconds)
+    private static float[] Spurt(Random random)
     {
-        var length = (int)(seconds * Rate);
-        var samples = new float[length];
-        var low = 0f;
-        var bubbles = 3 + random.Next(2);
-        for (var i = 0; i < length; i++)
+        var pitch = Between(random, 0.9f, 1.15f);
+        var seconds = Between(random, 0.55f, 0.7f);
+        var samples = new float[(int)(seconds * Rate)];
+
+        Noise(samples, random, 0f, 0.45f, 2600f * pitch, 700f * pitch, 0.6f, 0.012f, 0.12f, 0.7f, flutter: 0.3f);
+        Noise(samples, random, 0f, 0.4f, 260f * pitch, 180f * pitch, 0.7f, 0.008f, 0.09f, 0.4f);
+        Tone(samples, 0f, 120f * pitch, 70f, 0.05f, 0.25f);
+
+        var bubbles = 36 + random.Next(14);
+        for (var k = 0; k < bubbles; k++)
         {
-            var t = i / (float)Rate;
-            var share = t / seconds;
-            var noise = (float)(random.NextDouble() * 2.0 - 1.0);
-            low += (noise - low) * 0.08f;
-            var bubble = 0.55f + 0.45f * MathF.Sin(2f * MathF.PI * bubbles * share * share);
-            var fall = MathF.Sin(2f * MathF.PI * (70f - 25f * share) * t) * 0.35f;
-            var envelope = MathF.Min(1f, share * 12f) * MathF.Exp(-share * 2.2f);
-            samples[i] = (low * bubble + fall) * envelope;
+            var at = 0.015f - 0.15f * MathF.Log(1f - (float)random.NextDouble() * 0.96f);
+            if (at >= seconds - 0.05f)
+                continue;
+
+            var share = at / seconds;
+            Bubble(samples, at, Log(random, 500f, 4000f) * (1f - 0.4f * share), Between(random, 0.08f, 0.3f) * MathF.Exp(-at / 0.25f));
         }
 
-        return Normalise(samples, 0.7f);
+        var drips = 1 + random.Next(2);
+        for (var k = 0; k < drips; k++)
+            Bubble(samples, Between(random, 0.6f, 0.85f) * seconds, Between(random, 900f, 1800f), 0.2f);
+        return samples;
     }
 
-    private static float[] Normalise(float[] samples, float peak)
+    /// <summary> Adds noise let through one band, whose middle goes from <paramref name="from"/> to <paramref name="to"/> Hz over <paramref name="seconds"/>. </summary>
+    private static void Noise(float[] samples, Random random, float start, float seconds, float from, float to, float width, float attack, float decay, float gain, float flutter = 0f)
+    {
+        var first = (int)(start * Rate);
+        var count = Math.Min((int)(seconds * Rate), samples.Length - first);
+        if (count <= 0)
+            return;
+
+        var burst = new float[count];
+        var (low, band, slow, most) = (0f, 0f, 0f, 1e-6f);
+        for (var i = 0; i < count; i++)
+        {
+            var t = i / (float)Rate;
+            var share = i / (float)Math.Max(count - 1, 1);
+            var middle = from * MathF.Pow(to / from, share);
+            var f = 2f * MathF.Sin(MathF.PI * MathF.Min(middle, Rate / 6.5f) / Rate);
+            var noise = (float)(random.NextDouble() * 2.0 - 1.0);
+            low += f * band;
+            band += f * (noise - low - width * band);
+
+            slow += ((float)(random.NextDouble() * 2.0 - 1.0) - slow) * 0.004f;
+            var uneven = 1f + flutter * Math.Clamp(slow * 14f, -1f, 1f);
+            var envelope = MathF.Min(1f, t / attack) * MathF.Exp(-t / decay) * MathF.Min(1f, (count - i) / (0.004f * Rate));
+            burst[i] = band * envelope * uneven;
+            most = MathF.Max(most, MathF.Abs(burst[i]));
+        }
+
+        for (var i = 0; i < count; i++)
+            samples[first + i] += burst[i] * (gain / most);
+    }
+
+    /// <summary> Adds a low tone that falls from one pitch to another as it dies away: the thud of something soft. </summary>
+    private static void Tone(float[] samples, float start, float from, float to, float decay, float gain)
+    {
+        var first = (int)(start * Rate);
+        var count = Math.Min((int)(decay * 7f * Rate), samples.Length - first);
+        var phase = 0f;
+        for (var i = 0; i < count; i++)
+        {
+            var t = i / (float)Rate;
+            var pitch = to + (from - to) * MathF.Exp(-t / (decay * 0.6f));
+            phase += 2f * MathF.PI * pitch / Rate;
+            samples[first + i] += MathF.Sin(phase) * MathF.Min(1f, t / 0.002f) * MathF.Exp(-t / decay) * gain;
+        }
+    }
+
+    /// <summary> Adds one bubble of air in something wet: a tone that rises a little while it dies away, the faster the higher it is. </summary>
+    private static void Bubble(float[] samples, float start, float pitch, float gain)
+    {
+        var first = (int)(start * Rate);
+        var damping = 0.13f * pitch + 0.0072f * MathF.Pow(pitch, 1.5f);
+        var count = Math.Min((int)(6.9f / damping * Rate), samples.Length - first);
+        var phase = 0f;
+        for (var i = 0; i < count; i++)
+        {
+            var t = i / (float)Rate;
+            phase += 2f * MathF.PI * pitch * (1f + 0.1f * damping * t) / Rate;
+            samples[first + i] += MathF.Sin(phase) * MathF.Min(1f, t / 0.0006f) * MathF.Exp(-damping * t) * gain;
+        }
+    }
+
+    /// <summary> Rounds the loudest peaks off, brings the whole to one loudness, and lets the end die away. </summary>
+    private static float[] Finish(float[] samples, float level)
     {
         var most = 1e-6f;
         foreach (var s in samples)
             most = MathF.Max(most, MathF.Abs(s));
+
+        var fade = Math.Min(samples.Length, (int)(0.012f * Rate));
         for (var i = 0; i < samples.Length; i++)
-            samples[i] *= peak / most;
+        {
+            var end = MathF.Min(1f, (samples.Length - 1 - i) / (float)fade);
+            samples[i] = MathF.Tanh(1.6f * samples[i] / most) / MathF.Tanh(1.6f) * Peak * level * end;
+        }
+
         return samples;
     }
+
+    /// <summary> As loud as the loudest sample of the loudest kind is. </summary>
+    public const float Peak = 0.8f;
+
+    private static float Between(Random random, float from, float to) => from + (to - from) * (float)random.NextDouble();
+
+    /// <summary> A pitch between two, as likely low as high to the ear. </summary>
+    private static float Log(Random random, float from, float to) => from * MathF.Pow(to / from, (float)random.NextDouble());
 }

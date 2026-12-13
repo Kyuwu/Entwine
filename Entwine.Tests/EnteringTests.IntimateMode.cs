@@ -11,13 +11,7 @@ using Entwine.Intimate;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Intimate mode on the made-up skeletons, for looking at: "intimate [part]" prints what the climax and the bodies do,
-/// in numbers. Parts: timeline, pump (the swelling bone by bone and each pulse on both bodies), rock, step, structs,
-/// "plugskin FILE.mdl" for how much of a real model's skin the plug's bones carry, and "chart FOLDER" for the two
-/// pictures (EnteringTests.ClimaxChart.cs). "intimate checks" runs the checks of all this (EnteringTests.Climax.cs).
-/// Here too: the two bodies and the couple those checks run on.
-/// </summary>
+/// <summary> Intimate mode on the made-up skeletons, for looking at: "intimate [part]" prints what the climax and the bodies do, in numbers. </summary>
 internal static partial class EnteringTests
 {
     private static string F(float value, string format = "F2") => value.ToString(format, CultureInfo.InvariantCulture);
@@ -28,7 +22,6 @@ internal static partial class EnteringTests
         var part = at + 1 < args.Length ? args[at + 1] : "all";
         if (part == "checks")
         {
-            // The checks of the climax on bodies by themselves: "intimate checks", and "all" to list what passes.
             var only = new T { ShowPasses = args.Contains("all") };
             RunClimax(only);
             Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
@@ -50,9 +43,9 @@ internal static partial class EnteringTests
             WriteClimaxCharts(args[at + 2]);
         if (part == "plugskin" && at + 2 < args.Length)
             ProbePlugSkin(args[at + 2]);
+        if (part == "rim" && at + 2 < args.Length)
+            RimProbe.Run(args[(at + 2)..]);
     }
-
-    // ---- the timeline, as numbers ----
 
     private static void ProbeTimeline()
     {
@@ -72,8 +65,6 @@ internal static partial class EnteringTests
         Console.WriteLine($"breath after, degrees of chest rise at its top: {string.Join(", ", new[] { 1f, 3f, 6f, 10f, 15f, 20f, 25f }.Select(a => $"{a:F0} s {F(Climax.BreathTurn * DeformMath.SmoothStep(0f, 0.6f, a) * MathF.Exp(-a / Climax.BreathFades) * (1f - DeformMath.SmoothStep(22f, 30f, a)))}"))}");
         Console.WriteLine();
     }
-
-    // ---- two bodies ----
 
     /// <summary> <see cref="PlugBody"/> with the face of <see cref="RueBody"/>, so the body whose plug is in has a face to make; and with arms, for holding hands. </summary>
     private static FakeCharacter PlugBodyWithFace(Vector3 position, float yaw, bool arms = false)
@@ -118,11 +109,7 @@ internal static partial class EnteringTests
         return new FakeCharacter(position, yaw, 1f, main, face);
     }
 
-    /// <summary>
-    /// Aria, whose plug it is, and Brio, whom it is in, with intimate mode run as the plugin runs it: each frame the
-    /// state is stepped with what the bridge makes of what the engine saw the frame before, and the bridge hands the
-    /// bodies what they are to show. Brio is the user's own body unless <c>ownGives</c>.
-    /// </summary>
+    /// <summary> Aria, whose plug it is, and Brio, whom it is in, with intimate mode run as the plugin runs it. </summary>
     private sealed class Couple : IDisposable
     {
         public readonly World World = new() { Reactions = true };
@@ -252,8 +239,6 @@ internal static partial class EnteringTests
         }
     }
 
-    // ---- what the bodies do, pulse by pulse ----
-
     private static void ProbePump()
     {
         Console.WriteLine("== pump (60 fps; Aria's six-bone plug 15 cm long, about 11 cm of it in Brio, both holding still) ==");
@@ -264,7 +249,6 @@ internal static partial class EnteringTests
         var link = LinkEngine.IntimateLinkOf(c.B);
         Console.WriteLine($"intimate mode on: {c.State.Active} after {F(c.State.Watch.For)} s of it, with {(c.State.Partner as Member)?.Label}; Brio gives: {c.State.Gives}; in {F(link.Depth * 100f, "F1")} cm ({F(link.Share * 100f, "F0")} % of the plug)");
 
-        // As it is before the climax: what everything is measured against.
         var e = c.B.Sockets[0].Enter;
         float OpenNow() => Spread(c.Taker, "iv_inshin_l", "iv_inshin_r") * LinkEngine.SideEdgeCarry * 1000f;
         float Belly() => Vector3.Dot(c.Taker.Now("iv_fukubu_phys").Pos - c.Taker.Rest("iv_fukubu_phys").Pos, Vector3.UnitZ) * 1000f;
@@ -277,13 +261,11 @@ internal static partial class EnteringTests
         c.State.Press(IntimateButton.Climax, c.Micros);
         var pressed = c.Seconds;
 
-        // The build-up.
         c.Run(Climax.Lead + Climax.BuildFor - 0.02f, dt);
         Console.WriteLine($"end of build-up ({F((float)(c.Seconds - pressed))} s after the press): speed x{F(c.State.Speed)}, plug {F((c.Girth(2) - 1f) * 100f, "F1")} % thicker, back {F(Turned(c.Taker, "j_sebo_b"), "F1")} deg, "
                           + $"Brio's lids {F(-FaceMoved(c.Taker, "j_f_mabup_01_l").Y * 1000f, "F1")} mm down, eyes {F(TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1), "F1")} deg up, jaw {F(TurnedAgainst(c.Taker, "j_f_ago", "j_f_face", 1), "F1")} deg; "
                           + $"Aria's lids {F(-FaceMoved(c.Giver, "j_f_mabup_01_l").Y * 1000f, "F1")} mm down, jaw {F(TurnedAgainst(c.Giver, "j_f_ago", "j_f_face", 1), "F1")} deg; trembling {F(c.B.React.Excite)}");
 
-        // The pulses: the swelling bone by bone through the first, and each pulse's most.
         var rows = new List<string>();
         var peaks = new Dictionary<int, (float[] Girth, float Hips, float Depth, float Spread, float Belly, float Bulge, float Arch, float Shiver, float Lid, float Eye, float Jaw, float GiverLid, float GiverJaw, float Fill)>();
         var soundAt = new List<float>();
@@ -313,7 +295,6 @@ internal static partial class EnteringTests
             p.Fill = e.Fill;
             peaks[now.Pulse] = p;
 
-            // The frame just played was stepped a frame's time before where the clock is now.
             if (lastTau < Climax.TipAt && now.PulseTau >= Climax.TipAt)
                 soundAt.Add((float)(c.Seconds - pressed) - dt);
             lastTau = now.PulseTau;
@@ -339,11 +320,9 @@ internal static partial class EnteringTests
         Console.WriteLine($"faces at the first pulse: Brio lids {F(first.Lid, "F1")} mm down, eyes {F(first.Eye, "F1")} deg up, jaw {F(first.Jaw, "F1")} deg; Aria lids {F(first.GiverLid, "F1")} mm down, jaw {F(first.GiverJaw, "F1")} deg");
         Console.WriteLine($"the swelling at the tip, seconds after the press (the first frame at 60 fps): {string.Join(", ", soundAt.Select(s => F(s)))}; to the millisecond: {string.Join(", ", Climax.PulseAt.Select(p => F(Climax.Lead + Climax.BuildFor + p + Climax.TipAt, "F3")))}");
 
-        // Afterwards.
         var afterBegan = pressed + Climax.Lead + Climax.BuildFor + Climax.ClimaxFor;
         foreach (var wait in new[] { 1f, 3f, 5f, 10f, 20f })
         {
-            // The breath's own rise and fall around that moment: the most and the least the back is turned.
             c.Run(wait - 0.75f - (float)(c.Seconds - afterBegan), dt);
             float high = 0f, low = 1000f;
             c.Run(0.75f, dt, () => (high, low) = (MathF.Max(high, Turned(c.Taker, "j_sebo_b")), MathF.Min(low, Turned(c.Taker, "j_sebo_b"))));
@@ -357,14 +336,11 @@ internal static partial class EnteringTests
         c.Run(3f, dt);
         Console.WriteLine($"3 s after \"Again\": phase {c.State.Now.Phase}, speed x{F(c.State.Speed)}, climax may be pressed: {c.State.Now.MayClimax}");
 
-        // Out, and intimate mode over: everything back as the animation has it.
         c.GlideTo(0.04f, 0.40f, 1.5f, dt);
         c.Run(IntimateWatch.EndAfter + 3f, dt);
         Console.WriteLine($"out again: intimate mode on {c.State.Active} ({c.State.Watch.Why}), shown {F(c.State.Shown)}; both poses untouched: {c.Giver.PoseIsUntouched(out var whyA)} {whyA} / {c.Taker.PoseIsUntouched(out var whyB)} {whyB}");
         Console.WriteLine();
     }
-
-    // ---- no looping animation: the pace sets Entwine's own rocking ----
 
     private static void ProbeRock()
     {
@@ -377,7 +353,6 @@ internal static partial class EnteringTests
         var e = c.B.Sockets[0].Enter;
         for (var presses = 0; presses < 5; presses++)
         {
-            // From the slowest pace up: pressed down to it first.
             if (presses == 0)
             {
                 for (var k = 0; k < 4; k++)
@@ -427,8 +402,6 @@ internal static partial class EnteringTests
         Console.WriteLine();
     }
 
-    // ---- two loops in step ----
-
     private static void ProbeLoopStep()
     {
         Console.WriteLine("== two looping animations brought in step by speed alone (a loop of 4.0 s, as the pose mod's; the one that follows trims its speed by at most 25 %) ==");
@@ -457,11 +430,8 @@ internal static partial class EnteringTests
             Console.WriteLine($"{fps:F0} fps: {string.Join("; ", said)}");
         }
 
-        // Loops not made for each other are left alone.
         Console.WriteLine($"loops of 4.00 and 4.02 s count as made for each other: {LoopStep.Trim(1f, 4f, 0.5f, 4.02f) != 1f}; of 4.0 and 3.5 s: {LoopStep.Trim(1f, 4f, 0.5f, 3.5f) != 1f}");
 
-        // Across two screens: the one that follows hears where the other's loop is once a second, as a byte, some
-        // 150 ms later than the mailbox can tell, and trims its own by at most 10 %.
         {
             const float length = 4f, dt = 1f / 60f, pace = 1f, unknown = 0.15f;
             float lead = 0.7f, follow = 2.9f, heard = 0f, heardAt = -10f, t = 0f, settled = -1f, worstAfter = 0f;
@@ -469,13 +439,11 @@ internal static partial class EnteringTests
             {
                 if (t - heardAt >= 1f)
                 {
-                    // What was written 'unknown' ago, to the nearest 256th of the loop.
                     var then = ((lead - unknown * pace) % length + length) % length;
                     heard = MathF.Round(then / length * 256f) % 256f / 256f * length;
                     heardAt = t;
                 }
 
-                // Where the lead is believed to be now: what was heard, played on at the pace.
                 var believed = (heard + (t - heardAt) * pace) % length;
                 var ahead = LoopStep.Ahead(believed, follow, length);
                 var trim = MathF.Abs(ahead) < 0.05f ? 1f : 1f + Math.Clamp(ahead / LoopStep.TrimFullAt, -1f, 1f) * 0.10f;
@@ -494,8 +462,6 @@ internal static partial class EnteringTests
 
         Console.WriteLine();
     }
-
-    // ---- where the game keeps an animation's speed and time ----
 
     private static void ProbeStructs()
     {
@@ -541,8 +507,6 @@ internal static partial class EnteringTests
         Console.WriteLine();
     }
 
-    // ---- how much of a real model's skin the plug's bones carry ----
-
     private static void ProbePlugSkin(string path)
     {
         Console.WriteLine($"== the plug's bones on a real model: {Path.GetFileName(path)} ==");
@@ -558,7 +522,6 @@ internal static partial class EnteringTests
         var below = new[] { "iv_kougan_l", "iv_kougan_r" };
         Console.WriteLine($"{model.VertexCount} vertices in {model.Meshes.Length} meshes, {model.Bones.Length} bones; of the plug's: {string.Join(", ", chain.Concat(soft).Concat(below).Where(b => model.Bones.Contains(b)))}");
 
-        // Every vertex a chain bone carries at all: how much of it the chain carries together, and which bone most.
         var points = new List<(Vector3 At, float OnChain, int Most, float MostWeight, float[] Each)>();
         foreach (var mesh in model.Meshes)
         {
@@ -592,7 +555,6 @@ internal static partial class EnteringTests
             return;
         }
 
-        // The plug's own line: through the middles of the skin each bone carries most, first to last.
         var middles = new Vector3[chain.Length];
         var counts = new int[chain.Length];
         foreach (var p in points.Where(p => p.OnChain > 0.9f))
@@ -621,8 +583,6 @@ internal static partial class EnteringTests
             Console.WriteLine($"  {chain[i],-14}  {mine.Count,6}                     {F(mine.Average(p => p.OnChain) * 100f, "F0"),4} %               {F(mine.Average(p => p.MostWeight) * 100f, "F0"),4} %                 {F(radii.Average(), "F1"),5} / {F(radii.Max(), "F1"),5}              {F(mine.Average(p => Vector3.Dot(p.At - origin, axis)) * 1000f, "F0"),5}");
         }
 
-        // What a swelling of 22 % on one bone does to the skin: each vertex goes out by its distance from the line
-        // times that bone's share of it. And on all of them at once, as at the top of the first pulse (32 %).
         for (var i = 0; i < chain.Length; i++)
         {
             var share = points.Sum(p => p.Each[i]);
@@ -637,6 +597,43 @@ internal static partial class EnteringTests
             Console.WriteLine($"  the whole chain {more * 100f:F0} % wider: the shaft's skin goes out {F(shaft.Average(p => p.Across * p.OnChain * more), "F1")} mm on average, {F(shaft.Max(p => p.Across * p.OnChain * more), "F1")} mm at the most");
         var below2 = model.Bones.Where(b => below.Contains(b)).ToList();
         Console.WriteLine($"  bones below the base on this model: {(below2.Count > 0 ? string.Join(", ", below2) : "none")}");
+
+        foreach (var name in below2.Append("both"))
+        {
+            var (sum, total, low, high, count) = (Vector3.Zero, 0f, new Vector3(float.MaxValue), new Vector3(float.MinValue), 0);
+            foreach (var mesh in model.Meshes)
+            {
+                for (var v = 0; v < mesh.Positions.Length; v++)
+                {
+                    var weight = 0f;
+                    for (var k = 0; k < mesh.Influences; k++)
+                    {
+                        var bone = mesh.BoneOf[v * mesh.Influences + k];
+                        if (bone != MdlGeometry.NoBone && bone < model.Bones.Length && (name == "both" ? below.Contains(model.Bones[bone]) : model.Bones[bone] == name))
+                            weight += mesh.Weights[v * mesh.Influences + k] / 255f;
+                    }
+
+                    if (weight <= 0f)
+                        continue;
+
+                    sum += mesh.Positions[v] * weight;
+                    total += weight;
+                    if (weight >= 0.5f)
+                    {
+                        (low, high) = (Vector3.Min(low, mesh.Positions[v]), Vector3.Max(high, mesh.Positions[v]));
+                        count++;
+                    }
+                }
+            }
+
+            if (total > 0f && count > 0)
+            {
+                var (middle, size) = (sum / total, (high - low) * 1000f);
+                Console.WriteLine($"  {name}: {F(total, "F0")} vertices' worth of skin, its middle at ({F(middle.X * 1000f, "F0")}, {F(middle.Y * 1000f, "F0")}, {F(middle.Z * 1000f, "F0")}) mm; what it carries by half or more ({count} vertices) is {F(size.X, "F0")} wide, {F(size.Y, "F0")} high and {F(size.Z, "F0")} deep, from ({F(low.X * 1000f, "F0")}, {F(low.Y * 1000f, "F0")}, {F(low.Z * 1000f, "F0")}) to ({F(high.X * 1000f, "F0")}, {F(high.Y * 1000f, "F0")}, {F(high.Z * 1000f, "F0")})");
+            }
+        }
+
+        Console.WriteLine($"  the base of the chain: the first bone's skin has its middle at ({F(origin.X * 1000f, "F0")}, {F(origin.Y * 1000f, "F0")}, {F(origin.Z * 1000f, "F0")}) mm, the chain runs along ({F(axis.X, "F2")}, {F(axis.Y, "F2")}, {F(axis.Z, "F2")})");
         Console.WriteLine();
     }
 }

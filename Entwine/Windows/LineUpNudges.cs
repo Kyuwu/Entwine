@@ -6,12 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// The line-up's nudges, the same in the intimate menu and under the Touch card's "In step" row: four rows (forward,
-/// sideways, height, turn), each its word, a button either side of where the partner is, and under them which screens
-/// draw it and Reset. A button held down nudges again after 0.4 s, 8 times a second. Everything comes from a
-/// <see cref="LineUpView"/>, and every press goes back through it; this keeps only which button is held.
-/// </summary>
+/// <summary> The line-up's nudges, the same in the intimate menu and under the Touch card's "In step" row. </summary>
 internal sealed class LineUpNudges
 {
     /// <summary> A held nudge goes again after this many seconds, then this often. </summary>
@@ -20,7 +15,7 @@ internal sealed class LineUpNudges
     /// <summary> For the offline preview's checks: where the middle of each nudge button was drawn last, two a row (left, right), and of Reset. </summary>
     public readonly Vector2[] NudgeAt = new Vector2[8];
 
-    /// <inheritdoc cref="NudgeAt"/>
+    /// <inheritdoc/>
     public Vector2 ResetAt;
 
     /// <summary> Where the last row was drawn: its top left corner and its height, for something drawn at its right end. </summary>
@@ -28,7 +23,6 @@ internal sealed class LineUpNudges
 
     public float RowHeight => 26f * S;
 
-    // The button held down (row x 2 + side), how long it has been, and how many times it went again.
     private int held = -1;
     private float heldFor;
     private int repeated;
@@ -55,8 +49,6 @@ internal sealed class LineUpNudges
             var labelSize = ImGui.CalcTextSize(label);
             list.AddText(new Vector2(row.X, MathF.Round(middle - labelSize.Y * 0.5f)), Theme.U32(Theme.Faint), label);
 
-            // The left button lowers the value and the right one raises it, but for the turn: the left one turns to
-            // the left, which is up.
             var leftWay = axis == LineUpAxis.Turn ? 1 : -1;
             var value = line.Offset.Of(axis);
             var leftAt = new Vector2(row.X + width - button * 2f - valueWidth, middle - button * 0.5f);
@@ -84,7 +76,6 @@ internal sealed class LineUpNudges
         if (!anyHeld)
             held = -1;
 
-        // The last row: which screens draw it, and the way back to the same spot.
         var last = origin + new Vector2(0f, LineUpView.Rows.Length * rowHeight + 4f * S);
         LastRowAt = last;
         var reach = line.Reach();
@@ -134,7 +125,7 @@ internal sealed class LineUpNudges
         return parts.Count == 0 ? "on your spot, facing your way" : string.Join(", ", parts);
     }
 
-    /// <summary> A nudge the way given would take the partner past where nudges may go. The turn goes round. </summary>
+    /// <summary> A nudge the way given would take the partner past where nudges may go. </summary>
     private static bool AtLimit(LineUpAxis axis, float value, int way)
     {
         var most = axis switch
@@ -146,10 +137,7 @@ internal sealed class LineUpNudges
         return value * way >= most - 0.0005f;
     }
 
-    /// <summary>
-    /// A small square button with an icon. True once when pressed down, and again while held: after
-    /// <see cref="RepeatAfter"/>, every <see cref="RepeatEvery"/>, at most once a frame. Dim and deaf when it cannot be pressed.
-    /// </summary>
+    /// <summary> A small square button with an icon. </summary>
     private bool Button(int id, FontAwesomeIcon icon, float size, bool can, string tooltip, ref bool anyHeld)
     {
         var min = ImGui.GetCursorScreenPos();

@@ -7,18 +7,12 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// How far round one arm's hand is turned about its forearm, and the forearm about its own length, frame by frame,
-/// counted on through half a turn and through whole turns: a hand that winds right round looks as it did when it is
-/// done, so no single frame shows it. Each is kept twice, as shown and as the animation has it.
-/// </summary>
+/// <summary> How far round one arm's hand is turned about its forearm, and the forearm about its own length, frame by frame, counted on through half a turn and through whole turns. </summary>
 internal sealed class TwistMeter
 {
     private readonly FakeCharacter body;
     private readonly string hand, lower, upper;
 
-    // The three bones as they were made, before anything moved: turns are counted from there, so how a bone's own
-    // axes happen to point plays no part.
     private readonly Quaternion handMade, lowerMade, upperMade;
     private readonly Vector3 alongMade;
 
@@ -64,8 +58,6 @@ internal sealed class TwistMeter
 
     private void Read(Quaternion hand, Quaternion lower, Quaternion upper, List<float> handRoll, List<float> forearmRoll)
     {
-        // Each joint as a turn of the child against the parent, both counted from how they were made: nothing at all as
-        // made, whatever the bones' own axes. Its part about the forearm's length is the roll.
         var atWrist = Quaternion.Normalize(lowerMade * Quaternion.Conjugate(lower) * hand * Quaternion.Conjugate(handMade));
         var atElbow = Quaternion.Normalize(upperMade * Quaternion.Conjugate(upper) * lower * Quaternion.Conjugate(lowerMade));
         Add(handRoll, About(atWrist, alongMade));
@@ -77,20 +69,12 @@ internal sealed class TwistMeter
         => list.Add(list.Count == 0 ? degrees : list[^1] + Wrapped(degrees - Wrapped(list[^1])));
 }
 
-/// <summary>
-/// Seen in the game (0.12.0.0): hands sometimes made a whole turn round while holding. Holds of every kind are played
-/// here, begun, kept, moved under and ended, and each arm's hand and forearm are watched with a <see cref="TwistMeter"/>
-/// for winding: turning further than <see cref="WindTravel"/> within a second beyond what the animation does, or
-/// ending up further round than <see cref="RightRound"/> from where the animation has it.
-/// </summary>
+/// <summary> Seen in the game (0.12.0.0): hands sometimes made a whole turn round while holding. </summary>
 internal static class TwistTests
 {
     private const float Degrees = 180f / MathF.PI;
 
-    /// <summary>
-    /// A hand turning about its forearm further than this within a second, beyond the animation's own turning, is
-    /// winding round, in degrees. Turning hands over from one arrangement to the other is half a turn.
-    /// </summary>
+    /// <summary> A hand turning about its forearm further than this within a second, beyond the animation's own turning, is winding round, in degrees. </summary>
     public const float WindTravel = 200f;
 
     /// <summary> A hand or forearm this far round from where the animation has it has gone right round, in degrees. </summary>
@@ -106,10 +90,7 @@ internal static class TwistTests
         /// <summary> Each wind found, spelled out. </summary>
         public readonly List<string> Winds = new();
 
-        /// <summary>
-        /// The most a hand (or forearm) turns within a second beyond the animation, the furthest one gets from where the
-        /// animation has it, and the most a hand turns in one frame beyond the animation (as at 60 frames a second).
-        /// </summary>
+        /// <summary> The most a hand (or forearm) turns within a second beyond the animation. </summary>
         public float MostTravel, MostFar, MostStep;
 
         /// <summary> The share of frames the first body held something with a hand. </summary>
@@ -159,8 +140,6 @@ internal static class TwistTests
                 result.Finite &= float.IsFinite(beyond[k]);
             }
 
-            // Fast: further within a second than a hand turns over, both as shown and beyond the animation. A hand the
-            // hold keeps still while the animation rolls it right round is a long way from the animation, and still.
             var (travel, from, to) = (0f, 0, 0);
             for (var k = 1; k < shown.Count; k++)
             {
@@ -179,7 +158,6 @@ internal static class TwistTests
             if (travel > WindTravel)
                 result.Winds.Add(string.Create(CultureInfo.InvariantCulture, $"{meter.Label}, {what}: {travel:F0} degrees within a second, frames {from} to {to}"));
 
-            // Far: right round from where the animation has it, however slowly it got there.
             var (far, at) = (0f, 0);
             for (var k = 0; k < beyond.Length; k++)
             {
@@ -192,8 +170,6 @@ internal static class TwistTests
                 result.Winds.Add(string.Create(CultureInfo.InvariantCulture, $"{meter.Label}, {what}: {far:F0} degrees round from the animation at frame {at}"));
         }
     }
-
-    // ---- the scenes ----
 
     internal enum Kind
     {
@@ -214,6 +190,9 @@ internal static class TwistTests
         public float ScaleB { get; init; } = 1f;
         public float Grab { get; init; } = 0.6f;
         public bool TurnAxes { get; init; }
+
+        /// <summary> Run on each body as it is made, before anything moves: what its animation does with it. </summary>
+        public Action<FakeCharacter>? Dress { get; init; }
         public Kind Kind { get; init; } = Kind.Hold;
     }
 
@@ -227,11 +206,12 @@ internal static class TwistTests
         }
         else
         {
-            // Bodies with places on them, as the checks of acts and placed hands have them.
             stage.One = FakeCharacter.WithPlug(Vector3.Zero, 0f, scene.ScaleA);
             stage.Two = FakeCharacter.Soft(scene.At, scene.Yaw, scene.ScaleB);
         }
 
+        scene.Dress?.Invoke(stage.One);
+        scene.Dress?.Invoke(stage.Two);
         if (scene.TurnAxes)
         {
             HoldSeatedTests.TurnBoneAxes(stage.One, 11);
@@ -279,7 +259,6 @@ internal static class TwistTests
             }
         }
 
-        // The movers remember the arms as they hang, so they are made before anything moves.
         foreach (var side in new[] { "r", "l" })
         {
             stage.Arm(stage.One, side);
@@ -352,8 +331,6 @@ internal static class TwistTests
         var scenes = new List<Scene>();
         var beside = new Vector3(-0.60f, 0f, 0f);
 
-        // Standing and seated, as the checks of a hold's look have them: taking hold, three seconds held, then the
-        // second body steps away and comes back, twice, and at the end goes for good.
         foreach (var c in HoldSeatedTests.Cases.Append(HoldSeatedTests.Circling))
         {
             var away = Vector3.Normalize(c.At.LengthSquared() > 1e-4f ? c.At : Vector3.UnitZ);
@@ -370,7 +347,6 @@ internal static class TwistTests
             }) { ScaleA = 0.95f });
         }
 
-        // Idling side by side and face to face, each pair of hands and both, bodies of several heights.
         foreach (var (sideA, sideB, at, yaw) in new[] { ("r", "l", beside, 0f), ("l", "r", -beside, 0f), ("l", "l", Around(30f, 0.45f), 180f), ("r", "r", Around(-30f, 0.45f), 180f), ("r", "l", Around(-20f, 0.5f), 180f), ("both", "both", Around(0f, 0.55f), 180f) })
         {
             foreach (var (scaleA, scaleB) in new[] { (1f, 1f), (1.1f, 0.85f), (0.85f, 1.1f) })
@@ -380,7 +356,6 @@ internal static class TwistTests
             }
         }
 
-        // The second body walks right round the first, arms swinging, facing along its way, the first, or one way throughout.
         foreach (var (sideA, sideB) in new[] { ("r", "l"), ("l", "r"), ("l", "l"), ("r", "r"), ("both", "both") })
         {
             foreach (var radius in new[] { 0.45f, 0.6f })
@@ -402,7 +377,6 @@ internal static class TwistTests
             }
         }
 
-        // Walking side by side, arms swinging, in and out of step.
         foreach (var (sideA, sideB, at) in new[] { ("r", "l", beside), ("l", "r", -beside) })
         {
             foreach (var phase in new[] { 0f, 1.5f, 3.1f })
@@ -421,7 +395,6 @@ internal static class TwistTests
             }
         }
 
-        // An arm under the hold swings through an emote that loops, one arm or both.
         foreach (var (name, move) in EmoteTests.Emotes)
         {
             foreach (var both in new[] { false, true })
@@ -440,7 +413,6 @@ internal static class TwistTests
             }
         }
 
-        // The animation rolls a held hand right round, and bends its wrist, slowly and fast.
         foreach (var (sideA, sideB, at, yaw) in new[] { ("r", "l", beside, 0f), ("l", "l", Around(30f, 0.45f), 180f), ("r", "l", Around(-20f, 0.5f), 180f) })
         {
             foreach (var speed in new[] { 0.6f, 2.5f })
@@ -454,7 +426,6 @@ internal static class TwistTests
             }
         }
 
-        // The arms sweep through everything a shoulder does, so the way the two forearms lie to each other keeps changing.
         foreach (var (sideA, sideB, at, yaw) in new[] { ("r", "l", beside, 0f), ("l", "r", -beside, 0f), ("l", "l", Around(30f, 0.45f), 180f), ("r", "l", Around(-20f, 0.5f), 180f) })
         {
             scenes.Add(new Scene(N($"arms sweeping, {sideA} in {sideB} at {at.X * 100f:F0}, {at.Z * 100f:F0}"), sideA, sideB, at, yaw, 0f, 30f, (stage, s) =>
@@ -466,7 +437,6 @@ internal static class TwistTests
             }));
         }
 
-        // The second body steps across in front of the first, so the hands change sides of each other, and back.
         foreach (var (sideA, sideB) in new[] { ("r", "l"), ("r", "r"), ("l", "l") })
         {
             foreach (var yaw in new[] { 0f, 180f })
@@ -479,14 +449,12 @@ internal static class TwistTests
             }
         }
 
-        // The second body stands where the hold is only part of the way there, and sways in and out of it, under a dance.
         foreach (var (sideA, sideB, at) in new[] { ("r", "l", beside), ("l", "r", -beside) })
         {
             foreach (var dance in new[] { false, true })
             {
                 scenes.Add(new Scene($"half a hold, {sideA} in {sideB}{(dance ? ", dancing" : string.Empty)}", sideA, sideB, at, 0f, 0f, 25f, (stage, s) =>
                 {
-                    // The hands hang about 12 cm apart at 60 cm; the hold fades between 51 and 60 cm of gap.
                     var further = 0.44f + 0.06f * MathF.Sin(s * 1.3f) + 0.03f * MathF.Sin(s * 3.7f);
                     var gone = DeformMath.SmoothStep(2f, 3f, s);
                     stage.Two.Place(at + Vector3.Normalize(at) * (further * gone), 0f, 1f);
@@ -496,8 +464,6 @@ internal static class TwistTests
             }
         }
 
-        // An emote that is over by itself, again and again: the hands let go for it and take hold again after it, with
-        // the arm somewhere else each time.
         foreach (var (sideA, sideB, at, yaw) in new[] { ("r", "l", beside, 0f), ("l", "r", -beside, 0f), ("l", "l", Around(30f, 0.45f), 180f), ("r", "l", Around(-20f, 0.5f), 180f) })
         {
             foreach (var who in new[] { 0, 1 })
@@ -507,16 +473,12 @@ internal static class TwistTests
             }
         }
 
-        // A hand takes hold of the other's chest and is dragged about over the skin, onto the shoulder and back, while
-        // the other sways, turns a little and the arm under it swings.
         foreach (var (at, yaw) in new[] { (new Vector3(0f, 0f, 0.45f), 180f), (new Vector3(-0.15f, 0f, 0.42f), 150f) })
         {
             foreach (var speed in new[] { 0.7f, 2.2f })
                 scenes.Add(Dragged(at, yaw, speed));
         }
 
-        // A hand put on the other's shoulder rests there while the other sways, turns round a fair way and back, and the
-        // arm under it swings through an emote.
         foreach (var (at, yaw) in new[] { (new Vector3(0f, 0f, 0.40f), 180f), (new Vector3(-0.30f, 0f, 0.30f), 120f) })
         {
             foreach (var emote in new[] { -1, 0, 2 })
@@ -533,8 +495,6 @@ internal static class TwistTests
 
         return scenes;
     }
-
-    // ---- the checks ----
 
     public static void Run(T t)
     {
@@ -555,23 +515,18 @@ internal static class TwistTests
     {
         var axis = new Vector3(0.2f, 1f, 0.1f);
 
-        // As the hold asks a little past half a turn, a share of it goes on the way it went, not the other way round.
         var before = Turn(axis, 170f);
         var asked = Quaternion.Negate(Turn(axis, 190f));
         var way = HandShape.WayRound(asked, before, true, 0.5f);
         t.Check(string.Create(CultureInfo.InvariantCulture, $"wrist way: half held, the hold going past half a turn, half of it goes on the way it went ({Apart(HandShape.Part(way, 0.5f), HandShape.Part(before, 0.5f)):F1} degrees on from last frame's half)"),
             Apart(HandShape.Part(way, 0.5f), HandShape.Part(before, 0.5f)) < 15f);
 
-        // Held all the way, or let go of, either way is the same hand: it starts over the short way.
         var full = HandShape.WayRound(Turn(axis, 190f), before, true, 1f);
         var none = HandShape.WayRound(Turn(axis, 190f), before, true, 0f);
         var fresh = HandShape.WayRound(Turn(axis, 190f), before, false, 0.5f);
         t.Check("wrist way: held all the way, all but let go of, or with no last frame to go on from, the short way, under half a turn",
             full.W >= 0f && none.W >= 0f && fresh.W >= 0f && Apart(full, Turn(axis, 190f)) < 0.01f);
 
-        // Letting go while the hold swings on past half a turn, as an arm under an emote turns away: the wrist's target
-        // never jumps. The old rule kept the way only near half a turn, so a hold swinging on past that changed ways
-        // mid-letting-go, and the target leapt by the share still held of a whole turn.
         var (worst, worstOld) = (0f, 0f);
         Quaternion last = Quaternion.Identity, lastOld = Quaternion.Identity, off = Quaternion.Identity, offOld = Quaternion.Identity;
         for (var k = 0; k <= 60; k++)
@@ -597,13 +552,7 @@ internal static class TwistTests
         t.Check(string.Create(CultureInfo.InvariantCulture, $"wrist way: let go of while the hold swings on past half a turn, the target never jumps ({worst:F1} degrees a step at most; {worstOld:F1} the way it was)"), worst < 8f && worstOld > 20f);
     }
 
-    /// <summary>
-    /// Found by the scan: with the wrist past a third of a turn from the animation, the hold let go for an emote that
-    /// is over by itself while the arm under it swung on. The wrist's turn went past half a turn part of the way let go
-    /// of, changed ways, and the hand spun the long way round, a whole turn by the time it took hold again (0.12.0.0:
-    /// 372 degrees within a second, 861 round from the animation by the end). Its catching up with the emote's own arm
-    /// at the very end of letting go, fast as that arm is, is no wind and is left as it was.
-    /// </summary>
+    /// <summary> Found by the scan: with the wrist past a third of a turn from the animation, the hold let go for an emote that is over by itself while the arm under it swung on. </summary>
     private static void LetGoForEmotes(T t)
     {
         var scene = Emotes("r", "l", Around(-20f, 0.5f), 180f, who: 1, length: 0.5f);
@@ -615,13 +564,7 @@ internal static class TwistTests
         }
     }
 
-    /// <summary>
-    /// <see cref="HandShape.ContactNormal(Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, float, float, out int, out bool)"/>
-    /// on its own: two hands side by side, each rolled 170 degrees from its own palm by the arrangement they are in,
-    /// which is about to turn over to the one that suits them, palm to palm with neither rolled. Half a turn back is
-    /// the way; but hands that got there going round the other way, 190 degrees the other way round, go on round
-    /// instead, back to where they started. And hands that are rolled further than a wrist goes either way find nothing.
-    /// </summary>
+    /// <summary> <see cref="HandShape.ContactNormal(Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, float, float, out int, out bool)"/> on its own. </summary>
     private static void TurnoverChecks(T t)
     {
         var down = -Vector3.UnitY;
@@ -634,24 +577,16 @@ internal static class TwistTests
         t.Check(string.Create(CultureInfo.InvariantCulture, $"wrist roll: hands rolled {rolled * Degrees:F0} degrees turn over half a turn back (way {backWay}), and the same hands got there {wound * Degrees:F0} degrees the other way round go on round to where they started (way {onWay})"),
             backFits && onFits && backWay == -1 && onWay == 1 && DeformMath.AngleDegrees(back, Vector3.UnitX) < 10f && DeformMath.AngleDegrees(on, Vector3.UnitX) < 10f);
 
-        // A whole turn on both, opposite ways: whatever the arrangement, one hand is further round than a wrist goes.
         HandShape.ContactNormal(down, Vector3.UnitX, down, -Vector3.UnitX, apart, Vector3.Zero, from, rolled + 2f * MathF.PI, rolled - 2f * MathF.PI, out _, out var none);
         t.Check("wrist roll: hands rolled round further than a wrist goes, opposite ways, find no arrangement that suits both", !none);
 
-        // Hands that have not been rolled past half a turn pick as they always did.
         var plain = HandShape.ContactNormal(down, Vector3.UnitX, down, -Vector3.UnitX, apart, Vector3.Zero);
         var near = Vector3.Transform(Vector3.UnitX, Quaternion.CreateFromAxisAngle(down, 40f / Degrees));
         var counted = HandShape.ContactNormal(down, Vector3.UnitX, down, -Vector3.UnitX, apart, Vector3.Zero, near, 40f / Degrees, 40f / Degrees, out _, out _);
         t.Check(string.Create(CultureInfo.InvariantCulture, $"wrist roll: within half a turn, counting the roll changes nothing ({DeformMath.AngleDegrees(plain, counted):F2} degrees apart)"), DeformMath.AngleDegrees(plain, counted) < 0.01f);
     }
 
-    /// <summary>
-    /// The arrangement of the hold carried hands round with it: holding hands while one ate, side by side, the other's
-    /// idle hand went a whole turn round every two bites (0.12.0.0: 2954 degrees round in 25 seconds); walking round the
-    /// other, a hand went a turn round each time round (952); face to face under a dance, the forearm itself went round
-    /// (724), and with the wrist's way kept but nothing else, the hand 1822. Now none winds, and a hold that no
-    /// arrangement suits any more lets go, unhurried, with word in the log.
-    /// </summary>
+    /// <summary> The arrangement of the hold carried hands round with it: holding hands while one ate. </summary>
     private static void Ratchets(T t)
     {
         var all = Scenes();
@@ -672,12 +607,7 @@ internal static class TwistTests
         "arms sweeping, ", "stepping across in front, ", "half a hold, ", "emotes of ", "a hand holding the chest ", "a hand put on the shoulder ",
     ];
 
-    /// <summary>
-    /// The scenes a hand still winds in at one of the rates the check plays, open: hands that turn over a little past
-    /// half a turn within a second, or let go of one hand and take another within one; and hands that a fast dance
-    /// bends far over at the wrist, where how far round they are hardly means anything any more. Any other scene that
-    /// winds fails the check, and so does one of these that winds further than it does now.
-    /// </summary>
+    /// <summary> The scenes a hand still winds in at one of the rates the check plays, open. </summary>
     internal static readonly (string Scene, float Travel, float Far)[] StillOpen =
     [
         ("walking round, both in both, 45 cm, facing inward, the other way", 215f, 190f),
@@ -688,11 +618,7 @@ internal static class TwistTests
         ("stretching, both, r in l at -17, 47", 310f, 460f),
     ];
 
-    /// <summary>
-    /// The scan as a check: every kind of scene at 60 and 30 frames a second and at 60 with every bone's own axes
-    /// turned, and the let-go, half-hold and eating ones at 144 as well. No hand or forearm winds, but in the scenes of
-    /// <see cref="StillOpen"/>, and in those no further than now. One check for each kind and rate.
-    /// </summary>
+    /// <summary> The scan as a check: every kind of scene at 60 and 30 frames a second and at 60 with every bone's own axes turned. </summary>
     private static void Scan(T t)
     {
         var scenes = Scenes();
@@ -709,7 +635,6 @@ internal static class TwistTests
                 var measure = fps == 60f && !turned;
                 foreach (var scene in scenes.Where(s => s.Name.StartsWith(kind, StringComparison.Ordinal)))
                 {
-                    // The held hands' wrists and how far they pass into each other, as they go (see ClaspTests).
                     var worst = new ClaspTests.Worst();
                     var result = Play(scene with { TurnAxes = turned }, fps, measure && scene.Kind == Kind.Hold ? (Action<Stage, int, List<TwistMeter>>)((stage, k, _) => ClaspTests.Measure(stage, k, worst, ClaspTests.ScanOverlapEvery, restOnly: true)) : null);
                     clasp.Add(worst);
@@ -770,7 +695,6 @@ internal static class TwistTests
                 var shoulder = stage.B.Spots.First(p => p.Setup.Name == "Left shoulder");
                 var ask = stage.Ask ??= new ActAsk { Serial = 9000, Kind = ActKind.Hold, Target = stage.B, Spot = chest, Strength = 0.6f };
 
-                // Round and round on the place, then up onto the shoulder for a while, and back; let go near the end.
                 var u = MathF.Max(0f, s - 2f) * speed;
                 ask.Spot = s % 8f is > 5f and < 7f ? shoulder : chest;
                 ask.On = new Vector2(MathF.Cos(u), MathF.Sin(u)) * 0.06f;
@@ -795,7 +719,7 @@ internal static class TwistTests
     /// <summary> The frame rates the scan plays every scene at. </summary>
     public static readonly float[] Rates = [60f, 30f, 144f];
 
-    /// <summary> For looking into what goes on: every scene at every frame rate, the winds spelled out. "twist" on the command line. </summary>
+    /// <summary> For looking into what goes on: every scene at every frame rate, the winds spelled out. </summary>
     public static void Probe(string? only)
     {
         var scenes = Scenes();

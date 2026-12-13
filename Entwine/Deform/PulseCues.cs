@@ -2,20 +2,10 @@ using System;
 
 namespace Entwine.Deform;
 
-// When each pulse of a climax reaches the tip of the plug: the moment the climax sound plays (Deformer.StepSounds).
-// No game, no bones: only the clock.
-
 /// <summary> One pulse reaching the tip. </summary>
-/// <param name="Pulse"> Which pulse of the climax, from 1. </param>
-/// <param name="Strength"> How strong it is, 0 to 1: the first is the strongest. </param>
-/// <param name="AfterPress"> When it is due, in seconds after the press of "Climax". </param>
 internal readonly record struct PulseCue(int Pulse, float Strength, float AfterPress);
 
-/// <summary>
-/// Tells, frame by frame, which pulses reached the tip since the frame before. Each pulse is told once per climax;
-/// after a hitch several come at once; a climax first seen part-way only tells the pulses still to come; and none
-/// come once the climax is called off or intimate mode ends.
-/// </summary>
+/// <summary> Tells, frame by frame, which pulses reached the tip since the frame before. </summary>
 internal sealed class PulseCues
 {
     /// <summary> When each pulse is at the tip, in seconds into the climax. </summary>
@@ -32,7 +22,6 @@ internal sealed class PulseCues
         return at;
     }
 
-    // Whether a climax is being followed, and the next of its pulses to tell.
     private bool following;
     private int next;
 
@@ -43,14 +32,9 @@ internal sealed class PulseCues
         next = 0;
     }
 
-    /// <summary>
-    /// Once a frame with where the flow is (IntimateState.Times). Writes the pulses that reached the tip since the
-    /// last call into <paramref name="due"/>, earliest first, and returns how many. What does not fit comes with
-    /// the next call.
-    /// </summary>
+    /// <summary> Once a frame with where the flow is (IntimateState.Times). </summary>
     public int Step(in IntimateTimes times, Span<PulseCue> due)
     {
-        // How far into the climax itself this moment is, in seconds: below 0 through the lead and the build-up.
         float into;
         switch (times.Phase)
         {
@@ -65,7 +49,6 @@ internal sealed class PulseCues
                 into = Climax.ClimaxFor + MathF.Max(times.StageTime, 0f);
                 break;
             default:
-                // No climax: none on the way, called off, or intimate mode is off.
                 Reset();
                 return 0;
         }
@@ -75,8 +58,6 @@ internal sealed class PulseCues
 
         if (!following)
         {
-            // A climax first seen here. Seen from before it began, every pulse is still to come; seen part-way,
-            // what is already past is past.
             following = true;
             next = 0;
             while (next < IntoClimax.Length && IntoClimax[next] <= into)
@@ -86,7 +67,6 @@ internal sealed class PulseCues
 
         if (into < 0f)
         {
-            // Still to come, or a new one on its way: all of its pulses are ahead.
             next = 0;
             return 0;
         }

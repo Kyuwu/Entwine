@@ -3,11 +3,7 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// The large breasts an arm keeps out of: the measured outer skin round chests (see <see cref="SkinProfile"/>), each
-/// as a slab from where the breast stands out of the body to its skin, in the arm's own body's model space. Up to
-/// four (the arm's own body's two and those of the body it touches). Plain numbers, made once a frame for an arm.
-/// </summary>
+/// <summary> The large breasts an arm keeps out of: the measured outer skin round chests (see <see cref="SkinProfile"/>). </summary>
 internal struct ArmRoom
 {
     /// <summary> How much room an arm keeps from the skin past its own thickness, in metres at the body's usual size. </summary>
@@ -49,12 +45,7 @@ internal struct ArmRoom
         }
     }
 
-    /// <summary>
-    /// How deep an arm from <paramref name="shoulder"/> through <paramref name="elbow"/> to <paramref name="wrist"/> goes into
-    /// any of the slabs, its own thickness and <see cref="Margin"/> counted, at the most, in model lengths; below zero, that
-    /// far clear. The upper arm from a third of the way out (the shoulder itself sits beside a breast), the forearm all the
-    /// way, but against the breast the hand is on only up to a fifth short of the wrist.
-    /// </summary>
+    /// <summary> How deep an arm from <paramref name="shoulder"/> through <paramref name="elbow"/> to <paramref name="wrist"/> goes into any of the slabs. </summary>
     public readonly float Into(Vector3 shoulder, Vector3 elbow, Vector3 wrist)
     {
         var deepest = float.MinValue;
@@ -78,7 +69,6 @@ internal struct ArmRoom
 
     private static float DepthAt(in SkinView view, Vector3 point, float radius)
     {
-        // Far off first: out past the top, behind where the breast stands out of the body, or beside the table.
         var reach = radius + Margin / view.ToTable;
         var local = view.Local(point);
         var reachTable = reach * view.ToTable;
@@ -89,11 +79,7 @@ internal struct ArmRoom
         return float.IsFinite(above) ? (reach - above) * view.Share : float.MinValue;
     }
 
-    /// <summary>
-    /// How far a point of the hand's way is under the outer skin of any slab but the one the hand is on, its own
-    /// thickness (<paramref name="radius"/>) counted, at the most (in model lengths), and which way the skin faces there,
-    /// to push it out along. The one the hand is on counts by <paramref name="touchedShare"/>. Zero where it is clear.
-    /// </summary>
+    /// <summary> How far a point of the hand's way is under the outer skin of any slab but the one the hand is on. </summary>
     public readonly Vector3 OutOf(Vector3 point, float radius, float touchedShare, out float depth)
     {
         depth = 0f;

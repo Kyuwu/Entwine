@@ -6,12 +6,7 @@ using static Entwine.Tests.SceneKit;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Hugging, the other is not drawn for a moment (the game redraws her, as sync plugins make it do for a new glamour)
-/// and is drawn again somewhere else: a step aside, beside him, behind him, turned, far off. His arms and his upper
-/// body go over to where she is now at a body's own pace, or, when the stance she comes back in ends the hug, come
-/// away from where they waited; nothing swings round or flings out in one frame.
-/// </summary>
+/// <summary> Hugging, the other is not drawn for a moment (the game redraws her, as sync plugins make it do for a new glamour) and is drawn again somewhere else. </summary>
 internal static class HugReturnTests
 {
     public static void Run(T t)
@@ -41,12 +36,7 @@ internal static class HugReturnTests
         }
     }
 
-    /// <summary>
-    /// A hug in full; she is not drawn for <paramref name="away"/> frames and comes back as <paramref name="where"/>
-    /// says. No bone of his upper body, face included, moves more than 5 cm in a frame, and none changes its step by
-    /// more than 3 cm from one frame to the next (before, the lean swung his face 7 to 24 cm in one frame, and the arms
-    /// went a fifth of the way to her each frame however far she was).
-    /// </summary>
+    /// <summary> A hug in full; she is not drawn for <paramref name="away"/> frames and comes back as <paramref name="where"/> says. </summary>
     private static void DrawnAgainElsewhere(T t, string where, int away)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -78,10 +68,7 @@ internal static class HugReturnTests
             hugged && most < 0.05f && kick < 0.03f);
     }
 
-    /// <summary>
-    /// Drawn again far off, which ends the hug at once: his arms do not go out toward her at all, they come away from
-    /// where they waited, at the hug's own pace, and his body is left as the animation has it.
-    /// </summary>
+    /// <summary> Drawn again far off, which ends the hug at once: his arms do not go out toward her at all. </summary>
     private static void StanceEndsHug(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -95,7 +82,6 @@ internal static class HugReturnTests
         world.Run(6);
         world.Away.Remove(two);
 
-        // How far toward her the hands ever go beyond where they waited, and the hug fading as it ends.
         var toward = 0f;
         var her = new Vector3(0.3f, 1.1f, 1.6f);
         for (var k = 0; k < 120; k++)

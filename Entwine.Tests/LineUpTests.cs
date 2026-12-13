@@ -8,13 +8,7 @@ using Entwine.Windows;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The line-up of intimate mode: the partner drawn on the user's spot, facing the user's way, or at a nudged offset.
-/// The maths in the user's frame and its mirror for the partner's screen, the nudges and their limits, the 0.3 s ease
-/// in and out, the rules for when it ends by itself, the record that keeps two screens on the same picture whatever
-/// order things arrive in, the bone writer drawing a body somewhere else (and leaving no trace), and the real engine
-/// linking a plug into a body that is only drawn lined up. Run alone with the word "lineup".
-/// </summary>
+/// <summary> The line-up of intimate mode: the partner drawn on the user's spot, facing the user's way, or at a nudged offset. </summary>
 internal static unsafe partial class LineUpTests
 {
     private const float Deg = MathF.PI / 180f;
@@ -42,8 +36,6 @@ internal static unsafe partial class LineUpTests
         PairLiveTests.RunLineUp(t);
     }
 
-    // ---- the offset ----
-
     private static void Offsets(T t)
     {
         var random = new Random(20261208);
@@ -62,7 +54,6 @@ internal static unsafe partial class LineUpTests
         Near(t, "line-up: 0.5 m to the right turned 90 degrees left, mirrored is 0.5 m ahead turned 90 degrees right", new LineUpOffset(0f, 0.5f, 0f, 90f).Inverse(), new LineUpOffset(0.5f, 0f, 0f, -90f));
         Near(t, "line-up: 10 cm up mirrored is 10 cm down", new LineUpOffset(0f, 0f, 0.1f, 0f).Inverse(), new LineUpOffset(0f, 0f, -0.1f, 0f));
 
-        // Steps: a click, a Shift-click, every way.
         var zero = LineUpOffset.Zero;
         t.Check("line-up: a click moves 1 cm forward, back, right, left, up and down",
             zero.Nudged(LineUpAxis.Forward, 1, false).Forward == 0.01f && zero.Nudged(LineUpAxis.Forward, -1, false).Forward == -0.01f
@@ -72,7 +63,6 @@ internal static unsafe partial class LineUpTests
             zero.Nudged(LineUpAxis.Forward, 1, true).Forward == 0.1f && zero.Nudged(LineUpAxis.Up, 1, true).Up == 0.05f
             && zero.Nudged(LineUpAxis.Turn, 1, true).Turn == 15f && zero.Nudged(LineUpAxis.Turn, -1, false).Turn == -1f);
 
-        // A hundred clicks one way and a hundred back land exactly on zero again: the steps do not drift.
         var walked = zero;
         for (var i = 0; i < 100; i++)
             walked = walked.Nudged(LineUpAxis.Forward, 1, false).Nudged(LineUpAxis.Turn, 1, false);
@@ -80,7 +70,6 @@ internal static unsafe partial class LineUpTests
             walked = walked.Nudged(LineUpAxis.Forward, -1, false).Nudged(LineUpAxis.Turn, -1, false);
         t.Check($"line-up: 100 clicks forward and left and 100 back land on zero exactly ({walked})", walked == LineUpOffset.Zero);
 
-        // Limits: 1.5 m ahead, behind or to a side, 0.5 m up or down; the turn goes on round.
         var far = zero;
         for (var i = 0; i < 40; i++)
             far = far.Nudged(LineUpAxis.Forward, 1, true).Nudged(LineUpAxis.Right, -1, true).Nudged(LineUpAxis.Up, 1, true);
@@ -91,18 +80,13 @@ internal static unsafe partial class LineUpTests
         t.Check("line-up: -180 degrees is 180", new LineUpOffset(0f, 0f, 0f, -180f).Clamped().Turn == 180f);
         t.Check("line-up: what is no number is nothing", new LineUpOffset(float.NaN, float.PositiveInfinity, float.NaN, float.NaN).Clamped() == LineUpOffset.Zero);
 
-        // On the record's steps, and staying there.
         var q = new LineUpOffset(0.123456f, -0.98765f, 0.0004f, 33.333f).Quantized();
         t.Check($"line-up: on the record's steps: millimetres and hundredths of a degree ({q})",
             q.Forward == 123f / 1000f && q.Right == -988f / 1000f && q.Up == 0f && q.Turn == 3333f / 100f && q.Quantized() == q);
     }
 
-    // ---- where the partner is drawn ----
-
     private static void Targets(T t)
     {
-        // The user on the ground at (2, 0, 5), facing a quarter turn (toward +X), with 10 cm heels. The partner far
-        // off, on higher ground, facing another way, with 4 cm heels.
         var userRoot = new Vector3(2f, 0.10f, 5f);
         var userTurn = LineUpMath.YawTurn(90f * Deg);
         var user = LineUpMath.AnchorOf(userRoot, userTurn, 0f);
@@ -122,35 +106,26 @@ internal static unsafe partial class LineUpTests
         var (_, turned) = LineUpMath.Target(user, new LineUpOffset(0f, 0f, 0f, 180f), partner, partnerRoot, partnerTurn);
         t.Near("line-up: turned round, the partner faces the user's way turned half round", MathF.Abs(LineUpOffset.Wrap(LineUpMath.Yaw(turned) / Deg - 270f)), 0f, 1e-3f);
 
-        // A tilt the partner's root has besides its facing (a plugin that tilts the body) stays.
         var tilted = Quaternion.Normalize(partnerTurn * Quaternion.CreateFromAxisAngle(Vector3.UnitX, 8f * Deg));
         var (_, keptTilt) = LineUpMath.Target(user, LineUpOffset.Zero, LineUpMath.AnchorOf(partnerRoot, tilted, 1f), partnerRoot, tilted);
         var tiltAfter = Quaternion.Conjugate(LineUpMath.YawTurn(LineUpMath.Yaw(keptTilt))) * keptTilt;
         t.Near("line-up: an 8 degree tilt of the partner's root stays 8 degrees", 2f * MathF.Acos(Math.Clamp(MathF.Abs(tiltAfter.W), 0f, 1f)) / Deg, 8f, 0.01f);
 
-        // A companion stands on the ground: the user's spot moved by the offset, facing the user's way turned by it.
         var (spot, facing) = LineUpMath.CompanionSpot(user, new LineUpOffset(0.5f, 0f, 0f, 180f));
         t.NearV("line-up: a companion 0.5 m ahead stands 0.5 m along the user's facing, on the user's ground", spot, new Vector3(2.5f, 0f, 5f), 1e-5f);
         t.Near("line-up: and faces back toward the user", MathF.Abs(LineUpMath.WrapRadians(facing - 270f * Deg)), 0f, 1e-4f);
 
-        // On its way there, a companion goes part of the way across and turns the short way round.
         var (half, halfFacing) = LineUpMath.CompanionStep(new Vector3(2f, 0f, 0f), 170f * Deg, Vector3.Zero, -170f * Deg, 0.5f);
         var (there, thereFacing) = LineUpMath.CompanionStep(new Vector3(2f, 0f, 0f), 170f * Deg, Vector3.Zero, -170f * Deg, 1f);
         t.Check($"line-up: a companion half way there stands half way ({half.X:F2} m) and has turned 10 degrees the short way ({halfFacing / Deg:F1}); all the way, it is there",
             MathF.Abs(half.X - 1f) < 1e-5f && MathF.Abs(LineUpOffset.Wrap(halfFacing / Deg - 180f)) < 1e-3f && there == Vector3.Zero && MathF.Abs(LineUpOffset.Wrap(thereFacing / Deg + 170f)) < 1e-3f);
 
-        // The facing is read as the game counts it: 0 is +Z, a quarter turn is +X.
         t.Near("line-up: a root turned a quarter faces +X", LineUpMath.Yaw(LineUpMath.YawTurn(MathF.PI / 2f)) / Deg, 90f, 1e-3f);
         t.Near("line-up: a root that looks straight down still has a facing", LineUpMath.Yaw(Quaternion.Normalize(LineUpMath.YawTurn(40f * Deg) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2f))) / Deg, 40f, 0.05f);
     }
 
-    // ---- both screens show the same picture ----
-
     private static void Mirror(T t)
     {
-        // Two players in random places on uneven ground with their own heels; a random offset. On A's screen B is drawn
-        // onto A by the offset; on B's screen A is drawn onto B by its mirror. Where B is against A must come out the
-        // same on both screens: across, in height and in facing.
         var random = new Random(7);
         float worstAcross = 0f, worstHeight = 0f, worstTurn = 0f;
         for (var i = 0; i < 1000; i++)
@@ -161,10 +136,8 @@ internal static unsafe partial class LineUpTests
             var a = LineUpMath.AnchorOf(aRoot, aTurn, aGround);
             var b = LineUpMath.AnchorOf(bRoot, bTurn, bGround);
 
-            // A's screen: A as the game has A, B drawn.
             var (bDrawn, bDrawnTurn) = LineUpMath.Target(a, o, b, bRoot, bTurn);
 
-            // B's screen: B as the game has B, A drawn.
             var (aDrawn, aDrawnTurn) = LineUpMath.Target(b, o.Inverse(), a, aRoot, aTurn);
 
             var onA = Relative(aRoot, aTurn, bDrawn, bDrawnTurn);
@@ -177,8 +150,6 @@ internal static unsafe partial class LineUpTests
         t.Check($"line-up: both screens show B against A alike (1000 cases; worst {worstAcross * 1000f:F3} mm across, {worstHeight * 1000f:F3} mm in height, {worstTurn:F4} degrees)",
             worstAcross < 0.5e-3f && worstHeight < 0.5e-3f && worstTurn < 0.01f);
     }
-
-    // ---- easing ----
 
     private static void Easing(T t)
     {
@@ -204,7 +175,6 @@ internal static unsafe partial class LineUpTests
             t.Check($"line-up at {fps:F0} fps: eases in to all the way in {full:F3} s (0.3 s), half way at {half:F3} s, never more than {biggest:F3} in a frame",
                 MathF.Abs(full - 0.3f) <= dt + 1e-4f && MathF.Abs(half - 0.15f) <= dt + 1e-4f && biggest < 1.6f * dt / 0.3f);
 
-            // Off again half way out: back from where it is, without a jump.
             state.Toggle();
             for (var k = 0; k < (int)(0.15f * fps); k++)
                 state.Step(seen, dt);
@@ -220,7 +190,6 @@ internal static unsafe partial class LineUpTests
             t.Check($"line-up at {fps:F0} fps: off eases all the way out and shows nothing", state.Weight == 0f && !state.Showing);
         }
 
-        // A nudge is followed in about a sixth of a second, not in one jump.
         var nudged = new LineUpState();
         nudged.Toggle();
         var still = new LineUpSeen(true, Vector3.Zero, Vector3.UnitX);
@@ -238,7 +207,6 @@ internal static unsafe partial class LineUpTests
 
         t.Check($"line-up: a 10 cm nudge shows {first * 100f:F1} cm after a frame and all of it after {took + 1f / 60f:F2} s", first is > 0f and < 0.05f && took < 0.6f);
 
-        // A turn nudged across 180 goes the short way round.
         var across = new LineUpState();
         across.Toggle();
         for (var k = 0; k < 12; k++)
@@ -257,8 +225,6 @@ internal static unsafe partial class LineUpTests
         t.Check($"line-up: a turn nudged from 180 to -165 degrees goes the short way (at most {worst:F2} degrees a frame)", across.Shown.Turn == -165f && worst < 15.01f);
     }
 
-    // ---- when it ends by itself ----
-
     private static void Ending(T t)
     {
         LineUpState On(Vector3? partnerAt = null)
@@ -269,7 +235,6 @@ internal static unsafe partial class LineUpTests
             return state;
         }
 
-        // Intimate mode is nothing to it: it has no notion of the mode, so the mode starting or ending changes nothing.
         var mode = On();
         var endedAny = false;
         for (var k = 0; k < 600; k++)
@@ -310,7 +275,6 @@ internal static unsafe partial class LineUpTests
             left.Step(new LineUpSeen(false, Vector3.Zero, Vector3.UnitX, Gone: true), 1f / 60f);
         t.Check($"line-up: a partner gone from the scene for over 2 s ends it (\"{left.Ended}\")", !left.On && left.Ended == "they left" && left.Dirty);
 
-        // Stopped at once (Entwine off, a zone change): nothing left to ease, and why is kept.
         var stopped = On();
         for (var k = 0; k < 30; k++)
             stopped.Step(new LineUpSeen(true, Vector3.Zero, Vector3.UnitX), 1f / 60f);
@@ -318,13 +282,11 @@ internal static unsafe partial class LineUpTests
         var again2 = stopped.Stop("zone change");
         t.Check("line-up: stopped at once shows nothing more, says why, and a second stop says nothing", wasOn && !again2 && !stopped.On && !stopped.Showing && stopped.Ended == "zone change" && stopped.Dirty);
 
-        // Back on, the word of why it ended goes; the places count from where they are now.
         far.Toggle();
         far.Step(new LineUpSeen(true, new Vector3(5f, 0f, 5f), new Vector3(6f, 0f, 5f)), 1f / 60f);
         far.Step(new LineUpSeen(true, new Vector3(5f, 0f, 5f), new Vector3(6f, 0f, 5f)), 1f / 60f);
         t.Check("line-up: on again somewhere else, it counts from there", far.On && far.Ended.Length == 0);
 
-        // Off and on again: the offset is still there, for the session.
         var again = new LineUpState();
         var fresh = !again.Touched;
         again.Toggle();
@@ -338,8 +300,6 @@ internal static unsafe partial class LineUpTests
             fresh && kept && again.On && again.View.Forward == 0.1f && again.Touched);
     }
 
-    // ---- the record ----
-
     private static void Wire(T t)
     {
         var record = new byte[LineUpWire.Bytes];
@@ -352,7 +312,6 @@ internal static unsafe partial class LineUpTests
         LineUpWire.Write(record, off);
         t.Check("line-up record: off, in the reader's frame, read back exactly", LineUpWire.TryRead(record, out var backOff) && backOff == off);
 
-        // Quantized offsets come back as the very same numbers, bit for bit, for every value on the steps tried.
         var random = new Random(3);
         var exact = 0;
         for (var i = 0; i < 5000; i++)
@@ -367,7 +326,6 @@ internal static unsafe partial class LineUpTests
         t.Check("line-up record: 30 bytes, its own kind, the pet's number left at 0, and nothing after byte 15 while no run of the reader was heard",
             record.Length == 30 && record[4] == 17 && record[0] == 0 && record[1] == 0 && record[2] == 0 && record[3] == 0 && Array.TrueForAll(record[16..], b => b == 0));
 
-        // What a reader refuses: another kind, a pet's number, numbers past the limits.
         LineUpWire.Write(record, said);
         var wrongKind = (byte[])record.Clone();
         wrongKind[4] = 16;
@@ -392,8 +350,6 @@ internal static unsafe partial class LineUpTests
         t.Check("line-up record: intimate mode's reader does not take it for its own", !IntimateWire.TryRead(record, out _, out _, out _));
     }
 
-    // ---- two screens ----
-
     /// <summary> One screen's line-up and what it sends: the record as bytes, as pairing would carry it. </summary>
     private sealed class Screen(bool theirsWinsTies)
     {
@@ -413,7 +369,6 @@ internal static unsafe partial class LineUpTests
 
     private static (Screen A, Screen B) Pair()
     {
-        // Exactly one of the two gives way on a tie: A's partner wins ties on A's screen, not on B's.
         var a = new Screen(theirsWinsTies: true);
         var b = new Screen(theirsWinsTies: false);
         return (a, b);
@@ -447,7 +402,6 @@ internal static unsafe partial class LineUpTests
         b.Hear(a.Say());
         t.Check("line-up, two screens: A then nudges on top of what B set: both still hold the very same numbers", Same(a, b, out _));
 
-        // Both nudge at the same moment, with the same number: one gives way, the same one on both screens.
         a.State.Nudge(LineUpAxis.Up, 1, false);
         b.State.Nudge(LineUpAxis.Up, -1, false);
         var fromA = a.Say();
@@ -458,7 +412,6 @@ internal static unsafe partial class LineUpTests
         if (!Same(a, b, out _))
             Console.WriteLine("      " + why2);
 
-        // An old record played back changes nothing.
         var old = b.Say();
         a.State.Nudge(LineUpAxis.Forward, -1, false);
         b.Hear(a.Say());
@@ -466,7 +419,6 @@ internal static unsafe partial class LineUpTests
         a.Hear(old);
         t.Check("line-up, two screens: an older record played back changes nothing", a.State.Share() == before && Same(a, b, out _));
 
-        // One lets go: the other's screen lets go too, the offset kept for next time.
         b.State.Toggle();
         a.Hear(b.Say());
         t.Check("line-up, two screens: B lets go, A's screen lets go, the offset kept", !a.State.On && Same(a, b, out _) && a.State.Offset != LineUpOffset.Zero);
@@ -475,14 +427,10 @@ internal static unsafe partial class LineUpTests
         a.Hear(b.Say());
         t.Check("line-up, two screens: reset on one screen is reset on both", a.State.View == LineUpOffset.Zero && Same(a, b, out _));
 
-        // Numbers past 65535 go round.
         t.Check("line-up: change number 2 comes after 65535", LineUpState.Newer(2, 65535) && !LineUpState.Newer(65535, 2));
     }
 
-    /// <summary>
-    /// Both screens press at random, and what each says reaches the other late, out of order, more than once or not
-    /// at all, as through a mailbox. Once both have said their last word and heard the other's, both hold the same.
-    /// </summary>
+    /// <summary> Both screens press at random, and what each says reaches the other late, out of order, more than once or not at all, as through a mailbox. </summary>
     private static void TwoScreensShuffled(T t)
     {
         var random = new Random(99);
@@ -506,7 +454,6 @@ internal static unsafe partial class LineUpTests
 
                 (screen == a ? toB : toA).Add(screen.Say());
 
-                // Some of what is on the way arrives, in any order; some arrives twice; some never.
                 foreach (var (box, to) in new[] { (toA, a), (toB, b) })
                 {
                     while (box.Count > 0 && random.Next(3) != 0)
@@ -522,7 +469,6 @@ internal static unsafe partial class LineUpTests
                 }
             }
 
-            // The last word of each, heard by the other (as the box written again every second makes sure).
             var lastA = a.Say();
             var lastB = b.Say();
             b.Hear(lastA);
@@ -538,14 +484,11 @@ internal static unsafe partial class LineUpTests
         t.Check($"line-up, two screens through a shuffling mailbox: {agreed} of {rounds} end up with the same picture{(first != null ? $" (first not: {first})" : string.Empty)}", agreed == rounds);
     }
 
-    // ---- a plugin started anew ----
-
     /// <summary> One screen's line-up with run tags as pairing fills them in: what it says, and what it hears from the other run. </summary>
     private static LineUpShared From(LineUpShared said, uint run, uint reader) => said with { From = run, HeardYou = said.Heard != 0 && said.Heard == reader };
 
     private static void Restarts(T t)
     {
-        // The run tag of the reader goes in bytes 16-19; what pairing fills in on the reading side is not in the record.
         var record = new byte[LineUpWire.Bytes];
         var tagged = new LineUpShared(7, true, new LineUpOffset(0.1f, 0f, 0f, 0f), true, Heard: 0xA1B2C3D4, From: 9, HeardYou: true);
         LineUpWire.Write(record, tagged);
@@ -553,7 +496,6 @@ internal static unsafe partial class LineUpTests
             LineUpWire.TryRead(record, out var tagBack) && tagBack == tagged with { From = 0, HeardYou = false }
             && record[16] == 0xD4 && record[17] == 0xC3 && record[18] == 0xB2 && record[19] == 0xA1 && Array.TrueForAll(record[20..], b => b == 0));
 
-        // Aria's screen goes on: lined up with Mira's run 7, nudged, off again, at change 32.
         var aria = new LineUpState();
         aria.Hear(From(new LineUpShared(1, false, LineUpOffset.Zero, true), 7, 3), false);
         aria.Toggle();
@@ -563,7 +505,6 @@ internal static unsafe partial class LineUpTests
         aria.Dirty = false;
         var ariaRev = aria.Rev;
 
-        // Mira's plugin starts anew (run 8): her first press, numbered 1, heard nothing of Aria's yet.
         var mira = new LineUpState();
         mira.Toggle();
         var press = From(mira.Share(), 8, 3);
@@ -571,13 +512,11 @@ internal static unsafe partial class LineUpTests
         t.Check($"line-up: the partner's plugin started anew and pressed: their word is taken whatever its number ({ariaRev} here, theirs {press.Rev}), the number goes past both ({aria.Rev}), and they are told",
             took && aria.On && aria.View == LineUpOffset.Zero && aria.Rev == ariaRev + 1 && aria.Dirty && aria.Heard == 8);
 
-        // Mira's screen meanwhile hears a word Aria wrote before the press reached her: Mira keeps her press.
         var old = From(new LineUpShared(ariaRev, false, new LineUpOffset(0.3f, 0f, 0f, 0f), true, Heard: 7), 3, 8);
         var kept = !mira.Hear(old, true);
         t.Check($"line-up: this plugin started anew, pressed, and hears an older word of the partner's: its own press stays ({(mira.On ? "on" : "off")}), the number goes past both ({mira.Rev}), and they are told",
             kept && mira.On && mira.View == LineUpOffset.Zero && mira.Rev == ariaRev + 1 && mira.Dirty && mira.Heard == 3);
 
-        // From here on both count together: Aria's word now says it heard run 8, and an older word changes nothing.
         mira.Dirty = false;
         var echo = From(aria.Share(), 3, 8);
         var together = !mira.Hear(echo, true) && mira.On && mira.Rev == aria.Rev && !mira.Dirty && echo.HeardYou;
@@ -585,7 +524,6 @@ internal static unsafe partial class LineUpTests
         t.Check($"line-up: once each heard the other's run, numbers compare as always: the same word changes nothing, an older one neither ({mira.Rev})",
             together && !mira.Hear(stale, true) && mira.On);
 
-        // A fresh screen that pressed nothing takes the partner's word, even with a number past half the counter.
         var blank = new LineUpState();
         var far = blank.Hear(From(new LineUpShared(40000, true, new LineUpOffset(0f, 0.2f, 0f, 0f), true), 3, 8), false);
         var offline = new LineUpState();
@@ -593,8 +531,6 @@ internal static unsafe partial class LineUpTests
         t.Check($"line-up: a screen that pressed nothing takes the first word of the partner's run whatever its number (40000: {far}, rev {blank.Rev}); offline the number still compares as it always did ({offlineFar})",
             far && blank.On && blank.Rev == 40000 && !blank.Dirty && !offlineFar);
 
-        // The same run of the partner, back after a while out of sight: an older number changes nothing, even when
-        // their word does not say it heard this run.
         var same = new LineUpState();
         same.Hear(From(new LineUpShared(10, true, LineUpOffset.Zero, true), 4, 2), false);
         same.Reset();
@@ -603,12 +539,7 @@ internal static unsafe partial class LineUpTests
             !same.Hear(From(new LineUpShared(10, false, LineUpOffset.Zero, true), 4, 2), true) && same.On && same.View.Up == 0.01f);
     }
 
-    /// <summary>
-    /// Both screens press at random and either plugin starts anew now and then, its line-up made anew and its run
-    /// new. What each says reaches the other late, out of order, twice or not at all, except that a run's word stops
-    /// once a newer run of the same plugin has been heard (pairing drops a box older than one it read). Once both
-    /// said their last word and heard the other's, both hold the same.
-    /// </summary>
+    /// <summary> Both screens press at random and either plugin starts anew now and then, its line-up made anew and its run new. </summary>
     private static void RestartsShuffled(T t)
     {
         var random = new Random(12345);
@@ -656,11 +587,6 @@ internal static unsafe partial class LineUpTests
 
         t.Check($"line-up, two screens, plugins starting anew at random, a mailbox that shuffles: {agreed} of {rounds} end up with the same picture{(first != null ? $" (first not: {first})" : string.Empty)}", agreed == rounds);
 
-        // As the mailbox is: one box each way, written again whenever what a screen says changed, read now and then,
-        // and only a newer box than the one read last is taken. One plugin starts anew and presses before it heard
-        // anything: with nothing pressed after it, the press holds on both screens. Only when the other screen too
-        // pressed since its own start without ever hearing this plugin were both presses made blind, and the rule
-        // for a tie, the same on both screens, says which holds.
         var held = 0;
         var tried = 0;
         var blind = 0;
@@ -776,7 +702,6 @@ internal static unsafe partial class LineUpTests
         /// <summary> One word heard; true when what the screen says changed (the run it heard aside), as pairing then writes its box at once. </summary>
         public bool Hear(int who, LineUpShared said)
         {
-            // A word of an older run than one already heard from that plugin is never handed on.
             if (said.From < heardRun[who])
                 return false;
 
@@ -805,8 +730,6 @@ internal static unsafe partial class LineUpTests
         }
     }
 
-    // ---- the bone writer ----
-
     private static void Writer(T t)
     {
         foreach (var scale in new[] { 1f, 1.15f })
@@ -816,7 +739,6 @@ internal static unsafe partial class LineUpTests
             var drawnAt = new Vector3(0.4f, 0.07f, 0.9f);
             var drawnTurn = LineUpMath.YawTurn(200f * Deg);
 
-            // Where every bone would be with the root drawn there.
             var expected = new List<(string Name, int Partial, Vector3 World)>();
             for (var p = 0; p < body.Partials.Length; p++)
             {
@@ -842,14 +764,12 @@ internal static unsafe partial class LineUpTests
             t.Check($"line-up writer at scale {scale:F2}: while drawn there, the editor reads the body where it will show",
                 Vector3.Distance(read, expected.Find(e => e.Name == "iv_omanko").World) < 1e-4f);
 
-            // The next frame the game builds the pose anew and nothing of it is left.
             body.ResetPose();
             editor.Begin(body.Skel);
             editor.End();
             t.Check($"line-up writer at scale {scale:F2}: the next frame without it, the pose is the game's own", body.PoseIsUntouched(out _));
         }
 
-        // Refused: no number, or further than any line-up goes.
         using var other = FakeCharacter.WithSockets(Vector3.Zero, 0f);
         var refuse = new PoseEditor(0, 1);
         other.ResetPose();
@@ -865,7 +785,6 @@ internal static unsafe partial class LineUpTests
     /// <summary> What drawing a body somewhere else costs a frame: every bone written once more, through the same ledger. </summary>
     private static void Cost(T t)
     {
-        // A body as large as a modded one gets: 900 bones in the main skeleton, 150 in the face, 60 in the hair.
         var main = new FakePartial().Add("n_root", -1, 0, 0, 0);
         for (var i = 1; i < 900; i++)
             main.Add($"b{i}", (i - 1) / 3, 0.001f * i, 0.9f, 0f);
@@ -884,7 +803,6 @@ internal static unsafe partial class LineUpTests
             var watch = new System.Diagnostics.Stopwatch();
             for (var frame = 0; frame < frames + 200; frame++)
             {
-                // The game's own rebuild of the pose is not counted; the first 200 frames warm up.
                 body.ResetPose();
                 if (frame >= 200)
                     watch.Start();
@@ -909,8 +827,6 @@ internal static unsafe partial class LineUpTests
 
     private static void KeptPose(T t)
     {
-        // A posing tool keeps the pose between frames: the move is put back first every frame, so it never piles up,
-        // and once the line-up is off the pose is exactly as the tool left it.
         using var body = FakeCharacter.WithSockets(new Vector3(1f, 0f, 1f), 0f);
         var editor = new PoseEditor(0, 1);
         var drawnAt = new Vector3(0f, 0f, 0.3f);
@@ -932,14 +848,10 @@ internal static unsafe partial class LineUpTests
         t.Check($"line-up writer, pose kept between frames: 120 frames drawn somewhere else, no drift (worst {worst * 1000f:F4} mm), and nothing left after", worst < 1e-4f && body.PoseIsUntouched(out _));
     }
 
-    // ---- the real engine against a body only drawn lined up ----
-
     private static void Engine(T t)
     {
         foreach (var fps in new[] { 30f, 60f })
         {
-            // The plug's owner stands at the origin facing +Z. The other stands 1.8 m away, turned 37 degrees, with
-            // 5 cm heels: nothing can link from there. Lined up face to face 12 cm ahead, the socket is at the plug.
             using var plugBody = FakeCharacter.WithPlug(Vector3.Zero, 0f);
             using var socketBody = FakeCharacter.WithSockets(new Vector3(1.4f, 0.05f, 1.1f), 37f);
             var world = new World { Reactions = true };
@@ -955,7 +867,6 @@ internal static unsafe partial class LineUpTests
                 if (!on)
                     return;
 
-                // The game's own places: the ground under each, where they really stand.
                 driver.Place(state, world.Editors[0], Vector3.Zero, world.Editors[1], new Vector3(1.4f, 0f, 1.1f), false, false, dt, out asked);
             };
             world.AfterStep = driver.Bake;
@@ -983,14 +894,11 @@ internal static unsafe partial class LineUpTests
                 Vector3.Distance(socketAt, plugBase) < 0.2f && socketAt.Z > plugBase.Z - 0.02f && rootNow == realRoot);
             t.Near($"line-up, engine at {fps:F0} fps: drawn with its own 5 cm heels on the user's ground", socketBody.WorldNow("n_root").Y, 0.05f, 1e-3f);
 
-            // Let go: it eases out, the plug comes out, and the pose is the game's own again.
             state.Toggle();
             world.Run((int)(3f * fps), dt);
             t.Check($"line-up, engine at {fps:F0} fps: let go, it eases out and nothing links any more", !LinkEngine.IntimateLinkOf(own).In && !state.Showing && !driver.DrewThisFrame);
         }
     }
-
-    // ---- the driver's rules ----
 
     private static void Driver(T t)
     {
@@ -1014,7 +922,6 @@ internal static unsafe partial class LineUpTests
         eb.End();
         t.Check("line-up driver: the user's own body is never drawn anywhere else, even when handed in as the partner", !self && a.PoseIsUntouched(out _));
 
-        // A companion: a spot to stand on is asked, and no bone is written.
         a.ResetPose();
         b.ResetPose();
         ea.Begin(a.Skel);
@@ -1028,12 +935,9 @@ internal static unsafe partial class LineUpTests
         t.Check($"line-up driver: a companion is asked to stand on the user's spot ({ask?.Spot}), and none of its bones is written",
             ask is { Weight: 1f } spot && spot.Spot.Length() < 1e-5f && b.PoseIsUntouched(out _) && !driver.DrewThisFrame);
 
-        // Not drawn: nothing is written, it waits.
         driver.Place(state, ea, Vector3.Zero, null, Vector3.Zero, false, false, 1f / 60f, out _);
         t.Check("line-up driver: with the partner not drawn nothing is drawn, and it stays on for now", !driver.DrewThisFrame && state.On);
 
-        // Drawn further than any line-up goes (here a game place that says 2 m with a body 9 m off): refused by the
-        // writer once it would be past 6 m, and it ends and eases out.
         var far = new LineUpState();
         far.Toggle();
         using var distant = FakeCharacter.WithSockets(new Vector3(9f, 0f, 0f), 0f);
@@ -1065,8 +969,6 @@ internal static unsafe partial class LineUpTests
         t.Check("line-up driver: once it failed it stays off, and the line-up with it", !broken.Works && !state.On && !state.Showing);
     }
 
-    // ---- the menu's side ----
-
     private static void Menu(T t)
     {
         t.Check("line-up words: 3 cm ahead, 12.5 cm left, 0 cm, level, 15 degrees right, turned round, straight",
@@ -1096,8 +998,6 @@ internal static unsafe partial class LineUpTests
             && onBoth == "Lined up on both screens. Click to let go." && onMaybe == "Lined up. Click to let go.\nTheir screen too, with Entwine 1.0 or newer." && onMaybeReach.Length == 0
             && view.ButtonTip() == "Not during the climax.");
     }
-
-    // ---- helpers ----
 
     private static LineUpOffset RandomOffset(Random random) => new(
         (float)(random.NextDouble() * 3.0 - 1.5), (float)(random.NextDouble() * 3.0 - 1.5), (float)(random.NextDouble() - 0.5), (float)(random.NextDouble() * 360.0 - 180.0));

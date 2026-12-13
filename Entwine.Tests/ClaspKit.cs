@@ -5,12 +5,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// One hand of a made-up body as solid shapes, in the world: the palm as a slab round a four-cornered core (wrist to
-/// knuckles, as thick as the engine takes a hand to be), every finger and the thumb as round pieces of a pad's
-/// thickness, from each joint to the next and on to the tip the way the engine takes it to be. The forearm and the
-/// upper arm come along for pictures; the hand alone is what counts for overlap.
-/// </summary>
+/// <summary> One hand of a made-up body as solid shapes, in the world: the palm as a slab round a four-cornered core (wrist to knuckles. </summary>
 internal sealed class HandBody
 {
     /// <summary> A round piece: every point within <see cref="Radius"/> of the line from <see cref="From"/> to <see cref="To"/>. </summary>
@@ -71,7 +66,6 @@ internal sealed class HandBody
             foreach (var n in names)
                 points.Add(W(n));
 
-            // Past the last joint, as the engine takes the tip to be (LinkEngine.FingerPoints).
             if (names.Count >= 2)
             {
                 var last = body.Now(names[^1]);
@@ -87,7 +81,6 @@ internal sealed class HandBody
                 Fingers.Add(new Piece(points[k], points[k + 1], pad, $"{Stems[finger]}{k}"));
         }
 
-        // Forearm thicker toward the elbow; upper arm thicker still.
         Arm.Add(new Piece(Elbow, Wrist, 0.24f * PalmLength, "forearm", 0.16f * PalmLength));
         Arm.Add(new Piece(Shoulder, Elbow, 0.32f * PalmLength, "upper arm", 0.26f * PalmLength));
     }
@@ -156,7 +149,7 @@ internal static class Geo
         return a + ab * t;
     }
 
-    /// <summary> Round cone from <paramref name="a"/> (radius <paramref name="ra"/>) to <paramref name="b"/> (radius <paramref name="rb"/>, or the same when below zero); close enough for pictures. </summary>
+    /// <summary> Round cone from <paramref name="a"/> (radius <paramref name="ra"/>) to <paramref name="b"/> (radius <paramref name="rb"/>, or the same when below zero). </summary>
     public static float PointCone(Vector3 p, Vector3 a, Vector3 b, float ra, float rb)
     {
         if (rb < 0f)
@@ -280,7 +273,6 @@ internal static class Geo
             d = MathF.Min(d, SegmentQuad(b[i], b[(i + 1) % 4], a));
         }
 
-        // The diagonals as well, so two cores that cross through each other's middles count as meeting.
         d = MathF.Min(d, SegmentQuad(a[0], a[2], b));
         return MathF.Min(d, SegmentQuad(b[0], b[2], a));
     }
@@ -291,11 +283,7 @@ internal static class ClaspMeter
 {
     private const float Degrees = 180f / MathF.PI;
 
-    /// <summary>
-    /// A wrist against its forearm, in degrees: <c>Flex</c> above zero bends the hand toward the palm (flexion), below
-    /// zero back (extension); <c>Side</c> above zero toward the thumb (radial), below toward the little finger (ulnar).
-    /// Read off the bones as they are now, or as the animation has them.
-    /// </summary>
+    /// <summary> A wrist against its forearm, in degrees: <c>Flex</c> above zero bends the hand toward the palm (flexion), below zero back (extension). </summary>
     public static (float Flex, float Side) Wrist(FakeCharacter body, string side, bool animated = false)
     {
         Vector3 P(string name) => animated ? body.Rest(name).Pos : body.Now(name).Pos;

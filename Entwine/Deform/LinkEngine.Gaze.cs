@@ -4,17 +4,13 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// Looking at the user: a character whose host says so (<see cref="Member.GazeAtLocal"/>) turns its head, its eyes
-/// and a little of its upper body toward the head of the user's own character. The arithmetic is <see cref="Gaze"/>;
-/// this reads the bones it goes by and writes the turns.
-/// </summary>
+/// <summary> Looking at the user: a character whose host says so (<see cref="Member.GazeAtLocal"/>) turns its head. </summary>
 internal sealed partial class LinkEngine
 {
     /// <summary> How high above the head bone the eyes are when the body has no eye bones to tell, and how far in front, in the model's own measure. </summary>
     private const float EyesAbove = 0.075f, EyesInFront = 0.07f;
 
-    /// <summary> Turns the heads of those who look at the user. True while any look is on, also one that is fading out. </summary>
+    /// <summary> Turns the heads of those who look at the user. </summary>
     private bool Gazes(List<Member> members, bool enabled, float dt)
     {
         Member? local = null;
@@ -29,7 +25,6 @@ internal sealed partial class LinkEngine
         if (!any)
             return false;
 
-        // What is looked at: between the eyes of the user's own character, as its pose is this frame.
         var hasTarget = false;
         var target = Vector3.Zero;
         if (local != null)
@@ -49,19 +44,16 @@ internal sealed partial class LinkEngine
             var editor = member.Editor;
             if (editor == null || !member.Ready || !EyesOf(editor, out var eyesWorld, out var head, out var headAt, out var eyeBones))
             {
-                // Not drawn just now: the look starts over when it is back.
                 state.Reset();
                 continue;
             }
 
-            // The upper body the head sits on, as the animation has it: its lower chest bone tells, and with none the body as a whole.
             var chestBone = editor.Find("j_sebo_c");
             var below = editor.Find("j_sebo_b");
             var chest = below.Valid && editor.TryGet(below, out var spine) ? Gaze.ChestFrame(spine.Rot)
                 : chestBone.Valid && editor.TryGet(chestBone, out spine) ? Gaze.ChestFrame(spine.Rot)
                 : GazeFrame.Model;
 
-            // A hug turns the head itself, and an emote has the head to itself: the look makes way for both.
             var most = (1f - Math.Clamp(member.HugWeight, 0f, 1f)) * (member.Emoting ? 0f : 1f);
             var input = new GazeInput(chest, Gaze.HeadForward(headAt.Rot), Gaze.HeadUp(headAt.Rot), headAt.Pos, editor.ToModel(eyesWorld), editor.ToModel(target));
             var turn = Gaze.Step(state, input, wanted, most, dt);
@@ -82,7 +74,6 @@ internal sealed partial class LinkEngine
             if (turn.IsNone)
                 continue;
 
-            // The upper body, then the neck, then the head, each about its own bone as it is by then.
             if (!turn.Body.IsIdentity && chestBone.Valid && editor.TryGet(chestBone, out var chestAt))
                 editor.MoveSubtree(chestBone, chestAt.Pos, chestAt.Pos, turn.Body, includeSelf: true, exclude: BoneRef.None);
 
@@ -95,7 +86,6 @@ internal sealed partial class LinkEngine
             }
             else if (editor.TryGet(head, out var alone))
             {
-                // No neck to share with: the head does all of it.
                 editor.MoveSubtree(head, alone.Pos, alone.Pos, Quaternion.Normalize(turn.Head * turn.Neck), includeSelf: true, exclude: BoneRef.None);
             }
 
@@ -115,10 +105,7 @@ internal sealed partial class LinkEngine
 
     private static readonly string[] EyeBones = ["j_f_eye_l", "j_f_eye_r"];
 
-    /// <summary>
-    /// Where a character's eyes are, in the world: between its two eye bones, or with none a little above and in front
-    /// of the head bone. False for a body without a head bone, or whose pose is not ready.
-    /// </summary>
+    /// <summary> Where a character's eyes are, in the world: between its two eye bones, or with none a little above and in front of the head bone. </summary>
     private static bool EyesOf(PoseEditor editor, out Vector3 eyes, out BoneRef head, out Xform headAt, out bool eyeBones)
     {
         eyes = default;

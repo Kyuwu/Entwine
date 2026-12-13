@@ -9,15 +9,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Sync between two screens through their real live boxes, with intimate mode and pets and holds off: a press on one
-/// screen moves the other body there at once and goes into the pair's box in its own record (kind 18); the other
-/// screen moves the presser's body to its own loop, as long as the press is at most 3 s old by the time it is read.
-/// Each screen has the real live work, its own made-up game with both bodies on it, and its one Sync with the other;
-/// between them stands what the plugin does each frame, which needs the game (PartnerTools.TakePresses and HearPress,
-/// PairService.SyncTick and LiveUpdate): the same few lines, here in <see cref="SyncScreen.Frame"/>. Aria and Mira
-/// are the two. Run from LoopSyncTests.
-/// </summary>
+/// <summary> Sync between two screens through their real live boxes, with intimate mode and pets and holds off. </summary>
 internal static partial class PairLiveTests
 {
     /// <summary> One of the two screens: its live work, both bodies as it draws them, and its one Sync with the other. </summary>
@@ -39,7 +31,6 @@ internal static partial class PairLiveTests
         /// <summary> The box this screen reads: the partner's for it. </summary>
         public string Reads = string.Empty;
 
-        // The last press handed to the live work, and how many boxes there were when it last asked.
         private byte handed;
         private int askedFor = -1;
 
@@ -53,12 +44,10 @@ internal static partial class PairLiveTests
             var dt = FrameStep / 1_000_000f;
             Game.Step(dt);
 
-            // PartnerTools.TakePresses and PairService.SyncTick: a press made here goes into the pair's box.
             var (number, msAgo) = Sync.Presses.Share(now);
             if (number != 0 && number != handed && Live.SayPress(Them, number, msAgo))
                 handed = number;
 
-            // PairService.SyncTick and PartnerTools.HearPress: what the pair's screen pressed, to Sync here.
             var taken = new List<PressIn>();
             Live.TakePresses(taken);
             foreach (var press in taken)
@@ -71,7 +60,6 @@ internal static partial class PairLiveTests
             Sync.Frame(Game, LoopSyncTests.Target(Own, 0), LoopSyncTests.Target(Other, 1), TheirName, true, true, now, dt);
             Live.WriteAsync(default).Wait();
 
-            // The mailbox holds a question until one of its boxes is written: here it is asked once there is news.
             var news = pair.Box.Latest(Reads, pair.Clock.Now - pair.Box.Down - pair.Box.Lies) + 1;
             if (news == askedFor)
                 return;
@@ -110,13 +98,10 @@ internal static partial class PairLiveTests
                 Partner = Link(Aria, Secret), Offset = 987_654_321_000, FrameStep = 6_944,
             };
 
-            // Each screen draws both bodies, each at its own point in the loop: the two screens never agree on where.
             (A.Own, A.Other) = (A.Game.Add(0x100, 1.0f, 4f, rate), A.Game.Add(0x200, 2.2f, 4f, rate));
             (M.Own, M.Other) = (M.Game.Add(0x100, 3.1f, 4f, rate), M.Game.Add(0x200, 0.4f, 4f, rate));
             foreach (var screen in new[] { A, M })
             {
-                // As PairService.LiveUpdate has it with pets and holds and intimate mode off once a press was made on
-                // either screen (the presser's tells, and the other's hears after the knock): told and heard both ways.
                 screen.Live.Update(screen.Me, screen.Device, [screen.Partner], [screen.Partner], Everyone, tellActs: false, hearActs: false);
                 screen.Reads = PairCrypto.LiveAddress(Secret, screen.Them);
             }
@@ -196,10 +181,7 @@ internal static partial class PairLiveTests
         SyncRetry(t);
     }
 
-    /// <summary>
-    /// A press of Sync outside intimate mode whose box the mailbox does not take: tried again soon, until it is written
-    /// or 3 s old. Then it is dropped, and said once.
-    /// </summary>
+    /// <summary> A press of Sync outside intimate mode whose box the mailbox does not take: tried again soon, until it is written or 3 s old. </summary>
     private static void SyncRetry(T t)
     {
         var clock = new Clock();
@@ -241,7 +223,6 @@ internal static partial class PairLiveTests
         t.Check($"Sync without intimate mode: the mailbox does not take the press's box twice; it is tried again and written {wroteAt} ms after the press ({tries} tries), with the press in it",
             wroteAt is >= 0 and <= 2000 && tries == 3 && PressIn(box.Written.Count - 1) == 1 && settled is [(Mira, true)]);
 
-        // Never taken: tried again while it may be acted on, then dropped, said once, and no more tries for it.
         clock.Pass(5000);
         (box.Puts, refused) = (0, int.MaxValue);
         settled.Clear();
@@ -262,21 +243,17 @@ internal static partial class PairLiveTests
 
     private static void SyncDelays(T t)
     {
-        // Up, lying in the box, back: only the time in the box is in the age the mailbox tells.
         foreach (var (up, lies, down) in new[] { (50, 0, 50), (100, 100, 100), (100, 1000, 100), (100, 2300, 100), (100, 3800, 100) })
         {
             var total = up + lies + down;
             var pair = new SyncPair(up, lies, down);
             var (a, m) = (pair.A, pair.M);
 
-            // Before anybody pressed, nothing is written to the mailbox, and neither screen knows what the other's
-            // Entwine can do.
             pair.Run(total + 1500);
             var (knowsA, knowsM) = (a.Live.KnowsOf(Mira), m.Live.KnowsOf(Aria));
             var writes = a.Own.Writes + a.Other.Writes + m.Own.Writes + m.Other.Writes;
             var boxes = pair.Box.Written.Count;
 
-            // Aria presses Sync, with neither intimate mode nor pets and holds on.
             pair.Until(() => a.Sync.May, 1000);
             var pressed = a.Sync.Press(a.Now(pair));
             pair.Until(() => a.Other.Writes > 0, 200);
@@ -311,7 +288,6 @@ internal static partial class PairLiveTests
 
     private static void SyncBothPress(T t)
     {
-        // Both press 80 ms apart; the mailbox is 100 ms away.
         var pair = new SyncPair(50, 0, 50, 1f);
         var (a, m) = (pair.A, pair.M);
         pair.Run(800);
@@ -328,8 +304,6 @@ internal static partial class PairLiveTests
 
     private static void SyncOlder(T t)
     {
-        // Mira on an Entwine from before Sync: her box has nothing in its last three bytes and no press. Aria's screen
-        // says only hers syncs, and still does.
         var pair = new SyncPair(50, 0, 50);
         var a = pair.A;
         var content = Content(91, pair.Clock.Now, 0);
@@ -346,8 +320,6 @@ internal static partial class PairLiveTests
 
     private static void SyncStale(T t)
     {
-        // Mira's screen, in intimate mode, last pressed Sync five minutes ago: her record says so (65535 ms at the most).
-        // Aria's screen hears her first word: nothing moves, nothing is said. Her next press moves her body here.
         var pair = new SyncPair(50, 0, 50);
         var a = pair.A;
         var address = PairCrypto.LiveAddress(pair.Secret, Mira);
@@ -367,7 +339,6 @@ internal static partial class PairLiveTests
 
     private static void SyncPlaces(T t)
     {
-        // A full box: eight pets, two holds, and a press of Sync. The holds stay, the press goes, the oldest pet gives way.
         var clock = new Clock();
         var box = new MemoryMailbox { Live = true, Clock = clock.Read };
         var secret = RandomNumberGenerator.GetBytes(32);
@@ -386,7 +357,6 @@ internal static partial class PairLiveTests
         t.Check($"Sync in a full box: ten records ({string.Join(",", kinds)}): both holds, the press record last, {pets} pets (the oldest gave way)",
             kinds.Count == 10 && kinds.Count(k => k == (byte)ActKind.Hold) == 2 && kinds[^1] == ToolsWire.PressKind && pets == 7);
 
-        // With intimate mode on with Mira, the press rides in its record instead, aged as it is written.
         clock.Pass(500);
         aria.SayIntimate(Mira, IntimateWire.Says.On, new IntimateShared(1, 3, false, 0), true);
         aria.WriteAsync(default).Wait();
@@ -398,14 +368,11 @@ internal static partial class PairLiveTests
         t.Check($"Sync with intimate mode on: the press rides in intimate mode's record (number {flow.SyncNumber}, {flow.SyncAgo} ms ago), no press record beside it",
             read && flow.SyncNumber == 3 && flow.SyncAgo is >= 540 and <= 560 && records.All(r => r[4] != ToolsWire.PressKind));
 
-        // A pair not told (not shared with, out of sight): no press goes anywhere.
         t.Check("Sync: a pair this screen does not tell gets no press", !aria.SayPress(Brio, 1, 0));
     }
 
     private static void SyncAndLineUpPlaces(T t)
     {
-        // A full box with the line-up on and a press of Sync: two holds, ten pets, the line-up's record and the press
-        // record. The holds stay, the oldest pets give way, the line-up's record comes before the press record.
         var clock = new Clock();
         var box = new MemoryMailbox { Live = true, Clock = clock.Read };
         var secret = RandomNumberGenerator.GetBytes(32);
@@ -434,7 +401,6 @@ internal static partial class PairLiveTests
             kinds.Count == 10 && kinds.Count(k => k == (byte)ActKind.Hold) == 2 && pets == 6 && kinds[^2] == LineUpWire.Kind && kinds[^1] == ToolsWire.PressKind
             && Clean(records[^2]) && Clean(records[^1]) && records[^1][14] == 4);
 
-        // With intimate mode on with Mira: its record and the line-up's, the press riding in intimate mode's.
         clock.Pass(300);
         aria.SayIntimate(Mira, IntimateWire.Says.On, new IntimateShared(1, 3, false, 0), true);
         aria.WriteAsync(default).Wait();

@@ -9,12 +9,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The lips on the shaft, on the game's own face (<see cref="GameFaceBody"/>): the edge of every lip rests on the
-/// shaft's skin where it passes the lips, half and all the way in, thin, usual and thick; the outer row of each lip
-/// follows its edge; each corner moves as one; the jaw opens no wider than the lower lip needs; and how thick the plug is
-/// taken to be at the lips is how thick it is there, whatever its base or tip is.
-/// </summary>
+/// <summary> The lips on the shaft, on the game's own face (<see cref="GameFaceBody"/>). </summary>
 internal static partial class EnteringTests
 {
     /// <summary> The game's face: the bones at the edge of each lip, where the lips meet, and the outer bone each hangs on, in the same order. </summary>
@@ -33,10 +28,7 @@ internal static partial class EnteringTests
     /// <summary> How far in front of the plug's base the tip of the game face's tongue is with the plug all the way in: its base just short of the lips. </summary>
     private const float GameAllIn = 0.035f;
 
-    /// <summary>
-    /// How far the inside of a lip lies from the bone at its edge, in metres: half the gap between the edges of the upper
-    /// and the lower lip at the same place, in the reference pose (where the lips meet). 0 for a corner.
-    /// </summary>
+    /// <summary> How far the inside of a lip lies from the bone at its edge, in metres. </summary>
     private static float GameInside(string edge)
     {
         if (edge.Contains("slip", StringComparison.Ordinal))
@@ -92,10 +84,7 @@ internal static partial class EnteringTests
         return face.Now(bone, 1).Pos.Y - carried.Y;
     }
 
-    /// <summary>
-    /// How far the outer row of a lip lies from its edge (upper lip: above it, lower lip: below it), now and as the face
-    /// has it at rest, in metres: a lower lip in the jaw's own frame, so the jaw's turn does not count.
-    /// </summary>
+    /// <summary> How far the outer row of a lip lies from its edge (upper lip. </summary>
     private static (float Now, float AtRest) RowGap(FakeCharacter face, string outer, string edge)
     {
         if (outer.StartsWith("j_f_u", StringComparison.Ordinal))
@@ -118,10 +107,7 @@ internal static partial class EnteringTests
     private sealed record SealShot(float Girth, string Label, float Radius, float Inner, float Clear, string Where, string ClearWhere, float EdgesInner, float EdgesClear, float Jaw, float Least, float CornerSplit,
         float LowerOwn, float RowsKept, string RowsWhere, float OuterShort, float OuterPast, string OuterWhere, float CrossY, float Depth, List<string> Notes);
 
-    /// <summary>
-    /// The game's face glided to so far in front of a plug of this thickness, raised by <paramref name="dy"/> (the plug
-    /// passes its mouth that much lower), and left to settle; with the plug measured as <paramref name="surface"/> has it.
-    /// </summary>
+    /// <summary> The game's face glided to so far in front of a plug of this thickness, raised by <paramref name="dy"/> (the plug passes its mouth that much lower), and left to settle. </summary>
     private static SealShot SealScene(float girth, float distance, float dy, string label, BodySurface? surface = null)
     {
         var (world, a, b, plugBody, face) = MouthScene(girth);
@@ -136,18 +122,14 @@ internal static partial class EnteringTests
         }
 
         world.Run(120);
-        // As thick as the plug is where it passes the lips.
         var e = MouthOf(b).Enter;
         var radius = LinkEngine.RadiusAtEntrance(a.Plugs[0], e.MouthAlong >= 0f ? e.MouthAlong : e.Outside, e.Girth);
         var (inner, clear, where, clearWhere) = LipsInto(a, face, radius);
         LipsCrossing(face, a.Plugs[0], out var crossing);
 
-        // The edges of the lips alone, without the corners: a plug far wider than the mouth stretches the corners as far as they go.
         var edges = GameEdges.Where(n => LipsCrossing(face, a.Plugs[0], out var at) && MathF.Abs(face.Now(n, 1).Pos.X - at.X) < 0.97f * radius)
             .Select(n => LipInto(a, face, n, radius)).DefaultIfEmpty(0f).ToList();
 
-        // The outer row of each lip: how much of its gap to the edge it kept, and how far it went with the edge, against
-        // the share it goes (below it: short) and the edge's own way (past it).
         var (kept, keptWhere, shortBy, pastBy, outerWhere) = (float.MaxValue, string.Empty, 0f, 0f, string.Empty);
         for (var i = 0; i < GameEdges.Length; i++)
         {
@@ -177,11 +159,7 @@ internal static partial class EnteringTests
         return surface;
     }
 
-    /// <summary>
-    /// The scenes of <see cref="MouthSeal"/>: thin, usual and thick half in, all the way in straight, and all the way in
-    /// with the mouth where it took the plug half in (it passes the lips lower); all the way in straight also between and
-    /// thicker; and a plug measured round its bones only (see <see cref="RoundOnly"/>), half and all the way in.
-    /// </summary>
+    /// <summary> The scenes of <see cref="MouthSeal"/>: thin, usual and thick half in. </summary>
     private static List<SealShot> SealScenes()
     {
         var shots = new List<SealShot>();
@@ -217,7 +195,6 @@ internal static partial class EnteringTests
         t.Check($"mouth{FaceWord}, corners: the two bones of each corner move as one, their gap changing at most {Mm(shots.Max(s => s.CornerSplit))} mm in these scenes",
             shots.All(s => s.CornerSplit < 0.001f));
 
-        // However far the edge of a lip goes, its outer row keeps at least RowsKeep of the gap to it: never turned inside out.
         var kept = shots.MinBy(s => s.RowsKept)!;
         t.Check($"mouth{FaceWord}, rows: the outer row of each lip keeps at least {LinkEngine.RowsKeep:F1} of its gap to the edge, never crossing it: "
                 + $"{kept.RowsKept:F2} at the least ({kept.Girth:F1} {kept.Label}, {kept.RowsWhere})",
@@ -227,8 +204,6 @@ internal static partial class EnteringTests
                 + $"within {Mm(MathF.Max(outer.OuterShort, outer.OuterPast))} mm ({outer.Girth:F1} {outer.Label}, {outer.OuterWhere})",
             shots.All(s => s.OuterShort < 0.0005f && s.OuterPast < 0.0005f));
 
-        // The jaw goes by where the plug passes the front of the lips: where it rises a little further in, the lower lip
-        // comes up the last bit by itself. At its least for the plug's thickness the jaw opens no less, however high it passes.
         t.Check($"mouth{FaceWord}, jaw: it opens no wider than the lower lip needs or its least for that thickness: the lower lip comes up by itself at most 2 mm, "
                 + $"or the jaw is at its least ({string.Join("; ", shots.Select(s => $"{s.Girth:F1} {s.Label}: jaw {s.Jaw:F1} deg (least {s.Least:F1}), lower lip {Mm(s.LowerOwn)} mm up by itself"))})",
             shots.All(s => (s.LowerOwn < 0.002f || s.Jaw <= s.Least + 1f) && s.Jaw >= s.Least - 0.5f && s.Jaw <= LinkEngine.MouthJawMost + LinkEngine.MouthJawDeep + 0.05f));
@@ -237,7 +212,6 @@ internal static partial class EnteringTests
         t.Check($"mouth{FaceWord}, log: it says how thick the plug is where it passes the lips, and that the corners are the outermost lip bones ({said.FirstOrDefault()})",
             said.Count > 0 && said.All(n => n.Contains("20 lip bones, 2 corners", StringComparison.Ordinal) && n.Contains("cm from its base", StringComparison.Ordinal)));
 
-        // Through strokes the corners stay as one too.
         var (world, _, _, plugBody, face) = MouthScene(1f);
         using (plugBody)
         using (face)
@@ -257,12 +231,7 @@ internal static partial class EnteringTests
         MouthSealSteady(t);
     }
 
-    // ---- one jaw for one place ----
-
-    /// <summary>
-    /// The game's face all the way in, or as far as <paramref name="distance"/> has it, raised by <paramref name="dy"/>,
-    /// glided there and left to settle; then watched for 2 s: the jaw's least and most, and the plug's depth.
-    /// </summary>
+    /// <summary> The game's face all the way in, or as far as <paramref name="distance"/> has it, raised by <paramref name="dy"/>, glided there and left to settle. </summary>
     private static (float JawLow, float JawHigh, float Depth) SealStill(float girth, float distance, float dy, float fps = 60f)
     {
         var (world, a, _, plugBody, face) = MouthScene(girth);
@@ -287,16 +256,9 @@ internal static partial class EnteringTests
         return (low, high, a.Plugs[0].Depth);
     }
 
-    /// <summary>
-    /// The jaw has one angle for each place, whichever way it got there: all the way in, the face moved slowly from a
-    /// plug 2 cm below to 4 cm above and back gives the same jaw both ways, without a jump; the same still scene a little
-    /// thicker, or the face a little closer, a little different; it settles in each; and through strokes it never closes
-    /// past its least nor swings faster than the plug's moves need. Each of these caught a jaw that could stay shut or
-    /// wide open with the plug all the way in.
-    /// </summary>
+    /// <summary> The jaw has one angle for each place, whichever way it got there. </summary>
     private static void MouthSealSteady(T t)
     {
-        // The face moved slowly up and down with the plug all the way in, there and back.
         var (world, a, _, plugBody, face) = MouthScene(1f);
         using (plugBody)
         using (face)
@@ -334,7 +296,6 @@ internal static partial class EnteringTests
 
             var (low, high) = (there.Min(), there.Max());
 
-            // And in steps of 5 mm, held still at each: the same jaw at each height both ways.
             const int steps = 12;
             var (down, up) = (new float[steps + 1], new float[steps + 1]);
             for (var pass = 0; pass < 2; pass++)
@@ -355,7 +316,6 @@ internal static partial class EnteringTests
                 step < 0.4f && apart < 0.5f && depthStep < 0.002f);
         }
 
-        // A little thicker, from 3 cm above, all the way in: a little more jaw each time.
         var sweep = new List<(float Girth, float JawLow, float JawHigh, float Depth)>();
         for (var girth = 1f; girth <= 1.2501f; girth += 0.025f)
         {
@@ -368,7 +328,6 @@ internal static partial class EnteringTests
                 + $"at most {thicker.Max(d => d.Jaw):F2} deg and {Mm(thicker.Max(d => d.Depth))} mm of depth from one to the next; each settles (swing at most {sweep.Max(s => s.JawHigh - s.JawLow):F2} deg)",
             thicker.All(d => d.Jaw < 1.5f && d.Depth < 0.003f) && sweep.All(s => s.JawHigh - s.JawLow < 0.3f));
 
-        // The face a little closer each time, straight and from 3 cm above: the plug never ends up less far in.
         var closer = new List<string>();
         var closerOk = true;
         foreach (var dy in new[] { 0f, -0.03f })
@@ -387,7 +346,6 @@ internal static partial class EnteringTests
         t.Check($"mouth{FaceWord}, steady: the face 7 to 3.5 cm away in steps of 0.5 cm: the plug never ends up more than 2.5 mm less far in as the face comes 5 mm closer "
                 + $"(where the jaw closes to the plug, the tip of the tongue comes forward with it), and the jaw settles in each ({string.Join("; ", closer)})", closerOk);
 
-        // Strokes from 6 cm to all the way in, straight and from 1 to 3 cm above.
         var strokes = new List<string>();
         var strokesOk = true;
         var (fastest, fastestWhere) = (0f, string.Empty);
@@ -428,13 +386,7 @@ internal static partial class EnteringTests
                 + $"the jaw never closes past its least nor turns faster than 100 deg/s, at the most {fastest:F0} ({fastestWhere}); at 60 fps: {string.Join("; ", strokes)}", strokesOk);
     }
 
-    // ---- how thick the plug is at the lips ----
-
-    /// <summary>
-    /// A plug's chain measured as a modelled penis can be: round its chain far thicker at its base (what hangs below it)
-    /// and at its tip than along it, from side to side as thick as it is (a little more at its base), but for a tip that
-    /// flares as wide as <paramref name="tip"/>, in metres.
-    /// </summary>
+    /// <summary> A plug's chain measured as a modelled penis can be: round its chain far thicker at its base (what hangs below it) and at its tip than along it. </summary>
     private static BodySurface ThickEnds(float tip = 0.018f)
     {
         var surface = new BodySurface();
@@ -450,7 +402,6 @@ internal static partial class EnteringTests
 
     private static void MouthSizeAtLips(T t)
     {
-        // Half in and all the way in, the mouth goes round the shaft as thick as it is where it passes the lips.
         var rows = new List<(float Distance, float Across, float Along, string Note)>();
         foreach (var distance in new[] { 0.09f, 0.02f })
         {
@@ -472,7 +423,6 @@ internal static partial class EnteringTests
         t.Check($"mouth, size: the log says how thick it is where it passes the lips and where that was ({said})",
             said.Contains("cm across where it passes the lips (at iv_ochinko_", StringComparison.Ordinal) && said.Contains("cm from its base", StringComparison.Ordinal));
 
-        // A tip that flares far wider is kept to what its middle allows.
         var middle = 0.5f * (0.017f + 0.018f);
         var tip = RadiusFor(ThickEnds(0.040f), 1f, out var before);
         t.Check($"mouth, size: at a tip measured {Cm(2f * before)} cm across it is taken as {Cm(2f * tip)} cm across: {LinkEngine.ShaftMiddleMost:F2} times its middle at the most",
@@ -491,7 +441,6 @@ internal static partial class EnteringTests
         world.Frame();
         var plug = a.Plugs[0];
 
-        // The chain straight, as it rests: from its base along each bone, and on as far again past the last.
         var length = 0f;
         for (var i = 0; i <= plug.Count; i++)
         {
@@ -504,10 +453,7 @@ internal static partial class EnteringTests
         return LinkEngine.RadiusAtLips(plug, share * length, 1f, out _, out before);
     }
 
-    /// <summary>
-    /// The skin of a penis measured from side to side, from a made-up model whose chain runs along the top of the shaft
-    /// and whose base has more hanging below it: half as wide as the shaft is, where the measure round the chain is far more.
-    /// </summary>
+    /// <summary> The skin of a penis measured from side to side, from a made-up model whose chain runs along the top of the shaft and whose base has more hanging below it. </summary>
     private static void ShaftAcross(T t)
     {
         var bind = new BindPose();
@@ -527,7 +473,6 @@ internal static partial class EnteringTests
             {
                 for (var ring = 0; ring < 2; ring++)
                 {
-                    // The shaft's middle 1.2 cm below its chain.
                     var angle = k * MathF.PI * 2f / 24f;
                     at.Add(new Vector3(MathF.Cos(angle) * radius, 0.838f + MathF.Sin(angle) * radius, 0.05f + 0.025f * i + (ring - 0.5f) * 0.008f));
                     carried.Add(1 + i);
@@ -535,7 +480,6 @@ internal static partial class EnteringTests
             }
         }
 
-        // What hangs below the base, carried by the base's bone.
         for (var k = 0; k < 40; k++)
         {
             var angle = k * MathF.PI * 2f / 40f;
@@ -572,16 +516,7 @@ internal static partial class EnteringTests
             MathF.Abs(across - radius) < 0.0015f && round > radius + 0.004f && line.Contains("half as wide from side to side", StringComparison.Ordinal));
     }
 
-    // ---- a picture ----
-
-    /// <summary>
-    /// The game face's lips from the front: above, round a thin, a usual and a thick plug half in, and the usual one all
-    /// the way in with the mouth where it took it half in; below, round a thin, a usual, a thick and a thicker plug all the
-    /// way in, straight. Each lip edge (pink) and corner (blue), the outer rows (dark pink), and the plug's round where it
-    /// passes the front of the lips (orange) and where it passes the middle of the lower lip, which the jaw takes back
-    /// into the mouth (yellow). Grey dots are where the animation has the bones, small white ones the inside of each lip
-    /// edge. "mouth-pictures FOLDER WORD game" writes FOLDER\mouth-seal-WORD.png.
-    /// </summary>
+    /// <summary> The game face's lips from the front: above, round a thin, a usual and a thick plug half in, and the usual one all the way in with the mouth where it took it half in. </summary>
     public static void DrawGameMouth(string folder, string word)
     {
         Directory.CreateDirectory(folder);
@@ -657,10 +592,8 @@ internal static partial class EnteringTests
                 var (ox, oy) = (clipX + cell / 2, clipY + cell / 2);
                 var centre = new Vector3(0f, GameMouthLine - 0.006f, 0f);
 
-                // From the front the face's left is on the right, as seen by someone before it.
                 (float X, float Y) At(Vector3 p) => (ox - (p.X - centre.X) * scale, oy - (p.Y - centre.Y) * scale);
 
-                // The plug where it passes the front of the lips, and where it passes the middle of the lower lip.
                 var chain = Enumerable.Range(0, a.Plugs[0].Count + 1).Select(i => ModelOf(face, a.Plugs[0].ChainWorld[i])).ToArray();
                 var front = RestingLips(face).Max(l => face.Now(l.Name, 1).Pos.Z);
                 foreach (var (depth, colour) in new[] { (front, ((byte)240, (byte)150, (byte)60)), (face.Now("j_f_dlip_02_l", 1).Pos.Z, ((byte)230, (byte)210, (byte)80)) })
@@ -701,7 +634,6 @@ internal static partial class EnteringTests
                     Dot((int)now.X, (int)now.Y, 3, colour);
                 }
 
-                // Where the inside of each lip edge lies, toward the other lip: what rests on the plug's skin.
                 foreach (var name in GameEdges)
                 {
                     var inside = At(face.Now(name, 1).Pos + Vector3.UnitY * (name.StartsWith("j_f_u", StringComparison.Ordinal) ? -GameInside(name) : GameInside(name)));
@@ -718,8 +650,6 @@ internal static partial class EnteringTests
             onGameFace = was;
         }
     }
-
-    // ---- the numbers, for looking into it ----
 
     /// <summary> "mouthsweep game": the game's face in the scenes of <see cref="MouthSeal"/>, lip by lip. </summary>
     public static void ProbeGameMouth()

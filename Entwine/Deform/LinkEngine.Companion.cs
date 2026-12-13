@@ -10,18 +10,10 @@ internal sealed partial class Member
     /// <summary> Set by the host, from the game's main thread: its head leans into a hand that pets it (see <see cref="PetLean"/>). </summary>
     public volatile bool LeansIntoPets;
 
-    /// <summary>
-    /// Set by the host, from the game's main thread: it walks hand in hand with the user's own character. Its hand on
-    /// the user's side and the user's hand on its side take each other the moment they meet, and no other pair of the
-    /// two holds meanwhile (see <see cref="LinkEngine.WalkHolds"/>).
-    /// </summary>
+    /// <summary> Set by the host, from the game's main thread: it walks hand in hand with the user's own character. </summary>
     public volatile bool HandInHand;
 
-    /// <summary>
-    /// Set by the host with <see cref="HandInHand"/>: which side of the user it walks on, 1 their right, -1 their left, 0
-    /// not said. Only the user's hand on that side and its own hand toward the user hold, wherever it is just then, as
-    /// when it walks round the user to its side after they turned (see LinkEngine.Paired).
-    /// </summary>
+    /// <summary> Set by the host with <see cref="HandInHand"/>: which side of the user it walks on, 1 their right, -1 their left, 0 not said. </summary>
     public volatile int HandInHandSide;
 
     /// <summary> How far its head leans into a petting hand. </summary>
@@ -51,11 +43,7 @@ internal sealed class PetLeanState
     }
 }
 
-/// <summary>
-/// Leaning into a petting hand: the crown of the head tips toward the hand, a little, the neck taking part of it, as
-/// somebody leans their cheek into a palm or their head up into a hand on it. Plain arithmetic, so the offline checks
-/// run it as it is.
-/// </summary>
+/// <summary> Leaning into a petting hand: the crown of the head tips toward the hand. </summary>
 internal static class PetLean
 {
     private const float Degrees = MathF.PI / 180f;
@@ -69,10 +57,7 @@ internal static class PetLean
     /// <summary> How long the lean takes to come on and to go, in seconds; and how long it stays after the hand last touched. </summary>
     public const float In = 0.22f, Out = 0.5f, Linger = 0.6f;
 
-    /// <summary>
-    /// The turn that tips the head's crown toward a hand, in model space, about the head: by <see cref="Most"/> at
-    /// full weight, or less when the hand is nearly where the crown points already. None for a hand straight below.
-    /// </summary>
+    /// <summary> The turn that tips the head's crown toward a hand, in model space, about the head. </summary>
     public static Quaternion Tilt(Vector3 headUp, Vector3 toward, float weight)
     {
         if (!(weight > 0f) || headUp.LengthSquared() < 1e-6f || toward.LengthSquared() < 1e-6f)
@@ -93,11 +78,7 @@ internal static class PetLean
 
 internal sealed partial class LinkEngine
 {
-    /// <summary>
-    /// Leans the heads of those whose host says so into a hand that pets them: from the moment the palm comes down until
-    /// a moment after it lifts, eased in and out. Not while the head is busy with an emote or a hug. True while any lean
-    /// is on, also one that is fading out.
-    /// </summary>
+    /// <summary> Leans the heads of those whose host says so into a hand that pets them: from the moment the palm comes down until a moment after it lifts, eased in and out. </summary>
     private bool Leans(List<Member> members, bool enabled, float dt)
     {
         var on = false;
@@ -118,7 +99,6 @@ internal sealed partial class LinkEngine
                 continue;
             }
 
-            // A hand petting it, with its palm on the skin: where that is.
             var petted = false;
             var point = Vector3.Zero;
             foreach (var other in members)
@@ -163,7 +143,6 @@ internal sealed partial class LinkEngine
             if (tilt.IsIdentity)
                 continue;
 
-            // The neck takes part of it, the head the rest, each about its own bone.
             var neckTurn = Quaternion.Normalize(Quaternion.Slerp(Quaternion.Identity, tilt, PetLean.NeckShare));
             var headTurn = Quaternion.Normalize(tilt * Quaternion.Conjugate(neckTurn));
             var neck = editor.Find("j_kubi");
@@ -182,12 +161,7 @@ internal sealed partial class LinkEngine
         return on;
     }
 
-    /// <summary>
-    /// A hand of a companion that walks hand in hand with the user's own character, and one of the user's. Only the two
-    /// hands beside each other hold, and only while the two walk beside each other (see Paired); those take each other
-    /// the moment they meet, so that arms swinging out of step as both walk do not keep them from holding, and a bigger
-    /// companion's hand hanging higher is held as one of the same size is (see GrabOf) (see <see cref="Member.HandInHand"/>).
-    /// </summary>
+    /// <summary> A hand of a companion that walks hand in hand with the user's own character, and one of the user's. </summary>
     internal static bool WalkHolds(HandState a, HandState b)
         => (a.Owner.HandInHand && b.Owner.IsLocal) || (b.Owner.HandInHand && a.Owner.IsLocal);
 
@@ -200,13 +174,7 @@ internal sealed partial class LinkEngine
     /// <summary> Two hands hanging no further apart in height than this, in metres, are held as two of a height. </summary>
     public const float HandsLevelWithin = 0.06f;
 
-    /// <summary>
-    /// How much further apart two walk hand in hand, in metres, whose hands hang <paramref name="handsApart"/> apart in
-    /// height (any sign), the lower hand's arm reaching <paramref name="lowerReach"/>: so that arm reaches up out to its
-    /// side to the other's hand, nearly straight (<see cref="RaisedArm"/> of its reach), instead of folding up under its
-    /// shoulder; a share of that (<see cref="MoreShare"/>), as the other arm leans in a little too; never more than
-    /// <see cref="MoreMost"/>. Hands within <see cref="HandsLevelWithin"/> of each other walk as two of a height.
-    /// </summary>
+    /// <summary> How much further apart two walk hand in hand, in metres, whose hands hang <paramref name="handsApart"/> apart in height (any sign). </summary>
     internal static float MoreBeside(float handsApart, float lowerReach)
     {
         if (!float.IsFinite(handsApart + lowerReach) || !(lowerReach > 0.05f))
@@ -220,14 +188,10 @@ internal sealed partial class LinkEngine
         return MathF.Min(MathF.Sqrt(MathF.Max(0f, 2f * arm * rise - rise * rise)) * MoreShare, MoreMost);
     }
 
-    /// <summary> How much of its reach an arm reaching up to a higher hand takes, nearly straight; how much of the way out to the side the other arm leaves it; and the most two walk further apart for it, in metres (see <see cref="MoreBeside"/>). </summary>
+    /// <summary> How much of its reach an arm reaching up to a higher hand takes, nearly straight. </summary>
     public const float RaisedArm = 0.9f, MoreShare = 0.8f, MoreMost = 0.45f;
 
-    /// <summary>
-    /// A body as walking hand in hand goes by: how wide it is at the shoulders, how high its hands hang (see
-    /// <see cref="HangOf"/>) and how far its arms reach, world metres, from its two arms as last read. False while they
-    /// are not both there.
-    /// </summary>
+    /// <summary> A body as walking hand in hand goes by: how wide it is at the shoulders. </summary>
     internal static bool HandInHandBody(Member body, out float shoulders, out float hang, out float reach)
     {
         (shoulders, hang, reach) = (0f, 0f, 0f);

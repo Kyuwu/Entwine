@@ -12,17 +12,10 @@ internal enum Gait
     Sprint,
 }
 
-/// <summary>
-/// Where companions stand around the user: a little behind and to either side, each its own spot. The spots turn with
-/// the way the user walks, not with every turn on the spot, so a companion that has arrived stays put while the user
-/// looks around. Knows nothing about the game, so the offline checks run it as it is.
-/// </summary>
+/// <summary> Where companions stand around the user: a little behind and to either side, each its own spot. </summary>
 internal static class FollowSpots
 {
-    /// <summary>
-    /// The spots, as steps to the user's left and to the back, in metres: the first two behind either shoulder, the
-    /// next two out to either side. Each is 1.3 to 1.4 m from the user and at least a metre from the others.
-    /// </summary>
+    /// <summary> The spots, as steps to the user's left and to the back, in metres: the first two behind either shoulder, the next two out to either side. </summary>
     private static readonly (float Left, float Back)[] Offsets =
     [
         (-0.84f, 1.00f),
@@ -55,10 +48,7 @@ internal static class FollowSpots
     }
 }
 
-/// <summary>
-/// The way the user is heading: the way they face while they walk, and the way they last walked while they stand.
-/// Turning on the spot does not change it.
-/// </summary>
+/// <summary> The way the user is heading: the way they face while they walk, and the way they last walked while they stand. </summary>
 internal sealed class Heading
 {
     /// <summary> Slower than this, in metres a second, the user counts as standing. </summary>
@@ -96,7 +86,6 @@ internal sealed class Heading
         Speed = step.Length() / dt;
         if (Speed > Jump)
         {
-            // Not walked: the heading starts afresh from the way the user faces.
             Speed = 0f;
             Angle = facing;
             return;
@@ -107,14 +96,7 @@ internal sealed class Heading
     }
 }
 
-/// <summary>
-/// One companion finding its way to its spot: where it is, which way it faces, how fast it goes and how it moves its
-/// legs. Everything is eased: its speed never jumps, it brakes into its spot, and it turns at a pace. It walks when it
-/// is close and runs when it has fallen behind, a little faster the further back it is; too far behind, or behind for
-/// too long, it is simply put on its spot. Once arrived it stays exactly where it is until its spot has moved clearly
-/// away, so a user who stands still, or shuffles, sees it stand still too. Pure arithmetic on the ground plane: the
-/// height of the ground is somebody else's business.
-/// </summary>
+/// <summary> One companion finding its way to its spot: where it is, which way it faces, how fast it goes and how it moves its legs. </summary>
 internal sealed partial class Steering
 {
     /// <summary> Within this of its spot, and slow, it has arrived. </summary>
@@ -134,7 +116,7 @@ internal sealed partial class Steering
     /// <summary> The fastest it ever goes, catching up. </summary>
     public const float TopSpeed = 9.5f;
 
-    /// <summary> Nearer to the user than this, it never walks toward them: it goes round. Every spot lies outside it. </summary>
+    /// <summary> Nearer to the user than this, it never walks toward them: it goes round. </summary>
     public const float KeepClear = 1.15f;
 
     /// <summary> How far ahead, in seconds, it reckons with where a moving user will be, to step out of their way. </summary>
@@ -215,13 +197,7 @@ internal sealed partial class Steering
     /// <summary> It is to go to its spot even though it stands as if arrived: after "Come here". </summary>
     public void Rouse() => Arrived = false;
 
-    /// <summary>
-    /// One frame of following. <paramref name="spot"/> is where it should stand, <paramref name="user"/> where the
-    /// user is (to look at while standing), <paramref name="userFacing"/> the way to face after being put on its spot,
-    /// and <paramref name="userSpeed"/> how fast the user moves over the ground, which decides how much faster than a
-    /// plain run it may go to catch up. <paramref name="via"/> is a point on the way to head for first, round a wall
-    /// (see <see cref="PathFollower"/>), and <paramref name="wayLeft"/> how long the way still is that way.
-    /// </summary>
+    /// <summary> One frame of following. </summary>
     public void Follow(Vector3 spot, Vector3 user, float userFacing, float dt, float userSpeed = 0f, Vector3? via = null, float wayLeft = 0f)
     {
         Teleported = false;
@@ -233,7 +209,6 @@ internal sealed partial class Steering
             return;
         }
 
-        // The pace the user goes at, from where they were the frame before; a jump across the map is no pace.
         userPace = Vector3.Zero;
         if (userKnown && dt > 0f)
         {
@@ -247,13 +222,11 @@ internal sealed partial class Steering
         lastUser = user;
         userKnown = true;
 
-        // Over the ground only; put on its spot, it takes the spot's own height until the ground is found.
         var to = spot - Position;
         to.Y = 0f;
         var distance = to.Length();
         Distance = distance;
 
-        // Out of reach, or behind for too long: there in one go.
         farFor = !Arrived && distance > FarBeyond ? farFor + dt : 0f;
         if (!float.IsFinite(distance) || distance > TeleportBeyond || farFor > TeleportAfter)
         {
@@ -262,8 +235,6 @@ internal sealed partial class Steering
             return;
         }
 
-        // Having arrived, it leaves its place when the user has gone off, not when they come nearer: a user who
-        // walks up to it, or round it, finds it where it stood.
         var fromUser = Position - user;
         fromUser.Y = 0f;
         if (Arrived && distance > LeaveBeyond && fromUser.Length() > StayNear)
@@ -274,20 +245,15 @@ internal sealed partial class Steering
         var wanted = 0f;
         if (!Arrived)
         {
-            // Round a wall the way is longer than the straight line: it runs and keeps its speed by that.
             var far = float.IsFinite(wayLeft) ? MathF.Max(distance, wayLeft) : distance;
             running = running ? far > WalkWithin : far > RunBeyond;
 
-            // Walking and running at the game's own speeds, which the animations fit, and a little faster the
-            // further back it is, so that it closes up on a user who keeps moving. How much faster goes by the
-            // user: toward one who stands it only ever runs, behind one who sprints it sprints.
             userSpeed = float.IsFinite(userSpeed) ? MathF.Max(userSpeed, 0f) : 0f;
             var most = MathF.Max(userSpeed - RunSpeed + CatchUp, 0f);
             var cruise = running
                 ? MathF.Min(RunSpeed + MathF.Min(1.2f * MathF.Max(far - 1f, 0f), most), TopSpeed)
                 : WalkSpeed + Math.Clamp(0.8f * (far - 0.4f), 0f, 0.7f);
 
-            // Never faster than it can brake before its spot, and never so slow that it does not get there.
             var canBrake = MathF.Sqrt(2f * Brake * MathF.Max(far - ArriveWithin * 0.5f, 0f));
             wanted = MathF.Min(cruise, MathF.Max(canBrake, 0.35f));
         }
@@ -320,15 +286,9 @@ internal sealed partial class Steering
         Gait = NextGait(Gait, Speed);
     }
 
-    /// <summary>
-    /// The way to go, bent round the user where the straight way would lead through them: as when the user turns
-    /// right round and its spot is suddenly on their other side. Close to the user it only ever goes along past them
-    /// or away, never nearer. Its spots all lie outside this, so arriving is never in the way.
-    /// </summary>
+    /// <summary> The way to go, bent round the user where the straight way would lead through them: as when the user turns right round and its spot is suddenly on their other side. </summary>
     private Vector3 RoundTheUser(Vector3 direction, Vector3 user)
     {
-        // Where the user will be in a moment, at the pace they go: a user who comes its way is stepped out of the
-        // way of, not only one who stands.
         var pace = userPace;
         var nearest = float.MaxValue;
         var away = Vector3.Zero;
@@ -348,12 +308,10 @@ internal sealed partial class Steering
         var inward = Vector3.Dot(direction, away);
         var close = 1f - nearest / KeepClear;
 
-        // Along past the user instead of toward them; head-on, round by the left.
         var along = inward < 0f ? direction - away * inward : direction;
         if (along.LengthSquared() < 1e-4f)
             along = new Vector3(away.Z, 0f, -away.X);
 
-        // And the nearer it has come, or the user to it, the more it also steps away.
         var bent = Vector3.Normalize(along) * (1f - close) + away * (close * 2f);
         return bent.LengthSquared() > 1e-6f ? Vector3.Normalize(bent) : direction;
     }
@@ -441,21 +399,13 @@ internal sealed partial class Steering
     }
 }
 
-/// <summary>
-/// Where one of the user's own companions came to rest while it follows, as its pairs are told: once it has stood
-/// still for <see cref="SettleSeconds"/> (not moving, not turning), its place, the way it faces and where the user
-/// stands. Only a rest somewhere new counts (further than <see cref="NewBeyond"/> from the last, or turned more than
-/// <see cref="TurnBeyond"/>), so a companion that shuffles or turns a little says nothing new, and nothing at all is
-/// said while it walks: one word per stop. On the pair's screen it then stands exactly there for as long as its owner
-/// stands where they stood (see <see cref="MirrorMotion"/>). Pure arithmetic, so the offline checks run it.
-/// </summary>
+/// <summary> Where one of the user's own companions came to rest while it follows, as its pairs are told. </summary>
 internal sealed class RestSpot
 {
     public const float SettleSeconds = 0.5f;
     public const float NewBeyond = 0.20f;
     public static readonly float TurnBeyond = 15f * MathF.PI / 180f;
 
-    // Standing still means moving less than this in all, and turning less than this, since it stopped.
     private const float StillWithin = 0.03f;
     private static readonly float StillTurn = 1.5f * MathF.PI / 180f;
 
@@ -476,7 +426,6 @@ internal sealed class RestSpot
     /// <summary> How many times it came to rest somewhere new: each is one word to its pairs. </summary>
     public int Settled { get; private set; }
 
-    /// <param name="following"> It follows the user right now: not staying, not sitting or getting up, not standing in the user. Otherwise nothing is known. </param>
     public void Step(bool following, Vector3 position, float facing, float speed, Vector3 user, float dt)
     {
         if (!following)
@@ -523,7 +472,6 @@ internal static class Ground
         if (!float.IsFinite(ground))
             return now;
 
-        // A big difference is no slope: it is there at once.
         if (MathF.Abs(ground - now) > 2.5f || dt <= 0f)
             return ground;
 

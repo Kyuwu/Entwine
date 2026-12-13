@@ -5,10 +5,6 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-// For "Entwine.Tests.exe bench" only: the engine's own step (LinkEngine.Step) again, line for line, with a clock read
-// between its parts, so the bench can say where a frame's time and its allocations go. The plugin never runs this.
-// It has to be kept in step with LinkEngine.Step by hand; the bench checks, scene by scene, that the two leave
-// exactly the same bones.
 internal sealed partial class LinkEngine
 {
     internal static class Stage
@@ -38,10 +34,7 @@ internal sealed partial class LinkEngine
         ];
     }
 
-    /// <summary>
-    /// As <see cref="Step"/>, adding to <paramref name="ticks"/> (one entry per <see cref="Stage"/>) what each part
-    /// took, in Stopwatch ticks, and with <paramref name="bytes"/> what each allocated.
-    /// </summary>
+    /// <summary> As <see cref="Step"/>, adding to <paramref name="ticks"/> (one entry per <see cref="Stage"/>) what each part took. </summary>
     internal void StepTimed(List<Member> members, bool enabled, float blendTime, in TestMotion test, float dt, bool handsEnabled, long[] ticks, long[]? bytes = null)
     {
         var at = Stopwatch.GetTimestamp();
@@ -135,7 +128,6 @@ internal sealed partial class LinkEngine
                 UpdatePlug(plug, members, enabled, blendTime, dt);
         }
 
-        // A plug in its climax swells where it has just been bent (see Climax.cs).
         foreach (var member in members)
         {
             foreach (var plug in member.Plugs)
@@ -156,7 +148,6 @@ internal sealed partial class LinkEngine
         PairSpots(members, enabled && handsEnabled, dt);
         Mark(Stage.PairSpots);
 
-        // Hands that hold nothing keep clear of other bodies' hands, before any arm is moved.
         KeepClear(members, enabled && handsEnabled, dt);
         Mark(Stage.PairSpots);
 
@@ -208,7 +199,7 @@ internal sealed partial class LinkEngine
             any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active;
         }
 
-        CloseHeldFingers(members, dt);
+        any |= FinishFingers(members, dt);
         Mark(Stage.Fingers);
 
         CheckHeld(members);
@@ -217,11 +208,9 @@ internal sealed partial class LinkEngine
         HasWeight = any;
     }
 
-    // ---- single parts, for the bench to time by themselves ----
-
     internal long BenchStepCount => stepCount;
 
-    /// <summary> One arm worked out for a point, nothing written: what LinkEngine.SolveArm costs. Returns something of the answer, so the work is not left out. </summary>
+    /// <summary> One arm worked out for a point, nothing written: what LinkEngine.SolveArm costs. </summary>
     internal static float BenchSolveArm(HandState hand, Vector3 gripModel, Vector3 palmModel, Vector3 fingersModel, bool facing, long step, float dt)
     {
         var solve = SolveArm(hand, gripModel, palmModel, fingersModel, facing, 1f, step, dt);
@@ -255,11 +244,7 @@ internal sealed partial class LinkEngine
             ReadPlug(plug, member.Editor);
     }
 
-    /// <summary>
-    /// The nearest socket for the window to name, worked out the long way for every socket (the whole of
-    /// PlugSolver.Assess, as the engine did for each before far ones got a shorter way): which one, how far, at what
-    /// angle, and the plug's reach. From what the plug and the sockets were read as this step.
-    /// </summary>
+    /// <summary> The nearest socket for the window to name, worked out the long way for every socket (the whole of PlugSolver.Assess. </summary>
     internal (SocketState? Socket, float Distance, float Angle, float Reach) BenchNearest(PlugState plug, List<Member> members)
     {
         var owner = plug.Owner;
@@ -289,7 +274,6 @@ internal sealed partial class LinkEngine
     /// <summary> What a socket far out of a plug's reach costs it while it chooses among sockets: where the socket is, as the plug's body sees it, and that it is out of sight. </summary>
     internal float BenchPassOver(PlugState plug, SocketState socket)
     {
-        // The socket taken 30 m further off, so it is out of sight wherever the scene has it.
         var at = plug.Owner.Editor!.ToModel(socket.WorldPos + new Vector3(30f, 0f, 0f));
         return scratch.OutOfSight(at, SocketOpening, SettingsFor(plug), out var far) ? far : 0f;
     }

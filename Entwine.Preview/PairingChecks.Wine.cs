@@ -7,8 +7,6 @@ using Entwine.Pairs;
 
 namespace Entwine.Preview;
 
-// Pairing as a Linux player pairs, with the whole plugin twice: first one plugin on Entwine's own keys and the other
-// on the system's, then both on Entwine's own keys and box lock, as two players under Wine.
 internal static partial class PairingChecks
 {
     private static void WineScenario()
@@ -23,7 +21,6 @@ internal static partial class PairingChecks
                 aria.Pairing.OwnKeys = ariaOwnKeys;
                 two.Live(300);
 
-                // Which keys each attempt made, seen while it runs: the attempt is gone once the pair is made.
                 var (ariaOwn, miraOwn) = (false, false);
                 void Watch()
                 {
@@ -41,7 +38,6 @@ internal static partial class PairingChecks
                     two.Until(() => two.AriaMira.Member.Source == SetupSource.Pair && two.MiraAria.Member.Source == SetupSource.Pair, 6000) && aria.Pairing.LiveCarried && mira.Pairing.LiveCarried);
                 two.Live(400);
 
-                // A pat each way: the live boxes open on the other side.
                 var (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
                 var fromAria = aria.Deformer.AskAct(two.AriaHers.Member, true, two.AriaMira.Member, "Left shoulder", ActKind.Tap, two.Next(), Vector2.Zero, 0.25f, Vector2.Zero, Vector3.Zero, strokes: 1);
                 Check($"wine, {what}: a pat by Aria plays in Mira's plugin",

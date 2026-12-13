@@ -3,8 +3,6 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-// A plug going in and out meets the body at its base: the soft parts of that body take the knock and swing, and the
-// plug's own body a smaller one. One meeting, one knock; a plug held still at the base gives none.
 internal sealed partial class LinkEngine
 {
     /// <summary> How fast the base has to come to the body for a knock, and how fast for a full one, in metres a second. </summary>
@@ -51,7 +49,6 @@ internal sealed partial class LinkEngine
         if (!e.Armed || outside > touch)
             return;
 
-        // At the body: a knock if it came fast enough, and in any case none again until it has been out.
         e.Armed = false;
         if (!ready || e.Light || !socket.Setup.Impacts || e.Approach < ImpactFrom || e.SinceImpact < ImpactsApart)
             return;
@@ -96,11 +93,7 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary>
-    /// One body takes a knock at a point, pushed along a way in its model space: its butt, thighs, belly and chest
-    /// swing where it has the bones for them, and the upper body sways a little with a hard one. A mouth's body nods
-    /// instead. As soft as its owner set it.
-    /// </summary>
+    /// <summary> One body takes a knock at a point, pushed along a way in its model space. </summary>
     private void KnockBody(Member body, PoseEditor editor, Vector3 at, Vector3 push, float strength, bool mouth)
     {
         var give = Math.Clamp(body.Setup.Give, 0f, 1.5f);
@@ -135,7 +128,6 @@ internal sealed partial class LinkEngine
                 GivesFor(body, part, side, giveScratch);
                 Kick(editor, giveScratch, part, at, push, amount, string.Empty);
 
-                // One in the middle is one bone, whichever side asked for it.
                 if (!SoftParts.Sided(part.Bones[0], side).Equals(SoftParts.Sided(part.Bones[0], "x"), StringComparison.Ordinal))
                     continue;
                 break;

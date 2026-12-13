@@ -22,10 +22,7 @@ internal struct SkinNode
     /// <summary> The way a hand strokes there by itself, along the skin: down an arm, front to back over the head, up and down elsewhere. </summary>
     public Vector3 Line;
 
-    /// <summary>
-    /// A round part whose roundness was measured (<see cref="SpotState.Round"/>): the radius of the ball its own area
-    /// is the cap of, in metres in the world, and how far the area follows that ball instead of lying flat, 0 to 1.
-    /// </summary>
+    /// <summary> A round part whose roundness was measured (<see cref="SpotState.Round"/>). </summary>
     public float Round, Dome;
 
     /// <summary> How far round that ball its area goes before the body it is part of begins, as an angle from its top in radians. </summary>
@@ -35,16 +32,7 @@ internal struct SkinNode
 /// <summary> A point on the skin, worked out from a place and how far from its middle. </summary>
 internal readonly record struct SkinPoint(Vector3 At, Vector3 Out);
 
-/// <summary>
-/// The skin of one body as far as its owner allows a hand on it, worked out from the places alone: there is no
-/// mesh to ask. Every allowed place is an area round its middle, and two allowed places that lie next to each
-/// other on a body (a shoulder and its upper arm, the waist and the hip, the chest and the belly) are joined by a
-/// band of skin between them, curved as the two say the skin faces. A point is named by a place and a distance
-/// along the skin from its middle (<see cref="ActAsk.On"/>); going from the middle toward a neighbour, the way
-/// bends over with the skin and arrives at the neighbour's own middle. Outside the areas and bands there is
-/// nothing: <see cref="Clamp"/> brings any point back to the nearest edge, so a hand only ever is where the
-/// body's owner allows it, whoever asks.
-/// </summary>
+/// <summary> The skin of one body as far as its owner allows a hand on it, worked out from the places alone: there is no mesh to ask. </summary>
 internal sealed class SkinMap
 {
     /// <summary> How far from a place's middle a point may be named at the very most, in metres: a little under what goes to pairs. </summary>
@@ -93,21 +81,19 @@ internal sealed class SkinMap
         PartTemplates.Butt => 0.10f,
         PartTemplates.Crotch => 0.06f,
         PartTemplates.InnerThighs => 0.07f,
+        PartTemplates.LowerLegs => 0.09f,
         PartTemplates.Feet => 0.05f,
         PartTemplates.Shaft => 0.06f,
+        PartTemplates.Balls => 0.045f,
         _ => 0.08f,
     };
 
-    /// <summary>
-    /// True when two ready-made places lie next to each other on a body, so that a hand can slide from the one to
-    /// the other over skin. <paramref name="sameSide"/>: both on the left, both on the right, or one of them in the middle.
-    /// </summary>
+    /// <summary> True when two ready-made places lie next to each other on a body, so that a hand can slide from the one to the other over skin. </summary>
     public static bool NextTo(string a, string b, bool sameSide)
     {
         if (string.CompareOrdinal(a, b) > 0)
             (a, b) = (b, a);
 
-        // The two sides of one part meet in the middle where the part goes across it.
         if (a == b)
             return !sameSide && a is PartTemplates.Chest or PartTemplates.Back or PartTemplates.Butt;
 
@@ -126,8 +112,13 @@ internal sealed class SkinMap
             (PartTemplates.Butt, PartTemplates.Thighs) => sameSide,
             (PartTemplates.Belly, PartTemplates.Hips) => true,
             (PartTemplates.Belly, PartTemplates.Crotch) => true,
+            (PartTemplates.Balls, PartTemplates.Crotch) => true,
+            (PartTemplates.Balls, PartTemplates.InnerThighs) => true,
             (PartTemplates.Crotch, PartTemplates.InnerThighs) => true,
             (PartTemplates.InnerThighs, PartTemplates.Thighs) => sameSide,
+            (PartTemplates.LowerLegs, PartTemplates.Thighs) => sameSide,
+            (PartTemplates.InnerThighs, PartTemplates.LowerLegs) => sameSide,
+            (PartTemplates.Feet, PartTemplates.LowerLegs) => sameSide,
             (PartTemplates.Ears, PartTemplates.Head) => true,
             (PartTemplates.Cheeks, PartTemplates.Head) => true,
             (PartTemplates.Cheeks, PartTemplates.Nose) => true,
@@ -136,19 +127,13 @@ internal sealed class SkinMap
         };
     }
 
-    /// <summary>
-    /// Works the map out anew from a body's places: those found on it this frame that a hand may be on for what it
-    /// is about to do.
-    /// </summary>
+    /// <summary> Works the map out anew from a body's places: those found on it this frame that a hand may be on for what it is about to do. </summary>
     public void Build(IReadOnlyList<SpotState> spots, Func<SpotState, bool> allowed) => Build(spots, allowed, hold: false, adult: false);
 
     /// <summary> The same for what a hand does in the game, every frame of an act, so without anything made anew for the asking. </summary>
-    /// <param name="hold"> For taking hold: the places that may be held. Otherwise those that may be petted. </param>
-    /// <param name="adult"> The places for adults count too. </param>
     public void Build(List<SpotState> spots, bool hold, bool adult) => Build(spots, null, hold, adult);
 
     /// <summary> The same for a body's own hands on it: every place found on it but those on an arm (<see cref="SpotState.OnArm"/>), whatever others are allowed. </summary>
-    /// <param name="adult"> The places for adults count too. </param>
     public void BuildOwn(List<SpotState> spots, bool adult) => Build(spots, null, hold: false, adult, own: true);
 
     private void Build(IReadOnlyList<SpotState> spots, Func<SpotState, bool>? allowed, bool hold, bool adult, bool own = false)
@@ -168,8 +153,6 @@ internal sealed class SkinMap
             var side = SoftParts.SideOf(spot.Setup);
             var line = spot.LineWorld - spot.WorldOut * Vector3.Dot(spot.LineWorld, spot.WorldOut);
 
-            // A round part that was measured: its area goes as far round it as a hand can lie on it, and no further
-            // than half as far again as the usual, so that places next to it stay where they are.
             var usual = Radius(spot.Setup.Template) * scale;
             var dome = spot.Round > 1e-4f && float.IsFinite(spot.Round) ? Math.Clamp(spot.Dome, 0f, 1f) : 0f;
             var radius = usual + (Math.Clamp(spot.Round * 0.95f, usual, usual * 1.5f) - usual) * dome;
@@ -186,7 +169,6 @@ internal sealed class SkinMap
                 DomeMost = dome > 0f && spot.Rise > 0f && spot.Rise < spot.Round ? MathF.Acos(1f - spot.Rise / spot.Round) : 1.35f,
                 Side = side == "l" ? 1 : side == "r" ? -1 : 0,
 
-                // Down a limb toward its far end; elsewhere downward, and over the top of the head from the front to the back.
                 Line = line.LengthSquared() > 0.04f ? Vector3.Normalize(line) : -along,
             });
         }
@@ -208,7 +190,6 @@ internal sealed class SkinMap
                 if (!NextTo(one.Spot.Setup.Template, two.Spot.Setup.Template, sameSide))
                     continue;
 
-                // Not across a gap a place was moved over, and not where the two face away from each other through the body.
                 var chord = two.At - one.At;
                 var length = chord.Length();
                 if (length < 1e-4f || length > JoinWithin * scale || Vector3.Dot(one.Out, two.Out) < -0.5f)
@@ -221,7 +202,6 @@ internal sealed class SkinMap
                 there.Way = new Vector2(Vector3.Dot(leave, one.Across), Vector3.Dot(leave, one.Along));
                 there.Way = there.Way.LengthSquared() > 1e-8f ? Vector2.Normalize(there.Way) : Vector2.UnitX;
 
-                // The same band from the other end: the same curve walked back, so both ends put a point on it in the same place.
                 var back = new Band { To = a, From = two.At, To3 = one.At, Leave = -arrive * length, Arrive = -leave * length, Length = there.Length };
                 back.Way = new Vector2(Vector3.Dot(-arrive, two.Across), Vector3.Dot(-arrive, two.Along));
                 back.Way = back.Way.LengthSquared() > 1e-8f ? Vector2.Normalize(back.Way) : Vector2.UnitX;
@@ -313,11 +293,7 @@ internal sealed class SkinMap
         width = Nodes[node].Radius + (Nodes[band.To].Radius - Nodes[node].Radius) * (along / band.Length);
     }
 
-    /// <summary>
-    /// The nearest point to <paramref name="on"/> that is still on allowed skin, counted from the middle of place
-    /// <paramref name="node"/>: its own area, the bands to its neighbours, and their areas at the far ends.
-    /// <paramref name="over"/> is how far past the edge the point asked for was, the same way counted.
-    /// </summary>
+    /// <summary> The nearest point to <paramref name="on"/> that is still on allowed skin, counted from the middle of place <paramref name="node"/>. </summary>
     public Vector2 Clamp(int node, Vector2 on, out Vector2 over)
     {
         over = Vector2.Zero;
@@ -328,7 +304,6 @@ internal sealed class SkinMap
         if (far > OnMost)
             on *= OnMost / far;
 
-        // Its own area.
         var radius = Nodes[node].Radius;
         var length = on.Length();
         var best = length > radius ? on * (radius / length) : on;
@@ -343,8 +318,6 @@ internal sealed class SkinMap
                 (best, bestOff) = (inside, miss);
         }
 
-        // On a large body a band may run on further than a point can be named from here: toward the place's own
-        // middle from anywhere allowed is allowed too, so it is brought in along that line.
         var reached = best.Length();
         if (reached > OnMost)
             best *= OnMost / reached;
@@ -355,10 +328,7 @@ internal sealed class SkinMap
         return best;
     }
 
-    /// <summary>
-    /// The point on the skin a place and a distance from its middle name, with the way the skin faces there. The
-    /// distance is brought within what is allowed first. Null for a place that is not on the map.
-    /// </summary>
+    /// <summary> The point on the skin a place and a distance from its middle name, with the way the skin faces there. </summary>
     public SkinPoint? At(int node, Vector2 on)
     {
         if (node < 0 || node >= used)
@@ -372,8 +342,6 @@ internal sealed class SkinMap
         var lift = Vector3.Zero;
         if (here.Dome > 0f && far > 1e-6f)
         {
-            // Its own area is the cap of a ball: a step along the skin goes round it, and the skin turns with it,
-            // as far round as the ball stands out of the body. Past that the way goes on straight, over the body.
             var way = (here.Across * on.X + here.Along * on.Y) / far;
             var most = MathF.Min(here.DomeMost, 1.35f);
             var angle = MathF.Min(far / here.Round, most);
@@ -388,8 +356,6 @@ internal sealed class SkinMap
         if (bands[node].Count == 0)
             return new SkinPoint(flat + lift, facingHere);
 
-        // Each band says where the point is as it sees it; the one the point lies well inside counts alone, and
-        // between two of them, or near the place's own middle where all of them are flat, they share.
         var point = Vector3.Zero;
         var normal = Vector3.Zero;
         var total = 0f;
@@ -398,8 +364,6 @@ internal sealed class SkinMap
         foreach (var band in bands[node])
         {
             Along(node, band, on, out var along, out var beside, out var width);
-            // A band counts in full for a point well inside it and fades toward its edge; right at the edge it still
-            // counts a little, so that a point there, with nothing else to say where it is, lies on the band.
             var inside = beside.Length() / MathF.Max(width, 1e-4f);
             var share = 1f - DeformMath.SmoothStep(0.55f, 1f, inside) + 1e-3f * (1f - DeformMath.SmoothStep(1f, 1.1f, inside));
             if (share <= 0f)
@@ -410,7 +374,6 @@ internal sealed class SkinMap
             var there = Nodes[band.To];
             var t = along / band.Length;
 
-            // Halfway along a band the point is named from the neighbour instead: by then the ball counts no more.
             keepLift *= 1f - MathF.Min(share, 1f) * DeformMath.SmoothStep(0.25f, 0.5f, t);
             var centre = Curve(band, t, out var tangent);
             tangent = tangent.LengthSquared() > 1e-10f ? Vector3.Normalize(tangent) : Flat(band.To3 - band.From, here.Out);
@@ -419,7 +382,6 @@ internal sealed class SkinMap
             facing = facing.LengthSquared() > 1e-8f ? Vector3.Normalize(facing) : here.Out;
             var sideways = Vector3.Cross(facing, tangent);
 
-            // Beside the band's middle line, and before its start or past its end, the point lies as flat skin there does.
             var ahead = Vector2.Dot(beside, band.Way);
             var aside = beside.X * -band.Way.Y + beside.Y * band.Way.X;
             point += (centre + tangent * ahead + sideways * aside) * share;
@@ -427,7 +389,6 @@ internal sealed class SkinMap
             total += share;
         }
 
-        // The place's own area is flat where no band has the point, and counts for less toward its edge.
         var within = 1f - DeformMath.SmoothStep(0.75f, 1f, far / MathF.Max(here.Radius, 1e-4f));
         var own = within * free + 1e-6f;
         point += flat * own;
@@ -436,9 +397,6 @@ internal sealed class SkinMap
         point /= total;
         normal = normal.LengthSquared() > 1e-8f ? Vector3.Normalize(normal) : here.Out;
 
-        // A round part that was measured is the cap of its ball within its own area, whatever the bands to its
-        // neighbours say: near its middle they are flat. Toward the area's edge, and toward the middle of a band to a
-        // neighbour, the bands take over again, so the same point named from either end is the same.
         var lifted = within * keepLift;
         if (here.Dome > 0f && lifted > 0f)
         {
@@ -450,11 +408,7 @@ internal sealed class SkinMap
         return new SkinPoint(point, normal);
     }
 
-    /// <summary>
-    /// How a point on the skin moves for a step along it, in the world, per metre of the step: <paramref name="way"/>
-    /// is the step in the place's own two directions. Right at the edge of what is allowed, where a step further comes
-    /// to nothing, the step back says the same.
-    /// </summary>
+    /// <summary> How a point on the skin moves for a step along it, in the world, per metre of the step: <paramref name="way"/> is the step in the place's own two directions. </summary>
     public Vector3 Slope(int node, Vector2 on, Vector2 way)
     {
         const float step = 0.01f;
@@ -474,10 +428,7 @@ internal sealed class SkinMap
         return Nodes[node].Across * way.X + Nodes[node].Along * way.Y;
     }
 
-    /// <summary>
-    /// The same point named from the place nearest to it: past the middle of a band, that is the neighbour at its
-    /// other end. A point is always named from the nearest place, so what goes to pairs stays short.
-    /// </summary>
+    /// <summary> The same point named from the place nearest to it: past the middle of a band, that is the neighbour at its other end. </summary>
     public (int Node, Vector2 On) Nearest(int node, Vector2 on)
     {
         if (node < 0 || node >= used)
@@ -501,7 +452,6 @@ internal sealed class SkinMap
         if (best < 0)
             return (node, on);
 
-        // The band seen from its other end: as far from there as is left of it, and on the other hand's side.
         var chosen = bands[node][best];
         var ahead = Vector2.Dot(on, chosen.Way);
         var aside = on.X * -chosen.Way.Y + on.Y * chosen.Way.X;

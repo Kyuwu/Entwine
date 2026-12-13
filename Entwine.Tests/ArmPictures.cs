@@ -8,12 +8,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Whole arms and bodies drawn from a few sides, for judging by eye what the arms do in a hold, such as an arm that
-/// looks broken: walking hand in hand with a companion of the user's size and a bigger one, face to face with both
-/// hands, side by side, seated, and three and four in a ring. "arms-pictures FOLDER WORD" writes
-/// FOLDER\arms-NAME-WORD.png.
-/// </summary>
+/// <summary> Whole arms and bodies drawn from a few sides, for judging by eye what the arms do in a hold, such as an arm that looks broken. </summary>
 internal static class ArmPictures
 {
     private static string N(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
@@ -116,7 +111,6 @@ internal static class ArmPictures
             solids.Add(new HandPicture.Solid(head, head + (head - neck) * 1.2f, width * 0.3f, width * 0.3f));
         }
 
-        // From in front of the first body, from its right side, and from above; the first body faces its own +Z turned by its yaw.
         var front = Vector3.Cross(Vector3.UnitY, one.WorldNow("j_ude_a_r") - one.WorldNow("j_ude_a_l"));
         front.Y = 0f;
         front = front.LengthSquared() > 1e-6f ? Vector3.Normalize(front) : Vector3.UnitZ;

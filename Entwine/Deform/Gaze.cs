@@ -11,19 +11,9 @@ internal readonly record struct GazeFrame(Vector3 Forward, Vector3 Up, Vector3 L
 }
 
 /// <summary> What a character that looks at something has to go by this frame, all in its own model space, from its pose as the animation left it. </summary>
-/// <param name="Chest"> The upper body the head sits on: what the head's turn is counted from, and limited against. </param>
-/// <param name="HeadForward"> The way the face points. </param>
-/// <param name="HeadUp"> The way the top of the head points. </param>
-/// <param name="Head"> Where the head bone is: what the head turns about. </param>
-/// <param name="Eyes"> Where the eyes are. </param>
-/// <param name="Target"> What to look at. </param>
 internal readonly record struct GazeInput(GazeFrame Chest, Vector3 HeadForward, Vector3 HeadUp, Vector3 Head, Vector3 Eyes, Vector3 Target);
 
-/// <summary>
-/// The turns that make a character look at its target, as rotations in model space, each about its own bone: first
-/// the upper body about the chest bone, then the neck, then the head (each on top of the ones before, so the three
-/// together turn the face by all of them), and the eyes about themselves on top of that.
-/// </summary>
+/// <summary> The turns that make a character look at its target, as rotations in model space, each about its own bone. </summary>
 internal readonly record struct GazeTurn(Quaternion Body, Quaternion Neck, Quaternion Head, Quaternion Eyes)
 {
     public static readonly GazeTurn None = new(Quaternion.Identity, Quaternion.Identity, Quaternion.Identity, Quaternion.Identity);
@@ -53,17 +43,7 @@ internal sealed class GazeState
     }
 }
 
-/// <summary>
-/// Looking at somebody: the head turns toward them, the eyes go the rest of the way, and when they stand far to one
-/// side the upper body comes round a little as well. All of it is worked out from the pose as the animation left it
-/// this frame, as angles against the chest, so it holds in any pose, seated and lying too; it is limited to what a
-/// neck and a pair of eyes can do, lets go of somebody who stands behind, and comes on, follows and goes back
-/// smoothly. Plain arithmetic, so the offline checks run it as it is.
-///
-/// The game's own bones, read from its skeleton files (the same for every race): a spine bone has its own +X along
-/// the spine (up), +Y to the front and +Z to the body's left; the head bone (j_kao) has its own +X to the front, -Y
-/// up and +Z to the left.
-/// </summary>
+/// <summary> Looking at somebody: the head turns toward them, the eyes go the rest of the way, and when they stand far to one side the upper body comes round a little as well. </summary>
 internal static class Gaze
 {
     private const float Degrees = MathF.PI / 180f;
@@ -96,7 +76,7 @@ internal static class Gaze
     /// <summary> The way the top of the head points, from the head bone's rotation in model space. </summary>
     public static Vector3 HeadUp(Quaternion head) => Vector3.Transform(-Vector3.UnitY, head);
 
-    /// <summary> A direction as angles against a frame: yaw to its left and pitch up, in radians. Zero for no direction. </summary>
+    /// <summary> A direction as angles against a frame: yaw to its left and pitch up, in radians. </summary>
     public static (float Yaw, float Pitch) Angles(in GazeFrame frame, Vector3 direction)
     {
         var length = direction.Length();
@@ -128,11 +108,7 @@ internal static class Gaze
     public static float BodyYaw(float yaw)
         => MathF.Sign(yaw) * MathF.Min(MathF.Max(MathF.Abs(yaw) - BodyFrom, 0f) * BodyShare, BodyMost);
 
-    /// <summary>
-    /// One frame of looking. <paramref name="wanted"/> is whether the character is to look at its target at all; how
-    /// much it does also goes by where the target is (see <see cref="Attention"/>), and by <paramref name="most"/>,
-    /// which whoever calls uses to take the look away for a while (in a hug, which turns the head itself).
-    /// </summary>
+    /// <summary> One frame of looking. </summary>
     public static GazeTurn Step(GazeState state, in GazeInput input, bool wanted, float most, float dt)
     {
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.1f) : 0f;
@@ -140,8 +116,6 @@ internal static class Gaze
         var shown = headOk ? Vector3.Normalize(input.HeadForward) : Vector3.UnitZ;
         var (shownYaw, shownPitch) = Angles(input.Chest, shown);
 
-        // The eyes go round with the head: the target is looked at from where they are once the head has turned,
-        // as far as it had the frame before, so that the look ends on the target and not a little beside it.
         var eyesAt = input.Eyes;
         if (headOk && state.Weight > 1e-4f && IsFinite(input.Head) && IsFinite(input.Eyes))
         {
@@ -161,7 +135,6 @@ internal static class Gaze
 
         if (state.Weight <= 1e-4f && state.WeightVelocity == 0f)
         {
-            // Not looking yet: it starts out toward where the target is, and only how much it looks comes on.
             (state.Yaw, state.Pitch, state.YawVelocity, state.PitchVelocity) = (wantYaw, wantPitch, 0f, 0f);
         }
         else if (valid)
@@ -170,7 +143,6 @@ internal static class Gaze
             state.Pitch = Toward(state.Pitch, wantPitch, ref state.PitchVelocity, dt);
         }
 
-        // How much it looks comes on and goes eased, and never so fast that the head would turn faster than a head does.
         var before = state.Weight;
         var eased = Math.Clamp(DeformMath.Ease(before, attention, ref state.WeightVelocity, dt, WeightTime), 0f, 1f);
         var span = MathF.Max(MathF.Sqrt((state.Yaw - shownYaw) * (state.Yaw - shownYaw) + (state.Pitch - shownPitch) * (state.Pitch - shownPitch)), 0.02f);
@@ -192,23 +164,18 @@ internal static class Gaze
         if (!headOk)
             return GazeTurn.None;
 
-        // Where the face points as the animation has it, and where it is to point: part of the way from the one to
-        // the other, by how much the look is on. So with the look off the head is the animation's own.
         var yaw = shownYaw + (state.Yaw - shownYaw) * state.Weight;
         var pitch = shownPitch + (state.Pitch - shownPitch) * state.Weight;
         var wantedForward = Direction(input.Chest, yaw, pitch);
 
-        // The upper body first, about its own up; the head goes round with it.
         var bodyYaw = BodyYaw(state.Yaw) * state.Weight;
         var body = MathF.Abs(bodyYaw) > 1e-5f ? Quaternion.CreateFromAxisAngle(input.Chest.Up, bodyYaw) : Quaternion.Identity;
         var carried = Vector3.Normalize(Vector3.Transform(shown, body));
 
-        // Then neck and head share what is left.
         var rest = DeformMath.FromTo(carried, wantedForward);
         var neck = Quaternion.Normalize(Quaternion.Slerp(Quaternion.Identity, rest, NeckShare));
         var head = Quaternion.Normalize(rest * Quaternion.Conjugate(neck));
 
-        // The eyes go the rest of the way to the target itself, as far as eyes turn in a head.
         var eyes = Quaternion.Identity;
         if (valid)
         {

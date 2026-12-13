@@ -6,10 +6,7 @@ using Entwine.Pairs;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Setups that arrive from other players through a sync plugin: they reach the right character and nobody else,
-/// they go when the character goes, and a bad one never sticks.
-/// </summary>
+/// <summary> Setups that arrive from other players through a sync plugin: they reach the right character and nobody else, they go when the character goes, and a bad one never sticks. </summary>
 internal static class PairTests
 {
     public static void Run(T t)
@@ -65,7 +62,6 @@ internal static class PairTests
         t.Check("pairs: a GPose copy is found through its original's name", ReferenceEquals(store.Find(204, 0x2004, "Pair One"), got));
         t.Check("pairs: an ordinary character is never found by name alone", store.Find(7, 0x1007, "Pair One") == null);
 
-        // The same code again: nothing is rebuilt, so a link in progress is not disturbed.
         var before = got!.Setup;
         store.Set(5, code, 20, out _);
         store.Settle(Who, 20);
@@ -78,7 +74,6 @@ internal static class PairTests
         t.Check("pairs: a new code replaces the setup", changed != null && !ReferenceEquals(changed.Setup, before) && changed.Setup.Plugs![0].Reach == 3f);
         t.Check("pairs: and is news from the moment it came", changed is { ChangedAt: 30, ReceivedAt: 30 });
 
-        // What cannot be read never sticks, and takes away what was there: it is no longer known to be right.
         var version = store.Version;
         t.Check("pairs: a damaged code is refused", !store.Set(5, "ENT1:!!!", 40, out problem) && problem.Length > 0);
         t.Check("pairs: and leaves the character without one", store.Find(5, 0x1005, "Pair One") == null && store.Count == 0);
@@ -94,7 +89,6 @@ internal static class PairTests
         t.Check("pairs: clearing one leaves the other", store.Clear(5) && store.Find(5, 0x1005, "Pair One") == null && store.Find(9, 0x1009, "Pair Two") != null);
         t.Check("pairs: clearing what is not there is fine", !store.Clear(5) && !store.Clear(700));
 
-        // A hostile setup comes out as tame as a pasted one.
         t.Check("pairs: a setup with absurd values is taken", store.Set(5, Code(reach: 1e30f), 80, out _));
         store.Settle(Who, 80);
         t.Check("pairs: and is forced into range", store.Find(5, 0x1005, "Pair One")!.Setup.Plugs![0].Reach == 4f);
@@ -110,7 +104,6 @@ internal static class PairTests
         store.Set(5, Code(2f), 0, out _);
         store.Settle(Who, 0);
 
-        // Somebody else takes the index over before anything was cleared.
         world[5] = (0x7777, "A Stranger");
         t.Check("pairs: a stranger at the same index gets nothing, even before the next look", store.Find(5, 0x7777, "A Stranger") == null);
         store.Settle(Who, 1000);
@@ -123,7 +116,6 @@ internal static class PairTests
         store.Settle(Who, 3000);
         t.Check("pairs: the setup goes when the character goes", store.Count == 0);
 
-        // Handed over a moment before the character is there: it waits a little, then gives up.
         store.Set(6, Code(2f), 10_000, out _);
         store.Settle(Who, 10_100);
         t.Check("pairs: a setup waits a moment for its character", store.Count == 1);
@@ -135,7 +127,6 @@ internal static class PairTests
         store.Settle(Who, 21_000);
         t.Check("pairs: a character that shows up in time gets it", store.Find(6, 0x1006, "Late Arrival") != null);
 
-        // The sender may mean a new character at an index it used before.
         world[6] = (0x2006, "New Arrival");
         t.Check("pairs: handing over again", store.Set(6, Code(2f), 22_000, out _));
         store.Settle(Who, 22_000);

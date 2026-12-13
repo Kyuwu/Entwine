@@ -59,10 +59,7 @@ public enum CompanionGaze
     Always,
 }
 
-/// <summary>
-/// One companion as it is saved: a character of the user's own making that can be summoned beside them. Its parts
-/// for linking are an ordinary setup saved under its name (Configuration.SetupFor); this is everything else.
-/// </summary>
+/// <summary> One companion as it is saved: a character of the user's own making that can be summoned beside them. </summary>
 [Serializable]
 public class CompanionConfig
 {
@@ -72,7 +69,7 @@ public class CompanionConfig
     /// <summary> As many as can be out at once. </summary>
     public const int MaxOut = 4;
 
-    /// <summary> The companion's name in the game. Glamourer and Penumbra know it by this name too. </summary>
+    /// <summary> The companion's name in the game. </summary>
     public string Name { get; set; } = string.Empty;
 
     public CompanionLook Look { get; set; } = CompanionLook.Me;
@@ -94,7 +91,7 @@ public class CompanionConfig
 
     public string ProfileName { get; set; } = string.Empty;
 
-    /// <summary> Keeps a spot near the user and walks along. Off: it stays where it is. </summary>
+    /// <summary> Keeps a spot near the user and walks along. </summary>
     public bool Follows { get; set; } = true;
 
     /// <summary> Comes back by itself after a zone change, which removes every character made on this computer. </summary>
@@ -109,11 +106,7 @@ public class CompanionConfig
     /// <summary> When it turns its head toward the user. </summary>
     public CompanionGaze LooksAtMe { get; set; } = CompanionGaze.WhenTargeted;
 
-    /// <summary>
-    /// Whenever the user starts an emote, it is put exactly where the user stands, facing the same way, and plays its
-    /// emote from the start (the user's own with <see cref="Mirrors"/>, otherwise the one picked for it), so that
-    /// animations made for two characters line up. Off until the user switches it on.
-    /// </summary>
+    /// <summary> Whenever the user starts an emote, it is put exactly where the user stands. </summary>
     public bool StandsInMe { get; set; }
 
     /// <summary> The MCDF file its look comes from while <see cref="Look"/> is <see cref="CompanionLook.File"/>: a full path on this computer. </summary>
@@ -128,10 +121,7 @@ public class CompanionConfig
     /// <summary> The emotes and poses on its wheel, by their rows in the game's Emote sheet, in order; null for the ready-made ones. </summary>
     public List<uint>? Wheel { get; set; }
 
-    /// <summary>
-    /// Entwine assigned a collection to this companion's name in Penumbra, which Penumbra remembers. With the choice
-    /// back on "Penumbra's own choice", that assignment is taken away again the next time the companion is out.
-    /// </summary>
+    /// <summary> Entwine assigned a collection to this companion's name in Penumbra, which Penumbra remembers. </summary>
     public bool CollectionAssigned { get; set; }
 
     /// <summary> Forces every value into a safe range, as for anything that comes from a file. </summary>
@@ -156,7 +146,6 @@ public class CompanionConfig
             LookFile = string.Empty;
         Wheel = CompanionWheel.Tidy(Wheel);
 
-        // A choice without the thing chosen is no choice.
         if (Look == CompanionLook.Design && Design == Guid.Empty)
             Look = CompanionLook.Me;
         if (Look == CompanionLook.File && LookFile.Length == 0)
@@ -173,10 +162,7 @@ public class CompanionConfig
         return text.Length > 80 ? text[..80] : text;
     }
 
-    /// <summary>
-    /// Tidies a saved list: no empty entries, no name twice, no name that is no name, and no more than can be saved.
-    /// The first of two with one name stays.
-    /// </summary>
+    /// <summary> Tidies a saved list: no empty entries, no name twice, no name that is no name, and no more than can be saved. </summary>
     public static List<CompanionConfig> SanitizeAll(List<CompanionConfig>? list)
     {
         var kept = new List<CompanionConfig>();
@@ -196,11 +182,7 @@ public class CompanionConfig
     }
 }
 
-/// <summary>
-/// Names for companions. A companion is a player character to the game and to Glamourer and Penumbra, which only
-/// know a character by a name shaped like a player's: two words of letters, each beginning with a capital. So a
-/// companion's name is kept to that shape, and Glamourer and Penumbra then list it like any other character.
-/// </summary>
+/// <summary> Names for companions. </summary>
 public static class CompanionNames
 {
     /// <summary> The game's own limits for a player's name. </summary>
@@ -214,10 +196,7 @@ public static class CompanionNames
 
     public static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// What was typed, made into a name as far as that goes: only letters, apostrophes and hyphens, single spaces, and
-    /// a capital at the start of each word. It may still be no name (one word, say); <see cref="IsValid"/> tells.
-    /// </summary>
+    /// <summary> What was typed, made into a name as far as that goes: only letters, apostrophes and hyphens, single spaces, and a capital at the start of each word. </summary>
     public static string Tidy(string? typed)
     {
         var text = new StringBuilder();
@@ -232,7 +211,6 @@ public static class CompanionNames
                 continue;
             }
 
-            // The game allows the plain letters, an apostrophe and a hyphen, and nothing else.
             var plain = letter is >= 'a' and <= 'z' or >= 'A' and <= 'Z';
             if (!plain && (letter is not ('\'' or '-') || startOfWord))
                 continue;

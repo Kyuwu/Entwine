@@ -6,12 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Seen in the game: a plug in a socket let go and took hold again every time its body's pose changed, and when that
-/// body was put right where the other one stood (a companion standing in for an emote), so the opening started over
-/// each time and the log said it opened again as it let go. And what opened and bulged moved bones whose skin follows
-/// them only a third or a tenth (Rue+), so the skin hardly moved: the amounts are now for the skin, and said in the log.
-/// </summary>
+/// <summary> Seen in the game: a plug in a socket let go and took hold again every time its body's pose changed. </summary>
 internal static partial class EnteringTests
 {
     private static void RunHold(T t)
@@ -46,8 +41,6 @@ internal static partial class EnteringTests
         var front = b.Sockets[0];
         t.Check($"stays in: in to begin with ({plug.Depth * 100f:F1} cm)", ReferenceEquals(plug.Target, front) && plug.Depth > 0.03f && Count(world, "\" -> ") == 1);
 
-        // The animation turns the chain well up and back over a second and a half, past the widest angle a plug
-        // takes a socket at, while the other body sways a little: a new pose, a step.
         var weakest = 1f;
         var shallowest = 1f;
         for (var k = 0; k < 90; k++)
@@ -77,8 +70,6 @@ internal static partial class EnteringTests
         var front = b.Sockets[0];
         var open = front.Enter.Open;
 
-        // Put right where the other body stands, facing the way it faces, for a second: as a companion standing in
-        // for its owner's emote is.
         plugBody.Place(At(0.06f), 180f, 1f);
         var weakest = 1f;
         var leastOpen = 1f;
@@ -92,7 +83,6 @@ internal static partial class EnteringTests
         t.Check($"standing in: put where the other stands, the plug keeps its socket (strength at least {weakest:F2}, open at least {leastOpen:F2} of {open:F2})",
             ReferenceEquals(plug.Target, front) && Count(world, "let go of") == 0 && weakest > 0.35f && leastOpen > 0.5f);
 
-        // Then it walks back to where it stood, turning round, in a second.
         for (var k = 1; k <= 60; k++)
         {
             var u = DeformMath.SmoothStep(0f, 1f, k / 60f);
@@ -113,7 +103,6 @@ internal static partial class EnteringTests
         world.Run(150);
         var plug = a.Plugs[0];
 
-        // Walks away at a walking pace: it lets go within a second.
         var frames = 0;
         while (frames < 120 && plug.Target != null)
         {
@@ -128,7 +117,6 @@ internal static partial class EnteringTests
         t.Check($"lets go: the log says it opened once and closed once, nothing about opening as it let go ({Count(world, "opens:")} and {Count(world, "has closed again")})",
             Count(world, "opens:") == 1 && Count(world, "has closed again") == 1 && b.Sockets[0].Enter.Open == 0f && body.PoseIsUntouched(out _));
 
-        // Pulled out slowly to just out of reach, and kept there: it lets go once that has lasted a moment.
         using var plugBody2 = PlugBody(Vector3.Zero, 0f);
         using var body2 = Body(At(0.06f), 180f);
         var (world2, a2, _) = Scene(plugBody2, body2);
@@ -153,8 +141,6 @@ internal static partial class EnteringTests
         var plug = a.Plugs[0];
         t.Check("back: linked, the tip just in", ReferenceEquals(plug.Target, b.Sockets[0]));
 
-        // The other body is out of reach for a third of a second, as during a step, then back: longer than the plug
-        // takes to relax, shorter than it waits before letting go.
         body.Place(At(0.40f), 180f, 1f);
         world.Run(20);
         body.Place(At(0.12f), 180f, 1f);
@@ -162,8 +148,6 @@ internal static partial class EnteringTests
         t.Check($"back: out of reach for a moment, the plug keeps its socket: no letting go, no new start ({Count(world, "let go of")} let go, {Count(world, "\" -> ")} taken)",
             ReferenceEquals(plug.Target, b.Sockets[0]) && plug.Weight > 0.9f && Count(world, "let go of") == 0 && Count(world, "\" -> ") == 1);
     }
-
-    // ---- the amounts, for the skin ----
 
     /// <summary> A measure of a body's models that says how much of the skin its bones carry, at the most and on average (0: not known). </summary>
     private static BodySurface Carrying(params (string Bone, float Most)[] bones) => Carrying(bones.Select(b => (b.Bone, b.Most, 0f)).ToArray());
@@ -189,8 +173,6 @@ internal static partial class EnteringTests
             return Spread(body, "iv_inshin_l", "iv_inshin_r");
         }
 
-        // The edge goes out about as far as the plug is thick; the bones as much further as the edge follows them less
-        // (on Rue+ 16 % on average), but never so far that the skin they carry most goes past 3.5 cm, nor past 11 cm.
         var guessed = SidesWith(null, out var world, out var b);
         var e = b.Sockets[0].Enter;
         var skin = LinkEngine.LabiaSkin * e.Open * Math.Clamp(e.Girth, 0.6f, 1.8f);
@@ -261,7 +243,6 @@ internal static partial class EnteringTests
         bind.Add("iv_inshin_l", 1, new Vector3(0.007f, 0.88f, -0.02f));
         bind.Add("ya_fukubu_phys", 1, new Vector3(0f, 1.0f, 0f));
 
-        // Twenty vertices by the opening, a third at the most on its side bone; five on the belly's bone only.
         var at = new List<Vector3>();
         var carried = new List<(ushort Bone, byte Weight)[]>();
         for (var k = 0; k < 20; k++)

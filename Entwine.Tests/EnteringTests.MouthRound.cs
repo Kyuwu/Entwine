@@ -6,10 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The mouth face without steps: the shaft through deep strokes, and the face as the plug leaves the mouth while deep
-/// (adult content switched off, the plug switched off, pulled out fast). Each against the same with the mouth face off.
-/// </summary>
+/// <summary> The mouth face without steps: the shaft through deep strokes. </summary>
 internal static partial class EnteringTests
 {
     private static readonly string[] ShaftBones = ["iv_ochinko_a", "iv_ochinko_b", "iv_ochinko_c", "iv_ochinko_d", "iv_ochinko_e", "iv_ochinko_f"];
@@ -105,10 +102,8 @@ internal static partial class EnteringTests
         return (kick, jawSpeed, depth);
     }
 
-
     private static void MouthRound(T t)
     {
-        // Deep strokes: the plug's shaft no less smooth with the mouth face on than with it off.
         var strokes = new List<string>();
         var smooth = true;
         foreach (var fps in new[] { 30f, 60f, 144f })
@@ -120,7 +115,6 @@ internal static partial class EnteringTests
 
         t.Check($"mouth{FaceWord}, round: deep strokes, from 10 cm away to all the way in at 1.5 Hz: the plug's quickest change of speed with the mouth face on is at most 1.2 times that with it off ({string.Join("; ", strokes)})", smooth);
 
-        // The plug leaves while 9 cm in: the face closes from where it was, without a step.
         var leaves = new List<string>();
         var closes = true;
         foreach (var how in new[] { Leaves.AdultOff, Leaves.PlugOff, Leaves.PulledOut })

@@ -8,15 +8,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Walking hand in hand with a companion, as the plugin steers it (Steering.FollowBeside to HandInHand.Spot): circles,
-/// stop-and-go, weaving, sprint starts, companions and users of other sizes, snap turns, slow turns on the spot, U-turns,
-/// stairs, a companion stuck and catching up, the user strafing, emotes mid-hold, odd and jittery frame times, and
-/// three bodies (a third walking alongside, a second companion following, walking past a stranger, two hand-in-hand
-/// companions). Every frame of every arm is measured (see <see cref="ArmScan"/>), the frame a hold ends on too, and
-/// the palms of a firm hold. Run with
-/// "walks [word] [grab=..] [fps=..] [trace]".
-/// </summary>
+/// <summary> Walking hand in hand with a companion, as the plugin steers it (Steering.FollowBeside to HandInHand.Spot). </summary>
 internal static class HandInHandWalks
 {
     private const float Deg = MathF.PI / 180f;
@@ -74,19 +66,13 @@ internal static class HandInHandWalks
         /// <summary> Walks where the companion has to keep beside the user: it should hold most of the time. </summary>
         public bool Steady;
 
-        /// <summary>
-        /// Steering walks: how often the two may let go at most (each time both hands
-        /// note it), how often a firm hold of the user's may sag below 0.6 and come back, and the share of the time the two
-        /// hold firmly at the least.
-        /// </summary>
+        /// <summary> Steering walks: how often the two may let go at most (each time both hands note it). </summary>
         public int LetGosMost = int.MaxValue, SagsMost = int.MaxValue;
         public float HeldShare;
 
         /// <summary> Sharp turns (street corners): the two may let go once at each, as with the snap turns, and the hold may ease off once at each. </summary>
         public int Turns;
     }
-
-    // ---- arms ----
 
     private static (float, float, float, float, float) IdleArm(float s, float seed)
         => (3f * MathF.Sin(s * 1.3f + seed), 2f + 2f * MathF.Sin(s * 0.9f + seed), 6f + 4f * MathF.Sin(s * 1.1f + 1f + seed), 5f * MathF.Sin(s * 0.7f + seed), 3f * MathF.Sin(s * 1.9f + seed));
@@ -124,8 +110,6 @@ internal static class HandInHandWalks
 
     private static Vector3 RightOf(float heading) => new(-MathF.Cos(heading), 0f, MathF.Sin(heading));
 
-    // ---- the user and a companion walking hand in hand ----
-
     private static (float Shoulders, float Hang, float Reach)? unit;
 
     /// <summary> How far beside the user the host walks a companion hand in hand, for made-up bodies of these sizes as the engine reads them (see HandInHand.BesideFor). </summary>
@@ -149,7 +133,7 @@ internal static class HandInHandWalks
     public static float BesideOf(Member user, Member companion, float fallback)
         => LinkEngine.HandInHandBody(user, out _, out _, out _) && LinkEngine.HandInHandBody(companion, out _, out _, out _) ? HandInHand.BesideFor(user, companion) : fallback;
 
-    /// <summary> The user's course: (until, speed, facing turn degrees a second). Eased speed; turning while standing leaves the heading. </summary>
+    /// <summary> The user's course: (until, speed, facing turn degrees a second). </summary>
     private static void UserStep(Rig rig, float s, (float Until, float Speed, float Turn)[] legs)
     {
         var (speed, turn) = (0f, 0f);
@@ -196,7 +180,7 @@ internal static class HandInHandWalks
         return rig.Dt > 0f ? Math.Clamp(turn, -rate * rig.Dt, rate * rig.Dt) / rig.Dt : 0f;
     }
 
-    /// <summary> A walk by legs of (from, speed, way to face, degrees a second to turn there at most); the user of this size, the companion of that, moved off its spot by <paramref name="shift"/>. </summary>
+    /// <summary> A walk by legs of (from, speed, way to face, degrees a second to turn there at most). </summary>
     private static Spec Course(string name, (float From, float Speed, float Yaw, float Rate)[] legs, bool right, float userScale, float scale, float seconds, Func<Rig, float, Vector3>? shift = null, Func<float, float>? strafe = null)
     {
         var beside = BesideOf(userScale, scale);
@@ -276,7 +260,6 @@ internal static class HandInHandWalks
     {
         var specs = new List<Spec>();
 
-        // Circles: B outside (the user turns away from B) and inside, two radii, three sizes.
         foreach (var scale in new[] { 1f, 1.33f, 0.75f })
         {
             foreach (var radius in new[] { 2.0f, 4.0f })
@@ -286,16 +269,12 @@ internal static class HandInHandWalks
                     var rate = Steering.WalkSpeed / radius / Deg * (outside ? 1f : -1f); // B on the right; turning left (+) puts B outside
                     var circle = Walk(N($"circle r{radius:F1}, B right {(outside ? "outside" : "inside")}, x{scale:F2}"), [(1.5f, 0f, 0f), (25f, Steering.WalkSpeed, rate)], true, scale, 25f);
 
-                    // Round a tight circle a bigger companion out on the outside cannot keep up beside the user: it
-                    // walks a step behind and close in, where the user's arm could only hold its hand folded up at the
-                    // shoulder, so the hold stays loose there.
                     circle.Steady = !(outside && radius < 3f && scale > 1.2f);
                     specs.Add(circle);
                 }
             }
         }
 
-        // Stop and go: tapping the key.
         foreach (var scale in new[] { 1f, 1.33f })
         {
             foreach (var right in new[] { true, false })
@@ -313,7 +292,6 @@ internal static class HandInHandWalks
             }
         }
 
-        // Weaving: facing swings +-23 degrees while walking.
         foreach (var scale in new[] { 1f, 1.33f })
         {
             var spec = Walk(N($"weave, B right, x{scale:F2}"), [], true, scale, 25f);
@@ -326,10 +304,6 @@ internal static class HandInHandWalks
             specs.Add(spec);
         }
 
-        // Steering as players steer: a direction change of 10, 20 or 45 degrees every
-        // 2.5 s at the game's quick turning pace (360 or 720 degrees a second, a key or the stick), and smooth mouse
-        // steering peaking near 150 degrees a second, with a companion of the same size and of the user's 1.33 one. The
-        // two walk on beside each other through all of it: the hold stays on, firm, without easing off and back.
         foreach (var scale in new[] { 1f, 1.33f })
         {
             foreach (var degrees in new[] { 10f, 20f, 45f })
@@ -340,8 +314,6 @@ internal static class HandInHandWalks
                     var zigzag = Steered(N($"steer zigzag {degrees:F0} at {rate:F0}, B {(right ? "right" : "left")}, x{scale:F2}"), s => Zigzag(s, degrees, rate), right, scale);
                     zigzag.Steady = true;
 
-                    // Steering a little never loosens the hold at all; a flick of 45 degrees may ease it off for a
-                    // moment as the companion catches up.
                     (zigzag.LetGosMost, zigzag.SagsMost, zigzag.HeldShare) = (0, degrees < 30f ? 0 : 3, 0.9f);
                     specs.Add(zigzag);
                 }
@@ -352,15 +324,10 @@ internal static class HandInHandWalks
                 var mouse = Steered(N($"steer mouse, B {(right ? "right" : "left")}, x{scale:F2}"), s => (s < 1f ? 0f : Steering.WalkSpeed, s < 1f ? 0f : 150f * MathF.Sin(s * 1.3f) * MathF.Sin(s * 0.37f)), right, scale);
                 mouse.Steady = true;
 
-                // Mouse steering: the same size holds all along but for one let-go at most as the companion falls
-                // behind on a bend; the user's 1.33 companion, walking further out, falls behind and gets ahead on the
-                // bends and eases off there, but holds firmly at least 70 percent of the time, not coming and going
-                // every 5 to 8 s.
                 (mouse.LetGosMost, mouse.SagsMost, mouse.HeldShare) = scale > 1.2f ? (4, 4, 0.7f) : (2, 2, 0.9f);
                 specs.Add(mouse);
             }
 
-            // Street corners, 90 degrees every 5 s all one way: the companion outside on one side, inside on the other.
             foreach (var right in new[] { true, false })
             {
                 var corners = Steered(N($"steer corners 90 at 480, B {(right ? "right" : "left")}, x{scale:F2}"), s => Corners(s), right, scale);
@@ -369,7 +336,6 @@ internal static class HandInHandWalks
             }
         }
 
-        // Sprint starts and stops.
         foreach (var scale in new[] { 1f, 1.33f })
         {
             var sprints = Walk(N($"sprints, B left, x{scale:F2}"), [(1.5f, 0f, 0f), (4f, Steering.RunSpeed, 0f), (5.5f, 0f, 0f), (7.5f, Steering.WalkSpeed, 0f), (10f, Steering.RunSpeed, 0f), (11f, 0f, 0f), (13f, Steering.RunSpeed, 30f), (16f, Steering.RunSpeed, 0f), (18f, 0f, 0f)], false, scale, 18f);
@@ -377,7 +343,6 @@ internal static class HandInHandWalks
             specs.Add(sprints);
         }
 
-        // Small companions on a course with a turn, a stop, a run and a turn round on the spot.
         (float, float, float)[] course = [(2f, 0f, 0f), (8f, Steering.WalkSpeed, 0f), (10f, Steering.WalkSpeed, 45f), (13f, Steering.WalkSpeed, 0f), (14.5f, 0f, 0f), (18f, Steering.RunSpeed, 0f), (19f, Steering.RunSpeed, -60f), (21f, 0f, 0f), (21.6f, 0f, 120f), (24f, Steering.WalkSpeed, 0f), (28f, 0f, 0f)];
         foreach (var scale in new[] { 0.7f, 0.85f, 1.2f })
         {
@@ -385,8 +350,6 @@ internal static class HandInHandWalks
             specs.Add(Walk(N($"course, B left, x{scale:F2}"), course, false, scale, 28f));
         }
 
-        // The user and the companion of all sizes on a course: walk, a turn while walking, a stop, a turn right round on
-        // the spot, walk back, a turn the other way, a run, a turn round.
         (float, float, float, float)[] longCourse =
         [
             (0f, 0f, 0f, 360f), (1f, 2.4f, 0f, 360f), (5f, 2.4f, 90f, 360f), (9f, 0f, 90f, 360f), (10.5f, 0f, 270f, 360f), (12f, 2.4f, 270f, 360f), (16f, 0f, 270f, 360f),
@@ -397,14 +360,12 @@ internal static class HandInHandWalks
             var side = right ? "right" : "left";
             foreach (var (a, b) in new[] { (1f, 0.75f), (1f, 0.9f), (1f, 1.15f), (1f, 1.5f), (0.85f, 1f), (1.15f, 0.85f), (0.8f, 1.33f) })
             {
-                // Five sharp turns (90 and 180 degrees at 360 a second): the hold may ease off at each.
                 var walk = Course(N($"long course, B {side}, A x{a:F2} B x{b:F2}"), longCourse, right, a, b, 37f);
                 walk.Turns = 5;
                 specs.Add(walk);
             }
         }
 
-        // Snap turns: 180 degrees in a tenth of a second while walking, a 90, a run with a 180, and two on the spot.
         (float, float, float, float)[] snaps =
         [
             (0f, 0f, 0f, 360f), (1f, 2.4f, 0f, 360f), (4f, 2.4f, 180f, 1800f), (7f, 2.4f, 90f, 1800f), (10f, 6f, 90f, 360f), (12f, 6f, 270f, 1800f), (14f, 0f, 270f, 360f),
@@ -420,25 +381,20 @@ internal static class HandInHandWalks
                 snapping.Turns = 5;
                 specs.Add(snapping);
 
-                // Up and down a flight of stairs: the companion a step above, then below.
                 specs.Add(Course(N($"stairs up and down, B {side}, B x{b:F2}"), straight, right, 1f, b, 16f,
                     (rig, s) => new Vector3(0f, 0.35f * DeformMath.SmoothStep(3f, 6f, s) - 0.7f * DeformMath.SmoothStep(8f, 11f, s), 0f)));
 
-                // The companion caught on something, then catching up.
                 specs.Add(Course(N($"companion stuck then catching up, B {side}, B x{b:F2}"), straight, right, 1f, b, 16f,
                     (rig, s) => -Forward(rig.Facing) * (0.9f * (DeformMath.SmoothStep(4f, 4.6f, s) - DeformMath.SmoothStep(6f, 7f, s)) + 0.4f * (DeformMath.SmoothStep(10f, 10.2f, s) - DeformMath.SmoothStep(10.6f, 11.4f, s)))));
 
-                // The user strafing toward the companion and away from it while walking on.
                 var strafing = Course(N($"user strafing to and from, B {side}, B x{b:F2}"), straight, right, 1f, b, 16f, strafe: s => 1.2f * MathF.Sin(s * 1.7f) * DeformMath.SmoothStep(2f, 3f, s));
                 specs.Add(strafing);
             }
         }
 
-        // U-turns while walking: the spot crosses over to the other side of the user's body.
         foreach (var scale in new[] { 1f, 1.33f })
             specs.Add(Walk(N($"u-turns, B right, x{scale:F2}"), [(1.5f, 0f, 0f), (5f, Steering.WalkSpeed, 0f), (6f, Steering.WalkSpeed, 180f), (10f, Steering.WalkSpeed, 0f), (11f, Steering.WalkSpeed, -180f), (15f, Steering.WalkSpeed, 0f), (16f, 0f, 0f)], true, scale, 18f));
 
-        // Slow turns on the spot while holding, toward and away from B, all the way round and back.
         foreach (var rate in new[] { 30f, -30f, 60f, -60f })
         {
             foreach (var scale in new[] { 1f, 1.33f })
@@ -448,7 +404,6 @@ internal static class HandInHandWalks
             }
         }
 
-        // An emote by the user mid-walk with the held arm (a wave), and by the companion while both stand.
         foreach (var scale in new[] { 1f, 1.33f })
         {
             foreach (var right in new[] { true, false })
@@ -495,7 +450,6 @@ internal static class HandInHandWalks
             }
         }
 
-        // Odd frame times: the course at 20 and 240 frames a second, and jittery frames.
         foreach (var right in new[] { true, false })
         {
             var spec = Walk(N($"course jitter, B {(right ? "right" : "left")}, x1.33"), course, right, 1.33f, 28f);
@@ -506,8 +460,6 @@ internal static class HandInHandWalks
             specs.Add(circle);
         }
 
-        // From a pose to walking hand in hand: B stood at the user's left facing the other way (left in left held),
-        // then walks hand in hand on the user's right.
         foreach (var scale in new[] { 1f, 1.33f })
         {
             var spec = new Spec { Name = N($"transition: from left-in-left pose to hand in hand on the right, x{scale:F2}"), Seconds = 16f };
@@ -532,7 +484,6 @@ internal static class HandInHandWalks
             specs.Add(spec);
         }
 
-        // From "stands in you" (both bodies on one spot, both pairs of hands held) to walking hand in hand.
         foreach (var scale in new[] { 1f, 1.33f })
         {
             var spec = new Spec { Name = N($"transition: from standing in the user to hand in hand, x{scale:F2}"), Seconds = 14f };
@@ -556,14 +507,12 @@ internal static class HandInHandWalks
             specs.Add(spec);
         }
 
-        // The user turns on the spot to face the hand-in-hand companion and stays so (the companion keeps its spot by heading).
         foreach (var scale in new[] { 1f, 1.33f })
         {
             var spec = Walk(N($"user faces the companion and stays, B right, x{scale:F2}"), [(1.5f, 0f, 0f), (4f, Steering.WalkSpeed, 0f), (5.5f, 0f, 0f), (6.5f, 0f, -90f), (16f, 0f, 0f)], true, scale, 16f);
             specs.Add(spec);
         }
 
-        // A third, face to face with the user, while the companion holds the user's other hand standing.
         foreach (var scale in new[] { 1f, 1.33f })
         {
             var spec = Walk(N($"three: a third face to face with the user, B right x{scale:F2}"), [(1.5f, 0f, 0f), (4f, Steering.WalkSpeed, 0f), (14f, 0f, 0f)], true, scale, 14f);
@@ -580,9 +529,6 @@ internal static class HandInHandWalks
             specs.Add(spec);
         }
 
-        // ---- three bodies ----
-
-        // A third (a pair, not local) walking along on the user's other side.
         foreach (var right in new[] { true, false })
         {
             var spec = Walk(N($"three: third walks on the other side, B {(right ? "right" : "left")}"), course, right, 1f, 28f);
@@ -599,7 +545,6 @@ internal static class HandInHandWalks
             specs.Add(spec);
         }
 
-        // A second companion (not hand in hand) following a step behind, on B's side: the 14:29 log.
         foreach (var scale in new[] { 1f, 1.45f })
         {
             var spec = Walk(N($"three: second companion follows behind B, B right x{scale:F2}"), course, true, scale, 28f);
@@ -626,7 +571,6 @@ internal static class HandInHandWalks
             specs.Add(spec);
         }
 
-        // Walking past a stranger standing near the path, on the user's free side and on B's side.
         foreach (var strangerRight in new[] { false, true })
         {
             foreach (var facesPath in new[] { true, false })
@@ -648,7 +592,6 @@ internal static class HandInHandWalks
             }
         }
 
-        // Two companions walking hand in hand, one on each side.
         foreach (var scale in new[] { 1f, 1.33f })
         {
             var spec = Walk(N($"three: two hand-in-hand companions, x{scale:F2}"), course, true, scale, 28f);
@@ -665,8 +608,6 @@ internal static class HandInHandWalks
 
         return specs;
     }
-
-    // ---- running and measuring ----
 
     internal sealed class Result
     {
@@ -790,7 +731,6 @@ internal static class HandInHandWalks
                 Console.WriteLine(line.ToString());
             }
 
-            // Pairs between any two bodies.
             hands = rig.Bodies.SelectMany((b, bi) => b.M.Hands.Select(h => (H: h, Bi: bi))).ToList();
             var firmNow = 0;
             for (var i = 0; i < hands.Count; i++)
@@ -1014,47 +954,24 @@ internal static class HandInHandWalks
             Console.WriteLine("  " + line);
     }
 
-    // ---- the checks ----
-
     /// <summary> Seconds of firm holds by anything but the two hands nearest each other while the two do not face each other, and of both pairs at once, at most: a moment for a hand-over. </summary>
     public const float OddMost = 0.5f;
 
-    /// <summary>
-    /// Hands taking hold, a minute, at most (each hand of a pair notes its own); with snap turns, where the two let go as
-    /// one snaps round and take hold again once beside each other, one more pair for each turn. Holds shorter than a
-    /// second; the user's holds dipping below half and back without letting go.
-    /// </summary>
+    /// <summary> Hands taking hold, a minute, at most (each hand of a pair notes its own). </summary>
     public const float TakesMost = 20f, SnapTakesMost = 32f;
     public const int ShortMost = 2, DipsMost = 2;
 
     /// <summary> Share of the time the two hold firmly at least, walking where the companion keeps beside the user. </summary>
     public const float HeldLeast = 0.6f;
 
-    /// <summary> The upper arm behind the line of the shoulders, in degrees, at most; frames past <see cref="ArmScan.BehindMost"/> (beyond the animation) and frames with the wrist behind the back, at most. </summary>
+    /// <summary> The upper arm behind the line of the shoulders, in degrees, at most. </summary>
     public const float BehindMost = LinkEngine.WalkUpperBackMost + LinkEngine.WalkUpperBackOver + 1f;
     public const int BehindFramesMost = 30, BackFramesMost = 30;
 
-    /// <summary>
-    /// How far the elbow and the wrist move in a frame beyond the animation, at most, millimetres as at 60 frames a second,
-    /// every frame a hold has a share in and the one it ends on (a held wrist goes with the other's swinging arm, so it
-    /// may go quicker); how much the wrist's step changes from one frame to the next (a jump changes it as much as it
-    /// jumps); how far the arm jumps onto its animation as a hold ends; how far round the elbow's hinge turns in a frame,
-    /// degrees. Steps are not judged where the frames themselves come at random lengths. A body turning under a held
-    /// hand, or the other body turning or parting from it, moves that hand against its body as fast as the bodies go:
-    /// steps count only beyond that (see ArmScan.TurnRoom). A walking hold far from the animation is let go of only
-    /// once what is left moves the hand a few millimetres (letting go at once can move it up to 32 mm, with a user of
-    /// 0.8 and a companion of 1.33). The hinge is held to 23 degrees: pairs are chosen together, and on the long course
-    /// with a companion of 0.75 that takes one hold two frames later; the elbow of that hold, a quarter of the way in,
-    /// goes round 22.3 degrees in the frame its upper arm comes to as far back as it goes (every other long course
-    /// within 16.3).
-    /// </summary>
+    /// <summary> How far the elbow and the wrist move in a frame beyond the animation. </summary>
     public const float ElbowStepMost = 80f, WristStepMost = 110f, JoltMost = 50f, EndPopMost = 30f, HingeStepMost = 23f;
 
-    /// <summary>
-    /// A firm hold's palms apart at their middles, at most, metres; frames past 10 cm; how much nearer the other's
-    /// forearm than its palm a palm may get (capping the held hand's speed instead leaves them 14-21 cm apart, 21-62
-    /// frames past 10 cm and 2.4-16 cm nearer the forearm).
-    /// </summary>
+    /// <summary> A firm hold's palms apart at their middles, at most, metres; frames past 10 cm. </summary>
     public const float PalmApartMost = 0.10f, OnForearmMost = 0.02f;
     public const int PalmFarMost = 9;
 
@@ -1066,7 +983,6 @@ internal static class HandInHandWalks
     {
         var w = r.Arms;
 
-        // Frames are counted as at 60 frames a second, so a limit means as long a time at any frame rate.
         var at60 = 60f / r.Fps;
         var minutes = r.Seconds / 60f;
         if (!spec.Name.StartsWith("transition", StringComparison.Ordinal))
@@ -1081,13 +997,10 @@ internal static class HandInHandWalks
             yield return (N($"steering keeps hold ({r.LetGos} let-go notes, {spec.LetGosMost} allowed; {r.Sags} sags of a firm hold, {spec.SagsMost} allowed; held firmly {r.Held01:F1} of {r.Seconds:F0} s, {spec.HeldShare * r.Seconds:F1} needed)"),
                 r.LetGos <= spec.LetGosMost && r.Sags <= spec.SagsMost && r.Held01 >= spec.HeldShare * r.Seconds);
         yield return (N($"elbows bend the right way and no further than an elbow does ({w.WrongFrames} wrong, {w.Folded} folded, hinge {w.Hinge:F0}, flex {w.Flex:F0}; {r.Bent130} frames past 130)"), w.WrongFrames == 0 && w.Folded == 0 && r.Bent130 * at60 <= Bent130Most);
-        // From a pose held standing (not walking) the shoulder may go as far as any hold's (LinkEngine.UpperBackMost).
         var transition = spec.Name.StartsWith("transition", StringComparison.Ordinal);
         yield return (N($"shoulder: upper arm {w.Behind:F0} degrees behind at most, {w.BehindFrames} frames past {ArmScan.BehindMost:F0}, {w.BehindNearFrames} past {ArmScan.BehindNear:F0}; rolled {w.UpperRoll:F0} at most, {w.RollFrames} frames past {ArmScan.RollMost:F0}; {w.BackFrames} frames with the wrist behind the back"),
             (transition ? w.Behind <= LinkEngine.UpperBackMost + LinkEngine.UpperBackOver + 1f : w.Behind <= BehindMost && w.BehindFrames * at60 <= BehindFramesMost)
             && w.RollFrames == 0 && w.BackFrames * at60 <= BackFramesMost);
-        // How much a wrist's step changes from one frame to the next is judged as at 60 frames a second or fewer: at
-        // more, a body changing pace at once in these made-up walks is a kink as sharp as a jump.
         var even = spec.Jitter == null;
         var joltMost = r.Fps <= 61f ? JoltMost : float.PositiveInfinity;
         yield return (N($"no jumps, letting go too (elbow {w.ElbowStepAll:F1}, wrist {w.WristStepAll:F1} mm a frame at {w.StepAllAt}; wrist jolt {w.WristJolt:F1} mm at {w.JoltAt}; {w.EndPop:F1} mm onto the animation as a hold ends; hinge {w.HingeStep:F1} degrees)"),

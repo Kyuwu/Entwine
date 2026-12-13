@@ -8,11 +8,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// The pictures of "What's new": as it opens by itself after an update, with two and with many versions not seen
-/// yet, every version folded and the list scrolled, at a large size, while Entwine is switched off, and the row on
-/// the About page of the settings that opens it again.
-/// </summary>
+/// <summary> The pictures of "What's new": as it opens by itself after an update. </summary>
 internal static partial class Shots
 {
     private static readonly Vector2 WhatsNewSize = new(680, 640);
@@ -30,39 +26,29 @@ internal static partial class Shots
         Console.WriteLine($"ok    what's new: {all.Count} versions loaded from the built-in file, the newest {all[0].Number} ({all[0].Date})");
         var failed = OpensByItself(all);
 
-        // Updated by one version: the newest is open and marked as the one that is running.
         Shoot("changelog-update", Opened(all.Count > 1 ? all[1].Number : string.Empty), WhatsNewSize);
 
-        // Two versions came out since the last look: both are open, and the top says so.
         if (all.Count > 2)
             Shoot("changelog-two-unseen", Opened(all[2].Number), WhatsNewSize);
 
-        // Away for a long while: only the newest is open, the others are marked as new.
         if (all.Count > 11)
             Shoot("changelog-many-unseen", Opened(all[11].Number), WhatsNewSize);
 
-        // Opened from the settings, everything seen: nothing is new, only the running version is marked. Folded shut
-        // and scrolled half way down, as somebody looking for an older version has it.
         var seen = Opened(all[0].Number);
         ((HashSet<string>)typeof(ChangelogWindow).GetField("open", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(seen)!).Clear();
         Shoot("changelog-folded", seen, WhatsNewSize);
         wheelNext = (new Vector2(340, 360), -4f);
         Shoot("changelog-folded-scrolled", seen, WhatsNewSize);
 
-        // Two older versions folded open by a click on their lines, further down the list: one with sections, and
-        // above it one that says what it brought in a single message.
         Shoot("changelog-older-open", seen, WhatsNewSize, 1f, new Vector2(340, 412), new Vector2(340, 374));
 
-        // At the size people with a large screen set.
         Shoot("changelog-large", Opened(all.Count > 1 ? all[1].Number : string.Empty), WhatsNewSize * 1.5f, 1.5f);
 
-        // While Entwine is switched off the other windows are gray; this one is a message and keeps its colour.
         var off = Opened(all.Count > 1 ? all[1].Number : string.Empty, on: false);
         Theme.Snap(false);
         Shoot("changelog-while-off", off, WhatsNewSize);
         Theme.Snap(true);
 
-        // Where it is opened again: beside the version on the About page.
         var game = Populated();
         var settings = new SettingsWindow(game.Plugin);
         SetPage(settings, SettingsWindow.Page.About, "Brio Two");
@@ -70,10 +56,7 @@ internal static partial class Shots
         return failed > 0 ? 1 : 0;
     }
 
-    /// <summary>
-    /// When the window shows itself, with the whole plugin behind it: once after an update, at a quiet moment, and
-    /// never again for that version once it was closed. Returns how many of these checks failed.
-    /// </summary>
+    /// <summary> When the window shows itself, with the whole plugin behind it: once after an update, at a quiet moment, and never again for that version once it was closed. </summary>
     private static int OpensByItself(IReadOnlyList<ChangelogVersion> all)
     {
         var passed = 0;
@@ -90,7 +73,6 @@ internal static partial class Shots
             Console.WriteLine($"FAIL  what's new: {name}");
         }
 
-        // What the game says about the moment; a new made-up game puts its own stand-ins back.
         var loggedIn = false;
         var gpose = false;
         ConditionFlag? busy = null;
@@ -110,7 +92,6 @@ internal static partial class Shots
         var older = all.Count > 2 ? all[2].Number : string.Empty;
         var expected = all.Count > 2 ? 2 : 1;
 
-        // Somebody who updated: it waits for a character, for the guide to be gone, and for a quiet moment.
         var game = new FakeGame();
         game.Config.LastSeenVersion = older;
         Game();
@@ -138,7 +119,6 @@ internal static partial class Shots
         Check($"at a quiet moment it opens, with the {expected} version(s) since the last look marked", window.IsOpen && !window.Waiting && window.Unseen == expected);
         Check("looking alone does not count as seen", game.Config.LastSeenVersion == older);
 
-        // Closing it, by the button or by the cross, is what counts.
         window.IsOpen = false;
         window.OnClose();
         Check("closing it remembers the running version as seen", game.Config.LastSeenVersion == Changelog.Running);
@@ -148,7 +128,6 @@ internal static partial class Shots
         again.Show();
         Check("opened from the settings afterwards, nothing is marked as new", again.IsOpen && again.Unseen == 0);
 
-        // Opened by hand before its moment came: that was the showing.
         var early = new FakeGame();
         early.Config.LastSeenVersion = older;
         Game();
@@ -156,7 +135,6 @@ internal static partial class Shots
         byHand.Show();
         Check("opened by hand while it was waiting, it shows what is new and waits no longer", byHand.IsOpen && !byHand.Waiting && byHand.Unseen == expected);
 
-        // A first start: the guide is what opens, and this version counts as seen.
         var first = new FakeGame();
         first.LogIn("Aria Vale");
         Game();
@@ -164,7 +142,6 @@ internal static partial class Shots
         fresh.OpenWhenDue(guideOpen: false);
         Check("on a first start it does not open", !fresh.Waiting && !fresh.IsOpen && first.Config.LastSeenVersion == Changelog.Running);
 
-        // Settings from before the window existed: shown once, the newest version as the new one.
         var before = new FakeGame();
         before.LogIn("Aria Vale");
         before.Config.LastSeenVersion = string.Empty;
@@ -173,7 +150,6 @@ internal static partial class Shots
         once.OpenWhenDue(guideOpen: false);
         Check("for settings from before it opens once, with the newest version as the new one", once.IsOpen && once.Unseen == 1);
 
-        // Whatever comes next starts from a game that says nothing.
         _ = new FakeGame();
         Console.WriteLine($"what's new, whole plugin: {passed} passed, {failed} failed");
         return failed;

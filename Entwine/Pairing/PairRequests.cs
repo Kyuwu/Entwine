@@ -8,36 +8,19 @@ namespace Entwine.Pairing;
 /// <summary> A player near the user, as pair requests and being found need to know them. </summary>
 internal readonly record struct NearbyPlayer(string Identity, string Name, string WorldName);
 
-/// <summary>
-/// Somebody nearby who asked to pair: their promise waits at the place the two of you meet. <paramref name="Auto"/>:
-/// a player the user's sync plugin (<paramref name="Via"/>) syncs them with, asking through auto-pair; accepting
-/// makes an auto-pair.
-/// </summary>
+/// <summary> Somebody nearby who asked to pair: their promise waits at the place the two of you meet. </summary>
 internal sealed record PairRequest(string Identity, string Name, string WorldName, long Since, bool Auto = false, string Via = "");
 
 /// <summary> Somebody nearby who lets Entwine users find them. </summary>
 internal readonly record struct FoundPlayer(string Identity, string Name, string WorldName, bool TakesRequests);
 
-/// <summary>
-/// Pair requests, and being found, through the mailbox.
-///
-/// Asking somebody to pair is simply starting to pair with them: a promise then waits at the place the two of
-/// them meet. With requests on, this looks into the meeting places of the players near the user every few seconds
-/// and tells of every promise waiting there. Saying yes is starting to pair back; saying no leaves a mark in the
-/// user's own box there, which ends the other side's attempt at once.
-///
-/// Being found is a mark under the user's own name, written again every minute while the switch is on, and taken
-/// back when it goes off. With it on, this also looks for the marks of the players nearby. Only players who are
-/// near are ever looked up, and only under addresses anybody could work out from a name: no secret is involved.
-///
-/// Knows nothing of the game: it is told who the user is and who is near.
-/// </summary>
+/// <summary> Pair requests, and being found, through the mailbox. </summary>
 internal sealed class PairRequests
 {
     /// <summary> How often the meeting places and marks of the players nearby are looked into. </summary>
     public static TimeSpan LookEvery { get; set; } = TimeSpan.FromSeconds(3);
 
-    /// <summary> How often the user's own mark is written again. Meeting boxes run out three minutes after their last write. </summary>
+    /// <summary> How often the user's own mark is written again. </summary>
     public static TimeSpan MarkEvery { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary> How long the mailbox is left alone after it could not be reached. </summary>
@@ -51,20 +34,16 @@ internal sealed class PairRequests
 
     private const long LongAgo = long.MinValue / 2;
 
-    // What a mark says: that it is one (version 1), and whether the character takes pair requests. Taking the mark
-    // back leaves a single 0 in its place, which is no mark.
     private const byte MarkVersion = 1;
     private const byte TakesRequestsFlag = 1;
     private static readonly byte[] NoMark = [0];
 
-    // Answers remembered so a request is not shown again; past this many, the oldest no longer matter.
     private const int MaxAnswered = 256;
 
     private readonly IMailbox mailbox;
     private readonly Func<long> ticks;
     private readonly object gate = new();
 
-    // What the host said last.
     private string me = string.Empty;
     private byte[] device = [];
     private bool acceptSwitch;
@@ -72,48 +51,38 @@ internal sealed class PairRequests
     private NearbyPlayer[] nearby = [];
     private string busyWith = string.Empty;
 
-    // What was found, by identity, and when each player was last among those looked up.
     private readonly Dictionary<string, (PairRequest Request, byte[] Promise)> requests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FoundPlayer> found = new(StringComparer.Ordinal);
     private readonly HashSet<string> answered = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> lastNear = new(StringComparer.Ordinal);
     private bool news;
 
-    // The user's own mark: the character it was written for, what it said, and when.
     private string markedAs = string.Empty;
     private byte[]? markSaid;
     private long markedAt = LongAgo;
 
-    // Noes still to be said: the user's character, and who asked.
     private readonly List<(string Me, string Them)> noes = new();
 
     private long lookedAt = LongAgo;
     private long failedAt = LongAgo;
 
-    /// <param name="ticks"> Milliseconds that only ever go up, for "how long ago". </param>
     public PairRequests(IMailbox mailbox, Func<long>? ticks = null)
     {
         this.mailbox = mailbox;
         this.ticks = ticks ?? (() => Environment.TickCount64);
     }
 
-    // Requests are taken, and the user can be found, only while a character is logged in.
     private bool TakingRequests => acceptSwitch && me.Length > 0;
 
     private bool Findable => findSwitch && me.Length > 0;
 
-    /// <summary> Tells it how things are right now. Cheap; call as often as you like. </summary>
-    /// <param name="identity"> The user's character, or empty while nobody is logged in. </param>
-    /// <param name="playersNearby"> The players near the user, nearest first, the user left out. Past <see cref="MaxNearby"/> they are not looked up. </param>
-    /// <param name="busyWith"> Who the user is pairing with right now: their promise belongs to that attempt and is no request. </param>
+    /// <summary> Tells it how things are right now. </summary>
     public void Update(string identity, byte[] deviceSecret, IReadOnlyList<NearbyPlayer> playersNearby, bool acceptRequests, bool letFind, string busyWith)
     {
         lock (gate)
         {
             identity ??= string.Empty;
 
-            // Between two areas nobody is logged in for a moment; that changes nothing. Another character does:
-            // what was found belongs to the one before.
             if (identity.Length > 0 && me.Length > 0 && !string.Equals(identity, me, StringComparison.Ordinal))
             {
                 news |= requests.Count > 0;
@@ -129,7 +98,6 @@ internal sealed class PairRequests
             findSwitch = letFind;
             this.busyWith = busyWith ?? string.Empty;
 
-            // Pairing with somebody after all: a no to them still waiting to be said would undo that attempt.
             if (this.busyWith.Length > 0)
                 noes.RemoveAll(no => no.Them == this.busyWith);
 
@@ -163,7 +131,7 @@ internal sealed class PairRequests
         }
     }
 
-    /// <summary> The players nearby who let Entwine users find them, nearest first. Empty while the user cannot be found. </summary>
+    /// <summary> The players nearby who let Entwine users find them, nearest first. </summary>
     public List<FoundPlayer> Found
     {
         get
@@ -193,19 +161,16 @@ internal sealed class PairRequests
         }
     }
 
-    /// <summary> The user said yes. True when the request was still waiting: then the host starts pairing with them. </summary>
+    /// <summary> The user said yes. </summary>
     public bool Accept(string identity) => Settle(identity, sayNo: false);
 
-    /// <summary> The user said no. The other side's attempt ends; the request is not shown again. </summary>
+    /// <summary> The user said no. </summary>
     public bool Decline(string identity) => Settle(identity, sayNo: true);
 
-    /// <summary> The user let the request be, without an answer. It is not shown again; the other side just waits. </summary>
+    /// <summary> The user let the request be, without an answer. </summary>
     public bool Ignore(string identity) => Settle(identity, sayNo: false);
 
-    /// <summary>
-    /// An attempt with this player ended, and this was their promise in it. It stays up a while after (an older
-    /// plugin keeps it while its user compares words), and is no request.
-    /// </summary>
+    /// <summary> An attempt with this player ended, and this was their promise in it. </summary>
     public void Settled(string identity, byte[] promise)
     {
         lock (gate)
@@ -281,7 +246,6 @@ internal sealed class PairRequests
         foreach (var identity in gone ?? [])
             found.Remove(identity);
 
-        // Who has not been near for a while is forgotten, so the list does not grow in a busy place.
         gone = null;
         foreach (var (identity, seen) in lastNear)
         {
@@ -347,7 +311,6 @@ internal sealed class PairRequests
                     return;
                 }
 
-                // Said, or not this computer's place to say it: either way there is nothing more to do.
                 noes.Remove(no);
             }
         }
@@ -366,7 +329,6 @@ internal sealed class PairRequests
             secret = device;
             if (markedAs.Length > 0 && (!findSwitch || (me.Length > 0 && markedAs != me)))
             {
-                // Switched off, or another character now: the mark that is up is taken back first.
                 identity = markedAs;
                 say = NoMark;
             }
@@ -404,7 +366,6 @@ internal sealed class PairRequests
             }
             else
             {
-                // Written, or held by somebody else: either way it is not tried again before its time.
                 markedAs = identity;
                 markSaid = say;
                 markedAt = ticks();
@@ -450,7 +411,6 @@ internal sealed class PairRequests
                 return;
             }
 
-            // Another character logged in while the question was out: this answer is about somebody else.
             if (!string.Equals(identity, me, StringComparison.Ordinal))
                 return;
 
@@ -464,7 +424,6 @@ internal sealed class PairRequests
                     SeeMark(player, read.Found.TryGetValue(markAt[i], out var mark) ? mark.Data : null);
             }
 
-            // The switches, or who is near, may have changed meanwhile.
             Prune();
         }
     }
@@ -479,7 +438,6 @@ internal sealed class PairRequests
             return;
         }
 
-        // A promise that is new, or replaces the one asked with before (they asked again), is a request.
         if (!requests.TryGetValue(player.Identity, out var known) || !known.Promise.AsSpan().SequenceEqual(promise))
         {
             requests[player.Identity] = (new PairRequest(player.Identity, player.Name, player.WorldName, known.Request?.Since ?? now), promise);

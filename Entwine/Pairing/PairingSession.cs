@@ -16,26 +16,19 @@ internal enum PairingStage
     /// <summary> Both promises are there; the keys are being swapped. </summary>
     Exchanging,
 
-    /// <summary> There is a secret. The two people compare the words. </summary>
+    /// <summary> There is a secret. </summary>
     Compare,
 
     Failed,
 }
 
-/// <summary>
-/// One attempt of two characters to pair, from pressing the button to the three words. It only ever talks to the
-/// mailbox, and it leaves the meeting place clean when it ends.
-/// </summary>
+/// <summary> One attempt of two characters to pair, from pressing the button to the three words. </summary>
 internal sealed class PairingSession
 {
-    // What a side leaves in its boxes when it is done: it walked away, or it said the words matched.
     private static readonly byte[] Gone = [0];
     private static readonly byte[] Agreed = [1];
 
-    /// <summary>
-    /// What a side leaves in its promise box to say no to a request: the other side's attempt then ends at once
-    /// instead of waiting its three minutes. Older versions do not know it and simply wait.
-    /// </summary>
+    /// <summary> What a side leaves in its promise box to say no to a request: the other side's attempt then ends at once instead of waiting its three minutes. </summary>
     internal static readonly byte[] Declined = [2];
 
     /// <summary> How long to wait for the other side to press Pair. </summary>
@@ -46,7 +39,7 @@ internal sealed class PairingSession
 
     public static TimeSpan Pause { get; set; } = TimeSpan.FromSeconds(1.5);
 
-    /// <summary> How often this side writes its promise again. Meeting boxes run out three minutes after they were last written. </summary>
+    /// <summary> How often this side writes its promise again. </summary>
     public static TimeSpan KeepEvery { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary> How long the keys have to cross once the other side's promise is in, however late it came. </summary>
@@ -65,11 +58,7 @@ internal sealed class PairingSession
     private volatile bool confirmed;
     private volatile bool theyAgreed;
 
-    /// <summary>
-    /// How long a side keeps its boxes up once the keys have crossed, before it says yes and leaves: long enough for
-    /// the other side, which looks only every <see cref="Pause"/>, to read this side's key too. Leaving at once would
-    /// leave the slower side without the key, and its attempt would fail.
-    /// </summary>
+    /// <summary> How long a side keeps its boxes up once the keys have crossed, before it says yes and leaves. </summary>
     public static TimeSpan SettleTime => TimeSpan.FromMilliseconds(Math.Max(1000, Pause.TotalMilliseconds * 2.5 + 500));
 
     public string Mine { get; }
@@ -83,7 +72,7 @@ internal sealed class PairingSession
     /// <summary> Started from an auto-pair toast: a failure goes quietly, and the pair it makes is an auto-pair. </summary>
     public bool Auto { get; init; }
 
-    /// <summary> The user said yes on the auto-pair toast, on either side. An auto-pair attempt without it is never started or confirmed. </summary>
+    /// <summary> The user said yes on the auto-pair toast, on either side. </summary>
     public bool Accepted { get; init; }
 
     /// <summary> For the checks: this attempt's key is Entwine's own whatever this computer's system can do, as under Wine. </summary>
@@ -92,7 +81,6 @@ internal sealed class PairingSession
     /// <summary> True once this attempt's key is made, when it is Entwine's own. </summary>
     public bool UsedOwnKeys { get; private set; }
 
-    // What the attempt is doing, for the log should it end in a failure.
     private volatile string step = "making the key";
 
     public PairingSession(IMailbox mailbox, byte[] deviceSecret, string mine, string theirs, string theirName, string theirWorld)
@@ -156,7 +144,7 @@ internal sealed class PairingSession
     /// <summary> True once the other side said yes and left, after this side had its key. </summary>
     public bool TheyAgreed => theyAgreed;
 
-    /// <summary> The user said the words match. Call before cancelling the run, so the other side learns it was a yes. </summary>
+    /// <summary> The user said the words match. </summary>
     public void Confirm() => confirmed = true;
 
     private void Set(PairingStage next, string why = "")
@@ -170,10 +158,7 @@ internal sealed class PairingSession
 
     private string Token(string address) => PairCrypto.WriteToken(deviceSecret, address);
 
-    /// <summary>
-    /// Runs the attempt until it has failed or is cancelled. Once the words are up it keeps watching: if the other
-    /// side walks away or starts over, these words mean nothing any more.
-    /// </summary>
+    /// <summary> Runs the attempt until it has failed or is cancelled. </summary>
     public async Task RunAsync(CancellationToken cancel)
     {
         try
@@ -182,7 +167,6 @@ internal sealed class PairingSession
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            // Ended by the user, or the plugin is going away.
         }
         catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException)
         {
@@ -191,7 +175,6 @@ internal sealed class PairingSession
         }
         catch (Exception e)
         {
-            // Whatever else stops it, the attempt is over, and the window must not wait on it for ever.
             Failed(e);
             Set(PairingStage.Failed, $"Something unexpected went wrong ({e.GetType().Name}). Press Pair again.");
         }
@@ -206,7 +189,6 @@ internal sealed class PairingSession
 
     private async Task ExchangeAsync(CancellationToken cancel)
     {
-        // The key is made before the promise, so whose arithmetic it is cannot change in the middle of an attempt.
         using var key = PairKey.Make(OwnKeys);
         if (key == null)
         {
@@ -219,10 +201,8 @@ internal sealed class PairingSession
         var nonce = RandomNumberGenerator.GetBytes(PairCrypto.NonceLength);
         var promise = PairCrypto.Promise(publicKey, nonce);
 
-        // Times on a clock that only goes forward, so setting the computer's clock cannot end the attempt early or late.
         var deadline = Environment.TickCount64 + (long)Patience.TotalMilliseconds;
 
-        // First a Gone mark in the key box, so nothing from an earlier attempt can be taken for this one, then the promise.
         step = "leaving the promise";
         if (!await PutAsync(meet.KeyMine, Gone, deadline, cancel).ConfigureAwait(false)
             || !await PutAsync(meet.PromiseMine, promise, deadline, cancel).ConfigureAwait(false))
@@ -246,8 +226,6 @@ internal sealed class PairingSession
                 return;
             }
 
-            // Meeting boxes run out a few minutes after they were last written. The promise is written again now and
-            // then for as long as this side is here, so the other side never finds it gone, however late they came.
             if (now - kept > (long)KeepEvery.TotalMilliseconds)
             {
                 kept = now;
@@ -261,7 +239,6 @@ internal sealed class PairingSession
                 read.Found.TryGetValue(meet.KeyTheirs, out var keyBox);
                 var promiseNow = promiseBox.Data is { Length: PairCrypto.PromiseLength } ? promiseBox.Data : null;
 
-                // Asked and told no. Only before their promise counts: after it, the place is theirs to answer in.
                 if (theirPromise == null && promiseBox.Data is { Length: 1 } answer && answer[0] == Declined[0])
                 {
                     Set(PairingStage.Failed, $"{TheirName} said no. If that was a slip, they can send you a request instead.");
@@ -272,12 +249,10 @@ internal sealed class PairingSession
                 {
                     if (shown && promiseBox.Data is { Length: 1 } mark && mark[0] == Agreed[0])
                     {
-                        // They compared the words and said yes. The secret stands; there is nothing more to watch.
                         theyAgreed = true;
                     }
                     else
                     {
-                        // They left, or started over after this side had already shown its key. Nothing agreed so far counts.
                         Set(PairingStage.Failed, "They cancelled or started again. Press Pair again, both of you.");
                         return;
                     }
@@ -285,8 +260,6 @@ internal sealed class PairingSession
 
                 if (theirPromise == null && promiseNow != null)
                 {
-                    // Their promise is fixed now. Only after this may the key be shown, and the keys get time to cross,
-                    // however late the promise came.
                     theirPromise = promiseNow;
                     lock (gate)
                         promiseOfTheirs = promiseNow;
@@ -310,7 +283,6 @@ internal sealed class PairingSession
                         return;
                     }
 
-                    // A key of another sort, or this side's own played back to it, can only come from somebody in between.
                     if (!PairCrypto.CanAgree(theirPublic, publicKey))
                     {
                         Set(PairingStage.Failed, "The key that arrived is not one to pair with. Somebody may be interfering; do not pair right now.");
@@ -337,7 +309,7 @@ internal sealed class PairingSession
         }
     }
 
-    /// <summary> Writes a meeting box, trying again while the mailbox cannot be reached. False when it is over. </summary>
+    /// <summary> Writes a meeting box, trying again while the mailbox cannot be reached. </summary>
     private async Task<bool> PutAsync(string address, byte[] data, long deadline, CancellationToken cancel)
     {
         while (true)
@@ -375,7 +347,6 @@ internal sealed class PairingSession
         }
         catch (OperationCanceledException)
         {
-            // The boxes run out by themselves in a few minutes.
         }
     }
 }

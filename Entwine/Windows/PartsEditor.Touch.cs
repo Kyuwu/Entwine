@@ -7,37 +7,24 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// Touch: everything a hand can do with another character, one row each in the order they get a hand, with what
-/// each is doing right now; and where on this body other hands may rest. The places are this character's own to
-/// decide, like its parts.
-/// </summary>
+/// <summary> Touch: everything a hand can do with another character, one row each in the order they get a hand, with what each is doing right now. </summary>
 internal sealed partial class PartsEditor
 {
-    // The rows go in the order the link engine gives hands out in, which LinkEngine.HandOrder is: the card numbers
-    // them by it, so the two can never disagree.
     private const string OrderHelp =
         "A hand does one thing at a time. The highest row that wants it gets it, and keeps it until done. Petting and holding take it at once.";
 
-    // In the order of the HugArms values.
     private static readonly string[] HugArmsChoices = ["By height", "Over the shoulders", "Round the waist"];
 
-    // The row whose rarely used setting is open under it, if any.
     private HandUse? touchAdjust;
 
-    // What the hands are doing this frame, by what has them: which hand, and whom or where. A placed hand keeps
-    // whose place it is apart from the place's own name, so the name can be left out where room is short.
     private readonly List<(string Hand, string What)> nowHolding = new();
     private readonly List<(string Hand, string Owner, string Place)> nowPlaced = new(), nowReach = new();
     private readonly List<(string Hand, string What)> nowAct = new();
 
-    // Which of the three things a hand may do at a place the ticks on the places show and change.
     private static readonly string[] KeyWords = ["no key", "Alt", "Ctrl", "Shift"];
 
-    // Whether some hand goes round the one hugged this frame, and whether some hand is placed meanwhile.
     private bool hugArms, hugPlaced;
 
-    // The characters the user's hands could be put on that offer no place at all, joined in words for the card.
     private readonly List<string> withoutPlaces = new();
 
     private void DrawTouchCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, bool mine, string name)
@@ -48,24 +35,21 @@ internal sealed partial class PartsEditor
         foreach (var spot in setup.Spots ?? [])
             spotsOn |= spot.Enabled;
 
-        // The guide's steps about this card bring it into view first: its top at the top of what scrolls.
         if (mine && GuideMarks.TakeScroll("mine-touch"))
             ImGui.SetScrollY(MathF.Max(0f, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
 
-        // Two cards: what this character's hands do, and where others may touch it. They used to be one, and the two
-        // directions were easy to mix up.
-        if (Ui.BeginCard("touch", touching || setup.Hugs ? Theme.Blend(0.5f) : null, mine ? "mine-touch" : null))
+        var handsOff = hands.FindAll(h => !h.Enabled);
+        var noHands = hands.Count > 0 && handsOff.Count == hands.Count;
+        if (Ui.BeginCard("touch", (touching || setup.Hugs) && !noHands ? Theme.Blend(0.5f) : null, mine ? "mine-touch" : null))
         {
             Ui.Icon(FontAwesomeIcon.HandHoldingHeart, Theme.Blend(0.5f));
             ImGui.SameLine(0f, 7f * S);
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted(mine ? "What my hands do" : $"What {name}'s hands do");
 
-            // How the rows are ordered: behind the sign, and under the rings of the rows.
             Ui.Help(OrderHelp);
             Ui.RowLine();
 
-            // Every row needs Entwine switched on; until then one line says so, instead of each row.
             var live = Config.Enabled;
             if (!live)
             {
@@ -75,6 +59,32 @@ internal sealed partial class PartsEditor
                 if (Ui.Button("Switch it on"))
                     plugin.SetEnabled(true, announce: false);
             }
+
+            TouchNoticeSeen = null;
+            if (handsOff.Count > 0)
+            {
+                var whose = mine ? "Your" : $"{name}'s";
+                var words = noHands ? $"{whose} hands are off: none of this happens." : handsOff.Count == 1 ? $"{whose} {handsOff[0].Name.ToLowerInvariant()} is off." : $"Some of {(mine ? "your" : $"{name}'s")} hands are off.";
+                var button = handsOff.Count > 1 ? "Switch them on" : "Switch it on";
+                var room = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(button).X - 2f * ImGui.GetStyle().FramePadding.X - ImGui.GetStyle().ItemSpacing.X;
+                Ui.Icon(FontAwesomeIcon.HandPaper, Theme.Warn);
+                ImGui.SameLine(0f, 7f * S);
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Warn, Ui.Fit(words, room - ImGui.GetFrameHeight()));
+                if (ImGui.IsItemHovered())
+                    Ui.Tooltip(mine ? "Hands are switched on and off under My character, or with their key." : "Hands are switched on and off with the character's parts.");
+                TouchNoticeSeen = words;
+                ImGui.SameLine();
+                if (Ui.Button(button))
+                {
+                    foreach (var hand in handsOff)
+                        hand.Enabled = true;
+                    Config.Save();
+                }
+            }
+
+            if (noHands)
+                ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.45f);
 
             var hugPartner = Gather(member);
             var uses = LinkEngine.HandOrder;
@@ -104,10 +114,11 @@ internal sealed partial class PartsEditor
                 ImGui.PopID();
             }
 
-            // Sync and Line up with someone close, under the hands' rows (PartsEditor.InStep.cs).
+            if (noHands)
+                ImGui.PopStyleVar();
+
             DrawInStepRow(mine, name, live);
 
-            // Why the hands do not reach out to the one nearby, when something is missing.
             if (mine)
                 DrawReachCheck(setup, member, touching);
         }
@@ -126,11 +137,9 @@ internal sealed partial class PartsEditor
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(Ui.Fit(mine ? "Where others may touch me" : $"Where others may touch {name}", ImGui.GetContentRegionAvail().X - 4f * ImGui.GetFrameHeight()));
         Ui.Help(mine
-            ? "Where other hands may rest, pet and hold you: theirs reach out to these places by themselves when close. A place lights up while a hand is on it."
-            : $"Where other hands may rest, pet and hold {name}. A place lights up while a hand is on it.");
+            ? "Where other hands may rest, pet and hold you: one switch for the everyday places, one for the adult ones. Under them you see who is touching you where."
+            : $"Where other hands may rest, pet and hold {name}: one switch for the everyday places, one for the adult ones. Under them you see who is touching where.");
 
-        // The way to move a place, at the right of its heading; only while some place is on. A body that takes no part
-        // in anything for adults has no adult places to show.
         var adult = Config.AdultContent && !(member?.Runtime.NoAdult ?? false);
         var adjustable = AdjustablePlaces(setup, has, adult);
         if (adjustable.Count > 0)
@@ -147,19 +156,9 @@ internal sealed partial class PartsEditor
         }
 
         Ui.RowLine();
-        DrawSpotChips(setup, member, has, adult);
+        DrawPlaceSwitches(setup, member, has, adult, mine, name);
         if (mine)
             GuideMarks.Row("touch-places", placesTop);
-
-        // Quick choices: every place shown, the usual places for a friendly hand (the adult ones stay as they are), or none.
-        if (Ui.Button("All", FontAwesomeIcon.CheckDouble, tooltip: adult ? "Every place, the ones for adults too." : "Every place."))
-            SetAllPlaces(setup, adult);
-        ImGui.SameLine(0f, 4f * S);
-        if (Ui.Button("The usual places", FontAwesomeIcon.Check, tooltip: "Shoulders, upper arms, waist, back and head. Places for adults stay as they are."))
-            SetUsualPlaces(setup, true);
-        ImGui.SameLine(0f, 4f * S);
-        if (Ui.Button("None", tooltip: "No place at all: no other hand rests on, pets or holds this body. Places for adults too."))
-            SetUsualPlaces(setup, false);
 
         if (adjustingPlace != null)
             DrawPlaceAdjust(setup, member, has != null, adjustable);
@@ -168,44 +167,11 @@ internal sealed partial class PartsEditor
         Ui.EndCard();
     }
 
-    /// <summary> The places "The usual places" switches on. </summary>
-    private static readonly string[] UsualPlaces = [PartTemplates.Shoulders, PartTemplates.UpperArms, PartTemplates.Waist, PartTemplates.Back, PartTemplates.Head];
-
-    /// <summary> Every place on that is shown: the adult ones only with <paramref name="adult"/>, as their chips are. </summary>
-    private void SetAllPlaces(CharacterSetup setup, bool adult)
-    {
-        foreach (var template in PartTemplates.Spots)
-        {
-            if (!template.Adult || adult)
-                PartTemplates.SetOffered(setup, template.Id, true);
-        }
-
-        Config.Save();
-    }
-
-    /// <summary> On: the usual places on, the rest as they are. Off: every place off, the adult ones too. </summary>
-    private void SetUsualPlaces(CharacterSetup setup, bool on)
-    {
-        foreach (var template in PartTemplates.Spots)
-        {
-            if (on && Array.IndexOf(UsualPlaces, template.Id) >= 0)
-                PartTemplates.SetOffered(setup, template.Id, true);
-            else if (!on)
-                PartTemplates.SetOffered(setup, template.Id, false);
-        }
-
-        Config.Save();
-    }
-
-    // What the check under the hands found, with whom, and when: looked at again a few times a second, not every frame.
     private readonly List<(string Words, bool Ok)> reachChecks = new();
     private string reachWith = string.Empty;
     private double reachCheckedAt = double.NegativeInfinity;
 
-    /// <summary>
-    /// Under the user's own hands: why they do not reach out to the one nearby (the target, or else the nearest within a
-    /// few metres), item by item, when something is missing; one quiet line when all is set. Nothing with nobody near.
-    /// </summary>
+    /// <summary> Under the user's own hands: why they do not reach out to the one nearby (the target, or else the nearest within a few metres), item by item, when something is missing. </summary>
     private void DrawReachCheck(CharacterSetup setup, SceneMember? member, bool touching)
     {
         var now = ImGui.GetTime();
@@ -239,7 +205,7 @@ internal sealed partial class PartsEditor
         }
     }
 
-    /// <summary> Fills <see cref="reachChecks"/> for the one nearby; <see cref="reachWith"/> empty with nobody near. With the deformer's gate held. </summary>
+    /// <summary> Fills <see cref="reachChecks"/> for the one nearby; <see cref="reachWith"/> empty with nobody near. </summary>
     private void CheckReach(CharacterSetup setup, SceneMember? member, bool touching)
     {
         reachChecks.Clear();
@@ -247,7 +213,6 @@ internal sealed partial class PartsEditor
         if (member is not { Present: true } || member.Runtime.Editor is not { } mine)
             return;
 
-        // The target when it is someone in the scene; otherwise the nearest within a few metres.
         var deformer = plugin.Deformer;
         var targetName = Plugin.Targets.Target?.Name.TextValue ?? string.Empty;
         SceneMember? other = null;
@@ -287,7 +252,7 @@ internal sealed partial class PartsEditor
         reachChecks.Add(($"Stand closer to {other.Name}.", System.Numerics.Vector3.Distance(theirs.RootPosition, mine.RootPosition) < 1.2f));
     }
 
-    /// <summary> What the body's owner has the last word on, whoever holds or pets: how soft the body is, and who gets to see. Shown once some place allows it. </summary>
+    /// <summary> What the body's owner has the last word on, whoever holds or pets: how soft the body is, and who gets to see. </summary>
     private void DrawOwnersLimits(CharacterSetup setup, bool mine, string name)
     {
         var any = false;
@@ -318,13 +283,7 @@ internal sealed partial class PartsEditor
         }
     }
 
-    // ---- what the hands are doing ----
-
-    /// <summary>
-    /// Sorts out what each hand is doing this frame, by what moves it as the link engine says: the same as decides
-    /// it. Returns who the character hugs, if anyone: a hug goes on, leaning in, also with both hands placed; whether
-    /// some hand goes round the other is <see cref="hugArms"/>.
-    /// </summary>
+    /// <summary> Sorts out what each hand is doing this frame, by what moves it as the link engine says: the same as decides it. </summary>
     private Member? Gather(SceneMember? member)
     {
         nowPlaced.Clear();
@@ -364,10 +323,7 @@ internal sealed partial class PartsEditor
         return hugged;
     }
 
-    /// <summary>
-    /// The hands one row has, in a line: "Right hand holds Mira Sol" for one, "Right: Mira Sol, Left: Brio Two" for
-    /// more, so two still fit beside the row's name.
-    /// </summary>
+    /// <summary> The hands one row has, in a line: "Right hand holds Mira Sol" for one, "Right: Mira Sol, Left: Brio Two" for more, so two still fit beside the row's name. </summary>
     private static string Line(List<(string Hand, string What)> now, string verb)
     {
         if (now.Count == 1)
@@ -383,12 +339,7 @@ internal sealed partial class PartsEditor
         return string.Join(", ", parts);
     }
 
-    /// <summary>
-    /// Why a hand put somewhere does not rest there right now, in a few words. A placed hand comes first, so what
-    /// keeps it away is the hand switched off, the other gone or left out, the place not offered or taken by another
-    /// hand, or only then the reach. Empty when it rests there, or when there is no telling because this character is
-    /// not here. Both in full, and in a word or two for where room is short.
-    /// </summary>
+    /// <summary> Why a hand put somewhere does not rest there right now, in a few words. </summary>
     private (string Full, string Short) WaitingWhy(SceneMember? member, HandSetup setup)
     {
         if (member is not { Present: true } || !Config.Enabled || !Config.HandsEnabled)
@@ -404,7 +355,6 @@ internal sealed partial class PartsEditor
             if (hand.Use == HandUse.Placed)
                 return (string.Empty, string.Empty);
 
-            // The place has it: coming over from what it did before, or hanging until the place is near enough again.
             if (hand.PinOwner is { } owner && !hand.PinLetGo && owner.Setup.Name == setup.PinSpot && owner.Owner.Label == setup.PinTo)
                 return hand.Use != HandUse.None ? ("on its way", "on its way") : ("just out of reach", "out of reach");
         }
@@ -430,13 +380,7 @@ internal sealed partial class PartsEditor
         return ("out of reach", "out of reach");
     }
 
-    /// <summary>
-    /// What the placed hands are on, in a line that fits <paramref name="width"/>: the place's own name, side and all,
-    /// as My parts and the Scene tab name it. Where room is short the owner's name goes first, then the hand's; with
-    /// two or more hands, a count and the first hand's place. Never a count alone and never without the side: where
-    /// not even that fits, the line is only the hands, and <paramref name="below"/> is every place, for a line of its
-    /// own under the row (empty otherwise). <paramref name="whole"/> is everything, one hand a line.
-    /// </summary>
+    /// <summary> What the placed hands are on, in a line that fits <paramref name="width"/>: the place's own name, side and all, as My parts and the Scene tab name it. </summary>
     private static string PlacedLine(List<(string Hand, string Owner, string Place)> nowPlaced, float width, out string whole, out string below)
     {
         var lines = new string[nowPlaced.Count];
@@ -473,7 +417,6 @@ internal sealed partial class PartsEditor
                 return text;
         }
 
-        // The places on a line of their own under the row, where they wrap as they need to.
         below = list;
         return nowPlaced.Count == 1 ? $"{hand} on" : $"{nowPlaced.Count} hands on";
     }
@@ -498,10 +441,7 @@ internal sealed partial class PartsEditor
         return Ui.Fit($"{shortHand}: {place}", width);
     }
 
-    /// <summary>
-    /// The characters here the user's hands may be put on that offer no place at all, so dragging a hand to them
-    /// finds no ring: none switched on, or none on that body. Adult places count only with adult content on.
-    /// </summary>
+    /// <summary> The characters here the user's hands may be put on that offer no place at all, so dragging a hand to them finds no ring: none switched on, or none on that body. </summary>
     private void GatherWithoutPlaces(SceneMember? mine)
     {
         withoutPlaces.Clear();
@@ -523,13 +463,7 @@ internal sealed partial class PartsEditor
         }
     }
 
-    /// <summary>
-    /// Who here allows no places yet, in a line that fits <paramref name="width"/>: "Lina Faye allows no places yet",
-    /// "Lina Faye and Mira Sol allow no places yet" while that fits; otherwise the meaning first, "No places yet: Lina
-    /// Faye, Mira Sol", or "Lina Faye and 2 more allow no places yet"; and cut short only from the end of the names, so
-    /// what the line means is never what is cut off. <paramref name="shortened"/> says whether names were left out,
-    /// for the full list under the mouse.
-    /// </summary>
+    /// <summary> Who here allows no places yet, in a line that fits <paramref name="width"/>. </summary>
     private string WithoutPlacesLine(float width, out bool shortened)
     {
         var names = string.Join(", ", withoutPlaces);
@@ -562,13 +496,7 @@ internal sealed partial class PartsEditor
     private const string WithoutPlacesHelp =
         "Hands only go where the other person allows. They pick places on their Touch card, under \"Where others may touch me\".";
 
-    // ---- the four rows, in their order ----
-
-    /// <summary>
-    /// The left part of one row: its number in the order, filled in while it has a hand; its name; and what it is
-    /// doing, cut short to end before <paramref name="statusEnd"/> and shown whole under the mouse. A row that is part
-    /// of the one above it (<paramref name="sub"/>) has no ring of its own, only a small line up to that row.
-    /// </summary>
+    /// <summary> The left part of one row: its number in the order, filled in while it has a hand. </summary>
     private void OrderRow(int rank, string label, string tip, bool on, bool active, string status, Vector4 colour, float statusEnd, string? statusTip = null, bool sub = false)
     {
         var start = ImGui.GetCursorPosX();
@@ -590,7 +518,6 @@ internal sealed partial class PartsEditor
             list.AddLine(new Vector2(centre.X, above), centre, ink, 1.3f * S);
             list.AddLine(centre, centre + new Vector2(radius, 0f), ink, 1.3f * S);
         }
-        // A ring that fills while the row has a hand; no number: the order is in the help behind the card's title.
         else if (active)
             list.AddCircleFilled(centre, radius * 0.75f, Theme.U32(accent), 20);
         else
@@ -631,10 +558,7 @@ internal sealed partial class PartsEditor
         SeenButton(open, can || open);
     }
 
-    /// <summary>
-    /// The small button of a row that starts and stops something, where the sliders buttons are: lit while it is on,
-    /// the way a sliders button is while its setting is open.
-    /// </summary>
+    /// <summary> The small button of a row that starts and stops something, where the sliders buttons are: lit while it is on, the way a sliders button is while its setting is open. </summary>
     private static bool RowToggle(string id, FontAwesomeIcon icon, bool on, float x, bool can, string tooltip)
     {
         ImGui.SameLine(x);
@@ -655,11 +579,11 @@ internal sealed partial class PartsEditor
         return flipped;
     }
 
-    /// <summary>
-    /// For the preview's checks only: while not null, every row of the Touch card adds what it showed. Null in the
-    /// plugin, so nothing is kept.
-    /// </summary>
+    /// <summary> For the preview's checks only: while not null, every row of the Touch card adds what it showed. </summary>
     internal static List<TouchRowSeen>? TouchRowsSeen { get; set; }
+
+    /// <summary> For the checks: what the card last said above its rows about hands that are switched off, or null. </summary>
+    internal static string? TouchNoticeSeen { get; private set; }
 
     /// <summary> One row as drawn: its name and words, where its small button and its switch are (NaN for none), and their state. </summary>
     internal sealed class TouchRowSeen
@@ -691,8 +615,6 @@ internal sealed partial class PartsEditor
         var both = KeyWords[Math.Clamp(Config.ActBothKey, 0, KeyWords.Length - 1)];
         var statusEnd = mine ? buttonX : switchX + Ui.SwitchSize.X;
 
-        // The switch says whether it is on; the words only what to do, or what it is doing. Another character's row
-        // has no switch, so there "off" is said.
         var how = Config.ActKey > 0 ? $"hold {one}, click someone" : Config.ActBothKey > 0 ? $"hold {both}, click someone" : "press the fist button";
         var (text, colour) = nowAct.Count > 0 ? (Line(nowAct, "on"), Theme.Blend(0.5f))
             : !on ? (mine ? string.Empty : "off", Theme.Faint)
@@ -709,8 +631,6 @@ internal sealed partial class PartsEditor
         if (!mine)
             return;
 
-        // Without a key: on until it is pressed again, also with this card shut. /entwine touch, its key and the
-        // server info bar flip the same.
         if (RowToggle("keep-on", FontAwesomeIcon.HandRock, acts.KeepOn, buttonX, live,
                 acts.KeepOn
                     ? "Keep on: press again to give the mouse back to the game."
@@ -730,8 +650,6 @@ internal sealed partial class PartsEditor
         if (on)
             DrawSelfRow(setup, switchX, statusEnd);
 
-        // A mailbox from before live boxes passes none of it on: said once here, so nobody waits for a pair to react. Its
-        // words name others: Touch myself, drawn just above it, never goes to pairs.
         if (on && Config.PairingEnabled && plugin.Pairing.State == Pairing.MailboxState.Reachable && !plugin.Pairing.LiveCarried)
         {
             ImGui.Indent(29f * S);
@@ -748,15 +666,11 @@ internal sealed partial class PartsEditor
 
     private const string SelfHelp = "Pet and hold your own body with the mouse, like you do others. Only the places your hands can reach.";
 
-    /// <summary>
-    /// Under Pet and hold, on the user's own card while that is on: the mouse on the user's own body too. Its words and
-    /// switch line up with the rows'; it has no ring, as it is part of the row above.
-    /// </summary>
+    /// <summary> Under Pet and hold, on the user's own card while that is on: the mouse on the user's own body too. </summary>
     private void DrawSelfRow(CharacterSetup setup, float switchX, float statusEnd)
     {
         var on = Config.ActsOnSelf;
 
-        // The places it goes by are the body's own, whatever others may do there. With only arm places there is nothing to touch.
         var places = false;
         foreach (var spot in setup.Spots ?? [])
             places |= spot.Template is not (PartTemplates.Shoulders or PartTemplates.UpperArms);
@@ -775,14 +689,11 @@ internal sealed partial class PartsEditor
     /// <summary> 1: hands the user put somewhere by dragging, and the way to put them there. </summary>
     private void DrawPlacedRow(int rank, CharacterSetup setup, SceneMember? member, bool mine, bool live, string name)
     {
-        // Switched off, placed hands stay saved but are not used, and there is nothing to place.
         var placer = plugin.Placer;
         var used = setup.PlacedHands;
         if (placer.Active && (!live || (mine && !used)))
             placer.Toggle();
 
-        // The hands put somewhere, leaving out those on an adult place while adult content is off: kept, but not used.
-        // Each with where it was put; and for those not resting there right now, why.
         var hands = setup.Hands ?? [];
         var pins = 0;
         var waitingCount = 0;
@@ -809,10 +720,8 @@ internal sealed partial class PartsEditor
         var placing = mine && live && placer.Active;
         var (buttonX, switchX) = RowControls();
 
-        // The words end where the small buttons are, also on another character's card, which has none on this row.
         var statusEnd = buttonX;
 
-        // Under the mouse, always every hand put somewhere, and why any of them is not there right now.
         string? tip = null;
         if (pins > 0 && !used)
         {
@@ -829,10 +738,6 @@ internal sealed partial class PartsEditor
             tip = where;
         }
 
-        // While placing, the row only says so: what to do is said once, under it. A hand resting where it was put
-        // comes first, with a word for any other that waits: after it on the row where that still fits, otherwise on
-        // the line under the row. The place has the row's whole width, so the word never pushes it off the row.
-        // Switched off, the row says so, also while a hand is still coming away.
         string text;
         Vector4 colour;
         var below = string.Empty;
@@ -849,8 +754,6 @@ internal sealed partial class PartsEditor
                 }
                 else
                 {
-                    // A shorter form of the place may leave room for the word on the same row; keep it only while it
-                    // still names the place, side included.
                     var shorter = PlacedLine(nowPlaced, width - ImGui.CalcTextSize($", {also}").X, out _, out var shorterBelow);
                     if (shorterBelow.Length == 0 && !shorter.EndsWith(" on", StringComparison.Ordinal))
                     {
@@ -886,7 +789,6 @@ internal sealed partial class PartsEditor
                 : $"A hand {name}'s player dragged onto someone. Off: not used.",
             used, used && nowPlaced.Count > 0, text, colour, statusEnd, tip);
 
-        // Places too long for the row go on a line of their own under it, where the row's words start.
         void Below()
         {
             if (below.Length == 0)
@@ -900,7 +802,6 @@ internal sealed partial class PartsEditor
                 Ui.Tooltip(tip);
         }
 
-        // Only the user's own hands can be placed here; the switch is on every card, as the other rows' are.
         if (mine)
         {
             if (RowToggle("place", FontAwesomeIcon.HandPointer, placer.Active, buttonX, live && used,
@@ -921,14 +822,11 @@ internal sealed partial class PartsEditor
         if (!placing)
             return;
 
-        // While placing: what happened last, or else what to do; who here allows no places at all; and the hands put
-        // somewhere so far, each with a way to lift it.
         placer.MarkShown();
         var indent = 29f * S;
         ImGui.Indent(indent);
         Ui.Wrapped(placer.Message.Length > 0 ? placer.Message : "Drag a pink handle onto a blue ring in the game.", Theme.Blue);
 
-        // The one place that has no ring here: it is for the mouse, under Pet and hold.
         if (placer.ShaftOffered)
             Ui.Wrapped("The penis has no ring: hands aren't placed there. Pet or hold it with the mouse instead (Pet and hold, above).", Theme.Muted);
 
@@ -950,9 +848,6 @@ internal sealed partial class PartsEditor
             if (hand.PinTo.Length == 0 || (hand.PinAdult && !Config.AdultContent))
                 continue;
 
-            // Each hand with where it was put, and in a word why it is not there right now, if it is not.
-            // The reason in full when both fit, otherwise in a word or two: the place keeps its side either way. The way
-            // to lift it is in the column of the rows' small buttons.
             ImGui.PushID($"pin{i}");
             var lift = RowControls().Button;
             var (whyFull, whyShort) = WaitingWhy(member, hand);
@@ -1001,8 +896,6 @@ internal sealed partial class PartsEditor
         var rowTop = ImGui.GetCursorScreenPos();
         var hugs = setup.Hugs;
 
-        // The row has the hands only while an arm goes round: with both hands placed the two still lean in together,
-        // but the hands are the placed row's, and only one row lights up for them.
         var (text, colour) = hugPartner != null && hugArms ? ($"hugging {hugPartner.Label}", Theme.Blend(0.5f))
             : hugPartner != null ? ($"leaning in with {hugPartner.Label}{(hugPlaced ? " (hands placed)" : string.Empty)}", Theme.Muted)
             : hugs ? ("face to face, close", Theme.Muted)
@@ -1057,7 +950,6 @@ internal sealed partial class PartsEditor
         }
         else if (!holding)
         {
-            // The switch says it.
             (text, colour) = (string.Empty, Theme.Faint);
         }
         else if (!any || !Config.HandsEnabled)
@@ -1066,7 +958,6 @@ internal sealed partial class PartsEditor
         }
         else
         {
-            // How close another hand has to come, by hand: the one number the rows above and below can be weighed against.
             var most = 0f;
             var least = float.MaxValue;
             foreach (var hand in hands)
@@ -1107,7 +998,6 @@ internal sealed partial class PartsEditor
             if (!hand.Enabled)
                 continue;
 
-            // By place in the list: two hands of one's own making can have the same name.
             ImGui.PushID(i);
             var grab = hand.GrabDistance * 100f;
             if (Ui.SliderRow(hand.Name.Length > 0 ? hand.Name : "Unnamed", "How close another hand must come before this one takes hold.",
@@ -1151,7 +1041,6 @@ internal sealed partial class PartsEditor
         if (mine)
             GuideMarks.Row("touch-reach", rowTop);
 
-        // Places too long for the row on a line of their own under it, as for placed hands.
         if (below.Length > 0)
         {
             ImGui.SetCursorPosX(rowStart + 132f * S);
@@ -1178,7 +1067,7 @@ internal sealed partial class PartsEditor
         EndRowPanel(top);
     }
 
-    /// <summary> An inset block under a row, for its rarely used setting. Close it with <see cref="EndRowPanel"/>. </summary>
+    /// <summary> An inset block under a row, for its rarely used setting. </summary>
     private void BeginRowPanel(out Vector2 top)
     {
         top = ImGui.GetCursorScreenPos();
@@ -1197,9 +1086,6 @@ internal sealed partial class PartsEditor
         ImGui.Dummy(new Vector2(0f, 2f * S));
     }
 
-    // ---- the places on this body ----
-
-    // The ready-made place whose position is being moved, which side, and whether both sides move alike.
     private string? adjustingPlace;
     private bool adjustingRight;
     private bool placesMirrored = true;
@@ -1217,10 +1103,7 @@ internal sealed partial class PartsEditor
         return list;
     }
 
-    /// <summary>
-    /// Moves one ready-made place: which place, which side, and three sliders along the character's own left, up and
-    /// front. The two sides of a place move as mirror images unless that is switched off.
-    /// </summary>
+    /// <summary> Moves one ready-made place: which place, which side, and three sliders along the character's own left, up and front. </summary>
     private void DrawPlaceAdjust(CharacterSetup setup, SceneMember? member, bool bodyHere, List<PartTemplate> adjustable)
     {
         var place = adjustable.Find(t => t.Id == adjustingPlace) ?? adjustable[0];
@@ -1268,7 +1151,6 @@ internal sealed partial class PartsEditor
             }
         }
 
-        // Spots of a place are made left first, then right.
         var spot = twoSides && !placesMirrored && adjustingRight ? spots[1] : spots[0];
         var other = twoSides && placesMirrored ? spots[1] : null;
         if (other != null)
@@ -1278,7 +1160,6 @@ internal sealed partial class PartsEditor
             {
                 spot.Offset = v;
 
-                // The other side, mirrored: its left is this side's right.
                 if (other != null)
                     other.Offset = new Vector3(-v.X, v.Y, v.Z);
             }, member, bodyHere,
@@ -1288,71 +1169,118 @@ internal sealed partial class PartsEditor
         ImGui.EndGroup();
         ImGui.Unindent(indent);
 
-        // A line down the left side, so it reads as belonging to the places above.
         var bottom = ImGui.GetItemRectMax().Y;
         ImGui.GetWindowDrawList().AddLine(top + new Vector2(8f * S, 2f * S), new Vector2(top.X + 8f * S, bottom), Theme.U32(Theme.Blend(0.5f), 0.5f), 2f * S);
     }
 
-    /// <summary> One chip for each ready-made place, wrapping onto a new line when the row is full. </summary>
-    private void DrawSpotChips(CharacterSetup setup, SceneMember? member, HashSet<string>? has, bool adult)
+    /// <summary> What the two switches showed last, and who was touching where, for the checks: "SFW places: all, NSFW places: some" and the line under them. </summary>
+    internal static string PlaceSwitchesSeen { get; private set; } = string.Empty;
+
+    internal static string TouchedNowSeen { get; private set; } = string.Empty;
+
+    private readonly List<(string Words, bool Adult)> touchesNow = new();
+    private readonly List<string> placeWords = new();
+
+    /// <summary> Two switches instead of one a place: the everyday places, and the ones for adults (only with adult content on). </summary>
+    private void DrawPlaceSwitches(CharacterSetup setup, SceneMember? member, HashSet<string>? has, bool adult, bool mine, string name)
     {
-        var right = ImGui.GetContentRegionMax().X;
-        var gap = 6f * S;
-        var first = true;
-        foreach (var template in PartTemplates.Spots)
+        GatherTouches(member);
+        var seen = string.Empty;
+        for (var group = 0; group < (adult ? 2 : 1); group++)
         {
-            if (template.Adult && !adult)
-                continue;
-
-            // One switch a place: on, a hand may rest there, hold and pet.
-            var on = PartTemplates.IsOffered(setup, template.Id);
-            var onBody = has == null || Array.TrueForAll(template.Needs, has.Contains);
-
-            // A tick when it is on, plain when it is off: the state reads at a glance.
-            FontAwesomeIcon? mark = on && onBody ? FontAwesomeIcon.Check : null;
-            var width = Ui.ChipWidth(template.Label, mark);
-            if (!first)
+            var forAdults = group == 1;
+            var (on, total) = (0, 0);
+            placeWords.Clear();
+            foreach (var template in PartTemplates.Spots)
             {
-                ImGui.SameLine(0f, gap);
-                if (ImGui.GetCursorPosX() + width > right)
-                    ImGui.NewLine();
+                if (template.Adult != forAdults || (has != null && !Array.TrueForAll(template.Needs, has.Contains)))
+                    continue;
+
+                total++;
+                if (PartTemplates.IsOffered(setup, template.Id))
+                    on++;
+                placeWords.Add(template.Label.ToLowerInvariant());
             }
 
-            first = false;
+            var label = forAdults ? "NSFW places" : "SFW places";
+            var all = total > 0 && on == total;
+            FontAwesomeIcon? mark = on == 0 ? null : all ? FontAwesomeIcon.Check : FontAwesomeIcon.Minus;
+            var touched = touchesNow.Exists(touch => touch.Adult == forAdults);
+            var tip = $"{Listed(placeWords)}. " + (on == 0
+                ? "Off: no other hand goes there."
+                : all ? "On: other hands may rest, pet and hold there." : $"{on} of {total} are on. Click to switch all of them on.");
+            seen += $"{(group > 0 ? ", " : string.Empty)}{label}: {(on == 0 ? "off" : all ? "all" : "some")}";
 
-            // Lights up while a hand rests there.
-            var touchedBy = TouchedBy(member, template.Id);
-            var colour = touchedBy != null ? Theme.Blue : Theme.Blend(0.5f);
-            var tip = !onBody
-                ? $"{template.Description} This body lacks the bones for it."
-                : touchedBy != null ? $"{template.Description} Right now: {touchedBy}." : template.Description;
-
-            ImGui.PushID(template.Id);
-            ImGui.BeginDisabled(!onBody);
-            if (Ui.Chip(template.Label, mark, on && onBody, colour, tip))
+            if (group > 0)
+                ImGui.SameLine(0f, 6f * S);
+            if (Ui.Chip(label, mark, on > 0, touched ? Theme.Blue : Theme.Blend(0.5f), tip))
             {
-                PartTemplates.SetOffered(setup, template.Id, !on);
+                foreach (var template in PartTemplates.Spots)
+                {
+                    if (template.Adult == forAdults)
+                        PartTemplates.SetOffered(setup, template.Id, !all);
+                }
+
                 Config.Save();
             }
-
-            ImGui.EndDisabled();
-            ImGui.PopID();
         }
+
+        PlaceSwitchesSeen = seen;
+        TouchedNowSeen = string.Empty;
+        if (member is not { Present: true })
+            return;
+
+        if (touchesNow.Count == 0)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Faint, mine ? "Nobody is touching you right now." : $"Nobody is touching {name} right now.");
+            return;
+        }
+
+        placeWords.Clear();
+        foreach (var (words, _) in touchesNow)
+            placeWords.Add(words);
+        TouchedNowSeen = $"Right now: {string.Join(", ", placeWords)}.";
+        Ui.Icon(FontAwesomeIcon.HandPaper, Theme.Blue, framed: false);
+        ImGui.SameLine(0f, 6f * S);
+        Ui.Wrapped(TouchedNowSeen, Theme.Text);
     }
 
-    /// <summary> Whose hand rests on one of the spots a ready-made place is made of, in words; null when none. </summary>
-    private static string? TouchedBy(SceneMember? member, string template)
+    /// <summary> Words in a row as a sentence begins: "Shoulders, waist and head". </summary>
+    private static string Listed(List<string> words)
     {
-        if (member == null)
-            return null;
+        if (words.Count == 0)
+            return "No place on this body";
 
-        foreach (var spot in member.Runtime.Spots)
+        var text = words.Count == 1 ? words[0] : $"{string.Join(", ", words.GetRange(0, words.Count - 1))} and {words[^1]}";
+        return char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    /// <summary> Fills <see cref="touchesNow"/>: every hand that rests on this body, and every hand that pets or holds it. </summary>
+    private void GatherTouches(SceneMember? member)
+    {
+        touchesNow.Clear();
+        if (member is not { Present: true })
+            return;
+
+        var runtime = member.Runtime;
+        foreach (var spot in runtime.Spots)
         {
             var hand = spot.Wanted;
-            if (spot.Setup.Template == template && hand != null && ReferenceEquals(hand.Spot, spot) && hand.Weight > 0.01f)
-                return $"{Words.HandLabel(hand)} on the {spot.Setup.Name.ToLowerInvariant()}";
+            if (hand != null && ReferenceEquals(hand.Spot, spot) && hand.Weight > 0.01f)
+                touchesNow.Add(($"{Words.HandLabel(hand)} on the {spot.Setup.Name.ToLowerInvariant()}", spot.Facts.Adult));
         }
 
-        return null;
+        foreach (var other in plugin.Deformer.Scene)
+        {
+            if (!other.Present)
+                continue;
+
+            foreach (var hand in other.Runtime.Hands)
+            {
+                if (hand.Act is { Phase: not ActPhase.Return } act && ReferenceEquals(act.Target, runtime))
+                    touchesNow.Add(($"{Words.HandLabel(hand)} {(act.Kind == ActKind.Hold ? "holds" : "pets")} the {act.Spot.Setup.Name.ToLowerInvariant()}", act.Spot.Facts.Adult));
+            }
+        }
     }
 }

@@ -12,14 +12,7 @@ using Entwine.Pairing;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// What the first test of pairs' companions between two players showed, without the game: on the pair's screen the
-/// companion stood elsewhere than on its owner's (only its spot travelled, and its own steering chose where it came to
-/// rest), it lacked Glamourer's advanced colours (only the plain look by the game's numbers travelled), and when the
-/// owner's mods could not be lent nobody could tell why. Here: the resting spot (when it is said, how it reads, old
-/// readers, and a pair's companion going exactly there), the look boxes (what goes in them, how big looks are, and
-/// two plugins sending them through a mailbox in memory), and the words for every answer Penumbra and Glamourer give.
-/// </summary>
+/// <summary> What the first test of pairs' companions between two players showed, without the game. </summary>
 internal static class PairLookTests
 {
     private const float Frame = 1f / 60f;
@@ -50,8 +43,6 @@ internal static class PairLookTests
         Emote = 52,
     };
 
-    // ---- the resting spot ----
-
     private static void RestEncoding(T t)
     {
         var resting = Lina() with { Rest = true, RestAt = new Vector3(10.232f, 5.1f, -643.336f), RestFacing = 0.333f, RestOwnerAt = new Vector3(9.5f, 5.1f, -644.2f) };
@@ -65,8 +56,6 @@ internal static class PairLookTests
         t.Check("resting spot, box: its exact look's fingerprint, look box and length come along", back is { LookHash: 0x1234_5678_9ABC_DEF0UL, LookSlot: 2, LookLength: 1530 });
         t.Check("resting spot, box: nothing else changes", back.At == Vector3.Zero && back.Facing == 0f && back with { Rest = false, RestAt = default, RestFacing = 0f, RestOwnerAt = default, LookHash = 0, LookSlot = 0, LookLength = 0 } == Lina());
 
-        // An older Entwine reads the fixed part and the plain look, and stops there. With the anchor not set, it reads
-        // the place as no place: exactly what it read before.
         var bytes = Convert.FromBase64String(CompanionShare.Encode([exact], Now)[CompanionShare.Prefix.Length..]);
         var plain = Convert.FromBase64String(CompanionShare.Encode([Lina()], Now)[CompanionShare.Prefix.Length..]);
         var flags = bytes[8 + 1 + "Lina Faye".Length];
@@ -82,7 +71,6 @@ internal static class PairLookTests
         CompanionShare.TryDecode(CompanionShare.Prefix + Convert.ToBase64String(cut.ToArray()), out var old, out _);
         t.Check("resting spot, old readers: and read up to there, it is the companion as before", old.Companions.Single() is { Rest: false, LookHash: 0 } same && same.SameAs(Lina()));
 
-        // What is not believed.
         CompanionShare.TryDecode(CompanionShare.Encode([resting with { RestOwnerAt = resting.RestAt + new Vector3(9f, 0f, 0f) }], Now), out var far, out _);
         t.Check("resting spot, box: a spot far from where its owner stood is no resting spot", far.Companions.Single() is { Rest: false } nofar && nofar.RestAt == Vector3.Zero);
         CompanionShare.TryDecode(CompanionShare.Encode([resting with { Mode = SharedMode.Staying, Anchored = true, At = new Vector3(1f, 2f, 3f) }], Now), out var staying, out _);
@@ -99,12 +87,10 @@ internal static class PairLookTests
         var user = new Vector3(0f, 0f, 0f);
         var at = new Vector3(1f, 0f, 1f);
 
-        // Walking: nothing.
         for (var i = 0; i < 60; i++)
             rest.Step(true, at + new Vector3(0f, 0f, i * 0.05f), 0f, 3f, user, Frame);
         t.Check("resting spot: nothing is said while it walks", !rest.Known && rest.Settled == 0);
 
-        // Standing still: after half a second, once.
         at += new Vector3(0f, 0f, 3f);
         for (var i = 0; i < 20; i++)
             rest.Step(true, at, 0.5f, 0f, user, Frame);
@@ -113,22 +99,18 @@ internal static class PairLookTests
             rest.Step(true, at, 0.5f, 0f, user, Frame);
         t.Check("resting spot: after half a second it is, and it is said once", rest.Known && rest.Settled == 1 && rest.At == at && rest.Facing == 0.5f && rest.OwnerAt == user);
 
-        // Shuffling a little, turning a little: nothing new.
         for (var i = 0; i < 60; i++)
             rest.Step(true, at + new Vector3(0.12f, 0f, 0f), 0.5f + 0.17f, 0f, user, Frame);
         t.Check("resting spot: 12 cm further and 10 degrees round is nothing new", rest.Settled == 1);
 
-        // Turning round to the user: something new.
         for (var i = 0; i < 60; i++)
             rest.Step(true, at + new Vector3(0.12f, 0f, 0f), 0.5f + 0.35f, 0f, user, Frame);
         t.Check("resting spot: turned 20 degrees, it is said anew", rest.Settled == 2);
 
-        // Another stop further on.
         for (var i = 0; i < 60; i++)
             rest.Step(true, at + new Vector3(0.6f, 0f, 0f), 0.85f, 0f, user + new Vector3(0.6f, 0f, 0f), Frame);
         t.Check("resting spot: come to rest 50 cm further on, it is said anew, with where its owner stands now", rest.Settled == 3 && rest.OwnerAt == new Vector3(0.6f, 0f, 0f));
 
-        // Staying, sitting, standing in the user: no resting spot at all.
         rest.Step(false, at, 0f, 0f, user, Frame);
         t.Check("resting spot: staying or sitting, there is none", !rest.Known);
     }
@@ -149,7 +131,6 @@ internal static class PairLookTests
         var moving = false;
         for (var frame = 0; frame < 60 * 30; frame++)
         {
-            // Five times: walk for two seconds in some direction, then stand for four.
             var phase = frame % 360;
             var walking = phase < 120;
             if (walking && !moving)
@@ -177,8 +158,6 @@ internal static class PairLookTests
 
     private static void RestOnTheOtherScreen(T t)
     {
-        // On the owner's screen it came to rest to their right; on this screen its own steering, going by how the owner
-        // walked here, would put it on their left. With the resting spot it stands where it stands there.
         var owner = new Vector3(0f, 0f, 0f);
         var restAt = new Vector3(-0.9f, 0f, -1.0f);
         var state = Lina() with { Rest = true, RestAt = restAt, RestFacing = 1.1f, RestOwnerAt = owner };
@@ -198,7 +177,6 @@ internal static class PairLookTests
             Vector3.Distance(steer.Position, restAt) <= MirrorMotion.RestWithin && steer.Gait == Gait.Idle);
         t.Near("resting spot, the other screen: facing the way it faces there", Steering.Wrap(steer.Facing - state.RestFacing), 0f, 0.02f);
 
-        // The owner walks off: it follows by itself, toward its own spot, not back to the old resting spot.
         for (var frame = 0; frame < 60 * 3; frame++)
         {
             owner += new Vector3(0f, 0f, 4.5f * Frame);
@@ -210,7 +188,6 @@ internal static class PairLookTests
         t.Check($"resting spot, the other screen: its owner walking, it follows by itself ({Vector3.Distance(steer.Position, spot):F1} m from its own spot)",
             Vector3.Distance(steer.Position, spot) < 2.5f && Vector3.Distance(steer.Position, restAt) > 5f);
 
-        // Standing still somewhere else than they stood on their own screen (an old word): its own spot, not that one.
         for (var frame = 0; frame < 60 * 4; frame++)
         {
             heading.Update(owner, 0f, Frame);
@@ -220,7 +197,6 @@ internal static class PairLookTests
         spot = FollowSpots.Spot(owner, heading.Angle, state.Spot);
         t.Check("resting spot, the other screen: an old resting spot, from where its owner no longer stands, does not count", !MirrorMotion.Resting(state, heading, owner) && Vector3.Distance(steer.Position, spot) < 0.8f);
 
-        // The new word comes: there it goes.
         var newer = state with { RestAt = owner + new Vector3(1.2f, 0f, -0.5f), RestFacing = -0.4f, RestOwnerAt = owner + new Vector3(0.3f, 0f, 0.1f) };
         for (var frame = 0; frame < 60 * 4; frame++)
         {
@@ -233,8 +209,6 @@ internal static class PairLookTests
         t.Check("resting spot, the other screen: staying, and sitting, still go by where it stays",
             !MirrorMotion.Resting(newer with { Anchored = true, Mode = SharedMode.Staying }, heading, owner));
     }
-
-    // ---- the look boxes ----
 
     private static void LookText(T t)
     {
@@ -249,11 +223,7 @@ internal static class PairLookTests
         t.Check("exact look, box text: what fits and what does not", LookBox.Fits(state) && !LookBox.Fits(new string('A', LookBox.MostText + 1)) && !LookBox.Fits(string.Empty) && !LookBox.Fits(null));
     }
 
-    /// <summary>
-    /// A Glamourer state as GetStateBase64 gives it: a design as JSON (gear with dyes, body, the advanced colours and
-    /// any advanced dyes), gzipped behind a version byte, in base64, as Glamourer's DesignConverter makes it. Made up,
-    /// in the shape Glamourer writes, with <paramref name="dyes"/> rows of advanced dyes of colours of their own.
-    /// </summary>
+    /// <summary> A Glamourer state as GetStateBase64 gives it: a design as JSON (gear with dyes. </summary>
     internal static string Glamour(int dyes, int seed)
     {
         var random = new Random(seed);
@@ -278,7 +248,6 @@ internal static class PairLookTests
         json.Length--;
         json.Append("},\"Materials\":{");
 
-        // Advanced dyes: a row per material row dyed, of the few colours an outfit has.
         var palette = Enumerable.Range(0, 12).Select(_ => random.NextDouble()).ToArray();
         for (var row = 0; row < dyes; row++)
         {
@@ -308,7 +277,6 @@ internal static class PairLookTests
             LookBox.Fits(plain) && LookBox.Fits(some) && LookBox.Fits(many));
         t.Check($"exact look, sizes: one with 335 rows of advanced dyes is {most.Length} characters: too big, so its pairs see the plain look instead", !LookBox.Fits(most));
 
-        // The longest look that is sent, from the longest name there can be, still fits the mailbox's own limit.
         var secret = RandomNumberGenerator.GetBytes(32);
         var longest = "Wilhelmina Feathertonx@1234";
         var biggest = LookBox.ToBox(new string('A', LookBox.MostText - 4) + "+/+/");
@@ -319,7 +287,6 @@ internal static class PairLookTests
         var typical = PairCrypto.Seal(secret, Aria, PairCrypto.LookAddress(secret, Aria, 0), new BoxContent(Now, Aria, LookBox.ToBox(some)));
         t.Check($"exact look, sizes: a typical one: {typical.Length} bytes in its box", typical.Length < 2600);
 
-        // Four out, each with an exact look: the companion box only grows by their fingerprints.
         var four = Enumerable.Range(0, 4).Select(i => Lina($"Name Number{(char)('a' + i)}") with { LookHash = LookBox.Hash(some) + (ulong)i, LookSlot = (byte)i, LookLength = (ushort)some.Length, Rest = true, RestAt = new Vector3(1f, 0f, 1f), RestOwnerAt = Vector3.Zero }).ToList();
         var said = PairCrypto.Seal(secret, Aria, PairCrypto.CompanionAddress(secret, Aria), new BoxContent(Now, Aria, CompanionShare.Encode(four, Now)));
         t.Check($"exact look, sizes: the companion box with four out, each resting and with an exact look: {said.Length} bytes", said.Length < 1300);
@@ -371,14 +338,12 @@ internal static class PairLookTests
                 Round(together: true, [(Aria, 0, hash)]);
             t.Check("exact look, boxes: nothing changes, nothing more is written or read", box.Puts == puts && mira.Reads == reads);
 
-            // It changes: one more write, and one more read once the companion box names the new one.
             looks[0] = LookBox.ToBox(Glamour(21, 12));
             var newer = LookBox.Hash(Glamour(21, 12));
             Round(together: true, [(Aria, 0, newer)]);
             t.Check("exact look, boxes: changed, it is written once more and read once more", box.Puts == puts + 1 && mira.Reads == reads + 1 && mira.LookOf(Aria, 0, newer) == Glamour(21, 12));
             t.Check("exact look, boxes: the old fingerprint does not give the new look", mira.LookOf(Aria, 0, hash) == null);
 
-            // A look the box does not hold (its owner's Entwine could not write it): asked again now and then, then given up.
             LookSync.RetryEvery = TimeSpan.FromSeconds(1);
             LookSync.GiveUpAfter = TimeSpan.FromSeconds(5);
             reads = mira.Reads;
@@ -387,14 +352,12 @@ internal static class PairLookTests
             t.Check($"exact look, boxes: a look the box never holds is asked for again every second ({mira.Reads - reads} reads in 8 s), then given up",
                 mira.Reads - reads is >= 4 and <= 6 && mira.StateOf(Aria, 0, 0xDEAD_BEEFUL) == LookWait.GaveUp && mira.LookOf(Aria, 0, 0xDEAD_BEEFUL) == null);
 
-            // Four companions with looks: four boxes.
             for (var i = 1; i < 4; i++)
                 looks[i] = LookBox.ToBox(Glamour(5 + i, 20 + i));
             puts = box.Puts;
             Round(together: true);
             t.Check("exact look, boxes: four out with looks: four look boxes, the three new ones written once each", box.Puts == puts + 3);
 
-            // A pair the user shares nothing with gets none.
             looks[0] = LookBox.ToBox(Glamour(22, 13));
             toMira.Share = false;
             puts = box.Puts;
@@ -402,7 +365,6 @@ internal static class PairLookTests
             t.Check("exact look, boxes: a pair the user shares nothing with is sent no look", box.Puts == puts);
             toMira.Share = true;
 
-            // Somebody else's secret cannot open it; an older plugin never looks there.
             var stranger = new LookSync(box, Read, Read);
             stranger.Update(Mira, new string[4], [Link(Aria, RandomNumberGenerator.GetBytes(32))], RandomNumberGenerator.GetBytes(32), [Aria], [(Aria, 1, LookBox.Hash(Glamour(6, 21)))]);
             stranger.FetchAsync(CancellationToken.None).Wait();
@@ -412,7 +374,6 @@ internal static class PairLookTests
             old.StepAsync(CancellationToken.None).Wait();
             t.Check("exact look, boxes: an older plugin, which reads setup boxes only, finds none of it", old.ReceivedOf(Aria) == null);
 
-            // A box played back that is older than one already seen is not taken.
             var played = box.Peek(MailKind.Box, PairCrypto.LookAddress(secret, Aria, 0))!;
             clock += 1000;
             Round(together: true);
@@ -428,8 +389,6 @@ internal static class PairLookTests
             (LookSync.RetryEvery, LookSync.GiveUpAfter, LookSync.PutRetryAfter) = (retry, giveUp, putRetry);
         }
     }
-
-    // ---- lending the owner's mods, in plain words ----
 
     /// <summary> Penumbra as the checks have it answer. </summary>
     private sealed class Penumbra

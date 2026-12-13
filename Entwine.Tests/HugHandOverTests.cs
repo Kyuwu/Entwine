@@ -6,12 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Seen in the game, two players with hugs on, face to face: hugs that end and begin again while the two stand
-/// still, and hands that take hold in the very frame a hug ends or a moment before it begins. The first body stands
-/// at the origin facing +Z with these hand settings: right hand grabs at 0.6 m, left at 0.2 m, both reach out to
-/// touch at 0.2 m. The second is a little smaller.
-/// </summary>
+/// <summary> Seen in the game, two players with hugs on, face to face: hugs that end and begin again while the two stand still. </summary>
 internal static class HugHandOverTests
 {
     private const int Right = 0;
@@ -89,10 +84,7 @@ internal static class HugHandOverTests
         }
     }
 
-    /// <summary>
-    /// (1) Two who walked right into each other, the friend a little to one side, and an idle animation that sways
-    /// the friend's body 4 cm to and fro every 3.8 seconds. Nobody moves.
-    /// </summary>
+    /// <summary> (1) Two who walked right into each other, the friend a little to one side, and an idle animation that sways the friend's body 4 cm to and fro every 3.8 seconds. </summary>
     private static void SwayWhenClose(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -127,11 +119,7 @@ internal static class HugHandOverTests
         t.Check($"hug hand-over: and once the hug has begun, no hold forms in between, only to be dropped when the hug comes back ({holdsAt.Count} holds)", holdsAt.Count == 0);
     }
 
-    /// <summary>
-    /// (2) Walking up to each other: the right hand reaches 0.6 m, so the hands come within reach before the chests
-    /// are close enough to hug. Once a hug is on its way, nothing new takes hold, and a hold made before lets go
-    /// before the arms go round. (Two about to hug no longer take hold at all on the way: HugSteadyTests.)
-    /// </summary>
+    /// <summary> (2) Walking up to each other: the right hand reaches 0.6 m, so the hands come within reach before the chests are close enough to hug. </summary>
     private static void WalkUp(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -217,7 +205,6 @@ internal static class HugHandOverTests
         var linkAt = -1;
         for (var k = 0; k < 240; k++)
         {
-            // Turns half round over a second and a half, and stays so.
             two.Place(new Vector3(0f, 0f, 0.40f), 180f - MathF.Min(1f, k / 90f) * 100f, 0.94f);
             var before = world.Notes.Count;
             world.Frame();
@@ -260,7 +247,6 @@ internal static class HugHandOverTests
             ShareCode.TryDecode(ShareCode.EncodeForPairs(sent), out var copy, out _);
             b.Setup = copy;
 
-            // The user's own setup is handed over afresh too, as the window does on every change.
             a.Setup = Fresh(a.Setup);
             world.Run(90);
         }
@@ -316,8 +302,6 @@ internal static class HugHandOverTests
         for (var k = 0; k < 120; k++)
         {
             world.Frame();
-            // Coming out of the hug and the frames around the change; how fast it then reaches the place is the
-            // touch's own business.
             var now = one.WorldNow("j_te_r");
             if (a.Hands[Right].Hugging || a.Hands[Right].Weight < 0.1f)
                 worst = MathF.Max(worst, Vector3.Distance(now, wrist));

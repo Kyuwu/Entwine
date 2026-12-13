@@ -11,10 +11,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// A probe, not pictures: each window and tab drawn for a few hundred frames by the real window code, with the time
-/// and the garbage one frame of it costs. Run: Entwine.Preview.exe opprobe windows
-/// </summary>
+/// <summary> A probe, not pictures: each window and tab drawn for a few hundred frames by the real window code, with the time and the garbage one frame of it costs. </summary>
 internal static partial class Shots
 {
     private static (double MedianUs, double P95Us, double Bytes, double FirstMs) Frames(Window window, Vector2 size, int count = 300, Action? alongside = null)
@@ -80,14 +77,7 @@ internal static partial class Shots
         Console.WriteLine($"  {name,-44} median {cost.MedianUs,7:F0} us  p95 {cost.P95Us,7:F0} us  garbage {cost.Bytes / 1024,7:F1} KB a frame = {cost.Bytes * 60 / 1024 / 1024,5:F2} MB/s at 60 fps{asks}");
     }
 
-    /// <summary>
-    /// The first frames of the windows in a fresh process, made ready the way the plugin makes them as it loads: the
-    /// windows are built from the given game and the screen is up before the clock runs, and nothing else of the
-    /// plugin runs here. The returned function draws them, timed: the main window (Scene tab), then its My character
-    /// tab, "What's new" and the settings window, one frame each, right after one another. It gives the milliseconds
-    /// of the four draws added up. Call it straight after the engine's first step, as the game draws the windows in
-    /// the same frame as that step.
-    /// </summary>
+    /// <summary> The first frames of the windows in a fresh process, made ready the way the plugin makes them as it loads. </summary>
     public static Func<double> PrepareFirstFrames(string fontFolder, FakeGame game)
     {
         fonts = fontFolder;
@@ -102,7 +92,6 @@ internal static partial class Shots
         var changelog = new ChangelogWindow(game.Plugin);
         var settings = new SettingsWindow(game.Plugin);
 
-        // ImGui's own first frame on a new screen, which the game's screen, up long before, does not have.
         screen.Frame(() => { });
 
         return () =>
@@ -136,10 +125,7 @@ internal static partial class Shots
         return ticks * 1000.0 / Stopwatch.Frequency;
     }
 
-    /// <summary>
-    /// How soon after a pair is made the user's setup is in the new pair's box, as the pictures of the Pairs page play
-    /// it: the moment that decides whether the new pair's row says "sent" in the picture taken right after.
-    /// </summary>
+    /// <summary> How soon after a pair is made the user's setup is in the new pair's box, as the pictures of the Pairs page play it. </summary>
     public static void ProbePaired(int times)
     {
         var lastTick = typeof(PairService).GetField("lastTick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
@@ -219,11 +205,9 @@ internal static partial class Shots
 
         var game = Populated();
 
-        // A made-up camera, so what is drawn over the game picture is drawn as in the game.
         game.Camera = world => new Vector2(240f + world.X * 200f, 400f - world.Y * 200f);
         var counts = OpProbe.CountServices();
 
-        // Nothing open: what is drawn over the game every frame regardless.
         var nothing = new MainWindow(game.Plugin);
         var wheel = new EmoteWheel(game.Plugin);
         var closed = Frames(new Hollow(), new Vector2(200, 100), 300, () =>
@@ -257,7 +241,6 @@ internal static partial class Shots
             Row($"settings, {page}", Frames(settings, new Vector2(800, page == SettingsWindow.Page.Others ? 760 : 640)), counts);
         }
 
-        // The Pairs page with pairs on it, pairing running.
         var paired = Populated();
         paired.Config.PairingEnabled = true;
         var theirs = CharacterSetup.CreateDefault("Mira Sol");

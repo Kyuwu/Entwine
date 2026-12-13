@@ -9,12 +9,7 @@ using Entwine.Companions;
 
 namespace Entwine.Pairing;
 
-/// <summary>
-/// A companion's exact look as Glamourer has it, as it goes into a look box: Glamourer's own text for a state (its
-/// base64 of a compressed design, as Glamourer.GetStateBase64 gives it and Glamourer.ApplyState takes it), behind a
-/// prefix, with the two characters of base64 that the box's JSON would spell out long swapped for two that it does
-/// not, so a look of up to <see cref="MostText"/> characters always fits a box. Knows nothing of the game.
-/// </summary>
+/// <summary> A companion's exact look as Glamourer has it, as it goes into a look box. </summary>
 internal static class LookBox
 {
     public const string Prefix = "ENTL1:";
@@ -25,7 +20,7 @@ internal static class LookBox
     /// <summary> The most a box may hold, in bytes: the mailbox's own limit for a setup box. </summary>
     public const int MostBytes = 4096;
 
-    /// <summary> A short fingerprint of a look, so a pair can tell which look a box holds without the look itself travelling twice. Never 0. </summary>
+    /// <summary> A short fingerprint of a look, so a pair can tell which look a box holds without the look itself travelling twice. </summary>
     public static ulong Hash(string state)
     {
         var hash = BinaryPrimitives.ReadUInt64LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes(state ?? string.Empty)));
@@ -70,18 +65,7 @@ internal enum LookWait
     GaveUp,
 }
 
-/// <summary>
-/// The look boxes: a companion's exact look as Glamourer has it on its owner's screen, which is too big for the
-/// companion box, in boxes of its own, one for each companion that can be out (<see cref="CompanionShare.LookSlots"/>),
-/// per pair and side, beside the companion box and locked the same way.
-///
-/// Going out: each look goes to the pairs in sight whose box does not hold it yet, once, when it changed (or when that
-/// pair first comes into sight this session); never while nothing changed, never to a pair the user shares nothing
-/// with. Coming in: a look is fetched only once the pair's companion box names it (by its fingerprint) for a companion
-/// shown here, read once with no waiting, and again every <see cref="RetryEvery"/> while the box does not hold that
-/// look yet, for at most <see cref="GiveUpAfter"/>. So a look costs one write per pair and one read per change.
-/// Knows nothing of the game: it is told who the user is, their looks, who is in sight and which looks are wanted.
-/// </summary>
+/// <summary> The look boxes: a companion's exact look as Glamourer has it on its owner's screen. </summary>
 internal sealed class LookSync
 {
     public static TimeSpan RetryEvery { get; set; } = TimeSpan.FromSeconds(1.5);
@@ -112,7 +96,6 @@ internal sealed class LookSync
     private List<PairLink> links = [];
     private HashSet<string> sight = new(StringComparer.Ordinal);
 
-    // What each pair's look box holds of this session, by the pair's secret as saved (pairing anew is a new start).
     private readonly Dictionary<(string Pair, int Slot), (string Secret, string Text)> published = new();
     private readonly Dictionary<(string Pair, int Slot), long> putFailedAt = new();
 
@@ -134,9 +117,7 @@ internal sealed class LookSync
         this.wallClock = wallClock ?? (() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
     }
 
-    /// <summary> Tells it how things are right now. Cheap; call as often as you like. </summary>
-    /// <param name="looks"> The user's own companions' looks by slot, each as it goes into a box (<see cref="LookBox.ToBox"/>), empty for none. </param>
-    /// <param name="wanted"> The looks the pairs' companion boxes name for companions shown here: whose, which slot, which look. </param>
+    /// <summary> Tells it how things are right now. </summary>
     public void Update(string identity, IReadOnlyList<string> looks, IReadOnlyList<PairLink> pairs, byte[] device, IEnumerable<string> inSight,
         IEnumerable<(string Owner, int Slot, ulong Hash)> wanted)
     {
@@ -144,7 +125,6 @@ internal sealed class LookSync
         {
             if (myIdentity.Length > 0 && identity.Length > 0 && !string.Equals(myIdentity, identity, StringComparison.Ordinal))
             {
-                // Another character: what is known belongs to the one before.
                 published.Clear();
                 got.Clear();
                 wants.Clear();
@@ -335,7 +315,6 @@ internal sealed class LookSync
                 if (!PairCrypto.TryOpen(secret, key.Owner, address, box.Data, out var content) || content.From != key.Owner || !LookBox.TryFromBox(content.Setup, out var state))
                     continue;
 
-                // An older box than one already seen is somebody playing an old one back.
                 if (got.TryGetValue(key, out var had) && content.Time < had.Time)
                     continue;
 

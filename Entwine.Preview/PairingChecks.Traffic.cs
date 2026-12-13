@@ -5,8 +5,6 @@ using Entwine.Pairs;
 
 namespace Entwine.Preview;
 
-// How much two paired plugins ask of the mailbox while nobody presses anything: both close together, adult content,
-// intimate mode and (unless asked) pets and holds off. Counted with the real timings, once the two have paired.
 internal static partial class PairingChecks
 {
     /// <summary> "traffic [seconds] [acts]": prints the mailbox's writes and reads per minute for both plugins together. </summary>

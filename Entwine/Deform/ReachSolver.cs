@@ -3,31 +3,14 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// Bends an arm so its hand lands on a point: shoulder, elbow and wrist, with both bones keeping their length.
-/// Pure maths in one coordinate space; nothing here touches the game.
-/// </summary>
+/// <summary> Bends an arm so its hand lands on a point: shoulder, elbow and wrist, with both bones keeping their length. </summary>
 internal static class ReachSolver
 {
-    /// <summary>
-    /// The arm never locks quite straight, and never folds quite flat. How far a hand reaches is worked out with
-    /// the same share of the straight arm, so the two always agree.
-    /// </summary>
+    /// <summary> The arm never locks quite straight, and never folds quite flat. </summary>
     public const float AlmostStraight = 0.998f;
     private const float AlmostFolded = 1.05f;
 
-    /// <summary>
-    /// Places the elbow and the wrist so the wrist is at <paramref name="target"/>, or as close as the arm can get.
-    /// The elbow stays on the side it is on now, which keeps the bend looking like the pose it came from.
-    /// </summary>
-    /// <param name="shoulder"> Start of the upper arm; it does not move. </param>
-    /// <param name="elbow"> Where the elbow is now. </param>
-    /// <param name="wrist"> Where the wrist is now. </param>
-    /// <param name="target"> Where the wrist should go. </param>
-    /// <param name="newElbow"> Where the elbow goes. </param>
-    /// <param name="newWrist"> Where the wrist goes. </param>
-    /// <param name="side"> Which side of the shoulder-to-wrist line the elbow goes to, when the caller knows better than the pose it came from. Zero otherwise. </param>
-    /// <returns> How far short of the target the wrist stays, 0 when it gets there. </returns>
+    /// <summary> Places the elbow and the wrist so the wrist is at <paramref name="target"/>, or as close as the arm can get. </summary>
     public static float Solve(Vector3 shoulder, Vector3 elbow, Vector3 wrist, Vector3 target, out Vector3 newElbow, out Vector3 newWrist, Vector3 side = default)
     {
         var upper = Vector3.Distance(shoulder, elbow);
@@ -41,7 +24,6 @@ internal static class ReachSolver
         var direction = Direction(shoulder, wrist, target);
         var wanted = Vector3.Distance(target, shoulder);
 
-        // The elbow sits on a circle around the shoulder-to-wrist line. Keep it on the side it is on now.
         side -= direction * Vector3.Dot(side, direction);
         if (side.LengthSquared() < 1e-10f)
             side = Side(shoulder, elbow, direction, out _);
@@ -51,11 +33,7 @@ internal static class ReachSolver
         return MathF.Abs(wanted - distance);
     }
 
-    /// <summary>
-    /// Where the elbow and the wrist of an arm go for a wrist <paramref name="wanted"/> away from the shoulder along
-    /// <paramref name="direction"/> (unit length), the elbow on <paramref name="side"/> of that line (not along it). Returns
-    /// how far out the wrist gets: never quite straight, never quite folded.
-    /// </summary>
+    /// <summary> Where the elbow and the wrist of an arm go for a wrist <paramref name="wanted"/> away from the shoulder along <paramref name="direction"/> (unit length). </summary>
     public static float ElbowAt(Vector3 shoulder, float upper, float lower, Vector3 direction, float wanted, Vector3 side, out Vector3 elbow, out Vector3 wrist)
     {
         side -= direction * Vector3.Dot(side, direction);
@@ -86,16 +64,11 @@ internal static class ReachSolver
         if (wanted > 1e-6f)
             return toTarget / wanted;
 
-        // The target sits on the shoulder: keep pointing where the arm points now.
         var current = wrist - shoulder;
         return current.LengthSquared() > 1e-10f ? Vector3.Normalize(current) : Vector3.UnitY;
     }
 
-    /// <summary>
-    /// The side the elbow is on in the pose it came from: the unit direction from the shoulder-to-wrist line out
-    /// to the elbow. <paramref name="clear"/> says how much that is worth, from 0 for an upper arm that points
-    /// straight along the line, where the pose gives no side at all, to 1.
-    /// </summary>
+    /// <summary> The side the elbow is on in the pose it came from: the unit direction from the shoulder-to-wrist line out to the elbow. </summary>
     public static Vector3 Side(Vector3 shoulder, Vector3 elbow, Vector3 direction, out float clear)
     {
         var side = elbow - shoulder;
@@ -104,7 +77,6 @@ internal static class ReachSolver
         clear = upper > 1e-5f ? Math.Clamp(side.Length() / upper, 0f, 1f) : 0f;
         if (side.LengthSquared() < 1e-10f)
         {
-            // The arm points straight at the target: any side will do, down is what elbows usually do.
             side = -Vector3.UnitY - direction * Vector3.Dot(-Vector3.UnitY, direction);
             if (side.LengthSquared() < 1e-10f)
                 side = Vector3.UnitX - direction * Vector3.Dot(Vector3.UnitX, direction);

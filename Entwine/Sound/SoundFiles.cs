@@ -4,11 +4,7 @@ using System.Collections.Generic;
 
 namespace Entwine.Sound;
 
-/// <summary>
-/// Sound files the user picks in the settings for intimate mode: WAV, Ogg Vorbis or the game's own .scd, read here;
-/// MP3 through a reader the plugin hands in. Each file is one sound (an .scd may hold several), cut to
-/// <see cref="MostSeconds"/>. No game types: the bytes come in, the clips go out.
-/// </summary>
+/// <summary> Sound files the user picks in the settings for intimate mode: WAV, Ogg Vorbis or the game's own .scd, read here; MP3 through a reader the plugin hands in. </summary>
 internal static class SoundFiles
 {
     /// <summary> As many files as one kind of sound takes. </summary>
@@ -23,10 +19,17 @@ internal static class SoundFiles
     /// <summary> The kinds of file taken, for the file picker. </summary>
     public const string Filter = "Sounds{.wav,.ogg,.mp3,.scd}";
 
-    /// <summary>
-    /// The sounds in one file, by what its first bytes say it is (not by its name). <paramref name="mp3"/> reads an MP3;
-    /// without it an MP3 is left out. Every problem is a line in <paramref name="said"/>, never an exception.
-    /// </summary>
+    /// <summary> The sounds in the file at a path; one too large is not read at all. </summary>
+    public static List<SoundClip> ReadFile(string path, List<string> said, Func<byte[], SoundClip?>? mp3 = null)
+    {
+        if (new System.IO.FileInfo(path).Length <= MostBytes)
+            return Read(System.IO.File.ReadAllBytes(path), said, mp3);
+
+        said.Add($"the file is larger than {MostBytes / (1024 * 1024)} MB");
+        return [];
+    }
+
+    /// <summary> The sounds in one file, by what its first bytes say it is (not by its name). </summary>
     public static List<SoundClip> Read(byte[]? data, List<string> said, Func<byte[], SoundClip?>? mp3 = null)
     {
         var clips = new List<SoundClip>();
@@ -64,7 +67,8 @@ internal static class SoundFiles
             said.Add($"the file could not be read ({e.GetType().Name})");
         }
 
-        // Each cut to the longest a sound plays, and none without samples.
+        if (clips.Count > MostFiles)
+            clips.RemoveRange(MostFiles, clips.Count - MostFiles);
         for (var i = clips.Count - 1; i >= 0; i--)
         {
             var clip = clips[i];
@@ -125,7 +129,6 @@ internal static class SoundFiles
                 rate = (int)BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(body + 4));
                 bits = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(body + 14));
 
-                // The extensible kind says the real one in the first two bytes of its sub format.
                 if (format == 0xFFFE && size >= 40 && body + 26 <= data.Length)
                     format = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(body + 24));
             }
@@ -136,7 +139,6 @@ internal static class SoundFiles
                 break;
             }
 
-            // Chunks keep to even lengths.
             var next = (long)body + size + (size & 1);
             if (next > data.Length)
                 break;

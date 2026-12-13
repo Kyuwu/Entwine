@@ -7,10 +7,7 @@ using Entwine.Companions;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// The Companions tab: the user's own characters as a list, each on one line with its Summon or Dismiss button, and
-/// everything about the one that is picked in a card of its own: under the list, or beside it in a wide window.
-/// </summary>
+/// <summary> The Companions tab: the user's own characters as a list, each on one line with its Summon or Dismiss button. </summary>
 internal sealed partial class MainWindow
 {
     private const string LookMe = "Me, as I look now";
@@ -22,7 +19,6 @@ internal sealed partial class MainWindow
 
     private static readonly string[] GazeChoices = ["Never", "When I pick it", "Always"];
 
-    // Whose details show, whose name is being typed, and who is about to be deleted.
     private CompanionConfig? companionOpen;
     private CompanionConfig? companionNamed;
     private string companionName = string.Empty;
@@ -30,7 +26,7 @@ internal sealed partial class MainWindow
     private CompanionConfig? companionDelete;
     private long companionDeleteAt;
 
-    /// <summary> Picks the companion whose details show. The preview takes its pictures with it. </summary>
+    /// <summary> Picks the companion whose details show. </summary>
     internal void ShowCompanion(CompanionConfig? companion) => companionOpen = companion;
 
     private void DrawCompanionsTab()
@@ -47,12 +43,10 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // One is always picked: the one last clicked, or the first.
         if (companionOpen == null || !list.Contains(companionOpen))
             companionOpen = list[0];
         var picked = companionOpen;
 
-        // In a wide window the details stand beside the list; otherwise under it.
         var width = ImGui.GetContentRegionAvail().X;
         var beside = width >= 760f * scale;
         if (!beside)
@@ -157,14 +151,10 @@ internal sealed partial class MainWindow
             ImGui.PopID();
         }
 
-        // Whether pairs see them, and the rest that is set once for every companion, is in the settings, General.
         Ui.EndCard();
     }
 
-    /// <summary>
-    /// The pairs' companions near the user, each on a line: shown, with a button to hide it; hidden, with a button to
-    /// show it again; or not shown, and why. Nothing while there are none.
-    /// </summary>
+    /// <summary> The pairs' companions near the user, each on a line: shown, with a button to hide it; hidden, with a button to show it again; or not shown, and why. </summary>
     private void DrawPairsCompanions(CompanionService service)
     {
         var views = service.PairCompanions();
@@ -251,7 +241,7 @@ internal sealed partial class MainWindow
             service.AskHideMirror(row.Key, !hidden);
     }
 
-    /// <summary> One companion on one line: whether it is out, its name, what it is doing, and its buttons. A click on the line picks it. </summary>
+    /// <summary> One companion on one line: whether it is out, its name, what it is doing, and its buttons. </summary>
     private void DrawCompanionRow(CompanionService service, CompanionConfig companion, CompanionView view)
     {
         var scale = Theme.Scale;
@@ -261,14 +251,12 @@ internal sealed partial class MainWindow
         var actionWidth = MathF.Max(Ui.ButtonWidth("Dismiss"), Ui.ButtonWidth("Summon"));
         var rightStart = ImGui.GetContentRegionMax().X - actionWidth - frame * 2f - 8f * scale;
 
-        // The line as a whole picks the companion; the one picked is marked, as is the one under the mouse.
         var start = ImGui.GetCursorPos();
         var min = ImGui.GetCursorScreenPos() - new Vector2(5f * scale, 1f * scale);
         var max = new Vector2(ImGui.GetWindowPos().X + rightStart - 4f * scale, min.Y + frame + 2f * scale);
         if (ImGui.InvisibleButton("pick", new Vector2(MathF.Max(rightStart - start.X - 6f * scale, 10f), frame)))
             companionOpen = companion;
 
-        // What lies on the line (the word for what it is doing) keeps its own explanation under the mouse.
         ImGui.SetItemAllowOverlap();
         var hovered = ImGui.IsItemHovered();
         if (picked || hovered)
@@ -279,7 +267,6 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 7f * scale);
         ImGui.AlignTextToFramePadding();
 
-        // What it is doing, in a word, when there is room for it beside the name.
         var (pill, colour, tip) = !active ? (string.Empty, Theme.Faint, string.Empty)
             : view.ComingBack ? ("coming back", Theme.Warn, "It comes back once you're in the world again.")
             : !view.Drawn ? ("appearing", Theme.Muted, "The game is making it.")
@@ -334,7 +321,6 @@ internal sealed partial class MainWindow
             ImGui.Dummy(new Vector2(frame * 2f + 2f * scale, frame));
         }
 
-        // A look that could not be put on, and why, with the way to try once more.
         if (view.Out && !string.IsNullOrEmpty(view.LookProblem))
         {
             const string again = "Try again";
@@ -380,7 +366,6 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // ---- its name, first: the card needs no title that says it again ----
         if (!ReferenceEquals(companionNamed, companion))
         {
             companionNamed = companion;
@@ -403,7 +388,6 @@ internal sealed partial class MainWindow
         else if (typed && tidy != companion.Name && service.Rename(companion, tidy))
             companionName = tidy;
 
-        // ---- its look ----
         CompanionSection("Its look");
         Ui.BeginRow("Look", "Your look now, glamour included, a Glamourer design of yours, a look file, or left to Glamourer.", Ui.RowControl);
         var lookShown = companion.Look switch
@@ -471,7 +455,6 @@ internal sealed partial class MainWindow
 
         Ui.EndRow();
 
-        // ---- how it keeps with the user ----
         CompanionSection("With me");
         var follows = companion.Follows;
         if (Ui.SwitchRow("Follows me", "It walks along when you move off. Off: it stays where it is.", ref follows))
@@ -499,7 +482,6 @@ internal sealed partial class MainWindow
 
         DrawWhenPettedRow(companion);
 
-        // ---- emotes: one of its own, the user's, and standing in the user for them ----
         CompanionSection("Emotes");
         var emotes = service.Emotes;
         var has = emotes.TryGet(companion.Emote, out var chosen);
@@ -552,7 +534,6 @@ internal sealed partial class MainWindow
 
         ImGui.EndDisabled();
 
-        // ---- its parts, and deleting it ----
         ImGui.Dummy(new Vector2(0f, 2f * scale));
         Ui.RowLine();
         if (Ui.Button("Parts", FontAwesomeIcon.HandPaper, tooltip: "Its hands and the places it may be touched, in the settings."))
@@ -627,10 +608,7 @@ internal sealed partial class MainWindow
         return picked;
     }
 
-    /// <summary>
-    /// Inside an open drop-down: the poses first, a group for each kind (standing, sitting on a chair, sitting on
-    /// the ground, asleep), then every emote by name; with a search box that looks through all of them.
-    /// </summary>
+    /// <summary> Inside an open drop-down: the poses first, a group for each kind (standing, sitting on a chair, sitting on the ground, asleep), then every emote by name. </summary>
     private EmoteChoice? PickEmote(EmoteBook emotes, uint current)
     {
         if (emotes.Choices.Count == 0 && emotes.Poses.Count == 0)

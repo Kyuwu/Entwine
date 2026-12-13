@@ -8,15 +8,7 @@ using Entwine.Windows;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The socket picked in intimate mode's menu and the face round a plug in the mouth, together, with the real engine,
-/// the real state and the real bridge, the host's part done as the plugin does it. Aria picks Brio's anus while Brio is
-/// bent over; the plug goes over to it, comes out, and goes into Brio's mouth: the mouth face shows exactly as it does
-/// with no pick at all, the menu has no row of sockets meanwhile, and the pick still holds once the plug is back at the
-/// hips. And a climax with the plug in the mouth: the lips stay round the plug as it swells, the climax face takes none
-/// of the mouth, and nothing jumps at any frame rate. With intimate mode's own switch off the mouth is as before, and
-/// the mouth face goes to pairs as off, so no screen shows it on that body. Part of the checks run with the word "sockets".
-/// </summary>
+/// <summary> The socket picked in intimate mode's menu and the face round a plug in the mouth. </summary>
 internal static partial class EnteringTests
 {
     public static void RunJoin(T t)
@@ -26,11 +18,8 @@ internal static partial class EnteringTests
         MouthNeedsTheMode(t);
     }
 
-    // ---- intimate mode's own switch ----
-
     private static void MouthNeedsTheMode(T t)
     {
-        // Brio's face, every frame, with the plug gliding into the mouth, stroking and out again.
         (List<(Vector3[] Bones, float Jaw)> Face, float Shown) Play(bool modeOn, bool mouthFace)
         {
             var (world, _, b, plugBody, face) = MouthScene(1f, s => s.MouthFace = mouthFace);
@@ -63,8 +52,6 @@ internal static partial class EnteringTests
             off.Shown == 0f && off.Face.Count == before.Face.Count && Apart(off.Face, before.Face) < 1e-6f && JawApart(off.Face, before.Face) < 1e-4f
             && on.Shown > 0.99f && Apart(off.Face, on.Face) > 0.005f);
 
-        // To pairs: with the mode off the mouth face goes out as off, whatever the setting; on, as set; with adult content
-        // off it stays out of the code.
         var said = new List<string>();
         var codesOk = true;
         foreach (var setting in new[] { true, false })
@@ -84,7 +71,6 @@ internal static partial class EnteringTests
 
         t.Check($"mouth, intimate mode off: the mouth face goes to pairs as off, whatever it is set to; with adult content off it is not in the code at all ({string.Join(", ", said)})", codesOk);
 
-        // A pair whose mode is off, on this screen with the mode on: its body makes no mouth face, the jaw opens as before.
         var theirs = CharacterSetup.CreateDefault("Mira Sol");
         ShareCode.TryDecode(ShareCode.EncodeForPairs(theirs, adult: true, intimate: false), out var arrived, out _);
         var (world, _, b, plugBody, face) = MouthScene(1f);
@@ -101,8 +87,6 @@ internal static partial class EnteringTests
                 MouthOf(b).Enter.Mouth == 0f && FaceMoved(face, "j_f_ulip_01_l").Length() < 1e-7f && Jaw(face) > 8f);
         }
     }
-
-    // ---- a pick, then the mouth ----
 
     /// <summary> What the plugin's host does each frame after the engine's step: the menu is told what the plug reaches, and the pick goes to the body whose plug is in. </summary>
     private static void JoinHost(Couple c)
@@ -133,11 +117,7 @@ internal static partial class EnteringTests
         public string FaceWhere = string.Empty;
     }
 
-    /// <summary>
-    /// Brio bent over before Aria's plug; Aria picks the anus, the plug goes over, comes out; Brio stands up, turns round
-    /// and takes it in the mouth, with a few strokes; it comes out again, and Brio bends over again. <paramref name="dropAtMouth"/>:
-    /// the pick is taken away as Brio turns round, so the mouth runs as it would with no pick at all.
-    /// </summary>
+    /// <summary> Brio bent over before Aria's plug; Aria picks the anus, the plug goes over, comes out. </summary>
     private static JoinRun PlayPickThenMouth(float fps, bool dropAtMouth)
     {
         var dt = 1f / fps;
@@ -217,30 +197,25 @@ internal static partial class EnteringTests
             return false;
         }
 
-        // At the hips: in by itself, into the vagina, and intimate mode on.
         Glide(BehindAt, 0f, 0.40f, 0.04f, 1.5f);
         Hold(2.5f);
         run.InVagina = c.State.Active && ReferenceEquals(plug.Target, vagina) && plug.Weight > 0.98f;
 
-        // The anus picked in the menu.
         run.PickTaken = c.State.Pick(SocketPick.Anus, c.Micros) == PickResult.Taken;
         Hold(2.5f);
         run.InAnus = ReferenceEquals(plug.Target, anus) && plug.Weight > 0.98f;
         run.MouthAtHips = mouth.Enter.Mouth;
 
-        // Out, and the pick holds.
         Glide(BehindAt, 0f, 0.04f, 0.40f, 0.6f);
         HoldUntil(() => plug.Target == null, 1.5f);
         run.OutStillPicked = plug.Target == null && c.State.Active && c.State.Socket.Pick == SocketPick.Anus && c.A.Pick == SocketPick.Anus;
 
-        // Brio stands up and turns round: the animation changes while nothing is in.
         Bent(c.Taker, -80f);
         c.Taker.Place(FaceMouthAt(0.40f), 180f, 1f);
         if (dropAtMouth)
             c.State.Socket.Reset();
         recording = true;
 
-        // Into the mouth, a few strokes, and still.
         Glide(FaceMouthAt, 180f, 0.40f, 0.09f, 1.5f);
         Hold(1f);
         var strokes = (int)(2f * fps);
@@ -256,7 +231,6 @@ internal static partial class EnteringTests
         run.PressInMouth = c.State.Pick(SocketPick.Vagina, c.Micros);
         run.PickInMouth = c.State.Socket.Pick;
 
-        // Out of the mouth: the face lets go of everything again.
         Glide(FaceMouthAt, 180f, 0.09f, 0.40f, 1.0f);
         var outAt = c.Seconds;
         if (HoldUntil(() => mouth.Enter.Mouth <= 0f && mouth.Enter.Open <= 0f && mouth.Enter.Hollow <= 0f, 2.5f))
@@ -265,7 +239,6 @@ internal static partial class EnteringTests
         run.FaceLeft = FaceMost(c.Taker);
         recording = false;
 
-        // Brio bends over again: the plug goes back into the socket picked, or with no pick into the nearer one.
         Bent(c.Taker, 80f);
         c.Taker.Place(BehindAt(0.40f), 0f, 1f);
         Glide(BehindAt, 0f, 0.40f, 0.04f, 0.8f);
@@ -294,7 +267,6 @@ internal static partial class EnteringTests
             t.Check($"{at}: Brio turns round and takes it in the mouth: the mouth face shows ({picked.Shows:F2}, jaw {picked.Jaw:F1} deg) and the log says so",
                 picked.InMouth && picked.Shows > 0.99f && picked.Jaw > 10f && picked.Noted);
 
-            // Bone by bone, both bodies, every frame from Brio turning round to the mouth face gone: the same as with no pick.
             var frames = Math.Min(picked.Poses.Count, plain.Poses.Count);
             var apart = 0f;
             for (var i = 0; i < frames; i++)
@@ -314,8 +286,6 @@ internal static partial class EnteringTests
         }
     }
 
-    // ---- a climax with the plug in the mouth ----
-
     /// <summary> What one climax in the mouth came to. </summary>
     private sealed record MouthClimaxRun(
         bool On, bool Climaxed, float LeastShown, float GapBefore, float GapMost, float WideMost, float ClearBefore, float WorstClear, string WorstWhere, float LagMost,
@@ -323,10 +293,7 @@ internal static partial class EnteringTests
 
     private static readonly string[] MouthClimaxWatched = ["j_f_ulip_01_l", "j_f_ulip_02_l", "j_f_uslip_l", "j_f_dlip_01_l", "j_f_dlip_02_l", "j_f_dslip_l", "j_f_lip_l", "j_f_dhoho_l", "j_f_hoho_l"];
 
-    /// <summary>
-    /// Aria's plug in Brio's mouth with intimate mode on, then Climax pressed and run through to "Again": Brio reacts, has
-    /// a chosen face and trembles, as the plugin's defaults have it. <paramref name="girth"/>: how thick Aria's plug is.
-    /// </summary>
+    /// <summary> Aria's plug in Brio's mouth with intimate mode on, then Climax pressed and run through to "Again". </summary>
     private static MouthClimaxRun PlayMouthClimax(float fps, bool climaxFace = true, bool opensUp = true, float girth = 1f, bool mouthFace = true)
     {
         var dt = 1f / fps;
@@ -345,9 +312,6 @@ internal static partial class EnteringTests
         var mouth = MouthOf(c.B);
         var plug = c.A.Plugs[0];
 
-        // How far the lips are from the plug's own skin where it passes them, as swollen as its bones are right now: in the
-        // face's own frame, whatever the head does. Below 0: into the skin. Also how swollen it is there, and how wide the
-        // lips take it to be, in metres.
         (float Clear, bool Upper, float Swell, float Real, float Shown) Lips()
         {
             var faceNow = face.Now("j_f_face", 1);
@@ -360,7 +324,6 @@ internal static partial class EnteringTests
                 if ((p.Z - upper.Z) * (q.Z - upper.Z) > 0f || MathF.Abs(q.Z - p.Z) <= 1e-6f)
                     continue;
 
-                // Every lip, the sides as well, against the plug as it is bent and as swollen as it is where it passes them.
                 var share = (upper.Z - p.Z) / (q.Z - p.Z);
                 var swell = c.Girth(i) + (c.Girth(i + 1) - c.Girth(i)) * share;
                 var real = LinkEngine.RadiusAtEntrance(plug, e.Outside, e.GirthOwn) * swell;
@@ -461,8 +424,6 @@ internal static partial class EnteringTests
                     + $"following the swelling at most {run.LagMost * 1000f:F2} mm behind (under {SwellLagMost * 1000f:F1} mm)",
                 run.GapMost > run.GapBefore + 0.002f && run.WideMost > 1.15f && run.LagMost < SwellLagMost);
 
-            // Every lip, the sides as well, against the plug as swollen as it is where it passes them: resting on its skin
-            // before, and through every pulse at most as far behind the swelling as the lips may be.
             t.Check($"{at}: the lips rest on the plug's skin before the climax, from 0.5 mm clear of it to 2 mm into it ({-run.ClearBefore * 1000f:F1} mm in), and through every pulse "
                     + $"no lip goes more than {SwellLagMost * 1000f:F0} mm further into it ({-run.WorstClear * 1000f:F1} at worst: {run.WorstWhere})",
                 run.ClearBefore is <= 0.0005f and >= -0.002f && run.WorstClear >= run.ClearBefore - SwellLagMost);
@@ -473,10 +434,6 @@ internal static partial class EnteringTests
         t.Check($"climax in the mouth: no lip, corner or cheek jumps, at any frame rate ({text})",
             runs.All(r => r.Run.Speed < 0.3f && r.Run.Kick < 6f && r.Run.JawSpeed < 160f) && runs.Max(r => r.Run.Speed) < 1.35f * runs.Min(r => r.Run.Speed) + 0.01f);
 
-        // The climax face takes none of the mouth: with it off, the jaw, the lips and the cheeks are the same on every frame
-        // while the mouth face is all there. (In this scene the head drawing back after the climax all but lets the plug out
-        // at the very end: the mouth face then gives the chosen face part of the mouth back, and the climax face dims the
-        // chosen face.) A mouth that does not open by itself stays shut: there the mouth face changes nothing on any frame.
         var with = runs.First(r => r.Fps == 60f).Run;
         var without = PlayMouthClimax(60f, climaxFace: false);
         var shut = PlayMouthClimax(60f, opensUp: false);
@@ -502,8 +459,6 @@ internal static partial class EnteringTests
                 + $"({shutApart * 1e6f:F2} um and {shutJaw:F4} deg apart over {shut.Mouth.Count / 60f:F1} s)",
             shut.Mouth.Count == shutOff.Mouth.Count && shut.Mouth.Count > 0 && !shut.Full.Any(x => x) && shutApart < 1e-6f && shutJaw < 0.001f && shut.Climaxed);
 
-        // A thick plug through its climax: the lips rest on it before; at the top of a pulse it is as thick as a 1.7 one,
-        // wider than the mouth opens, and the lips go only a little way into it.
         var thick = PlayMouthClimax(60f, girth: 1.4f);
         var thickOff = PlayMouthClimax(60f, girth: 1.4f, mouthFace: false);
         t.Check($"climax in the mouth, 1.4 thick: on its skin before the climax ({-thick.ClearBefore * 1000f:F1} mm in); at the top of a pulse the lips go {-thick.WorstClear * 1000f:F1} mm into it ({thick.WorstWhere}), "

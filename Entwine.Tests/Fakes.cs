@@ -37,10 +37,7 @@ internal sealed class FakePartial
     public int IndexOf(string name) => Bones.FindIndex(b => b.Name == name);
 }
 
-/// <summary>
-/// A character made of plain memory laid out like the game's Skeleton, PartialSkeleton, hkaPose and hkaSkeleton,
-/// so the plugin's real bone reader and writer run against it unchanged.
-/// </summary>
+/// <summary> A character made of plain memory laid out like the game's Skeleton. </summary>
 internal sealed unsafe class FakeCharacter : IDisposable
 {
     public readonly Skeleton* Skel;
@@ -48,7 +45,6 @@ internal sealed unsafe class FakeCharacter : IDisposable
     private readonly hkaPose*[] poses;
     private readonly List<nint> blocks = new();
 
-    // What lay past the end of a pose when it was shortened, to tell whether anything was written there since.
     private readonly Dictionary<int, byte[]> pastTheEnd = new();
 
     public FakeCharacter(Vector3 position, float yawDegrees, float scale, params FakePartial[] partials)
@@ -94,7 +90,49 @@ internal sealed unsafe class FakeCharacter : IDisposable
             partial->ConnectedBoneIndex = partials[p].ConnectedBone;
         }
 
+        TakeReference();
         ResetPose();
+    }
+
+    /// <summary> Leaves the skeletons without a pose at rest of their own, as one whose rig does not say it. </summary>
+    public FakeCharacter WithoutReference()
+    {
+        foreach (var pose in poses)
+            pose->Skeleton->ReferencePose.Length = 0;
+        return this;
+    }
+
+    private readonly Dictionary<string, Xform> reference = new();
+
+    /// <summary> A bone in the skeleton's own pose at rest, in model space. </summary>
+    public Xform Reference(string name) => reference[name];
+
+    /// <summary> The skeleton's own pose at rest, as its rig carries it: every bone as it is made now, against the bone it hangs on. </summary>
+    public void TakeReference()
+    {
+        reference.Clear();
+        for (var p = 0; p < Partials.Length; p++)
+        {
+            var bones = Partials[p].Bones;
+            var rig = poses[p]->Skeleton;
+            if (rig->ReferencePose.Data == null)
+                rig->ReferencePose.Data = (hkQsTransformf*)Alloc(sizeof(hkQsTransformf) * bones.Count);
+            rig->ReferencePose.Length = bones.Count;
+            for (var i = 0; i < bones.Count; i++)
+            {
+                var bone = bones[i];
+                var (pos, rot) = (bone.Pos, bone.Rot);
+                if (bone.Parent >= 0 && bone.Parent < bones.Count)
+                {
+                    var above = bones[bone.Parent];
+                    var back = Quaternion.Conjugate(above.Rot);
+                    (pos, rot) = (Vector3.Transform(pos - above.Pos, back), Quaternion.Normalize(back * rot));
+                }
+
+                Write(rig->ReferencePose.Data + i, pos, rot, bone.Scale);
+                reference.TryAdd(bone.Name, new Xform(bone.Pos, bone.Rot, bone.Scale));
+            }
+        }
     }
 
     public void Place(Vector3 position, float yawDegrees, float scale)
@@ -119,10 +157,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
     public void PoseMissing(int partial, bool missing)
         => (Skel->PartialSkeletons + partial)->HavokPoses[0] = missing ? 0UL : (ulong)poses[partial];
 
-    /// <summary>
-    /// Cuts a partial skeleton's pose down to its first bones where it is, as when the model under a posing tool
-    /// changes to one with fewer bones. What lay past the new end is left as it was, and remembered.
-    /// </summary>
+    /// <summary> Cuts a partial skeleton's pose down to its first bones where it is, as when the model under a posing tool changes to one with fewer bones. </summary>
     public void ShortenPose(int partial, int bones)
     {
         var pose = poses[partial];
@@ -155,7 +190,6 @@ internal sealed unsafe class FakeCharacter : IDisposable
         throw new ArgumentException($"no bone {name}");
     }
 
-    // Where each bone asked for by name was found, per partial asked for: the pose is read thousands of times a scene.
     private readonly Dictionary<(string, int), (int Partial, int Index)> found = new();
 
     /// <summary> The bone as it is in the pose right now, in model space. </summary>
@@ -245,8 +279,6 @@ internal sealed unsafe class FakeCharacter : IDisposable
         blocks.Clear();
     }
 
-    // ---- ready-made bodies ----
-
     /// <summary> A body with a six-bone chain pointing forward (+Z), a bone hanging on the chain's base, a face and hair. </summary>
     public static FakeCharacter WithPlug(Vector3 position, float yaw, float scale = 1f)
     {
@@ -287,10 +319,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
         return new FakeCharacter(position, yaw, scale, main, Face(main), Hair(main));
     }
 
-    /// <summary>
-    /// A body with sockets sitting on the edge of a seat: everything from the hips up lowered by <paramref name="drop"/>,
-    /// so its shoulders are that much lower than a standing body's, and the thighs forward. The arms hang as made.
-    /// </summary>
+    /// <summary> A body with sockets sitting on the edge of a seat: everything from the hips up lowered by <paramref name="drop"/>. </summary>
     public static FakeCharacter Seated(Vector3 position, float yaw, float drop = 0.40f)
     {
         var body = WithSockets(position, yaw);
@@ -313,12 +342,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
         return body;
     }
 
-    /// <summary>
-    /// A body for holding and petting, with the spine as the game has it (lower, middle and upper, the neck and
-    /// the arms on the upper one) and, unless <paramref name="plain"/>, the bones that give under a hand: buttocks,
-    /// the backs of the thighs, a belly, a tail of five links, and ears on the face. A plain one is a body without
-    /// any of those, as the game's own are.
-    /// </summary>
+    /// <summary> A body for holding and petting, with the spine as the game has it (lower. </summary>
     public static FakeCharacter Soft(Vector3 position, float yaw, float scale = 1f, bool plain = false)
     {
         var main = new FakePartial()
@@ -341,7 +365,6 @@ internal sealed unsafe class FakeCharacter : IDisposable
             var thigh = main.Bones.Count - 1;
             main.Add($"j_asi_b_{side}", thigh, sign * 0.10f, 0.48f, 0.01f);
 
-            // Down to the toes, for the feet.
             main.Add($"j_asi_c_{side}", main.Bones.Count - 1, sign * 0.10f, 0.46f, 0.0f);
             main.Add($"j_asi_d_{side}", main.Bones.Count - 1, sign * 0.10f, 0.08f, -0.01f);
             main.Add($"j_asi_e_{side}", main.Bones.Count - 1, sign * 0.10f, 0.01f, 0.08f);
@@ -367,11 +390,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
         return new FakeCharacter(position, yaw, scale, main, face, Hair(main));
     }
 
-    /// <summary>
-    /// <see cref="Soft"/> with the chest bones where the game's own skeleton has them (c0801), on the spine's plane
-    /// rather than out in front, and the shoulders as far apart as there. Large breasts on it come from a measure
-    /// (see BustKit.Dress), not from where the chest bones are.
-    /// </summary>
+    /// <summary> <see cref="Soft"/> with the chest bones where the game's own skeleton has them (c0801). </summary>
     public static FakeCharacter Busty(Vector3 position, float yaw, float scale = 1f, bool plain = false) => MadeBusty(Soft(position, yaw, scale, plain));
 
     /// <summary> A body made as <see cref="Busty"/> has it: its chest bones and shoulders moved where the game's own skeleton has them. </summary>
@@ -400,17 +419,12 @@ internal sealed unsafe class FakeCharacter : IDisposable
     /// <summary> How much nearer the middle <see cref="Busty"/> has its arms than <see cref="Soft"/>: the shoulders 11.8 cm out, as on c0801. </summary>
     private const float BustyShouldersIn = 0.062f;
 
-    /// <summary>
-    /// The four fingers of both hands of a body curled toward the palm as an idle hand holds them: each base joint
-    /// <paramref name="first"/> degrees, the next <paramref name="second"/>, the last as fingers curl together (four fifths
-    /// of the one before), every bone turned as far as its part points.
-    /// </summary>
+    /// <summary> The four fingers of both hands of a body curled toward the palm as an idle hand holds them. </summary>
     internal static FakeCharacter CurledFingers(FakeCharacter body, float first = 30f, float second = 40f)
     {
         var main = body.Partials[0];
         foreach (var (side, sign) in new[] { ("r", -1f), ("l", 1f) })
         {
-            // Toward the palm, which faces the body's middle.
             var axis = new Vector3(0f, 0f, -sign);
             foreach (var stem in new[] { "hito", "naka", "kusu", "ko" })
             {
@@ -433,6 +447,53 @@ internal sealed unsafe class FakeCharacter : IDisposable
         return body;
     }
 
+    /// <summary> Turns a bone and all that hangs on it as one piece about where the bone is. </summary>
+    private static void Turn(FakePartial main, int bone, Quaternion turn)
+    {
+        var at = main.Bones[bone].Pos;
+        for (var i = 0; i < main.Bones.Count; i++)
+        {
+            var below = false;
+            for (var p = i; p >= 0 && !below; p = main.Bones[p].Parent)
+                below = p == bone;
+            if (!below)
+                continue;
+
+            main.Bones[i].Pos = at + Vector3.Transform(main.Bones[i].Pos - at, turn);
+            main.Bones[i].Rot = Quaternion.Normalize(turn * main.Bones[i].Rot);
+        }
+    }
+
+    /// <summary> How far a messy animation curls each joint of each finger, in degrees: thumb, index, middle, ring, little. </summary>
+    internal static readonly float[][] MessyCurls = [[25f, 35f], [10f, 70f, 25f], [55f, 5f, 60f], [0f, 65f], [70f, 20f]];
+
+    /// <summary> Both hands of a body as a messy animation has them: every joint of every finger curled its own amount (<see cref="MessyCurls"/>). </summary>
+    internal static FakeCharacter MessyFingers(FakeCharacter body)
+    {
+        const float degree = MathF.PI / 180f;
+        var main = body.Partials[0];
+        foreach (var (side, sign) in new[] { ("r", -1f), ("l", 1f) })
+        {
+            var stems = new[] { "oya", "hito", "naka", "kusu", "ko" };
+            for (var finger = 0; finger < stems.Length; finger++)
+            {
+                var names = new[] { $"j_{stems[finger]}_a_{side}", $"j_{stems[finger]}_b_{side}", $"iv_{stems[finger]}_c_{side}" }.Where(n => main.IndexOf(n) >= 0).Select(main.IndexOf).ToArray();
+                for (var k = 0; k < names.Length; k++)
+                {
+                    var from = main.Bones[k + 1 < names.Length ? names[k] : names[k - 1]].Pos;
+                    var to = main.Bones[k + 1 < names.Length ? names[k + 1] : names[k]].Pos;
+                    var turn = Quaternion.CreateFromAxisAngle(new Vector3(0f, 0f, -sign), MessyCurls[finger][k] * degree);
+                    if (k == 0)
+                        turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, (finger % 2 == 0 ? 15f : -15f) * degree) * turn;
+                    Turn(main, names[k], Quaternion.Normalize(turn * Quaternion.CreateFromAxisAngle(Vector3.Normalize(to - from), 15f * degree)));
+                }
+            }
+        }
+
+        body.ResetPose();
+        return body;
+    }
+
     /// <summary> The upper back, and two legs from the hips to the knees, for the places a hand can rest on. </summary>
     private static void AddBackAndLegs(FakePartial main)
     {
@@ -448,10 +509,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
         }
     }
 
-    /// <summary>
-    /// Two arms hanging at the sides, slightly bent: collar bone, upper arm, forearm, a twist bone on each, the
-    /// hand, two bones of the middle finger and a thumb. The character's right is -X, its left +X.
-    /// </summary>
+    /// <summary> Two arms hanging at the sides, slightly bent: collar bone, upper arm, forearm, a twist bone on each, the hand, two bones of the middle finger and a thumb. </summary>
     internal static void AddArms(FakePartial main, string on = "j_sebo_a")
     {
         var spine = main.IndexOf(on);
@@ -464,7 +522,6 @@ internal sealed unsafe class FakeCharacter : IDisposable
             main.Add($"n_hkata_{side}", upper, sign * 0.19f, 1.25f, 0f);
             main.Add($"j_ude_b_{side}", upper, sign * 0.22f, 1.05f, -0.02f);
             var lower = main.Bones.Count - 1;
-            // as in the game: the twist bone hangs on the forearm beside the hand, not above it
             main.Add($"n_hte_{side}", lower, sign * 0.235f, 0.86f, 0.02f);
             main.Add($"j_te_{side}", lower, sign * 0.24f, 0.82f, 0.03f);
             var hand = main.Bones.Count - 1;
@@ -474,7 +531,6 @@ internal sealed unsafe class FakeCharacter : IDisposable
             main.Add($"j_oya_a_{side}", hand, sign * 0.22f, 0.79f, 0.06f);
             main.Add($"j_oya_b_{side}", main.Bones.Count - 1, sign * 0.21f, 0.76f, 0.075f);
 
-            // index in front, little finger behind: a hanging hand with its palm toward the body
             main.Add($"j_hito_a_{side}", hand, sign * 0.245f, 0.745f, 0.055f);
             main.Add($"j_hito_b_{side}", main.Bones.Count - 1, sign * 0.246f, 0.705f, 0.058f);
             main.Add($"iv_hito_c_{side}", main.Bones.Count - 1, sign * 0.247f, 0.680f, 0.060f);
@@ -488,7 +544,6 @@ internal sealed unsafe class FakeCharacter : IDisposable
     internal static FakePartial Face(FakePartial main)
     {
         var face = new FakePartial { ConnectedParent = (short)main.IndexOf("j_kao"), ConnectedBone = 0 };
-        // jaw, and a three-bone tongue ending just behind the lips
         return face.Add("j_kao", -1, 0, 1.40f, 0).Add("j_f_face", 0, 0, 1.45f, 0.05f)
             .Add("j_f_ago", 1, 0, 1.43f, 0.02f)
             .Add("j_f_bero_01", 2, 0, 1.42f, 0.070f)
@@ -521,18 +576,15 @@ internal sealed unsafe class World
     /// <summary> Hands hold without turning their palms or closing their fingers: the arm reach on its own. </summary>
     public bool PlainHands;
 
-    /// <summary> Bodies open, bulge, jiggle and react by themselves as something goes in. Off unless a test is about that, so the older scenes keep as still as they were. </summary>
+    /// <summary> Bodies open, bulge, jiggle and react by themselves as something goes in. </summary>
     public bool Reactions;
     public float BlendTime = 0.25f;
     public TestMotion Test;
 
-    /// <summary> True: the game builds every pose anew each frame. False: poses are kept, as posing tools do. </summary>
+    /// <summary> True: the game builds every pose anew each frame. </summary>
     public bool Regenerate = true;
 
-    /// <summary>
-    /// Characters that stay in the scene but are not drawn right now, so they have no skeleton: as the plugin does
-    /// for them, their editor forgets everything and they have none this frame.
-    /// </summary>
+    /// <summary> Characters that stay in the scene but are not drawn right now, so they have no skeleton. </summary>
     public readonly HashSet<FakeCharacter> Away = new();
 
     /// <summary> Run each frame after the editors began and before the engine's step, and after the step before the editors end: the plugin's frame has its own work there too (Line up). </summary>
@@ -572,7 +624,6 @@ internal sealed unsafe class World
                 continue;
             }
 
-            // Start of frame: undo what is still in place from the frame before.
             Editors[i].Begin(Characters[i].Skel);
             Members[i].Editor = Editors[i];
         }

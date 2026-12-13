@@ -153,8 +153,12 @@ jobs:
           version = "${{ steps.version.outputs.version }}"
           text = open("repo.json", encoding="utf-8-sig").read()
           entry = json.loads(text)[0]
+          number = lambda v: tuple(int(part) for part in v.split("."))
           if entry["AssemblyVersion"] == version and entry["TestingAssemblyVersion"] == version:
               print("repo.json already says " + version)
+          elif number(entry["AssemblyVersion"]) > number(version):
+              # An older tag run again: repo.json never goes back.
+              print("repo.json says " + entry["AssemblyVersion"] + ", newer than " + version + ": left as it is")
           else:
               text = re.sub(r'("AssemblyVersion":\s*)"[^"]*"', r'\g<1>"' + version + '"', text, count=1)
               text = re.sub(r'("TestingAssemblyVersion":\s*)"[^"]*"', r'\g<1>"' + version + '"', text, count=1)
@@ -172,5 +176,11 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m "repo.json: ${{ steps.version.outputs.version }}" -- repo.json
-          git push origin main
-          if ($LASTEXITCODE -ne 0) { throw "pushing repo.json failed" }
+          if ($LASTEXITCODE -ne 0) { throw "committing repo.json failed" }
+          # Main may have moved meanwhile: onto its tip and again, a few times.
+          foreach ($try in 1..3) {
+            git push origin main
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            git pull --rebase origin main
+          }
+          throw "pushing repo.json failed"

@@ -3,12 +3,7 @@ using System.Collections.Generic;
 
 namespace Entwine.Pairing;
 
-/// <summary>
-/// Which characters the sync plugins (Lightless, Snowcloak, PlayerSync and the Mare forks) sync the user with right
-/// now, by the address of each character in the game. Each is asked over Dalamud IPC for the addresses it handles,
-/// as Slappy &amp; Grabby asks them. A plugin that is not there, answers with something else, or throws counts as
-/// syncing nobody. Asked from the game's main thread, a few seconds apart; knows nothing of the game itself.
-/// </summary>
+/// <summary> Which characters the sync plugins (Lightless, Snowcloak, PlayerSync and the Mare forks) sync the user with right now, by the address of each character in the game. </summary>
 internal sealed class SyncPlugins
 {
     /// <summary> The sync plugins asked, and the IPC function each offers: a Func&lt;List&lt;nint&gt;&gt; of game object addresses. </summary>
@@ -35,11 +30,6 @@ internal sealed class SyncPlugins
     private readonly List<string> found = new();
     private long askedAt = LongAgo;
 
-    /// <param name="ask">
-    /// Asks one plugin by the name of its IPC function: the addresses it handles, or null when it is not there. It
-    /// may throw; that counts as null.
-    /// </param>
-    /// <param name="ticks"> Milliseconds that only ever go up. </param>
     public SyncPlugins(Func<string, IReadOnlyList<nint>?> ask, Func<long>? ticks = null)
     {
         this.ask = ask;
@@ -81,7 +71,6 @@ internal sealed class SyncPlugins
             }
             catch (Exception)
             {
-                // Not there, another signature, or it broke: it syncs nobody, as far as Entwine goes.
                 continue;
             }
 

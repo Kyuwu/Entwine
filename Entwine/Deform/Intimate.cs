@@ -3,11 +3,6 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-// Two more things a body does by itself while something is in it, each as its setup says: its face takes on an
-// expression (Expressions.cs), more the deeper and on a knock at the base; and an excited body trembles a little, in
-// its thighs, hips, belly and hands and in its breath, more the deeper, the quicker and the harder, and while a hand
-// is at one of its places for adults. Small moves on top of the animation, eased in and out, gone while a one-off emote
-// plays, as the reactions are. Only ever its own bones, on each screen.
 internal sealed partial class LinkEngine
 {
     /// <summary> How long the face takes to come and to go again, in seconds. </summary>
@@ -22,7 +17,7 @@ internal sealed partial class LinkEngine
     /// <summary> At full trembling, in degrees: the thighs, the hips, the hands, and the breath that goes deeper; and the belly's skin, in metres. </summary>
     public const float ThighTremble = 0.3f, HipTremble = 0.2f, HandTremble = 0.9f, BreathTurn = 1.2f, BellyTremble = 0.0008f;
 
-    /// <summary> How fast the trembling goes, in turns a second: three, so it never repeats. And how fast the breath goes. </summary>
+    /// <summary> How fast the trembling goes, in turns a second: three, so it never repeats. </summary>
     private const float TrembleA = 3.7f, TrembleB = 5.3f, TrembleC = 6.9f, BreathHertz = 1.1f;
 
     /// <summary> Each frame, before anything is written: how much of its face and of its trembling a body shows. </summary>
@@ -44,9 +39,11 @@ internal sealed partial class LinkEngine
             : (Math.Clamp(react.Entered + 0.6f * react.Knock + 0.8f * member.Sensitive, 0f, 1f) + ClimaxExcite * ClimaxOf(member).Level) * Math.Clamp(member.Setup.ExcitedStrength, 0f, CharacterSetup.MaxExcitedStrength);
         var exciteTime = member.InEmote ? MathF.Max(blendTime, ReactForEmote) : exciteWant > react.Excite ? ExciteRise : ExciteFall;
         react.Excite = DeformMath.Ease(react.Excite, exciteWant, ref react.ExciteVelocity, dt, exciteTime);
-        // In intimate mode the trembling and its breath go a little slower or faster with the pace picked.
         var rate = member.Climax.Rate > 0f ? member.Climax.Rate : 1f;
         react.ExciteTime = react.Excite > 0f ? react.ExciteTime + dt * rate : 0f;
+
+        var pleasedWant = AutoReactions && member.Setup.Reacts && !member.NoAdult && !member.InEmote ? PleasedMost * MathF.Max(member.EarsFelt, member.TailFelt) : 0f;
+        react.Pleased = DeformMath.Ease(react.Pleased, pleasedWant, ref react.PleasedVelocity, dt, member.InEmote ? MathF.Max(blendTime, ReactForEmote) : pleasedWant > react.Pleased ? FaceRise : FaceFall);
 
         if (react.Face > 0.05f && !react.FaceNoted && expression != null)
         {
@@ -72,21 +69,20 @@ internal sealed partial class LinkEngine
     /// <summary> The face's own bones as the chosen expression has them, as far as it shows. </summary>
     private static bool WriteFace(Member member, PoseEditor editor, in BodyFrame body)
     {
-        // The face of a climax takes over from the one chosen as far as it shows, so the two never add up to more
-        // than a face can do (lids past shut).
         var peak = Math.Clamp(member.React.Peak, 0f, 1f);
         var face = BodyFrame.OfFace(editor, body);
         var moved = false;
 
-        // A plug in the mouth: the mouth face has the jaw and the lips as far as it shows, these faces only the rest of
-        // them (see MouthFace.cs for which part of the face is whose).
         var mouth = 1f - MouthShown(member);
         if (Expressions.Find(member.Setup.Expression) is { } expression && member.React.Face * (1f - peak) > 1e-4f)
             moved |= WriteExpression(editor, face, expression, member.React.Face * (1f - peak), mouth);
 
+        var pleased = member.React.Pleased * (1f - peak) * (1f - Math.Clamp(member.React.Face, 0f, 1f));
+        if (pleased > 1e-4f && Expressions.Find(Expressions.Pleased) is { } smile)
+            moved |= WriteExpression(editor, face, smile, pleased, mouth);
+
         if (peak > 1e-4f)
         {
-            // A mouth with something in it keeps its jaw and lips as the plug has them.
             var busy = false;
             foreach (var socket in member.Sockets)
                 busy |= socket.Setup.Template == PartTemplates.Mouth && socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f;
@@ -96,10 +92,7 @@ internal sealed partial class LinkEngine
         return moved;
     }
 
-    /// <summary>
-    /// One expression's bones, as far as it shows. <paramref name="mouth"/>: how much of it the jaw, lips and tongue take
-    /// (see <see cref="IsMouthBone"/>), 1 for all of it, 0 to leave them alone.
-    /// </summary>
+    /// <summary> One expression's bones, as far as it shows. </summary>
     private static bool WriteExpression(PoseEditor editor, in BodyFrame face, Expression expression, float level, float mouth)
     {
         var moved = false;
@@ -150,6 +143,48 @@ internal sealed partial class LinkEngine
         return true;
     }
 
+    /// <summary> How much of the pleased face a hand at the ears or the tail brings, at the most. </summary>
+    private const float PleasedMost = 0.7f;
+
+    /// <summary> Ears with a hand at them: how far they fold back, and how far they flick as a pet lands, in degrees; how fast they flick, in turns a second, and for how long, in seconds. </summary>
+    public const float EarFold = 5f, EarFlick = 9f, EarHertz = 7f, EarFlickFor = 0.45f;
+
+    /// <summary> A tail with a hand at it: how far each of its bones sways, in degrees, how fast, in turns a second, and how far it lifts as a pet lands. </summary>
+    public const float TailSway = 2.2f, TailHertz = 1.5f, TailLift = 2.5f;
+
+    private static readonly string[] EarBones = ["j_mimi_l", "j_mimi_r"], TailBones = ["n_sippo_a", "n_sippo_b", "n_sippo_c", "n_sippo_d", "n_sippo_e"];
+
+    /// <summary> Ears and a tail with a hand at them: the ears fold back a little and flick as a pet lands. </summary>
+    private static bool EarsAndTail(Member member, PoseEditor editor, in BodyFrame body)
+    {
+        const float rad = DeformMath.RadiansPerDegree;
+        var moved = false;
+        if (member.EarsFelt > 0f)
+        {
+            var since = member.EarsSince;
+            var flick = since < EarFlickFor ? MathF.Sin(2f * MathF.PI * EarHertz * since) * (1f - DeformMath.SmoothStep(0f, EarFlickFor, since)) : 0f;
+            for (var side = 0; side < EarBones.Length; side++)
+            {
+                var mirror = side == 0 ? 1f : -1f;
+                moved |= TurnBone(editor, EarBones[side], body.Side, EarFold * rad * member.EarsFelt);
+                moved |= TurnBone(editor, EarBones[side], body.Front, mirror * EarFlick * rad * member.EarsFelt * flick);
+            }
+        }
+
+        if (member.TailFelt > 0f)
+        {
+            var level = member.TailFelt * (member.GrabbedLevel > 0f ? 0.4f : 1f);
+            var lift = member.TailSince < 0.6f ? MathF.Sin(MathF.PI * member.TailSince / 0.6f) : 0f;
+            for (var k = 0; k < TailBones.Length; k++)
+            {
+                moved |= TurnBone(editor, TailBones[k], body.Up, TailSway * rad * level * MathF.Sin(2f * MathF.PI * TailHertz * member.TailClock - 0.6f * k));
+                moved |= TurnBone(editor, TailBones[k], body.Side, -TailLift * rad * level * lift);
+            }
+        }
+
+        return moved;
+    }
+
     /// <summary> A small quick tremble of the thighs, hips, belly and hands, and a deeper breath, as far as it is excited. </summary>
     private static bool Tremble(Member member, PoseEditor editor, in BodyFrame body)
     {
@@ -158,7 +193,6 @@ internal sealed partial class LinkEngine
         var t = react.ExciteTime;
         const float rad = DeformMath.RadiansPerDegree;
 
-        // Three slow-ish waves that never line up, each bone at its own place in them: a shake, not a buzz.
         float Shake(float k) => 0.5f * MathF.Sin(2f * MathF.PI * TrembleA * t + k) + 0.3f * MathF.Sin(2f * MathF.PI * TrembleB * t + 1.7f * k) + 0.2f * MathF.Sin(2f * MathF.PI * TrembleC * t + 2.9f * k);
 
         var moved = false;
@@ -168,11 +202,9 @@ internal sealed partial class LinkEngine
         moved |= TurnBone(editor, "j_te_l", body.Side, HandTremble * rad * level * Shake(4.2f));
         moved |= TurnBone(editor, "j_te_r", body.Side, HandTremble * rad * level * Shake(5.6f));
 
-        // A deeper, quicker breath: the chest rises and falls.
         var spine = editor.Find("j_sebo_b").Valid ? "j_sebo_b" : "j_sebo_a";
         moved |= TurnBone(editor, spine, body.Side, -BreathTurn * rad * level * (0.5f + 0.5f * MathF.Sin(2f * MathF.PI * BreathHertz * t)));
 
-        // The belly quivers: its bones carry little of its skin, so they go as much further.
         foreach (var name in BellyBones)
         {
             var bone = editor.Find(name);

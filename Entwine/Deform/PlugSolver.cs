@@ -19,75 +19,48 @@ internal struct PlugSettings
 
     /// <summary> Most bend per joint in degrees; 179 or more, or 0 or less, means no limit. </summary>
     public float MaxBendDegrees;
+
+    /// <summary> How far the chain's skin lies from its line round a bone of scale 1, in the same units as the bones. 0: not known, and nothing of it is made thinner. </summary>
+    public float SkinRadius;
 }
 
 internal struct SocketTarget
 {
     public Vector3 Pos;
 
-    /// <summary> Unit direction the plug arrives along and continues in. Only used when <see cref="HasInward"/> is set. </summary>
+    /// <summary> Unit direction the plug arrives along and continues in. </summary>
     public Vector3 Inward;
 
     /// <summary> False: the plug goes straight in along its line of approach. </summary>
     public bool HasInward;
 
-    /// <summary> Unit direction into the body. A plug coming from behind it does not react. Only used when <see cref="HasAccept"/> is set. </summary>
+    /// <summary> Unit direction into the body. </summary>
     public Vector3 Accept;
 
     public bool HasAccept;
 
-    /// <summary>
-    /// The way on inside the body, as points to pass in turn: what is in keeps to the body's own line (up the spine,
-    /// down the throat) instead of running straight on and out through the other side. Null or empty: it turns to
-    /// <see cref="Accept"/> where there is one, and runs straight on otherwise.
-    /// </summary>
+    /// <summary> The way on inside the body, as points to pass in turn: what is in keeps to the body's own line (up the spine. </summary>
     public Vector3[]? Channel;
 
     public int ChannelCount;
 
+    /// <summary> How far the body reaches from each point of <see cref="Channel"/>, in the same units as the bones. </summary>
+    public float[]? ChannelWidth;
+
     /// <summary> How tight the chain may turn inside this body, as the radius of the turn. 0: half a chain length. </summary>
     public float InsideRadius;
 
-    /// <summary>
-    /// 0 to 1: how far in the chain was a moment ago, at full strength. Only a chain that was well in can be in all
-    /// the way; one that merely comes near the entrance beside its base is not in at all.
-    /// </summary>
+    /// <summary> 0 to 1: how far in the chain was a moment ago, at full strength. </summary>
     public float WasIn;
 
-    /// <summary>
-    /// 0 to 1: how much the chain is held in this socket, having been in it a moment ago at any depth. A chain that is
-    /// in stays in through small moves: which way its own unbent bones point says nothing then, and once its first
-    /// bone comes up to the entrance (a body put right where the other one is) it is in all the way.
-    /// </summary>
+    /// <summary> 0 to 1: how much the chain is held in this socket, having been in it a moment ago at any depth. </summary>
     public float Held;
 
-    /// <summary>
-    /// How far beside the socket's spot the chain may cross the entrance, as half the opening's width, in the same
-    /// units as the bones. 0: <see cref="PlugSolver.OpeningShare"/> of the chain's length.
-    /// </summary>
+    /// <summary> How far beside the socket's spot the chain may cross the entrance, as half the opening's width, in the same units as the bones. 0. </summary>
     public float Opening;
 }
 
-/// <summary>
-/// Bends a chain of bones along a smooth curve from its first bone to a socket, and reports how deep it reaches in.
-/// Pure maths in one coordinate space (the plug character's model space); nothing here touches the game.
-/// </summary>
-/// <remarks>
-/// The path is a cubic Bezier that leaves the first bone along the chain's own direction and arrives at the socket
-/// along the socket's inward direction. Inside it turns, in a gentle curve, the way that leads on into the body,
-/// and follows the body's own line where the socket gives one. Bones are placed along the path at the distances
-/// they have in the unbent chain, so the chain keeps its length unless it has to stretch to reach.
-/// A limit on the bend per joint can stop the chain short of the path; the depth then shrinks to match.
-///
-/// A chain whose first bone is at the entrance, or past it, is in all the way: there is no line of approach left
-/// to tell anything by, so the chain simply runs on into the body from where its first bone is. A first bone
-/// clearly short of the entrance never moves where the chain goes in by more than the opening is wide: the chain
-/// still goes in through the opening, never past it on the outside of the body.
-///
-/// A chain the animation has through the entrance already (two bodies in a paired animation) counts as in all the
-/// way as it is, without having been in a moment ago: it is taken where the animation has it, not refused because
-/// its first bone has gone past the entrance.
-/// </remarks>
+/// <summary> Bends a chain of bones along a smooth curve from its first bone to a socket, and reports how deep it reaches in. </summary>
 internal sealed class PlugSolver
 {
     public const int MaxBones = 16;
@@ -95,12 +68,7 @@ internal sealed class PlugSolver
     private const int Table = 32;
     private const int InsideSteps = 32;
 
-    /// <summary>
-    /// When a chain counts as in all the way, in chain lengths: the entrance lies less than <see cref="NearAhead"/>
-    /// ahead of its first bone along the chain's own line (wholly so when not ahead at all), and no further from
-    /// that bone than <see cref="NearFull"/> (not at all beyond <see cref="NearNone"/>): an entrance far behind
-    /// the chain is simply behind it.
-    /// </summary>
+    /// <summary> When a chain counts as in all the way, in chain lengths: the entrance lies less than <see cref="NearAhead"/> ahead of its first bone along the chain's own line (wholly so when not ahead at all), and no further from that bone than <see cref="NearFull"/> (not at all beyond <see cref="NearNone"/>): an entrance far behind the chain is simply behind it. </summary>
     private const float NearAhead = 0.35f, NearFull = 0.45f, NearNone = 0.7f;
 
     /// <summary> How far in a chain has to have been, a moment ago, to count as in all the way: not at all below the first, wholly from the second. </summary>
@@ -112,20 +80,30 @@ internal sealed class PlugSolver
     /// <summary> Half the opening's width where the socket does not say (<see cref="SocketTarget.Opening"/>), in chain lengths. </summary>
     public const float OpeningShare = 0.08f;
 
-    /// <summary>
-    /// How far beyond the opening the animated chain may pass the socket's spot and still count as going through it,
-    /// in opening half widths: wholly within one, not at all from this many.
-    /// </summary>
+    /// <summary> How far beyond the opening the animated chain may pass the socket's spot and still count as going through it, in opening half widths. </summary>
     private const float ThroughNone = 2.5f;
 
-    /// <summary>
-    /// How far beside the socket's spot the way in may begin, in opening half widths, for a first bone clearly short
-    /// of the entrance; and how much wider for every unit it comes up closer than an opening to the entrance, and past it.
-    /// The limit comes on softly, and widens softly, so where the chain goes in moves as smoothly as its first bone.
-    /// </summary>
+    /// <summary> How far beside the socket's spot the way in may begin, in opening half widths, for a first bone clearly short of the entrance. </summary>
     private const float PastSide = 1f, PastWiden = 4f;
 
-    // Result of the last Solve call.
+    /// <summary> In a tube, the way in may differ from the opening's own way by the first freely, and by the second at the most, in degrees. </summary>
+    private const float InwardFree = 25f, InwardMost = 35f;
+
+    /// <summary> In a tube, what is in is as long as it is while it needs less than this share of the room there is; beyond, it is placed closer together. </summary>
+    private const float RoomFree = 0.8f;
+
+    /// <summary> In a tube, in opening half widths along the way in: how far in nothing is placed closer together, and by where a way in that begins beside the tube has come into it. </summary>
+    private const float LeadIn = 3f, ThinFrom = 1f, ThinFull = 3f;
+
+    /// <summary> Of how far the body reaches from the tube's line, the chain's skin may use the first share; and a chain too thick for it is made as thin as the second. </summary>
+    private const float TubeUse = 0.7f, ThinTo = 0.6f;
+
+    /// <summary> In a tube, the way in is held back from the wall over the last of its room: this share of the room, or this many opening half widths where that is more. </summary>
+    private const float WallShare = 0.15f, WallSoft = 0.5f;
+
+    /// <summary> A bone held in the tube afterwards (see <see cref="Held"/>) may be this share further from the tube's line than the way in itself. </summary>
+    private const float HoldOver = 0.15f;
+
     public bool Valid { get; private set; }
     public string Problem { get; private set; } = string.Empty;
 
@@ -159,15 +137,24 @@ internal sealed class PlugSolver
     /// <summary> 0 to 1: how much the chain counts as in all the way (see the remarks), as the last call worked it out. </summary>
     public float Near => near;
 
-    /// <summary>
-    /// 0 to 1: how much the chain as the animation has it already goes in through the socket's opening, heading into
-    /// the body: a body in its way it is not.
-    /// </summary>
+    /// <summary> 0 to 1: how much the chain as the animation has it already goes in through the socket's opening, heading into the body: a body in its way it is not. </summary>
     public float Through { get; private set; }
+
+    /// <summary> In a tube: how much room it had past the entrance, along its line, in the same units as the bones. 0 without a tube. </summary>
+    public float Room { get; private set; }
+
+    /// <summary> In a tube: how long the part inside was placed against how long it is. 1: as long as it is. </summary>
+    public float Short { get; private set; } = 1f;
+
+    /// <summary> In a tube: how thick the thinnest bone was left against how thick it is. 1: none was made thinner. </summary>
+    public float Thin { get; private set; } = 1f;
+
+    /// <summary> In a tube: how thick each bone was left across the chain against how thick it is. </summary>
+    public readonly float[] Thinned = new float[MaxBones];
 
     public Vector3 TipEnd { get; private set; }
 
-    /// <summary> The bent bones, one per input bone. Valid up to the input count. </summary>
+    /// <summary> The bent bones, one per input bone. </summary>
     public readonly Xform[] Bones = new Xform[MaxBones];
 
     /// <summary> The path the chain aims for, from the first bone to the tip, for drawing. </summary>
@@ -179,40 +166,55 @@ internal sealed class PlugSolver
     private readonly Vector3[] ideal = new Vector3[MaxBones + 1];
     private readonly Vector3[] placed = new Vector3[MaxBones + 1];
     private readonly float[] tableLength = new float[Table + 1];
-    private readonly Vector3[] inside = new Vector3[InsideSteps + 1];
+    private readonly Vector3[] inside = new Vector3[Math.Max(InsideSteps, TubeSteps) + 1];
     private readonly Vector3[] line = new Vector3[2];
     private float insideStep;
 
+    /// <summary> The most points of a tube that are used. </summary>
+    private const int TubeMost = 16;
+
+    /// <summary> How far along the tube's line, in tube widths, a place on it is evened out either way (see <see cref="EvenedAt"/>), and in how many steps the evened-out line is kept. </summary>
+    private const float AnchorReach = 1f;
+    private const int TubeTable = 64;
+
+    /// <summary> The most steps the way in through a tube has. </summary>
+    private const int TubeSteps = 48;
+
+    private Vector3[]? tubeAt;
+    private float[]? tubeWidth;
+    private readonly float[] tubeAlong = new float[TubeMost];
+    private readonly Vector3[] tubeLine = new Vector3[TubeTable + 1];
+    private float tubeLineStep;
+    private int tubeCount;
+    private bool tubed, insideEnds;
+
+    private float tubeSkin, tubeExtra, tubeLead, insideLead, insideRatio;
+
+    private readonly float[] insideAlong = new float[TubeSteps + 1];
+    private int insideCount;
+
+    private readonly Vector3[] holdAt = new Vector3[MaxBones + 1];
+    private readonly float[] holdRoom = new float[MaxBones + 1];
+    private readonly float[] holdShare = new float[MaxBones + 1];
+    private readonly float[] holdOwn = new float[MaxBones + 1];
+    private readonly float[] aimShare = new float[MaxBones + 1];
+
     private Vector3 p0, p1, p2, p3, inward;
 
-    // From Assess, for Solve: how much the chain counts as in all the way, the way into the body, and half the
-    // opening's width.
     private float near;
     private Vector3 acceptDir;
     private float opening;
 
-    /// <summary>
-    /// The first part of <see cref="Solve"/> on its own: how long the chain is, how far away and how far off its
-    /// line the socket lies, and how strongly the plug would react to it. Enough to choose between sockets. Nothing
-    /// is bent: the bones and the path keep what the last full solve left in them.
-    /// </summary>
+    /// <summary> The first part of <see cref="Solve"/> on its own: how long the chain is. </summary>
     public bool Assess(ReadOnlySpan<Xform> rest, in SocketTarget socket, in PlugSettings settings)
         => MeasureChain(rest, settings) && AssessSocket(rest, socket, settings);
 
-    // From MeasureChain, for AssessSocket: the first bone, the tip's end and the way from the one to the other.
     private Vector3 chainRoot, chainEnd, chainPointing;
 
-    /// <summary>
-    /// How far beyond where a socket last counts for anything it has to lie to be <see cref="OutOfSight"/>: half as
-    /// far again, so that rounding never decides.
-    /// </summary>
+    /// <summary> How far beyond where a socket last counts for anything it has to lie to be <see cref="OutOfSight"/>: half as far again, so that rounding never decides. </summary>
     private const float OutOfSightShare = 1.5f;
 
-    /// <summary>
-    /// The part of <see cref="Assess"/> that is about the chain alone: how long it is and which way it points. One
-    /// plug choosing among many sockets does this once, then <see cref="AssessSocket"/> for each (or, for one far
-    /// off, only <see cref="OutOfSight"/>).
-    /// </summary>
+    /// <summary> The part of <see cref="Assess"/> that is about the chain alone: how long it is and which way it points. </summary>
     public bool MeasureChain(ReadOnlySpan<Xform> rest, in PlugSettings settings)
     {
         Valid = false;
@@ -222,6 +224,10 @@ internal sealed class PlugSolver
         Girth = 1f;
         BendLimited = false;
         Through = 0f;
+        Room = 0f;
+        Short = 1f;
+        Thin = 1f;
+        tubed = false;
 
         var n = rest.Length;
         if (n < 2)
@@ -229,7 +235,6 @@ internal sealed class PlugSolver
         if (n > MaxBones)
             return Fail($"the chain can have at most {MaxBones} bones");
 
-        // Unbent geometry: one segment per bone, the last one being the tip past the final bone.
         var length = 0f;
         for (var i = 0; i < n - 1; i++)
         {
@@ -255,14 +260,7 @@ internal sealed class PlugSolver
         return true;
     }
 
-    /// <summary>
-    /// After <see cref="MeasureChain"/>: true for a socket at <paramref name="socket"/> that lies so far off that
-    /// nothing about it counts but how far it is and at what angle (<see cref="AngleTo"/>): well beyond the chain's
-    /// reach, beyond where it could count as in all the way, and further than the chain is long from an opening
-    /// <paramref name="opening"/> wide, so the chain cannot pass through it. <see cref="AssessSocket"/> would find
-    /// no pull toward it (<see cref="Engage"/> 0) and the chain not going through it (<see cref="Through"/> 0), and
-    /// the same distance and angle. Not to be asked for the socket a plug has or is about to take.
-    /// </summary>
+    /// <summary> After <see cref="MeasureChain"/>: true for a socket at <paramref name="socket"/> that lies so far off that nothing about it counts but how far it is and at what angle (<see cref="AngleTo"/>): well beyond the chain's reach, beyond where it could count as in all the way, and further than the chain is long from an opening <paramref name="opening"/> wide, so the chain cannot pass through it. </summary>
     public bool OutOfSight(Vector3 socket, float opening, in PlugSettings settings, out float distance)
     {
         distance = (socket - chainRoot).Length();
@@ -272,7 +270,7 @@ internal sealed class PlugSolver
         return float.IsFinite(distance) && distance >= OutOfSightShare * counts;
     }
 
-    /// <summary> After <see cref="MeasureChain"/>, for a socket <see cref="OutOfSight"/>: the angle between where the unbent chain points and the socket, as <see cref="AngleDegrees"/> would have it. </summary>
+    /// <summary> After <see cref="MeasureChain"/>, for a socket <see cref="OutOfSight"/>. </summary>
     public float AngleTo(Vector3 socket) => DeformMath.AngleDegrees(chainPointing, socket - chainRoot);
 
     /// <summary> The rest of <see cref="Assess"/>, after <see cref="MeasureChain"/> has said the chain is one: how the socket lies to it, and how strongly the plug would react. </summary>
@@ -291,15 +289,10 @@ internal sealed class PlugSolver
         var restEnd = chainEnd;
         var pointing = chainPointing;
 
-        // With the entrance no longer ahead of its first bone, and still close by, the chain is in all the way: its
-        // base has come up to the other body, or gone into it. The line from the first bone to the entrance says
-        // nothing then: it is short, and points anywhere, sideways or back.
         acceptDir = socket.HasAccept && socket.Accept.LengthSquared() > 1e-8f ? Vector3.Normalize(socket.Accept) : Vector3.Zero;
         opening = socket.Opening > 1e-6f ? socket.Opening : OpeningShare * length;
         Through = ThroughOpening(rest, socket.Pos, restEnd);
 
-        // Going through the opening as the animation has it counts as in all the way only with the first bone up at
-        // the entrance: one further off simply points into the socket.
         var upAt = acceptDir != Vector3.Zero ? 1f - DeformMath.SmoothStep(opening, ThroughNone * opening, -Vector3.Dot(root - socket.Pos, acceptDir)) : 0f;
         var ahead = Vector3.Dot(toSocket, restDir[0]);
         var held = Math.Clamp(socket.Held, 0f, 1f);
@@ -307,25 +300,19 @@ internal sealed class PlugSolver
                * (1f - DeformMath.SmoothStep(NearFull * length, NearNone * length, distance))
                * MathF.Max(MathF.Max(DeformMath.SmoothStep(WasInFrom, WasInFull, socket.WasIn), held), Through * upAt);
 
-        // In all the way the socket is where the chain begins: there is no angle to it left.
         AngleDegrees = (distance > 1e-5f ? DeformMath.AngleDegrees(pointing, toSocket) : 0f) * (1f - near);
 
-        // How strongly to react: full inside the range and angle, fading out smoothly toward their limits.
         var range = MathF.Max(settings.RangeFactor, 0.01f) * length;
         var byDistance = 1f - DeformMath.SmoothStep(range * 0.85f, range, distance);
         var maxAngle = MathF.Max(settings.MaxAngleDegrees, 1f);
         var byAngle = 1f - DeformMath.SmoothStep(maxAngle * 0.8f, maxAngle, AngleDegrees);
 
-        // Held in, the chain bends whichever way its bones point: only coming at it from inside the body counts.
         byAngle += (1f - byAngle) * held;
 
-        // A plug that comes at the socket from inside the body has no business going in.
         var byApproach = 1f;
         if (socket.HasAccept && distance > 1e-5f)
             byApproach = 1f - DeformMath.SmoothStep(95f, 125f, DeformMath.AngleDegrees(approach, socket.Accept));
 
-        // In all the way there is no line of approach to judge by: it is which way the chain points that tells one
-        // that is in from one that comes out of the body from inside.
         var byPointing = acceptDir != Vector3.Zero ? 1f - DeformMath.SmoothStep(95f, 125f, DeformMath.AngleDegrees(pointing, acceptDir)) : 1f;
         byApproach += (byPointing - byApproach) * near;
 
@@ -347,10 +334,13 @@ internal sealed class PlugSolver
         for (var i = 0; i < n; i++)
             lengthAxis[i] = DeformMath.DominantAxis(Vector3.Transform(restDir[i], Quaternion.Conjugate(rest[i].Rot)));
 
-        // The path. In all the way, it begins where the first bone is, the way the chain points itself, and turns
-        // into the body from there as any part that is inside does: the base of the chain is left as it is. A first
-        // bone short of the entrance still has the path go in through the opening (see EntranceFor).
+        tubed = ReadTube(socket);
+
         inward = socket.HasInward && socket.Inward.LengthSquared() > 1e-8f ? Vector3.Normalize(socket.Inward) : approach;
+
+        if (tubed)
+            inward = KeptToOpening(inward);
+
         var entrance = socket.Pos;
         var measured = socket.Pos;
         if (near > 0f)
@@ -361,10 +351,6 @@ internal sealed class PlugSolver
             measured = Vector3.Lerp(socket.Pos, root, near);
         }
 
-        // How far along the way in the entrance itself is crossed: behind the first bone when that is past it already.
-        // Measured as for a path that goes in where the chain counts as going in (see near), as straight as it comes,
-        // whichever way the path itself then takes through the opening: how much shows, the knocks at the base and
-        // how far the opening opens go by how close the first bone has come, not by where beside the spot it goes in.
         BuildPath(root, measured, length);
         var crossing = tableLength[Table] + Vector3.Dot(socket.Pos - measured, inward);
         if (measured != entrance)
@@ -378,20 +364,23 @@ internal sealed class PlugSolver
             stretch = MathF.Min(MathF.Max(settings.MaxStretch, 1f), crossing / length);
         Stretch = stretch;
         var depth = Math.Clamp(length * stretch - crossing, 0f, length);
-        BuildInside(socket, MathF.Max(length * stretch - pathLength, 0f) + 0.05f * length, socket.InsideRadius > 1e-5f ? socket.InsideRadius : InsideTurn * length);
+        var need = MathF.Max(length * stretch - pathLength, 0f);
+        var turnRadius = socket.InsideRadius > 1e-5f ? socket.InsideRadius : InsideTurn * length;
+        if (tubed)
+            BuildTube(need, turnRadius, SkinOf(rest, n, settings.SkinRadius));
+        else
+            BuildInside(socket, need + 0.05f * length, turnRadius);
 
-        // Place every bone on the path at its own distance along the unbent chain.
         var along = 0f;
         for (var i = 0; i < n; i++)
         {
-            ideal[i] = PointAt(along * stretch);
+            ideal[i] = tubed ? PlaceInTube(i, along * stretch, pathLength) : PointAt(along * stretch);
             along += restLength[i];
         }
 
-        ideal[n] = PointAt(length * stretch);
+        ideal[n] = tubed ? PlaceInTube(n, length * stretch, pathLength) : PointAt(length * stretch);
         ideal[0] = root;
 
-        // Joints only bend so far. A chain held back by that follows the path as well as it can.
         var maxBend = settings.MaxBendDegrees;
         placed[0] = root;
         var followed = Quaternion.Identity;
@@ -406,24 +395,55 @@ internal sealed class PlugSolver
             }
 
             var direction = segment / segmentLength;
-            if (maxBend > 0f && maxBend < 179f)
+            var bendMost = maxBend;
+            if (tubed)
             {
-                // Where this segment points if its bone simply follows the one before it.
-                var carried = Vector3.Transform(restDir[i], followed);
-                if (DeformMath.AngleDegrees(carried, direction) > maxBend)
+                var aim = ideal[i + 1] - placed[i];
+                if (aimShare[i + 1] > 0f && aim.LengthSquared() > 1e-12f)
                 {
-                    direction = DeformMath.TurnToward(carried, direction, maxBend);
+                    var mixed = Vector3.Lerp(direction, Vector3.Normalize(aim), aimShare[i + 1]);
+                    if (mixed.LengthSquared() > 1e-8f)
+                        direction = Vector3.Normalize(mixed);
+                }
+
+                if (bendMost > 0f && bendMost < 179f)
+                    bendMost += (180f - bendMost) * holdShare[i];
+            }
+
+            if (bendMost > 0f && bendMost < 179f)
+            {
+                var carried = Vector3.Transform(restDir[i], followed);
+                if (DeformMath.AngleDegrees(carried, direction) > bendMost)
+                {
+                    direction = DeformMath.TurnToward(carried, direction, bendMost);
                     BendLimited = true;
                 }
             }
 
             placed[i + 1] = placed[i] + direction * segmentLength;
+            if (tubed && holdShare[i + 1] > 0f)
+            {
+                for (var pass = 0; pass < 2; pass++)
+                {
+                    var went = HeldWithin(i + 1, placed[i + 1], holdShare[i + 1], holdRoom[i + 1]) - placed[i];
+                    if (went.LengthSquared() > 1e-12f)
+                        direction = Vector3.Normalize(went);
+                    placed[i + 1] = placed[i] + direction * segmentLength;
+                }
+            }
+
             followed = DeformMath.FromTo(restDir[i], direction);
+        }
+
+        if (tubed)
+        {
+            for (var i = 0; i <= n; i++)
+                holdOwn[i] = Vector3.Distance(placed[i], holdAt[i]);
+            ThinInTube(rest, n, settings.SkinRadius, pathLength, socket.Pos);
         }
 
         if (BendLimited)
         {
-            // The chain may have ended up beside the entrance instead of in it.
             var miss = DistanceToChain(p3, n);
             depth *= 1f - DeformMath.SmoothStep(0.08f * length, 0.25f * length, miss);
         }
@@ -444,7 +464,6 @@ internal sealed class PlugSolver
             {
                 turn = DeformMath.FromTo(restDir[i], segment / segmentLength);
 
-                // Stretch along whichever of the bone's own axes runs down the chain.
                 var ratio = segmentLength / restLength[i];
                 if (MathF.Abs(ratio - 1f) > 1e-4f)
                 {
@@ -455,10 +474,20 @@ internal sealed class PlugSolver
                         default: scale.Z *= ratio; break;
                     }
                 }
+
+                if (tubed && Thinned[i] < 1f)
+                {
+                    var thin = Thinned[i];
+                    switch (lengthAxis[i])
+                    {
+                        case 0: scale.Y *= thin; scale.Z *= thin; break;
+                        case 1: scale.X *= thin; scale.Z *= thin; break;
+                        default: scale.X *= thin; scale.Y *= thin; break;
+                    }
+                }
             }
             else
             {
-                // No tip length to aim with: the last bone turns like the one before it.
                 turn = i > 0 ? Bones[i - 1].Rot * Quaternion.Conjugate(rest[i - 1].Rot) : Quaternion.Identity;
             }
 
@@ -471,7 +500,7 @@ internal sealed class PlugSolver
 
         var total = length * stretch;
         for (var k = 0; k < PathPoints; k++)
-            Path[k] = PointAt(total * k / (PathPoints - 1));
+            Path[k] = PointAt(tubed ? AlongInTube(total * k / (PathPoints - 1), pathLength) : total * k / (PathPoints - 1));
 
         Problem = string.Empty;
         Valid = true;
@@ -485,11 +514,7 @@ internal sealed class PlugSolver
         return false;
     }
 
-    /// <summary>
-    /// How much the unbent chain, from its first bone to its tip, goes in through the opening: it passes the socket's
-    /// spot within the opening (not at all from <see cref="ThroughNone"/> openings away), heading into the body there.
-    /// 0 for a socket that does not say which way is into the body.
-    /// </summary>
+    /// <summary> How much the unbent chain, from its first bone to its tip, goes in through the opening. </summary>
     private float ThroughOpening(ReadOnlySpan<Xform> rest, Vector3 socket, Vector3 restEnd)
     {
         if (acceptDir == Vector3.Zero || opening <= 1e-6f)
@@ -520,14 +545,7 @@ internal sealed class PlugSolver
                * (1f - DeformMath.SmoothStep(70f, 100f, DeformMath.AngleDegrees(heading, acceptDir)));
     }
 
-    /// <summary>
-    /// Where the path goes in, for a chain that counts as in all the way by <see cref="near"/>. A first bone past the
-    /// entrance: where that is. A first bone short of the entrance: in the entrance, beside the spot toward the first
-    /// bone, no further than the opening is wide while the first bone is clearly short of it; so the chain still goes
-    /// in through the opening, never past it on the outside of the body. See <see cref="PastWiden"/>. It moves as
-    /// smoothly as the first bone does, whichever way the chain points: a chain that runs almost along the entrance
-    /// does not throw it far out to one side.
-    /// </summary>
+    /// <summary> Where the path goes in, for a chain that counts as in all the way by <see cref="near"/>. </summary>
     private Vector3 EntranceFor(Vector3 socket, Vector3 root, Vector3 axis)
     {
         var offset = root - socket;
@@ -537,14 +555,9 @@ internal sealed class PlugSolver
         if (axis == Vector3.Zero)
             return socket + offset * near;
 
-        // Beside the spot as far as the first bone is, in the plane of the entrance.
         var past = Vector3.Dot(offset, axis);
         var side = offset - axis * past;
 
-        // Within the opening while the first bone is clearly short of the entrance; wider as it comes up to it and
-        // goes past, where it is in the body beside the opening, and the way in begins where it is. Never all at
-        // once: the limit holds back a little before it is reached, and widens from a little before the first bone
-        // comes up, so where the chain goes in never turns back sharply as the first bone comes on.
         var sideMost = opening * PastSide + SoftRamp(past + opening, opening) * PastWiden;
         var sideLength = side.Length();
         if (sideLength > 1e-9f)
@@ -636,18 +649,13 @@ internal sealed class PlugSolver
         }
     }
 
-    /// <summary>
-    /// The way on inside, from the entrance: it sets off the way the chain arrives and turns, no tighter than
-    /// <paramref name="radius"/>, onto the socket's own line through the body, or the way into the body where the
-    /// socket gives no line. It aims, all along, at the place on that line a turn's width on from the nearest place
-    /// on it, so it comes onto the line smoothly and keeps to it, and nothing about it changes all at once.
-    /// </summary>
+    /// <summary> The way on inside, from the entrance: it sets off the way the chain arrives and turns. </summary>
     private void BuildInside(in SocketTarget socket, float need, float radius)
     {
+        insideEnds = false;
         insideStep = MathF.Max(need, 1e-5f) / InsideSteps;
         var turn = radius > 1e-6f ? MathF.Min(insideStep / radius * (180f / MathF.PI), 180f) : 180f;
 
-        // The body's line: as the socket gives it, or from the entrance to its one point.
         ReadOnlySpan<Vector3> path = ReadOnlySpan<Vector3>.Empty;
         var count = socket.Channel != null ? Math.Clamp(socket.ChannelCount, 0, socket.Channel.Length) : 0;
         if (count >= 2)
@@ -674,10 +682,7 @@ internal sealed class PlugSolver
         }
     }
 
-    /// <summary>
-    /// Which way to go from a point to follow a line: toward the place on it <paramref name="ahead"/> on from the
-    /// nearest place on it. The line runs on straight past both of its ends.
-    /// </summary>
+    /// <summary> Which way to go from a point to follow a line: toward the place on it <paramref name="ahead"/> on from the nearest place on it. </summary>
     private static Vector3 Pursue(ReadOnlySpan<Vector3> path, Vector3 from, float ahead)
     {
         var best = float.MaxValue;
@@ -728,6 +733,397 @@ internal sealed class PlugSolver
         return path[last];
     }
 
+    /// <summary> Takes the socket's tube for this solve, if it gives one: at least two points apart, each with a width. </summary>
+    private bool ReadTube(in SocketTarget socket)
+    {
+        var points = socket.Channel;
+        var widths = socket.ChannelWidth;
+        if (points == null || widths == null)
+            return false;
+
+        var count = Math.Min(Math.Min(socket.ChannelCount, points.Length), Math.Min(widths.Length, TubeMost));
+        if (count < 2)
+            return false;
+
+        tubeAlong[0] = 0f;
+        for (var i = 1; i < count; i++)
+            tubeAlong[i] = tubeAlong[i - 1] + Vector3.Distance(points[i - 1], points[i]);
+        if (!(tubeAlong[count - 1] > 1e-5f) || !float.IsFinite(tubeAlong[count - 1]))
+            return false;
+
+        (tubeAt, tubeWidth, tubeCount) = (points, widths, count);
+        tubeLineStep = tubeAlong[count - 1] / TubeTable;
+        for (var k = 0; k <= TubeTable; k++)
+            tubeLine[k] = EvenedAt(k * tubeLineStep);
+        return true;
+    }
+
+    /// <summary> The point so far along the tube's line from its first point, kept to its two ends. </summary>
+    private Vector3 TubeAt(float along)
+    {
+        var points = tubeAt!;
+        if (along <= 0f)
+            return points[0];
+
+        for (var i = 1; i < tubeCount; i++)
+        {
+            if (along <= tubeAlong[i])
+            {
+                var span = tubeAlong[i] - tubeAlong[i - 1];
+                return span > 1e-9f ? Vector3.Lerp(points[i - 1], points[i], (along - tubeAlong[i - 1]) / span) : points[i];
+            }
+        }
+
+        return points[tubeCount - 1];
+    }
+
+    /// <summary> A joint's own place on the tube's line, so far along it: on the line with its corners evened out (see <see cref="EvenedAt"/>), a curve without a corner of its own. </summary>
+    private Vector3 AnchorAt(float along)
+    {
+        var steps = Math.Clamp(along / tubeLineStep, 0f, TubeTable);
+        var k = Math.Min((int)steps, TubeTable - 1);
+        var t = steps - k;
+        var (b, c) = (tubeLine[k], tubeLine[k + 1]);
+        var a = k > 0 ? tubeLine[k - 1] : b - (c - b);
+        var d = k + 2 <= TubeTable ? tubeLine[k + 2] : c + (c - b);
+        return 0.5f * (2f * b + (c - a) * t + (2f * a - 5f * b + 4f * c - d) * (t * t) + (3f * (b - c) + d - a) * (t * t * t));
+    }
+
+    /// <summary> The tube's line with its corners evened out, so far along it. </summary>
+    private Vector3 EvenedAt(float along)
+    {
+        var total = tubeAlong[tubeCount - 1];
+        along = Math.Clamp(along, 0f, total);
+        var reach = AnchorReach * WidthAt(along);
+        var ends = MathF.Min(along, total - along);
+        var half = ends < 2f * reach ? ends * (1f - ends / MathF.Max(4f * reach, 1e-9f)) : reach;
+        if (!(half > 1e-6f))
+            return TubeAt(along);
+
+        var (from, to) = (along - half, along + half);
+        var points = tubeAt!;
+        var sum = Vector3.Zero;
+        for (var i = 1; i < tubeCount; i++)
+        {
+            var a = MathF.Max(from, tubeAlong[i - 1]);
+            var b = MathF.Min(to, tubeAlong[i]);
+            if (b <= a)
+                continue;
+
+            var piece = tubeAlong[i] - tubeAlong[i - 1];
+            sum += Vector3.Lerp(points[i - 1], points[i], piece > 1e-9f ? (0.5f * (a + b) - tubeAlong[i - 1]) / piece : 0f) * (b - a);
+        }
+
+        return sum / (to - from);
+    }
+
+    /// <summary> How far the chain's line may be from its own place on the tube's line, so far along the tube and so far in past the entrance. </summary>
+    private float RoomAt(float along, float into)
+    {
+        var deep = DeformMath.SmoothStep(0f, tubeLead, into);
+        var width = WidthAt(along);
+        return width + (WallAt(along) - width) * deep + tubeExtra * (1f - deep);
+    }
+
+    /// <summary> How far the body reaches from the tube's line there. </summary>
+    private float WidthAt(float along)
+    {
+        var widths = tubeWidth!;
+        if (along <= 0f)
+            return MathF.Max(widths[0], 0f);
+
+        for (var i = 1; i < tubeCount; i++)
+        {
+            if (along <= tubeAlong[i])
+            {
+                var span = tubeAlong[i] - tubeAlong[i - 1];
+                return MathF.Max(span > 1e-9f ? widths[i - 1] + (widths[i] - widths[i - 1]) * ((along - tubeAlong[i - 1]) / span) : widths[i], 0f);
+            }
+        }
+
+        return MathF.Max(widths[tubeCount - 1], 0f);
+    }
+
+    /// <summary> How far the chain's line may be from the tube's there: the share of what the body has that the chain may use (<see cref="TubeUse"/>). </summary>
+    private float WallAt(float along)
+    {
+        var width = WidthAt(along);
+        if (!(width > 1e-9f))
+            return 0f;
+
+        return MathF.Max(TubeUse * width - tubeSkin * Fit(ThinTo * width / MathF.Max(tubeSkin, 1e-9f)), 0f);
+    }
+
+    /// <summary> How far along the tube the place on its evened-out line nearest to a point is, between two places on it. </summary>
+    private float NearestOnTube(Vector3 point, float from, float to)
+    {
+        to = MathF.Min(to, tubeAlong[tubeCount - 1]);
+        from = MathF.Max(from, 0f);
+        if (to <= from)
+            return from;
+
+        var best = float.MaxValue;
+        var at = from;
+        var last = Math.Min((int)(to / tubeLineStep), TubeTable - 1);
+        for (var k = Math.Min((int)(from / tubeLineStep), TubeTable - 1); k <= last; k++)
+        {
+            var a = tubeLine[k];
+            var ab = tubeLine[k + 1] - a;
+            var lengthSquared = ab.LengthSquared();
+            var low = MathF.Max(from / tubeLineStep - k, 0f);
+            var high = MathF.Min(to / tubeLineStep - k, 1f);
+            var f = lengthSquared > 1e-14f ? Math.Clamp(Vector3.Dot(point - a, ab) / lengthSquared, low, MathF.Max(high, low)) : low;
+            var gap = Vector3.DistanceSquared(point, a + ab * f);
+            if (gap < best)
+                (best, at) = (gap, (k + f) * tubeLineStep);
+        }
+
+        return at;
+    }
+
+    /// <summary> The same from a guess close by, in a few steps toward it, each the same sum. </summary>
+    private float NearestOnTube(Vector3 point, float guess, float from, float to)
+    {
+        to = MathF.Min(to, tubeAlong[tubeCount - 1]);
+        if (to <= from)
+            return from;
+
+        var at = Math.Clamp(guess, from, to);
+        var reach = 0.5f * tubeLineStep;
+        for (var pass = 0; pass < 3; pass++)
+        {
+            var way = (AnchorAt(at + reach) - AnchorAt(at - reach)) / (2f * reach);
+            var lengthSquared = way.LengthSquared();
+            if (!(lengthSquared > 1e-8f))
+                break;
+
+            at = Math.Clamp(at + Vector3.Dot(point - AnchorAt(at), way) / lengthSquared, from, to);
+        }
+
+        return at;
+    }
+
+    /// <summary> As it is up to <paramref name="free"/>; above that ever closer to 1 and never past it, without a step or a kink. </summary>
+    private static float Eased(float x, float free)
+    {
+        if (x <= free)
+            return x;
+
+        var rest = 1f - free;
+        return free + rest * (1f - MathF.Exp(-(x - free) / rest));
+    }
+
+    /// <summary> How thick a bone is left for the room there is, as a share of how thick it is. </summary>
+    private static float Fit(float room)
+    {
+        if (room >= 1.2f)
+            return 1f;
+        if (room <= 0.8f)
+            return MathF.Max(room, 0f);
+        return 1f - 1.25f * (1.2f - room) * (1.2f - room);
+    }
+
+    /// <summary> How far the chain's skin lies from its line at its thickest bone, as its animation has it. </summary>
+    private float SkinOf(ReadOnlySpan<Xform> rest, int n, float radius)
+    {
+        if (!(radius > 0f) || !float.IsFinite(radius))
+            return 0f;
+
+        var most = 0f;
+        for (var i = 0; i < n; i++)
+            most = MathF.Max(most, Across(rest[i].Scale, lengthAxis[i]));
+        return float.IsFinite(most) ? radius * most : 0f;
+    }
+
+    /// <summary> The way in, no further off the opening's own way than a tube allows (<see cref="InwardMost"/>): as it is while it is close to that way, and held back softly beyond. </summary>
+    private Vector3 KeptToOpening(Vector3 way)
+    {
+        var axis = acceptDir;
+        for (var i = 1; axis == Vector3.Zero && i < tubeCount; i++)
+        {
+            var first = tubeAt![i] - tubeAt[0];
+            if (first.LengthSquared() > 1e-10f)
+                axis = Vector3.Normalize(first);
+        }
+
+        if (axis == Vector3.Zero)
+            return way;
+
+        var angle = DeformMath.AngleDegrees(axis, way);
+        if (!(angle > InwardFree))
+            return way;
+
+        var span = InwardMost - InwardFree;
+        return DeformMath.TurnToward(axis, way, InwardFree + span * (1f - MathF.Exp(-(angle - InwardFree) / span)));
+    }
+
+    /// <summary> The way on inside a tube, from the entrance: it sets off the way the chain arrives. </summary>
+    private void BuildTube(float need, float radius, float skin)
+    {
+        var total = tubeAlong[tubeCount - 1];
+        var from = NearestOnTube(p3, 0f, total);
+        var room = MathF.Max(total - from, 1e-5f);
+        Room = room;
+
+        var reach = need <= RoomFree * room ? need : room * Eased(need / room, RoomFree);
+        insideLead = MathF.Min(LeadIn * opening, 0.5f * reach);
+        insideRatio = need - insideLead > 1e-6f ? Math.Clamp((reach - insideLead) / (need - insideLead), 0f, 1f) : 1f;
+        Short = need > 1e-6f ? Math.Clamp(reach / need, 0f, 1f) : 1f;
+
+        insideStep = MathF.Max(MathF.Max(0.5f * opening, room / TubeSteps), 1e-5f);
+        insideCount = Math.Clamp((int)(reach / insideStep) + 2, 2, TubeSteps);
+        insideEnds = true;
+
+        (tubeSkin, tubeLead) = (skin, LeadIn * opening);
+        tubeExtra = MathF.Max(Vector3.Distance(p3, AnchorAt(from)) - WidthAt(from), 0f);
+
+        var position = p3;
+        var direction = inward;
+        var along = from;
+        inside[0] = position;
+        insideAlong[0] = along;
+        for (var k = 1; k <= insideCount; k++)
+        {
+            var own = MathF.Min(radius, WidthAt(along));
+            var tight = radius + (own - radius) * DeformMath.SmoothStep(0f, tubeLead, (k - 1) * insideStep);
+            var ahead = tight;
+            var off = position - AnchorAt(along);
+            var far = off.Length();
+            if (far > 1e-9f)
+            {
+                var outward = Vector3.Dot(direction, off) / far;
+                if (outward > 0f)
+                {
+                    var gap = MathF.Max(RoomAt(along, (k - 1) * insideStep) - far, 0f);
+                    tight = MathF.Min(tight, gap / MathF.Max(1f - MathF.Sqrt(MathF.Max(1f - outward * outward, 0f)), 1e-4f));
+                }
+            }
+
+            tight = MathF.Max(tight, opening);
+            var turn = MathF.Min(insideStep / tight * (180f / MathF.PI), 180f);
+            var to = AnchorAt(MathF.Min(along + MathF.Max(ahead, insideStep), total)) - position;
+            if (to.LengthSquared() > 1e-12f && float.IsFinite(to.X + to.Y + to.Z))
+                direction = DeformMath.TurnToward(direction, Vector3.Normalize(to), turn);
+
+            var next = position + direction * insideStep;
+            along = NearestOnTube(next, along + insideStep, along, along + 3f * insideStep);
+            insideAlong[k] = along;
+
+            var anchor = AnchorAt(along);
+            var wall = RoomAt(along, k * insideStep);
+            var soft = Math.Clamp(WallSoft * opening, WallShare * wall, wall);
+            off = next - anchor;
+            far = off.Length();
+            if (far > wall - soft && far > 1e-9f)
+            {
+                var let = soft > 1e-9f ? MathF.Exp(-(far - (wall - soft)) / soft) : 0f;
+                next = anchor + off * ((wall - soft * let) / far);
+                var across = off / far;
+                var kept = direction - across * (MathF.Max(Vector3.Dot(direction, across), 0f) * (1f - let));
+                if (kept.LengthSquared() > 1e-8f)
+                    direction = Vector3.Normalize(kept);
+            }
+
+            position = next;
+            inside[k] = position;
+        }
+    }
+
+    /// <summary> How far along the path a place so far along the chain is put, in a tube: as far, up to a little behind the opening. </summary>
+    private float AlongInTube(float distance, float entrance)
+    {
+        var into = distance - entrance;
+        if (into <= 0.5f * insideLead || insideLead < 1e-6f)
+            return distance;
+
+        if (into >= 1.5f * insideLead)
+            return entrance + insideLead + (into - insideLead) * insideRatio;
+
+        var past = into - 0.5f * insideLead;
+        return distance - (1f - insideRatio) * past * past / (2f * insideLead);
+    }
+
+    /// <summary> How far along the tube the way in is, so far past the entrance. </summary>
+    private float TubeAlong(float into)
+    {
+        var steps = Math.Clamp(into / insideStep, 0f, insideCount);
+        var k = Math.Min((int)steps, insideCount - 1);
+        return insideAlong[k] + (insideAlong[k + 1] - insideAlong[k]) * (steps - k);
+    }
+
+    /// <summary> Where a joint (or the tip, the last) so far along the chain goes on the path in a tube. </summary>
+    private Vector3 PlaceInTube(int joint, float distance, float entrance)
+    {
+        var onPath = AlongInTube(distance, entrance);
+        var into = onPath - entrance;
+        var along = TubeAlong(into);
+        holdAt[joint] = AnchorAt(along);
+        holdRoom[joint] = RoomAt(along, MathF.Max(into, 0f));
+        holdShare[joint] = DeformMath.SmoothStep(0f, opening, into);
+        aimShare[joint] = DeformMath.SmoothStep(-opening, opening, into);
+        return PointAt(onPath);
+    }
+
+    /// <summary> How thick each bone is left in a tube: by as much thinner as the tube is narrower than it, there and on to the next joint. </summary>
+    private void ThinInTube(ReadOnlySpan<Xform> rest, int n, float radius, float entrance, Vector3 spot)
+    {
+        var thinnest = 1f;
+        var known = radius > 0f && float.IsFinite(radius);
+        var along = 0f;
+        var before = 0f;
+        for (var i = 0; i < n; i++)
+        {
+            Thinned[i] = 1f;
+            var into = AlongInTube(along * Stretch, entrance) - entrance;
+
+            var from = i == 0 ? along * Stretch - entrance : before;
+            var past = acceptDir != Vector3.Zero
+                ? MathF.Max(DeformMath.SmoothStep(0f, opening, Vector3.Dot(placed[Math.Max(i - 1, 0)] - spot, acceptDir)), DeformMath.SmoothStep(ThinFull * opening, 1.5f * ThinFull * opening, from))
+                : 1f;
+            before = along * Stretch - entrance;
+            along += restLength[i];
+            var next = AlongInTube(along * Stretch, entrance) - entrance;
+            var own = known ? radius * Across(rest[i].Scale, lengthAxis[i]) : 0f;
+            if (!(own > 1e-9f) || !float.IsFinite(own))
+                continue;
+
+            var room = MathF.Min(WidthAt(TubeAlong(into)), WidthAt(TubeAlong(next)));
+            var thin = 1f + (Fit(ThinTo * room / own) - 1f) * DeformMath.SmoothStep(ThinFrom * opening, ThinFull * opening, from) * past;
+            Thinned[i] = Math.Clamp(thin, 0.05f, 1f);
+            thinnest = MathF.Min(thinnest, Thinned[i]);
+        }
+
+        Thin = thinnest;
+    }
+
+    /// <summary> True after a solve in a tube: <see cref="Held"/> has something to hold a bone to. </summary>
+    public bool Tubed => Valid && tubed;
+
+    /// <summary> After a solve in a tube: a joint of the chain (or its tip, the one after the last) that was put somewhere else than the solve has it. </summary>
+    public Vector3 Held(int joint, Vector3 point, float strength)
+    {
+        if (!Valid || !tubed || strength <= 0f || joint < 0 || joint > MaxBones)
+            return point;
+
+        return HeldWithin(joint, point, holdShare[joint] * MathF.Min(strength, 1f), MathF.Max(holdRoom[joint], holdOwn[joint]));
+    }
+
+    /// <summary> A point brought back toward a joint's own place on the tube's line, by <paramref name="share"/>, where it is further from it than <paramref name="room"/>. </summary>
+    private Vector3 HeldWithin(int joint, Vector3 point, float share, float room)
+    {
+        if (share <= 0f)
+            return point;
+
+        var off = point - holdAt[joint];
+        var far = off.Length();
+        if (far <= room || !(far > 1e-9f))
+            return point;
+
+        var over = HoldOver * room + 0.15f * opening;
+        var kept = room + over * (1f - MathF.Exp(-(far - room) / over));
+        return Vector3.Lerp(point, holdAt[joint] + off * (kept / far), share);
+    }
+
     /// <summary> The point at a given distance along the path: on the curve up to the socket, on along the way inside past it. </summary>
     private Vector3 PointAt(float distance)
     {
@@ -735,6 +1131,19 @@ internal sealed class PlugSolver
         if (distance >= total)
         {
             var steps = (distance - total) / insideStep;
+            if (insideEnds)
+            {
+                if (steps >= insideCount)
+                    return inside[insideCount];
+
+                var k = (int)steps;
+                var t = steps - k;
+                var (b, c) = (inside[k], inside[k + 1]);
+                var a = k > 0 ? inside[k - 1] : b - inward * insideStep;
+                var d = k + 2 <= insideCount ? inside[k + 2] : c + (c - b);
+                return 0.5f * (2f * b + (c - a) * t + (2f * a - 5f * b + 4f * c - d) * (t * t) + (3f * (b - c) + d - a) * (t * t * t));
+            }
+
             if (steps >= InsideSteps)
                 return inside[InsideSteps] + (inside[InsideSteps] - inside[InsideSteps - 1]) * (steps - InsideSteps);
 

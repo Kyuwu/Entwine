@@ -10,14 +10,9 @@ using Entwine.Pairs;
 
 namespace Entwine.Preview;
 
-// Sync between two whole plugins, Aria's and Mira's, paired through the mailbox in memory, with adult content,
-// intimate mode and pets and holds all off: while nobody presses, nothing is asked of the live boxes and the words
-// say "with Entwine 1.0 or newer"; a press knocks (PairSync.Knock) and reaches the other screen
-// (PairService.SyncTick, PairLive's press record), where the presser's body follows the other's loop. Each plugin has
-// its own made-up animation clocks for the two bodies as it draws them.
 internal static partial class PairingChecks
 {
-    /// <summary> Only the checks of Sync between two whole plugins. Returns how many checks failed. </summary>
+    /// <summary> Only the checks of Sync between two whole plugins. </summary>
     public static int RunSyncPair()
     {
         var (passedBefore, failedBefore) = (passed, failed);
@@ -84,7 +79,6 @@ internal static partial class PairingChecks
             Check($"sync, two plugins: before anybody pressed, 2 s close together: {aria.Mailbox.LivePuts - livePuts} live box writes and {aria.Mailbox.LiveReads - liveReads} reads, and each Sync button says \"{Entwine.Intimate.PartnerTools.ReachMaybe}\"",
                 maybe && aria.Mailbox.LivePuts == livePuts && aria.Mailbox.LiveReads == liveReads && loopsA.Bodies.Values.Sum(l => l.Writes) + loopsM.Bodies.Values.Sum(l => l.Writes) == 0);
 
-            // Aria presses Sync on Mira's card.
             var secret = aria.Config.Links is { Count: > 0 } made ? made[0].SecretBytes() ?? [] : [];
             var address = PairCrypto.LiveAddress(secret, aria.Identity);
             tools.Aria.ViewOf(tools.Aria.Who("Mira Sol")).Sync?.Invoke();
@@ -117,8 +111,6 @@ internal static partial class PairingChecks
                     && lines.Any(l => l.StartsWith("pairing: your press of Sync went into Mira Sol's box", StringComparison.Ordinal)));
             }
 
-            // The press is over: about 4 s later Aria's screen stops telling, and 30 s after the knock Mira's stops
-            // reading (here 3 s), and neither asks the mailbox anything more for Sync.
             var quiet = PairService.ToolsQuiet;
             PairService.ToolsQuiet = TimeSpan.FromSeconds(3);
             try
@@ -139,11 +131,7 @@ internal static partial class PairingChecks
             FileLog.Heard -= Hear;
         }
     }
-    /// <summary>
-    /// The two plugins of a Sync scenario as they live on: each screen's made-up animation clocks for the two bodies as
-    /// it draws them, and sixty frames a second by the clock on the wall (pairing on the main thread, then the render
-    /// hook's part with the bodies drawn, Sync and Line up, then the main thread's part of Sync).
-    /// </summary>
+    /// <summary> The two plugins of a Sync scenario as they live on: each screen's made-up animation clocks for the two bodies as it draws them. </summary>
     private sealed class SyncRig
     {
         private static readonly FieldInfo SceneField = typeof(Deformer).GetField("scene", BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -236,11 +224,7 @@ internal static partial class PairingChecks
         }
     }
 
-    /// <summary>
-    /// Mira's plugin starts anew a few seconds after Aria's first press of Sync, once that knock is too old to count for
-    /// a plugin that just started, and Aria presses again well within the time a knock is usually good for: the second
-    /// press knocks again and reaches Mira's screen, as the chat line says it is on its way.
-    /// </summary>
+    /// <summary> Mira's plugin starts anew a few seconds after Aria's first press of Sync. </summary>
     private static void SyncAfterRestartScenario()
     {
         using var two = new Lovers();
@@ -281,7 +265,6 @@ internal static partial class PairingChecks
             tools.ViewOf(tools.Who("Mira Sol")).Sync?.Invoke();
             var first = ready && rig.Until(() => rig.LoopsM.Bodies[FakeGame.AddressAt(AriaAt)].Writes > 0, 3000);
 
-            // Mira's plugin starts anew once the knock is older than a plugin that just started takes as one.
             rig.Until(() => false, 2500);
             two.RestartMira();
             rig.SeatMira();

@@ -3,31 +3,23 @@ using System.Numerics;
 
 namespace Entwine.Windows;
 
-/// <summary>
-/// What a colour is for. The first five carry the names of the first look, pink and blue, and are roles rather than
-/// hues: "Pink" is the main accent (you, what is on, what to press), "Blue" the second one (the others, what is
-/// linked), whatever colours a look gives them.
-/// </summary>
+/// <summary> What a colour is for. </summary>
 internal enum Tone
 {
-    // You, the others, and the two together.
     Pink,
     PinkBright,
     PinkDeep,
     Blue,
     Lilac,
 
-    // Signals.
     Good,
     Warn,
     Bad,
 
-    // Text.
     Text,
     Muted,
     Faint,
 
-    // Surfaces, from the back to the front.
     Window,
     Sidebar,
     Card,
@@ -35,7 +27,6 @@ internal enum Tone
     RaisedHover,
     Line,
 
-    // What ImGui's own controls need besides those.
     Popup,
     Pressed,
     Title,
@@ -53,10 +44,7 @@ internal enum Tone
     Knob,
 }
 
-/// <summary>
-/// One whole look: a colour for every <see cref="Tone"/>, and how much the control that is on glows. The windows never
-/// read a palette; they read <see cref="Theme"/>, which shows one of these or, for a moment, a mix of two.
-/// </summary>
+/// <summary> One whole look: a colour for every <see cref="Tone"/>, and how much the control that is on glows. </summary>
 internal sealed class Palette
 {
     public static readonly int Tones = Enum.GetValues<Tone>().Length;
@@ -83,11 +71,7 @@ internal sealed class Palette
         Glow = other.Glow;
     }
 
-    /// <summary>
-    /// Becomes the look that lies between two others: 0 is the first, 1 the second. Words on the accent and the knob
-    /// of a switch are never mixed, as a mix of light and dark ink would sink into the accent behind it: each is the
-    /// one of the two looks' own that stands out more against the accent as it is at that moment.
-    /// </summary>
+    /// <summary> Becomes the look that lies between two others: 0 is the first, 1 the second. </summary>
     public void Mix(Palette from, Palette to, float t)
     {
         t = Math.Clamp(t, 0f, 1f);
@@ -149,11 +133,7 @@ internal sealed class Palette
         Glow = 0f,
     };
 
-    /// <summary>
-    /// The look while two are intimate: deep wine red surfaces, warm gold where pink is, soft rose where blue is,
-    /// orchid where lilac is, ivory text, and a gentle glow on the control that is on. Calm rather than bright; every text reads on every
-    /// surface (the preview checks the contrast of each pair).
-    /// </summary>
+    /// <summary> The look while two are intimate: deep wine red surfaces, warm gold where pink is. </summary>
     public static readonly Palette Intimate = new("Intimate")
     {
         [Tone.Pink] = Rgb(0xE2, 0xBC, 0x7A),

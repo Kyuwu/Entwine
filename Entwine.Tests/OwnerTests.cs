@@ -6,12 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Who has a hand: one thing at a time, in one order (a placed hand, a hug, holding hands, reaching out), and each
-/// keeps the hand until it is over. Checked as the rule itself, and through a scripted evening:
-/// two players with hugs on, the user's right hand taking hold from 60 cm and the left from 20, both reaching out
-/// at 20 cm, hands put on the friend while the two hug, then stepping back and walking off.
-/// </summary>
+/// <summary> Who has a hand: one thing at a time, in one order (a placed hand, a hug, holding hands, reaching out), and each keeps the hand until it is over. </summary>
 internal static class OwnerTests
 {
     private const int Right = 0;
@@ -23,7 +18,7 @@ internal static class OwnerTests
         Evening(t, print: false);
     }
 
-    /// <summary> Prints the evening frame by frame, as far as who has which hand changes. Run with "owners". </summary>
+    /// <summary> Prints the evening frame by frame, as far as who has which hand changes. </summary>
     public static void Probe()
     {
         var t = new T();
@@ -31,10 +26,7 @@ internal static class OwnerTests
         Console.WriteLine($"{t.Passed} passed, {t.Failed} failed");
     }
 
-    /// <summary>
-    /// The one rule, as a table: a use may take a hand when nothing has it, or something later in the order; never
-    /// from something earlier, nor while that is still letting go of it.
-    /// </summary>
+    /// <summary> The one rule, as a table: a use may take a hand when nothing has it, or something later in the order. </summary>
     private static void TheRule(T t)
     {
         t.Check("who has a hand: the order is an act of its player's, placed hand, hug, holding hands, reaching out",
@@ -60,7 +52,6 @@ internal static class OwnerTests
 
         t.Check($"who has a hand: each use takes a hand only from nothing or from one later in the order ({(wrong.Count == 0 ? "as it should" : string.Join("; ", wrong))})", wrong.Count == 0);
 
-        // A hug on its way: nothing new takes a free hand meanwhile, a hold that is there goes on.
         var free = HandOwnedBy(HandUse.None);
         free.Owner.HugPending = true;
         var holding = HandOwnedBy(HandUse.Holding);
@@ -101,8 +92,6 @@ internal static class OwnerTests
         return hand;
     }
 
-    // ---- an evening ----
-
     /// <summary> Moves every bone but the root, as an idle animation sways the body; the character itself stays put. </summary>
     private sealed class Sway
     {
@@ -127,11 +116,7 @@ internal static class OwnerTests
         }
     }
 
-    /// <summary>
-    /// Twenty seconds of play, scripted: the friend walks up and they hug, swaying; the user puts both hands on
-    /// her during the hug (a shoulder and the waist), later lifts the one on the shoulder; she steps back, so the hug
-    /// ends and the hands are free to hold; then she walks off. Every frame, every hand is checked.
-    /// </summary>
+    /// <summary> Twenty seconds of play, scripted: the friend walks up and they hug, swaying. </summary>
     private static void Evening(T t, bool print)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -177,7 +162,6 @@ internal static class OwnerTests
         {
             var s = k / 60f;
 
-            // Where she stands: walks up, stays, steps back, walks off.
             var z = s < 2f ? 1.0f - 0.6f * MathF.Min(1f, s / 1.5f)
                 : s < 13f ? 0.40f
                 : s < 15f ? 0.40f + 0.22f * MathF.Min(1f, (s - 13f) / 0.8f)
@@ -186,7 +170,6 @@ internal static class OwnerTests
             two.Place(new Vector3(0f, 0f, z), 180f, 0.94f);
             sway.Set(new Vector3(0f, 0f, 0.03f * MathF.Sin(2f * MathF.PI * s / 1.83f)));
 
-            // The user puts both hands on her during the hug, and later lifts the one on her shoulder.
             if (k == 6 * 60)
             {
                 (right.PinTo, right.PinSpot) = ("Brio Two", "Left shoulder");
@@ -197,7 +180,6 @@ internal static class OwnerTests
                 right.PinTo = right.PinSpot = string.Empty;
             }
 
-            // Who had each hand before this frame, by the rule.
             foreach (var hand in hands)
                 owners[hand] = LinkEngine.Owner(hand);
             var partners = hands.ToDictionary(h => h, h => h.Partner);
@@ -210,19 +192,16 @@ internal static class OwnerTests
             {
                 var name = $"{hand.Owner.Label} {hand.Setup.Name}";
 
-                // Moved by one thing at most.
                 var movers = (hand.Hugging && hand.Weight > 0f ? 1 : 0) + (hand.Partner != null && hand.Weight > 0f ? 1 : 0) + (hand.Spot != null && hand.Weight > 0f ? 1 : 0);
                 if (movers > 1)
                     twoMovers++;
 
-                // A hold or a touch begun this frame: never of a hand something earlier in the order had.
                 var took = hand.Partner != null && partners[hand] == null ? HandUse.Holding
                     : hand.Spot != null && spots[hand] == null && !ReferenceEquals(hand.Spot, hand.PinOwner) ? HandUse.Reach
                     : HandUse.None;
                 if (took != HandUse.None && owners[hand] != HandUse.None && owners[hand] < took)
                     tookFromEarlier.Add($"{s:F2} s {name}: {took} took it from {owners[hand]}");
 
-                // Let go by something earlier in the order: what comes later waits its moment once the hand is free.
                 var use = hand.Use;
                 if (use != last[hand])
                 {
@@ -258,7 +237,6 @@ internal static class OwnerTests
                 endedAt = s;
         }
 
-        // What should have happened along the way.
         var notesAll = world.Notes;
         var hugs = notesAll.Count(n => n == "Aria Vale hugs Brio Two");
         var ends = notesAll.Count(n => n.StartsWith("Aria Vale lets go of the hug", StringComparison.Ordinal));
@@ -266,7 +244,6 @@ internal static class OwnerTests
         t.Check($"who has a hand, an evening: a hand is moved by one thing at a time ({twoMovers} hand-frames with two)", twoMovers == 0);
         t.Check($"who has a hand, an evening: nothing later in the order takes a hand something earlier has ({(tookFromEarlier.Count == 0 ? "never" : string.Join("; ", tookFromEarlier))})", tookFromEarlier.Count == 0);
         t.Check($"who has a hand, an evening: nothing grabs a hand the moment something earlier lets go ({(grabbedAtOnce.Count == 0 ? "never" : string.Join("; ", grabbedAtOnce))})", grabbedAtOnce.Count == 0);
-        // Fighting over a hand: one use taking it back within two seconds of having lost it to another.
         var flips = new List<string>();
         foreach (var (hand, list) in taken)
         {

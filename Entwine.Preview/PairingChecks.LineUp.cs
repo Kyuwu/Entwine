@@ -13,10 +13,6 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-// Line up through the whole plugin: the Touch card's view, the commands, the frame as the deformer runs it, and two
-// paired plugins through the mailbox. Before a plug is in, with intimate mode and adult content off, with a partner
-// who has no setup at all (no plug, no link: nothing else of Entwine touches that body), through intimate mode
-// starting and ending, and every way it ends. The user's own body is never drawn anywhere else.
 internal static unsafe partial class PairingChecks
 {
     /// <summary> Returns how many checks failed. </summary>
@@ -121,7 +117,6 @@ internal static unsafe partial class PairingChecks
         using var scene = new LineUpScene(adult: false);
         var tools = scene.Tools;
 
-        // Adult content and intimate mode off, no plug, Mira with no setup: the card offers Line up for her.
         var who = tools.Who();
         var card = scene.Card();
         Check($"line up, adult content off: the card's row is for the nearest within 3 m ({who.Name} at {who.Distance:F2} m), may be pressed, says \"{card.Status()}\"",
@@ -136,7 +131,6 @@ internal static unsafe partial class PairingChecks
         Check($"line up: the user's own body is never drawn anywhere else ({scene.Aria.Editor.DrawnAtCount} times; Mira's {scene.Mira.Editor.DrawnAtCount})",
             scene.Aria.Editor.DrawnAtCount == 0 && scene.Mira.Editor.DrawnAtCount > 0);
 
-        // The nudges, and the commands as the card's own.
         card.LineUp.Nudge!(LineUpAxis.Forward, 1, true);
         scene.Frames(30);
         var ahead = scene.OnSpot(0.1f, out var aheadWhere);
@@ -156,7 +150,6 @@ internal static unsafe partial class PairingChecks
         Check($"line up: \"/entwine lineup\" toggles (\"{off}\", \"{on}\"), off leaves her pose the game's own, a name not here says \"{nobody}\"",
             off == "[Entwine] Let go of Mira." && home && on == "[Entwine] Lined up with Mira." && nobody == "[Entwine] Zed is not here." && scene.OnSpot(0f, out _));
 
-        // Every way it ends. She walks off: let go by itself, said in the status line.
         scene.Hers.Place(LineUpScene.MiraAt + new Vector3(0f, 0f, 1.3f), 90f, 1f);
         scene.Frames(30);
         card = scene.Card();
@@ -165,7 +158,6 @@ internal static unsafe partial class PairingChecks
         scene.Frames(30);
         Check($"line up: Mira walks 1.3 m: let go by itself (\"{walked}\"), her pose the game's own again", walked == "Let go: they moved." && !scene.Card().LineUp.On && scene.Hers.PoseIsUntouched(out _));
 
-        // Not drawn for over 2 s.
         scene.Chat("lineup");
         scene.Frames(10);
         scene.Mira.Member.Present = false;
@@ -174,7 +166,6 @@ internal static unsafe partial class PairingChecks
         scene.Frames(5);
         Check($"line up: Mira not drawn for 2.5 s: let go (\"{scene.Card().ToolNote}\")", !scene.Card().LineUp.On && scene.Card().ToolNote == "Let go: one of you is not drawn.");
 
-        // Entwine switched off: it ends and eases out (nothing holds Mira here), and it stays off when Entwine comes back.
         scene.Chat("lineup");
         scene.Frames(30);
         scene.Game.Config.Enabled = false;
@@ -188,7 +179,6 @@ internal static unsafe partial class PairingChecks
         Check($"line up: Entwine switched off ends it and it eases out, a command then says \"{refused}\", and it stays off when Entwine is on again (\"{scene.Card().ToolNote}\")",
             offNow && eased && refused == "[Entwine] Entwine is off." && !scene.Card().LineUp.On && scene.Hers.PoseIsUntouched(out _));
 
-        // A zone change, and Entwine letting go of every bone: at once.
         scene.Chat("lineup");
         scene.Frames(30);
         typeof(PartnerTools).GetMethod("OnZone", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(tools, [(uint)132]);
@@ -203,7 +193,6 @@ internal static unsafe partial class PairingChecks
         Check($"line up: a zone change ends it at once (\"{zone.Ended}\"), and so does Entwine letting go of every bone (\"{released.Ended}\")",
             zoneOff && !released.On && !released.Showing && released.Ended == "Entwine stopped");
 
-        // More than 3 m off: the card's row says so and a press does nothing.
         scene.Hers.Place(new Vector3(0f, 0f, 4f), 90f, 1f);
         scene.Frames(3);
         var far = tools.ViewOf(tools.Who(null, "Mira"));
@@ -227,7 +216,6 @@ internal static unsafe partial class PairingChecks
         for (var k = 0; k < 12; k++)
             card.LineUp.Nudge!(LineUpAxis.Turn, 1, true);
 
-        // Her socket sits 5 cm lower than his plug as she stands: one Shift-nudge up.
         card.LineUp.Nudge!(LineUpAxis.Up, 1, true);
         var before = game.Plugin.Intimate.State.Active;
         var began = false;
@@ -241,19 +229,16 @@ internal static unsafe partial class PairingChecks
         Check($"line up before the plug: lined up face to face 12 cm ahead and 5 cm up, the plug goes in and intimate mode starts by itself; the line-up stays on ({LineUpMath.Describe(line.View)})",
             !before && began && line.On && line.Weight == 1f);
 
-        // Touch: the places of her body the hands and the mouse go by are where her body is drawn.
         var spots = scene.Mira.Member.Runtime.Spots.Where(s => s.Found).ToList();
         var nearest = spots.Count > 0 ? spots.Min(s => LineUpMath.Across(s.WorldPos, new Vector3(0f, 0f, 0.12f))) : float.NaN;
         var real = spots.Count > 0 ? spots.Min(s => LineUpMath.Across(s.WorldPos, LineUpScene.MiraAt)) : float.NaN;
         Check($"line up: her {spots.Count} places are where she is drawn ({nearest:F2} m from there at most near; {real:F2} m from where the game has her)",
             spots.Count > 0 && nearest < 0.3f && real > 0.8f);
 
-        // The menu shows the very same view as the card.
         game.Plugin.Intimate.Draw();
         var menu = game.Plugin.Intimate.View;
         Check("line up: the intimate menu's row is the card's own view", ReferenceEquals(menu.Tools, scene.Card()) && menu.LineUp.On);
 
-        // Dim from the press of Climax until the climax is over.
         menu.Climax?.Invoke();
         scene.Frames(2);
         var dim = scene.Card();
@@ -261,7 +246,6 @@ internal static unsafe partial class PairingChecks
         var dimMay = dim.LineUp.May;
         Check($"line up: dim from the press of Climax (\"{dimSaid}\"), and still on", !dimMay && dimSaid == "Not during the climax." && dim.LineUp.On);
 
-        // Intimate mode ends (its switch off): the line-up does not.
         game.Config.IntimateMode = false;
         var ended = false;
         for (var k = 0; k < 600 && !ended; k++)
@@ -300,7 +284,6 @@ internal static unsafe partial class PairingChecks
             game.Config.IntimateMode = false;
         }
 
-        // What went into Aria's boxes for Mira, by kind of record.
         var kinds = new List<byte[]>();
         aria.Mailbox.OnRead = (kind, address, data) =>
         {
@@ -318,7 +301,6 @@ internal static unsafe partial class PairingChecks
         var paired = aria.Pairing.StartPairing() & mira.Pairing.StartPairing();
         var ready = paired && two.Until(() => two.AriaMira.Member.Source == SetupSource.Pair && two.MiraAria.Member.Source == SetupSource.Pair, 8000);
 
-        // Before anything is pressed: no live box is written, and neither screen knows yet what the other's Entwine has.
         two.Live(1500);
         var ariaCard = aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who());
         var miraSays = mira.Plugin.Tools.ViewOf(mira.Plugin.Tools.Who()).LineUp;
@@ -326,7 +308,6 @@ internal static unsafe partial class PairingChecks
             ready && aria.Mailbox.LivePuts == 0 && kinds.Count == 0 && ariaCard.LineUp.Maybe && miraSays.Maybe && ariaCard.LineUp.Reach().Length == 0
             && ariaCard.LineUp.ButtonTip().EndsWith("Nobody really moves.\nTheir screen too, with Entwine 1.0 or newer.", StringComparison.Ordinal));
 
-        // Aria lines up on her card: Mira's screen lines up too, the mirror way, and says who did it.
         ariaCard.LineUp.Toggle!();
         var both = two.Until(() => mira.Plugin.Tools.LineUpWith("Aria Vale") is { On: true, Weight: 1f } && aria.Plugin.Tools.LineUpWith("Mira Sol") is { Weight: 1f }, 6000);
         two.Live(200);
@@ -338,7 +319,6 @@ internal static unsafe partial class PairingChecks
         var knows = two.Until(() => aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Both && mira.Plugin.Tools.ViewOf(mira.Plugin.Tools.Who()).LineUp.Both, 3000);
         Check($"line up, two screens: once each read a box of the other's, both cards say \"{aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Reach()}\"", knows);
 
-        // Mira nudges Aria 10 cm forward on her screen: Aria's screen draws Mira the mirror way, 10 cm behind her.
         miraCard.LineUp.Nudge!(LineUpAxis.Forward, 1, true);
         var nudged = two.Until(() => aria.Plugin.Tools.LineUpWith("Mira Sol")?.View.Forward == -0.1f, 6000);
         two.Live(300);
@@ -349,7 +329,6 @@ internal static unsafe partial class PairingChecks
         Check(FormattableString.Invariant($"line up, two screens: Mira nudges; Aria's screen draws Mira 10 cm behind her ({onAria.Z:F3}); the boxes now carry the record (kinds [{string.Join(",", seenAfter)}])"),
             nudged && MathF.Abs(onAria.Z + 0.1f) < 1e-3f && seenAfter.Contains(LineUpWire.Kind) && !seenAfter.Contains(IntimateWire.Kind));
 
-        // Mira lets go: Aria's screen lets go too.
         miraCard.LineUp.Toggle!();
         var letGo = two.Until(() => aria.Plugin.Tools.LineUpWith("Mira Sol") is { On: false, Showing: false }, 6000);
         two.Live(100);
@@ -358,7 +337,6 @@ internal static unsafe partial class PairingChecks
         Check(FormattableString.Invariant($"line up, two screens: Mira lets go; Aria's screen lets go too (\"{ariaCard.ToolNote}\"), Mira drawn where the game has her again ({home.Z:F3})"),
             letGo && ariaCard.ToolNote == "Mira let go." && MathF.Abs(home.Z - 1.5f) < 1e-3f);
 
-        // Aria lines up again and then switches Entwine off: her screen lets go at once, and Mira's lets go too.
         ariaCard.LineUp.Toggle!();
         var again = two.Until(() => mira.Plugin.Tools.LineUpWith("Aria Vale") is { On: true, Weight: 1f }, 6000);
         aria.Config.Enabled = false;
@@ -368,7 +346,6 @@ internal static unsafe partial class PairingChecks
         Check($"line up, two screens: Aria lines up again ({again}) and switches Entwine off: Mira's screen lets go too (\"{mira.Plugin.Tools.ViewOf(mira.Plugin.Tools.Who()).ToolNote}\")",
             again && offThere && aria.Plugin.Tools.LineUpWith("Mira Sol") is { On: false });
 
-        // Off on both, nothing changed since: some time later (30 s, here 3 s) neither screen tells or reads for it.
         var quietFor = PairService.ToolsQuiet;
         PairService.ToolsQuiet = TimeSpan.FromSeconds(3);
         try
@@ -385,11 +362,7 @@ internal static unsafe partial class PairingChecks
         }
     }
 
-    /// <summary>
-    /// Two paired plugins; the line-up was used with many nudges and let go, then Mira's plugin starts anew (a
-    /// reload) while Aria's goes on, and Mira presses Line up before her screen heard anything of Aria's. Aria's
-    /// screen follows, and both stay lined up.
-    /// </summary>
+    /// <summary> Two paired plugins; the line-up was used with many nudges and let go. </summary>
     private static void LineUpRestart()
     {
         var log = new List<string>();
@@ -418,7 +391,6 @@ internal static unsafe partial class PairingChecks
             var ready = paired && two.Until(() => two.AriaMira.Member.Source == SetupSource.Pair && two.MiraAria.Member.Source == SetupSource.Pair, 8000);
             var aria = two.Aria.Plugin.Tools;
 
-            // When Aria's box for Mira is written, as the mailbox sees it.
             var toMira = PairCrypto.LiveAddress((two.Aria.Config.Links ?? []).First(l => l.Identity == two.Mira.Identity).SecretBytes() ?? [], two.Aria.Identity);
             long ariaWrote = 0;
             two.Aria.Mailbox.PutAnswer = (kind, address) =>
@@ -428,7 +400,6 @@ internal static unsafe partial class PairingChecks
                 return null;
             };
 
-            // Aria lines up, nudges 30 times and lets go: her change number is far ahead of anything a new plugin counts.
             aria.ViewOf(aria.Who()).LineUp.Toggle!();
             var on = two.Until(() => two.Mira.Plugin.Tools.LineUpWith("Aria Vale") is { On: true }, 6000);
             for (var i = 0; i < 30; i++)
@@ -442,11 +413,8 @@ internal static unsafe partial class PairingChecks
             var off = two.Until(() => two.Mira.Plugin.Tools.LineUpWith("Aria Vale") is { On: false, Showing: false }, 6000);
             var ariaRev = aria.LineUpWith("Mira Sol")?.Rev ?? 0;
 
-            // Aria's box is written every second for a few seconds after a change; once it has not been for 3.3 s, what
-            // it says is too old for a screen to take.
             var quiet = two.Until(() => Environment.TickCount64 - Interlocked.Read(ref ariaWrote) >= 3300, 12000);
 
-            // Mira's plugin starts anew and she presses Line up as soon as her card lets her.
             two.RestartMira();
             var mira = two.Mira.Plugin.Tools;
             var may = two.Until(() => mira.ViewOf(mira.Who()).LineUp.May, 3000);
@@ -456,12 +424,9 @@ internal static unsafe partial class PairingChecks
             var tookMs = Environment.TickCount64 - pressedAt;
             var ariaCard = aria.ViewOf(aria.Who());
 
-            // For 13 s more, with the box written again every second while it is on.
             var stayed = two.Until(() => aria.LineUpWith("Mira Sol") is not { On: true } || mira.LineUpWith("Aria Vale") is not { On: true }, 13000) == false;
             var (a, m) = (aria.LineUpWith("Mira Sol"), mira.LineUpWith("Aria Vale"));
 
-            // Which screen saw that the two counted apart depends on whose box was read first: Aria's (Mira's
-            // plugin started anew, her press taken) or Mira's (Aria's older word heard, the press kept). One of them, once.
             string[] said;
             lock (log)
                 said = log.Where(l => l.Contains("started anew", StringComparison.Ordinal) || l.Contains("first word", StringComparison.Ordinal)).ToArray();

@@ -13,12 +13,7 @@ internal enum CryptoSource
     None,
 }
 
-/// <summary>
-/// Whether pairing uses this computer's own key exchange and box lock, or Entwine's (<see cref="P256"/>,
-/// <see cref="OwnGcm"/>). Each is decided the first time it is needed, by checking the system's against known answers
-/// and against Entwine's own, and said once in the log. Under Wine the system's key exchange is not even tried: Wine
-/// has none that .NET can use, and some of its missing pieces stop the program instead of failing politely.
-/// </summary>
+/// <summary> Whether pairing uses this computer's own key exchange and box lock, or Entwine's (<see cref="P256"/>, <see cref="OwnGcm"/>). </summary>
 internal static class SystemCrypto
 {
     /// <summary> For the checks: this computer acts as one whose system has neither, as a Linux player's does. </summary>
@@ -32,7 +27,7 @@ internal static class SystemCrypto
     private static bool? ownCipher;
     private static bool hashesChecked;
 
-    /// <summary> Who makes the pairing keys. Decided on the first call, which is the first press of Pair or yes to a request. </summary>
+    /// <summary> Who makes the pairing keys. </summary>
     public static CryptoSource Keys
     {
         get
@@ -45,7 +40,7 @@ internal static class SystemCrypto
         }
     }
 
-    /// <summary> True when Entwine's own lock is used for the boxes. Decided on the first box. </summary>
+    /// <summary> True when Entwine's own lock is used for the boxes. </summary>
     public static bool OwnCipher
     {
         get
@@ -105,7 +100,6 @@ internal static class SystemCrypto
         CheckHashes();
         var ownWorks = OwnGcm.SelfCheck();
 
-        // With neither working, the system's is still tried: its failures then reach the log box by box.
         return Choose(CipherName, SystemCipherProblem(ownWorks), ownWorks) == CryptoSource.Own;
     }
 
@@ -127,10 +121,7 @@ internal static class SystemCrypto
         return CryptoSource.None;
     }
 
-    /// <summary>
-    /// What is wrong with the system's key exchange, or null when nothing is: it makes two keys and agrees both ways,
-    /// and where Entwine's own works, the two read each other's keys and agree with each other.
-    /// </summary>
+    /// <summary> What is wrong with the system's key exchange, or null when nothing is. </summary>
     internal static string? SystemKeysProblem(bool ownWorks)
     {
         try
@@ -142,8 +133,6 @@ internal static class SystemCrypto
             if (shared.Length != 32 || !shared.AsSpan().SequenceEqual(PairKey.SystemAgree(b, publicA)))
                 return $"this computer's {KeysName} gives wrong answers";
 
-            // Agreeing with itself, the system's is kept even where Entwine's own reads it differently: every other
-            // player's computer uses its system's, so that is the one to match. The difference only goes in the log.
             if (ownWorks)
             {
                 var own = P256.NewScalar();
@@ -161,10 +150,7 @@ internal static class SystemCrypto
         }
     }
 
-    /// <summary>
-    /// What is wrong with the system's AES-GCM, or null when nothing is: the known answers of <see cref="OwnGcm"/>
-    /// both ways, and where Entwine's own works, the same bytes as it for a box of random bytes.
-    /// </summary>
+    /// <summary> What is wrong with the system's AES-GCM, or null when nothing is. </summary>
     internal static string? SystemCipherProblem(bool ownWorks)
     {
         try
@@ -198,10 +184,7 @@ internal static class SystemCrypto
         }
     }
 
-    /// <summary>
-    /// Checks the hashes pairing leans on against known answers, once, and says how it went. There is no stand-in for
-    /// them: Wine has had its own for years. The line is there so a log shows it, should a computer ever get them wrong.
-    /// </summary>
+    /// <summary> Checks the hashes pairing leans on against known answers, once, and says how it went. </summary>
     private static void CheckHashes()
     {
         if (hashesChecked)
@@ -222,7 +205,6 @@ internal static class SystemCrypto
             }
         }
 
-        // FIPS 180-4's example "abc", RFC 4231 test cases 1 and 2, RFC 5869 test case 1.
         Check("SHA-256", () => Convert.ToHexStringLower(SHA256.HashData("abc"u8)) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         Check("HMAC-SHA256", () =>
             Convert.ToHexStringLower(HMACSHA256.HashData(Enumerable(20, 0x0b), "Hi There"u8)) == "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
@@ -247,10 +229,7 @@ internal static class SystemCrypto
         return bytes;
     }
 
-    /// <summary>
-    /// "Wine" and its version when the game runs under Wine (Linux, the Steam Deck, a Mac), otherwise null. Wine's own
-    /// ntdll says so; Windows' has no such function.
-    /// </summary>
+    /// <summary> "Wine" and its version when the game runs under Wine (Linux, the Steam Deck, a Mac), otherwise null. </summary>
     internal static unsafe string? WineVersion()
     {
         try
