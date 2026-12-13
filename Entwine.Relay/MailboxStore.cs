@@ -91,6 +91,18 @@ public sealed class MailboxStore
             return Boxes(kind).Count;
     }
 
+    /// <summary> How many bytes the boxes of a kind hold together. </summary>
+    public long Bytes(BoxKind kind)
+    {
+        lock (gate)
+        {
+            long bytes = 0;
+            foreach (var entry in Boxes(kind).Values)
+                bytes += entry.Data.Length;
+            return bytes;
+        }
+    }
+
     /// <summary> An address is 32 lowercase hex digits: half of a hash, which is all a client ever shows of what it stands for. </summary>
     public static bool IsAddress(string? id)
     {
@@ -302,8 +314,8 @@ public sealed class MailboxStore
 
     private const uint FileMark = 0x31584245; // "EBX1"
 
-    /// <summary> Writes the setup boxes to a file, unless nothing was written to them since the last time. </summary>
-    public void Save(string path)
+    /// <summary> Writes the setup boxes to a file, unless nothing was written to them since the last time. True when it wrote. </summary>
+    public bool Save(string path)
     {
         lock (saveGate)
         {
@@ -313,7 +325,7 @@ public sealed class MailboxStore
             {
                 upTo = changes;
                 if (upTo == savedChanges)
-                    return;
+                    return false;
 
                 boxes = box.ToArray();
             }
@@ -339,6 +351,7 @@ public sealed class MailboxStore
 
             File.Move(temporary, path, overwrite: true);
             savedChanges = upTo;
+            return true;
         }
     }
 

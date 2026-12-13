@@ -35,6 +35,7 @@ internal static class RelayTests
         Stopping(t);
         Quiet(t);
         LiveBoxes(t);
+        Numbers(t);
     }
 
     /// <summary> Live boxes: small, gone after seconds, never in the file, told with their age, and on an allowance of their own. </summary>
@@ -474,6 +475,123 @@ internal static class RelayTests
         t.Check("quiet: the mailbox says how it started", log.Contains("Mailbox started with 0 boxes"));
         t.Check("quiet: and nothing of anybody's boxes or tokens, and no trouble of its own, while requests go wrong in every way",
             !log.Contains(Id) && !log.Contains(Token) && !log.Contains("token-of-somebody-else") && !log.Contains(setup) && !log.Contains("exception", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary> The mailbox's own numbers: counted, read on their own port only, and with nobody's address, token or content in them. </summary>
+    private static void Numbers(T t)
+    {
+        t.Check("numbers: a request is sorted by what it is for",
+            Insights.Sort("GET", "/") == (Route.Hello, -1) && Insights.Sort("POST", "/v1/online") == (Route.Online, -1)
+            && Insights.Sort("PUT", $"/v1/live/{Id}") == (Route.Put, (int)BoxKind.Live) && Insights.Sort("POST", "/v1/meet/read") == (Route.Read, (int)BoxKind.Meet)
+            && Insights.Sort("GET", $"/v1/box/{Id}") == (Route.Other, -1) && Insights.Sort("PUT", $"/v1/else/{Id}") == (Route.Other, -1)
+            && Insights.Sort("PUT", $"/v1/box/{Id}/more") == (Route.Other, -1) && Insights.Sort("GET", "/metrics") == (Route.Other, -1));
+        t.Check("numbers: only a plain version number is taken from what a caller calls itself",
+            Insights.VersionOf("Entwine/1.3.0.0") == "1.3.0.0" && Insights.VersionOf("Entwine/1.3.0.0 (extra)") == "1.3.0.0" && Insights.VersionOf("Entwine/test") == "other"
+            && Insights.VersionOf("Entwine/1..2") == "other" && Insights.VersionOf("Entwine/1.2.3.4.5") == "other" && Insights.VersionOf("Entwine/1.2\"}") == "other"
+            && Insights.VersionOf("curl/8.0") == "other" && Insights.VersionOf(null) == "other" && Insights.VersionOf("Entwine/" + new string('1', 40)) == "other");
+
+        var many = new Insights();
+        for (var i = 0; i < 100; i++)
+            many.CheckIn($"Entwine/9.{i}");
+        var versions = many.Write(new MailboxStore(), new Presence(), 0).Split('\n').Count(line => line.StartsWith("entwine_checkins_total{", StringComparison.Ordinal));
+        t.Check($"numbers: no more than {Insights.MostVersions} versions are told apart, the rest count as other ({versions} lines)", versions == Insights.MostVersions + 1);
+
+        int port;
+        using (var free = new TcpListener(IPAddress.Loopback, 0))
+        {
+            free.Start();
+            port = ((IPEndPoint)free.LocalEndpoint).Port;
+        }
+
+        const string setup = "secret-setup-contents";
+        const string first = "11111111111111111111111111111111", second = "22222222222222222222222222222222", third = "33333333333333333333333333333333";
+        var store = new MailboxStore();
+        var app = RelayApp.Build(["--urls", $"http://127.0.0.1:0;http://127.0.0.1:{port}"], store, null, null, insightsPort: port);
+        app.StartAsync().Wait();
+        try
+        {
+            using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First(url => new Uri(url).Port != port)) };
+            using var numbers = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+            string Read() => numbers.GetStringAsync(RelayApp.InsightsPath).Result;
+            int CheckIn(string token, string agent, bool gone = false)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/online") { Content = Json(new { token, gone }) };
+                request.Headers.TryAddWithoutValidation("User-Agent", agent);
+                return Status(http.SendAsync(request).Result);
+            }
+
+            Status(http.GetAsync("/").Result);
+            Status(Put(http, "box", Id, Encoding.ASCII.GetBytes(setup)));
+            Status(Put(http, "box", Id, [1], "token-of-somebody-else!!"));
+            Status(http.PostAsync("/v1/box/read", Json(new { ids = new[] { Id } })).Result);
+            CheckIn(first, "Entwine/1.3.0.0");
+            CheckIn(second, "Entwine/1.3.0.0");
+            CheckIn(third, "Entwine/<b>\"}");
+            CheckIn(third, "Entwine/1.3.0.0", gone: true);
+
+            var waiting = http.PostAsync("/v1/live/read", Json(new { ids = new[] { Id }, wait = 20 }));
+            var held = Wait(() => store.Watching == 1);
+            var during = Read();
+            Status(Put(http, "live", Id, new byte[7]));
+            var woke = waiting.Wait(3000) && Status(waiting.Result) == 200;
+            var waitedOut = Status(http.PostAsync("/v1/meet/read", Json(new { ids = new[] { Id }, wait = 1 })).Result) == 200;
+
+            var text = string.Empty;
+            var counted = Wait(() =>
+            {
+                text = Read();
+                return text.Contains("entwine_held_reads_ended_total{kind=\"meet\",why=\"waited\"} 1\n");
+            });
+
+            bool Has(string line) => text.Contains(line + "\n", StringComparison.Ordinal);
+            t.Check("numbers: who is online, by version, with a made-up version as other and a goodbye not counted",
+                counted && Has("entwine_online 2") && Has("entwine_checkins_total{version=\"1.3.0.0\"} 2") && Has("entwine_checkins_total{version=\"other\"} 1"));
+            t.Check("numbers: requests by what they were for and how they were answered",
+                Has("entwine_requests_total{route=\"hello\",code=\"200\"} 1") && Has("entwine_requests_total{route=\"put\",kind=\"box\",code=\"200\"} 1")
+                && Has("entwine_requests_total{route=\"put\",kind=\"box\",code=\"403\"} 1") && Has("entwine_requests_total{route=\"read\",kind=\"box\",code=\"200\"} 1")
+                && Has("entwine_requests_total{route=\"online\",code=\"200\"} 4") && Has("entwine_requests_total{route=\"put\",kind=\"live\",code=\"200\"} 1"));
+            t.Check("numbers: the boxes held and the bytes in and out",
+                Has("entwine_boxes{kind=\"box\"} 1") && Has($"entwine_box_bytes{{kind=\"box\"}} {setup.Length}") && Has($"entwine_bytes_in_total{{kind=\"box\"}} {setup.Length}")
+                && Has($"entwine_bytes_out_total{{kind=\"box\"}} {setup.Length}") && Has("entwine_bytes_in_total{kind=\"live\"} 7") && Has("entwine_bytes_out_total{kind=\"live\"} 7")
+                && Has($"entwine_boxes_room{{kind=\"box\"}} {MailboxStore.DefaultBox.MaxEntries}"));
+            t.Check("numbers: held reads, while one is held and by how each ended, and their time is not counted as a request's",
+                held && woke && waitedOut && during.Contains("entwine_held_reads 1\n") && Has("entwine_held_reads 0")
+                && Has("entwine_held_reads_ended_total{kind=\"live\",why=\"written\"} 1") && Has("entwine_held_reads_ended_total{kind=\"live\",why=\"waited\"} 0")
+                && Has("entwine_request_seconds_count{route=\"read\"} 1") && Has("entwine_request_seconds_bucket{route=\"read\",le=\"+Inf\"} 1"));
+
+            var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            var shape = new System.Text.RegularExpressions.Regex("^[a-z_]+(\\{[a-z]+=\"[A-Za-z0-9.+]*\"(,[a-z]+=\"[A-Za-z0-9.+]*\")*\\})? -?[0-9][0-9.E+-]*$");
+            var odd = lines.Where(line => !line.StartsWith("# ", StringComparison.Ordinal) && !shape.IsMatch(line)).ToArray();
+            t.Check($"numbers: every line is a name, plain labels and a number ({lines.Length} lines{(odd.Length > 0 ? ", odd: " + odd[0] : string.Empty)})", lines.Length > 60 && odd.Length == 0);
+            t.Check("numbers: nobody's address, token, content or internet address is in them",
+                !text.Contains(Id) && !text.Contains(Token) && !text.Contains(first) && !text.Contains(third) && !text.Contains(setup) && !text.Contains("127.0.0.1") && !text.Contains("<b>"));
+
+            var before = text;
+            Read();
+            Read();
+            var after = Read();
+            string Requests(string all) => string.Join('\n', all.Split('\n').Where(line => line.StartsWith("entwine_requests_total", StringComparison.Ordinal)));
+            var outside = Status(http.GetAsync(RelayApp.InsightsPath).Result);
+            var mailboxThere = Status(numbers.GetAsync("/").Result);
+            var writeThere = Status(Put(numbers, "box", second, [1]));
+            t.Check($"numbers: read on their own port only, where nothing else answers, and reading them is not counted ({outside}, {mailboxThere}, {writeThere})",
+                outside == 404 && mailboxThere == 404 && writeThere == 404 && Requests(before) == Requests(after) && store.Count(BoxKind.Box) == 1);
+        }
+        finally
+        {
+            Stop(app);
+        }
+
+        var plain = Start();
+        try
+        {
+            using var http = Client(plain);
+            t.Check("numbers: a mailbox that was given no port for them hands them out nowhere", Status(http.GetAsync(RelayApp.InsightsPath).Result) == 404);
+        }
+        finally
+        {
+            Stop(plain);
+        }
     }
 
     /// <summary> A new real server on this computer, on a port of its own choosing, with no data file. </summary>

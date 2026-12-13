@@ -85,6 +85,10 @@ public static class RelayApp
     private static readonly object CallerItem = new();
     private static readonly object CallerKeyItem = new();
     private static readonly object LiveItem = new();
+    private static readonly object HeldItem = new();
+
+    /// <summary> Where the numbers are read, on their own port only. </summary>
+    public const string InsightsPath = "/metrics";
 
     /// <summary> The most a check-in may carry: a token and a word. </summary>
     private const int MaxOnlineBytes = 256;
@@ -150,7 +154,7 @@ public static class RelayApp
     }
 
     /// <summary> Sets the mailbox up. </summary>
-    public static WebApplication Build(string[] args, MailboxStore? store = null, string? dataFile = null, string? trustProxy = null, Presence? presence = null)
+    public static WebApplication Build(string[] args, MailboxStore? store = null, string? dataFile = null, string? trustProxy = null, Presence? presence = null, Insights? insights = null, int insightsPort = 0)
     {
         var builder = WebApplication.CreateBuilder(args);
         builder.Logging.ClearProviders();
@@ -166,6 +170,7 @@ public static class RelayApp
 
         store ??= new MailboxStore();
         presence ??= new Presence();
+        insights ??= new Insights();
         builder.Services.AddSingleton(store);
         var app = builder.Build();
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LogCategory);
@@ -174,8 +179,33 @@ public static class RelayApp
         var believed = TrustedProxy(trustProxy, log);
         var buckets = new ConcurrentDictionary<string, Bucket>(StringComparer.Ordinal);
 
+        if (insightsPort > 0)
+        {
+            log.LogInformation("The mailbox's numbers are read at port {Port}, {Path}", insightsPort, InsightsPath);
+            app.Use(async (context, next) =>
+            {
+                if (context.Connection.LocalPort != insightsPort)
+                {
+                    await next(context);
+                    return;
+                }
+
+                if (!HttpMethods.IsGet(context.Request.Method) || context.Request.Path.Value != InsightsPath)
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return;
+                }
+
+                context.Response.ContentType = "text/plain; version=0.0.4; charset=utf-8";
+                context.Response.Headers.CacheControl = "no-store";
+                await context.Response.WriteAsync(insights.Write(store, presence, buckets.Count), context.RequestAborted);
+            });
+        }
+
         app.Use(async (context, next) =>
         {
+            var began = System.Diagnostics.Stopwatch.GetTimestamp();
+            var (route, sort) = Insights.Sort(context.Request.Method, context.Request.Path.Value);
             var caller = Caller(context, believed);
             var bucket = buckets.GetOrAdd(caller, static _ => new Bucket());
 
@@ -199,6 +229,7 @@ public static class RelayApp
             {
                 context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
                 context.Response.Headers.RetryAfter = "5";
+                insights.Request(route, sort, StatusCodes.Status429TooManyRequests, System.Diagnostics.Stopwatch.GetElapsedTime(began), held: false);
                 return;
             }
 
@@ -207,14 +238,23 @@ public static class RelayApp
             context.Items[LiveItem] = live;
             context.Response.Headers.CacheControl = "no-store";
             context.Response.Headers.XContentTypeOptions = "nosniff";
+            var failed = false;
             try
             {
                 await next(context);
+            }
+            catch
+            {
+                failed = true;
+                throw;
             }
             finally
             {
                 lock (bucket)
                     bucket.InFlight--;
+
+                var code = context.RequestAborted.IsCancellationRequested ? 499 : failed ? StatusCodes.Status500InternalServerError : context.Response.StatusCode;
+                insights.Request(route, sort, code, System.Diagnostics.Stopwatch.GetElapsedTime(began), held: context.Items.ContainsKey(HeldItem));
             }
         });
 
@@ -249,6 +289,8 @@ public static class RelayApp
 
             var caller = request.HttpContext.Items.TryGetValue(CallerKeyItem, out var key) && key is string name ? name : "unknown";
             var online = body.Gone ? presence.Gone(token, caller) : presence.Seen(token, caller);
+            if (!body.Gone)
+                insights.CheckIn(request.Headers.UserAgent.ToString());
             return Results.Json(new { online });
         });
 
@@ -283,6 +325,8 @@ public static class RelayApp
             var outcome = boxes.Put(which, id, buffer.AsSpan(0, read), token, out var tag, () => bucket.TryMake(which));
             if (outcome == PutOutcome.Full)
                 SayFull(which);
+            if (outcome == PutOutcome.Stored)
+                insights.In(which, read);
 
             return outcome switch
             {
@@ -316,7 +360,7 @@ public static class RelayApp
 
             var wait = Math.Clamp(body.Wait, 0, MaxWaitSeconds);
             if (wait == 0)
-                return Results.Json(Look(boxes, which, ids, have));
+                return Results.Json(Look(boxes, which, ids, have, insights));
 
             var bucket = BucketOf(request.HttpContext);
             bool holds;
@@ -328,15 +372,17 @@ public static class RelayApp
             }
 
             if (!holds)
-                return Results.Json(Look(boxes, which, ids, have));
+                return Results.Json(Look(boxes, which, ids, have, insights));
 
             try
             {
                 using var watch = boxes.WatchFor(which, ids);
-                var answer = Look(boxes, which, ids, have);
+                var answer = Look(boxes, which, ids, have, insights);
                 if (answer.Found.Count > 0 || watch == null)
                     return Results.Json(answer);
 
+                request.HttpContext.Items[HeldItem] = true;
+                var end = HeldEnd.Written;
                 using var ending = CancellationTokenSource.CreateLinkedTokenSource(request.HttpContext.RequestAborted, lifetime.ApplicationStopping);
                 try
                 {
@@ -344,14 +390,20 @@ public static class RelayApp
                 }
                 catch (TimeoutException)
                 {
+                    end = HeldEnd.WaitedOut;
                 }
                 catch (OperationCanceledException)
                 {
+                    end = HeldEnd.Left;
                     if (request.HttpContext.RequestAborted.IsCancellationRequested)
                         return Results.Empty;
                 }
+                finally
+                {
+                    insights.Held(which, end);
+                }
 
-                return Results.Json(Look(boxes, which, ids, have));
+                return Results.Json(Look(boxes, which, ids, have, insights));
             }
             finally
             {
@@ -363,6 +415,7 @@ public static class RelayApp
         if (!string.IsNullOrWhiteSpace(dataFile))
         {
             var loaded = store.Load(dataFile, out var problem);
+            insights.Loaded(loaded);
             if (problem == null)
                 log.LogInformation("Mailbox started with {Loaded} boxes from {File}", loaded, dataFile);
             else
@@ -385,7 +438,7 @@ public static class RelayApp
 
                 try
                 {
-                    store.Sweep();
+                    insights.RanOut(store.Sweep());
                     presence.Sweep();
 
                     foreach (var (caller, bucket) in buckets)
@@ -401,7 +454,7 @@ public static class RelayApp
                     if (!string.IsNullOrWhiteSpace(dataFile) && ++sinceSave >= 10)
                     {
                         sinceSave = 0;
-                        TrySave(store, dataFile, log);
+                        TrySave(store, dataFile, log, insights);
                     }
                 }
                 catch (Exception e)
@@ -414,16 +467,17 @@ public static class RelayApp
         lifetime.ApplicationStopping.Register(() =>
         {
             if (!string.IsNullOrWhiteSpace(dataFile))
-                TrySave(store, dataFile, log);
+                TrySave(store, dataFile, log, insights);
         });
 
         return app;
     }
 
     /// <summary> Looks into the boxes a read asks for: what is new to the client, and what is as it has it. </summary>
-    private static ReadResponse Look(MailboxStore boxes, BoxKind which, string[] ids, Dictionary<string, string> have)
+    private static ReadResponse Look(MailboxStore boxes, BoxKind which, string[] ids, Dictionary<string, string> have, Insights insights)
     {
         var answer = new ReadResponse();
+        long bytes = 0;
         foreach (var id in ids)
         {
             if (!boxes.TryGet(which, id, out var data, out var tag, out var age))
@@ -432,9 +486,14 @@ public static class RelayApp
             if (have.TryGetValue(id, out var known) && known == tag)
                 answer.Same.Add(id);
             else
+            {
                 answer.Found[id] = new FoundBox { Etag = tag, Data = Convert.ToBase64String(data), Age = which == BoxKind.Live ? (int)Math.Min(age.TotalMilliseconds, int.MaxValue) : null };
+                bytes += data.Length;
+            }
         }
 
+        if (bytes > 0)
+            insights.Out(which, bytes);
         return answer;
     }
 
@@ -492,14 +551,16 @@ public static class RelayApp
         }
     }
 
-    private static void TrySave(MailboxStore store, string file, ILogger logger)
+    private static void TrySave(MailboxStore store, string file, ILogger logger, Insights insights)
     {
         try
         {
-            store.Save(file);
+            if (store.Save(file))
+                insights.Saved(worked: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            insights.Saved(worked: false);
             logger.LogWarning("Could not write {File}: {Message}", file, e.Message);
         }
     }

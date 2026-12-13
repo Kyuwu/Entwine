@@ -66,6 +66,10 @@ services:
       # The caller's own address is the one Traefik wrote down. It is believed from Traefik only (its fixed
       # address on "web", pinned in Traefik's own compose), not from the other containers on that network.
       - ENTWINE_TRUST_PROXY=172.30.255.254
+      # Its own numbers (counts only, for the graphs in ./insights) on a second port. Traefik routes to 8080
+      # only, so they are not on the internet.
+      - ASPNETCORE_HTTP_PORTS=8080;9464
+      - ENTWINE_INSIGHTS_PORT=9464
     # The setup boxes are kept in /data/boxes.bin (ENTWINE_DATA, set in the Dockerfile).
     volumes:
       - relay-data:/data
