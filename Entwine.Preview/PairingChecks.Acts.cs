@@ -44,7 +44,7 @@ internal static partial class PairingChecks
 
             FakeCharacter Made(bool soft)
             {
-                var made = soft ? FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f) : FakeCharacter.WithPlug(Vector3.Zero, 0f);
+                var made = soft ? FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f) : FakeCharacter.WithPlug(Vector3.Zero, 0f, feet: true);
                 bodies.Add(made);
                 return made;
             }
@@ -233,6 +233,40 @@ internal static partial class PairingChecks
 
     private static int Count(List<string> notes, string text, int from = 0) => notes.Skip(from).Count(note => note.Contains(text, StringComparison.Ordinal));
 
+    /// <summary> A pet and a hold with a foot, played on both sides as a foot. </summary>
+    private static void FootActs(Two two)
+    {
+        var (aria, mira) = (two.Aria, two.Mira);
+        var place = "Left thigh";
+        var (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
+        var asked = aria.Deformer.AskAct(two.AriaHers.Member, false, two.AriaMira.Member, place, ActKind.Tap, two.Next(), Vector2.Zero, 0.25f, Vector2.Zero, Vector3.Zero, foot: true);
+        var here = two.Until(() => Count(aria.Notes, $"\"Left foot\" pets Mira Sol \"{place}\"", ariaNotes) > 0, 2500);
+        var there = two.Until(() => Count(mira.Notes, $"Aria Vale \"Left foot\" pets Mira Sol \"{place}\"", miraNotes) > 0, 2500);
+        var footThere = (Func<HandState?>)(() => two.MiraAria.Member.Runtime.Feet.FirstOrDefault(f => !f.IsRight));
+        var strokedThere = two.Until(() => footThere()?.Act is { Kind: ActKind.Tap, Phase: ActPhase.Stroke }, 2500);
+        var noHandThere = !two.MiraAria.Member.Runtime.Hands.Any(h => h.Act != null);
+        Check($"acts: a pet with a foot plays in the plugin of whoever does it ({asked}, {here})", asked && here);
+        Check($"acts: and in the other's as a foot, never a hand ({there}, strokes {strokedThere}, no hand {noHandThere})", there && strokedThere && noHandThere);
+        two.Live(3000);
+
+        (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
+        var hold = two.Next();
+        asked = aria.Deformer.AskAct(two.AriaHers.Member, false, two.AriaMira.Member, place, ActKind.Hold, hold, Vector2.Zero, 0f, Vector2.Zero, Vector3.Zero, foot: true);
+        var heldThere = false;
+        var leftThere = (Func<HandState?>)(() => two.MiraAria.Member.Runtime.Feet.FirstOrDefault(f => !f.IsRight));
+        two.Live(1500, () =>
+        {
+            aria.Deformer.HoldOn(two.AriaHers.Member, false, hold, Vector2.Zero, Vector3.Zero, foot: true);
+            heldThere |= leftThere()?.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held };
+        });
+        Check($"acts: a hold with a foot goes on in the other's plugin while it lasts ({heldThere})",
+            asked && heldThere && Count(mira.Notes, "Aria Vale \"Left foot\" takes hold of Mira Sol", miraNotes) > 0);
+        aria.Deformer.LetGo(two.AriaHers.Member, false, hold, foot: true);
+        Check("acts: let go, the foot's hold is over in both", two.Until(() => Count(mira.Notes, "Aria Vale \"Left foot\" lets go of Mira Sol", miraNotes) > 0, 2500)
+                                                              && Count(aria.Notes, "\"Left foot\" lets go of Mira Sol", ariaNotes) > 0);
+        two.Live(1500);
+    }
+
     private static void ActScenario()
     {
         using var two = new Two();
@@ -301,6 +335,8 @@ internal static partial class PairingChecks
         Check("acts: let go, it is over in both", two.Until(() => Count(mira.Notes, "Aria Vale \"Right hand\" lets go of Mira Sol \"Left upper arm\"", miraNotes) > 0, 2500)
                                                   && Count(aria.Notes, "lets go of Mira Sol \"Left upper arm\"", ariaNotes) > 0);
         two.Live(800);
+
+        FootActs(two);
 
         two.MiraAria.Character.Place(new Vector3(0f, 0f, -1.6f), 0f, 1f);
         two.Live(300);

@@ -436,6 +436,169 @@ internal static partial class EnteringTests
         InsideSample(t);
         InsideThrusts(t);
         InsideOldPath(t);
+        InsideSooner(t);
+        InsideNeck(t);
+        InsideLiveSkin(t);
+    }
+
+    /// <summary> A tube of skin round a body's penis chain at rest, as a model would have it: so wide to the sides, and so far above and below the chain's line. </summary>
+    private static ShaftSample? ShaftTube(FakeCharacter body, float half, float above, float below)
+    {
+        var bind = BustKit.Bind(body);
+        var joints = SurfaceRules.ShaftChain.Select(name => bind.TryGet(name, out var at) ? at : Vector3.Zero).ToArray();
+        const int round = 16, rings = 4;
+        var (skin, triangles) = (new List<SurfaceCloud.EdgeVertex>(), new List<int>());
+        for (var i = 0; i < joints.Length; i++)
+        {
+            var onward = i + 1 < joints.Length ? joints[i + 1] - joints[i] : joints[i] - joints[i - 1];
+            var side = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, onward));
+            for (var r = 0; r < rings; r++)
+            {
+                for (var k = 0; k < round; k++)
+                {
+                    var (sin, cos) = MathF.SinCos(k * 2f * MathF.PI / round);
+                    skin.Add(new SurfaceCloud.EdgeVertex(joints[i] + onward * (r / (float)rings) + side * (half * cos) + Vector3.UnitY * ((sin >= 0f ? above : below) * sin), [SurfaceRules.ShaftChain[i]], [1f]));
+                    var ring = i * rings + r;
+                    if (ring == 0)
+                        continue;
+
+                    var (a, b, c, d) = ((ring - 1) * round + k, (ring - 1) * round + (k + 1) % round, ring * round + k, ring * round + (k + 1) % round);
+                    triangles.AddRange([a, b, c, b, d, c]);
+                }
+            }
+        }
+
+        return ShaftSample.From(skin, triangles, bind);
+    }
+
+    /// <summary> A plug stood 10 cm into a made-up mouth for a while: what the mouth goes by. With <paramref name="taller"/> its skin was kept, and is so much taller than wide. </summary>
+    private static (float Skin, float By, float Wide, float Tall, Vector2 Off, float Jaw, bool Placed, bool In) PlayLiveSkin(float taller, bool live = true)
+    {
+        using var scene = new InsideScene(new InsideCase(InsideSocket.MouthMade, InsidePose.Standing, 1f, 0.20f, 6, 0.04f, 0f, 0f));
+        scene.World.Engine.SkinLive = live;
+        if (taller > 0f)
+        {
+            var half = scene.Usual;
+            scene.Plug.Owner.Surface = new BodySurface { ShaftSample = ShaftTube(scene.PlugBody, half, half * (2f * taller - 1f), half) };
+        }
+
+        scene.Put(0.30f);
+        scene.World.Run(20, InsideDt);
+        for (var k = 1; k <= 30; k++)
+        {
+            scene.Put(0.30f - 0.20f * DeformMath.SmoothStep(0f, 1f, k / 30f));
+            scene.World.Frame(InsideDt);
+        }
+
+        scene.World.Run(45, InsideDt);
+        var e = scene.Socket.Enter;
+        return (e.MouthSkin, e.MouthSkinBy, e.MouthSkinWide, e.MouthSkinTall, e.MouthSkinOff, e.MouthJawEased, scene.Plug.SkinPlaced, scene.In);
+    }
+
+    /// <summary> A plug whose skin was kept is fitted by the mouth as that skin lies this frame; one without, or with that switched off, as before. </summary>
+    private static void InsideLiveSkin(T t)
+    {
+        var (none, round, tall, off) = (PlayLiveSkin(0f), PlayLiveSkin(1f), PlayLiveSkin(1.3f), PlayLiveSkin(1.3f, live: false));
+        const float deg = MathF.PI / 180f;
+        t.Check($"inside, a plug in a mouth with none of its skin kept: the mouth goes by what was measured of it at rest (trust in its skin {none.Skin:F2}), and so it does with the skin kept but not followed ({off.Skin:F2}; the jaw {off.Jaw / deg:F1} deg against {none.Jaw / deg:F1})",
+            none.In && off.In && none.Skin == 0f && none.By == 0f && !none.Placed && off.Skin == 0f && off.By == 0f && MathF.Abs(off.Jaw - none.Jaw) < 0.01f * deg);
+        t.Check($"inside, with its skin kept, a round tube as thick as it was taken to be: the mouth follows the skin (trust {round.Skin:F2}; this far in it counts for {round.By:F2}) and finds it as wide and as tall as taken (x{round.Wide:F2} wide, x{round.Tall:F2} tall, its middle {round.Off.X:+0.00;-0.00}/{round.Off.Y:+0.00;-0.00} off the line)",
+            round.In && round.Placed && round.Skin > 0.99f && round.By > 0.5f && MathF.Abs(round.Wide - 1f) < 0.08f && MathF.Abs(round.Tall - 1f) < 0.05f && round.Off.Length() < 0.05f);
+        t.Check($"inside, with skin that stands 1.6 times as far above the line as beside it: the mouth finds it x{tall.Tall:F2} as tall as wide with its middle {tall.Off.Y:+0.00;-0.00} of its half width above the line, and opens the jaw further for it ({tall.Jaw / deg:F1} deg against {round.Jaw / deg:F1})",
+            tall.In && tall.Skin > 0.99f && MathF.Abs(tall.Tall - 1.3f) < 0.06f && MathF.Abs(tall.Off.Y - 0.3f) < 0.06f && MathF.Abs(tall.Off.X) < 0.05f && tall.Jaw > round.Jaw + 0.5f * deg);
+    }
+
+    /// <summary> How thick each bone of the scene's plug is shown now, of its own thickness. </summary>
+    private static float[] InsideThick(InsideScene scene)
+        => scene.Names.Select(name => { var scale = scene.PlugBody.Now(name, 0).Scale; return 0.5f * (MathF.Abs(scale.X) + MathF.Abs(scale.Y)) / scene.Girth; }).ToArray();
+
+    /// <summary> In a mouth a bone well past the lips is made thin over a moment, sooner than the distance rule has it; at the lips nothing changes for it. </summary>
+    private static void InsideSooner(T t)
+    {
+        using var scene = new InsideScene(new InsideCase(InsideSocket.MouthMade, InsidePose.Standing, 1f, 0.40f, 6, 0.08f, 0f, 0f));
+        var (sooner, thicker, lips, depths) = (0f, 0f, 0f, 0);
+        scene.Put(0.30f);
+        scene.World.Run(30, InsideDt);
+        for (var gap = 0.30f; gap >= 0.02f; gap -= 0.004f)
+        {
+            scene.Put(gap);
+            scene.World.Run(12, InsideDt);
+            if (!scene.In)
+                continue;
+
+            var (settled, settledLips) = (InsideThick(scene), scene.Measure().AtOpening);
+            scene.Plug.Solver.EaseThin(false, 0f);
+            scene.World.Frame(1e-4f);
+            var (slow, slowLips) = (InsideThick(scene), scene.Measure().AtOpening);
+            for (var i = 0; i < slow.Length; i++)
+                (sooner, thicker) = (MathF.Max(sooner, slow[i] - settled[i]), MathF.Max(thicker, settled[i] - slow[i]));
+            lips = MathF.Max(lips, MathF.Abs(settledLips - slowLips));
+            depths++;
+        }
+
+        t.Check($"inside, a plug pushed into a mouth step by step ({depths} depths): a bone well past the lips is made thin sooner than by how far in it is alone, by up to {sooner:F2} of its thickness; none is thicker for it (at most {thicker:F3}), and where it passes the lips it is as thick either way (at most {lips:F3} apart)",
+            depths > 20 && sooner > 0.02f && thicker < 0.005f && lips < 0.005f);
+    }
+
+    /// <summary> A ring of skin so far round the line of a body's neck, as a model would have it on the neck bone. </summary>
+    private static NeckSample? NeckRing(FakeCharacter body, float radius)
+    {
+        var bind = BustKit.Bind(body);
+        if (!bind.TryGet(NeckSample.Bone, out var neck) || !bind.TryGet("j_kao", out var head))
+            return null;
+
+        var along = Vector3.Normalize(head - neck);
+        var side = Vector3.Normalize(Vector3.Cross(along, MathF.Abs(along.Z) < 0.9f ? Vector3.UnitZ : Vector3.UnitX));
+        var front = Vector3.Cross(side, along);
+        var skin = new List<SurfaceCloud.EdgeVertex>();
+        for (var ring = -6; ring <= 8; ring++)
+        {
+            for (var k = 0; k < 32; k++)
+            {
+                var angle = k * MathF.PI / 16f;
+                skin.Add(new SurfaceCloud.EdgeVertex(neck + along * (0.01f * ring) + (side * MathF.Cos(angle) + front * MathF.Sin(angle)) * radius, [NeckSample.Bone], [1f]));
+            }
+        }
+
+        return NeckSample.From(skin, bind);
+    }
+
+    /// <summary> A long thick plug stood deep in a made-up mouth for a second, with a ring of skin so far round the neck kept for the body (0: none). </summary>
+    private static (float[] Thick, float AtLips, float Crossed, float Near, bool In) PlayNeck(float ring)
+    {
+        using var scene = new InsideScene(new InsideCase(InsideSocket.MouthMade, InsidePose.Standing, 1f, 0.40f, 6, 0.08f, 0f, 0f));
+        if (ring > 0f)
+            scene.Socket.Owner.Surface = new BodySurface { NeckSample = NeckRing(scene.Body, ring) };
+
+        scene.Put(0.30f);
+        scene.World.Run(20, InsideDt);
+        for (var k = 1; k <= 30; k++)
+        {
+            scene.Put(0.30f - 0.24f * DeformMath.SmoothStep(0f, 1f, k / 30f));
+            scene.World.Frame(InsideDt);
+        }
+
+        scene.World.Run(30, InsideDt);
+        var m = scene.Measure();
+        var metres = scene.Plug.Owner.Editor is { } editor ? editor.WorldPerModel : 1f;
+        var near = scene.Plug.Solver.SkinNear.Take(scene.Names.Length).Where(v => v > 0f).DefaultIfEmpty(0f).Min() * metres;
+        return (InsideThick(scene), m.AtOpening, m.Crossed, near, scene.In);
+    }
+
+    /// <summary> The neck's own skin, where it was kept, is how much room a plug has in it: nearer skin makes the bones in the neck thinner, and none of that reaches the lips. </summary>
+    private static void InsideNeck(T t)
+    {
+        var (none, wide, narrow) = (PlayNeck(0f), PlayNeck(0.20f), PlayNeck(0.03f));
+        var n = none.Thick.Length;
+        var same = Enumerable.Range(0, n).Max(i => MathF.Abs(wide.Thick[i] - none.Thick[i]));
+        var thinner = Enumerable.Range(0, n).Max(i => wide.Thick[i] - narrow.Thick[i]);
+        var thicker = Enumerable.Range(0, n).Max(i => narrow.Thick[i] - wide.Thick[i]);
+        var atLips = (int)(none.Crossed / (0.40f / 6));
+        var first = Enumerable.Range(0, n).Where(i => wide.Thick[i] - narrow.Thick[i] > 0.01f).DefaultIfEmpty(-1).First();
+        t.Check($"inside, a plug deep in a mouth whose neck skin was kept: with that skin 20 cm from the neck's line it is shown as with none kept (at most {same:F3} apart); with it 3 cm from the line (found {narrow.Near * 100f:F1} cm from the plug's line at the nearest) the bones in the neck are thinner, by up to {thinner:F2}, and none is thicker",
+            none.In && wide.In && narrow.In && same < 0.005f && thinner > 0.05f && thicker < 0.005f && narrow.Near is > 0.005f and < 0.035f && none.Near == 0f);
+        t.Check($"inside: that reaches no bone at the lips: the first it makes thinner is bone {first + 1}, the lips are on bone {atLips + 1}, and there it is as thick as before ({narrow.AtLips:F3} against {wide.AtLips:F3})",
+            first >= atLips + 2 && MathF.Abs(narrow.AtLips - wide.AtLips) < 0.005f);
     }
 
     /// <summary> A sample of the sweep: nothing more than 5 mm outside the body past the opening, and as thick as it is where it passes the opening. </summary>
@@ -444,8 +607,8 @@ internal static partial class EnteringTests
         var clock = Stopwatch.StartNew();
         var all = InsideCases().Count();
         var row = new InsideRow();
-        var (thinnest, thickest, moving) = (1f, 1f, float.MinValue);
-        var (thinCase, movingCase) = (default(InsideCase), default(InsideCase));
+        var (thinnest, thickest, moving, lipsThinnest) = (1f, 1f, float.MinValue, 1f);
+        var (thinCase, movingCase, lipsCase) = (default(InsideCase), default(InsideCase), default(InsideCase));
         foreach (var c in InsideCases(InsideEvery))
         {
             var r = PlayInside(c);
@@ -453,9 +616,17 @@ internal static partial class EnteringTests
             if (!r.Went)
                 continue;
 
-            if (MathF.Abs(r.AtOpening - 1f) > MathF.Max(MathF.Abs(thinnest - 1f), MathF.Abs(thickest - 1f)))
-                thinCase = c;
-            (thinnest, thickest) = (MathF.Min(thinnest, r.AtOpening), MathF.Max(thickest, r.AtOpening));
+            if (c.Socket is InsideSocket.MouthMade or InsideSocket.MouthGame && r.AtOpening < 1f)
+            {
+                if (r.AtOpening < lipsThinnest)
+                    (lipsThinnest, lipsCase) = (r.AtOpening, c);
+            }
+            else
+            {
+                if (MathF.Abs(r.AtOpening - 1f) > MathF.Max(MathF.Abs(thinnest - 1f), MathF.Abs(thickest - 1f)))
+                    thinCase = c;
+                (thinnest, thickest) = (MathF.Min(thinnest, r.AtOpening), MathF.Max(thickest, r.AtOpening));
+            }
             if (r.MovingCentre > moving)
                 (moving, movingCase) = (r.MovingCentre, c);
         }
@@ -464,6 +635,8 @@ internal static partial class EnteringTests
         t.Check($"{sample}: once settled no plug's middle is more than 5 mm outside the body past the opening (worst {row.Line * 100f:F1} cm: {row.LineCase})", row.In > row.Cases / 2 && row.LineOut == 0);
         t.Check($"inside: nor its skin, as thick as it was left (worst {row.Skin * 100f:F1} cm: {row.SkinCase})", row.SkinOut == 0);
         t.Check($"inside: where it passes the opening it is as thick as it is ({thinnest:F3} to {thickest:F3} of that{(thinnest == 1f && thickest == 1f ? string.Empty : $"; furthest off: {thinCase}")})", thinnest > 0.99f && thickest < 1.01f);
+        t.Check($"inside: but for a mouth that does not open so wide: there it is shown thinner where it passes the lips, {LinkEngine.MouthFitLeast:F1} of its thickness at the least (thinnest {lipsThinnest:F3}: {lipsCase})",
+            lipsThinnest > LinkEngine.MouthFitLeast - 0.01f);
         t.Check($"inside: and on the way in its middle is never more than 1.5 cm outside (worst {moving * 100f:F1} cm: {movingCase})", moving < 0.015f);
     }
 

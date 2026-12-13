@@ -223,7 +223,7 @@ internal sealed class PairService : IDisposable
             if (!act.FromOwnPlayer || Named(act.TargetIndex, act.TargetId) is not { Length: > 0 } target)
                 continue;
 
-            work.Did(new LiveOut(act.Serial, act.Right, act.Kind, target, act.Place, act.On, act.Strength, act.Way, act.Pull, act.Watched, act.Strokes));
+            work.Did(new LiveOut(act.Serial, act.Right, act.Kind, target, act.Place, act.On, act.Strength, act.Way, act.Pull, act.Watched, act.Strokes, act.Foot));
         }
 
         liveIn.Clear();
@@ -565,7 +565,7 @@ internal sealed class PairService : IDisposable
                 return NotShown(act, "the one it is done to is not in sight");
         }
 
-        return deformer.AskFrom(from.ObjectIndex, from.GameObjectId, act.Right, toMe, target.ObjectIndex, target.GameObjectId, act.Place, act.Kind, act.Serial, act.On, act.Strength, act.Way, act.Pull, act.Ended, act.Strokes, out var why)
+        return deformer.AskFrom(from.ObjectIndex, from.GameObjectId, act.Right, toMe, target.ObjectIndex, target.GameObjectId, act.Place, act.Kind, act.Serial, act.On, act.Strength, act.Way, act.Pull, act.Ended, act.Strokes, out var why, act.Foot)
                || NotShown(act, why);
     }
 

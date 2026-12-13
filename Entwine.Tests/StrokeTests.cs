@@ -21,6 +21,7 @@ internal static class StrokeTests
         AStroke(t);
         TwoHands(t);
         AHold(t);
+        ToTheEnd(t);
         NotForEveryone(t);
         InASocket(t);
         WhatTravels(t);
@@ -483,6 +484,76 @@ internal static class StrokeTests
             && FingersRound(rb, spot) >= 3 && FingersRound(lb, spot) >= 3 && Inside(rb, spot) < 0.0015f && Inside(lb, spot) < 0.0015f);
         (right.Asked, left.Asked) = (null, null);
         world.Run(200);
+    }
+
+    /// <summary> A long, thick shaft whose skin was measured: as the game's own measure gave it, round each bone and past the last. </summary>
+    private static BodySurface MeasuredShaft()
+    {
+        var surface = new BodySurface();
+        float[] round = [0.025f, 0.025f, 0.023f, 0.025f, 0.026f, 0.024f];
+        for (var i = 0; i < 6; i++)
+            surface.SetShaft(SurfaceRules.ShaftChain[i], round[i]);
+        (surface.ShaftTip, surface.ShaftTipRound) = (0.046f, 0.019f);
+        return surface;
+    }
+
+    /// <summary> Where a shaft's skin was measured, a hand goes to where the skin ends, and lies on it there. </summary>
+    private static void ToTheEnd(T t)
+    {
+        const float girth = 1.3f, longer = 1.7f, lastBone = 0.025f * 5f * longer;
+        using var owner = Owner(new Vector3(0f, 0f, 0.55f), 180f, girth);
+        LongerChain(owner, longer);
+        using var actor = Actor(Vector3.Zero, 0f);
+        var (world, a, b) = Scene(actor, owner);
+        var spot = Shaft(b);
+        var guessed = spot.ShaftLength;
+        b.Surface = MeasuredShaft();
+        world.Run(2);
+        var end = spot.ShaftLength;
+        var thickest = 0f;
+        for (var i = 0; i < spot.ShaftCount; i++)
+            thickest = MathF.Max(thickest, spot.ShaftRadius[i]);
+        t.Check($"end: the place ends where the skin does, {(end - lastBone) * 100f:F1} cm past the last bone for 4.6 measured (a guess gave {(guessed - lastBone) * 100f:F1}), and is narrower there ({spot.ShaftRadius[spot.ShaftCount - 1] * 1000f:F0} mm) than at its thickest ({thickest * 1000f:F0} mm)",
+            MathF.Abs(end - lastBone - 0.046f) < 0.002f && spot.ShaftRadius[spot.ShaftCount - 1] < thickest - 0.004f && thickest < 0.026f * girth + 0.002f);
+
+        var (right, left) = (HandOf(a, true), HandOf(a, false));
+        var width = LinkEngine.HandWidth(right);
+        var one = Ask(b, spot.Setup.Name, ActKind.Hold, new Vector2(0f, 0.5f));
+        right.Asked = one;
+        for (var frame = 0; frame < 120; frame++)
+        {
+            one.Quiet = 0f;
+            world.Frame();
+        }
+
+        var body = new HandBody(actor, "r");
+        var at = PalmAlong(body, spot);
+        var middle = (body.Palm[0] + body.Palm[1] + body.Palm[2] + body.Palm[3]) * 0.25f;
+        var here = LinkEngine.ShaftAt(spot, at);
+        var off = Vector3.Distance(middle, here.At) - body.PalmRadius - here.Radius;
+        t.Check($"end: held and asked past it, the hand goes to the end: its palm {(end - at) * 100f:F1} cm short of it, so the hand ({width * 100f:F1} cm wide) covers it, {off * 100f:F1} cm off the skin at its middle, closed round it ({FingersRound(body, spot)} of 4), not inside ({Inside(body, spot) * 1000f:F1} mm)",
+            right.Act is { Phase: ActPhase.Held } && end - at < width * 0.5f - 0.005f && off < 0.022f && FingersRound(body, spot) >= 3 && Inside(body, spot) < 0.0015f);
+
+        var two = Ask(b, spot.Setup.Name, ActKind.Hold, new Vector2(0f, 0.5f));
+        left.Asked = two;
+        for (var frame = 0; frame < 120; frame++)
+        {
+            (one.Quiet, two.Quiet) = (0f, 0f);
+            world.Frame();
+        }
+
+        var (rb, lb) = (new HandBody(actor, "r"), new HandBody(actor, "l"));
+        var (front, back) = (MathF.Max(PalmAlong(rb, spot), PalmAlong(lb, spot)), MathF.Min(PalmAlong(rb, spot), PalmAlong(lb, spot)));
+        t.Check($"end: with both hands the one in front is as near the end ({(end - front) * 100f:F1} cm short), the other a hand behind it ({(front - back) * 100f:F1} cm), both closed round it ({FingersRound(rb, spot)} and {FingersRound(lb, spot)} of 4)",
+            end - front < width * 0.5f - 0.005f && MathF.Abs(front - back - (right.Act?.ShaftSpacing ?? 0f)) < 0.006f && FingersRound(rb, spot) >= 3 && FingersRound(lb, spot) >= 3);
+        (right.Asked, left.Asked) = (null, null);
+        world.Run(200);
+
+        foreach (var bone in owner.Partials.SelectMany(p => p.Bones).Where(x => x.Name.StartsWith("iv_ochinko_", StringComparison.Ordinal)))
+            bone.Scale = new Vector3(girth, girth, 1.5f);
+        owner.ResetPose();
+        world.Run(2);
+        t.Check($"end: on bones made half as long again, the skin past the last one is too ({(spot.ShaftLength - lastBone) * 100f:F1} cm for {0.046f * 1.5f * 100f:F1})", MathF.Abs(spot.ShaftLength - lastBone - 0.046f * 1.5f) < 0.003f);
     }
 
     /// <summary> The balls: a place of their own below a penis that is on, to pet and to hold. </summary>

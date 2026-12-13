@@ -279,6 +279,11 @@ public class HandSetup
     public static HandSetup Right() => new() { Name = "Right hand", Upper = "j_ude_a_r", Lower = "j_ude_b_r", End = "j_te_r", Grip = "j_naka_a_r" };
 
     public static HandSetup Left() => new() { Name = "Left hand", Upper = "j_ude_a_l", Lower = "j_ude_b_l", End = "j_te_l", Grip = "j_naka_a_l" };
+
+    /// <summary> A foot as a limb that touches: thigh, knee, the foot at the ankle, and the toes. </summary>
+    public static HandSetup RightFoot() => new() { Name = "Right foot", Upper = "j_asi_a_r", Lower = "j_asi_b_r", End = "j_asi_d_r", Grip = "j_asi_e_r" };
+
+    public static HandSetup LeftFoot() => new() { Name = "Left foot", Upper = "j_asi_a_l", Lower = "j_asi_b_l", End = "j_asi_d_l", Grip = "j_asi_e_l" };
 }
 
 /// <summary> Everything set up for one character, saved under the character's name. </summary>
@@ -314,6 +319,9 @@ public class CharacterSetup
     /// <summary> The hands put on places by dragging them there are used. </summary>
     public bool PlacedHands { get; set; } = true;
 
+    /// <summary> Others may pet and hold this character with their feet too, wherever their hands may. </summary>
+    public bool FeetToo { get; set; } = true;
+
     /// <summary> Where this character's arms go in a hug. </summary>
     public HugArms HugArms { get; set; } = HugArms.Automatic;
 
@@ -334,6 +342,9 @@ public class CharacterSetup
 
     /// <summary> While a plug is in this character's mouth, its face goes round it by itself: lips and jaw open as wide as the plug is thick (see MouthFace.cs). </summary>
     public bool MouthFace { get; set; } = true;
+
+    /// <summary> With the mouth face: the head turns to meet a plug that comes into the mouth at a slant (see HeadMeets.cs). </summary>
+    public bool MouthLean { get; set; }
 
     /// <summary> Intimate mode: this character's body takes part in the climax (its plug swells, or its body opens and trembles, and it breathes deep afterwards). </summary>
     public bool Climax { get; set; } = true;

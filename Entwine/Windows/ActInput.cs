@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Interface;
 using Entwine.Deform;
 
 namespace Entwine.Windows;
@@ -86,6 +87,9 @@ internal sealed partial class ActInput
     private SceneMember? mine;
     private HandState? rightHand, leftHand;
 
+    /// <summary> This frame the two are the user's feet: a click pets and holds with a foot. </summary>
+    private bool withFeet;
+
     private Hit overPat, overHold;
     private Vector2 handAt;
     private bool handShown;
@@ -103,6 +107,9 @@ internal sealed partial class ActInput
         public required Vector2 From;
         public required double At;
         public bool Holding;
+
+        /// <summary> Its limbs are feet. </summary>
+        public bool Feet;
         public string Place = string.Empty;
         public readonly List<Doing> Hands = new();
 
@@ -121,6 +128,9 @@ internal sealed partial class ActInput
     }
 
     private Press? press;
+
+    /// <summary> The mouse was over the small window that takes clicks last frame, so a click there is not one on a window of the user's. </summary>
+    private bool catcherHovered;
 
     private readonly List<Doing> arranged = new();
     private long lastMark;
@@ -175,6 +185,9 @@ internal sealed partial class ActInput
     {
         var mode = Mode();
         var mouse = ImGui.GetMousePos();
+        if (mode != 0 && press == null && ImGui.IsMouseClicked(ImGuiMouseButton.Middle) && (catcherHovered || !ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow)))
+            plugin.FlipFeet(inChat: false, by: "the middle mouse button");
+
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
@@ -210,8 +223,11 @@ internal sealed partial class ActInput
         DrawFlashes(list);
         if (mode == 0 || mine == null)
         {
+            catcherHovered = false;
             EndPress();
             Status = string.Empty;
+            if (mode != 0 && withFeet)
+                FootMark(list, mouse + new Vector2(14f, 6f), FaintRing);
             return;
         }
 
@@ -236,13 +252,22 @@ internal sealed partial class ActInput
                 list.AddCircle(over.At, size, colour, 24, 2f);
             }
 
-            Label(list, over.At + new Vector2(size + 8f, -9f), Words(over.Body.Own ? null : over.Spot.Owner.Label, over.Spot.Setup.Name, over.InReach, overPat.Found, overHold.Found, mode == 2, over.Spot.IsShaft));
+            var labelAt = over.At + new Vector2(size + 8f, -9f);
+            if (withFeet)
+                labelAt.X += FootMark(list, labelAt, over.InReach ? HotColour : FaintRing) + 5f;
+            Label(list, labelAt, Words(over.Body.Own ? null : over.Spot.Owner.Label, over.Spot.Setup.Name, over.InReach, overPat.Found, overHold.Found, mode == 2, over.Spot.IsShaft, withFeet));
         }
         else if (handShown)
         {
             list.AddCircleFilled(handAt, 7f, HandFill, 20);
             list.AddCircle(handAt, 7f, Outline, 20, 3.5f);
             list.AddCircle(handAt, 7f, HotColour, 20, 2f);
+            if (withFeet)
+                FootMark(list, handAt + new Vector2(13f, -9f), HotColour);
+        }
+        else if (withFeet && press == null)
+        {
+            FootMark(list, mouse + new Vector2(14f, 6f), RingColour);
         }
 
         DrawCatcher(mouse, over, mode);
@@ -253,15 +278,15 @@ internal sealed partial class ActInput
     /// <summary> Somebody's place in words, "Mira's left shoulder"; with nobody named, the user's own: "your own belly". </summary>
     private static string Whose(string? who, string place) => who == null ? $"your own {place.ToLowerInvariant()}" : $"{who}'s {place.ToLowerInvariant()}";
 
-    internal static string Words(string? who, string place, bool inReach, bool pat, bool hold, bool both, bool shaft = false)
+    internal static string Words(string? who, string place, bool inReach, bool pat, bool hold, bool both, bool shaft = false, bool feet = false)
     {
         var whose = Whose(who, place);
         if (!inReach)
-            return who == null ? $"{whose}: too far" : $"{whose}: too far, step closer";
+            return who == null ? $"{whose}: too far" : feet ? $"{whose}: too far for your foot, get closer" : $"{whose}: too far, step closer";
 
         var pet = shaft ? "stroke" : "pet";
         var what = pat && hold ? $"click to {pet}, hold the button to hold" : pat ? $"click to {pet}" : "hold the button to hold";
-        return both ? $"{whose}: {what}, with both hands" : $"{whose}: {what}";
+        return both ? $"{whose}: {what}, with both {(feet ? "feet" : "hands")}" : feet ? $"{whose}: {what}, with your foot" : $"{whose}: {what}";
     }
 
     private static bool Shows(Vector3 world, out Vector2 at) => Plugin.GameGui.WorldToScreen(world, out at, out var inView) && inView;
@@ -476,8 +501,10 @@ internal sealed partial class ActInput
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings
                                        | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoFocusOnAppearing
                                        | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoNav;
+        catcherHovered = false;
         if (ImGui.Begin("##EntwineActs", flags))
         {
+            catcherHovered = ImGui.IsWindowHovered();
             ImGui.InvisibleButton("##act", new Vector2(CatchSize), ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
             if (press == null && over.Found && over.InReach && ImGui.IsItemActivated())
                 Begin(mouse, ImGui.IsMouseDown(ImGuiMouseButton.Right) && !ImGui.IsMouseDown(ImGuiMouseButton.Left) ? ImGuiMouseButton.Right : ImGuiMouseButton.Left, mode == 2);
@@ -494,7 +521,7 @@ internal sealed partial class ActInput
         var over = pat.Found ? pat : hold;
         var started = new Press
         {
-            Owner = over.Body.Owner, Button = button, From = mouse, At = ImGui.GetTime(), Place = over.Spot.Setup.Name,
+            Owner = over.Body.Owner, Button = button, From = mouse, At = ImGui.GetTime(), Place = over.Spot.Setup.Name, Feet = withFeet,
             HasPat = pat.Found && pat.InReach && ReferenceEquals(pat.Body, over.Body),
             HasHold = hold.Found && hold.InReach && ReferenceEquals(hold.Body, over.Body),
         };
@@ -608,7 +635,7 @@ internal sealed partial class ActInput
                 foreach (var hand in press.Hands)
                 {
                     var (place, on) = hand.Mirrored ? (press.TwinSpot!, press.TwinOn) : (press.HoldSpot, press.HoldOn + new Vector2(hand.Aside, 0f));
-                    deformer.AskAct(mine, hand.Right, press.Owner, place.Setup.Name, ActKind.Hold, hand.Serial, on, 0f, Vector2.Zero, Mirror(press.Pull, hand.Mirrored));
+                    deformer.AskAct(mine, hand.Right, press.Owner, place.Setup.Name, ActKind.Hold, hand.Serial, on, 0f, Vector2.Zero, Mirror(press.Pull, hand.Mirrored), foot: press.Feet);
                 }
             }
             else if (press.Holding)
@@ -622,7 +649,7 @@ internal sealed partial class ActInput
                 foreach (var hand in press.Hands)
                 {
                     var (place, on) = hand.Mirrored ? (press.TwinSpot!, press.TwinOn) : (press.HoldSpot, press.HoldOn + new Vector2(hand.Aside, 0f));
-                    deformer.HoldOn(mine, hand.Right, hand.Serial, on, Mirror(press.Pull, hand.Mirrored), place.Setup.Name);
+                    deformer.HoldOn(mine, hand.Right, hand.Serial, on, Mirror(press.Pull, hand.Mirrored), place.Setup.Name, press.Feet);
                 }
             }
 
@@ -642,7 +669,7 @@ internal sealed partial class ActInput
             foreach (var hand in press.Hands)
             {
                 var place = hand.Mirrored ? press.PatTwin! : press.PatSpot;
-                deformer.AskAct(mine, hand.Right, press.Owner, place.Setup.Name, kind, hand.Serial, Mirror(press.PatOn, hand.Mirrored) + new Vector2(hand.Aside, 0f), strength, Mirror(way, hand.Mirrored), Vector3.Zero, strokes);
+                deformer.AskAct(mine, hand.Right, press.Owner, place.Setup.Name, kind, hand.Serial, Mirror(press.PatOn, hand.Mirrored) + new Vector2(hand.Aside, 0f), strength, Mirror(way, hand.Mirrored), Vector3.Zero, strokes, press.Feet);
             }
         }
 
@@ -722,7 +749,7 @@ internal sealed partial class ActInput
         if (press.Holding && mine != null)
         {
             foreach (var hand in press.Hands)
-                plugin.Deformer.LetGo(mine, hand.Right, hand.Serial);
+                plugin.Deformer.LetGo(mine, hand.Right, hand.Serial, press.Feet);
         }
         else if (press.Holding)
         {
@@ -747,6 +774,7 @@ internal sealed partial class ActInput
         var deformer = plugin.Deformer;
         var config = plugin.Configuration;
         var delta = ImGui.GetIO().DeltaTime;
+        withFeet = press?.Feet ?? config.TouchWithFeet;
 
         var now = Environment.TickCount64;
         var newest = lastMark;
@@ -778,9 +806,9 @@ internal sealed partial class ActInput
         if (me == null || !me.Present)
             return;
 
-        foreach (var hand in me.Runtime.Hands)
+        foreach (var hand in withFeet ? me.Runtime.Feet : me.Runtime.Hands)
         {
-            if (!hand.Standard || !hand.Found || !hand.Setup.Enabled)
+            if (!(withFeet ? hand.Foot && hand.HasPalm : hand.Standard) || !hand.Found || !hand.Setup.Enabled)
                 continue;
 
             if (hand.IsRight)
@@ -796,7 +824,7 @@ internal sealed partial class ActInput
         foreach (var other in deformer.Scene)
         {
             var own = ReferenceEquals(other, me);
-            if (own ? !config.ActsOnSelf || me.Hidden : !other.Present || !deformer.MayLink(me, other))
+            if (own ? !config.ActsOnSelf || me.Hidden || withFeet : !other.Present || !deformer.MayLink(me, other) || (withFeet && !other.Runtime.Setup.FeetToo))
                 continue;
 
             if (bodies.Count <= bodyCount)
@@ -992,6 +1020,12 @@ internal sealed partial class ActInput
             list.AddCircle(at, radius, (alpha << 24) | (HotColour & 0x00FFFFFF), 32, 2f + 2f * strength);
         }
     }
+
+    /// <summary> The mark of the feet beside what follows the mouse while clicks use them, its top left at a point; returns how wide it is. </summary>
+    private static float FootMark(ImDrawListPtr list, Vector2 at, uint colour)
+        => Ui.ShadedIcon(list, FootGlyph, at + new Vector2(0f, ImGui.GetTextLineHeight() * 0.5f), colour, Outline, 0.9f);
+
+    private static readonly string FootGlyph = FontAwesomeIcon.ShoePrints.ToIconString();
 
     private static void Label(ImDrawListPtr list, Vector2 at, string text)
     {

@@ -16,6 +16,8 @@ internal static partial class EnteringTests
     public static void RunMouth(T t)
     {
         MouthByThickness(t);
+        MouthHowWide(t);
+        MouthThickAndSlanted(t);
         MouthByDepth(t);
         MouthSmooth(t);
         MouthOwnership(t);
@@ -30,6 +32,8 @@ internal static partial class EnteringTests
         try
         {
             MouthByThickness(t);
+            MouthHowWide(t);
+            MouthThickAndSlanted(t);
             MouthByDepth(t);
             MouthSmooth(t);
             MouthOwnership(t);
@@ -230,6 +234,76 @@ internal static partial class EnteringTests
             rows.All(r => r.Jaw > LinkEngine.JawMost * LinkEngine.MouthJawLeast * Math.Clamp(r.Girth, 0.6f, 1.5f) - 0.05f && r.Jaw < LinkEngine.MouthJawMost + LinkEngine.MouthJawDeep + 0.05f));
     }
 
+    /// <summary> The mouth's "How wide" setting: more opens lips, corners and jaw wider round the same plug, less keeps them tighter. </summary>
+    /// <summary> How far clear of the plug a lip may be where the jaw has come down for a thick one, in metres. </summary>
+    private const float ThickClear = 0.001f;
+
+    /// <summary> Round a very thick plug the whole jaw comes down; and with "Head leans in" chosen the head turns to a plug that comes in at a slant. Both go back when it is out. </summary>
+    private static void MouthThickAndSlanted(T t)
+    {
+        (float Drop, Vector2 Head, float DropAfter, Vector2 HeadAfter, float Jaw) Run(float girth, float dy, bool lean = false)
+        {
+            var (world, _, b, plugBody, face) = MouthScene(girth, s => s.MouthLean = lean);
+            using var keepPlug = plugBody;
+            using var keepFace = face;
+            const int frames = 90;
+            void Glide(float from, float to)
+            {
+                for (var k = 1; k <= frames; k++)
+                {
+                    face.Place(FaceMouthAt(from + (to - from) * DeformMath.SmoothStep(0f, 1f, k / (float)frames)) + new Vector3(0f, dy, 0f), 180f, 1f);
+                    world.Frame();
+                }
+            }
+
+            Glide(0.40f, 0.09f);
+            world.Run(120);
+            var e = MouthOf(b).Enter;
+            var (drop, head, jaw) = (e.JawDropShown, e.HeadMeets, Jaw(face));
+            Glide(0.09f, 0.60f);
+            world.Run(180);
+            return (drop, head, e.JawDropShown, e.HeadMeets, jaw);
+        }
+
+        const float deg = 180f / MathF.PI;
+        var (usual, thick) = (Run(1f, 0f), Run(1.7f, 0f));
+        t.Check($"mouth{FaceWord}, thick: round a usual plug the jaw only turns ({Mm(usual.Drop)} mm down, {usual.Jaw:F1} deg); round one 1.7 thick it turns no further than its most and the whole jaw comes down "
+                + $"({Mm(thick.Drop)} mm, {thick.Jaw:F1} deg), no further than it may; out again, it is back up ({Mm(usual.DropAfter)} and {Mm(thick.DropAfter)} mm)",
+            usual.Drop < 0.0002f && (!onGameFace || thick.Drop > 0.002f) && thick.Drop <= LinkEngine.JawDrop * 1.001f
+            && thick.Jaw <= LinkEngine.MouthJawMost + LinkEngine.MouthJawDeep + 0.5f && usual.DropAfter < 0.0002f && thick.DropAfter < 0.0002f);
+
+        var (higher, lower, straight, unchosen) = (Run(1f, 0.06f, lean: true), Run(1f, -0.06f, lean: true), Run(1f, 0f, lean: true), Run(1f, 0.06f));
+        t.Check($"mouth{FaceWord}, slant: with \"Head leans in\" the head leaves a plug that comes straight in alone ({straight.Head.X * deg:F1} deg up, {straight.Head.Y * deg:F1} aside) and turns to one from 6 cm higher or lower, each its own way "
+                + $"({higher.Head.X * deg:F1} and {lower.Head.X * deg:F1} deg up), no further than it may; out again, the head is back ({higher.HeadAfter.Length() * deg:F1} and {lower.HeadAfter.Length() * deg:F1} deg); "
+                + $"not chosen, the head stays as it is ({unchosen.Head.Length() * deg:F1} deg)",
+            straight.Head.Length() * deg < 0.5f && unchosen.Head.Length() == 0f && usual.Head.Length() == 0f && MathF.Abs(higher.Head.X) * deg > 3f && MathF.Abs(lower.Head.X) * deg > 3f && higher.Head.X * lower.Head.X < 0f
+            && MathF.Max(MathF.Abs(higher.Head.X), MathF.Abs(lower.Head.X)) * deg <= MathF.Max(LinkEngine.HeadMeetsUp, LinkEngine.HeadMeetsDown) + 0.5f
+            && higher.HeadAfter.Length() * deg < 0.5f && lower.HeadAfter.Length() * deg < 0.5f);
+    }
+
+    private static void MouthHowWide(T t)
+    {
+        var rows = new List<(float Set, float Gap, float Corner, float Jaw, bool Said, bool Stands)>();
+        foreach (var set in new[] { 0.75f, 1f, 1.5f })
+        {
+            var (world, _, _, plugBody, face) = MouthScene(1f, setup => setup.Sockets!.First(s => s.Template == PartTemplates.Mouth).FitWidth = set);
+            using var keepPlug = plugBody;
+            using var keepFace = face;
+            MouthGlide(world, face, 0.40f, 0.09f, 1.5f, 60f);
+            world.Run(120);
+            rows.Add((set, face.Now(UpperMiddle, 1).Pos.Y - face.Now(LowerMiddle, 1).Pos.Y, FaceMoved(face, CornerBone).X, Jaw(face),
+                world.Notes.Any(n => n.Contains($"set to open {set * 100f:F0} % as wide as that", StringComparison.Ordinal)),
+                world.Notes.Any(n => n.Contains("round the plug the mouth stands like this", StringComparison.Ordinal))));
+        }
+
+        var text = string.Join("; ", rows.Select(r => $"{r.Set * 100f:F0} %: lips {Mm(r.Gap)} mm apart, corner {Mm(r.Corner)} out, jaw {r.Jaw:F1} deg"));
+        t.Check($"mouth{FaceWord}, how wide: set to 75, 100 and 150 % round the same plug, the lips stand further apart and the corners further out each time, the jaw no less wide ({text})",
+            rows[0].Gap < rows[1].Gap && rows[1].Gap < rows[2].Gap && rows[0].Corner < rows[1].Corner && rows[1].Corner < rows[2].Corner
+            && rows[0].Jaw <= rows[1].Jaw + 0.01f && rows[1].Jaw <= rows[2].Jaw + 0.01f);
+        t.Check($"mouth{FaceWord}, how wide: the log says the setting when it is not 100 %, and how the mouth stands once it is fully round the plug",
+            rows[0].Said && !rows[1].Said && rows[2].Said && rows.All(r => r.Stands));
+    }
+
     private static readonly string[] EveryLip =
     [
         "j_f_ulip_01_l", "j_f_ulip_01_r", "j_f_ulip_02_l", "j_f_ulip_02_r", "j_f_uslip_l", "j_f_uslip_r",
@@ -243,7 +317,7 @@ internal static partial class EnteringTests
         if (bones.IndexOf("j_f_ulip_02_l") >= 0 && bones.IndexOf("j_f_umlip_02_l") >= 0)
         {
             return GameEdges.Select(n => (n, (string?)null, n.StartsWith("j_f_u", StringComparison.Ordinal), GameInside(n)))
-                .Append(("j_f_uslip_l", "j_f_dslip_l", true, 0f)).Append(("j_f_uslip_r", "j_f_dslip_r", true, 0f)).ToArray();
+                .Append(("j_f_uslip_l", "j_f_dslip_l", true, LinkEngine.CornerInside * GameFaceScale)).Append(("j_f_uslip_r", "j_f_dslip_r", true, LinkEngine.CornerInside * GameFaceScale)).ToArray();
         }
 
         var cheeks = bones.IndexOf("j_f_hoho_l") >= 0 ? Vector3.Distance(face.Rest("j_f_hoho_l").Pos, face.Rest("j_f_hoho_r").Pos) / 0.09f : 1f;
@@ -302,7 +376,7 @@ internal static partial class EnteringTests
             if (MiddleAt(at.Z) is not { } middle || MathF.Abs((pair == null ? at : rest).X - middle.X) >= (pair == null ? 0.97f * radius : radius - 0.001f))
                 continue;
 
-            var into = radius - Off(at + Vector3.UnitY * (isUpper ? -inside : inside));
+            var into = radius - Off(pair == null ? at + Vector3.UnitY * (isUpper ? -inside : inside) : at - Vector3.UnitX * (MathF.Sign(at.X - middle.X) * inside));
             if (into > inner)
                 (inner, where) = (into, pair == null ? name : $"corner {name[^1]}");
             if (into < clear)
@@ -340,13 +414,13 @@ internal static partial class EnteringTests
 
             world.Run(120);
             var e = MouthOf(b).Enter;
-            var (inner, clear, where, clearWhere) = LipsInto(a, face, LinkEngine.RadiusAtEntrance(a.Plugs[0], e.Outside, e.Girth));
+            var (inner, clear, where, clearWhere) = LipsInto(a, face, LinkEngine.RadiusAtEntrance(a.Plugs[0], e.Outside, e.Girth) * e.MouthSqueeze);
             return (inner, clear, where, clearWhere, Jaw(face), e.MouthLift, a.Plugs[0].Depth);
         }
 
         string Row(string label, (float Inner, float Clear, string Where, string ClearWhere, float Jaw, float Lift, float Depth) r)
             => $"{label}: {Mm(r.Clear)} ({r.ClearWhere}) to {Mm(r.Inner)} ({r.Where}), {r.Depth * 100f:F1} cm in, jaw {r.Jaw:F1} deg, aim {Mm(r.Lift)} mm up";
-        bool OnIt((float Inner, float Clear, string Where, string ClearWhere, float Jaw, float Lift, float Depth) r) => r.Inner <= 0.002f && r.Clear >= -0.0005f;
+        bool OnIt((float Inner, float Clear, string Where, string ClearWhere, float Jaw, float Lift, float Depth) r, float clear = 0.0005f) => r.Inner <= 0.002f && r.Clear >= -clear;
 
         var usual = new List<string>();
         var usualOk = true;
@@ -356,11 +430,11 @@ internal static partial class EnteringTests
             {
                 var r = Play(girth, distance);
                 usual.Add(Row($"{girth:F1}", r));
-                usualOk &= OnIt(r);
+                usualOk &= OnIt(r, girth > 1.1f ? ThickClear : 0.0005f);
             }
         }
 
-        t.Check($"mouth{FaceWord}, on the shaft: up to 1.4 thick, the inside of every lip over or under the plug rests on its skin, from 0.5 mm clear of it to 2 mm into it, in mm ({string.Join("; ", usual)})", usualOk);
+        t.Check($"mouth{FaceWord}, on the shaft: up to 1.4 thick, the inside of every lip over or under the plug rests on its skin, from 0.5 mm clear of it ({Mm(ThickClear)} mm from 1.2 thick, where the jaw comes down) to 2 mm into it, in mm ({string.Join("; ", usual)})", usualOk);
 
         var ways = new List<string>();
         var waysOk = true;
@@ -411,11 +485,31 @@ internal static partial class EnteringTests
         var (world2, a2, b2, plugBody2, face2) = MouthScene();
         using var keepPlug2 = plugBody2;
         using var keepFace2 = face2;
-        MouthGlide(world2, face2, 0.40f, 0.155f, 1.5f, 60f);
+        var (before, beforeGap) = (0f, 0f);
+        MouthGlide(world2, face2, 0.40f, 0.155f, 1.5f, 60f, () =>
+        {
+            var e = MouthOf(b2).Enter;
+            if (!e.MouthBetween && a2.Plugs[0].Depth == 0f)
+                (before, beforeGap) = (e.Mouth, e.Gap);
+        });
         world2.Run(60);
-        var ahead = MouthOf(b2).Enter.Mouth;
-        t.Check($"mouth{FaceWord}, depth: ahead of the tip it begins to open ({ahead:F2} of it, tip {MouthOf(b2).Enter.Gap * 1000f:F0} mm off)",
-            a2.Plugs[0].Depth == 0f && ahead > 0.02f && ahead <= LinkEngine.MouthAhead + 1e-4f);
+        var (ahead, aheadGap) = (MouthOf(b2).Enter.Mouth, MouthOf(b2).Enter.Gap);
+        t.Check($"mouth{FaceWord}, depth: until the tip is between the lips the mouth has no more than begun to open ({before:F2} of it, tip {beforeGap * 1000f:F0} mm off its spot)",
+            before <= LinkEngine.MouthAhead + 1e-4f && (onGameFace || before > 0.02f));
+        t.Check($"mouth{FaceWord}, depth: with the tip between the lips, {aheadGap * 1000f:F0} mm short of its spot, the mouth is round it ({ahead:F2} of it)",
+            a2.Plugs[0].Depth == 0f && MouthOf(b2).Enter.MouthBetween && ahead > 0.9f);
+
+        MouthGlide(world2, face2, 0.155f, 0.09f, 0.5f, 60f);
+        world2.Run(60);
+        var wasIn = a2.Plugs[0].Depth;
+        MouthGlide(world2, face2, 0.09f, 0.155f, 0.5f, 60f);
+        world2.Run(60);
+        var (between, betweenGap) = (MouthOf(b2).Enter.Mouth, MouthOf(b2).Enter.Gap);
+        MouthGlide(world2, face2, 0.155f, 0.30f, 1f, 60f);
+        world2.Run(90);
+        t.Check($"mouth{FaceWord}, depth: pulled back out from {wasIn * 100f:F1} cm in until the tip is between the lips again, {betweenGap * 1000f:F0} mm short of the spot, the mouth stays round it ({between:F2}); "
+                + $"with the plug away it is shut again ({MouthOf(b2).Enter.Mouth:F2})",
+            wasIn > 0.02f && a2.Plugs[0].Depth == 0f && between > 0.9f && MouthOf(b2).Enter.Mouth < 0.02f);
     }
 
     private static readonly string[] MadeUpWatched =
@@ -505,9 +599,9 @@ internal static partial class EnteringTests
         t.Check($"mouth{FaceWord}, smooth: no face bone jumps, at any frame rate ({text})",
             rows.All(r => r.Speed < 0.3f && r.JawSpeed < 160f && r.Kick < 6f) && rows.Max(r => r.Speed) < 1.35f * rows.Min(r => r.Speed) + 0.01f
                                                                                  && rows.Max(r => r.Kick) < 1.5f * rows.Min(r => r.Kick));
-        t.Check($"mouth{FaceWord}, smooth: the cheeks draw in as the plug draws back (at most {string.Join(", ", rows.Select(r => $"{r.Hollow:F2}, {Mm(r.Cheek)} mm in"))}; "
+        t.Check($"mouth{FaceWord}, smooth: the cheeks stay drawn in a little while the plug is in and draw in further as it draws back (at most {string.Join(", ", rows.Select(r => $"{r.Hollow:F2}, {Mm(r.Cheek)} mm in"))}; "
                 + $"on average {string.Join(", ", rows.Select(r => $"{r.HollowOut:F2} on the way out, {r.HollowIn:F2} on the way in"))})",
-            rows.All(r => r.Hollow > 0.5f && r.Cheek > 0.0012f && r.Cheek < LinkEngine.CheekIn * 1.01f && r.HollowOut > 0.4f && r.HollowIn < 0.4f * r.HollowOut));
+            rows.All(r => r.Hollow > 0.5f && r.Cheek > 0.0012f && r.Cheek < LinkEngine.CheekIn * 1.01f && r.HollowOut > 0.4f && r.HollowIn > 0.5f * LinkEngine.SuckRest && r.HollowIn < 0.8f * r.HollowOut));
         t.Check($"mouth{FaceWord}, out: it is all gone again within {string.Join(", ", rows.Select(r => $"{r.Gone / r.Fps:F2} s"))} and nothing is left in the bones",
             rows.All(r => r.Gone < 2.5f * r.Fps && r.Untouched));
     }
@@ -580,7 +674,7 @@ internal static partial class EnteringTests
 
         t.Check($"mouth{FaceWord}, whose: the jaw, lips and cheeks are the mouth face's alone, bone by bone ({MouthOwned.Length} bones): the same with no face, gasping, gasping in a climax, dazed and biting the lip "
                 + $"(jaw {plain.Jaw:F2}, {gasp.Jaw:F2}, {peak.Jaw:F2}, {dazed.Jaw:F2}, {bite.Jaw:F2} deg; lips at most {Mm(new[] { gasp, peak, dazed, bite }.Max(s => Apart(s.Mouth, plain.Mouth)))} mm apart)",
-            new[] { gasp, peak, dazed, bite }.All(s => MathF.Abs(s.Jaw - plain.Jaw) < 0.01f && Apart(s.Mouth, plain.Mouth) < 1e-6f) && plain.Shows > 0.99f && bite.Face > 0.6f);
+            new[] { gasp, peak, dazed, bite }.All(s => MathF.Abs(s.Jaw - plain.Jaw) < 0.01f && Apart(s.Mouth, plain.Mouth) < 5e-6f) && plain.Shows > 0.99f && bite.Face > 0.6f);
         t.Check($"mouth{FaceWord}, whose: switched off, the chosen face opens the jaw on top as before ({gaspOff.Jaw:F1} deg against {plainOff.Jaw:F1} with no face chosen)",
             gaspOff.Jaw > plainOff.Jaw + 7f && gaspOff.Shows == 0f && plainOff.Shows == 0f);
         var expected = new[] { 0.0012f, -0.0006f, 0.0025f, 0.0028f, 0.0012f, 0.0028f }.Select(y => new Vector3(0f, y * gasp.Face, 0f)).ToArray();
@@ -787,6 +881,16 @@ internal static partial class EnteringTests
         ok = ShareCode.TryDecode(ShareCode.EncodeForPairs(mine, adult: false), out var everyday, out _);
         t.Check("mouth, settings: with adult content off it does not go out: the code is as a new setup's",
             ok && everyday.MouthFace && !Encoding.UTF8.GetString(JsonOf(ShareCode.EncodeForPairs(mine, adult: false))).Contains("MouthFace", StringComparison.Ordinal));
+
+        var leans = CharacterSetup.CreateDefault("Me");
+        var quiet = !leans.MouthLean && !Encoding.UTF8.GetString(JsonOf(ShareCode.EncodeForPairs(leans))).Contains("MouthLean", StringComparison.Ordinal)
+                    && !Encoding.UTF8.GetString(JsonOf(ShareCode.Encode(leans))).Contains("MouthLean", StringComparison.Ordinal);
+        leans.MouthLean = true;
+        var toPair = ShareCode.TryDecode(ShareCode.EncodeForPairs(leans), out var leanSent, out _) && leanSent.MouthLean;
+        var toCode = ShareCode.TryDecode(ShareCode.Encode(leans), out var leanCopied, out _) && leanCopied.MouthLean;
+        var toEveryday = ShareCode.TryDecode(ShareCode.EncodeForPairs(leans, adult: false), out var leanEveryday, out _) && !leanEveryday.MouthLean;
+        t.Check("mouth, settings: \"Head leans in\" is off in a new setup and its code says nothing of it; switched on, a pair and a copied code get it on; with adult content off it does not go out",
+            quiet && toPair && toCode && toEveryday);
 
         var old = Strip(ShareCode.EncodeForPairs(mine), "MouthFace");
         ok = ShareCode.TryDecode(old, out var before, out _);

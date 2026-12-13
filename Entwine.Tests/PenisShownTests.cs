@@ -13,6 +13,7 @@ internal static class PenisShownTests
     public static void Run(T t)
     {
         Measured(t);
+        TheEnd(t);
         Soft(t);
         Missing(t);
         Names(t);
@@ -39,7 +40,7 @@ internal static class PenisShownTests
     private static readonly string[] SoftChain = ["iv_funyachin_phy_a", "iv_funyachin_phy_b", "iv_funyachin_phy_c", "iv_funyachin_phy_d", "iv_funyachin_phy_e", "iv_funyachin_phy_f"];
 
     /// <summary> A made-up body model: skin round the waist, and with <paramref name="penis"/> rings of skin round the chain too. </summary>
-    private static MdlGeometry Model(bool penis, bool soft = false, bool rigid = false, bool hangs = false)
+    private static MdlGeometry Model(bool penis, bool soft = false, bool rigid = false, bool hangs = false, bool head = false)
     {
         var maker = new ModelMaker();
         var chain = soft ? SoftChain : SurfaceRules.ShaftChain;
@@ -63,17 +64,32 @@ internal static class PenisShownTests
             }
         }
 
+        for (var ring = 1; head && ring <= HeadRings.Length; ring++)
+        {
+            for (var k = 0; k < 24; k++)
+            {
+                var angle = k * MathF.PI * 2f / 24f;
+                var round = HeadRings[ring - 1];
+                maker.Add(new Vector3(MathF.Cos(angle) * round, 0.85f + MathF.Sin(angle) * round, ChainZ(5) + HeadStep * ring), (chain[5], 255));
+            }
+        }
+
         return maker.Make();
     }
 
-    private static BodySurface? Measure(bool penis, bool unreadable, out List<string> said, bool soft = false, string why = "made up", bool rigid = false, bool hangs = false)
+    /// <summary> A made-up head past the last bone: rings of skin this far apart, as thick as the shaft at first and then narrowing to the end. </summary>
+    private const float HeadStep = 0.01f;
+
+    private static readonly float[] HeadRings = [0.02f, 0.02f, 0.02f, 0.017f, 0.012f, 0.004f];
+
+    private static BodySurface? Measure(bool penis, bool unreadable, out List<string> said, bool soft = false, string why = "made up", bool rigid = false, bool hangs = false, bool head = false)
     {
         var job = new SurfaceJob { Kind = 101, Bind = Bind(), PenisPlug = true };
         job.Models.Add(new SurfaceJob.ModelSeen("body.mdl", string.Empty, uint.MaxValue));
         if (unreadable)
             job.Models.Add(new SurfaceJob.ModelSeen("other.mdl", string.Empty, uint.MaxValue));
         said = new List<string>();
-        var model = Model(penis, soft, rigid, hangs);
+        var model = Model(penis, soft, rigid, hangs, head);
         return SurfaceWork.Run(job, path => path == "other.mdl" ? (null, why) : (model, string.Empty), null, said);
     }
 
@@ -95,6 +111,22 @@ internal static class PenisShownTests
         job.Models.Add(new SurfaceJob.ModelSeen("body.mdl", string.Empty, uint.MaxValue));
         var plain = SurfaceWork.Run(job, _ => (Model(false), string.Empty), null, new List<string>());
         t.Check("penis shown: a body with no penis plug or penis place is not measured for one", plain is not { ShaftHidden: true });
+    }
+
+    /// <summary> The skin past the last bone: how far it goes on is measured, and it does not count as thickness. </summary>
+    private static void TheEnd(T t)
+    {
+        var bare = Measure(penis: true, unreadable: false, out _);
+        t.Check(N($"penis shown: with no skin past the last bone, no end is measured ({bare?.ShaftTip * 100f:F1} cm)"), bare is { ShaftTip: 0f, ShaftTipRound: 0f });
+
+        var whole = Measure(penis: true, unreadable: false, out var said, head: true);
+        var length = HeadStep * HeadRings.Length;
+        var last = 0f;
+        var known = whole != null && whole.TryShaft(SurfaceRules.ShaftChain[5], out last);
+        t.Check(N($"penis shown: skin that goes on {length * 100f:F1} cm past the last bone is measured as that ({whole?.ShaftTip * 100f:F1} cm), narrower at the end ({whole?.ShaftTipRound * 100f:F1} cm) than along it"),
+            whole != null && MathF.Abs(whole.ShaftTip - length) < 0.006f && whole.ShaftTipRound is > 0.003f and < 0.019f
+            && said.Any(x => x.Contains("past the last bone", StringComparison.Ordinal)));
+        t.Check(N($"penis shown: round the last bone it is as thick as the skin is there ({last * 100f:F1} cm for 2.0), however far it goes on"), known && MathF.Abs(last - 0.02f) < 0.003f);
     }
 
     /// <summary> A soft penis hangs on bones of its own: shown, it is still no erect one, and the plug takes no part; nor when it hangs on the waist. </summary>

@@ -38,6 +38,8 @@ internal static class ShareCode
 
         if (setup.PlacedHands)
             node.AsObject().Remove(nameof(CharacterSetup.PlacedHands));
+        if (setup.FeetToo)
+            node.AsObject().Remove(nameof(CharacterSetup.FeetToo));
 
         if (node[nameof(CharacterSetup.Plugs)] is JsonArray plugs)
         {
@@ -50,6 +52,8 @@ internal static class ShareCode
 
         if (setup.MouthFace)
             node.AsObject().Remove(nameof(CharacterSetup.MouthFace));
+        if (!setup.MouthLean)
+            node.AsObject().Remove(nameof(CharacterSetup.MouthLean));
 
         node["SlapMost"] = OldSlapMost;
         var json = JsonSerializer.SerializeToUtf8Bytes(node, Options);
@@ -80,6 +84,7 @@ internal static class ShareCode
             HugArms = setup.HugArms,
             Give = setup.Give,
             Watched = setup.Watched,
+            FeetToo = setup.FeetToo,
 
             Reacts = setup.Reacts,
             ReactStrength = setup.ReactStrength,
@@ -89,6 +94,7 @@ internal static class ShareCode
             ExcitedStrength = setup.ExcitedStrength,
 
             MouthFace = !adult || (climax && setup.MouthFace),
+            MouthLean = adult && climax && setup.MouthLean,
 
             Climax = !climax || setup.Climax,
             ClimaxFace = !climax || setup.ClimaxFace,

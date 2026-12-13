@@ -162,6 +162,8 @@ if (args.Contains("only"))
         case "fold": ShoulderFoldTests.Run(only); break;
         case "acts": ActTests.Run(only); break;
         case "feet": FeetTests.Run(only); break;
+        case "footacts": FootActTests.Run(only); break;
+        case "pairlive": PairLiveTests.Run(only); break;
         case "stroke": StrokeTests.Run(only); break;
         case "touch": TouchTests.Run(only); break;
         case "grip": GripTests.Run(only); break;
@@ -190,6 +192,8 @@ if (args.Contains("only"))
         case "wiring": WiringTests.Run(only); break;
         case "relay": RelayTests.Run(only); break;
         case "penisshown": PenisShownTests.Run(only); break;
+        case "fingering": FingeringTests.Run(only); break;
+        case "skin": SkinTests.Run(only); break;
         case "bones": SubtreeTests.Run(only); break;
         case "cost": BenchChecks.Run(only); break;
         case "mouth": EnteringTests.RunMouth(only); break;
@@ -206,6 +210,20 @@ if (args.Contains("only"))
 if (args.Contains("holdwrist"))
 {
     HoldWristTests.Probe();
+    return 0;
+}
+
+if (args.Contains("feet-saved"))
+{
+    var at = Array.IndexOf(args, "feet-saved");
+    EnteringTests.FeetOnSavedScene(args[at + 1], at + 2 < args.Length ? args[at + 2] : "preview", at + 3 < args.Length ? args[at + 3] : "now");
+    return 0;
+}
+
+if (args.Contains("feetdraw"))
+{
+    var at = Array.IndexOf(args, "feetdraw");
+    FootActTests.Draw(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now");
     return 0;
 }
 
@@ -340,6 +358,33 @@ if (args.Contains("mouthsweep"))
         EnteringTests.ProbeGameMouth();
     else
         EnteringTests.ProbeMouth(word, fps);
+    return 0;
+}
+
+if (args.Contains("mouth-skin"))
+{
+    var at = Array.IndexOf(args, "mouth-skin");
+    EnteringTests.DrawGameMouthSkin(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now", at + 3 < args.Length ? args[at + 3] : string.Empty);
+    return 0;
+}
+
+if (args.Contains("scene-record"))
+{
+    EnteringTests.RecordMadeUpScene(args[Array.IndexOf(args, "scene-record") + 1]);
+    return 0;
+}
+
+if (args.Contains("scene-look"))
+{
+    var at = Array.IndexOf(args, "scene-look");
+    EnteringTests.DrawSavedScene(args[at + 1], args[at + 2], args.Length > at + 3 ? args[at + 3] : "look", args.Length > at + 4 ? args[at + 4] : string.Empty);
+    return 0;
+}
+
+if (args.Contains("mouth-look"))
+{
+    var at = Array.IndexOf(args, "mouth-look");
+    EnteringTests.DrawGameMouthLook(at + 1 < args.Length ? args[at + 1] : "preview", at + 2 < args.Length ? args[at + 2] : "now", at + 3 < args.Length ? args[at + 3] : string.Empty);
     return 0;
 }
 

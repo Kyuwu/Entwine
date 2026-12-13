@@ -280,7 +280,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
     }
 
     /// <summary> A body with a six-bone chain pointing forward (+Z), a bone hanging on the chain's base, a face and hair. </summary>
-    public static FakeCharacter WithPlug(Vector3 position, float yaw, float scale = 1f)
+    public static FakeCharacter WithPlug(Vector3 position, float yaw, float scale = 1f, bool feet = false)
     {
         var main = new FakePartial()
             .Add("n_root", -1, 0, 0, 0)
@@ -297,7 +297,7 @@ internal sealed unsafe class FakeCharacter : IDisposable
             .Add("iv_ochinko_f", 10, 0, 0.85f, 0.175f)
             .Add("iv_kougan_l", 6, 0.02f, 0.83f, 0.06f);
         AddArms(main);
-        AddBackAndLegs(main);
+        AddBackAndLegs(main, feet);
         return new FakeCharacter(position, yaw, scale, main, Face(main), Hair(main));
     }
 
@@ -494,8 +494,8 @@ internal sealed unsafe class FakeCharacter : IDisposable
         return body;
     }
 
-    /// <summary> The upper back, and two legs from the hips to the knees, for the places a hand can rest on. </summary>
-    private static void AddBackAndLegs(FakePartial main)
+    /// <summary> The upper back, and two legs from the hips to the knees, for the places a hand can rest on; with <paramref name="feet"/> on down to the toes. </summary>
+    private static void AddBackAndLegs(FakePartial main, bool feet = false)
     {
         main.Add("j_sebo_b", main.IndexOf("j_sebo_a"), 0, 1.15f, 0f);
         var chest = main.Bones.Count - 1;
@@ -506,6 +506,12 @@ internal sealed unsafe class FakeCharacter : IDisposable
         {
             main.Add($"j_asi_a_{side}", hips, sign * 0.09f, 0.86f, 0f);
             main.Add($"j_asi_b_{side}", main.Bones.Count - 1, sign * 0.10f, 0.48f, 0.01f);
+            if (!feet)
+                continue;
+
+            main.Add($"j_asi_c_{side}", main.Bones.Count - 1, sign * 0.10f, 0.46f, 0.0f);
+            main.Add($"j_asi_d_{side}", main.Bones.Count - 1, sign * 0.10f, 0.08f, -0.01f);
+            main.Add($"j_asi_e_{side}", main.Bones.Count - 1, sign * 0.10f, 0.01f, 0.08f);
         }
     }
 

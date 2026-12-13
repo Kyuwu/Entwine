@@ -315,6 +315,83 @@ internal static partial class SkinTests
         Reshaping(t);
         ReachesThePlace(t);
         NoJumps(t);
+        KeptSkin(t);
+    }
+
+    /// <summary> The skin kept of a penis and of a neck follows the bones that carry it; too little skin is not kept. </summary>
+    private static void KeptSkin(T t)
+    {
+        var bind = new BindPose();
+        bind.Add("n_root", -1, Vector3.Zero);
+        var names = SurfaceRules.ShaftChain;
+        const float piece = 0.03f, radius = 0.02f;
+        for (var i = 0; i < names.Length; i++)
+            bind.Add(names[i], i, new Vector3(0f, 0.9f, piece * i));
+
+        const int round = 12, rings = 21;
+        var (skin, triangles) = (new List<SurfaceCloud.EdgeVertex>(), new List<int>());
+        for (var r = 0; r < rings; r++)
+        {
+            var z = piece * (names.Length - 1) * r / (rings - 1);
+            var at = Math.Min((int)(z / piece + 1e-4f), names.Length - 1);
+            var share = Math.Clamp(z / piece - at, 0f, 1f);
+            for (var k = 0; k < round; k++)
+            {
+                var angle = k * 2f * MathF.PI / round;
+                var p = new Vector3(radius * MathF.Cos(angle), 0.9f + radius * MathF.Sin(angle), z);
+                skin.Add(share > 1e-3f && at + 1 < names.Length ? new SurfaceCloud.EdgeVertex(p, [names[at], names[at + 1]], [1f - share, share]) : new SurfaceCloud.EdgeVertex(p, [names[at]], [1f]));
+                if (r == 0)
+                    continue;
+
+                var (a, b, c, d) = ((r - 1) * round + k, (r - 1) * round + (k + 1) % round, r * round + k, r * round + (k + 1) % round);
+                triangles.AddRange([a, b, c, b, d, c]);
+            }
+        }
+
+        var sample = ShaftSample.From(skin, triangles, bind);
+        t.Check($"skin: the skin of a penis is kept with its bones: {sample?.Count ?? 0} of {skin.Count} points, {(sample?.Triangles.Length ?? 0) / 3} of {triangles.Count / 3} triangles, along a chain of {sample?.Chain.Length ?? 0} bones {(sample?.ChainAlong[^1] ?? 0f) * 100f:F1} cm long",
+            sample is { Count: rings * round } && sample.Triangles.Length == triangles.Count && sample.Chain.Length == names.Length && MathF.Abs(sample.ChainAlong[^1] - piece * (names.Length - 1)) < 1e-5f);
+        if (sample == null)
+            return;
+
+        Xform[] Bones(Func<string, Xform, Xform> change) => sample.Bones.Select(name => bind.TryGetRest(name, out var rest) ? change(name, rest) : default).ToArray();
+        float OffLine(Vector3 p) => new Vector2(p.X, p.Y - 0.9f).Length();
+        var into = new Vector3[sample.Count];
+        sample.Place(Bones((_, rest) => rest), into);
+        var rested = Enumerable.Range(0, into.Length).Max(v => Vector3.Distance(into[v], sample.At[v]));
+        var shift = new Vector3(0.01f, 0f, 0f);
+        sample.Place(Bones((_, rest) => rest with { Pos = rest.Pos + shift }), into);
+        var moved = Enumerable.Range(0, into.Length).Max(v => Vector3.Distance(into[v], sample.At[v] + shift));
+        sample.Place(Bones((name, rest) => name == names[2] ? rest with { Scale = new Vector3(0.5f, 0.5f, 1f) } : rest), into);
+        var (thinned, kept, between) = (OffLine(into[8 * round]), OffLine(into[0]), OffLine(into[10 * round]));
+        t.Check($"skin: placed by its bones at rest it lies where the model has it ({rested * 1000f:F3} mm off at the most); with every bone moved 1 cm it has moved 1 cm ({moved * 1000f:F3} mm off); with one bone half as thick the skin that bone carries is {thinned * 1000f:F1} mm from the line, the skin of the first bone still {kept * 1000f:F1}, and skin half on the next {between * 1000f:F1}",
+            rested < 1e-5f && moved < 1e-5f && MathF.Abs(thinned - 0.5f * radius) < 1e-4f && MathF.Abs(kept - radius) < 1e-4f && between > 0.5f * radius + 1e-3f && between < radius - 1e-3f);
+        t.Check($"skin: every point knows how far along the chain it lies ({sample.Along[8 * round] * 100f:F1} cm for the skin at the third bone, {sample.Along[^1] * 100f:F1} at the tip)",
+            MathF.Abs(sample.Along[8 * round] - 8 * piece * (names.Length - 1) / (rings - 1)) < 1e-4f && MathF.Abs(sample.Along[^1] - piece * (names.Length - 1)) < 1e-4f);
+        t.Check("skin: too little skin, or skin without triangles, is not kept: such a body goes by what was measured of it at rest",
+            ShaftSample.From(skin.Take(SurfaceMeasure.ShaftLeast - 1).ToList(), triangles, bind) == null && ShaftSample.From(skin, [], bind) == null);
+
+        var neckBind = new BindPose();
+        neckBind.Add("n_root", -1, Vector3.Zero);
+        neckBind.Add(NeckSample.Bone, 0, new Vector3(0f, 1.4f, 0f));
+        var middle = new Vector3(0f, 1.42f, 0f);
+        List<SurfaceCloud.EdgeVertex> Ring(int points) => Enumerable.Range(0, points)
+            .Select(k => new SurfaceCloud.EdgeVertex(middle + new Vector3(MathF.Cos(k * 2f * MathF.PI / points), 0f, MathF.Sin(k * 2f * MathF.PI / points)) * 0.03f, [NeckSample.Bone], [1f])).ToList();
+        var neck = NeckSample.From(Ring(96), neckBind);
+        var many = NeckSample.From(Ring(5000), neckBind);
+        var (inMiddle, aside, followed) = (0f, 0f, 0f);
+        if (neck != null)
+        {
+            var placed = new Vector3[neck.Count];
+            neck.Place([new Xform(new Vector3(0f, 1.4f, 0f), Quaternion.Identity, Vector3.One)], placed);
+            (inMiddle, aside) = (NeckSample.Near(placed, middle), NeckSample.Near(placed, middle + new Vector3(0.01f, 0f, 0f)));
+            neck.Place([new Xform(new Vector3(0.05f, 1.4f, 0f), Quaternion.Identity, Vector3.One)], placed);
+            followed = NeckSample.Near(placed, middle + new Vector3(0.05f, 0f, 0f));
+        }
+
+        t.Check($"skin: the skin of a neck is kept too ({neck?.Count ?? 0} points; of 5000 only {many?.Count ?? 0}): it is {inMiddle * 1000f:F1} mm from the middle of a neck 30 mm thick, {aside * 1000f:F1} mm from a place 10 mm to the side, and with the neck bone moved 5 cm it has gone along ({followed * 1000f:F1} mm from the new middle); fewer than {NeckSample.Least} points are not kept",
+            neck is { Count: 96 } && many is { Count: > 0 and <= NeckSample.Most } && MathF.Abs(inMiddle - 0.03f) < 1e-4f && MathF.Abs(aside - 0.02f) < 1e-4f && MathF.Abs(followed - 0.03f) < 1e-4f
+            && NeckSample.From(Ring(NeckSample.Least - 1), neckBind) == null);
     }
 
     private static float MaxAbs(Vector3 v) => MathF.Max(MathF.Abs(v.X), MathF.Max(MathF.Abs(v.Y), MathF.Abs(v.Z)));
@@ -692,6 +769,8 @@ internal static partial class SkinTests
         t.Check("skin: a place of a kind that is not measured (the head) keeps the guess", MeasureOne(head, maker.Make(), bind, out var headWhy) == null && headWhy.Length > 0);
     }
 
+    private static string standInSaid = string.Empty, tailSaid = string.Empty;
+
     private static void WhatTheLogSays(T t)
     {
         var bind = MadeUpBind();
@@ -731,6 +810,31 @@ internal static partial class SkinTests
         SurfaceWork.Run(synced, _ => (body, string.Empty), null, syncSaid);
         t.Check($"skin: a sync plugin's file is named by the game's file it stands in for as well, which also says the kind of body (\"{syncSaid.FirstOrDefault()}\")",
             syncSaid.FirstOrDefault() is { } first && first.StartsWith("c1401b0001_top.mdl (file 3F2A9C0D.mdl): made for c1401, this kind of body", StringComparison.Ordinal) && syncSaid.All(l => !l.Contains("Sync Cache", StringComparison.Ordinal)));
+
+        var shell = new ModelMaker();
+        Breast(shell, bone + facing * 0.20f, facing, 0.075f, 0.05f, MostlySpine, Spine, flatAround: false);
+        var coarse = shell.Make();
+        float Stands(params string[] files)
+        {
+            var with = new SurfaceJob { Kind = 201, Bind = bind, Spots = { left } };
+            foreach (var file in files)
+                with.Models.Add(new SurfaceJob.ModelSeen(file, string.Empty, uint.MaxValue));
+            var lines = new List<string>();
+            var found = SurfaceWork.Run(with, path => (path.Contains("b0003", StringComparison.Ordinal) || path.Contains("_til", StringComparison.Ordinal) ? coarse : body, string.Empty), null, lines);
+            standInSaid = lines.FirstOrDefault(l => l.Contains("stand-in", StringComparison.Ordinal)) ?? standInSaid;
+            tailSaid = lines.FirstOrDefault(l => l.Contains("a tail", StringComparison.Ordinal)) ?? tailSaid;
+            return found != null && found.TryGet(BodySurface.KeyOf(left), out var measure) ? measure.Depth : -1f;
+        }
+
+        var alone = Stands(@"C:\Some\Private Folder\Rue+\c0201e0000_top.mdl");
+        var both = Stands(@"C:\Some\Private Folder\Rue+\c0201e0000_top.mdl", "chara/human/c0201/obj/body/b0003/model/c0201b0003_top.mdl");
+        var other = Stands(@"C:\Some\Private Folder\Rue+\c0201e0000_top.mdl", "chara/human/c0201/obj/body/b0001/model/c0201b0003_top_x.mdl");
+        t.Check($"skin: the game's stand-in for a whole body, which it never shows, is left out and the log says so: the chest stands out {alone * 100f:F1} cm without it listed, {both * 100f:F1} with it, and {other * 100f:F1} with a model of another name that is as far out (\"{standInSaid}\")",
+            alone > 0f && MathF.Abs(both - alone) < 1e-5f && other > alone + 0.03f && standInSaid.StartsWith("c0201b0003_top.mdl: the game's stand-in", StringComparison.Ordinal));
+
+        var tailed = Stands(@"C:\Some\Private Folder\Rue+\c0201e0000_top.mdl", @"C:\Some\Private Folder\tails\c0801t0008_til.mdl");
+        t.Check($"skin: a tail's model is no skin of a place either: the chest stands out {tailed * 100f:F1} cm with one listed that hangs on the same bones (\"{tailSaid}\")",
+            MathF.Abs(tailed - alone) < 1e-5f && tailSaid.StartsWith("c0801t0008_til.mdl: a tail", StringComparison.Ordinal));
 
         var empty = new List<string>();
         var nothing = SurfaceWork.Run(new SurfaceJob { Kind = 201, Bind = bind, Spots = { left } }, _ => (null, "never asked"), null, empty);

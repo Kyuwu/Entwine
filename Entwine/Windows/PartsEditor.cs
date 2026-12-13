@@ -79,6 +79,17 @@ internal sealed partial class PartsEditor
         ImGui.PopID();
     }
 
+    /// <summary> How much the user's own body shows of the climax, as rows for the card of the pace and the climax; none for a body that takes no part in anything for adults. </summary>
+    public void DrawClimax(string name)
+    {
+        if (!IntimateShown(plugin.Deformer.Find(name)))
+            return;
+
+        ImGui.PushID(name);
+        DrawClimaxRows(Config.SetupFor(name));
+        ImGui.PopID();
+    }
+
     /// <summary> What the user's own body does while something is in it, for the Intimate tab; one line instead for a body that takes no part in anything for adults. </summary>
     public void DrawIntimate(string name)
     {
@@ -842,6 +853,7 @@ internal sealed partial class PartsEditor
                 setup.Excited = pasted.Excited;
                 setup.ExcitedStrength = pasted.ExcitedStrength;
                 setup.MouthFace = pasted.MouthFace;
+                setup.MouthLean = pasted.MouthLean;
                 setup.Climax = pasted.Climax;
                 setup.ClimaxFace = pasted.ClimaxFace;
                 setup.ClimaxStrength = pasted.ClimaxStrength;
@@ -874,6 +886,7 @@ internal sealed partial class PartsEditor
             setup.Excited = fresh.Excited;
             setup.ExcitedStrength = fresh.ExcitedStrength;
             setup.MouthFace = fresh.MouthFace;
+            setup.MouthLean = fresh.MouthLean;
             setup.Climax = fresh.Climax;
             setup.ClimaxFace = fresh.ClimaxFace;
             setup.ClimaxStrength = fresh.ClimaxStrength;

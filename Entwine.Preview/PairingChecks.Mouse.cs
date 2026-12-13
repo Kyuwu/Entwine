@@ -35,14 +35,20 @@ internal static partial class PairingChecks
         private readonly FieldInfo pressed;
         public string Caption = string.Empty;
 
-        public MouseScene(string fonts)
+        public MouseScene(string fonts, bool legs = false)
         {
             Screen = new Screen((int)Size.X, (int)Size.Y, fonts);
+            var screen = Screen;
+            Theme.PushIconFont = () =>
+            {
+                ImGui.PushFont(screen.IconFont);
+                return IconFontPop.Instance;
+            };
             Game.LogIn("Aria Vale");
             Game.Config.Enabled = true;
             Game.Config.HandsEnabled = false;
             Game.Config.ActsEnabled = true;
-            one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+            one = legs ? FakeCharacter.Soft(Vector3.Zero, 0f) : FakeCharacter.WithPlug(Vector3.Zero, 0f);
             two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
             Aria = Game.Add("Aria Vale", one, SetupSource.Mine);
             var theirs = CharacterSetup.CreateOpen("Mira Sol");
@@ -148,6 +154,86 @@ internal static partial class PairingChecks
             one.Dispose();
             two.Dispose();
         }
+    }
+
+    /// <summary> The middle mouse button while touching: flips hands and feet, and starts nothing; leaves feet chosen with the mouse over a place, for the picture. </summary>
+    private static void MiddleFlips(MouseScene scene, SpotState place)
+    {
+        var (game, screen) = (scene.Game, scene.Screen);
+        game.Config.TouchWithFeet = false;
+        screen.MoveMouse(scene.At(place.WorldPos));
+        scene.Run(3);
+        void Click()
+        {
+            screen.Middle(true);
+            scene.Run(1);
+            screen.Middle(false);
+            scene.Run(6);
+        }
+
+        bool Busy() => scene.Pressing || scene.Aria.Member.Runtime.Hands.Exists(h => h.Act != null) || scene.Aria.Member.Runtime.Feet.Exists(f => f.Act != null);
+
+        Click();
+        var toFeet = game.Config.TouchWithFeet;
+        var started = Busy();
+        Click();
+        var back = !game.Config.TouchWithFeet;
+        Check($"mouse: the middle button over a place flips to feet and back again, and starts no pet (feet {toFeet}, hands again {back}, started {started || Busy()})",
+            toFeet && back && !started && !Busy());
+
+        screen.MoveMouse(new Vector2(60f, 560f));
+        scene.Run(3);
+        Click();
+        Check("mouse: over nothing it flips just the same", game.Config.TouchWithFeet);
+
+        game.Config.ActsEnabled = false;
+        scene.Run(2);
+        Click();
+        game.Config.ActsEnabled = true;
+        Check("mouse: with Pet and hold off, the middle button leaves it alone", game.Config.TouchWithFeet);
+
+        game.Config.TouchWithFeet = false;
+        screen.MoveMouse(scene.At(place.WorldPos));
+        scene.Run(3);
+        screen.Press(scene.At(place.WorldPos));
+        scene.Run(10);
+        var pressing = scene.Pressing;
+        Click();
+        var kept = !game.Config.TouchWithFeet && scene.Pressing;
+        screen.Release();
+        scene.Run(150);
+        Check($"mouse: during a press the middle button changes nothing (pressing {pressing}, still hands and pressing {kept}, let go after {!scene.Pressing})",
+            pressing && kept && !scene.Pressing);
+        game.Config.TouchWithFeet = true;
+
+        screen.MoveMouse(scene.At(place.WorldPos));
+        scene.Caption = "Feet chosen, no foot on this body: the mark of the feet by the mouse";
+        scene.Run(3);
+    }
+
+    /// <summary> With feet chosen and a body with legs: the mark of the feet beside the words under the mouse, over a place a foot reaches. </summary>
+    private static void FootMouse(string output, string fonts)
+    {
+        using var scene = new MouseScene(fonts, legs: true);
+        scene.Game.Config.TouchWithFeet = true;
+        scene.Caption = "Feet chosen: over a place a foot reaches";
+        string? found = null;
+        foreach (var spot in scene.Mira.Member.Runtime.Spots)
+        {
+            if (!spot.Found || scene.Project(spot.WorldPos) is not { } at || at.X < 40f || at.Y < 40f || at.X > scene.Size.X - 260f || at.Y > scene.Size.Y - 40f)
+                continue;
+
+            scene.Screen.MoveMouse(at);
+            scene.Run(3);
+            if (scene.Over() is { InReach: true } over)
+            {
+                found = over.Place;
+                break;
+            }
+        }
+
+        Console.WriteLine($"feet mouse: {found ?? "no place in reach of a foot on screen"}");
+        scene.Save(output, "act-hover-foot");
     }
 
     /// <summary> The checks of the mouse on a body, and the pictures of what shows over the game meanwhile. </summary>
@@ -395,6 +481,9 @@ internal static partial class PairingChecks
         scene.Save(output, "act-rings-off");
         Check("mouse: with the rings off, the skin under the mouse is found all the same", scene.Over() is { InReach: true });
         game.Config.ActRings = 1;
+        MiddleFlips(scene, shoulder);
+        scene.Save(output, "act-feet-none-in-reach");
+        FootMouse(output, fonts);
         StrokeMouse(output, fonts);
         SelfMouse(output, fonts);
 

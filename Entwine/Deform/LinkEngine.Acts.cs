@@ -19,7 +19,7 @@ internal sealed partial class LinkEngine
     public readonly List<(HandState Hand, ActRun Act)> Began = new();
 
     /// <summary> True for an act pairs may hear of: one of the user's own two hands on somebody else. </summary>
-    public static bool ForPairs(HandState hand, ActRun act) => hand.Owner.IsLocal && hand.Standard && !ReferenceEquals(act.Target, hand.Owner);
+    public static bool ForPairs(HandState hand, ActRun act) => hand.Owner.IsLocal && (hand.Standard || hand.Foot) && !ReferenceEquals(act.Target, hand.Owner);
 
     /// <summary> How long a hold goes on without a word from whoever asked for it, in seconds. </summary>
     public const float HoldQuietMost = 3f;
@@ -81,10 +81,12 @@ internal sealed partial class LinkEngine
             return "switched off";
 
         var owner = hand.Owner;
-        if (!hand.Standard || !hand.Setup.Enabled || !hand.Found || !owner.Ready)
+        if (!(hand.Standard || hand.Foot) || !hand.Setup.Enabled || !hand.Found || !owner.Ready || (hand.Foot && !hand.HasPalm))
             return "no hand for it";
 
         var own = ReferenceEquals(target, owner);
+        if (hand.Foot && (own || !target.Setup.FeetToo))
+            return own ? "no such place" : "no feet there";
         if ((own && !(owner.IsLocal && AllowSelfActs)) || !Contains(members, target) || !target.Spots.Contains(spot))
             return "no such place";
         if (!target.Ready || !spot.Found)
@@ -115,7 +117,7 @@ internal sealed partial class LinkEngine
         if (ArmWay(hand, point, keep: false, both) is { } way)
             return way;
         if (!Reaches(hand, point, 1f, both, lean: !own))
-            return "out of reach";
+            return hand.Foot ? "too far for your foot" : "out of reach";
 
         if (!own && FarSideOf(spot, hand))
             return "on the far side";
@@ -167,7 +169,7 @@ internal sealed partial class LinkEngine
                 member.HasLeanPivot = true;
             }
 
-            foreach (var hand in member.Hands)
+            foreach (var hand in member.Limbs)
                 hand.ShoulderPlain = hand.ShoulderWorld;
 
             member.GrabbedLevel = 0f;
@@ -191,7 +193,7 @@ internal sealed partial class LinkEngine
 
         foreach (var member in members)
         {
-            foreach (var hand in member.Hands)
+            foreach (var hand in member.Limbs)
             {
                 var ask = hand.Asked;
                 if (ask != null)
@@ -220,7 +222,7 @@ internal sealed partial class LinkEngine
                             var far = act.Target.Ready && act.Spot.Found && hand.Found && !Reaches(hand, act.Point, ActStay, both, lean: !own);
                             act.OutFor = far ? act.OutFor + dt : 0f;
                             if (why == null && act.OutFor > ActOutMost)
-                                why = (hand.Found ? ArmWay(hand, act.Point, keep: true, both) : null) ?? "out of reach";
+                                why = (hand.Found ? ArmWay(hand, act.Point, keep: true, both) : null) ?? (hand.Foot ? "too far for your foot" : "out of reach");
                         }
 
                         if (why == null && act.Kind != ActKind.Hold && !own && hand.Found && act.Target.Ready && act.Spot.Found && ActsOnItself(member)
@@ -331,8 +333,10 @@ internal sealed partial class LinkEngine
             return false;
 
         var reach = hand.ReachWorld * margin;
+        if (hand.Foot)
+            return Vector3.Distance(hand.ShoulderPlain, point) <= reach && FootGets(hand, point, margin);
         return Vector3.Distance(hand.ShoulderPlain, point) <= reach
-               || (lean && hand.Owner.HasLeanPivot && !ActsOnItself(hand.Owner) && LeanFor(hand.Owner.LeanPivot, hand.ShoulderPlain, reach, point, out _, LeanMostFor(hand, point)));
+               || (lean && !hand.Foot && hand.Owner.HasLeanPivot && !ActsOnItself(hand.Owner) && LeanFor(hand.Owner.LeanPivot, hand.ShoulderPlain, reach, point, out _, LeanMostFor(hand, point)));
     }
 
     /// <summary> True while a hand of this body pets or holds the body itself: the body does not lean over then, for either hand. </summary>
@@ -373,6 +377,18 @@ internal sealed partial class LinkEngine
 
         var length = on.Length();
         return length > OnMost ? on * (OnMost / length) : on;
+    }
+
+    /// <summary> True when the other hand of this hand's body is on the twin of a place of the skin, or asked to be. </summary>
+    private static bool OnTwin(HandState hand, Member target, SkinMap map, int node)
+    {
+        var twin = map.Twin(node);
+        if (twin < 0 || OtherArm(hand) is not { } other)
+            return false;
+
+        var there = map.Nodes[twin].Spot;
+        return (other.Act is { Phase: not ActPhase.Return } act && ReferenceEquals(act.Target, target) && ReferenceEquals(act.Spot, there))
+               || (other.Asked is { } ask && ReferenceEquals(ask.Target, target) && ReferenceEquals(ask.Spot, there));
     }
 
     /// <summary> Begins what a hand is asked for if it may be. </summary>
@@ -519,6 +535,12 @@ internal sealed partial class LinkEngine
         var shaft = there && spot.IsShaft;
         if (shaft)
             UpdateShaftRun(hand, act, spot, dt);
+        else if (there && act.Phase != ActPhase.Return)
+            act.On = map!.ForHand(node, act.On, HandWidth(hand), OnTwin(hand, target, map, node));
+
+        var fingered = there && !shaft ? FingersFor(hand, act) : null;
+        var play = default(FingerPlay);
+        var playing = false;
 
         var shift = there ? SkinShift(target, spot) : Vector3.Zero;
         var outer = there && !shaft && Profiled(target);
@@ -562,10 +584,12 @@ internal sealed partial class LinkEngine
 
                 for (var k = 0; own && !shaft && k < 4 && !(OwnStroke(hand, Skin(act.On - act.Line * act.StrokeReach, out _)) && OwnStroke(hand, Skin(act.On + act.Line * act.StrokeReach, out _))); k++)
                     act.StrokeReach *= 0.5f;
+                for (var k = 0; hand.Foot && !shaft && k < 4 && !(FootStroke(hand, Skin(act.On - act.Line * act.StrokeReach, out _)) && FootStroke(hand, Skin(act.On + act.Line * act.StrokeReach, out _))); k++)
+                    act.StrokeReach *= 0.5f;
             }
         }
 
-        var palmOut = HandShape.HalfThickness * hand.PalmLength;
+        var palmOut = hand.Foot ? 0f : HandShape.HalfThickness * hand.PalmLength;
 
         var press = shaft ? -ShaftClear : outer && spot.ProfileShare > 0f ? PetPress * (1f - spot.ProfileShare) : PetPress;
         var petCurl = shaft ? HoldCurl : PetCurl;
@@ -587,14 +611,15 @@ internal sealed partial class LinkEngine
                 point = Skin(act.On - act.Line * act.StrokeReach, out normal);
                 desired = point + normal * (palmOut + PetHover);
                 if (act.OutTime <= 0f)
-                    act.OutTime = MathF.Max(0.3f, Vector3.Distance(from, desired) / PetPace);
+                    act.OutTime = MathF.Max(0.3f, Vector3.Distance(from, desired) / (PetPace * (hand.Foot ? FootPace : 1f)));
 
                 act.FromShare = 1f - DeformMath.SmoothStep(0f, act.OutTime, act.Time);
                 if (act.Time >= act.OutTime)
                 {
                     act.FromShare = 0f;
 
-                    if (!(shaft && act.ShaftMate is { Phase: ActPhase.Out }))
+                    var footBehind = hand.Foot && act.Time < act.OutTime + FootWaitMost && Vector3.Distance(hand.ShownGripWorld, desired) > FootNear;
+                    if (!(shaft && act.ShaftMate is { Phase: ActPhase.Out }) && !footBehind)
                         next = ActPhase.Down;
                 }
 
@@ -639,7 +664,7 @@ internal sealed partial class LinkEngine
                     shaftSpeed = pace * range / act.StrokeFor;
 
                     var middle = act.ShaftLow + along * range;
-                    act.ShaftTipWeight += ((tip && act.ShaftMate != null ? 1f : 0f) - act.ShaftTipWeight) * (dt > 0f ? 1f - MathF.Exp(-dt / ShaftPartTime) : 1f);
+                    act.ShaftTipWeight += ((tip && act.ShaftMate != null && !hand.Foot ? 1f : 0f) - act.ShaftTipWeight) * (dt > 0f ? 1f - MathF.Exp(-dt / ShaftPartTime) : 1f);
                     act.ShaftSpread = act.ShaftTipWeight * along * range * 0.5f;
                     middle -= act.ShaftSpread;
                     across = middle - (act.On.Y + spot.ShaftLength * 0.5f);
@@ -691,6 +716,10 @@ internal sealed partial class LinkEngine
                 }
                 else if (there && target.Editor is { } theirs)
                 {
+                    playing = fingered != null && PlaceFingers(hand, act, fingered, point, editor, theirs, dt, out play);
+                    if (playing)
+                        (point, normal) = (play.Grip + play.PalmFaces * palmOut, -play.PalmFaces);
+
                     var (wanted, facing) = (theirs.ToModel(point), theirs.DirectionToModel(normal));
                     if (!act.SkinSet)
                     {
@@ -712,21 +741,21 @@ internal sealed partial class LinkEngine
                     speed = act.SkinVelocity.Length() * theirs.WorldPerModel;
                     glide = Vector3.Distance(act.SkinModel, wanted) * theirs.WorldPerModel;
 
-                    if (outer)
+                    if (outer && !playing)
                         point = RaiseOntoSkin(target, point, ref normal);
 
-                    drag = Capped(act.SkinVelocity * (theirs.WorldPerModel * HoldDrag), 0.04f);
+                    drag = playing ? Vector3.Zero : Capped(act.SkinVelocity * (theirs.WorldPerModel * HoldDrag), 0.04f);
                 }
 
                 desired = point + normal * palmOut;
                 if (act.OutTime <= 0f)
-                    act.OutTime = MathF.Max(0.15f, Vector3.Distance(from, desired) / (ActPace * 0.6f));
+                    act.OutTime = MathF.Max(0.15f, Vector3.Distance(from, desired) / (ActPace * 0.6f * (hand.Foot ? FootPace : 1f)));
 
                 act.FromShare = 1f - DeformMath.SmoothStep(0f, act.OutTime, act.Time);
                 var on = 1f - act.FromShare;
 
                 curl = HoldCurl * on * (shaft ? 1f : 1f - 0.5f * DeformMath.SmoothStep(0.06f, 0.45f, speed));
-                if (on > 0.7f && there)
+                if (on > 0.7f && there && !playing)
                     HoldGive(target, spot, act, point, on, shaft ? Vector3.Zero : act.Pull + drag);
                 if (on > 0.7f && shaft)
                     ShaftGive(target, spot, act, normal, 0.5f + 0.5f * Math.Clamp(speed / 0.3f, 0f, 1f), stroking: false);
@@ -784,12 +813,16 @@ internal sealed partial class LinkEngine
             palm = editor.DirectionToModel(-normal);
             fingers = Vector3.Zero;
             var reach = point - hand.ShoulderWorld;
-            if (shaft)
+            if (hand.Foot)
+                reach = shaft ? ToesOnShaft(hand, Vector3.Cross(ShaftAt(spot, act.ShaftS).Way, normal), editor) : Vector3.Zero;
+            else if (shaft)
                 reach = HoldFingersWay(hand, act, spot, normal, reach, editor, dt, ShaftAt(spot, act.ShaftS).Way);
+            else if (playing)
+                reach = play.Fingers;
             else if (act.Kind == ActKind.Hold && act.Phase == ActPhase.Held && there)
                 reach = HoldFingersWay(hand, act, spot, normal, reach, editor, dt);
 
-            if (!shaft && hand.HasPalm)
+            if (!shaft && !playing && hand.HasPalm && !hand.Foot)
             {
                 lie.On = lie.Spring = true;
                 lie.Pet = act.Kind == ActKind.Tap;
@@ -809,7 +842,7 @@ internal sealed partial class LinkEngine
             {
                 fingers = editor.DirectionToModel(Vector3.Normalize(flat));
 
-                if (shaft)
+                if (shaft && !hand.Foot)
                 {
                     var way = ShaftAt(spot, act.ShaftS).Way;
                     var back = flat - way * Vector3.Dot(flat, way);
@@ -838,7 +871,7 @@ internal sealed partial class LinkEngine
         var facingPalm = hand.HasPalm && (palm != Vector3.Zero || lie.On || lie.KeepJoint);
         var grip = Round(hand.ShoulderWorld, hand.GripWorld, InReach(hand, goal), hand.Weight, fold, side);
 
-        var room = !shaft ? RoomFor(hand, target, there ? spot : null) : default;
+        var room = !shaft && !hand.Foot ? RoomFor(hand, target, there ? spot : null) : default;
         var push = Vector3.Zero;
         if (room.Count > 0)
         {
@@ -870,14 +903,22 @@ internal sealed partial class LinkEngine
         hand.Pull = Vector3.Distance(hand.GripWorld, grip);
 
         var elbowWay = (own || shaft) && hand.ArmStep >= stepCount - 1 ? new Vector3(hand.IsRight ? -1f : 1f, -0.35f, -0.1f) : Vector3.Zero;
+        hand.ToeCurl = Math.Clamp(curl / HoldCurl, 0f, 1f);
         var shortfall = WriteArm(hand, editor.ToModel(grip), facingPalm ? palm : Vector3.Zero, facingPalm ? fingers : Vector3.Zero, facingPalm, hand.Weight, stepCount, dt, sideHint: elbowWay, softReach: true, lie: lie, room: room);
+        if (hand.Foot && act.Phase != ActPhase.Return && hand.ArmStep == stepCount)
+            (act.GoalPalm, act.GoalFingers) = (hand.LiePalm, hand.LieFingers);
         if (lie.On)
         {
             (act.EndJoint, act.EndJointSet, act.EndForearm) = (hand.WristJoint, true, hand.LieForearm);
             (act.GoalPalm, act.GoalFingers) = (hand.LiePalm, hand.LieFingers);
             act.GoalModel += lie.Normal * (hand.LieLift / MathF.Max(editor.WorldPerModel, 1e-4f));
         }
-        if (hand.HasPalm && (shaft || act.Kind == ActKind.Hold))
+        var fingersToo = hand.HasPalm && !hand.Foot;
+        if (fingersToo && playing)
+        {
+            PoseFingerPlay(hand, play.Closed, dt);
+        }
+        else if (fingersToo && (shaft || act.Kind == ActKind.Hold))
         {
             var (shape, closed) = shaft ? (HandShape.ShaftGrip, 1f) : (HandShape.BodyGrip, HoldLight);
             closed *= Math.Clamp(curl / HoldCurl, 0f, 1f);
@@ -888,7 +929,7 @@ internal sealed partial class LinkEngine
             else
                 KeepFingers(hand, closed, shape, hand.Weight, dt, shaft ? ThumbOffShaft : 0f);
         }
-        else if (hand.HasPalm)
+        else if (fingersToo)
         {
             var closed = hand.Weight > 1e-4f ? Math.Clamp(curl / hand.Weight, 0f, 1f) : 0f;
             if (lie.On && there)
@@ -897,13 +938,17 @@ internal sealed partial class LinkEngine
                 PoseFingers(hand, closed, HandShape.FullGrip, hand.Weight, dt);
         }
 
-        if (shaft && act.Phase != ActPhase.Return)
+        if (shaft && act.Phase != ActPhase.Return && !hand.Foot)
             FitOnShaft(hand, act, spot, dt);
 
         hand.Holding = act.Kind == ActKind.Hold && act.Phase == ActPhase.Held;
         hand.MeetWorld = act.Point;
         hand.Shortfall = shortfall * editor.WorldPerModel;
         hand.Gap = Vector3.Distance(hand.ShownGripWorld, contact);
+        if (playing)
+            FingersDone(hand, act, fingered!, play, dt);
+        else
+            (act.FingerTipSet, act.FingerDepth, act.Fingering) = (false, 0f, false);
 
         if (lands)
             Land(hand, act, contact, there);

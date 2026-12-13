@@ -285,15 +285,20 @@ internal sealed partial class LinkEngine
             (model[i], scale[i], turned[i]) = (bone.Pos, bone.Scale, bone.Rot);
         }
 
+        var lengthwise = 1f;
         for (var i = 0; i < n; i++)
         {
             var along = i + 1 < n ? model[i + 1] - model[i] : model[i] - model[i - 1];
-            var across = DeformMath.DominantAxis(Vector3.Transform(along, Quaternion.Conjugate(turned[i]))) switch
+            var axis = DeformMath.DominantAxis(Vector3.Transform(along, Quaternion.Conjugate(turned[i])));
+            var across = axis switch
             {
                 0 => 0.5f * (MathF.Abs(scale[i].Y) + MathF.Abs(scale[i].Z)),
                 1 => 0.5f * (MathF.Abs(scale[i].X) + MathF.Abs(scale[i].Z)),
                 _ => 0.5f * (MathF.Abs(scale[i].X) + MathF.Abs(scale[i].Y)),
             };
+
+            if (i == n - 1)
+                lengthwise = MathF.Abs(axis switch { 0 => scale[i].X, 1 => scale[i].Y, _ => scale[i].Z });
 
             if (plug.ThinnedNow && plug.Thinned[i] > 1e-3f)
                 across /= plug.Thinned[i];
@@ -301,10 +306,21 @@ internal sealed partial class LinkEngine
         }
 
         var count = n;
+        var measured = spot.Owner.Surface;
         var tip = MathF.Max(plug.Setup.TipLength, 0f);
-        if (tip > 1e-3f)
+        var last = model[n - 1] - model[n - 2];
+        var skinEnd = measured != null && plug.Names.Length == n && plug.Names[n - 1] == SurfaceRules.ShaftChain[^1] && float.IsFinite(lengthwise)
+            ? measured.ShaftTip * Math.Clamp(lengthwise, 0.2f, 5f) : 0f;
+        if (skinEnd > 1e-3f && last.LengthSquared() > 1e-10f)
         {
-            model[n] = model[n - 1] + (model[n - 1] - model[n - 2]) * tip;
+            model[n] = model[n - 1] + Vector3.Normalize(last) * skinEnd;
+            girth[n] = girth[n - 1];
+            count = n + 1;
+        }
+        else if (tip > 1e-3f)
+        {
+            skinEnd = 0f;
+            model[n] = model[n - 1] + last * tip;
             girth[n] = girth[n - 1];
             count = n + 1;
         }
@@ -326,12 +342,11 @@ internal sealed partial class LinkEngine
         }
 
         var usual = MathF.Max(ShaftRadiusUsual * world, ShaftRadiusShare * (plug.Solved && plug.Short < 1f ? MathF.Max(length, plug.Length) : length));
-        var measured = spot.Owner.Surface;
         for (var i = 0; i < count; i++)
         {
             var name = i < plug.Names.Length ? plug.Names[i] : plug.Names.Length > 0 ? plug.Names[^1] : string.Empty;
             spot.ShaftRadius[i] = measured != null && name.Length > 0 && measured.TryShaft(name, out var round)
-                ? Math.Clamp(round * world * girth[i], 0.004f, 0.1f)
+                ? Math.Clamp((i == n && skinEnd > 1e-3f && measured.ShaftTipRound > 0f ? measured.ShaftTipRound : round) * world * girth[i], 0.004f, 0.1f)
                 : Math.Clamp(usual * girth[i], 0.004f, 0.08f);
         }
 
@@ -407,6 +422,9 @@ internal sealed partial class LinkEngine
     /// <summary> How wide a hand is across the palm, in metres: from the index finger's knuckle to the little finger's, and a finger's thickness either side. </summary>
     internal static float HandWidth(HandState hand)
     {
+        if (hand.Foot)
+            return FootWidth(hand);
+
         var palm = MathF.Max(hand.PalmLength, 0.03f);
         if (hand.Owner.Editor is not { } editor || hand.FingerJoints[HandState.Index] == 0 || hand.FingerJoints[HandState.Little] == 0
             || !editor.TryGet(hand.Fingers[HandState.Index * 3], out var index) || !editor.TryGet(hand.Fingers[HandState.Little * 3], out var little))
@@ -488,14 +506,16 @@ internal sealed partial class LinkEngine
         if (going)
             return null;
 
-        foreach (var other in hand.Owner.Hands)
+        foreach (var other in hand.Owner.Limbs)
         {
             if (ReferenceEquals(other, hand) || other.Act is not { Phase: not ActPhase.Return } act || !ReferenceEquals(act.Spot, spot))
                 continue;
 
+            if (other.Foot != hand.Foot)
+                return hand.Foot ? "a hand is on it" : "a foot is on it";
             if (ActKinds.Played(kind) != act.Kind)
-                return "the other hand does something else there";
-            if (!ShaftRoomForTwo(spot, hand, other))
+                return hand.Foot ? "the other foot does something else there" : "the other hand does something else there";
+            if (!hand.Foot && !ShaftRoomForTwo(spot, hand, other))
                 return "no room for two hands";
         }
 
@@ -521,7 +541,7 @@ internal sealed partial class LinkEngine
         foreach (var member in members)
         {
             shaftActs.Clear();
-            foreach (var hand in member.Hands)
+            foreach (var hand in member.Limbs)
             {
                 if (hand.Act is { Phase: not ActPhase.Return } act && act.Spot.IsShaft)
                     shaftActs.Add((hand, act));
@@ -542,6 +562,22 @@ internal sealed partial class LinkEngine
                         continue;
 
                     var spot = a.Spot;
+                    if (handA.Foot || handB.Foot)
+                    {
+                        if (handA.Foot != handB.Foot || a.Kind != b.Kind)
+                        {
+                            var (later, ends) = a.Serial > b.Serial ? (handA, a) : (handB, b);
+                            EndAct(later, ends, handA.Foot != handB.Foot ? "the other is on it already" : "the other foot does something else there");
+                            continue;
+                        }
+
+                        (a.ShaftMate, b.ShaftMate) = (b, a);
+                        (a.ShaftLane, b.ShaftLane) = (0, 0);
+                        if (a.Kind == ActKind.Tap)
+                            InStep(a, b, dt);
+                        continue;
+                    }
+
                     if (a.Kind != b.Kind || !ShaftRoomForTwo(spot, handA, handB))
                     {
                         var (hand, act) = a.Serial > b.Serial ? (handA, a) : (handB, b);
@@ -736,9 +772,9 @@ internal sealed partial class LinkEngine
         if (act.Target.Editor is { } theirs)
         {
             var here = ShaftAt(spot, act.ShaftS > 0f ? act.ShaftS : (act.ShaftLow + act.ShaftHigh) * 0.5f);
-            var side = PalmSide(hand, here, UpSide(theirs, here.Way));
+            var side = hand.Foot ? SoleSide(hand, act, here, UpSide(theirs, here.Way)) : PalmSide(hand, here, UpSide(theirs, here.Way));
 
-            if (hand.ShownStep == stepCount - 1 && hand.ShownForearmModel != Vector3.Zero && hand.Owner.Editor is { } own)
+            if (!hand.Foot && hand.ShownStep == stepCount - 1 && hand.ShownForearmModel != Vector3.Zero && hand.Owner.Editor is { } own)
             {
                 var forearm = own.DirectionToWorld(hand.ShownForearmModel);
                 var acrossIt = forearm - here.Way * Vector3.Dot(forearm, here.Way);

@@ -204,12 +204,23 @@ internal readonly record struct BodyFrame(Vector3 Side, Vector3 Up, Vector3 Fron
         return Made(side, up);
     }
 
-    /// <summary> The face's own: across between the cheeks (or ears), up as the body's. </summary>
+    /// <summary> The face's own: across between the cheeks (or ears), up as the head is turned; where that cannot be told, up along the neck. </summary>
     public static BodyFrame OfFace(PoseEditor editor, in BodyFrame body)
     {
         var side = Between(editor, "j_f_hoho_r", "j_f_hoho_l") ?? Between(editor, "j_mimi_r", "j_mimi_l") ?? body.Side;
-        var up = Between(editor, "j_kubi", "j_kao") ?? body.Up;
+        var up = HeadUp(editor) ?? Between(editor, "j_kubi", "j_kao") ?? body.Up;
         return Made(side, up);
+    }
+
+    /// <summary> The way the top of the head points: straight up in the skeleton's own pose at rest, turned as the head bone is turned now. </summary>
+    public static Vector3? HeadUp(PoseEditor editor)
+    {
+        var head = editor.Find("j_kao");
+        if (!head.Valid || !editor.TryGet(head, out var now) || !editor.TryGetRestModelTurn(head, out var rest))
+            return null;
+
+        var up = Vector3.Transform(Vector3.UnitY, Quaternion.Normalize(now.Rot) * Quaternion.Inverse(rest));
+        return float.IsFinite(up.X + up.Y + up.Z) && up.LengthSquared() > 0.25f ? Vector3.Normalize(up) : null;
     }
 
     /// <summary> Made square: up kept, front at a right angle to the two, side made square to both. </summary>
@@ -422,8 +433,20 @@ internal sealed partial class LinkEngine
             e.Motion *= MathF.Exp(-dt / 0.3f);
         e.LastDepth = e.Plug != null ? shown : -1f;
 
+        e.Fingers = FingersIn(socket, ready);
         var want = 0f;
-        if (ready && e.Plug != null)
+        if (e.Fingers)
+        {
+            want = (OpenAtEntrance + (1f - OpenAtEntrance) * e.FingerFull) * e.FingerStrength;
+            e.Girth = e.GirthOwn = FingerGirth;
+            if (socket.Setup.OpenToFit && socket.Owner.Editor is { } body)
+            {
+                var half = e.FingerHalf / MathF.Max(body.WorldPerModel, 1e-4f);
+                if (float.IsFinite(half))
+                    e.FitHalf = e.FitHalf <= 0f ? half : e.FitHalf + (half - e.FitHalf) * (1f - MathF.Exp(-dt / FitTime));
+            }
+        }
+        else if (ready && e.Plug != null)
         {
             if (e.Depth > 0f)
                 want = MouthOpening(socket, socket.Setup.Kind == SocketKind.Ring ? 1f : OpenAtEntrance + (1f - OpenAtEntrance) * e.Full);
@@ -435,7 +458,7 @@ internal sealed partial class LinkEngine
 
         e.Open = DeformMath.Ease(e.Open, want, ref e.OpenVelocity, dt, want > e.Open ? OpenTime : CloseTime);
 
-        if (ready && e.Plug is { } passing && socket.Setup.OpenToFit && socket.Owner.Editor is { } own)
+        if (!e.Fingers && ready && e.Plug is { } passing && socket.Setup.OpenToFit && socket.Owner.Editor is { } own)
         {
             var half = RadiusAtEntrance(passing, e.Outside, e.Girth) / MathF.Max(own.WorldPerModel, 1e-4f);
             if (float.IsFinite(half))
@@ -700,8 +723,13 @@ internal sealed partial class LinkEngine
             var level = e.Open * e.DriveMix * socket.Weight;
             var mouth = MouthShows(socket);
             if (level <= 1e-4f && mouth <= 1e-4f)
+            {
+                (e.HeadMeets, e.HeadMeetsVelocity, e.HeadMeetsWant, e.HeadMeetsNoted) = (Vector2.Zero, Vector2.Zero, Vector2.Zero, false);
+                (e.JawDropWant, e.JawDropNow, e.JawDropVelocity, e.JawDropShown) = (0f, 0f, 0f, 0f);
                 continue;
+            }
 
+            moved |= WriteHeadMeets(member, socket, editor, body, mouth);
             var jaw = editor.Find("j_f_ago");
             if (!jaw.Valid || !editor.TryGet(jaw, out var now))
             {
@@ -710,6 +738,14 @@ internal sealed partial class LinkEngine
             }
 
             var face = BodyFrame.OfFace(editor, body);
+            var drop = JawDrops(e, editor, mouth);
+            if (drop > 1e-5f)
+            {
+                editor.MoveSubtree(jaw, now.Pos, now.Pos - face.Up * drop, Quaternion.Identity, includeSelf: true, exclude: BoneRef.None);
+                if (!editor.TryGet(jaw, out now))
+                    continue;
+            }
+
             var plain = JawMost * DeformMath.RadiansPerDegree * level * Math.Clamp(e.Girth, 0.6f, 1.5f);
             var angle = mouth > 1e-4f ? plain + (MouthJaw(socket, editor, face, jaw, now.Pos) - plain) * mouth : plain;
             var turn = Quaternion.CreateFromAxisAngle(face.Side, angle);

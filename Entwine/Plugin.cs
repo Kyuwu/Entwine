@@ -175,6 +175,7 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} on|off|toggle - Turns Entwine on or off\n"
                           + $"    {CommandName} hide - Hides everything of Entwine, for pictures (again to show)\n"
                           + $"    {CommandName} touch - Lets you pet and hold without a key (again to stop)\n"
+                          + $"    {CommandName} feet - Clicks pet and hold with your feet (again for your hands)\n"
                           + $"    {CommandName} part <name> - Turns one of your parts on or off\n"
                           + $"    {CommandName} wheel - Opens the companions' emote wheel\n"
                           + $"    {CommandName} sync [name] - Puts their animation in step with yours\n"
@@ -503,6 +504,10 @@ public sealed class Plugin : IDalamudPlugin
             case "touch":
                 FlipTouch(inChat: true);
                 break;
+            case "feet":
+            case "foot":
+                FlipFeet(inChat: true);
+                break;
             case "wheel":
                 if (!Wheel.Flip())
                     Chat.Print("[Entwine] No companion is out.");
@@ -626,6 +631,24 @@ public sealed class Plugin : IDalamudPlugin
             Chat.Print($"[Entwine] {title}: {words}");
         else
             Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(why != null ? 5 : 3));
+    }
+
+    /// <summary> What a click pets and holds with, hands or feet: from /entwine feet and its key. </summary>
+    internal void FlipFeet(bool inChat, string by = "key or command")
+    {
+        Acts.Stop();
+        Configuration.TouchWithFeet = !Configuration.TouchWithFeet;
+        Configuration.Save();
+        var (title, words) = Configuration.TouchWithFeet
+            ? ("Feet", "Clicks use your feet now. Left button: left foot. Right button: right foot.")
+            : ("Hands", "Clicks use your hands again.");
+        if (!Configuration.ActsEnabled)
+            words += " Pet and hold is off: switch it on in the Touch tab.";
+        FileLog.Write($"clicks use {(Configuration.TouchWithFeet ? "feet" : "hands")} by {by}");
+        if (inChat)
+            Chat.Print($"[Entwine] {title}: {words}");
+        else
+            Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(3));
     }
 
     /// <summary> Opens the guide at its first step. </summary>

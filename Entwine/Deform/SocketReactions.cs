@@ -52,6 +52,21 @@ internal sealed partial class LinkEngine
             foreach (var socket in member.Sockets)
             {
                 var e = socket.Enter;
+                if (e.Fingers && socket.Setup.Enabled)
+                {
+                    var fingers = (0.6f + 0.4f * e.FingerFull) * Moving(e.FingerMotion) * e.FingerStrength * socket.Weight * FingerFelt;
+                    if (fingers > strongest)
+                    {
+                        (strongest, hips) = (fingers, true);
+                        react.Socket = socket.Rest.Pos;
+                        var from = e.FingerBaseModel - socket.Rest.Pos;
+                        if (from.LengthSquared() > 0.02f * 0.02f)
+                            react.Toward = Vector3.Normalize(from);
+                    }
+
+                    continue;
+                }
+
                 if (e.Plug == null || e.Light || !socket.Setup.Enabled)
                     continue;
 

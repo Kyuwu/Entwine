@@ -29,7 +29,7 @@ internal sealed class IntimatePanel
     /// <summary> The picker for the user's own sound files, while it is open: drawn with the window, after everything else. </summary>
     public void DrawDialogs() => soundPicker.Draw();
 
-    /// <summary> The first card: the mode's switch, what it is doing, the button that opens its menu, and what is set once about it. </summary>
+    /// <summary> The first card: the mode's switch, what it is doing, the button that opens its menu, and who and what it reaches. </summary>
     public void DrawMode()
     {
         var on = Config.IntimateMode;
@@ -39,13 +39,7 @@ internal sealed class IntimatePanel
             return;
         }
 
-        Ui.Icon(FontAwesomeIcon.Fire, Theme.Pink);
-        ImGui.SameLine(0f, 7f * S);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Intimate mode");
-        Ui.Help("Starts by itself once a penis goes in. A small menu then sets the pace and the climax, for both of you.");
-        ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.SwitchSize.X);
-        if (Ui.Switch("##mode", ref on))
+        if (Ui.CardTitle(FontAwesomeIcon.Fire, "Intimate mode", "Starts by itself once a penis goes in. A small menu then sets the pace and the climax, for both of you.", ref on))
         {
             Config.IntimateMode = on;
             Config.Save();
@@ -68,13 +62,6 @@ internal sealed class IntimatePanel
 
         Ui.RowLine();
         ImGui.BeginDisabled(!on);
-        var look = Config.IntimateLook;
-        if (Ui.SwitchRow("Wine red and gold look", "Entwine's windows turn wine red and gold while intimate mode is on. Off: they stay pink and blue.", ref look))
-        {
-            Config.IntimateLook = look;
-            Config.Save();
-        }
-
         var share = Config.IntimateShare;
         if (Ui.SwitchRow("Share with my partner",
                 "With a pair made in Entwine, what you press goes to them and what they press comes to you. Off: only your screen.",
@@ -84,10 +71,10 @@ internal sealed class IntimatePanel
             Config.Save();
         }
 
-        var rock = Config.RockWhenStill;
-        if (Ui.SwitchRow("Rock when still", "With no looping animation to slow, the hips rock at the pace.", ref rock))
+        var look = Config.IntimateLook;
+        if (Ui.SwitchRow("Wine red and gold look", "Entwine's windows turn wine red and gold while intimate mode is on. Off: they stay pink and blue.", ref look))
         {
-            Config.RockWhenStill = rock;
+            Config.IntimateLook = look;
             Config.Save();
         }
 
@@ -95,14 +82,21 @@ internal sealed class IntimatePanel
         Ui.EndCard();
     }
 
-    /// <summary> The cards under a body's own: the climax, the sounds, and how the menu is brought back. </summary>
-    public void DrawRest()
+    /// <summary> The second card: the pace and the climax, with what the user's own body (<paramref name="name"/>) shows of the climax. </summary>
+    public void DrawPace(PartsEditor parts, string? name)
     {
-        var on = Config.IntimateMode;
-        if (Ui.BeginCard("intimate-climax"))
+        if (Ui.BeginCard("intimate-pace"))
         {
-            Ui.Section("The climax");
-            ImGui.BeginDisabled(!on);
+            Ui.CardTitle(FontAwesomeIcon.Heartbeat, "Pace and climax", "How a round goes and how it ends. The buttons on the menu set the pace.");
+            Ui.RowLine();
+            ImGui.BeginDisabled(!Config.IntimateMode);
+            var rock = Config.RockWhenStill;
+            if (Ui.SwitchRow("Rock when still", "With no looping animation to slow, the hips rock at the pace.", ref rock))
+            {
+                Config.RockWhenStill = rock;
+                Config.Save();
+            }
+
             var build = Config.ClimaxBuildUp;
             if (Ui.SliderRow("Build-up", "From pressing Climax to the climax. Longer than 6 s: the pace first steps up to the fastest by itself. Slower holds back.",
                     ref build, Intimate.ClimaxPlan.BuildLeast, Intimate.ClimaxPlan.BuildMost, "%.0f s", Deform.Climax.BuildFor, out var buildDone))
@@ -117,53 +111,58 @@ internal sealed class IntimatePanel
             if (timerDone)
                 Config.Save();
 
+            if (name != null)
+                parts.DrawClimax(name);
+            ImGui.EndDisabled();
+        }
+
+        Ui.EndCard();
+    }
+
+    /// <summary> The cards under the body's own: the sounds, the guide lines, and the keys and commands of the menu. </summary>
+    public void DrawRest()
+    {
+        var on = Config.IntimateMode;
+        if (Ui.BeginCard("intimate-sounds"))
+        {
+            ImGui.BeginDisabled(!on);
+            var sounds = Config.IntimateSounds;
+            if (Ui.CardTitle(FontAwesomeIcon.VolumeUp, "Sounds",
+                    "A plap each time it goes in, at the pace you go, and sounds at the climax. Only you hear them. The speaker button on the menu switches them too. With an animation mod that has its own sounds you hear both.",
+                    ref sounds))
+            {
+                Config.IntimateSounds = sounds;
+                Config.Save();
+            }
+
+            Ui.RowLine();
+            ImGui.BeginDisabled(!sounds);
+            var loud = Config.IntimateVolume * 100f;
+            if (Ui.SliderRow("Volume", "On top of the game's own sound effect volume. Muted where the game is.", ref loud, 0f, 100f, "%.0f %%", Configuration.Defaults.IntimateVolume * 100f, out var loudDone))
+                Config.IntimateVolume = Math.Clamp(loud / 100f, 0f, 1f);
+            if (loudDone)
+                Config.Save();
+
+            DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps");
+            DrawSoundRow(SoundKind.Mouth, "Mouth sounds", "mouth sounds");
+            DrawSoundRow(SoundKind.Cum, "Climax sounds", "climax sounds");
+            DrawSoundRow(SoundKind.Moan, "Moans", "moans");
+            ImGui.EndDisabled();
             ImGui.EndDisabled();
         }
 
         Ui.EndCard();
 
-        {
-            if (Ui.BeginCard("intimate-sounds"))
-            {
-                Ui.Section("Sounds");
-                ImGui.BeginDisabled(!on);
-                var sounds = Config.IntimateSounds;
-                if (Ui.SwitchRow("Sounds",
-                        "A plap each time it goes in, at the pace you go, and sounds at the climax. Only you hear them. The speaker button on the menu switches them too. With an animation mod that has its own sounds you hear both.",
-                        ref sounds))
-                {
-                    Config.IntimateSounds = sounds;
-                    Config.Save();
-                }
-
-                ImGui.BeginDisabled(!sounds);
-                var loud = Config.IntimateVolume * 100f;
-                if (Ui.SliderRow("Volume", "On top of the game's own sound effect volume. Muted where the game is.", ref loud, 0f, 100f, "%.0f %%", Configuration.Defaults.IntimateVolume * 100f, out var loudDone))
-                    Config.IntimateVolume = Math.Clamp(loud / 100f, 0f, 1f);
-                if (loudDone)
-                    Config.Save();
-
-                DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps");
-                DrawSoundRow(SoundKind.Mouth, "Mouth sounds", "mouth sounds");
-                DrawSoundRow(SoundKind.Cum, "Climax sounds", "climax sounds");
-                DrawSoundRow(SoundKind.Moan, "Moans", "moans");
-                ImGui.EndDisabled();
-                ImGui.EndDisabled();
-            }
-
-            Ui.EndCard();
-        }
-
         if (Ui.BeginCard("intimate-guides"))
         {
-            Ui.Section("Guide lines");
             var guides = Config.ShowGuides;
-            if (Ui.SwitchRow("Guide lines", "Drawn over the game while a penis or another plug is linked. Only you see them.", ref guides))
+            if (Ui.CardTitle(FontAwesomeIcon.DraftingCompass, "Guide lines", "Drawn over the game while a penis or another plug is linked. Only you see them.", ref guides))
             {
                 Config.ShowGuides = guides;
                 Config.Save();
             }
 
+            Ui.RowLine();
             ImGui.BeginDisabled(!guides);
             var path = Config.GuidePath;
             if (Ui.SwitchRow("Path and bones", "Blue: the path it bends along. Orange dots: its bones.", ref path))
@@ -193,12 +192,13 @@ internal sealed class IntimatePanel
 
         if (Ui.BeginCard("intimate-menu"))
         {
-            Ui.Section("The menu");
+            Ui.CardTitle(FontAwesomeIcon.Keyboard, "Shortcuts");
+            Ui.RowLine();
             ImGui.BeginDisabled(!on);
             var key = plugin.Hotkeys.Of(Hotkeys.Menu);
             if (key != null)
-                Command(Hotkeys.Words(key), "shows or hides it");
-            Command("/entwine intimate", "brings it back");
+                Command(Hotkeys.Words(key), "shows or hides the menu");
+            Command("/entwine intimate", "brings the menu back");
             Command("/entwine intimate off", "leaves intimate mode");
             ImGui.EndDisabled();
             if (key == null)

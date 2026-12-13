@@ -99,6 +99,9 @@ internal sealed unsafe class Deformer
     /// <summary> Measures where the skin of the scene's characters really is, from the models they show. </summary>
     private readonly SkinReader skin = new();
 
+    /// <summary> Saves a few seconds of the scene to a folder when asked (Tools, Diagnostics). </summary>
+    public SceneRecorder SceneFile { get; } = new() { GameFile = path => Plugin.Data?.GetFile(path)?.Data, Note = FileLog.Write };
+
     /// <summary> Longer than any emote that is over by itself plays, in seconds. </summary>
     private const float EmoteLongest = 30f;
 
@@ -903,6 +906,7 @@ internal sealed unsafe class Deformer
         {
             StepIntimate(config, false, false, dt);
             plugin.Tools?.Frame(scene, null, string.Empty, false, dt);
+            SceneFile.Stopped();
             Finish();
             return;
         }
@@ -967,7 +971,13 @@ internal sealed unsafe class Deformer
             Period = config.TestPeriod,
         };
 
+        SceneFile.Before(stepping, dt);
         engine.Step(stepping, enabled, config.BlendTime, test, dt, config.HandsEnabled);
+        SceneFile.After(skin.Shown, () => new System.Text.Json.Nodes.JsonObject
+        {
+            ["enabled"] = enabled, ["blendTime"] = config.BlendTime, ["hands"] = config.HandsEnabled, ["linkWith"] = engine.LinkWith.ToString(),
+            ["adult"] = engine.AllowAdult, ["acts"] = engine.AllowActs, ["selfActs"] = engine.AllowSelfActs, ["mouthFaces"] = engine.MouthFaces,
+        });
 
         plugin.Tools?.Bake();
         LastStepAt = Environment.TickCount64;
@@ -1264,7 +1274,7 @@ internal sealed unsafe class Deformer
 
     /// <summary> Something the user's own hand began: a pet or a hold, on a character in the scene. </summary>
     internal readonly record struct LocalAct(int Serial, bool Right, ActKind Kind, int TargetIndex, ulong TargetId, string Place,
-        System.Numerics.Vector2 On, float Strength, System.Numerics.Vector2 Way, System.Numerics.Vector3 Pull, bool FromOwnPlayer, bool Watched, int Strokes);
+        System.Numerics.Vector2 On, float Strength, System.Numerics.Vector2 Way, System.Numerics.Vector3 Pull, bool FromOwnPlayer, bool Watched, int Strokes, bool Foot = false);
 
     /// <summary> What the user's own hands do, for whoever tells the pairs: an act as it begins. </summary>
     public Action<LocalAct>? Acted;
@@ -1300,7 +1310,7 @@ internal sealed unsafe class Deformer
                 continue;
 
             Acted?.Invoke(new LocalAct(act.Serial, hand.IsRight, act.Kind, target.Slot.ObjectIndex, target.Slot.GameObjectId, act.Spot.Setup.Name, act.On, act.Strength, act.Way, act.Pull,
-                target.Source == SetupSource.Pair, target.Runtime.Setup.Watched, act.Strokes));
+                target.Source == SetupSource.Pair, target.Runtime.Setup.Watched, act.Strokes, hand.Foot));
         }
 
         nowHolds.Clear();
@@ -1309,7 +1319,7 @@ internal sealed unsafe class Deformer
             if (!member.Runtime.IsLocal)
                 continue;
 
-            foreach (var hand in member.Runtime.Hands)
+            foreach (var hand in member.Runtime.Limbs)
             {
                 if (hand.Act is not { Kind: ActKind.Hold } act || act.Phase == ActPhase.Return || !LinkEngine.ForPairs(hand, act))
                     continue;
@@ -1331,7 +1341,7 @@ internal sealed unsafe class Deformer
 
     /// <summary> What a pair's plugin says that pair's hand does: a pet, a hold that begins or goes on, or one that is over. </summary>
     public bool AskFrom(int actorIndex, ulong actorId, bool rightHand, bool toMe, int targetIndex, ulong targetId, uint place, ActKind kind, int serial,
-        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, bool ended, int strokes, out string why)
+        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, bool ended, int strokes, out string why, bool foot = false)
     {
         why = string.Empty;
         lock (Gate)
@@ -1345,7 +1355,7 @@ internal sealed unsafe class Deformer
 
             if (ended)
             {
-                LetGo(actor, rightHand, serial);
+                LetGo(actor, rightHand, serial, foot);
                 return true;
             }
 
@@ -1388,13 +1398,13 @@ internal sealed unsafe class Deformer
             strength = float.IsFinite(strength) ? Math.Clamp(strength, 0f, 1f) : 0f;
             strokes = Math.Clamp(strokes, 0, LinkEngine.PetStrokesMost);
 
-            if (kind == ActKind.Hold && HandOf(actor, rightHand)?.Asked is { Kind: ActKind.Hold } going && going.Serial == serial && ReferenceEquals(going.Target, target.Runtime))
+            if (kind == ActKind.Hold && HandOf(actor, rightHand, foot)?.Asked is { Kind: ActKind.Hold } going && going.Serial == serial && ReferenceEquals(going.Target, target.Runtime))
             {
-                HoldOn(actor, rightHand, serial, on, pull, name);
+                HoldOn(actor, rightHand, serial, on, pull, name, foot);
                 return true;
             }
 
-            if (AskAct(actor, rightHand, target, name, kind, serial, on, strength, way, pull, strokes))
+            if (AskAct(actor, rightHand, target, name, kind, serial, on, strength, way, pull, strokes, foot))
                 return true;
 
             why = "their character has no such hand here";
@@ -1432,14 +1442,14 @@ internal sealed unsafe class Deformer
 
     /// <summary> Asks one of a character's two hands for a pet or a hold on a place of another character in the scene, by the place's name. </summary>
     public bool AskAct(SceneMember actor, bool rightHand, SceneMember target, string place, ActKind kind, int serial,
-        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, int strokes = 0)
+        System.Numerics.Vector2 on, float strength, System.Numerics.Vector2 way, System.Numerics.Vector3 pull, int strokes = 0, bool foot = false)
     {
         lock (Gate)
         {
             if (!scene.Contains(actor) || !scene.Contains(target) || (ReferenceEquals(actor, target) && !(actor.Runtime.IsLocal && plugin.Configuration.ActsOnSelf)))
                 return false;
 
-            var hand = HandOf(actor, rightHand);
+            var hand = HandOf(actor, rightHand, foot);
             SpotState? spot = null;
             foreach (var candidate in target.Runtime.Spots)
             {
@@ -1456,11 +1466,11 @@ internal sealed unsafe class Deformer
     }
 
     /// <summary> Says a hold is still wanted, where on the skin the hand is to be now, and where it pulls. </summary>
-    public void HoldOn(SceneMember actor, bool rightHand, int serial, System.Numerics.Vector2 on, System.Numerics.Vector3 pull, string? place = null)
+    public void HoldOn(SceneMember actor, bool rightHand, int serial, System.Numerics.Vector2 on, System.Numerics.Vector3 pull, string? place = null, bool foot = false)
     {
         lock (Gate)
         {
-            if (HandOf(actor, rightHand)?.Asked is not { Kind: ActKind.Hold } ask || ask.Serial != serial)
+            if (HandOf(actor, rightHand, foot)?.Asked is not { Kind: ActKind.Hold } ask || ask.Serial != serial)
                 return;
 
             ask.Quiet = 0f;
@@ -1484,11 +1494,11 @@ internal sealed unsafe class Deformer
     }
 
     /// <summary> Ends a hold: the hand lets go and comes back. </summary>
-    public void LetGo(SceneMember actor, bool rightHand, int? serial = null)
+    public void LetGo(SceneMember actor, bool rightHand, int? serial = null, bool foot = false)
     {
         lock (Gate)
         {
-            if (HandOf(actor, rightHand) is { Asked: { } ask } hand && (serial == null || ask.Serial == serial))
+            if (HandOf(actor, rightHand, foot) is { Asked: { } ask } hand && (serial == null || ask.Serial == serial))
                 hand.Asked = null;
         }
     }
@@ -1498,17 +1508,17 @@ internal sealed unsafe class Deformer
     {
         lock (Gate)
         {
-            foreach (var hand in actor.Runtime.Hands)
+            foreach (var hand in actor.Runtime.Limbs)
                 hand.Asked = null;
         }
     }
 
-    /// <summary> One of the game's own two hands of a scene character, if it has it. </summary>
-    private static HandState? HandOf(SceneMember actor, bool rightHand)
+    /// <summary> One of the game's own two hands of a scene character, or one of its feet, if it has it. </summary>
+    private static HandState? HandOf(SceneMember actor, bool rightHand, bool foot = false)
     {
-        foreach (var hand in actor.Runtime.Hands)
+        foreach (var hand in foot ? actor.Runtime.Feet : actor.Runtime.Hands)
         {
-            if (hand.Standard && hand.IsRight == rightHand)
+            if ((foot ? hand.Foot : hand.Standard) && hand.IsRight == rightHand)
                 return hand;
         }
 

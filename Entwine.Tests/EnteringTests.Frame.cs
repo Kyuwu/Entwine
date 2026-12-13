@@ -24,7 +24,7 @@ internal static partial class EnteringTests
     ];
 
     /// <summary> The Rue+ body as far as being entered goes: <see cref="Body"/>'s spine. </summary>
-    private static FakeCharacter RueBody(Vector3 position, float yaw)
+    internal static FakeCharacter RueBody(Vector3 position, float yaw)
     {
         var main = new FakePartial()
             .Add("n_root", -1, 0, 0, 0)

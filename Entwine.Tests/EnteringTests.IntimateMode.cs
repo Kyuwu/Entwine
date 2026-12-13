@@ -67,7 +67,7 @@ internal static partial class EnteringTests
     }
 
     /// <summary> <see cref="PlugBody"/> with the face of <see cref="RueBody"/>, so the body whose plug is in has a face to make; and with arms, for holding hands. </summary>
-    private static FakeCharacter PlugBodyWithFace(Vector3 position, float yaw, bool arms = false)
+    internal static FakeCharacter PlugBodyWithFace(Vector3 position, float yaw, bool arms = false)
     {
         var main = new FakePartial()
             .Add("n_root", -1, 0, 0, 0)

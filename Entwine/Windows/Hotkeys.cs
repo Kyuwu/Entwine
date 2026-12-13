@@ -30,7 +30,7 @@ internal readonly record struct HotkeyAction(string Id, string Group, string Lab
 /// <summary> Every key Entwine has besides the held keys of petting and holding: one chosen per thing it does, any key with or without Ctrl, Alt and Shift, or a side mouse button. </summary>
 internal sealed class Hotkeys
 {
-    public const string Toggle = "toggle", Hide = "hide", Window = "window", Touch = "touch", Wheel = "wheel", Menu = "intimate-menu",
+    public const string Toggle = "toggle", Hide = "hide", Window = "window", Touch = "touch", Feet = "feet", Wheel = "wheel", Menu = "intimate-menu",
         Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", LineUp = "lineup";
 
     /// <summary> A part of the user's own character switched on or off: this, then the ready-made part's id. </summary>
@@ -45,6 +45,7 @@ internal sealed class Hotkeys
         new(Window, GroupEntwine, "Main window", "Opens or closes Entwine's window."),
         new(Hide, GroupEntwine, "Hide everything", "Hides all of Entwine on screen, for pictures and videos: windows, menus, rings. Bodies still move. Press again to show it."),
         new(Touch, GroupEntwine, "Touch without a key", "Press once: clicks on others pet and hold, no key needed. Press again to give the mouse back."),
+        new(Feet, GroupEntwine, "Hands or feet", "Switches what a click pets and holds with: your hands or your feet."),
         new(Wheel, GroupCompanions, "Emote wheel", "Opens the companion wheel at the mouse. Let go over a slice to pick it."),
         new(Sync, GroupPartner, "Sync", "Puts their animation in step with yours: the one you're with, or the nearest within 3 m."),
         new(LineUp, GroupPartner, "Line up", "Draws them onto your spot, or lets go."),
@@ -345,6 +346,9 @@ internal sealed class Hotkeys
                 break;
             case Touch:
                 plugin.FlipTouch(inChat: false);
+                break;
+            case Feet:
+                plugin.FlipFeet(inChat: false);
                 break;
             case Sync:
             case LineUp:

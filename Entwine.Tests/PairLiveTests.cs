@@ -111,6 +111,7 @@ internal static partial class PairLiveTests
         NeverLateNeverTwice(t);
         NothingIsLost(t);
         AHoldGoesOnAndEnds(t);
+        WithAFoot(t);
         APetAndAMovingHand(t);
         WhoGetsToSee(t);
         AnotherSession(t);
@@ -229,6 +230,30 @@ internal static partial class PairLiveTests
         scene.M.Take(later);
         t.Check($"overwritten: a box written over before it was read loses nothing, and the two pets keep their distance in time ({first.Count} at once, {soon.Count} soon after, {later.Count} after that)",
             first.Count == 1 && MathF.Abs(first[0].Strength - 0.25f) < 0.01f && soon.Count + later.Count == 1 && MathF.Abs(soon.Concat(later).First().Strength - 0.4f) < 0.01f);
+    }
+
+    private static void WithAFoot(T t)
+    {
+        var scene = new Scene();
+        scene.A.Did(Pet(1, Mira) with { Foot = true });
+        scene.Clock.Pass(30);
+        var (mira, _) = scene.Round();
+        t.Check("feet: a pet with a foot arrives as one with a foot, the rest as it was",
+            mira is [{ Kind: ActKind.Tap, Foot: true, Right: true, Ended: false }] && mira[0].Place == PairCrypto.PlaceTag("Left buttock") && MathF.Abs(mira[0].Strength - 0.25f) < 0.005f);
+
+        scene.A.Did(Pet(2, Mira));
+        var (hand, _) = scene.Run(1000);
+        t.Check("feet: one with a hand after it arrives as one with a hand", hand is [{ Foot: false, Kind: ActKind.Tap }]);
+
+        scene.A.Did(Hold(3, Mira));
+        scene.A.Did(Hold(4, Mira) with { Foot = true });
+        var (both, _) = scene.Run(3000);
+        t.Check("feet: a hold with a foot goes on beside one with the hand of the same side", both.Count == 2 && both.Count(b => b.Foot) == 1 && both.All(b => b.Kind == ActKind.Hold && !b.Ended));
+
+        scene.A.LetGo(4, false);
+        var (ended, _) = scene.Soon();
+        t.Check("feet: let go, the foot's hold is over and the hand's goes on", ended is [{ Ended: true, Foot: true }]);
+        t.Check("feet: on its way a foot's pet or hold has a kind that versions from before feet leave out", PairLive.FootKind > (byte)ActKind.Hold && PairLive.FootKind + (byte)ActKind.Hold < IntimateWire.Kind);
     }
 
     private static void AHoldGoesOnAndEnds(T t)
