@@ -11,5 +11,8 @@ obj/
 # Local settings of tools
 .claude/
 
+# Passwords of the graphs (insights/.env)
+.env
+
 # Pictures from the preview tool
 preview/

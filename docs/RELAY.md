@@ -82,6 +82,8 @@ can at worst hold changes back or put the two screens a few seconds apart; it ca
 - With Pet and hold on or intimate mode shared: when live boxes are written, so roughly when two players touch or
   are in intimate mode, and for how long. The boxes look the same either way and say nothing of where or on whom.
   Live boxes live in memory for 20 seconds.
+- It counts what it does for whoever runs it: requests by sort and answer, boxes held, bytes, and check-ins by
+  Entwine version. Counts only: no address, token, name or IP is in them. See "Insights" below.
 - It keeps no logs. Only setup boxes are saved to disk.
 
 It cannot read a setup, change one unnoticed, or write into a box someone else wrote first. It can refuse service,
@@ -112,8 +114,37 @@ and put a web server with a certificate in front. Plugins only use `https://` (p
 | `ASPNETCORE_URLS` | Where it listens, e.g. `http://+:8080`. The container listens on 8080 without it. |
 | `ENTWINE_DATA` | File the setup boxes are saved to every five minutes (when they changed) and on shutdown. The container sets `/data/boxes.bin`. Unset: nothing survives a restart; plugins refill their boxes within 15 minutes. |
 | `ENTWINE_TRUST_PROXY` | Behind a reverse proxy: its addresses or networks, comma-separated, or `1` for any. The caller is then read from `X-Forwarded-For`. Leave unset when facing the internet. |
+| `ENTWINE_INSIGHTS_PORT` | A second port it listens on (add it to `ASPNETCORE_URLS` or `ASPNETCORE_HTTP_PORTS`) where its numbers are read at `/metrics`. Nothing else answers there, and the mailbox's own port never shows them. Keep it off the internet. Unset: no numbers are handed out. |
 
 To use another mailbox, both players of a pair set its address under Settings, Pairs, "The mailbox".
+
+## Insights
+
+The mailbox counts what it does and shows the counts, in Prometheus's format, at `/metrics` on its own port
+(`ENTWINE_INSIGHTS_PORT`; `compose.yml` sets 9464, which Traefik does not route to). `insights/` holds a Prometheus
+that reads them every 15 seconds and keeps them 90 days, and a Grafana with a ready dashboard:
+
+1. Point `insights.entwine.kyuwu.com` (or another name, `INSIGHTS_HOST`) at the server.
+2. In `insights/`, copy `.env.example` to `.env` and put a password in it.
+3. `docker compose up -d` there. Log in as `admin` with that password.
+
+The dashboard shows who is online and on which Entwine version, whether the mailbox is up and how often it
+restarted, requests by sort and answer, held reads and how they end, boxes held and how full it is, answer time,
+memory and processor.
+
+| Number | Meaning |
+| --- | --- |
+| `entwine_online` | Plugins with pairing on. |
+| `entwine_checkins_total{version}` | Check-ins as online, about one a minute per plugin. At most 24 versions; the rest and anything that is no plain version number count as `other`. |
+| `entwine_requests_total{route,kind,code}` | Requests answered. `route`: `hello`, `online`, `put`, `read`, `other`. `code` 499: the caller left first. |
+| `entwine_request_seconds` | How long a request took. Held reads are left out. |
+| `entwine_held_reads`, `entwine_held_reads_ended_total{kind,why}` | Reads held now, and how they ended: `written`, `waited`, `left`. |
+| `entwine_boxes{kind}`, `entwine_boxes_room{kind}`, `entwine_box_bytes{kind}` | Boxes held, the most it may hold, and their bytes. |
+| `entwine_bytes_in_total{kind}`, `entwine_bytes_out_total{kind}` | Bytes written into boxes and handed out. |
+| `entwine_boxes_run_out_total` | Boxes thrown away because nobody wrote them again in time. |
+| `entwine_callers` | Addresses with a request going or an allowance in use. |
+| `entwine_saves_total`, `entwine_saves_failed_total`, `entwine_saved_time_seconds`, `entwine_boxes_loaded` | The file of setup boxes. |
+| `process_start_time_seconds`, `process_resident_memory_bytes`, `process_cpu_seconds_total`, `entwine_heap_bytes`, `entwine_threads`, `entwine_work_waiting` | The program itself. |
 
 ## API
 
@@ -136,5 +167,6 @@ their own allowance (60 at once, 15 a second, 256 new per 10 minutes). Over a li
 ## Tests
 
 `Entwine.Tests` pairs two plugins through a mailbox in memory, including someone in the middle, tampered and
-replayed boxes, live boxes, intimate mode, the online count and auto-pair, and once through the real server.
+replayed boxes, live boxes, intimate mode, the online count and auto-pair, and once through the real server. It
+also checks the mailbox's numbers: that they count, and that nobody's address, token or content is in them.
 `Entwine.Preview` pairs and auto-pairs two whole plugins.

@@ -1,0 +1,94 @@
+# Graphs of what the mailbox does: Prometheus reads the relay's numbers every 15 seconds and keeps them for
+# 90 days, Grafana draws them at https://insights.entwine.kyuwu.com (behind its own login).
+#   cp .env.example .env    (once, then put a password in it)
+#   docker compose up -d
+# The relay has to run with its numbers on (ENTWINE_INSIGHTS_PORT, see ../compose.yml). See docs/RELAY.md.
+# The images follow floating tags; now and then, to pick up their fixes:
+#   docker compose pull && docker compose up -d
+name: entwine-insights
+
+services:
+  prometheus:
+    image: prom/prometheus:v3
+    container_name: entwine-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=90d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      # "web" only to reach the relay; nothing routes to it from outside.
+      - web
+      - inside
+    mem_limit: 256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      - traefik.enable=false
+
+  grafana:
+    image: grafana/grafana:13.4
+    container_name: entwine-grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      - GF_SERVER_ROOT_URL=https://${INSIGHTS_HOST:-insights.entwine.kyuwu.com}
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      # Only used the first time it starts; after that, change it in Grafana itself.
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:?put GRAFANA_PASSWORD in insights/.env}
+      - GF_SECURITY_COOKIE_SECURE=true
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+      - GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false
+      - GF_NEWS_NEWS_FEED_ENABLED=false
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/dashboards/entwine-relay.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      - web
+      - inside
+    mem_limit: 384m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=web
+      - traefik.http.services.entwine-insights.loadbalancer.server.port=3000
+      # http -> https
+      - traefik.http.routers.entwine-insights-web.rule=Host(`${INSIGHTS_HOST:-insights.entwine.kyuwu.com}`)
+      - traefik.http.routers.entwine-insights-web.entrypoints=web
+      - traefik.http.routers.entwine-insights-web.middlewares=redirect-to-https@file
+      - traefik.http.routers.entwine-insights-web.service=entwine-insights
+      # the graphs
+      - traefik.http.routers.entwine-insights.rule=Host(`${INSIGHTS_HOST:-insights.entwine.kyuwu.com}`)
+      - traefik.http.routers.entwine-insights.entrypoints=websecure
+      - traefik.http.routers.entwine-insights.tls.certresolver=letsencrypt
+      - traefik.http.routers.entwine-insights.service=entwine-insights
+
+networks:
+  web:
+    external: true
+  inside:
+
+volumes:
+  prometheus-data:
+  grafana-data:

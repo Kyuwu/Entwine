@@ -1,0 +1,8 @@
+# Reads the relay's own numbers. "entwine-relay" is the relay's container, found on the "web" network.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: relay
+    static_configs:
+      - targets: ["entwine-relay:9464"]
