@@ -893,6 +893,8 @@ internal sealed class PairService : IDisposable
         var answer = Answer();
         if (answer != lastAnswer)
         {
+            if (answer == true && lastAnswer == false)
+                knock = true;
             lastAnswer = answer;
             if (answer != null)
                 FileLog.Write(answer.Value ? "pairing: the mailbox answers" : "pairing: the mailbox cannot be reached");

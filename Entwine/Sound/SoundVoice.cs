@@ -2,12 +2,13 @@ using System;
 
 namespace Entwine.Sound;
 
-/// <summary> What a sound is for: a stroke at its deepest point, the same in a mouth, a pulse of a climax. </summary>
+/// <summary> What a sound is for: a stroke at its deepest point, the same in a mouth, a pulse of a climax, a moan now and then. </summary>
 internal enum SoundKind
 {
     Plap,
     Mouth,
     Cum,
+    Moan,
 }
 
 /// <summary> One sound playing once: a little faster or slower, at a set loudness, and duller the softer it is, the way a soft touch sounds. </summary>

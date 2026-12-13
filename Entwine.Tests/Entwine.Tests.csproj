@@ -45,6 +45,8 @@
     <Compile Include="..\Entwine\Sound\SoundSynth.cs" Link="Plugin\SoundSynth.cs" />
     <Compile Include="..\Entwine\Sound\SoundVoice.cs" Link="Plugin\SoundVoice.cs" />
     <Compile Include="..\Entwine\Sound\StrokeBeat.cs" Link="Plugin\StrokeBeat.cs" />
+    <Compile Include="..\Entwine\Sound\MoanBeat.cs" Link="Plugin\MoanBeat.cs" />
+    <Compile Include="..\Entwine\DrawWatch.cs" Link="Plugin\DrawWatch.cs" />
     <Compile Include="..\Entwine\Sound\SoundFiles.cs" Link="Plugin\SoundFiles.cs" />
     <Compile Include="..\Entwine\Deform\Bulge.cs" Link="Plugin\Bulge.cs" />
     <Compile Include="..\Entwine\Deform\HeldCheck.cs" Link="Plugin\HeldCheck.cs" />
@@ -114,6 +116,7 @@
     <!-- "What's new" as the plugin carries it, and the plugin's project file, to check that the newest entry is the version being built. -->
     <EmbeddedResource Include="..\Entwine\changelog.json" LogicalName="Entwine.changelog.json" Link="Plugin\changelog.json" />
     <EmbeddedResource Include="..\Entwine\Entwine.csproj" LogicalName="Entwine.csproj" Link="Plugin\Entwine.csproj" />
+    <EmbeddedResource Include="..\Entwine\**\*.cs" Exclude="..\Entwine\obj\**;..\Entwine\bin\**" LogicalName="source/%(RecursiveDir)%(Filename)%(Extension)" Link="Source\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- The LZ4 stream Lightless writes its MCDF files with, to check that Entwine reads them back exactly. Only here, never in the plugin. -->

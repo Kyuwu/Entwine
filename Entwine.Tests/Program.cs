@@ -187,6 +187,8 @@ if (args.Contains("only"))
         case "touchdepth": TouchDepthTests.Run(only); break;
         case "selfacts": SelfActTests.Run(only); break;
         case "sound": SoundTests.Run(only); break;
+        case "wiring": WiringTests.Run(only); break;
+        case "relay": RelayTests.Run(only); break;
         case "penisshown": PenisShownTests.Run(only); break;
         case "bones": SubtreeTests.Run(only); break;
         case "cost": BenchChecks.Run(only); break;

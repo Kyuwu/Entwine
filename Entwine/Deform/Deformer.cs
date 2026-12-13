@@ -405,6 +405,7 @@ internal sealed unsafe class Deformer
 
     /// <summary> When each stroke of the plug that is in reaches its deepest point: a plap. </summary>
     private readonly Sound.StrokeBeat strokes = new();
+    private readonly Sound.MoanBeat moans = new();
 
     /// <summary> Which pulses of a climax reached the tip since the last intimate step. </summary>
     private readonly PulseCues pulseCues = new();
@@ -1129,13 +1130,15 @@ internal sealed unsafe class Deformer
         {
             strokes.Reset();
             pulseCues.Reset();
+            moans.Reset();
             return;
         }
 
         var socket = link.Socket;
+        var hard = 0f;
         if (link.In && socket != null)
         {
-            var hard = strokes.Step(link.Depth, dt);
+            hard = strokes.Step(link.Depth, dt);
             if (hard > 0f)
             {
                 var kind = socket.Setup.Template == PartTemplates.Mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap;
@@ -1154,6 +1157,13 @@ internal sealed unsafe class Deformer
         {
             SoundsAsked[(int)Sound.SoundKind.Cum]++;
             plugin.Sounds?.Play(Sound.SoundKind.Cum, due[k].Strength);
+        }
+
+        var moan = moans.Step(hard, count > 0, dt);
+        if (moan > 0f)
+        {
+            SoundsAsked[(int)Sound.SoundKind.Moan]++;
+            moans.Played(plugin.Sounds?.Play(Sound.SoundKind.Moan, moan) ?? 0f, moan);
         }
     }
 

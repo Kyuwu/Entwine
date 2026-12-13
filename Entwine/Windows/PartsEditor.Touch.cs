@@ -266,7 +266,7 @@ internal sealed partial class PartsEditor
         if (Ui.SliderRow("How soft", mine
                 ? "How much your body gives and jiggles under a hand or a bump. 0 %: firm. 100 %: normal. 150 %: extra soft."
                 : $"How much {name}'s body gives and jiggles under a hand or a bump. 0 %: firm. 100 %: normal. 150 %: extra soft.",
-                ref soft, 0f, 150f, "%.0f %%", out var softDone))
+                ref soft, 0f, 150f, "%.0f %%", 100f, out var softDone))
             setup.Give = Math.Clamp(soft / 100f, 0f, 1.5f);
 
         if (softDone)
@@ -1001,7 +1001,7 @@ internal sealed partial class PartsEditor
             ImGui.PushID(i);
             var grab = hand.GrabDistance * 100f;
             if (Ui.SliderRow(hand.Name.Length > 0 ? hand.Name : "Unnamed", "How close another hand must come before this one takes hold.",
-                    ref grab, 2f, 60f, "%.0f cm", out var letGo))
+                    ref grab, 2f, 60f, "%.0f cm", Fresh(hand).GrabDistance * 100f, out var letGo))
                 hand.GrabDistance = grab / 100f;
             if (letGo)
                 Config.Save();
@@ -1056,7 +1056,7 @@ internal sealed partial class PartsEditor
 
         BeginRowPanel(out var top);
         var reach = hands[0].TouchDistance * 100f;
-        if (Ui.SliderRow("How far they reach out", "How far a hand reaches from where the animation has it.", ref reach, 10f, 60f, "%.0f cm", out var letGo))
+        if (Ui.SliderRow("How far they reach out", "How far a hand reaches from where the animation has it.", ref reach, 10f, 60f, "%.0f cm", Fresh(hands[0]).TouchDistance * 100f, out var letGo))
         {
             foreach (var hand in hands)
                 hand.TouchDistance = reach / 100f;

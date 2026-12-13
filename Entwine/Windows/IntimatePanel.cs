@@ -105,14 +105,14 @@ internal sealed class IntimatePanel
             ImGui.BeginDisabled(!on);
             var build = Config.ClimaxBuildUp;
             if (Ui.SliderRow("Build-up", "From pressing Climax to the climax. Longer than 6 s: the pace first steps up to the fastest by itself. Slower holds back.",
-                    ref build, Intimate.ClimaxPlan.BuildLeast, Intimate.ClimaxPlan.BuildMost, "%.0f s", out var buildDone))
+                    ref build, Intimate.ClimaxPlan.BuildLeast, Intimate.ClimaxPlan.BuildMost, "%.0f s", Deform.Climax.BuildFor, out var buildDone))
                 Config.ClimaxBuildUp = build;
             if (buildDone)
                 Config.Save();
 
             var timer = Config.ClimaxTimer;
             if (Ui.SliderRow("Climax by itself", "After this many minutes at a pace, with the build-up above. 0: never. The menu counts down.",
-                    ref timer, 0f, Intimate.ClimaxPlan.TimerMost, timer < 0.5f ? "never" : "%.0f min", out var timerDone))
+                    ref timer, 0f, Intimate.ClimaxPlan.TimerMost, timer < 0.5f ? "never" : "%.0f min", 0f, out var timerDone, "never"))
                 Config.ClimaxTimer = MathF.Round(timer);
             if (timerDone)
                 Config.Save();
@@ -138,7 +138,7 @@ internal sealed class IntimatePanel
 
                 ImGui.BeginDisabled(!sounds);
                 var loud = Config.IntimateVolume * 100f;
-                if (Ui.SliderRow("Volume", "On top of the game's own sound effect volume. Muted where the game is.", ref loud, 0f, 100f, "%.0f %%", out var loudDone))
+                if (Ui.SliderRow("Volume", "On top of the game's own sound effect volume. Muted where the game is.", ref loud, 0f, 100f, "%.0f %%", Configuration.Defaults.IntimateVolume * 100f, out var loudDone))
                     Config.IntimateVolume = Math.Clamp(loud / 100f, 0f, 1f);
                 if (loudDone)
                     Config.Save();
@@ -146,6 +146,7 @@ internal sealed class IntimatePanel
                 DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps");
                 DrawSoundRow(SoundKind.Mouth, "Mouth sounds", "mouth sounds");
                 DrawSoundRow(SoundKind.Cum, "Climax sounds", "climax sounds");
+                DrawSoundRow(SoundKind.Moan, "Moans", "moans");
                 ImGui.EndDisabled();
                 ImGui.EndDisabled();
             }
@@ -230,14 +231,16 @@ internal sealed class IntimatePanel
         var gap = 4f * S;
         var mine = Config.SoundsOf(kind);
         var files = mine.Files;
+        var ownToo = kind != SoundKind.Moan;
+        var theirs = $"My files: WAV, Ogg, MP3 or .scd files you pick, one at random each time (up to {SoundFiles.MostFiles}, {SoundFiles.MostSeconds:F0} s each). Off: no {what}.";
         Ui.BeginRow(label,
-            $"Entwine's: the sounds Entwine makes itself. My files: WAV, Ogg, MP3 or .scd files you pick, one at random each time (up to {SoundFiles.MostFiles}, {SoundFiles.MostSeconds:F0} s each). Off: no {what}.",
+            ownToo ? $"Entwine's: the sounds Entwine makes itself. {theirs}" : $"A moan now and then while it goes on, more often the harder it goes, and one with a climax. {theirs}",
             Ui.RowControl);
         ImGui.SetNextItemWidth(Ui.RowControl - 2f * (button + gap));
         var choice = (int)mine.Source;
         if (ImGui.BeginCombo("##source", SoundChoices[Math.Clamp(choice, 0, SoundChoices.Length - 1)]))
         {
-            for (var i = 0; i < SoundChoices.Length; i++)
+            for (var i = ownToo ? 0 : 1; i < SoundChoices.Length; i++)
             {
                 if (!ImGui.Selectable(SoundChoices[i], i == choice) || i == choice)
                     continue;

@@ -144,7 +144,7 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IDisposab
     /// <summary> Where a box of a sort is written to, under the mailbox's address. </summary>
     internal static string PathOf(MailKind kind, string address) => $"v1/{Path(kind)}/{address}";
 
-    /// <summary> True when an Entwine mailbox answers at the address. </summary>
+    /// <summary> True when an Entwine mailbox answers at the address. A greeting that fails leaves what the last good one said. </summary>
     public async Task<bool> HelloAsync(CancellationToken cancel)
     {
         using var limit = Limit(cancel, Patience);
@@ -154,17 +154,19 @@ internal sealed class HttpMailbox : IMailbox, IOnlineCount, ILiveMail, IDisposab
             var hello = response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<Hello>(limit.Token).ConfigureAwait(false) : null;
             var isOne = hello is { Name: "entwine-mailbox", Version: 1 };
             answered = isOne ? 1 : 2;
-            holdsFor = isOne ? Math.Clamp(hello!.Wait, 0, 60) : 0;
-            countsOnline = isOne && hello!.Online == 1;
-            carriesLive = isOne && hello!.Live == 1;
+            if (isOne)
+            {
+                holdsFor = Math.Clamp(hello!.Wait, 0, 60);
+                countsOnline = hello.Online == 1;
+                carriesLive = hello.Live == 1;
+            }
+
             return isOne;
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or InvalidOperationException or JsonException)
         {
             cancel.ThrowIfCancellationRequested();
             answered = 2;
-            countsOnline = false;
-            carriesLive = false;
             return false;
         }
     }

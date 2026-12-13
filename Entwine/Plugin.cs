@@ -99,6 +99,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Faults faults = new();
 
     private int updates;
+    private readonly DrawWatch drawWatch = new();
     private readonly long loadedAt = Environment.TickCount64;
 
     /// <summary> "What's new" does not open by itself in the first moments after a load, in milliseconds: those frames have enough to do. </summary>
@@ -312,6 +313,22 @@ public sealed class Plugin : IDalamudPlugin
         Sounds.Tick((float)framework.UpdateDelta.TotalSeconds);
         try
         {
+            if (drawWatch.Tick())
+            {
+                Acts.Stop();
+                FileLog.Write("the game's interface is hidden: a hand held with the mouse lets go; keys, timers and sounds go on");
+            }
+
+            Hotkeys.Tick();
+            Intimate.Tick();
+        }
+        catch (Exception e)
+        {
+            Failed("intimate", "Entwine intimate mode upkeep failed.", e);
+        }
+
+        try
+        {
             Deformer.Maintain();
         }
         catch (Exception e)
@@ -405,6 +422,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Draw()
     {
+        drawWatch.Drawn();
         Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
         if (!Hidden)
             Overlay.Draw();

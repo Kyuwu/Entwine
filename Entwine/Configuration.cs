@@ -25,6 +25,9 @@ public class Configuration : IPluginConfiguration
     public bool Enabled { get; set; } = false;
 
     /// <summary> Seconds to fade an effect in or out. </summary>
+    /// <summary> Every setting as it comes: what a right click on a slider goes back to. </summary>
+    internal static readonly Configuration Defaults = new();
+
     public float BlendTime { get; set; } = 0.25f;
 
     /// <summary> Adds the members of the party to the scene automatically. </summary>
@@ -105,12 +108,16 @@ public class Configuration : IPluginConfiguration
     /// <summary> The same for the sounds with each pulse of a climax. </summary>
     public SoundChoice CumSounds { get; set; } = new();
 
+    /// <summary> Moans now and then while it goes on: only the user's own files, Entwine has none of its own. </summary>
+    public SoundChoice MoanSounds { get; set; } = new() { Source = SoundSource.Off };
+
     /// <summary> What one kind of intimate mode's sounds plays. </summary>
     internal SoundChoice SoundsOf(Sound.SoundKind kind) => kind switch
     {
         Sound.SoundKind.Plap => PlapSounds ??= new(),
         Sound.SoundKind.Mouth => MouthSounds ??= new(),
-        _ => CumSounds ??= new(),
+        Sound.SoundKind.Cum => CumSounds ??= new(),
+        _ => MoanSounds ??= new() { Source = SoundSource.Off },
     };
 
     /// <summary> Who the parts of the user's own character may link with. </summary>
@@ -304,6 +311,8 @@ public class Configuration : IPluginConfiguration
         {
             var sounds = SoundsOf(kind);
             sounds.Source = Enum.IsDefined(sounds.Source) ? sounds.Source : SoundSource.Own;
+            if (kind == Sound.SoundKind.Moan && sounds.Source == SoundSource.Own)
+                sounds.Source = SoundSource.Off;
             sounds.Files ??= new();
             sounds.Files.RemoveAll(string.IsNullOrWhiteSpace);
             if (sounds.Files.Count > Sound.SoundFiles.MostFiles)

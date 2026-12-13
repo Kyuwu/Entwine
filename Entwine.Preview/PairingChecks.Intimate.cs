@@ -56,6 +56,9 @@ internal static partial class PairingChecks
         /// <summary> What either plugin's log heard of intimate mode. </summary>
         public readonly List<string> Log = new();
 
+        /// <summary> As while the game's interface is hidden: nothing of the plugins is drawn, the game's frames go on. </summary>
+        public bool InterfaceHidden;
+
         /// <summary> Runs for each plugin just before its frame: made-up animation clocks step here. </summary>
         public Action<FakeGame>? BeforeFrame;
 
@@ -156,7 +159,9 @@ internal static partial class PairingChecks
                     BeforeFrame?.Invoke(game);
                     game.Frame();
                     game.Plugin.Tools.Tick();
-                    game.Plugin.Intimate.Draw();
+                    game.Plugin.Intimate.Tick();
+                    if (!InterfaceHidden)
+                        game.Plugin.Intimate.Draw();
                 }
 
                 Theme.Tick(true, 1f / 60f);
@@ -238,6 +243,7 @@ internal static partial class PairingChecks
         try
         {
             IntimateScenario(output, fonts);
+            IntimateUnseen();
             IntimateSocketsScenario(output, fonts);
             IntimateSocketsOlderScenario(output, fonts);
         }
@@ -250,6 +256,39 @@ internal static partial class PairingChecks
 
         Console.WriteLine($"intimate mode, whole plugin twice: {passed - passedBefore} passed, {failed - failedBefore} failed");
         return failed - failedBefore;
+    }
+
+    /// <summary> With the game's interface hidden nothing is drawn: a climax asked for by key still builds up and comes. </summary>
+    private static void IntimateUnseen()
+    {
+        using var two = new Lovers();
+        var hers = two.Aria.Plugin.Intimate;
+        two.Aria.Config.ClimaxBuildUp = Intimate.ClimaxPlan.BuildLeast + 2f;
+        two.Live(300);
+        var paired = two.Aria.Pairing.StartPairing() & two.Mira.Pairing.StartPairing()
+            && two.Until(() => two.AriaMira.Member.Source == SetupSource.Pair && two.MiraAria.Member.Source == SetupSource.Pair, 8000);
+        two.Live(600);
+        two.Together();
+        var began = paired && two.Until(() => hers.State.Active, 6000);
+        two.Live(500);
+
+        two.InterfaceHidden = true;
+        var from = hers.State.Flow.Step;
+        hers.Press(IntimateButton.Climax);
+        var asked = hers.Plan.Rising;
+        var watch = Stopwatch.StartNew();
+        var his = two.Mira.Plugin.Intimate;
+        var told = two.Until(() => his.PartnerRisingLeft > 0f, 1500);
+        var apart = MathF.Abs(his.PartnerRisingLeft - hers.Plan.RisingLeft);
+        var (mine, theirs) = (hers.View.AutoNote, his.View.AutoNote);
+        Check($"intimate, build-up: Aria's longer build-up shows on Mira's menu too, whatever Mira has set: \"{theirs}\" beside Aria's \"{mine}\", {apart * 1000f:F0} ms apart",
+            told && apart < 0.4f && his.View.AutoRising && theirs.StartsWith("Building up: climax in", StringComparison.Ordinal) && !his.Plan.Rising);
+        var came = two.Until(() => hers.State.Flow.HasClimax, 8000);
+        two.Live(300);
+        Check("intimate, build-up: with the climax there, Mira's menu no longer says it is building up", his.PartnerRisingLeft == 0f && !his.View.AutoRising);
+        var after = watch.ElapsedMilliseconds;
+        Check($"intimate, interface hidden: Climax by its key builds up and comes with nothing drawn ({after} ms after the key, pace {from} to {hers.State.Flow.Step}; began {began}, asked {asked}, came {came})",
+            began && asked && came && after is > 1200 and < 6000 && hers.State.Flow.Step > from && two.Said("intimate mode: Climax at the end of the build-up") == 1);
     }
 
     private static void IntimateScenario(string output, string fonts)

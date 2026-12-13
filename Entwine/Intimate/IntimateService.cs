@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Threading;
 using Dalamud.Bindings.ImGui;
 using Entwine.Deform;
 using Entwine.Windows;
@@ -43,6 +44,20 @@ internal sealed class IntimateService : IDisposable
     public Func<long> Clock { get; set; } = IntimateBridge.Now;
 
     private long planAt;
+    private bool roseLast;
+
+    /// <summary> The partner's longer build-up is rising: when their plugin presses Climax, by this clock; 0 for none. </summary>
+    private long partnerRisesUntil;
+
+    /// <summary> How long until the partner's rising build-up presses Climax, in seconds; 0 while none rises. </summary>
+    public float PartnerRisingLeft
+    {
+        get
+        {
+            var until = Interlocked.Read(ref partnerRisesUntil);
+            return until == 0 ? 0f : MathF.Max(0f, (until - Clock()) / 1_000_000f);
+        }
+    }
 
     private string partnerName = string.Empty;
     private PaceTarget partner = PaceTarget.None;
@@ -154,7 +169,15 @@ internal sealed class IntimateService : IDisposable
         }
     }
 
-    /// <summary> Once a frame before the windows: the plan's presses, and its line in the menu. </summary>
+    /// <summary> Once a game frame, also while the game's interface is hidden: the build-up and the timer go on. </summary>
+    public void Tick()
+    {
+        var config = plugin.Configuration;
+        if (config.AdultContent && config.IntimateMode || View.Active)
+            StepPlan();
+    }
+
+    /// <summary> The plan's presses, and its line in the menu. </summary>
     private void StepPlan()
     {
         var config = plugin.Configuration;
@@ -177,14 +200,26 @@ internal sealed class IntimateService : IDisposable
                 break;
         }
 
-        var left = Plan.Rising ? Plan.RisingLeft : config.ClimaxTimer * 60f - Plan.GoingFor;
-        var key = (Plan.Rising, (int)MathF.Ceiling(left), config.ClimaxTimer);
+        if (Plan.Rising != roseLast)
+        {
+            roseLast = Plan.Rising;
+            lock (gate)
+                State.Dirty = true;
+        }
+
+        if (!sees.Active || sees.HasClimax)
+            Interlocked.Exchange(ref partnerRisesUntil, 0);
+
+        var theirs = Plan.Rising ? 0f : PartnerRisingLeft;
+        var rising = Plan.Rising || theirs > 0f;
+        var left = Plan.Rising ? Plan.RisingLeft : theirs > 0f ? theirs : config.ClimaxTimer * 60f - Plan.GoingFor;
+        var key = (rising, (int)MathF.Ceiling(left), config.ClimaxTimer);
         if (key == planWordsFor)
             return;
 
         planWordsFor = key;
-        View.AutoNote = Plan.Words(config.ClimaxTimer);
-        View.AutoRising = Plan.Rising;
+        View.AutoNote = theirs > 0f ? ClimaxPlan.RisingWords(theirs) : Plan.Words(config.ClimaxTimer);
+        View.AutoRising = rising;
         View.Sounds = config.IntimateSounds;
     }
 
@@ -296,8 +331,6 @@ internal sealed class IntimateService : IDisposable
             (on, loop, started, with) = (State.Active, anyLoop, starts, partnerName);
         }
 
-        StepPlan();
-
         if (on)
             View.Tools = plugin.Tools.ViewOf(plugin.Tools.Who(with));
 
@@ -383,7 +416,8 @@ internal sealed class IntimateService : IDisposable
             if (partner.ObjectIndex < 0 || partner.Companion)
                 return false;
 
-            said = new IntimateOut(partner.ObjectIndex, partner.GameObjectId, State.Says, State.Share(Clock()), State.Dirty);
+            var rising = Plan.Rising ? Math.Max(100, (int)(Plan.RisingLeft * 1000f)) : 0;
+            said = new IntimateOut(partner.ObjectIndex, partner.GameObjectId, State.Says, State.Share(Clock()) with { RisingIn = rising }, State.Dirty);
             return true;
         }
     }
@@ -407,6 +441,8 @@ internal sealed class IntimateService : IDisposable
                 return false;
 
             var now = Clock();
+            var left = (says & IntimateWire.Says.On) != 0 && theirs.RisingIn > 0 ? theirs.RisingIn - Math.Max(ageMilliseconds, 0) : 0;
+            Interlocked.Exchange(ref partnerRisesUntil, left > 0 ? now + left * 1000L : 0);
             return State.Hear(says, theirs, IntimateBridge.Before(now, ageMilliseconds), theirsWinsTies, now);
         }
     }

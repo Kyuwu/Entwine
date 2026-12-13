@@ -74,7 +74,7 @@ internal sealed partial class SettingsWindow
 
             Ui.RowLine();
             var most = Config.ToyMost * 100f;
-            if (Ui.SliderRow("Strongest any toy runs", "A ceiling for every toy, whatever its own settings say.", ref most, 5f, 100f, "%.0f %%", out var letGo))
+            if (Ui.SliderRow("Strongest any toy runs", "A ceiling for every toy, whatever its own settings say.", ref most, 5f, 100f, "%.0f %%", Configuration.Defaults.ToyMost * 100f, out var letGo))
                 Config.ToyMost = most / 100f;
             if (letGo)
                 Config.Save();
@@ -131,14 +131,14 @@ internal sealed partial class SettingsWindow
                 }
 
                 var min = setting.Min * 100f;
-                if (Ui.SliderRow("Starts at", "How strongly it runs as soon as anything is felt.", ref min, 0f, 100f, "%.0f %%", out var minDone))
+                if (Ui.SliderRow("Starts at", "How strongly it runs as soon as anything is felt.", ref min, 0f, 100f, "%.0f %%", new Toys.ToySetting().Min * 100f, out var minDone))
                 {
                     setting.Min = min / 100f;
                     setting.Max = MathF.Max(setting.Max, setting.Min);
                 }
 
                 var max = setting.Max * 100f;
-                if (Ui.SliderRow("At most", "How strongly it runs at most.", ref max, 0f, 100f, "%.0f %%", out var maxDone))
+                if (Ui.SliderRow("At most", "How strongly it runs at most.", ref max, 0f, 100f, "%.0f %%", new Toys.ToySetting().Max * 100f, out var maxDone))
                 {
                     setting.Max = max / 100f;
                     setting.Min = MathF.Min(setting.Min, setting.Max);

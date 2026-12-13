@@ -164,17 +164,17 @@ internal sealed partial class PartsEditor
                 Ui.Wrapped(state.NotOnBody ? "This body lacks the first bone, so the plug stays idle." : state.Problem, Theme.Warn);
         }
 
-        Slider("Reacts from", plug.Reach, 0.5f, 4f, "%.2f x its length", v => plug.Reach = v,
+        Slider("Reacts from", plug.Reach, 0.5f, 4f, "%.2f x its length", Fresh(plug).Reach, v => plug.Reach = v,
             "How close a socket must be before the plug reacts, in chain lengths from its base.");
-        Slider("Widest angle", plug.MaxAngle, 10f, 150f, "%.0f deg", v => plug.MaxAngle = v,
+        Slider("Widest angle", plug.MaxAngle, 10f, 150f, "%.0f deg", Fresh(plug).MaxAngle, v => plug.MaxAngle = v,
             "How far to the side of where the chain points a socket may be.");
-        Slider("Softness", plug.Softness, 0f, 1f, "%.2f", v => plug.Softness = v,
+        Slider("Softness", plug.Softness, 0f, 1f, "%.2f", Fresh(plug).Softness, v => plug.Softness = v,
             "0 follows exactly. Higher trails behind, which reads as weight.");
-        Slider("Bend per joint", plug.MaxBend, 5f, 180f, "%.0f deg", v => plug.MaxBend = v,
+        Slider("Bend per joint", plug.MaxBend, 5f, 180f, "%.0f deg", Fresh(plug).MaxBend, v => plug.MaxBend = v,
             "The most each joint may bend. Lower keeps the chain from folding sharply.");
-        Slider("Cling on the way out", plug.MaxStretch, 1f, 2f, "%.2f x", v => plug.MaxStretch = v,
+        Slider("Cling on the way out", plug.MaxStretch, 1f, 2f, "%.2f x", Fresh(plug).MaxStretch, v => plug.MaxStretch = v,
             "How far the chain stretches before it lets go. 1: never.");
-        Slider("Tip length", plug.TipLength, 0f, 3f, "%.2f x last segment", v => plug.TipLength = v,
+        Slider("Tip length", plug.TipLength, 0f, 3f, "%.2f x last segment", Fresh(plug).TipLength, v => plug.TipLength = v,
             "How far the tip reaches past the last bone. Raise it if the tip pokes through, lower it if it stops short.");
 
         if (Ui.Button("Remove this plug", FontAwesomeIcon.Trash))
@@ -241,7 +241,7 @@ internal sealed partial class PartsEditor
 
         if (socket.Kind == SocketKind.Hole)
         {
-            Slider("Fully in at", socket.FullDepth, 0.1f, 1f, "%.2f of the plug", v => socket.FullDepth = v,
+            Slider("Fully in at", socket.FullDepth, 0.1f, 1f, "%.2f of the plug", Fresh(socket).FullDepth, v => socket.FullDepth = v,
                 "How much of the plug must be in for the bones to react fully.");
         }
 
@@ -286,9 +286,9 @@ internal sealed partial class PartsEditor
                 Ui.Wrapped(state.NotOnBody ? "This body lacks that upper arm bone, so the hand stays idle." : state.Problem, Theme.Warn);
         }
 
-        Slider("Takes hold within", hand.GrabDistance, 0.02f, 0.6f, "%.2f m", v => hand.GrabDistance = v,
+        Slider("Takes hold within", hand.GrabDistance, 0.02f, 0.6f, "%.2f m", Fresh(hand).GrabDistance, v => hand.GrabDistance = v,
             "How close two hands must come to take hold.");
-        Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", v => hand.FingerCurl = v,
+        Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", Fresh(hand).FingerCurl, v => hand.FingerCurl = v,
             "How far the fingers close. 0 leaves them as animated.");
         var facePalms = hand.FacePalms;
         if (Ui.LabeledSwitch("Turn the palm toward the other hand", ref facePalms,

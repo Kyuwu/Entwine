@@ -122,7 +122,7 @@ internal sealed partial class PartsEditor
                 {
                     var wide = fitting[0].FitWidth * 100f;
                     if (Ui.SliderRow("How wide", "100 % is just as wide as what is in. Less is tighter, more is looser.", ref wide,
-                            CharacterSetup.MinFitWidth * 100f, CharacterSetup.MaxFitWidth * 100f, "%.0f %%", out var settled))
+                            CharacterSetup.MinFitWidth * 100f, CharacterSetup.MaxFitWidth * 100f, "%.0f %%", 100f, out var settled))
                         fitting.ForEach(s => s.FitWidth = Math.Clamp(wide / 100f, CharacterSetup.MinFitWidth, CharacterSetup.MaxFitWidth));
                     if (settled)
                         Config.Save();
@@ -172,7 +172,7 @@ internal sealed partial class PartsEditor
         ImGui.PushID(id);
         var percent = on ? level * 100f : 0f;
         float? changed = null;
-        if (Ui.SliderRow(label, help, ref percent, 0f, most * 100f, percent < 0.5f ? "Off" : "%.0f %%", out var done))
+        if (Ui.SliderRow(label, help, ref percent, 0f, most * 100f, percent < 0.5f ? "Off" : "%.0f %%", 100f, out var done, "100 %"))
             changed = percent < 0.5f ? 0f : Math.Clamp(percent / 100f, 0f, most);
         if (done)
             Config.Save();

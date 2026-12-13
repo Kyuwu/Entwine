@@ -495,9 +495,9 @@ internal sealed partial class PartsEditor
         switch (part)
         {
             case PlugSetup plug:
-                Slider("Reacts from", plug.Reach, 0.5f, 4f, "%.1f x its length", v => plug.Reach = v,
+                Slider("Reacts from", plug.Reach, 0.5f, 4f, "%.1f x its length", Fresh(plug).Reach, v => plug.Reach = v,
                     "How close a socket must be before the plug reacts.");
-                Slider("Softness", plug.Softness, 0f, 1f, "%.2f", v => plug.Softness = v,
+                Slider("Softness", plug.Softness, 0f, 1f, "%.2f", Fresh(plug).Softness, v => plug.Softness = v,
                     "0 follows exactly. Higher trails behind, which reads as weight.");
                 PickButton("Choose its bones on the body", member, bodyHere, () => PickPlug(setup, member!, plug));
                 break;
@@ -511,12 +511,18 @@ internal sealed partial class PartsEditor
                         PartTemplates.SetOpening(socket, opening / 100f);
                     if (ImGui.IsItemDeactivatedAfterEdit())
                         Config.Save();
+                    if (Ui.RightClickResets(ref opening, PartTemplates.GetOpening(Fresh(socket)) * 100f, "%.0f %% wider"))
+                    {
+                        PartTemplates.SetOpening(socket, opening / 100f);
+                        Config.Save();
+                    }
+
                     Ui.Help("How much wider the socket gets with the plug fully in.");
                 }
 
                 if (socket.Kind == SocketKind.Hole)
                 {
-                    Slider("Fully in at", socket.FullDepth, 0.1f, 1f, "%.2f of the plug", v => socket.FullDepth = v,
+                    Slider("Fully in at", socket.FullDepth, 0.1f, 1f, "%.2f of the plug", Fresh(socket).FullDepth, v => socket.FullDepth = v,
                         "How much of the plug must be in for the socket to open fully.");
                 }
 
@@ -526,7 +532,7 @@ internal sealed partial class PartsEditor
                 break;
 
             case HandSetup hand:
-                Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", v => hand.FingerCurl = v,
+                Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", Fresh(hand).FingerCurl, v => hand.FingerCurl = v,
                     "How far the fingers close. 0 leaves them as animated.");
                 var facePalms = hand.FacePalms;
                 if (Ui.LabeledSwitch("Turn the palm toward the other hand", ref facePalms,
@@ -580,11 +586,18 @@ internal sealed partial class PartsEditor
         ImGui.Dummy(new Vector2(0f, 2f * S));
     }
 
-    private void Slider(string label, float value, float min, float max, string format, Action<float> set, string? help = null)
+    private void Slider(string label, float value, float min, float max, string format, float reset, Action<float> set, string? help = null)
     {
-        if (Ui.Slider(label, value, min, max, format, set, help))
+        if (Ui.Slider(label, value, min, max, format, reset, set, help))
             Config.Save();
     }
+
+    /// <summary> A part as it comes, ready-made or by hand: what a right click on one of its sliders goes back to. </summary>
+    private static PlugSetup Fresh(PlugSetup plug) => PartTemplates.Find(plug.Template) != null ? PartTemplates.NewPlug(plug.Template) : new();
+
+    private static SocketSetup Fresh(SocketSetup socket) => PartTemplates.Find(socket.Template) != null ? PartTemplates.NewSocket(socket.Template) : new();
+
+    private static HandSetup Fresh(HandSetup hand) => PartTemplates.Find(hand.Template) != null ? PartTemplates.NewHand(hand.Template) : new();
 
     private static readonly (string Name, Vector4 Colour)[] SpotAxes =
     [
@@ -623,6 +636,13 @@ internal sealed partial class PartsEditor
 
             if (ImGui.IsItemDeactivatedAfterEdit())
                 Config.Save();
+            if (Ui.RightClickResets(ref cm, 0f, "%.1f cm"))
+            {
+                offset[axis] = 0f;
+                set(offset);
+                Config.Save();
+            }
+
             ImGui.PopID();
         }
 

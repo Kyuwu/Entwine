@@ -174,6 +174,12 @@ internal static class ClimaxPlanTests
         var read = IntimateWire.TryRead(record, out _, out var flow, out _);
         t.Check("the record says the seven paces in bit 4 of byte 5, and Fastest reads back", read && flow.KnowsMorePaces && flow.Step == 6 && (record[5] & 16) != 0);
 
+        IntimateWire.Write(record, IntimateWire.Says.On, new IntimateShared(3, 4, false, 0, RisingIn: 23_450), default);
+        IntimateWire.TryRead(record, out _, out var rising, out _);
+        IntimateWire.Write(record, IntimateWire.Says.On, new IntimateShared(3, 4, false, 0, RisingIn: 9_000_000), default);
+        IntimateWire.TryRead(record, out _, out var long_, out _);
+        t.Check($"build-up: a rising build-up travels with the flow, to a tenth of a second ({rising.RisingIn} ms of 23450), never longer than 70 s ({long_.RisingIn} ms), and none is 0",
+            rising.RisingIn == 23_500 && long_.RisingIn == 70_000 && flow.RisingIn == 0);
         IntimateWire.Write(record, IntimateWire.Says.On, new IntimateShared(3, 4, false, 0), default);
         IntimateWire.TryRead(record, out _, out flow, out _);
         t.Check("from an Entwine before 1.1 (bit 4 at 0): it does not know them", !flow.KnowsMorePaces && (record[5] & 16) == 0);
