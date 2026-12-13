@@ -633,23 +633,29 @@ public sealed class Plugin : IDalamudPlugin
             Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(why != null ? 5 : 3));
     }
 
-    /// <summary> What a click pets and holds with, hands or feet: from /entwine feet and its key. </summary>
+    /// <summary> What a click pets and holds with, in turn hands, feet and Auto: from /entwine feet, its key and the middle button. </summary>
     internal void FlipFeet(bool inChat, string by = "key or command")
     {
         Acts.Stop();
-        Configuration.TouchWithFeet = !Configuration.TouchWithFeet;
+        Configuration.TouchWith = (Math.Clamp(Configuration.TouchWith, 0, 2) + 1) % 3;
         Configuration.Save();
-        var (title, words) = Configuration.TouchWithFeet
-            ? ("Feet", "Clicks use your feet now. Left button: left foot. Right button: right foot.")
-            : ("Hands", "Clicks use your hands again.");
+        var (title, words) = Configuration.TouchWith switch
+        {
+            Configuration.TouchFeet => ("Feet", "Clicks use your feet now. Left button: left foot. Right button: right foot."),
+            Configuration.TouchAuto => ("Auto", "Clicks use whatever reaches: a hand, or a foot where only a foot gets there."),
+            _ => ("Hands", "Clicks use your hands again."),
+        };
         if (!Configuration.ActsEnabled)
             words += " Pet and hold is off: switch it on in the Touch tab.";
-        FileLog.Write($"clicks use {(Configuration.TouchWithFeet ? "feet" : "hands")} by {by}");
+        FileLog.Write($"clicks use {LimbWord(Configuration.TouchWith)} by {by}");
         if (inChat)
             Chat.Print($"[Entwine] {title}: {words}");
         else
             Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(3));
     }
+
+    /// <summary> The choice of <see cref="Configuration.TouchWith"/> in a word, for the log. </summary>
+    internal static string LimbWord(int with) => with switch { Configuration.TouchFeet => "feet", Configuration.TouchAuto => "hands or feet, what reaches", _ => "hands" };
 
     /// <summary> Opens the guide at its first step. </summary>
     internal void OpenGuide() => guideWindow?.Start();

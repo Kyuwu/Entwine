@@ -510,6 +510,29 @@ internal static partial class EnteringTests
         t.Check($"mouth{FaceWord}, depth: pulled back out from {wasIn * 100f:F1} cm in until the tip is between the lips again, {betweenGap * 1000f:F0} mm short of the spot, the mouth stays round it ({between:F2}); "
                 + $"with the plug away it is shut again ({MouthOf(b2).Enter.Mouth:F2})",
             wasIn > 0.02f && a2.Plugs[0].Depth == 0f && between > 0.9f && MouthOf(b2).Enter.Mouth < 0.02f);
+
+        MouthGlide(world2, face2, 0.30f, 0.09f, 1f, 60f);
+        world2.Run(60);
+        var (left, later, laterGap, clock) = (-1f, -1f, 0f, 0f);
+        void Watch()
+        {
+            clock += 1f / 60f;
+            var e = MouthOf(b2).Enter;
+            if (left < 0f && a2.Plugs[0].Depth == 0f && !e.MouthBetween)
+                left = clock;
+            if (left >= 0f && later < 0f && clock >= left + 0.25f)
+                (later, laterGap) = (e.Mouth, e.Gap);
+        }
+
+        MouthGlide(world2, face2, 0.09f, 0.21f, 0.4f, 60f, Watch);
+        for (var k = 0; k < 40; k++)
+        {
+            world2.Frame(1f / 60f);
+            Watch();
+        }
+
+        t.Check($"mouth{FaceWord}, depth: pulled out quickly, a quarter of a second after the tip leaves the lips the mouth is mostly shut ({later:F2}, tip {laterGap * 1000f:F0} mm off)",
+            left >= 0f && later >= 0f && later < 0.2f);
     }
 
     private static readonly string[] MadeUpWatched =

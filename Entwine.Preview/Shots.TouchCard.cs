@@ -86,15 +86,18 @@ internal static partial class Shots
         selfOn.Config.ActsOnSelf = true;
         Mine("self-on", selfOn);
         var feetOn = TouchScene();
-        (feetOn.Config.TouchWithFeet, feetOn.Config.AdultContent) = (true, true);
+        (feetOn.Config.TouchWith, feetOn.Config.AdultContent) = (Configuration.TouchFeet, true);
         Mine("feet-on", feetOn);
         var feetNoActs = TouchScene();
-        (feetNoActs.Config.TouchWithFeet, feetNoActs.Config.ActsEnabled) = (true, false);
+        (feetNoActs.Config.TouchWith, feetNoActs.Config.ActsEnabled) = (Configuration.TouchFeet, false);
         Mine("feet-acts-off", feetNoActs);
         var footActs = TouchScene();
-        footActs.Config.TouchWithFeet = true;
+        footActs.Config.TouchWith = Configuration.TouchFeet;
         var footActing = FootOnJuno(footActs);
         Mine("foot-acts", footActs);
+        var autoOn = TouchScene();
+        autoOn.Config.TouchWith = Configuration.TouchAuto;
+        Mine("auto-on", autoOn);
         var selfBare = TouchScene(m => m.Spots = []);
         selfBare.Config.ActsOnSelf = true;
         Mine("self-no-places", selfBare);
@@ -160,8 +163,9 @@ internal static partial class Shots
                     limb != null && limbAt == 1 && float.IsNaN(limb.ButtonX) && float.IsNaN(limb.SwitchX) && MathF.Abs(limb.RightX - switchRight) < 0.5f);
                 Check($"{name} at {scaleName} %: no rows but the hands' own, Touch myself and Touch with: no card of feet ({string.Join(", ", rows.Select(r => r.Label))})",
                     rows.All(r => known.Contains(r.Label)));
-                Check($"{name} at {scaleName} %: Touch with shows {(name.StartsWith("feet") || name == "foot-acts" ? "Feet" : "Hands")}, greyed only while Pet and hold is off ({limb?.Choice}, {(limb?.Greyed == true ? "greyed" : "not greyed")})",
-                    limb != null && limb.Choice == (name.StartsWith("feet") || name == "foot-acts" ? "Feet" : "Hands") && limb.Greyed == name is "acts-off" or "feet-acts-off");
+                var shows = name.StartsWith("feet") || name == "foot-acts" ? "Feet" : name == "auto-on" ? "Auto" : "Hands";
+                Check($"{name} at {scaleName} %: Touch with shows {shows}, greyed only while Pet and hold is off ({limb?.Choice}, {(limb?.Greyed == true ? "greyed" : "not greyed")})",
+                    limb != null && limb.Choice == shows && limb.Greyed == name is "acts-off" or "feet-acts-off");
                 var hands = rows.Where(r => r.Label != PartsEditor.SelfRowLabel).ToList();
                 var all = TouchRowNames.All(row => hands.Exists(r => r.Label == row));
                 var buttons = hands.Select(r => r.ButtonX).ToArray();
@@ -179,7 +183,7 @@ internal static partial class Shots
         }
 
         Check($"hands as they come, and Pet and hold says what a click does ({Describe(seen["none 100"], "Pet and hold")})",
-            !new Configuration().TouchWithFeet && seen["none 100"].Find(r => r.Label == "Pet and hold") is { Status: "hold Alt, click someone" });
+            new Configuration().TouchWith == Configuration.TouchHands && seen["none 100"].Find(r => r.Label == "Pet and hold") is { Status: "hold Alt, click someone" });
         Check($"with feet, Pet and hold says a click is with a foot ({Describe(seen["feet-on 100"], "Pet and hold")})",
             seen["feet-on 100"].Find(r => r.Label == "Pet and hold") is { Status: "hold Alt, click with a foot" });
         Check($"while a foot holds, Pet and hold says which foot is where ({footActing}; {Describe(seen["foot-acts 100"], "Pet and hold")})",
@@ -191,9 +195,17 @@ internal static partial class Shots
         var flipWindow = new MainWindow(flip.Plugin);
         flipWindow.Show(MainWindow.Tab.Touch);
         TouchRows(flipWindow, new Vector2(470, 560), 1f);
-        flip.Config.TouchWithFeet = true;
+        flip.Config.TouchWith = Configuration.TouchFeet;
         Check("the switch follows the setting when it is flipped elsewhere (by key, command or mouse)",
             TouchRows(flipWindow, new Vector2(470, 560), 1f).Find(r => r.Label == PartsEditor.LimbRowLabel) is { Choice: "Feet" });
+        Check($"with Auto, the switch shows Auto and Pet and hold says click someone ({Describe(seen["auto-on 100"], "Pet and hold")})",
+            seen["auto-on 100"].Find(r => r.Label == PartsEditor.LimbRowLabel) is { Choice: "Auto", Greyed: false }
+            && seen["auto-on 100"].Find(r => r.Label == "Pet and hold") is { Status: "hold Alt, click someone" });
+        var old = Newtonsoft.Json.JsonConvert.DeserializeObject<Configuration>("{\"TouchWithFeet\": true}")!;
+        var autoKept = Newtonsoft.Json.JsonConvert.DeserializeObject<Configuration>(Newtonsoft.Json.JsonConvert.SerializeObject(new Configuration { TouchWith = Configuration.TouchAuto }))!;
+        Check("settings from before Auto with feet chosen come up as Feet, and Auto is saved and read back as Auto",
+            old.TouchWith == Configuration.TouchFeet && autoKept.TouchWith == Configuration.TouchAuto
+            && !Newtonsoft.Json.JsonConvert.SerializeObject(new Configuration()).Contains("TouchWithFeet"));
 
         PartsEditor.TouchRowSeen Row(string state, string label) => seen[state].Find(r => r.Label == label) ?? new PartsEditor.TouchRowSeen();
 

@@ -109,18 +109,21 @@ internal sealed partial class LinkEngine
     private const float ReachSame = 0.01f, ReachTurn = 3f * DeformMath.RadiansPerDegree;
     private const int ReachKeepReads = 30;
 
-    /// <summary> How near the middle of a foot's sole gets to a point in the world within what its hip, knee and ankle do, in metres; 0 when its leg could not be read. </summary>
+    /// <summary> How near the middle of a foot's sole gets to a point in the world within what its hip, knee and ankle do, in metres; 0 when its leg could not be read. Between steps, as the leg was last read. </summary>
     internal static float FootShort(HandState foot, Vector3 point)
     {
-        if (!foot.HasLeg || foot.Owner.Editor is not { } editor)
+        if (!foot.HasLeg)
             return 0f;
         if (!float.IsFinite(point.X + point.Y + point.Z))
             return float.MaxValue;
 
+        var editor = foot.Owner.Editor;
+        var space = editor?.Space ?? foot.LegSpace;
+        var model = space.ToModel(point);
         var leg = foot.Leg;
-        var off = editor.ToModel(point) - leg.Hip;
+        var off = model - leg.Hip;
         var at = new Vector3(Vector3.Dot(off, leg.Outward), Vector3.Dot(off, leg.Up), Vector3.Dot(off, leg.Front));
-        var same = ReachSame / MathF.Max(editor.WorldPerModel, 1e-4f);
+        var same = ReachSame / MathF.Max(space.WorldPerModel, 1e-4f);
         for (var i = 0; i < foot.Reached.Length; i++)
         {
             ref readonly var kept = ref foot.Reached[i];
@@ -130,11 +133,12 @@ internal sealed partial class LinkEngine
                 return kept.By;
         }
 
-        SeeOtherLeg(foot, editor, -1);
-        var goal = new LegGoal { SoleAt = editor.ToModel(point) };
+        if (editor != null)
+            SeeOtherLeg(foot, editor, -1);
+        var goal = new LegGoal { SoleAt = model };
         var start = foot.LegStep >= 0 && foot.Act != null ? LegSolve.Solve(foot.Leg, goal, foot.LegSolved, 10) : LegSolve.Solve(foot.Leg, goal, foot.Leg.Was, 10);
-        var found = start.Short * editor.WorldPerModel <= FootSlack ? start : LegSolve.Nearest(foot.Leg, goal);
-        var by = MathF.Min(start.Short, found.Short) * editor.WorldPerModel;
+        var found = start.Short * space.WorldPerModel <= FootSlack ? start : LegSolve.Nearest(foot.Leg, goal);
+        var by = MathF.Min(start.Short, found.Short) * space.WorldPerModel;
         foot.Reached[foot.ReachedNext] = new FootReach { At = at, Was = leg.Was, By = by, Read = foot.LegReads, Set = true };
         foot.ReachedNext = (foot.ReachedNext + 1) % foot.Reached.Length;
         return by;

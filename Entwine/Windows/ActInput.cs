@@ -90,6 +90,9 @@ internal sealed partial class ActInput
     /// <summary> This frame the two are the user's feet: a click pets and holds with a foot. </summary>
     private bool withFeet;
 
+    /// <summary> With Auto and no press: the user's feet, for a place only a foot gets to (see <see cref="PickLimbs"/>). </summary>
+    private HandState? rightFoot, leftFoot;
+
     private Hit overPat, overHold;
     private Vector2 handAt;
     private bool handShown;
@@ -211,6 +214,8 @@ internal sealed partial class ActInput
                         else
                             overPat = default;
                     }
+
+                    PickLimbs();
                 }
                 else
                 {
@@ -469,13 +474,50 @@ internal sealed partial class ActInput
     private bool Reach(Body body, SpotState spot, Vector3 world, float margin)
         => (rightHand != null && Gets(rightHand, body, spot, world, margin)) || (leftHand != null && Gets(leftHand, body, spot, world, margin));
 
+    /// <summary> With Auto, for the place under the mouse: a hand where one gets there without leaning over, else a foot where one gets there and the body allows feet, else a hand, leaning. </summary>
+    private void PickLimbs()
+    {
+        var over = overPat.Found ? overPat : overHold;
+        if ((rightFoot == null && leftFoot == null) || !over.Found || over.Body.Own || !over.Body.Owner.Runtime.Setup.FeetToo)
+            return;
+        if ((rightHand != null && LinkEngine.Reaches(rightHand, over.World, 1f, lean: false)) || (leftHand != null && LinkEngine.Reaches(leftHand, over.World, 1f, lean: false)))
+            return;
+
+        var hands = (rightHand, leftHand);
+        (rightHand, leftHand) = (rightFoot, leftFoot);
+        if (!InReach(over))
+        {
+            (rightHand, leftHand) = hands;
+            return;
+        }
+
+        withFeet = true;
+        if (overPat.Found)
+            overPat.InReach = InReach(overPat);
+        if (overHold.Found)
+            overHold.InReach = InReach(overHold);
+    }
+
+    /// <summary> True when the two this frame get to a place found under the mouse: a shaft on somebody else as far as its middle too (see ProbeShafts). </summary>
+    private bool InReach(in Hit hit)
+        => Reach(hit.Body, hit.Spot, hit.World, 1f) && (hit.Body.Own || !hit.Spot.IsShaft
+                                                       || Reach(hit.Body, hit.Spot, LinkEngine.ShaftAt(hit.Spot, MathF.Min(hit.Spot.ShaftOutside, hit.Spot.ShaftLength) * 0.5f).At, 1f));
+
+    /// <summary> With Auto: true when a foot gets to a point of a place on somebody who allows feet. </summary>
+    private bool FootReach(Body body, SpotState spot, Vector3 world)
+        => !body.Own && body.Owner.Runtime.Setup.FeetToo && ((rightFoot != null && Gets(rightFoot, body, spot, world, 1f)) || (leftFoot != null && Gets(leftFoot, body, spot, world, 1f)));
+
     /// <summary> True when a place on the user's own body is one a hand of its own may go to at all, wherever on it (see LinkEngine.SelfWhyNot). </summary>
     private bool OwnPlace(SpotState spot)
         => (rightHand != null && LinkEngine.SelfWhyNot(rightHand, spot, keep: false) == null) || (leftHand != null && LinkEngine.SelfWhyNot(leftHand, spot, keep: false) == null);
 
-    /// <summary> True when this hand gets to a point of a place on a body: on somebody else's as <see cref="LinkEngine.Reaches"/> has it (<paramref name="both"/>. </summary>
+    /// <summary> True when this hand gets to a point of a place on a body: on somebody else's as <see cref="LinkEngine.Reaches"/> has it, and a foot to the place's middle too, as the act is let in by. </summary>
     private static bool Gets(HandState hand, Body body, SpotState spot, Vector3 world, float margin, bool both = false)
-        => body.Own ? LinkEngine.ReachesOwn(hand, spot, world, margin) : LinkEngine.Reaches(hand, world, margin, both);
+        => body.Own ? LinkEngine.ReachesOwn(hand, spot, world, margin)
+            : LinkEngine.Reaches(hand, world, margin, both) && (!hand.Foot || LinkEngine.Reaches(hand, spot.WorldPos, margin, both));
+
+    /// <summary> True when a place on somebody else is on the far side of their body from a hand, where it is not let go to. </summary>
+    private static bool FarSide(HandState hand, Body body, SpotState spot) => !body.Own && spot.Found && hand.Found && LinkEngine.FarSideOf(spot, hand);
 
     private Body? BodyOf(SceneMember owner)
     {
@@ -558,7 +600,7 @@ internal sealed partial class ActInput
         {
             var right = button == ImGuiMouseButton.Right;
             var (wanted, other) = right ? (rightHand, leftHand) : (leftHand, rightHand);
-            if (wanted == null || (other != null && !Gets(wanted, body, over.Spot, over.World, 1f) && Gets(other, body, over.Spot, over.World, 1f)))
+            if (wanted == null || (other != null && (!Gets(wanted, body, over.Spot, over.World, 1f) || FarSide(wanted, body, over.Spot)) && Gets(other, body, over.Spot, over.World, 1f) && !FarSide(other, body, over.Spot)))
                 right = !right;
             started.Hands.Add(new Doing(right, ++serial, false));
         }
@@ -774,7 +816,9 @@ internal sealed partial class ActInput
         var deformer = plugin.Deformer;
         var config = plugin.Configuration;
         var delta = ImGui.GetIO().DeltaTime;
-        withFeet = press?.Feet ?? config.TouchWithFeet;
+        withFeet = press?.Feet ?? config.TouchWith == Configuration.TouchFeet;
+        var auto = press == null && config.TouchWith == Configuration.TouchAuto;
+        (rightFoot, leftFoot) = (null, null);
 
         var now = Environment.TickCount64;
         var newest = lastMark;
@@ -815,6 +859,17 @@ internal sealed partial class ActInput
                 rightHand = hand;
             else
                 leftHand = hand;
+        }
+
+        foreach (var foot in me.Runtime.Feet)
+        {
+            if (auto && foot.Foot && foot.HasPalm && foot.Found && foot.Setup.Enabled)
+            {
+                if (foot.IsRight)
+                    rightFoot = foot;
+                else
+                    leftFoot = foot;
+            }
         }
 
         if (rightHand == null && leftHand == null)
@@ -858,7 +913,7 @@ internal sealed partial class ActInput
                         continue;
 
                     var pixels = Math.Clamp(MathF.Max(Vector2.Distance(at, acrossAt), Vector2.Distance(at, alongAt)) * (0.07f / Step), 10f, 48f);
-                    rings.Add(new Ring(at, pixels, Reach(body, place.Spot, place.At, 1f), place.Spot, (acrossAt - at) / Step, (alongAt - at) / Step));
+                    rings.Add(new Ring(at, pixels, Reach(body, place.Spot, place.At, 1f) || (auto && FootReach(body, place.Spot, place.At)), place.Spot, (acrossAt - at) / Step, (alongAt - at) / Step));
                 }
             }
         }

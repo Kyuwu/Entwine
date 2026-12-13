@@ -533,7 +533,7 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> On the far side of the body from a hand: by the way the place faces, or for a shaft, by the body's front. </summary>
-    private static bool FarSideOf(SpotState spot, HandState hand) => spot.IsShaft ? ShaftFarSide(spot, hand) : FarSide(spot, hand, -0.15f);
+    internal static bool FarSideOf(SpotState spot, HandState hand) => spot.IsShaft ? ShaftFarSide(spot, hand) : FarSide(spot, hand, -0.15f);
 
     /// <summary> After the acts are settled, before any hand moves: two hands of one body on the same shaft become a pair, one behind the other, and a pair's pets go in step. </summary>
     private void PairShaftActs(List<Member> members, float dt)

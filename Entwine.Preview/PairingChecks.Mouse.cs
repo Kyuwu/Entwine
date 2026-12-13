@@ -35,8 +35,12 @@ internal static partial class PairingChecks
         private readonly FieldInfo pressed;
         public string Caption = string.Empty;
 
-        public MouseScene(string fonts, bool legs = false)
+        private readonly Vector3 lookAt;
+
+        /// <summary> Aria and Mira facing, <paramref name="apart"/> metres between them, seen round <paramref name="look"/> (Mira's upper body as it comes). </summary>
+        public MouseScene(string fonts, bool legs = false, float apart = 0.45f, Vector3? look = null)
         {
+            lookAt = look ?? new Vector3(0.05f, 1.22f, apart);
             Screen = new Screen((int)Size.X, (int)Size.Y, fonts);
             var screen = Screen;
             Theme.PushIconFont = () =>
@@ -49,7 +53,7 @@ internal static partial class PairingChecks
             Game.Config.HandsEnabled = false;
             Game.Config.ActsEnabled = true;
             one = legs ? FakeCharacter.Soft(Vector3.Zero, 0f) : FakeCharacter.WithPlug(Vector3.Zero, 0f);
-            two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
+            two = FakeCharacter.Soft(new Vector3(0f, 0f, apart), 180f);
             Aria = Game.Add("Aria Vale", one, SetupSource.Mine);
             var theirs = CharacterSetup.CreateOpen("Mira Sol");
             foreach (var hand in theirs.Hands!)
@@ -61,10 +65,9 @@ internal static partial class PairingChecks
             Run(30);
         }
 
-        /// <summary> Mira's upper body seen from the front, from Aria's side. </summary>
+        /// <summary> Mira seen from the front, from Aria's side. </summary>
         public Vector2? Project(Vector3 point)
         {
-            var lookAt = new Vector3(0.05f, 1.22f, 0.45f);
             var forward = Vector3.Normalize(new Vector3(-0.3f, -0.12f, 1f));
             var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
             var up = Vector3.Cross(right, forward);
@@ -156,11 +159,11 @@ internal static partial class PairingChecks
         }
     }
 
-    /// <summary> The middle mouse button while touching: flips hands and feet, and starts nothing; leaves feet chosen with the mouse over a place, for the picture. </summary>
+    /// <summary> The middle mouse button while touching: goes from hands to feet to Auto and back, and starts nothing; leaves feet chosen with the mouse over a place, for the picture. </summary>
     private static void MiddleFlips(MouseScene scene, SpotState place)
     {
         var (game, screen) = (scene.Game, scene.Screen);
-        game.Config.TouchWithFeet = false;
+        game.Config.TouchWith = Configuration.TouchHands;
         screen.MoveMouse(scene.At(place.WorldPos));
         scene.Run(3);
         void Click()
@@ -174,37 +177,39 @@ internal static partial class PairingChecks
         bool Busy() => scene.Pressing || scene.Aria.Member.Runtime.Hands.Exists(h => h.Act != null) || scene.Aria.Member.Runtime.Feet.Exists(f => f.Act != null);
 
         Click();
-        var toFeet = game.Config.TouchWithFeet;
+        var toFeet = game.Config.TouchWith == Configuration.TouchFeet;
         var started = Busy();
         Click();
-        var back = !game.Config.TouchWithFeet;
-        Check($"mouse: the middle button over a place flips to feet and back again, and starts no pet (feet {toFeet}, hands again {back}, started {started || Busy()})",
-            toFeet && back && !started && !Busy());
+        var toAuto = game.Config.TouchWith == Configuration.TouchAuto;
+        Click();
+        var back = game.Config.TouchWith == Configuration.TouchHands;
+        Check($"mouse: the middle button over a place goes to feet, to Auto and back to hands, and starts no pet (feet {toFeet}, Auto {toAuto}, hands again {back}, started {started || Busy()})",
+            toFeet && toAuto && back && !started && !Busy());
 
         screen.MoveMouse(new Vector2(60f, 560f));
         scene.Run(3);
         Click();
-        Check("mouse: over nothing it flips just the same", game.Config.TouchWithFeet);
+        Check("mouse: over nothing it flips just the same", game.Config.TouchWith == Configuration.TouchFeet);
 
         game.Config.ActsEnabled = false;
         scene.Run(2);
         Click();
         game.Config.ActsEnabled = true;
-        Check("mouse: with Pet and hold off, the middle button leaves it alone", game.Config.TouchWithFeet);
+        Check("mouse: with Pet and hold off, the middle button leaves it alone", game.Config.TouchWith == Configuration.TouchFeet);
 
-        game.Config.TouchWithFeet = false;
+        game.Config.TouchWith = Configuration.TouchHands;
         screen.MoveMouse(scene.At(place.WorldPos));
         scene.Run(3);
         screen.Press(scene.At(place.WorldPos));
         scene.Run(10);
         var pressing = scene.Pressing;
         Click();
-        var kept = !game.Config.TouchWithFeet && scene.Pressing;
+        var kept = game.Config.TouchWith == Configuration.TouchHands && scene.Pressing;
         screen.Release();
         scene.Run(150);
         Check($"mouse: during a press the middle button changes nothing (pressing {pressing}, still hands and pressing {kept}, let go after {!scene.Pressing})",
             pressing && kept && !scene.Pressing);
-        game.Config.TouchWithFeet = true;
+        game.Config.TouchWith = Configuration.TouchFeet;
 
         screen.MoveMouse(scene.At(place.WorldPos));
         scene.Caption = "Feet chosen, no foot on this body: the mark of the feet by the mouse";
@@ -214,8 +219,8 @@ internal static partial class PairingChecks
     /// <summary> With feet chosen and a body with legs: the mark of the feet beside the words under the mouse, over a place a foot reaches. </summary>
     private static void FootMouse(string output, string fonts)
     {
-        using var scene = new MouseScene(fonts, legs: true);
-        scene.Game.Config.TouchWithFeet = true;
+        using var scene = new MouseScene(fonts, legs: true, apart: 0.7f, look: new Vector3(0.05f, 0.92f, 0.7f));
+        scene.Game.Config.TouchWith = Configuration.TouchFeet;
         scene.Caption = "Feet chosen: over a place a foot reaches";
         string? found = null;
         foreach (var spot in scene.Mira.Member.Runtime.Spots)
@@ -234,6 +239,92 @@ internal static partial class PairingChecks
 
         Console.WriteLine($"feet mouse: {found ?? "no place in reach of a foot on screen"}");
         scene.Save(output, "act-hover-foot");
+    }
+
+    /// <summary> With Auto, near and further apart: over each place a hand where a hand gets there without leaning over, a foot where only a foot does, and a click there starts the pet with that one. </summary>
+    private static void AutoMouse(string output, string fonts)
+    {
+        var feetField = typeof(ActInput).GetField("withFeet", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var hitField = typeof(ActInput).GetField("overPat", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+        (List<string> ByHand, List<string> ByFoot, List<string> Wrong, Vector2? FootAt) Scan(MouseScene scene)
+        {
+            scene.Game.Config.TouchWith = Configuration.TouchAuto;
+            var acts = scene.Game.Plugin.Acts;
+            var hands = scene.Aria.Member.Runtime.Hands.Where(h => h.Standard && h.Found).ToList();
+            var feet = scene.Aria.Member.Runtime.Feet.Where(f => f.Found && f.HasPalm).ToList();
+            var (byHand, byFoot, wrong) = (new List<string>(), new List<string>(), new List<string>());
+            Vector2? footAt = null;
+            foreach (var spot in scene.Mira.Member.Runtime.Spots)
+            {
+                if (!spot.Found || scene.Project(spot.WorldPos) is not { } at || at.X < 40f || at.Y < 40f || at.X > scene.Size.X - 40f || at.Y > scene.Size.Y - 40f)
+                    continue;
+
+                scene.Screen.MoveMouse(at);
+                scene.Run(3);
+                var hit = hitField.GetValue(acts)!;
+                var type = hit.GetType();
+                if (!(bool)type.GetField("Found")!.GetValue(hit)! || type.GetField("Spot")!.GetValue(hit) != spot)
+                    continue;
+
+                var world = (Vector3)type.GetField("World")!.GetValue(hit)!;
+                var inReach = (bool)type.GetField("InReach")!.GetValue(hit)!;
+                var withFeet = (bool)feetField.GetValue(acts)!;
+                var handNear = hands.Exists(h => LinkEngine.Reaches(h, world, 1f, lean: false));
+                var footGets = feet.Exists(f => LinkEngine.Reaches(f, world, 1f) && LinkEngine.Reaches(f, spot.WorldPos, 1f));
+                var name = spot.Setup.Name;
+                if (withFeet != (!handNear && footGets) || (withFeet && !inReach))
+                    wrong.Add($"{name} (feet {withFeet}, hand near {handNear}, foot gets {footGets}, in reach {inReach})");
+                else if (withFeet)
+                {
+                    byFoot.Add(name);
+                    footAt ??= at;
+                }
+                else if (inReach)
+                    byHand.Add(name);
+            }
+
+            return (byHand, byFoot, wrong, footAt);
+        }
+
+        using (var near = new MouseScene(fonts, legs: true))
+        {
+            var (byHand, byFoot, wrong, _) = Scan(near);
+            Check($"mouse, Auto, standing close: hands where hands get there, no foot (hands: {string.Join(", ", byHand)}; feet: {string.Join(", ", byFoot)}; wrong: {string.Join("; ", wrong)})",
+                wrong.Count == 0 && byHand.Count > 0 && byFoot.Count == 0);
+        }
+
+        using var scene = new MouseScene(fonts, legs: true, apart: 0.7f, look: new Vector3(0.05f, 0.92f, 0.7f));
+        var far = Scan(scene);
+        Check($"mouse, Auto, a step apart: a foot where only a foot gets there (hands: {string.Join(", ", far.ByHand)}; feet: {string.Join(", ", far.ByFoot)}; wrong: {string.Join("; ", far.Wrong)})",
+            far.Wrong.Count == 0 && far.ByFoot.Count > 0);
+        if (far.FootAt is not { } there)
+            return;
+
+        scene.Screen.MoveMouse(there);
+        scene.Run(3);
+        scene.Caption = "Auto: over a place only a foot reaches";
+        scene.Save(output, "act-hover-auto");
+        scene.Screen.Press(there);
+        scene.Run(7);
+        scene.Screen.Release();
+        var (footOn, handOn) = (false, false);
+        scene.Run(40, () =>
+        {
+            footOn |= scene.Aria.Member.Runtime.Feet.Exists(f => f.Act != null);
+            handOn |= scene.Aria.Member.Runtime.Hands.Exists(h => h.Act != null);
+        });
+        var refused = string.Join(", ", scene.Aria.Member.Runtime.Limbs.Where(l => l.Refused is { Length: > 0 }).Select(l => $"{l.Setup.Name}: {l.Refused}"));
+        Check($"mouse, Auto: a click there pets with a foot, not a hand (foot {footOn}, hand {handOn}{(refused.Length > 0 ? $", refused: {refused}" : string.Empty)})", footOn && !handOn);
+        scene.Caption = "Auto: the click there pets with a foot";
+        scene.Run(1);
+        scene.Save(output, "act-pet-auto");
+        scene.Run(300);
+
+        scene.Game.Config.TouchWith = Configuration.TouchHands;
+        scene.Screen.MoveMouse(there);
+        scene.Run(3);
+        Check("mouse, Hands: the same place is no foot's", !(bool)feetField.GetValue(scene.Game.Plugin.Acts)!);
     }
 
     /// <summary> The checks of the mouse on a body, and the pictures of what shows over the game meanwhile. </summary>
@@ -484,6 +575,7 @@ internal static partial class PairingChecks
         MiddleFlips(scene, shoulder);
         scene.Save(output, "act-feet-none-in-reach");
         FootMouse(output, fonts);
+        AutoMouse(output, fonts);
         StrokeMouse(output, fonts);
         SelfMouse(output, fonts);
 
