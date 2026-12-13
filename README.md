@@ -65,14 +65,27 @@ address. Toys talk only to Intiface Central on your own computer. Details: [docs
 
 ## AI use
 
-Entwine is designed and planned by hand: what it does, how it works and what it has to get right were worked out
-over weeks before being built.
+People ask whether Entwine is "vibe-coded". It is not.
 
-An AI coding assistant (Claude Code) is used to speed up the building. It wrote most of the tests and helps write
-the code, to that plan.
+It is designed and planned by hand: what it does, how it works and what it has to get right were worked out over
+weeks before being built. An AI coding assistant (Claude Code) is used to build faster. It wrote most of the tests
+and helps write the code, to that plan.
 
 - A person decides what gets built and tests each release in the game.
 - No AI runs in the plugin. Nothing you do in game is sent to an AI service.
+
+## Is the mailbox safe?
+
+- Nothing is sent until you turn pairing on.
+- There are no accounts and no login.
+- What you share with a pair is end-to-end encrypted. The mailbox holds locked boxes it can't open, and is never
+  told your name or world.
+- It does see your IP address and when you connect, like any website.
+- The weak spot: while two people pair, whoever runs the mailbox could pose as one of them. After that, nobody can.
+  It has had no outside audit yet.
+
+You don't have to take this on trust. The code is open under AGPL, so every fork and every mailbox someone else
+runs has to stay open too, and you can run your own. Details: [docs/RELAY.md](docs/RELAY.md).
 
 ## About the author
 
