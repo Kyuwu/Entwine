@@ -69,7 +69,7 @@ People ask whether Entwine is "vibe-coded". It is not.
 
 It is designed and planned by hand: what it does, how it works and what it has to get right were worked out over
 weeks before being built. An AI coding assistant (Claude Code) is used to build faster. It wrote most of the tests
-and helps write the code, to that plan. My poor 20 euro plan does more overtime than I do.
+and helps write the code, to that plan. My poor 20 euro plan almost does more overtime work than me...
 
 - A person decides what gets built and tests each release in the game.
 - No AI runs in the plugin. Nothing you do in game is sent to an AI service.
