@@ -356,7 +356,7 @@ internal sealed partial class LinkEngine
             foreach (var socket in member.Sockets)
             {
                 FollowPump(socket.Enter, dt);
-                Settle(socket, on, dt);
+                Settle(socket, on, members, dt);
             }
         }
 
@@ -405,12 +405,19 @@ internal sealed partial class LinkEngine
     private bool OpensBySelf(SocketState socket)
         => AutoReactions && socket.Setup.AutoOpen && socket.Setup.Template is PartTemplates.Vagina or PartTemplates.Anus or PartTemplates.Mouth;
 
-    private void Settle(SocketState socket, bool on, float dt)
+    private void Settle(SocketState socket, bool on, List<Member> members, float dt)
     {
         var e = socket.Enter;
 
         if (on && e.Plug == null && e.LastPlug is { Unseen: true } kept && ReferenceEquals(kept.Target, socket))
-            return;
+        {
+            if (Contains(members, kept.Owner))
+                return;
+
+            Note?.Invoke($"{kept.Owner.Label} \"{kept.Setup.Name}\" let go of {socket.Owner.Label} \"{socket.Setup.Name}\": {kept.Owner.Label} left the scene while drawn anew");
+            kept.Unseen = false;
+            Take(kept, null);
+        }
 
         var ready = on && socket.Setup.Enabled && socket.Found && socket.Owner.Ready && !socket.Owner.NoAdult;
 

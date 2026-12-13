@@ -32,6 +32,16 @@ internal sealed class RimSkin
     /// <summary> Along the middle half of the opening, on average: how far its edge is from its middle at rest. </summary>
     public float HalfApart, Carry;
 
+    /// <summary>
+    /// Where along the opening the hole itself lies, from the point between its two sides: as a share of the way from the first vertex of the first side to its last.
+    /// Nought where the skin does not tell (no skin of the opening's own bone at the surface).
+    /// </summary>
+    public float HoleShare;
+
+    /// <summary> The hole of the opening with its edge at <paramref name="placed"/>: the point between its two sides, moved along it to where the hole's own skin is. </summary>
+    public Vector3 HoleAt(ReadOnlySpan<Vector3> placed, Vector3 between)
+        => HoleShare != 0f && FirstSide > 1 && placed.Length >= FirstSide ? between + (placed[FirstSide - 1] - placed[0]) * HoleShare : between;
+
     /// <summary> For every vertex, <see cref="Influences"/> entries: which of <see cref="Bones"/> (or <see cref="MdlGeometry.NoBone"/>). </summary>
     public ushort[] BoneOf = [];
     public float[] Weight = [];
@@ -526,6 +536,18 @@ internal static class SurfaceRules
         return false;
     }
 
+    /// <summary> True for the bone an opening itself sits on: the skin it carries is the hole. </summary>
+    public static bool IsOpeningOwn(string bone)
+    {
+        foreach (var opening in Openings)
+        {
+            if (opening.Bone == bone)
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary> True when a bone's skin speaks for any measured place at all: whatever else a model shows is not kept. </summary>
     public static bool Counts(string bone)
         => Matches(bone, Chest.Bones) || Matches(bone, Butt.Bones) || Matches(bone, Belly.Bones) || Matches(bone, Thighs.Bones) || Matches(bone, Balls.Bones) || IsShaft(bone);
@@ -636,7 +658,7 @@ internal sealed class SurfaceCloud
             if (model.Bones[b] == NeckSample.Bone)
                 neckBone = b;
             shaft[b] = SurfaceRules.IsShaft(model.Bones[b]);
-            side[b] = SurfaceRules.IsOpeningSide(model.Bones[b]);
+            side[b] = SurfaceRules.IsOpeningSide(model.Bones[b]) || SurfaceRules.IsOpeningOwn(model.Bones[b]);
             anySide |= side[b];
             if (Array.IndexOf(SurfaceRules.Followed, model.Bones[b]) >= 0)
             {
@@ -935,6 +957,10 @@ internal static class SurfaceMeasure
     /// <summary> How few vertices along one side still make an edge. </summary>
     internal const int RimLeast = 3;
 
+    /// <summary> The hole of an opening: skin its own bone carries at least this much of, no further to a side of the middle than this (metres), and at least this many vertices of it. </summary>
+    internal const float HoleOwn = 0.3f, HoleAside = 0.015f;
+    internal const int HoleLeast = 6;
+
     /// <summary> The edge of an opening from the skin its two side bones carry (<see cref="SurfaceCloud.Edge"/>). </summary>
     public static RimSkin? Rim(SurfaceCloud cloud, BindPose bind, SurfaceRules.Opening opening, out string why)
     {
@@ -1183,6 +1209,40 @@ internal static class SurfaceMeasure
 
         if (counted > 0)
             (rim.HalfApart, rim.Carry) = (sumOut / counted, sumCarry / counted);
+
+        // The hole: the skin the opening's own bone carries, at the level of the edge. Along the opening it need not lie in the middle.
+        var chord = rim.At[rim.FirstSide - 1] - rim.At[0];
+        if (rim.FirstSide > 1 && chord.LengthSquared() > 1e-8f && SidesApart(rim, rim.At, out var between) >= 0f)
+        {
+            var (sum, weight, found) = (0f, 0f, 0);
+            var toward = Vector3.Normalize(chord);
+            foreach (var vertex in cloud.Edge)
+            {
+                var own = vertex.ShareOf(opening.Bone);
+                if (own < HoleOwn)
+                    continue;
+
+                var from = vertex.At - between;
+                var deep = Vector3.Dot(vertex.At - middle, inward);
+                if (deep > level + RimInside || deep < level - 2f * RimInside || MathF.Abs(Vector3.Dot(from, across)) > HoleAside)
+                    continue;
+
+                var far = Vector3.Dot(from, toward);
+                if (MathF.Abs(far) > chord.Length())
+                    continue;
+
+                sum += far * own;
+                weight += own;
+                found++;
+            }
+
+            if (found >= HoleLeast && weight > 0f)
+            {
+                var (first, last) = (Vector3.Dot(rim.At[0] - between, toward), Vector3.Dot(rim.At[rim.FirstSide - 1] - between, toward));
+                rim.HoleShare = Math.Clamp(sum / weight, first, last) / chord.Length();
+            }
+        }
+
         return rim;
     }
 
@@ -2047,7 +2107,8 @@ internal static class SurfaceWork
             var ends = (rim.EndAfterFirst ? 1 : 0) + (rim.EndAfterSecond ? 1 : 0);
             said.Add($"the edge of the {opening.Label}: {rim.FirstSide} and {rim.SecondSide} vertices along its two sides, {lengthOf * 100f:F1} cm long, {wide * 1000f:F0} mm apart at rest, "
                      + $"{(ends == 2 ? "closed at both ends" : ends == 1 ? "closed at one end" : "open at its ends")}, on {rim.Bones.Length} bones; "
-                     + $"in its middle it follows its side bones {rim.Carry * 100f:F0} %");
+                     + $"in its middle it follows its side bones {rim.Carry * 100f:F0} %; "
+                     + (rim.HoleShare != 0f ? $"the hole itself lies {MathF.Abs(rim.HoleShare) * Vector3.Distance(rim.At[0], rim.At[rim.FirstSide - 1]) * 100f:F1} cm from its middle along it" : "the hole is taken to lie in its middle"));
         }
 
         said.Add($"{surface.Count + (surface.ShaftCount > 0 ? 1 : 0)} of {places} places measured");

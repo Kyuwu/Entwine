@@ -374,6 +374,12 @@ if (args.Contains("scene-record"))
     return 0;
 }
 
+if (args.Contains("opening-saved"))
+{
+    EnteringTests.MeasureSavedOpening(args[Array.IndexOf(args, "opening-saved") + 1]);
+    return 0;
+}
+
 if (args.Contains("scene-look"))
 {
     var at = Array.IndexOf(args, "scene-look");

@@ -11,11 +11,17 @@ internal static partial class EnteringTests
 {
     private const byte RimShare = 80;
 
-    /// <summary> A slit of eight steps of 4 mm, front to back, round <paramref name="middle"/>. </summary>
-    private static MdlGeometry SlitModel(Vector3 middle)
+    /// <summary> A slit of eight steps of 4 mm, front to back, round <paramref name="middle"/>; with a hole of its own bone's skin that far along it, if any. </summary>
+    private static MdlGeometry SlitModel(Vector3 middle, float hole = float.NaN)
     {
         var at = new List<Vector3>();
         var carried = new List<(ushort Bone, byte Weight)[]>();
+        for (var k = 0; float.IsFinite(hole) && k < 8; k++)
+        {
+            at.Add(middle + new Vector3(0.003f * MathF.Cos(k * MathF.PI / 4f), 0f, hole + 0.003f * MathF.Sin(k * MathF.PI / 4f)));
+            carried.Add([(3, 128), (0, 127)]);
+        }
+
         for (var k = 0; k < 8; k++)
         {
             var z = -0.014f + 0.004f * k;
@@ -45,15 +51,15 @@ internal static partial class EnteringTests
         for (var v = 0; v < at.Count; v++)
             indices.AddRange([(ushort)v, (ushort)((v + 1) % at.Count), (ushort)((v + 2) % at.Count)]);
         mesh.Indices = indices.ToArray();
-        return new MdlGeometry { Version = MdlGeometry.Version6, Bones = ["j_kosi", "iv_inshin_l", "iv_inshin_r"], Meshes = [mesh] };
+        return new MdlGeometry { Version = MdlGeometry.Version6, Bones = ["j_kosi", "iv_inshin_l", "iv_inshin_r", "iv_omanko"], Meshes = [mesh] };
     }
 
-    private static BodySurface? MeasureSlit(BindPose bind, Vector3 middle, List<string> said)
+    private static BodySurface? MeasureSlit(BindPose bind, Vector3 middle, List<string> said, float hole = float.NaN)
     {
         var job = new SurfaceJob { Kind = 201, Bind = bind };
         job.Models.Add(new SurfaceJob.ModelSeen("c0201e0000_dwn.mdl", string.Empty, uint.MaxValue));
         job.Openings.Add(PartTemplates.Vagina);
-        var model = SlitModel(middle);
+        var model = SlitModel(middle, hole);
         return SurfaceWork.Run(job, _ => (model, string.Empty), null, said);
     }
 
@@ -237,5 +243,56 @@ internal static partial class EnteringTests
         Glide(world, body, At, 0.03f, 0.60f, 1.5f);
         world.Run(240);
         t.Check("edge in the engine: the plug gone, the edge is gone", socket.RimCount == 0);
+
+        t.Check($"aim: plugs aim for the middle of the edge the skin has ({Vector3.Distance(socket.WorldPos, body.World(between)) * 1000f:F2} mm from it)",
+            Vector3.Distance(socket.WorldPos, body.World(between)) < 5e-4f);
+
+        var aside = new Vector3(0f, -0.02f, 0.03f);
+        b.Surface = MeasureSlit(own, between + aside, new List<string>());
+        world.Run(2);
+        var moved = Vector3.Distance(socket.WorldPos, body.World(between + aside));
+        t.Check($"aim: skin whose opening lies {aside.Length() * 100f:F1} cm from the bone is aimed for where it is, not at the bone ({moved * 1000f:F2} mm from the opening, {Vector3.Distance(socket.WorldPos, socket.BoneWorld) * 100f:F1} cm from the bone)",
+            moved < 5e-4f && Vector3.Distance(socket.WorldPos, socket.BoneWorld) > 0.02f);
+        t.Check("aim: the way on inside starts there", socket.ChannelCount > 0 && Vector3.Distance(socket.ChannelWorld[0], socket.WorldPos) < 1e-5f);
+
+        var shift = body.World(between + aside) - body.World(between);
+        Vector3 Onto(float far) => At(far) - shift;
+        Glide(world, body, Onto, 0.60f, 0.03f, 1.5f);
+        world.Run(120);
+        var through = float.MaxValue;
+        if (socket.Enter.Plug is { } inIt)
+        {
+            for (var i = 0; i < inIt.Count; i++)
+            {
+                var (from, to) = (inIt.ChainWorld[i], inIt.ChainWorld[i + 1]);
+                var along = Math.Clamp(Vector3.Dot(socket.WorldPos - from, to - from) / MathF.Max((to - from).LengthSquared(), 1e-9f), 0f, 1f);
+                through = MathF.Min(through, Vector3.Distance(from + (to - from) * along, socket.WorldPos));
+            }
+        }
+
+        t.Check($"aim: a plug headed for that opening goes in through it, in {socket.Enter.Depth * 100f:F1} cm ({through * 1000f:F1} mm from its middle)",
+            socket.Enter.Depth > 0.02f && through < 0.006f);
+        Glide(world, body, Onto, 0.03f, 0.60f, 1.5f);
+        world.Run(240);
+
+        b.Surface = MeasureSlit(own, between + new Vector3(0f, 0f, 0.2f), new List<string>());
+        world.Run(2);
+        t.Check("aim: an edge measured further from the bone than any opening is, is not believed", Vector3.Distance(socket.WorldPos, socket.BoneWorld) < 1e-5f);
+
+        var back = new Vector3(0f, 0f, -0.008f);
+        b.Surface = MeasureSlit(own, between, new List<string>(), back.Z);
+        world.Run(2);
+        var onHole = Vector3.Distance(socket.WorldPos, body.World(between + back));
+        t.Check($"aim: where the hole itself lies toward one end of the lips, plugs aim for the hole, not the middle of the lips ({onHole * 1000f:F2} mm from the hole, {Vector3.Distance(socket.WorldPos, body.World(between)) * 1000f:F1} mm from the middle)",
+            onHole < 5e-4f);
+
+        b.Surface = MeasureSlit(own, between, new List<string>(), -0.05f);
+        world.Run(2);
+        var kept = Vector3.Distance(socket.WorldPos, body.World(between));
+        t.Check($"aim: skin of the hole's bone far past the lips does not take the aim off them ({kept * 1000f:F1} mm from their middle)", kept <= 0.0141f);
+
+        b.Surface = null;
+        world.Run(2);
+        t.Check("aim: a body whose skin was not measured keeps the bone", Vector3.Distance(socket.WorldPos, socket.BoneWorld) < 1e-5f);
     }
 }
