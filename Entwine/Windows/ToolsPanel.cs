@@ -59,9 +59,9 @@ internal sealed class ToolsPanel
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, !Config.Enabled ? "switch Entwine on first" : deformer.TestMover == null ? "choose who moves" : deformer.TestStatus);
 
-        if (Ui.Slider("Travel", Config.TestAmplitude, 0.01f, 0.5f, "%.2f m", v => Config.TestAmplitude = v))
+        if (Ui.Slider("Travel", Config.TestAmplitude, 0.01f, 0.5f, "%.2f m", Configuration.Defaults.TestAmplitude, v => Config.TestAmplitude = v))
             Config.Save();
-        if (Ui.Slider("One cycle", Config.TestPeriod, 0.5f, 10f, "%.1f s", v => Config.TestPeriod = v))
+        if (Ui.Slider("One cycle", Config.TestPeriod, 0.5f, 10f, "%.1f s", Configuration.Defaults.TestPeriod, v => Config.TestPeriod = v))
             Config.Save();
 
         var bone = Config.TestBone;
@@ -232,7 +232,7 @@ internal sealed class ToolsPanel
             Config.Save();
         }
 
-        if (Ui.Slider("Axis length", Config.AxisLength, 0.01f, 0.5f, "%.2f m", v => Config.AxisLength = v))
+        if (Ui.Slider("Axis length", Config.AxisLength, 0.01f, 0.5f, "%.2f m", Configuration.Defaults.AxisLength, v => Config.AxisLength = v))
             Config.Save();
     }
 

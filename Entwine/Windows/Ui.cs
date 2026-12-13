@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Numerics;
+using System.Text.RegularExpressions;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 
@@ -192,7 +194,7 @@ internal static class Ui
     }
 
     /// <summary> A slider of the usual width that keeps its value within its range, also when a number is typed in with Ctrl-click. </summary>
-    public static bool Slider(string label, float value, float min, float max, string format, Action<float> set, string? help = null)
+    public static bool Slider(string label, float value, float min, float max, string format, float reset, Action<float> set, string? help = null)
     {
         ImGui.SetNextItemWidth(200f * S);
         var v = value;
@@ -200,6 +202,12 @@ internal static class Ui
         if (ImGui.SliderFloat(label, ref v, min, max, format) && !float.IsNaN(v))
             set(Math.Clamp(v, min, max));
         var finished = ImGui.IsItemDeactivatedAfterEdit();
+        if (RightClickResets(ref v, Math.Clamp(reset, min, max), format))
+        {
+            set(v);
+            finished = true;
+        }
+
         if (help != null)
             Help(help);
         return finished;
@@ -438,8 +446,30 @@ internal static class Ui
         return changed;
     }
 
-    /// <summary> One setting on a row with a slider at the right edge. </summary>
-    public static bool SliderRow(string label, string description, ref float value, float min, float max, string format, out bool finished)
+    /// <summary> A number as a slider shows it, for its tooltip: the few printf forms the sliders use. </summary>
+    public static string Shown(string format, float value)
+    {
+        var text = Regex.Replace(format, @"%\.(\d)f", m => value.ToString("F" + m.Groups[1].Value, CultureInfo.InvariantCulture));
+        return text.Replace("%%", "%");
+    }
+
+    /// <summary> For the slider just drawn: hovering says what a right click does, and a right click puts it back to how it comes. </summary>
+    public static bool RightClickResets(ref float value, float reset, string format, string? shown = null)
+    {
+        if (!ImGui.IsItemHovered())
+            return false;
+
+        if (!ImGui.IsItemActive())
+            Tooltip($"Right click: back to {shown ?? Shown(format, reset)}, as it comes.");
+        if (!ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+            return false;
+
+        value = reset;
+        return true;
+    }
+
+    /// <summary> One setting on a row with a slider at the right edge; a right click puts it back to <paramref name="reset"/>. </summary>
+    public static bool SliderRow(string label, string description, ref float value, float min, float max, string format, float reset, out bool finished, string? resetShown = null)
     {
         ImGui.PushID(label);
         var control = 190f * S;
@@ -460,6 +490,9 @@ internal static class Ui
         }
 
         finished = ImGui.IsItemDeactivatedAfterEdit();
+        if (RightClickResets(ref value, Math.Clamp(reset, min, max), format, resetShown))
+            changed = finished = true;
+
         ImGui.SetCursorPos(end);
         ImGui.Dummy(Vector2.Zero);
         ImGui.PopID();

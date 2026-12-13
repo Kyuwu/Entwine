@@ -235,6 +235,7 @@ internal static unsafe partial class PairingChecks
         Check($"line up: her {spots.Count} places are where she is drawn ({nearest:F2} m from there at most near; {real:F2} m from where the game has her)",
             spots.Count > 0 && nearest < 0.3f && real > 0.8f);
 
+        game.Plugin.Intimate.Tick();
         game.Plugin.Intimate.Draw();
         var menu = game.Plugin.Intimate.View;
         Check("line up: the intimate menu's row is the card's own view", ReferenceEquals(menu.Tools, scene.Card()) && menu.LineUp.On);

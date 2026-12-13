@@ -1,6 +1,29 @@
 {
   "versions": [
     {
+      "number": "1.3.1.0",
+      "date": "December 13th 2026",
+      "tagline": "Moans, slider defaults, pairing fix",
+      "sections": [
+        {
+          "title": "New",
+          "items": [
+            "Moans: pick your own sound files under Intimate, Sounds. They play between the strokes, sooner after each other the harder it goes, and through the climax. They play on your own screen.",
+            "Right click a slider to put it back to how it comes. Hover over it to see what that is.",
+            "A longer build-up counts down for both of you: press Climax with a build-up and your partner's menu shows the same countdown, whatever their own build-up is set to. Both of you need this version."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "With the game's interface hidden, the climax build-up and Climax by itself stood still and your keys did nothing. They go on now.",
+            "A hand held with the mouse lets go when the game's interface is hidden, instead of staying held.",
+            "Pairing: after the mailbox was away for a moment, pace, Sync and Climax no longer reached your partner until Entwine was loaded anew. It now picks up again by itself. Both of you need this version."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.3.0.0",
       "date": "December 13th 2026",
       "tagline": "Better hands, touch reactions, sounds",

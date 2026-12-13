@@ -123,11 +123,15 @@ internal sealed class ClimaxPlan
         return rises ? PlanPress.None : PlanPress.Climax;
     }
 
+    /// <summary> What both menus say while a longer build-up rises, with this many seconds until Climax is pressed. </summary>
+    public static string RisingWords(float left)
+        => $"Building up: climax in {MathF.Ceiling(MathF.Max(left, 0f) + Climax.Lead + Climax.BuildFor):0} s. Slower holds back.";
+
     /// <summary> What the menu says of the plan, in a few words; empty while there is nothing to say. </summary>
     public string Words(float timerMinutes)
     {
         if (rising)
-            return $"Building up: climax in {MathF.Ceiling(RisingLeft + Climax.Lead + Climax.BuildFor):0} s. Slower holds back.";
+            return RisingWords(RisingLeft);
         if (!(timerMinutes > 0f) || !float.IsFinite(timerMinutes))
             return string.Empty;
 

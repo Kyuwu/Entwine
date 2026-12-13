@@ -115,12 +115,12 @@ internal static partial class PairingChecks
         [
             "$type", "Version", "WindowOpen", "GuideShown", "LastSeenVersion", "Enabled", "BlendTime", "PartyMode", "HandsEnabled", "ActsEnabled", "ActKey", "ActBothKey",
             "ServerBar", "ActRings", "ActsOnSelf", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
-            "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "LinkWith", "ShowGuides", "GuidePath", "GuideOpening", "GuideRoom", "Setups", "ShareWithPairs",
+            "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "MoanSounds", "LinkWith", "ShowGuides", "GuidePath", "GuideOpening", "GuideRoom", "Setups", "ShareWithPairs",
             "AcceptFromPairs", "DebugSetups", "PreferOwn", "PairingEnabled", "AcceptPairRequests", "Findable", "AutoPair", "AutoPairSkip", "MailboxUrl", "Links",
             "DeviceSecret", "SceneNames", "Companions", "ShowCompanionsToPairs", "ShowPairsCompanions", "PairsCompanionsMost", "CompanionPaths", "WheelKey", "KeyBinds", "TestBone",
             "TestAmplitude", "TestPeriod", "BoneA", "BoneB", "AxisA", "AxisB", "ShowOverlay", "AxisLength", "SamplePoint", "LogStats", "WriteEarly",
         ];
-        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's five, 1.1's four, the sounds' five, Touch myself and the guide lines' three), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
+        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's five, 1.1's four, the sounds' six, Touch myself and the guide lines' three), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
             names.SequenceEqual(expected));
 
         var back = (Configuration)OpProbe.DeserializeLikeDalamud(text)!;

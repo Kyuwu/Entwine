@@ -172,6 +172,15 @@ internal static class OnlineTests
             var missing = mailbox.OnlineAsync(TokenOf(1), false, CancellationToken.None).Result;
             t.Check("mailbox that says it counts but does not: no number, and it still counts as answering",
                 mailbox.CountsOnline && missing == null && asked == 1 && mailbox.Answered == true);
+
+            says = "<html>502 Bad Gateway</html>";
+            var gone = mailbox.HelloAsync(CancellationToken.None).Result;
+            t.Check("mailbox away for a moment: a greeting that fails leaves what the last good one said",
+                !gone && mailbox.Answered == false && mailbox.CountsOnline && mailbox.HoldsFor == 25);
+
+            says = "{\"name\":\"entwine-mailbox\",\"version\":1,\"wait\":0}";
+            var older = mailbox.HelloAsync(CancellationToken.None).Result;
+            t.Check("mailbox back as an older one: its own greeting is believed", older && !mailbox.CountsOnline && mailbox.HoldsFor == 0);
         }
         finally
         {

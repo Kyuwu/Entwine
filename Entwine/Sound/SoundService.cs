@@ -109,11 +109,11 @@ internal sealed class SoundService : IDisposable
         }
     }
 
-    /// <summary> Plays one sound, from any thread: <paramref name="strength"/> 0 to 1 sets how loud and how bright, within the user's volume. </summary>
-    public void Play(SoundKind kind, float strength)
+    /// <summary> Plays one sound, from any thread: <paramref name="strength"/> 0 to 1 sets how loud and how bright, within the user's volume. Says how long it is in seconds, 0 when nothing plays. </summary>
+    public float Play(SoundKind kind, float strength)
     {
         if (!On || silent)
-            return;
+            return 0f;
 
         try
         {
@@ -121,24 +121,28 @@ internal sealed class SoundService : IDisposable
             var clips = bank.Clips;
             var loudness = volume * plugin.Configuration.IntimateVolume;
             if (clips.Length == 0 || loudness <= 0.001f || Volatile.Read(ref voices) >= MostVoices)
-                return;
+                return 0f;
 
             var pick = Next();
             var index = (int)((uint)pick % (uint)clips.Length);
             if (clips.Length > 1 && index == bank.Last)
                 index = (index + 1) % clips.Length;
             bank.Last = index;
-            var rate = 0.94f + 0.12f * ((pick >> 8 & 0xFF) / 255f);
+            var spread = kind == SoundKind.Moan ? 0.04f : 0.12f;
+            var rate = 1f - spread * 0.5f + spread * ((pick >> 8 & 0xFF) / 255f);
             lock (gate)
             {
                 var mix = Mixer();
                 Interlocked.Increment(ref voices);
                 mix.AddMixerInput(new Voice(new SoundVoice(clips[index], rate, loudness, strength)));
             }
+
+            return clips[index].Length / (2f * MixRate * rate);
         }
         catch (Exception e)
         {
             Break(e);
+            return 0f;
         }
     }
 
@@ -304,7 +308,13 @@ internal sealed class SoundService : IDisposable
 
         try
         {
-            if (clips.Count > 0)
+            if (clips.Count == 0 && kind == SoundKind.Moan)
+            {
+                (bank.Clips, bank.Said) = ([], picked ? "none of your files could be played" : "none picked yet");
+                if (picked)
+                    FileLog.Write("sounds: moans: none of your files could be played");
+            }
+            else if (clips.Count > 0)
             {
                 (bank.Clips, bank.Said) = (Ready(clips), clips.Count == 1 ? "1 of your sounds" : $"{clips.Count} of your sounds");
                 FileLog.Write($"sounds: {Name(kind)}: {clips.Count} sound(s) from your {files.Count} file(s)");
@@ -347,7 +357,7 @@ internal sealed class SoundService : IDisposable
         }
     }
 
-    private static string Name(SoundKind kind) => kind switch { SoundKind.Plap => "plaps", SoundKind.Mouth => "mouth", _ => "climax" };
+    private static string Name(SoundKind kind) => kind switch { SoundKind.Plap => "plaps", SoundKind.Mouth => "mouth", SoundKind.Cum => "climax", _ => "moans" };
 
     private static float[][] Ready(List<SoundClip> clips)
     {

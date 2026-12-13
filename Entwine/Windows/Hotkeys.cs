@@ -242,14 +242,18 @@ internal sealed class Hotkeys
         _ => null,
     };
 
-    /// <summary> Once a frame before the windows: a key being chosen, or else every key that went down does its thing. </summary>
+    /// <summary> Once a frame before the windows: the key being chosen. </summary>
     public void Poll()
     {
         if (Choosing != null)
-        {
             PollChoosing();
+    }
+
+    /// <summary> Once a game frame, also while the game's interface is hidden: every key that went down does its thing. </summary>
+    public void Tick()
+    {
+        if (Choosing != null)
             return;
-        }
 
         var binds = plugin.Configuration.KeyBinds;
         if (binds == null || binds.Count == 0)

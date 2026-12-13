@@ -333,7 +333,7 @@ internal sealed partial class SettingsWindow : Window
         {
             Ui.Section("Look");
             var fade = Config.BlendTime;
-            if (Ui.SliderRow("Fade time", "How long links take to fade in and out.", ref fade, 0f, 1.5f, "%.2f s", out var letGo))
+            if (Ui.SliderRow("Fade time", "How long links take to fade in and out.", ref fade, 0f, 1.5f, "%.2f s", Configuration.Defaults.BlendTime, out var letGo))
                 Config.BlendTime = fade;
             if (letGo)
                 Config.Save();

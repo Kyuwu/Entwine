@@ -13,7 +13,8 @@ internal static class SoundSynth
     {
         SoundKind.Plap => Plaps(),
         SoundKind.Mouth => Mouth(),
-        _ => Cum(),
+        SoundKind.Cum => Cum(),
+        _ => [],
     };
 
     /// <summary> Skin on skin: two quick slaps of noise a few milliseconds apart, a low thud under them, a little wet. </summary>

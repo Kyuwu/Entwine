@@ -19,7 +19,52 @@ internal static class SoundTests
         StandIns(t);
         Stereo(t);
         Strokes(t);
+        Moans(t);
         OwnFiles(t);
+    }
+
+    /// <summary> Strokes once a second for a while, each landing this hard: how many moans of two seconds come, and the shortest silence between two. </summary>
+    private static (int Count, float LeastApart) MoansOver(float seconds, float hard, float fps)
+    {
+        var beat = new MoanBeat();
+        var (count, last, least, dt) = (0, float.NegativeInfinity, float.PositiveInfinity, 1f / fps);
+        for (var k = 0; k < (int)(seconds * fps); k++)
+        {
+            var now = k * dt;
+            var stroke = k % (int)fps == 0 ? hard : 0f;
+            var loud = beat.Step(stroke, false, dt);
+            if (loud <= 0f)
+                continue;
+
+            beat.Played(2f, loud);
+            least = MathF.Min(least, now - last - 2f);
+            (count, last) = (count + 1, now);
+        }
+
+        return (count, least);
+    }
+
+    private static void Moans(T t)
+    {
+        foreach (var fps in new[] { 30f, 144f })
+        {
+            var soft = MoansOver(60f, 0.1f, fps);
+            var hard = MoansOver(60f, 1f, fps);
+            t.Check(N($"moans at {fps:F0} fps: one at a time, never over each other (the shortest silence between two is {MathF.Min(soft.LeastApart, hard.LeastApart):F1} s), more often the harder it goes ({soft.Count} soft and {hard.Count} hard in a minute)"),
+                soft.Count is >= 6 and <= 12 && hard.Count > soft.Count && hard.Count <= 20 && soft.LeastApart >= MoanBeat.LeastPause * 0.8f && hard.LeastApart >= MoanBeat.LeastPause * 0.8f);
+        }
+
+        var beat = new MoanBeat();
+        var early = beat.Step(1f, false, 0.5f);
+        var none = beat.Step(0f, false, 5f);
+        var withClimax = beat.Step(0f, true, 0.016f);
+        beat.Played(3f, withClimax);
+        var during = beat.Step(1f, true, 2.9f);
+        beat.Reset();
+        var afterReset = beat.Step(1f, false, 0.1f);
+        t.Check(N($"moans: none in the first {MoanBeat.FirstAfter:F1} s, none without a stroke, a full one with a climax ({withClimax:F1}), none while one still plays, and none right after a new start"),
+            early == 0f && none == 0f && withClimax == 1f && during == 0f && afterReset == 0f);
+        t.Check("moans: Entwine has none of its own, only the files picked", SoundSynth.Make(SoundKind.Moan).Count == 0);
     }
 
     /// <summary> Where the made-up sound file's one sound starts. </summary>

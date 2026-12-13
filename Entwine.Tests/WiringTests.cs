@@ -1,0 +1,146 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace Entwine.Tests;
+
+/// <summary> How the plugin is wired to the game, read from its own source: what has to go on while the game's interface is hidden runs on the game's frame update, never only while windows draw. </summary>
+internal static class WiringTests
+{
+    /// <summary> The only things the draw pass may call: all of it is for the screen. </summary>
+    private static readonly string[] DrawMay =
+        ["drawWatch.Drawn", "Theme.Tick", "ImGui.GetIO", "Overlay.Draw", "Hotkeys.Poll", "Wheel.PollKey", "Intimate.Draw", "windowSystem.Draw"];
+
+    /// <summary> What the game's frame update has to step, whatever shows. </summary>
+    private static readonly string[] UpdateMust =
+    [
+        "Tracker.OnFrameworkUpdate", "Companions.Tick", "Sounds.Tick", "drawWatch.Tick", "Hotkeys.Tick", "Intimate.Tick", "Deformer.Maintain",
+        "Tools.Tick", "Toys.Tick", "Pairing.Tick", "Prompts.Tick", "serverBar.Tick", "Configuration.SaveWhenDue",
+    ];
+
+    /// <summary> The files that may read the draw pass's own clock: what they time is only seen. </summary>
+    private static readonly string[] DrawClockMay =
+        ["Plugin.cs", "Windows/ActInput.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/Toasts.cs"];
+
+    public static void Run(T t)
+    {
+        Source(t);
+        Watch(t);
+    }
+
+    private static string Read(string file)
+    {
+        using var stream = typeof(WiringTests).Assembly.GetManifestResourceStream("source/" + file.Replace('/', Path.DirectorySeparatorChar))
+            ?? typeof(WiringTests).Assembly.GetManifestResourceStream("source/" + file);
+        if (stream == null)
+            return string.Empty;
+
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary> The body of a method, from its opening brace to the one that closes it. </summary>
+    private static string Body(string source, string signature)
+    {
+        var at = source.IndexOf(signature, StringComparison.Ordinal);
+        var open = at < 0 ? -1 : source.IndexOf('{', at);
+        if (open < 0)
+            return string.Empty;
+
+        var depth = 0;
+        for (var k = open; k < source.Length; k++)
+        {
+            if (source[k] == '{')
+                depth++;
+            else if (source[k] == '}' && --depth == 0)
+                return source[open..(k + 1)];
+        }
+
+        return string.Empty;
+    }
+
+    private static string[] Calls(string body)
+        => Regex.Matches(body, @"(?<![\w.])([A-Za-z_][\w]*(?:\.[A-Za-z_]\w*)+)\s*\(").Select(m => m.Groups[1].Value).Distinct().ToArray();
+
+    private static void Source(T t)
+    {
+        var plugin = Read("Plugin.cs");
+        var draw = Body(plugin, "private void Draw()");
+        var update = Body(plugin, "private void OnFrameworkUpdate(IFramework framework)");
+        t.Check("wiring: the plugin's source is there to read", draw.Length > 0 && update.Length > 0);
+
+        var odd = Calls(draw).Where(call => !DrawMay.Contains(call)).ToArray();
+        t.Check($"wiring: the draw pass only draws and listens for a key being chosen ({(odd.Length == 0 ? "nothing else" : "also " + string.Join(", ", odd))}). It stops while the game's interface is hidden: anything that has to go on belongs in the frame update",
+            draw.Length > 0 && odd.Length == 0);
+
+        var missing = UpdateMust.Where(call => !update.Contains(call + "(", StringComparison.Ordinal)).ToArray();
+        t.Check($"wiring: the game's frame update steps everything that goes on unseen ({(missing.Length == 0 ? "all there" : "missing " + string.Join(", ", missing))})",
+            update.Length > 0 && missing.Length == 0);
+
+        var intimate = Read("Intimate/IntimateService.cs");
+        var intimateDraw = Body(intimate, "public void Draw()");
+        var intimateTick = Body(intimate, "public void Tick()");
+        t.Check("wiring: intimate mode's build-up and timer are stepped by its Tick, and its Draw presses nothing",
+            intimateTick.Contains("StepPlan(", StringComparison.Ordinal) && intimateDraw.Length > 0
+            && !Regex.IsMatch(intimateDraw, @"StepPlan\(|Plan\.Tick\(|press\w*\?*\.Invoke|\.Press\("));
+
+        var keys = Read("Windows/Hotkeys.cs");
+        var poll = Body(keys, "public void Poll()");
+        var tick = Body(keys, "public void Tick()");
+        t.Check("wiring: keys do their thing from the frame update, and the draw pass only chooses a key",
+            tick.Contains("Do(id)", StringComparison.Ordinal) && poll.Length > 0 && !poll.Contains("Do(", StringComparison.Ordinal));
+
+        var names = typeof(WiringTests).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("source/", StringComparison.Ordinal)).ToArray();
+        var clocks = names
+            .Where(name => Read(name["source/".Length..].Replace('\\', '/')).Contains("GetIO().DeltaTime", StringComparison.Ordinal))
+            .Select(name => name["source/".Length..].Replace('\\', '/'))
+            .Where(name => !DrawClockMay.Contains(name))
+            .ToArray();
+        t.Check($"wiring: {names.Length} source files read; only what is seen is timed by the draw pass's clock ({(clocks.Length == 0 ? "no others" : "also in " + string.Join(", ", clocks))})",
+            names.Length > 100 && clocks.Length == 0);
+
+        var bare = names
+            .Select(name => name["source/".Length..].Replace('\\', '/'))
+            .Where(name => name != "Windows/Ui.cs")
+            .Where(name => Regex.Matches(Read(name), @"ImGui\.SliderFloat\(").Count > Regex.Matches(Read(name), @"Ui\.RightClickResets\(").Count)
+            .ToArray();
+        var ui = Read("Windows/Ui.cs");
+        t.Check($"wiring: every slider goes back to how it comes with a right click, and says so when hovered ({(bare.Length == 0 ? "none without" : "without it in " + string.Join(", ", bare))})",
+            bare.Length == 0
+            && Body(ui, "public static bool SliderRow(").Contains("RightClickResets(", StringComparison.Ordinal)
+            && Body(ui, "public static bool Slider(").Contains("RightClickResets(", StringComparison.Ordinal)
+            && Body(ui, "public static bool RightClickResets(").Contains("Tooltip(", StringComparison.Ordinal));
+
+        var deformer = Read("Deform/Deformer.cs");
+        var sounds = Body(deformer, "private void StepSounds(");
+        t.Check("wiring: sounds are asked for where the bodies are stepped, not where windows draw",
+            sounds.Contains("Sounds?.Play(", StringComparison.Ordinal) && !Read("Windows/IntimateWindow.cs").Contains("Sounds?.Play(", StringComparison.Ordinal));
+    }
+
+    private static void Watch(T t)
+    {
+        var watch = new DrawWatch();
+        var early = false;
+        for (var k = 0; k < 600; k++)
+        {
+            early |= watch.Tick();
+            watch.Drawn();
+        }
+
+        early |= watch.Tick();
+        var said = 0;
+        for (var k = 0; k < 600; k++)
+            said += watch.Tick() ? 1 : 0;
+
+        var hidden = !watch.Showing;
+        watch.Drawn();
+        var back = watch.Showing;
+        var again = 0;
+        for (var k = 0; k < DrawWatch.Missed; k++)
+            again += watch.Tick() ? 1 : 0;
+
+        t.Check($"hidden interface: not noticed while windows draw, noticed once after {DrawWatch.Missed} frames without ({said} time), over at the next draw, and noticed again the next time",
+            !early && said == 1 && hidden && back && again == 1);
+    }
+}
