@@ -408,6 +408,9 @@ internal sealed partial class HandState
     /// <summary> For a foot: its leg as read this frame, and the leg's angles as last solved and as last shown (see LegSolve). </summary>
     public LegFrame Leg;
     public bool HasLeg;
+
+    /// <summary> Where the body stood when the leg was read: so how far the foot gets can be asked between steps too, as the mouse does. </summary>
+    public ModelSpace LegSpace;
     public LegAngles LegSolved, LegShown;
     public long LegStep = -10;
 
@@ -2535,6 +2538,8 @@ internal sealed partial class LinkEngine
             hand.ReachWorld = (straight - along * 0.3f) * editor.WorldPerModel;
 
         hand.HasLeg = hand.Foot && hand.HasPalm && ReadLeg(hand, editor);
+        if (hand.HasLeg)
+            hand.LegSpace = editor.Space;
 
         hand.Found = true;
         hand.Problem = string.Empty;

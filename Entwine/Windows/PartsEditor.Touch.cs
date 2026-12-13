@@ -627,7 +627,7 @@ internal sealed partial class PartsEditor
         var both = KeyWords[Math.Clamp(Config.ActBothKey, 0, KeyWords.Length - 1)];
         var statusEnd = mine ? buttonX : switchX + Ui.SwitchSize.X;
 
-        var feet = Config.TouchWithFeet;
+        var feet = Config.TouchWith == Configuration.TouchFeet;
         var click = feet ? "click with a foot" : "click someone";
         var how = Config.ActKey > 0 ? $"hold {one}, {click}" : Config.ActBothKey > 0 ? $"hold {both}, {click}" : "press the fist button";
         var (text, colour) = nowAct.Count > 0 ? (Line(nowAct, "on"), Theme.Blend(0.5f))
@@ -682,8 +682,8 @@ internal sealed partial class PartsEditor
     /// <summary> For the checks: how the switch for feet among the places stood. </summary>
     internal static bool? FeetChipSeen { get; private set; }
 
-    private static readonly string[] LimbNames = ["Hands", "Feet"];
-    private static readonly FontAwesomeIcon[] LimbIcons = [FontAwesomeIcon.HandPaper, FontAwesomeIcon.ShoePrints];
+    private static readonly string[] LimbNames = ["Hands", "Feet", "Auto"];
+    private static readonly FontAwesomeIcon[] LimbIcons = [FontAwesomeIcon.HandPaper, FontAwesomeIcon.ShoePrints, FontAwesomeIcon.Magic];
 
     /// <summary> Under Pet and hold, on the user's own card: whether a click pets and holds with the hands or the feet. </summary>
     private void DrawLimbRow(bool on, float statusEnd)
@@ -694,25 +694,26 @@ internal sealed partial class PartsEditor
                   + "Feet: with your feet. Left button: left foot. Right button: right foot."
                   + (both != null ? $" {both}: both feet." : string.Empty) + " A foot only goes as far as its leg: sit or lie close.\n"
                   + (Config.AdultContent ? "On a penis one foot strokes it." + (both != null ? $" With {both}, both feet take it between them." : string.Empty) + "\n" : string.Empty)
-                  + "Also /entwine feet, a key (Settings, Keys), or a middle click while "
+                  + "Auto: a hand where a hand gets there, a foot where only a foot does. The mark by the mouse shows which.\n"
+                  + "Each of these in turn: /entwine feet, a key (Settings, Keys), or a middle click while "
                   + (one != null ? $"you hold {one} or Keep on is on." : "Keep on is on.");
         var width = Ui.ChoicePillWidth(LimbNames, LimbIcons);
         var pillX = ImGui.GetContentRegionMax().X - width;
         OrderRow(0, LimbRowLabel, tip, on, false, string.Empty, Theme.Faint, MathF.Min(statusEnd, pillX), sub: true);
         ImGui.SameLine(pillX);
         ImGui.BeginDisabled(!on);
-        var feet = Config.TouchWithFeet;
-        var picked = Ui.ChoicePill("limbs", feet ? 1 : 0, LimbNames, LimbIcons, Theme.Blend(0.5f), tip);
+        var with = Math.Clamp(Config.TouchWith, 0, LimbNames.Length - 1);
+        var picked = Ui.ChoicePill("limbs", with, LimbNames, LimbIcons, Theme.Blend(0.5f), tip);
         ImGui.EndDisabled();
         if (TouchRowsSeen is [.., var row])
             (row.RightX, row.Choice, row.Greyed) = (ImGui.GetItemRectMax().X, LimbNames[picked], !on);
-        if (picked == 1 == feet)
+        if (picked == with)
             return;
 
         plugin.Acts.Stop();
-        Config.TouchWithFeet = picked == 1;
+        Config.TouchWith = picked;
         Config.Save();
-        FileLog.Write($"clicks use {(picked == 1 ? "feet" : "hands")} by the Touch tab");
+        FileLog.Write($"clicks use {Plugin.LimbWord(picked)} by the Touch tab");
     }
 
     /// <summary> Under Pet and hold while the mailbox is too old for live boxes. </summary>

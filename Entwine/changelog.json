@@ -1,6 +1,28 @@
 {
   "versions": [
     {
+      "number": "1.4.1.0",
+      "date": "December 13th 2026",
+      "tagline": "Hands, feet, or Auto",
+      "sections": [
+        {
+          "title": "Touch with",
+          "items": [
+            "A third choice, Auto: a click uses a hand where your hand gets there, and a foot where only your foot does. The mark by the mouse shows which.",
+            "/entwine feet, its key and a middle click go through Hands, Feet and Auto in turn."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "The mouth closes as a penis pulls out, instead of staying a little open while it is near. It still opens as one comes toward it.",
+            "With feet, a place shows as in reach only when your leg really gets there, so a click no longer ends in \"too far for your foot\".",
+            "A click on the side of a body facing away from that hand or foot uses the other one."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.4.0.0",
       "date": "December 13th 2026",
       "tagline": "Feet, and a mouth that fits",

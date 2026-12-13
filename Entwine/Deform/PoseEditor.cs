@@ -19,6 +19,12 @@ internal readonly record struct BoneRef(int Partial, int Index)
 }
 
 /// <summary> Reads and writes the model-space pose of one character for one frame. </summary>
+/// <summary> A body's model space as it stood when it was read. </summary>
+internal readonly record struct ModelSpace(Vector3 Root, Quaternion Back, Vector3 Scale, float WorldPerModel)
+{
+    public Vector3 ToModel(Vector3 world) => Vector3.Transform(world - Root, Back) / Scale;
+}
+
 internal sealed unsafe class PoseEditor
 {
     private const int LivePose = 0;
@@ -955,6 +961,9 @@ internal sealed unsafe class PoseEditor
 
     /// <summary> Metres in the world per unit of model space. </summary>
     public float WorldPerModel { get; private set; } = 1f;
+
+    /// <summary> Where the body stands now, for reading points into its model space after this editor is gone. </summary>
+    public ModelSpace Space => new(RootPosition, rootBack, safeScale, WorldPerModel);
 
     private Quaternion rootBack = Quaternion.Identity;
     private Vector3 safeScale = Vector3.One;

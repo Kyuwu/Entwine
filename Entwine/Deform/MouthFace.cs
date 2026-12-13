@@ -8,6 +8,9 @@ internal sealed partial class EnterState
     /// <summary> How much of the mouth face shows, 0 to 1, and how fast that changes. </summary>
     public float Mouth, MouthVelocity;
 
+    /// <summary> The gap to the tip at the last step (below 0 for none), and how fast it grows, eased, in metres a second: the mouth only opens ahead for a tip that comes. </summary>
+    public float MouthGapWas = -1f, MouthGapSpeed;
+
     /// <summary> How thick the plug is at the lips, as a radius against <see cref="LinkEngine.ShaftRadiusUsual"/>, eased; kept once the plug is out, for closing. </summary>
     public float MouthWide = 1f, MouthWideVelocity;
 
@@ -151,7 +154,10 @@ internal sealed partial class LinkEngine
     public bool MouthFaces { get; set; } = true;
 
     /// <summary> How long the mouth face takes to come and to go again, in seconds: as quick as a mouth opens, a little slower to close. </summary>
-    private const float MouthRise = 0.15f, MouthFall = 0.6f;
+    private const float MouthRise = 0.15f, MouthFall = 0.35f;
+
+    /// <summary> How fast the tip goes away, in metres a second, from where the mouth opens ahead for it less, to where it does not at all; and how quickly that speed is read. </summary>
+    private const float MouthLeavesFrom = 0.02f, MouthLeavesFull = 0.1f, MouthGapTime = 0.06f;
 
     /// <summary> How long the mouth face takes to come in when it is switched on with a plug already in, in seconds (see <see cref="EnterState.MouthAllowed"/>). </summary>
     public const float MouthSwitchOn = 0.3f;
@@ -352,12 +358,19 @@ internal sealed partial class LinkEngine
         if (dt > 0f && float.IsFinite(dt))
             e.MouthAllowed = Math.Clamp(e.MouthAllowed + (allowed ? dt : -dt) / MouthSwitchOn, 0f, 1f);
 
+        var gap = on && float.IsFinite(e.Gap) ? e.Gap : -1f;
+        if (gap >= 0f && e.MouthGapWas >= 0f && dt > 0f)
+            e.MouthGapSpeed += ((gap - e.MouthGapWas) / dt - e.MouthGapSpeed) * (1f - MathF.Exp(-dt / MouthGapTime));
+        else if (gap < 0f || e.Depth > 0f)
+            e.MouthGapSpeed = 0f;
+        e.MouthGapWas = gap;
+
         if (on)
         {
             var inLips = MathF.Max(e.Depth, e.MouthPast);
-            want = inLips > 0f
+            want = inLips > 0f || e.MouthBetween
                 ? MouthAhead + (1f - MouthAhead) * DeformMath.SmoothStep(0f, MouthInFull, inLips)
-                : MouthAhead * (1f - DeformMath.SmoothStep(0f, AnticipateFrom, e.Gap));
+                : MouthAhead * (1f - DeformMath.SmoothStep(0f, AnticipateFrom, e.Gap)) * (1f - DeformMath.SmoothStep(MouthLeavesFrom, MouthLeavesFull, e.MouthGapSpeed));
             want *= e.Strength * DeformMath.SmoothStep(0f, 1f, e.MouthAllowed);
 
             var swelling = e.PumpIn > 1f && e.GirthOwn > 0f;

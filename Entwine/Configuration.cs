@@ -54,8 +54,20 @@ public class Configuration : IPluginConfiguration
     /// <summary> Petting and holding the user's own body with the mouse, as others' (see Windows.ActInput): only where its own hands reach, never an arm. </summary>
     public bool ActsOnSelf { get; set; } = false;
 
-    /// <summary> A click pets and holds with a foot instead of a hand (see Windows.ActInput). </summary>
-    public bool TouchWithFeet { get; set; } = false;
+    /// <summary> What a click pets and holds with (see Windows.ActInput): hands, feet, or each time what reaches (<see cref="TouchHands"/>, <see cref="TouchFeet"/>, <see cref="TouchAuto"/>). </summary>
+    public int TouchWith { get; set; } = TouchHands;
+
+    public const int TouchHands = 0, TouchFeet = 1, TouchAuto = 2;
+
+    /// <summary> Settings from before Auto: feet were chosen. Only read, never written. </summary>
+    public bool TouchWithFeet
+    {
+        set
+        {
+            if (value)
+                TouchWith = TouchFeet;
+        }
+    }
 
     /// <summary> Adult content: plugs and sockets, the adult places to touch, and anything else for adults. </summary>
     public bool AdultContent { get; set; } = false;
