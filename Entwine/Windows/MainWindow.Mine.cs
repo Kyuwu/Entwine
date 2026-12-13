@@ -37,14 +37,16 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary> The Intimate tab: intimate mode with the way to its menu, what the user's own body does while something is in it, and everything else that is set about the mode. </summary>
+    /// <summary> The Intimate tab: intimate mode with the way to its menu, the pace and the climax, what the user's own body does while something is in it, then the sounds, the guide lines and the shortcuts. </summary>
     private void DrawIntimateTab()
     {
         intimate.DrawMode();
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
         {
-            if (Plugin.ObjectTable.LocalPlayer?.Name.TextValue is { Length: > 0 } name)
+            var name = Plugin.ObjectTable.LocalPlayer?.Name.TextValue is { Length: > 0 } own ? own : null;
+            intimate.DrawPace(parts, name);
+            if (name != null)
                 parts.DrawIntimate(name);
         }
 

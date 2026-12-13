@@ -53,16 +53,12 @@ internal sealed partial class PartsEditor
             Ui.Tooltip(tip);
 
         var list = ImGui.GetWindowDrawList();
-        var centre = corner + new Vector2(side * 0.5f, frame * 0.5f);
-        var radius = 8.5f * S;
-        if (active)
-            list.AddCircleFilled(centre, radius, Theme.U32(Theme.Blend(0.5f)), 20);
-        else
-            list.AddCircle(centre, radius - 0.5f * S, Theme.U32(here ? Theme.Muted : Theme.Faint, 0.8f), 20, 1.3f * S);
-        var ink = Theme.U32(active ? Theme.OnAccent : here ? Theme.Muted : Theme.Faint);
-        var apart = new Vector2(1.7f * S, 0f);
-        list.AddCircle(centre - apart, 2.7f * S, ink, 12, 1.1f * S);
-        list.AddCircle(centre + apart, 2.7f * S, ink, 12, 1.1f * S);
+        var centre = Ui.Crisp(corner + new Vector2(side * 0.5f, frame * 0.5f));
+        var ink = active ? Theme.U32(Theme.Blend(0.5f)) : Theme.U32(here ? Theme.Muted : Theme.Faint, 0.8f);
+        var apart = new Vector2(MathF.Round(2.5f * S), 0f);
+        var thick = (active ? 1.8f : 1.3f) * S;
+        list.AddCircle(centre - apart, 3.6f * S, ink, 16, thick);
+        list.AddCircle(centre + apart, 3.6f * S, ink, 16, thick);
 
         ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();

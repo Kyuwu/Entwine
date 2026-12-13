@@ -717,6 +717,7 @@ internal sealed partial class SettingsWindow : Window
             Command("/entwine changelog", "shows what's new");
             Command("/entwine wheel", "opens the companion emote wheel");
             Command("/entwine touch", "pet and hold without a key, or stop");
+            Command("/entwine feet", "clicks use your feet, or your hands again");
             Command("/entwine hide", "nothing of Entwine on screen, or back");
             Command("/entwine part penis", "switches one of your parts on or off");
             Command("/entwine sync", "puts their animation in step with yours");

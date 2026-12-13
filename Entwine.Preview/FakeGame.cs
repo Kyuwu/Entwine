@@ -156,6 +156,7 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Acts), new ActInput(Plugin));
         Part(nameof(Plugin.Hotkeys), new Entwine.Windows.Hotkeys(Plugin));
         Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
+        Part(nameof(Plugin.Toasts), new ToastWindow());
 
         Part(nameof(Plugin.Intimate), new Entwine.Intimate.IntimateService(Plugin));
 

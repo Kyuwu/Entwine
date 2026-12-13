@@ -22,8 +22,20 @@ internal sealed partial class LinkEngine
     /// <summary> How much of the skin a belly bone carries at the most where the body's models were not measured. </summary>
     public const float BellyCarry = 0.10f, BellyCarryLeast = 0.06f;
 
-    /// <summary> The throat at a full bulge: how far the neck bone comes forward, in metres on a body of usual size, and how much it swells. </summary>
-    private const float ThroatPush = 0.006f, ThroatSwell = 0.12f;
+    /// <summary> The throat at a full bulge: how far the neck bone comes forward, in metres on a body of usual size, and how much it swells from front to back (the nape stays where it is, the neck no wider from the front). </summary>
+    private const float ThroatPush = 0.004f, ThroatSwell = 0.08f;
+
+    /// <summary> The most the throat bulges, in full bulges, however thick the plug and however big the setting. </summary>
+    private const float ThroatMost = 1.6f;
+
+    /// <summary> How much the throat bulges for a bulge this big: nearing <see cref="ThroatMost"/>, never past it. </summary>
+    private static float ThroatAmount(float level) => level > 0f ? ThroatMost * MathF.Tanh(level / ThroatMost) : 0f;
+
+    /// <summary> How much the room inside the neck grows at a full bulge, so what is in is made less thin there; more than the throat shows from outside. </summary>
+    private const float ThroatRoom = 0.108f;
+
+    /// <summary> Where along the neck, from its bone up to the head's, the throat's bulge is taken to sit. </summary>
+    private const float ThroatAlong = 0.5f;
 
     /// <summary> A spine bone standing in for the belly comes forward this far at a full bulge, in metres. </summary>
     private const float FallbackPush = 0.014f;
@@ -104,14 +116,21 @@ internal sealed partial class LinkEngine
             if (!bone.Valid || !editor.TryGet(bone, out var now))
                 continue;
 
-            var offset = e.BulgeAt - now.Pos;
+            var from = now.Pos;
+            if (throat && BodyFrame.At(editor, "j_kao", out var headAt))
+                from = Vector3.Lerp(now.Pos, headAt, ThroatAlong);
+            var offset = e.BulgeAt - from;
             var near = (offset - frame.Front * Vector3.Dot(offset, frame.Front)) / reach;
             var reachShare = MathF.Exp(-near.LengthSquared());
+            if (throat)
+                reachShare = MathF.Max(reachShare, NearThroat(e, from, frame, reach));
             var amount = level * share * reachShare;
+            if (throat)
+                amount = ThroatAmount(amount);
             if (amount <= 1e-4f)
                 continue;
 
-            var along = Math.Clamp(Vector3.Dot(offset, frame.Up), -0.02f, 0.02f) * 0.4f;
+            var along = throat ? 0f : Math.Clamp(Vector3.Dot(offset, frame.Up), -0.02f, 0.02f) * 0.4f;
             Vector3 move;
             if (own)
             {
@@ -128,7 +147,7 @@ internal sealed partial class LinkEngine
                     (shown, carried, boneMost) = (move.Length(), 1f, move.Length());
             }
 
-            var moved = new Xform(now.Pos + move, now.Rot, Across(now, frame.Up, 1f + swell * amount));
+            var moved = new Xform(now.Pos + move, now.Rot, throat ? Along(now, frame.Front, 1f + swell * amount) : Across(now, frame.Up, 1f + swell * amount));
             if (!PoseEditor.CanWrite(moved))
                 continue;
 
@@ -154,6 +173,28 @@ internal sealed partial class LinkEngine
         }
     }
 
+    /// <summary> How near the plug's line inside comes to the throat's bulge, 0 to 1: any of it past the lips that is in the neck bulges it, not only its tip. </summary>
+    private static float NearThroat(EnterState e, Vector3 from, in BodyFrame frame, float reach)
+    {
+        var line = PlugLine(e);
+        if (line.Length < 2 || !e.MouthCrossed && e.MouthCrossShare <= 0f)
+            return 0f;
+
+        var most = 0f;
+        var lips = Vector3.Dot(e.MouthCrossAt, e.MouthFrame.Front);
+        for (var i = 0; i < line.Length; i++)
+        {
+            if (Vector3.Dot(line[i], e.MouthFrame.Front) > lips)
+                continue;
+
+            var offset = line[i] - from;
+            var near = (offset - frame.Front * Vector3.Dot(offset, frame.Front)) / reach;
+            most = MathF.Max(most, MathF.Exp(-near.LengthSquared()));
+        }
+
+        return float.IsFinite(most) ? most : 0f;
+    }
+
     private static bool AnyFound(PoseEditor editor, string[] bones)
     {
         foreach (var name in bones)
@@ -163,6 +204,14 @@ internal sealed partial class LinkEngine
         }
 
         return false;
+    }
+
+    /// <summary> A bone's scale grown by a factor along a line only: the axis of the bone that runs most along the line. </summary>
+    private static Vector3 Along(in Xform bone, Vector3 line, float factor)
+    {
+        var across = Across(bone, line, factor);
+        var scale = bone.Scale;
+        return new Vector3(across.X == scale.X ? scale.X * factor : scale.X, across.Y == scale.Y ? scale.Y * factor : scale.Y, across.Z == scale.Z ? scale.Z * factor : scale.Z);
     }
 
     /// <summary> A bone's scale grown by a factor across a line, not along it: the axis of the bone that runs most along the line keeps its own. </summary>

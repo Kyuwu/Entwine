@@ -24,6 +24,10 @@ internal static class HandShape
     /// <summary> The grip of a hand round a shaft, joint by joint from the knuckle, in degrees from straight: all four fingers close the same share of it, as far as the shaft lets them. </summary>
     public static readonly float[] ShaftGrip = [70f, 90f, 60f];
 
+    /// <summary> How far past the other fingers the middle and ring finger curl to go in, joint by joint from the knuckle, in degrees: for a finger of three joints, and for one of two. </summary>
+    public static readonly float[] TwoIn = [48f, 44f, 12f];
+    public static readonly float[] TwoInShort = [55f, 50f];
+
     /// <summary> How much of the sideways spread its fingers have in the skeleton's own pose at rest a posed hand keeps, 0 to 1. </summary>
     public const float SpreadKept = 0.35f;
 

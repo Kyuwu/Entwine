@@ -53,6 +53,8 @@
     <Compile Include="..\Entwine\Deform\Intimate.cs" Link="Plugin\Intimate.cs" />
     <Compile Include="..\Entwine\Deform\Expressions.cs" Link="Plugin\Expressions.cs" />
     <Compile Include="..\Entwine\Deform\MouthFace.cs" Link="Plugin\MouthFace.cs" />
+    <Compile Include="..\Entwine\Deform\HeadMeets.cs" Link="Plugin\HeadMeets.cs" />
+    <Compile Include="..\Entwine\Deform\SceneFile.cs" Link="Plugin\SceneFile.cs" />
     <Compile Include="..\Entwine\Deform\IntimateFlow.cs" Link="Plugin\IntimateFlow.cs" />
     <Compile Include="..\Entwine\Deform\IntimatePick.cs" Link="Plugin\IntimatePick.cs" />
     <Compile Include="..\Entwine\Deform\Climax.cs" Link="Plugin\Climax.cs" />
@@ -75,6 +77,9 @@
     <Compile Include="..\Entwine\Deform\Grip.cs" Link="Plugin\Grip.cs" />
     <Compile Include="..\Entwine\Deform\Gesture.cs" Link="Plugin\Gesture.cs" />
     <Compile Include="..\Entwine\Deform\Stroke.cs" Link="Plugin\Stroke.cs" />
+    <Compile Include="..\Entwine\Deform\Fingering.cs" Link="Plugin\Fingering.cs" />
+    <Compile Include="..\Entwine\Deform\LegSolve.cs" Link="Plugin\LegSolve.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.Feet.cs" Link="Plugin\LinkEngine.Feet.cs" />
     <Compile Include="..\Entwine\Deform\EmoteSorter.cs" Link="Plugin\EmoteSorter.cs" />
     <Compile Include="..\Entwine\ShareCode.cs" Link="Plugin\ShareCode.cs" />
     <Compile Include="..\Entwine\Pairs\PairSetups.cs" Link="Plugin\PairSetups.cs" />

@@ -34,6 +34,20 @@ internal static partial class Shots
             Console.WriteLine($"FAIL  touch card: {name}");
         }
 
+        // The user's right foot holding Juno's shoulder, as the card is drawn: what the row should begin with, or empty without a foot.
+        static string FootOnJuno(FakeGame game)
+        {
+            var aria = game.Bodies.First(b => b.Name == "Aria Vale").Member.Runtime;
+            var juno = game.Bodies.First(b => b.Name == Juno).Member.Runtime;
+            var foot = aria.Feet.FirstOrDefault(f => f.IsRight);
+            var spot = juno.Spots.FirstOrDefault(s => s.Found && s.Setup.Enabled);
+            if (foot == null || spot == null)
+                return string.Empty;
+
+            foot.Act = new ActRun { Kind = ActKind.Hold, Target = juno, Spot = spot };
+            return $"{foot.Setup.Name} on {juno.Label}'s {spot.Setup.Name.ToLowerInvariant()}";
+        }
+
         static void LeftShoulder(CharacterSetup mine) => (mine.Hands![0].PinTo, mine.Hands[0].PinSpot) = (Juno, "Left shoulder");
 
         var states = new List<(string Name, FakeGame Game, Window Window, Vector2 Size)>();
@@ -71,6 +85,16 @@ internal static partial class Shots
         var selfOn = TouchScene();
         selfOn.Config.ActsOnSelf = true;
         Mine("self-on", selfOn);
+        var feetOn = TouchScene();
+        (feetOn.Config.TouchWithFeet, feetOn.Config.AdultContent) = (true, true);
+        Mine("feet-on", feetOn);
+        var feetNoActs = TouchScene();
+        (feetNoActs.Config.TouchWithFeet, feetNoActs.Config.ActsEnabled) = (true, false);
+        Mine("feet-acts-off", feetNoActs);
+        var footActs = TouchScene();
+        footActs.Config.TouchWithFeet = true;
+        var footActing = FootOnJuno(footActs);
+        Mine("foot-acts", footActs);
         var selfBare = TouchScene(m => m.Spots = []);
         selfBare.Config.ActsOnSelf = true;
         Mine("self-no-places", selfBare);
@@ -109,19 +133,35 @@ internal static partial class Shots
         Shoot("touchcard-everyday-100-keepon-tip", plain, plainSize);
         hoverNext = new Vector2(402, 317);
         Shoot("touchcard-everyday-100-place-tip", plain, plainSize);
+        var (_, _, feetWindow, feetSize) = states.First(s => s.Name == "feet-on");
+        hoverNext = new Vector2(345, 283);
+        Shoot("touchcard-everyday-100-limb-tip", feetWindow, feetSize);
 
         var seen = new Dictionary<string, List<PartsEditor.TouchRowSeen>>();
         var notices = new Dictionary<string, string?>();
+        var feetChips = new Dictionary<string, bool?>();
+        var known = TouchRowNames.Append(PartsEditor.SelfRowLabel).Append(PartsEditor.LimbRowLabel).ToHashSet();
         foreach (var (scaleName, scale) in new[] { ("100", 1f), ("150", 1.5f) })
         {
             foreach (var (name, _, window, size) in states)
             {
                 var rows = TouchRows(window, size * scale, scale);
-                seen[$"{name} {scaleName}"] = rows;
+                seen[$"{name} {scaleName}"] = rows.ToList();
                 notices[$"{name} {scaleName}"] = PartsEditor.TouchNoticeSeen;
+                feetChips[$"{name} {scaleName}"] = PartsEditor.FeetChipSeen;
+                var limbAt = rows.FindIndex(r => r.Label == PartsEditor.LimbRowLabel);
+                var limb = limbAt < 0 ? null : rows[limbAt];
+                rows.RemoveAll(r => r.Label == PartsEditor.LimbRowLabel);
                 if (name == "others")
                     continue;
 
+                var switchRight = rows.Count > 0 ? rows[0].SwitchX + 36f * scale : float.NaN;
+                Check($"{name} at {scaleName} %: Touch with is right under Pet and hold, with no small button and no switch, its right edge where the switches end ({(limb == null ? "not drawn" : $"{limb.RightX:F0} vs {switchRight:F0}")})",
+                    limb != null && limbAt == 1 && float.IsNaN(limb.ButtonX) && float.IsNaN(limb.SwitchX) && MathF.Abs(limb.RightX - switchRight) < 0.5f);
+                Check($"{name} at {scaleName} %: no rows but the hands' own, Touch myself and Touch with: no card of feet ({string.Join(", ", rows.Select(r => r.Label))})",
+                    rows.All(r => known.Contains(r.Label)));
+                Check($"{name} at {scaleName} %: Touch with shows {(name.StartsWith("feet") || name == "foot-acts" ? "Feet" : "Hands")}, greyed only while Pet and hold is off ({limb?.Choice}, {(limb?.Greyed == true ? "greyed" : "not greyed")})",
+                    limb != null && limb.Choice == (name.StartsWith("feet") || name == "foot-acts" ? "Feet" : "Hands") && limb.Greyed == name is "acts-off" or "feet-acts-off");
                 var hands = rows.Where(r => r.Label != PartsEditor.SelfRowLabel).ToList();
                 var all = TouchRowNames.All(row => hands.Exists(r => r.Label == row));
                 var buttons = hands.Select(r => r.ButtonX).ToArray();
@@ -134,9 +174,26 @@ internal static partial class Shots
                 Check(name == "acts-off"
                         ? $"{name} at {scaleName} %: with Pet and hold off there is no Touch myself"
                         : $"{name} at {scaleName} %: Touch myself is right under Pet and hold, with a switch and no small button",
-                    name == "acts-off" ? self < 0 : self == 1 && rows[0].Label == "Pet and hold" && rows.Count == 6 && float.IsNaN(rows[self].ButtonX));
+                    name is "acts-off" or "feet-acts-off" ? self < 0 : self == 1 && rows[0].Label == "Pet and hold" && rows.Count == 6 && float.IsNaN(rows[self].ButtonX));
             }
         }
+
+        Check($"hands as they come, and Pet and hold says what a click does ({Describe(seen["none 100"], "Pet and hold")})",
+            !new Configuration().TouchWithFeet && seen["none 100"].Find(r => r.Label == "Pet and hold") is { Status: "hold Alt, click someone" });
+        Check($"with feet, Pet and hold says a click is with a foot ({Describe(seen["feet-on 100"], "Pet and hold")})",
+            seen["feet-on 100"].Find(r => r.Label == "Pet and hold") is { Status: "hold Alt, click with a foot" });
+        Check($"while a foot holds, Pet and hold says which foot is where ({footActing}; {Describe(seen["foot-acts 100"], "Pet and hold")})",
+            footActing.Length > 0 && seen["foot-acts 100"].Find(r => r.Label == "Pet and hold") is { } footRow && footRow.Status.TrimEnd('.') is { Length: > 14 } shownFoot && footActing.StartsWith(shownFoot, StringComparison.Ordinal) && shownFoot.StartsWith("Right foot on ", StringComparison.Ordinal));
+        Check("another character's card has no Touch with, and both have the switch for feet among the places, on as it comes",
+            !seen["others 100"].Exists(r => r.Label == PartsEditor.LimbRowLabel) && feetChips["others 100"] == true && feetChips["none 100"] == true && new CharacterSetup().FeetToo);
+
+        var flip = TouchScene();
+        var flipWindow = new MainWindow(flip.Plugin);
+        flipWindow.Show(MainWindow.Tab.Touch);
+        TouchRows(flipWindow, new Vector2(470, 560), 1f);
+        flip.Config.TouchWithFeet = true;
+        Check("the switch follows the setting when it is flipped elsewhere (by key, command or mouse)",
+            TouchRows(flipWindow, new Vector2(470, 560), 1f).Find(r => r.Label == PartsEditor.LimbRowLabel) is { Choice: "Feet" });
 
         PartsEditor.TouchRowSeen Row(string state, string label) => seen[state].Find(r => r.Label == label) ?? new PartsEditor.TouchRowSeen();
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Entwine.Deform;
@@ -21,7 +22,10 @@ internal sealed partial class PartsEditor
     /// <summary> True when the Intimate card is shown for this character: adult content on, and a body that takes part in it (or one not here to tell). </summary>
     private bool IntimateShown(SceneMember? member) => Config.AdultContent && member?.Runtime.NoAdult != true;
 
-    /// <summary> The card. </summary>
+    /// <summary> How far a row that hangs on the row above it stands in. </summary>
+    private static float Under => 14f * S;
+
+    /// <summary> The card: what the body does by itself, part by part. </summary>
     private void DrawIntimateCard(CharacterSetup setup, bool mine)
     {
         var sockets = (setup.Sockets ?? []).FindAll(s => s != null);
@@ -32,22 +36,12 @@ internal sealed partial class PartsEditor
             return;
         }
 
-        Ui.Icon(FontAwesomeIcon.Fire, Theme.Pink);
-        ImGui.SameLine(0f, 7f * S);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(mine ? "My body" : "Intimate");
-        Ui.Help(mine
+        Ui.CardTitle(FontAwesomeIcon.Fire, mine ? "My body" : "Intimate", mine
             ? "What your body does by itself while something is in it. Seen the same by pairs who have adult content on."
             : "What this body does by itself while something is in it. Seen the same by pairs who have adult content on.");
         Ui.RowLine();
 
-        if (mine && Config.IntimateMode)
-        {
-            DrawClimaxRows(setup);
-            Ui.RowLine();
-        }
-
-        Ui.Section("Body");
+        Ui.Section("Reactions");
         var reacts = LevelRow("react", "Body reacts", "Back arches, head tilts, toes curl. 0 is off.",
             setup.Reacts, setup.ReactStrength, CharacterSetup.MaxReactStrength);
         if (reacts is { } r)
@@ -65,14 +59,19 @@ internal sealed partial class PartsEditor
             Config.Save();
         }
 
-        if (Config.IntimateMode && sockets.Exists(s => s.Enabled && s.Template == PartTemplates.Mouth))
+        Ui.RowLine();
+        Ui.Section("Openings");
+        if (sockets.Count == 0)
+            Ui.Wrapped("Switch on a socket under My character first.", Theme.Muted);
+        else
+            DrawOpeningRows(sockets);
+
+        var mouths = sockets.FindAll(s => s.Template == PartTemplates.Mouth);
+        if (Config.IntimateMode && mouths.Exists(s => s.Enabled))
         {
-            var mouthFace = setup.MouthFace;
-            if (Ui.SwitchRow("Mouth face", "Lips and jaw open wide around what is in the mouth. Needs Opens up.", ref mouthFace))
-            {
-                setup.MouthFace = mouthFace;
-                Config.Save();
-            }
+            Ui.RowLine();
+            Ui.Section("Mouth");
+            DrawMouthRows(setup, mouths);
         }
 
         var bending = (setup.Plugs ?? []).FindAll(p => p != null && PartTemplates.BendsFree(p));
@@ -88,15 +87,12 @@ internal sealed partial class PartsEditor
             }
         }
 
-        Ui.RowLine();
-        Ui.Section("Opening");
-        if (sockets.Count == 0)
-        {
-            Ui.Wrapped("Switch on a socket under My character first.", Theme.Muted);
-            Ui.EndCard();
-            return;
-        }
+        Ui.EndCard();
+    }
 
+    /// <summary> The rows of every opening: whether it opens by itself and how wide, the bulge and the jiggle. </summary>
+    private void DrawOpeningRows(List<SocketSetup> sockets)
+    {
         var opening = sockets.FindAll(s => PartTemplates.Find(s.Template) is { Kind: PartKind.Socket });
         if (opening.Count > 0)
         {
@@ -110,6 +106,7 @@ internal sealed partial class PartsEditor
             var fitting = opening.FindAll(s => SurfaceRules.HasEdge(s.Template));
             if (fitting.Count > 0)
             {
+                ImGui.Indent(Under);
                 ImGui.BeginDisabled(!spread);
                 var fits = fitting.TrueForAll(s => s.OpenToFit);
                 if (Ui.SwitchRow("As wide as what is in", "A vagina or anus spreads as wide as the penis or toy in it is thick. Off, it opens a set amount.", ref fits))
@@ -129,6 +126,7 @@ internal sealed partial class PartsEditor
                 }
 
                 ImGui.EndDisabled();
+                ImGui.Unindent(Under);
             }
         }
 
@@ -143,14 +141,48 @@ internal sealed partial class PartsEditor
             sockets.ForEach(s => s.Impacts = jiggle);
             Config.Save();
         }
-
-        Ui.EndCard();
     }
 
-    /// <summary> How much this body shows of the climax of intimate mode, and whether its face shows it. </summary>
+    /// <summary> The rows of the mouth: its face round what is in it, how wide that opens, and whether the head leans in. Greyed while the mouth does not open by itself. </summary>
+    private void DrawMouthRows(CharacterSetup setup, List<SocketSetup> mouths)
+    {
+        ImGui.PushID("mouth");
+        ImGui.BeginDisabled(!mouths.Exists(s => s.Enabled && s.AutoOpen));
+        var mouthFace = setup.MouthFace;
+        if (Ui.SwitchRow("Mouth face", "Lips and jaw open wide around what is in the mouth. Needs Opens up.", ref mouthFace))
+        {
+            setup.MouthFace = mouthFace;
+            Config.Save();
+        }
+
+        if (mouthFace)
+        {
+            ImGui.Indent(Under);
+            var wide = mouths[0].FitWidth * 100f;
+            if (Ui.SliderRow("How wide", "100 % is just as wide as what is in the mouth. More opens lips and jaw wider.", ref wide,
+                    CharacterSetup.MinFitWidth * 100f, CharacterSetup.MaxFitWidth * 100f, "%.0f %%", 100f, out var settled))
+                mouths.ForEach(s => s.FitWidth = Math.Clamp(wide / 100f, CharacterSetup.MinFitWidth, CharacterSetup.MaxFitWidth));
+            if (settled)
+                Config.Save();
+
+            var lean = setup.MouthLean;
+            if (Ui.SwitchRow("Head leans in", "The head turns to meet what comes into the mouth at a slant.", ref lean))
+            {
+                setup.MouthLean = lean;
+                Config.Save();
+            }
+
+            ImGui.Unindent(Under);
+        }
+
+        ImGui.EndDisabled();
+        ImGui.PopID();
+    }
+
+    /// <summary> How much the user's own body shows of the climax of intimate mode, and whether its face shows it. </summary>
     private void DrawClimaxRows(CharacterSetup setup)
     {
-        var climax = LevelRow("climax", "Climax", "How much this body shows of the climax: a plug pumps, an entered body trembles and opens. 0 is off: it only keeps the pace.",
+        var climax = LevelRow("climax", "My climax", "How much your body shows of the climax: a plug pumps, an entered body trembles and opens. 0 is off: it only keeps the pace.",
             setup.Climax, setup.ClimaxStrength, CharacterSetup.MaxClimaxStrength);
         if (climax is { } c)
             (setup.Climax, setup.ClimaxStrength) = (c > 0f, c > 0f ? c : setup.ClimaxStrength);
@@ -159,7 +191,7 @@ internal sealed partial class PartsEditor
             return;
 
         var face = setup.ClimaxFace;
-        if (Ui.SwitchRow("Climax face", "Its face shows the climax.", ref face))
+        if (Ui.SwitchRow("Climax face", "Your face shows the climax.", ref face))
         {
             setup.ClimaxFace = face;
             Config.Save();

@@ -63,6 +63,242 @@ internal sealed class RimSkin
     }
 }
 
+/// <summary> Skin points as the models have them, with the bones that carry each point: where that skin is with its bones moved. </summary>
+internal class SkinSample
+{
+    /// <summary> How many bones carry one point at the most. </summary>
+    public const int Influences = 8;
+
+    /// <summary> Every bone that carries any of it. </summary>
+    public string[] Bones = [];
+
+    /// <summary> The points at rest, in the body's own space. </summary>
+    public Vector3[] At = [];
+
+    /// <summary> For every point, <see cref="Influences"/> entries: which of <see cref="Bones"/> (or <see cref="MdlGeometry.NoBone"/>), how much of the point it carries, and where the point is in that bone's own space. </summary>
+    public ushort[] BoneOf = [];
+    public float[] Weight = [];
+    public Vector3[] Local = [];
+
+    public int Count => At.Length;
+
+    /// <summary> Takes one in every <paramref name="every"/> points of the skin given. Says for each point given which one of the sample it became: -1 for one passed over, or carried mostly by bones the skeleton lacks. </summary>
+    protected int[] Take(List<SurfaceCloud.EdgeVertex> skin, BindPose bind, int every = 1)
+    {
+        var bones = new List<string>();
+        var rests = new List<Xform>();
+        var at = new List<Vector3>();
+        var (boneOf, weight, local) = (new List<ushort>(), new List<float>(), new List<Vector3>());
+        var kept = new int[skin.Count];
+        Span<int> order = stackalloc int[16];
+        for (var v = 0; v < skin.Count; v++)
+        {
+            kept[v] = -1;
+            if (every > 1 && v % every != 0)
+                continue;
+
+            var vertex = skin[v];
+            var carried = Math.Min(vertex.Bones.Length, order.Length);
+            for (var k = 0; k < carried; k++)
+                order[k] = k;
+            for (var k = 1; k < carried; k++)
+            {
+                for (var j = k; j > 0 && vertex.Shares[order[j]] > vertex.Shares[order[j - 1]]; j--)
+                    (order[j], order[j - 1]) = (order[j - 1], order[j]);
+            }
+
+            var from = boneOf.Count;
+            var total = 0f;
+            for (var k = 0; k < carried && boneOf.Count - from < Influences; k++)
+            {
+                var name = vertex.Bones[order[k]];
+                var share = vertex.Shares[order[k]];
+                if (!(share > 0f))
+                    continue;
+
+                var known = bones.IndexOf(name);
+                if (known < 0)
+                {
+                    if (!bind.TryGetRest(name, out var rest))
+                        continue;
+
+                    known = bones.Count;
+                    bones.Add(name);
+                    rests.Add(rest);
+                }
+
+                var bone = rests[known];
+                boneOf.Add((ushort)known);
+                weight.Add(share);
+                local.Add(Vector3.Transform(vertex.At - bone.Pos, Quaternion.Conjugate(bone.Rot)) / bone.Scale);
+                total += share;
+            }
+
+            if (total < 0.5f)
+            {
+                boneOf.RemoveRange(from, boneOf.Count - from);
+                weight.RemoveRange(from, weight.Count - from);
+                local.RemoveRange(from, local.Count - from);
+                continue;
+            }
+
+            for (var k = from; k < weight.Count; k++)
+                weight[k] /= total;
+            while (boneOf.Count - from < Influences)
+            {
+                boneOf.Add(MdlGeometry.NoBone);
+                weight.Add(0f);
+                local.Add(Vector3.Zero);
+            }
+
+            kept[v] = at.Count;
+            at.Add(vertex.At);
+        }
+
+        (Bones, At, BoneOf, Weight, Local) = (bones.ToArray(), at.ToArray(), boneOf.ToArray(), weight.ToArray(), local.ToArray());
+        return kept;
+    }
+
+    /// <summary> Where the points are with the bones at <paramref name="now"/> (one for each of <see cref="Bones"/>, in the body's own space), as the game moves skin with its bones. </summary>
+    public void Place(ReadOnlySpan<Xform> now, Span<Vector3> into)
+    {
+        for (var v = 0; v < At.Length && v < into.Length; v++)
+        {
+            var sum = Vector3.Zero;
+            var total = 0f;
+            for (var k = 0; k < Influences; k++)
+            {
+                var slot = v * Influences + k;
+                int bone = BoneOf[slot];
+                if (bone >= now.Length || Weight[slot] <= 0f)
+                    continue;
+
+                ref readonly var b = ref now[bone];
+                sum += (b.Pos + Vector3.Transform(Local[slot] * b.Scale, b.Rot)) * Weight[slot];
+                total += Weight[slot];
+            }
+
+            into[v] = total > 1e-6f ? sum / total : At[v];
+        }
+    }
+}
+
+/// <summary> A penis's skin as its models have it: its points, the triangles between them, and how far along its chain each lies. </summary>
+internal sealed class ShaftSample : SkinSample
+{
+    /// <summary> How many points and triangles are kept at the most (a finer model is not followed). </summary>
+    public const int MostPoints = 6000, MostTriangles = 12000;
+
+    /// <summary> The skin between the points: three of them for each triangle. </summary>
+    public int[] Triangles = [];
+
+    /// <summary> The bones of the chain the skin lies along, and how far along it each is from the first at rest, in metres on the body at its usual size. </summary>
+    public string[] Chain = [];
+    public float[] ChainAlong = [];
+
+    /// <summary> For every point: how far along the chain it lies at rest, as <see cref="ChainAlong"/>; below 0 before the first bone and on past the last. </summary>
+    public float[] Along = [];
+
+    /// <summary> How far along the chain at rest a bone of it is; false for a bone that is not of the chain. </summary>
+    public bool TryAlong(string bone, out float along)
+    {
+        var at = Array.IndexOf(Chain, bone);
+        along = at >= 0 ? ChainAlong[at] : 0f;
+        return at >= 0;
+    }
+
+    /// <summary> The sample of the skin a cloud kept for a penis; null where there is too little or too much of it, or the skeleton lacks its bones. </summary>
+    public static ShaftSample? From(List<SurfaceCloud.EdgeVertex> skin, List<int> triangles, BindPose bind)
+    {
+        if (skin.Count < SurfaceMeasure.ShaftLeast || skin.Count > MostPoints || triangles.Count < 3 || triangles.Count > 3 * MostTriangles)
+            return null;
+
+        var chain = new List<(string Name, Vector3 At, float Along)>();
+        foreach (var name in SurfaceRules.ShaftChain)
+        {
+            if (bind.TryGet(name, out var joint))
+                chain.Add((name, joint, chain.Count == 0 ? 0f : chain[^1].Along + Vector3.Distance(chain[^1].At, joint)));
+        }
+
+        if (chain.Count < 2)
+            return null;
+
+        float AlongOf(Vector3 p)
+        {
+            var (best, along) = (float.MaxValue, 0f);
+            for (var i = 0; i + 1 < chain.Count; i++)
+            {
+                var ab = chain[i + 1].At - chain[i].At;
+                var length = ab.Length();
+                if (length < 1e-6f)
+                    continue;
+
+                var t = Vector3.Dot(p - chain[i].At, ab) / (length * length);
+                var on = Math.Clamp(t, i == 0 ? float.MinValue : 0f, i + 2 == chain.Count ? float.MaxValue : 1f);
+                var d = Vector3.DistanceSquared(p, chain[i].At + ab * on);
+                if (d < best)
+                    (best, along) = (d, chain[i].Along + on * length);
+            }
+
+            return along;
+        }
+
+        var sample = new ShaftSample();
+        var kept = sample.Take(skin, bind);
+        var alongs = new float[sample.Count];
+        for (var v = 0; v < kept.Length; v++)
+        {
+            if (kept[v] >= 0)
+                alongs[kept[v]] = AlongOf(skin[v].At);
+        }
+
+        var between = new List<int>(triangles.Count);
+        for (var k = 0; k + 2 < triangles.Count; k += 3)
+        {
+            var (a, b, c) = (kept[triangles[k]], kept[triangles[k + 1]], kept[triangles[k + 2]]);
+            if (a >= 0 && b >= 0 && c >= 0 && a != b && b != c && a != c)
+                between.AddRange([a, b, c]);
+        }
+
+        if (sample.Count < SurfaceMeasure.ShaftLeast || between.Count < 3)
+            return null;
+
+        (sample.Triangles, sample.Chain, sample.ChainAlong, sample.Along) = (between.ToArray(), chain.ConvertAll(c => c.Name).ToArray(), chain.ConvertAll(c => c.Along).ToArray(), alongs);
+        return sample;
+    }
+}
+
+/// <summary> The skin of a neck as its models have it: how near it is to a place inside it. </summary>
+internal sealed class NeckSample : SkinSample
+{
+    /// <summary> The bone whose skin it is, and how much of a point that bone has to carry for the point to be of it. </summary>
+    public const string Bone = "j_kubi";
+    public const float Share = 0.25f;
+
+    /// <summary> How many points are kept at the most; with fewer than the second there is no sample. </summary>
+    public const int Most = 600, Least = 24;
+
+    /// <summary> The sample of the skin a cloud kept for the neck; null where there is too little of it. </summary>
+    public static NeckSample? From(List<SurfaceCloud.EdgeVertex> skin, BindPose bind)
+    {
+        if (skin.Count < Least)
+            return null;
+
+        var sample = new NeckSample();
+        sample.Take(skin, bind, (skin.Count + Most - 1) / Most);
+        return sample.Count < Least ? null : sample;
+    }
+
+    /// <summary> How near the nearest of the points, as they were placed, is to a place. </summary>
+    public static float Near(ReadOnlySpan<Vector3> placed, Vector3 at)
+    {
+        var least = float.MaxValue;
+        foreach (var point in placed)
+            least = MathF.Min(least, Vector3.DistanceSquared(point, at));
+        return MathF.Sqrt(least);
+    }
+}
+
 /// <summary> The measured places of one body, by the place they are for. </summary>
 internal sealed class BodySurface
 {
@@ -110,6 +346,60 @@ internal sealed class BodySurface
     /// <summary> True where every model of the body was read and none shows a penis on the penis chain, nor anything out in front where an erect one stands (SurfaceMeasure.ShaftFront). </summary>
     public bool ShaftHidden { get; set; }
 
+    /// <summary> How far a penis's skin goes on past the last bone of its chain, and how thick it is over the outer third of that, as a radius; in metres on the body at its usual size, 0 where not measured. </summary>
+    public float ShaftTip { get; set; }
+
+    public float ShaftTipRound { get; set; }
+
+    /// <summary> A penis's skin with the bones that carry it, to see where it is with its bones moved; null where none was kept. </summary>
+    public ShaftSample? ShaftSample { get; set; }
+
+    /// <summary> The skin of its neck, kept to tell how much room there is in it; null where too little of it was seen. </summary>
+    public NeckSample? NeckSample { get; set; }
+
+    /// <summary> The shape of the skin past the last bone, in equal pieces from that bone to its end: how far it stands over and under the line the chain goes on in, and half as wide as it is from side to side; in metres on the body at its usual size, empty where not measured. </summary>
+    public (float Over, float Under, float Half)[] ShaftTipShape { get; set; } = [];
+
+    /// <summary> The shape of the skin along the chain, in <see cref="ShaftPieces"/> equal pieces from each bone of <see cref="ShaftShapeBones"/> to the next: over and under the line between the two and half as wide from side to side, as <see cref="ShaftTipShape"/> has it; empty where not measured. </summary>
+    public (float Over, float Under, float Half)[] ShaftShape { get; set; } = [];
+
+    /// <summary> The chain bones <see cref="ShaftShape"/> runs along, first to last. </summary>
+    public string[] ShaftShapeBones { get; set; } = [];
+
+    /// <summary> In how many pieces the skin between two chain bones is measured. </summary>
+    public const int ShaftPieces = 4;
+
+    /// <summary> <see cref="ShaftShape"/> this share of the way from a bone to the next one named; false where not measured there. </summary>
+    public bool TryShaftShape(string bone, string next, float share, out float over, out float under, out float half)
+    {
+        (over, under, half) = (0f, 0f, 0f);
+        var at = Array.IndexOf(ShaftShapeBones, bone);
+        if (at < 0 || at + 1 >= ShaftShapeBones.Length || ShaftShapeBones[at + 1] != next || ShaftShape.Length != (ShaftShapeBones.Length - 1) * ShaftPieces)
+            return false;
+
+        var place = Math.Clamp((at + Math.Clamp(share, 0f, 1f)) * ShaftPieces - 0.5f, 0f, ShaftShape.Length - 1);
+        var (before, after) = ((int)place, Math.Min((int)place + 1, ShaftShape.Length - 1));
+        var (a, b, part) = (ShaftShape[before], ShaftShape[after], place - (int)place);
+        (over, under, half) = (a.Over + (b.Over - a.Over) * part, a.Under + (b.Under - a.Under) * part, a.Half + (b.Half - a.Half) * part);
+        return true;
+    }
+
+    /// <summary> <see cref="ShaftTipShape"/> so far along the tip (0 at the last bone, 1 at its end), going over from the last bone's own shape; false where not measured. </summary>
+    public bool TryShaftTipShape(float share, float over, float under, float half, out float overThere, out float underThere, out float halfThere)
+    {
+        (overThere, underThere, halfThere) = (over, under, half);
+        var pieces = ShaftTipShape;
+        if (pieces.Length == 0 || !(share > 0f))
+            return pieces.Length > 0;
+
+        var at = Math.Clamp(share, 0f, 1f) * pieces.Length - 0.5f;
+        var (before, after) = ((int)MathF.Floor(at), Math.Min((int)MathF.Floor(at) + 1, pieces.Length - 1));
+        var part = at - MathF.Floor(at);
+        var (a, b) = (before < 0 ? (over, under, half) : pieces[before], pieces[after]);
+        (overThere, underThere, halfThere) = (a.Item1 + (b.Over - a.Item1) * part, a.Item2 + (b.Under - a.Item2) * part, a.Item3 + (b.Half - a.Item3) * part);
+        return true;
+    }
+
     private readonly Dictionary<string, float> across = new(StringComparer.Ordinal);
 
     /// <summary> How wide a penis's skin is from side to side round one bone of its chain, as half that width, in metres on the body at its usual size. </summary>
@@ -117,6 +407,19 @@ internal sealed class BodySurface
 
     /// <summary> How wide the skin was measured round a bone of a penis's chain, as half the width (see <see cref="SetShaftAcross"/>); false where it was not. </summary>
     public bool TryShaftAcross(string bone, out float half) => across.TryGetValue(bone, out half);
+
+    private readonly Dictionary<string, (float Over, float Under, Vector3 Way)> tall = new(StringComparer.Ordinal);
+
+    /// <summary> How far a penis's skin lies from the line of its chain's bones on its upper and on its under side round one bone, in metres on the body at its usual size, and which way its upper side is, as the bone itself has it. </summary>
+    public void SetShaftTall(string bone, float over, float under, Vector3 way) => tall[bone] = (over, under, way);
+
+    /// <summary> What <see cref="SetShaftTall"/> has for a bone; false where it was not measured. </summary>
+    public bool TryShaftTall(string bone, out float over, out float under, out Vector3 way)
+    {
+        var found = tall.TryGetValue(bone, out var had);
+        (over, under, way) = (had.Over, had.Under, had.Way);
+        return found;
+    }
 
     /// <summary> How much of the skin a bone carries at the most, 0 to 1, for the bones in <see cref="SurfaceRules.Followed"/>. </summary>
     public void SetCarry(string bone, float most, float typical = 0f)
@@ -306,6 +609,15 @@ internal sealed class SurfaceCloud
     /// <summary> The skin by the openings (see <see cref="SurfaceRules.IsOpeningSide"/>), of every model added. </summary>
     public readonly List<EdgeVertex> Edge = new();
 
+    /// <summary> The skin a penis chain's bones carry most, of every model added. </summary>
+    public readonly List<EdgeVertex> Shaft = new();
+
+    /// <summary> The triangles between the points of <see cref="Shaft"/>: three of them for each. </summary>
+    public readonly List<int> ShaftTriangles = new();
+
+    /// <summary> The skin the neck bone carries a good share of (see <see cref="NeckSample.Share"/>), of every model added. </summary>
+    public readonly List<EdgeVertex> Neck = new();
+
     /// <summary> Adds what one model shows. </summary>
     public void Add(MdlGeometry model, uint enabledAttributes, IReadOnlyList<RaceDeform.Step>? reshape, BindPose? skeleton, int source)
     {
@@ -317,8 +629,13 @@ internal sealed class SurfaceCloud
         var anyFollowed = false;
         var side = new bool[model.Bones.Length];
         var anySide = false;
+        var shaft = new bool[model.Bones.Length];
+        var neckBone = -1;
         for (var b = 0; b < model.Bones.Length; b++)
         {
+            if (model.Bones[b] == NeckSample.Bone)
+                neckBone = b;
+            shaft[b] = SurfaceRules.IsShaft(model.Bones[b]);
             side[b] = SurfaceRules.IsOpeningSide(model.Bones[b]);
             anySide |= side[b];
             if (Array.IndexOf(SurfaceRules.Followed, model.Bones[b]) >= 0)
@@ -358,6 +675,7 @@ internal sealed class SurfaceCloud
                 continue;
 
             var used = new bool[mesh.Positions.Length];
+            int[]? shaftAt = null;
             if (mesh.Parts.Length == 0)
             {
                 foreach (var vertex in mesh.Indices)
@@ -444,7 +762,16 @@ internal sealed class SurfaceCloud
                 if (!float.IsFinite(position.X + position.Y + position.Z))
                     continue;
 
-                if (byOpening)
+                var onShaft = kept && shaft[best];
+                var neckWeight = 0;
+                for (var k = 0; kept && neckBone >= 0 && k < mesh.Influences; k++)
+                {
+                    if (mesh.BoneOf[at + k] == neckBone)
+                        neckWeight += mesh.Weights[at + k];
+                }
+
+                var onNeck = neckWeight > 0 && neckWeight >= NeckSample.Share * total;
+                if (byOpening || onShaft || onNeck)
                 {
                     var carriers = new List<string>(mesh.Influences);
                     var shares = new List<float>(mesh.Influences);
@@ -466,7 +793,22 @@ internal sealed class SurfaceCloud
                         }
                     }
 
-                    Edge.Add(new EdgeVertex(position, carriers.ToArray(), shares.ToArray()));
+                    var vertex = new EdgeVertex(position, carriers.ToArray(), shares.ToArray());
+                    if (byOpening)
+                        Edge.Add(vertex);
+                    if (onNeck)
+                        Neck.Add(vertex);
+                    if (onShaft)
+                    {
+                        if (shaftAt == null)
+                        {
+                            shaftAt = new int[used.Length];
+                            Array.Fill(shaftAt, -1);
+                        }
+
+                        shaftAt[v] = Shaft.Count;
+                        Shaft.Add(vertex);
+                    }
                 }
 
                 if (!kept)
@@ -478,6 +820,27 @@ internal sealed class SurfaceCloud
                 SwellBone.Add(swell == MdlGeometry.NoBone ? MdlGeometry.NoBone : index[swell]);
                 SwellShare.Add((byte)(total > 0 ? Math.Min(255, swellTotal * 255 / total) : 0));
                 LastKept++;
+            }
+
+            if (shaftAt == null)
+                continue;
+
+            void Take(int first, int count)
+            {
+                for (var k = first; k + 2 < first + count && k + 2 < mesh.Indices.Length; k += 3)
+                {
+                    var (a, b, c) = (shaftAt[mesh.Indices[k]], shaftAt[mesh.Indices[k + 1]], shaftAt[mesh.Indices[k + 2]]);
+                    if (a >= 0 && b >= 0 && c >= 0)
+                        ShaftTriangles.AddRange([a, b, c]);
+                }
+            }
+
+            if (mesh.Parts.Length == 0)
+                Take(0, mesh.Indices.Length);
+            foreach (var part in mesh.Parts)
+            {
+                if ((part.AttributeMask & enabledAttributes) == part.AttributeMask)
+                    Take(part.Start, part.Count);
             }
         }
     }
@@ -853,6 +1216,9 @@ internal static class SurfaceMeasure
     /// <summary> As few vertices round one bone of a penis's chain as its thickness there is measured from; and fewer than this on the whole chain is no penis shown. </summary>
     internal const int ShaftLeast = 12;
 
+    /// <summary> Where a penis's skin is taken to end past its last bone: this share of the vertices out there lie before it; and how short and how long that may be, in metres. </summary>
+    internal const float TipShare = 0.98f, TipLeast = 0.004f, TipMost = 0.12f;
+
     /// <summary> How near the outer part of an erect penis's line at rest skin counts for <see cref="ShaftFront"/>, in metres. </summary>
     internal const float FrontNear = 0.05f;
 
@@ -889,6 +1255,9 @@ internal static class SurfaceMeasure
         return near;
     }
 
+    /// <summary> In how many pieces the skin past the last bone is measured (<see cref="BodySurface.ShaftTipShape"/>). </summary>
+    private const int TipPieces = 4;
+
     /// <summary> How thick a penis is round each bone of its chain, from the skin its chain's bones carry. </summary>
     public static string? Shaft(SurfaceCloud cloud, BindPose bind, BodySurface into, out string why)
     {
@@ -908,8 +1277,26 @@ internal static class SurfaceMeasure
 
         var near = new List<float>[chain.Count];
         var sides = new List<float>[chain.Count];
+        var ups = new List<float>[chain.Count];
+        var upper = new Vector3[chain.Count];
+        var past = new List<(float Along, float Off)>();
+        var pastShape = new List<(float Along, float Side, float Up)>();
+        var pieceSides = new List<float>[(chain.Count - 1) * BodySurface.ShaftPieces];
+        var pieceUps = new List<float>[pieceSides.Length];
+        for (var i = 0; i < pieceSides.Length; i++)
+            (pieceSides[i], pieceUps[i]) = (new List<float>(), new List<float>());
         for (var i = 0; i < near.Length; i++)
-            (near[i], sides[i]) = (new List<float>(), new List<float>());
+            (near[i], sides[i], ups[i]) = (new List<float>(), new List<float>(), new List<float>());
+        for (var i = 0; i < chain.Count; i++)
+        {
+            var along = chain[Math.Min(i + 1, chain.Count - 1)].At - chain[Math.Min(i, chain.Count - 2)].At;
+            if (along.LengthSquared() < 1e-10f)
+                continue;
+            along = Vector3.Normalize(along);
+            var side = Vector3.UnitX - along * along.X;
+            if (side.LengthSquared() > 1e-6f)
+                upper[i] = Vector3.Normalize(Vector3.Cross(along, Vector3.Normalize(side)));
+        }
 
         for (var v = 0; v < cloud.At.Count; v++)
         {
@@ -930,16 +1317,39 @@ internal static class SurfaceMeasure
             }
 
             var bone = bestT < 0.5f ? bestAt : bestAt + 1;
-            near[bone].Add(best);
-
             var (from, to) = (chain[bestAt].At, chain[bestAt + 1].At);
             var along = to - from;
+            if (bestAt == chain.Count - 2 && bestT >= 1f && along.LengthSquared() > 1e-10f)
+            {
+                var beyond = Vector3.Dot(p - to, Vector3.Normalize(along));
+                if (beyond > 0f)
+                {
+                    best = MathF.Sqrt(MathF.Max(best * best - beyond * beyond, 0f));
+                    past.Add((beyond, best));
+                    var line = Vector3.Normalize(along);
+                    var aside = Vector3.UnitX - line * line.X;
+                    if (aside.LengthSquared() > 1e-6f && upper[^1] != Vector3.Zero)
+                        pastShape.Add((beyond, Vector3.Dot(p - (to + line * beyond), Vector3.Normalize(aside)), Vector3.Dot(p - (to + line * beyond), upper[^1])));
+                }
+            }
+
+            near[bone].Add(best);
             if (along.LengthSquared() > 1e-10f && !(bestAt == 0 && bestT <= 0f) && !(bestAt == chain.Count - 2 && bestT >= 1f))
             {
                 along = Vector3.Normalize(along);
                 var side = Vector3.UnitX - along * along.X;
                 if (side.LengthSquared() > 1e-6f)
+                {
                     sides[bone].Add(Vector3.Dot(p - (from + (to - from) * bestT), Vector3.Normalize(side)));
+                    if (upper[bone] != Vector3.Zero)
+                        ups[bone].Add(Vector3.Dot(p - (from + (to - from) * bestT), upper[bone]));
+                    if (upper[bestAt] != Vector3.Zero)
+                    {
+                        var piece = bestAt * BodySurface.ShaftPieces + Math.Min(BodySurface.ShaftPieces - 1, (int)(bestT * BodySurface.ShaftPieces));
+                        pieceSides[piece].Add(Vector3.Dot(p - (from + (to - from) * bestT), Vector3.Normalize(side)));
+                        pieceUps[piece].Add(Vector3.Dot(p - (from + (to - from) * bestT), upper[bestAt]));
+                    }
+                }
             }
         }
 
@@ -1017,8 +1427,117 @@ internal static class SurfaceMeasure
             across.Add(FormattableString.Invariant($"{chain[i].Name} {wide[i] * 100f:F1}"));
         }
 
+        var heights = new List<string>();
+        for (var i = 0; i < chain.Count && anyWide; i++)
+        {
+            if (ups[i].Count < ShaftLeast || upper[i] == Vector3.Zero || !bind.TryGetRest(chain[i].Name, out var rest))
+                continue;
+            ups[i].Sort();
+            var (under, over) = (-ups[i][(int)(ups[i].Count * 0.05f)], ups[i][Math.Min(ups[i].Count - 1, (int)(ups[i].Count * 0.95f))]);
+            if (!(over > 0f && under > 0f) || 0.5f * (over + under) is < SurfaceRules.ShaftRoundLeast or > SurfaceRules.ShaftRoundMost)
+                continue;
+            into.SetShaftTall(chain[i].Name, over, under, Vector3.Transform(upper[i], Quaternion.Conjugate(rest.Rot)));
+            heights.Add(FormattableString.Invariant($"{chain[i].Name} {over * 100f:F1}/{under * 100f:F1}"));
+        }
+
+        (into.ShaftShape, into.ShaftShapeBones) = ([], []);
+        if (heights.Count > 0)
+        {
+            var shape = new (float Over, float Under, float Half)[pieceSides.Length];
+            var known = new bool[shape.Length];
+            var any2 = false;
+            for (var i = 0; i < shape.Length; i++)
+            {
+                if (pieceUps[i].Count < ShaftLeast / 2)
+                    continue;
+                pieceUps[i].Sort();
+                pieceSides[i].Sort();
+                shape[i] = (pieceUps[i][Math.Min(pieceUps[i].Count - 1, (int)(pieceUps[i].Count * 0.95f))], -pieceUps[i][(int)(pieceUps[i].Count * 0.05f)],
+                    0.5f * (pieceSides[i][Math.Min(pieceSides[i].Count - 1, (int)(pieceSides[i].Count * 0.95f))] - pieceSides[i][(int)(pieceSides[i].Count * 0.05f)]));
+                known[i] = shape[i] is { Over: > 0f, Under: > 0f } && shape[i].Half is >= SurfaceRules.ShaftRoundLeast and <= SurfaceRules.ShaftRoundMost
+                           && 0.5f * (shape[i].Over + shape[i].Under) is >= SurfaceRules.ShaftRoundLeast and <= SurfaceRules.ShaftRoundMost;
+                any2 |= known[i];
+            }
+
+            for (var i = 0; i < shape.Length && any2; i++)
+            {
+                for (var k = 1; k < shape.Length && !known[i]; k++)
+                {
+                    var other = i - k >= 0 && known[i - k] ? i - k : i + k < shape.Length && known[i + k] ? i + k : -1;
+                    if (other >= 0)
+                        (shape[i], known[i]) = (shape[other], true);
+                }
+            }
+
+            if (any2)
+            {
+                var names = new string[chain.Count];
+                for (var i = 0; i < names.Length; i++)
+                    names[i] = chain[i].Name;
+                (into.ShaftShape, into.ShaftShapeBones) = (shape, names);
+            }
+        }
+
+        (into.ShaftTip, into.ShaftTipRound, into.ShaftTipShape) = (0f, 0f, []);
+        var end = string.Empty;
+        if (past.Count >= ShaftLeast)
+        {
+            past.Sort((a, b) => a.Along.CompareTo(b.Along));
+            var tip = past[Math.Min(past.Count - 1, (int)(past.Count * TipShare))].Along;
+            if (tip is >= TipLeast and <= TipMost)
+            {
+                var outer = new List<float>();
+                foreach (var (far, off) in past)
+                {
+                    if (far >= tip * (2f / 3f))
+                        outer.Add(off);
+                }
+
+                outer.Sort();
+                var round = outer.Count >= ShaftLeast / 2 ? outer[outer.Count / 2] : 0f;
+                (into.ShaftTip, into.ShaftTipRound) = (tip, round >= SurfaceRules.ShaftRoundLeast * 0.5f ? MathF.Min(round, found[^1]) : 0f);
+                end = FormattableString.Invariant($"; its skin goes on {tip * 100f:F1} cm past the last bone");
+                var pieces = new (float Over, float Under, float Half)[TipPieces];
+                var whole = true;
+                for (var k = 0; k < TipPieces && whole; k++)
+                {
+                    var (ups2, sides2) = (new List<float>(), new List<float>());
+                    foreach (var (far, aside, up) in pastShape)
+                    {
+                        if (far >= tip * k / TipPieces && far < tip * (k + 1) / TipPieces)
+                        {
+                            ups2.Add(up);
+                            sides2.Add(aside);
+                        }
+                    }
+
+                    if (ups2.Count < ShaftLeast / 2)
+                    {
+                        whole = false;
+                        break;
+                    }
+
+                    ups2.Sort();
+                    sides2.Sort();
+                    pieces[k] = (ups2[Math.Min(ups2.Count - 1, (int)(ups2.Count * 0.95f))], -ups2[(int)(ups2.Count * 0.05f)],
+                        0.5f * (sides2[Math.Min(sides2.Count - 1, (int)(sides2.Count * 0.95f))] - sides2[(int)(sides2.Count * 0.05f)]));
+                    whole = pieces[k].Half > 0f && pieces[k].Over + pieces[k].Under > 0f && float.IsFinite(pieces[k].Over + pieces[k].Under + pieces[k].Half);
+                }
+
+                if (whole && heights.Count > 0)
+                {
+                    into.ShaftTipShape = pieces;
+                    var shapes = new List<string>();
+                    foreach (var piece in pieces)
+                        shapes.Add(FormattableString.Invariant($"{piece.Over * 100f:F1}/{piece.Under * 100f:F1}/{piece.Half * 100f:F1}"));
+                    end += $", there over/under/half as wide: {string.Join(", ", shapes)}";
+                }
+            }
+        }
+
         return $"measured round its chain, as a radius in cm: {string.Join(", ", said)}"
-               + (across.Count > 0 ? $"; half as wide from side to side: {string.Join(", ", across)}" : string.Empty);
+               + (across.Count > 0 ? $"; half as wide from side to side: {string.Join(", ", across)}" : string.Empty)
+               + (heights.Count > 0 ? $"; over and under the line of its bones: {string.Join(", ", heights)}" : string.Empty) + end;
     }
 
     private static PlaceMeasure? Round(SurfaceCloud cloud, BindPose bind, bool[] speaks, int side, Vector3 anchor, Vector3 outward, in SurfaceRules.Rule rule, float most, string placeBone, out string why)
@@ -1331,6 +1850,13 @@ internal static class SurfaceWork
         return slash >= 0 ? path[(slash + 1)..] : path;
     }
 
+    /// <summary> True for the game's own coarse stand-in of a whole body, by its file's name: every character lists it and none shows it. </summary>
+    public static bool IsStandIn(string name)
+        => name.Length == 18 && name[0] is 'c' or 'C' && name.EndsWith("b0003_top.mdl", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary> True for a tail's model, by its file's name: where it starts it hangs on the hips' bone, and it is no skin of the buttocks. </summary>
+    public static bool IsTail(string name) => name.EndsWith("_til.mdl", StringComparison.OrdinalIgnoreCase);
+
     /// <summary> Measures every place of the job that is of a kind that is measured. </summary>
     public static BodySurface? Run(SurfaceJob job, Func<string, (MdlGeometry? Model, string Why)> read, RaceDeform? table, List<string> said)
     {
@@ -1372,11 +1898,24 @@ internal static class SurfaceWork
             if (seen.GamePath.Length > 0 && !string.Equals(NameOf(seen.GamePath), name, StringComparison.OrdinalIgnoreCase))
                 name = $"{NameOf(seen.GamePath)} (file {name})";
 
+            if (IsStandIn(NameOf(seen.GamePath.Length > 0 ? seen.GamePath : seen.Path)))
+            {
+                said.Add($"{name}: the game's stand-in for a whole body, which it never shows: left out");
+                continue;
+            }
+
             var (model, why) = read(seen.Path);
             if (model == null)
             {
                 said.Add($"{name}: could not be read ({why}): left out");
                 unread++;
+                continue;
+            }
+
+            if (IsTail(NameOf(seen.GamePath.Length > 0 ? seen.GamePath : seen.Path))
+                && !Array.Exists(model.Bones, bone => Array.IndexOf(SurfaceRules.ShaftChain, bone) >= 0 || SurfaceRules.IsOpeningSide(bone)))
+            {
+                said.Add($"{name}: a tail, which is no skin of a place that is measured: left out");
                 continue;
             }
 
@@ -1460,11 +1999,18 @@ internal static class SurfaceWork
             said.Add(line);
         }
 
+        surface.NeckSample = NeckSample.From(cloud.Neck, job.Bind);
+        if (surface.NeckSample is { } neck)
+            said.Add($"the neck: {neck.Count} points of its skin kept to tell how much room there is in it");
+
         if (hasShaft)
         {
             if (SurfaceMeasure.Shaft(cloud, job.Bind, surface, out var shaftWhy) is { } shaftLine)
             {
                 said.Add($"the penis: {shaftLine}");
+                surface.ShaftSample = ShaftSample.From(cloud.Shaft, cloud.ShaftTriangles, job.Bind);
+                if (surface.ShaftSample is { } kept)
+                    said.Add($"the penis: its skin kept to follow it as it bends: {kept.Count} points and {kept.Triangles.Length / 3} triangles on {kept.Bones.Length} bones");
             }
             else if (surface.ShaftSkin is >= 0 and < SurfaceMeasure.ShaftLeast && SurfaceMeasure.ShaftFront(cloud, job.Bind) is var front and >= SurfaceMeasure.ShaftLeast)
             {

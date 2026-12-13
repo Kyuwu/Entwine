@@ -21,6 +21,27 @@ internal static class Ui
         return ImGui.CalcTextSize(icon.ToIconString());
     }
 
+    /// <summary> Draws an icon with its middle on a point, <paramref name="times"/> its usual size. </summary>
+    public static void IconAt(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour, float times)
+    {
+        using var font = IconFont();
+        var glyph = icon.ToIconString();
+        var size = ImGui.CalcTextSize(glyph) * times;
+        list.AddText(ImGui.GetFont(), ImGui.GetFontSize() * times, new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
+    }
+
+    /// <summary> Draws an icon from its glyph over a dark copy, its left edge and middle height at a point, <paramref name="times"/> its usual size; returns how wide it is. </summary>
+    public static float ShadedIcon(ImDrawListPtr list, string glyph, Vector2 at, uint colour, uint shadow, float times)
+    {
+        using var font = IconFont();
+        var size = ImGui.CalcTextSize(glyph) * times;
+        var fontSize = ImGui.GetFontSize() * times;
+        var corner = new Vector2(MathF.Round(at.X), MathF.Round(at.Y - size.Y * 0.5f));
+        list.AddText(ImGui.GetFont(), fontSize, corner + Vector2.One, shadow, glyph);
+        list.AddText(ImGui.GetFont(), fontSize, corner, colour, glyph);
+        return size.X;
+    }
+
     /// <summary> Draws an icon with its middle on a point. </summary>
     public static void IconAt(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour)
     {
@@ -296,6 +317,13 @@ internal static class Ui
     }
 
     /// <summary> A small sign that explains the thing before it when the mouse rests on it. </summary>
+    /// <summary> A point moved onto the middle of its pixel, so a thin ring or line drawn about it comes out sharp and even on both sides. </summary>
+    public static Vector2 Crisp(Vector2 at) => new(MathF.Floor(at.X) + 0.5f, MathF.Floor(at.Y) + 0.5f);
+
+    /// <summary> A line between two points exactly: the draw list's own line is half a pixel to the right and down. </summary>
+    public static void Line(ImDrawListPtr list, Vector2 from, Vector2 to, uint colour, float thickness)
+        => list.AddLine(from - new Vector2(0.5f), to - new Vector2(0.5f), colour, thickness);
+
     public static void Help(string text)
     {
         var middle = (ImGui.GetItemRectMin().Y + ImGui.GetItemRectMax().Y) * 0.5f;
@@ -331,6 +359,26 @@ internal static class Ui
 
     /// <summary> The small title at the top of a card of settings: what its rows are about. </summary>
     public static void Section(string title) => ImGui.TextColored(Theme.Faint, title);
+
+    /// <summary> A card's title: an icon in pink, the words, and what the card is about behind a small sign. </summary>
+    public static void CardTitle(FontAwesomeIcon icon, string title, string help = "")
+    {
+        Icon(icon, Theme.Pink);
+        ImGui.SameLine(0f, 7f * S);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(title);
+        if (help.Length > 0)
+            Help(help);
+    }
+
+    /// <summary> A card's title with the card's own switch at the right edge. </summary>
+    public static bool CardTitle(FontAwesomeIcon icon, string title, string help, ref bool on)
+    {
+        RowsSeen?.Add((title, null));
+        CardTitle(icon, title, help);
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - SwitchSize.X);
+        return Switch($"##{title}", ref on);
+    }
 
     /// <summary> A title above a group of things: an icon in pink and the words. </summary>
     public static void Heading(FontAwesomeIcon icon, string title)
@@ -654,6 +702,71 @@ internal static class Ui
         ImGui.PopID();
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(new Vector2(width, height));
+        return selected;
+    }
+
+    /// <summary> How wide <see cref="ChoicePill"/> is for these choices. </summary>
+    public static float ChoicePillWidth(ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons)
+    {
+        var width = 0f;
+        for (var i = 0; i < labels.Length; i++)
+            width += ChoicePillPart(labels[i], icons[i]);
+        return width + 4f * S;
+    }
+
+    private const float ChoicePillIcon = 0.8f;
+
+    private static float ChoicePillPart(string label, FontAwesomeIcon icon) => ImGui.CalcTextSize(label).X + IconSize(icon).X * ChoicePillIcon + 5f * S + 18f * S;
+
+    /// <summary> A small switch of two or more choices, as high as <see cref="Switch"/>: a rounded bar sized to its words, the picked one lit. </summary>
+    public static int ChoicePill(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons, Vector4 colour, string? tooltip = null)
+    {
+        var box = ImGui.GetFrameHeight();
+        var height = MathF.Min(box, SwitchSize.Y);
+        var size = new Vector2(ChoicePillWidth(labels, icons), height);
+        var corner = ImGui.GetCursorScreenPos();
+        var min = corner + new Vector2(0f, (box - height) * 0.5f);
+        var list = ImGui.GetWindowDrawList();
+        var inset = 2f * S;
+        var rounding = height * 0.5f;
+        list.AddRectFilled(min, min + size, Theme.U32(Theme.Raised), rounding);
+        list.AddRect(min, min + size, Theme.U32(Theme.Line), rounding, ImDrawFlags.None, S);
+
+        ImGui.PushID(id);
+        var from = min.X + inset;
+        var anyHovered = false;
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var each = ChoicePillPart(labels[i], icons[i]);
+            var partMin = new Vector2(from, min.Y);
+            from += each;
+            ImGui.SetCursorScreenPos(new Vector2(from - each, corner.Y));
+            if (ImGui.InvisibleButton(labels[i], new Vector2(each, box)))
+                selected = i;
+            var hovered = ImGui.IsItemHovered();
+            anyHovered |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
+            var on = selected == i;
+
+            var boxMin = partMin + new Vector2(0f, inset);
+            var boxMax = partMin + new Vector2(each, height - inset);
+            if (on)
+                list.AddRectFilled(boxMin, boxMax, Theme.U32(colour, hovered ? 1f : 0.88f), (height - inset * 2f) * 0.5f);
+            else if (hovered)
+                list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.RaisedHover), (height - inset * 2f) * 0.5f);
+
+            var textSize = ImGui.CalcTextSize(labels[i]);
+            var iconWidth = IconSize(icons[i]).X * ChoicePillIcon;
+            var x = partMin.X + 9f * S;
+            var middle = min.Y + height * 0.5f;
+            IconAt(list, icons[i], new Vector2(x + iconWidth * 0.5f, middle), Theme.U32(on ? Theme.Knob : hovered ? Theme.Muted : Theme.Faint), ChoicePillIcon);
+            list.AddText(new Vector2(MathF.Round(x + iconWidth + 5f * S), MathF.Round(middle - textSize.Y * 0.5f)), Theme.U32(on ? Theme.Knob : hovered ? Theme.Text : Theme.Muted), labels[i]);
+        }
+
+        ImGui.PopID();
+        ImGui.SetCursorScreenPos(corner);
+        ImGui.Dummy(new Vector2(size.X, box));
+        if (tooltip != null && anyHovered)
+            Tooltip(tooltip);
         return selected;
     }
 

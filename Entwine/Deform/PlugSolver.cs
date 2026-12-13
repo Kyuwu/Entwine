@@ -58,6 +58,12 @@ internal struct SocketTarget
 
     /// <summary> How far beside the socket's spot the chain may cross the entrance, as half the opening's width, in the same units as the bones. 0. </summary>
     public float Opening;
+
+    /// <summary> The way in is narrow right from the opening, as a mouth is: what is too thick for the room inside is made thinner sooner. </summary>
+    public bool NarrowSoon;
+
+    /// <summary> The chain is shown this thin where it passes the opening's edge, against how thick it is (0 or 1: as it is), and how far along the chain from its first bone that is, in the same units as the bones. </summary>
+    public float Squeeze, SqueezeAt;
 }
 
 /// <summary> Bends a chain of bones along a smooth curve from its first bone to a socket, and reports how deep it reaches in. </summary>
@@ -94,6 +100,13 @@ internal sealed class PlugSolver
 
     /// <summary> In a tube, in opening half widths along the way in: how far in nothing is placed closer together, and by where a way in that begins beside the tube has come into it. </summary>
     private const float LeadIn = 3f, ThinFrom = 1f, ThinFull = 3f;
+
+    /// <summary> The same two for a way in that is narrow right from its opening (see <see cref="SocketTarget.NarrowSoon"/>). </summary>
+    private const float ThinSoonFrom = 0.3f, ThinSoonFull = 2.3f;
+
+    /// <summary> In a way in that narrow, a bone is as thin as the tube asks sooner still: once the joint before it is this many opening half widths in. That comes over so many seconds and not over a distance, which a fast plug would pass in a frame (see <see cref="EaseThin"/>). </summary>
+    private const float ThinSoonest = 0.9f;
+    public const float ThinSoonTime = 0.06f;
 
     /// <summary> Of how far the body reaches from the tube's line, the chain's skin may use the first share; and a chain too thick for it is made as thin as the second. </summary>
     private const float TubeUse = 0.7f, ThinTo = 0.6f;
@@ -152,6 +165,27 @@ internal sealed class PlugSolver
     /// <summary> In a tube: how thick each bone was left across the chain against how thick it is. </summary>
     public readonly float[] Thinned = new float[MaxBones];
 
+    /// <summary> How near the skin of the neck it is in was found to be to each bone's line, in the chain's own units; 0 where that is not known. Set from outside; dropped by <see cref="EaseThin"/> with nothing solved. </summary>
+    public readonly float[] SkinNear = new float[MaxBones];
+
+    /// <summary> Of how near that skin is, the share the chain's skin may use. </summary>
+    private const float NearUse = 0.85f;
+
+    /// <summary> How much of what <see cref="ThinSoonest"/> asks each bone has by now, and how much it is to get. </summary>
+    private readonly float[] sooner = new float[MaxBones], soonerWant = new float[MaxBones];
+
+    /// <summary> Lets what <see cref="ThinSoonest"/> asks come and go over time: once a frame after <see cref="Solve"/>; with nothing solved it is dropped. </summary>
+    public void EaseThin(bool solved, float dt)
+    {
+        var step = dt > 0f ? dt / ThinSoonTime : 1f;
+        for (var i = 0; i < MaxBones; i++)
+        {
+            sooner[i] = solved ? sooner[i] + Math.Clamp(soonerWant[i] - sooner[i], -step, step) : 0f;
+            if (!solved)
+                SkinNear[i] = 0f;
+        }
+    }
+
     public Vector3 TipEnd { get; private set; }
 
     /// <summary> The bent bones, one per input bone. </summary>
@@ -204,6 +238,7 @@ internal sealed class PlugSolver
     private float near;
     private Vector3 acceptDir;
     private float opening;
+    private bool narrowSoon;
 
     /// <summary> The first part of <see cref="Solve"/> on its own: how long the chain is. </summary>
     public bool Assess(ReadOnlySpan<Xform> rest, in SocketTarget socket, in PlugSettings settings)
@@ -227,6 +262,7 @@ internal sealed class PlugSolver
         Room = 0f;
         Short = 1f;
         Thin = 1f;
+        Array.Fill(Thinned, 1f);
         tubed = false;
 
         var n = rest.Length;
@@ -291,6 +327,7 @@ internal sealed class PlugSolver
 
         acceptDir = socket.HasAccept && socket.Accept.LengthSquared() > 1e-8f ? Vector3.Normalize(socket.Accept) : Vector3.Zero;
         opening = socket.Opening > 1e-6f ? socket.Opening : OpeningShare * length;
+        narrowSoon = socket.NarrowSoon;
         Through = ThroughOpening(rest, socket.Pos, restEnd);
 
         var upAt = acceptDir != Vector3.Zero ? 1f - DeformMath.SmoothStep(opening, ThroughNone * opening, -Vector3.Dot(root - socket.Pos, acceptDir)) : 0f;
@@ -441,6 +478,13 @@ internal sealed class PlugSolver
                 holdOwn[i] = Vector3.Distance(placed[i], holdAt[i]);
             ThinInTube(rest, n, settings.SkinRadius, pathLength, socket.Pos);
         }
+        else
+        {
+            for (var i = 0; i < n; i++)
+                (Thinned[i], soonerWant[i]) = (1f, 0f);
+        }
+
+        SqueezeAtEdge(n, socket.Squeeze, socket.SqueezeAt);
 
         if (BendLimited)
         {
@@ -475,7 +519,7 @@ internal sealed class PlugSolver
                     }
                 }
 
-                if (tubed && Thinned[i] < 1f)
+                if (Thinned[i] < 1f)
                 {
                     var thin = Thinned[i];
                     switch (lengthAxis[i])
@@ -1068,17 +1112,18 @@ internal sealed class PlugSolver
     private void ThinInTube(ReadOnlySpan<Xform> rest, int n, float radius, float entrance, Vector3 spot)
     {
         var thinnest = 1f;
+        var (thinFrom, thinFull) = narrowSoon ? (ThinSoonFrom, ThinSoonFull) : (ThinFrom, ThinFull);
         var known = radius > 0f && float.IsFinite(radius);
         var along = 0f;
         var before = 0f;
         for (var i = 0; i < n; i++)
         {
-            Thinned[i] = 1f;
+            (Thinned[i], soonerWant[i]) = (1f, 0f);
             var into = AlongInTube(along * Stretch, entrance) - entrance;
 
             var from = i == 0 ? along * Stretch - entrance : before;
             var past = acceptDir != Vector3.Zero
-                ? MathF.Max(DeformMath.SmoothStep(0f, opening, Vector3.Dot(placed[Math.Max(i - 1, 0)] - spot, acceptDir)), DeformMath.SmoothStep(ThinFull * opening, 1.5f * ThinFull * opening, from))
+                ? MathF.Max(DeformMath.SmoothStep(0f, opening, Vector3.Dot(placed[Math.Max(i - 1, 0)] - spot, acceptDir)), DeformMath.SmoothStep(thinFull * opening, 1.5f * thinFull * opening, from))
                 : 1f;
             before = along * Stretch - entrance;
             along += restLength[i];
@@ -1088,12 +1133,44 @@ internal sealed class PlugSolver
                 continue;
 
             var room = MathF.Min(WidthAt(TubeAlong(into)), WidthAt(TubeAlong(next)));
-            var thin = 1f + (Fit(ThinTo * room / own) - 1f) * DeformMath.SmoothStep(ThinFrom * opening, ThinFull * opening, from) * past;
+            var share = DeformMath.SmoothStep(thinFrom * opening, thinFull * opening, from) * past;
+            if (narrowSoon)
+            {
+                soonerWant[i] = DeformMath.SmoothStep(thinFrom * opening, ThinSoonest * opening, from) * past;
+                share = MathF.Max(share, sooner[i]);
+            }
+
+            var fits = ThinTo * room;
+            if (narrowSoon && SkinNear[i] > 0f)
+                fits = MathF.Min(fits, NearUse * SkinNear[i]);
+
+            var thin = 1f + (Fit(fits / own) - 1f) * share;
             Thinned[i] = Math.Clamp(thin, 0.05f, 1f);
             thinnest = MathF.Min(thinnest, Thinned[i]);
         }
 
         Thin = thinnest;
+    }
+
+    /// <summary> A joint this many of its own pieces short of the edge is as thin as the edge asks; one this many short is not thinner at all. </summary>
+    private const float SqueezeNear = 0.8f, SqueezeFar = 2.2f;
+
+    /// <summary> No bone's skin at an opening's edge is left thicker than the edge lets it be, nor any further in; outside, the chain gets its own thickness back over a couple of pieces. </summary>
+    private void SqueezeAtEdge(int n, float squeeze, float at)
+    {
+        if (!(squeeze > 0f && squeeze < 1f) || !(at >= 0f))
+            return;
+
+        squeeze = Math.Clamp(squeeze, LinkEngine.MouthFitLeast, 1f);
+        var along = 0f;
+        for (var i = 0; i < n; i++)
+        {
+            var piece = MathF.Max(restLength[i] * Stretch, 1e-4f);
+            var share = DeformMath.SmoothStep(at - SqueezeFar * piece, at - SqueezeNear * piece, along);
+            Thinned[i] = MathF.Min(Thinned[i], 1f + (squeeze - 1f) * share);
+            Thin = MathF.Min(Thin, Thinned[i]);
+            along += piece;
+        }
     }
 
     /// <summary> True after a solve in a tube: <see cref="Held"/> has something to hold a bone to. </summary>

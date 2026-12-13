@@ -123,7 +123,7 @@ internal static partial class EnteringTests
 
         world.Run(120);
         var e = MouthOf(b).Enter;
-        var radius = LinkEngine.RadiusAtEntrance(a.Plugs[0], e.MouthAlong >= 0f ? e.MouthAlong : e.Outside, e.Girth);
+        var radius = LinkEngine.RadiusAtEntrance(a.Plugs[0], e.MouthAlong >= 0f ? e.MouthAlong : e.Outside, e.Girth) * e.MouthSqueeze;
         var (inner, clear, where, clearWhere) = LipsInto(a, face, radius);
         LipsCrossing(face, a.Plugs[0], out var crossing);
 
@@ -185,8 +185,8 @@ internal static partial class EnteringTests
         string Row(SealShot s) => $"{s.Girth:F1} {s.Label} ({Cm(s.Depth)} cm, radius {Mm(s.Radius)} mm): {Mm(s.Clear)} ({s.ClearWhere}) to {Mm(s.Inner)} ({s.Where})";
         var sealing = shots.Where(s => s.Girth <= 1.4f).ToList();
         t.Check($"mouth{FaceWord}, sealed: up to 1.4 thick, half and all the way in, the inside of every lip edge and corner over or under the plug rests on its skin "
-                + $"where it passes the lips, from 0.5 mm clear of it to 2 mm into it, in mm ({string.Join("; ", sealing.Select(Row))})",
-            sealing.All(s => s.Inner <= 0.002f && s.Clear >= -0.0005f));
+                + $"where it passes the lips, from 0.5 mm clear of it ({Mm(ThickClear)} mm for one over 4 cm across, where the jaw comes down) to 2 mm into it, in mm ({string.Join("; ", sealing.Select(Row))})",
+            sealing.All(s => s.Inner <= 0.002f && s.Clear >= (s.Radius > 0.02f ? -ThickClear : -0.0005f)));
         var wide = shots.Where(s => s.Girth > 1.4f).ToList();
         t.Check($"mouth{FaceWord}, sealed: 1.7 thick all the way in, wider than the mouth: the edges of both lips still rest on it, the corners go out as far as they go "
                 + $"({string.Join("; ", wide.Select(s => $"{Row(s)}; edges {Mm(s.EdgesClear)} to {Mm(s.EdgesInner)}"))})",

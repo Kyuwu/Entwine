@@ -98,6 +98,9 @@ internal sealed unsafe class Screen
 
     public void Release() => ImGui.GetIO().AddMouseButtonEvent(0, false);
 
+    /// <summary> Presses or lets go of the middle mouse button. </summary>
+    public void Middle(bool down) => ImGui.GetIO().AddMouseButtonEvent(2, down);
+
     /// <summary> Turns the mouse wheel with the mouse at a place. </summary>
     public void Wheel(Vector2 at, float amount)
     {

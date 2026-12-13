@@ -24,6 +24,7 @@ internal static class TouchDepthTests
         RealModels(t);
         OwnHands(t);
         PartnerHands(t);
+        Between(t);
         Glide(t);
         Placed(t);
         CurledHands(t);
@@ -384,6 +385,69 @@ internal static class TouchDepthTests
         using var two = FakeCharacter.Busty(new Vector3(x, 0f, apart), yaw);
         var (world, a, b) = Facing(one, two, null, truth, fps, give, outer);
         return Act(world, one, [one, two], [(a.Hands[Right], Ask(b, "Left side of the chest", kind, on))], new Posed(two, truth), fps);
+    }
+
+    /// <summary> What hands held toward the middle of the other's chest came to: how far each palm stood off the skin, how far apart their middles were, and where on its place the right one was. </summary>
+    private readonly record struct BetweenSeen(float OffRight, float OffLeft, float Apart, float Width, Vector2 On, float FromMiddle);
+
+    private static BetweenSeen BetweenScene(Truth? truth, float aside, bool both, Vector2 on)
+    {
+        using var one = FakeCharacter.Busty(Vector3.Zero, 0f, plain: true);
+        using var two = FakeCharacter.Busty(new Vector3(aside, 0f, aside > 0f ? 0.5f : 0.55f), 180f);
+        var (world, a, b) = Facing(one, two, null, truth, 60f, 1f, true);
+        var (right, left) = (a.Hands[Right], a.Hands[Left]);
+        var first = Ask(b, "Left side of the chest", ActKind.Hold, on);
+        var second = Ask(b, "Right side of the chest", ActKind.Hold, new Vector2(-on.X, on.Y));
+        (right.Asked, left.Asked) = (first, both ? second : null);
+        for (var frame = 0; frame < 150; frame++)
+        {
+            (first.Quiet, second.Quiet) = (0f, 0f);
+            world.Frame();
+        }
+
+        var (rb, lb) = (new HandBody(one, "r"), new HandBody(one, "l"));
+        var (rm, lm) = ((rb.Palm[0] + rb.Palm[1] + rb.Palm[2] + rb.Palm[3]) * 0.25f, (lb.Palm[0] + lb.Palm[1] + lb.Palm[2] + lb.Palm[3]) * 0.25f);
+        var posed = truth != null ? new Posed(two, truth) : null;
+        var map = new SkinMap();
+        world.Engine.BuildSkin(a, b, true, map);
+        var node = map.IndexOf(first.Spot);
+        var twin = map.Twin(node);
+        var from = 0f;
+        if (twin >= 0 && right.Act != null && map.At(node, right.Act.On) is { } point)
+            from = Vector3.Dot(point.At - (map.Nodes[node].At + map.Nodes[twin].At) * 0.5f, Vector3.Normalize(map.Nodes[node].At - map.Nodes[twin].At));
+        return new BetweenSeen(posed != null ? posed.Distance(rm) - rb.PalmRadius : 0f, posed != null && both ? posed.Distance(lm) - lb.PalmRadius : 0f, Vector3.Distance(rm, lm), LinkEngine.HandWidth(right),
+            right.Act?.On ?? new Vector2(float.NaN, float.NaN), from);
+    }
+
+    /// <summary> Toward the middle of a chest that stands out, a hand goes no further than it fits beside the other breast: it stays on the skin, and two hands lie side by side. </summary>
+    private static void Between(T t)
+    {
+        var toMiddle = new Vector2(-0.09f, 0f);
+        foreach (var truth in Truth.Both)
+        {
+            foreach (var aside in new[] { 0f, 0.2f })
+            {
+                foreach (var both in new[] { false, true })
+                {
+                    var seen = BetweenScene(truth, aside, both, toMiddle);
+                    var near = BetweenScene(truth, aside, both, new Vector2(-0.03f, 0f));
+                    var most = MathF.Max(near.OffRight, 0f) + 0.006f;
+                    t.Check($"between, {truth.Name}, {(both ? "both hands" : "one hand")}, the other {N(aside * 100f)} cm aside: asked 9 cm toward the middle the hand goes no nearer it than it fits ({Mm(seen.FromMiddle)} mm from it), "
+                            + $"and its palm is as near the skin there as further out ({Mm(seen.OffRight)} mm off at its middle, {Mm(near.OffRight)} at 3 cm in)"
+                            + (both ? $"; the two lie side by side ({Mm(seen.Apart)} mm between the palms' middles, a hand {Mm(seen.Width)} wide)" : string.Empty),
+                        seen.OffRight < most && (aside > 0f || seen.OffRight < 0.02f) && seen.FromMiddle > seen.Width * 0.5f && (!both || seen.Apart > seen.Width + 0.005f));
+                }
+            }
+        }
+
+        var asked = new Vector2(0.03f, 0.02f);
+        var away = BetweenScene(Truth.Rue, 0f, false, asked);
+        t.Check($"between: away from the middle a hand is where it was asked ({Mm(Vector2.Distance(away.On, asked))} mm from it)", Vector2.Distance(away.On, asked) < 1e-4f);
+
+        var flatOne = BetweenScene(null, 0f, false, toMiddle);
+        var flatBoth = BetweenScene(null, 0f, true, toMiddle);
+        t.Check($"between: on a chest that does not stand out one hand goes to the middle ({Mm(flatOne.FromMiddle)} mm from it), and two still lie side by side ({Mm(flatBoth.Apart)} mm between the palms' middles, a hand {Mm(flatBoth.Width)} wide)",
+            flatOne.FromMiddle < flatOne.Width * 0.5f && flatBoth.Apart > flatBoth.Width + 0.005f);
     }
 
     private static void PartnerHands(T t)

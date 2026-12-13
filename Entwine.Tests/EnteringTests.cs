@@ -42,7 +42,7 @@ internal static partial class EnteringTests
     }
 
     /// <summary> Where to put the other body so its front socket is this far in front of the plug's base. </summary>
-    private static Vector3 At(float distance) => new(0f, 0.05f, 0.05f + distance + 0.03f);
+    internal static Vector3 At(float distance) => new(0f, 0.05f, 0.05f + distance + 0.03f);
 
     /// <summary> Where to put the other body so its mouth is this far in front of the plug's base. </summary>
     private static Vector3 MouthAt(float distance) => new(0f, 0.85f - 1.42f, 0.05f + distance + 0.10f);
@@ -378,7 +378,11 @@ internal static partial class EnteringTests
                 ReferenceEquals(plug.Target, mouth) && plug.Depth > 0f && (tongue ? jaw is > 2f and < LinkEngine.JawMost * 0.6f : jaw > LinkEngine.JawMost * 0.45f && jaw < LinkEngine.JawMost * 1.05f)
                 && body.WorldNow("j_f_bero_03", 1).Y < SceneKit.Animated(body, "j_f_bero_03", 1).Y - 0.001f);
             var cheek = Vector3.Distance(body.Now("j_f_hoho_l", 1).Pos, body.Now("j_f_face", 1).Pos) - Vector3.Distance(body.Rest("j_f_hoho_l").Pos, body.Rest("j_f_face").Pos);
-            t.Check($"jaw: the rest of the face stays as it is with {who}", MathF.Abs(cheek) < 1e-5f);
+            if (tongue)
+                t.Check($"jaw: the rest of the face stays as it is with {who}", MathF.Abs(cheek) < 1e-5f);
+            else
+                t.Check($"jaw: with {who} in the mouth the cheeks are drawn in a little, as the mouth sucks on it ({MathF.Abs(cheek) * 1000f:F1} mm), no further than they go",
+                    MathF.Abs(cheek) > 1e-4f && MathF.Abs(cheek) < LinkEngine.CheekIn * 1.01f);
 
             if (tongue)
             {
@@ -476,9 +480,16 @@ internal static partial class EnteringTests
         world.Run(120);
         var mouth = b.Sockets.First(s => s.Setup.Template == PartTemplates.Mouth);
         var neck = body.Now("j_kubi");
-        t.Check($"throat: deep in the mouth ({a.Plugs[0].Depth * 100f:F0} cm), the throat swells ({neck.Scale}) and comes forward {-SceneKit.Off(body, "j_kubi").Z * 1000f:F1} mm, the head staying",
-            ReferenceEquals(a.Plugs[0].Target, mouth) && neck.Scale.X > 1.002f && -SceneKit.Off(body, "j_kubi").Z > 0f
+        var forward = -SceneKit.Off(body, "j_kubi").Z;
+        t.Check($"throat: deep in the mouth ({a.Plugs[0].Depth * 100f:F0} cm), the throat comes forward {forward * 1000f:F1} mm (7 at the most) and swells from front to back only ({neck.Scale}), the neck no wider",
+            ReferenceEquals(a.Plugs[0].Target, mouth) && neck.Scale.Z > 1.002f && neck.Scale.Z < 1.14f && neck.Scale.X == 1f && neck.Scale.Y == 1f && forward > 0.0005f && forward < 0.007f
             && world.Notes.Any(n => n.Contains("throat bulges (j_kubi)")));
+
+        mouth.Setup.BulgeSize = CharacterSetup.MaxBulgeSize;
+        world.Run(120);
+        var (most, mostScale) = (-SceneKit.Off(body, "j_kubi").Z, body.Now("j_kubi").Scale);
+        t.Check($"throat: with the bulge set as big as it goes it comes forward {most * 1000f:F1} mm and swells {mostScale.Z:F2}, no more than 7 mm and 1.14",
+            most >= forward && most < 0.007f && mostScale.Z < 1.14f && mostScale.X == 1f);
     }
 
     /// <summary> The other body goes back and forth so that the plug's base meets it once each time: between a little out and a little past the entrance. </summary>

@@ -10,10 +10,10 @@ using Entwine.Deform;
 namespace Entwine.Pairing;
 
 /// <summary> Something the user's own hand does, as it goes out to pairs: a pet, or a hold as it begins. </summary>
-internal readonly record struct LiveOut(int Local, bool Right, ActKind Kind, string Target, string Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Watched, int Strokes = 0);
+internal readonly record struct LiveOut(int Local, bool Right, ActKind Kind, string Target, string Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Watched, int Strokes = 0, bool Foot = false);
 
 /// <summary> Something a pair's hand does, as it came in: a pet or a hold, never a slap. </summary>
-internal readonly record struct LiveIn(string From, int Serial, bool Right, ActKind Kind, string Target, uint Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Ended, int Strokes = 0);
+internal readonly record struct LiveIn(string From, int Serial, bool Right, ActKind Kind, string Target, uint Place, Vector2 On, float Strength, Vector2 Way, Vector3 Pull, bool Ended, int Strokes = 0, bool Foot = false);
 
 /// <summary> What a pair's screen says of intimate mode, as it came in: whether it is on there, and its flow (the pace, and the climax if one is on). </summary>
 internal readonly record struct IntimateIn(string From, IntimateWire.Says Says, IntimateShared Flow, int Age, bool TheirsWinsTies);
@@ -83,11 +83,17 @@ internal sealed class PairLive
     private const int MaxShots = 8, MaxHolds = 2, MaxRecords = MaxShots + MaxHolds, RecordBytes = 30, HeaderBytes = 17;
     private const long LongAgo = long.MinValue / 2;
 
+    /// <summary> Added to a record's kind when a foot does it instead of a hand: versions from before feet do not know these kinds and leave them out. </summary>
+    public const byte FootKind = 8;
+
+    /// <summary> A record's kind as it would be for a hand; kinds that are no pet or hold stay as they are. </summary>
+    private static byte WithHand(byte kind) => kind is >= FootKind and <= FootKind + (byte)ActKind.Hold ? (byte)(kind - FootKind) : kind;
+
     private sealed class Sent
     {
         public uint Serial;
         public int Local;
-        public bool Right;
+        public bool Right, Foot;
         public ActKind Kind;
         public string Target = string.Empty;
         public uint Place;
@@ -335,14 +341,14 @@ internal sealed class PairLive
 
             var sent = new Sent
             {
-                Serial = nextSerial++, Local = act.Local, Right = act.Right, Kind = ActKinds.Played(act.Kind), Target = act.Target, Place = PairCrypto.PlaceTag(act.Place),
+                Serial = nextSerial++, Local = act.Local, Right = act.Right, Foot = act.Foot, Kind = ActKinds.Played(act.Kind), Target = act.Target, Place = PairCrypto.PlaceTag(act.Place),
                 On = act.On, Way = act.Way, Strength = act.Strength, Pull = act.Pull, Watched = act.Watched, Strokes = act.Strokes, At = ticks(),
             };
 
             if (sent.Kind == ActKind.Hold)
             {
-                var right = act.Right;
-                holds.RemoveAll(h => h.Right == right);
+                var (right, foot) = (act.Right, act.Foot);
+                holds.RemoveAll(h => h.Right == right && h.Foot == foot);
                 if (holds.Count >= MaxHolds)
                     holds.RemoveAt(0);
                 holds.Add(sent);
@@ -557,7 +563,7 @@ internal sealed class PairLive
 
                     var record = plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes);
                     BinaryPrimitives.WriteUInt32LittleEndian(record, sent.Serial);
-                    record[4] = (byte)sent.Kind;
+                    record[4] = (byte)((byte)sent.Kind | (sent.Foot ? FootKind : 0));
                     record[5] = (byte)(sent.Right ? 1 : 0);
                     BinaryPrimitives.WriteUInt32LittleEndian(record[6..], sent.Target == state.Identity ? 0u : PairCrypto.TargetTag(state.Secret, sent.Target));
                     BinaryPrimitives.WriteUInt32LittleEndian(record[10..], sent.Place);
@@ -914,7 +920,7 @@ internal sealed class PairLive
         {
             var record = content.Slice(HeaderBytes + i * RecordBytes, RecordBytes);
             var before = BinaryPrimitives.ReadUInt16LittleEndian(record[27..]);
-            if (record[4] != (byte)ActKind.Hold && BinaryPrimitives.ReadUInt32LittleEndian(record) > state.Highest && (long)age + before <= (long)Fresh.TotalMilliseconds)
+            if (WithHand(record[4]) != (byte)ActKind.Hold && BinaryPrimitives.ReadUInt32LittleEndian(record) > state.Highest && (long)age + before <= (long)Fresh.TotalMilliseconds)
                 longest = Math.Max(longest, before);
         }
 
@@ -944,17 +950,18 @@ internal sealed class PairLive
                 continue;
             }
 
-            if (record[4] > (byte)ActKind.Hold)
+            var withHand = WithHand(record[4]);
+            if (withHand > (byte)ActKind.Hold)
                 continue;
 
             if (!hearActs)
             {
-                if (record[4] != (byte)ActKind.Hold)
+                if (withHand != (byte)ActKind.Hold)
                     highest = Math.Max(highest, serial);
                 continue;
             }
 
-            var kind = ActKinds.Played((ActKind)record[4]);
+            var kind = ActKinds.Played((ActKind)withHand);
             var tag = BinaryPrimitives.ReadUInt32LittleEndian(record[6..]);
             var before = BinaryPrimitives.ReadUInt16LittleEndian(record[27..]);
             var target = tag == 0 ? myIdentity : Named(state, tag);
@@ -962,7 +969,7 @@ internal sealed class PairLive
                 new Vector2(BinaryPrimitives.ReadInt16LittleEndian(record[14..]) / 100_000f, BinaryPrimitives.ReadInt16LittleEndian(record[16..]) / 100_000f),
                 record[18] / 255f, new Vector2((sbyte)record[19] / 127f, (sbyte)record[20] / 127f),
                 new Vector3(BinaryPrimitives.ReadInt16LittleEndian(record[21..]) / 10_000f, BinaryPrimitives.ReadInt16LittleEndian(record[23..]) / 10_000f, BinaryPrimitives.ReadInt16LittleEndian(record[25..]) / 10_000f),
-                false, kind == ActKind.Tap ? record[29] : 0);
+                false, kind == ActKind.Tap ? record[29] : 0, withHand != record[4]);
 
             if (kind == ActKind.Hold)
             {

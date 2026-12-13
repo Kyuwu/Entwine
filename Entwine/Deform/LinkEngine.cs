@@ -66,6 +66,9 @@ internal sealed partial class PlugState
 
     /// <summary> This frame its bones were written thinner across than its animation has them, inside a body too narrow for it; and how thick each was left against how thick it is. </summary>
     public bool ThinnedNow;
+
+    /// <summary> How thin it was when the log last said so; 1: not said yet. </summary>
+    public float ThinNoted = 1f;
     public readonly float[] Thinned = new float[PlugSolver.MaxBones];
 
     public bool Solved;
@@ -393,6 +396,33 @@ internal sealed partial class HandState
 
     private string namedFor = "\0";
     public bool Standard, IsRight;
+
+    /// <summary> This limb is a leg: the game names its foot j_asi_d_r or j_asi_d_l, and the sole stands in for the palm. </summary>
+    public bool Foot;
+
+    /// <summary> For a foot: the short bone between the knee and the shin, which takes half the knee's bend, and how the animation has it. </summary>
+    public BoneRef Mid = BoneRef.None;
+    public Xform RestMid;
+    public string MidName = string.Empty;
+
+    /// <summary> For a foot: its leg as read this frame, and the leg's angles as last solved and as last shown (see LegSolve). </summary>
+    public LegFrame Leg;
+    public bool HasLeg;
+    public LegAngles LegSolved, LegShown;
+    public long LegStep = -10;
+
+    /// <summary> For a foot: the last point asked whether the sole gets to, and how far it stays from it, in metres. </summary>
+    public readonly FootReach[] Reached = new FootReach[64];
+    public int ReachedNext, LegReads;
+
+    /// <summary> For a foot: which way round its toes lie across what they are on. </summary>
+    public int ToeSign;
+
+    /// <summary> For a foot: its toes, as far as the body has bones for them, two to a toe. </summary>
+    public readonly BoneRef[] Toes = new BoneRef[10];
+    public readonly string[] ToeNames = new string[10];
+    public int ToeCount;
+    public float ToeCurl;
     public readonly string[] FingerNames = new string[15];
     public string TwistName = string.Empty;
 
@@ -410,6 +440,19 @@ internal sealed partial class HandState
 
         namedFor = end;
         Standard = end is "j_te_r" or "j_te_l";
+        Foot = end is "j_asi_d_r" or "j_asi_d_l";
+        MidName = Foot ? "j_asi_c" + end[^2..] : string.Empty;
+        if (Foot)
+        {
+            IsRight = end[^2..] == "_r";
+            string[] toes = ["oya", "hito", "naka", "kusu", "ko"];
+            for (var toe = 0; toe < 5; toe++)
+            {
+                ToeNames[toe * 2] = $"iv_asi_{toes[toe]}_a{end[^2..]}";
+                ToeNames[toe * 2 + 1] = $"iv_asi_{toes[toe]}_b{end[^2..]}";
+            }
+        }
+
         if (!Standard)
             return;
 
@@ -686,6 +729,10 @@ internal sealed partial class Member
     public readonly List<HandState> Hands = new();
     public readonly List<SpotState> Spots = new();
 
+    /// <summary> The two feet, as limbs that pet and hold like the hands; and hands and feet together, hands first. </summary>
+    public readonly List<HandState> Feet = new();
+    public readonly List<HandState> Limbs = new();
+
     public Member(CharacterSetup setup, string label)
     {
         Setup = setup;
@@ -707,6 +754,16 @@ internal sealed partial class Member
         Match(Setup.Spots, Spots, this, static state => state.Setup, static (state, setup) => state.Setup = setup,
             static (a, b) => SameText(a.Bone, b.Bone) && SameText(a.Toward, b.Toward) && SameText(a.Name, b.Name),
             static (owner, setup) => new SpotState(owner, setup));
+
+        if (Feet.Count == 0)
+        {
+            Feet.Add(new HandState(this, HandSetup.RightFoot()));
+            Feet.Add(new HandState(this, HandSetup.LeftFoot()));
+        }
+
+        Limbs.Clear();
+        Limbs.AddRange(Hands);
+        Limbs.AddRange(Feet);
     }
 
     /// <summary> Brings one list of working states in line with the setup's list of parts, in the same order. </summary>
@@ -1113,6 +1170,15 @@ internal sealed partial class LinkEngine
                 any |= hand.Weight > 0f || hand.Clear != Vector3.Zero;
             }
 
+            foreach (var foot in member.Feet)
+            {
+                if (foot.Act != null)
+                    UpdateAct(foot, blendTime, dt);
+                foot.Use = Moving(foot);
+                RememberShown(foot);
+                any |= foot.Weight > 0f;
+            }
+
             any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active || member.Climax.Shows || member.React.Peak > 0f;
         }
 
@@ -1161,6 +1227,18 @@ internal sealed partial class LinkEngine
             {
                 var reach = Vector3.Distance(hand.RestUpper.Pos, hand.RestLower.Pos) + Vector3.Distance(hand.RestLower.Pos, hand.RestEnd.Pos);
                 Note?.Invoke($"{member.Label}: hand \"{hand.Setup.Name}\" found, arm {reach * editor!.WorldPerModel * 100f:F1} cm from shoulder to wrist; {DescribePalm(hand, editor)}");
+            }
+        }
+
+        foreach (var foot in member.Feet)
+        {
+            var was = foot.Found;
+            ReadHand(foot, ready ? editor : null);
+            if (member.IsLocal && foot.Found && !was)
+            {
+                Note?.Invoke(foot.HasPalm
+                    ? FormattableString.Invariant($"{member.Label}: \"{foot.Setup.Name}\" found, leg {foot.ReachWorld * 100f:F1} cm from hip to sole, foot {foot.PalmLength * 100f:F1} cm from ankle to toes; sole check (positive agrees): faces down {-foot.PalmModel.Y:+0.00;-0.00}, toes to the front {foot.FingersModel.Z:+0.00;-0.00}")
+                    : $"{member.Label}: \"{foot.Setup.Name}\" found, but its sole could not be made out: it takes no part");
             }
         }
 
@@ -1543,7 +1621,7 @@ internal sealed partial class LinkEngine
 
         var head = nearest >= neck;
         var wide = Measured(socket.Owner, TrunkGuess, thighs: false) * editor.WorldPerModel;
-        var neckWide = TubeNeck * trunkLength;
+        var neckWide = TubeNeck * trunkLength * (head ? 1f + ThroatRoom * Math.Clamp(socket.Enter.Bulge, 0f, CharacterSetup.MaxBulgeSize) : 1f);
         Span<float> trunkWide = stackalloc float[TrunkBones.Length];
         for (var i = 0; i < bones; i++)
             trunkWide[i] = head || i >= neck ? neckWide : wide;
@@ -1709,6 +1787,9 @@ internal sealed partial class LinkEngine
 
         var size = socket.Owner.Editor is { Ready: true } bodyEditor ? bodyEditor.WorldPerModel : 1f;
         target.Opening = SocketOpening * size / MathF.Max(editor.WorldPerModel, 1e-4f);
+        target.NarrowSoon = InThroat(socket);
+        if (socket.Enter.MouthSqueeze < 1f && socket.Enter.MouthAlong >= 0f && ReferenceEquals(socket.Enter.Plug, plug))
+            (target.Squeeze, target.SqueezeAt) = (socket.Enter.MouthSqueeze, socket.Enter.MouthAlong / MathF.Max(editor.WorldPerModel, 1e-4f));
 
         var way = socket.Setup.WayIn;
 
@@ -1972,6 +2053,7 @@ internal sealed partial class LinkEngine
         }
 
         var solver = plug.Solver;
+        solver.EaseThin(solved, dt);
         var engage = solved ? solver.Engage : 0f;
         var desired = want && solved && ReferenceEquals(active, best) ? engage : 0f;
 
@@ -1986,6 +2068,7 @@ internal sealed partial class LinkEngine
         if (!solved)
         {
             plug.DepthFraction = plug.Depth = 0f;
+            plug.ThinNoted = 1f;
             plug.InsideMemory = MathF.Max(0f, plug.InsideMemory - dt / 0.6f);
             if (plug.FreeShown)
                 WriteChain(plug, 0f);
@@ -1999,6 +2082,7 @@ internal sealed partial class LinkEngine
 
         if (plug.Weight > 0f || plug.FreeShown)
             WriteChain(plug, plug.Weight);
+        NoteThin(plug, active);
 
         var amount = active.Setup.Kind == SocketKind.Ring
             ? DeformMath.SmoothStep(0f, 0.08f * solver.Length, solver.Depth) * plug.Weight
@@ -2011,6 +2095,18 @@ internal sealed partial class LinkEngine
         }
 
         Status(plug, active, depthFraction);
+    }
+
+    /// <summary> Says in the log that a plug is made thinner inside a body too narrow for it, again each time it gets a tenth thinner. </summary>
+    private void NoteThin(PlugState plug, SocketState socket)
+    {
+        if (plug.Weight <= 0f)
+            plug.ThinNoted = 1f;
+        if (!plug.ThinnedNow || plug.Weight < 0.9f || plug.Solver.Thin > plug.ThinNoted - 0.1f)
+            return;
+
+        plug.ThinNoted = plug.Solver.Thin;
+        Note?.Invoke($"{plug.Owner.Label} \"{plug.Setup.Name}\": inside {socket.Owner.Label} \"{socket.Setup.Name}\" there is less room than it is thick, so it is shown {plug.Solver.Thin * 100f:F0} % as thick at its thinnest");
     }
 
     /// <summary> For the window and the overlay: how the plug is in its socket this frame, as solved and written. </summary>
@@ -2161,6 +2257,7 @@ internal sealed partial class LinkEngine
         var settings = SettingsFor(plug);
         settings.SkinRadius = SkinRadius(plug);
         var solved = plug.Solver.Solve(plug.Rest.AsSpan(0, plug.Count), TargetFor(plug, target, aim, inside: true), settings);
+        plug.Solver.EaseThin(solved, dt);
         plug.Solved = solved;
         plug.Engage = solved ? plug.Solver.Engage : 0f;
         if (!solved)
@@ -2215,7 +2312,7 @@ internal sealed partial class LinkEngine
         var free = plug.FreeShown;
         var solver = plug.Solver;
         var hold = weight > 0f ? HoldInTube(plug, weight) : 0f;
-        var thinned = weight > 0f && solver.Tubed && solver.Thin < 1f;
+        var thinned = weight > 0f && solver.Thin < 1f;
         plug.ThinnedNow = thinned;
         for (var i = 0; i < plug.Count; i++)
         {
@@ -2346,6 +2443,7 @@ internal sealed partial class LinkEngine
         hand.NotOnBody = false;
         hand.Holding = false;
         hand.HasPalm = false;
+        hand.PrepareNames();
 
         if (editor == null)
         {
@@ -2400,7 +2498,11 @@ internal sealed partial class LinkEngine
         }
 
         hand.GripModel = hand.RestEnd.Pos;
-        if (!string.IsNullOrWhiteSpace(setup.Grip))
+        if (hand.Foot)
+        {
+            ReadSole(hand, editor);
+        }
+        else if (!string.IsNullOrWhiteSpace(setup.Grip))
         {
             var grip = editor.Find(setup.Grip);
             if (grip.Valid && editor.TryGet(grip, out var gripBone))
@@ -2426,13 +2528,66 @@ internal sealed partial class LinkEngine
         hand.ShoulderWorld = editor.ToWorld(hand.RestUpper.Pos);
         hand.ReachWorld = straight * editor.WorldPerModel;
 
-        ReadPalm(hand, editor);
+        if (!hand.Foot)
+            ReadPalm(hand, editor);
 
         if (hand.HasPalm && setup.FacePalms && along > 0f)
             hand.ReachWorld = (straight - along * 0.3f) * editor.WorldPerModel;
 
+        hand.HasLeg = hand.Foot && hand.HasPalm && ReadLeg(hand, editor);
+
         hand.Found = true;
         hand.Problem = string.Empty;
+    }
+
+    /// <summary> Where the sole is under the toes' bone, as a share of the way from the ankle to that bone; and how far from the ankle toward the toes the middle of the arch is, as a share of that way along the ground. </summary>
+    private const float SoleUnderToes = 0.12f, ArchShare = 0.4f;
+
+    /// <summary> How wide a foot is across its arch, as a share of the way from its ankle to its toes' bone. </summary>
+    public const float FootWidthShare = 0.6f;
+
+    /// <summary> For a foot: where the middle of its sole is and which way the sole faces and the toes point, from how the foot is turned against the skeleton's own pose, in which it stands flat with the toes to the front. </summary>
+    private static void ReadSole(HandState foot, PoseEditor editor)
+    {
+        Array.Clear(foot.FingerJoints);
+        (foot.Twist, foot.Mid, foot.ToeCount) = (BoneRef.None, BoneRef.None, 0);
+
+        var mid = editor.Find(foot.MidName);
+        if (mid.Valid && mid.Partial == foot.Lower.Partial && editor.IsDescendant(mid.Partial, mid.Index, foot.Lower.Index)
+            && editor.IsDescendant(mid.Partial, foot.End.Index, mid.Index) && editor.TryGet(mid, out foot.RestMid))
+            foot.Mid = mid;
+
+        var toes = editor.Find(foot.Setup.Grip);
+        if (!toes.Valid || !editor.TryGet(toes, out var toeBone))
+            return;
+
+        var atRest = editor.TryGetRestModelTurn(foot.End, out var rest) ? rest : Quaternion.Identity;
+        var turned = Quaternion.Normalize(foot.RestEnd.Rot * Quaternion.Conjugate(atRest));
+        var toToes = Vector3.Transform(toeBone.Pos - foot.RestEnd.Pos, Quaternion.Conjugate(turned));
+        var length = toToes.Length();
+        var level = new Vector3(toToes.X, 0f, toToes.Z);
+        if (length < 1e-4f || level.Length() < 0.2f * length || !float.IsFinite(length))
+            return;
+
+        var forward = Vector3.Normalize(level);
+        var sole = forward * (ArchShare * level.Length()) - Vector3.UnitY * (SoleUnderToes * length - toToes.Y);
+        foot.GripModel = foot.RestEnd.Pos + Vector3.Transform(sole, turned);
+        foot.PalmModel = Vector3.Transform(-Vector3.UnitY, turned);
+        foot.FingersModel = Vector3.Transform(forward, turned);
+        foot.PalmWorld = editor.DirectionToWorld(foot.PalmModel);
+        foot.ForearmWorld = editor.DirectionToWorld(Vector3.Normalize(foot.RestEnd.Pos - foot.RestLower.Pos));
+        foot.PalmLength = length * editor.WorldPerModel;
+        foot.HasPalm = true;
+
+        if (foot.Act == null)
+            return;
+
+        foreach (var name in foot.ToeNames)
+        {
+            var bone = editor.Find(name);
+            if (bone.Valid && bone.Partial == foot.End.Partial && editor.IsDescendant(bone.Partial, bone.Index, foot.End.Index))
+                foot.Toes[foot.ToeCount++] = bone;
+        }
     }
 
     /// <summary> Works out which way the palm faces and finds the finger bones, for the game's own hands. </summary>
@@ -2622,6 +2777,8 @@ internal sealed partial class LinkEngine
     /// <summary> The other of the game's two arms on the same body, when it could be read this frame. </summary>
     private static HandState? OtherArm(HandState hand)
     {
+        if (hand.Foot)
+            return OtherFoot(hand);
         if (!hand.Standard)
             return null;
 
@@ -5586,7 +5743,7 @@ internal sealed partial class LinkEngine
 
     /// <summary> The side a hand goes round its own shoulder on when either way would do (see <see cref="RoundWay"/>). </summary>
     private static Vector3 RoundSide(HandState hand, PoseEditor editor)
-        => editor.DirectionToWorld(new Vector3(hand.IsRight ? -0.25f : 0.25f, 0.5f, 1f));
+        => editor.DirectionToWorld(new Vector3(hand.IsRight ? -0.25f : 0.25f, hand.Foot ? 0.2f : 0.5f, 1f));
 
     /// <summary> How long the whole way <see cref="Round"/> goes from one point to the other is, measured over a few pieces. </summary>
     private static float RoundLength(Vector3 centre, Vector3 from, Vector3 to, float near, Vector3 side)
@@ -6763,6 +6920,9 @@ internal sealed partial class LinkEngine
     /// <summary> Bends the arm so the grip point lands on a target, and turns the hand as <see cref="SolveArm"/> says. </summary>
     private static float WriteArm(HandState hand, Vector3 gripTarget, Vector3 palmTarget, Vector3 fingersTarget, bool facing, float weight, long step, float dt, Vector3 sideHint = default, bool softReach = false, in SkinLie lie = default, bool forHold = false, in ArmRoom room = default)
     {
+        if (hand.Foot)
+            return WriteLeg(hand, gripTarget, palmTarget, fingersTarget, facing, weight, step, dt);
+
         var editor = hand.Owner.Editor!;
         var shoulder = hand.RestUpper.Pos;
         var elbow = hand.RestLower.Pos;
@@ -7143,6 +7303,7 @@ internal sealed partial class LinkEngine
         {
             (hand.FingerShare, hand.FingerGrip, hand.FingerGripSpeed) = (0f, grip, 0f);
             (hand.FingerOff, was) = (off, off);
+            hand.TwoIn = TwoInNext(hand, dt);
         }
         else if (hand.FingerStep < stepCount)
         {
@@ -7154,6 +7315,8 @@ internal sealed partial class LinkEngine
 
         if (hand.FingerStep < stepCount)
         {
+            if (hand.FingerStep >= stepCount - 1)
+                hand.TwoIn = TwoInNext(hand, dt);
             var pace = FingerShareRate * MathF.Max(dt, 0f);
             hand.FingerShare = Math.Clamp(hand.FingerShare + Math.Clamp(Math.Clamp(share, 0f, 1f) - hand.FingerShare, -pace, pace), 0f, 1f);
             if (atOnce)
@@ -7175,6 +7338,8 @@ internal sealed partial class LinkEngine
             ref readonly var one = ref rest[finger];
             var isThumb = finger == HandState.Thumb;
             var by = isThumb ? 0f : hand.FingerGrip * one.Takes;
+            var two = finger is HandState.Middle or HandState.Ring ? hand.TwoIn : 0f;
+            var twoShape = one.Joints >= 3 ? HandShape.TwoIn : HandShape.TwoInShort;
             var (angle, away) = (0f, Quaternion.CreateFromAxisAngle(one.Away, isThumb ? hand.FingerOff.X : hand.FingerOff.Y));
             var (posedBefore, shownBefore, at) = (one.Parent, one.Parent, one.Base);
             for (var k = 0; k < one.Joints; k++)
@@ -7183,7 +7348,7 @@ internal sealed partial class LinkEngine
                 if (!editor.TryGet(bone, out var now))
                     break;
 
-                angle += shape[Math.Min(k, shape.Length - 1)] * by * DeformMath.RadiansPerDegree;
+                angle += (shape[Math.Min(k, shape.Length - 1)] * by + twoShape[Math.Min(k, twoShape.Length - 1)] * two) * DeformMath.RadiansPerDegree;
                 var posed = Quaternion.Normalize(away * Quaternion.CreateFromAxisAngle(one.Hinge, angle) * one.Straight[k]);
                 var shown = Quaternion.Normalize(shownBefore * Quaternion.Slerp(one.Animated[k], Quaternion.Normalize(Quaternion.Conjugate(posedBefore) * posed), hand.FingerShare));
                 if (k > 0)

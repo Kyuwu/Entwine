@@ -35,6 +35,7 @@ internal sealed unsafe class SkinReader
 
         /// <summary> What was last written to the log about it: the same again is not written again. </summary>
         public string Said = string.Empty;
+
     }
 
     private readonly record struct Ready(Member Member, Watch Watch, SurfaceJob Job, string Who, int ObjectIndex);
@@ -44,6 +45,7 @@ internal sealed unsafe class SkinReader
     private readonly List<Ready> ready = new();
     private readonly List<Member> gone = new();
     private readonly SkinFiles files = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Member, (SurfaceJob Job, string? Table)> shown = new();
 
     /// <summary> Before a look at the scene. </summary>
     public void Begin()
@@ -173,6 +175,9 @@ internal sealed unsafe class SkinReader
         ready.Add(new Ready(member, watch, job, who, actor->ObjectIndex));
     }
 
+    /// <summary> What a character showed when it was last set to be measured: its models, and the reshaping table of a mod if its collection has one. Null where it was never measured. </summary>
+    public (SurfaceJob Job, string? Table)? Shown(Member member) => shown.TryGetValue(member, out var last) ? last : null;
+
     /// <summary> After a look at the scene, with the scene no longer held: asks Penumbra which of the game's files each gathered file stands in for (another plugin is never asked while the scene is held), and sets the measuring off on a thread of its own. </summary>
     public void Launch()
     {
@@ -187,6 +192,7 @@ internal sealed unsafe class SkinReader
         {
             watches[member].Serial++;
             watches.Remove(member);
+            shown.TryRemove(member, out _);
             member.Surface = null;
         }
 
@@ -204,6 +210,7 @@ internal sealed unsafe class SkinReader
             }
 
             var table = TableFor(index);
+            shown[member] = (job, table);
 
             watch.Busy = true;
             var serial = ++watch.Serial;

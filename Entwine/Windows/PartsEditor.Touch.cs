@@ -320,6 +320,12 @@ internal sealed partial class PartsEditor
             }
         }
 
+        foreach (var foot in runtime.Feet)
+        {
+            if (foot.Act is { } act)
+                nowAct.Add((foot.Setup.Name, $"{act.Target.Label}'s {act.Spot.Setup.Name.ToLowerInvariant()}"));
+        }
+
         return hugged;
     }
 
@@ -497,7 +503,7 @@ internal sealed partial class PartsEditor
         "Hands only go where the other person allows. They pick places on their Touch card, under \"Where others may touch me\".";
 
     /// <summary> The left part of one row: its number in the order, filled in while it has a hand. </summary>
-    private void OrderRow(int rank, string label, string tip, bool on, bool active, string status, Vector4 colour, float statusEnd, string? statusTip = null, bool sub = false)
+    private void OrderRow(int rank, string label, string tip, bool on, bool active, string status, Vector4 colour, float statusEnd, string? statusTip = null, bool sub = false, bool chained = false)
     {
         var start = ImGui.GetCursorPosX();
         var frame = ImGui.GetFrameHeight();
@@ -508,15 +514,16 @@ internal sealed partial class PartsEditor
             Ui.Tooltip(OrderHelp);
 
         var list = ImGui.GetWindowDrawList();
-        var centre = corner + new Vector2(side * 0.5f, frame * 0.5f);
+        var centre = Ui.Crisp(corner + new Vector2(side * 0.5f, frame * 0.5f));
         var radius = 8.5f * S;
         var accent = Theme.Blend(0.5f);
         if (sub)
         {
             var ink = Theme.U32(Theme.Faint, 0.8f);
-            var above = corner.Y - ImGui.GetStyle().ItemSpacing.Y - (frame * 0.5f - radius * 0.75f);
-            list.AddLine(new Vector2(centre.X, above), centre, ink, 1.3f * S);
-            list.AddLine(centre, centre + new Vector2(radius, 0f), ink, 1.3f * S);
+            var thick = 1.3f * S;
+            var above = Ui.Crisp(corner - new Vector2(0f, ImGui.GetStyle().ItemSpacing.Y + frame * 0.5f)).Y + (chained ? 0f : radius * 0.75f - 0.5f * S);
+            Ui.Line(list, new Vector2(centre.X, above), new Vector2(centre.X, centre.Y + thick * 0.5f), ink, thick);
+            Ui.Line(list, centre, centre + new Vector2(radius, 0f), ink, thick);
         }
         else if (active)
             list.AddCircleFilled(centre, radius * 0.75f, Theme.U32(accent), 20);
@@ -595,6 +602,11 @@ internal sealed partial class PartsEditor
         public bool Lit;
         public bool Pressable;
         public bool On;
+
+        /// <summary> A row with a choice instead of a switch: where its right edge is, what it shows, and whether it is greyed. </summary>
+        public float RightX = float.NaN;
+        public string Choice = string.Empty;
+        public bool Greyed;
     }
 
     private static void SeenButton(bool lit, bool pressable)
@@ -615,11 +627,13 @@ internal sealed partial class PartsEditor
         var both = KeyWords[Math.Clamp(Config.ActBothKey, 0, KeyWords.Length - 1)];
         var statusEnd = mine ? buttonX : switchX + Ui.SwitchSize.X;
 
-        var how = Config.ActKey > 0 ? $"hold {one}, click someone" : Config.ActBothKey > 0 ? $"hold {both}, click someone" : "press the fist button";
+        var feet = Config.TouchWithFeet;
+        var click = feet ? "click with a foot" : "click someone";
+        var how = Config.ActKey > 0 ? $"hold {one}, {click}" : Config.ActBothKey > 0 ? $"hold {both}, {click}" : "press the fist button";
         var (text, colour) = nowAct.Count > 0 ? (Line(nowAct, "on"), Theme.Blend(0.5f))
             : !on ? (mine ? string.Empty : "off", Theme.Faint)
             : !mine ? ("when its player does", Theme.Muted)
-            : acts.KeepOn ? (acts.Status.Length > 0 ? acts.Status : "click on someone", Theme.Blue)
+            : acts.KeepOn ? (acts.Status.Length > 0 ? acts.Status : feet ? "click with a foot" : "click on someone", Theme.Blue)
             : (how, Theme.Muted);
         OrderRow(rank, "Pet and hold",
             mine
@@ -647,6 +661,7 @@ internal sealed partial class PartsEditor
         }
 
         GuideMarks.Row("touch-acts", rowTop);
+        DrawLimbRow(on, statusEnd);
         if (on)
             DrawSelfRow(setup, switchX, statusEnd);
 
@@ -660,6 +675,45 @@ internal sealed partial class PartsEditor
 
     /// <summary> The name of the row under Pet and hold for the user's own body. </summary>
     internal const string SelfRowLabel = "Touch myself";
+
+    /// <summary> The name of the row under Pet and hold that picks hands or feet, and the switch for feet among the places. </summary>
+    internal const string LimbRowLabel = "Touch with", FeetChipLabel = "Feet too";
+
+    /// <summary> For the checks: how the switch for feet among the places stood. </summary>
+    internal static bool? FeetChipSeen { get; private set; }
+
+    private static readonly string[] LimbNames = ["Hands", "Feet"];
+    private static readonly FontAwesomeIcon[] LimbIcons = [FontAwesomeIcon.HandPaper, FontAwesomeIcon.ShoePrints];
+
+    /// <summary> Under Pet and hold, on the user's own card: whether a click pets and holds with the hands or the feet. </summary>
+    private void DrawLimbRow(bool on, float statusEnd)
+    {
+        var one = Config.ActKey > 0 ? KeyWords[Math.Clamp(Config.ActKey, 0, KeyWords.Length - 1)] : null;
+        var both = Config.ActBothKey > 0 ? KeyWords[Math.Clamp(Config.ActBothKey, 0, KeyWords.Length - 1)] : null;
+        var tip = "Hands: clicks pet and hold with your hands.\n"
+                  + "Feet: with your feet. Left button: left foot. Right button: right foot."
+                  + (both != null ? $" {both}: both feet." : string.Empty) + " A foot only goes as far as its leg: sit or lie close.\n"
+                  + (Config.AdultContent ? "On a penis one foot strokes it." + (both != null ? $" With {both}, both feet take it between them." : string.Empty) + "\n" : string.Empty)
+                  + "Also /entwine feet, a key (Settings, Keys), or a middle click while "
+                  + (one != null ? $"you hold {one} or Keep on is on." : "Keep on is on.");
+        var width = Ui.ChoicePillWidth(LimbNames, LimbIcons);
+        var pillX = ImGui.GetContentRegionMax().X - width;
+        OrderRow(0, LimbRowLabel, tip, on, false, string.Empty, Theme.Faint, MathF.Min(statusEnd, pillX), sub: true);
+        ImGui.SameLine(pillX);
+        ImGui.BeginDisabled(!on);
+        var feet = Config.TouchWithFeet;
+        var picked = Ui.ChoicePill("limbs", feet ? 1 : 0, LimbNames, LimbIcons, Theme.Blend(0.5f), tip);
+        ImGui.EndDisabled();
+        if (TouchRowsSeen is [.., var row])
+            (row.RightX, row.Choice, row.Greyed) = (ImGui.GetItemRectMax().X, LimbNames[picked], !on);
+        if (picked == 1 == feet)
+            return;
+
+        plugin.Acts.Stop();
+        Config.TouchWithFeet = picked == 1;
+        Config.Save();
+        FileLog.Write($"clicks use {(picked == 1 ? "feet" : "hands")} by the Touch tab");
+    }
 
     /// <summary> Under Pet and hold while the mailbox is too old for live boxes. </summary>
     private const string OldMailboxNote = "Your pairs don't see you pet and hold them: your mailbox is too old for it. It still works on your screen.";
@@ -678,7 +732,7 @@ internal sealed partial class PartsEditor
         var (text, colour, tip) = !on ? (string.Empty, Theme.Faint, (string?)null)
             : !places ? ("no places yet", Theme.Warn, "Your places are the ones under \"Where others may touch me\". Switched off there, they still work for you.")
             : ("where your hands reach", Theme.Muted, null);
-        OrderRow(0, SelfRowLabel, SelfHelp, on, false, text, colour, statusEnd, tip, sub: true);
+        OrderRow(0, SelfRowLabel, SelfHelp, on, false, text, colour, statusEnd, tip, sub: true, chained: true);
         if (RowSwitch("##self", ref on, switchX))
         {
             Config.ActsOnSelf = on;
@@ -1225,7 +1279,18 @@ internal sealed partial class PartsEditor
             }
         }
 
+        ImGui.SameLine(0f, 6f * S);
+        var feet = setup.FeetToo;
+        if (Ui.Chip(FeetChipLabel, feet ? FontAwesomeIcon.Check : null, feet, Theme.Blend(0.5f),
+                feet ? (mine ? "On: others may use their feet too, where their hands may." : $"On: feet may go where hands may on {name}.")
+                    : (mine ? "Off: only hands, no feet on you." : $"Off: only hands, no feet on {name}.")))
+        {
+            setup.FeetToo = !feet;
+            Config.Save();
+        }
+
         PlaceSwitchesSeen = seen;
+        FeetChipSeen = setup.FeetToo;
         TouchedNowSeen = string.Empty;
         if (member is not { Present: true })
             return;

@@ -622,6 +622,71 @@ internal sealed unsafe class PoseEditor
         return true;
     }
 
+    /// <summary> How a bone of the main skeleton is turned in that skeleton's own pose at rest, in model space. </summary>
+    public bool TryGetRestModelTurn(BoneRef bone, out Quaternion turn)
+    {
+        turn = Quaternion.Identity;
+        if (!InRange(bone) || bone.Partial != 0)
+            return false;
+
+        for (var guard = 0; bone.Valid && guard < 64; guard++)
+        {
+            if (!TryGetRestTurn(bone, out var own))
+                return false;
+
+            turn = own * turn;
+            bone = ParentOf(bone);
+        }
+
+        turn = Quaternion.Normalize(turn);
+        return float.IsFinite(turn.X + turn.Y + turn.Z + turn.W);
+    }
+
+    /// <summary> How many partial skeletons this frame's body has; 0 while there is none. </summary>
+    public int Partials => skel != null ? partialCount : 0;
+
+    /// <summary> How many bones a partial skeleton has this frame; 0 where it has no pose now. </summary>
+    public int BonesIn(int partial)
+        => skel != null && partial >= 0 && partial < partialCount && poses[partial] != null ? poses[partial]->ModelPose.Length : 0;
+
+    /// <summary> A bone's name, and the bone of the same partial skeleton it hangs on (-1 for none). </summary>
+    public string NameOf(BoneRef bone, out int parent)
+    {
+        parent = -1;
+        if (!InRange(bone))
+            return string.Empty;
+
+        var rig = poses[bone.Partial]->Skeleton;
+        if (rig->ParentIndices.Data != null && bone.Index < rig->ParentIndices.Length)
+            parent = rig->ParentIndices.Data[bone.Index];
+        return rig->Bones.Data != null && bone.Index < rig->Bones.Length ? rig->Bones.Data[bone.Index].Name.String ?? string.Empty : string.Empty;
+    }
+
+    /// <summary> A bone at rest against the bone it hangs on, as the skeleton's own file has it. </summary>
+    public bool TryGetRestLocal(BoneRef bone, out Xform value)
+    {
+        value = default;
+        if (!InRange(bone))
+            return false;
+
+        var rest = poses[bone.Partial]->Skeleton->ReferencePose;
+        if (rest.Data == null || bone.Index >= rest.Length)
+            return false;
+
+        var t = rest.Data + bone.Index;
+        value = new Xform(
+            new Vector3(t->Translation.X, t->Translation.Y, t->Translation.Z),
+            new Quaternion(t->Rotation.X, t->Rotation.Y, t->Rotation.Z, t->Rotation.W),
+            new Vector3(t->Scale.X, t->Scale.Y, t->Scale.Z));
+        return value.IsFinite;
+    }
+
+    /// <summary> Which bone of the main skeleton a partial skeleton hangs on, and which of its own bones stands for that one; -1 for none. </summary>
+    public (int Parent, int Bone) HangsOn(int partial)
+        => skel != null && partial >= 0 && partial < partialCount
+            ? (skel->PartialSkeletons[partial].ConnectedParentBoneIndex, skel->PartialSkeletons[partial].ConnectedBoneIndex)
+            : (-1, -1);
+
     /// <summary> True when <see cref="Set"/> takes this value, on a bone that exists. </summary>
     public static bool CanWrite(in Xform value) => Sane(value);
 

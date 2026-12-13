@@ -328,6 +328,49 @@ internal sealed class SkinMap
         return best;
     }
 
+    /// <summary> How far a place has to stand out round as a ball before a hand no longer fits between it and its twin: not below the first, fully from the second, in metres. </summary>
+    public const float BetweenFrom = 0.01f, BetweenAll = 0.03f;
+
+    /// <summary> How much room a hand keeps to the middle between a place and its twin, on top of half its width, in metres. </summary>
+    public const float BetweenGap = 0.015f;
+
+    /// <summary> Where on a place a hand this wide goes when asked for <paramref name="on"/>: no nearer the middle between the place and its twin than the hand fits, where the place stands out round or the other hand is on the twin. </summary>
+    public Vector2 ForHand(int node, Vector2 on, float width, bool both)
+    {
+        var twin = Twin(node);
+        if (twin < 0 || !(width > 0f))
+            return on;
+
+        var here = Nodes[node];
+        var share = both ? 1f : here.Dome > 0f ? DeformMath.SmoothStep(BetweenFrom, BetweenAll, here.Spot.Rise) : 0f;
+        var across = here.At - Nodes[twin].At;
+        if (share <= 0f || across.LengthSquared() < 1e-8f)
+            return on;
+
+        across = Vector3.Normalize(across);
+        var middle = (here.At + Nodes[twin].At) * 0.5f;
+        var least = (width * 0.5f + BetweenGap) * share;
+        on = Clamp(node, on, out _);
+        for (var k = 0; k < 4; k++)
+        {
+            if (At(node, on) is not { } point)
+                break;
+
+            var missing = least - Vector3.Dot(point.At - middle, across);
+            if (missing <= 0.0005f)
+                break;
+
+            var slope = new Vector2(Vector3.Dot(Slope(node, on, Vector2.UnitX), across), Vector3.Dot(Slope(node, on, Vector2.UnitY), across));
+            var steep = slope.LengthSquared();
+            if (steep < 0.01f)
+                break;
+
+            on = Clamp(node, on + slope * (missing / steep), out _);
+        }
+
+        return on;
+    }
+
     /// <summary> The point on the skin a place and a distance from its middle name, with the way the skin faces there. </summary>
     public SkinPoint? At(int node, Vector2 on)
     {

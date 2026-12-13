@@ -14,6 +14,41 @@ internal sealed partial class EnterState
     /// <summary> How far the cheeks are drawn in, 0 to 1, and how fast that changes. </summary>
     public float Hollow, HollowVelocity;
 
+    /// <summary> How thick the plug is shown where it passes the lips, against how thick it is: below 1 for one thicker than the mouth opens (see <see cref="LinkEngine.MouthWidest"/>); and the same before the mouth face's own level. </summary>
+    public float MouthSqueeze = 1f, MouthFit = 1f;
+
+    /// <summary> As deep as counts as fully in (<see cref="LinkEngine.MouthInFull"/>) from when the plug has been in until it is out from between the lips, so the mouth stays round its tip on the way out; 0 otherwise. </summary>
+    public float MouthPast;
+
+    /// <summary> True from when the plug has been in the mouth as deep as counts as fully in, until it no longer passes the front of the lips. </summary>
+    public bool MouthWasIn;
+
+    /// <summary> A plug that is not in yet has come between the lips; kept until it is out from between them again. </summary>
+    public bool MouthBetween;
+
+    /// <summary> The plug is in at all: from a little way in until it is all the way out again, so a tip that rests at the mouth's spot does not switch it. </summary>
+    public bool MouthIn;
+
+    /// <summary> Where the mouth's own way in passes the lips with the jaw as the animation has it, whatever comes: in the body's model space. And how far behind the lips its spot is, in metres. </summary>
+    public Vector3 MouthOwn;
+    public float MouthSpotBehind;
+
+    /// <summary> How the plug's skin lies round the line of its bones where it passes the lips, as this face sees it, eased: how much taller than wide it is (1: round), and how far its middle is off that line along the face's side and up, in half widths. </summary>
+    public float MouthOval = 1f, MouthOvalVelocity;
+    public Vector2 MouthOff, MouthOffVelocity;
+
+    /// <summary> How far the plug's shape at the lips goes by where its skin is this frame, 0 to 1, and what that skin has against what was worked out: as wide, as tall for its width, and its middle that much further off (see LinkEngine.FollowSkin). </summary>
+    public float MouthSkinBy;
+
+    /// <summary> Where the points of its body's <see cref="NeckSample"/> are this frame, with the bones they were placed by, in its body's model space (see LinkEngine.NeckRoom). </summary>
+    public Vector3[] NeckAt = [];
+    public Xform[] NeckBones = [];
+    public float MouthSkin, MouthSkinWide = 1f, MouthSkinWideVelocity, MouthSkinTall = 1f, MouthSkinTallVelocity;
+    public Vector2 MouthSkinOff, MouthSkinOffVelocity;
+
+    /// <summary> How much further along the plug the edges of the lips are than where it crosses the front of the lips, on average, in metres: as last placed, and eased. </summary>
+    public float MouthLipsDeepNow, MouthLipsDeep, MouthLipsDeepVelocity;
+
     /// <summary> How fast the plug draws back out of the mouth, in metres a second, smoothed; last frame's depth (below 0 for none), and the plug it was of. </summary>
     public float DrawBack, MouthLastDepth = -1f;
     public PlugState? MouthPlug;
@@ -24,12 +59,19 @@ internal sealed partial class EnterState
     /// <summary> Written to the log that the mouth goes round a plug, so it is said once until it is closed again. </summary>
     public bool MouthNoted;
 
+    /// <summary> How long the mouth face has been fully on, in seconds, and whether the log has said how it stands round the plug. </summary>
+    public float MouthFullFor;
+    public bool MouthShapeNoted;
+
     /// <summary> Where the plug's chain last crossed the front of the lips, as how far along it from its base, in metres (below 0: not found yet). </summary>
     public float MouthAlong = -1f, MouthAcross, MouthAcrossBefore;
     public int MouthAcrossBone = -1;
 
     /// <summary> How far the jaw was turned the last time the mouth face was written, in radians, against where the animation has it. </summary>
     public float MouthJawAt;
+
+    /// <summary> How far the whole jaw has come down round a very thick plug, in model space: what it goes for, where it is (eased, with how fast that changes), and what of it shows this frame. </summary>
+    public float JawDropWant, JawDropNow, JawDropVelocity, JawDropShown;
 
     /// <summary> Where the plug's chain really crossed the front of the lips, in this body's model space, eased. </summary>
     public Vector3 MouthCrossAt, MouthCrossVelocity;
@@ -91,6 +133,18 @@ internal sealed partial class EnterState
     public float MouthAllowed;
 }
 
+internal sealed partial class PlugState
+{
+    /// <summary> Where the points of its body's <see cref="ShaftSample"/> are this frame (see LinkEngine.PlaceSkin): with what an opening squeezes it by left out, in its body's model space; as shown, in the model space of the body it is in; and that along its face's side, up and front. </summary>
+    public Vector3[] SkinAt = [], SkinShown = [], SkinFace = [];
+    public Xform[] SkinBones = [];
+    public bool SkinPlaced, SkinFaced;
+
+    /// <summary> The triangles of the sample that lie by the lips this frame. </summary>
+    public int[] SkinNear = [];
+    public int SkinNearCount;
+}
+
 internal sealed partial class LinkEngine
 {
     /// <summary> Adult content and intimate mode's own switch are on, as the host says before every step: only then does a mouth go round a plug by itself. </summary>
@@ -104,6 +158,15 @@ internal sealed partial class LinkEngine
 
     /// <summary> How much of the mouth face shows at the most while the tip is about to come in; and how far in the tip is once all of it shows, in metres. </summary>
     public const float MouthAhead = 0.35f, MouthInFull = 0.0075f;
+
+    /// <summary> On a face of usual size, in metres: the widest the lips open either side of the middle of what is in the mouth. A plug thicker than that is shown as thin as this where it passes them. </summary>
+    public const float MouthWidest = 0.033f;
+
+    /// <summary> The thinnest a plug is shown where it passes the lips, against how thick it is. </summary>
+    public const float MouthFitLeast = 0.6f;
+
+    /// <summary> On a face of usual size, in metres: how far the skin of a corner of the mouth lies inside its bones, toward the middle of the mouth; and how far the whole mouth may go to a side with a plug that passes beside its middle. </summary>
+    public const float CornerInside = 0.005f, CornerAside = 0.006f;
 
     /// <summary> How closely the lips follow a plug getting thicker or thinner along its length, in seconds; and a plug swelling in its climax as it widens. </summary>
     private const float MouthWideTime = 0.08f, MouthSwells = 0.025f;
@@ -129,11 +192,26 @@ internal sealed partial class LinkEngine
     /// <summary> How far the jaw opens at the most round a plug, the least as a share of <see cref="JawMost"/>, and how much further all the way in, in degrees. </summary>
     public const float MouthJawMost = 30f, MouthJawLeast = 0.85f, MouthJawDeep = 3f;
 
+    /// <summary> On a face of usual size, in metres: how far the whole jaw may come down round a very thick plug once it has turned open all it can, for what the upper lip still lacks; and how thick against the face's usual a plug is for that to begin and to be all of it. Turning the jaw further would swing the chin back under the plug instead. </summary>
+    public const float JawDrop = 0.022f, ThickFrom = 1.2f, ThickFull = 2.1f;
+
+    /// <summary> How long the jaw takes to come down or back up, in seconds. </summary>
+    private const float JawDropTime = 0.15f;
+
+    /// <summary> The upper lip goes no further up round a thicker plug than round one this thick against the face's usual: beyond, the jaw makes the room, and the lip stays under the nose. </summary>
+    public const float UpperLipReach = 1.4f;
+
+    /// <summary> How much further out the corners may go round a very thick plug than its thickness alone lets them. </summary>
+    private const float CornersThick = 0.3f;
+
     /// <summary> How far the cheeks draw in and back at the most as the plug draws back, in metres on a face of usual size, and at what speed that begins and is full, in metres a second. </summary>
     public const float CheekIn = 0.0025f, CheekBack = 0.001f, DrawBackFrom = 0.03f, DrawBackFull = 0.12f;
 
     /// <summary> How long the cheeks take to draw in and to let go again, and the eyes to be handed over to a face chosen or put away, in seconds. </summary>
     private const float HollowRise = 0.12f, HollowFall = 0.22f, EyesHandOver = 0.5f;
+
+    /// <summary> How far the cheeks stay drawn in while a plug is in the mouth and not drawing back, 0 to 1: the mouth sucks on it. A very thick plug leaves the cheeks no room to draw in. </summary>
+    public const float SuckRest = 0.4f;
 
     /// <summary> How far apart the cheeks of a face of usual size are, in metres: faces are measured against it. </summary>
     private const float UsualCheeks = 0.09f;
@@ -167,6 +245,9 @@ internal sealed partial class LinkEngine
 
     /// <summary> On a face of usual size, in metres: how far the upper lip comes down onto a shaft that passes lower than it is. </summary>
     public const float UpperLipDown = 0.005f, LowerLipRise = 0.004f, CornerRise = 0.002f;
+
+    /// <summary> As <see cref="UpperLipDown"/>, onto a plug whose skin is seen there this frame (see <see cref="SkinBy"/>). </summary>
+    public const float UpperLipDownSeen = 0.012f;
 
     /// <summary> On a face of usual size, in metres: how near a corner can come to the shaft's middle and still spread the lip bones beside it in proportion. </summary>
     private const float CornerLeast = 0.004f;
@@ -243,7 +324,7 @@ internal sealed partial class LinkEngine
 
     /// <summary> How far a mouth opens by itself with a plug in it (Settle), from how far it would (<paramref name="opened"/>). </summary>
     private float MouthOpening(SocketState socket, float opened)
-        => GoesRound(socket) ? Anticipation + (opened - Anticipation) * DeformMath.SmoothStep(0f, MouthInFull, socket.Enter.Depth) : opened;
+        => GoesRound(socket) ? Anticipation + (opened - Anticipation) * DeformMath.SmoothStep(0f, MouthInFull, MathF.Max(socket.Enter.Depth, socket.Enter.MouthPast)) : opened;
 
     /// <summary> How much of the mouth face shows, how thick the plug is at the lips, and how far the cheeks draw in. </summary>
     private void SettleMouth(SocketState socket, bool ready, float dt)
@@ -261,31 +342,56 @@ internal sealed partial class LinkEngine
         }
 
         var plug = e.Plug;
+        e.MouthIn = plug != null && (e.MouthIn ? e.Depth > 0f : e.Depth >= InAtAll);
         var allowed = GoesRound(socket);
         var on = ready && plug != null && allowed;
         var want = 0f;
+        if (!on)
+            e.MouthSkin = 0f;
 
         if (dt > 0f && float.IsFinite(dt))
             e.MouthAllowed = Math.Clamp(e.MouthAllowed + (allowed ? dt : -dt) / MouthSwitchOn, 0f, 1f);
 
         if (on)
         {
-            want = e.Depth > 0f
-                ? MouthAhead + (1f - MouthAhead) * DeformMath.SmoothStep(0f, MouthInFull, e.Depth)
+            var inLips = MathF.Max(e.Depth, e.MouthPast);
+            want = inLips > 0f
+                ? MouthAhead + (1f - MouthAhead) * DeformMath.SmoothStep(0f, MouthInFull, inLips)
                 : MouthAhead * (1f - DeformMath.SmoothStep(0f, AnticipateFrom, e.Gap));
             want *= e.Strength * DeformMath.SmoothStep(0f, 1f, e.MouthAllowed);
 
             var swelling = e.PumpIn > 1f && e.GirthOwn > 0f;
-            var girth = swelling ? Math.Clamp(e.GirthOwn * MathF.Max(e.PumpIn, e.PumpShown), 0.25f, 4f) : e.Girth;
+            var girth = swelling ? Math.Clamp(e.GirthOwn * MathF.Max(e.PumpIn, e.PumpShown), 0.25f, 4f)
+                : e.Depth > 0f || plug is not { Solved: true } ? e.Girth : Math.Clamp(plug.Solver.Girth, 0.25f, 4f);
 
             var radius = RadiusAtLips(plug!, e.MouthAlong >= 0f ? e.MouthAlong : e.Outside, girth, out e.MouthAcrossBone, out e.MouthAcrossBefore);
+            var (oval, off) = (1f, Vector2.Zero);
+            if (owner.Editor is { Ready: true } own && e.MouthFrame.Front != Vector3.Zero && ShapeAtLips(plug!, e.MouthAlong >= 0f ? e.MouthAlong : e.Outside, own, e.MouthFrame, out oval, out var wider, out off))
+                radius = Math.Clamp(radius * wider, 0.004f, 0.1f);
+            FollowSkin(e, plug!, owner.Editor, dt, ref radius, ref oval, ref off);
+            NeckRoom(socket, plug!);
+            if (e.Mouth > 0f)
+            {
+                e.MouthOval = SpringTo(e.MouthOval, oval, ref e.MouthOvalVelocity, dt, ShapeTime);
+                e.MouthOff = new Vector2(SpringTo(e.MouthOff.X, off.X, ref e.MouthOffVelocity.X, dt, ShapeTime), SpringTo(e.MouthOff.Y, off.Y, ref e.MouthOffVelocity.Y, dt, ShapeTime));
+            }
+            else
+            {
+                (e.MouthOval, e.MouthOvalVelocity, e.MouthOff, e.MouthOffVelocity) = (oval, 0f, off, Vector2.Zero);
+            }
+
             e.MouthAcross = radius;
-            var wide = radius / ShaftRadiusUsual;
+            var round = radius * FitOf(socket);
+            if (owner.Editor is { Ready: true } faced)
+                round = MathF.Min(round, MouthWidest * FaceScale(faced) * faced.WorldPerModel);
+            e.MouthFit = radius > 1e-5f && float.IsFinite(round) ? Math.Clamp(round / radius, MouthFitLeast, 1f) : 1f;
+            var wide = round / ShaftRadiusUsual;
             if (float.IsFinite(wide))
                 e.MouthWide = e.Mouth > 0f ? SpringTo(e.MouthWide, wide, ref e.MouthWideVelocity, dt, swelling && wide > e.MouthWide ? MouthSwells : MouthWideTime) : wide;
         }
 
         e.Mouth = DeformMath.Ease(e.Mouth, want, ref e.MouthVelocity, dt, want > e.Mouth ? MouthRise : MouthFall);
+        e.MouthSqueeze = 1f + (e.MouthFit - 1f) * Math.Clamp(e.Mouth, 0f, 1f);
 
         e.MouthDeep = Math.Clamp(SpringTo(e.MouthDeep, plug != null ? Math.Clamp(e.Full, 0f, 1f) : e.MouthDeep, ref e.MouthDeepVelocity, dt, DeepTime), 0f, 1f);
         (e.MouthDt, e.MouthFollowsDone) = (dt, false);
@@ -306,12 +412,18 @@ internal sealed partial class LinkEngine
         e.MouthLastDepth = on && e.Depth > 0f ? shown : -1f;
 
         var hollow = on && e.Depth > 0f ? DeformMath.SmoothStep(DrawBackFrom, DrawBackFull, e.DrawBack) * e.Strength : 0f;
+        if (on && e.Depth > 0f)
+        {
+            var sucks = SuckRest * DeformMath.SmoothStep(0f, MouthInFull, e.Depth) * e.Strength;
+            hollow = (sucks + (1f - sucks) * hollow) * (owner.Editor is { Ready: true } sized ? 1f - Thick(MouthRadius(e, sized), FaceScale(sized)) : 1f);
+        }
         e.Hollow = DeformMath.Ease(e.Hollow, hollow, ref e.HollowVelocity, dt, hollow > e.Hollow ? HollowRise : HollowFall);
 
         var (miss, slopeMiss) = (e.MouthMiss, e.MouthSlopeMiss);
         if (plug == null)
             e.MouthAlong = -1f;
         e.MouthCrossed = false;
+        e.MouthPast = 0f;
         if (plug is { Solved: true } && owner.Editor is { Ready: true } bent)
         {
             e.MouthLineCount = Math.Min(Math.Min(plug.Count, plug.ChainWorld.Length - 1) + 1, e.MouthLine.Length);
@@ -319,18 +431,27 @@ internal sealed partial class LinkEngine
                 e.MouthLine[i] = bent.ToModel(plug.ChainWorld[i]);
         }
 
+        var more = plug is { Solved: true } ? SkinPastChain(plug) : 0f;
         if (e.MouthGuessed && plug is { Solved: true } && !e.Light && owner.Editor is { Ready: true } editor
-            && ChainCrosses(plug, editor, e.MouthFrame.Front, e.MouthLipsAt, out var at, out var along, out var fromBase))
+            && ChainCrosses(plug, editor, e.MouthFrame.Front, e.MouthLipsAt, more, out var at, out var along, out var fromBase))
         {
             e.MouthAlong = fromBase * editor.WorldPerModel;
             e.MouthCrossed = true;
+            var whole = more;
+            for (var i = 0; i < Math.Min(plug.Count, plug.ChainWorld.Length - 1); i++)
+                whole += Vector3.Distance(plug.ChainWorld[i], plug.ChainWorld[i + 1]);
+            e.MouthWasIn |= e.Depth >= MouthInFull;
+            if (e.MouthWasIn && whole > e.MouthAlong)
+                e.MouthPast = MouthInFull;
+            if (!e.MouthBetween)
+                e.MouthBetween = whole - e.MouthAlong >= TipBetween && Aside(e, editor, at) <= BetweenLips && e.Gap <= e.MouthSpotBehind + more + TipNear;
             e.MouthCrossAt = e.MouthCrossShare <= 0f
                 ? at
                 : new Vector3(
                     SpringTo(e.MouthCrossAt.X, at.X, ref e.MouthCrossVelocity.X, dt, MouthMissTime),
                     SpringTo(e.MouthCrossAt.Y, at.Y, ref e.MouthCrossVelocity.Y, dt, MouthMissTime),
                     SpringTo(e.MouthCrossAt.Z, at.Z, ref e.MouthCrossVelocity.Z, dt, MouthMissTime));
-            if (e.Depth > 0f)
+            if (e.MouthIn)
             {
                 var off = at - e.MouthGuess;
                 miss = e.MouthMiss + new Vector2(Vector3.Dot(off, e.MouthFrame.Side), Vector3.Dot(off, e.MouthFrame.Up));
@@ -338,6 +459,26 @@ internal sealed partial class LinkEngine
                     miss = float.IsFinite(miss.X + miss.Y) ? miss * (MouthMissMost / miss.Length()) : Vector2.Zero;
                 slopeMiss = Math.Clamp(e.MouthSlopeMiss + Vector3.Dot(along, e.MouthFrame.Up) - e.MouthSlope, -0.8f, 0.8f);
             }
+        }
+
+        if (!e.MouthCrossed && !(e.Depth > 0f))
+            e.MouthWasIn = false;
+        if (e.MouthBetween)
+        {
+            var n = plug is { Solved: true } ? Math.Min(plug.Count, plug.ChainWorld.Length - 1) : 0;
+            if (n >= 2 && !e.Light && owner.Editor is { Ready: true } mine)
+            {
+                var tip = mine.ToModel(plug!.ChainWorld[n] + SafeNormal(plug.ChainWorld[n] - plug.ChainWorld[n - 1]) * more);
+                var outside = (Vector3.Dot(tip, e.MouthFrame.Front) - e.MouthLipsAt) * mine.WorldPerModel;
+                e.MouthBetween = outside <= TipLeaves && Aside(e, mine, tip) <= 2f * BetweenLips;
+            }
+            else
+            {
+                e.MouthBetween = false;
+            }
+
+            if (e.MouthBetween)
+                e.MouthPast = MouthInFull;
         }
 
         e.MouthGuessed = false;
@@ -355,7 +496,7 @@ internal sealed partial class LinkEngine
 
         if (e.Mouth <= 0f && e.MouthNoted)
         {
-            e.MouthNoted = false;
+            (e.MouthNoted, e.MouthShapeNoted, e.MouthFullFor) = (false, false, 0f);
             Note?.Invoke($"{owner.Label} \"{socket.Setup.Name}\": the mouth face has gone again");
         }
     }
@@ -399,8 +540,53 @@ internal sealed partial class LinkEngine
     /// <summary> Half the length of the plug's line round the lips that tells which way it goes there, in metres: longer than a bend of its chain is sharp. </summary>
     private const float SlopeAlong = 0.015f;
 
-    /// <summary> Where a plug's chain as it is bent now first crosses a plane of a body (all in that body's model space). </summary>
-    private static bool ChainCrosses(PlugState plug, PoseEditor editor, Vector3 normal, float plane, out Vector3 at, out Vector3 along, out float fromBase)
+    /// <summary> How much of a plug has to be past the lips before the mouth is all the way round it, in metres; and how far from the middle of the mouth it may pass them and still be between them, in model space on a face of usual size. </summary>
+    private const float TipBetween = 0.004f, BetweenLips = 0.025f;
+
+    /// <summary> How much further from the mouth's spot than the lips are a plug's tip may be and still count as come between them, in metres; and how far back out of the lips it has to be before it no longer does. </summary>
+    private const float TipNear = 0.005f, TipLeaves = 0.01f;
+
+    /// <summary> How deep a plug has to be before it counts as in at all (<see cref="EnterState.MouthIn"/>), in metres. </summary>
+    private const float InAtAll = 0.0015f;
+
+    /// <summary> How far from the mouth's own middle a point is, across the way in: in model space on a face of usual size. </summary>
+    private static float Aside(EnterState e, PoseEditor editor, Vector3 at)
+    {
+        var aside = at - e.MouthOwn;
+        aside -= e.MouthFrame.Front * Vector3.Dot(aside, e.MouthFrame.Front);
+        return aside.Length() / FaceScale(editor);
+    }
+
+    /// <summary> How much further a penis's own skin goes on than its chain has it end, in metres; 0 where that is not measured. </summary>
+    private static float SkinPastChain(PlugState plug)
+    {
+        var n = Math.Min(plug.Count, plug.ChainWorld.Length - 1);
+        return n >= 2 ? SkinPastChain(plug, Vector3.Distance(plug.ChainWorld[n], plug.ChainWorld[n - 1])) : 0f;
+    }
+
+    /// <summary> As <see cref="SkinPastChain(PlugState)"/>, for a chain whose last piece, past its last bone, is so long in metres. </summary>
+    private static float SkinPastChain(PlugState plug, float lastPiece)
+    {
+        var n = Math.Min(plug.Count, plug.ChainWorld.Length - 1);
+        if (n < 2 || plug.Owner.Surface is not { ShaftTip: > 0f } surface || plug.Owner.Editor is not { Ready: true } theirs
+            || plug.Names.Length != n || plug.Names[n - 1] != SurfaceRules.ShaftChain[^1])
+            return 0f;
+
+        if (!theirs.TryGet(plug.Chain[n - 1], out var last) || !theirs.TryGet(plug.Chain[n - 2], out var before))
+            return 0f;
+
+        var lengthwise = DeformMath.DominantAxis(Vector3.Transform(last.Pos - before.Pos, Quaternion.Conjugate(last.Rot))) switch
+        {
+            0 => MathF.Abs(last.Scale.X),
+            1 => MathF.Abs(last.Scale.Y),
+            _ => MathF.Abs(last.Scale.Z),
+        };
+        var more = surface.ShaftTip * theirs.WorldPerModel * Math.Clamp(lengthwise, 0.2f, 5f) - lastPiece;
+        return float.IsFinite(more) ? Math.Clamp(more, 0f, 0.2f) : 0f;
+    }
+
+    /// <summary> Where a plug's chain as it is bent now first crosses a plane of a body (all in that body's model space); the chain goes on <paramref name="more"/> metres past its end. </summary>
+    private static bool ChainCrosses(PlugState plug, PoseEditor editor, Vector3 normal, float plane, float more, out Vector3 at, out Vector3 along, out float fromBase)
     {
         (at, along, fromBase) = (default, default, 0f);
         var n = Math.Min(plug.Count, plug.ChainWorld.Length - 1);
@@ -409,9 +595,10 @@ internal sealed partial class LinkEngine
 
         Span<Vector3> points = stackalloc Vector3[n + 1];
         Span<float> from = stackalloc float[n + 1];
+        var onward = more > 0f ? SafeNormal(plug.ChainWorld[n] - plug.ChainWorld[n - 1]) * more : Vector3.Zero;
         for (var i = 0; i <= n; i++)
         {
-            points[i] = editor.ToModel(plug.ChainWorld[i]);
+            points[i] = editor.ToModel(i == n ? plug.ChainWorld[i] + onward : plug.ChainWorld[i]);
             from[i] = i == 0 ? 0f : from[i - 1] + Vector3.Distance(points[i - 1], points[i]);
         }
 
@@ -508,6 +695,352 @@ internal sealed partial class LinkEngine
         return Math.Clamp(MathF.Min(radius, middle * ShaftMiddleMost) * swell, 0.004f, 0.1f);
     }
 
+    /// <summary> In how many steps along each bone of a plug the skin of the neck it is in is looked for (see <see cref="NeckRoom"/>). </summary>
+    private const int NearSteps = 2;
+
+    /// <summary> Tells the plug's solver how near the skin of the neck it is in is to each of its bones, as they stand this frame: with the room a throat that bulges gives on top. </summary>
+    private void NeckRoom(SocketState socket, PlugState plug)
+    {
+        var near = plug.Solver.SkinNear;
+        Array.Clear(near);
+        var n = Math.Min(Math.Min(plug.Count, plug.ChainWorld.Length - 1), near.Length);
+        if (!SkinLive || socket.Owner.Surface?.NeckSample is not { } sample || socket.Owner.Editor is not { Ready: true } own
+            || plug.Owner.Editor is not { Ready: true } theirs || n < 1 || !(theirs.WorldPerModel > 1e-4f))
+            return;
+
+        var e = socket.Enter;
+        if (e.NeckBones.Length != sample.Bones.Length)
+            e.NeckBones = new Xform[sample.Bones.Length];
+        if (e.NeckAt.Length != sample.Count)
+            e.NeckAt = new Vector3[sample.Count];
+        for (var b = 0; b < sample.Bones.Length; b++)
+        {
+            var bone = own.Find(sample.Bones[b]);
+            if (!bone.Valid || !own.TryGet(bone, out e.NeckBones[b]))
+                return;
+        }
+
+        sample.Place(e.NeckBones, e.NeckAt);
+        var units = own.WorldPerModel / theirs.WorldPerModel * (1f + ThroatRoom * Math.Clamp(e.Bulge, 0f, CharacterSetup.MaxBulgeSize));
+        for (var i = 0; i < n; i++)
+        {
+            var (from, to) = (own.ToModel(plug.ChainWorld[i]), own.ToModel(plug.ChainWorld[i + 1]));
+            var least = float.MaxValue;
+            for (var s = 0; s <= NearSteps; s++)
+                least = MathF.Min(least, NeckSample.Near(e.NeckAt, Vector3.Lerp(from, to, s / (float)NearSteps)));
+            near[i] = least * units;
+        }
+    }
+
+    /// <summary> How far either side of the lips along the plug, as it lies at rest, its skin counts: for <see cref="SkinAtLips"/>, and for <see cref="SkinBy"/>; in metres. </summary>
+    private const float SkinNearLips = 0.03f, SkinNearFace = 0.07f;
+
+    /// <summary> In how many places the plug's skin has to cross the lips for <see cref="SkinAtLips"/> to go by it. </summary>
+    private const int SkinCrossings = 8;
+
+    /// <summary> Works out where the plug's skin is this frame, from the sample kept of it and its bones as they are now. </summary>
+    private static void PlaceSkin(PlugState plug, PoseEditor own)
+    {
+        (plug.SkinPlaced, plug.SkinFaced, plug.SkinNearCount) = (false, false, 0);
+        var n = Math.Min(plug.Count, plug.ChainWorld.Length - 1);
+        if (plug.Owner.Surface?.ShaftSample is not { Count: > 0 } sample || plug.Owner.Editor is not { Ready: true } theirs || n < 1)
+            return;
+
+        if (plug.SkinBones.Length != sample.Bones.Length)
+            plug.SkinBones = new Xform[sample.Bones.Length];
+        if (plug.SkinAt.Length != sample.Count)
+            (plug.SkinAt, plug.SkinShown, plug.SkinFace) = (new Vector3[sample.Count], new Vector3[sample.Count], new Vector3[sample.Count]);
+        if (plug.SkinNear.Length != sample.Triangles.Length / 3)
+            plug.SkinNear = new int[sample.Triangles.Length / 3];
+        for (var b = 0; b < sample.Bones.Length; b++)
+        {
+            var bone = theirs.Find(sample.Bones[b]);
+            if (!bone.Valid || !theirs.TryGet(bone, out plug.SkinBones[b]))
+                return;
+        }
+
+        sample.Place(plug.SkinBones, plug.SkinShown);
+        for (var v = 0; v < plug.SkinShown.Length; v++)
+            plug.SkinShown[v] = own.ToModel(theirs.ToWorld(plug.SkinShown[v]));
+
+        for (var b = 0; b < sample.Bones.Length && plug.ThinnedNow; b++)
+        {
+            var link = Array.IndexOf(plug.Names, sample.Bones[b]);
+            if (link < 0 || link >= n || plug.Thinned[link] is not (> 1e-3f and < 1f))
+                continue;
+
+            ref var now = ref plug.SkinBones[b];
+            var onward = theirs.ToModel(plug.ChainWorld[link + 1]) - theirs.ToModel(plug.ChainWorld[link]);
+            var back = 1f / plug.Thinned[link];
+            now.Scale *= DeformMath.DominantAxis(Vector3.Transform(onward, Quaternion.Conjugate(now.Rot))) switch
+            {
+                0 => new Vector3(1f, back, back),
+                1 => new Vector3(back, 1f, back),
+                _ => new Vector3(back, back, 1f),
+            };
+        }
+
+        sample.Place(plug.SkinBones, plug.SkinAt);
+        plug.SkinPlaced = true;
+    }
+
+    /// <summary> How high the plug's skin as shown this frame is straight above or below a point of the face, along the face's up: its upper side, or its under side. False where none of it is there. </summary>
+    private static bool SkinBy(PlugState plug, in BodyFrame face, Vector3 at, bool upper, out float height)
+    {
+        height = 0f;
+        if (!plug.SkinPlaced || plug.SkinNearCount == 0 || plug.Owner.Surface?.ShaftSample is not { } sample || plug.SkinFace.Length != sample.Count)
+            return false;
+
+        if (!plug.SkinFaced)
+        {
+            for (var v = 0; v < plug.SkinFace.Length; v++)
+                plug.SkinFace[v] = new Vector3(Vector3.Dot(plug.SkinShown[v], face.Side), Vector3.Dot(plug.SkinShown[v], face.Up), Vector3.Dot(plug.SkinShown[v], face.Front));
+            plug.SkinFaced = true;
+        }
+
+        var (x, z) = (Vector3.Dot(at, face.Side), Vector3.Dot(at, face.Front));
+        var (best, found) = (float.MinValue, false);
+        for (var k = 0; k < plug.SkinNearCount; k++)
+        {
+            var t = plug.SkinNear[k] * 3;
+            var (a, b, c) = (plug.SkinFace[sample.Triangles[t]], plug.SkinFace[sample.Triangles[t + 1]], plug.SkinFace[sample.Triangles[t + 2]]);
+            var area = (b.X - a.X) * (c.Z - a.Z) - (c.X - a.X) * (b.Z - a.Z);
+            if (MathF.Abs(area) < 1e-12f)
+                continue;
+
+            var u = ((x - a.X) * (c.Z - a.Z) - (c.X - a.X) * (z - a.Z)) / area;
+            var w = ((b.X - a.X) * (z - a.Z) - (x - a.X) * (b.Z - a.Z)) / area;
+            if (u < 0f || w < 0f || u + w > 1f)
+                continue;
+
+            var high = a.Y + (b.Y - a.Y) * u + (c.Y - a.Y) * w;
+            (best, found) = (MathF.Max(best, upper ? high : -high), true);
+        }
+
+        height = upper ? best : -best;
+        return found && float.IsFinite(height);
+    }
+
+    /// <summary> The plug's skin where it passes the lips, so far along it from its base, as it is this frame with what an opening squeezes it by left out: half as wide as it is across the face in metres, how much taller than wide, and how far its middle is off the line of its bones in half widths (see ShapeAtLips). False for a plug whose skin was not kept, or with too little of it there. </summary>
+    private static bool SkinAtLips(PlugState plug, float along, PoseEditor own, in BodyFrame face, out float half, out float tall, out Vector2 off)
+    {
+        (half, tall, off) = (0f, 1f, Vector2.Zero);
+        var n = Math.Min(plug.Count, plug.ChainWorld.Length - 1);
+        if (!plug.SkinPlaced || plug.Owner.Surface?.ShaftSample is not { } sample || plug.Owner.Editor is not { Ready: true } theirs || n < 1)
+            return false;
+
+        var (from, at) = (0f, n - 1);
+        for (var i = 0; i < n - 1; i++)
+        {
+            var piece = Vector3.Distance(plug.ChainWorld[i], plug.ChainWorld[i + 1]);
+            if (from + piece >= along)
+            {
+                at = i;
+                break;
+            }
+
+            from += piece;
+        }
+
+        var (start, end) = (theirs.ToModel(plug.ChainWorld[at]), theirs.ToModel(plug.ChainWorld[at + 1]));
+        var axis = SafeNormal(end - start);
+        var metres = theirs.WorldPerModel;
+        if (axis == Vector3.Zero || !(metres > 1e-4f) || at >= plug.Names.Length || !sample.TryAlong(plug.Names[at], out var rested))
+            return false;
+
+        var span = Vector3.Distance(plug.ChainWorld[at], plug.ChainWorld[at + 1]);
+        rested = at + 1 < n && at + 1 < plug.Names.Length && sample.TryAlong(plug.Names[at + 1], out var next) && span > 1e-6f
+            ? rested + (next - rested) * Math.Clamp((along - from) / span, 0f, 1f)
+            : rested + (along - from) / metres;
+
+        Vector3 Across(Vector3 direction)
+        {
+            var turned = theirs.ToModel(own.ToWorld(direction)) - theirs.ToModel(own.ToWorld(Vector3.Zero));
+            return SafeNormal(turned - axis * Vector3.Dot(turned, axis));
+        }
+
+        var (up, side) = (Across(face.Up), Across(face.Side));
+        if (up == Vector3.Zero || side == Vector3.Zero)
+            return false;
+
+        var centre = start + axis * (along - from) / metres;
+        var (near, wide) = (SkinNearLips / metres, SkinNearFace / metres);
+        var (top, bottom, left, right, crossings) = (float.MinValue, float.MinValue, float.MinValue, float.MinValue, 0);
+        void Cross(Vector3 p, float s, Vector3 q, float r)
+        {
+            if (s < 0f == r < 0f)
+                return;
+
+            var x = p + (q - p) * (s / (s - r));
+            var (high, aside) = (Vector3.Dot(x, up), Vector3.Dot(x, side));
+            (top, bottom, left, right) = (MathF.Max(top, high), MathF.Max(bottom, -high), MathF.Max(left, aside), MathF.Max(right, -aside));
+            crossings++;
+        }
+
+        for (var t = 0; t + 2 < sample.Triangles.Length; t += 3)
+        {
+            var (a, b, c) = (sample.Triangles[t], sample.Triangles[t + 1], sample.Triangles[t + 2]);
+            var far = MathF.Max(MathF.Abs(sample.Along[a] - rested), MathF.Max(MathF.Abs(sample.Along[b] - rested), MathF.Abs(sample.Along[c] - rested)));
+            if (far < wide)
+                plug.SkinNear[plug.SkinNearCount++] = t / 3;
+            if (!(far < near))
+                continue;
+
+            var (pa, pb, pc) = (plug.SkinAt[a] - centre, plug.SkinAt[b] - centre, plug.SkinAt[c] - centre);
+            var (sa, sb, sc) = (Vector3.Dot(pa, axis), Vector3.Dot(pb, axis), Vector3.Dot(pc, axis));
+            Cross(pa, sa, pb, sb);
+            Cross(pb, sb, pc, sc);
+            Cross(pc, sc, pa, sa);
+        }
+
+        if (crossings < SkinCrossings || !(left + right > 1e-5f) || !(top + bottom > 1e-5f) || !float.IsFinite(top + bottom + left + right))
+            return false;
+
+        var width = 0.5f * (left + right);
+        (half, tall, off) = (width * metres, (top + bottom) / (left + right), new Vector2(0.5f * (left - right), 0.5f * (top - bottom)) / width);
+        return true;
+    }
+
+    /// <summary> The plug's shape at the lips goes by where its skin is (see <see cref="SkinAtLips"/>); off, only by what was measured of it at rest. </summary>
+    internal bool SkinLive = true;
+
+    /// <summary> How long the shape takes to go over to the plug's skin once it is seen at the lips, and how quickly it follows it then, in seconds. </summary>
+    private const float SkinTrust = 0.12f, SkinTime = 0.04f;
+
+    /// <summary> How far in the plug is when its shape at the lips begins to go by its skin, and when it does all the way, in metres: its tip is left as it was measured at rest. </summary>
+    private const float SkinInFrom = 0.02f, SkinInFull = 0.06f;
+
+    /// <summary> How much further along the plug than its crossing the lips' edges are taken to be at the most, in metres on a face of usual size. </summary>
+    private const float LipsDeepMost = 0.03f;
+
+    /// <summary> How much wider or narrower, and taller or flatter, than worked out the plug's skin is taken to be at the most, and how far its middle off, in half widths. </summary>
+    private const float SkinWideLeast = 0.7f, SkinWideMost = 1.3f, SkinTallLeast = 0.6f, SkinTallMost = 1.5f, SkinOffMost = 0.5f;
+
+    /// <summary> Takes the plug's shape at the lips over to what its skin has there this frame, eased; a plug whose skin was not kept stays as worked out. </summary>
+    private void FollowSkin(EnterState e, PlugState plug, PoseEditor? own, float dt, ref float radius, ref float oval, ref Vector2 off)
+    {
+        e.MouthLipsDeep = e.MouthSkin > 0f ? SpringTo(e.MouthLipsDeep, e.MouthLipsDeepNow, ref e.MouthLipsDeepVelocity, dt, ShapeTime) : e.MouthLipsDeepNow;
+        e.MouthSkinBy = 0f;
+        plug.SkinPlaced = false;
+        if (SkinLive && own is { Ready: true })
+            PlaceSkin(plug, own);
+        var seen = SkinLive && own is { Ready: true } && e.MouthFrame.Front != Vector3.Zero && radius > 1e-5f && oval > 1e-3f
+                   && SkinAtLips(plug, (e.MouthAlong >= 0f ? e.MouthAlong : e.Outside) + e.MouthLipsDeep, own, e.MouthFrame, out var half, out var tall, out var middle)
+            ? (Wide: Math.Clamp(half / radius, SkinWideLeast, SkinWideMost), Tall: Math.Clamp(tall / oval, SkinTallLeast, SkinTallMost),
+                Off: Vector2.Clamp(middle - off, new Vector2(-SkinOffMost), new Vector2(SkinOffMost)))
+            : ((float Wide, float Tall, Vector2 Off)?)null;
+        if (seen is { } skin)
+        {
+            if (e.MouthSkin <= 0f)
+            {
+                (e.MouthSkinWide, e.MouthSkinTall, e.MouthSkinOff) = (skin.Wide, skin.Tall, skin.Off);
+                (e.MouthSkinWideVelocity, e.MouthSkinTallVelocity, e.MouthSkinOffVelocity) = (0f, 0f, Vector2.Zero);
+            }
+            else
+            {
+                e.MouthSkinWide = SpringTo(e.MouthSkinWide, skin.Wide, ref e.MouthSkinWideVelocity, dt, SkinTime);
+                e.MouthSkinTall = SpringTo(e.MouthSkinTall, skin.Tall, ref e.MouthSkinTallVelocity, dt, SkinTime);
+                e.MouthSkinOff = new Vector2(SpringTo(e.MouthSkinOff.X, skin.Off.X, ref e.MouthSkinOffVelocity.X, dt, SkinTime), SpringTo(e.MouthSkinOff.Y, skin.Off.Y, ref e.MouthSkinOffVelocity.Y, dt, SkinTime));
+            }
+        }
+
+        if (dt > 0f && float.IsFinite(dt))
+            e.MouthSkin = Math.Clamp(e.MouthSkin + (seen != null ? dt : -dt) / SkinTrust, 0f, 1f);
+        var by = DeformMath.SmoothStep(0f, 1f, e.MouthSkin) * DeformMath.SmoothStep(SkinInFrom, SkinInFull, e.Depth);
+        e.MouthSkinBy = by;
+        if (!(by > 0f))
+            return;
+
+        radius = Math.Clamp(radius * (1f + (e.MouthSkinWide - 1f) * by), 0.004f, 0.1f);
+        oval = Math.Clamp(oval * (1f + (e.MouthSkinTall - 1f) * by), 0.6f, 1.6f);
+        off += e.MouthSkinOff * by;
+    }
+
+    /// <summary> How quickly the lips take on the plug's shape changing along its length or with its turn, in seconds. </summary>
+    private const float ShapeTime = 0.15f;
+
+    /// <summary> How a plug's skin lies round the line of its bones so far along it from its base, as a face sees it: how much taller than wide, how much wider than it was measured from side to side (it may be turned), and how far its middle is off that line along the face's side and up, in half widths. False where its skin was not measured over and under the line. </summary>
+    private static bool ShapeAtLips(PlugState plug, float along, PoseEditor own, in BodyFrame face, out float tall, out float wider, out Vector2 off)
+    {
+        (tall, wider, off) = (1f, 1f, Vector2.Zero);
+        var surface = plug.Owner.Surface;
+        var n = Math.Min(plug.Count, plug.ChainWorld.Length - 1);
+        if (surface == null || plug.Owner.Editor is not { Ready: true } theirs || n < 1 || plug.Names.Length == 0)
+            return false;
+
+        var (from, at, share) = (0f, 0, 0f);
+        for (var i = 0; i < n; i++)
+        {
+            var piece = Vector3.Distance(plug.ChainWorld[i], plug.ChainWorld[i + 1]);
+            if (from + piece >= along || i == n - 1)
+            {
+                (at, share) = (i, piece > 1e-6f ? Math.Clamp((along - from) / piece, 0f, 1f) : 0f);
+                break;
+            }
+
+            from += piece;
+        }
+
+        bool At(int i, out float over, out float under, out float half, out Vector3 way)
+        {
+            (over, under, half, way) = (0f, 0f, 0f, Vector3.Zero);
+            i = Math.Min(i, Math.Min(plug.Count, plug.Names.Length) - 1);
+            if (i < 0 || !surface.TryShaftTall(plug.Names[i], out over, out under, out var local) || !surface.TryShaftAcross(plug.Names[i], out half) || !(half > 1e-5f)
+                || !theirs.TryGet(plug.Chain[i], out var now))
+                return false;
+
+            var turned = Vector3.Transform(local, now.Rot);
+            way = own.ToModel(theirs.ToWorld(now.Pos + turned)) - own.ToModel(theirs.ToWorld(now.Pos));
+            return way.LengthSquared() > 1e-10f;
+        }
+
+        var first = At(at, out var over0, out var under0, out var half0, out var way0);
+        var second = At(at + 1, out var over1, out var under1, out var half1, out var way1);
+        if (!first && !second)
+            return false;
+        if (!first)
+            (over0, under0, half0, way0) = (over1, under1, half1, way1);
+        if (!second)
+            (over1, under1, half1, way1) = (over0, under0, half0, way0);
+
+        var (over2, under2, half2) = (over0 + (over1 - over0) * share, under0 + (under1 - under0) * share, half0 + (half1 - half0) * share);
+        var measured = half2;
+        var last = Math.Min(plug.Count, plug.Names.Length) - 1;
+        if (at >= 0 && (at < last
+                ? surface.TryShaftShape(plug.Names[at], plug.Names[at + 1], share, out var overThere, out var underThere, out var halfThere)
+                : at >= 1 && at == last && surface.TryShaftShape(plug.Names[at - 1], plug.Names[at], 1f, out overThere, out underThere, out halfThere)))
+            (over2, under2, half2) = (overThere, underThere, halfThere);
+        if (at == n - 1 && n >= 2 && plug.Names.Length == n)
+        {
+            var tip = Vector3.Distance(plug.ChainWorld[n], plug.ChainWorld[n - 1]) + SkinPastChain(plug);
+            if (tip > 1e-5f)
+                surface.TryShaftTipShape((along - from) / tip, over2, under2, half2, out over2, out under2, out half2);
+        }
+        var axis = SafeNormal(own.ToModel(plug.ChainWorld[at + 1]) - own.ToModel(plug.ChainWorld[at]));
+        Vector3 Across(Vector3 v) => SafeNormal(v - axis * Vector3.Dot(v, axis));
+        var upper = Across(Vector3.Lerp(way0, way1, share));
+        var (up, side) = (Across(face.Up), Across(face.Side));
+        if (axis == Vector3.Zero || upper == Vector3.Zero || up == Vector3.Zero || side == Vector3.Zero)
+            return false;
+
+        var (toUp, toSide) = (Vector3.Dot(upper, up), Vector3.Dot(upper, side));
+        var high = 0.5f * (over2 + under2);
+        var reachUp = MathF.Sqrt(high * high * toUp * toUp + half2 * half2 * MathF.Max(0f, 1f - toUp * toUp));
+        var reachSide = MathF.Sqrt(high * high * toSide * toSide + half2 * half2 * MathF.Max(0f, 1f - toSide * toSide));
+        if (!(reachSide > 1e-5f) || !float.IsFinite(reachUp + reachSide))
+            return false;
+
+        var middle = 0.5f * (over2 - under2);
+        (tall, wider, off) = (Math.Clamp(reachUp / reachSide, 0.6f, 1.6f), Math.Clamp(reachSide / measured, 0.6f, 1.6f), new Vector2(middle * toSide, middle * toUp) / reachSide);
+        return true;
+    }
+
+    /// <summary> How far the middle of the plug's skin is off the line of its bones where it passes the lips, in this body's model space. </summary>
+    private static Vector3 OffLine(EnterState e, in BodyFrame face, float r) => (face.Side * e.MouthOff.X + face.Up * e.MouthOff.Y) * r;
+
+    /// <summary> How wide the mouth goes round what is in it, as its "How wide" setting says: 1 is just as wide. </summary>
+    private static float FitOf(SocketState socket) => Math.Clamp(socket.Setup.FitWidth, CharacterSetup.MinFitWidth, CharacterSetup.MaxFitWidth);
+
     /// <summary> How big a face is against one of usual size, by how far apart its cheeks are; 1 for a face without them. </summary>
     private static float FaceScale(PoseEditor editor)
         => BodyFrame.At(editor, Cheeks[0], out var left) && BodyFrame.At(editor, Cheeks[1], out var right) && Vector3.Distance(left, right) > 1e-4f
@@ -537,8 +1070,37 @@ internal sealed partial class LinkEngine
     /// <summary> How high the skin of a shaft of radius <paramref name="r"/> is above its middle, <paramref name="x"/> to the side of it. </summary>
     private static float SkinAt(float x, float r) => r > 1e-6f ? MathF.Sqrt(Ramp(r * r - x * x, RoundSoft * r * r)) : 0f;
 
+    /// <summary> How long the mouth face is fully on before the log says how it stands round the plug, in seconds. </summary>
+    private const float ShapeNoteAfter = 1f;
+
     /// <summary> How much further than on a plug of usual thickness the lips and corners may go round one of radius <paramref name="r"/> (this body's model space) on a face of this size. </summary>
-    private static float Reach(float r, float scale) => Math.Clamp(r / (ShaftRadiusUsual * scale), 1f, 2f);
+    private static float Reach(float r, float scale) => Math.Clamp(r / (ShaftRadiusUsual * scale), 1f, 2.5f);
+
+    /// <summary> How very thick a plug of radius <paramref name="r"/> (this body's model space) is for a face of this size, 0 to 1. </summary>
+    private static float Thick(float r, float scale) => DeformMath.SmoothStep(ThickFrom, ThickFull, r / (ShaftRadiusUsual * scale));
+
+    /// <summary> How far back of the head's own up the line of the neck runs, in degrees: more than at rest when the head is tipped back on the neck. For the log. </summary>
+    private static float HeadTip(PoseEditor editor, in BodyFrame face)
+    {
+        if (!BodyFrame.At(editor, "j_kubi", out var neck) || !BodyFrame.At(editor, "j_kao", out var head) || !((head - neck).LengthSquared() > 1e-8f))
+            return 0f;
+
+        var along = Vector3.Normalize(head - neck);
+        return MathF.Atan2(Vector3.Dot(along, face.Front), Vector3.Dot(along, face.Up)) * 180f / MathF.PI;
+    }
+
+    /// <summary> How far the whole jaw may come down round a plug of radius <paramref name="r"/> on a face of this size, in model space. </summary>
+    public static float JawDropFor(float r, float scale) => JawDrop * scale * Thick(r, scale);
+
+    /// <summary> Before the jaw turns: the whole jaw comes down by what the upper lip lacked a frame ago with the jaw open all it can, eased. Returns how far, in model space. </summary>
+    private static float JawDrops(EnterState e, PoseEditor editor, float mouth)
+    {
+        var most = mouth > 1e-4f ? JawDropFor(MouthRadius(e, editor), FaceScale(editor)) : 0f;
+        e.JawDropNow = SpringTo(e.JawDropNow, Math.Clamp(e.JawDropWant, 0f, most), ref e.JawDropVelocity, e.MouthDt, JawDropTime);
+        if (!float.IsFinite(e.JawDropNow))
+            (e.JawDropNow, e.JawDropVelocity) = (0f, 0f);
+        return e.JawDropShown = MathF.Max(e.JawDropNow, 0f) * Math.Clamp(mouth, 0f, 1f);
+    }
 
     /// <summary> <paramref name="x"/> kept between <paramref name="least"/> (below 0) and <paramref name="most"/>, bending smoothly into both. </summary>
     private static float Between(float x, float least, float most, float k) => least + Soft(x - least, most - least, k);
@@ -625,6 +1187,7 @@ internal sealed partial class LinkEngine
             (was, speed, e.MouthLipSet[slot]) = (move, Vector3.Zero, true);
             return move;
         }
+
 
         was = new Vector3(SpringTo(was.X, move.X, ref speed.X, e.MouthDt, LipTime), SpringTo(was.Y, move.Y, ref speed.Y, e.MouthDt, LipTime), SpringTo(was.Z, move.Z, ref speed.Z, e.MouthDt, LipTime));
         return was;
@@ -972,14 +1535,15 @@ internal sealed partial class LinkEngine
         var deep = MouthJawDeep * rad * e.MouthDeep;
         var most = MouthJawMost * rad;
 
-        e.MouthJawFull = 1f;
+        (e.MouthJawFull, e.JawDropWant) = (1f, 0f);
         var (aim, miss) = (Aim(e, face, MouthShows(socket)), Miss(e, face));
         if (!LipsAt(editor, face, out var lips) || !PlugAtLips(socket, editor, face, lips, aim, miss, out var entrance, out var inward, out var guess)
             || !socket.Bone.Valid || socket.Bone.Partial != jaw.Partial || !editor.IsDescendant(jaw.Partial, socket.Bone.Index, jaw.Index))
             return least + deep;
 
         var follows = Follows(e, face, lips, scale);
-        var middle = PlugMiddle(e, guess, follows);
+        var offLine = OffLine(e, face, r);
+        var middle = PlugMiddle(e, guess, follows) + offLine;
 
         Span<Lip> read = stackalloc Lip[MostLips];
         var found = ReadLips(editor, face, jaw, pivot, Quaternion.Identity, scale, read);
@@ -1004,13 +1568,13 @@ internal sealed partial class LinkEngine
         }
 
         var frame = face;
-        var stretch = Stretch(e.MouthSlope);
+        var stretch = Stretch(e.MouthSlope) * e.MouthOval;
         var soft = SoftLips * scale;
         float Height(float angle)
         {
             var turn = Quaternion.CreateFromAxisAngle(frame.Side, angle);
             var way = Vector3.Transform(inward, turn);
-            return Vector3.Dot(AtLips(Vector3.Transform(entrance - pivot, turn) + pivot + aim, way, frame, lips) + miss, frame.Up);
+            return Vector3.Dot(AtLips(Vector3.Transform(entrance - pivot, turn) + pivot + aim, way, frame, lips) + miss + offLine, frame.Up);
         }
 
         float Need(float angle, ReadOnlySpan<(float Y, float X)> lipsUp)
@@ -1026,9 +1590,11 @@ internal sealed partial class LinkEngine
         var need = Need(0f, tops);
         var fit = 0f;
         var top = most + SoftJaw * rad;
+        var lacking = need;
         if (need > 0f)
         {
             var goal = MathF.Min(UpperLipShare * need, UpperLipByItself * scale);
+            lacking = Need(most, tops) - goal;
             if (Need(top, tops) > goal)
             {
                 fit = top;
@@ -1051,18 +1617,19 @@ internal sealed partial class LinkEngine
             fit = most - Ramp(most - fit, SoftJaw * rad);
         }
 
+        e.JawDropWant = MathF.Max(e.JawDropShown + lacking, 0f) * follows;
         e.MouthJawFull = MathF.Max(DeformMath.SmoothStep(most - JawFullFrom * rad, most, fit), 1f - follows);
         var following = least + Ramp(fit - least, SoftJaw * rad) + deep;
 
         var reach = least + deep;
         if (under > 0)
         {
-            var crossing = Vector3.Lerp(guess + face.Up * (Height(e.MouthJawAt) - Vector3.Dot(guess, face.Up)), e.MouthCrossAt, e.MouthCrossShare);
+            var crossing = Vector3.Lerp(guess + face.Up * (Height(e.MouthJawAt) - Vector3.Dot(guess, face.Up)) + face.Side * Vector3.Dot(offLine, face.Side), e.MouthCrossAt + offLine, e.MouthCrossShare);
             var easy = LowerLipEasy * scale;
             for (var i = 0; i < under; i++)
             {
                 var (at, inside) = lowers[i];
-                lowers[i] = (at, inside - (Vector3.Dot(crossing, face.Up) - SkinAt(Vector3.Dot(at - crossing, face.Side), r)));
+                lowers[i] = (at, inside - (Vector3.Dot(crossing, face.Up) - SkinAt(Vector3.Dot(at - crossing, face.Side), r) * e.MouthOval));
             }
 
             var bottoms = lowers[..under];
@@ -1099,9 +1666,12 @@ internal sealed partial class LinkEngine
             opened = most - Ramp(most - Ramp(opened, SoftJaw * rad), SoftJaw * rad);
             if (!e.MouthReachSet)
                 (e.MouthReach, e.MouthReachVelocity, e.MouthReachSet) = (opened, 0f, true);
-            e.MouthReach = SpringTo(e.MouthReach, opened, ref e.MouthReachVelocity, e.MouthDt, ReachTime);
+            if (e.MouthIn || !(e.MouthPast > 0f))
+                e.MouthReach = SpringTo(e.MouthReach, opened, ref e.MouthReachVelocity, e.MouthDt, ReachTime);
+            else
+                e.MouthReachVelocity = 0f;
 
-            e.MouthReachIn = Math.Clamp(SpringTo(e.MouthReachIn, DeformMath.SmoothStep(0f, MouthInFull, e.Depth), ref e.MouthReachInVelocity, e.MouthDt, ReachInTime), 0f, 1f);
+            e.MouthReachIn = Math.Clamp(SpringTo(e.MouthReachIn, DeformMath.SmoothStep(0f, MouthInFull, MathF.Max(e.Depth, e.MouthPast)), ref e.MouthReachInVelocity, e.MouthDt, ReachInTime), 0f, 1f);
             reach += (e.MouthReach - reach) * e.MouthReachIn;
         }
 
@@ -1140,9 +1710,19 @@ internal sealed partial class LinkEngine
         {
             e.MouthSlope = Vector3.Dot(inward, face.Up) + e.MouthSlopeMiss;
             (e.MouthFrame, e.MouthLipsAt, e.MouthGuess, e.MouthGuessed) = (face, lips, guess, true);
+            (e.MouthOwn, e.MouthSpotBehind) = (guess, 0f);
+            if (PlugAtLips(socket, editor, face, lips, Vector3.Zero, Vector3.Zero, out var spot, out var into, out var own))
+            {
+                var hangs = jaw.Valid && socket.Bone.Partial == jaw.Partial && (socket.Bone.Index == jaw.Index || editor.IsDescendant(jaw.Partial, socket.Bone.Index, jaw.Index));
+                var back = Quaternion.Conjugate(turn);
+                if (hangs)
+                    (spot, own) = (Vector3.Transform(spot - pivot, back) + pivot, AtLips(Vector3.Transform(spot - pivot, back) + pivot, Vector3.Transform(into, back), face, lips));
+                (e.MouthOwn, e.MouthSpotBehind) = (own, Vector3.Distance(own, spot) * editor.WorldPerModel);
+            }
             var follows = Follows(e, face, lips, scale);
-            var middle = PlugMiddle(e, guess, follows);
+            var middle = PlugMiddle(e, guess, follows) + OffLine(e, face, r);
             var stretch = Stretch(e.MouthSlope);
+            var oval = e.MouthOval;
             var soft = SoftLips * scale;
             var reach = scale * Reach(r, scale);
             var press = LipPress * scale;
@@ -1176,9 +1756,11 @@ internal sealed partial class LinkEngine
                 var by0 = MiddleAt(e, MostLips + side, shaft, face, lips, middle, corner, ref tall);
                 var from = Vector3.Dot(corner - by0, face.Side) * sign;
                 var high = Vector3.Dot(corner - by0, face.Up);
-                var by = Between(-high, -CornerMost * reach, CornerRise * scale, soft);
-                var wide = SkinAt((high + by) / tall, r);
-                var out1 = Soft(Ramp(wide - from, soft), CornerMost * reach, soft);
+                var cornerMost = CornerMost * reach * (1f + CornersThick * Thick(r, scale));
+                var by = Between(-high, -cornerMost, CornerRise * scale, soft);
+                var wide = SkinAt((high + by) / (tall * oval), r) + CornerInside * scale;
+                var widest = MathF.Max(cornerMost, (MouthWidest + CornerInside + CornerAside) * scale - 0.5f * MathF.Abs(read[first].Across + read[second].Across));
+                var out1 = Soft(Ramp(wide - from, soft), widest, soft);
                 (outBy[side], outFrom[side]) = (out1, from);
                 var move = face.Side * (sign * out1) + face.Up * by - face.Front * (CornersBack * scale);
                 foreach (var i in (ReadOnlySpan<int>)[first, second])
@@ -1197,6 +1779,7 @@ internal sealed partial class LinkEngine
             }
 
             Span<Vector3> edgeMove = stackalloc Vector3[MostLips];
+            var (deeper, deeperOf) = (0f, 0);
             for (var i = 0; i < found; i++)
             {
                 if (read[i].Edge != i)
@@ -1212,16 +1795,21 @@ internal sealed partial class LinkEngine
                 var aside = across + (side == 0 ? outward : -outward);
 
                 var (y, mid) = (Vector3.Dot(at, face.Up), Vector3.Dot(here, face.Up));
-                var skin = SkinAt(aside, r) * tall;
-                if (AlongLine(shaft, face.Front, lips, out var front, out _) && AlongLine(shaft, face.Front, Vector3.Dot(at, face.Front), out _, out _, out var past))
+                var skin = SkinAt(aside, r) * tall * oval;
+                if (AlongLine(shaft, face.Front, lips, out var front, out _, out var pastLips) && AlongLine(shaft, face.Front, Vector3.Dot(at, face.Front), out _, out _, out var past))
                 {
-                    var trust = DeformMath.SmoothStep(OnSkinFrom, OnSkinFull, past) * (1f - DeformMath.SmoothStep(0.6f * r, 0.9f * r, MathF.Abs(aside)));
+                    if (pastLips >= 0f && past >= 0f)
+                        (deeper, deeperOf) = (deeper + pastLips - past, deeperOf + 1);
+                    var trust = DeformMath.SmoothStep(OnSkinFrom, OnSkinFull, past) * (1f - DeformMath.SmoothStep(0.6f * r, 0.9f * r, MathF.Abs(aside))) * DeformMath.SmoothStep(0f, MouthInFull, e.Depth);
                     if (trust > 0f)
                     {
-                        var bent = OnSkin(shaft, middle - front, at + face.Side * (aside - across), face.Up, lip.Upper ? mid + skin : mid - skin, r, lip.Upper);
+                        var bent = OnSkin(shaft, middle - front, at + face.Side * (aside - across), face.Up, lip.Upper ? mid + skin : mid - skin, r * oval, lip.Upper);
                         skin += ((lip.Upper ? bent - mid : mid - bent) - skin) * trust;
                     }
                 }
+
+                if (e.MouthSkinBy > 0f && e.Plug is { } shown && SkinBy(shown, face, at + face.Side * (aside - across), lip.Upper, out var real))
+                    skin += (MathF.Max(lip.Upper ? real - mid : mid - real, 0f) - skin) * e.MouthSkinBy;
 
                 var now0 = lip.Upper ? mid + skin + lip.Inside - press - y : y - (mid - skin - lip.Inside + press);
                 if (lip.Upper)
@@ -1238,9 +1826,9 @@ internal sealed partial class LinkEngine
 
                 var toSide = r > 1e-6f ? Math.Clamp(MathF.Abs(aside) / r, 0f, 1f) : 0f;
                 var round0 = CornerMost * reach * toSide * toSide;
-                var round = r > 1e-6f ? Math.Clamp(skin / (r * tall), 0f, 1f) : 0f;
+                var round = r > 1e-6f ? Math.Clamp(skin / (r * tall * oval), 0f, 1f) : 0f;
                 var by = lip.Upper
-                    ? Between(need, -UpperLipDown * scale - round0, (UpperLipAside + (UpperLipMost - UpperLipAside) * round) * reach, soft)
+                    ? Between(need, -(UpperLipDown + (UpperLipDownSeen - UpperLipDown) * e.MouthSkinBy) * scale - round0, (UpperLipAside + (UpperLipMost - UpperLipAside) * round) * MathF.Min(reach, UpperLipReach), soft)
                     : -Between(need, -LowerLipRise * scale - round0, LowerLipMost * reach, soft);
                 edgeMove[i] = face.Up * by + face.Side * (side == 0 ? outward : -outward) + face.Front * (LipsForward * scale * round);
             }
@@ -1284,6 +1872,7 @@ internal sealed partial class LinkEngine
                 cornersMoved++;
             }
 
+            e.MouthLipsDeepNow = deeperOf > 0 ? Math.Clamp(deeper / deeperOf, 0f, LipsDeepMost * scale) * editor.WorldPerModel : 0f;
             var holds = DeformMath.SmoothStep(HeldFrom, HeldFull, follows);
             var take = holds >= 1f ? 1f : holds <= 0f || !(e.MouthDt > 0f) ? 0f : 1f - MathF.Exp(-e.MouthDt * holds / (HeldTime * (1f - holds)));
             e.MouthLiftHeld += (e.MouthLift - e.MouthLiftHeld) * take;
@@ -1315,10 +1904,32 @@ internal sealed partial class LinkEngine
             var plug = e.Plug;
             var where = plug != null && e.MouthAcrossBone >= 0 && e.MouthAcrossBone < plug.Names.Length ? plug.Names[e.MouthAcrossBone] : "the plug";
             var kept = e.MouthAcrossBefore > e.MouthAcross + 1e-4f ? $", kept from {2f * e.MouthAcrossBefore * 100f:F1} cm to what its middle allows" : string.Empty;
-            Note?.Invoke($"{member.Label} \"{socket.Setup.Name}\": the mouth goes round the plug, {2f * e.MouthAcross * 100f:F1} cm across where it passes the lips"
+            var set = MathF.Abs(FitOf(socket) - 1f) > 0.005f ? $", set to open {FitOf(socket) * 100f:F0} % as wide as that" : string.Empty;
+            Note?.Invoke($"{member.Label} \"{socket.Setup.Name}\": the mouth goes round the plug, {2f * e.MouthAcross * 100f:F1} cm across where it passes the lips{set}"
                          + (crossed ? $" (at {where}, {e.MouthAlong * 100f:F1} cm from its base{kept})" : kept.Length > 0 ? $" ({kept[2..]})" : string.Empty) + ": "
                          + (lipsMoved > 0 ? $"{lipsMoved} lip bones, {cornersMoved} corners" : "no lip bones on this face, only the jaw")
                          + (editor.Find(MouthEyes.Moves[0].Bone.Replace("{s}", "l", StringComparison.Ordinal)).Valid ? ", eyes and brows" : string.Empty));
+        }
+
+        e.MouthFullFor = level > 0.95f && crossed && hasLips ? e.MouthFullFor + MathF.Max(e.MouthDt, 0f) : 0f;
+        if (!e.MouthShapeNoted && e.MouthFullFor > ShapeNoteAfter)
+        {
+            e.MouthShapeNoted = true;
+            float up = 0f, down = 0f, apart = 0f;
+            for (var i = 0; i < count; i++)
+            {
+                up = MathF.Max(up, Vector3.Dot(moves[i], face.Up));
+                down = MathF.Max(down, -Vector3.Dot(moves[i], face.Up));
+                apart = MathF.Max(apart, MathF.Abs(Vector3.Dot(moves[i], face.Side)));
+            }
+
+            var slope = MathF.Asin(Math.Clamp(e.MouthSlope, -1f, 1f)) * 180f / MathF.PI;
+            Note?.Invoke($"{member.Label} \"{socket.Setup.Name}\": round the plug the mouth stands like this: it fits a plug {2f * r * 100f:F1} cm across by this body's own measure "
+                         + $"(face {scale:F2} of usual size, body {editor.WorldPerModel:F2}); the plug passes the lips {MathF.Abs(slope):F0} degrees {(slope >= 0f ? "upward" : "downward")} of straight in, "
+                         + $"{e.MouthMiss.Y * 1000f:F0} mm up and {e.MouthMiss.X * 1000f:F0} mm aside of where the way in has it, following its aim {e.MouthFollows * 100f:F0} %; "
+                         + $"the lip bones go at the most {up * 1000f:F0} mm up, {down * 1000f:F0} mm down and {apart * 1000f:F0} mm to the side by themselves; "
+                         + $"the jaw is at {e.MouthJawFull * 100f:F0} % of what it may open and {e.JawDropShown * 1000f:F0} mm down as a whole; "
+                         + $"the head stands {HeadTip(editor, face):F0} degrees back of the line of the neck and has turned {e.HeadMeets.X * 180f / MathF.PI:F0} up and {e.HeadMeets.Y * 180f / MathF.PI:F0} to its left for the plug");
         }
 
         return moved;
@@ -1335,8 +1946,9 @@ internal sealed partial class LinkEngine
         var want = Ramp(down0 - LowerLipEasy * scale, soft);
         if (e.MouthJawFull > 0f && up0 != float.MinValue)
         {
-            var room = UpperLipAside * reach - up0;
-            var even = 0.5f * (down0 - LowerLipMost * reach + UpperLipAside * reach - up0);
+            var upMost = UpperLipAside * MathF.Min(reach, UpperLipReach);
+            var room = upMost - up0;
+            var even = 0.5f * (down0 - LowerLipMost * reach + upMost - up0);
             var allowed = room + Ramp(even - room, soft);
             want -= Ramp(want - allowed, soft) * e.MouthJawFull;
         }

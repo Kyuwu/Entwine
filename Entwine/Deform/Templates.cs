@@ -210,7 +210,7 @@ public static class PartTemplates
         new PartTemplate { Id = Butt, Label = "Butt", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_kosi"],
             Description = "A hand on either buttock." },
         new PartTemplate { Id = Crotch, Label = "Crotch", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_kosi"],
-            Description = "A hand between the legs, from the front." },
+            Description = "A hand between the legs, from the front. Held on a body that shows no penis, two fingers play there: they rub in front where the hand is held high up, and go in as it is held lower down." },
         new PartTemplate { Id = InnerThighs, Label = "Inner thighs", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Needs = ["j_asi_a_l", "j_asi_b_l", "j_asi_a_r", "j_asi_b_r"],
             Description = "A hand on the inside of either thigh, high up." },
         new PartTemplate { Id = Shaft, Label = "Penis", Kind = PartKind.Spot, OnByDefault = false, Adult = true, Rests = false, Movable = false, Needs = ["iv_ochinko_a", "iv_ochinko_b"],

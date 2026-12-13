@@ -162,7 +162,7 @@ internal static partial class Shots
     }
 
     /// <summary> The rows only intimate mode brings, by where they are. </summary>
-    private static readonly string[] CardRows = ["Climax", "Climax face"];
+    private static readonly string[] CardRows = ["My climax", "Climax face"];
     private static readonly string[] PageRows = ["Wine red and gold look", "Share with my partner", "Rock when still", "Build-up", "Climax by itself", "Sounds", "Volume", "Plap sounds", "Mouth sounds", "Climax sounds"];
     private const string KeyRow = "Intimate menu";
 
@@ -225,6 +225,12 @@ internal static partial class Shots
         Check("the Intimate tab has the body's two climax rows, and the ten rows that were a page of the settings: look, sharing, rocking, the climax and the sounds",
             Array.TrueForAll(CardRows, touch.Contains) && Array.TrueForAll(PageRows, touch.Contains));
         Check($"beside the button for its menu it says what the mode is doing (\"{IntimatePanel.StatusSeen}\")", IntimatePanel.StatusSeen == "Waiting: it starts once a penis goes in.");
+        string[] order = ["Intimate mode", "Share with my partner", "Wine red and gold look", "Rock when still", "Build-up", "Climax by itself", "My climax", "Climax face",
+            "Body reacts", "Trembles", "Face", "Opens up", "As wide as what is in", "Bulge", "Jiggle", "Bends against bodies", "Sounds", "Volume", "Plap sounds", "Guide lines", "Path and bones"];
+        var inOrder = true;
+        for (var i = 0; i < order.Length; i++)
+            inOrder &= touch.IndexOf(order[i]) >= 0 && (i == 0 || touch.IndexOf(order[i]) > touch.IndexOf(order[i - 1]));
+        Check($"its rows go: the mode, the pace and the climax with the body's own, the body part by part, the sounds, the guide lines ({string.Join(", ", touch)})", inOrder);
         Shoot("intimate-card-on", main, new Vector2(470, 1800));
         Shoot("intimate-tab-large", main, new Vector2(470, 1800) * 1.5f, 1.5f);
         Shoot("intimate-tab-smallest", main, new Vector2(430, 660));
@@ -275,14 +281,14 @@ internal static partial class Shots
         mine.Climax = false;
         main.Show(MainWindow.Tab.Intimate);
         touch = Rows(main);
-        Check("a body that takes no part in the climax has no row for its face", touch.Contains("Climax") && !touch.Contains("Climax face"));
+        Check("a body that takes no part in the climax has no row for its face", touch.Contains("My climax") && !touch.Contains("Climax face"));
         Shoot("intimate-card-no-climax", main, new Vector2(470, 1560));
         mine.Climax = true;
 
         config.IntimateMode = false;
         touch = Rows(main);
-        Check($"the mode off: the tab keeps its rows, says so (\"{IntimatePanel.StatusSeen}\"), and the body's climax rows go",
-            Array.TrueForAll(PageRows, touch.Contains) && IntimatePanel.StatusSeen == "Off." && !touch.Contains("Climax") && !touch.Contains("Climax face"));
+        Check($"the mode off: the tab keeps its rows, the body's climax rows with them, and says so (\"{IntimatePanel.StatusSeen}\")",
+            Array.TrueForAll(PageRows, touch.Contains) && Array.TrueForAll(CardRows, touch.Contains) && IntimatePanel.StatusSeen == "Off.");
         Shoot("intimate-card-off", main, new Vector2(470, 1560));
         SetPage(settings, SettingsWindow.Page.Keys, "Brio Two");
         Check("the mode off: the key is still chosen on the Keys page", Rows(settings).Contains(KeyRow));
