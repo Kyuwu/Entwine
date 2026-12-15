@@ -54,6 +54,9 @@ public class Configuration : IPluginConfiguration
     /// <summary> Petting and holding the user's own body with the mouse, as others' (see Windows.ActInput): only where its own hands reach, never an arm. </summary>
     public bool ActsOnSelf { get; set; } = false;
 
+    /// <summary> Petting and holding hands go by the skin each body's models really show (Deform.TouchSkin): a palm and fingers rest on it, an arm keeps out of it as it can. Off: by the places' guessed shapes. </summary>
+    public bool TouchRealSkin { get; set; } = true;
+
     /// <summary> What a click pets and holds with (see Windows.ActInput): hands, feet, or each time what reaches (<see cref="TouchHands"/>, <see cref="TouchFeet"/>, <see cref="TouchAuto"/>). </summary>
     public int TouchWith { get; set; } = TouchHands;
 

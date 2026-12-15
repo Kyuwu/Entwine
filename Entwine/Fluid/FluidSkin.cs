@@ -30,6 +30,9 @@ internal sealed class FluidSkin
     /// <summary> Made from bone capsules, not from the models (the models could not be read). </summary>
     public bool Rough { get; init; }
 
+    /// <summary> How far apart the points are at most, at rest: <see cref="Spacing"/>, or more where a body had more skin than is kept and it was thinned out. </summary>
+    public float Gap { get; init; } = Spacing;
+
     // This frame, in the world: every point (Posed) or only those asked for (PointAt).
     public Vector3[] Now = [], NowNormal = [];
     public bool Posed { get; private set; }
@@ -38,7 +41,6 @@ internal sealed class FluidSkin
     private int[] posedAt = [];
     private Matrix4x4[] bones = [];
     private BoneRef[] refs = [];
-    private object? refsFor;
 
     // The points by where they are this frame.
     private const int Cells = 16384;
@@ -54,13 +56,12 @@ internal sealed class FluidSkin
         if (!editor.Ready || Count == 0)
             return false;
 
-        if (!ReferenceEquals(refsFor, editor) || refs.Length != Bones.Length)
-        {
+        // Found anew each time (the editor keeps its own names): a bone missing while part of the skeleton was still loading comes back, and a skeleton
+        // that changed is followed.
+        if (refs.Length != Bones.Length)
             refs = new BoneRef[Bones.Length];
-            for (var b = 0; b < Bones.Length; b++)
-                refs[b] = editor.Find(Bones[b]);
-            refsFor = editor;
-        }
+        for (var b = 0; b < Bones.Length; b++)
+            refs[b] = editor.Find(Bones[b]);
 
         if (bones.Length != Bones.Length)
             bones = new Matrix4x4[Bones.Length];
@@ -83,7 +84,6 @@ internal sealed class FluidSkin
 
         if (!any)
         {
-            refsFor = null;
             return false;
         }
 
@@ -205,7 +205,7 @@ internal sealed class FluidSkin
         var way = to - from;
         var length = way.Length();
         var steps = Math.Clamp((int)MathF.Ceiling(length / (Cell * 0.5f)), 1, 24);
-        var reach = radius + Spacing * 0.6f;
+        var reach = radius + Gap * 0.6f;
         for (var s = 1; s <= steps; s++)
         {
             var t = s / (float)steps;
@@ -213,9 +213,10 @@ internal sealed class FluidSkin
             var best = -1;
             var bestDistance = reach * reach;
             var (cx, cy, cz) = CellOf(p);
-            for (var dx = -1; dx <= 1; dx++)
-            for (var dy = -1; dy <= 1; dy++)
-            for (var dz = -1; dz <= 1; dz++)
+            var span = Math.Clamp((int)MathF.Ceiling(reach / Cell), 1, 3);
+            for (var dx = -span; dx <= span; dx++)
+            for (var dy = -span; dy <= span; dy++)
+            for (var dz = -span; dz <= span; dz++)
             {
                 for (var v = head[Hash(cx + dx, cy + dy, cz + dz)]; v >= 0; v = next[v])
                 {
@@ -226,7 +227,7 @@ internal sealed class FluidSkin
 
                     // Only from the outside of the skin: a drop under the skin of a part it came out past goes on.
                     var height = Vector3.Dot(d, NowNormal[v]);
-                    if (height > radius || Vector3.Dot(from - Now[v], NowNormal[v]) < -Spacing)
+                    if (height > radius || Vector3.Dot(from - Now[v], NowNormal[v]) < -Gap)
                         continue;
 
                     (best, bestDistance) = (v, distance);
@@ -279,13 +280,13 @@ internal sealed class FluidSkin
     private static int Hash(int x, int y, int z) => (int)((uint)(x * 73856093 ^ y * 19349663 ^ z * 83492791) % Cells);
 
     /// <summary> For each point the nearest others at rest, within a few centimetres: <see cref="AroundEach"/> per point, -1 for none. </summary>
-    public static int[] AroundOf(Vector3[] rest)
+    public static int[] AroundOf(Vector3[] rest, float gap = Spacing)
     {
-        const float reach = Spacing * 2.5f;
+        var reach = MathF.Max(gap, Spacing) * 2.5f;
         var around = new int[rest.Length * AroundEach];
         Array.Fill(around, -1);
         var grid = new Dictionary<(int, int, int), List<int>>();
-        static (int, int, int) Key(Vector3 p) => ((int)MathF.Floor(p.X / reach), (int)MathF.Floor(p.Y / reach), (int)MathF.Floor(p.Z / reach));
+        (int, int, int) Key(Vector3 p) => ((int)MathF.Floor(p.X / reach), (int)MathF.Floor(p.Y / reach), (int)MathF.Floor(p.Z / reach));
         for (var v = 0; v < rest.Length; v++)
         {
             var key = Key(rest[v]);
@@ -376,7 +377,8 @@ internal sealed class FluidSkin
             var dir = length > 1e-4f ? axis / length : Vector3.UnitY;
             var one = Vector3.Normalize(MathF.Abs(dir.Y) < 0.9f ? Vector3.Cross(dir, Vector3.UnitY) : Vector3.Cross(dir, Vector3.UnitX));
             var two = Vector3.Cross(dir, one);
-            var r = radius * editor.RootScale.Y;
+            // In model space, as the points are: the root's scale comes in once, where the points are posed.
+            var r = radius;
             var rings = Math.Max(1, (int)MathF.Ceiling(length / Spacing));
             var around = Math.Clamp((int)MathF.Ceiling(2f * MathF.PI * r / Spacing), 6, 32);
             for (var i = 0; i <= rings; i++)
@@ -476,7 +478,7 @@ internal sealed class FluidSkinBuilder
                     Triangles(part.Start, part.Count);
             }
 
-            for (var v = 0; v < used.Length && kept.Count < FluidSkin.Most * 2; v++)
+            for (var v = 0; v < used.Length && kept.Count < FluidSkin.Most * 6; v++)
             {
                 if (!used[v] || normals[v].LengthSquared() < 1e-14f)
                     continue;
@@ -545,7 +547,34 @@ internal sealed class FluidSkinBuilder
     /// <summary> The skin gathered, against the skeleton at rest; null where there is too little of it. </summary>
     public FluidSkin? Build(BindPose bind)
     {
-        var every = Math.Max(1, (kept.Count + FluidSkin.Most - 1) / FluidSkin.Most);
+        // Thinned out evenly where a body has more skin than is kept: one point to each cell of a coarser grid, so that no part of it is left out or striped.
+        var gap = FluidSkin.Spacing;
+        var picked = new List<int>(Math.Min(kept.Count, FluidSkin.Most));
+        if (kept.Count > FluidSkin.Most)
+        {
+            gap = FluidSkin.Spacing * MathF.Sqrt(kept.Count / (float)FluidSkin.Most);
+            var coarse = new HashSet<(int, int, int)>();
+            for (var v = 0; v < kept.Count; v++)
+            {
+                var p = kept[v].At;
+                if (coarse.Add(((int)MathF.Floor(p.X / gap), (int)MathF.Floor(p.Y / gap), (int)MathF.Floor(p.Z / gap))))
+                    picked.Add(v);
+            }
+
+            if (picked.Count > FluidSkin.Most)
+            {
+                var all = picked;
+                picked = new List<int>(FluidSkin.Most);
+                for (var k = 0; k < FluidSkin.Most; k++)
+                    picked.Add(all[(int)((long)k * all.Count / FluidSkin.Most)]);
+            }
+        }
+        else
+        {
+            for (var v = 0; v < kept.Count; v++)
+                picked.Add(v);
+        }
+
         var bones = new List<string>();
         var rests = new List<Xform>();
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -553,7 +582,7 @@ internal sealed class FluidSkinBuilder
         var (boneOf, weight, local, localNormal) = (new List<ushort>(), new List<float>(), new List<Vector3>(), new List<Vector3>());
         Span<int> order = stackalloc int[16];
         var (outward, inward) = (0, 0);
-        for (var v = 0; v < kept.Count; v += every)
+        foreach (var v in picked)
         {
             var vertex = kept[v];
             var carried = Math.Min(vertex.Bones.Length, order.Length);
@@ -636,7 +665,7 @@ internal sealed class FluidSkinBuilder
         return new FluidSkin
         {
             Bones = bones.ToArray(), RestAt = restAt, BoneOf = boneOf.ToArray(), Weight = weight.ToArray(), Local = local.ToArray(), LocalNormal = localNormal.ToArray(),
-            Around = FluidSkin.AroundOf(restAt),
+            Around = FluidSkin.AroundOf(restAt, gap), Gap = gap,
         };
     }
 

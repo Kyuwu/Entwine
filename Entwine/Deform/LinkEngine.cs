@@ -276,6 +276,9 @@ internal sealed partial class HandState
     public bool ArmSteered;
     public int SteerWait;
 
+    /// <summary> How far the elbow is steered round the other body's real skin just now, in radians round the shoulder-to-wrist line, eased (see SolveArm). </summary>
+    public float SteerEased;
+
     /// <summary> Where the wrist was to go, from the shoulder, model space, when the steering round breasts last looked, and the step that was (see LinkEngine.SteerRound). </summary>
     public Vector3 SteerTarget;
     public long SteerTargetStep = -10;
@@ -1073,6 +1076,7 @@ internal sealed partial class LinkEngine
             member.Sync();
 
         EaseSurfaces(members, dt);
+        ReadTouchSkins(members);
 
         var gazing = Gazes(members, enabled, dt);
 
@@ -1145,6 +1149,9 @@ internal sealed partial class LinkEngine
         PairSpots(members, enabled && handsEnabled, dt);
 
         KeepClear(members, enabled && handsEnabled, dt);
+
+        // The bodies have moved as they will this frame: the real skin is taken anew for the hands.
+        touchStamp++;
 
         var any = testWeight > 0f || gazing;
         foreach (var member in members)
@@ -5861,7 +5868,7 @@ internal sealed partial class LinkEngine
         {
             var grip = MathF.Min(Math.Clamp(hand.Setup.FingerCurl, 0f, 1f), TouchCurl);
             if (facing)
-                FingersOn(hand, lie.Surface, grip, HandShape.FullGrip, hand.Weight, dt, measured: lie.Surface.Skin.Profile != null);
+                FingersOn(hand, lie.Surface, grip, HandShape.FullGrip, hand.Weight, dt, measured: lie.Surface.Measured);
             else
                 PoseFingers(hand, grip, HandShape.FullGrip, hand.Weight, dt);
         }
@@ -6068,6 +6075,7 @@ internal sealed partial class LinkEngine
         /// <summary> The elbow was turned round to keep the arm out of a breast, and how many frames on it looks all round again (see SteerRound). </summary>
         public bool Steered, SteerTargetSet;
         public int SteerWait;
+        public float SteerEased;
         public Vector3 SteerTarget;
 
         public Vector3 Elbow, Wrist;
@@ -6225,7 +6233,7 @@ internal sealed partial class LinkEngine
             solve.ShoulderRoll = shoulderRoll;
         }
 
-        var steers = room.Count > 0 && armContinued && weight > 0.3f && !forHold;
+        var steers = room.Any && armContinued && weight > 0.3f && !forHold;
         var steer = 0f;
 
         for (var pass = 0; pass < 5; pass++)
@@ -6273,6 +6281,20 @@ internal sealed partial class LinkEngine
 
                     steer = SteerRound(hand, room, shoulder, elbow, wrist, wristTarget, line, going, ahead, out solve.SteerWait);
                     (solve.SteerTarget, solve.SteerTargetSet) = (wristTarget - shoulder, true);
+
+                    // Round another body's real skin the elbow goes softly: that skin is touched all the time, and steering at once swings the elbow at
+                    // every stroke.
+                    if (room.Body.On)
+                    {
+                        var was = armContinued && float.IsFinite(hand.SteerEased) ? hand.SteerEased : 0f;
+                        var change = (steer - was) * (1f - MathF.Exp(-dt / SteerSettle));
+                        var fastest = SteerFastest * DeformMath.RadiansPerDegree * dt;
+                        steer = was + Math.Clamp(change, -fastest, fastest);
+                        if (MathF.Abs(steer) < 1e-4f)
+                            steer = 0f;
+                    }
+
+                    solve.SteerEased = steer;
                 }
 
                 solve.Steered = steer != 0f;
@@ -6496,7 +6518,7 @@ internal sealed partial class LinkEngine
                 if (lieContinued && dt > 0f)
                 {
                     var perWorld = 1f / MathF.Max(hand.Owner.Editor?.WorldPerModel ?? 1f, 1e-4f);
-                    if (lie.Surface.Skin.Profile == null)
+                    if (!lie.Surface.Measured)
                     {
                         var eased = liftLast + (lift - liftLast) * (1f - MathF.Exp(-dt / LiftSettle));
                         var pace = LiftFastest * perWorld * dt;
@@ -6551,8 +6573,16 @@ internal sealed partial class LinkEngine
             return into;
         }
 
-        if (Into(going, out _) < (hand.ArmSteered ? ArmClear : ArmClear + ArmStarts))
+        var intoGoing = Into(going, out _);
+        if (intoGoing < (hand.ArmSteered ? ArmClear : ArmClear + ArmStarts))
             return 0f;
+
+        // Lately no side was worth steering to (see SteerWorthIt): it stays as it goes for some frames before looking all round again.
+        if (hand.SteerWait < -1)
+        {
+            wait = hand.SteerWait + 1;
+            return 0f;
+        }
 
         var last = hand.ArmSide - line * Vector3.Dot(hand.ArmSide, line);
         var hasLast = last.LengthSquared() > 1e-4f;
@@ -6601,12 +6631,32 @@ internal sealed partial class LinkEngine
                 (best, bestCost) = (candidate, cost);
         }
 
-        if (Into(best, out _) < ArmClear)
+        var intoBest = Into(best, out _);
+        if (intoBest < ArmClear)
             return Edge(best);
+
+        // No side keeps the arm out of the other body's real skin (bodies pressed close): an elbow hunting round for the least bad side swings about
+        // for little, so it stays as it goes unless that side is clearly better (and once steered, stays steered unless it is clearly no better).
+        // Only where it is the real skin the arm is in: out of a large breast it is steered as ever.
+        if (room.Body.On && intoBest > intoGoing * (hand.ArmSteered ? SteerKeepsIt : SteerWorthIt))
+        {
+            ReachSolver.ElbowAt(shoulder, upper, lower, line, wanted, going, out var elbowGoing, out var wristGoing);
+            if (r.IntoSlabs(shoulder, elbowGoing, wristGoing) < ArmClear)
+            {
+                wait = -SteerLooksEvery;
+                return 0f;
+            }
+        }
 
         wait = SteerLooksEvery;
         return HandShape.Signed(going, best, line);
     }
+
+    /// <summary> How soon an elbow steered round another body's real skin gets there, in seconds, and how fast it turns at the most, in degrees a second. </summary>
+    private const float SteerSettle = 0.1f, SteerFastest = 200f;
+
+    /// <summary> Where no side is clear of the other body's real skin, how much less deep a side has to go to be steered to, as a share of how deep the arm goes as it is. </summary>
+    private const float SteerWorthIt = 0.5f, SteerKeepsIt = 0.8f;
 
     /// <summary> How far round from the sides tried each step, in degrees, and how many steps either way. </summary>
     private const float SteerStep = 15f;
@@ -6996,7 +7046,7 @@ internal sealed partial class LinkEngine
         (hand.HeldForearm, hand.HeldForearmShown, hand.HeldForearmStep) = (solve.HeldForearm, solve.HeldForearmShown, forHold && facing ? step : -10);
 
         hand.ArmSide = solve.Side;
-        (hand.ArmSteered, hand.SteerWait) = (solve.Steered, solve.SteerWait);
+        (hand.ArmSteered, hand.SteerWait, hand.SteerEased) = (solve.Steered, solve.SteerWait, solve.SteerEased);
         if (solve.SteerTargetSet)
             (hand.SteerTarget, hand.SteerTargetStep) = (solve.SteerTarget, step);
         hand.ArmUpper = Quaternion.Normalize(solve.TurnUpper * hand.RestUpper.Rot);

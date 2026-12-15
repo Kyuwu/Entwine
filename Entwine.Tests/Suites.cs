@@ -88,6 +88,7 @@ internal static class Suites
         new("GripTests", GripTests.Run, 9, Waiting),
         new("SkinTests", SkinTests.Run, 9, Waiting),
         new("TouchDepthTests", TouchDepthTests.Run, 9, Rest),
+        new("RealSkinTests", RealSkinTests.Run, 9, Rest),
         new("BenchChecks", BenchChecks.Run, 10, Wrists),
         new("ChangelogTests", ChangelogTests.Run, 11, Waiting),
         new("MainMenuTests", MainMenuTests.Run, 11, Waiting),

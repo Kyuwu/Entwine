@@ -24,13 +24,21 @@ internal sealed class FluidDrawer : IDisposable
 
     public void Dispose() => renderer.Dispose();
 
+    /// <summary> How many frames in a row nothing went through the liquid drawer; after <see cref="ReleaseAfter"/> its big buffers are let go. </summary>
+    private int idle;
+    private const int ReleaseAfter = 300;
+
     public void Draw()
     {
         var scene = plugin.Fluid;
         var config = plugin.Configuration;
-        if (!scene.Showing || scene.Sim.Used == 0)
+
+        // The switches count here too: once the deformer has stopped after an error, the scene is no longer stepped, and what it last held must not stay.
+        var allowed = plugin.Deformer.Fault == null && config.AdultContent && config.IntimateMode && config.CumEnabled;
+        if (!allowed || !scene.Showing || scene.Sim.Used == 0)
         {
             Status = string.Empty;
+            Idle();
             return;
         }
 
@@ -39,10 +47,14 @@ internal sealed class FluidDrawer : IDisposable
         lock (plugin.Deformer.Gate)
             count = Gather(scene);
         if (count == 0)
+        {
+            Idle();
             return;
+        }
 
         if (config.CumDrawer == 0 && renderer.Failure == null)
         {
+            idle = 0;
             var thick = scene.Looks[FluidScene.Own].ThicknessShare;
             renderer.DepthMode = config.CumDepth;
             if (renderer.Draw(pieces.AsSpan(0, count), new FluidRenderer.Look(90f + 160f * thick, 0.6f, 40f, 0.18f)))
@@ -52,8 +64,17 @@ internal sealed class FluidDrawer : IDisposable
             }
         }
 
+        if (config.CumDrawer != 0)
+            Idle();
         DrawSimple(count);
         Status = renderer.Failure != null && config.CumDrawer == 0 ? $"simple drops (the liquid drawer is off: {renderer.Failure})" : "simple drops";
+    }
+
+    /// <summary> A frame the liquid drawer was not used: after a while its full-screen buffers go (about 200 MB at 4K). </summary>
+    private void Idle()
+    {
+        if (idle < ReleaseAfter && ++idle == ReleaseAfter)
+            renderer.Release();
     }
 
     /// <summary> Every drop that shows as a piece: a ball where it is alone, a rod to the drop it hangs on, a flattened ball on skin and on the floor. </summary>

@@ -602,7 +602,7 @@ internal static partial class Shots
             PartsEditor.InStepSeen = null;
         }
 
-        return (rows.Where(r => r.Label is not (PartsEditor.SelfRowLabel or PartsEditor.LimbRowLabel)).ToList(), seen);
+        return (rows.Where(r => r.Label is not (PartsEditor.SelfRowLabel or PartsEditor.LimbRowLabel or PartsEditor.RealSkinRowLabel)).ToList(), seen);
     }
 
     private static void ToolsCardChecks()
