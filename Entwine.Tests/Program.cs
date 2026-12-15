@@ -187,6 +187,7 @@ if (args.Contains("only"))
         case "fingershape": FingerShapeTests.Run(only); break;
         case "keepclear": KeepClearTests.Run(only); break;
         case "touchdepth": TouchDepthTests.Run(only); break;
+        case "realskin": RealSkinTests.Run(only); break;
         case "selfacts": SelfActTests.Run(only); break;
         case "sound": SoundTests.Run(only); break;
         case "soundpack": SoundPackTests.Run(only); break;

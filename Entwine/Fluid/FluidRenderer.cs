@@ -423,6 +423,18 @@ internal sealed unsafe class FluidRenderer : IDisposable
         (width, height) = (0, 0);
     }
 
+    /// <summary> Lets go of the big buffers while nothing has been drawn for a while (they are made anew when needed); the device, shaders and states stay. </summary>
+    public void Release()
+    {
+        if (device == 0)
+            return;
+
+        FreeTargets();
+        D3D.Release(pieceView);
+        D3D.Release(pieceBuffer);
+        (pieceView, pieceBuffer, pieceCapacity) = (0, 0, 0);
+    }
+
     public void Dispose()
     {
         FreeTargets();

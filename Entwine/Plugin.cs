@@ -505,6 +505,12 @@ public sealed class Plugin : IDalamudPlugin
 
         if (first == "clean" && words.Length == 1)
         {
+            if (!(Configuration.Enabled && Configuration.AdultContent && Configuration.IntimateMode && Configuration.CumEnabled) || Fluid.Fault != null || Deformer.Fault != null)
+            {
+                Chat.Print("[Entwine] Cum is off, so there is nothing to clean up.");
+                return;
+            }
+
             Fluid.RequestClean();
             Chat.Print("[Entwine] Cleaned up.");
             return;

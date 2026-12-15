@@ -822,6 +822,17 @@ internal sealed unsafe class Deformer
             {
                 Plugin.Log.Error(inner, "Could not put the bones back after the error.");
             }
+
+            // Cum is stepped only from here: with the steps stopped, what it held would hang where the bodies were.
+            try
+            {
+                lock (Gate)
+                    plugin.Fluid?.Stop();
+            }
+            catch (Exception inner)
+            {
+                Plugin.Log.Error(inner, "Could not clear the cum after the error.");
+            }
         }
     }
 
@@ -962,6 +973,7 @@ internal sealed unsafe class Deformer
         engine.AllowAdult = config.AdultContent;
         engine.AllowActs = config.ActsEnabled;
         engine.AllowSelfActs = config.ActsOnSelf;
+        engine.KeepToRealSkin = config.TouchRealSkin && config.ActsEnabled;
         engine.MouthFaces = config.AdultContent && config.IntimateMode;
         engine.WantRims = config.AdultContent && config.ShowGuides && config.GuideOpening;
 
@@ -1015,23 +1027,35 @@ internal sealed unsafe class Deformer
     /// <summary> Cum, once the bones are where they end up this frame (Fluid.FluidScene). An error in it switches cum off for the session, never the rest. </summary>
     private void StepFluid(Configuration config, bool enabled, float dt)
     {
-        if (plugin.Fluid is not { } fluid || plugin.Intimate is not { } service)
-            return;
+        var (fluid, service) = (plugin.Fluid, plugin.Intimate);
+        Member? own = null, partner = null;
+        if (fluid != null && service != null)
+        {
+            own = enabled && LocalName.Length > 0 ? Find(LocalName)?.Runtime : null;
+            if (service.State.ShownPartner is Member shown)
+                fluidPartner = shown;
+            else if (fluidPartner != null && !scene.Exists(member => ReferenceEquals(member.Runtime, fluidPartner)))
+                fluidPartner = null;
+            partner = enabled ? fluidPartner : null;
+        }
 
-        var own = enabled && LocalName.Length > 0 ? Find(LocalName)?.Runtime : null;
-        if (service.State.ShownPartner is Member shown)
-            fluidPartner = shown;
-        else if (fluidPartner != null && !scene.Exists(member => ReferenceEquals(member.Runtime, fluidPartner)))
-            fluidPartner = null;
-        var partner = enabled ? fluidPartner : null;
-
-        // The whole skin is gathered only for the two bodies cum can land on.
-        var wanted = fluid.Fault == null && config.AdultContent && config.IntimateMode && config.CumEnabled;
+        // The whole skin is gathered for every body while petting and holding hands go by the real skin (Deform.TouchSkin), and for the two bodies cum can land on.
+        // Which bodies it is must not change from frame to frame: a change has a body measured anew.
+        var cum = fluid != null && fluid.Fault == null && config.AdultContent && config.IntimateMode && config.CumEnabled;
         skin.WholeSkinFor.Clear();
-        if (wanted && own != null)
+        if (config.TouchRealSkin && config.ActsEnabled)
+        {
+            foreach (var member in scene)
+                skin.WholeSkinFor.Add(member.Runtime);
+        }
+
+        if (cum && own != null)
             skin.WholeSkinFor.Add(own);
-        if (wanted && partner != null)
+        if (cum && partner != null)
             skin.WholeSkinFor.Add(partner);
+
+        if (fluid == null || service == null)
+            return;
 
         try
         {

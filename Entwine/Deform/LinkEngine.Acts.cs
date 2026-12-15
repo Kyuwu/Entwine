@@ -279,6 +279,13 @@ internal sealed partial class LinkEngine
                 LeanFor(member.LeanPivot, hand.ShoulderPlain, hand.ReachWorld * LeanReach, point, out var lean, deepest);
                 member.LeanWanted += editor.DirectionToModel(lean);
                 most = MathF.Max(most, deepest);
+
+                // Too near its own shoulder for the arm to fold that far: the upper body leans away from it a little instead. From the middle of the
+                // act, which stays put: the ends of a pet's strokes lie either side of the shoulder, and a lean away from the nearer would swing over and
+                // back with every stroke.
+                if (!ReferenceEquals(act.Target, member) && TooNear(hand, act.Middle)
+                    && LeanAwayFor(member.LeanPivot, hand.ShoulderPlain, hand.ReachWorld * NearShare * NearLeanMore, act.Middle, editor.DirectionToWorld(Vector3.UnitY), out var away))
+                    member.LeanWanted += editor.DirectionToModel(away);
             }
 
             member.LeanWanted = Capped(member.LeanWanted, most * DeformMath.RadiansPerDegree);
@@ -287,6 +294,59 @@ internal sealed partial class LinkEngine
 
     /// <summary> How far an upper body leans over to bring a hand to a place, in degrees, at the most. </summary>
     public const float LeanMost = 30f, LeanLowMore = 25f, LeanBelowHipsMore = 10f;
+
+    /// <summary>
+    /// Nearer its own shoulder than this share of its reach, an arm folds further than an elbow does (about 130 degrees) to bring the hand to a point on
+    /// another body: the other hand is taken where it gets there (Windows.ActInput), and otherwise the upper body leans away (<see cref="LeanAwayMost"/>).
+    /// </summary>
+    public const float NearShare = 0.42f;
+
+    /// <summary> How far a lean away takes the shoulder, as a share of <see cref="NearShare"/>: a little further, so that it does not stop right at the edge. </summary>
+    private const float NearLeanMore = 1.06f;
+
+    /// <summary> How far an upper body leans away from a point too near its shoulder, in degrees, at the most. </summary>
+    public const float LeanAwayMost = 14f;
+
+    /// <summary> True when a point on another body is too near this hand's own shoulder for its arm (see <see cref="NearShare"/>), the shoulder as it is before anything leans. </summary>
+    public static bool TooNear(HandState hand, Vector3 point)
+        => !hand.Foot && hand.Standard && hand.ReachWorld > 0f && Vector3.Distance(hand.ShoulderPlain, point) < hand.ReachWorld * NearShare;
+
+    /// <summary>
+    /// How the upper body has to lean away, about the lower spine, for a shoulder to come at least <paramref name="least"/> from a point: to the side or
+    /// back, away from the point as seen from above (<paramref name="up"/> is the body's own way up), never down. False where it needs no lean or cannot tell.
+    /// </summary>
+    public static bool LeanAwayFor(Vector3 pivot, Vector3 shoulder, float least, Vector3 point, Vector3 up, out Vector3 lean)
+    {
+        lean = Vector3.Zero;
+        if (!(least > 0f) || Vector3.Distance(shoulder, point) >= least)
+            return false;
+
+        var arm = shoulder - pivot;
+        var away = shoulder - point;
+        away -= up * Vector3.Dot(away, up);
+        var axis = Vector3.Cross(arm, away);
+        if (away.LengthSquared() < 1e-8f || axis.LengthSquared() < 1e-10f || arm.LengthSquared() < 1e-8f)
+            return false;
+
+        axis = Vector3.Normalize(axis);
+        float Apart(float angle) => Vector3.Distance(pivot + Vector3.Transform(arm, Quaternion.CreateFromAxisAngle(axis, angle)), point);
+        var most = LeanAwayMost * DeformMath.RadiansPerDegree;
+        var (low, high) = (0f, most);
+        if (Apart(most) > least)
+        {
+            for (var i = 0; i < 12; i++)
+            {
+                var middle = 0.5f * (low + high);
+                if (Apart(middle) < least)
+                    low = middle;
+                else
+                    high = middle;
+            }
+        }
+
+        lean = axis * high;
+        return float.IsFinite(lean.X + lean.Y + lean.Z);
+    }
 
     /// <summary> How far an upper body may lean over for a point, in degrees: <see cref="LeanMost"/>. </summary>
     public static float LeanMostFor(HandState hand, Vector3 point)
@@ -464,7 +524,7 @@ internal sealed partial class LinkEngine
         if (hand.WristStep == stepCount - 1)
             (act.FromJoint, act.FromJointSet) = (hand.WristJoint, true);
         (act.Point, act.Normal) = (ask.Spot.WorldPos, ask.Spot.WorldOut);
-        act.Furthest = act.Point;
+        act.Furthest = act.Nearest = act.Middle = act.Point;
 
         hand.Act = act;
         hand.ActSerial = ask.Serial;
@@ -542,6 +602,22 @@ internal sealed partial class LinkEngine
         var play = default(FingerPlay);
         var playing = false;
 
+        // On the body's real skin where its models were read: the palm rests on it, its edge keeps out of the skin beside it, the fingers close onto it.
+        var real = there && !shaft && fingered == null && ByRealSkin(target, spot);
+        if (real && act.Phase != ActPhase.Return)
+        {
+            // How far the palm has to slide is worked out anew from where it is asked to be each frame; the slide itself comes in softly, so that the
+            // hand does not jump with it. The fingers go by the way the act points them, not as last shown, which would answer the slide itself.
+            var fingersWay = act.WrapWay != Vector3.Zero ? editor.DirectionToWorld(act.WrapWay)
+                : hand.ShownStep == stepCount - 1 && hand.ShownFingersModel != Vector3.Zero ? editor.DirectionToWorld(hand.ShownFingersModel) : Vector3.Zero;
+            var wanted = RoomOnRealSkin(target, spot, hand, map!, node, act.On, HandWidth(hand), act.LineSet ? act.Line : Vector2.Zero, act.Kind == ActKind.Tap ? act.StrokeReach : 0f, fingersWay) - act.On;
+            EaseRoom(act, wanted, dt);
+        }
+        else if (!real)
+        {
+            (act.Room, act.RoomVelocity) = (Vector2.Zero, Vector2.Zero);
+        }
+
         var shift = there ? SkinShift(target, spot) : Vector3.Zero;
         var outer = there && !shaft && Profiled(target);
         Vector3 Skin(Vector2 on, out Vector3 facing)
@@ -549,9 +625,14 @@ internal sealed partial class LinkEngine
             if (shaft)
                 return ShaftSkin(act, spot, on, out facing, out _);
 
-            if (there && map!.At(node, on) is { } found)
+            if (there && map!.At(node, real ? map.Clamp(node, on + act.Room, out _) : on) is { } found)
             {
                 facing = found.Out;
+
+                // The real skin moves with the bones that give already: only the giving's slide along the skin is the hand's to go along with.
+                if (real && OnRealSkin(target, spot, hand, found.At, ref facing, out var onReal))
+                    return onReal + (shift - facing * Vector3.Dot(shift, facing));
+
                 if (!outer)
                     return found.At + shift;
 
@@ -568,7 +649,7 @@ internal sealed partial class LinkEngine
                 return Vector3.Zero;
 
             Skin(on, out var facing);
-            var step = map!.Slope(node, on, way);
+            var step = map!.Slope(node, real ? map.Clamp(node, on + act.Room, out _) : on, way);
             step -= facing * Vector3.Dot(step, facing);
             return step.LengthSquared() > 1e-10f ? Vector3.Normalize(step) : Vector3.Zero;
         }
@@ -741,7 +822,9 @@ internal sealed partial class LinkEngine
                     speed = act.SkinVelocity.Length() * theirs.WorldPerModel;
                     glide = Vector3.Distance(act.SkinModel, wanted) * theirs.WorldPerModel;
 
-                    if (outer && !playing)
+                    if (real && !playing && OnRealSkin(target, spot, hand, point, ref normal, out var heldOn))
+                        point = heldOn;
+                    else if (outer && !playing)
                         point = RaiseOntoSkin(target, point, ref normal);
 
                     drag = playing ? Vector3.Zero : Capped(act.SkinVelocity * (theirs.WorldPerModel * HoldDrag), 0.04f);
@@ -768,11 +851,13 @@ internal sealed partial class LinkEngine
             act.ShaftS = ShaftNearest(spot, point);
         var contact = point + normal * palmOut;
 
-        act.Furthest = point;
+        act.Furthest = act.Nearest = act.Middle = point;
         if (there && act.Kind == ActKind.Tap && act.LineSet && act.Phase != ActPhase.Return)
         {
+            act.Middle = Skin(act.On, out _);
             var (one, two) = (Skin(act.On - act.Line * act.StrokeReach, out _), Skin(act.On + act.Line * act.StrokeReach, out _));
-            act.Furthest = Vector3.DistanceSquared(one, hand.ShoulderPlain) > Vector3.DistanceSquared(two, hand.ShoulderPlain) ? one : two;
+            var oneFurther = Vector3.DistanceSquared(one, hand.ShoulderPlain) > Vector3.DistanceSquared(two, hand.ShoulderPlain);
+            (act.Furthest, act.Nearest) = oneFurther ? (one, two) : (two, one);
         }
 
         Vector3 goal, palm, fingers;
@@ -821,6 +906,8 @@ internal sealed partial class LinkEngine
                 reach = play.Fingers;
             else if (act.Kind == ActKind.Hold && act.Phase == ActPhase.Held && there)
                 reach = HoldFingersWay(hand, act, spot, normal, reach, editor, dt);
+            else if (act.Kind == ActKind.Tap && there)
+                reach = PetFingersWay(act, editor, act.Middle - hand.ShoulderWorld, dt);
 
             if (!shaft && !playing && hand.HasPalm && !hand.Foot)
             {
@@ -830,7 +917,9 @@ internal sealed partial class LinkEngine
                 lie.Normal = editor.DirectionToModel(normal);
                 lie.Wanted = act.Kind == ActKind.Hold && act.Phase == ActPhase.Held && there && TrunkOrLimb(spot) != Vector3.Zero ? editor.DirectionToModel(reach) : Vector3.Zero;
                 lie.Lift = true;
-                lie.Surface = there ? GripOf(spot, point, normal, editor) : new GripSurface { Point = editor.ToModel(point), Normal = lie.Normal };
+                lie.Surface = !there ? new GripSurface { Point = editor.ToModel(point), Normal = lie.Normal }
+                    : real ? WithRealSkin(GripOf(spot, point, normal, editor), target, spot, hand, editor)
+                    : GripOf(spot, point, normal, editor);
                 lie.Out = palmOut / MathF.Max(editor.WorldPerModel, 1e-4f);
                 lie.LiftShare = 1f - act.FromShare;
                 lie.FromShare = act.FromJointSet ? 0f : act.FromShare;
@@ -873,7 +962,7 @@ internal sealed partial class LinkEngine
 
         var room = !shaft && !hand.Foot ? RoomFor(hand, target, there ? spot : null) : default;
         var push = Vector3.Zero;
-        if (room.Count > 0)
+        if (room.Any)
         {
             var travels = act.Phase == ActPhase.Return ? DeformMath.SmoothStep(0f, 0.3f, hand.Weight) : act.FromShare > 0f ? act.FromShare : DeformMath.SmoothStep(GlideFrom, GlideTo, glide);
             if (travels > 0f)
@@ -925,7 +1014,7 @@ internal sealed partial class LinkEngine
             if (shaft && there && (act.Phase is ActPhase.Held or ActPhase.Down or ActPhase.Stroke or ActPhase.Lift || (act.Phase == ActPhase.Out && act.FromShare < 0.5f)))
                 FingersOn(hand, ShaftSurface.Of(spot, editor), closed, shape, hand.Weight, dt, shaft: true);
             else if (!shaft && there && lie.On && act.Phase == ActPhase.Held)
-                FingersOn(hand, lie.Surface, closed, shape, hand.Weight, dt, measured: lie.Surface.Skin.Profile != null);
+                FingersOn(hand, lie.Surface, closed, shape, hand.Weight, dt, measured: lie.Surface.Measured);
             else
                 KeepFingers(hand, closed, shape, hand.Weight, dt, shaft ? ThumbOffShaft : 0f);
         }
@@ -933,7 +1022,7 @@ internal sealed partial class LinkEngine
         {
             var closed = hand.Weight > 1e-4f ? Math.Clamp(curl / hand.Weight, 0f, 1f) : 0f;
             if (lie.On && there)
-                FingersOn(hand, lie.Surface, closed, HandShape.FullGrip, hand.Weight, dt, measured: lie.Surface.Skin.Profile != null);
+                FingersOn(hand, lie.Surface, closed, HandShape.FullGrip, hand.Weight, dt, measured: lie.Surface.Measured);
             else
                 PoseFingers(hand, closed, HandShape.FullGrip, hand.Weight, dt);
         }
@@ -955,6 +1044,29 @@ internal sealed partial class LinkEngine
 
         if (next is { } phase && act.Phase != ActPhase.Return)
             (act.Phase, act.Time) = (phase, 0f);
+    }
+
+    /// <summary>
+    /// Which way a petting hand's fingers point, in the world: away from its shoulder toward the middle of its strokes, not toward where the palm is
+    /// just now, and turned softly. Near the shoulder the way to the palm swings round as the palm strokes past, and the hand would flip over with it.
+    /// </summary>
+    private static Vector3 PetFingersWay(ActRun act, PoseEditor editor, Vector3 toMiddle, float dt)
+    {
+        if (!float.IsFinite(toMiddle.X + toMiddle.Y + toMiddle.Z) || toMiddle.LengthSquared() < 1e-8f)
+            return act.WrapWay != Vector3.Zero ? editor.DirectionToWorld(act.WrapWay) : toMiddle;
+
+        var wanted = Vector3.Normalize(editor.DirectionToModel(toMiddle));
+        if (act.WrapWay == Vector3.Zero || !float.IsFinite(act.WrapWay.X + act.WrapWay.Y + act.WrapWay.Z))
+        {
+            act.WrapWay = wanted;
+        }
+        else
+        {
+            var turned = Vector3.Lerp(act.WrapWay, wanted, dt > 0f ? 1f - MathF.Exp(-dt / GripTurn) : 0f);
+            act.WrapWay = turned.LengthSquared() > 1e-6f ? Vector3.Normalize(turned) : wanted;
+        }
+
+        return editor.DirectionToWorld(act.WrapWay);
     }
 
     /// <summary> How quickly two hands on a shaft part for play near the tip and come together again, in seconds. </summary>

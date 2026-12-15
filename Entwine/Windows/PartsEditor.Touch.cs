@@ -664,7 +664,10 @@ internal sealed partial class PartsEditor
         GuideMarks.Row("touch-acts", rowTop);
         DrawLimbRow(on, statusEnd);
         if (on)
+        {
             DrawSelfRow(setup, switchX, statusEnd);
+            DrawRealSkinRow(switchX, statusEnd);
+        }
 
         if (on && Config.PairingEnabled && plugin.Pairing.State == Pairing.MailboxState.Reachable && !plugin.Pairing.LiveCarried)
         {
@@ -738,6 +741,25 @@ internal sealed partial class PartsEditor
         if (RowSwitch("##self", ref on, switchX))
         {
             Config.ActsOnSelf = on;
+            Config.Save();
+        }
+    }
+
+    /// <summary> The name of the row under Pet and hold for hands going by the real skin. </summary>
+    internal const string RealSkinRowLabel = "Real skin";
+
+    private const string RealSkinHelp = "Hands rest on the skin your models really have, yours and theirs, clothes and hair too: no sinking in, no gap, and fingers kept off a neck beside a shoulder.\n"
+                                        + "Off: hands go by the shapes guessed from the places, as before.";
+
+    /// <summary> Under Pet and hold: hands going by the skin the models really show (see Deform.TouchSkin), or by the guessed shapes. </summary>
+    private void DrawRealSkinRow(float switchX, float statusEnd)
+    {
+        var on = Config.TouchRealSkin;
+        var (text, colour) = on ? ("hands keep to the skin", Theme.Muted) : ("guessed shapes", Theme.Faint);
+        OrderRow(0, RealSkinRowLabel, RealSkinHelp, on, false, text, colour, statusEnd, sub: true, chained: true);
+        if (RowSwitch("##realskin", ref on, switchX))
+        {
+            Config.TouchRealSkin = on;
             Config.Save();
         }
     }

@@ -85,6 +85,13 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
     /// <summary> The user asked for a clean (/entwine clean, the button): done at the next step, and said to the partner. </summary>
     public void RequestClean() => cleanAsked = true;
 
+    /// <summary> Everything gone and nothing shown, the partner not told: for when the deformer has stopped after an error and steps no longer come. </summary>
+    public void Stop()
+    {
+        Clear(false);
+        Showing = false;
+    }
+
     /// <summary> Everything gone: from the user (said to the partner, whose screen cleans too), a change of zone, or the switch going off. </summary>
     public void Clear(bool told = true)
     {
@@ -103,6 +110,10 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
     public void Step(Configuration config, bool enabled, IntimateState state, Intimate.IntimateService service, Member? own, Member? partner, float dt)
     {
         var on = enabled && config.AdultContent && config.IntimateMode && config.CumEnabled && Fault == null;
+
+        // A clean is done now or not at all: one asked for while cum is off would otherwise wait, and clear the partner's screen whenever it next came on.
+        var cleanNow = cleanAsked;
+        cleanAsked = false;
         Looks[Own] = FluidLook.Of(config.CumColour, config.CumShown, config.CumAmount, config.CumThickness, config.CumStays, cleans);
         service.OwnLook = Looks[Own] with { Shown = on && config.CumShown };
         if (!on)
@@ -146,11 +157,8 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
             partnerCleans = theirs.Clean;
         }
 
-        if (cleanAsked)
-        {
-            cleanAsked = false;
+        if (cleanNow)
             Clear();
-        }
 
         SetBody(0, own);
         SetBody(1, partner);
@@ -210,8 +218,9 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
 
         StepSpurts(dt);
         StepFills(dt);
-        var thick = Looks[Own].ThicknessShare;
-        Sim.Step(dt, run: 1f - 0.6f * thick, viscosity: 0.3f + 0.6f * thick);
+        // Each body's cum runs and draws out by its own player's thickness, as on that player's own screen.
+        var (mineThick, theirsThick) = (Looks[Own].ThicknessShare, Looks[Theirs].ThicknessShare);
+        Sim.Step(dt, [1f - 0.6f * mineThick, 1f - 0.6f * theirsThick], [0.3f + 0.6f * mineThick, 0.3f + 0.6f * theirsThick]);
     }
 
     private string SkinWord(int b) => skins[b] is not { } skin ? "none" : skin.Rough ? $"rough {skin.Count}" : $"{skin.Count} points";

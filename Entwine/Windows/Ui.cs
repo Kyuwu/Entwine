@@ -555,7 +555,7 @@ internal static class Ui
         var start = RowText(label, description, control, out var end);
         ImGui.SetCursorPos(new Vector2(start.X + ImGui.GetContentRegionAvail().X - control, start.Y));
         ImGui.SetNextItemWidth(control);
-        var changed = ImGui.ColorEdit3("##colour", ref value, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel);
+        var changed = ImGui.ColorEdit3("##colour", ref value, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel | ImGuiColorEditFlags.NoOptions);
         if (ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
         {
             value = reset;

@@ -251,17 +251,22 @@ internal sealed class FluidSim
     /// <summary> How heavy a drop is, from how many are crowded round it: 0 alone, 1 at <see cref="HeavyFrom"/> or more. </summary>
     public float Heaviness(int i) => Math.Clamp(crowd[i] / HeavyFrom, 0f, 1f);
 
-    /// <summary> One frame: <paramref name="run"/> scales how readily drops on skin run (0 to 1, by thickness). </summary>
-    public void Step(float dt, float run = 0.5f, float viscosity = 0.5f)
+    /// <summary> One frame: <paramref name="run"/> scales how readily drops on skin run (0 to 1, by thickness), the same for both bodies' cum. </summary>
+    public void Step(float dt, float run = 0.5f, float viscosity = 0.5f) => Step(dt, [run, run], [viscosity, viscosity]);
+
+    /// <summary> One frame, each body's cum by its own thickness: <paramref name="run"/> and <paramref name="viscosity"/> have one each, by <see cref="Owner"/>. </summary>
+    public void Step(float dt, ReadOnlySpan<float> run, ReadOnlySpan<float> viscosity)
     {
-        if (!(dt > 0f) || Used == 0)
+        if (!(dt > 0f) || Used == 0 || run.Length < 2 || viscosity.Length < 2)
             return;
 
-        dt = MathF.Min(dt, 1f / 20f);
-        const int substeps = 2;
+        // As much time as went by, in substeps of no more than 25 ms: below 20 frames a second the drops would otherwise move slower than they are shot.
+        dt = MathF.Min(dt, 0.1f);
+        var substeps = Math.Clamp((int)MathF.Ceiling(dt / 0.025f), 2, 4);
         var h = dt / substeps;
+        Span<float> stretch = [StretchSpeed(viscosity[0]), StretchSpeed(viscosity[1])];
         for (var s = 0; s < substeps; s++)
-            Substep(h, run, viscosity, StretchSpeed(viscosity), s == 0);
+            Substep(h, run, viscosity, stretch, s == 0);
 
         Tick(dt);
     }
@@ -269,7 +274,7 @@ internal sealed class FluidSim
     /// <summary> How fast a string under its own weight is drawn out, in metres a second for a drop of half a centimetre: thin cum faster than thick. </summary>
     public static float StretchSpeed(float viscosity) => 0.012f + 0.05f * (1f - Math.Clamp(viscosity, 0f, 1f));
 
-    private void Substep(float dt, float run, float viscosity, float stretch, bool countCrowd)
+    private void Substep(float dt, ReadOnlySpan<float> run, ReadOnlySpan<float> viscosity, ReadOnlySpan<float> stretch, bool countCrowd)
     {
         // Flying drops: gravity and drag, then where they want to go.
         var damp = MathF.Max(0f, 1f - Drag * dt);
@@ -288,7 +293,7 @@ internal sealed class FluidSim
         for (var i = 0; i < Used; i++)
         {
             if (State[i] == DropState.Stuck)
-                Ride(i, dt, run);
+                Ride(i, dt, run[Math.Min((int)Owner[i], 1)]);
             else if (State[i] == DropState.Floor)
                 predicted[i] = At[i];
         }
@@ -321,7 +326,7 @@ internal sealed class FluidSim
                     continue;
 
                 var weight = Math.Clamp(Radius[i] * Radius[i] / (0.005f * 0.005f), 0.3f, 3f);
-                rest[i] = MathF.Min(length, rest[i] + stretch * weight * dt);
+                rest[i] = MathF.Min(length, rest[i] + stretch[Math.Min((int)Owner[i], 1)] * weight * dt);
                 var fix = (length - rest[i]) / length * d;
                 if (mineMoves && theirsMoves)
                 {
@@ -372,7 +377,7 @@ internal sealed class FluidSim
     /// The drops near each other. Flying ones keep apart where they overlap, pull softly together and move alike (how thick it is), every substep; drops on
     /// skin only count how many are round them (what makes them heavy enough to run and drip), once a frame. Drops on the floor take no part: they cost nothing.
     /// </summary>
-    private void Neighbours(float dt, float viscosity, bool countCrowd)
+    private void Neighbours(float dt, ReadOnlySpan<float> viscosity, bool countCrowd)
     {
         var biggest = 0.004f;
         var flying = 0;
@@ -400,7 +405,7 @@ internal sealed class FluidSim
             head[slot] = i;
         }
 
-        var smooth = Math.Clamp(viscosity, 0f, 1f) * 0.3f;
+        Span<float> smoothOf = [Math.Clamp(viscosity[0], 0f, 1f) * 0.3f, Math.Clamp(viscosity[1], 0f, 1f) * 0.3f];
         var enough = (int)(HeavyFrom * 2f);
         for (var i = 0; i < Used; i++)
         {
@@ -451,7 +456,7 @@ internal sealed class FluidSim
             // Keeping apart and together only shifts the drop (where it is and where it goes alike), so it never turns into speed and throws
             // drops about; moving alike goes into where it ends up, so it lasts into its speed (worked out from the move at the end of the substep).
             At[i] += push;
-            predicted[i] += push + (weightSum > 0f ? velocitySum / weightSum * smooth * dt : Vector3.Zero);
+            predicted[i] += push + (weightSum > 0f ? velocitySum / weightSum * smoothOf[Math.Min((int)Owner[i], 1)] * dt : Vector3.Zero);
         }
     }
 
@@ -580,9 +585,14 @@ internal sealed class FluidSim
         }
         else if (normal.Y < -0.6f && heavy >= 0.4f && dripWait[i] <= 0f && Age[i] > 1.5f && Hash01(i, (int)(Age[i] * 4f)) < 0.02f)
         {
-            // A lighter drop under steep skin falls off whole, now and then.
+            // A lighter drop under steep skin falls off whole, now and then: off the skin a little and not caught by the same body at once, as a drip.
+            var body = Body[i];
             dripWait[i] = 2f;
             Unstick(i);
+            (skip[i], skipFor[i]) = (body, 0.12f);
+            At[i] += normal * Radius[i] * 0.3f;
+            Velocity[i] = normal * 0.05f;
+            predicted[i] = At[i];
         }
     }
 

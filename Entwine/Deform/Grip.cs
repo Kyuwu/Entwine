@@ -31,12 +31,21 @@ internal struct GripSurface : IGripSurface
     /// <summary> Where a measured place's outer skin is (see <see cref="SkinProfile"/>). </summary>
     public SkinView Skin, SkinWas, Twin;
 
-    /// <summary> How much the measured outer skin counts here, 0 to 1, the one before it included. </summary>
-    public readonly float SkinShare => Skin.Profile == null ? 0f : Math.Clamp(Skin.Share + (SkinWas.Profile != null ? SkinWas.Share : 0f), 0f, 1f);
+    /// <summary> The body's real skin, as its models show it (see <see cref="TouchSkin"/>): where it is near, it is what counts, before any shape or outer skin. </summary>
+    public RealSkinView Real;
+
+    /// <summary> How much the measured outer skin counts here, 0 to 1, the one before it included; all of it where the real skin is known. </summary>
+    public readonly float SkinShare => Real.On ? 1f : Skin.Profile == null ? 0f : Math.Clamp(Skin.Share + (SkinWas.Profile != null ? SkinWas.Share : 0f), 0f, 1f);
+
+    /// <summary> True where what is under the hand was measured from the models: a measured outer skin or the real skin. </summary>
+    public readonly bool Measured => Real.On || Skin.Profile != null;
 
     /// <summary> How far a point is above the skin; below zero, inside the body. </summary>
     public readonly float Distance(Vector3 point)
     {
+        if (Real.On && Real.Distance(point, out _) is var real && float.IsFinite(real))
+            return Up != Vector3.Zero ? MathF.Min(real, Vector3.Dot(point - Ground, Up)) : real;
+
         var shape = ShapeDistance(point);
         var distance = Up != Vector3.Zero ? MathF.Min(shape, Vector3.Dot(point - Ground, Up)) : shape;
         return Skin.Profile == null ? distance : OnSkin(distance, point);

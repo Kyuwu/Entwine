@@ -141,7 +141,7 @@ internal static partial class Shots
         var seen = new Dictionary<string, List<PartsEditor.TouchRowSeen>>();
         var notices = new Dictionary<string, string?>();
         var feetChips = new Dictionary<string, bool?>();
-        var known = TouchRowNames.Append(PartsEditor.SelfRowLabel).Append(PartsEditor.LimbRowLabel).ToHashSet();
+        var known = TouchRowNames.Append(PartsEditor.SelfRowLabel).Append(PartsEditor.LimbRowLabel).Append(PartsEditor.RealSkinRowLabel).ToHashSet();
         foreach (var (scaleName, scale) in new[] { ("100", 1f), ("150", 1.5f) })
         {
             foreach (var (name, _, window, size) in states)
@@ -159,24 +159,26 @@ internal static partial class Shots
                 var switchRight = rows.Count > 0 ? rows[0].SwitchX + 36f * scale : float.NaN;
                 Check($"{name} at {scaleName} %: Touch with is right under Pet and hold, with no small button and no switch, its right edge where the switches end ({(limb == null ? "not drawn" : $"{limb.RightX:F0} vs {switchRight:F0}")})",
                     limb != null && limbAt == 1 && float.IsNaN(limb.ButtonX) && float.IsNaN(limb.SwitchX) && MathF.Abs(limb.RightX - switchRight) < 0.5f);
-                Check($"{name} at {scaleName} %: no rows but the hands' own, Touch myself and Touch with: no card of feet ({string.Join(", ", rows.Select(r => r.Label))})",
+                Check($"{name} at {scaleName} %: no rows but the hands' own, Touch myself, Real skin and Touch with: no card of feet ({string.Join(", ", rows.Select(r => r.Label))})",
                     rows.All(r => known.Contains(r.Label)));
                 var shows = name.StartsWith("feet") || name == "foot-acts" ? "Feet" : name == "auto-on" ? "Auto" : "Hands";
                 Check($"{name} at {scaleName} %: Touch with shows {shows}, greyed only while Pet and hold is off ({limb?.Choice}, {(limb?.Greyed == true ? "greyed" : "not greyed")})",
                     limb != null && limb.Choice == shows && limb.Greyed == name is "acts-off" or "feet-acts-off");
-                var hands = rows.Where(r => r.Label != PartsEditor.SelfRowLabel).ToList();
+                var hands = rows.Where(r => r.Label != PartsEditor.SelfRowLabel && r.Label != PartsEditor.RealSkinRowLabel).ToList();
                 var all = TouchRowNames.All(row => hands.Exists(r => r.Label == row));
                 var buttons = hands.Select(r => r.ButtonX).ToArray();
                 var switches = rows.Select(r => r.SwitchX).ToArray();
                 Check($"{name} at {scaleName} %: the five rows, each with a small button and a switch ({string.Join(", ", rows.Select(r => $"{r.Label} {r.ButtonX:F0}/{r.SwitchX:F0}"))})",
                     all && hands.Count == 5 && buttons.All(float.IsFinite) && switches.All(float.IsFinite));
-                Check($"{name} at {scaleName} %: the small buttons in one column, and the switches in another, Touch myself's too",
+                Check($"{name} at {scaleName} %: the small buttons in one column, and the switches in another, Touch myself's and Real skin's too",
                     buttons.Max() - buttons.Min() < 0.5f && switches.Max() - switches.Min() < 0.5f && switches[0] > buttons[0]);
                 var self = rows.FindIndex(r => r.Label == PartsEditor.SelfRowLabel);
+                var realSkin = rows.FindIndex(r => r.Label == PartsEditor.RealSkinRowLabel);
                 Check(name == "acts-off"
-                        ? $"{name} at {scaleName} %: with Pet and hold off there is no Touch myself"
-                        : $"{name} at {scaleName} %: Touch myself is right under Pet and hold, with a switch and no small button",
-                    name is "acts-off" or "feet-acts-off" ? self < 0 : self == 1 && rows[0].Label == "Pet and hold" && rows.Count == 6 && float.IsNaN(rows[self].ButtonX));
+                        ? $"{name} at {scaleName} %: with Pet and hold off there is no Touch myself and no Real skin"
+                        : $"{name} at {scaleName} %: Touch myself is right under Pet and hold, then Real skin, each with a switch and no small button",
+                    name is "acts-off" or "feet-acts-off" ? self < 0 && realSkin < 0
+                        : self == 1 && realSkin == 2 && rows[0].Label == "Pet and hold" && rows.Count == 7 && float.IsNaN(rows[self].ButtonX) && float.IsNaN(rows[realSkin].ButtonX));
             }
         }
 
@@ -227,6 +229,8 @@ internal static partial class Shots
             Row("self-on 100", PartsEditor.SelfRowLabel) is { On: true, Status: "where your hands reach" });
         Check($"switched on without a place of one's own, it says so ({Describe(seen["self-no-places 100"], PartsEditor.SelfRowLabel)})",
             Row("self-no-places 100", PartsEditor.SelfRowLabel) is { On: true, Status: "no places yet" });
+        Check($"Real skin is on as it comes, and says what it does ({Describe(seen["none 100"], PartsEditor.RealSkinRowLabel)})",
+            Row("none 100", PartsEditor.RealSkinRowLabel) is { On: true, Status: "hands keep to the skin" } && new Configuration().TouchRealSkin);
 
         var mineOff = placedOff.Config.SetupFor("Aria Vale");
         var ariaOff = placedOff.Bodies.First(b => b.Name == "Aria Vale").Member.Runtime;

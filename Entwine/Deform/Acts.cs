@@ -142,6 +142,15 @@ internal sealed partial class ActRun
     /// <summary> The furthest point from the hand's own shoulder the act takes the hand to, in the world: what its body leans over for, so it does not sway with every stroke. </summary>
     public Vector3 Furthest;
 
+    /// <summary> How far the palm is slid along the skin, in the place's own directions, to keep off skin standing up beside it (see LinkEngine.RoomOnRealSkin), eased; and how fast it moves. </summary>
+    public Vector2 Room, RoomVelocity;
+
+    /// <summary> The point of the act nearest the hand's own shoulder: for a pet, the nearer end of its strokes. </summary>
+    public Vector3 Nearest;
+
+    /// <summary> The middle of the act: for a pet, the middle of its strokes, which does not change from stroke to stroke. What a body leans away from where an arm would fold too far. </summary>
+    public Vector3 Middle;
+
     /// <summary> How long the place has been out of the arm's reach without a break, in seconds. </summary>
     public float OutFor;
 

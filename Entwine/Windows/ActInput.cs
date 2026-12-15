@@ -600,7 +600,12 @@ internal sealed partial class ActInput
         {
             var right = button == ImGuiMouseButton.Right;
             var (wanted, other) = right ? (rightHand, leftHand) : (leftHand, rightHand);
-            if (wanted == null || (other != null && (!Gets(wanted, body, over.Spot, over.World, 1f) || FarSide(wanted, body, over.Spot)) && Gets(other, body, over.Spot, over.World, 1f) && !FarSide(other, body, over.Spot)))
+
+            // The other hand where the one asked for does not get there, or gets there only by folding its arm too far (too near its own shoulder):
+            // then its body leans away instead, if the other does not fit either (LinkEngine.TooNear).
+            bool GetsThere(HandState hand) => Gets(hand, body, over.Spot, over.World, 1f) && !FarSide(hand, body, over.Spot);
+            bool Fits(HandState hand) => GetsThere(hand) && (body.Own || !LinkEngine.TooNear(hand, over.World));
+            if (wanted == null || (other != null && ((!GetsThere(wanted) && GetsThere(other)) || (!Fits(wanted) && Fits(other)))))
                 right = !right;
             started.Hands.Add(new Doing(right, ++serial, false));
         }
