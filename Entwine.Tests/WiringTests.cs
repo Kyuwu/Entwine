@@ -10,7 +10,7 @@ internal static class WiringTests
 {
     /// <summary> The only things the draw pass may call: all of it is for the screen. </summary>
     private static readonly string[] DrawMay =
-        ["drawWatch.Drawn", "Theme.Tick", "ImGui.GetIO", "Overlay.Draw", "Hotkeys.Poll", "Wheel.PollKey", "Intimate.Draw", "windowSystem.Draw"];
+        ["drawWatch.Drawn", "Theme.Tick", "ImGui.GetIO", "FluidDrawer.Draw", "Overlay.Draw", "Hotkeys.Poll", "Wheel.PollKey", "Intimate.Draw", "windowSystem.Draw"];
 
     /// <summary> What the game's frame update has to step, whatever shows. </summary>
     private static readonly string[] UpdateMust =

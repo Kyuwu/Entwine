@@ -119,10 +119,117 @@ internal sealed class IntimatePanel
         Ui.EndCard();
     }
 
+    private float? mostDragged;
+
+    private static readonly string[] CumDrawers = ["Liquid", "Simple drops"];
+    private static readonly string[] CumDepths = ["As the camera says", "Flipped", "Never (on top)"];
+
+    /// <summary> The card for cum: shots, what lands and stays, what flows out of an opening, and how it looks. </summary>
+    private void DrawCum()
+    {
+        var on = Config.IntimateMode;
+        if (Ui.BeginCard("intimate-cum", null, "intimate-cum"))
+        {
+            ImGui.BeginDisabled(!on);
+            var cum = Config.CumEnabled;
+            if (Ui.CardTitle(FontAwesomeIcon.Tint, "Cum",
+                    "Shoots with each pulse of a climax, lands and sticks, runs down the skin and drips. After a climax inside it seeps out, gushes out as the penis comes out and drips for a while. You see it on your screen; a partner with this version of Entwine sees it too.",
+                    ref cum))
+            {
+                Config.CumEnabled = cum;
+                Config.Save();
+            }
+
+            Ui.RowLine();
+            ImGui.BeginDisabled(!cum);
+            var shown = Config.CumShown;
+            if (Ui.SwitchRow("My partner sees mine", "Your partner's screen shows your cum as you set it here. Off: they don't see yours.", ref shown))
+            {
+                Config.CumShown = shown;
+                Config.Save();
+            }
+
+            var leaks = Config.CumLeaks;
+            if (Ui.SwitchRow("Flows out of holes", "After a climax inside, it seeps out round the penis, gushes out when it comes out, runs down and drips.", ref leaks))
+            {
+                Config.CumLeaks = leaks;
+                Config.Save();
+            }
+
+            Ui.RowLine();
+            Ui.Section("How mine looks");
+            var colour = Config.CumColour;
+            if (Ui.ColourRow("Colour", "Right click: back to the usual off-white.", ref colour, Fluid.FluidLook.UsualColour))
+            {
+                Config.CumColour = colour;
+                Config.Save();
+            }
+
+            var amount = Config.CumAmount * 100f;
+            if (Ui.SliderRow("Amount", "How much comes out with each pulse, and how far it flies.", ref amount, 0f, 100f, "%.0f %%", 60f, out var amountDone))
+                Config.CumAmount = Math.Clamp(amount / 100f, 0f, 1f);
+            if (amountDone)
+                Config.Save();
+
+            var thick = Config.CumThickness * 100f;
+            if (Ui.SliderRow("Thickness", "Thin runs and drips quickly; thick clings, strings and stays milky.", ref thick, 0f, 100f, "%.0f %%", 50f, out var thickDone))
+                Config.CumThickness = Math.Clamp(thick / 100f, 0f, 1f);
+            if (thickDone)
+                Config.Save();
+
+            var stays = Config.CumStays;
+            if (Ui.ChoiceRow("Stays", "How long it stays once it has landed before it fades. Clean up takes it all away at once.", ref stays, Fluid.FluidLook.StaysLabels))
+            {
+                Config.CumStays = Math.Clamp(stays, 0, Fluid.FluidLook.StaysLabels.Length - 1);
+                Config.Save();
+            }
+
+            Ui.RowLine();
+            Ui.Section("Drawing");
+            var drawer = Config.CumDrawer;
+            if (Ui.ChoiceRow("Look", "Liquid: drawn into the game's picture, shiny and see-through where thin. Simple drops: plain drops drawn over the game, for when the liquid looks wrong.", ref drawer, CumDrawers))
+            {
+                Config.CumDrawer = Math.Clamp(drawer, 0, CumDrawers.Length - 1);
+                Config.Save();
+            }
+
+            var depth = Config.CumDepth;
+            if (Ui.ChoiceRow("Hidden behind things", "If the liquid shows through bodies, or never shows at all, try Flipped. Never draws it over everything.", ref depth, CumDepths))
+            {
+                Config.CumDepth = Math.Clamp(depth, 0, CumDepths.Length - 1);
+                Config.Save();
+            }
+
+            // Taken when the slider is let go: a new number of drops starts the drops afresh.
+            var most = mostDragged ?? Config.CumMost;
+            if (Ui.SliderRow("Most drops", "How many drops there may be at once. Fewer is lighter on your computer. Changing it clears what is out.", ref most, Fluid.FluidSim.LeastDrops, Fluid.FluidSim.MostDrops, "%.0f", 3000f, out var mostDone))
+                mostDragged = most;
+            if (mostDone)
+            {
+                Config.CumMost = (int)MathF.Round(most);
+                Config.Save();
+                mostDragged = null;
+            }
+
+            Ui.RowLine();
+            if (Ui.Button("Clean up", FontAwesomeIcon.Broom, tooltip: "Takes all of it away, on your partner's screen too. Also /entwine clean."))
+                plugin.Fluid.RequestClean();
+            ImGui.SameLine(0f, 8f * S);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Faint, plugin.FluidDrawer.Failure != null && Config.CumDrawer == 0 ? "The liquid could not be drawn, so simple drops show." : plugin.Fluid.Status);
+            ImGui.EndDisabled();
+            ImGui.EndDisabled();
+        }
+
+        Ui.EndCard();
+    }
+
     /// <summary> The cards under the body's own: the sounds, the guide lines, and the keys and commands of the menu. </summary>
     public void DrawRest()
     {
         var on = Config.IntimateMode;
+        DrawCum();
+
         if (GuideMarks.TakeScroll("intimate-sounds"))
             ImGui.SetScrollY(MathF.Max(0f, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
         if (Ui.BeginCard("intimate-sounds", null, "intimate-sounds"))

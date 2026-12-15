@@ -75,6 +75,10 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Intimate mode: its state, its menu and its look. </summary>
     internal IntimateService Intimate { get; }
 
+    /// <summary> Cum in intimate mode: the drops and where they land (see Fluid.FluidScene), and what draws them. </summary>
+    internal Fluid.FluidScene Fluid { get; }
+    internal Fluid.FluidDrawer FluidDrawer { get; }
+
     /// <summary> Sync and Line up with one partner, with or without intimate mode: the Touch card, the menu's bottom row, /entwine sync and /entwine lineup. </summary>
     internal PartnerTools Tools { get; }
 
@@ -143,6 +147,8 @@ public sealed class Plugin : IDalamudPlugin
 
         Intimate = new IntimateService(this);
         windowSystem.AddWindow(Intimate.Window);
+        Fluid = new Fluid.FluidScene(Configuration.CumMost);
+        FluidDrawer = new Fluid.FluidDrawer(this);
         Tools = new PartnerTools(this);
 
         Tools.LoopGame = new LoopClocks();
@@ -301,6 +307,8 @@ public sealed class Plugin : IDalamudPlugin
         Deformer.ReleaseAll();
         Tools.Dispose();
         Intimate.Dispose();
+        Fluid.Dispose();
+        FluidDrawer.Dispose();
         AnimSpeed.Dispose();
     }
 
@@ -425,6 +433,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         drawWatch.Drawn();
         Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
+        FluidDrawer.Draw();
         if (!Hidden)
             Overlay.Draw();
         Hotkeys.Poll();
@@ -491,6 +500,13 @@ public sealed class Plugin : IDalamudPlugin
         if (first == "part")
         {
             FlipPart(words.Length > 1 ? words[1].Trim() : string.Empty, inChat: true);
+            return;
+        }
+
+        if (first == "clean" && words.Length == 1)
+        {
+            Fluid.RequestClean();
+            Chat.Print("[Entwine] Cleaned up.");
             return;
         }
 
