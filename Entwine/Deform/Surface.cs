@@ -367,6 +367,9 @@ internal sealed class BodySurface
     /// <summary> The skin of its neck, kept to tell how much room there is in it; null where too little of it was seen. </summary>
     public NeckSample? NeckSample { get; set; }
 
+    /// <summary> The whole body's skin as points, for cum to land on (see Fluid.FluidSkin); null where it was not asked for or could not be read. </summary>
+    public Entwine.Fluid.FluidSkin? WholeSkin { get; set; }
+
     /// <summary> The shape of the skin past the last bone, in equal pieces from that bone to its end: how far it stands over and under the line the chain goes on in, and half as wide as it is from side to side; in metres on the body at its usual size, empty where not measured. </summary>
     public (float Over, float Under, float Half)[] ShaftTipShape { get; set; } = [];
 
@@ -1881,6 +1884,9 @@ internal sealed class SurfaceJob
 
     /// <summary> Its ready-made sockets whose opening's edge is to be measured (see <see cref="SurfaceRules.Openings"/>), by their template. </summary>
     public readonly List<string> Openings = new();
+
+    /// <summary> The whole skin is gathered as well, for cum to land on (Fluid.FluidSkin). </summary>
+    public bool WholeSkin;
 }
 
 /// <summary> Measures a body from what was gathered about it, and says in plain words what it did. </summary>
@@ -1949,6 +1955,7 @@ internal static class SurfaceWork
         }
 
         var cloud = new SurfaceCloud();
+        var whole = job.WholeSkin ? new Entwine.Fluid.FluidSkinBuilder() : null;
         var names = new List<string>();
         var without = 0;
         var unread = 0;
@@ -1979,16 +1986,6 @@ internal static class SurfaceWork
                 continue;
             }
 
-            var carries = false;
-            foreach (var bone in model.Bones)
-                carries |= SurfaceRules.Counts(bone) || (job.Openings.Count > 0 && SurfaceRules.IsOpeningSide(bone));
-
-            if (!carries)
-            {
-                without++;
-                continue;
-            }
-
             var made = RaceDeform.KindIn(seen.GamePath);
             if (made == 0 || (table != null && !table.Knows(made)))
                 made = RaceDeform.KindIn(seen.Path);
@@ -2007,6 +2004,27 @@ internal static class SurfaceWork
                 fit = $"made for c{made:D4}, which the game does not reshape for c{job.Kind:D4}: taken as it is";
             else
                 fit = $"made for c{made:D4}, reshaped for c{job.Kind:D4} as the game does";
+
+            try
+            {
+                whole?.Add(model, seen.Attributes, reshape, job.Bind);
+            }
+            catch (Exception e)
+            {
+                // The whole skin is only for cum: a fault in gathering it costs that, never the places measured here.
+                whole = null;
+                said.Add($"the whole skin, for cum to land on: given up ({e.GetType().Name}: {e.Message})");
+            }
+
+            var carries = false;
+            foreach (var bone in model.Bones)
+                carries |= SurfaceRules.Counts(bone) || (job.Openings.Count > 0 && SurfaceRules.IsOpeningSide(bone));
+
+            if (!carries)
+            {
+                without++;
+                continue;
+            }
 
             cloud.Add(model, seen.Attributes, reshape, job.Bind, names.Count);
             names.Add(name);
@@ -2112,6 +2130,23 @@ internal static class SurfaceWork
         }
 
         said.Add($"{surface.Count + (surface.ShaftCount > 0 ? 1 : 0)} of {places} places measured");
+        if (whole != null && whole.Count > 0)
+        {
+            try
+            {
+                surface.WholeSkin = whole.Build(job.Bind);
+            }
+            catch (Exception e)
+            {
+                surface.WholeSkin = null;
+                said.Add($"the whole skin, for cum to land on: given up ({e.GetType().Name}: {e.Message})");
+            }
+
+            said.Add(surface.WholeSkin is { } skin
+                ? $"the whole skin, for cum to land on: {skin.Count} points on {skin.Bones.Length} bones"
+                : "the whole skin, for cum to land on: too little of it could be read");
+        }
+
         return surface;
     }
 }

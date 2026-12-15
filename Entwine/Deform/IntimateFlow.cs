@@ -281,7 +281,7 @@ internal static class Climax
 
 /// <summary> What the two share of the flow: which change it is, the pace, and the climax if one is on, as milliseconds until its build-up begins (below 0: since it began). RisingIn: the sender's longer build-up is stepping the pace up, and presses Climax in this many milliseconds; 0 for none. </summary>
 internal readonly record struct IntimateShared(ushort Rev, byte Step, bool HasClimax, int ClimaxIn, bool Mine = false, SocketPick Socket = SocketPick.None, ushort SocketRev = 0,
-    byte SyncNumber = 0, int SyncAgo = 0, bool KnowsSync = false, bool KnowsLineUp = false, bool KnowsMorePaces = false, int RisingIn = 0);
+    byte SyncNumber = 0, int SyncAgo = 0, bool KnowsSync = false, bool KnowsLineUp = false, bool KnowsMorePaces = false, int RisingIn = 0, Fluid.FluidLook Look = default);
 
 /// <summary> The flow at one moment, for whoever shows it. </summary>
 internal readonly record struct FlowNow(IntimatePhase Phase, int Step, float Speed, ClimaxNow Climax, bool MaySlower, bool MayFaster, bool MayClimax, bool MayAgain)
@@ -714,6 +714,7 @@ internal static class IntimateWire
         record[23] = (byte)flow.Socket;
         BinaryPrimitives.WriteUInt16LittleEndian(record[24..], flow.SocketRev);
         BinaryPrimitives.WriteUInt16LittleEndian(record[26..], (ushort)Math.Clamp((flow.RisingIn + 99) / 100, 0, RisingMost));
+        flow.Look.WriteInto(record);
     }
 
     /// <summary> Reads one record. </summary>
@@ -738,7 +739,7 @@ internal static class IntimateWire
         says = (Says)(record[5] & 3);
         flow = new IntimateShared(BinaryPrimitives.ReadUInt16LittleEndian(record[12..]), step, record[11] != 0, record[11] != 0 ? climaxIn : 0, record[11] == 2, socket, socketRev,
             record[14], BinaryPrimitives.ReadUInt16LittleEndian(record[6..]), (record[5] & KnowsSyncBit) != 0, (record[5] & KnowsLineUpBit) != 0,
-            (record[5] & KnowsMorePacesBit) != 0, Math.Min((int)BinaryPrimitives.ReadUInt16LittleEndian(record[26..]), RisingMost) * 100);
+            (record[5] & KnowsMorePacesBit) != 0, Math.Min((int)BinaryPrimitives.ReadUInt16LittleEndian(record[26..]), RisingMost) * 100, Fluid.FluidLook.ReadFrom(record));
         loop = new Loop(record[20], BinaryPrimitives.ReadUInt16LittleEndian(record[21..]));
         return true;
     }

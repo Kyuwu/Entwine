@@ -547,6 +547,27 @@ internal static class Ui
         return changed;
     }
 
+    /// <summary> One colour on a row, with a picker at the right edge; a right click puts it back to <paramref name="reset"/>. </summary>
+    public static bool ColourRow(string label, string description, ref Vector3 value, Vector3 reset)
+    {
+        ImGui.PushID(label);
+        var control = 190f * S;
+        var start = RowText(label, description, control, out var end);
+        ImGui.SetCursorPos(new Vector2(start.X + ImGui.GetContentRegionAvail().X - control, start.Y));
+        ImGui.SetNextItemWidth(control);
+        var changed = ImGui.ColorEdit3("##colour", ref value, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel);
+        if (ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+        {
+            value = reset;
+            changed = true;
+        }
+
+        ImGui.SetCursorPos(end);
+        ImGui.Dummy(Vector2.Zero);
+        ImGui.PopID();
+        return changed;
+    }
+
     /// <summary> One setting on a row with a choice of a few at the right edge. </summary>
     public static bool ChoiceRow(string label, string description, ref int value, string[] choices)
     {

@@ -914,6 +914,7 @@ internal sealed unsafe class Deformer
             StepIntimate(config, false, false, dt);
             plugin.Tools?.Frame(scene, null, string.Empty, false, dt);
             SceneFile.Stopped();
+            StepFluid(config, false, dt);
             Finish();
             return;
         }
@@ -1003,8 +1004,53 @@ internal sealed unsafe class Deformer
         }
 
         TellActs();
+        StepFluid(config, enabled, dt);
 
         Finish();
+    }
+
+    /// <summary> The body intimate mode was last on with, kept for cum (what is on it stays on it) while that body is still in the scene. </summary>
+    private Member? fluidPartner;
+
+    /// <summary> Cum, once the bones are where they end up this frame (Fluid.FluidScene). An error in it switches cum off for the session, never the rest. </summary>
+    private void StepFluid(Configuration config, bool enabled, float dt)
+    {
+        if (plugin.Fluid is not { } fluid || plugin.Intimate is not { } service)
+            return;
+
+        var own = enabled && LocalName.Length > 0 ? Find(LocalName)?.Runtime : null;
+        if (service.State.ShownPartner is Member shown)
+            fluidPartner = shown;
+        else if (fluidPartner != null && !scene.Exists(member => ReferenceEquals(member.Runtime, fluidPartner)))
+            fluidPartner = null;
+        var partner = enabled ? fluidPartner : null;
+
+        // The whole skin is gathered only for the two bodies cum can land on.
+        var wanted = fluid.Fault == null && config.AdultContent && config.IntimateMode && config.CumEnabled;
+        skin.WholeSkinFor.Clear();
+        if (wanted && own != null)
+            skin.WholeSkinFor.Add(own);
+        if (wanted && partner != null)
+            skin.WholeSkinFor.Add(partner);
+
+        try
+        {
+            fluid.Step(config, enabled, service.State, service, own, partner, dt);
+        }
+        catch (Exception e)
+        {
+            fluid.Fault = $"{e.GetType().Name}: {e.Message}";
+            Plugin.Log.Error(e, "Entwine's cum stopped after an error; everything else goes on.");
+            FileLog.Write($"ERROR in cum, switched off for this session: {e}");
+            try
+            {
+                fluid.Clear(false);
+            }
+            catch (Exception)
+            {
+                // Nothing more to do: it stays off.
+            }
+        }
     }
 
     /// <summary> Tells the engine whether a scene character plays an emote that is over by itself this frame (Member.Emoting), from the animations it plays (see <see cref="EmoteWatch"/>). </summary>
