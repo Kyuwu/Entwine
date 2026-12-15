@@ -1,0 +1,448 @@
+{
+ "creators": {
+  "SquishSuccubus": {
+   "link": "https://x.com/SquishSuccubus",
+   "terms": "Free for any use; asks to be tagged."
+  },
+  "That1LewdDude": {
+   "link": "https://x.com/That1LewdDude",
+   "terms": "Free with credit."
+  },
+  "sengjinn": {
+   "link": "",
+   "terms": "CC0."
+  }
+ },
+ "pools": [
+  {
+   "id": "thrust.soft",
+   "group": "Thrust",
+   "says": "Soft hits, for slow strokes",
+   "keep": 5,
+   "seconds": [
+    0.08,
+    0.6
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Riding Plaps/Riding Plaps - Very Soft"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Riding Plaps/Riding Plaps - Soft Medium"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Riding Plaps/Riding Plaps - Soft Fast"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Squats/Squats - Soft"
+    }
+   ]
+  },
+  {
+   "id": "thrust.wet",
+   "group": "Thrust",
+   "says": "Wet hits, the everyday ones",
+   "keep": 5,
+   "seconds": [
+    0.08,
+    0.6
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Riding Plaps/Riding Plaps - Normal"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Doggy Plaps"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Squats/Squats - Normal"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Squats/Squats - Wet & Small"
+    }
+   ]
+  },
+  {
+   "id": "thrust.hard",
+   "group": "Thrust",
+   "says": "Hard hits, for fast deep strokes",
+   "keep": 5,
+   "seconds": [
+    0.08,
+    0.7
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Riding Plaps/Riding Plaps - Hard"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Riding Plaps/Riding Plaps - Intense"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Squats/Squats - Hard"
+    }
+   ]
+  },
+  {
+   "id": "thrust.dry",
+   "group": "Thrust",
+   "says": "Dry hits, before it gets wet",
+   "keep": 5,
+   "seconds": [
+    0.08,
+    0.6
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Dry Deep Riding"
+    }
+   ]
+  },
+  {
+   "id": "thrust.sticky",
+   "group": "Thrust",
+   "says": "Sticky and sloppy hits, once it is soaked",
+   "keep": 5,
+   "seconds": [
+    0.08,
+    0.9
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Sticky Plaps/Sticky Plaps Fast"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Sticky Plaps/Sticky Plaps Slow"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Plaps/SquishSuccubus/Riding Plaps/Riding Plaps - Sloppy"
+    }
+   ]
+  },
+  {
+   "id": "thrust.low",
+   "group": "Thrust",
+   "says": "A low thump under hard hits, for weight",
+   "keep": 5,
+   "seconds": [
+    0.08,
+    0.6
+   ],
+   "limited": 0.25,
+   "sources": [
+    {
+     "by": "That1LewdDude",
+     "path": "All-In-One Packs/That1LewdDude/Mini Backshot Sound Pack/LFE_BassLayer"
+    }
+   ]
+  },
+  {
+   "id": "slide.slow",
+   "group": "Slide",
+   "says": "Wet slides for slow strokes, in or out",
+   "keep": 5,
+   "seconds": [
+    0.3,
+    1.2
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Wet Sounds/Wet Slides (SquishSuccubus)/Wet Slides Slow"
+    }
+   ]
+  },
+  {
+   "id": "slide.fast",
+   "group": "Slide",
+   "says": "Wet slides for fast strokes, in or out",
+   "keep": 5,
+   "seconds": [
+    0.2,
+    1.0
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Wet Sounds/Wet Slides (SquishSuccubus)/Wet Slides Fast"
+    }
+   ]
+  },
+  {
+   "id": "enter",
+   "group": "Slide",
+   "says": "Going in for the first time",
+   "keep": 5,
+   "seconds": [
+    0.4,
+    1.8
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Wet Sounds/Wet Insertion (SquishSuccubus)/Short"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Wet Sounds/Wet Insertion (SquishSuccubus)/Long"
+    }
+   ]
+  },
+  {
+   "id": "mouth.soft",
+   "group": "Mouth",
+   "says": "Soft mouth sounds, for slow strokes",
+   "keep": 5,
+   "seconds": [
+    0.15,
+    0.9
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Oral - Mouth/Sound Designed/One Shots/Salivary Closed Mouth (SquishSuccubus)/Soft"
+    }
+   ]
+  },
+  {
+   "id": "mouth.wet",
+   "group": "Mouth",
+   "says": "Wet mouth sounds, the everyday ones",
+   "keep": 5,
+   "seconds": [
+    0.15,
+    0.9
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Oral - Mouth/Sound Designed/One Shots/Salivary Open Mouth (SquishSuccubus)/Soft"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Oral - Mouth/Sound Designed/One Shots/Salivary Open Mouth (SquishSuccubus)/Hard"
+    }
+   ]
+  },
+  {
+   "id": "mouth.hard",
+   "group": "Mouth",
+   "says": "Hard mouth sounds, for fast strokes",
+   "keep": 5,
+   "seconds": [
+    0.15,
+    0.9
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Oral - Mouth/Sound Designed/One Shots/Salivary Open Mouth (SquishSuccubus)/Harder"
+    }
+   ]
+  },
+  {
+   "id": "mouth.deep",
+   "group": "Mouth",
+   "says": "A wet layer from inside, when it is deep",
+   "keep": 5,
+   "seconds": [
+    0.2,
+    1.0
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Oral - Mouth/Sound Designed/One Shots/Internal Saliva (SquishSuccubus)/Hard"
+    }
+   ]
+  },
+  {
+   "id": "mouth.gag",
+   "group": "Mouth",
+   "says": "Gags, when it is very deep (a voice; has its own switch)",
+   "keep": 5,
+   "seconds": [
+    0.3,
+    1.5
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Oral - Mouth/Sound Designed/One Shots/Gaggy Salivary (SquishSuccubus)/Deep"
+    }
+   ]
+  },
+  {
+   "id": "mouth.in",
+   "group": "Mouth",
+   "says": "Going into a mouth",
+   "keep": 5,
+   "seconds": [
+    0.4,
+    1.2
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Wet Sounds/Wet Insertion (SquishSuccubus)/Oral"
+    }
+   ]
+  },
+  {
+   "id": "mouth.out",
+   "group": "Mouth",
+   "says": "A pop when it leaves a mouth",
+   "keep": 5,
+   "seconds": [
+    0.15,
+    0.9
+   ],
+   "sources": [
+    {
+     "by": "sengjinn",
+     "path": "Insertion & Removal/Pull Out/Wet Mouth (cc0)"
+    }
+   ]
+  },
+  {
+   "id": "mouth.swallow",
+   "group": "Mouth",
+   "says": "A swallow with each pulse of a climax in a mouth",
+   "keep": 5,
+   "seconds": [
+    0.3,
+    1.3
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Bodily Functions & Noises/Stomach & Swallowing/Internal Swallow (SquishSuccubus)"
+    }
+   ]
+  },
+  {
+   "id": "cum.inside",
+   "group": "Climax",
+   "says": "A pulse of a climax inside",
+   "keep": 5,
+   "seconds": [
+    0.3,
+    1.8
+   ],
+   "sources": [
+    {
+     "by": "That1LewdDude",
+     "path": "Cum/Internal/Intense Coom Sound Pack (That1LewdDude)/HiFi_mono"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Cum/Internal/Womb Fill Cum (SquishSuccubus)"
+    }
+   ]
+  },
+  {
+   "id": "cum.first",
+   "group": "Climax",
+   "says": "The first, biggest pulse inside",
+   "keep": 5,
+   "seconds": [
+    1.0,
+    2.6
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Cum/Internal/Heavy Cum (SquishSuccubus)"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Cum/Internal/Meaty Cum (SquishSuccubus)"
+    }
+   ]
+  },
+  {
+   "id": "cum.low",
+   "group": "Climax",
+   "says": "A low layer under strong pulses, for weight",
+   "keep": 5,
+   "seconds": [
+    0.3,
+    2.2
+   ],
+   "limited": 0.25,
+   "sources": [
+    {
+     "by": "That1LewdDude",
+     "path": "Cum/Internal/Intense Coom Sound Pack (That1LewdDude)/LFE"
+    }
+   ]
+  },
+  {
+   "id": "cum.outside",
+   "group": "Climax",
+   "says": "A pulse that lands outside",
+   "keep": 5,
+   "seconds": [
+    0.6,
+    3.0
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Cum/External & Multipurpose/Wet Soft Cum (SquishSuccubus)"
+    },
+    {
+     "by": "SquishSuccubus",
+     "path": "Cum/External & Multipurpose/Hentai Cum (SquishSuccubus)"
+    }
+   ]
+  },
+  {
+   "id": "cum.throat",
+   "group": "Climax",
+   "says": "The first pulse in a mouth",
+   "keep": 5,
+   "seconds": [
+    1.5,
+    3.0
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Cum/Internal/Throatpie (SquishSuccubus)"
+    }
+   ]
+  },
+  {
+   "id": "cum.drip",
+   "group": "Climax",
+   "says": "Drips when it comes out after a climax inside",
+   "keep": 5,
+   "seconds": [
+    0.15,
+    1.2
+   ],
+   "sources": [
+    {
+     "by": "SquishSuccubus",
+     "path": "Cum/External & Multipurpose/Drippy Soft Cum (SquishSuccubus)"
+    }
+   ]
+  }
+ ]
+}

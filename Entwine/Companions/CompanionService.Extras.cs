@@ -265,21 +265,51 @@ internal sealed unsafe partial class CompanionService
         if (extra.File is { } file && file.Path == companion.Config.LookFile && (file.Ready || file.Problem.Length > 0))
             return false;
 
-        if (extra.File == null || extra.File.Path != companion.Config.LookFile)
-        {
-            if (extra.File is { } old)
-                McdfLook.Drop(companion.Name, old);
-            if (!leftoversCleared)
-            {
-                leftoversCleared = true;
-                McdfLook.ClearLeftovers();
-            }
-
-            extra.File = McdfLook.Start(companion.Name, companion.Config.LookFile);
-        }
-
+        BeginFile(companion, extra);
         plan.Nothing();
         return true;
+    }
+
+    /// <summary> Starts reading a companion's look file, unless the one it is to wear is read or being read already. </summary>
+    private void BeginFile(Summoned companion, Extra extra)
+    {
+        if (extra.File != null && extra.File.Path == companion.Config.LookFile)
+            return;
+
+        if (extra.File is { } old)
+            McdfLook.Drop(companion.Name, old);
+        if (!leftoversCleared)
+        {
+            leftoversCleared = true;
+            McdfLook.ClearLeftovers();
+        }
+
+        extra.File = McdfLook.Start(companion.Name, companion.Config.LookFile);
+    }
+
+    /// <summary> How long at the most a new companion is kept from being drawn while its look file is read, in milliseconds. </summary>
+    private const long FileHoldMs = 20_000;
+
+    /// <summary>
+    /// A new companion whose look comes from a file: true while it is to wait before it is drawn. As Brio does, the file's mods are given their own Penumbra collection
+    /// for it before it is drawn at all, so it is drawn once and with them, not first with other mods and then anew.
+    /// </summary>
+    private bool FileHolds(Summoned companion, Character* chara, long tick)
+    {
+        if (companion.Config.Look != CompanionLook.File || companion.Config.LookFile.Length == 0)
+            return false;
+
+        var extra = ExtraOf(companion);
+        BeginFile(companion, extra);
+        StepFile(companion, chara, extra, tick);
+        var file = extra.File!;
+        if (file.Ready || file.Problem.Length > 0)
+            return false;
+        if (tick - companion.MadeAt < FileHoldMs)
+            return true;
+
+        FileLog.Write($"companions: {companion.Name}: its look file is not read after {FileHoldMs / 1000} s; it is drawn now and takes the file's look once it is");
+        return false;
     }
 
     /// <summary> What it wears, from its look file; null when its look comes from elsewhere. </summary>
@@ -328,7 +358,7 @@ internal sealed unsafe partial class CompanionService
         companion.Dress.Begin(tick, LookPlan.SettleMs);
         if (header.CustomizePlus.Length > 0 || companion.Config.Profile != CompanionProfile.Leave || companion.CustomizeProfile != null)
             companion.Shape.Begin(tick, LookPlan.SettleMs);
-        if (file.Collection != Guid.Empty)
+        if (file.Collection != Guid.Empty && companion.Drawn)
             Redraw(companion, chara, "its look file's mods are with Penumbra", tick);
     }
 

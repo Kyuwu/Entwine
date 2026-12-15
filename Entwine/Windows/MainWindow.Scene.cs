@@ -185,7 +185,7 @@ internal sealed partial class MainWindow
                 if (member.Source == SetupSource.Mine)
                     tab = Tab.Mine;
                 else
-                    plugin.OpenSettings(SettingsWindow.Page.Others, member.Name);
+                    ShowCharacter(member.Name);
             }
 
             ImGui.SameLine(0f, 2f * scale);

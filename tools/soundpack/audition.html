@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Entwine sounds: listen and pick</title>
+<style>
+  :root { --bg:#16141c; --card:#211e2a; --raised:#2c2838; --line:#3a3548; --text:#ece8f4; --muted:#a59fb5; --pink:#f06aa6; --blue:#6ab8f0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { position:sticky; top:0; z-index:2; background:var(--bg); border-bottom:1px solid var(--line); padding:14px 24px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .total { color:var(--muted); margin-left:auto; }
+  button { font:inherit; color:var(--text); background:var(--raised); border:1px solid var(--line); border-radius:8px; padding:7px 14px; cursor:pointer; }
+  button:hover { border-color:var(--blue); }
+  button.main { background:var(--pink); border-color:var(--pink); color:#1b0f17; font-weight:600; }
+  main { max-width:1100px; margin:0 auto; padding:8px 24px 80px; }
+  .how { color:var(--muted); margin:14px 0 4px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-top:16px; }
+  section h2 { font-size:16px; margin:0; display:inline; }
+  section .says { color:var(--muted); margin-left:10px; }
+  section .bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  section .count { margin-left:auto; color:var(--muted); }
+  section .count.off { color:var(--pink); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+  .clip { display:flex; align-items:center; gap:8px; background:var(--raised); border:1px solid var(--line); border-radius:8px; padding:8px 10px; cursor:pointer; user-select:none; }
+  .clip:hover { border-color:var(--blue); }
+  .clip.kept { border-color:var(--pink); }
+  .clip.playing { background:#3a2f48; border-color:var(--blue); }
+  .clip input { width:17px; height:17px; accent-color:var(--pink); cursor:pointer; }
+  .clip .name { flex:1; }
+  .clip .len { color:var(--muted); font-size:12px; }
+  .group { color:var(--blue); font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin-right:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Entwine sounds: listen and pick</h1>
+  <button id="stop">Stop</button>
+  <span class="total" id="total"></span>
+  <button class="main" id="save">Save picks</button>
+</header>
+<main>
+  <p class="how">Click a sound to hear it. Tick the ones to keep; the pink ones are ticked. Each row says how many it wants, but that is only a guide. When done, press Save picks and give the saved file back. Your ticks are remembered if you close the page.</p>
+  <div id="pools"></div>
+</main>
+<script>
+const data = /*DATA*/null;
+const store = 'entwine-sound-picks-v1';
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(store) || '{}'); } catch (e) { saved = {}; }
+const kept = new Map(data.clips.map(c => [c.id, c.id in saved ? saved[c.id] : c.keep]));
+const cards = new Map();
+let playing = null, queue = [];
+
+function remember() {
+  localStorage.setItem(store, JSON.stringify(Object.fromEntries(kept)));
+  counts();
+}
+
+function stop() {
+  queue = [];
+  if (playing) { playing.audio.pause(); playing.card.classList.remove('playing'); playing = null; }
+}
+
+function play(clip, then) {
+  if (playing) { playing.audio.pause(); playing.card.classList.remove('playing'); }
+  const card = cards.get(clip.id);
+  const audio = new Audio(clip.file);
+  playing = { audio, card };
+  card.classList.add('playing');
+  audio.onended = () => { card.classList.remove('playing'); if (playing && playing.audio === audio) playing = null; if (then) then(); };
+  audio.play();
+}
+
+function playNext() {
+  const next = queue.shift();
+  if (next) play(next, () => setTimeout(playNext, 180));
+}
+
+function counts() {
+  let all = 0;
+  for (const pool of data.pools) {
+    const n = data.clips.filter(c => c.pool === pool.id && kept.get(c.id)).length;
+    all += n;
+    const el = document.getElementById('count-' + pool.id);
+    el.textContent = n + ' kept, about ' + pool.keep + ' wanted';
+    el.classList.toggle('off', n === 0);
+  }
+  document.getElementById('total').textContent = all + ' sounds kept';
+}
+
+const pools = document.getElementById('pools');
+for (const pool of data.pools) {
+  const clips = data.clips.filter(c => c.pool === pool.id);
+  const section = document.createElement('section');
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  bar.innerHTML = '<span><span class="group"></span><h2></h2><span class="says"></span></span>';
+  bar.querySelector('.group').textContent = pool.group;
+  bar.querySelector('h2').textContent = pool.id;
+  bar.querySelector('.says').textContent = pool.says;
+  const all = document.createElement('button');
+  all.textContent = 'Play the kept ones';
+  all.onclick = () => { stop(); queue = clips.filter(c => kept.get(c.id)); playNext(); };
+  const count = document.createElement('span');
+  count.className = 'count';
+  count.id = 'count-' + pool.id;
+  bar.append(all, count);
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  clips.forEach((clip, i) => {
+    const card = document.createElement('div');
+    card.className = 'clip' + (kept.get(clip.id) ? ' kept' : '');
+    card.title = clip.by + ': ' + clip.source;
+    const tick = document.createElement('input');
+    tick.type = 'checkbox';
+    tick.checked = kept.get(clip.id);
+    tick.onclick = e => e.stopPropagation();
+    tick.onchange = () => { kept.set(clip.id, tick.checked); card.classList.toggle('kept', tick.checked); remember(); };
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = '#' + (i + 1);
+    const len = document.createElement('span');
+    len.className = 'len';
+    len.textContent = clip.seconds.toFixed(2) + ' s';
+    card.append(tick, name, len);
+    card.onclick = () => { queue = []; play(clip); };
+    cards.set(clip.id, card);
+    grid.append(card);
+  });
+  section.append(bar, grid);
+  pools.append(section);
+}
+
+document.getElementById('stop').onclick = stop;
+document.getElementById('save').onclick = () => {
+  const keep = data.clips.filter(c => kept.get(c.id)).map(c => c.id);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify({ keep }, null, 1)], { type: 'application/json' }));
+  link.download = 'picks.json';
+  link.click();
+};
+counts();
+</script>
+</body>
+</html>

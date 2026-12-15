@@ -36,6 +36,8 @@
     <Compile Include="..\Entwine.Tests\IntimateKit.cs" Link="Tests\IntimateKit.cs" />
     <!-- "What's new" as the plugin carries it. -->
     <EmbeddedResource Include="..\Entwine\changelog.json" LogicalName="Entwine.changelog.json" Link="Plugin\changelog.json" />
+    <EmbeddedResource Include="..\Entwine\contributors.json" LogicalName="Entwine.contributors.json" Link="Plugin\contributors.json" />
+    <EmbeddedResource Include="..\Entwine\SoundPack\*" LogicalName="Entwine.SoundPack.%(Filename)%(Extension)" Link="Plugin\SoundPack\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- Dalamud's libraries are read from where Dalamud lives; nothing of it is copied. -->

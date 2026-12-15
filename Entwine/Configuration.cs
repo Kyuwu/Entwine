@@ -108,11 +108,39 @@ public class Configuration : IPluginConfiguration
     /// <summary> After this many minutes at a pace a climax comes by itself, with the build-up above; 0 for never, as to begin with. </summary>
     public float ClimaxTimer { get; set; } = 0f;
 
-    /// <summary> In intimate mode, a plap at the deepest point of each stroke (a wet one in a mouth) and a gush with each pulse of a climax, played by the plugin (Sound.SoundService). </summary>
+    /// <summary> In intimate mode, a slide each way and a hit at the deepest point of each stroke (a wet one in a mouth) and a gush with each pulse of a climax, played by the plugin (Sound.SoundService). </summary>
     public bool IntimateSounds { get; set; } = true;
 
     /// <summary> How loud those sounds are, 0 to 1, on top of the game's own sound effect volume. </summary>
     public float IntimateVolume { get; set; } = 0.7f;
+
+    /// <summary> How far from the camera those sounds carry, in metres: full up close, gone at this distance. </summary>
+    public float SoundDistance { get; set; } = Sound.SoundPlace.UsualCarries;
+
+    /// <summary> Sounds come from where they happen, to the left or the right of the camera. </summary>
+    public bool SoundSides { get; set; } = true;
+
+    /// <summary> No sound while the game is not the window in front. </summary>
+    public bool SoundMuteInBackground { get; set; } = true;
+
+    /// <summary> The slides of each stroke, with going in and coming out. </summary>
+    public bool SlideSounds { get; set; } = true;
+
+    /// <summary> Gags when it goes very deep in a mouth: a voice, so off until switched on. </summary>
+    public bool GagSounds { get; set; } = false;
+
+    /// <summary> How loud each kind is next to the others, 0 to 1.5. </summary>
+    public float ThrustVolume { get; set; } = 1f;
+    public float SlideVolume { get; set; } = 1f;
+    public float MouthVolume { get; set; } = 1f;
+    public float CumVolume { get; set; } = 1f;
+    public float MoanVolume { get; set; } = 1f;
+
+    /// <summary> How wet a scene sounds: 0 builds by itself, 1 always dry, 2 always wet, 3 always sloppy. </summary>
+    public int SoundWetness { get; set; } = 0;
+
+    /// <summary> How heavy hits sound: 0 soft, 1 natural, 2 heavy. </summary>
+    public int SoundWeight { get; set; } = 1;
 
     /// <summary> What intimate mode's plaps play: Entwine's own sounds, the user's own files, or nothing. </summary>
     public SoundChoice PlapSounds { get; set; } = new();
@@ -155,6 +183,15 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> Uses the setups that other players send for their own characters. </summary>
     public bool AcceptFromPairs { get; set; } = true;
+
+    /// <summary> The main window's tabs in the user's order, by name; null or missing ones in the default order. </summary>
+    public List<string>? MainOrder { get; set; }
+
+    /// <summary> The main window's tabs the user switched on or off, by name; the rest as by default. </summary>
+    public Dictionary<string, bool>? MainShown { get; set; }
+
+    /// <summary> The main window's tabs show only their icons, with the name on hover. </summary>
+    public bool MainIconsOnly { get; set; } = false;
 
     /// <summary> Debug: characters that send no setup use one made by hand on this computer, saved under their name. </summary>
     public bool DebugSetups { get; set; } = false;
@@ -322,6 +359,17 @@ public class Configuration : IPluginConfiguration
         }
         ClimaxBuildUp = float.IsFinite(ClimaxBuildUp) ? Math.Clamp(ClimaxBuildUp, Intimate.ClimaxPlan.BuildLeast, Intimate.ClimaxPlan.BuildMost) : Deform.Climax.BuildFor;
         ClimaxTimer = float.IsFinite(ClimaxTimer) ? Math.Clamp(ClimaxTimer, 0f, Intimate.ClimaxPlan.TimerMost) : 0f;
+        IntimateVolume = float.IsFinite(IntimateVolume) ? Math.Clamp(IntimateVolume, 0f, 1f) : Defaults.IntimateVolume;
+        SoundDistance = float.IsFinite(SoundDistance) ? Math.Clamp(SoundDistance, Sound.SoundPlace.LeastCarries, Sound.SoundPlace.MostCarries) : Sound.SoundPlace.UsualCarries;
+        ThrustVolume = Share(ThrustVolume);
+        SlideVolume = Share(SlideVolume);
+        MouthVolume = Share(MouthVolume);
+        CumVolume = Share(CumVolume);
+        MoanVolume = Share(MoanVolume);
+        SoundWetness = Math.Clamp(SoundWetness, 0, 3);
+        SoundWeight = Math.Clamp(SoundWeight, 0, 2);
+
+        static float Share(float volume) => float.IsFinite(volume) ? Math.Clamp(volume, 0f, 1.5f) : 1f;
         foreach (var kind in Enum.GetValues<Sound.SoundKind>())
         {
             var sounds = SoundsOf(kind);
@@ -387,6 +435,15 @@ public class Configuration : IPluginConfiguration
         created.Sanitize();
         Setups.Add(created);
         return created;
+    }
+
+    /// <summary> Forgets a character set up by hand: its saved setup and whether its own was set aside. </summary>
+    public bool ForgetSetup(string name)
+    {
+        var gone = Setups?.RemoveAll(s => string.Equals(s.Name, name, StringComparison.Ordinal)) ?? 0;
+        if (PrefersOwn(name))
+            SetPrefersOwn(name, false);
+        return gone > 0;
     }
 
     /// <summary> The saved setup for a character if there is one; never makes one. </summary>

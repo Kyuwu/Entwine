@@ -107,20 +107,21 @@ internal sealed class CompanionLooks
             Profiles = [];
     }
 
-    /// <summary> The collection a companion's mods come from, set before it is drawn so that it is drawn with it. </summary>
+    /// <summary> The collection a companion's mods come from, set before it is drawn so that it is drawn with it. A look file brings its own mods, so it has none then. </summary>
     public bool AssignCollection(CompanionConfig companion, int objectIndex, int userIndex, out bool settingsChanged, out LookResult result)
     {
         settingsChanged = false;
         result = LookResult.Fine;
         var who = companion.Name;
-        switch (companion.Collection)
+        var fromFile = companion.Look == CompanionLook.File && companion.LookFile.Length > 0;
+        switch (fromFile ? CompanionCollection.Leave : companion.Collection)
         {
             case CompanionCollection.Leave when !companion.CollectionAssigned:
                 return false;
 
             case CompanionCollection.Leave:
             {
-                var done = Unassign(who, objectIndex, "Penumbra decides its collection by itself again");
+                var done = Unassign(who, objectIndex, fromFile ? "its mods come from its look file alone" : "Penumbra decides its collection by itself again");
                 companion.CollectionAssigned = false;
                 settingsChanged = true;
                 return done;

@@ -407,7 +407,14 @@ internal sealed unsafe class Deformer
     public bool MayLink(SceneMember a, SceneMember b) => engine.MayLink(a.Runtime, b.Runtime);
 
     /// <summary> When each stroke of the plug that is in reaches its deepest point: a plap. </summary>
-    private readonly Sound.StrokeBeat strokes = new();
+    private readonly Sound.SoundDirector director = new();
+    private readonly List<Sound.SoundLayer> layersNow = new();
+
+    /// <summary> For the offline checks: how many layered sounds were asked for since the plugin started. </summary>
+    internal int LayersAsked;
+
+    /// <summary> Where the opening in use is, for where its sounds come from; kept for the sound of coming out. </summary>
+    private System.Numerics.Vector3? soundAt;
     private readonly Sound.MoanBeat moans = new();
 
     /// <summary> Which pulses of a climax reached the tip since the last intimate step. </summary>
@@ -1138,42 +1145,54 @@ internal sealed unsafe class Deformer
     {
         if (!state.Active || own == null)
         {
-            strokes.Reset();
+            director.Rest(dt);
             pulseCues.Reset();
             moans.Reset();
             return;
         }
 
-        var socket = link.Socket;
-        var hard = 0f;
-        if (link.In && socket != null)
-        {
-            hard = strokes.Step(link.Depth, dt);
-            if (hard > 0f)
-            {
-                var kind = socket.Setup.Template == PartTemplates.Mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap;
-                SoundsAsked[(int)kind]++;
-                plugin.Sounds?.Play(kind, hard);
-            }
-        }
-        else
-        {
-            strokes.Reset();
-        }
+        var sounds = plugin.Sounds;
+        var config = plugin.Configuration;
+        (director.WetChoice, director.Weight, director.Gags) = (config.SoundWetness, config.SoundWeight, config.GagSounds);
+        director.PlapPack = sounds?.UsesPack(Sound.SoundKind.Plap) == true;
+        director.MouthPack = sounds?.UsesPack(Sound.SoundKind.Mouth) == true;
+        director.CumPack = sounds?.UsesPack(Sound.SoundKind.Cum) == true;
+        layersNow.Clear();
 
         Span<PulseCue> due = stackalloc PulseCue[8];
         var count = pulseCues.Step(state.Times(now), due);
         for (var k = 0; k < count; k++)
         {
             SoundsAsked[(int)Sound.SoundKind.Cum]++;
-            plugin.Sounds?.Play(Sound.SoundKind.Cum, due[k].Strength);
+            if (!director.Pulse(due[k].Pulse, due[k].Strength, layersNow))
+                sounds?.Play(Sound.SoundKind.Cum, due[k].Strength, soundAt);
+        }
+
+        var socket = link.Socket;
+        var inside = link.In && socket != null;
+        if (socket != null)
+            soundAt = socket.WorldPos;
+        var mouth = socket?.Setup.Template == PartTemplates.Mouth;
+        var hard = director.Step(inside, mouth, link.Depth, link.Share, count > 0, dt, layersNow);
+        if (hard > 0f)
+        {
+            var kind = mouth ? Sound.SoundKind.Mouth : Sound.SoundKind.Plap;
+            SoundsAsked[(int)kind]++;
+            if (!(mouth ? director.MouthPack : director.PlapPack))
+                sounds?.Play(kind, hard, soundAt);
+        }
+
+        foreach (var layer in layersNow)
+        {
+            LayersAsked++;
+            plugin.Sounds?.PlayLayer(layer, soundAt);
         }
 
         var moan = moans.Step(hard, count > 0, dt);
         if (moan > 0f)
         {
             SoundsAsked[(int)Sound.SoundKind.Moan]++;
-            moans.Played(plugin.Sounds?.Play(Sound.SoundKind.Moan, moan) ?? 0f, moan);
+            moans.Played(plugin.Sounds?.Play(Sound.SoundKind.Moan, moan, soundAt) ?? 0f, moan);
         }
     }
 

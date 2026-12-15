@@ -10,7 +10,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Object;
 
 namespace Entwine.Interop;
 
-/// <summary> Sets the speed two characters play their looping animations at, for the pace of intimate mode: the user's own character and the one it is with, on this computer only. </summary>
+/// <summary> Sets the speed characters play their looping animations at, on this computer only: the pace of intimate mode for the user's own character and the one it is with, and the speed a character's setup asks for. </summary>
 internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
 {
     private const int QuietAfter = 4;
@@ -30,7 +30,10 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
     private bool made, hooked;
     private Action<bool>? turn;
 
-    private nint placeA, placeB;
+    private readonly nint[] places = new nint[PaceModel.MostTracks];
+    private readonly PaceAsk[] beside = new PaceAsk[PaceModel.MostTracks];
+    private readonly PaceWant[] wants = new PaceWant[PaceModel.MostTracks];
+    private int besideCount, besideFresh;
     private int inDetour, quietFrames;
     private volatile bool failed, contested, disposed;
     private long since;
@@ -195,7 +198,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         try
         {
             var result = game(container);
-            if (failed || disposed || contested || (container != Volatile.Read(ref placeA) && container != Volatile.Read(ref placeB)))
+            if (failed || disposed || contested || !Paced(container))
                 return result;
 
             try
@@ -220,6 +223,27 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         {
             Interlocked.Decrement(ref inDetour);
         }
+    }
+
+    /// <summary> True when this container belongs to a character whose speed is set. </summary>
+    private bool Paced(nint container)
+    {
+        if (container == 0)
+            return false;
+
+        for (var i = 0; i < places.Length; i++)
+        {
+            if (Volatile.Read(ref places[i]) == container)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void ClearPlaces()
+    {
+        for (var i = 0; i < places.Length; i++)
+            Volatile.Write(ref places[i], 0);
     }
 
     /// <summary> After the game set the speed of one of the two: its value is remembered and the paced one written. </summary>
@@ -248,6 +272,35 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
 
     public void Write(in PaceTarget own, in PaceTarget partner, float speed, float dt)
     {
+        Span<PaceAsk> asks = stackalloc PaceAsk[PaceModel.MostTracks];
+        var count = 0;
+        asks[count++] = new PaceAsk(own, speed);
+        asks[count++] = new PaceAsk(partner, speed);
+        lock (sync)
+        {
+            if (besideFresh > 0)
+            {
+                besideFresh--;
+                for (var i = 0; i < besideCount && count < asks.Length; i++)
+                    asks[count++] = beside[i];
+            }
+        }
+
+        WriteAll(asks[..count], dt);
+    }
+
+    public void Beside(ReadOnlySpan<PaceAsk> asks)
+    {
+        lock (sync)
+        {
+            besideCount = Math.Min(asks.Length, beside.Length);
+            asks[..besideCount].CopyTo(beside);
+            besideFresh = 3;
+        }
+    }
+
+    public void WriteAll(ReadOnlySpan<PaceAsk> asks, float dt)
+    {
         if (!Works)
             return;
 
@@ -270,8 +323,9 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
                 }
                 else
                 {
-                    var a = Who(own);
-                    var b = Who(partner);
+                    var count = Math.Min(asks.Length, wants.Length);
+                    for (var i = 0; i < count; i++)
+                        wants[i] = new PaceWant(Who(asks[i].Target), asks[i].Speed);
                     if (speeds.Broken != null)
                     {
                         why = speeds.Broken;
@@ -281,7 +335,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
                         if (!model.Tracking)
                             since = Stopwatch.GetTimestamp();
 
-                        model.Frame(a, b, speed, dt, speeds);
+                        model.Frame(wants.AsSpan(0, count), dt, speeds);
                         if (model.Fault)
                         {
                             why = model.FaultWhy;
@@ -293,8 +347,8 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
                         }
                         else
                         {
-                            Volatile.Write(ref placeA, Speeds.ContainerOf(model.Own.Place));
-                            Volatile.Write(ref placeB, Speeds.ContainerOf(model.Partner.Place));
+                            for (var i = 0; i < places.Length; i++)
+                                Volatile.Write(ref places[i], Speeds.ContainerOf(model.PlaceAt(i)));
                         }
                     }
                 }
@@ -360,8 +414,8 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         lock (sync)
         {
             model.Forget();
-            Volatile.Write(ref placeA, 0);
-            Volatile.Write(ref placeB, 0);
+            ClearPlaces();
+            besideCount = besideFresh = 0;
             TryAgain();
             model.Wary = false;
         }
@@ -385,16 +439,15 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
     /// <summary> Every remembered speed goes back exactly as the game had it, where the character is still there and Entwine's value still the one in it; nobody is tracked after. </summary>
     private string? Release(string why)
     {
-        Volatile.Write(ref placeA, 0);
-        Volatile.Write(ref placeB, 0);
+        ClearPlaces();
         if (!model.Tracking)
             return null;
 
         var (frames, calls, unseen) = (model.Frames, model.GameCalls, model.Unseen);
-        var (own, partner) = (model.Own, model.Partner);
+        var (own, partner, kept) = (model.Own, model.Partner, model.Count);
         model.GiveBack(speeds);
         var seconds = Stopwatch.GetElapsedTime(since).TotalSeconds;
-        return $"animation speed: {why} after {seconds:F1} s, {frames} frames. The game's speed function ran {calls} times for the two; {unseen} times a speed came from somewhere else. "
+        return $"animation speed: {why} after {seconds:F1} s, {frames} frames. The game's speed function ran {calls} times for the {kept} kept; {unseen} times a speed came from somewhere else. "
                + $"The game's own speeds: x{own.Base:F2}{(partner.Named ? $" and x{partner.Base:F2}" : string.Empty)}. {model.Writes} writes.";
     }
 
@@ -413,8 +466,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
             else
                 failed = true;
 
-            Volatile.Write(ref placeA, 0);
-            Volatile.Write(ref placeB, 0);
+            ClearPlaces();
             try
             {
                 if (Plugin.Framework.IsInFrameworkUpdateThread)

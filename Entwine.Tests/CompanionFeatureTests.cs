@@ -37,6 +37,7 @@ internal static class CompanionFeatureTests
         WheelSlices(t);
         McdfReads(t);
         McdfProblemsSaid(t);
+        PenumbraAnswerRead(t);
         LookFromFileChoice(t);
     }
 
@@ -672,6 +673,21 @@ internal static class CompanionFeatureTests
         {
             Directory.Delete(folder, true);
         }
+    }
+
+    private enum Answer { Success = 0, NothingChanged = 1, InvalidArgument = 7 }
+
+    private static void PenumbraAnswerRead(T t)
+    {
+        var id = Guid.NewGuid();
+        object asTuple = (Answer.Success, id);
+        var asJson = Newtonsoft.Json.Linq.JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject((Answer.Success, id)));
+        var asWords = Newtonsoft.Json.Linq.JObject.Parse($"{{\"Item1\":\"Success\",\"Item2\":\"{id}\"}}");
+        var refused = Newtonsoft.Json.Linq.JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject((Answer.InvalidArgument, Guid.Empty)));
+        t.Check("companions, look file: Penumbra's new collection is read from the tuple itself", PenumbraAnswer.CodeAndId(asTuple) == (0, id));
+        t.Check("companions, look file: and from its JSON form, as it comes across plugins", PenumbraAnswer.CodeAndId(asJson) == (0, id));
+        t.Check("companions, look file: and with the answer written as a word", PenumbraAnswer.CodeAndId(asWords) == (0, id));
+        t.Check("companions, look file: a refusal stays a refusal", PenumbraAnswer.CodeAndId(refused).Code == 7 && PenumbraAnswer.CodeAndId(null).Code == -1);
     }
 
     private static void McdfProblemsSaid(T t)

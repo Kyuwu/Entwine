@@ -1,0 +1,749 @@
+{
+ "version": 1,
+ "rate": 48000,
+ "pools": [
+  {
+   "id": "thrust.soft",
+   "group": "Thrust",
+   "clips": [
+    {
+     "file": "thrust.soft.01.ogg",
+     "seconds": 0.246,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.soft.02.ogg",
+     "seconds": 0.253,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.soft.03.ogg",
+     "seconds": 0.198,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.soft.04.ogg",
+     "seconds": 0.222,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.soft.05.ogg",
+     "seconds": 0.377,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "thrust.wet",
+   "group": "Thrust",
+   "clips": [
+    {
+     "file": "thrust.wet.01.ogg",
+     "seconds": 0.18,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.wet.02.ogg",
+     "seconds": 0.218,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.wet.03.ogg",
+     "seconds": 0.322,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.wet.04.ogg",
+     "seconds": 0.301,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.wet.05.ogg",
+     "seconds": 0.284,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "thrust.hard",
+   "group": "Thrust",
+   "clips": [
+    {
+     "file": "thrust.hard.01.ogg",
+     "seconds": 0.086,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.hard.02.ogg",
+     "seconds": 0.26,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.hard.03.ogg",
+     "seconds": 0.269,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.hard.04.ogg",
+     "seconds": 0.156,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.hard.05.ogg",
+     "seconds": 0.349,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "thrust.dry",
+   "group": "Thrust",
+   "clips": [
+    {
+     "file": "thrust.dry.01.ogg",
+     "seconds": 0.242,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.dry.02.ogg",
+     "seconds": 0.241,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.dry.03.ogg",
+     "seconds": 0.227,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.dry.04.ogg",
+     "seconds": 0.271,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.dry.05.ogg",
+     "seconds": 0.275,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "thrust.sticky",
+   "group": "Thrust",
+   "clips": [
+    {
+     "file": "thrust.sticky.01.ogg",
+     "seconds": 0.192,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.sticky.02.ogg",
+     "seconds": 0.185,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.sticky.03.ogg",
+     "seconds": 0.379,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.sticky.04.ogg",
+     "seconds": 0.282,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "thrust.sticky.05.ogg",
+     "seconds": 0.684,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "thrust.low",
+   "group": "Thrust",
+   "clips": [
+    {
+     "file": "thrust.low.01.ogg",
+     "seconds": 0.183,
+     "by": "That1LewdDude"
+    },
+    {
+     "file": "thrust.low.02.ogg",
+     "seconds": 0.174,
+     "by": "That1LewdDude"
+    },
+    {
+     "file": "thrust.low.03.ogg",
+     "seconds": 0.253,
+     "by": "That1LewdDude"
+    },
+    {
+     "file": "thrust.low.04.ogg",
+     "seconds": 0.222,
+     "by": "That1LewdDude"
+    },
+    {
+     "file": "thrust.low.05.ogg",
+     "seconds": 0.231,
+     "by": "That1LewdDude"
+    }
+   ]
+  },
+  {
+   "id": "slide.slow",
+   "group": "Slide",
+   "clips": [
+    {
+     "file": "slide.slow.01.ogg",
+     "seconds": 0.661,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slide.slow.02.ogg",
+     "seconds": 0.79,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slide.slow.03.ogg",
+     "seconds": 0.694,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slide.slow.04.ogg",
+     "seconds": 0.76,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slide.slow.05.ogg",
+     "seconds": 0.636,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "slide.fast",
+   "group": "Slide",
+   "clips": [
+    {
+     "file": "slide.fast.01.ogg",
+     "seconds": 0.382,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slide.fast.02.ogg",
+     "seconds": 0.328,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slide.fast.03.ogg",
+     "seconds": 0.328,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slide.fast.04.ogg",
+     "seconds": 0.484,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "slide.fast.05.ogg",
+     "seconds": 0.359,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "enter",
+   "group": "Slide",
+   "clips": [
+    {
+     "file": "enter.01.ogg",
+     "seconds": 0.804,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "enter.02.ogg",
+     "seconds": 1.077,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "enter.03.ogg",
+     "seconds": 0.96,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "enter.04.ogg",
+     "seconds": 0.508,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "enter.05.ogg",
+     "seconds": 0.499,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "mouth.soft",
+   "group": "Mouth",
+   "clips": [
+    {
+     "file": "mouth.soft.01.ogg",
+     "seconds": 0.399,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.soft.02.ogg",
+     "seconds": 0.386,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.soft.03.ogg",
+     "seconds": 0.522,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.soft.04.ogg",
+     "seconds": 0.45,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.soft.05.ogg",
+     "seconds": 0.408,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "mouth.wet",
+   "group": "Mouth",
+   "clips": [
+    {
+     "file": "mouth.wet.01.ogg",
+     "seconds": 0.523,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.wet.02.ogg",
+     "seconds": 0.449,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.wet.03.ogg",
+     "seconds": 0.436,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.wet.04.ogg",
+     "seconds": 0.48,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.wet.05.ogg",
+     "seconds": 0.361,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "mouth.hard",
+   "group": "Mouth",
+   "clips": [
+    {
+     "file": "mouth.hard.01.ogg",
+     "seconds": 0.3,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.hard.02.ogg",
+     "seconds": 0.347,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.hard.03.ogg",
+     "seconds": 0.343,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.hard.04.ogg",
+     "seconds": 0.316,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.hard.05.ogg",
+     "seconds": 0.304,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "mouth.deep",
+   "group": "Mouth",
+   "clips": [
+    {
+     "file": "mouth.deep.01.ogg",
+     "seconds": 0.553,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.deep.02.ogg",
+     "seconds": 0.592,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.deep.03.ogg",
+     "seconds": 0.434,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.deep.04.ogg",
+     "seconds": 0.51,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.deep.05.ogg",
+     "seconds": 0.431,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "mouth.gag",
+   "group": "Mouth",
+   "clips": [
+    {
+     "file": "mouth.gag.01.ogg",
+     "seconds": 0.431,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.gag.02.ogg",
+     "seconds": 0.819,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.gag.03.ogg",
+     "seconds": 0.847,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.gag.04.ogg",
+     "seconds": 0.501,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.gag.05.ogg",
+     "seconds": 0.402,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "mouth.in",
+   "group": "Mouth",
+   "clips": [
+    {
+     "file": "mouth.in.01.ogg",
+     "seconds": 0.682,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.in.02.ogg",
+     "seconds": 0.62,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.in.03.ogg",
+     "seconds": 0.67,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.in.04.ogg",
+     "seconds": 0.644,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.in.05.ogg",
+     "seconds": 0.662,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "mouth.out",
+   "group": "Mouth",
+   "clips": [
+    {
+     "file": "mouth.out.01.ogg",
+     "seconds": 0.181,
+     "by": "sengjinn"
+    },
+    {
+     "file": "mouth.out.02.ogg",
+     "seconds": 0.166,
+     "by": "sengjinn"
+    },
+    {
+     "file": "mouth.out.03.ogg",
+     "seconds": 0.248,
+     "by": "sengjinn"
+    },
+    {
+     "file": "mouth.out.04.ogg",
+     "seconds": 0.185,
+     "by": "sengjinn"
+    },
+    {
+     "file": "mouth.out.05.ogg",
+     "seconds": 0.219,
+     "by": "sengjinn"
+    }
+   ]
+  },
+  {
+   "id": "mouth.swallow",
+   "group": "Mouth",
+   "clips": [
+    {
+     "file": "mouth.swallow.01.ogg",
+     "seconds": 0.492,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.swallow.02.ogg",
+     "seconds": 0.678,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.swallow.03.ogg",
+     "seconds": 0.531,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.swallow.04.ogg",
+     "seconds": 0.624,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "mouth.swallow.05.ogg",
+     "seconds": 0.552,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "cum.inside",
+   "group": "Climax",
+   "clips": [
+    {
+     "file": "cum.inside.01.ogg",
+     "seconds": 0.483,
+     "by": "That1LewdDude"
+    },
+    {
+     "file": "cum.inside.02.ogg",
+     "seconds": 0.343,
+     "by": "That1LewdDude"
+    },
+    {
+     "file": "cum.inside.03.ogg",
+     "seconds": 0.546,
+     "by": "That1LewdDude"
+    },
+    {
+     "file": "cum.inside.04.ogg",
+     "seconds": 1.105,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.inside.05.ogg",
+     "seconds": 0.905,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "cum.first",
+   "group": "Climax",
+   "clips": [
+    {
+     "file": "cum.first.01.ogg",
+     "seconds": 1.136,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.first.02.ogg",
+     "seconds": 1.15,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.first.03.ogg",
+     "seconds": 1.034,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.first.04.ogg",
+     "seconds": 1.129,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.first.05.ogg",
+     "seconds": 1.488,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "cum.low",
+   "group": "Climax",
+   "clips": [
+    {
+     "file": "cum.low.01.ogg",
+     "seconds": 0.762,
+     "by": "That1LewdDude"
+    },
+    {
+     "file": "cum.low.02.ogg",
+     "seconds": 0.672,
+     "by": "That1LewdDude"
+    },
+    {
+     "file": "cum.low.03.ogg",
+     "seconds": 1.097,
+     "by": "That1LewdDude"
+    },
+    {
+     "file": "cum.low.04.ogg",
+     "seconds": 0.683,
+     "by": "That1LewdDude"
+    },
+    {
+     "file": "cum.low.05.ogg",
+     "seconds": 0.827,
+     "by": "That1LewdDude"
+    }
+   ]
+  },
+  {
+   "id": "cum.outside",
+   "group": "Climax",
+   "clips": [
+    {
+     "file": "cum.outside.01.ogg",
+     "seconds": 1.193,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.outside.02.ogg",
+     "seconds": 0.819,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.outside.03.ogg",
+     "seconds": 1.13,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.outside.04.ogg",
+     "seconds": 1.114,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.outside.05.ogg",
+     "seconds": 0.961,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "cum.throat",
+   "group": "Climax",
+   "clips": [
+    {
+     "file": "cum.throat.01.ogg",
+     "seconds": 2.162,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.throat.02.ogg",
+     "seconds": 1.692,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.throat.03.ogg",
+     "seconds": 1.875,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.throat.04.ogg",
+     "seconds": 1.714,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.throat.05.ogg",
+     "seconds": 1.956,
+     "by": "SquishSuccubus"
+    }
+   ]
+  },
+  {
+   "id": "cum.drip",
+   "group": "Climax",
+   "clips": [
+    {
+     "file": "cum.drip.01.ogg",
+     "seconds": 0.35,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.drip.02.ogg",
+     "seconds": 0.321,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.drip.03.ogg",
+     "seconds": 0.298,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.drip.04.ogg",
+     "seconds": 0.361,
+     "by": "SquishSuccubus"
+    },
+    {
+     "file": "cum.drip.05.ogg",
+     "seconds": 0.336,
+     "by": "SquishSuccubus"
+    }
+   ]
+  }
+ ],
+ "credits": [
+  {
+   "name": "sengjinn",
+   "link": "",
+   "terms": "CC0.",
+   "groups": [
+    "Mouth"
+   ]
+  },
+  {
+   "name": "SquishSuccubus",
+   "link": "https://x.com/SquishSuccubus",
+   "terms": "Free for any use; asks to be tagged.",
+   "groups": [
+    "Climax",
+    "Mouth",
+    "Slide",
+    "Thrust"
+   ]
+  },
+  {
+   "name": "That1LewdDude",
+   "link": "https://x.com/That1LewdDude",
+   "terms": "Free with credit.",
+   "groups": [
+    "Climax",
+    "Thrust"
+   ]
+  }
+ ]
+}

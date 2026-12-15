@@ -16,10 +16,10 @@ internal sealed partial class SettingsWindow : Window
     public enum Page
     {
         General,
+        Menu,
         Keys,
         Pairs,
         Sharing,
-        Others,
         Toys,
         Tools,
         About,
@@ -28,10 +28,10 @@ internal sealed partial class SettingsWindow : Window
     private static readonly (Page Page, string Label, FontAwesomeIcon Icon, string Lead)[] Pages =
     [
         (Page.General, "General", FontAwesomeIcon.SlidersH, "Settings for every character."),
+        (Page.Menu, "Main menu", FontAwesomeIcon.Bars, "Which tabs the main window shows, and in which order."),
         (Page.Keys, "Keys", FontAwesomeIcon.Keyboard, "Every key Entwine uses."),
         (Page.Pairs, "Pairs", FontAwesomeIcon.UserFriends, "Pair with friends. No other plugin needed."),
         (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "What your pairs get from you, and what you use of theirs."),
-        (Page.Others, "Other characters", FontAwesomeIcon.UserEdit, "Parts of your companions, and of characters you set up by hand."),
         (Page.Toys, "Toys", FontAwesomeIcon.Bolt, "Toys through Intiface Central, following what your character feels."),
         (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For testing and finding faults."),
         (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
@@ -42,11 +42,9 @@ internal sealed partial class SettingsWindow : Window
     private static readonly string VersionText = $"Entwine {Changelog.Running}";
 
     private readonly Plugin plugin;
-    private readonly PartsEditor parts;
     private readonly ToolsPanel tools;
 
     private Page page;
-    private string othersName = string.Empty;
 
     private bool showTestMotion;
     private bool showPairTest;
@@ -59,7 +57,6 @@ internal sealed partial class SettingsWindow : Window
         : base("Entwine Settings##EntwineSettings")
     {
         this.plugin = plugin;
-        parts = new PartsEditor(plugin);
         tools = new ToolsPanel(plugin);
         SizeConstraints = new WindowSizeConstraints
         {
@@ -80,19 +77,10 @@ internal sealed partial class SettingsWindow : Window
 
     private static float S => Theme.Scale;
 
-    /// <summary> The Other characters page has something to show: characters are set up by hand, or the user has companions, whose parts are set there. </summary>
-    private bool OthersShown => Config.DebugSetups || Config.Companions is { Count: > 0 };
-
-    /// <summary> Opens the window on a page; for the Other characters page, on one character. </summary>
-    public void Show(Page which, string? character = null)
+    /// <summary> Opens the window on a page. </summary>
+    public void Show(Page which)
     {
         page = which;
-        if (character != null && character != othersName)
-        {
-            othersName = character;
-            parts.Reset();
-        }
-
         IsOpen = true;
         BringToFront();
     }
@@ -109,22 +97,27 @@ internal sealed partial class SettingsWindow : Window
         {
             DrawPageTitle();
             plugin.Picker.DrawBanner();
-            switch (page)
-            {
-                case Page.General: DrawGeneral(); break;
-                case Page.Keys: DrawKeys(); break;
-                case Page.Pairs: DrawPairs(); break;
-                case Page.Sharing: DrawSharing(); break;
-                case Page.Others when OthersShown: DrawOthers(); break;
-                case Page.Others: DrawTools(); break;
-                case Page.Toys when Config.AdultContent: DrawToys(); break;
-                case Page.Toys: DrawGeneral(); break;
-                case Page.Tools: DrawTools(); break;
-                default: DrawAbout(); break;
-            }
+            DrawPageBody(page);
         }
 
         ImGui.EndChild();
+    }
+
+    /// <summary> What a page holds, without its title; the main window draws pages the user added as tabs with this too. </summary>
+    internal void DrawPageBody(Page which)
+    {
+        switch (which)
+        {
+            case Page.General: DrawGeneral(); break;
+            case Page.Menu: DrawMenu(); break;
+            case Page.Keys: DrawKeys(); break;
+            case Page.Pairs: DrawPairs(); break;
+            case Page.Sharing: DrawSharing(); break;
+            case Page.Toys when Config.AdultContent: DrawToys(); break;
+            case Page.Toys: DrawGeneral(); break;
+            case Page.Tools: DrawTools(); break;
+            default: DrawAbout(); break;
+        }
     }
 
     private void DrawSidebar()
@@ -144,7 +137,7 @@ internal sealed partial class SettingsWindow : Window
             list.AddText(min + new Vector2(radius * 3.24f + 18f * S, 6f * S), Theme.U32(Theme.Text), "Entwine");
             ImGui.Dummy(new Vector2(0f, 38f * S));
 
-            bool Listed(Page which) => !(which == Page.Toys && !Config.AdultContent) && !(which == Page.Others && !OthersShown);
+            bool Listed(Page which) => !(which == Page.Toys && !Config.AdultContent);
 
             var listed = 0;
             foreach (var entry in Pages)
@@ -242,7 +235,7 @@ internal sealed partial class SettingsWindow : Window
             ImGui.TextUnformatted("Guide");
             ImGui.SameLine(0f, 8f * S);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "Pairing, touch and hugs, in eight steps");
+            ImGui.TextColored(Theme.Muted, "Pairing, touch, companions and more");
             const string start = "Start the guide";
             ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(start, FontAwesomeIcon.Play));
             if (Ui.Button(start, FontAwesomeIcon.Play, primary: true))
@@ -494,123 +487,6 @@ internal sealed partial class SettingsWindow : Window
         Ui.Wrapped(text);
     }
 
-    private void DrawOthers()
-    {
-        var deformer = plugin.Deformer;
-        lock (deformer.Gate)
-        {
-            if (Config.DebugSetups)
-            {
-                if (Ui.BeginCard("byhand", Theme.Lilac))
-                {
-                    ImGui.AlignTextToFramePadding();
-                    ImGui.TextUnformatted("Setting up by hand is on");
-                    Ui.Help("Characters that send no setup use one you make here, saved on this computer. Only you see it.");
-                    const string where = "Switch in Tools";
-                    ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(where, FontAwesomeIcon.Wrench));
-                    if (Ui.Button(where, FontAwesomeIcon.Wrench))
-                        page = Page.Tools;
-
-                    ImGui.Dummy(Vector2.Zero);
-                }
-
-                Ui.EndCard();
-            }
-
-            if (!OthersShown)
-                return;
-
-            var local = deformer.LocalName;
-            var names = new List<string>();
-            if (Config.DebugSetups)
-            {
-                foreach (var sceneMember in deformer.Scene)
-                {
-                    if (sceneMember.Name != local)
-                        names.Add(sceneMember.Name);
-                }
-
-                foreach (var saved in Config.Setups ?? [])
-                {
-                    if (saved.Name != local && !names.Contains(saved.Name))
-                        names.Add(saved.Name);
-                }
-            }
-
-            foreach (var companion in Config.Companions ?? [])
-            {
-                if (companion.Name != local && !names.Contains(companion.Name))
-                    names.Add(companion.Name);
-            }
-
-            if (names.Count == 0)
-            {
-                Ui.Wrapped("Add a character on the Scene tab first.");
-                return;
-            }
-
-            if (!names.Contains(othersName))
-            {
-                othersName = names[0];
-                parts.Reset();
-            }
-
-            var member = deformer.Find(othersName);
-
-            var theirOwn = member?.Source == SetupSource.Pair;
-            if (Ui.BeginCard("who"))
-            {
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(Theme.Muted, "Character");
-                ImGui.SameLine();
-                ImGui.SetNextItemWidth(MathF.Min(280f * S, ImGui.GetContentRegionAvail().X));
-                if (ImGui.BeginCombo("##character", othersName))
-                {
-                    foreach (var name in names)
-                    {
-                        var inScene = deformer.Find(name) != null;
-                        if (ImGui.Selectable(inScene ? name : $"{name}  (not in the scene)", name == othersName))
-                        {
-                            othersName = name;
-                            parts.Reset();
-                        }
-                    }
-
-                    ImGui.EndCombo();
-                }
-
-                if (member == null)
-                {
-                    Ui.Wrapped("Not in the scene. Add it on the Scene tab.");
-                }
-                else if (member.Received != null && !Config.AcceptFromPairs)
-                {
-                    Ui.Wrapped($"{member.Name} sends their own setup, but using pairs' setups is off (Sharing page). You see this instead.", Theme.Blue);
-                }
-                else if (member.Received != null)
-                {
-                    var prefer = Config.PrefersOwn(othersName);
-                    Ui.Wrapped(prefer
-                        ? $"{member.Name} sends their own setup, but you set it aside. You see this instead."
-                        : $"{member.Name} sends their own setup ({Words.Summary(member.Received.Setup, Config.AdultContent)}). Nothing to set here.",
-                        Theme.Blue);
-                    if (Ui.LabeledSwitch($"Set {member.Name} up myself instead", ref prefer,
-                            "Only on your screen. For testing: what they sent is what they chose."))
-                    {
-                        Config.SetPrefersOwn(othersName, prefer);
-                        Config.Save();
-                        deformer.Refresh();
-                        theirOwn = !prefer;
-                    }
-                }
-            }
-
-            Ui.EndCard();
-            if (!theirOwn)
-                parts.Draw(othersName, mine: false);
-        }
-    }
-
     private void DrawTools()
     {
         var deformer = plugin.Deformer;
@@ -619,7 +495,7 @@ internal sealed partial class SettingsWindow : Window
         {
             var byHand = Config.DebugSetups;
             if (Ui.SwitchRow("Set up other characters by hand",
-                    "For characters whose players don't run Entwine. Saved on this computer, and only you see it. Adds the Other characters page.",
+                    "For characters whose players don't run Entwine. Saved on this computer, and only you see it. Pick them at the top of My character.",
                     ref byHand, Theme.Lilac))
             {
                 Config.DebugSetups = byHand;
@@ -630,8 +506,8 @@ internal sealed partial class SettingsWindow : Window
 
             if (Config.DebugSetups)
             {
-                if (Ui.Button("Open Other characters", FontAwesomeIcon.UserEdit))
-                    page = Page.Others;
+                if (Ui.Button("Set them up in My character", FontAwesomeIcon.UserEdit))
+                    plugin.OpenCharacter(null);
             }
         }
 
@@ -716,11 +592,15 @@ internal sealed partial class SettingsWindow : Window
             Command("/entwine guide", "starts the guide");
             Command("/entwine changelog", "shows what's new");
             Command("/entwine wheel", "opens the companion emote wheel");
+            Command("/entwine summon Name", "summons a companion; dismiss Name sends it away");
+            Command("/entwine companion Name", "summons it, or sends it away when it is out");
             Command("/entwine touch", "pet and hold without a key, or stop");
             Command("/entwine feet", "clicks use your hands, your feet, or whatever reaches, in turn");
             Command("/entwine hide", "nothing of Entwine on screen, or back");
             Command("/entwine part penis", "switches one of your parts on or off");
+            Command("/entwine face smile 80", "keeps a face on, that strong; face off drops it");
             Command("/entwine sync", "puts their animation in step with yours");
+            Command("/entwine speed 70", "your looping animations at that speed, kept and seen by pairs; speed off ends it");
             Command("/entwine lineup", "draws them on your spot, or lets go");
             Command("/entwine lineup reset", "clears the nudges");
             ImGui.SetCursorPosX(170f * S);
@@ -837,7 +717,7 @@ internal sealed partial class SettingsWindow : Window
         ImGui.TextColored(Theme.Muted, does);
     }
 
-    private static void Open(string target)
+    internal static void Open(string target)
     {
         if (target.Length == 0)
             return;

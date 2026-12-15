@@ -47,35 +47,20 @@ internal sealed partial class PartsEditor
     {
         var (setup, member, has) = Look(name);
         ImGui.PushID(name);
-
-        if (!mine)
-        {
-            Ui.Icon(FontAwesomeIcon.InfoCircle, Theme.Faint, framed: false);
-            ImGui.SameLine(0f, 6f * S);
-            Ui.Wrapped(Config.IsCompanion(name)
-                ? $"{name} is your companion: its parts and where it may be touched."
-                : $"Changes only what you see, not what {name} sees.");
-        }
-
         DrawPartsCard(setup, member, has, mine ? null : name, mine ? "mine-parts" : null);
-        if (!mine)
-        {
-            DrawTouchCard(setup, member, has, mine, name);
-            if (IntimateShown(member))
-                DrawIntimateCard(setup, mine);
-        }
-
         DrawAddCard(setup, member, has != null);
         DrawFooter(setup, member, mine);
         ImGui.PopID();
     }
 
-    /// <summary> The user's own touch: the Touch card. </summary>
-    public void DrawTouch(string name)
+    /// <summary> How a character touches and may be touched: the Touch card, for the user's own or another's. </summary>
+    public void DrawTouch(string name, bool mine = true)
     {
         var (setup, member, has) = Look(name);
         ImGui.PushID(name);
-        DrawTouchCard(setup, member, has, true, name);
+        DrawTouchCard(setup, member, has, mine, name);
+        DrawJiggleCard(setup, member, has, mine, name);
+        DrawFaceCard(setup, member, mine, name);
         ImGui.PopID();
     }
 
@@ -90,14 +75,14 @@ internal sealed partial class PartsEditor
         ImGui.PopID();
     }
 
-    /// <summary> What the user's own body does while something is in it, for the Intimate tab; one line instead for a body that takes no part in anything for adults. </summary>
-    public void DrawIntimate(string name)
+    /// <summary> What a body does while something is in it, for the Intimate tab; one line instead for a body that takes no part in anything for adults. </summary>
+    public void DrawIntimate(string name, bool mine = true)
     {
         var (setup, member, _) = Look(name);
         ImGui.PushID(name);
         if (IntimateShown(member))
         {
-            DrawIntimateCard(setup, true);
+            DrawIntimateCard(setup, mine);
         }
         else if (Ui.BeginCard("intimate-none"))
         {
@@ -849,7 +834,12 @@ internal sealed partial class PartsEditor
                 setup.HugArms = pasted.HugArms;
                 setup.Reacts = pasted.Reacts;
                 setup.ReactStrength = pasted.ReactStrength;
+                (setup.Sway, setup.SwayChest, setup.SwayButt, setup.SwayThighs, setup.SwayBelly, setup.SwayFeel) = (pasted.Sway, pasted.SwayChest, pasted.SwayButt, pasted.SwayThighs, pasted.SwayBelly, pasted.SwayFeel);
                 setup.Expression = pasted.Expression;
+                setup.ExpressionStrength = pasted.ExpressionStrength;
+                setup.HeldFace = pasted.HeldFace;
+                setup.HeldFaceStrength = pasted.HeldFaceStrength;
+                setup.AnimSpeed = pasted.AnimSpeed;
                 setup.Excited = pasted.Excited;
                 setup.ExcitedStrength = pasted.ExcitedStrength;
                 setup.MouthFace = pasted.MouthFace;
@@ -882,7 +872,12 @@ internal sealed partial class PartsEditor
             setup.HugArms = fresh.HugArms;
             setup.Reacts = fresh.Reacts;
             setup.ReactStrength = fresh.ReactStrength;
+            (setup.Sway, setup.SwayChest, setup.SwayButt, setup.SwayThighs, setup.SwayBelly, setup.SwayFeel) = (fresh.Sway, fresh.SwayChest, fresh.SwayButt, fresh.SwayThighs, fresh.SwayBelly, fresh.SwayFeel);
             setup.Expression = fresh.Expression;
+            setup.ExpressionStrength = fresh.ExpressionStrength;
+            setup.HeldFace = fresh.HeldFace;
+            setup.HeldFaceStrength = fresh.HeldFaceStrength;
+            setup.AnimSpeed = fresh.AnimSpeed;
             setup.Excited = fresh.Excited;
             setup.ExcitedStrength = fresh.ExcitedStrength;
             setup.MouthFace = fresh.MouthFace;

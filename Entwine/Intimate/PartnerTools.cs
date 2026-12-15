@@ -89,6 +89,8 @@ internal sealed partial class PartnerTools : IDisposable
         view.LineUp.Toggle = () => Log(ToggleLineUp(Who(name)));
         view.LineUp.Nudge = (axis, direction, big) => Nudge(Who(name), axis, direction, big);
         view.LineUp.Reset = () => Log(ResetLineUp(Who(name)));
+        view.LineUp.Place = (offset, done) => Place(Who(name), offset, done);
+        view.LineUp.Mover = self => SetMover(Who(name), self);
         return view;
     }
 
@@ -174,6 +176,41 @@ internal sealed partial class PartnerTools : IDisposable
             return LineUpNudged(partner, axis, direction, big);
     }
 
+    /// <summary> The line-up with this partner straight to a spot, dragged or typed; the log hears of it once it is let go. </summary>
+    public bool Place(in ToolPartner partner, LineUpOffset offset, bool done)
+    {
+        if (!plugin.Configuration.Enabled || partner.IsNobody)
+            return false;
+
+        lock (gate)
+        {
+            if (!lineUps.TryGetValue(partner.Name, out var line) || !line.State.On)
+                return false;
+
+            var moved = line.State.Place(offset);
+            if (done)
+                FileLog.Write($"line-up: placed by hand for {partner.Name}: {LineUpMath.Describe(line.State.View)}");
+            return moved;
+        }
+    }
+
+    /// <summary> Who is drawn on the other's spot in the line-up with this partner: the user (true) or the partner. </summary>
+    public bool SetMover(in ToolPartner partner, bool self)
+    {
+        if (!plugin.Configuration.Enabled || partner.IsNobody)
+            return false;
+
+        lock (gate)
+        {
+            var line = LineUpFor(partner.Name);
+            if (!line.State.SetMover(self))
+                return false;
+
+            FileLog.Write($"line-up: {(self ? "you are" : $"{partner.Name} is")} the one drawn on the other's spot, with {partner.Name}");
+            return true;
+        }
+    }
+
     /// <summary> The line-up with this partner back to the same spot, facing the same way. </summary>
     public ToolSaid ResetLineUp(in ToolPartner partner)
     {
@@ -228,6 +265,7 @@ internal sealed partial class PartnerTools : IDisposable
         intimate = live ? intimatePartner : string.Empty;
         FrameSyncSafely(scene, own, live, dt);
         FrameLineUpSafely(scene, own, live, dt);
+        FrameSpeedSafely(scene, own, live, dt);
     }
 
     /// <summary> The deformer let go of every bone: everything lets go at once. </summary>

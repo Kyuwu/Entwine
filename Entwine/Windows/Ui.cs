@@ -635,10 +635,10 @@ internal static class Ui
     }
 
     /// <summary> As many choices as <see cref="Segmented"/> shows at the most. </summary>
-    private const int SegmentedMost = 8;
+    private const int SegmentedMost = 12;
 
-    /// <summary> A row of choices of which one is picked, shown as one rounded bar. </summary>
-    public static int Segmented(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons)
+    /// <summary> A row of choices of which one is picked, shown as one rounded bar. Where names do not fit, or with iconsOnly, the choices not picked show only their icon, with the name on hover. </summary>
+    public static int Segmented(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons, bool iconsOnly = false)
     {
         var width = ImGui.GetContentRegionAvail().X;
         var height = ImGui.GetFrameHeight() + 8f * S;
@@ -648,22 +648,24 @@ internal static class Ui
 
         var inset = 3f * S;
         var gap = 7f * S;
+        var pad = 12f * S;
         var count = Math.Min(labels.Length, SegmentedMost);
         Span<float> wide = stackalloc float[SegmentedMost];
+        Span<byte> shows = stackalloc byte[SegmentedMost];
+        const byte Both = 0, Named = 1, Mark = 2;
         var widest = 0f;
         for (var i = 0; i < count; i++)
-        {
-            wide[i] = ImGui.CalcTextSize(labels[i]).X + IconSize(icons[i]).X + gap + 12f * S;
-            widest = MathF.Max(widest, wide[i]);
-        }
+            widest = MathF.Max(widest, ImGui.CalcTextSize(labels[i]).X + IconSize(icons[i]).X + gap + pad);
 
-        var even = widest <= width / Math.Max(count, 1);
-        var total = 0f;
+        var even = !iconsOnly && widest <= width / Math.Max(count, 1);
         for (var i = 0; i < count; i++)
+            shows[i] = even || i == selected ? (iconsOnly ? Mark : Both) : iconsOnly ? Mark : Named;
+        var total = SegmentWidths(labels, icons, shows, wide, count, gap, pad);
+        if (!even && !iconsOnly && total > width)
         {
-            if (!even && i != selected)
-                wide[i] -= IconSize(icons[i]).X + gap;
-            total += wide[i];
+            for (var i = 0; i < count; i++)
+                shows[i] = i == selected ? Both : Mark;
+            total = SegmentWidths(labels, icons, shows, wide, count, gap, pad);
         }
 
         var from = min.X;
@@ -673,11 +675,12 @@ internal static class Ui
             var each = even ? width / count : wide[i] * width / MathF.Max(total, 1f);
             var segmentMin = new Vector2(from, min.Y);
             from += each;
-            var withIcon = even || i == selected;
             ImGui.SetCursorScreenPos(segmentMin);
             if (ImGui.InvisibleButton(labels[i], new Vector2(each, height)))
                 selected = i;
             var hovered = ImGui.IsItemHovered();
+            if (hovered && shows[i] == Mark)
+                Tooltip(labels[i]);
             var on = selected == i;
 
             var boxMin = segmentMin + new Vector2(inset, inset);
@@ -690,12 +693,20 @@ internal static class Ui
             else if (hovered)
                 list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.Raised, 0.45f), (height - inset * 2f) * 0.5f);
 
+            var middle = segmentMin.Y + height * 0.5f;
+            var iconColour = Theme.U32(on ? Theme.Blend(1f - i / (float)Math.Max(1, count - 1)) : Theme.Faint);
+            if (shows[i] == Mark)
+            {
+                IconAt(list, icons[i], new Vector2(segmentMin.X + each * 0.5f, middle), on ? iconColour : Theme.U32(hovered ? Theme.Muted : Theme.Faint));
+                continue;
+            }
+
+            var withIcon = shows[i] == Both;
             var textSize = ImGui.CalcTextSize(labels[i]);
             var iconWidth = withIcon ? IconSize(icons[i]).X + gap : 0f;
             var x = segmentMin.X + (each - textSize.X - iconWidth) * 0.5f;
-            var middle = segmentMin.Y + height * 0.5f;
             if (withIcon)
-                IconAt(list, icons[i], new Vector2(x + (iconWidth - gap) * 0.5f, middle), Theme.U32(on ? Theme.Blend(1f - i / (float)Math.Max(1, count - 1)) : Theme.Faint));
+                IconAt(list, icons[i], new Vector2(x + (iconWidth - gap) * 0.5f, middle), iconColour);
             list.AddText(new Vector2(MathF.Round(x + iconWidth), middle - textSize.Y * 0.5f), Theme.U32(on ? Theme.Text : Theme.Muted), labels[i]);
         }
 
@@ -703,6 +714,24 @@ internal static class Ui
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(new Vector2(width, height));
         return selected;
+    }
+
+    /// <summary> How wide each choice of <see cref="Segmented"/> is with its icon and name (0), its name (1) or its icon (2); the sum. </summary>
+    private static float SegmentWidths(ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons, ReadOnlySpan<byte> how, Span<float> into, int count, float gap, float pad)
+    {
+        var sum = 0f;
+        for (var i = 0; i < count; i++)
+        {
+            into[i] = how[i] switch
+            {
+                0 => ImGui.CalcTextSize(labels[i]).X + IconSize(icons[i]).X + gap + pad,
+                1 => ImGui.CalcTextSize(labels[i]).X + pad,
+                _ => IconSize(icons[i]).X + pad * 1.5f,
+            };
+            sum += into[i];
+        }
+
+        return sum;
     }
 
     /// <summary> How wide <see cref="ChoicePill"/> is for these choices. </summary>

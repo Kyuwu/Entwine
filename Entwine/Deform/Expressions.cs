@@ -12,10 +12,27 @@ internal enum FaceAxis
 }
 
 /// <summary> One bone of a face as an expression has it at full: moved by <paramref name="Move"/> (metres on a face of usual size. </summary>
-internal readonly record struct FaceMove(string Bone, Vector3 Move, float Turn = 0f, FaceAxis Axis = FaceAxis.Side);
+internal readonly record struct FaceMove(string Bone, Vector3 Move, float Turn = 0f, FaceAxis Axis = FaceAxis.Side, FacePart Part = FacePart.Whole)
+{
+    /// <summary> How much of this move shows at a level of the face. </summary>
+    public float At(float level) => Part switch
+    {
+        FacePart.Early => MathF.Max(level, MathF.Min(1f, level * 2.5f)),
+        FacePart.Late => level < 1f ? MathF.Max(0f, (level - 0.6f) / 0.4f) : level,
+        _ => level,
+    };
+}
+
+/// <summary> When a move of a face comes as the face comes on: with it, all there by two fifths, or only over the last two fifths. A tongue is up before it is out, and hangs only once it is out. </summary>
+internal enum FacePart
+{
+    Whole,
+    Early,
+    Late,
+}
 
 /// <summary> One face a character can make while something is in it. </summary>
-internal sealed record Expression(string Id, string Label, string Description, FaceMove[] Moves);
+internal sealed record Expression(string Id, string Label, string Description, FaceMove[] Moves, bool Adult = false);
 
 /// <summary> The faces a character can make while something is in it (<see cref="CharacterSetup.Expression"/>). </summary>
 internal static class Expressions
@@ -53,7 +70,7 @@ internal static class Expressions
             new("j_f_mmayu_{s}", new Vector3(0f, 0.0015f, 0f)),
             new("j_f_ago", Vector3.Zero, 10f),
             new("j_f_bero_01", new Vector3(0f, 0f, 0.005f)),
-        ]),
+        ], Adult: true),
         new("bite", "Biting lip", "Eyes shut, brows drawn together, the lower lip pulled up.",
         [
             new("j_f_mabup_01_{s}", new Vector3(0f, -0.0038f, 0f)),
@@ -64,6 +81,111 @@ internal static class Expressions
             new("j_f_uslip_{s}", new Vector3(0f, 0f, -0.0005f)),
             new("j_f_dslip_{s}", new Vector3(0f, 0f, -0.0005f)),
         ]),
+        new("smile", "Smile", "A warm smile with the lips together.",
+        [
+            new("j_f_uslip_{s}", new Vector3(0.0030f, 0.0042f, -0.0012f)),
+            new("j_f_dslip_{s}", new Vector3(0.0030f, 0.0042f, -0.0012f)),
+            new("j_f_hoho_{s}", new Vector3(0.0008f, 0.0022f, 0.0006f)),
+            new("j_f_mabdn_01_{s}", new Vector3(0f, 0.0009f, 0f)),
+        ]),
+        new("grin", "Grin", "A wide smile with the mouth a little open, eyes narrowed.",
+        [
+            new("j_f_uslip_{s}", new Vector3(0.0042f, 0.0046f, -0.0018f)),
+            new("j_f_dslip_{s}", new Vector3(0.0042f, 0.0040f, -0.0018f)),
+            new("j_f_ulip_01_{s}", new Vector3(0f, 0.0016f, 0f)),
+            new("j_f_hoho_{s}", new Vector3(0.0010f, 0.0030f, 0.0008f)),
+            new("j_f_mabdn_01_{s}", new Vector3(0f, 0.0012f, 0f)),
+            new("j_f_mabup_01_{s}", new Vector3(0f, -0.0008f, 0f)),
+            new("j_f_ago", Vector3.Zero, 5f),
+        ]),
+        new("smirk", "Smirk", "One corner of the mouth up, the other brow raised.",
+        [
+            new("j_f_uslip_l", new Vector3(0.0036f, 0.0046f, -0.0012f)),
+            new("j_f_dslip_l", new Vector3(0.0036f, 0.0046f, -0.0012f)),
+            new("j_f_hoho_l", new Vector3(0.0008f, 0.0020f, 0f)),
+            new("j_f_mayu_r", new Vector3(0f, 0.0032f, 0f)),
+            new("j_f_mmayu_r", new Vector3(0f, 0.0020f, 0f)),
+            new("j_f_mabup_01_{s}", new Vector3(0f, -0.0010f, 0f)),
+        ]),
+        new("pout", "Pout", "Lips pushed out and together, brows a little down.",
+        [
+            new("j_f_ulip_01_{s}", new Vector3(-0.0010f, -0.0004f, 0.0040f)),
+            new("j_f_dlip_01_{s}", new Vector3(-0.0010f, 0.0018f, 0.0045f)),
+            new("j_f_uslip_{s}", new Vector3(-0.0040f, 0f, 0.0015f)),
+            new("j_f_dslip_{s}", new Vector3(-0.0040f, 0.0004f, 0.0015f)),
+            new("j_f_mmayu_{s}", new Vector3(-0.0008f, -0.0016f, 0f)),
+        ]),
+        new("shy", "Shy", "Eyes down, brows up in the middle, a small smile.",
+        [
+            new("j_f_eye_{s}", Vector3.Zero, 9f),
+            new("j_f_mabup_01_{s}", new Vector3(0f, -0.0014f, 0f)),
+            new("j_f_mmayu_{s}", new Vector3(0f, 0.0026f, 0f)),
+            new("j_f_mayu_{s}", new Vector3(0f, -0.0006f, 0f)),
+            new("j_f_uslip_{s}", new Vector3(0.0012f, 0.0016f, 0f)),
+            new("j_f_dslip_{s}", new Vector3(0.0012f, 0.0016f, 0f)),
+        ]),
+        new("angry", "Angry", "Brows down and together, eyes narrowed, mouth tight.",
+        [
+            new("j_f_mmayu_{s}", new Vector3(-0.0018f, -0.0040f, 0f)),
+            new("j_f_mayu_{s}", new Vector3(0f, 0.0010f, 0f)),
+            new("j_f_mabup_01_{s}", new Vector3(0f, -0.0012f, 0f)),
+            new("j_f_mabdn_01_{s}", new Vector3(0f, 0.0007f, 0f)),
+            new("j_f_uslip_{s}", new Vector3(-0.0010f, -0.0022f, 0f)),
+            new("j_f_dslip_{s}", new Vector3(-0.0010f, -0.0022f, 0f)),
+        ]),
+        new("sad", "Sad", "Brows up in the middle, eyes lowered, the corners of the mouth down.",
+        [
+            new("j_f_mmayu_{s}", new Vector3(0.0006f, 0.0040f, 0f)),
+            new("j_f_mayu_{s}", new Vector3(0f, -0.0018f, 0f)),
+            new("j_f_mabup_01_{s}", new Vector3(0f, -0.0012f, 0f)),
+            new("j_f_eye_{s}", Vector3.Zero, 5f),
+            new("j_f_uslip_{s}", new Vector3(0f, -0.0032f, 0f)),
+            new("j_f_dslip_{s}", new Vector3(0f, -0.0032f, 0f)),
+        ]),
+        new("sleepy", "Sleepy", "Eyes almost shut, the face slack.",
+        [
+            new("j_f_mabup_01_{s}", new Vector3(0f, -0.0031f, 0f)),
+            new("j_f_mabdn_01_{s}", new Vector3(0f, 0.0004f, 0f)),
+            new("j_f_mayu_{s}", new Vector3(0f, -0.0014f, 0f)),
+            new("j_f_mmayu_{s}", new Vector3(0f, -0.0008f, 0f)),
+            new("j_f_ago", Vector3.Zero, 2.5f),
+        ]),
+        new("wink", "Wink", "One eye shut, a smile.",
+        [
+            new("j_f_mabup_01_l", new Vector3(0f, -0.0038f, 0f)),
+            new("j_f_mabdn_01_l", new Vector3(0f, 0.0016f, 0f)),
+            new("j_f_hoho_l", new Vector3(0f, 0.0022f, 0f)),
+            new("j_f_mayu_l", new Vector3(0f, -0.0012f, 0f)),
+            new("j_f_mayu_r", new Vector3(0f, 0.0014f, 0f)),
+            new("j_f_uslip_{s}", new Vector3(0.0026f, 0.0036f, -0.0010f)),
+            new("j_f_dslip_{s}", new Vector3(0.0026f, 0.0036f, -0.0010f)),
+        ]),
+        new("tongue", "Tongue out", "Mouth open, the tongue out, cheeky.",
+        [
+            new("j_f_ago", Vector3.Zero, 12f),
+            new("j_f_bero_01", new Vector3(0f, 0.0050f, 0f), -3f, Part: FacePart.Early),
+            new("j_f_bero_01", new Vector3(0f, 0f, 0.0170f)),
+            new("j_f_bero_02", Vector3.Zero, 8f, Part: FacePart.Late),
+            new("j_f_bero_03", Vector3.Zero, 14f, Part: FacePart.Late),
+            new("j_f_uslip_{s}", new Vector3(0.0022f, 0.0026f, 0f)),
+            new("j_f_dslip_{s}", new Vector3(0.0022f, 0.0026f, 0f)),
+            new("j_f_mabup_01_{s}", new Vector3(0f, -0.0006f, 0f)),
+        ]),
+        new("ahegao", "Ahegao", "Eyes rolled up, mouth wide, the tongue far out.",
+        [
+            new("j_f_eye_{s}", Vector3.Zero, -20f),
+            new("j_f_mabup_01_{s}", new Vector3(0f, -0.0016f, 0f)),
+            new("j_f_mmayu_{s}", new Vector3(-0.0004f, 0.0036f, 0f)),
+            new("j_f_mayu_{s}", new Vector3(0f, 0.0008f, 0f)),
+            new("j_f_hoho_{s}", new Vector3(0f, 0.0012f, 0f)),
+            new("j_f_uslip_{s}", new Vector3(0.0016f, 0.0018f, 0f)),
+            new("j_f_dslip_{s}", new Vector3(0.0016f, 0.0018f, 0f)),
+            new("j_f_ago", Vector3.Zero, 21f),
+            new("j_f_bero_01", new Vector3(0f, 0.0045f, 0f), -3f, Part: FacePart.Early),
+            new("j_f_bero_01", new Vector3(0f, 0f, 0.0250f)),
+            new("j_f_bero_02", Vector3.Zero, 16f, Part: FacePart.Late),
+            new("j_f_bero_03", Vector3.Zero, 24f, Part: FacePart.Late),
+        ], Adult: true),
     ];
 
     /// <summary> The face of a climax for the body entered: eyes rolled up under half closed lids, the inner brows up, the mouth open. </summary>
@@ -103,6 +225,62 @@ internal static class Expressions
         }
 
         return null;
+    }
+
+    /// <summary> Reads what is typed after "/entwine face": a face by its name or the start of it, with or without how strong in per cent, or "off". No face (null) with a strength keeps the face there is. </summary>
+    public static bool Ask(string typed, bool adult, out string? id, out float? strength, out string problem)
+    {
+        (id, strength, problem) = (null, null, string.Empty);
+        var words = new System.Collections.Generic.List<string>(typed.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (words.Count > 0 && float.TryParse(words[^1].TrimEnd('%'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var percent))
+        {
+            strength = Math.Clamp(percent / 100f, 0.1f, CharacterSetup.MaxFaceStrength);
+            words.RemoveAt(words.Count - 1);
+        }
+
+        var name = string.Join(' ', words);
+        if (name.Length == 0)
+        {
+            problem = strength == null ? "Add a face, as in /entwine face smile 80. Or /entwine face off." : string.Empty;
+            return strength != null;
+        }
+
+        if (name.Equals("off", StringComparison.OrdinalIgnoreCase) || name.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            id = None;
+            return true;
+        }
+
+        Expression? found = null;
+        foreach (var expression in All)
+        {
+            if (expression.Adult && !adult)
+                continue;
+            if (expression.Id.Equals(name, StringComparison.OrdinalIgnoreCase) || expression.Label.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                found = expression;
+                break;
+            }
+
+            if (found == null && expression.Label.StartsWith(name, StringComparison.OrdinalIgnoreCase))
+                found = expression;
+        }
+
+        if (found == null)
+        {
+            var names = new System.Collections.Generic.List<string>();
+            foreach (var expression in All)
+            {
+                if (!expression.Adult || adult)
+                    names.Add(expression.Label.ToLowerInvariant());
+            }
+
+            problem = $"No face called \"{name}\". There are: {string.Join(", ", names)}.";
+            return false;
+        }
+
+        id = found.Id;
+        return true;
     }
 
     /// <summary> True for none, and for every expression known here. </summary>

@@ -54,6 +54,10 @@ internal sealed class PairMirror
     public long StateCheckAt;
 
     public long OwnerDrawnAt;
+
+    /// <summary> Lined up with its owner, as their screen says: how far it has eased onto its spot (0 to 1), and the offset it shows. </summary>
+    public float LineRamp;
+    public LineUpOffset LineShown;
 }
 
 /// <summary> A pair's companion as the window shows it: its row, and when it is out, what it does. </summary>
@@ -141,8 +145,11 @@ internal sealed unsafe partial class CompanionService
     }
 
     /// <summary> One of the user's own companions as their pairs are told. </summary>
-    private static SharedCompanion SharedOf(Summoned companion)
+    private SharedCompanion SharedOf(Summoned companion)
     {
+        var lined = lineUpAsks.TryGetValue(companion.Name, out var asked) && Environment.TickCount64 - asked.At < 250 && asked.Ask.Weight > 0f && asked.Ask.Offset.IsFinite
+            ? asked.Ask.Offset.Clamped().Quantized()
+            : (LineUpOffset?)null;
         var config = companion.Config;
         var steer = companion.Steer;
 
@@ -177,6 +184,8 @@ internal sealed unsafe partial class CompanionService
             LookSlot = exact ? (byte)companion.LookSlot : (byte)0,
             LookLength = exact ? (ushort)companion.SharedState!.Length : (ushort)0,
             Reacts = config.Reacts,
+            Speed = Entwine.Intimate.HandSpeed.Clamp(plugin.Configuration.SetupFor(companion.Name).AnimSpeed),
+            LineUp = lined,
         };
     }
 
@@ -266,7 +275,9 @@ internal sealed unsafe partial class CompanionService
     {
         var doing = companion.Loop != 0 && Emotes.TryGet(companion.Loop, out var loop) ? $"playing {loop.Name}"
             : companion.Mode switch { SharedMode.Staying => "staying", SharedMode.Coming => "coming", _ => companion.Anchored ? "resting" : "following" };
-        return $"{companion.Name} ({doing}{(companion.CopyOfOwner ? ", a copy of you" : string.Empty)}{(companion.Look == null ? ", its look not read yet" : string.Empty)})";
+        var speed = Entwine.Intimate.HandSpeed.Set(companion.Speed) ? $", at {companion.Speed * 100f:F0} % speed" : string.Empty;
+        var lined = companion.LineUp is { } offset ? $", lined up with you ({LineUpMath.Describe(offset)})" : string.Empty;
+        return $"{companion.Name} ({doing}{(companion.CopyOfOwner ? ", a copy of you" : string.Empty)}{(companion.Look == null ? ", its look not read yet" : string.Empty)}{speed}{lined})";
     }
 
     /// <summary> Now and then, its look as the game draws it, once whatever puts its look on is done: what its pairs are told it wears. </summary>
@@ -1105,6 +1116,75 @@ internal sealed unsafe partial class CompanionService
     {
         if (pair.HeldBack && heldBack.Add(pair.Key))
             FileLog.Write($"companions: the game keeps taking {pair.OwnerName}'s companion {pair.Original} away here, so it stays away until you change zone");
+    }
+
+    /// <summary> How long a pair's companion takes onto its lined-up spot and off it, in seconds. </summary>
+    public const float MirrorLineUpFor = 0.4f;
+
+    /// <summary> A pair's companion that its owner lined up with them stands where it stands on their screen: the same spot against its owner, eased on and off. </summary>
+    private void MirrorLineUp(Summoned companion, PairMirror pair, Vector3 ownerAt, float ownerFacing, float dt)
+    {
+        var step = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) / MirrorLineUpFor : 0f;
+        if (pair.State.LineUp is not { } offset)
+        {
+            if (pair.LineRamp > 0f)
+            {
+                pair.LineRamp = 0f;
+                FileLog.Write($"companions: {companion.Name} ({pair.OwnerName}'s) is no longer lined up with {pair.OwnerName}");
+            }
+
+            return;
+        }
+
+        if (pair.LineRamp <= 0f)
+        {
+            pair.LineShown = offset;
+            FileLog.Write($"companions: {companion.Name} ({pair.OwnerName}'s) is lined up with {pair.OwnerName}, as on their screen ({LineUpMath.Describe(offset)})");
+        }
+
+        pair.LineRamp = Math.Min(1f, pair.LineRamp + Math.Max(step, 1e-4f));
+        var follow = 1f - MathF.Exp(-Math.Max(dt, 0f) / 0.12f);
+        pair.LineShown = new LineUpOffset(
+            pair.LineShown.Forward + (offset.Forward - pair.LineShown.Forward) * follow,
+            pair.LineShown.Right + (offset.Right - pair.LineShown.Right) * follow,
+            pair.LineShown.Up + (offset.Up - pair.LineShown.Up) * follow,
+            LineUpOffset.Wrap(pair.LineShown.Turn + LineUpOffset.Wrap(offset.Turn - pair.LineShown.Turn) * follow));
+        var (spot, facing) = LineUpMath.CompanionSpot(new LineUpAnchor(ownerAt, ownerFacing), pair.LineShown);
+        AskLineUp(companion.Name, new CompanionLineUp(spot, facing, LineUpMath.Ease(pair.LineRamp), offset));
+    }
+
+    private volatile Dictionary<string, float> mirrorSpeeds = new(StringComparer.Ordinal);
+
+    /// <summary> The speed a pair's companion is to play at, as its owner set it; null for a companion that is not a pair's. </summary>
+    public float? MirrorSpeed(string name) => mirrorSpeeds.TryGetValue(name, out var speed) ? speed : null;
+
+    /// <summary> Once a frame on the game's thread: the speeds of the pairs' companions out, for the render thread to read. </summary>
+    private void KeepMirrorSpeeds()
+    {
+        var known = mirrorSpeeds;
+        var same = true;
+        var count = 0;
+        foreach (var companion in summoned)
+        {
+            if (companion.Pair is not { } pair)
+                continue;
+
+            count++;
+            if (!known.TryGetValue(companion.Name, out var speed) || speed != pair.State.Speed)
+                same = false;
+        }
+
+        if (same && count == known.Count)
+            return;
+
+        var fresh = new Dictionary<string, float>(StringComparer.Ordinal);
+        foreach (var companion in summoned)
+        {
+            if (companion.Pair is { } pair)
+                fresh[companion.Name] = pair.State.Speed;
+        }
+
+        mirrorSpeeds = fresh;
     }
 
     /// <summary> Where its owner's character is this frame, and the way they head; null when it is not in sight. </summary>

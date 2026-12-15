@@ -22,10 +22,13 @@ internal readonly record struct PaceWho(nint Place, int Index, ulong Id, ulong M
     public bool Named => Index >= 0;
 }
 
+/// <summary> One character a frame hands in, with the speed it is to play at (1: as the game has it). </summary>
+internal readonly record struct PaceWant(PaceWho Who, float Speed);
+
 /// <summary> One of the two as the model has it, for the checks and the log. </summary>
 internal readonly record struct PaceSeen(bool Named, nint Place, float Base, float Factor, float Share, bool Holds, float Written);
 
-/// <summary> Remembers the game's own animation speed of at most two characters and says what to write over it. </summary>
+/// <summary> Remembers the game's own animation speed of a few characters and says what to write over it. </summary>
 internal sealed class PaceModel
 {
     /// <summary> The pace never slows an animation below this much of the game's own speed, or speeds it above. </summary>
@@ -71,7 +74,35 @@ internal sealed class PaceModel
         }
     }
 
-    private readonly Track[] tracks = [new(), new()];
+    /// <summary> How many characters it keeps at once: the two of intimate mode and those with a speed of their own. </summary>
+    public const int MostTracks = 8;
+
+    private readonly Track[] tracks = MakeTracks();
+    private readonly int[] taken = new int[MostTracks];
+    private readonly bool[] used = new bool[MostTracks];
+
+    private static Track[] MakeTracks()
+    {
+        var made = new Track[MostTracks];
+        for (var i = 0; i < made.Length; i++)
+            made[i] = new Track();
+        return made;
+    }
+
+    /// <summary> Where the character a track keeps is, while it is there; 0 for none. </summary>
+    public nint PlaceAt(int track) => track >= 0 && track < tracks.Length && tracks[track].Named && tracks[track].Live ? tracks[track].Place : 0;
+
+    /// <summary> How many characters it keeps right now. </summary>
+    public int Count
+    {
+        get
+        {
+            var count = 0;
+            foreach (var track in tracks)
+                count += track.Named ? 1 : 0;
+            return count;
+        }
+    }
 
     /// <summary> A speed was read that no speed can be. </summary>
     public bool Fault { get; private set; }
@@ -82,7 +113,19 @@ internal sealed class PaceModel
     public bool Contested { get; private set; }
 
     /// <summary> True while either place is taken. </summary>
-    public bool Tracking => tracks[0].Named || tracks[1].Named;
+    public bool Tracking
+    {
+        get
+        {
+            foreach (var track in tracks)
+            {
+                if (track.Named)
+                    return true;
+            }
+
+            return false;
+        }
+    }
 
     /// <summary> Since the two places were last empty: frames; times the game worked a tracked speed out; times a value was found that neither that nor Entwine put there; and writes. </summary>
     public int Frames { get; private set; }
@@ -121,6 +164,10 @@ internal sealed class PaceModel
 
     /// <summary> Once a frame, with the two characters as they are this frame and the pace both play at (1: as the game has it). </summary>
     public void Frame(in PaceWho own, in PaceWho partner, float speed, float dt, IPaceGame game)
+        => Frame([new PaceWant(own, speed), new PaceWant(partner, speed)], dt, game);
+
+    /// <summary> Once a frame, with every character that plays at a speed of its own this frame. Each keeps its track from frame to frame; the first two prefer the first two tracks. </summary>
+    public void Frame(ReadOnlySpan<PaceWant> wants, float dt, IPaceGame game)
     {
         if (Fault || Contested)
             return;
@@ -129,16 +176,92 @@ internal sealed class PaceModel
             Frames = GameCalls = Unseen = Writes = 0;
 
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f;
-        var pace = Clamp(speed);
+        var count = Math.Min(wants.Length, MostTracks);
+        Array.Fill(taken, -1);
+        Array.Fill(used, false);
 
-        var second = partner;
-        if (own.Named && second.Named && ((second.Index == own.Index && second.Id == own.Id) || (second.Place != 0 && second.Place == own.Place)))
-            second = PaceWho.Nobody;
+        for (var i = 0; i < count; i++)
+        {
+            var who = wants[i].Who;
+            if (!who.Named || Twice(wants, i))
+                continue;
+
+            for (var t = 0; t < tracks.Length; t++)
+            {
+                if (!used[t] && tracks[t].Named && tracks[t].Index == who.Index && tracks[t].Id == who.Id)
+                {
+                    (taken[i], used[t]) = (t, true);
+                    break;
+                }
+            }
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var who = wants[i].Who;
+            if (taken[i] >= 0 || !who.Named || Twice(wants, i))
+                continue;
+
+            var pick = -1;
+            if (i < tracks.Length && !used[i] && !Wanted(wants, count, tracks[i]))
+                pick = i;
+            for (var t = 0; pick < 0 && t < tracks.Length; t++)
+            {
+                if (!used[t] && !tracks[t].Named)
+                    pick = t;
+            }
+
+            for (var t = 0; pick < 0 && t < tracks.Length; t++)
+            {
+                if (!used[t] && !Wanted(wants, count, tracks[t]))
+                    pick = t;
+            }
+
+            if (pick >= 0)
+                (taken[i], used[pick]) = (pick, true);
+        }
 
         Frames++;
-        Step(tracks[0], own, pace, dt, game);
-        if (!Fault && !Contested)
-            Step(tracks[1], second, pace, dt, game);
+        for (var i = 0; i < count && !Fault && !Contested; i++)
+        {
+            if (taken[i] >= 0)
+                Step(tracks[taken[i]], wants[i].Who, Clamp(wants[i].Speed), dt, game);
+        }
+
+        for (var t = 0; t < tracks.Length && !Fault && !Contested; t++)
+        {
+            if (!used[t] && tracks[t].Named)
+                Step(tracks[t], PaceWho.Nobody, 1f, dt, game);
+        }
+    }
+
+    /// <summary> True when an earlier one in the list is the same character. </summary>
+    private static bool Twice(ReadOnlySpan<PaceWant> wants, int i)
+    {
+        var who = wants[i].Who;
+        for (var j = 0; j < i; j++)
+        {
+            var other = wants[j].Who;
+            if (other.Named && ((other.Index == who.Index && other.Id == who.Id) || (other.Place != 0 && other.Place == who.Place)))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary> True when the character a track keeps is in the list this frame. </summary>
+    private static bool Wanted(ReadOnlySpan<PaceWant> wants, int count, Track track)
+    {
+        if (!track.Named)
+            return false;
+
+        for (var i = 0; i < count; i++)
+        {
+            if (wants[i].Who.Named && wants[i].Who.Index == track.Index && wants[i].Who.Id == track.Id)
+                return true;
+        }
+
+        return false;
     }
 
     private void Step(Track track, in PaceWho who, float pace, float dt, IPaceGame game)

@@ -55,14 +55,14 @@ internal static partial class Shots
         Shoot("intimate-mine-parts-wide", main, new Vector2(900, 900));
 
         var adjusting = typeof(PartsEditor).GetField("adjusting", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        var settings = new SettingsWindow(game.Plugin);
-        SetPage(settings, SettingsWindow.Page.Others, "Brio Two");
-        var others = typeof(SettingsWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(settings)!;
+        var settings = Editing(game.Plugin, "Brio Two", MainWindow.Tab.Intimate);
+        var others = typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(settings)!;
         adjusting.SetValue(others, null);
-        Shoot("intimate-others", settings, new Vector2(800, 1500));
+        Shoot("intimate-others", settings, new Vector2(470, 1500));
 
+        settings.Show(MainWindow.Tab.Mine);
         adjusting.SetValue(others, game.Config.SetupFor("Brio Two").Sockets!.First());
-        Shoot("intimate-socket-adjust", settings, new Vector2(800, 1000));
+        Shoot("intimate-socket-adjust", settings, new Vector2(470, 1000));
         adjusting.SetValue(others, null);
 
         game.Config.AdultContent = false;
@@ -72,5 +72,12 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Mine);
         Shoot("intimate-adult-off-parts", main, new Vector2(470, 700));
         game.Config.AdultContent = true;
+
+        (mine.Sway, mine.HeldFace, mine.HeldFaceStrength) = (true, "smile", 0.8f);
+        main.Show(MainWindow.Tab.Touch);
+        Shoot("touch-jiggle-face", main, new Vector2(470, 1900));
+        main.Show(MainWindow.Tab.Intimate);
+        Shoot("intimate-face-strength", main, new Vector2(470, 1500));
+        (mine.Sway, mine.HeldFace, mine.HeldFaceStrength) = (false, string.Empty, 1f);
     }
 }

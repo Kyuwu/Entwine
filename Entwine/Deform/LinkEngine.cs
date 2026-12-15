@@ -1062,9 +1062,13 @@ internal sealed partial class LinkEngine
         skins.Clear();
     }
 
+    /// <summary> Whether the step that runs now is one with everything switched on. </summary>
+    private bool stepOn = true;
+
     public void Step(List<Member> members, bool enabled, float blendTime, in TestMotion test, float dt, bool handsEnabled = true)
     {
         stepCount++;
+        stepOn = enabled;
         foreach (var member in members)
             member.Sync();
 
@@ -1107,7 +1111,9 @@ internal sealed partial class LinkEngine
 
         PairHugs(members, enabled && handsEnabled, blendTime, dt);
         var leaned = LeanForHugs(members, blendTime, dt);
+        ReadSway(members, dt);
         var gave = WriteGive(members, dt);
+        gave |= WriteSway(members);
         gave |= WriteReactions(members, blendTime, dt);
         if (leaned || gave)
         {
@@ -1182,7 +1188,7 @@ internal sealed partial class LinkEngine
                 any |= foot.Weight > 0f;
             }
 
-            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active || member.Climax.Shows || member.React.Peak > 0f;
+            any |= member.HugWeight > 0f || member.Give.Count > 0 || member.Lean != Vector3.Zero || member.React.Active || member.Climax.Shows || member.React.Peak > 0f || member.Sway.Count > 0;
         }
 
         any |= FinishFingers(members, dt);

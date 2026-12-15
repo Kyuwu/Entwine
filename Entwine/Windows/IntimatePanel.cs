@@ -33,7 +33,7 @@ internal sealed class IntimatePanel
     public void DrawMode()
     {
         var on = Config.IntimateMode;
-        if (!Ui.BeginCard("intimate-mode", on ? Theme.Pink : null))
+        if (!Ui.BeginCard("intimate-mode", on ? Theme.Pink : null, "intimate-mode"))
         {
             Ui.EndCard();
             return;
@@ -123,12 +123,14 @@ internal sealed class IntimatePanel
     public void DrawRest()
     {
         var on = Config.IntimateMode;
-        if (Ui.BeginCard("intimate-sounds"))
+        if (GuideMarks.TakeScroll("intimate-sounds"))
+            ImGui.SetScrollY(MathF.Max(0f, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
+        if (Ui.BeginCard("intimate-sounds", null, "intimate-sounds"))
         {
             ImGui.BeginDisabled(!on);
             var sounds = Config.IntimateSounds;
             if (Ui.CardTitle(FontAwesomeIcon.VolumeUp, "Sounds",
-                    "A plap each time it goes in, at the pace you go, and sounds at the climax. Only you hear them. The speaker button on the menu switches them too. With an animation mod that has its own sounds you hear both.",
+                    "A slide each way and a hit at the bottom of every stroke, by how fast and how wet it is, and sounds at the climax. Only you hear them. The speaker button on the menu switches them too. With an animation mod that has its own sounds you hear both.",
                     ref sounds))
             {
                 Config.IntimateSounds = sounds;
@@ -143,10 +145,64 @@ internal sealed class IntimatePanel
             if (loudDone)
                 Config.Save();
 
-            DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps");
-            DrawSoundRow(SoundKind.Mouth, "Mouth sounds", "mouth sounds");
-            DrawSoundRow(SoundKind.Cum, "Climax sounds", "climax sounds");
-            DrawSoundRow(SoundKind.Moan, "Moans", "moans");
+            var carries = Config.SoundDistance;
+            if (Ui.SliderRow("Distance", "How far from the camera you still hear them. Up close they are at full volume; further away they get quieter and duller.", ref carries,
+                    SoundPlace.LeastCarries, SoundPlace.MostCarries, "%.0f m", SoundPlace.UsualCarries, out var carriesDone))
+                Config.SoundDistance = Math.Clamp(carries, SoundPlace.LeastCarries, SoundPlace.MostCarries);
+            if (carriesDone)
+                Config.Save();
+
+            var sides = Config.SoundSides;
+            if (Ui.SwitchRow("Left and right", "Sounds come from where they happen: more in the left or the right ear. Off: the same in both.", ref sides))
+            {
+                Config.SoundSides = sides;
+                Config.Save();
+            }
+
+            var background = Config.SoundMuteInBackground;
+            if (Ui.SwitchRow("Mute while tabbed out", "No sounds while the game is not the window in front.", ref background))
+            {
+                Config.SoundMuteInBackground = background;
+                Config.Save();
+                plugin.Sounds?.Refresh();
+            }
+
+            Ui.RowLine();
+            Ui.Section("What plays");
+            DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps", "A hit at the deepest point of each stroke, picked by how fast and how wet it is.",
+                Config.ThrustVolume, value => Config.ThrustVolume = value);
+            DrawSoundRow(null, "Slides", "slides", "A slide for each way of a stroke, and a sound for going in and for coming out. They go with Entwine's own plap sounds.",
+                Config.SlideVolume, value => Config.SlideVolume = value);
+            DrawSoundRow(SoundKind.Mouth, "Mouth sounds", "mouth sounds", "A wet sound with each stroke in a mouth, wetter when deep, a pop when it leaves and a swallow at a climax.",
+                Config.MouthVolume, value => Config.MouthVolume = value);
+            var gags = Config.GagSounds;
+            if (Ui.SwitchRow("Gags", "Gagging when it goes very deep in a mouth. A voice, so it has its own switch. Goes with Entwine's own mouth sounds.", ref gags))
+            {
+                Config.GagSounds = gags;
+                Config.Save();
+            }
+
+            DrawSoundRow(SoundKind.Cum, "Climax sounds", "climax sounds", "A sound with each pulse of a climax, by where it lands: inside, in a mouth or outside.",
+                Config.CumVolume, value => Config.CumVolume = value);
+            DrawSoundRow(SoundKind.Moan, "Moans", "moans", "A moan now and then, more often the harder it goes, and one with a climax. Entwine has none of its own: pick your files with the folder button.",
+                Config.MoanVolume, value => Config.MoanVolume = value);
+
+            Ui.RowLine();
+            Ui.Section("How it sounds");
+            var wet = Config.SoundWetness;
+            if (Ui.ChoiceRow("Wetness", "Builds by itself: dry at first, wetter with every stroke, soaked after a climax inside. Or keep it one way.", ref wet, WetnessChoices))
+            {
+                Config.SoundWetness = Math.Clamp(wet, 0, WetnessChoices.Length - 1);
+                Config.Save();
+            }
+
+            var weight = Config.SoundWeight;
+            if (Ui.ChoiceRow("Weight", "How heavy hits land. Heavy puts a low thump under more of them.", ref weight, WeightChoices))
+            {
+                Config.SoundWeight = Math.Clamp(weight, 0, WeightChoices.Length - 1);
+                Config.Save();
+            }
+
             ImGui.EndDisabled();
             ImGui.EndDisabled();
         }
@@ -222,56 +278,107 @@ internal sealed class IntimatePanel
     /// <summary> Where the user picks their own sound files: drawn with the window, shown only while open. </summary>
     private readonly FileDialogManager soundPicker = new();
 
-    private static readonly string[] SoundChoices = ["Entwine's", "My files", "Off"];
 
-    /// <summary> One kind of sound on a row: what it plays (Entwine's own, the user's own files, or nothing), a button to pick the files, and one to hear a sound of it. </summary>
-    private void DrawSoundRow(SoundKind kind, string label, string what)
+    private static readonly string[] WetnessChoices = ["Builds by itself", "Always dry", "Always wet", "Always sloppy"];
+    private static readonly string[] WeightChoices = ["Soft", "Natural", "Heavy"];
+
+    /// <summary> One kind of sound on a row: how loud it is next to the others, a button to hear one, a button for the user's own files, and its switch. Slides (no kind) have no files of the user's own. </summary>
+    private void DrawSoundRow(SoundKind? kind, string label, string what, string help, float volume, Action<float> setVolume)
     {
         var button = ImGui.GetFrameHeight();
         var gap = 4f * S;
-        var mine = Config.SoundsOf(kind);
-        var files = mine.Files;
-        var ownToo = kind != SoundKind.Moan;
-        var theirs = $"My files: WAV, Ogg, MP3 or .scd files you pick, one at random each time (up to {SoundFiles.MostFiles}, {SoundFiles.MostSeconds:F0} s each). Off: no {what}.";
-        Ui.BeginRow(label,
-            ownToo ? $"Entwine's: the sounds Entwine makes itself. {theirs}" : $"A moan now and then while it goes on, more often the harder it goes, and one with a climax. {theirs}",
-            Ui.RowControl);
-        ImGui.SetNextItemWidth(Ui.RowControl - 2f * (button + gap));
-        var choice = (int)mine.Source;
-        if (ImGui.BeginCombo("##source", SoundChoices[Math.Clamp(choice, 0, SoundChoices.Length - 1)]))
+        var control = SoundRowControl;
+        var mine = kind is { } k ? Config.SoundsOf(k) : null;
+        var files = mine?.Files;
+        var ownFiles = mine is { Source: SoundSource.Files } && files is { Count: > 0 };
+        var on = mine != null ? mine.Source != SoundSource.Off : Config.SlideSounds;
+
+        Ui.BeginRow(label, $"{help} The slider sets how loud the {what} are next to the rest.", control);
+        ImGui.BeginDisabled(!on);
+        ImGui.SetNextItemWidth(control - 2f * (button + gap) - (Ui.SwitchSize.X + gap));
+        var shown = volume * 100f;
+        if (ImGui.SliderFloat("##volume", ref shown, 0f, 150f, "%.0f %%") && float.IsFinite(shown))
+            setVolume(Math.Clamp(shown / 100f, 0f, 1.5f));
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            Config.Save();
+        if (Ui.RightClickResets(ref shown, 100f, "%.0f %%"))
         {
-            for (var i = ownToo ? 0 : 1; i < SoundChoices.Length; i++)
+            setVolume(1f);
+            Config.Save();
+        }
+
+        ImGui.EndDisabled();
+
+        ImGui.SameLine(0f, gap);
+        if (kind is { } heard)
+        {
+            var playing = plugin.Sounds?.Playing(heard) ?? string.Empty;
+            ImGui.BeginDisabled(!on || plugin.Sounds is not { On: true });
+            if (Ui.IconButton("try", FontAwesomeIcon.Play, playing.Length > 0 ? $"Play one. Now: {playing}." : "Play one."))
+                plugin.Sounds?.Try(heard);
+            ImGui.EndDisabled();
+
+            ImGui.SameLine(0f, gap);
+            var picked = files is { Count: > 0 } ? string.Join("\n", files.ConvertAll(Path.GetFileName)) : "None picked.";
+            var back = heard == SoundKind.Moan ? "Right-click: forget them." : "Right-click: back to Entwine's own.";
+            if (Ui.IconButton("pick", FontAwesomeIcon.FolderOpen,
+                    $"Use your own files for the {what}: WAV, Ogg, MP3 or .scd, one at random each time (up to {SoundFiles.MostFiles}, {SoundFiles.MostSeconds:F0} s each).\n{picked}{(files is { Count: > 0 } ? "\n" + back : string.Empty)}",
+                    ownFiles ? Theme.Pink : null))
+                PickSounds(heard, label);
+            if (files is { Count: > 0 } && ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
             {
-                if (!ImGui.Selectable(SoundChoices[i], i == choice) || i == choice)
-                    continue;
-
-                if ((SoundSource)i == SoundSource.Files && files.Count == 0)
-                {
-                    PickSounds(kind, label);
-                    continue;
-                }
-
-                mine.Source = (SoundSource)i;
+                files.Clear();
+                if (mine!.Source == SoundSource.Files)
+                    mine.Source = heard == SoundKind.Moan ? SoundSource.Off : SoundSource.Own;
                 Config.Save();
                 plugin.Sounds?.Refresh();
             }
-
-            ImGui.EndCombo();
+        }
+        else
+        {
+            ImGui.Dummy(new Vector2(2f * button + gap, button));
         }
 
         ImGui.SameLine(0f, gap);
-        var picked = files.Count == 0 ? "None picked yet." : string.Join("\n", files.ConvertAll(Path.GetFileName));
-        if (Ui.IconButton("pick", FontAwesomeIcon.FolderOpen, $"Pick your own {what}.\n{picked}"))
-            PickSounds(kind, label);
+        var flipped = on;
+        if (Ui.Switch("##on", ref flipped))
+        {
+            if (mine == null)
+            {
+                Config.SlideSounds = flipped;
+                Config.Save();
+            }
+            else if (!flipped)
+            {
+                mine.Source = SoundSource.Off;
+                Config.Save();
+                plugin.Sounds?.Refresh();
+            }
+            else if (files is { Count: > 0 })
+            {
+                mine.Source = SoundSource.Files;
+                Config.Save();
+                plugin.Sounds?.Refresh();
+            }
+            else if (kind == SoundKind.Moan)
+            {
+                PickSounds(SoundKind.Moan, label);
+            }
+            else
+            {
+                mine.Source = SoundSource.Own;
+                Config.Save();
+                plugin.Sounds?.Refresh();
+            }
+        }
 
-        ImGui.SameLine(0f, gap);
-        var playing = plugin.Sounds?.Playing(kind) ?? string.Empty;
-        ImGui.BeginDisabled(mine.Source == SoundSource.Off || plugin.Sounds is not { On: true });
-        if (Ui.IconButton("try", FontAwesomeIcon.Play, playing.Length > 0 ? $"Play one. Now: {playing}." : "Play one."))
-            plugin.Sounds?.Try(kind);
-        ImGui.EndDisabled();
+        if (kind == SoundKind.Moan && files is not { Count: > 0 } && ImGui.IsItemHovered())
+            Ui.Tooltip("Pick your own moans first: Entwine has none of its own.");
         Ui.EndRow();
     }
+
+    /// <summary> How wide the controls of a sound's row are: its volume, two buttons and its switch. </summary>
+    private static float SoundRowControl => 236f * S;
 
     /// <summary> Opens the picker for one kind's files; what is picked replaces what was, and is played from then on. </summary>
     private void PickSounds(SoundKind kind, string label)

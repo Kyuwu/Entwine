@@ -1,3 +1,4 @@
+using System;
 using Entwine.Deform;
 
 namespace Entwine.Intimate;
@@ -9,6 +10,9 @@ internal readonly record struct PaceTarget(nint Character, int ObjectIndex, ulon
     public static readonly PaceTarget None = new(0, -1, 0, false, false, false);
 }
 
+/// <summary> One character that plays its looping animation at a speed of its own (1: as the game has it). </summary>
+internal readonly record struct PaceAsk(PaceTarget Target, float Speed);
+
 /// <summary> Whoever sets the speed of the game's own animations (Interop.AnimSpeed). </summary>
 internal interface IPaceWriter
 {
@@ -17,6 +21,18 @@ internal interface IPaceWriter
 
     /// <summary> Once a frame while intimate mode is on or fading out, before the engine's step. </summary>
     void Write(in PaceTarget own, in PaceTarget partner, float speed, float dt);
+
+    /// <summary> Once a frame while intimate mode does not write: every character with a speed of its own. </summary>
+    void WriteAll(ReadOnlySpan<PaceAsk> asks, float dt)
+    {
+        if (asks.Length > 0)
+            Write(asks[0].Target, asks.Length > 1 ? asks[1].Target : PaceTarget.None, asks[0].Speed, dt);
+    }
+
+    /// <summary> Once a frame while intimate mode writes: the characters with a speed of their own, played at it beside intimate mode's two. </summary>
+    void Beside(ReadOnlySpan<PaceAsk> asks)
+    {
+    }
 
     /// <summary> Intimate mode has faded out, one of its switches went off, or the plugin unloads: every speed goes back exactly as the game had it, and nobody is tracked any more. </summary>
     void GiveBack();

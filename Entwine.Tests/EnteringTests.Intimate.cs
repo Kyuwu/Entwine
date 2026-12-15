@@ -99,7 +99,7 @@ internal static partial class EnteringTests
             var (_, b, body, plugBody) = Entered(s => s.Expression = expression.Id);
             var most = FaceMost(body);
             moved.Add($"{expression.Label} {most * 1000f:F1} mm");
-            t.Check($"face: {expression.Label} moves the face ({most * 1000f:F1} mm at the most) and nothing of it goes wild", b.React.Face > 0.6f && most > 0.0015f && most < 0.02f);
+            t.Check($"face: {expression.Label} moves the face ({most * 1000f:F1} mm at the most) and nothing of it goes wild", b.React.Face > 0.6f && most > 0.0015f && most < (System.Array.Exists(expression.Moves, m => m.Bone.Contains("bero", StringComparison.Ordinal)) ? 0.035f : 0.02f));
             body.Dispose();
             plugBody.Dispose();
         }

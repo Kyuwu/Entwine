@@ -10,6 +10,19 @@ internal static partial class Shots
 {
     private static void CompanionMoreShots()
     {
+        var (passed, failed) = (0, 0);
+        void Check(string name, bool ok)
+        {
+            if (ok)
+            {
+                passed++;
+                return;
+            }
+
+            failed++;
+            Console.WriteLine($"FAIL  companions: {name}");
+        }
+
         var one = CompanionGame(("Lina Faye", Following), ("Tali Moon", Away));
         var wheel = new EmoteWheel(one.Plugin);
         var span = 2f * (112f + 18f);
@@ -35,6 +48,12 @@ internal static partial class Shots
         lina.Emote = 16;
         foreach (var width in Widths)
             Shoot($"companions-more-{width.X:F0}", CompanionsTab(details, lina), new Vector2(width.X, 1180));
+        Check($"with a look file, Mods says the mods come from it and cannot be changed (\"{MainWindow.ModsSeen}\", greyed {MainWindow.ModsGreyed})",
+            MainWindow.ModsSeen == MainWindow.ModsFromFile && MainWindow.ModsGreyed);
+        var fresh0 = details.Config.Companions[1];
+        Shoot("companions-mods-own", CompanionsTab(details, fresh0), new Vector2(470, 1170));
+        Check($"with any other look, Mods is a choice as before (\"{MainWindow.ModsSeen}\", greyed {MainWindow.ModsGreyed})",
+            MainWindow.ModsSeen != MainWindow.ModsFromFile && !MainWindow.ModsGreyed);
 
         var problem = CompanionGame(("Lina Faye", Following with { LookProblem = McdfProblems.Damaged }));
         var broken = problem.Config.Companions![0];
@@ -47,5 +66,6 @@ internal static partial class Shots
         var fresh = details.Config.Companions[1];
         fresh.Emote = 5;
         Shoot("companions-more-new", CompanionsTab(details, fresh), new Vector2(470, 1170));
+        Console.WriteLine($"companions, the Mods row with a look file: {passed} passed, {failed} failed");
     }
 }

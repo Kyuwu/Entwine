@@ -14,6 +14,8 @@ internal sealed partial class IntimateWindow
     /// <summary> For the offline preview's checks: where the middle of each nudge button and of Reset was drawn last. </summary>
     internal Vector2[] NudgeAt => nudges.NudgeAt;
 
+    internal Vector2[] ValueAt => nudges.ValueAt;
+
     /// <inheritdoc/>
     internal Vector2 ResetAt => nudges.ResetAt;
 

@@ -10,13 +10,118 @@ internal sealed partial class PartsEditor
 {
     private static readonly string[] FaceChoices = BuildFaceChoices();
 
-    private static string[] BuildFaceChoices()
+    private static string[] BuildFaceChoices() => BuildFaceChoices(Expressions.All);
+
+    private static string[] BuildFaceChoices(Expression[] faces)
     {
-        var choices = new string[Expressions.All.Length + 1];
+        var choices = new string[faces.Length + 1];
         choices[0] = "None";
-        for (var i = 0; i < Expressions.All.Length; i++)
-            choices[i + 1] = Expressions.All[i].Label;
+        for (var i = 0; i < faces.Length; i++)
+            choices[i + 1] = faces[i].Label;
         return choices;
+    }
+
+    /// <summary> The faces that are not for adults only, and their names. </summary>
+    private static readonly Expression[] PlainFaces = Array.FindAll(Expressions.All, e => !e.Adult);
+    private static readonly string[] PlainFaceChoices = BuildFaceChoices(PlainFaces);
+
+    private static readonly string[] FeelChoices = ["Firm", "Soft", "Heavy"];
+
+    /// <summary> The card of the soft parts that move with the body's own motion. </summary>
+    private void DrawJiggleCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, bool mine, string name)
+    {
+        if (member?.Runtime.NoAdult == true)
+            return;
+
+        if (!Ui.BeginCard("jiggle", setup.Sway ? Theme.Blend(0.5f) : null))
+        {
+            Ui.EndCard();
+            return;
+        }
+
+        Ui.CardTitle(FontAwesomeIcon.WaveSquare, "Jiggle", mine
+            ? "Your soft parts move with your body when you walk, jump or dance. Your pairs see it too."
+            : Config.IsCompanion(name) ? $"{name}'s soft parts move with its body. Your pairs see it too." : $"{name}'s soft parts move with the body, on your screen only.");
+        Ui.RowLine();
+
+        var on = setup.Sway;
+        if (Ui.SwitchRow("Moves with the body", "Butt, thighs and belly lag a little behind a move and swing back. Needs a body with soft bones.", ref on, Theme.Blend(0.5f)))
+        {
+            setup.Sway = on;
+            Config.Save();
+        }
+
+        if (setup.Sway)
+        {
+            var without = new List<string>();
+            foreach (var (part, label) in new[] { (SwayParts.Butt, "butt"), (SwayParts.Thigh, "thighs"), (SwayParts.Belly, "belly") })
+            {
+                if (has != null && !SwayParts.Has(part, has))
+                    without.Add(label);
+            }
+
+            if (without.Count > 0)
+                Ui.Wrapped($"This body has no soft bones for: {string.Join(", ", without)}.", Theme.Muted);
+            JiggleRow(SwayParts.Butt, "Butt", has, setup.SwayButt, v => setup.SwayButt = v);
+            JiggleRow(SwayParts.Thigh, "Thighs", has, setup.SwayThighs, v => setup.SwayThighs = v);
+            JiggleRow(SwayParts.Belly, "Belly", has, setup.SwayBelly, v => setup.SwayBelly = v);
+            JiggleRow(SwayParts.Chest, "Chest", has, setup.SwayChest, v => setup.SwayChest = v, "The game moves the chest already: more here comes on top of that. 0 is off.");
+
+            var feel = (int)setup.SwayFeel;
+            if (Ui.ChoiceRow("How it moves", "Firm: quick and small. Soft: in between. Heavy: slow and big.", ref feel, FeelChoices))
+            {
+                setup.SwayFeel = (SwayFeel)Math.Clamp(feel, 0, FeelChoices.Length - 1);
+                Config.Save();
+            }
+        }
+
+        Ui.EndCard();
+    }
+
+    /// <summary> One part's amount; a line instead where the body that is here has no bone for it. </summary>
+    private void JiggleRow(SwayPart part, string label, HashSet<string>? has, float amount, Action<float> set, string help = "How much it moves. 0 is off.")
+    {
+        if (has != null && !SwayParts.Has(part, has))
+            return;
+
+        if (LevelRow(part.Label, label, help, amount > 0f, amount, CharacterSetup.MaxSway) is { } level)
+            set(level);
+    }
+
+    /// <summary> The card of the face a character keeps on. </summary>
+    private void DrawFaceCard(CharacterSetup setup, SceneMember? member, bool mine, string name)
+    {
+        var adult = Config.AdultContent && member?.Runtime.NoAdult != true;
+        var (faces, choices) = adult ? (Expressions.All, FaceChoices) : (PlainFaces, PlainFaceChoices);
+        var held = Expressions.Find(setup.HeldFace);
+        if (!Ui.BeginCard("face", held != null ? Theme.Blend(0.5f) : null))
+        {
+            Ui.EndCard();
+            return;
+        }
+
+        Ui.CardTitle(FontAwesomeIcon.Smile, "Face", mine
+            ? "A face you keep on, for a pose or just because. Your pairs see it too."
+            : Config.IsCompanion(name) ? $"A face {name} keeps on. Your pairs see it too." : $"A face {name} keeps on, on your screen only.");
+        Ui.RowLine();
+
+        var at = Array.FindIndex(faces, e => e.Id == setup.HeldFace) + 1;
+        if (Ui.ChoiceRow("Keeps on", held?.Description ?? "None: the face stays the game's own.", ref at, choices))
+        {
+            setup.HeldFace = at <= 0 ? Expressions.None : faces[at - 1].Id;
+            Config.Save();
+        }
+
+        if (held != null)
+        {
+            var strength = setup.HeldFaceStrength * 100f;
+            if (Ui.SliderRow("How strong", "100 %: the face as made. Less for a hint of it, more to overdo it.", ref strength, 10f, CharacterSetup.MaxFaceStrength * 100f, "%.0f %%", 100f, out var done))
+                setup.HeldFaceStrength = Math.Clamp(strength / 100f, 0.1f, CharacterSetup.MaxFaceStrength);
+            if (done)
+                Config.Save();
+        }
+
+        Ui.EndCard();
     }
 
     /// <summary> True when the Intimate card is shown for this character: adult content on, and a body that takes part in it (or one not here to tell). </summary>
@@ -57,6 +162,17 @@ internal sealed partial class PartsEditor
         {
             setup.Expression = face <= 0 ? Expressions.None : Expressions.All[face - 1].Id;
             Config.Save();
+        }
+
+        if (setup.Expression.Length > 0)
+        {
+            var strength = setup.ExpressionStrength * 100f;
+            ImGui.PushID("face-strength");
+            if (Ui.SliderRow("Face strength", "100 %: the face as made. Less for a hint of it, more to overdo it.", ref strength, 10f, CharacterSetup.MaxFaceStrength * 100f, "%.0f %%", 100f, out var done))
+                setup.ExpressionStrength = Math.Clamp(strength / 100f, 0.1f, CharacterSetup.MaxFaceStrength);
+            if (done)
+                Config.Save();
+            ImGui.PopID();
         }
 
         Ui.RowLine();

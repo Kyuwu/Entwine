@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Entwine.Deform;
 
 namespace Entwine.Windows;
 
@@ -30,6 +31,35 @@ internal sealed partial class PartsEditor
     private readonly LineUpNudges inStepNudges = new();
 
     private const string InStepLabel = "In step";
+
+    /// <summary> How fast this character's looping animations play, under "In step": set here for the user and their own companions, shown for a pair who set it. </summary>
+    private void DrawSpeedRow(CharacterSetup setup, SceneMember? member, bool mine, bool live)
+    {
+        var mirrored = member != null && member.FromCompanion ? plugin.Companions?.MirrorSpeed(member.Name) : null;
+        var settable = mine || (member is { FromCompanion: true } && mirrored == null);
+        if (!settable)
+        {
+            var theirs = mirrored ?? (member != null ? setup.AnimSpeed : 1f);
+            if (!Entwine.Intimate.HandSpeed.Set(theirs))
+                return;
+
+            Ui.BeginRow("Animation speed", "How fast their looping emotes play, as they set it in their own Entwine.", Ui.RowControl);
+            ImGui.TextColored(Theme.Muted, $"{theirs * 100f:F0} %");
+            Ui.EndRow();
+            return;
+        }
+
+        var percent = setup.AnimSpeed * 100f;
+        ImGui.BeginDisabled(!live);
+        if (Ui.SliderRow("Animation speed", mine
+                    ? "How fast your looping emotes play. Kept, and pairs with Entwine see you at this speed too. Intimate mode's pace takes over while it runs."
+                    : "How fast this companion's looping emotes play. Kept, and pairs who see your companions see it at this speed too.",
+                ref percent, CharacterSetup.MinAnimSpeed * 100f, CharacterSetup.MaxAnimSpeed * 100f, "%.0f %%", 100f, out var done))
+            setup.AnimSpeed = Math.Clamp(percent / 100f, CharacterSetup.MinAnimSpeed, CharacterSetup.MaxAnimSpeed);
+        if (done)
+            Config.Save();
+        ImGui.EndDisabled();
+    }
 
     private void DrawInStepRow(bool mine, string name, bool live)
     {
@@ -103,6 +133,8 @@ internal sealed partial class PartsEditor
         ImGui.EndDisabled();
         if (seen != null)
             (seen.LineUpX, seen.LineUpAt, seen.LineUpLit, seen.LineUpPressable) = (ImGui.GetItemRectMin().X, (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f, line.On, mayLineUp);
+        if (mine)
+            GuideMarks.Row("touch-instep", corner);
         if (lined && mayLineUp)
             line.Toggle?.Invoke();
 
@@ -126,7 +158,7 @@ internal sealed partial class PartsEditor
         {
             var at = ImGui.GetCursorScreenPos();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, Ui.Fit(LineUpNudges.Summary(line.Offset), width));
+            ImGui.TextColored(Theme.Muted, Ui.Fit(line.MoveMe ? $"you move; {LineUpNudges.Summary(line.Offset)}" : LineUpNudges.Summary(line.Offset), width));
             foldAt = new Vector2(at.X + width + 4f * S, at.Y);
         }
 

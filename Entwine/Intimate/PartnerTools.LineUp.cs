@@ -87,6 +87,8 @@ internal sealed partial class PartnerTools
         var reach = partner.Companion ? Reach.Here : ReachOf(partner.Name, ToolsWire.Knows.LineUp);
         view.Both = reach == Reach.Both;
         view.Alone = reach == Reach.Here;
+        view.Companion = partner.Companion;
+        view.MoveMe = state is { MoveSelf: true } && !partner.Companion;
         view.Offset = state?.View ?? LineUpOffset.Zero;
         view.Ended = state is { On: false } ? state.Ended : string.Empty;
     }
@@ -205,6 +207,8 @@ internal sealed partial class PartnerTools
             {
                 FileLog.Write(ask != null
                     ? $"line-up: {name} (a companion) stands on your spot"
+                    : state.MoveSelf && !line.Companion
+                    ? FormattableString.Invariant($"line-up: you are drawn on {name}'s spot ({LineUpMath.Describe(state.View.Inverse())} from them); where the game has you is {LineUpMath.Across(ownAt, plugin.Deformer.GamePlaceOf(member)):F2} m from them")
                     : FormattableString.Invariant($"line-up: {name} is drawn on your spot ({LineUpMath.Describe(state.View)}); where the game has them is {LineUpMath.Across(ownAt, plugin.Deformer.GamePlaceOf(member)):F2} m from you"));
             }
 

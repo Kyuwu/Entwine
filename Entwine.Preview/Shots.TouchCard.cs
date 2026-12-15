@@ -115,9 +115,7 @@ internal static partial class Shots
         (theirs.Hands![0].PinTo, theirs.Hands[0].PinSpot) = ("Aria Vale", "Left shoulder");
         others.Assign();
         others.Play(30);
-        var settings = new SettingsWindow(others.Plugin);
-        SetPage(settings, SettingsWindow.Page.Others, Juno);
-        states.Add(("others", others, settings, new Vector2(660, 1150)));
+        states.Add(("others", others, Editing(others.Plugin, Juno, MainWindow.Tab.Touch), new Vector2(470, 1150)));
 
         foreach (var (lookName, look) in TouchLooks)
         {
