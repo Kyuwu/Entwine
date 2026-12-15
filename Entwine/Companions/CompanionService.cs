@@ -70,6 +70,9 @@ internal sealed unsafe partial class CompanionService : IDisposable
         /// <summary> Made in GPose: it stands still there and Entwine moves none of it, for posing tools such as Brio. </summary>
         public bool Posed;
 
+        /// <summary> When it began to wait for its look file before it is drawn; 0 when it does not wait. </summary>
+        public long HeldSince;
+
         public bool ModeKnown;
         public CharacterModes Mode0 = CharacterModes.Normal;
         public byte ModeParam0;
@@ -273,6 +276,47 @@ internal sealed unsafe partial class CompanionService : IDisposable
     public void AskSummon(CompanionConfig config) => Ask(() => Summon(config, null, "asked"));
 
     public void AskDismiss(string name) => Ask(() => Dismiss(name, "dismissed by hand"));
+
+    /// <summary> Does what a chat command asks, and says in a line what it did. </summary>
+    public string Command(CompanionAsk ask, string typed)
+    {
+        var all = Config.Companions ?? [];
+        if (ask == CompanionAsk.DismissAll)
+        {
+            var sent = 0;
+            foreach (var one in all)
+            {
+                var view = View(one);
+                if (!view.Out && !view.ComingBack)
+                    continue;
+                AskDismiss(one.Name);
+                sent++;
+            }
+
+            return sent == 0 ? "No companion is out." : sent == 1 ? "Your companion is sent away." : $"{sent} companions are sent away.";
+        }
+
+        if (CompanionCommand.Pick(all, typed, out var problem) is not { } config)
+            return problem;
+
+        var now = View(config);
+        var active = now.Out || now.ComingBack;
+        if (ask == CompanionAsk.Summon ? active : ask == CompanionAsk.Dismiss && !active)
+            return active ? $"{config.Name} is out already." : $"{config.Name} is not out.";
+
+        if (active)
+        {
+            AskDismiss(config.Name);
+            return $"{config.Name} is sent away.";
+        }
+
+        Ask(() =>
+        {
+            if (!Summon(config, null, "asked in chat") && problems.TryGetValue(config.Name, out var why))
+                Plugin.Chat.Print($"[Entwine] {config.Name}: {why.Text}");
+        });
+        return $"{config.Name} is summoned.";
+    }
 
     /// <summary> "Stay here" and "Come here": whichever fits what it is doing. </summary>
     public void AskStayOrCome(CompanionConfig config) => Ask(() =>
@@ -590,6 +634,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         heading.Update(me, myFacing, dt);
         var mine = mineHold.Step(plugin.Deformer.EmoteOf((GameObject*)local.Address), dt);
 
+        KeepMirrorSpeeds();
         scratch.Clear();
         scratch.AddRange(summoned);
         foreach (var companion in scratch)
@@ -613,10 +658,23 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
                 (user, facing, lead, seen) = (owner.Position, owner.Facing, owner.Heading, owner.Seen);
                 (did, over, began) = ($"{pair.OwnerName} did", $"{pair.OwnerName}'s is over", $"{pair.OwnerName} began an emote");
+                MirrorLineUp(companion, pair, owner.Position, owner.Facing, dt);
             }
 
             if (!companion.Drawn)
             {
+                if (companion.Pair == null && FileHolds(companion, chara, tick))
+                {
+                    companion.HeldSince = companion.HeldSince == 0 ? tick : companion.HeldSince;
+                    continue;
+                }
+
+                if (companion.HeldSince != 0)
+                {
+                    companion.MadeAt += tick - companion.HeldSince;
+                    companion.HeldSince = 0;
+                }
+
                 if (chara->GameObject.IsReadyToDraw())
                 {
                     chara->GameObject.EnableDraw();

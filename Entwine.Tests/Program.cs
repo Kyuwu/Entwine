@@ -189,10 +189,15 @@ if (args.Contains("only"))
         case "touchdepth": TouchDepthTests.Run(only); break;
         case "selfacts": SelfActTests.Run(only); break;
         case "sound": SoundTests.Run(only); break;
+        case "soundpack": SoundPackTests.Run(only); break;
         case "wiring": WiringTests.Run(only); break;
         case "relay": RelayTests.Run(only); break;
         case "penisshown": PenisShownTests.Run(only); break;
         case "fingering": FingeringTests.Run(only); break;
+        case "companioncommands": CompanionCommandTests.Run(only); break;
+        case "speeds": SpeedShareTests.Run(only); break;
+        case "faces": EnteringTests.RunFaces(only); break;
+        case "sway": EnteringTests.RunSway(only); break;
         case "skin": SkinTests.Run(only); break;
         case "bones": SubtreeTests.Run(only); break;
         case "cost": BenchChecks.Run(only); break;
@@ -384,6 +389,14 @@ if (args.Contains("scene-look"))
 {
     var at = Array.IndexOf(args, "scene-look");
     EnteringTests.DrawSavedScene(args[at + 1], args[at + 2], args.Length > at + 3 ? args[at + 3] : "look", args.Length > at + 4 ? args[at + 4] : string.Empty);
+    return 0;
+}
+
+if (args.Contains("face-look"))
+{
+    var at = Array.IndexOf(args, "face-look");
+    EnteringTests.DrawFaces(args[at + 1], args[at + 2], args.Length > at + 3 ? args[at + 3] : string.Empty, args.Length > at + 4 ? args[at + 4] : string.Empty,
+        args.Length > at + 5 && float.TryParse(args[at + 5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var strength) ? strength : 1f);
     return 0;
 }
 

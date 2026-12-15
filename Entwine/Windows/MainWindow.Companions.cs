@@ -14,6 +14,14 @@ internal sealed partial class MainWindow
     private const string LookLeave = "Glamourer's own choice";
     private const string ModsMine = "Same collection as mine";
     private const string ModsLeave = "Penumbra's own choice";
+
+    /// <summary> What the Mods row says while the look comes from a file, which brings its own mods. </summary>
+    internal const string ModsFromFile = "From the look file";
+
+    /// <summary> For the checks: what the Mods row said last, and whether it was greyed. </summary>
+    internal static string ModsSeen { get; private set; } = string.Empty;
+
+    internal static bool ModsGreyed { get; private set; }
     private const string BodyLeave = "Customize+'s own choice";
     private const string BodyMine = "Same profile as mine";
 
@@ -106,6 +114,8 @@ internal sealed partial class MainWindow
                 companionOpen = made;
         }
 
+        GuideMarks.Item("companions-new");
+
         Ui.Help(CompanionsHelp);
         ImGui.Dummy(new Vector2(0f, 14f * scale));
         DrawPairsCompanions(service);
@@ -140,6 +150,8 @@ internal sealed partial class MainWindow
             if (service.New() is { } made)
                 companionOpen = made;
         }
+
+        GuideMarks.Item("companions-new");
 
         ImGui.EndDisabled();
         ImGui.Dummy(new Vector2(0f, 2f * scale));
@@ -413,8 +425,12 @@ internal sealed partial class MainWindow
         Ui.EndRow();
         DrawLookFileRow(service, companion);
 
-        Ui.BeginRow("Mods", "The Penumbra collection for its mods: yours, one you pick, or left to Penumbra.", Ui.RowControl);
-        var modsShown = companion.Collection switch
+        var fromFile = companion.Look == CompanionLook.File && companion.LookFile.Length > 0;
+        Ui.BeginRow("Mods", fromFile
+            ? "The look file brings its own mods. They go in a Penumbra collection made for this companion alone, as Brio does, so no collection of yours is needed."
+            : "The Penumbra collection for its mods: yours, one you pick, or left to Penumbra.", Ui.RowControl);
+        ImGui.BeginDisabled(fromFile);
+        var modsShown = fromFile ? ModsFromFile : companion.Collection switch
         {
             CompanionCollection.Mine => ModsMine,
             CompanionCollection.Leave => ModsLeave,
@@ -432,6 +448,8 @@ internal sealed partial class MainWindow
             ImGui.EndCombo();
         }
 
+        ImGui.EndDisabled();
+        (ModsSeen, ModsGreyed) = (modsShown, fromFile);
         Ui.EndRow();
 
         Ui.BeginRow("Body shape", "A Customize+ profile: your active one, one you pick, or none from Entwine.", Ui.RowControl);
@@ -536,8 +554,8 @@ internal sealed partial class MainWindow
 
         ImGui.Dummy(new Vector2(0f, 2f * scale));
         Ui.RowLine();
-        if (Ui.Button("Parts", FontAwesomeIcon.HandPaper, tooltip: "Its hands and the places it may be touched, in the settings."))
-            plugin.OpenSettings(SettingsWindow.Page.Others, companion.Name);
+        if (Ui.Button("Parts", FontAwesomeIcon.HandPaper, tooltip: "Its parts, hands and the places it may be touched, under My character."))
+            ShowCharacter(companion.Name);
 
         var asking = ReferenceEquals(companionDelete, companion) && Environment.TickCount64 - companionDeleteAt < 4000;
         var label = asking ? "Really delete?" : "Delete";

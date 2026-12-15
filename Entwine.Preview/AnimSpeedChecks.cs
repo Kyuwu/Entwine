@@ -118,6 +118,9 @@ internal sealed unsafe class AnimWorld : IDisposable
         Set("model", new PaceModel());
         Set("speeds", Activator.CreateInstance(type.GetNestedType("Speeds", BindingFlags.NonPublic)!, true)!);
         Set("sync", new object());
+        Set("places", new nint[PaceModel.MostTracks]);
+        Set("beside", new PaceAsk[PaceModel.MostTracks]);
+        Set("wants", new PaceWant[PaceModel.MostTracks]);
         var call = type.GetNestedType("SpeedDelegate", BindingFlags.NonPublic)!;
         Set("hook", RuntimeHelpers.GetUninitializedObject(HookKind().MakeGenericType(call)));
         Func<nint, byte> game = GameFunction;
@@ -271,6 +274,7 @@ internal static unsafe class AnimSpeedChecks
         {
             Starting();
             Paced();
+            EachTheirOwn();
             NotTheirs();
             Broken();
             Switches();
@@ -352,6 +356,47 @@ internal static unsafe class AnimSpeedChecks
         Try("making the hook throws", "could not be made");
         interopThrows = false;
         address.Value = was;
+    }
+
+    /// <summary> Three characters, each at the speed its setup asks, through the real writer and its detour; then intimate mode's two at its pace with the third beside them. </summary>
+    private static void EachTheirOwn()
+    {
+        var world = new AnimWorld();
+        var other = new PaceTarget((nint)world.Other, 9, 0x1000_0009, true, false, false);
+        PaceAsk[] asks = [new(world.OwnTarget, 0.6f), new(world.PartnerTarget, 1.5f), new(other, 0.8f)];
+        var wrong = 0;
+        for (var k = 0; k < 300; k++)
+        {
+            world.GameFrame();
+            world.Anim.WriteAll(asks, 1f / 60f);
+            if (k > 30 && (!Same(SpeedOf(world.Own), world.GameSpeed[ContainerOf(world.Own)] * 0.6f) || !Same(SpeedOf(world.Partner), world.GameSpeed[ContainerOf(world.Partner)] * 1.5f)
+                           || !Same(SpeedOf(world.Other), world.GameSpeed[ContainerOf(world.Other)] * 0.8f)))
+                wrong++;
+        }
+
+        Check($"three characters, each at its own speed through the real detour, 300 frames ({wrong} off), the game's own function run every time",
+            wrong == 0 && world.Anim.Works && world.Model.Count == 3);
+
+        var besideWrong = 0;
+        for (var k = 0; k < 120; k++)
+        {
+            world.GameFrame();
+            world.Anim.Beside([new PaceAsk(other, 0.8f)]);
+            world.Anim.Write(world.OwnTarget, world.PartnerTarget, 1.2f, 1f / 60f);
+            if (k > 30 && (!Same(SpeedOf(world.Own), world.GameSpeed[ContainerOf(world.Own)] * 1.2f) || !Same(SpeedOf(world.Other), world.GameSpeed[ContainerOf(world.Other)] * 0.8f)))
+                besideWrong++;
+        }
+
+        for (var k = 0; k < 10; k++)
+        {
+            world.GameFrame();
+            world.Anim.Write(world.OwnTarget, world.PartnerTarget, 1.2f, 1f / 60f);
+        }
+
+        Check($"intimate mode's pace for its two, with a third at its own speed beside them ({besideWrong} off); once nobody asks for the third, it plays at the game's own again (x{SpeedOf(world.Other):F2})",
+            besideWrong == 0 && Same(SpeedOf(world.Other), world.GameSpeed[ContainerOf(world.Other)]) && world.Model.Count == 2);
+        world.Anim.GiveBack();
+        Check("given back: all three at the game's own speed", Same(SpeedOf(world.Own), world.GameSpeed[ContainerOf(world.Own)]) && Same(SpeedOf(world.Partner), world.GameSpeed[ContainerOf(world.Partner)]) && !world.Model.Tracking);
     }
 
     private static void Paced()

@@ -219,7 +219,7 @@ internal static partial class Shots
         Row("every window closed (overlay, wheel key)", closed, counts);
 
         var main = new MainWindow(game.Plugin);
-        foreach (var tab in Enum.GetValues<MainWindow.Tab>())
+        foreach (var tab in OwnTabs)
         {
             if (tab == MainWindow.Tab.Companions)
                 continue;
@@ -238,7 +238,7 @@ internal static partial class Shots
         foreach (var page in Enum.GetValues<SettingsWindow.Page>())
         {
             SetPage(settings, page, "Brio Two");
-            Row($"settings, {page}", Frames(settings, new Vector2(800, page == SettingsWindow.Page.Others ? 760 : 640)), counts);
+            Row($"settings, {page}", Frames(settings, new Vector2(800, 640)), counts);
         }
 
         var paired = Populated();

@@ -155,13 +155,17 @@ internal sealed partial class ReactState
     /// <summary> How much of its expression shows, 0 to 1, and how fast that changes. </summary>
     public float Face, FaceVelocity;
 
+    /// <summary> How much of the face it keeps on shows, the setup's strength in it, and which face that is: a new one comes once the old one is gone. </summary>
+    public float Held, HeldVelocity;
+    public string HeldShown = string.Empty;
+
     /// <summary> How much it trembles, 0 to about 2 with the setup's strength in it, how fast that changes, and how long it has trembled, in seconds. </summary>
     public float Excite, ExciteVelocity, ExciteTime;
 
     /// <summary> Written to the log that it makes its face, or trembles, so each is said once until it stops. </summary>
     public bool FaceNoted, ExciteNoted;
 
-    public bool Active => Level > 0f || Shiver > 0f || Face > 0f || Excite > 0f;
+    public bool Active => Level > 0f || Shiver > 0f || Face > 0f || Excite > 0f || Held > 0f;
 }
 
 internal sealed partial class SocketState

@@ -112,10 +112,14 @@ dotnet run --project Entwine.Preview/Entwine.Preview.csproj -c Release -- some/f
 To the people behind Customize+, Ktisis, Brio and FFXIVClientStructs, whose open work showed where a skeleton can
 be read and changed safely. The settings layout borrows from Lightless Sync.
 
+The sounds are by SquishSuccubus, That1LewdDude and sengjinn, used on the terms they shared them under. They are in
+`Entwine/SoundPack` with a list that says who made each one; the plugin thanks them under What's new, Contributors.
+
 ## License
 
 Copyright (C) 2026 Choco
 
 AGPL-3.0-or-later: free to use, change and share, as long as what you release (or run as a mailbox for
 others) stays under the same license with its source open. See [LICENSE](LICENSE). Versions up to 1.3.0.0 were
-released under MIT; everything after is AGPL.
+released under MIT; everything after is AGPL. The sounds in `Entwine/SoundPack` are not under the AGPL: each stays under
+its maker's own terms, listed in `Entwine/SoundPack/pack.json`.

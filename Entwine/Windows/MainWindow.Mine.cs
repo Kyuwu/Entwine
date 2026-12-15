@@ -6,7 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary> The My character tab: the parts of the character the user is playing, and one line on who gets them. </summary>
+/// <summary> The My character tab: the parts of the character the user is playing, and one line on who gets them; or, picked at the top, those of a companion or a character set up by hand. </summary>
 internal sealed partial class MainWindow
 {
     private void DrawMineTab()
@@ -17,13 +17,21 @@ internal sealed partial class MainWindow
             if (LocalName() is not { } name)
                 return;
 
+            var other = DrawWho(name, out var theirOwn);
+            if (other != null)
+            {
+                if (!theirOwn)
+                    parts.Draw(other, mine: false);
+                return;
+            }
+
             DrawSharingCard();
             DrawAbsentCard(name);
             parts.Draw(name, mine: true);
         }
     }
 
-    /// <summary> The Touch tab: how the user's character touches and may be touched. </summary>
+    /// <summary> The Touch tab: how the user's character touches and may be touched; or the character picked at the top. </summary>
     private void DrawTouchTab()
     {
         var deformer = plugin.Deformer;
@@ -32,19 +40,37 @@ internal sealed partial class MainWindow
             if (LocalName() is not { } name)
                 return;
 
+            var other = DrawWho(name, out var theirOwn);
+            if (other != null)
+            {
+                if (!theirOwn)
+                    parts.DrawTouch(other, mine: false);
+                return;
+            }
+
             DrawAbsentCard(name);
             parts.DrawTouch(name);
         }
     }
 
-    /// <summary> The Intimate tab: intimate mode with the way to its menu, the pace and the climax, what the user's own body does while something is in it, then the sounds, the guide lines and the shortcuts. </summary>
+    /// <summary> The Intimate tab: intimate mode with the way to its menu, the pace and the climax, what the user's own body does while something is in it, then the sounds, the guide lines and the shortcuts. With another character picked at the top, only what its body does. </summary>
     private void DrawIntimateTab()
     {
-        intimate.DrawMode();
         var deformer = plugin.Deformer;
+        var name = Plugin.ObjectTable.LocalPlayer?.Name.TextValue is { Length: > 0 } own ? own : null;
         lock (deformer.Gate)
         {
-            var name = Plugin.ObjectTable.LocalPlayer?.Name.TextValue is { Length: > 0 } own ? own : null;
+            if (DrawWho(name, out var theirOwn) is { } other)
+            {
+                if (!theirOwn)
+                    parts.DrawIntimate(other, mine: false);
+                return;
+            }
+        }
+
+        intimate.DrawMode();
+        lock (deformer.Gate)
+        {
             intimate.DrawPace(parts, name);
             if (name != null)
                 parts.DrawIntimate(name);

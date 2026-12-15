@@ -1,6 +1,72 @@
 {
   "versions": [
     {
+      "number": "1.5.0.0",
+      "date": "December 15th 2026",
+      "tagline": "Sounds, faces, jiggle and a main menu",
+      "sections": [
+        {
+          "title": "Sounds",
+          "items": [
+            "Entwine has its own sounds now. Every stroke has a slide on the way in, a hit at the bottom and a slide on the way out, picked by how fast it goes.",
+            "It gets wetter as you go: dry at first, wet after a while, sticky once it is soaked. A climax inside makes it wet at once.",
+            "Going in and pulling out have their own sounds. A mouth has its own too: wetter when deep, a pop on leaving, a swallow at a climax. Gags have their own switch and start off.",
+            "A climax sounds by where it lands: inside, in a mouth or outside. Coming out afterwards drips.",
+            "Sounds come from where they happen: left or right of the camera, quieter and duller with distance.",
+            "The Sounds card is new: one row per kind with its volume, a play button, your own files and a switch. Also Distance, Left and right, Mute while tabbed out, Wetness and Weight.",
+            "Each kind plays five sounds in turn, so none comes twice in a row. Your own sound files still work."
+          ]
+        },
+        {
+          "title": "Main window",
+          "items": [
+            "Other characters moved out of the settings. A Setting up bar at the top of My character, Touch and Intimate picks whose parts you see: yours, a companion's, or a character you set up by hand.",
+            "New settings page, Main menu: switch tabs on or off and put them in your own order. Pages of the settings can be tabs too, so one window is enough in GPose.",
+            "Icons only shows the tabs as icons. The tab row does that by itself when the names do not fit.",
+            "A character set up by hand can be removed again."
+          ]
+        },
+        {
+          "title": "Faces and jiggle",
+          "items": [
+            "Eleven new faces: Smile, Grin, Smirk, Pout, Shy, Angry, Sad, Sleepy, Wink, Tongue out and Ahegao.",
+            "A Face card on the Touch tab keeps a face on, with a slider for how strong. In chat: /entwine face smile 80, /entwine face off.",
+            "Jiggle: Moves with the body. Butt, thighs and belly lag a little behind a move and swing back. Off to begin with; it needs a body with soft bones."
+          ]
+        },
+        {
+          "title": "Animation speed and Line up",
+          "items": [
+            "Animation speed, under In step, sets how fast your looping emotes play. It is saved per character and your pairs see it. In chat: /entwine speed 70.",
+            "Line up: drag a value left or right, double-click to type it, right-click to set it back to zero. A held arrow speeds up.",
+            "Line up has Moves: your partner or you. Both screens then move the same one, so what you see is what your pair sees.",
+            "Your pairs see a lined-up companion on the same spot, at its own speed."
+          ]
+        },
+        {
+          "title": "Companions",
+          "items": [
+            "A look from an MCDF file brings its mods now. They go in a Penumbra collection for that companion alone, so it no longer needs one of your own collections.",
+            "In chat: /entwine summon Name, /entwine dismiss Name, /entwine companion Name."
+          ]
+        },
+        {
+          "title": "Guide and credits",
+          "items": [
+            "The guide is new: companions and the main menu are in it. It ends at the switch for adult content; with that on, it goes on through adult parts, intimate mode, Line up and the sounds.",
+            "What's new has a Contributors tab that thanks the people whose sounds are in Entwine."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            "The tongue no longer goes through the lower lip on Tongue out and Ahegao.",
+            "For a pair who sends their own setup, setting them up yourself is greyed out."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.4.2.0",
       "date": "December 13th 2026",
       "tagline": "Companions in GPose, and better aim",

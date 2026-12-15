@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using Dalamud.Game.ClientState.Conditions;
@@ -48,6 +49,21 @@ internal static partial class Shots
         Theme.Snap(false);
         Shoot("changelog-while-off", off, WhatsNewSize);
         Theme.Snap(true);
+
+        var thanks = Opened(all[0].Number);
+        typeof(ChangelogWindow).GetField("tab", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(thanks, 1);
+        Shoot("changelog-contributors", thanks, WhatsNewSize);
+        var named = ChangelogWindow.ContributorsSeen.Count;
+        var listed = Contributors.Groups.Sum(group => group.People.Count);
+        if (named != listed || listed == 0)
+        {
+            failed++;
+            Console.WriteLine($"FAIL  what's new: the Contributors tab shows {named} of {listed} people");
+        }
+        else
+        {
+            Console.WriteLine($"ok    what's new: the Contributors tab thanks all {listed} people");
+        }
 
         var game = Populated();
         var settings = new SettingsWindow(game.Plugin);

@@ -147,7 +147,7 @@ public sealed class Plugin : IDalamudPlugin
 
         Tools.LoopGame = new LoopClocks();
 
-        AnimSpeed = new AnimSpeed(() => Configuration.Enabled && Configuration.AdultContent && Configuration.IntimateMode);
+        AnimSpeed = new AnimSpeed(() => Configuration.Enabled && ((Configuration.AdultContent && Configuration.IntimateMode) || Tools is { SpeedAsked: true }));
         Intimate.Pace = AnimSpeed;
 
         changelogWindow = new ChangelogWindow(this);
@@ -454,6 +454,40 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        if (Entwine.Companions.CompanionCommand.Read(args, out var ask, out var typed))
+        {
+            Chat.Print($"[Entwine] {Companions.Command(ask, typed)}");
+            return;
+        }
+
+        if (first == "speed")
+        {
+            var local = ObjectTable.LocalPlayer?.Name.TextValue ?? string.Empty;
+            if (local.Length == 0)
+            {
+                Chat.Print("[Entwine] Animation speed: log in to a character first.");
+            }
+            else if (HandSpeed.Read(args.Trim()[5..], out var asked))
+            {
+                lock (Deformer.Gate)
+                    Configuration.SetupFor(local).AnimSpeed = asked;
+                Configuration.Save();
+                Chat.Print($"[Entwine] Animation speed: {(HandSpeed.Set(asked) ? $"{asked * 100f:F0} %. Pairs with Entwine see it too." : "the game's own.")}");
+            }
+            else
+            {
+                Chat.Print("[Entwine] Animation speed: add per cent, as in /entwine speed 70. Or /entwine speed off.");
+            }
+
+            return;
+        }
+
+        if (first == "face")
+        {
+            SetFace(args.Trim()[4..]);
+            return;
+        }
+
         if (first == "part")
         {
             FlipPart(words.Length > 1 ? words[1].Trim() : string.Empty, inChat: true);
@@ -620,6 +654,36 @@ public sealed class Plugin : IDalamudPlugin
             Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(2));
     }
 
+    /// <summary> The face the user's character keeps on, from /entwine face. </summary>
+    internal void SetFace(string typed)
+    {
+        var local = ObjectTable.LocalPlayer?.Name.TextValue ?? string.Empty;
+        string words;
+        if (local.Length == 0)
+        {
+            words = "Log in to a character first.";
+        }
+        else if (!Expressions.Ask(typed, Configuration.AdultContent, out var id, out var strength, out var problem))
+        {
+            words = problem;
+        }
+        else
+        {
+            lock (Deformer.Gate)
+            {
+                var setup = Configuration.SetupFor(local);
+                setup.HeldFace = id ?? setup.HeldFace;
+                setup.HeldFaceStrength = strength ?? setup.HeldFaceStrength;
+                words = Expressions.Find(setup.HeldFace) is { } face ? $"{face.Label} at {setup.HeldFaceStrength * 100f:F0} %." : "Off.";
+            }
+
+            Configuration.Save();
+            FileLog.Write($"face by command: {words}");
+        }
+
+        Chat.Print($"[Entwine] Face: {words}");
+    }
+
     /// <summary> Petting and holding without a key, on or off: from /entwine touch, its key and the server info bar. </summary>
     internal void FlipTouch(bool inChat)
     {
@@ -665,7 +729,10 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OpenSettingsUi() => OpenSettings();
 
-    /// <summary> Opens the settings window on a page; for the Other characters page, on one character. </summary>
-    internal void OpenSettings(SettingsWindow.Page page = SettingsWindow.Page.General, string? character = null)
-        => settingsWindow.Show(page, character);
+    /// <summary> Opens the settings window on a page. </summary>
+    internal void OpenSettings(SettingsWindow.Page page = SettingsWindow.Page.General)
+        => settingsWindow.Show(page);
+
+    /// <summary> Opens My character on another character's parts: this one, or the first there is. </summary>
+    internal void OpenCharacter(string? name) => mainWindow.ShowCharacter(name);
 }

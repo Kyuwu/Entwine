@@ -69,6 +69,9 @@ internal static partial class Shots
             return 0;
         }
 
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "mainmenu")
+            return MainMenuShots() > 0 ? 1 : 0;
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "changelog")
             return WhatsNew();
 
@@ -123,7 +126,7 @@ internal static partial class Shots
         foreach (var page in Enum.GetValues<SettingsWindow.Page>())
         {
             SetPage(settings, page, "Brio Two");
-            Shoot($"settings-{page.ToString().ToLowerInvariant()}", settings, new Vector2(800, page == SettingsWindow.Page.Others ? 760 : 580));
+            Shoot($"settings-{page.ToString().ToLowerInvariant()}", settings, new Vector2(800, page == SettingsWindow.Page.Menu ? 700 : 580));
         }
 
         var keysFailed = Keys();
@@ -133,23 +136,24 @@ internal static partial class Shots
             typeof(SettingsWindow).GetField(fold, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, fold != "showTestMotion");
         Shoot("settings-tools-open", settings, new Vector2(800, 1040));
 
-        SetPage(settings, SettingsWindow.Page.Others, "Brio Two");
-        var otherParts = typeof(SettingsWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(settings)!;
+        var brio = Editing(game.Plugin, "Brio Two");
+        var otherParts = typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(brio)!;
 
         var frontSocket = game.Config.SetupFor("Brio Two").Sockets!.First();
         frontSocket.Offset = new Vector3(0f, -0.015f, 0.01f);
         adjusting.SetValue(otherParts, frontSocket);
-        Shoot("settings-others-adjust", settings, new Vector2(800, 900));
+        Shoot("main-others-adjust", brio, new Vector2(470, 900));
         adjusting.SetValue(otherParts, null);
         frontSocket.Offset = Vector3.Zero;
 
         typeof(PartsEditor).GetField("showEverySetting", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(otherParts, true);
-        Shoot("settings-others-every", settings, new Vector2(800, 1040));
+        Shoot("main-others-every", brio, new Vector2(470, 1040));
         Shoot("settings-large", settings, new Vector2(800, 760) * 1.5f, 1.5f);
-
-        Shoot("settings-others-every-open", settings, new Vector2(800, 2880), 1f,
-            new Vector2(400, 953), new Vector2(400, 919), new Vector2(400, 885), new Vector2(400, 851), new Vector2(400, 817),
-            new Vector2(330, 1790), new Vector2(330, 1487));
+        brio.Show(MainWindow.Tab.Touch);
+        Shoot("main-others-touch", brio, new Vector2(470, 1040));
+        brio.Show(MainWindow.Tab.Intimate);
+        Shoot("main-others-intimate", brio, new Vector2(470, 1040));
+        brio.Show(MainWindow.Tab.Mine);
         typeof(PartsEditor).GetField("showEverySetting", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(otherParts, false);
 
         game.Plugin.Picker.Start(game.Bodies[0].Member, PickKind.Chain,
@@ -175,7 +179,7 @@ internal static partial class Shots
         Companions();
         Entering();
         var lookFailed = Intimate() + IntimateScene() + MouthFaceRows();
-        var toolsFailed = Tools() + Together();
+        var toolsFailed = Tools() + Together() + MainMenuShots();
         var unread = WhatsNew();
 
         var fresh = new FakeGame();
@@ -462,7 +466,15 @@ internal static partial class Shots
     private static void SetPage(SettingsWindow settings, SettingsWindow.Page page, string character)
     {
         typeof(SettingsWindow).GetField("page", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, page);
-        typeof(SettingsWindow).GetField("othersName", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, character);
+    }
+
+    /// <summary> The main window on a tab, with another character picked at the top. </summary>
+    private static MainWindow Editing(Plugin plugin, string character, MainWindow.Tab tab = MainWindow.Tab.Mine)
+    {
+        var main = new MainWindow(plugin);
+        main.Show(tab);
+        typeof(MainWindow).GetField("editing", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(main, character);
+        return main;
     }
 
     /// <summary> The guide, step by step, beside the windows it points into: the real windows and the real outlines, on a scene where the user is paired with somebody nearby. </summary>
@@ -501,22 +513,34 @@ internal static partial class Shots
         for (var i = 0; i < guide.StepCount; i++)
         {
             guide.Show(i);
-            var inSettings = i is 3 or 7;
+            var inSettings = i == 3 || i == guide.GateStep || i == guide.GateStep - 1;
             if (inSettings)
                 ShootTogether($"guide-{i + 1}", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null));
             else
                 ShootTogether($"guide-{i + 1}", new Vector2(960, 740), mainAt, (guide, new Vector2(510, 150), null));
         }
 
-        var last = guide.StepCount - 1;
-        Check("with adult content on, the last step of the guide tells of intimate mode", guide.StepText(last).Contains("intimate mode", StringComparison.Ordinal));
-        config.IntimateMode = false;
-        Check("with intimate mode switched off, the last step of the guide leaves it out", !guide.StepText(last).Contains("intimate", StringComparison.OrdinalIgnoreCase));
-        config.IntimateMode = true;
+        var gate = guide.GateStep;
+        var all = guide.StepCount;
+        string[] adultWords = ["penis", "vagina", "anus", "intimate", "climax", "nsfw", "adult", "crotch"];
+        var early = Enumerable.Range(0, gate).Where(i => adultWords.Any(word => (guide.StepTitle(i) + " " + guide.StepText(i)).Contains(word, StringComparison.OrdinalIgnoreCase))).ToArray();
+        Check($"no step before the switch for adult content says anything adult ({(early.Length == 0 ? "none" : string.Join(", ", early.Select(i => i + 1)))})", early.Length == 0);
+        string[] before = ["Pick your parts", "Pair with a friend", "Hold hands and hug", "Pet and hold", "Place a hand", "Companions", "Make it yours"];
+        Check("before the switch it covers parts, pairing, holding, petting, placing, companions and the main menu",
+            before.All(title => Enumerable.Range(0, gate).Any(i => guide.StepTitle(i) == title)));
+        string[] after = ["Adult parts", "Touch, for adults", "Intimate mode", "Line up and speed", "Sounds"];
+        Check($"with adult content on, the guide goes on after the switch with parts, touch, intimate mode, line up and sounds ({all} steps, the switch at {gate + 1})",
+            all > gate + 1 && after.All(title => Enumerable.Range(gate + 1, all - gate - 1).Any(i => guide.StepTitle(i) == title)));
+        Check("with it on, the step with the switch says to press Next", guide.StepText(gate).Contains("press Next", StringComparison.Ordinal));
+
+        guide.Show(gate + 3);
         config.AdultContent = false;
-        Check("without adult content, the last step of the guide says nothing of intimate mode", !guide.StepText(last).Contains("intimate", StringComparison.OrdinalIgnoreCase));
-        guide.Show(last);
-        ShootTogether("guide-8-off", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null));
+        Check($"with adult content off, the guide ends at the switch ({guide.StepCount} steps)", guide.StepCount == gate + 1);
+        Check("...and says it goes on once the switch is on", guide.StepText(gate).Contains("Switch it on and it goes on", StringComparison.Ordinal));
+        ShootTogether("guide-gate-off", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null));
+        Check($"a guide that was on an adult step when the switch went off is back at the switch (step {guide.StepShown + 1})", guide.StepShown == gate);
+        guide.Show(all - 1);
+        Check("with it off, no step past the switch can be reached", guide.StepShown == gate);
         config.AdultContent = true;
 
         var fresh = new FakeGame();
@@ -883,18 +907,18 @@ internal static partial class Shots
     {
         var game = PlacedScene(hugs: true, lina: true);
         game.Config.DebugSetups = true;
-        var settings = new SettingsWindow(game.Plugin);
-        SetPage(settings, SettingsWindow.Page.Others, Lina);
-        Shoot("settings-others-theirs", settings, new Vector2(800, 520));
+        var lina = Editing(game.Plugin, Lina);
+        Shoot("main-others-theirs", lina, new Vector2(470, 520));
 
         game.Config.SetPrefersOwn(Lina, true);
         game.Assign();
-        Shoot("settings-others-set-aside", settings, new Vector2(800, 1120));
+        Shoot("main-others-set-aside", lina, new Vector2(470, 1120));
 
-        var parts = typeof(SettingsWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(settings)!;
+        var parts = typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(lina)!;
         var touchAdjust = typeof(PartsEditor).GetField("touchAdjust", BindingFlags.NonPublic | BindingFlags.Instance)!;
         touchAdjust.SetValue(parts, Enum.Parse(Nullable.GetUnderlyingType(touchAdjust.FieldType)!, "Hug"));
-        Shoot("settings-others-set-aside-hug", settings, new Vector2(660, 1120));
+        lina.Show(MainWindow.Tab.Touch);
+        Shoot("main-others-set-aside-hug", lina, new Vector2(470, 1120));
         touchAdjust.SetValue(parts, null);
         game.Config.SetPrefersOwn(Lina, false);
         game.Assign();
@@ -1004,24 +1028,23 @@ internal static partial class Shots
         accept.Config.AcceptFromPairs = false;
         accept.Assign();
         accept.Play(30);
-        var settings = new SettingsWindow(accept.Plugin);
-        SetPage(settings, SettingsWindow.Page.Others, Long);
-        Shoot("long-accept-off-660", settings, new Vector2(660, 1200));
-        Shoot("long-accept-off-big", settings, new Vector2(660, 1200) * 1.5f, 1.5f);
+        var settings = Editing(accept.Plugin, Long);
+        Shoot("long-accept-off-470", settings, new Vector2(470, 1200));
+        Shoot("long-accept-off-big", settings, new Vector2(470, 1200) * 1.5f, 1.5f);
 
         accept.Config.AcceptFromPairs = true;
         accept.Assign();
         accept.Play(30);
-        Shoot("long-accept-on-660", settings, new Vector2(660, 560));
+        Shoot("long-accept-on-470", settings, new Vector2(470, 560));
 
         accept.Config.AdultContent = true;
         accept.Config.SetPrefersOwn(Long, true);
         accept.Assign();
         accept.Play(30);
-        Shoot("long-others-adult-660", settings, new Vector2(660, 1300));
-        hoverNext = new Vector2(350, 351);
-        Shoot("long-others-adult-hover-660", settings, new Vector2(660, 1300));
-        Shoot("long-others-adult-big", settings, new Vector2(660, 1300) * 1.5f, 1.5f);
+        Shoot("long-others-adult-470", settings, new Vector2(470, 1300));
+        Shoot("long-others-adult-big", settings, new Vector2(470, 1300) * 1.5f, 1.5f);
+        settings.Show(MainWindow.Tab.Intimate);
+        Shoot("long-others-adult-intimate-470", settings, new Vector2(470, 1300));
         accept.Config.SetPrefersOwn(Long, false);
         accept.Assign();
     }

@@ -1,10 +1,35 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 
 namespace Entwine.Companions;
+
+/// <summary> Penumbra's answers as they come across plugins. </summary>
+internal static class PenumbraAnswer
+{
+    /// <summary> Reads Penumbra's (code, collection) answer. Across plugins it can come as the tuple itself or as its JSON form. </summary>
+    internal static (int Code, Guid Id) CodeAndId(object? made)
+    {
+        if (made is ITuple { Length: 2 } both)
+            return (both[0] == null ? -1 : Convert.ToInt32(both[0]), both[1] is Guid guid ? guid : Guid.Empty);
+        if (made == null)
+            return (-1, Guid.Empty);
+
+        var json = made as Newtonsoft.Json.Linq.JObject ?? Newtonsoft.Json.Linq.JObject.FromObject(made);
+        var first = json["Item1"];
+        var code = first?.Type switch
+        {
+            Newtonsoft.Json.Linq.JTokenType.Integer => (int)first,
+            Newtonsoft.Json.Linq.JTokenType.String => (string?)first switch { "Success" => 0, "NothingChanged" => 1, _ => -1 },
+            _ => -1,
+        };
+        var id = Guid.TryParse(json["Item2"]?.ToString(), out var read) ? read : Guid.Empty;
+        return (code, id);
+    }
+}
 
 /// <summary> Why a look from a file could not be had, in words for the companion's row. </summary>
 internal static class McdfProblems

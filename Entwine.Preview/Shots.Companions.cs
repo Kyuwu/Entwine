@@ -150,9 +150,7 @@ internal static partial class Shots
         scene.Show(MainWindow.Tab.Scene);
         Shoot("companions-scene", scene, new Vector2(470, 660));
 
-        var settings = new SettingsWindow(details.Plugin);
-        SetPage(settings, SettingsWindow.Page.Others, "Lina Faye");
-        Shoot("companions-parts", settings, new Vector2(800, 760));
+        Shoot("companions-parts", Editing(details.Plugin, "Lina Faye"), new Vector2(470, 760));
 
         PairsCompanionShots();
         CompanionMoreShots();

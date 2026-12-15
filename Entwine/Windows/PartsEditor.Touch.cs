@@ -118,6 +118,7 @@ internal sealed partial class PartsEditor
                 ImGui.PopStyleVar();
 
             DrawInStepRow(mine, name, live);
+            DrawSpeedRow(setup, member, mine, live);
 
             if (mine)
                 DrawReachCheck(setup, member, touching);
@@ -248,7 +249,7 @@ internal sealed partial class PartsEditor
         reachChecks.Add(($"You don't link with {other.Name}: see Who can link with me in Settings, General.", deformer.MayLink(member, other)));
         reachChecks.Add((paired
             ? $"{other.Name} allows no places yet. They pick them under Where others may touch me."
-            : $"{other.Name} allows no places yet. Pair with them, or set them up in Settings, Other characters.", offers));
+            : $"{other.Name} allows no places yet. Pair with them, or set them up by hand (Settings, Tools).", offers));
         reachChecks.Add(($"Stand closer to {other.Name}.", System.Numerics.Vector3.Distance(theirs.RootPosition, mine.RootPosition) < 1.2f));
     }
 

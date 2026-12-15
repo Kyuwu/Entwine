@@ -45,6 +45,12 @@
     <Compile Include="..\Entwine\Sound\SoundSynth.cs" Link="Plugin\SoundSynth.cs" />
     <Compile Include="..\Entwine\Sound\SoundVoice.cs" Link="Plugin\SoundVoice.cs" />
     <Compile Include="..\Entwine\Sound\StrokeBeat.cs" Link="Plugin\StrokeBeat.cs" />
+    <Compile Include="..\Entwine\Sound\SlideBeat.cs" Link="Plugin\SlideBeat.cs" />
+    <Compile Include="..\Entwine\Sound\SoundDeck.cs" Link="Plugin\SoundDeck.cs" />
+    <Compile Include="..\Entwine\Sound\SoundPack.cs" Link="Plugin\SoundPack.cs" />
+    <Compile Include="..\Entwine\Sound\SoundRecipes.cs" Link="Plugin\SoundRecipes.cs" />
+    <Compile Include="..\Entwine\Sound\SoundDirector.cs" Link="Plugin\SoundDirector.cs" />
+    <Compile Include="..\Entwine\Sound\SoundPlace.cs" Link="Plugin\SoundPlace.cs" />
     <Compile Include="..\Entwine\Sound\MoanBeat.cs" Link="Plugin\MoanBeat.cs" />
     <Compile Include="..\Entwine\DrawWatch.cs" Link="Plugin\DrawWatch.cs" />
     <Compile Include="..\Entwine\Sound\SoundFiles.cs" Link="Plugin\SoundFiles.cs" />
@@ -52,6 +58,7 @@
     <Compile Include="..\Entwine\Deform\HeldCheck.cs" Link="Plugin\HeldCheck.cs" />
     <Compile Include="..\Entwine\Deform\Intimate.cs" Link="Plugin\Intimate.cs" />
     <Compile Include="..\Entwine\Deform\Expressions.cs" Link="Plugin\Expressions.cs" />
+    <Compile Include="..\Entwine\Deform\Sway.cs" Link="Plugin\Sway.cs" />
     <Compile Include="..\Entwine\Deform\MouthFace.cs" Link="Plugin\MouthFace.cs" />
     <Compile Include="..\Entwine\Deform\HeadMeets.cs" Link="Plugin\HeadMeets.cs" />
     <Compile Include="..\Entwine\Deform\SceneFile.cs" Link="Plugin\SceneFile.cs" />
@@ -64,6 +71,7 @@
     <Compile Include="..\Entwine\Intimate\ClimaxPlan.cs" Link="Plugin\ClimaxPlan.cs" />
     <Compile Include="..\Entwine\Windows\IntimateView.cs" Link="Plugin\IntimateView.cs" />
     <Compile Include="..\Entwine\Windows\ToolsView.cs" Link="Plugin\ToolsView.cs" />
+    <Compile Include="..\Entwine\Windows\MainMenu.cs" Link="Plugin\MainMenu.cs" />
     <Compile Include="..\Entwine\Windows\LineUpView.cs" Link="Plugin\LineUpView.cs" />
     <Compile Include="..\Entwine\Deform\LineUp.cs" Link="Plugin\LineUp.cs" />
     <Compile Include="..\Entwine\Deform\ToolsWire.cs" Link="Plugin\ToolsWire.cs" />
@@ -100,6 +108,7 @@
     <Compile Include="..\Entwine\Toys\ToyMapping.cs" Link="Plugin\ToyMapping.cs" />
     <Compile Include="..\Entwine\Toys\ToyLink.cs" Link="Plugin\ToyLink.cs" />
     <Compile Include="..\Entwine\Companions\CompanionData.cs" Link="Plugin\CompanionData.cs" />
+    <Compile Include="..\Entwine\Companions\CompanionCommand.cs" Link="Plugin\CompanionCommand.cs" />
     <Compile Include="..\Entwine\Companions\Steering.cs" Link="Plugin\Steering.cs" />
     <Compile Include="..\Entwine\Companions\EmoteBook.cs" Link="Plugin\EmoteBook.cs" />
     <Compile Include="..\Entwine\Companions\LookPlan.cs" Link="Plugin\LookPlan.cs" />
@@ -115,11 +124,14 @@
     <Compile Include="..\Entwine\Deform\LinkEngine.Companion.cs" Link="Plugin\LinkEngine.Companion.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Pairing.cs" Link="Plugin\LinkEngine.Pairing.cs" />
     <Compile Include="..\Entwine\Changelog.cs" Link="Plugin\Changelog.cs" />
+    <Compile Include="..\Entwine\Contributors.cs" Link="Plugin\Contributors.cs" />
     <Compile Include="..\Entwine\Faults.cs" Link="Plugin\Faults.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- "What's new" as the plugin carries it, and the plugin's project file, to check that the newest entry is the version being built. -->
     <EmbeddedResource Include="..\Entwine\changelog.json" LogicalName="Entwine.changelog.json" Link="Plugin\changelog.json" />
+    <EmbeddedResource Include="..\Entwine\contributors.json" LogicalName="Entwine.contributors.json" Link="Plugin\contributors.json" />
+    <EmbeddedResource Include="..\Entwine\SoundPack\*" LogicalName="Entwine.SoundPack.%(Filename)%(Extension)" Link="Plugin\SoundPack\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\Entwine\Entwine.csproj" LogicalName="Entwine.csproj" Link="Plugin\Entwine.csproj" />
     <EmbeddedResource Include="..\Entwine\**\*.cs" Exclude="..\Entwine\obj\**;..\Entwine\bin\**" LogicalName="source/%(RecursiveDir)%(Filename)%(Extension)" Link="Source\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

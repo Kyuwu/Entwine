@@ -21,6 +21,9 @@ internal sealed class LineUpView
     /// <summary> Only this screen can draw it: a companion, somebody without Entwine, or a pair whose Entwine does not know it. </summary>
     public bool Alone { get; set; }
 
+    /// <summary> One of the user's own companions: drawn on this screen, and on their pairs' screens where those show the user's companions. </summary>
+    public bool Companion { get; set; }
+
     /// <summary> Neither: a pair whose screen has said nothing yet. </summary>
     public bool Maybe => !Both && !Alone;
 
@@ -39,6 +42,33 @@ internal sealed class LineUpView
     public Action<LineUpAxis, int, bool>? Nudge { get; set; }
 
     public Action? Reset { get; set; }
+
+    /// <summary> The user's own character is the one drawn on the partner's spot, on both screens; false: the partner is drawn on the user's. </summary>
+    public bool MoveMe { get; set; }
+
+    /// <summary> Who is drawn on the other's spot: true for the user. </summary>
+    public Action<bool>? Mover { get; set; }
+
+    /// <summary> Straight to a spot, dragged or typed; true once the drag or the typing is done. </summary>
+    public Action<LineUpOffset, bool>? Place { get; set; }
+
+    /// <summary> How a row's value is typed and shown in a box: centimetres, or degrees. </summary>
+    public static float Shown(LineUpAxis axis, float value) => axis == LineUpAxis.Turn ? LineUpOffset.Wrap(value) : value * 100f;
+
+    /// <summary> A typed number back as the row keeps it. </summary>
+    public static float FromShown(LineUpAxis axis, float typed) => axis == LineUpAxis.Turn ? LineUpOffset.Wrap(typed) : typed / 100f;
+
+    /// <summary> How far one pixel of a drag moves a row: a millimetre, or half a degree; Shift five times that. </summary>
+    public static float PerPixel(LineUpAxis axis, bool big) => (axis == LineUpAxis.Turn ? 0.5f : 0.001f) * (big ? 5f : 1f);
+
+    /// <summary> The tooltip of a row's value. </summary>
+    public static string ValueTip(LineUpAxis axis) => axis switch
+    {
+        LineUpAxis.Turn => "Drag left or right to turn them, Shift for faster. Double-click to type degrees (+ is left). Right-click: straight.",
+        LineUpAxis.Up => "Drag left or right to move them, Shift for faster. Double-click to type centimetres (+ is up). Right-click: level.",
+        LineUpAxis.Right => "Drag left or right to move them, Shift for faster. Double-click to type centimetres (+ is right). Right-click: 0.",
+        _ => "Drag left or right to move them, Shift for faster. Double-click to type centimetres (+ is ahead). Right-click: 0.",
+    };
 
     /// <summary> The four rows, in the order they show. </summary>
     public static readonly LineUpAxis[] Rows = [LineUpAxis.Forward, LineUpAxis.Right, LineUpAxis.Up, LineUpAxis.Turn];
@@ -93,7 +123,17 @@ internal sealed class LineUpView
     }
 
     /// <summary> The words at the left of the last nudge row: which screens draw it, once that is known; nothing while it is not (the tooltips say it then). </summary>
-    public string Reach() => !May && !On ? "Both need to be drawn" : Both ? "Both screens" : Alone ? "Only your screen" : string.Empty;
+    public string Reach() => !May && !On ? "Both need to be drawn" : Companion ? "Your pairs see it too" : Both ? "Both screens" : Alone ? "Only your screen" : string.Empty;
+
+    /// <summary> The tooltip of the choice of who moves. </summary>
+    public string MoverTip(bool me)
+    {
+        var who = Partner.Length > 0 ? Partner : "them";
+        var screens = Both ? " Their screen shows the same." : Alone ? " Only on your screen." : $" {ToolsView.ReachMaybe}";
+        return me
+            ? $"You are drawn on {who}'s spot, as they stand. Your camera and name stay where you really are.{screens}"
+            : $"{who} is drawn on your spot, as you stand.{screens}";
+    }
 
     /// <summary> The tooltip of the button itself. </summary>
     public string ButtonTip()
@@ -102,7 +142,9 @@ internal sealed class LineUpView
         if (!May)
             return WhyNot.Length > 0 ? WhyNot : "Both of you need to be drawn.";
         if (On)
-            return Both ? "Lined up on both screens. Click to let go." : Alone ? "Lined up only on your screen. Click to let go." : $"Lined up. Click to let go.\n{ToolsView.ReachMaybe}";
+            return Companion ? "Lined up. Your pairs see it there too. Click to let go." : Both ? "Lined up on both screens. Click to let go." : Alone ? "Lined up only on your screen. Click to let go." : $"Lined up. Click to let go.\n{ToolsView.ReachMaybe}";
+        if (Companion)
+            return $"Puts {who} on your spot, facing your way. Your pairs see it there too.";
         var also = Both ? "Their screen draws you on theirs." : Alone ? "Only on your screen." : ToolsView.ReachMaybe;
         return $"Draws {who} on your spot, facing your way. Nobody really moves.\n{also}";
     }

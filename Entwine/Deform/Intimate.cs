@@ -32,6 +32,7 @@ internal sealed partial class LinkEngine
         var expression = Expressions.Find(member.Setup.Expression);
         var faceWant = !adult || member.InEmote || expression == null ? 0f
             : Math.Clamp(DeformMath.SmoothStep(0f, 0.8f, react.Entered) + 0.35f * react.Knock, 0f, 1f);
+        SettleHeldFace(member, dt);
         var faceTime = member.InEmote ? MathF.Max(blendTime, ReactForEmote) : faceWant > react.Face ? FaceRise : FaceFall;
         react.Face = DeformMath.Ease(react.Face, faceWant, ref react.FaceVelocity, dt, faceTime);
 
@@ -66,6 +67,31 @@ internal sealed partial class LinkEngine
         }
     }
 
+    /// <summary> How long the face a character keeps on takes to come and to go. </summary>
+    private const float HeldRise = 0.35f, HeldFall = 0.3f;
+
+    /// <summary> The face a character keeps on: eased in, and out again before another one comes. </summary>
+    private void SettleHeldFace(Member member, float dt)
+    {
+        var react = member.React;
+        var asked = stepOn ? Expressions.Find(member.Setup.HeldFace) : null;
+        if (asked is { Adult: true } && (!AllowAdult || member.NoAdult))
+            asked = null;
+
+        var id = asked?.Id ?? string.Empty;
+        if (react.HeldShown != id && react.Held <= 0.02f)
+        {
+            (react.HeldShown, react.Held, react.HeldVelocity) = (id, 0f, 0f);
+            if (asked != null)
+                Note?.Invoke($"{member.Label} keeps a face on: {asked.Label} at {Math.Clamp(member.Setup.HeldFaceStrength, 0f, CharacterSetup.MaxFaceStrength) * 100f:F0} %");
+        }
+
+        var want = id.Length > 0 && react.HeldShown == id ? Math.Clamp(member.Setup.HeldFaceStrength, 0f, CharacterSetup.MaxFaceStrength) : 0f;
+        react.Held = DeformMath.Ease(react.Held, want, ref react.HeldVelocity, dt, want > react.Held ? HeldRise : HeldFall);
+        if (want <= 0f && react.Held < 1e-3f)
+            react.Held = react.HeldVelocity = 0f;
+    }
+
     /// <summary> The face's own bones as the chosen expression has them, as far as it shows. </summary>
     private static bool WriteFace(Member member, PoseEditor editor, in BodyFrame body)
     {
@@ -74,10 +100,16 @@ internal sealed partial class LinkEngine
         var moved = false;
 
         var mouth = 1f - MouthShown(member);
-        if (Expressions.Find(member.Setup.Expression) is { } expression && member.React.Face * (1f - peak) > 1e-4f)
-            moved |= WriteExpression(editor, face, expression, member.React.Face * (1f - peak), mouth);
+        var entered = Math.Clamp(member.React.Face, 0f, 1f);
+        var kept = member.React.Held * (1f - peak) * (1f - entered);
+        if (kept > 1e-4f && Expressions.Find(member.React.HeldShown) is { } held)
+            moved |= WriteExpression(editor, face, held, kept, mouth);
 
-        var pleased = member.React.Pleased * (1f - peak) * (1f - Math.Clamp(member.React.Face, 0f, 1f));
+        var strength = Math.Clamp(member.Setup.ExpressionStrength, 0f, CharacterSetup.MaxFaceStrength);
+        if (Expressions.Find(member.Setup.Expression) is { } expression && member.React.Face * strength * (1f - peak) > 1e-4f)
+            moved |= WriteExpression(editor, face, expression, member.React.Face * strength * (1f - peak), mouth);
+
+        var pleased = member.React.Pleased * (1f - peak) * (1f - entered) * (1f - Math.Clamp(member.React.Held, 0f, 1f));
         if (pleased > 1e-4f && Expressions.Find(Expressions.Pleased) is { } smile)
             moved |= WriteExpression(editor, face, smile, pleased, mouth);
 
@@ -121,11 +153,13 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> One face bone, with what hangs on it: moved and turned in the face's own directions, the right side mirrored. </summary>
-    private static bool FaceBone(PoseEditor editor, in BodyFrame face, string name, in FaceMove move, float level, float mirror)
+    private static bool FaceBone(PoseEditor editor, in BodyFrame face, string name, in FaceMove move, float shown, float mirror)
     {
         var bone = editor.Find(name);
         if (!bone.Valid || !editor.TryGet(bone, out var now))
             return false;
+
+        var level = move.At(shown);
 
         var offset = (face.Side * (move.Move.X * mirror) + face.Up * move.Move.Y + face.Front * move.Move.Z) * level;
         var turn = Quaternion.Identity;

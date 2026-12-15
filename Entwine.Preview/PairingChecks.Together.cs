@@ -165,7 +165,7 @@ internal static partial class PairingChecks
         var after = Since(before);
         Check($"together, two screens: intimate mode ends on both; both stay lined up, and the boxes carry the line-up's record alone (boxes {KindsOf(after)})",
             ended && ta.LineUpWith("Mira Sol") is { On: true } && tm.LineUpWith("Aria Vale") is { On: true } && after.Count > 0 && after.All(box => box.Length == 1 && box[0].Kind == LineUpWire.Kind && box[0].Clean));
-        Check($"together, two screens: neither plugin wrote its own user's clock ({loopsA.Bodies[ariaOwn].Writes}, {loopsM.Bodies[miraOwn].Writes}), nor drew its own user anywhere else ({two.AriaHers.Editor.DrawnAtCount}, {two.MiraHers.Editor.DrawnAtCount})",
-            loopsA.Bodies[ariaOwn].Writes == 0 && loopsM.Bodies[miraOwn].Writes == 0 && two.AriaHers.Editor.DrawnAtCount == 0 && two.MiraHers.Editor.DrawnAtCount == 0);
+        Check($"together, two screens: neither plugin wrote its own user's clock ({loopsA.Bodies[ariaOwn].Writes}, {loopsM.Bodies[miraOwn].Writes}), and both screens drew the same one on the other's spot: Mira, who Aria lined up (Aria's own {two.AriaHers.Editor.DrawnAtCount} and on Mira's screen {two.MiraAria.Editor.DrawnAtCount}; Mira on Aria's screen {two.AriaMira.Editor.DrawnAtCount}, her own on hers {two.MiraHers.Editor.DrawnAtCount})",
+            loopsA.Bodies[ariaOwn].Writes == 0 && loopsM.Bodies[miraOwn].Writes == 0 && two.AriaHers.Editor.DrawnAtCount == 0 && two.MiraAria.Editor.DrawnAtCount == 0 && two.AriaMira.Editor.DrawnAtCount > 0 && two.MiraHers.Editor.DrawnAtCount > 0);
     }
 }

@@ -8,7 +8,7 @@ using Dalamud.Interface.Windowing;
 
 namespace Entwine.Windows;
 
-/// <summary> What is new: every version of Entwine, the newest first, each one a line that folds open to what it brought. </summary>
+/// <summary> What is new: every version of Entwine, the newest first, each one a line that folds open to what it brought. A second tab thanks the people whose work is in Entwine. </summary>
 internal sealed class ChangelogWindow : Window
 {
     private const float Width = 680f;
@@ -30,6 +30,15 @@ internal sealed class ChangelogWindow : Window
 
     /// <summary> How many versions, from the newest down, were new to the user when the window opened. </summary>
     private int unseen;
+
+    private static readonly string[] TabNames = ["What's new", "Contributors"];
+    private static readonly FontAwesomeIcon[] TabIcons = [FontAwesomeIcon.Star, FontAwesomeIcon.Heart];
+
+    /// <summary> The tab shown: 0 for the versions, 1 for the contributors. </summary>
+    private int tab;
+
+    /// <summary> For the offline checks: the names the Contributors tab last drew. </summary>
+    internal static readonly List<string> ContributorsSeen = [];
 
     private string lead = string.Empty;
     private string running = string.Empty;
@@ -97,6 +106,7 @@ internal sealed class ChangelogWindow : Window
                 open.Add(all[i].Number);
         }
 
+        tab = 0;
         placeNext = true;
         toTop = true;
         IsOpen = true;
@@ -136,6 +146,15 @@ internal sealed class ChangelogWindow : Window
     {
         var all = Changelog.Versions;
         DrawHeader();
+        if (Contributors.Groups.Count > 0)
+        {
+            tab = Ui.Segmented("tabs", tab, TabNames, TabIcons);
+            ImGui.Dummy(new Vector2(0f, 2f * S));
+        }
+        else
+        {
+            tab = 0;
+        }
 
         var button = ImGui.GetTextLineHeight() + 18f * S;
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
@@ -149,7 +168,11 @@ internal sealed class ChangelogWindow : Window
                 ImGui.SetScrollY(0f);
             }
 
-            if (all.Count == 0)
+            if (tab == 1)
+            {
+                DrawContributors(ImGui.GetContentRegionAvail().X - (ImGui.GetScrollMaxY() > 0f ? 6f * S : 0f));
+            }
+            else if (all.Count == 0)
             {
                 Ui.Wrapped("The list of changes couldn't be read. See github.com/Kyuwu/Entwine, under Releases.");
             }
@@ -321,6 +344,75 @@ internal sealed class ChangelogWindow : Window
                 ImGui.TextUnformatted(item);
                 ImGui.PopTextWrapPos();
             }
+        }
+    }
+
+    /// <summary> The people whose work is in Entwine: each kind under its title, each person a line with what is theirs and a way to them. </summary>
+    private static void DrawContributors(float width)
+    {
+        ContributorsSeen.Clear();
+        var list = ImGui.GetWindowDrawList();
+        var line = ImGui.GetTextLineHeight();
+        var groups = Contributors.Groups;
+
+        ImGui.Dummy(new Vector2(0f, 2f * S));
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
+        ImGui.TextColored(Theme.Muted, "Entwine uses work these people made and shared. Thank you!");
+        ImGui.PopTextWrapPos();
+        ImGui.Dummy(new Vector2(0f, 4f * S));
+
+        var nameWidth = 0f;
+        foreach (var group in groups)
+        {
+            foreach (var person in group.People)
+                nameWidth = MathF.Max(nameWidth, ImGui.CalcTextSize(person.Name).X);
+        }
+
+        for (var g = 0; g < groups.Count; g++)
+        {
+            var accent = Theme.Blend(groups.Count > 1 ? g / (groups.Count - 1f) : 0f);
+            if (g > 0)
+                ImGui.Dummy(new Vector2(0f, 6f * S));
+
+            var min = ImGui.GetCursorScreenPos();
+            var strip = line + 8f * S;
+            list.AddRectFilled(min, min + new Vector2(width, strip), Theme.U32(Theme.Raised, 0.6f), 6f * S);
+            list.AddRectFilled(min + new Vector2(0f, 4f * S), min + new Vector2(3f * S, strip - 4f * S), Theme.U32(accent), 2f * S);
+            list.AddText(new Vector2(min.X + 12f * S, MathF.Round(min.Y + (strip - line) * 0.5f)), Theme.U32(accent), groups[g].Title);
+            ImGui.Dummy(new Vector2(width, strip));
+
+            ImGui.PushID(groups[g].Title);
+            foreach (var person in groups[g].People)
+            {
+                ContributorsSeen.Add(person.Name);
+                ImGui.PushID(person.Name);
+                var at = ImGui.GetCursorScreenPos();
+                var row = ImGui.GetFrameHeight();
+                var frame = ImGui.GetFrameHeight();
+                var linked = person.Link.Length > 0;
+                var right = at.X + width - (linked ? frame + 4f * S : 0f);
+                var top = MathF.Round(at.Y + (row - line) * 0.5f);
+
+                Ui.IconAt(list, FontAwesomeIcon.Heart, new Vector2(at.X + 14f * S, at.Y + row * 0.5f), Theme.U32(accent, 0.85f));
+                var x = at.X + 28f * S;
+                list.AddText(new Vector2(x, top), Theme.U32(Theme.Text), person.Name);
+                x += nameWidth + 16f * S;
+                if (person.For.Length > 0)
+                    list.AddText(new Vector2(x, top), Theme.U32(Theme.Muted), Ui.Fit(person.For, right - x - 6f * S));
+
+                if (linked)
+                {
+                    ImGui.SetCursorScreenPos(new Vector2(right, at.Y));
+                    if (Ui.IconButton("link", FontAwesomeIcon.ExternalLinkAlt, $"Opens {person.Link} in your browser."))
+                        SettingsWindow.Open(person.Link);
+                }
+
+                ImGui.SetCursorScreenPos(at);
+                ImGui.Dummy(new Vector2(width, row));
+                ImGui.PopID();
+            }
+
+            ImGui.PopID();
         }
     }
 

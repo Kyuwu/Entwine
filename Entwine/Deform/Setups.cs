@@ -331,8 +331,32 @@ public class CharacterSetup
     /// <summary> How much it moves: 1 is usual, 0 not at all. </summary>
     public float ReactStrength { get; set; } = 1f;
 
+    /// <summary> The soft parts of this body move with its own motion: walking, jumping, dancing. </summary>
+    public bool Sway { get; set; }
+
+    /// <summary> How much each part moves with the body: 1 is usual, 0 not at all. The chest is 0 to begin with, as the game moves it already. </summary>
+    public float SwayChest { get; set; }
+    public float SwayButt { get; set; } = 1f;
+    public float SwayThighs { get; set; } = 1f;
+    public float SwayBelly { get; set; } = 1f;
+
+    /// <summary> How they move: firm, soft or heavy. </summary>
+    public SwayFeel SwayFeel { get; set; } = SwayFeel.Soft;
+
     /// <summary> The face this character makes while something is in it (see <see cref="Expressions"/>): none to begin with. </summary>
     public string Expression { get; set; } = string.Empty;
+
+    /// <summary> How much of that face shows: 1 is usual. </summary>
+    public float ExpressionStrength { get; set; } = 1f;
+
+    /// <summary> A face this character keeps on whatever happens (see <see cref="Expressions"/>): none to begin with. </summary>
+    public string HeldFace { get; set; } = string.Empty;
+
+    /// <summary> How much of the kept face shows: 1 is usual. </summary>
+    public float HeldFaceStrength { get; set; } = 1f;
+
+    /// <summary> How fast this character plays its looping animations: 1 is the game's own. Pairs play it at this speed too. </summary>
+    public float AnimSpeed { get; set; } = 1f;
 
     /// <summary> This character trembles a little while something is in it, and while a hand is at one of its places for adults. </summary>
     public bool Excited { get; set; }
@@ -415,7 +439,17 @@ public class CharacterSetup
 
         Give = Range(Give, 0f, 1.5f, 1f);
         ReactStrength = Range(ReactStrength, 0f, MaxReactStrength, 1f);
+        SwayChest = Range(SwayChest, 0f, MaxSway, 0f);
+        SwayButt = Range(SwayButt, 0f, MaxSway, 1f);
+        SwayThighs = Range(SwayThighs, 0f, MaxSway, 1f);
+        SwayBelly = Range(SwayBelly, 0f, MaxSway, 1f);
+        if (!Enum.IsDefined(SwayFeel))
+            SwayFeel = SwayFeel.Soft;
         Expression = Expressions.Known(Expression) ? Expression : string.Empty;
+        ExpressionStrength = Range(ExpressionStrength, 0f, MaxFaceStrength, 1f);
+        HeldFace = Expressions.Known(HeldFace) ? HeldFace : string.Empty;
+        HeldFaceStrength = Range(HeldFaceStrength, 0f, MaxFaceStrength, 1f);
+        AnimSpeed = Range(AnimSpeed, MinAnimSpeed, MaxAnimSpeed, 1f);
         ExcitedStrength = Range(ExcitedStrength, 0f, MaxExcitedStrength, 1f);
         ClimaxStrength = Range(ClimaxStrength, 0f, MaxClimaxStrength, 1f);
 
@@ -517,6 +551,15 @@ public class CharacterSetup
 
     /// <summary> The most a body's part in the climax may be turned up to. </summary>
     public const float MaxClimaxStrength = 2f;
+
+    /// <summary> How much a soft part may move with the body at the most. </summary>
+    public const float MaxSway = 2f;
+
+    /// <summary> How much of a face may show at the most. </summary>
+    public const float MaxFaceStrength = 1.5f;
+
+    /// <summary> The slowest and the fastest a character's animations may be set to play. </summary>
+    public const float MinAnimSpeed = 0.4f, MaxAnimSpeed = 1.7f;
 
     private static Vector3 Spot(Vector3 offset)
         => new(Range(offset.X, -SpotLimit, SpotLimit, 0f), Range(offset.Y, -SpotLimit, SpotLimit, 0f), Range(offset.Z, -SpotLimit, SpotLimit, 0f));

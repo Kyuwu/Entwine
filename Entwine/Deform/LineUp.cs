@@ -98,6 +98,15 @@ internal readonly record struct LineUpOffset(float Forward, float Right, float U
     public override string ToString()
         => FormattableString.Invariant($"ahead {Forward:0.###} m, right {Right:0.###} m, up {Up:0.###} m, turned {Turn:0.##} deg left");
 
+    /// <summary> The same with one axis set to a value. </summary>
+    public LineUpOffset With(LineUpAxis axis, float value) => axis switch
+    {
+        LineUpAxis.Forward => this with { Forward = value },
+        LineUpAxis.Right => this with { Right = value },
+        LineUpAxis.Up => this with { Up = value },
+        _ => this with { Turn = Wrap(value) },
+    };
+
     /// <summary> The value of one axis. </summary>
     public float Of(LineUpAxis axis) => axis switch
     {
@@ -218,7 +227,7 @@ internal static class LineUpMath
 }
 
 /// <summary> What the line-up shares with a paired partner: one record (see <see cref="LineUpWire"/>). </summary>
-internal readonly record struct LineUpShared(ushort Rev, bool On, LineUpOffset Offset, bool InSenderFrame, uint Heard = 0, uint From = 0, bool HeardYou = false);
+internal readonly record struct LineUpShared(ushort Rev, bool On, LineUpOffset Offset, bool InSenderFrame, uint Heard = 0, uint From = 0, bool HeardYou = false, bool SenderMoves = false);
 
 /// <summary> What the line-up saw this frame, for its rules of when it ends by itself. </summary>
 internal readonly record struct LineUpSeen(bool Drawn, Vector3 UserPlace, Vector3 PartnerPlace, bool PartnerMoves = true, bool Gone = false);
@@ -251,6 +260,9 @@ internal sealed class LineUpState
 
     /// <summary> True when <see cref="Offset"/> is in this screen's own frame. </summary>
     public bool Mine { get; private set; } = true;
+
+    /// <summary> True when the user's own character is the one drawn on the other's spot; false when the partner is. Both screens move the same one. </summary>
+    public bool MoveSelf { get; private set; }
 
     public ushort Rev { get; private set; }
 
@@ -318,6 +330,33 @@ internal sealed class LineUpState
         return true;
     }
 
+    /// <summary> Straight to a spot, as this screen sees it: dragged or typed. </summary>
+    public bool Place(LineUpOffset view)
+    {
+        if (!view.IsFinite)
+            return false;
+
+        var next = view.Clamped().Quantized();
+        if (next == View && Mine)
+            return false;
+
+        Offset = next;
+        Mine = true;
+        Changed();
+        return true;
+    }
+
+    /// <summary> Who is drawn on the other's spot: the user's own character, or the partner. </summary>
+    public bool SetMover(bool self)
+    {
+        if (self == MoveSelf)
+            return false;
+
+        MoveSelf = self;
+        Changed();
+        return true;
+    }
+
     /// <summary> Back to the same spot, facing the same way. </summary>
     public bool Reset()
     {
@@ -338,7 +377,7 @@ internal sealed class LineUpState
     }
 
     /// <summary> What to tell the partner right now. </summary>
-    public LineUpShared Share() => new(Rev, On, Offset, Mine, Heard);
+    public LineUpShared Share() => new(Rev, On, Offset, Mine, Heard, SenderMoves: MoveSelf);
 
     /// <summary> True when the partner's number was counted apart from this screen's, so it says nothing of which change came later. </summary>
     public bool CountedApart(in LineUpShared theirs) => theirs.From != 0 && theirs.From != Heard && !theirs.HeardYou;
@@ -355,7 +394,8 @@ internal sealed class LineUpState
             Heard = theirs.From;
 
         var mine = !theirs.InSenderFrame;
-        var same = theirs.On == On && theirs.Offset == Offset && mine == Mine;
+        var self = !theirs.SenderMoves;
+        var same = theirs.On == On && theirs.Offset == Offset && mine == Mine && self == MoveSelf;
         var rev = theirs.Rev;
         if (apart && Touched)
         {
@@ -388,6 +428,7 @@ internal sealed class LineUpState
         On = theirs.On;
         Offset = theirs.Offset.Clamped();
         Mine = mine;
+        MoveSelf = self;
         Touched = true;
         return !same;
     }
@@ -499,13 +540,13 @@ internal static class LineUpWire
 
     public const int Bytes = 30;
 
-    private const byte OnFlag = 1, SenderFrameFlag = 2;
+    private const byte OnFlag = 1, SenderFrameFlag = 2, SenderMovesFlag = 4;
 
     public static void Write(Span<byte> record, in LineUpShared shared)
     {
         record[..Bytes].Clear();
         record[4] = Kind;
-        record[5] = (byte)((shared.On ? OnFlag : 0) | (shared.InSenderFrame ? SenderFrameFlag : 0));
+        record[5] = (byte)((shared.On ? OnFlag : 0) | (shared.InSenderFrame ? SenderFrameFlag : 0) | (shared.SenderMoves ? SenderMovesFlag : 0));
         BinaryPrimitives.WriteUInt16LittleEndian(record[6..], shared.Rev);
         var offset = shared.Offset.Clamped();
         BinaryPrimitives.WriteInt16LittleEndian(record[8..], Short(offset.Forward, LineUpOffset.PerMetre));
@@ -534,7 +575,7 @@ internal static class LineUpWire
         var flags = record[5];
         var offset = new LineUpOffset(forward / LineUpOffset.PerMetre, right / LineUpOffset.PerMetre, up / LineUpOffset.PerMetre, turn / LineUpOffset.PerDegree);
         shared = new LineUpShared(BinaryPrimitives.ReadUInt16LittleEndian(record[6..]), (flags & OnFlag) != 0, offset, (flags & SenderFrameFlag) != 0,
-            BinaryPrimitives.ReadUInt32LittleEndian(record[16..]));
+            BinaryPrimitives.ReadUInt32LittleEndian(record[16..]), SenderMoves: (flags & SenderMovesFlag) != 0);
         return true;
     }
 

@@ -39,7 +39,7 @@ internal static partial class Shots
 
         var seen = new Dictionary<string, List<(string Label, string[]? Choices)>>();
         var main = new MainWindow(game.Plugin);
-        foreach (var tab in Enum.GetValues<MainWindow.Tab>())
+        foreach (var tab in OwnTabs)
         {
             main.Show(tab);
             seen[$"main window, {tab}"] = RowsOf(main, new Vector2(900, 2600));

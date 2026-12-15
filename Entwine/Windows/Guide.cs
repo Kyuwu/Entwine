@@ -88,7 +88,7 @@ internal static class GuideMarks
     }
 }
 
-/// <summary> A short guide in eight steps: what Entwine does, pairing with a friend. </summary>
+/// <summary> A short guide, step by step: what Entwine does, pairing with a friend, touch, companions, and making the window one's own. It ends at the switch for adult content; with that on, it goes on through what is for adults. </summary>
 internal sealed class GuideWindow : Window
 {
     /// <summary> One thing a step checks: what it says once done, what it says until then. </summary>
@@ -122,10 +122,16 @@ internal sealed class GuideWindow : Window
             GuideMarks.ScrollTo("mine-touch");
         }
 
+        void ShowSounds()
+        {
+            showMain(MainWindow.Tab.Intimate);
+            GuideMarks.ScrollTo("intimate-sounds");
+        }
+
         steps =
         [
             new(FontAwesomeIcon.Heart, "Welcome to Entwine",
-                () => "Characters that really touch: hands that hold, a hand on a shoulder, hugs. This takes a minute.",
+                () => "Characters that really touch: hands that hold, a hand on a shoulder, hugs, and companions of your own. This takes two minutes.",
                 [], null, null,
                 "It all runs on your computer. Nothing is sent until you turn on pairing."),
 
@@ -160,6 +166,20 @@ internal sealed class GuideWindow : Window
                 () => "Press the pointing-hand button on the Placed hand row, then drag a pink handle onto a blue ring on someone. The hand stays there until you lift it.",
                 ["touch-place"], ShowTouch, PlacedChecks),
 
+            new(FontAwesomeIcon.Walking, "Companions",
+                () => "On Companions, press New for a character of your own. It follows you, holds your hand and sits where you sit, and you can touch it like anyone else. "
+                      + "Its parts are under My character: pick it in the Setting up bar at the top.",
+                ["companions-new"], () => showMain(MainWindow.Tab.Companions), () =>
+                [
+                    new(Words.Count(Config.Companions?.Count ?? 0, "companion") + " made", "No companion yet", Config.Companions is { Count: > 0 }),
+                ],
+                "Your pairs see your companions. They work in GPose too."),
+
+            new(FontAwesomeIcon.Bars, "Make it yours",
+                () => "Settings, Main menu picks which tabs the main window shows, and in which order. Pages of the settings can be tabs too, so one window is enough in GPose. "
+                      + "Settings, Keys has every key Entwine uses.",
+                ["menu-tabs"], () => showSettings(SettingsWindow.Page.Menu), null),
+
             new(FontAwesomeIcon.PepperHot, "One more thing... for grown-ups",
                 AdultText,
                 ["adult-switch"], () => showSettings(SettingsWindow.Page.General), () =>
@@ -167,15 +187,80 @@ internal sealed class GuideWindow : Window
                     new("Adult content is on. Have fun, be nice", "Adult content is off: wholesome mode", Config.AdultContent),
                 ],
                 "Off is fine: hands, pets and hugs stay, and nothing adult goes to your pairs."),
+
+            new(FontAwesomeIcon.PuzzlePiece, "Adult parts",
+                () => "My character has more rows now: penis, vagina, anus, mouth and tongue. Switch on what your character has. "
+                      + "When two characters are close and facing right, parts find each other and go in by themselves.",
+                ["mine-parts"], () => showMain(MainWindow.Tab.Mine), PartsChecks,
+                "The sliders button on a row moves a part until it sits right on your body."),
+
+            new(FontAwesomeIcon.HandSparkles, "Touch, for adults",
+                () => "Pet and hold reaches adult places too, with hands or feet: a hand closes round a penis, fingers go on a crotch. "
+                      + "NSFW places, under Where others may touch me, says whether others may.",
+                ["touch-acts", "touch-places"], ShowTouch, () =>
+                [
+                    new("Pet and hold is on", "Pet and hold is off", Config.ActsEnabled),
+                ]),
+
+            new(FontAwesomeIcon.Fire, "Intimate mode",
+                () => "It starts by itself when something goes in. Its menu sets the pace for you both, and you finish together. "
+                      + "The Intimate tab has what your body does meanwhile: reactions, face, bulge.",
+                ["intimate-mode", "mine-intimate"], () => showMain(MainWindow.Tab.Intimate), () =>
+                [
+                    new("Intimate mode is on", "Intimate mode is off", Config.IntimateMode),
+                ],
+                "A pair shares the pace and the climax with you. The key for the menu is in Settings, Keys."),
+
+            new(FontAwesomeIcon.Crosshairs, "Line up and speed",
+                () => "On the Touch tab, the In step row has two buttons. Sync starts your emotes together. Line up moves one of you onto the other: drag a value, or type it. "
+                      + "Animation speed, under it, sets how fast your emote plays.",
+                ["touch-instep"], ShowTouch, null,
+                "Your pair sees the same spot and the same speed."),
+
+            new(FontAwesomeIcon.VolumeUp, "Sounds",
+                () => "Entwine plays its own sounds: a slide each way, a hit by how fast and how wet it is, a mouth's own, and every pulse of a climax. "
+                      + "The Sounds card sets the volume, how far they carry and what plays.",
+                ["intimate-sounds"], ShowSounds, () =>
+                [
+                    new("Sounds are on", "Sounds are off", Config.IntimateSounds),
+                ],
+                "Only you hear them. Your own sound files work too: the folder button on each row."),
+
+            new(FontAwesomeIcon.Heart, "That's it",
+                () => "Have a toy? Settings, Toys links it through Intiface, and it follows what your character feels. "
+                      + "What's new, in Settings, About, lists every change and thanks the people whose sounds are in Entwine.",
+                [], null, null,
+                "Have fun, be nice."),
         ];
+
+        for (var i = 0; i < steps.Length; i++)
+        {
+            if (steps[i].Marks is ["adult-switch"])
+                gate = i;
+        }
     }
+
+    /// <summary> The step with the switch for adult content: the guide ends there while it is off. </summary>
+    private readonly int gate;
+
+    /// <summary> How many steps the guide has right now: up to the switch for adult content, or all of them with it on. </summary>
+    private int Count => Config.AdultContent ? steps.Length : gate + 1;
+
+    /// <summary> For the offline preview's checks: which step has the switch for adult content. </summary>
+    internal int GateStep => gate;
 
     private Configuration Config => plugin.Configuration;
 
-    public int StepCount => steps.Length;
+    /// <summary> How many steps the guide has right now. </summary>
+    public int StepCount => Count;
 
-    /// <summary> For the offline preview's checks: the words of a step as it shows them right now. </summary>
+    /// <summary> For the offline preview's checks: the words and the title of a step as it shows them right now. </summary>
     internal string StepText(int index) => steps[Math.Clamp(index, 0, steps.Length - 1)].Text();
+
+    internal string StepTitle(int index) => steps[Math.Clamp(index, 0, steps.Length - 1)].Title;
+
+    /// <summary> For the offline preview's checks: the step on show. </summary>
+    internal int StepShown => step;
 
     /// <summary> Opens the guide at its first step. </summary>
     public void Start()
@@ -195,7 +280,7 @@ internal sealed class GuideWindow : Window
     /// <summary> Goes to a step, and opens the window that step is about. </summary>
     public void Show(int index)
     {
-        step = Math.Clamp(index, 0, steps.Length - 1);
+        step = Math.Clamp(index, 0, Count - 1);
         shownAt = Environment.TickCount64;
         steps[step].Go?.Invoke();
 
@@ -225,6 +310,8 @@ internal sealed class GuideWindow : Window
     public override void Draw()
     {
         var width = Width * S;
+        if (step >= Count)
+            Show(Count - 1);
         var current = steps[step];
         var now = Environment.TickCount64;
 
@@ -293,8 +380,8 @@ internal sealed class GuideWindow : Window
     /// <summary> A dot for each step, from pink to blue, the steps behind filled in and the one on show glowing. </summary>
     private void DrawProgress(float width, long now)
     {
-        var count = steps.Length;
-        var radius = 6.5f * S;
+        var count = Count;
+        var radius = (count > 12 ? 5.5f : 6.5f) * S;
         var height = 24f * S;
         var min = ImGui.GetCursorScreenPos();
         var list = ImGui.GetWindowDrawList();
@@ -354,7 +441,7 @@ internal sealed class GuideWindow : Window
 
         list.AddCircleFilled(centre, radius, Theme.U32(Theme.Pink, 0.13f), 40);
         list.AddCircleFilled(centre + new Vector2(radius * 0.35f, radius * 0.2f), radius * 0.72f, Theme.U32(Theme.Blue, 0.10f), 40);
-        list.AddCircle(centre, radius, Theme.U32(Theme.Blend(step / (steps.Length - 1f)), 0.6f), 40, 1.5f * S);
+        list.AddCircle(centre, radius, Theme.U32(Theme.Blend(step / (Count - 1f)), 0.6f), 40, 1.5f * S);
         if (step == 0)
             Ui.Rings(list, centre, radius * 0.4f, 2.6f * S);
         else
@@ -362,8 +449,8 @@ internal sealed class GuideWindow : Window
 
         var line = ImGui.GetTextLineHeight();
         var textX = min.X + radius * 2f + 13f * S;
-        var label = $"STEP {step + 1} OF {steps.Length}";
-        list.AddText(new Vector2(textX, centre.Y - line - 1f * S), Theme.U32(Theme.Blend(step / (steps.Length - 1f))), label);
+        var label = $"STEP {step + 1} OF {Count}";
+        list.AddText(new Vector2(textX, centre.Y - line - 1f * S), Theme.U32(Theme.Blend(step / (Count - 1f))), label);
         list.AddText(new Vector2(textX, centre.Y + 1f * S), Theme.U32(Theme.Text), current.Title);
 
         ImGui.SetCursorScreenPos(min);
@@ -448,7 +535,7 @@ internal sealed class GuideWindow : Window
         ImGui.Dummy(new Vector2(width, 4f * S));
 
         var left = ImGui.GetCursorPosX();
-        var last = step == steps.Length - 1;
+        var last = step == Count - 1;
         if (current.Marks.Length > 0 && shown == 0)
         {
             if (Ui.Button("Show me", FontAwesomeIcon.Eye, tooltip: "Opens what this step is about."))
@@ -546,14 +633,15 @@ internal sealed class GuideWindow : Window
             : Config.ActBothKey > 0 ? $"hold {Name(Config.ActBothKey)} and click someone"
             : "press the fist button on that row and click someone";
         var both = Config.ActKey > 0 && Config.ActBothKey > 0 && Config.ActBothKey != Config.ActKey ? $" {Name(Config.ActBothKey)} uses both hands." : string.Empty;
-        return $"Switch on Pet and hold. Then {how} to pet them. Keep the mouse button down to hold, and drag to move your hand.{both}";
+        return $"Switch on Pet and hold. Then {how} to pet them. Keep the mouse button down to hold, and drag to move your hand.{both} Touch with, under it, picks hands, feet or Auto.";
     }
 
     private const string AdultWhere = "You installed a plugin tagged NSFW. If you are 18 or over, the switch is right here. We won't tell anyone.";
-    private const string AdultIntimate = AdultWhere + "\n\nOnce you are in, intimate mode starts by itself. You both set the pace, then finish together.";
+    private const string AdultOff = AdultWhere + "\n\nThe guide ends here while it is off. Switch it on and it goes on with what is for adults.";
+    private const string AdultOn = AdultWhere + "\n\nIt is on: press Next for the adult parts, intimate mode and the sounds.";
 
-    /// <summary> Where the adult switch is; with it on, and intimate mode with it, what that mode does. </summary>
-    private string AdultText() => Config.AdultContent && Config.IntimateMode ? AdultIntimate : AdultWhere;
+    /// <summary> Where the adult switch is, and what the guide does with it off and on. </summary>
+    private string AdultText() => Config.AdultContent ? AdultOn : AdultOff;
 
     private Check[] PetChecks()
     {

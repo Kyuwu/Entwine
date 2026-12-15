@@ -128,8 +128,20 @@ internal static unsafe partial class PairingChecks
         var drawn = scene.OnSpot(0f, out var where);
         Check($"line up, adult content off, no plug, Mira with no setup: drawn on Aria's spot facing her way, her place in the game untouched ({where}); the card says \"{card.Status()}\", the status line \"{card.ToolNote}\"",
             drawn && card.LineUp.On && card.Status() == "lined up with Mira" && card.ToolNote == "Lined up." && card.ToolNoteFresh && !scene.Game.Plugin.Intimate.State.Active);
-        Check($"line up: the user's own body is never drawn anywhere else ({scene.Aria.Editor.DrawnAtCount} times; Mira's {scene.Mira.Editor.DrawnAtCount})",
-            scene.Aria.Editor.DrawnAtCount == 0 && scene.Mira.Editor.DrawnAtCount > 0);
+        Check($"line up: with Mira the one who moves, the user's own body is not drawn anywhere else ({scene.Aria.Editor.DrawnAtCount} times; Mira's {scene.Mira.Editor.DrawnAtCount})",
+            scene.Aria.Editor.DrawnAtCount == 0 && scene.Mira.Editor.DrawnAtCount > 0 && !card.LineUp.MoveMe);
+
+        card.LineUp.Mover!(true);
+        scene.Frames(30);
+        var (ariaThen, miraThen) = (scene.Aria.Editor.DrawnAtCount, scene.Mira.Editor.DrawnAtCount);
+        scene.Frames(10);
+        card = scene.Card();
+        var ariaAt = scene.Mine.WorldNow("n_root");
+        var miraAt = scene.Hers.WorldNow("n_root");
+        Check(FormattableString.Invariant($"line up, \"Who moves: Me\": Aria is drawn on Mira's spot ({Vector3.Distance(ariaAt, LineUpScene.MiraAt) * 100f:F1} cm from where the game has Mira) and Mira stands where the game has her ({Vector3.Distance(miraAt, LineUpScene.MiraAt) * 100f:F1} cm; drawn elsewhere {scene.Mira.Editor.DrawnAtCount - miraThen} times since)"),
+            card.LineUp.MoveMe && scene.Aria.Editor.DrawnAtCount > ariaThen && scene.Mira.Editor.DrawnAtCount == miraThen && Vector3.Distance(ariaAt, LineUpScene.MiraAt) < 0.002f && Vector3.Distance(miraAt, LineUpScene.MiraAt) < 0.002f);
+        card.LineUp.Mover!(false);
+        scene.Frames(30);
 
         card.LineUp.Nudge!(LineUpAxis.Forward, 1, true);
         scene.Frames(30);
@@ -269,8 +281,8 @@ internal static unsafe partial class PairingChecks
         var asks = (System.Collections.IDictionary)typeof(Entwine.Companions.CompanionService).GetField("lineUpAsks", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(scene.Game.Companions)!;
         var asked = asks.Contains("Lina") ? ((CompanionLineUp Ask, long At))asks["Lina"]! : default;
         card = scene.Card();
-        Check($"line up with a companion: it is asked to stand on Aria's spot ({asked.Ask.Spot}, weight {asked.Ask.Weight:F2}), none of its bones written, only this screen (\"{card.LineUp.Reach()}\")",
-            asked.Ask.Weight == 1f && asked.Ask.Spot.Length() < 1e-4f && scene.Hers.PoseIsUntouched(out _) && card.LineUp.Alone && card.LineUp.Reach() == "Only your screen");
+        Check($"line up with a companion: it is asked to stand on Aria's spot ({asked.Ask.Spot}, weight {asked.Ask.Weight:F2}), none of its bones written, drawn here and told to pairs who see your companions (\"{card.LineUp.Reach()}\")",
+            asked.Ask.Weight == 1f && asked.Ask.Spot.Length() < 1e-4f && scene.Hers.PoseIsUntouched(out _) && card.LineUp.Alone && card.LineUp.Companion && card.LineUp.Reach() == "Your pairs see it too");
     }
 
     /// <summary> Two paired plugins, intimate mode and adult content off, pets and holds off: a press on one screen reaches the other. </summary>
@@ -314,9 +326,10 @@ internal static unsafe partial class PairingChecks
         two.Live(200);
         var miraCard = mira.Plugin.Tools.ViewOf(mira.Plugin.Tools.Who());
         var onAria = two.AriaMira.Character.WorldNow("n_root");
-        var onMira = two.MiraAria.Character.WorldNow("n_root");
-        Check(FormattableString.Invariant($"line up, two screens: Aria presses; Mira's screen lines up too (\"{miraCard.Status()}\", \"{miraCard.ToolNote}\"); Mira drawn on Aria's spot on Aria's screen ({onAria.Z:F3}), Aria on Mira's spot on Mira's ({onMira.Z:F3})"),
-            both && miraCard.LineUp.On && miraCard.Status() == "lined up with Aria" && onAria.Length() < 1e-3f && MathF.Abs(onMira.Z - 1.5f) < 1e-3f);
+        var miraOnHers = two.MiraHers.Character.WorldNow("n_root");
+        var ariaOnMiras = two.MiraAria.Character.WorldNow("n_root");
+        Check(FormattableString.Invariant($"line up, two screens: Aria presses; Mira's screen lines up too (\"{miraCard.Status()}\", \"{miraCard.ToolNote}\"); Mira is the one drawn on Aria's spot on both screens ({onAria.Z:F3} on Aria's, {miraOnHers.Z:F3} on Mira's own), and Aria stays where she is on Mira's ({ariaOnMiras.Z:F3})"),
+            both && miraCard.LineUp.On && miraCard.Status() == "lined up with Aria" && onAria.Length() < 1e-3f && miraOnHers.Length() < 1e-3f && ariaOnMiras.Length() < 1e-3f && miraCard.LineUp.MoveMe);
         var knows = two.Until(() => aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Both && mira.Plugin.Tools.ViewOf(mira.Plugin.Tools.Who()).LineUp.Both, 3000);
         Check($"line up, two screens: once each read a box of the other's, both cards say \"{aria.Plugin.Tools.ViewOf(aria.Plugin.Tools.Who()).LineUp.Reach()}\"", knows);
 

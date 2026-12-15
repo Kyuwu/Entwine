@@ -4,8 +4,8 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary> What the line-up asks of a companion this frame: stand here, facing this way (radians), this far on its way from where it stood. </summary>
-internal readonly record struct CompanionLineUp(Vector3 Spot, float Facing, float Weight);
+/// <summary> What the line-up asks of a companion this frame: stand here, facing this way (radians), this far on its way from where it stood; and the offset from its owner as set, for their pairs. </summary>
+internal readonly record struct CompanionLineUp(Vector3 Spot, float Facing, float Weight, LineUpOffset Offset = default);
 
 /// <summary> Draws partners lined up, once a frame in the render hook, with the deformer's gate held. </summary>
 internal sealed class LineUpDriver
@@ -42,7 +42,8 @@ internal sealed class LineUpDriver
             return false;
         }
 
-        var ready = own is { Ready: true } && partner is { Ready: true } && !ReferenceEquals(own, partner) && !drawn.Contains(partner)
+        var self = state.MoveSelf && !companion;
+        var ready = own is { Ready: true } && partner is { Ready: true } && !ReferenceEquals(own, partner) && !drawn.Contains(self ? own : partner)
                     && Finite(ownPlace) && Finite(partnerPlace);
         Ready = ready;
         var ended = state.Step(new LineUpSeen(ready, ownPlace, partnerPlace, !companion, gone), dt, holdOut && ready);
@@ -55,23 +56,26 @@ internal sealed class LineUpDriver
             if (companion)
             {
                 var (spot, facing) = LineUpMath.CompanionSpot(user, state.Shown);
-                ask = new CompanionLineUp(spot, facing, state.Weight);
+                ask = new CompanionLineUp(spot, facing, state.Weight, state.View);
                 return ended;
             }
 
-            var from = partner!.GameRootPosition;
-            var fromTurn = partner.GameRootRotation;
-            var them = LineUpMath.AnchorOf(from, fromTurn, partnerPlace.Y);
-            var (to, toTurn) = LineUpMath.Target(user, state.Shown, them, from, fromTurn);
+            var mover = self ? own : partner!;
+            var anchor = self ? LineUpMath.AnchorOf(partner!.GameRootPosition, partner.GameRootRotation, partnerPlace.Y) : user;
+            var offset = self ? state.Shown.Inverse() : state.Shown;
+            var from = mover.GameRootPosition;
+            var fromTurn = mover.GameRootRotation;
+            var them = LineUpMath.AnchorOf(from, fromTurn, self ? ownPlace.Y : partnerPlace.Y);
+            var (to, toTurn) = LineUpMath.Target(anchor, offset, them, from, fromTurn);
             var (at, turn) = LineUpMath.Blend(from, fromTurn, to, toTurn, state.Weight);
 
-            if (!partner.DrawAt(at, turn))
+            if (!mover.DrawAt(at, turn))
             {
                 state.EndBy("too far to draw");
                 return true;
             }
 
-            drawn.Add(partner);
+            drawn.Add(mover);
             DrewThisFrame = true;
             DrawnAway = Vector3.Distance(at, from);
         }

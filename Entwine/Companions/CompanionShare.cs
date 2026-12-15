@@ -168,6 +168,12 @@ internal sealed record SharedCompanion
     /// <summary> What it does when petted, as its owner set it. </summary>
     public CompanionReaction Reacts { get; init; } = CompanionReaction.Lean;
 
+    /// <summary> How fast it plays its looping animations, as its owner set it: 1 is the game's own. </summary>
+    public float Speed { get; init; } = 1f;
+
+    /// <summary> Lined up with its owner: where it stands against them, as set; null while it is not. </summary>
+    public LineUpOffset? LineUp { get; init; }
+
     /// <summary> True when both say the same, look included. </summary>
     public bool SameAs(SharedCompanion? other)
         => other != null && this with { Look = null } == other with { Look = null } && (Look == null ? other.Look == null : Look.Same(other.Look));
@@ -196,8 +202,8 @@ internal static class CompanionShare
 
     private const byte CopyFlag = 1, LookFlag = 2, AnchorFlag = 4, MirrorFlag = 8, StandFlag = 16, RestFlag = 32;
 
-    private const byte RestOwnerPart = 1, ExactLookPart = 2;
-    private const int TailMost = 1 + 12 + 11;
+    private const byte RestOwnerPart = 1, ExactLookPart = 2, SpeedPart = 4, LineUpPart = 8;
+    private const int TailMost = 1 + 12 + 11 + 1 + 8;
 
     /// <summary> The look boxes there are per pair and side: one for each companion that can be out. </summary>
     public const int LookSlots = MaxCompanions;
@@ -260,9 +266,11 @@ internal static class CompanionShare
             }
 
             var exact = companion.LookHash != 0 && companion.LookSlot < LookSlots;
-            if (rest || exact)
+            var speed = Entwine.Intimate.HandSpeed.Set(companion.Speed);
+            var lined = companion.LineUp is { IsFinite: true };
+            if (rest || exact || speed || lined)
             {
-                record[r++] = (byte)((rest ? RestOwnerPart : 0) | (exact ? ExactLookPart : 0));
+                record[r++] = (byte)((rest ? RestOwnerPart : 0) | (exact ? ExactLookPart : 0) | (speed ? SpeedPart : 0) | (lined ? LineUpPart : 0));
                 if (rest)
                 {
                     BinaryPrimitives.WriteSingleLittleEndian(record[r..], Round(companion.RestOwnerAt.X, 100f));
@@ -278,6 +286,19 @@ internal static class CompanionShare
                     BinaryPrimitives.WriteUInt16LittleEndian(record[(r + 9)..], companion.LookLength);
                     r += 11;
                 }
+
+                if (speed)
+                    record[r++] = (byte)Math.Clamp((int)MathF.Round(Entwine.Intimate.HandSpeed.Clamp(companion.Speed) * 100f), 0, 255);
+
+                if (lined)
+                {
+                    var offset = companion.LineUp!.Value.Clamped();
+                    BinaryPrimitives.WriteInt16LittleEndian(record[r..], Millimetres(offset.Forward));
+                    BinaryPrimitives.WriteInt16LittleEndian(record[(r + 2)..], Millimetres(offset.Right));
+                    BinaryPrimitives.WriteInt16LittleEndian(record[(r + 4)..], Millimetres(offset.Up));
+                    BinaryPrimitives.WriteInt16LittleEndian(record[(r + 6)..], (short)Math.Clamp((int)MathF.Round(offset.Turn * 100f), short.MinValue, short.MaxValue));
+                    r += 8;
+                }
             }
 
             BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(at), (ushort)r);
@@ -286,6 +307,8 @@ internal static class CompanionShare
 
         return Prefix + Convert.ToBase64String(buffer, 0, at);
     }
+
+    private static short Millimetres(float metres) => (short)Math.Clamp((int)MathF.Round(metres * 1000f), short.MinValue, short.MaxValue);
 
     private static float Round(float value, float per) => float.IsFinite(value) ? MathF.Round(value * per) / per : 0f;
 
@@ -423,6 +446,25 @@ internal static class CompanionShare
                 (lookHash, lookSlot, lookLength) = (0UL, (byte)0, (ushort)0);
         }
 
+        if ((tail & ExactLookPart) != 0)
+            r += 11;
+
+        var speed = 1f;
+        if ((tail & SpeedPart) != 0 && record.Length >= r + 1)
+            speed = Entwine.Intimate.HandSpeed.Clamp(record[r] / 100f);
+        if ((tail & SpeedPart) != 0)
+            r += 1;
+
+        LineUpOffset? lineUp = null;
+        if ((tail & LineUpPart) != 0 && record.Length >= r + 8)
+        {
+            lineUp = new LineUpOffset(
+                BinaryPrimitives.ReadInt16LittleEndian(record[r..]) / 1000f,
+                BinaryPrimitives.ReadInt16LittleEndian(record[(r + 2)..]) / 1000f,
+                BinaryPrimitives.ReadInt16LittleEndian(record[(r + 4)..]) / 1000f,
+                BinaryPrimitives.ReadInt16LittleEndian(record[(r + 6)..]) / 100f).Clamped();
+        }
+
         return new SharedCompanion
         {
             Name = name,
@@ -446,6 +488,8 @@ internal static class CompanionShare
             LookHash = lookHash,
             LookSlot = lookSlot,
             LookLength = lookLength,
+            Speed = speed,
+            LineUp = lineUp,
             Reacts = (flags & (NoReactFlag | EmoteReactFlag)) switch
             {
                 NoReactFlag => CompanionReaction.Off,

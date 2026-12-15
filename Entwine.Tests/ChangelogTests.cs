@@ -19,6 +19,32 @@ internal static class ChangelogTests
     {
         TheFile(t);
         WhenItShows(t);
+        ThePeople(t);
+    }
+
+    /// <summary> The Contributors tab: the list built into the plugin, and what is kept of a list that is not clean. </summary>
+    private static void ThePeople(T t)
+    {
+        var built = Contributors.Groups;
+        t.Check($"contributors: the built-in list loads and has people in it ({built.Sum(group => group.People.Count)} in {built.Count} groups)", built.Count > 0 && built.All(group => group.People.Count > 0));
+        t.Check("contributors: everyone has a name, and says what is theirs", built.All(group => group.People.All(person => person.Name.Trim().Length > 0 && person.For.Trim().Length > 0)));
+        t.Check("contributors: every link is https or left out", built.All(group => group.People.All(person => person.Link.Length == 0 || person.Link.StartsWith("https://", StringComparison.Ordinal))));
+        t.Check("contributors: nobody is thanked twice in one group", built.All(group => group.People.Select(person => person.Name).Distinct().Count() == group.People.Count));
+
+        var odd = Contributors.Parse("""
+            { "groups": [
+                { "title": "Sounds", "people": [
+                    { "name": "A", "for": "x", "link": "http://plain.example" },
+                    { "name": "B", "for": "x", "link": "javascript:alert(1)" },
+                    { "name": "C", "for": "x", "link": "file:///c:/windows/system32/calc.exe" },
+                    { "name": "D", "for": "x", "link": "https://fine.example/d" },
+                    { "name": " ", "for": "x" } ] },
+                { "title": "", "people": [ { "name": "E" } ] },
+                { "title": "Empty", "people": [] } ] }
+            """);
+        t.Check("contributors: a link that is not https is dropped, the person stays",
+            odd.Count == 1 && odd[0].People.Count == 4 && odd[0].People.Take(3).All(person => person.Link.Length == 0) && odd[0].People[3].Link == "https://fine.example/d");
+        t.Check("contributors: a nameless person, a nameless group and an empty group are left out", odd.Count == 1 && odd[0].People.All(person => person.Name != " "));
     }
 
     /// <summary> The plugin's version, read from its project file, which is built into the tests as it is. </summary>

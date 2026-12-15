@@ -24,16 +24,17 @@ internal sealed class SoundVoice
     private const float SoftestHighs = 1500f, AllHighs = 20000f;
 
     private readonly float[] clip;
-    private readonly float rate, gain, open;
+    private readonly float rate, gainLeft, gainRight, open;
     private double at;
     private float left, right;
 
-    public SoundVoice(float[] clip, float rate, float loudness, float strength)
+    public SoundVoice(float[] clip, float rate, float loudness, float strength, float sideLeft = 1f, float sideRight = 1f)
     {
         strength = Math.Clamp(strength, 0f, 1f);
         this.clip = clip;
         this.rate = rate;
-        gain = loudness * (SoftestShare + (1f - SoftestShare) * strength);
+        var gain = loudness * (SoftestShare + (1f - SoftestShare) * strength);
+        (gainLeft, gainRight) = (gain * sideLeft, gain * sideRight);
         var highs = SoftestHighs * MathF.Pow(AllHighs / SoftestHighs, strength);
         open = 1f - MathF.Exp(-2f * MathF.PI * highs / MixRate);
     }
@@ -52,8 +53,8 @@ internal sealed class SoundVoice
             var t = (float)(at - i);
             left += (clip[i * 2] + (clip[(i + 1) * 2] - clip[i * 2]) * t - left) * open;
             right += (clip[i * 2 + 1] + (clip[(i + 1) * 2 + 1] - clip[i * 2 + 1]) * t - right) * open;
-            buffer[offset + written] = left * gain;
-            buffer[offset + written + 1] = right * gain;
+            buffer[offset + written] = left * gainLeft;
+            buffer[offset + written + 1] = right * gainRight;
             written += 2;
             at += rate;
         }

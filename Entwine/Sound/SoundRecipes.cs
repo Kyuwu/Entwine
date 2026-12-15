@@ -1,0 +1,155 @@
+using System;
+
+namespace Entwine.Sound;
+
+/// <summary> One sound of a mix: which category it is drawn from, how loud, how bright (strength) and how fast it plays. </summary>
+internal readonly record struct SoundLayer(string Pool, float Gain, float Strength, float Rate);
+
+/// <summary> Which of the user's switches and volumes a category goes by. </summary>
+internal enum SoundGroup
+{
+    Thrust,
+    Slide,
+    Mouth,
+    Gag,
+    Climax,
+}
+
+/// <summary> Which sounds make up a moment: a hit is a body sound with weight under it when hard, a slide goes with each way of a stroke, a mouth has its own, and so has each pulse of a climax by where it lands. </summary>
+internal static class SoundRecipes
+{
+    public const string Soft = "thrust.soft", Wet = "thrust.wet", Hard = "thrust.hard", Dry = "thrust.dry", Sticky = "thrust.sticky", Low = "thrust.low";
+    public const string SlideSlow = "slide.slow", SlideFast = "slide.fast", Enter = "enter";
+    public const string MouthSoft = "mouth.soft", MouthWet = "mouth.wet", MouthHard = "mouth.hard", MouthDeep = "mouth.deep", MouthGag = "mouth.gag";
+    public const string MouthIn = "mouth.in", MouthOut = "mouth.out", MouthSwallow = "mouth.swallow";
+    public const string CumInside = "cum.inside", CumFirst = "cum.first", CumLow = "cum.low", CumOutside = "cum.outside", CumThroat = "cum.throat", CumDrip = "cum.drip";
+
+    /// <summary> Every category a recipe can name. </summary>
+    public static readonly string[] All =
+    [
+        Soft, Wet, Hard, Dry, Sticky, Low, SlideSlow, SlideFast, Enter,
+        MouthSoft, MouthWet, MouthHard, MouthDeep, MouthGag, MouthIn, MouthOut, MouthSwallow,
+        CumInside, CumFirst, CumLow, CumOutside, CumThroat, CumDrip,
+    ];
+
+    /// <summary> Which of the user's switches and volumes a category goes by. </summary>
+    public static SoundGroup GroupOf(string pool)
+        => pool == MouthGag ? SoundGroup.Gag
+            : pool.StartsWith("thrust", StringComparison.Ordinal) ? SoundGroup.Thrust
+            : pool.StartsWith("mouth", StringComparison.Ordinal) ? SoundGroup.Mouth
+            : pool.StartsWith("cum", StringComparison.Ordinal) ? SoundGroup.Climax
+            : SoundGroup.Slide;
+
+    /// <summary> From how deep in a mouth, as a share of the plug, the wet layer from inside joins; and from how deep a gag may come. </summary>
+    public const float DeepFrom = 0.62f, GagFrom = 0.85f;
+
+    /// <summary> A stroke in a mouth: hard from 0 to 1, how deep as a share of the plug, and whether a gag comes with it. Says how many layers. </summary>
+    public static int MouthHit(float hard, float share, bool gag, Span<SoundLayer> into)
+    {
+        hard = Math.Clamp(hard, 0f, 1f);
+        share = Math.Clamp(share, 0f, 1f);
+        var count = 0;
+        into[count++] = new SoundLayer(hard < SoftBelow ? MouthSoft : hard >= HardFrom ? MouthHard : MouthWet, 1f, hard, 1f);
+        if (share >= DeepFrom && into.Length > count)
+            into[count++] = new SoundLayer(MouthDeep, 0.35f + 0.45f * (share - DeepFrom) / (1f - DeepFrom), 0.8f, 1f);
+        if (gag && into.Length > count)
+            into[count++] = new SoundLayer(MouthGag, 0.75f, 0.9f, 1f);
+        return count;
+    }
+
+    /// <summary> Going into a mouth, and the pop when it leaves one. </summary>
+    public static SoundLayer MouthEntry(bool goingIn) => new(goingIn ? MouthIn : MouthOut, goingIn ? 0.6f : 0.5f, 0.85f, 1f);
+
+    /// <summary> Where a pulse of a climax lands. </summary>
+    public const int Inside = 0, InMouth = 1, Outside = 2;
+
+    /// <summary> One pulse of a climax: which one (0 is the first and biggest), how strong from 0 to 1, and where it lands. Says how many layers. </summary>
+    public static int Pulse(int index, float strength, int where, Span<SoundLayer> into)
+    {
+        strength = Math.Clamp(strength, 0f, 1f);
+        var gain = 0.55f + 0.45f * strength;
+        var count = 0;
+        if (where == InMouth)
+        {
+            into[count++] = index == 0 ? new SoundLayer(CumThroat, gain, 0.9f, 1f) : new SoundLayer(MouthSwallow, 0.5f + 0.4f * strength, 0.85f, 1f);
+            return count;
+        }
+
+        if (where == Outside)
+        {
+            into[count++] = new SoundLayer(CumOutside, gain, 0.9f, 1f);
+            return count;
+        }
+
+        into[count++] = new SoundLayer(index == 0 ? CumFirst : CumInside, gain, 0.6f + 0.4f * strength, 1f);
+        if (strength >= 0.55f && into.Length > count)
+            into[count++] = new SoundLayer(CumLow, 0.35f + 0.45f * (strength - 0.55f) / 0.45f, 1f, 1f);
+        return count;
+    }
+
+    /// <summary> Drips, when it comes out after a climax inside. </summary>
+    public static SoundLayer Drip() => new(CumDrip, 0.6f, 0.85f, 1f);
+
+    /// <summary> Up to where a scene counts as dry, and from where as soaked. </summary>
+    public const float DryBelow = 0.30f, SoakedFrom = 0.72f;
+
+    /// <summary> Up to how hard a hit is a soft one, and from how hard a hard one with weight under it. </summary>
+    public const float SoftBelow = 0.38f, HardFrom = 0.72f;
+
+    /// <summary> How wet a scene sounds by the user's choice: as it builds by itself (0), or always dry (1), wet (2) or sloppy (3). </summary>
+    public static float Wetness(float built, int choice) => choice switch
+    {
+        1 => 0.10f,
+        2 => 0.50f,
+        3 => 0.92f,
+        _ => Math.Clamp(built, 0f, 1f),
+    };
+
+    /// <summary> How hard a hit sounds by the user's choice of weight: softer (0), as it is (1) or heavier (2). </summary>
+    public static float Weighted(float hard, int weight) => weight switch
+    {
+        0 => Math.Clamp(hard * 0.7f, 0f, HardFrom - 0.01f),
+        2 => Math.Clamp(0.12f + hard * 1.15f, 0f, 1f),
+        _ => Math.Clamp(hard, 0f, 1f),
+    };
+
+    /// <summary> The hit at the bottom of a stroke: hard from 0 to 1, wet from 0 to 1, and a number from 0 to 1 that blurs the borders so a scene does not switch sets all at once. Says how many layers. </summary>
+    public static int Hit(float hard, float wet, float chance, Span<SoundLayer> into)
+    {
+        hard = Math.Clamp(hard, 0f, 1f);
+        var felt = Math.Clamp(wet + (Math.Clamp(chance, 0f, 1f) - 0.5f) * 0.16f, 0f, 1f);
+        var pool = felt < DryBelow ? Dry
+            : hard < SoftBelow ? Soft
+            : felt >= SoakedFrom ? Sticky
+            : hard >= HardFrom ? Hard
+            : Wet;
+
+        var count = 0;
+        into[count++] = new SoundLayer(pool, 1f, hard, 1f);
+        if (hard >= HardFrom && into.Length > count)
+        {
+            var weight = (hard - HardFrom) / (1f - HardFrom);
+            into[count++] = new SoundLayer(Low, 0.45f + 0.45f * weight, 1f, 1f);
+        }
+
+        return count;
+    }
+
+    /// <summary> The slide for one way of a stroke: +1 in, -1 out; fast from 0 to 1. The way in sounds a little lower than the way out, and a quick stroke plays its slide quicker. </summary>
+    public static SoundLayer Slide(int way, float fast, float wet)
+    {
+        fast = Math.Clamp(fast, 0f, 1f);
+        var rate = (way > 0 ? 0.94f : 1.06f) * (1f + 0.22f * fast);
+        var gain = (0.30f + 0.25f * fast) * (0.55f + 0.45f * Math.Clamp(wet, 0f, 1f));
+        return new SoundLayer(fast >= 0.5f ? SlideFast : SlideSlow, gain, 0.55f + 0.45f * fast, rate);
+    }
+
+    /// <summary> How much quicker than a stroke's slide the slide of coming out plays. </summary>
+    public const float LeaveRate = 1.16f;
+
+    /// <summary> Going in for the first time, and coming out all the way: that is a quick wet slide, like a stroke's on the way out but a little quicker. </summary>
+    public static SoundLayer Entry(bool goingIn, float wet)
+        => goingIn
+            ? new SoundLayer(Enter, 0.55f + 0.25f * Math.Clamp(wet, 0f, 1f), 0.8f, 1f)
+            : new SoundLayer(SlideFast, 0.40f + 0.25f * Math.Clamp(wet, 0f, 1f), 0.85f, LeaveRate);
+}

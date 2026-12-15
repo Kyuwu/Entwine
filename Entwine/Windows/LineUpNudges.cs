@@ -9,8 +9,8 @@ namespace Entwine.Windows;
 /// <summary> The line-up's nudges, the same in the intimate menu and under the Touch card's "In step" row. </summary>
 internal sealed class LineUpNudges
 {
-    /// <summary> A held nudge goes again after this many seconds, then this often. </summary>
-    public const float RepeatAfter = 0.4f, RepeatEvery = 0.125f;
+    /// <summary> A held nudge goes again after this many seconds, then this often; held longer than <see cref="RepeatFastAfter"/>, this often. </summary>
+    public const float RepeatAfter = 0.4f, RepeatEvery = 0.125f, RepeatFastAfter = 1.6f, RepeatFast = 0.04f;
 
     /// <summary> For the offline preview's checks: where the middle of each nudge button was drawn last, two a row (left, right), and of Reset. </summary>
     public readonly Vector2[] NudgeAt = new Vector2[8];
@@ -24,8 +24,15 @@ internal sealed class LineUpNudges
     public float RowHeight => 26f * S;
 
     private int held = -1;
-    private float heldFor;
-    private int repeated;
+    private float heldFor, nextAt;
+
+    /// <summary> The row being dragged or typed in, -1 for none; where the drag has the value; the number being typed. </summary>
+    private int dragging = -1, typing = -1;
+    private bool typingBegun, dragMoved;
+    private float dragValue, dragMouseX, typed;
+
+    /// <summary> For the offline preview's checks: where the middle of each row's value was drawn last. </summary>
+    public readonly Vector2[] ValueAt = new Vector2[4];
 
     private static float S => Theme.Scale;
 
@@ -66,21 +73,25 @@ internal sealed class LineUpNudges
                     line.Nudge?.Invoke(axis, way, big);
             }
 
-            var words = LineUpView.Words(axis, value);
-            var wordsSize = ImGui.CalcTextSize(words);
-            var still = axis == LineUpAxis.Turn ? MathF.Abs(LineUpOffset.Wrap(value)) < 0.5f : MathF.Abs(value) < 0.0005f;
-            list.AddText(new Vector2(MathF.Round(leftAt.X + button + (valueWidth - wordsSize.X) * 0.5f), MathF.Round(middle - wordsSize.Y * 0.5f)),
-                Theme.U32(still ? Theme.Muted : Theme.Text, line.May ? 1f : 0.6f), words);
+            DrawValue(line, i, axis, value, new Vector2(leftAt.X + button + 3f * S, middle - button * 0.5f), new Vector2(valueWidth - 6f * S, button), big);
         }
 
         if (!anyHeld)
             held = -1;
 
-        var last = origin + new Vector2(0f, LineUpView.Rows.Length * rowHeight + 4f * S);
+        var rows = LineUpView.Rows.Length;
+        var last = origin + new Vector2(0f, rows * rowHeight + 4f * S);
         LastRowAt = last;
-        var reach = line.Reach();
-        var reachSize = ImGui.CalcTextSize(reach);
-        list.AddText(new Vector2(last.X, MathF.Round(last.Y + (rowHeight - reachSize.Y) * 0.5f)), Theme.U32(Theme.Muted), reach);
+        if (line.Companion || !line.On)
+        {
+            var reach = line.Reach();
+            var reachSize = ImGui.CalcTextSize(reach);
+            list.AddText(new Vector2(last.X, MathF.Round(last.Y + (rowHeight - reachSize.Y) * 0.5f)), Theme.U32(Theme.Muted), reach);
+        }
+        else
+        {
+            DrawMover(line, last, rowHeight, button);
+        }
 
         const string resetLabel = "Reset";
         var zero = line.Offset == LineUpOffset.Zero;
@@ -107,7 +118,143 @@ internal sealed class LineUpNudges
             line.Reset?.Invoke();
 
         ImGui.SetCursorScreenPos(origin);
-        ImGui.Dummy(new Vector2(width, LineUpView.Rows.Length * rowHeight + 4f * S + rowHeight));
+        ImGui.Dummy(new Vector2(width, rows * rowHeight + 4f * S + rowHeight));
+    }
+
+    /// <summary> For the offline preview's checks: where the middle of the two choices of who moves was drawn last (the partner, the user). </summary>
+    public readonly Vector2[] MoverAt = new Vector2[2];
+
+    /// <summary> The row that says who is drawn on the other's spot: the partner, or the user. </summary>
+    private void DrawMover(LineUpView line, Vector2 row, float rowHeight, float button)
+    {
+        var list = ImGui.GetWindowDrawList();
+        var middle = row.Y + rowHeight * 0.5f;
+        const string label = "Moves";
+        var labelSize = ImGui.CalcTextSize(label);
+        list.AddText(new Vector2(row.X, MathF.Round(middle - labelSize.Y * 0.5f)), Theme.U32(Theme.Faint), label);
+
+        var them = Ui.Fit(line.Partner.Length > 0 ? ToolsView.FirstName(line.Partner) : "Them", 70f * S);
+        var words = new[] { them, "Me" };
+        var pad = 8f * S;
+        var sizes = new[] { ImGui.CalcTextSize(words[0]).X + pad * 2f, ImGui.CalcTextSize(words[1]).X + pad * 2f };
+        var x = row.X + labelSize.X + 8f * S;
+        var can = line.May && line.Mover != null;
+        for (var i = 0; i < 2; i++)
+        {
+            var me = i == 1;
+            var on = line.MoveMe == me;
+            var min = new Vector2(x, middle - button * 0.5f);
+            var size = new Vector2(sizes[i], button);
+            MoverAt[i] = min + size * 0.5f;
+            ImGui.SetCursorScreenPos(min);
+            ImGui.PushID(200 + i);
+            ImGui.BeginDisabled(!can);
+            var clicked = ImGui.InvisibleButton("mover", size);
+            ImGui.EndDisabled();
+            ImGui.PopID();
+            var hovered = can && ImGui.IsItemHovered();
+            var strength = can ? 1f : 0.45f;
+            list.AddRectFilled(min, min + size, Theme.U32(on ? Theme.PinkDeep : hovered ? Theme.RaisedHover : Theme.Raised, strength), 6f * S);
+            var text = ImGui.CalcTextSize(words[i]);
+            list.AddText(new Vector2(MathF.Round(min.X + (size.X - text.X) * 0.5f), MathF.Round(min.Y + (size.Y - text.Y) * 0.5f)), Theme.U32(on ? Theme.OnAccent : hovered ? Theme.Text : Theme.Muted, strength), words[i]);
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                Ui.Tooltip(!line.May ? line.ButtonTip() : line.MoverTip(me));
+            if (clicked && can && !on)
+                line.Mover!(me);
+            x += size.X + 4f * S;
+        }
+    }
+
+    /// <summary> A row's value: its words in a field that drags left and right, takes a typed number on a double-click, and goes to zero on a right-click. </summary>
+    private void DrawValue(LineUpView line, int row, LineUpAxis axis, float value, Vector2 min, Vector2 size, bool big)
+    {
+        var list = ImGui.GetWindowDrawList();
+        var can = line.May && line.Place != null;
+        ValueAt[row] = min + size * 0.5f;
+        ImGui.SetCursorScreenPos(min);
+        ImGui.PushID(100 + row);
+
+        if (typing == row && can)
+        {
+            ImGui.SetNextItemWidth(size.X);
+            if (!typingBegun)
+            {
+                ImGui.SetKeyboardFocusHere();
+                typingBegun = true;
+            }
+
+            var entered = ImGui.InputFloat("##typed", ref typed, 0f, 0f, "%.1f", ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
+            if (entered || ImGui.IsItemDeactivatedAfterEdit())
+            {
+                line.Place!(line.Offset.With(axis, LineUpView.FromShown(axis, typed)), true);
+                typing = -1;
+            }
+            else if (ImGui.IsItemDeactivated())
+            {
+                typing = -1;
+            }
+
+            if (ImGui.IsItemHovered())
+                Ui.Tooltip(axis == LineUpAxis.Turn ? "Degrees, + is to the left. Enter to set, Esc to leave it." : "Centimetres. Enter to set, Esc to leave it.");
+            ImGui.PopID();
+            return;
+        }
+
+        if (typing == row)
+            typing = -1;
+
+        ImGui.BeginDisabled(!can);
+        ImGui.InvisibleButton("value", size);
+        ImGui.EndDisabled();
+        var hovered = can && ImGui.IsItemHovered();
+        var active = can && ImGui.IsItemActive();
+        if (can && ImGui.IsItemActivated())
+            (dragging, dragValue, dragMoved, dragMouseX) = (row, value, false, ImGui.GetIO().MousePos.X);
+
+        if (active && dragging == row)
+        {
+            var mouseX = ImGui.GetIO().MousePos.X;
+            var dx = float.IsFinite(mouseX) && float.IsFinite(dragMouseX) ? mouseX - dragMouseX : 0f;
+            dragMouseX = mouseX;
+            if (dx != 0f && float.IsFinite(dx))
+            {
+                dragValue += dx * LineUpView.PerPixel(axis, big);
+                dragValue = axis == LineUpAxis.Turn ? LineUpOffset.Wrap(dragValue) : Math.Clamp(dragValue, -(axis == LineUpAxis.Up ? LineUpOffset.MaxUp : LineUpOffset.MaxReach), axis == LineUpAxis.Up ? LineUpOffset.MaxUp : LineUpOffset.MaxReach);
+                dragMoved = true;
+                line.Place!(line.Offset.With(axis, dragValue), false);
+            }
+        }
+
+        if (dragging == row && ImGui.IsItemDeactivated())
+        {
+            if (dragMoved)
+                line.Place?.Invoke(line.Offset.With(axis, dragValue), true);
+            dragging = -1;
+        }
+
+        if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+        {
+            (typing, typingBegun, typed) = (row, false, LineUpView.Shown(axis, value));
+            dragging = -1;
+        }
+
+        if (hovered && ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            line.Place!(line.Offset.With(axis, 0f), true);
+
+        if (hovered || active)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeEw);
+        list.AddRectFilled(min, min + size, Theme.U32(active ? Theme.RaisedHover : Theme.Raised, active ? 1f : hovered ? 1f : can ? 0.8f : 0.35f), 6f * S);
+
+        if (hovered && !active)
+            Ui.Tooltip(LineUpView.ValueTip(axis));
+
+        var shownValue = active && dragging == row ? dragValue : value;
+        var words = LineUpView.Words(axis, shownValue);
+        var wordsSize = ImGui.CalcTextSize(words);
+        var still = axis == LineUpAxis.Turn ? MathF.Abs(LineUpOffset.Wrap(shownValue)) < 0.5f : MathF.Abs(shownValue) < 0.0005f;
+        list.AddText(new Vector2(MathF.Round(min.X + (size.X - wordsSize.X) * 0.5f), MathF.Round(min.Y + (size.Y - wordsSize.Y) * 0.5f)),
+            Theme.U32(still ? Theme.Muted : Theme.Text, line.May ? 1f : 0.6f), words);
+        ImGui.PopID();
     }
 
     /// <summary> Where the partner is, in a few words, for a line while the nudges are hidden: "3 cm ahead, 14 degrees left", or "on your spot, facing your way". </summary>
@@ -151,7 +298,7 @@ internal sealed class LineUpNudges
         var down = can && ImGui.IsItemActive();
         if (can && ImGui.IsItemActivated())
         {
-            (held, heldFor, repeated) = (id, 0f, 0);
+            (held, heldFor, nextAt) = (id, 0f, RepeatAfter);
             fire = true;
         }
         else if (down && held == id)
@@ -160,11 +307,10 @@ internal sealed class LineUpNudges
             if (dt > 0f && float.IsFinite(dt))
                 heldFor += dt;
 
-            var due = heldFor >= RepeatAfter ? (int)((heldFor - RepeatAfter) / RepeatEvery) + 1 : 0;
-            if (due > repeated)
+            if (heldFor >= nextAt)
             {
-                repeated = due;
                 fire = true;
+                nextAt = MathF.Max(nextAt + (heldFor >= RepeatFastAfter ? RepeatFast : RepeatEvery), heldFor - RepeatFast);
             }
         }
 

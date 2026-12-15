@@ -104,8 +104,7 @@ internal static partial class Shots
 
         SetPage(settings, SettingsWindow.Page.General, "Brio Two");
         Shoot("intimate-look-settings", settings, new Vector2(800, 580));
-        SetPage(settings, SettingsWindow.Page.Others, "Brio Two");
-        Shoot("intimate-look-settings-others", settings, new Vector2(800, 760));
+        Shoot("intimate-look-main-others", Editing(game.Plugin, "Brio Two"), new Vector2(470, 760));
         SetPage(settings, SettingsWindow.Page.Toys, "Brio Two");
         Shoot("intimate-look-settings-toys", settings, new Vector2(800, 580));
 
@@ -194,7 +193,7 @@ internal static partial class Shots
         System.Collections.Generic.List<string> Everywhere()
         {
             var rows = new System.Collections.Generic.List<string>();
-            foreach (var tab in Enum.GetValues<MainWindow.Tab>())
+            foreach (var tab in OwnTabs)
             {
                 main.Show(tab);
                 foreach (var row in RowsOf(main, new Vector2(900, 2600)))
@@ -226,13 +225,13 @@ internal static partial class Shots
             Array.TrueForAll(CardRows, touch.Contains) && Array.TrueForAll(PageRows, touch.Contains));
         Check($"beside the button for its menu it says what the mode is doing (\"{IntimatePanel.StatusSeen}\")", IntimatePanel.StatusSeen == "Waiting: it starts once a penis goes in.");
         string[] order = ["Intimate mode", "Share with my partner", "Wine red and gold look", "Rock when still", "Build-up", "Climax by itself", "My climax", "Climax face",
-            "Body reacts", "Trembles", "Face", "Opens up", "As wide as what is in", "Bulge", "Jiggle", "Bends against bodies", "Sounds", "Volume", "Plap sounds", "Guide lines", "Path and bones"];
+            "Body reacts", "Trembles", "Face", "Opens up", "As wide as what is in", "Bulge", "Jiggle", "Bends against bodies", "Sounds", "Volume", "Distance", "Left and right", "Mute while tabbed out", "Plap sounds", "Slides", "Mouth sounds", "Gags", "Climax sounds", "Moans", "Wetness", "Weight", "Guide lines", "Path and bones"];
         var inOrder = true;
         for (var i = 0; i < order.Length; i++)
             inOrder &= touch.IndexOf(order[i]) >= 0 && (i == 0 || touch.IndexOf(order[i]) > touch.IndexOf(order[i - 1]));
         Check($"its rows go: the mode, the pace and the climax with the body's own, the body part by part, the sounds, the guide lines ({string.Join(", ", touch)})", inOrder);
-        Shoot("intimate-card-on", main, new Vector2(470, 1800));
-        Shoot("intimate-tab-large", main, new Vector2(470, 1800) * 1.5f, 1.5f);
+        Shoot("intimate-card-on", main, new Vector2(470, 2400));
+        Shoot("intimate-tab-large", main, new Vector2(470, 2400) * 1.5f, 1.5f);
         Shoot("intimate-tab-smallest", main, new Vector2(430, 660));
 
         string[] guideRows = ["Guide lines", "Path and bones", "Opening", "Room inside"];
@@ -246,10 +245,10 @@ internal static partial class Shots
         var onTouch = Rows(main);
         Check("the Touch tab has none of it any more", !Array.Exists(CardRows, onTouch.Contains) && !Array.Exists(PageRows, onTouch.Contains));
 
-        SetPage(settings, SettingsWindow.Page.Others, "Brio Two");
-        var others = Rows(settings);
+        var brio = Editing(game.Plugin, "Brio Two", MainWindow.Tab.Intimate);
+        var others = Rows(brio);
         Check("another character's card has none of the three: it is as it was", !Array.Exists(CardRows, others.Contains) && others.Contains("Body reacts"));
-        Shoot("intimate-card-others", settings, new Vector2(800, 1360));
+        Shoot("intimate-card-others", brio, new Vector2(470, 1360));
 
         Check("the settings have no page for it any more", !Array.Exists(Enum.GetNames<SettingsWindow.Page>(), name => name == "Intimate"));
 

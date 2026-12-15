@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -9,24 +10,44 @@ namespace Entwine.Windows;
 /// <summary> The window people live in: who is in the scene and what is linked, the user's companions, the parts of the user's own character, and how it touches and may be touched. </summary>
 internal sealed partial class MainWindow : Window
 {
+    /// <summary> The tabs, as <see cref="MainItem"/> numbers them; the last ones are pages of the settings, shown here when the user adds them. </summary>
     public enum Tab
     {
-        Scene,
-        Companions,
-        Mine,
-        Touch,
+        Scene = MainItem.Scene,
+        Companions = MainItem.Companions,
+        Mine = MainItem.Mine,
+        Touch = MainItem.Touch,
 
         /// <summary> Intimate mode and what a body does while something is in it. </summary>
-        Intimate,
+        Intimate = MainItem.Intimate,
+        Pairs = MainItem.Pairs,
+        Sharing = MainItem.Sharing,
+        Toys = MainItem.Toys,
+        Keys = MainItem.Keys,
+        Tools = MainItem.Tools,
+        General = MainItem.General,
     }
 
-    private static readonly string[] TabNames = ["Scene", "Companions", "My character", "Touch", "Intimate"];
-    private static readonly FontAwesomeIcon[] TabIcons = [FontAwesomeIcon.Users, FontAwesomeIcon.Walking, FontAwesomeIcon.User, FontAwesomeIcon.HandHoldingHeart, FontAwesomeIcon.Fire];
+    /// <summary> Each tab's icon, in <see cref="MainItem"/> order. </summary>
+    internal static readonly FontAwesomeIcon[] TabIcons =
+    [
+        FontAwesomeIcon.Users, FontAwesomeIcon.Walking, FontAwesomeIcon.User, FontAwesomeIcon.HandHoldingHeart, FontAwesomeIcon.Fire,
+        FontAwesomeIcon.Handshake, FontAwesomeIcon.ShareAlt, FontAwesomeIcon.Bolt, FontAwesomeIcon.Keyboard, FontAwesomeIcon.Wrench, FontAwesomeIcon.SlidersH,
+    ];
 
     private readonly Plugin plugin;
     private readonly PartsEditor parts;
     private readonly IntimatePanel intimate;
     private Tab tab;
+
+    /// <summary> A tab brought to the front from elsewhere: shown for now even when the user has it off. </summary>
+    private Tab? visiting;
+
+    /// <summary> For the offline checks: the tabs last shown, by name. </summary>
+    internal static string[] TabsSeen = [];
+
+    /// <summary> Draws the pages of the settings that the user added as tabs. </summary>
+    private SettingsWindow? pages;
 
     public MainWindow(Plugin plugin)
         : base("Entwine##EntwineMain")
@@ -73,6 +94,7 @@ internal sealed partial class MainWindow : Window
     public void Show(Tab which)
     {
         tab = which;
+        visiting = which;
         IsOpen = true;
     }
 
@@ -96,10 +118,7 @@ internal sealed partial class MainWindow : Window
         plugin.Picker.DrawBanner();
 
         ImGui.Spacing();
-        var tabs = Config.AdultContent ? TabNames.Length : TabNames.Length - 1;
-        if (tab == Tab.Intimate && !Config.AdultContent)
-            tab = Tab.Touch;
-        tab = (Tab)Ui.Segmented("tabs", (int)tab, TabNames.AsSpan(0, tabs), TabIcons.AsSpan(0, tabs));
+        DrawTabs();
         ImGui.Spacing();
 
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
@@ -121,6 +140,9 @@ internal sealed partial class MainWindow : Window
                 case Tab.Intimate:
                     DrawIntimateTab();
                     break;
+                case Tab.Pairs or Tab.Sharing or Tab.Toys or Tab.Keys or Tab.Tools or Tab.General:
+                    DrawSettingsTab();
+                    break;
                 default:
                     DrawMineTab();
                     break;
@@ -129,6 +151,67 @@ internal sealed partial class MainWindow : Window
 
         ImGui.EndChild();
         intimate.DrawDialogs();
+    }
+
+    /// <summary> The row of tabs the user chose, in their order; a tab brought to the front from elsewhere joins it while it is the one shown. </summary>
+    private void DrawTabs()
+    {
+        var shown = MainMenu.Shown(Config.MainOrder, Config.MainShown, Config.AdultContent);
+        var item = (MainItem)tab;
+        if (!shown.Contains(item))
+        {
+            if (visiting == tab && (Config.AdultContent || !MainMenu.NeedsAdult(item)))
+                shown.Add(item);
+            else
+                tab = (Tab)Nearest(shown, item);
+        }
+
+        if (visiting != tab)
+            visiting = null;
+
+        Span<string> labels = new string[shown.Count];
+        Span<FontAwesomeIcon> icons = new FontAwesomeIcon[shown.Count];
+        var at = 0;
+        for (var i = 0; i < shown.Count; i++)
+        {
+            labels[i] = MainMenu.Label(shown[i]);
+            icons[i] = TabIcons[(int)shown[i]];
+            if (shown[i] == (MainItem)tab)
+                at = i;
+        }
+
+        TabsSeen = labels.ToArray();
+        var picked = Ui.Segmented("tabs", at, labels, icons, Config.MainIconsOnly);
+        if (picked != at)
+            tab = (Tab)shown[picked];
+    }
+
+    /// <summary> In place of a tab that is not shown: the nearest one shown before it in the user's order, or the first. </summary>
+    private MainItem Nearest(List<MainItem> shown, MainItem gone)
+    {
+        var order = MainMenu.Order(Config.MainOrder);
+        for (var i = order.IndexOf(gone) - 1; i >= 0; i--)
+        {
+            if (shown.Contains(order[i]))
+                return order[i];
+        }
+
+        return shown[0];
+    }
+
+    /// <summary> A page of the settings, added as a tab. </summary>
+    private void DrawSettingsTab()
+    {
+        pages ??= new SettingsWindow(plugin);
+        pages.DrawPageBody(tab switch
+        {
+            Tab.Pairs => SettingsWindow.Page.Pairs,
+            Tab.Sharing => SettingsWindow.Page.Sharing,
+            Tab.Toys => SettingsWindow.Page.Toys,
+            Tab.Keys => SettingsWindow.Page.Keys,
+            Tab.Tools => SettingsWindow.Page.Tools,
+            _ => SettingsWindow.Page.General,
+        });
     }
 
     /// <summary> Shows what is wrong, if anything. </summary>

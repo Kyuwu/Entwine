@@ -96,3 +96,29 @@ internal static class ToolsWho
 
     private static bool Closer(float distance, float than) => float.IsFinite(distance) && (!float.IsFinite(than) || distance < than);
 }
+
+/// <summary> An animation speed set by hand: how slow and how fast it goes, and how it is typed. </summary>
+internal static class HandSpeed
+{
+    public const float Least = 0.4f, Most = Entwine.Deform.PaceModel.Most;
+
+    /// <summary> Within the range, and 1 (the game's own) for no number. </summary>
+    public static float Clamp(float speed) => float.IsFinite(speed) ? System.Math.Clamp(speed, Least, Most) : 1f;
+
+    /// <summary> True for a speed that is not the game's own. </summary>
+    public static bool Set(float speed) => float.IsFinite(speed) && System.MathF.Abs(speed - 1f) > 0.005f;
+
+    /// <summary> Reads what is typed after "/entwine speed": per cent, or "off" for the game's own. </summary>
+    public static bool Read(string typed, out float speed)
+    {
+        speed = 1f;
+        var word = typed.Trim().TrimEnd('%');
+        if (word.Equals("off", System.StringComparison.OrdinalIgnoreCase) || word.Equals("reset", System.StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!float.TryParse(word, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var percent) || !float.IsFinite(percent))
+            return false;
+
+        speed = System.Math.Clamp(percent / 100f, Least, Most);
+        return true;
+    }
+}

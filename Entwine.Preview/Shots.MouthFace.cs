@@ -43,11 +43,10 @@ internal static partial class Shots
 
         var others = game.Config.SetupFor("Brio Two");
         PartTemplates.Set(others, PartTemplates.Mouth, true);
-        var settings = new SettingsWindow(game.Plugin);
-        SetPage(settings, SettingsWindow.Page.Others, "Brio Two");
+        var settings = Editing(game.Plugin, "Brio Two", MainWindow.Tab.Intimate);
         var theirs = Rows(settings);
         Check("another character's card with a mouth has it too, under the openings' rows", theirs.Contains(row) && theirs.IndexOf(row) == theirs.IndexOf("Jiggle") + 1);
-        Shoot("intimate-other-mouth-face", settings, new Vector2(900, 1500));
+        Shoot("intimate-other-mouth-face", settings, new Vector2(470, 1500));
         PartTemplates.Set(others, PartTemplates.Mouth, false);
         Check("another character's card without a mouth has none", !Rows(settings).Contains(row) && Rows(settings).Contains("Face"));
 

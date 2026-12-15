@@ -229,6 +229,11 @@ internal static partial class Shots
                 Said.Add("R");
                 tools.LineUp.Offset = LineUpOffset.Zero;
             };
+            tools.LineUp.Place = (offset, done) =>
+            {
+                Said.Add(done ? "P" : "p");
+                tools.LineUp.Offset = offset.Clamped().Quantized();
+            };
         }
 
         public string Take()
@@ -245,6 +250,69 @@ internal static partial class Shots
         (LineUpAxis.Forward, -1), (LineUpAxis.Forward, 1), (LineUpAxis.Right, -1), (LineUpAxis.Right, 1),
         (LineUpAxis.Up, -1), (LineUpAxis.Up, 1), (LineUpAxis.Turn, 1), (LineUpAxis.Turn, -1),
     ];
+
+    /// <summary> A row's value dragged, set to zero with a right-click, and typed after a double-click. </summary>
+    private static void ValueClicks(ToolsRig rig, Vector2[] valueAt, ToolsView tools, ToolsCalls calls, string where)
+    {
+        tools.LineUp.Offset = LineUpOffset.Zero;
+        rig.Frames(2);
+        var at = valueAt[0];
+        rig.Screen.Press(at);
+        rig.Frames(2);
+        rig.Screen.MoveMouse(at + new Vector2(60f, 0f));
+        rig.Frames(2);
+        rig.Screen.MoveMouse(at + new Vector2(120f, 0f));
+        rig.Frames(2);
+        rig.Screen.Release();
+        rig.Frames(2);
+        rig.Screen.MoveMouse(new Vector2(-10_000f, -10_000f));
+        rig.Frames(1);
+        var dragged = calls.Take();
+        ToolsCheck($"{where}: dragging the forward value 120 pixels to the right puts them {tools.LineUp.Offset.Forward * 100f:F1} cm ahead, placed as it goes and once more as it is let go (\"{dragged}\")",
+            MathF.Abs(tools.LineUp.Offset.Forward - 0.12f) < 0.0015f && dragged.EndsWith('P') && dragged.Count(c => c == 'P') == 1 && dragged.Contains('p') && tools.LineUp.Offset.Turn == 0f);
+
+        var turnAt = valueAt[3];
+        ImGui.GetIO().AddMousePosEvent(turnAt.X, turnAt.Y);
+        rig.Frames(1);
+        ImGui.GetIO().AddMouseButtonEvent(1, true);
+        rig.Frames(2);
+        ImGui.GetIO().AddMouseButtonEvent(1, false);
+        rig.Frames(2);
+        tools.LineUp.Offset = tools.LineUp.Offset with { Turn = 30f };
+        rig.Frames(1);
+        ImGui.GetIO().AddMouseButtonEvent(1, true);
+        rig.Frames(2);
+        ImGui.GetIO().AddMouseButtonEvent(1, false);
+        rig.Frames(2);
+        rig.Screen.MoveMouse(new Vector2(-10_000f, -10_000f));
+        rig.Frames(1);
+        var zeroed = calls.Take();
+        ToolsCheck($"{where}: a right-click on the turn sets it straight, and leaves the rest ({LineUpMath.Describe(tools.LineUp.Offset)}, \"{zeroed}\")",
+            tools.LineUp.Offset.Turn == 0f && MathF.Abs(tools.LineUp.Offset.Forward - 0.12f) < 0.0015f && zeroed.EndsWith('P'));
+
+        var upAt = valueAt[2];
+        rig.Screen.Press(upAt);
+        rig.Frames(1);
+        rig.Screen.Release();
+        rig.Frames(1);
+        rig.Screen.Press(upAt);
+        rig.Frames(1);
+        rig.Screen.Release();
+        rig.Frames(3);
+        foreach (var c in "-12.5")
+            ImGui.GetIO().AddInputCharacter(c);
+        rig.Frames(2);
+        ImGui.GetIO().AddKeyEvent(ImGuiKey.Enter, true);
+        rig.Frames(1);
+        ImGui.GetIO().AddKeyEvent(ImGuiKey.Enter, false);
+        rig.Frames(2);
+        rig.Screen.MoveMouse(new Vector2(-10_000f, -10_000f));
+        rig.Frames(1);
+        var typed = calls.Take();
+        ToolsCheck($"{where}: a double-click on the height takes a typed number: -12.5 puts them {tools.LineUp.Offset.Up * 100f:F1} cm down (\"{typed}\")",
+            MathF.Abs(tools.LineUp.Offset.Up + 0.125f) < 0.0005f && typed == "P" && MathF.Abs(tools.LineUp.Offset.Forward - 0.12f) < 0.0015f);
+        tools.LineUp.Offset = LineUpOffset.Zero;
+    }
 
     private static void ToolsMenuClicks()
     {
@@ -294,10 +362,11 @@ internal static partial class Shots
         var after = calls.Said.Count;
         rig.Screen.MoveMouse(new Vector2(-10_000f, -10_000f));
         rig.Frames(1);
-        ToolsCheck($"menu: a held nudge goes once, again after 0.4 s, then 8 times a second, and stops when let go ({early} at 0.35 s, {first} at 0.45 s, {held} at 2.45 s, {after} after)",
-            early == 1 && first == 2 && held == 18 && after == 18);
+        ToolsCheck($"menu: a held nudge goes once, again after 0.4 s, then 8 times a second, 25 a second after 1.6 s, and stops when let go ({early} at 0.35 s, {first} at 0.45 s, {held} at 2.45 s, {after} after)",
+            early == 1 && first == 2 && held is >= 28 and <= 34 && after == held);
         calls.Take();
         calls.Nudges.Clear();
+        ValueClicks(rig, menu.ValueAt, tools, calls, "menu");
 
         tools.LineUp.Offset = new LineUpOffset(LineUpOffset.MaxReach, 0f, 0f, 0f);
         rig.Frames(1);
@@ -502,9 +571,8 @@ internal static partial class Shots
                 asked.Add(card);
                 return theirs;
             };
+            Shoot("touchcard-instep-everyday-100-others", Editing(others.Plugin, Juno, MainWindow.Tab.Touch), new Vector2(470, 1150));
             var settings = new SettingsWindow(others.Plugin);
-            SetPage(settings, SettingsWindow.Page.Others, Juno);
-            Shoot("touchcard-instep-everyday-100-others", settings, new Vector2(660, 1150));
             ToolsCheck($"card: on another character's card the row asks for that character ({string.Join(", ", asked.Distinct().Select(a => a ?? "own card"))})", asked.Count > 0 && asked.All(a => a == Juno));
 
             SetPage(settings, SettingsWindow.Page.About, Juno);
@@ -631,7 +699,7 @@ internal static partial class Shots
                 rig.Screen.Release();
                 rig.Screen.MoveMouse(new Vector2(-10_000f, -10_000f));
                 rig.Frames(3);
-                ToolsCheck($"card: a held nudge goes again after 0.4 s, 8 times a second ({early} at 0.35 s, {held} at 2.45 s)", early == 1 && held == 18);
+                ToolsCheck($"card: a held nudge goes again after 0.4 s, 8 times a second, faster after 1.6 s ({early} at 0.35 s, {held} at 2.45 s)", early == 1 && held is >= 28 and <= 34);
                 calls.Take();
                 calls.Nudges.Clear();
 

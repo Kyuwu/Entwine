@@ -86,10 +86,21 @@ internal static class ShareCode
             Watched = setup.Watched,
             FeetToo = setup.FeetToo,
 
+            Sway = setup.Sway,
+            SwayChest = setup.SwayChest,
+            SwayButt = setup.SwayButt,
+            SwayThighs = setup.SwayThighs,
+            SwayBelly = setup.SwayBelly,
+            SwayFeel = setup.SwayFeel,
+
             Reacts = setup.Reacts,
             ReactStrength = setup.ReactStrength,
 
             Expression = adult ? setup.Expression : string.Empty,
+            ExpressionStrength = setup.ExpressionStrength,
+            HeldFace = adult || Expressions.Find(setup.HeldFace) is not { Adult: true } ? setup.HeldFace : string.Empty,
+            HeldFaceStrength = setup.HeldFaceStrength,
+            AnimSpeed = setup.AnimSpeed,
             Excited = adult && setup.Excited,
             ExcitedStrength = setup.ExcitedStrength,
 
