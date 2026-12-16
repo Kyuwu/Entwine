@@ -12,18 +12,23 @@ internal sealed partial class MainWindow
 {
     private const string LookMe = "Me, as I look now";
     private const string LookLeave = "Glamourer's own choice";
-    private const string ModsMine = "Same collection as mine";
-    private const string ModsLeave = "Penumbra's own choice";
+    private const string CollectionMine = "Same collection as mine";
+    private const string CollectionLeave = "Penumbra's own choice";
+    private const string ProfileLeave = "Customize+'s own choice";
+    private const string ProfileMine = "Same profile as mine";
 
-    /// <summary> What the Mods row says while the look comes from a file, which brings its own mods. </summary>
-    internal const string ModsFromFile = "From the look file";
+    /// <summary> What the Profile row says while the look comes from an MCDF, which brings its own body. </summary>
+    internal const string ProfileFromFile = "From the MCDF";
 
-    /// <summary> For the checks: what the Mods row said last, and whether it was greyed. </summary>
-    internal static string ModsSeen { get; private set; } = string.Empty;
+    /// <summary> For the checks: what the Collection row said last, and whether it was greyed. </summary>
+    internal static string CollectionSeen { get; private set; } = string.Empty;
 
-    internal static bool ModsGreyed { get; private set; }
-    private const string BodyLeave = "Customize+'s own choice";
-    private const string BodyMine = "Same profile as mine";
+    internal static bool CollectionGreyed { get; private set; }
+
+    /// <summary> For the checks: what the Profile row said last, and whether it was greyed. </summary>
+    internal static string ProfileSeen { get; private set; } = string.Empty;
+
+    internal static bool ProfileGreyed { get; private set; }
 
     private static readonly string[] GazeChoices = ["Never", "When I pick it", "Always"];
 
@@ -401,7 +406,7 @@ internal sealed partial class MainWindow
             companionName = tidy;
 
         CompanionSection("Its look");
-        Ui.BeginRow("Look", "Your look now, glamour included, a Glamourer design of yours, a look file, or left to Glamourer.", Ui.RowControl);
+        Ui.BeginRow("Look", "Your look now, glamour included, a Glamourer design of yours, an MCDF, or left to Glamourer.", Ui.RowControl);
         var lookShown = companion.Look switch
         {
             CompanionLook.Me => LookMe,
@@ -425,22 +430,22 @@ internal sealed partial class MainWindow
         Ui.EndRow();
         DrawLookFileRow(service, companion);
 
+        // As in Brio, an MCDF brings its mods and its body: the Collection and Profile rows are greyed while it is on, and say what it uses instead.
         var fromFile = companion.Look == CompanionLook.File && companion.LookFile.Length > 0;
-        Ui.BeginRow("Mods", fromFile
-            ? "The look file brings its own mods. They go in a Penumbra collection made for this companion alone, as Brio does, so no collection of yours is needed."
-            : "The Penumbra collection for its mods: yours, one you pick, or left to Penumbra.", Ui.RowControl);
+        var temporary = McdfLook.CollectionName(companion.Name);
+        Ui.BeginRow("Collection", "The Penumbra collection it wears: the same as yours, one you pick, or left to Penumbra.", Ui.RowControl);
         ImGui.BeginDisabled(fromFile);
-        var modsShown = fromFile ? ModsFromFile : companion.Collection switch
+        var collectionShown = fromFile ? temporary : companion.Collection switch
         {
-            CompanionCollection.Mine => ModsMine,
-            CompanionCollection.Leave => ModsLeave,
+            CompanionCollection.Mine => CollectionMine,
+            CompanionCollection.Leave => CollectionLeave,
             _ => companion.CollectionName.Length > 0 ? companion.CollectionName : "A collection",
         };
-        if (ImGui.BeginCombo("##mods", modsShown, ImGuiComboFlags.HeightLarge))
+        if (ImGui.BeginCombo("##collection", collectionShown, ImGuiComboFlags.HeightLarge))
         {
-            if (ImGui.Selectable(ModsMine, companion.Collection == CompanionCollection.Mine))
+            if (ImGui.Selectable(CollectionMine, companion.Collection == CompanionCollection.Mine))
                 LookChanged(service, companion, () => companion.Collection = CompanionCollection.Mine);
-            if (ImGui.Selectable(ModsLeave, companion.Collection == CompanionCollection.Leave))
+            if (ImGui.Selectable(CollectionLeave, companion.Collection == CompanionCollection.Leave))
                 LookChanged(service, companion, () => companion.Collection = CompanionCollection.Leave);
             if (PickFrom("My collections", looks.Collections, "Penumbra is not here.",
                     companion.Collection == CompanionCollection.Chosen ? companion.CollectionId : Guid.Empty) is { } collection)
@@ -449,21 +454,24 @@ internal sealed partial class MainWindow
         }
 
         ImGui.EndDisabled();
-        (ModsSeen, ModsGreyed) = (modsShown, fromFile);
+        if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            Ui.Tooltip($"Can't pick a collection while it wears an MCDF.\nLike Brio, Entwine puts the file's mods in a temporary collection for this companion alone: {temporary}.\nIt goes away when the companion is dismissed or wears another look.");
+        (CollectionSeen, CollectionGreyed) = (collectionShown, fromFile);
         Ui.EndRow();
 
-        Ui.BeginRow("Body shape", "A Customize+ profile: your active one, one you pick, or none from Entwine.", Ui.RowControl);
-        var bodyShown = companion.Profile switch
+        Ui.BeginRow("Profile", "The Customize+ profile for its body: your active one, one you pick, or none from Entwine.", Ui.RowControl);
+        ImGui.BeginDisabled(fromFile);
+        var profileShown = fromFile ? ProfileFromFile : companion.Profile switch
         {
-            CompanionProfile.Leave => BodyLeave,
-            CompanionProfile.Mine => BodyMine,
+            CompanionProfile.Leave => ProfileLeave,
+            CompanionProfile.Mine => ProfileMine,
             _ => companion.ProfileName.Length > 0 ? companion.ProfileName : "A profile",
         };
-        if (ImGui.BeginCombo("##body", bodyShown, ImGuiComboFlags.HeightLarge))
+        if (ImGui.BeginCombo("##profile", profileShown, ImGuiComboFlags.HeightLarge))
         {
-            if (ImGui.Selectable(BodyLeave, companion.Profile == CompanionProfile.Leave))
+            if (ImGui.Selectable(ProfileLeave, companion.Profile == CompanionProfile.Leave))
                 LookChanged(service, companion, () => companion.Profile = CompanionProfile.Leave);
-            if (ImGui.Selectable(BodyMine, companion.Profile == CompanionProfile.Mine))
+            if (ImGui.Selectable(ProfileMine, companion.Profile == CompanionProfile.Mine))
                 LookChanged(service, companion, () => companion.Profile = CompanionProfile.Mine);
             if (PickFrom("My profiles", looks.Profiles, looks.Customize ? "You have no profiles yet." : "Customize+ is not here.",
                     companion.Profile == CompanionProfile.Chosen ? companion.ProfileId : Guid.Empty) is { } profile)
@@ -471,6 +479,10 @@ internal sealed partial class MainWindow
             ImGui.EndCombo();
         }
 
+        ImGui.EndDisabled();
+        if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            Ui.Tooltip("Can't pick a profile while it wears an MCDF.\nLike Brio, its body comes from the file: the file's Customize+ body, or none if it has none.");
+        (ProfileSeen, ProfileGreyed) = (profileShown, fromFile);
         Ui.EndRow();
 
         CompanionSection("With me");

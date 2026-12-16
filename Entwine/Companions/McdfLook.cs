@@ -30,6 +30,9 @@ internal static class McdfLook
 {
     private const string Tag = "Entwine look file", MetaTag = "Entwine look file meta";
 
+    /// <summary> The name of the temporary Penumbra collection that holds a companion's file mods, made as Brio makes its own ("Brio_..."): "Entwine_Lina_Faye". </summary>
+    public static string CollectionName(string who) => "Entwine_" + CompanionNames.Tidy(who).Replace(' ', '_');
+
     /// <summary> Where the files of looks from files are put while in use: a folder of Entwine's own in the system's temporary folder. </summary>
     public static string Root => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Entwine", "looks");
 
@@ -56,7 +59,7 @@ internal static class McdfLook
 
         try
         {
-            var made = Plugin.PluginInterface.GetIpcSubscriber<string, string, object>("Penumbra.CreateTemporaryCollection.V6").InvokeFunc("Entwine", $"Entwine {who}");
+            var made = Plugin.PluginInterface.GetIpcSubscriber<string, string, object>("Penumbra.CreateTemporaryCollection.V6").InvokeFunc("Entwine", CollectionName(who));
             var (code, id) = PenumbraAnswer.CodeAndId(made);
             if (code != 0 || id == Guid.Empty)
             {
@@ -88,7 +91,7 @@ internal static class McdfLook
             }
 
             FileLog.Write($"companions: {who}: Penumbra has the look file's mods ({loaded.Redirects.Count} game paths{(loaded.Header.Manipulations.Length > 0 ? " and its meta changes" : string.Empty)}) "
-                          + $"in a temporary collection for it alone, on object #{objectIndex}; no other collection is used for it");
+                          + $"in the temporary collection \"{CollectionName(who)}\" for it alone, on object #{objectIndex}; no other collection is used for it");
             return string.Empty;
         }
         catch (Exception e)
