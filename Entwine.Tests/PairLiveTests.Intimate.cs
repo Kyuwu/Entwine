@@ -106,11 +106,11 @@ internal static partial class PairLiveTests
         /// <summary> What this screen's engine sees: the plug is in, the partner is drawn, a loop plays. </summary>
         public bool In = true, Here = true, Loop = true, Gives;
 
-        /// <summary> Entwine, adult content, the mode's switch and its sharing are all on. </summary>
+        /// <summary> Entwine, adult content and the mode's switch are all on. </summary>
         public bool Sharing = true;
 
-        /// <summary> Pets and holds are on, and the setups of pairs are used. </summary>
-        public bool Acts = true, AcceptFromPairs = true;
+        /// <summary> Pets and holds are on. </summary>
+        public bool Acts = true;
 
         /// <summary> The game is closed: nothing happens here any more. </summary>
         public bool Stopped;
@@ -163,7 +163,7 @@ internal static partial class PairLiveTests
         /// <summary> What the plugin does each frame between the mode's state and the live work: PairService.IntimateTick, with IntimateService.TryShare, Told and Hear. </summary>
         private void Tick(long now)
         {
-            if (!Sharing || !known || !Partner.Share)
+            if (!Sharing || !known)
             {
                 if (said)
                 {
@@ -227,14 +227,13 @@ internal static partial class PairLiveTests
             foreach (var screen in new[] { A, M })
             {
                 var (tell, hear) = (new List<PairLink>(), new List<PairLink>());
-                var hearActs = screen.Acts && screen.AcceptFromPairs;
+                var hearActs = screen.Acts;
                 if (screen.Acts || screen.Sharing)
                 {
                     foreach (var link in new[] { screen.Partner, screen.Other })
                     {
-                        if (link.Share)
-                            tell.Add(link);
-                        if (hearActs || (screen.Sharing && link.Share))
+                        tell.Add(link);
+                        if (hearActs || screen.Sharing)
                             hear.Add(link);
                     }
                 }
@@ -771,18 +770,6 @@ internal static partial class PairLiveTests
         t.Check($"never begun by a record: once Mira's own engine sees it ({on / 1000:F2} s after the plug is in there), her screen takes what Aria's says {took:F0} ms later and is where Aria's is",
             Math.Abs(on - 1200) < 40 && took < 60 && m.State.Flow is { Step: 2, HasClimax: true } && pair.Until(() => a.InStep(pair), 400) < 400);
 
-        pair = new Pair();
-        (a, m) = (pair.A, pair.M);
-        m.Partner.Share = false;
-        pair.Meet();
-        pair.Begin();
-        a.Press(pair, IntimateButton.Slower);
-        pair.Run(2500);
-        var refusedByLive = !m.Live.SayIntimate(Aria, SaysOn, m.State.Share(m.Now(pair)), true) && !m.Live.TakeIntimate(out _);
-        pair.Run(1500);
-        t.Check("not shared with: a pair the user shares nothing with is told nothing of intimate mode, and nothing they say of it is taken, also when the live work is asked to all the same",
-            a.State.Active && m.State.Active && refusedByLive && pair.Box.Count(pair.ToAria, 0, long.MaxValue) == 0 && m.Taken.Count == 0 && m.State.Flow is { Rev: 0, Step: IntimatePace.Start } && !m.InStep(pair) && !a.InStep(pair));
-
         pair = new Pair().Begin();
         (a, m) = (pair.A, pair.M);
         var taken = m.Taken.Count;
@@ -1022,15 +1009,6 @@ internal static partial class PairLiveTests
         t.Check($"sharing off: with pets and holds on and intimate mode not shared, the boxes hold pets and holds and never the record, and the hold is written about once a second as ever ({written} writes in 3 s of it)",
             kinds.SetEquals([(byte)ActKind.Tap, (byte)ActKind.Hold]) && toMira.Count == 2 && written is >= 3 and <= 6 && a.State.Flow.HasClimax && !m.State.Flow.HasClimax && m.Taken.Count == 0);
 
-        pair = new Pair();
-        (a, m) = (pair.A, pair.M);
-        a.AcceptFromPairs = false;
-        pair.Meet();
-        pair.Begin();
-        m.Live.Did(Pet(1, Aria));
-        toAria.Clear();
-        pair.Run(800, () => a.Live.Take(toAria));
-        t.Check("pairs' setups off: nothing of a pair's hands is heard, as ever; what their screen says of intimate mode is", toAria.Count == 0 && a.InStep(pair) && pair.Agree);
     }
 
     private static void IntimateBothPress(T t)

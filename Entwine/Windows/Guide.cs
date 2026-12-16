@@ -197,10 +197,7 @@ internal sealed class GuideWindow : Window
             new(FontAwesomeIcon.HandSparkles, "Touch, for adults",
                 () => "Pet and hold reaches adult places too, with hands or feet: a hand closes round a penis, fingers go on a crotch. "
                       + "NSFW places, under Where others may touch me, says whether others may.",
-                ["touch-acts", "touch-places"], ShowTouch, () =>
-                [
-                    new("Pet and hold is on", "Pet and hold is off", Config.ActsEnabled),
-                ]),
+                ["touch-acts", "touch-places"], ShowTouch, () => []),
 
             new(FontAwesomeIcon.Fire, "Intimate mode",
                 () => "It starts by itself when something goes in. Its menu sets the pace for you both, and you finish together. "
@@ -655,7 +652,6 @@ internal sealed class GuideWindow : Window
 
         return
         [
-            new("Pet and hold is on", "Pet and hold is off", Config.ActsEnabled),
             new($"Others may touch you: {Words.Count(places, "place")}", "Nobody may touch you yet", places > 0),
         ];
     }
@@ -673,7 +669,7 @@ internal sealed class GuideWindow : Window
             }
         }
 
-        return setup is { PlacedHands: false } ? [new("Placed hands are on", "Placed hands are off", false), placed] : [placed];
+        return [placed];
     }
 
     private Check[] PairedChecks()

@@ -154,9 +154,7 @@ internal sealed partial class MainWindow
 
                 break;
             case SetupSource.Debug when member.FromCompanion:
-                Ui.Pill("companion", Theme.Lilac, Config.ShowCompanionsToPairs
-                    ? "Your companion. Your pairs nearby see it too."
-                    : "Your companion. Only you see it.");
+                Ui.Pill("companion", Theme.Lilac, "Your companion. Your pairs nearby see it too.");
                 break;
             case SetupSource.Debug:
                 Ui.Pill("by hand", Theme.Lilac, member.Received != null

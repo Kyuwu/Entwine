@@ -39,7 +39,6 @@ internal static partial class PairingChecks
                 game.Config.Enabled = true;
                 game.Config.PairingEnabled = true;
                 game.Config.HandsEnabled = true;
-                game.Config.ActsEnabled = true;
             }
 
             FakeCharacter Made(bool soft)

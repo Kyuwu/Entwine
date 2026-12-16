@@ -42,24 +42,18 @@ internal static partial class PairingChecks
         using var two = new Lovers();
         var (aria, mira) = (two.Aria, two.Mira);
         var (a, m) = (aria.Plugin.Intimate.View, mira.Plugin.Intimate.View);
-        foreach (var game in new[] { aria, mira })
-            game.Config.ActsEnabled = false;
 
         two.Live(300);
         var paired = aria.Pairing.StartPairing() & mira.Pairing.StartPairing();
         var ready = paired && two.Until(() => two.AriaMira.Member.Source == SetupSource.Pair && two.MiraAria.Member.Source == SetupSource.Pair, 8000) && aria.Pairing.LiveCarried;
         two.Live(1500);
+        Check("intimate, apart: paired, and the mode is not on", ready && !a.Active && !m.Active && aria.Config is { AdultContent: true, IntimateMode: true });
 
         var reads = aria.Mailbox.LiveReads;
-        two.Live(3000);
-        var idle = aria.Mailbox.LiveReads - reads;
-        Check($"intimate, pets and holds off, apart: in 3 s no live box is asked for ({idle} reads), though the mode is allowed and shared",
-            ready && idle == 0 && !a.Active && !m.Active && aria.Config is { AdultContent: true, IntimateMode: true, IntimateShare: true, ActsEnabled: false });
-
         two.Together();
         var watch = Stopwatch.StartNew();
         var inStep = two.Until(() => a.Active && m.Active && a.InStep && m.InStep, 8000);
-        Check($"intimate, pets and holds off, together: both on and in step {watch.ElapsedMilliseconds} ms after stepping up ({aria.Mailbox.LiveReads - reads} live reads so far)",
+        Check($"intimate, together: both on and in step {watch.ElapsedMilliseconds} ms after stepping up ({aria.Mailbox.LiveReads - reads} live reads so far)",
             inStep && aria.Mailbox.LiveReads > reads);
 
         two.AriaMira.Character.Place(new(0f, 0f, 1.5f), 180f, 1f);
@@ -69,11 +63,7 @@ internal static partial class PairingChecks
         var (hers, theirs) = (aria.Plugin.Intimate, mira.Plugin.Intimate);
         var frames = 0;
         var quiet = two.Until(() => ++frames > 0 && !hers.Engaged && !theirs.Engaged, 30000);
-        two.Live(1500);
-        reads = aria.Mailbox.LiveReads;
-        two.Live(3000);
-        idle = aria.Mailbox.LiveReads - reads;
-        Check($"intimate, pets and holds off, apart again: the mode ended on both, {Entwine.Intimate.IntimateService.EngagedFor:F0} s of their frames later ({frames} frames) neither listens for it, and no live box is asked for any more ({idle} reads in 3 s)",
-            ended && quiet && frames >= (int)(Entwine.Intimate.IntimateService.EngagedFor * 60f) - 30 && idle == 0);
+        Check($"intimate, apart again: the mode ended on both, and {Entwine.Intimate.IntimateService.EngagedFor:F0} s of their frames later ({frames} frames) neither listens for it",
+            ended && quiet && frames >= (int)(Entwine.Intimate.IntimateService.EngagedFor * 60f) - 30);
     }
 }

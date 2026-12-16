@@ -19,7 +19,6 @@ internal sealed partial class SettingsWindow : Window
         Menu,
         Keys,
         Pairs,
-        Sharing,
         Toys,
         Tools,
         About,
@@ -31,7 +30,6 @@ internal sealed partial class SettingsWindow : Window
         (Page.Menu, "Main menu", FontAwesomeIcon.Bars, "Which tabs the main window shows, and in which order."),
         (Page.Keys, "Keys", FontAwesomeIcon.Keyboard, "Every key Entwine uses."),
         (Page.Pairs, "Pairs", FontAwesomeIcon.UserFriends, "Pair with friends. No other plugin needed."),
-        (Page.Sharing, "Sharing", FontAwesomeIcon.ShareAlt, "What your pairs get from you, and what you use of theirs."),
         (Page.Toys, "Toys", FontAwesomeIcon.Bolt, "Toys through Intiface Central, following what your character feels."),
         (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For testing and finding faults."),
         (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
@@ -112,7 +110,6 @@ internal sealed partial class SettingsWindow : Window
             case Page.Menu: DrawMenu(); break;
             case Page.Keys: DrawKeys(); break;
             case Page.Pairs: DrawPairs(); break;
-            case Page.Sharing: DrawSharing(); break;
             case Page.Toys when Config.AdultContent: DrawToys(); break;
             case Page.Toys: DrawGeneral(); break;
             case Page.Tools: DrawTools(); break;
@@ -309,14 +306,6 @@ internal sealed partial class SettingsWindow : Window
             if (paths && !plugin.Companions.PathsPresent)
                 Ui.Wrapped("vnavmesh is not installed.", Theme.Muted);
 
-            var toPairs = Config.ShowCompanionsToPairs;
-            if (Ui.SwitchRow("Pairs see my companions", "Your pairs nearby see your companions, without your mods. Off: they see none.", ref toPairs))
-            {
-                Config.ShowCompanionsToPairs = toPairs;
-                Config.Save();
-                FileLog.Write(toPairs ? "companions: your pairs see your companions again" : "companions: your pairs see none of your companions from now");
-            }
-
             DrawPairsCompanionsRow();
         }
 
@@ -325,12 +314,6 @@ internal sealed partial class SettingsWindow : Window
         if (Ui.BeginCard("look"))
         {
             Ui.Section("Look");
-            var fade = Config.BlendTime;
-            if (Ui.SliderRow("Fade time", "How long links take to fade in and out.", ref fade, 0f, 1.5f, "%.2f s", Configuration.Defaults.BlendTime, out var letGo))
-                Config.BlendTime = fade;
-            if (letGo)
-                Config.Save();
-
             var rings = Config.ActRings;
             if (Ui.ChoiceRow("Marks while petting", "While your pet key is held. Outline: a thin line round the place under the mouse, pink where your hand gets there. Rings: a ring on every place others allow.", ref rings, ActInput.RingNames))
             {
@@ -344,106 +327,53 @@ internal sealed partial class SettingsWindow : Window
 
     private static readonly string[] AtOnce = ["1 at once", "2 at once", "3 at once", "4 at once"];
 
-    /// <summary> One line, with the other companion settings: whether the pairs' companions show here, and how many at once. </summary>
+    /// <summary> One line, with the other companion settings: how many of the pairs' companions show here at once. </summary>
     private void DrawPairsCompanionsRow()
     {
-        var show = Config.ShowPairsCompanions;
-        var most = Math.Clamp(Config.PairsCompanionsMost, 1, AtOnce.Length);
-        var choice = 110f * S;
-        var gap = 10f * S;
-        Ui.BeginRow("Show my pairs' companions",
-            "Companions your Entwine pairs nearby have out. Only a few show at once; hide one on the Companions tab.",
-            choice + gap + Ui.SwitchSize.X);
-        ImGui.SetNextItemWidth(choice);
-        ImGui.BeginDisabled(!show);
-        if (ImGui.BeginCombo("##most", AtOnce[most - 1]))
+        var most = Math.Clamp(Config.PairsCompanionsMost, 1, AtOnce.Length) - 1;
+        if (Ui.ChoiceRow("My pairs' companions", "How many companions your Entwine pairs nearby have out show at once. The game has few slots for them; hide one on the Companions tab.", ref most, AtOnce))
         {
-            for (var i = 0; i < AtOnce.Length; i++)
-            {
-                if (ImGui.Selectable(AtOnce[i], i == most - 1) && i != most - 1)
-                {
-                    Config.PairsCompanionsMost = i + 1;
-                    Config.Save();
-                    plugin.Companions.AskReplan();
-                }
-            }
-
-            ImGui.EndCombo();
-        }
-
-        ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Ui.Tooltip("How many of your pairs' companions show at once.");
-
-        ImGui.SameLine(0f, gap);
-        if (Ui.Switch("##show", ref show))
-        {
-            Config.ShowPairsCompanions = show;
+            Config.PairsCompanionsMost = most + 1;
             Config.Save();
             plugin.Companions.AskReplan();
-            FileLog.Write(show ? "companions: your pairs' companions show again" : "companions: your pairs' companions do not show from now");
         }
-
-        Ui.EndRow();
     }
 
+    /// <summary> On the Pairs page, folded: what a sync plugin picked up, what pairs send, and what is passed on at all. </summary>
     private void DrawSharing()
     {
-        var deformer = plugin.Deformer;
-        lock (deformer.Gate)
+        if (BeginFold("sharing", FontAwesomeIcon.ShareAlt, "What is shared", ref showWhatIsShared))
         {
-            if (Ui.BeginCard("sending", Config.ShareWithPairs ? Theme.Pink : null))
-            {
-                var share = Config.ShareWithPairs;
-                if (Ui.SwitchRow("Share my setup through a sync plugin",
-                        "A sync plugin that supports Entwine passes your parts to your pairs there. Pairs made in Entwine don't need this.",
-                        ref share))
-                {
-                    Config.ShareWithPairs = share;
-                    Config.Save();
-                    deformer.Refresh();
-                }
+            Bullet("Your parts, your companions, and what your hands and intimate mode do, to your pairs nearby, locked for each of them.");
+            Bullet("Entwine connects to nothing unless pairing is on. A sync plugin that supports Entwine passes your parts on by itself.");
+            Bullet("A pair's setup is only used for their character, and never saved.");
 
-                if (Config.ShareWithPairs && deformer.LastAskedForLocal == 0)
+            var deformer = plugin.Deformer;
+            lock (deformer.Gate)
+            {
+                Ui.RowLine();
+                ImGui.TextColored(Theme.Faint, "Through a sync plugin");
+                if (deformer.LastAskedForLocal == 0)
                 {
-                    Status("waiting", Theme.Warn, "No sync plugin has asked for it yet.");
+                    Status("waiting", Theme.Faint, "No sync plugin has asked for your parts yet.");
                 }
-                else if (Config.ShareWithPairs)
+                else
                 {
                     var mine = deformer.LocalName.Length > 0 ? Config.SavedSetup(deformer.LocalName) : null;
                     Status("shared", Theme.Good, $"Picked up {Words.Ago(deformer.LastAskedForLocal)}: {(mine == null ? "the default parts" : Words.Summary(mine, Config.AdultContent))}");
                 }
-            }
 
-            Ui.EndCard();
-
-            if (Ui.BeginCard("receiving", Config.AcceptFromPairs ? Theme.Blue : null))
-            {
-                var accept = Config.AcceptFromPairs;
-                if (Ui.SwitchRow("Use the setups my pairs send",
-                        "Pairs who share a setup join the scene with the parts they chose. Off: what they send is ignored.",
-                        ref accept, Theme.Blue))
-                {
-                    Config.AcceptFromPairs = accept;
-                    Config.Save();
-                    deformer.Refresh();
-                }
-
+                Ui.RowLine();
+                ImGui.TextColored(Theme.Faint, "What my pairs send");
                 var count = 0;
                 foreach (var received in deformer.AllReceived())
                 {
                     if (!received.Settled)
                         continue;
 
-                    if (count++ == 0)
-                    {
-                        Ui.RowLine();
-                        if (!Config.AcceptFromPairs)
-                            ImGui.TextColored(Theme.Muted, "Sent, but not used");
-                    }
-
+                    count++;
                     var fresh = SyncFeedback.Strength(received.ChangedAt, Environment.TickCount64);
-                    Ui.Dot(Config.AcceptFromPairs ? Theme.Blue : Theme.Faint, framed: false);
+                    Ui.Dot(Theme.Blue, framed: false);
                     ImGui.SameLine(0f, 7f * S);
                     ImGui.TextUnformatted(received.Name);
                     ImGui.SameLine(0f, 8f * S);
@@ -458,16 +388,6 @@ internal sealed partial class SettingsWindow : Window
                 if (count == 0)
                     Status("nobody", Theme.Faint, "No pair nearby sends a setup.");
             }
-
-            Ui.EndCard();
-        }
-
-        if (BeginFold("what", FontAwesomeIcon.ShieldAlt, "What is passed on, and what is not", ref showWhatIsShared))
-        {
-            Bullet("Only the parts you switched on.");
-            Bullet("Nothing about what your character does.");
-            Bullet("Entwine connects to nothing unless pairing is on. Through a sync plugin, that plugin passes it on.");
-            Bullet("A pair's setup is only used for their character, and never saved.");
         }
 
         Ui.EndCard();

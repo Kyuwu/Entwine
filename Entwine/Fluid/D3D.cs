@@ -6,14 +6,16 @@ namespace Entwine.Fluid;
 /// <summary> The few Direct3D 11 calls the liquid drawer needs, through the objects' own tables of functions (no wrapper library). </summary>
 internal static unsafe class D3D
 {
-    public const uint UsageDefault = 0, UsageDynamic = 2;
+    public const uint UsageDefault = 0, UsageDynamic = 2, UsageStaging = 3, CpuRead = 0x20000, MapRead = 1, MapDoNotWait = 0x100000;
     public const uint BindConstant = 0x4, BindShaderResource = 0x8, BindRenderTarget = 0x20;
     public const uint CpuWrite = 0x10000, MiscStructured = 0x40, MapWriteDiscard = 4;
-    public const uint FormatUnknown = 0, FormatRgba32Float = 2, FormatRgba16Float = 10, FormatR32Float = 41, FormatR16Float = 54;
+    public const uint FormatUnknown = 0, FormatRgba32Float = 2, FormatRgba16Float = 10, FormatRg32Float = 16, FormatR32Float = 41, FormatR16Float = 54;
     public const uint BlendZero = 1, BlendOne = 2, BlendInvSrcAlpha = 6, OpAdd = 1, OpMin = 4;
     public const uint TopologyTriangleStrip = 5, TopologyTriangleList = 4;
+    public const uint QueryOcclusion = 1;
 
     private static readonly Guid DeviceGuid = new("db6f6ddb-ac77-4e88-8253-819df9bbf140");
+    private static readonly Guid TextureGuid = new("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
 
     private static void** Table(nint o) => *(void***)o;
 
@@ -197,6 +199,26 @@ internal static unsafe class D3D
         return hr >= 0 ? state : throw new InvalidOperationException($"CreateSamplerState failed (0x{hr:X8})");
     }
 
+    /// <summary> A query that counts the pixels drawn between its begin and its end. </summary>
+    public static nint CreateQuery(nint device, uint kind)
+    {
+        var desc = stackalloc uint[2] { kind, 0 };
+        nint query = 0;
+        var hr = ((delegate* unmanaged<nint, uint*, nint*, int>)Table(device)[24])(device, desc, &query);
+        return hr >= 0 ? query : throw new InvalidOperationException($"CreateQuery failed (0x{hr:X8})");
+    }
+
+    // ---- IDXGISwapChain ----
+
+    /// <summary> The swap chain's current buffer, the picture that is presented next (with a reference to let go of); 0 where it cannot be had. </summary>
+    public static nint SwapChainBuffer(nint swapChain)
+    {
+        var guid = TextureGuid;
+        nint texture = 0;
+        var hr = ((delegate* unmanaged<nint, uint, Guid*, nint*, int>)Table(swapChain)[9])(swapChain, 0, &guid, &texture);
+        return hr >= 0 ? texture : 0;
+    }
+
     // ---- ID3D11Texture2D ----
 
     public static Texture2DDesc DescOf(nint texture)
@@ -240,6 +262,20 @@ internal static unsafe class D3D
 
     public static void Unmap(nint c, nint resource) => ((delegate* unmanaged<nint, nint, uint, void>)Table(c)[15])(c, resource, 0);
 
+    /// <summary> The first four numbers of a staging texture the graphics card has finished writing, without waiting for it; false while it has not. </summary>
+    public static bool ReadFour(nint c, nint staging, out System.Numerics.Vector4 value)
+    {
+        value = default;
+        Mapped mapped;
+        var hr = ((delegate* unmanaged<nint, nint, uint, uint, uint, Mapped*, int>)Table(c)[14])(c, staging, 0, MapRead, MapDoNotWait, &mapped);
+        if (hr != 0)
+            return false;
+
+        value = *(System.Numerics.Vector4*)mapped.Data;
+        Unmap(c, staging);
+        return true;
+    }
+
     public static void PSSetConstantBuffers(nint c, uint slot, nint buffer) => ((delegate* unmanaged<nint, uint, uint, nint*, void>)Table(c)[16])(c, slot, 1, &buffer);
 
     public static void IASetInputLayout(nint c, nint layout) => ((delegate* unmanaged<nint, nint, void>)Table(c)[17])(c, layout);
@@ -248,6 +284,27 @@ internal static unsafe class D3D
 
     public static void IASetIndexBuffer(nint c, nint buffer, uint format, uint offset) => ((delegate* unmanaged<nint, nint, uint, uint, void>)Table(c)[19])(c, buffer, format, offset);
 
+    public static void Begin(nint c, nint query)
+    {
+        if (query != 0)
+            ((delegate* unmanaged<nint, nint, void>)Table(c)[27])(c, query);
+    }
+
+    public static void End(nint c, nint query)
+    {
+        if (query != 0)
+            ((delegate* unmanaged<nint, nint, void>)Table(c)[28])(c, query);
+    }
+
+    /// <summary> A query's count, without waiting for it: false while the graphics card has not got there yet. </summary>
+    public static bool Result(nint c, nint query, out ulong value)
+    {
+        ulong v = 0;
+        var hr = query == 0 ? 1 : ((delegate* unmanaged<nint, nint, void*, uint, uint, int>)Table(c)[29])(c, query, &v, sizeof(ulong), 1);
+        value = v;
+        return hr == 0;
+    }
+
     public static void DrawInstanced(nint c, uint vertices, uint instances) => ((delegate* unmanaged<nint, uint, uint, uint, uint, void>)Table(c)[21])(c, vertices, instances, 0, 0);
 
     public static void GSSetShader(nint c, nint shader) => ((delegate* unmanaged<nint, nint, nint*, uint, void>)Table(c)[23])(c, shader, null, 0);
@@ -255,6 +312,12 @@ internal static unsafe class D3D
     public static void IASetPrimitiveTopology(nint c, uint topology) => ((delegate* unmanaged<nint, uint, void>)Table(c)[24])(c, topology);
 
     public static void VSSetShaderResources(nint c, uint slot, nint view) => ((delegate* unmanaged<nint, uint, uint, nint*, void>)Table(c)[25])(c, slot, 1, &view);
+
+    public static void VSSetShaderResources(nint c, uint slot, ReadOnlySpan<nint> views)
+    {
+        fixed (nint* p = views)
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)Table(c)[25])(c, slot, (uint)views.Length, p);
+    }
 
     public static void OMSetRenderTargets(nint c, ReadOnlySpan<nint> targets, nint depth)
     {
@@ -282,6 +345,71 @@ internal static unsafe class D3D
 
     public static void CopyResource(nint c, nint destination, nint source) => ((delegate* unmanaged<nint, nint, nint, void>)Table(c)[47])(c, destination, source);
 
+    /// <summary> The first level of one texture into another of the same size and kind (the whole of it). </summary>
+    public static void CopyFirstLevel(nint c, nint destination, nint source) =>
+        ((delegate* unmanaged<nint, nint, uint, uint, uint, uint, nint, uint, void*, void>)Table(c)[46])(c, destination, 0, 0, 0, 0, source, 0, null);
+
+    /// <summary> The texture (or buffer) a view is of, with a reference the caller lets go of. </summary>
+    public static nint ResourceOf(nint view)
+    {
+        nint resource = 0;
+        ((delegate* unmanaged<nint, nint*, void>)Table(view)[7])(view, &resource);
+        return resource;
+    }
+
+    /// <summary> The format a shader resource view reads its texture as. </summary>
+    public static uint ViewFormat(nint view)
+    {
+        var desc = stackalloc uint[10];
+        ((delegate* unmanaged<nint, uint*, void>)Table(view)[8])(view, desc);
+        return desc[0];
+    }
+
+    /// <summary>
+    /// A texture's first level as bytes, row after row with no gaps, waiting for the graphics card to finish it (only for a one-off look, never each
+    /// frame); null for a format whose size per pixel is not known here.
+    /// </summary>
+    public static byte[]? ReadBack(nint device, nint c, nint texture, out Texture2DDesc desc)
+    {
+        desc = DescOf(texture);
+        var each = BytesPerPixel(desc.Format);
+        if (each == 0 || desc.Width == 0 || desc.Height == 0)
+            return null;
+
+        var staging = CreateTexture2D(device, new Texture2DDesc
+        {
+            Width = desc.Width, Height = desc.Height, MipLevels = 1, ArraySize = 1, Format = desc.Format, SampleCount = 1, Usage = UsageStaging, CpuAccess = CpuRead,
+        });
+        try
+        {
+            CopyFirstLevel(c, staging, texture);
+            Mapped mapped;
+            var hr = ((delegate* unmanaged<nint, nint, uint, uint, uint, Mapped*, int>)Table(c)[14])(c, staging, 0, MapRead, 0, &mapped);
+            if (hr < 0)
+                return null;
+
+            var row = (int)(desc.Width * each);
+            var bytes = new byte[row * desc.Height];
+            for (var y = 0; y < desc.Height; y++)
+                new ReadOnlySpan<byte>((byte*)mapped.Data + y * mapped.RowPitch, row).CopyTo(bytes.AsSpan(y * row, row));
+            Unmap(c, staging);
+            return bytes;
+        }
+        finally
+        {
+            Release(staging);
+        }
+    }
+
+    /// <summary> Bytes a pixel takes in the formats a picture or a depth comes in; 0 for others. </summary>
+    public static uint BytesPerPixel(uint format) => format switch
+    {
+        >= 1 and <= 4 => 16,
+        >= 9 and <= 14 or >= 15 and <= 18 or >= 19 and <= 22 => 8,
+        >= 23 and <= 47 or >= 87 and <= 93 => 4,
+        _ => 0,
+    };
+
     public static void UpdateSubresource(nint c, nint resource, void* data) => ((delegate* unmanaged<nint, nint, uint, void*, void*, uint, uint, void>)Table(c)[48])(c, resource, 0, null, data, 0, 0);
 
     public static void ClearRenderTargetView(nint c, nint view, float r, float g, float b, float a)
@@ -298,8 +426,8 @@ internal static unsafe class D3D
     public struct Saved
     {
         public fixed long Targets[8];
-        public nint Depth, Blend, DepthState, Raster, Vs, Ps, Gs, Hs, Ds, Layout, VsBuffer, PsBuffer, Sampler, VsView, VertexBuffer, IndexBuffer;
-        public fixed long PsViews[4];
+        public nint Depth, Blend, DepthState, Raster, Vs, Ps, Gs, Hs, Ds, Layout, Sampler, VertexBuffer, IndexBuffer;
+        public fixed long PsViews[16], VsViews[16], VsBuffers[2], PsBuffers[2];
         public fixed float BlendFactor[4];
         public uint BlendMask, StencilRef, Topology, ViewportCount, Stride, Offset, IndexFormat, IndexOffset;
         public Viewport Viewport0;
@@ -326,11 +454,11 @@ internal static unsafe class D3D
             ((delegate* unmanaged<nint, nint*, nint*, uint*, void>)t[98])(c, &p->Hs, null, &none);
             none = 0;
             ((delegate* unmanaged<nint, nint*, nint*, uint*, void>)t[102])(c, &p->Ds, null, &none);
-            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[73])(c, 0, 4, (nint*)p->PsViews);
-            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[84])(c, 0, 1, &p->VsView);
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[73])(c, 0, 16, (nint*)p->PsViews);
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[84])(c, 0, 16, (nint*)p->VsViews);
             ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[75])(c, 0, 1, &p->Sampler);
-            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[72])(c, 0, 1, &p->VsBuffer);
-            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[77])(c, 0, 1, &p->PsBuffer);
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[72])(c, 0, 2, (nint*)p->VsBuffers);
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[77])(c, 0, 2, (nint*)p->PsBuffers);
             ((delegate* unmanaged<nint, nint*, void>)t[78])(c, &p->Layout);
             ((delegate* unmanaged<nint, uint*, void>)t[83])(c, &p->Topology);
             ((delegate* unmanaged<nint, uint, uint, nint*, uint*, uint*, void>)t[79])(c, 0, 1, &p->VertexBuffer, &p->Stride, &p->Offset);
@@ -361,11 +489,11 @@ internal static unsafe class D3D
             ((delegate* unmanaged<nint, nint, nint*, uint, void>)t[23])(c, p->Gs, null, 0);
             ((delegate* unmanaged<nint, nint, nint*, uint, void>)t[60])(c, p->Hs, null, 0);
             ((delegate* unmanaged<nint, nint, nint*, uint, void>)t[64])(c, p->Ds, null, 0);
-            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[8])(c, 0, 4, (nint*)p->PsViews);
-            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[25])(c, 0, 1, &p->VsView);
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[8])(c, 0, 16, (nint*)p->PsViews);
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[25])(c, 0, 16, (nint*)p->VsViews);
             ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[10])(c, 0, 1, &p->Sampler);
-            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[7])(c, 0, 1, &p->VsBuffer);
-            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[16])(c, 0, 1, &p->PsBuffer);
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[7])(c, 0, 2, (nint*)p->VsBuffers);
+            ((delegate* unmanaged<nint, uint, uint, nint*, void>)t[16])(c, 0, 2, (nint*)p->PsBuffers);
             ((delegate* unmanaged<nint, nint, void>)t[17])(c, p->Layout);
             ((delegate* unmanaged<nint, uint, void>)t[24])(c, p->Topology);
             ((delegate* unmanaged<nint, uint, uint, nint*, uint*, uint*, void>)t[18])(c, 0, 1, &p->VertexBuffer, &p->Stride, &p->Offset);
@@ -374,9 +502,19 @@ internal static unsafe class D3D
             // The getters each took a reference.
             for (var i = 0; i < 8; i++)
                 Release((nint)p->Targets[i]);
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < 16; i++)
+            {
                 Release((nint)p->PsViews[i]);
-            foreach (var o in (ReadOnlySpan<nint>)[p->Depth, p->Blend, p->DepthState, p->Raster, p->Vs, p->Ps, p->Gs, p->Hs, p->Ds, p->Layout, p->VsBuffer, p->PsBuffer, p->Sampler, p->VsView, p->VertexBuffer, p->IndexBuffer])
+                Release((nint)p->VsViews[i]);
+            }
+
+            for (var i = 0; i < 2; i++)
+            {
+                Release((nint)p->VsBuffers[i]);
+                Release((nint)p->PsBuffers[i]);
+            }
+
+            foreach (var o in (ReadOnlySpan<nint>)[p->Depth, p->Blend, p->DepthState, p->Raster, p->Vs, p->Ps, p->Gs, p->Hs, p->Ds, p->Layout, p->Sampler, p->VertexBuffer, p->IndexBuffer])
                 Release(o);
         }
 

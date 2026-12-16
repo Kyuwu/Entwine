@@ -36,9 +36,6 @@ public class Configuration : IPluginConfiguration
     /// <summary> Hands of different characters take hold of each other when they come close. </summary>
     public bool HandsEnabled { get; set; } = true;
 
-    /// <summary> Holding and petting with the mouse: the user's hands do so where they click on another character while the key is held. </summary>
-    public bool ActsEnabled { get; set; } = false;
-
     /// <summary> The key that, held, lets a click on another character be a pet or a hold with one hand (the left button for the left hand. </summary>
     public int ActKey { get; set; } = 1;
 
@@ -93,12 +90,6 @@ public class Configuration : IPluginConfiguration
     /// <summary> Intimate mode: once a plug is in a socket of another body, its menu opens and the pace and the climax can be set. </summary>
     public bool IntimateMode { get; set; } = true;
 
-    /// <summary> While intimate mode is on, Entwine's windows wear the wine red and gold look. </summary>
-    public bool IntimateLook { get; set; } = true;
-
-    /// <summary> The presses of the intimate menu go to the partner, when that is one of the user's own pairs who is shared with, and the partner's are taken. </summary>
-    public bool IntimateShare { get; set; } = true;
-
     /// <summary> Before 1.1: the key that brought the intimate menu back, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place. </summary>
     public int IntimateKey { get; set; } = 0;
 
@@ -114,9 +105,6 @@ public class Configuration : IPluginConfiguration
     /// <summary> Cum on this screen: shots that fly, land and stick, strings and drips, and what flows out of an opening after a climax inside. Off until switched on. </summary>
     public bool CumEnabled { get; set; } = false;
 
-    /// <summary> A partner who has cum on sees the user's own as well (it goes with the intimate record, as its look). </summary>
-    public bool CumShown { get; set; } = true;
-
     /// <summary> The user's own cum: its colour (0 to 1 each), how much (0 to 1), how thick (0 to 1), and how long it stays once landed (a place in Fluid.FluidLook.StaysFor). </summary>
     public System.Numerics.Vector3 CumColour { get; set; } = Fluid.FluidLook.UsualColour;
     public float CumAmount { get; set; } = 0.6f;
@@ -126,7 +114,7 @@ public class Configuration : IPluginConfiguration
     /// <summary> After a climax inside, it seeps out round the penis, gushes out as it comes out, and drips for a while after. </summary>
     public bool CumLeaks { get; set; } = true;
 
-    /// <summary> How it is drawn: 0 smooth (Entwine draws it as a liquid into the game's picture), 1 simple (drops drawn over the game). </summary>
+    /// <summary> How it is drawn: 0 smooth (Entwine draws it as a liquid into the game's picture), 1 simple (drops drawn over the game), 2 glue models (one thick surface in 3D, drawn into the game's picture). </summary>
     public int CumDrawer { get; set; } = 0;
 
     /// <summary> How many drops there may be at once. </summary>
@@ -205,12 +193,6 @@ public class Configuration : IPluginConfiguration
     /// <summary> One saved setup per character name. </summary>
     public List<CharacterSetup>? Setups { get; set; }
 
-    /// <summary> Hands the setup of the user's own character to a sync plugin that asks for it, which passes it on to the user's pairs. </summary>
-    public bool ShareWithPairs { get; set; } = false;
-
-    /// <summary> Uses the setups that other players send for their own characters. </summary>
-    public bool AcceptFromPairs { get; set; } = true;
-
     /// <summary> The main window's tabs in the user's order, by name; null or missing ones in the default order. </summary>
     public List<string>? MainOrder { get; set; }
 
@@ -255,12 +237,6 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> The user's companions: characters of their own making that can be summoned beside them. </summary>
     public List<Companions.CompanionConfig>? Companions { get; set; }
-
-    /// <summary> The user's pairs (Entwine's own, auto-paired ones included) see the user's companions that are out, while they are near. </summary>
-    public bool ShowCompanionsToPairs { get; set; } = true;
-
-    /// <summary> The companions of the user's pairs show on the user's screen while their owner is near. </summary>
-    public bool ShowPairsCompanions { get; set; } = true;
 
     /// <summary> How many of the pairs' companions show at once, 1 to 4: the game's slots for such characters are shared with the user's own companions and with GPose tools. </summary>
     public int PairsCompanionsMost { get; set; } = 2;
@@ -397,7 +373,7 @@ public class Configuration : IPluginConfiguration
         CumAmount = float.IsFinite(CumAmount) ? Math.Clamp(CumAmount, 0f, 1f) : 0.6f;
         CumThickness = float.IsFinite(CumThickness) ? Math.Clamp(CumThickness, 0f, 1f) : 0.5f;
         CumStays = Math.Clamp(CumStays, 0, Fluid.FluidLook.StaysFor.Length - 1);
-        CumDrawer = Math.Clamp(CumDrawer, 0, 1);
+        CumDrawer = Math.Clamp(CumDrawer, 0, 2);
         CumDepth = Math.Clamp(CumDepth, 0, 2);
         CumMost = Math.Clamp(CumMost, Fluid.FluidSim.LeastDrops, Fluid.FluidSim.MostDrops);
         var colour = CumColour;

@@ -24,6 +24,10 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
     private readonly FluidSkin?[] skins = new FluidSkin?[BodyCount];
     private readonly Dictionary<Member, (FluidSkin? Skin, PoseEditor Editor)> rough = new();
     private readonly bool[] wholeFor = new bool[BodyCount];
+
+    // A body whose skin was measured anew this frame: the drops on it are put on the new one once it is placed. How long a body has had no skin, in seconds.
+    private readonly bool[] reattach = new bool[BodyCount];
+    private readonly float[] skinless = new float[BodyCount];
     private Member? lastPartner;
     private readonly PulseCues cues = new();
     private readonly List<Spurt> spurts = new();
@@ -56,7 +60,19 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
         public byte Owner;
         public float T, For, Speed, Rate, Radius, Carry, Stays;
         public int Last = -1, LastGeneration, SkipBody = -1;
+
+        /// <summary> How far off the penis's line it aims as it starts and as it ends, in radians across and up: a shot that sweeps lands as a streak. </summary>
+        public Vector2 AimFrom, AimTo;
     }
+
+    /// <summary>
+    /// After the gush, cum keeps welling out at the bottom of the opening for a while, fading: so many bits a second at first (with a full amount in), for
+    /// so many seconds from the penis coming out, each held to the one before, so they run down as one stream.
+    /// </summary>
+    public const float OozeRate = 9f, OozeFor = 14f, OozeFades = 4f;
+
+    /// <summary> How far a shot may aim off the penis's line (radians), and how far it sweeps while it lasts: so shots land in different places, as streaks. </summary>
+    public const float AimSpread = 0.12f, AimSweep = 0.16f;
 
     private sealed class Fill
     {
@@ -64,8 +80,8 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
         public PlugState? Plug;
         public int Body;
         public byte Owner;
-        public float Amount, Stays, Radius, Out = -1f, Next, Seep;
-        public int Last = -1, LastGeneration;
+        public float Amount, Stays, Radius, Out = -1f, Next, Seep, Ooze;
+        public int Last = -1, LastGeneration, LastOoze = -1, LastOozeGeneration;
         public bool WasIn = true;
     }
 
@@ -114,8 +130,8 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
         // A clean is done now or not at all: one asked for while cum is off would otherwise wait, and clear the partner's screen whenever it next came on.
         var cleanNow = cleanAsked;
         cleanAsked = false;
-        Looks[Own] = FluidLook.Of(config.CumColour, config.CumShown, config.CumAmount, config.CumThickness, config.CumStays, cleans);
-        service.OwnLook = Looks[Own] with { Shown = on && config.CumShown };
+        Looks[Own] = FluidLook.Of(config.CumColour, true, config.CumAmount, config.CumThickness, config.CumStays, cleans);
+        service.OwnLook = Looks[Own] with { Shown = on };
         if (!on)
         {
             if (Sim.Used > 0 || spurts.Count > 0 || fills.Count > 0)
@@ -160,8 +176,8 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
         if (cleanNow)
             Clear();
 
-        SetBody(0, own);
-        SetBody(1, partner);
+        SetBody(0, own, dt);
+        SetBody(1, partner, dt);
 
         // The pulses of the climax: a shot from the tip that is out, or more in the opening it is in.
         var times = state.Times(service.Clock());
@@ -208,12 +224,17 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
             if (!skin.Begin(editor))
             {
                 Sim.Drop(b);
-                skins[b] = null;
+                (skins[b], reattach[b]) = (null, false);
                 continue;
             }
 
-            if (wholeFor[b])
+            if (wholeFor[b] || reattach[b])
                 skin.PoseAll();
+            if (reattach[b])
+            {
+                Sim.Reattach(b);
+                reattach[b] = false;
+            }
         }
 
         StepSpurts(dt);
@@ -225,8 +246,11 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
 
     private string SkinWord(int b) => skins[b] is not { } skin ? "none" : skin.Rough ? $"rough {skin.Count}" : $"{skin.Count} points";
 
-    /// <summary> A body at one of the two places: its skin taken anew when the body or its measured skin changed, and the drops on the old one let fall. </summary>
-    private void SetBody(int b, Member? member)
+    /// <summary>
+    /// A body at one of the two places: its skin taken anew when the body or its measured skin changed. The drops on another body fall; on the same body
+    /// measured anew they are put on the new skin.
+    /// </summary>
+    private void SetBody(int b, Member? member, float dt)
     {
         FluidSkin? skin = null;
         if (member?.Editor is { Ready: true } editor)
@@ -242,8 +266,37 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
             }
         }
 
-        if (!ReferenceEquals(bodies[b], member) || !ReferenceEquals(skins[b], skin))
+        if (skin != null)
+            skinless[b] = 0f;
+        if (!ReferenceEquals(bodies[b], member))
+        {
             Sim.Drop(b);
+            reattach[b] = false;
+        }
+        else if (!ReferenceEquals(skins[b], skin) && skins[b] is { } old)
+        {
+            // The same body with its skin measured anew: the drops on it are moved onto the new one where they are, their runs too, instead of falling.
+            // For a moment without a skin (its skeleton not ready yet), or with only the rough one made from its bones, it keeps the one it had; without
+            // one for a couple of seconds, they fall after all. The same points measured again keep their places as they are.
+            if (skin == null && (skinless[b] += dt) > 2f)
+            {
+                Sim.Drop(b);
+                reattach[b] = false;
+            }
+            else if (skin == null || skin.Rough && !old.Rough)
+            {
+                skin = old;
+            }
+            else if (skin.Count != old.Count || !skin.RestAt.AsSpan().SequenceEqual(old.RestAt))
+            {
+                // Held where they are as the body stands this frame, as the new skin will be placed.
+                if (member?.Editor is { Ready: true } ready)
+                    old.Begin(ready);
+                Sim.Hold(b);
+                reattach[b] = true;
+            }
+        }
+
         (bodies[b], skins[b]) = (member, skin);
         if (rough.Count > 8)
             rough.Clear();
@@ -291,13 +344,15 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
             Rate = 220f + 320f * amount,
             Radius = (0.0022f + 0.0028f * thick) * (0.85f + 0.3f * strength),
         };
+        spurt.AimFrom = InDisc() * AimSpread;
+        spurt.AimTo = spurt.AimFrom + Vector2.Normalize(InDisc() + new Vector2(0f, 1e-3f)) * AimSweep * (0.5f + 0.5f * (float)random.NextDouble());
         spurts.Add(spurt);
         if (pulse == Climax.Pulses)
         {
             // After the last pulse: a dribble from the tip for a moment.
             spurts.Add(new Spurt
             {
-                Plug = plug, Owner = owner, Stays = look.StaysSeconds, SkipBody = -1, T = -0.35f, For = 1.4f, Speed = 0.12f, Rate = 14f + 20f * amount,
+                Plug = plug, Owner = owner, Stays = look.StaysSeconds, SkipBody = BodyIndex(giver), T = -0.35f, For = 1.4f, Speed = 0.12f, Rate = 14f + 20f * amount,
                 Radius = (0.0024f + 0.0026f * thick),
             });
         }
@@ -317,6 +372,9 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
 
             if (spurt.T < 0f || !TipOf(spurt.Plug, out var tip, out var way))
                 continue;
+
+            tip = OnItsSkin(spurt.Plug, tip, way);
+            way = Aimed(way, Vector2.Lerp(spurt.AimFrom, spurt.AimTo, Math.Clamp(spurt.T / spurt.For, 0f, 1f)));
 
             spurt.Carry += spurt.Rate * dt;
             var share = spurt.T / spurt.For;
@@ -416,6 +474,25 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
                 continue;
             }
 
+            // Then it keeps welling out at the bottom of the opening, fading, each bit held to the one before: a stream that runs down.
+            if (fill.Out < OozeFor)
+            {
+                fill.Ooze += OozeRate * MathF.Min(fill.Amount, 1.5f) * MathF.Exp(-(fill.Out - 2.5f) / OozeFades) * dt;
+                while (fill.Ooze >= 1f)
+                {
+                    fill.Ooze -= 1f;
+                    var bottom = opening + outward * 0.003f + Down(outward) * 0.007f + Across(outward, (float)random.NextDouble() * MathF.Tau) * 0.003f;
+                    var point = skin.Nearest(bottom, 0.03f);
+                    if (point < 0)
+                        break;
+
+                    var linkTo = Sim.Alive(fill.LastOoze, fill.LastOozeGeneration) && Sim.State[fill.LastOoze] == DropState.Stuck ? fill.LastOoze : -1;
+                    fill.LastOoze = Sim.Place(fill.Body, point, fill.Radius * (1f + 0.3f * (float)random.NextDouble()), fill.Owner, fill.Stays, linkTo);
+                    fill.LastOozeGeneration = fill.LastOoze >= 0 ? Sim.Generation[fill.LastOoze] : 0;
+                    fill.Amount -= 0.003f;
+                }
+            }
+
             // Afterwards: a bead at the bottom of the opening now and then, with a string that draws out under its weight and snaps.
             fill.Next -= dt;
             if (fill.Next > 0f)
@@ -497,12 +574,107 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
 
     private int BodyIndex(Member body) => ReferenceEquals(bodies[0], body) ? 0 : ReferenceEquals(bodies[1], body) ? 1 : -1;
 
+    /// <summary> How close to the front of the penis's skin points count as its end, in metres. </summary>
+    public const float TipCap = 0.003f;
+
+    /// <summary> What was last said in the log about where the stream starts, to say it again only when it changes much. </summary>
+    private float tipSaid = float.NaN;
+    private string tipFrom = string.Empty;
+
+    /// <summary>
+    /// Where the penis really ends: of the giver's skin carried by the penis's last two bones, the front of it (the points within <see cref="TipCap"/> of the
+    /// furthest along it), their middle; else as far past its bones as its measured skin goes; else where its bones put the tip. The bones' tip is a set
+    /// length past the last bone, which for most penis models lies inside the head.
+    /// </summary>
+    private Vector3 OnItsSkin(PlugState plug, Vector3 tip, Vector3 way)
+    {
+        var n = Math.Min(plug.Count, plug.ChainWorld.Length - 1);
+        var piece = plug.Solved && n >= 1 ? Vector3.Distance(plug.ChainWorld[n], plug.ChainWorld[n - 1]) : 0.025f;
+        var end = tip;
+        var from = "its bones' tip (no skin found on its last bones)";
+        var b = BodyIndex(plug.Owner);
+        if (b >= 0 && skins[b] is { Posed: true, Rough: false } skin && plug.Count >= 2 && plug.Names.Length >= plug.Count)
+        {
+            int last = -1, before = -1;
+            for (var i = 0; i < skin.Bones.Length; i++)
+            {
+                if (skin.Bones[i] == plug.Names[plug.Count - 1])
+                    last = i;
+                else if (skin.Bones[i] == plug.Names[plug.Count - 2])
+                    before = i;
+            }
+
+            var now = skin.Now;
+            var furthest = float.NegativeInfinity;
+            if (last >= 0 || before >= 0)
+            {
+                for (var v = 0; v < now.Length; v++)
+                {
+                    var bone = skin.MainBone(v);
+                    if ((bone == last || bone == before) && float.IsFinite(now[v].X))
+                        furthest = MathF.Max(furthest, Vector3.Dot(now[v] - tip, way));
+                }
+            }
+
+            if (float.IsFinite(furthest))
+            {
+                var sum = Vector3.Zero;
+                var count = 0;
+                for (var v = 0; v < now.Length; v++)
+                {
+                    var bone = skin.MainBone(v);
+                    if ((bone == last || bone == before) && float.IsFinite(now[v].X) && Vector3.Dot(now[v] - tip, way) >= furthest - TipCap)
+                        (sum, count) = (sum + now[v], count + 1);
+                }
+
+                (end, from) = (sum / count, "the front of the penis's own skin");
+            }
+            else if (LinkEngine.SkinPastChain(plug) is > 0f and var more)
+            {
+                (end, from) = (tip + way * more, "the penis's measured length past its bones");
+            }
+        }
+
+        // Nothing further than a piece short of the bones' tip, or two and a half past it: anything else is not this penis.
+        var moved = Vector3.Dot(end - tip, way);
+        if (moved < -piece || moved > 2.5f * piece)
+            (end, from, moved) = (tip, "its bones' tip (the skin found was too far off)", 0f);
+
+        if (float.IsNaN(tipSaid) || MathF.Abs(moved - tipSaid) > 0.01f || from != tipFrom)
+        {
+            (tipSaid, tipFrom) = (moved, from);
+            var off = end - tip - way * moved;
+            FileLog.Write($"cum: the shot starts at {from}, {MathF.Abs(moved) * 100f:F1} cm {(moved < 0f ? "short of" : "past")} where its bones put the tip, {off.Length() * 100f:F1} cm off their line");
+        }
+
+        return end;
+    }
+
     private Vector3 RandomDirection()
     {
         var z = 2f * (float)random.NextDouble() - 1f;
         var a = MathF.Tau * (float)random.NextDouble();
         var r = MathF.Sqrt(MathF.Max(0f, 1f - z * z));
         return new Vector3(r * MathF.Cos(a), r * MathF.Sin(a), z);
+    }
+
+    /// <summary> A point in a circle of radius 1, any point as likely as any other. </summary>
+    private Vector2 InDisc()
+    {
+        var a = MathF.Tau * (float)random.NextDouble();
+        var r = MathF.Sqrt((float)random.NextDouble());
+        return new Vector2(r * MathF.Cos(a), r * MathF.Sin(a));
+    }
+
+    /// <summary> A direction turned off its own line by small angles across and up. </summary>
+    private static Vector3 Aimed(Vector3 way, Vector2 off)
+    {
+        if (off.LengthSquared() < 1e-10f)
+            return way;
+
+        var one = Across(way, 0f);
+        var two = Vector3.Cross(way, one);
+        return Vector3.Normalize(way + one * MathF.Tan(off.X) + two * MathF.Tan(off.Y));
     }
 
     /// <summary> A direction at right angles to <paramref name="axis"/>, turned by an angle round it. </summary>
@@ -550,6 +722,9 @@ internal sealed class FluidScene : IFluidWorld, IDisposable
 
     public int Nearest(int body, Vector3 at, float within)
         => body >= 0 && body < BodyCount && skins[body] is { Posed: true } skin ? skin.Nearest(at, within) : -1;
+
+    public int Nearest(int body, Vector3 at, float within, Vector3 facing)
+        => body >= 0 && body < BodyCount && skins[body] is { Posed: true } skin ? skin.Nearest(at, within, facing) : -1;
 
     public int Toward(int body, int point, Vector3 target)
         => body >= 0 && body < BodyCount && skins[body] is { } skin ? skin.Toward(point, target) : point;

@@ -571,7 +571,7 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> How much further a penis's own skin goes on than its chain has it end, in metres; 0 where that is not measured. </summary>
-    private static float SkinPastChain(PlugState plug)
+    internal static float SkinPastChain(PlugState plug)
     {
         var n = Math.Min(plug.Count, plug.ChainWorld.Length - 1);
         return n >= 2 ? SkinPastChain(plug, Vector3.Distance(plug.ChainWorld[n], plug.ChainWorld[n - 1])) : 0f;

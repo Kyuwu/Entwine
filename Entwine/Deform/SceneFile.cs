@@ -52,6 +52,10 @@ internal sealed class SceneRecorder
     public Func<string, byte[]?>? GameFile { get; set; }
     public Action<string>? Note { get; set; }
 
+    /// <summary> As the recording starts, with its folder; and as it ends. </summary>
+    public Action<string>? Began { get; set; }
+    public Action? Ended { get; set; }
+
     /// <summary> Asks for the scene to be saved into a folder, from the next frame on. </summary>
     public void Start(string into)
     {
@@ -85,6 +89,8 @@ internal sealed class SceneRecorder
                 Status = "Saving four seconds...";
                 if (!Begin(members, into))
                     return;
+
+                Began?.Invoke(into);
             }
 
             if (!recording)
@@ -263,6 +269,8 @@ internal sealed class SceneRecorder
     private void Finish(Func<Member, (SurfaceJob Job, string? Table)?> shown, JsonObject engine)
     {
         recording = false;
+
+        Ended?.Invoke();
         writer!.Flush();
         var bytes = poses!.ToArray();
         (poses, writer) = (null, null);

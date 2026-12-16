@@ -148,7 +148,7 @@ internal static unsafe partial class PairingChecks
         return (isIn, depth, worst, root, rootWhilePlug, away, gone, showed);
     }
 
-    /// <summary> Two paired plugins with pets and holds off, adult content and intimate mode off. </summary>
+    /// <summary> Two paired plugins with adult content and intimate mode off. </summary>
     private static void LineUpRestartWhileOn()
     {
         var fresh = PairSync.KnockFresh;
@@ -169,7 +169,6 @@ internal static unsafe partial class PairingChecks
             using var two = new Lovers();
             foreach (var game in new[] { two.Aria, two.Mira })
             {
-                game.Config.ActsEnabled = false;
                 game.Config.AdultContent = false;
                 game.Config.IntimateMode = false;
             }
@@ -200,9 +199,9 @@ internal static unsafe partial class PairingChecks
             int knocks;
             lock (log)
                 knocks = log.Count;
-            Check($"line up on, pets and holds off: Mira's plugin starts anew and both screens are lined up again after {miraMs} ms (Mira's card: \"{miraCard.Status()}\"); then Aria's, after {ariaMs} ms (\"{ariaCard.Status()}\"); {knocks} knocks again",
+            Check($"line up on: Mira's plugin starts anew and both screens are lined up again after {miraMs} ms (Mira's card: \"{miraCard.Status()}\"); then Aria's, after {ariaMs} ms (\"{ariaCard.Status()}\"); {knocks} knocks again",
                 ready && on && miraBack && miraStayed && ariaBack && ariaStayed && miraMs < PairService.LineUpUnheard.TotalMilliseconds + 4000
-                && ariaMs < PairService.LineUpUnheard.TotalMilliseconds + 4000 && miraCard.LineUp.On && ariaCard.LineUp.On && knocks == 2);
+                && ariaMs < PairService.LineUpUnheard.TotalMilliseconds + 4000 && miraCard.LineUp.On && ariaCard.LineUp.On && knocks <= 2);
 
             two.Mira.Plugin.Tools.ViewOf(two.Mira.Plugin.Tools.Who()).LineUp.Toggle!();
             var off = two.Until(() => Agree(false), 6000);

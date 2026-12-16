@@ -168,7 +168,6 @@ internal sealed partial class MainWindow
 
         var theirOwn = member?.Source == SetupSource.Pair;
         var (note, colour) = member == null ? ("Not in the scene. Add it on the Scene tab to see it work.", Theme.Warn)
-            : member.Received != null && !Config.AcceptFromPairs ? ($"{name} sends their own setup, but using pairs' setups is off (Sharing). You see this instead.", Theme.Blue)
             : member.Received != null && Config.PrefersOwn(name) ? ($"{name} sends their own setup, but you set it aside. You see this instead.", Theme.Blue)
             : member.Received != null ? ($"{name} sends their own setup ({Words.Summary(member.Received.Setup, Config.AdultContent)}). Nothing to set here.", Theme.Blue)
             : companion ? ("Your companion: its parts, and where it may be touched.", Theme.Muted)
@@ -204,7 +203,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (member?.Received != null && Config.AcceptFromPairs)
+        if (member?.Received != null)
         {
             // While paired, what they chose is what is shown; a switch left on from before can still be switched off.
             var prefer = Config.PrefersOwn(name);

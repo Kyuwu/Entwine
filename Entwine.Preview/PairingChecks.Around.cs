@@ -113,14 +113,14 @@ internal static partial class PairingChecks
         var names = Newtonsoft.Json.Linq.JObject.Parse(text).Properties().Select(property => property.Name).ToArray();
         string[] expected =
         [
-            "$type", "Version", "WindowOpen", "GuideShown", "LastSeenVersion", "Enabled", "BlendTime", "PartyMode", "HandsEnabled", "ActsEnabled", "ActKey", "ActBothKey",
+            "$type", "Version", "WindowOpen", "GuideShown", "LastSeenVersion", "Enabled", "BlendTime", "PartyMode", "HandsEnabled", "ActKey", "ActBothKey",
             "ServerBar", "ActRings", "ActsOnSelf", "TouchRealSkin", "TouchWith", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
-            "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "CumEnabled", "CumShown", "CumColour", "CumAmount", "CumThickness", "CumStays", "CumLeaks", "CumDrawer", "CumMost", "CumDepth", "IntimateSounds", "IntimateVolume", "SoundDistance", "SoundSides", "SoundMuteInBackground", "SlideSounds", "GagSounds", "ThrustVolume", "SlideVolume", "MouthVolume", "CumVolume", "MoanVolume", "SoundWetness", "SoundWeight", "PlapSounds", "MouthSounds", "CumSounds", "MoanSounds", "LinkWith", "ShowGuides", "GuidePath", "GuideOpening", "GuideRoom", "Setups", "ShareWithPairs",
-            "AcceptFromPairs", "MainOrder", "MainShown", "MainIconsOnly", "DebugSetups", "PreferOwn", "PairingEnabled", "AcceptPairRequests", "Findable", "AutoPair", "AutoPairSkip", "MailboxUrl", "Links",
-            "DeviceSecret", "SceneNames", "Companions", "ShowCompanionsToPairs", "ShowPairsCompanions", "PairsCompanionsMost", "CompanionPaths", "WheelKey", "KeyBinds", "TestBone",
+            "IntimateMode", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "CumEnabled", "CumColour", "CumAmount", "CumThickness", "CumStays", "CumLeaks", "CumDrawer", "CumMost", "CumDepth", "IntimateSounds", "IntimateVolume", "SoundDistance", "SoundSides", "SoundMuteInBackground", "SlideSounds", "GagSounds", "ThrustVolume", "SlideVolume", "MouthVolume", "CumVolume", "MoanVolume", "SoundWetness", "SoundWeight", "PlapSounds", "MouthSounds", "CumSounds", "MoanSounds", "LinkWith", "ShowGuides", "GuidePath", "GuideOpening", "GuideRoom", "Setups",
+            "MainOrder", "MainShown", "MainIconsOnly", "DebugSetups", "PreferOwn", "PairingEnabled", "AcceptPairRequests", "Findable", "AutoPair", "AutoPairSkip", "MailboxUrl", "Links",
+            "DeviceSecret", "SceneNames", "Companions", "PairsCompanionsMost", "CompanionPaths", "WheelKey", "KeyBinds", "TestBone",
             "TestAmplitude", "TestPeriod", "BoneA", "BoneB", "AxisA", "AxisB", "ShowOverlay", "AxisLength", "SamplePoint", "LogStats", "WriteEarly",
         ];
-        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's five, 1.1's four, the sounds' six, Touch myself, the guide lines' three, hands or feet, the main menu's three, the sound settings' twelve, cum's ten and Real skin), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
+        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's three, 1.1's four, the sounds' six, Touch myself, the guide lines' three, hands or feet, the main menu's three, the sound settings' twelve, cum's nine and Real skin; none of the six sharing switches, as everything is shared, nor the wine red switch), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
             names.SequenceEqual(expected));
 
         var back = (Configuration)OpProbe.DeserializeLikeDalamud(text)!;
@@ -138,7 +138,7 @@ internal static partial class PairingChecks
         var friend = loaded.SavedSetup("Old Friend");
         Check("settings file: one with names this version does not know still loads, and keeps what it does know",
             loaded.Version == Configuration.CurrentVersion && !loaded.WindowOpen && loaded.Enabled && MathF.Abs(loaded.BlendTime - 0.5f) < 1e-6f && loaded.PairingEnabled
-            && loaded.MailboxUrl == "https://relay.example.org" && loaded.Links is [{ Name: "Mira Sol", Share: false, Created: 5 }]
+            && loaded.MailboxUrl == "https://relay.example.org" && loaded.Links is [{ Name: "Mira Sol", Created: 5 }]
             && friend is { Hugs: true } && friend.Spots is [{ Name: "Left shoulder", Enabled: true, Pet: true }]);
         Check("settings file: the old Hands switch is still read from it (off then: hands that hold nobody's now), and is on in the file from now",
             loaded.HandsEnabled && friend is { Holding: false } && !loaded.HasUnsaved());

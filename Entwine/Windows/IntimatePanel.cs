@@ -20,6 +20,9 @@ internal sealed class IntimatePanel
 
     private static float S => Theme.Scale;
 
+    /// <summary> The cum and sound cards' More, open. </summary>
+    private bool cumMore, soundMore;
+
     /// <summary> What the first card said the mode was doing when it was last drawn, for the checks. </summary>
     internal static string StatusSeen { get; private set; } = string.Empty;
 
@@ -59,26 +62,6 @@ internal sealed class IntimatePanel
             ? "Off."
             : running ? (with.Length > 0 ? $"Going on with {with}." : "Going on.") : "Waiting: it starts once a penis goes in.";
         ImGui.TextColored(running ? Theme.Pink : Theme.Faint, StatusSeen);
-
-        Ui.RowLine();
-        ImGui.BeginDisabled(!on);
-        var share = Config.IntimateShare;
-        if (Ui.SwitchRow("Share with my partner",
-                "With a pair made in Entwine, what you press goes to them and what they press comes to you. Off: only your screen.",
-                ref share))
-        {
-            Config.IntimateShare = share;
-            Config.Save();
-        }
-
-        var look = Config.IntimateLook;
-        if (Ui.SwitchRow("Wine red and gold look", "Entwine's windows turn wine red and gold while intimate mode is on. Off: they stay pink and blue.", ref look))
-        {
-            Config.IntimateLook = look;
-            Config.Save();
-        }
-
-        ImGui.EndDisabled();
         Ui.EndCard();
     }
 
@@ -121,7 +104,7 @@ internal sealed class IntimatePanel
 
     private float? mostDragged;
 
-    private static readonly string[] CumDrawers = ["Liquid", "Simple drops"];
+    private static readonly string[] CumDrawers = ["Liquid", "Simple drops", "Glue models"];
     private static readonly string[] CumDepths = ["As the camera says", "Flipped", "Never (on top)"];
 
     /// <summary> The card for cum: shots, what lands and stays, what flows out of an opening, and how it looks. </summary>
@@ -142,13 +125,6 @@ internal sealed class IntimatePanel
 
             Ui.RowLine();
             ImGui.BeginDisabled(!cum);
-            var shown = Config.CumShown;
-            if (Ui.SwitchRow("My partner sees mine", "Your partner's screen shows your cum as you set it here. Off: they don't see yours.", ref shown))
-            {
-                Config.CumShown = shown;
-                Config.Save();
-            }
-
             var leaks = Config.CumLeaks;
             if (Ui.SwitchRow("Flows out of holes", "After a climax inside, it seeps out round the penis, gushes out when it comes out, runs down and drips.", ref leaks))
             {
@@ -185,30 +161,32 @@ internal sealed class IntimatePanel
             }
 
             Ui.RowLine();
-            Ui.Section("Drawing");
-            var drawer = Config.CumDrawer;
-            if (Ui.ChoiceRow("Look", "Liquid: drawn into the game's picture, shiny and see-through where thin. Simple drops: plain drops drawn over the game, for when the liquid looks wrong.", ref drawer, CumDrawers))
+            if (Ui.More("cum-more", ref cumMore))
             {
-                Config.CumDrawer = Math.Clamp(drawer, 0, CumDrawers.Length - 1);
-                Config.Save();
-            }
+                var drawer = Config.CumDrawer;
+                if (Ui.ChoiceRow("Drawn as", "Liquid: drawn into the game's picture, shiny and see-through where thin. Simple drops: plain drops drawn over the game, for when the liquid looks wrong. Glue models: thick glue in 3D that runs together, drips and hangs in strings.", ref drawer, CumDrawers))
+                {
+                    Config.CumDrawer = Math.Clamp(drawer, 0, CumDrawers.Length - 1);
+                    Config.Save();
+                }
 
-            var depth = Config.CumDepth;
-            if (Ui.ChoiceRow("Hidden behind things", "If the liquid shows through bodies, or never shows at all, try Flipped. Never draws it over everything.", ref depth, CumDepths))
-            {
-                Config.CumDepth = Math.Clamp(depth, 0, CumDepths.Length - 1);
-                Config.Save();
-            }
+                var depth = Config.CumDepth;
+                if (Ui.ChoiceRow("Hidden behind things", "If the liquid shows through bodies, or never shows at all, try Flipped. Never draws it over everything.", ref depth, CumDepths))
+                {
+                    Config.CumDepth = Math.Clamp(depth, 0, CumDepths.Length - 1);
+                    Config.Save();
+                }
 
-            // Taken when the slider is let go: a new number of drops starts the drops afresh.
-            var most = mostDragged ?? Config.CumMost;
-            if (Ui.SliderRow("Most drops", "How many drops there may be at once. Fewer is lighter on your computer. Changing it clears what is out.", ref most, Fluid.FluidSim.LeastDrops, Fluid.FluidSim.MostDrops, "%.0f", 3000f, out var mostDone))
-                mostDragged = most;
-            if (mostDone)
-            {
-                Config.CumMost = (int)MathF.Round(most);
-                Config.Save();
-                mostDragged = null;
+                // Taken when the slider is let go: a new number of drops starts the drops afresh.
+                var most = mostDragged ?? Config.CumMost;
+                if (Ui.SliderRow("Most drops", "How many drops there may be at once. Fewer is lighter on your computer. Changing it clears what is out.", ref most, Fluid.FluidSim.LeastDrops, Fluid.FluidSim.MostDrops, "%.0f", 3000f, out var mostDone))
+                    mostDragged = most;
+                if (mostDone)
+                {
+                    Config.CumMost = (int)MathF.Round(most);
+                    Config.Save();
+                    mostDragged = null;
+                }
             }
 
             Ui.RowLine();
@@ -216,7 +194,8 @@ internal sealed class IntimatePanel
                 plugin.Fluid.RequestClean();
             ImGui.SameLine(0f, 8f * S);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Faint, plugin.FluidDrawer.Failure != null && Config.CumDrawer == 0 ? "The liquid could not be drawn, so simple drops show." : plugin.Fluid.Status);
+            var note = Config.CumDrawer is 0 or 2 ? plugin.FluidDrawer.Note : string.Empty;
+            ImGui.TextColored(Theme.Faint, note.StartsWith("The liquid", StringComparison.Ordinal) ? note : note.Length > 0 ? $"{plugin.Fluid.Status}; {note}" : plugin.Fluid.Status);
             ImGui.EndDisabled();
             ImGui.EndDisabled();
         }
@@ -252,28 +231,6 @@ internal sealed class IntimatePanel
             if (loudDone)
                 Config.Save();
 
-            var carries = Config.SoundDistance;
-            if (Ui.SliderRow("Distance", "How far from the camera you still hear them. Up close they are at full volume; further away they get quieter and duller.", ref carries,
-                    SoundPlace.LeastCarries, SoundPlace.MostCarries, "%.0f m", SoundPlace.UsualCarries, out var carriesDone))
-                Config.SoundDistance = Math.Clamp(carries, SoundPlace.LeastCarries, SoundPlace.MostCarries);
-            if (carriesDone)
-                Config.Save();
-
-            var sides = Config.SoundSides;
-            if (Ui.SwitchRow("Left and right", "Sounds come from where they happen: more in the left or the right ear. Off: the same in both.", ref sides))
-            {
-                Config.SoundSides = sides;
-                Config.Save();
-            }
-
-            var background = Config.SoundMuteInBackground;
-            if (Ui.SwitchRow("Mute while tabbed out", "No sounds while the game is not the window in front.", ref background))
-            {
-                Config.SoundMuteInBackground = background;
-                Config.Save();
-                plugin.Sounds?.Refresh();
-            }
-
             Ui.RowLine();
             Ui.Section("What plays");
             DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps", "A hit at the deepest point of each stroke, picked by how fast and how wet it is.",
@@ -295,19 +252,43 @@ internal sealed class IntimatePanel
                 Config.MoanVolume, value => Config.MoanVolume = value);
 
             Ui.RowLine();
-            Ui.Section("How it sounds");
-            var wet = Config.SoundWetness;
-            if (Ui.ChoiceRow("Wetness", "Builds by itself: dry at first, wetter with every stroke, soaked after a climax inside. Or keep it one way.", ref wet, WetnessChoices))
+            if (Ui.More("sound-more", ref soundMore))
             {
-                Config.SoundWetness = Math.Clamp(wet, 0, WetnessChoices.Length - 1);
-                Config.Save();
-            }
+                var carries = Config.SoundDistance;
+                if (Ui.SliderRow("Distance", "How far from the camera you still hear them. Up close they are at full volume; further away they get quieter and duller.", ref carries,
+                        SoundPlace.LeastCarries, SoundPlace.MostCarries, "%.0f m", SoundPlace.UsualCarries, out var carriesDone))
+                    Config.SoundDistance = Math.Clamp(carries, SoundPlace.LeastCarries, SoundPlace.MostCarries);
+                if (carriesDone)
+                    Config.Save();
 
-            var weight = Config.SoundWeight;
-            if (Ui.ChoiceRow("Weight", "How heavy hits land. Heavy puts a low thump under more of them.", ref weight, WeightChoices))
-            {
-                Config.SoundWeight = Math.Clamp(weight, 0, WeightChoices.Length - 1);
-                Config.Save();
+                var sides = Config.SoundSides;
+                if (Ui.SwitchRow("Left and right", "Sounds come from where they happen: more in the left or the right ear. Off: the same in both.", ref sides))
+                {
+                    Config.SoundSides = sides;
+                    Config.Save();
+                }
+
+                var background = Config.SoundMuteInBackground;
+                if (Ui.SwitchRow("Mute while tabbed out", "No sounds while the game is not the window in front.", ref background))
+                {
+                    Config.SoundMuteInBackground = background;
+                    Config.Save();
+                    plugin.Sounds?.Refresh();
+                }
+
+                var wet = Config.SoundWetness;
+                if (Ui.ChoiceRow("Wetness", "Builds by itself: dry at first, wetter with every stroke, soaked after a climax inside. Or keep it one way.", ref wet, WetnessChoices))
+                {
+                    Config.SoundWetness = Math.Clamp(wet, 0, WetnessChoices.Length - 1);
+                    Config.Save();
+                }
+
+                var weight = Config.SoundWeight;
+                if (Ui.ChoiceRow("Weight", "How heavy hits land. Heavy puts a low thump under more of them.", ref weight, WeightChoices))
+                {
+                    Config.SoundWeight = Math.Clamp(weight, 0, WeightChoices.Length - 1);
+                    Config.Save();
+                }
             }
 
             ImGui.EndDisabled();

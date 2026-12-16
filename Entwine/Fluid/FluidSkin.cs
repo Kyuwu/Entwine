@@ -40,6 +40,7 @@ internal sealed class FluidSkin
     private int frame = 1;
     private int[] posedAt = [];
     private Matrix4x4[] bones = [];
+    private int[] missing = [];
     private BoneRef[] refs = [];
 
     // The points by where they are this frame.
@@ -64,7 +65,7 @@ internal sealed class FluidSkin
             refs[b] = editor.Find(Bones[b]);
 
         if (bones.Length != Bones.Length)
-            bones = new Matrix4x4[Bones.Length];
+            (bones, missing) = (new Matrix4x4[Bones.Length], new int[Bones.Length]);
         if (Now.Length != Count)
             (Now, NowNormal, next, posedAt) = (new Vector3[Count], new Vector3[Count], new int[Count], new int[Count]);
 
@@ -74,9 +75,13 @@ internal sealed class FluidSkin
         {
             if (!refs[b].Valid || !editor.TryGet(refs[b], out var x))
             {
-                bones[b] = new Matrix4x4();
+                // Gone for a moment (part of the skeleton loading again): where it was last, for about a second, so the drops on it stay; then nothing.
+                if (++missing[b] > 60)
+                    bones[b] = new Matrix4x4();
                 continue;
             }
+
+            missing[b] = 0;
 
             bones[b] = Matrix4x4.CreateScale(x.Scale) * Matrix4x4.CreateFromQuaternion(x.Rot) * Matrix4x4.CreateTranslation(x.Pos) * root;
             any = true;
@@ -112,6 +117,20 @@ internal sealed class FluidSkin
         }
 
         Posed = true;
+    }
+
+    /// <summary> The bone (in <see cref="Bones"/>) that carries most of a point; -1 for none. </summary>
+    public int MainBone(int v)
+    {
+        var (best, bone) = (0f, -1);
+        for (var k = 0; k < Influences; k++)
+        {
+            var slot = v * Influences + k;
+            if (slot < Weight.Length && Weight[slot] > best)
+                (best, bone) = (Weight[slot], BoneOf[slot]);
+        }
+
+        return bone;
     }
 
     /// <summary> Where one point is this frame and which way the skin faces there; false where its bones are gone. </summary>
@@ -245,7 +264,12 @@ internal sealed class FluidSkin
     }
 
     /// <summary> The point nearest a place within a distance (no more than a cell and a half); -1 for none. </summary>
-    public int Nearest(Vector3 at, float within)
+    public int Nearest(Vector3 at, float within) => Nearest(at, within, Vector3.Zero, false);
+
+    /// <summary> As <see cref="Nearest(Vector3, float)"/>, among the points whose skin faces about the way given. </summary>
+    public int Nearest(Vector3 at, float within, Vector3 facing) => Nearest(at, within, facing, true);
+
+    private int Nearest(Vector3 at, float within, Vector3 facing, bool byFacing)
     {
         if (!Posed)
             return -1;
@@ -261,7 +285,7 @@ internal sealed class FluidSkin
             for (var v = head[Hash(cx + dx, cy + dy, cz + dz)]; v >= 0; v = next[v])
             {
                 var distance = Vector3.DistanceSquared(at, Now[v]);
-                if (distance < bestDistance)
+                if (distance < bestDistance && (!byFacing || Vector3.Dot(NowNormal[v], facing) >= 0.3f))
                     (best, bestDistance) = (v, distance);
             }
         }

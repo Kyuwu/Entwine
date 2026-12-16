@@ -843,13 +843,6 @@ internal static class PairingTests
         Round("ENT1:changed", SetupB, together: true);
         t.Check("setups: a change arrives at the next look", mira.ReceivedOf(Aria) == "ENT1:changed");
 
-        toMira.Share = false;
-        Round("ENT1:changed", SetupB, together: true);
-        clock.Pass(PairSync.FetchEvery + TimeSpan.FromSeconds(1));
-        Round("ENT1:changed", SetupB, together: true);
-        t.Check("setups: sharing off reaches the other side as an empty setup", mira.ReceivedOf(Aria) == string.Empty && aria.ReceivedOf(Mira) == SetupB);
-        toMira.Share = true;
-
         puts = box.Puts;
         clock.Pass(PairSync.RepublishEvery + TimeSpan.FromSeconds(1));
         Round("ENT1:changed", SetupB, together: false);

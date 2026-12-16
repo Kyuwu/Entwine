@@ -26,6 +26,9 @@ internal sealed partial class PartsEditor
     private object? adjusting;
 
     private bool showEverySetting;
+
+    /// <summary> The jiggle and body cards' More, open. </summary>
+    private bool jiggleMore, bodyMore;
     private string message = string.Empty;
     private bool messageBad;
 
@@ -530,14 +533,6 @@ internal sealed partial class PartsEditor
             case HandSetup hand:
                 Slider("Fingers close", hand.FingerCurl, 0f, 1f, "%.2f", Fresh(hand).FingerCurl, v => hand.FingerCurl = v,
                     "How far the fingers close. 0 leaves them as animated.");
-                var facePalms = hand.FacePalms;
-                if (Ui.LabeledSwitch("Turn the palm toward the other hand", ref facePalms,
-                        "Palms touch while holding. Both hands need this on."))
-                {
-                    hand.FacePalms = facePalms;
-                    Config.Save();
-                }
-
                 if (!Config.HandsEnabled)
                 {
                     ImGui.AlignTextToFramePadding();

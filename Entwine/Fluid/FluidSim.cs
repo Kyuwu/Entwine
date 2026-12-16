@@ -27,6 +27,9 @@ internal interface IFluidWorld
     /// <summary> The point of a body's skin nearest a place, within a distance; -1 for none (or where that body's skin is not all placed this frame). </summary>
     int Nearest(int body, Vector3 at, float within);
 
+    /// <summary> As <see cref="Nearest(int, Vector3, float)"/>, among the points whose skin faces about the way given (not across a fold, nor on a leg pressed against it). </summary>
+    int Nearest(int body, Vector3 at, float within, Vector3 facing) => Nearest(body, at, within);
+
     /// <summary> From one point of a body's skin over its neighbours toward a place: the nearest point to it that is found (the same point where none is nearer). </summary>
     int Toward(int body, int point, Vector3 target);
 
@@ -56,6 +59,20 @@ internal sealed class FluidSim
 
     /// <summary> How long a drop on skin keeps running, in seconds (it slows over this time and then stays). </summary>
     public const float RunsFor = 4f;
+
+    /// <summary>
+    /// How close two drops on the same skin run into one, as times their radii together, and how big one may grow so (metres): side by side runs join
+    /// into fewer, heavier ones that run on further, as cum does, instead of a curtain of beads.
+    /// </summary>
+    public const float MergeWithin = 0.75f, MergeMost = 0.008f;
+
+    /// <summary> How many points of the skin a drop's run is remembered by (the newest kept), and how far apart they are at least, in metres. </summary>
+    public const int TrailPoints = 10;
+    public const float TrailStep = 0.007f;
+
+    // The skin points a drop on skin has run over since it landed, oldest first.
+    private int[] trail = [];
+    private byte[] trailCount = [];
 
     /// <summary> How long a drop takes to fade once its time is up, in seconds; a drop that has been in the air this long without landing is let go. </summary>
     public const float FadeFor = 3f, AirMost = 12f;
@@ -127,6 +144,7 @@ internal sealed class FluidSim
         (Link, skip, Body, Point, next) = (new int[n], new int[n], new int[n], new int[n], new int[n]);
         Owner = new byte[n];
         crowd = new byte[n];
+        (trail, trailCount) = (new int[n * TrailPoints], new byte[n]);
         freeList = new int[n];
         Array.Fill(head, -1);
         Clear();
@@ -164,6 +182,86 @@ internal sealed class FluidSim
         }
     }
 
+    // A body's skin being measured anew: where each drop on it and each point of their runs is, and which way the skin faces there, to put them on the
+    // new skin.
+    private Vector3[] held = [], heldFacing = [], heldAt = [], heldAtFacing = [];
+    private bool[] holding = [];
+
+    /// <summary> Before a body's skin is taken anew: where each drop on it and each point of their runs is now (see <see cref="Reattach"/>). </summary>
+    public void Hold(int body)
+    {
+        if (holding.Length < Capacity)
+        {
+            (held, heldFacing) = (new Vector3[Capacity * TrailPoints], new Vector3[Capacity * TrailPoints]);
+            (heldAt, heldAtFacing, holding) = (new Vector3[Capacity], new Vector3[Capacity], new bool[Capacity]);
+        }
+
+        for (var i = 0; i < Used; i++)
+        {
+            if (State[i] != DropState.Stuck || Body[i] != body)
+                continue;
+
+            holding[i] = true;
+            // Its own place on the skin (else where it was last).
+            (heldAt[i], heldAtFacing[i]) = world.SkinAt(body, Point[i], out var on, out var onFacing)
+                ? (on + offset[i], SafeNormal(onFacing))
+                : (At[i] - Normal[i] * Radius[i] * SitsOut, Normal[i]);
+            for (var k = 0; k < trailCount[i]; k++)
+            {
+                var slot = i * TrailPoints + k;
+                (held[slot], heldFacing[slot]) = world.SkinAt(body, trail[slot], out var at, out var facing) ? (at, SafeNormal(facing)) : (new Vector3(float.NaN), Vector3.UnitY);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Once the new skin is placed: each drop held on that body moved to the point of the new skin nearest it, and its run to the points nearest where it
+    /// ran. A drop with no skin near it falls.
+    /// </summary>
+    public void Reattach(int body)
+    {
+        for (var i = 0; i < Used && i < holding.Length; i++)
+        {
+            // Only this body's: the other may be held in the same frame.
+            if (!holding[i] || Body[i] != body)
+                continue;
+
+            holding[i] = false;
+            if (State[i] != DropState.Stuck)
+                continue;
+
+            var under = heldAt[i];
+            var point = world.Nearest(body, under, 0.02f, heldAtFacing[i]);
+            if (point < 0 || !world.SkinAt(body, point, out var skinAt, out var normal))
+            {
+                Unstick(i);
+                continue;
+            }
+
+            normal = SafeNormal(normal);
+            (Point[i], Normal[i]) = (point, normal);
+            var along = under - skinAt;
+            along -= normal * Vector3.Dot(along, normal);
+            offset[i] = along.LengthSquared() < 0.012f * 0.012f ? along : Vector3.Normalize(along) * 0.012f;
+            At[i] = skinAt + offset[i] + normal * Radius[i] * SitsOut;
+            predicted[i] = At[i];
+
+            var (kept, last) = (0, -1);
+            for (var k = 0; k < trailCount[i]; k++)
+            {
+                var was = held[i * TrailPoints + k];
+                var p = float.IsFinite(was.X) ? world.Nearest(body, was, 0.02f, heldFacing[i * TrailPoints + k]) : -1;
+                if (p < 0 || p == last)
+                    continue;
+
+                trail[i * TrailPoints + kept++] = p;
+                last = p;
+            }
+
+            trailCount[i] = (byte)kept;
+        }
+    }
+
     /// <summary> Every drop on skin let go of the body index it was on (bodies are numbered anew): those of a body that is still there take its new number. </summary>
     public void Renumber(ReadOnlySpan<int> newIndex)
     {
@@ -197,6 +295,7 @@ internal sealed class FluidSim
         (Radius[i], Age[i], Stays[i], Fade[i], Owner[i]) = (radius, 0f, stays, 1f, owner);
         (Body[i], Point[i], crowd[i], dripWait[i], airFor[i]) = (-1, -1, 0, 0f, 0f);
         (skip[i], this.skipFor[i]) = (skipBody, skipFor);
+        trailCount[i] = 0;
         Link[i] = -1;
         if (linkTo >= 0 && linkTo < Capacity && State[linkTo] != DropState.Free && linkTo != i)
         {
@@ -222,6 +321,43 @@ internal sealed class FluidSim
 
         Stick(i, new SkinHit(body, point, at, normal), quiet: true);
         return i;
+    }
+
+    /// <summary> How many points of skin a drop on skin has run over since it landed (where it landed first). </summary>
+    public int TrailCount(int i) => State[i] == DropState.Stuck ? trailCount[i] : 0;
+
+    /// <summary> Where one point of a drop's run is now (0 where it landed) and which way the skin faces there; false where that skin is gone. </summary>
+    public bool TrailAt(int i, int k, out Vector3 at, out Vector3 normal)
+    {
+        (at, normal) = (Vector3.Zero, Vector3.UnitY);
+        return k >= 0 && k < TrailCount(i) && world.SkinAt(Body[i], trail[i * TrailPoints + k], out at, out normal);
+    }
+
+    /// <summary> A point a drop ran over, kept at the end of its run (the oldest let go when there are too many). </summary>
+    private void Remember(int i, int point)
+    {
+        var count = trailCount[i];
+        var at = i * TrailPoints;
+        if (count > 0)
+        {
+            var last = trail[at + count - 1];
+            if (last == point || !world.SkinAt(Body[i], last, out var was, out _) || !world.SkinAt(Body[i], point, out var now, out _) || Vector3.Distance(was, now) < TrailStep)
+                return;
+
+            // A run goes down: a step to the side or up (handed to a point beside it) is not part of it.
+            var step = now - was;
+            if (-step.Y < 0.3f * step.Length())
+                return;
+        }
+
+        if (count == TrailPoints)
+        {
+            Array.Copy(trail, at + 1, trail, at, TrailPoints - 1);
+            count--;
+        }
+
+        trail[at + count] = point;
+        trailCount[i] = (byte)(count + 1);
     }
 
     /// <summary> The drop this one hangs on, if that is still the same drop (not let go, its slot not handed to another since). </summary>
@@ -412,7 +548,8 @@ internal sealed class FluidSim
             var state = State[i];
             if (state == DropState.Stuck && countCrowd)
             {
-                crowd[i] = (byte)CountRound(i, enough);
+                if (MergeRound(i))
+                    crowd[i] = (byte)CountRound(i, enough);
                 continue;
             }
 
@@ -461,6 +598,44 @@ internal sealed class FluidSim
     }
 
     /// <summary> How many drops on skin or in the air are close round one, up to <paramref name="most"/>. </summary>
+    /// <summary> Drops on the same skin that touch this one taken into it (or it into a bigger one): false where it is gone so. </summary>
+    private bool MergeRound(int i)
+    {
+        var p = predicted[i];
+        var (cx, cy, cz) = CellOf(p);
+        for (var dx = -1; dx <= 1; dx++)
+        for (var dy = -1; dy <= 1; dy++)
+        for (var dz = -1; dz <= 1; dz++)
+        {
+            for (var j = head[Hash(cx + dx, cy + dy, cz + dz)]; j >= 0; j = next[j])
+            {
+                if (j == i || State[j] != DropState.Stuck || Body[j] != Body[i] || Owner[j] != Owner[i])
+                    continue;
+
+                var reach = (Radius[i] + Radius[j]) * MergeWithin;
+                if (Vector3.DistanceSquared(p, predicted[j]) > reach * reach)
+                    continue;
+
+                var joined = MathF.Cbrt(Radius[i] * Radius[i] * Radius[i] + Radius[j] * Radius[j] * Radius[j]);
+                if (joined > MergeMost)
+                    continue;
+
+                // The bigger keeps its place and its run; it is as fresh as the fresher (so it runs on) and stays as long as the longer.
+                var (keep, gone) = Radius[i] >= Radius[j] ? (i, j) : (j, i);
+                Radius[keep] = joined;
+                Age[keep] = MathF.Min(Age[keep], Age[gone]);
+                Stays[keep] = MathF.Max(Stays[keep], Stays[gone]);
+                Fade[keep] = MathF.Max(Fade[keep], Fade[gone]);
+                Spread[keep].X = MathF.Max(Spread[keep].X, Spread[gone].X);
+                Release(gone);
+                if (gone == i)
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
     private int CountRound(int i, int most)
     {
         var count = 0;
@@ -492,6 +667,10 @@ internal sealed class FluidSim
         State[i] = DropState.Stuck;
         OnSkin++;
         (Body[i], Point[i], Normal[i]) = (hit.Body, hit.Point, SafeNormal(hit.Normal));
+        trailCount[i] = 0;
+        if (i < holding.Length)
+            holding[i] = false;
+        Remember(i, hit.Point);
         var along = (At[i] - hit.At) - Normal[i] * Vector3.Dot(At[i] - hit.At, Normal[i]);
         offset[i] = along.LengthSquared() < 0.012f * 0.012f ? along : Vector3.Normalize(along) * 0.012f;
 
@@ -514,6 +693,9 @@ internal sealed class FluidSim
         OnSkin--;
         Flying++;
         State[i] = DropState.Air;
+        trailCount[i] = 0;
+        if (i < holding.Length)
+            holding[i] = false;
         (Body[i], Point[i], skip[i], skipFor[i], airFor[i]) = (-1, -1, -1, 0f, 0f);
         Velocity[i] = Vector3.Zero;
         predicted[i] = At[i];
@@ -564,6 +746,7 @@ internal sealed class FluidSim
             {
                 var was = skinAt + offset[i];
                 (Point[i], skinAt, normal) = (nearer, nextAt, SafeNormal(nextNormal));
+                Remember(i, nearer);
                 offset[i] = was - skinAt;
                 offset[i] -= normal * Vector3.Dot(offset[i], normal);
                 Normal[i] = normal;

@@ -297,13 +297,17 @@ internal static partial class Shots
         run.Wait(2000);
         game.PairingTick(300);
         Shoot("settings-pairs-paired", settings, size);
+        // The whole Pairs page, with what is shared opened.
+        var sharedFold = settings.GetType().GetField("showWhatIsShared", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        sharedFold.SetValue(settings, true);
+        Shoot("settings-pairs-shared", settings, new Vector2(size.X, 1500));
+        sharedFold.SetValue(settings, false);
 
         var tali = game.Player("Tali Moon", 26, 42, "Phoenix");
         var zara = game.Player("Zara Vale", 28);
         game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { tali.Address, zara.Address };
         game.Paired("Tali Moon", 42, "Phoenix", theirs).Auto = true;
-        var paused = game.Paired("Zara Vale", FakeGame.HomeWorld, FakeGame.HomeWorldName);
-        (paused.Auto, paused.Share) = (true, false);
+        game.Paired("Zara Vale", FakeGame.HomeWorld, FakeGame.HomeWorldName).Auto = true;
         var askEvery = SyncPlugins.AskEvery;
         SyncPlugins.AskEvery = TimeSpan.Zero;
         game.Pairing.SetAutoPair(true);
@@ -1025,14 +1029,9 @@ internal static partial class Shots
 
         var accept = LongScene(null, hugs: true);
         accept.Config.DebugSetups = true;
-        accept.Config.AcceptFromPairs = false;
         accept.Assign();
         accept.Play(30);
         var settings = Editing(accept.Plugin, Long);
-        Shoot("long-accept-off-470", settings, new Vector2(470, 1200));
-        Shoot("long-accept-off-big", settings, new Vector2(470, 1200) * 1.5f, 1.5f);
-
-        accept.Config.AcceptFromPairs = true;
         accept.Assign();
         accept.Play(30);
         Shoot("long-accept-on-470", settings, new Vector2(470, 560));
@@ -1079,10 +1078,8 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Touch);
         Shoot("main-touch-mine", main, new Vector2(470, 900));
 
-        game.Config.ActsEnabled = true;
         PartTemplates.SetOffered(mine, PartTemplates.Waist, true);
         Shoot("main-touch-acts", main, new Vector2(470, 1060));
-        game.Config.ActsEnabled = false;
 
         var touchParts = (PartsEditor)typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
         typeof(PartsEditor).GetField("adjustingPlace", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(touchParts, PartTemplates.Shoulders);
@@ -1261,7 +1258,6 @@ internal static partial class Shots
         game.LogIn("Aria Vale");
         game.Config.Enabled = true;
         game.Config.HandsEnabled = true;
-        game.Config.ShareWithPairs = true;
 
         game.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
 

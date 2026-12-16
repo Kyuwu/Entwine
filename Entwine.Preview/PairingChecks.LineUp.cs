@@ -65,7 +65,6 @@ internal static unsafe partial class PairingChecks
             Game.Config.DebugSetups = hers == SetupSource.Debug;
             Game.Config.AdultContent = adult;
             Game.Config.IntimateMode = adult;
-            Game.Config.ActsEnabled = false;
             Hers = FakeCharacter.WithSockets(MiraAt, 90f);
             Aria = Game.Add("Aria Vale", Mine, SetupSource.Mine);
             Mira = Game.Add(companion ? "Lina" : "Mira Sol", Hers, hers);
@@ -292,7 +291,6 @@ internal static unsafe partial class PairingChecks
         var (aria, mira) = (two.Aria, two.Mira);
         foreach (var game in new[] { aria, mira })
         {
-            game.Config.ActsEnabled = false;
             game.Config.AdultContent = false;
             game.Config.IntimateMode = false;
         }
@@ -395,7 +393,6 @@ internal static unsafe partial class PairingChecks
             using var two = new Lovers();
             foreach (var game in new[] { two.Aria, two.Mira })
             {
-                game.Config.ActsEnabled = false;
                 game.Config.AdultContent = false;
                 game.Config.IntimateMode = false;
             }

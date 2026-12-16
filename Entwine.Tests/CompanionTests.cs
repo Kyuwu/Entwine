@@ -596,7 +596,7 @@ internal static class CompanionTests
 
         var fresh = new CompanionConfig();
         t.Check("companions: a new companion looks like the user, follows, stays through zone changes and does not copy emotes",
-            fresh is { Look: CompanionLook.Me, Collection: CompanionCollection.Mine, Profile: CompanionProfile.Leave, Follows: true, StaysThroughZones: true, Mirrors: false, Emote: 0 });
+            fresh is { Look: CompanionLook.Me, Collection: CompanionCollection.Mine, Profile: CompanionProfile.Leave, Follows: true, Mirrors: false, Emote: 0 });
     }
 
     private static EmoteAnimation A(ushort id, string key, bool pause = false) => new(id, key, pause);
