@@ -94,9 +94,6 @@ public class CompanionConfig
     /// <summary> Keeps a spot near the user and walks along. </summary>
     public bool Follows { get; set; } = true;
 
-    /// <summary> Comes back by itself after a zone change, which removes every character made on this computer. </summary>
-    public bool StaysThroughZones { get; set; } = true;
-
     /// <summary> Plays the emotes the user's own character starts. </summary>
     public bool Mirrors { get; set; }
 

@@ -154,21 +154,20 @@ internal static partial class PairingChecks
         {
             new("pairing off", game => game.Config.PairingEnabled = false),
             new("on, no pairs, nobody around (requests on, as a new user has it)", _ => { }),
-            new("on, 4 pairs, not logged in (title screen), 40 players would be around", game => { Pairs(game, 2); Strangers(game, 40); game.Config.ActsEnabled = true; game.LogIn(string.Empty); }),
+            new("on, 4 pairs, not logged in (title screen), 40 players would be around", game => { Pairs(game, 2); Strangers(game, 40); game.LogIn(string.Empty); }),
             new("on, no pairs, 40 players around (a city)", game => Strangers(game, 40)),
             new("on, no pairs, 40 players around, pair requests off", game => { Strangers(game, 40); game.Config.AcceptPairRequests = false; }),
             new("on, no pairs, 40 players around, can be found on", game => { Strangers(game, 40); game.Config.Findable = true; }),
             new("4 pairs, none in sight, nobody around", game => Pairs(game, 0)),
             new("4 pairs, 2 in sight, idle, touch with the mouse off", game => Pairs(game, 2),
                 game => game.Config.SetupFor("Aria Vale").Give = game.Config.SetupFor("Aria Vale").Give > 0.5f ? 0.3f : 0.8f, "one setting of the user's setup changed"),
-            new("4 pairs, 2 in sight, idle, touch with the mouse on", game => { Pairs(game, 2); game.Config.ActsEnabled = true; }),
-            new("4 pairs, 2 in sight, idle, touch on, 40 players around", game => { Pairs(game, 2); game.Config.ActsEnabled = true; Strangers(game, 40); }),
-            new("4 pairs, 2 in sight, touch on, one companion out with its exact look", game => { Pairs(game, 2); game.Config.ActsEnabled = true; CompanionOut(game, 1); },
+            new("4 pairs, 2 in sight, idle, touch with the mouse on", game => { Pairs(game, 2); }),
+            new("4 pairs, 2 in sight, idle, touch on, 40 players around", game => { Pairs(game, 2); Strangers(game, 40); }),
+            new("4 pairs, 2 in sight, touch on, one companion out with its exact look", game => { Pairs(game, 2); CompanionOut(game, 1); },
                 game => CompanionOut(game, 2), "the companion's look changed"),
             new("4 pairs, 2 in sight, touch on, auto-pair on with a sync plugin that syncs both", game =>
             {
                 Pairs(game, 2);
-                game.Config.ActsEnabled = true;
                 game.Config.AutoPair = true;
                 game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => [FakeGame.AddressAt(10), FakeGame.AddressAt(11)];
             }),

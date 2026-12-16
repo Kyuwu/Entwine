@@ -132,7 +132,7 @@ internal sealed partial class MainWindow
         {
             foreach (var link in Config.Links ?? [])
             {
-                if (!link.IsFor(pairing.Identity) || !link.Share)
+                if (!link.IsFor(pairing.Identity))
                     continue;
 
                 pairs++;
@@ -140,7 +140,8 @@ internal sealed partial class MainWindow
             }
         }
 
-        var throughPlugin = Config.ShareWithPairs;
+        // A sync plugin that supports Entwine passes it on once it asked for it.
+        var throughPlugin = deformer.LastAskedForLocal != 0;
         var shared = pairs > 0 || throughPlugin;
         if (!Ui.BeginCard("sharing", shared ? Theme.Pink : null))
         {
@@ -158,7 +159,7 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Muted, "Not shared with anyone");
             const string label = "Set up";
             ImGui.SameLine(right - Ui.ButtonWidth(label));
-            if (Ui.Button(label, tooltip: "Pair with a friend, or share through a sync plugin."))
+            if (Ui.Button(label, tooltip: "Pair with a friend in Entwine. A sync plugin that supports Entwine shares it by itself."))
                 plugin.OpenSettings(SettingsWindow.Page.Pairs);
             Ui.EndCard();
             return;
@@ -182,14 +183,9 @@ internal sealed partial class MainWindow
         if (throughPlugin)
         {
             ImGui.SameLine(0f, (pairs > 0 ? 5f : 8f) * scale);
-            var asked = deformer.LastAskedForLocal != 0;
-            Ui.Pill("sync plugin", asked ? Theme.Pink : Theme.Warn);
+            Ui.Pill("sync plugin", Theme.Pink);
             if (ImGui.IsItemHovered())
-            {
-                Ui.Tooltip(asked
-                    ? $"A sync plugin picked up your setup {Words.Ago(deformer.LastAskedForLocal)}."
-                    : "No sync plugin has asked for your setup yet.");
-            }
+                Ui.Tooltip($"A sync plugin picked up your setup {Words.Ago(deformer.LastAskedForLocal)}.");
         }
 
         var gear = right - ImGui.GetFrameHeight();
@@ -212,7 +208,7 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine(gear);
         if (Ui.IconButton("sharing-settings", FontAwesomeIcon.Cog, "Who gets your setup."))
-            plugin.OpenSettings(pairs > 0 || !throughPlugin ? SettingsWindow.Page.Pairs : SettingsWindow.Page.Sharing);
+            plugin.OpenSettings(SettingsWindow.Page.Pairs);
 
         Ui.EndCard();
     }

@@ -186,7 +186,7 @@ internal static partial class PairingChecks
         loaded.Prepare();
         var friend = loaded.SavedSetup("Old Friend");
         Check("settings: settings from before slapping was taken out still load: the place for pats and slaps is one for pets, the toy that followed slaps follows pets",
-            friend?.Spots is [{ Pet: true, Grab: true, Enabled: true }] && MathF.Abs(friend.Give - 0.8f) < 1e-5f && loaded.ActsEnabled
+            friend?.Spots is [{ Pet: true, Grab: true, Enabled: true }] && MathF.Abs(friend.Give - 0.8f) < 1e-5f
             && loaded.ToySettings is [{ Source: Entwine.Toys.ToySource.Petted }] && loaded.Version == Configuration.CurrentVersion);
 
         CompanionScenario();
@@ -236,7 +236,7 @@ internal static partial class PairingChecks
         var toMira = aria.Config.Links!.Single();
         var toAria = mira.Config.Links!.Single();
         Check("each has the other on the list, with the same secret", toMira.Name == "Mira Sol" && toAria.Name == "Aria Vale" && toMira.Secret == toAria.Secret
-                                                                      && toMira.Mine == aria.Identity && toAria.Mine == mira.Identity && toMira.Share && toAria.Share);
+                                                                      && toMira.Mine == aria.Identity && toAria.Mine == mira.Identity);
         Check("the attempt is over on both sides", aria.Pairing.Session == null && mira.Pairing.Session == null && aria.Pairing.JustPaired == "Mira Sol");
 
         Check("each plugin gets the other's setup, on the other's character",
@@ -279,19 +279,6 @@ internal static partial class PairingChecks
         Live(aria, mira, 250);
         Check($"nothing changes: nothing is written ({box.Puts - puts} writes)", box.Puts == puts);
 
-        aria.Config.AcceptFromPairs = false;
-        Live(aria, mira, 100);
-        var reads = box.Reads;
-        Live(aria, mira, 250);
-        var mirasReads = box.Reads - reads;
-        aria.Config.AcceptFromPairs = true;
-        Check("not using pairs' setups: this side stops looking into boxes", mirasReads > 0 && Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
-
-        mira.Pairing.SetShare(toAria, false);
-        Check("share switched off: the other side lets go of the setup", Until(aria, mira, () => aria.Deformer.Links.Count == 0) && mira.Deformer.HoldsLink(AriaAt, ariaCode));
-        mira.Pairing.SetShare(toAria, true);
-        Check("share switched on again: it is back", Until(aria, mira, () => aria.Deformer.HoldsLink(MiraAt, miraCode2)));
-
         aria.Players.Clear();
         aria.PairingTick();
         Check("the pair leaves: their setup goes", aria.Deformer.Links.Count == 0 && !aria.Pairing.IsHere(toMira));
@@ -329,7 +316,8 @@ internal static partial class PairingChecks
         Check("switched off: this side is clean at once", !aria.Pairing.Running && aria.Deformer.Links.Count == 0 && aria.Pairing.State == MailboxState.Off);
         Check("switched off: the pair stops using the setup", Until(aria, mira, () => mira.Deformer.Links.Count == 0, 8000));
         Thread.Sleep(150);
-        (puts, reads) = (box.Puts, box.Reads);
+        puts = box.Puts;
+        var reads = box.Reads;
         for (var i = 0; i < 10; i++)
         {
             aria.PairingTick();
@@ -358,10 +346,8 @@ internal static partial class PairingChecks
         var solo = new FakeGame();
         solo.LogIn("Aria Vale");
         solo.Config.SetupFor("Aria Vale");
-        solo.Config.ShareWithPairs = false;
-        Check("sync plugin: nothing to give is no change going out",
-            solo.Deformer.LocalCodeForPairs().Length == 0 && solo.Deformer.LocalPickedUpAt == 0 && solo.Deformer.LastAskedForLocal != 0 && SyncFeedback.Now(solo.Plugin) == null);
-        solo.Config.ShareWithPairs = true;
+        Check("sync plugin: before one asks, nothing has gone out",
+            solo.Deformer.LocalPickedUpAt == 0 && solo.Deformer.LastAskedForLocal == 0 && SyncFeedback.Now(solo.Plugin) == null);
         var given = solo.Deformer.LocalCodeForPairs();
         var pickedUp = solo.Deformer.LocalPickedUpAt;
         Check("sync plugin: the first pick-up shows as sent", given.Length > 0 && pickedUp != 0 && SyncFeedback.Now(solo.Plugin) is { Text: "sent" });
@@ -379,9 +365,6 @@ internal static partial class PairingChecks
         }
 
         Check("feedback: a setup that came in shows with the name", SyncFeedback.Now(solo.Plugin) is { Text: "Mira Sol updated", Short: "updated", Strength: 1f });
-        solo.Config.AcceptFromPairs = false;
-        Check("feedback: but not while pairs' setups are not used", SyncFeedback.Now(solo.Plugin) is { Text: "sent" });
-        solo.Config.AcceptFromPairs = true;
 
         const long at = 1_000_000;
         Check("feedback: a word is fully there, then fades, then is gone",

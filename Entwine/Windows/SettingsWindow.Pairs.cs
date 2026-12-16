@@ -66,6 +66,7 @@ internal sealed partial class SettingsWindow
 
         DrawPairList(pairing);
         DrawAutoPairs(pairing);
+        DrawSharing();
         DrawMailbox(pairing, state);
     }
 
@@ -391,15 +392,11 @@ internal sealed partial class SettingsWindow
         }
         else if (here && !string.IsNullOrEmpty(status.Received))
         {
-            (pill, colour, tip) = Config.AcceptFromPairs
-                ? ("linked", Theme.Blue, "Nearby. Their parts are in use.")
-                : ("not used", Theme.Muted, "Nearby, but using pairs' setups is off (Sharing page).");
+            (pill, colour, tip) = ("linked", Theme.Blue, "Nearby. Their parts are in use.");
         }
         else if (here)
         {
-            (pill, colour, tip) = ("here", Theme.Muted, !Config.AcceptFromPairs
-                ? "Nearby. Using pairs' setups is off (Sharing page)."
-                : status.Received == null ? "Nearby. Their setup is on its way." : "Nearby. They share nothing with you.");
+            (pill, colour, tip) = ("here", Theme.Muted, status.Received == null ? "Nearby. Their setup is on its way." : "Nearby. They share nothing with you.");
         }
         else
         {
@@ -416,26 +413,16 @@ internal sealed partial class SettingsWindow
             if (got > 0f && (sent <= 0f || status.ReceivedAt >= status.PublishedAt))
                 (pill, colour, tip) = ("received", Theme.Blue with { W = 0.45f + 0.55f * got }, "Their setup just arrived.");
             else if (sent > 0f)
-                (pill, colour, tip) = ("sent", Theme.Pink with { W = 0.45f + 0.55f * sent }, link.Share ? "Your setup just went to them." : "They were just told you share nothing.");
+                (pill, colour, tip) = ("sent", Theme.Pink with { W = 0.45f + 0.55f * sent },  "Your setup just went to them.");
         }
 
         var right = ImGui.GetContentRegionMax().X;
         var side = ImGui.GetFrameHeight();
-        var switchWidth = Ui.SwitchSize.X;
         var gap = 10f * S;
         var pillWidth = Ui.PillWidth(pill);
 
-        ImGui.SameLine(right - side - gap - switchWidth - gap - pillWidth);
+        ImGui.SameLine(right - side - gap - pillWidth);
         Ui.Pill(pill, colour, tip);
-
-        ImGui.SameLine(right - side - gap - switchWidth);
-        var share = link.Share;
-        if (Ui.Switch("##share", ref share))
-            pairing.SetShare(link, share);
-        if (ImGui.IsItemHovered())
-            Ui.Tooltip(link.Auto
-                ? link.Share ? "They get your setup. Off pauses it; you still get theirs." : "Paused: they get nothing from you."
-                : link.Share ? "They get your setup. Off stops it; you still get theirs." : "They get nothing from you.");
 
         ImGui.SameLine(right - side);
         var now = Environment.TickCount64;

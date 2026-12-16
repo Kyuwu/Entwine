@@ -183,16 +183,16 @@ internal static partial class Shots
     {
         var fresh = new Configuration();
         fresh.Prepare();
-        SceneCheck("settings: a new user has the mode, its look and its sharing on, no key, no rocking; and no adult content, so none of it does anything",
-            fresh is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 14
+        SceneCheck("settings: a new user has the mode on, no key, no rocking; and no adult content, so none of it does anything",
+            fresh is { IntimateMode: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 14
             && fresh.KeyBinds?.ContainsKey(Entwine.Windows.Hotkeys.Menu) != true);
 
         var mine = CharacterSetup.CreateDefault("Aria Vale");
         mine.Sanitize();
-        var before = new Configuration { Version = 11, Enabled = true, AdultContent = true, ActsEnabled = true, Setups = [mine], SceneNames = ["Aria Vale"] };
+        var before = new Configuration { Version = 11, Enabled = true, AdultContent = true, Setups = [mine], SceneNames = ["Aria Vale"] };
         before.Prepare();
         var file = Newtonsoft.Json.Linq.JObject.FromObject(before);
-        foreach (var name in new[] { "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "ActsOnSelf" })
+        foreach (var name in new[] { "IntimateMode", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "ActsOnSelf" })
             file.Remove(name);
         foreach (var setup in (Newtonsoft.Json.Linq.JArray)file["Setups"]!)
         {
@@ -208,7 +208,7 @@ internal static partial class Shots
         old.Prepare();
         SceneCheck("settings: settings from before intimate mode are brought to the current version with the same defaults, and every other switch as it was",
             was == 11 && !text.Contains("Intimate") && !text.Contains("Climax") && old.Version == Configuration.CurrentVersion
-            && old is { IntimateMode: true, IntimateLook: true, IntimateShare: true, IntimateKey: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSounds: { Source: SoundSource.Own, Files.Count: 0 }, MouthSounds: { Source: SoundSource.Own, Files.Count: 0 }, CumSounds: { Source: SoundSource.Own, Files.Count: 0 }, Enabled: true, AdultContent: true, ActsEnabled: true, ActsOnSelf: false }
+            && old is { IntimateMode: true, IntimateKey: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSounds: { Source: SoundSource.Own, Files.Count: 0 }, MouthSounds: { Source: SoundSource.Own, Files.Count: 0 }, CumSounds: { Source: SoundSource.Own, Files.Count: 0 }, Enabled: true, AdultContent: true, ActsOnSelf: false }
             && old.ClimaxBuildUp == Deform.Climax.BuildFor
             && old.Setups is [{ Name: "Aria Vale", Climax: true, ClimaxFace: true, ClimaxStrength: 1f }] && old.SceneNames is ["Aria Vale"]);
 
@@ -317,9 +317,6 @@ internal static partial class Shots
         var took = service.Hear(5, 1005, IntimateWire.Says.On, new IntimateShared((ushort)(said.Flow.Rev + 1), 3, false, 0), 80, true);
         scene.Frame();
         SceneCheck("from pairing: what the partner says is taken, and the menu says who", took && state.Flow.Step == 3 && view is { InStep: true, Pace: 3, LastBy: IntimateBy.Them, LastMove: IntimateMove.Slower });
-        scene.Game.Config.IntimateShare = false;
-        SceneCheck("sharing off: nothing for the partner, nothing taken", !service.TryShare(out _) && !service.Hear(5, 1005, IntimateWire.Says.On, new IntimateShared((ushort)(said.Flow.Rev + 5), 0, false, 0), 80, true) && state.Flow.Step == 3);
-        scene.Game.Config.IntimateShare = true;
 
         service.Window.IsOpen = false;
         scene.Run(0.5f);

@@ -359,12 +359,6 @@ internal static class PairLookTests
             t.Check("exact look, boxes: four out with looks: four look boxes, the three new ones written once each", box.Puts == puts + 3);
 
             looks[0] = LookBox.ToBox(Glamour(22, 13));
-            toMira.Share = false;
-            puts = box.Puts;
-            Round(together: true);
-            t.Check("exact look, boxes: a pair the user shares nothing with is sent no look", box.Puts == puts);
-            toMira.Share = true;
-
             var stranger = new LookSync(box, Read, Read);
             stranger.Update(Mira, new string[4], [Link(Aria, RandomNumberGenerator.GetBytes(32))], RandomNumberGenerator.GetBytes(32), [Aria], [(Aria, 1, LookBox.Hash(Glamour(6, 21)))]);
             stranger.FetchAsync(CancellationToken.None).Wait();

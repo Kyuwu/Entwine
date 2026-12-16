@@ -21,7 +21,6 @@ internal sealed partial class MainWindow : Window
         /// <summary> Intimate mode and what a body does while something is in it. </summary>
         Intimate = MainItem.Intimate,
         Pairs = MainItem.Pairs,
-        Sharing = MainItem.Sharing,
         Toys = MainItem.Toys,
         Keys = MainItem.Keys,
         Tools = MainItem.Tools,
@@ -140,7 +139,7 @@ internal sealed partial class MainWindow : Window
                 case Tab.Intimate:
                     DrawIntimateTab();
                     break;
-                case Tab.Pairs or Tab.Sharing or Tab.Toys or Tab.Keys or Tab.Tools or Tab.General:
+                case Tab.Pairs or Tab.Toys or Tab.Keys or Tab.Tools or Tab.General:
                     DrawSettingsTab();
                     break;
                 default:
@@ -206,7 +205,6 @@ internal sealed partial class MainWindow : Window
         pages.DrawPageBody(tab switch
         {
             Tab.Pairs => SettingsWindow.Page.Pairs,
-            Tab.Sharing => SettingsWindow.Page.Sharing,
             Tab.Toys => SettingsWindow.Page.Toys,
             Tab.Keys => SettingsWindow.Page.Keys,
             Tab.Tools => SettingsWindow.Page.Tools,

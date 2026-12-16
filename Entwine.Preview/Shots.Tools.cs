@@ -638,8 +638,8 @@ internal static partial class Shots
                 {
                     var (rows, lined) = CardSeen(rig);
                     var same = rows.Count == rowsBefore[scale].Count && rows.Zip(rowsBefore[scale]).All(p =>
-                        p.First.Label == p.Second.Label && p.First.Status == p.Second.Status && p.First.ButtonX == p.Second.ButtonX
-                        && p.First.SwitchX == p.Second.SwitchX && p.First.Lit == p.Second.Lit && p.First.Pressable == p.Second.Pressable && p.First.On == p.Second.On);
+                        p.First.Label == p.Second.Label && p.First.Status == p.Second.Status && p.First.ButtonX.Equals(p.Second.ButtonX)
+                        && p.First.SwitchX.Equals(p.Second.SwitchX) && p.First.Lit == p.Second.Lit && p.First.Pressable == p.Second.Pressable && p.First.On == p.Second.On);
                     static string Rows(List<PartsEditor.TouchRowSeen> seen) => string.Join("; ", seen.Select(r => $"{r.Label} \"{r.Status}\" {r.ButtonX:F1}/{r.SwitchX:F1} {(r.Lit ? "lit" : "-")} {(r.Pressable ? "can" : "-")} {(r.On ? "on" : "off")}"));
                     ToolsCheck($"card at {scale * 100f:0} %: rows 1 to 5 are the same whatever the In step row shows ({Rows(rows)} | {Rows(rowsBefore[scale])})", same);
 

@@ -38,6 +38,7 @@
     <Compile Include="..\Entwine\Deform\Surface.cs" Link="Plugin\Surface.cs" />
     <Compile Include="..\Entwine\Fluid\FluidSkin.cs" Link="Plugin\FluidSkin.cs" />
     <Compile Include="..\Entwine\Fluid\FluidLook.cs" Link="Plugin\FluidLook.cs" />
+    <Compile Include="..\Entwine\Fluid\FluidCamera.cs" Link="Plugin\FluidCamera.cs" />
     <Compile Include="..\Entwine\Deform\TouchSkin.cs" Link="Plugin\TouchSkin.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.RealSkin.cs" Link="Plugin\LinkEngine.RealSkin.cs" />
     <Compile Include="..\Entwine\Deform\SkinProfile.cs" Link="Plugin\SkinProfile.cs" />

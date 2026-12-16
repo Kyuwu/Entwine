@@ -1062,8 +1062,10 @@ internal sealed unsafe partial class CompanionService : IDisposable
             return;
         }
 
-        var again = companion.Config.StaysThroughZones && times.Count < 3;
-        if (companion.Config.StaysThroughZones && !again)
+        // The user's own come back by themselves after a zone change; a pair's comes back as its owner's word says.
+        var stays = companion.Pair == null;
+        var again = stays && times.Count < 3;
+        if (stays && !again)
             Problem(companion.Name, "The game keeps taking it away here, so it stays away. Summon it again somewhere else.");
 
         Gone(companion, again);
@@ -1144,7 +1146,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             scratch.AddRange(summoned);
             foreach (var companion in scratch)
                 Remove(companion, companion.Pair is { } pair ? $"zone change; it comes back when {pair.OwnerName} is in sight and it is still out" : "zone change",
-                    bringBack: companion.Pair == null && companion.Config.StaysThroughZones);
+                    bringBack: companion.Pair == null);
         }
         catch (Exception e)
         {

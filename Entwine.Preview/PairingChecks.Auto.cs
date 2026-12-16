@@ -123,7 +123,7 @@ internal static partial class PairingChecks
         var toMira = AutoLink(aria, mira)!;
         var toAria = AutoLink(mira, aria)!;
         Check("auto-pair: one auto-pair on each side, with the same secret",
-            toMira.Secret == toAria.Secret && aria.Config.Links!.Count == 1 && mira.Config.Links!.Count == 1 && toMira.Share && toAria.Share && toMira.Name == "Mira Sol");
+            toMira.Secret == toAria.Secret && aria.Config.Links!.Count == 1 && mira.Config.Links!.Count == 1 && toMira.Name == "Mira Sol");
         Check("auto-pair: no plain request shown; both clicked, so both get the word",
             !requestShown && !autoAskedElsewhere && NobodyAsked() && aria.Pairing.JustPaired == "Mira Sol" && mira.Pairing.JustPaired == "Aria Vale"
             && aria.Pairing.JustAutoPaired == "Mira Sol" && mira.Pairing.JustAutoPaired == "Aria Vale");
@@ -137,15 +137,6 @@ internal static partial class PairingChecks
             UntilAll(all, () => aria.Deformer.HoldsLink(MiraAt, miraCode) && mira.Deformer.HoldsLink(AriaAt, ariaCode)));
         Check("auto-pair: Nym, whose sync plugin does not sync her with Aria, is still not paired",
             (nym.Config.Links ?? []).Count == 0 && aria.Config.Links!.All(link => link.Identity != nym.Identity));
-
-        mira.Pairing.SetShare(toAria, false);
-        Check("auto-pair: paused, the other side lets go of the setup", UntilAll(all, () => aria.Deformer.Links.Count == 0));
-        LiveAll(all, 1200, Watch);
-        Check("auto-pair: paused, it stays one paused pair, is not made again, and nobody is asked",
-            mira.Config.Links!.Single() is { Share: false, Auto: true } paused && paused.Secret == toAria.Secret && aria.Config.Links!.Single().Secret == toMira.Secret
-            && NobodyAsked() && aria.Pairing.Session == null);
-        mira.Pairing.SetShare(toAria, true);
-        Check("auto-pair: un-paused, the setup is back", UntilAll(all, () => aria.Deformer.HoldsLink(MiraAt, miraCode)));
 
         mira.Pairing.Remove(toAria);
         Check("auto-pair: removed, gone from the list and kept away", mira.Config.Links!.Count == 0 && mira.Config.AutoPairSkip!.Contains(aria.Identity));

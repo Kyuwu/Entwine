@@ -88,7 +88,6 @@ internal static partial class Shots
         game.Config.DebugSetups = true;
         game.Config.AdultContent = true;
         game.Config.IntimateMode = true;
-        game.Config.ActsEnabled = false;
         game.Config.Companions = [new CompanionConfig { Name = "Lina" }];
 
         FakeCharacter Made(FakeCharacter body)

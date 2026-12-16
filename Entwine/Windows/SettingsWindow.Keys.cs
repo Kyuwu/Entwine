@@ -15,7 +15,7 @@ internal sealed partial class SettingsWindow
         keysSeen.Clear();
         if (Ui.BeginCard("keys"))
         {
-            Ui.Section(Config.ActsEnabled ? "Pet and hold" : "Pet and hold (off: switch it on in the Touch tab)");
+            Ui.Section("Pet and hold");
             var one = Config.ActKey;
             if (Ui.ChoiceRow("One hand", "Hold it and click someone: left button for the left hand, right for the right.", ref one, ActInput.KeyNames))
             {

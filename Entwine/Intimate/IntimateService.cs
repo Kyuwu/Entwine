@@ -342,7 +342,7 @@ internal sealed class IntimateService : IDisposable
             Window.IsOpen = true;
         }
 
-        var look = on && allowed && config.IntimateLook;
+        var look = on && allowed;
         if (look != lookOn)
         {
             lookOn = look;
@@ -400,7 +400,7 @@ internal sealed class IntimateService : IDisposable
         get
         {
             var config = plugin.Configuration;
-            return config.Enabled && config.AdultContent && config.IntimateMode && config.IntimateShare;
+            return config.Enabled && config.AdultContent && config.IntimateMode;
         }
     }
 

@@ -156,8 +156,6 @@ internal sealed partial class ActInput
         var config = plugin.Configuration;
         if (!KeepOn && !config.Enabled)
             return "Entwine is off. Switch it on first.";
-        if (!KeepOn && !config.ActsEnabled)
-            return "Pet and hold is off. Switch it on in the Touch tab.";
 
         KeepOn = !KeepOn;
         return null;
@@ -170,7 +168,7 @@ internal sealed partial class ActInput
     private int Mode()
     {
         var config = plugin.Configuration;
-        if (!config.Enabled || !config.ActsEnabled || plugin.Placer.Active || Plugin.Condition[ConditionFlag.InCombat] || Typing())
+        if (!config.Enabled || plugin.Placer.Active || Plugin.Condition[ConditionFlag.InCombat] || Typing())
             return 0;
 
         var io = ImGui.GetIO();

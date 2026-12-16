@@ -179,7 +179,7 @@ internal sealed class PairService : IDisposable
     private void LiveTick()
     {
         var work = live;
-        if (work == null || !config.ActsEnabled)
+        if (work == null)
         {
             while (outbox.TryDequeue(out _))
             {
@@ -509,12 +509,12 @@ internal sealed class PairService : IDisposable
         }
     }
 
-    /// <summary> True for a pair of the character played whom the user shares with. </summary>
+    /// <summary> True for a pair of the character played. </summary>
     private bool SharedWith(string identity)
     {
         foreach (var link in config.Links ?? [])
         {
-            if (link.Identity == identity && link.IsFor(Identity) && link.Share)
+            if (link.Identity == identity && link.IsFor(Identity))
                 return true;
         }
 
@@ -545,7 +545,7 @@ internal sealed class PairService : IDisposable
         {
             var shared = false;
             foreach (var link in config.Links ?? [])
-                shared |= link.Identity == act.From && link.IsFor(Identity) && link.Share;
+                shared |= link.Identity == act.From && link.IsFor(Identity);
             if (!shared && !act.Ended)
                 return NotShown(act, "you share nothing with them");
         }
@@ -596,8 +596,8 @@ internal sealed class PairService : IDisposable
         if (live == null)
             return;
 
-        var acts = config.ActsEnabled;
-        var hearActs = acts && config.AcceptFromPairs;
+        // Pets and holds always go to the pairs in sight, and theirs are always taken.
+        const bool acts = true, hearActs = true;
         var intimate = deformer.Intimate is { Sharing: true, Engaged: true };
         var tools = ToolsPairs(Environment.TickCount64);
         var tell = new List<PairLink>();
@@ -613,9 +613,8 @@ internal sealed class PairService : IDisposable
                 if (!acts && !intimate && !forTools)
                     continue;
 
-                if (link.Share)
-                    tell.Add(link);
-                if (hearActs || ((intimate || forTools) && link.Share))
+                tell.Add(link);
+                if (hearActs || intimate || forTools)
                     hear.Add(link);
             }
         }
@@ -866,10 +865,10 @@ internal sealed class PairService : IDisposable
             }
         }
 
-        sync!.Update(Identity, deformer.LocalCodeForLinks(), links, device, config.AcceptFromPairs ? here.Keys : [], here.Keys);
+        sync!.Update(Identity, deformer.LocalCodeForLinks(), links, device, here.Keys, here.Keys);
 
-        var companions = config.ShowCompanionsToPairs && Identity.Length > 0 ? CompanionsOut?.Invoke() ?? string.Empty : string.Empty;
-        companionSync!.Update(Identity, companions, links, device, config.ShowPairsCompanions ? here.Keys : [], here.Keys);
+        var companions = Identity.Length > 0 ? CompanionsOut?.Invoke() ?? string.Empty : string.Empty;
+        companionSync!.Update(Identity, companions, links, device, here.Keys, here.Keys);
         UpdateLooks(links, now);
         GatherOwners();
         LiveUpdate(links, players);
@@ -998,11 +997,11 @@ internal sealed class PairService : IDisposable
         if (lookSync == null)
             return;
 
-        var looks = config.ShowCompanionsToPairs && Identity.Length > 0 ? LooksOut?.Invoke() ?? [] : [];
+        var looks = Identity.Length > 0 ? LooksOut?.Invoke() ?? [] : [];
         var wanted = new List<(string, int, ulong)>();
         foreach (var (key, (hash, at)) in new List<KeyValuePair<(string Owner, int Slot), (ulong Hash, long At)>>(lookWants))
         {
-            if (now - at > LookWantedFor || !config.ShowPairsCompanions || !here.ContainsKey(key.Owner))
+            if (now - at > LookWantedFor || !here.ContainsKey(key.Owner))
                 lookWants.Remove(key);
             else
                 wanted.Add((key.Owner, key.Slot, hash));
@@ -1539,7 +1538,6 @@ internal sealed class PairService : IDisposable
             World = session.TheirWorld,
             Mine = session.Mine,
             Secret = Convert.ToBase64String(secret),
-            Share = true,
             Created = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             Auto = session.Auto,
         };
@@ -1743,7 +1741,7 @@ internal sealed class PairService : IDisposable
         if (link == null)
             return AutoPairCount() < MaxAutoLinks && HasRoom(Identity, who, out _);
 
-        return link.Auto && link.Share && PairBroken(who);
+        return link.Auto && PairBroken(who);
     }
 
     private PairLink? LinkWith(string identity)
@@ -1767,13 +1765,6 @@ internal sealed class PairService : IDisposable
         }
 
         return count;
-    }
-
-    public void SetShare(PairLink link, bool share)
-    {
-        link.Share = share;
-        config.SaveNow();
-        lastTick = 0;
     }
 
     public void Dispose()

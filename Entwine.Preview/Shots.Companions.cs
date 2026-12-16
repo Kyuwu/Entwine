@@ -193,11 +193,6 @@ internal static partial class Shots
         var settings = new SettingsWindow(paired.Plugin);
         SetPage(settings, SettingsWindow.Page.General, "Brio Two");
         Shoot("settings-general-companions", settings, new Vector2(800, 640));
-        paired.Config.ShowPairsCompanions = false;
-        paired.Config.ShowCompanionsToPairs = false;
-        Shoot("settings-general-companions-off", settings, new Vector2(800, 640));
-        paired.Config.ShowPairsCompanions = true;
-        paired.Config.ShowCompanionsToPairs = true;
         Shoot("settings-general-companions-big", settings, new Vector2(800, 640) * 1.5f, 1.5f);
         paired.Pairing.Dispose();
     }

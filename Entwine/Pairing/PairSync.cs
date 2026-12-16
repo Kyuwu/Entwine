@@ -24,9 +24,6 @@ public class PairLink
     /// <summary> What the two plugins agreed on when they paired, as base64. </summary>
     public string Secret { get; set; } = string.Empty;
 
-    /// <summary> Hand this pair the user's setup. </summary>
-    public bool Share { get; set; } = true;
-
     /// <summary> When the pair was made, in seconds since 1970. </summary>
     public long Created { get; set; }
 
@@ -274,7 +271,7 @@ internal sealed class PairSync
                     if (character.Length == 0 || !link.IsFor(character) || !sight.Contains(link.Identity) || link.SecretBytes() == null)
                         continue;
 
-                    var wanted = link.Share ? myCode : string.Empty;
+                    var wanted = myCode;
                     if (!states.TryGetValue(link.Identity, out var state))
                         sending++;
                     else if (state.Published != wanted && !state.Problem.StartsWith("Your box", StringComparison.Ordinal))
@@ -362,7 +359,7 @@ internal sealed class PairSync
             if (state == null)
                 continue;
 
-            var wanted = link.Share ? code : string.Empty;
+            var wanted = code;
             var inSight = seen.Contains(link.Identity);
             if (SightOnly && !inSight)
                 continue;

@@ -58,7 +58,7 @@ internal static class SyncFeedback
         }
 
         var pickedUp = plugin.Deformer.LocalPickedUpAt;
-        if (config.ShareWithPairs && pickedUp > sentAt)
+        if (pickedUp > sentAt)
         {
             sentAt = pickedUp;
             tip = "A sync plugin picked up your setup.";
@@ -82,7 +82,6 @@ internal static class SyncFeedback
         var gotAt = 0L;
         var gotName = string.Empty;
         var gotWhat = string.Empty;
-        if (plugin.Configuration.AcceptFromPairs)
         {
             lock (deformer.Gate)
             {

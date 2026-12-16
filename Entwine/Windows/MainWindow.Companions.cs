@@ -308,7 +308,7 @@ internal sealed partial class MainWindow
             if (Ui.Button("Dismiss", width: actionWidth, tooltip: "Sends it away. It keeps its name, look and parts."))
                 service.AskDismiss(companion.Name);
         }
-        else if (Ui.Button("Summon", width: actionWidth, tooltip: Config.ShowCompanionsToPairs ? "Appears beside you. Only you and your pairs see it." : "Appears beside you. Only you see it."))
+        else if (Ui.Button("Summon", width: actionWidth, tooltip: "Appears beside you. Only you and your pairs see it."))
         {
             service.AskSummon(companion);
         }
@@ -483,13 +483,6 @@ internal sealed partial class MainWindow
         }
 
         DrawHandInHandRow(companion);
-
-        var stays = companion.StaysThroughZones;
-        if (Ui.SwitchRow("Stays through zone changes", "It comes back by itself after a zone change. Off: summon it again.", ref stays))
-        {
-            companion.StaysThroughZones = stays;
-            Config.Save();
-        }
 
         var gaze = (int)companion.LooksAtMe;
         if (Ui.ChoiceRow("Looks at me", "It turns its head and eyes to you. \"When I pick it\": while picked with the eye button. Needs Entwine on.", ref gaze, GazeChoices))

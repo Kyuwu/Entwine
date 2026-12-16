@@ -646,6 +646,34 @@ internal static class Ui
     /// <summary> How wide the control of a row with a choice or a slider is. </summary>
     public static float RowControl => 190f * S;
 
+    /// <summary> For the preview's checks only: while true, every <see cref="More"/> is open. </summary>
+    internal static bool AllMoreOpen { get; set; }
+
+    /// <summary> A small "More" line in a card that opens the rows few people need; true while open. Click it again to close. </summary>
+    public static bool More(string id, ref bool open)
+    {
+        ImGui.PushID(id);
+        var min = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var height = ImGui.GetFrameHeight();
+        if (ImGui.InvisibleButton("##more", new Vector2(MathF.Max(width, 1f), height)))
+            open = !open;
+        var hovered = ImGui.IsItemHovered();
+        if (hovered)
+            Tooltip(open ? "Hides these again." : "Settings few people need.");
+
+        var shown = open || AllMoreOpen;
+        var list = ImGui.GetWindowDrawList();
+        var middle = min.Y + height * 0.5f;
+        var colour = Theme.U32(hovered ? Theme.Text : Theme.Faint);
+        IconAt(list, shown ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.ChevronDown, new Vector2(min.X + 7f * S, middle), colour);
+        var text = shown ? "Less" : "More";
+        var size = ImGui.CalcTextSize(text);
+        list.AddText(new Vector2(min.X + 20f * S, middle - size.Y * 0.5f), colour, text);
+        ImGui.PopID();
+        return shown;
+    }
+
     /// <summary> A thin line between rows inside a card. </summary>
     public static void RowLine()
     {

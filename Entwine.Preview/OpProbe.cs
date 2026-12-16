@@ -166,7 +166,6 @@ internal static class OpProbe
         var game = new FakeGame();
         game.LogIn("Aria Vale");
         game.Config.SetupFor("Aria Vale");
-        game.Config.ShareWithPairs = true;
         game.Config.Enabled = true;
         game.Config.AdultContent = true;
         game.Add("Aria Vale", FakeCharacter.WithPlug(default, 0f), SetupSource.Mine);
@@ -294,7 +293,6 @@ internal static class OpProbe
                 game.Players.Add(new Seen(10 + i, (ulong)(1010 + i), name, FakeGame.HomeWorld, FakeGame.HomeWorldName, 2f + i, false, FakeGame.AddressAt(10 + i)));
         }
 
-        game.Config.ActsEnabled = true;
         for (var i = 0; i < 40; i++)
         {
             Forced();

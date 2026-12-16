@@ -100,7 +100,14 @@ internal sealed unsafe class Deformer
     private readonly SkinReader skin = new();
 
     /// <summary> Saves a few seconds of the scene to a folder when asked (Tools, Diagnostics). </summary>
-    public SceneRecorder SceneFile { get; } = new() { GameFile = path => Plugin.Data?.GetFile(path)?.Data, Note = FileLog.Write };
+    public SceneRecorder SceneFile { get; } = new()
+    {
+        GameFile = path => Plugin.Data?.GetFile(path)?.Data, Note = FileLog.Write,
+
+        // The next frame the cum is drawn in, with what it was drawn from, so its look can be drawn again offline; none taken after the recording.
+        Began = into => Fluid.FluidRenderer.CaptureInto = System.IO.Path.Combine(into, "liquid"),
+        Ended = () => Fluid.FluidRenderer.CaptureInto = null,
+    };
 
     /// <summary> Longer than any emote that is over by itself plays, in seconds. </summary>
     private const float EmoteLongest = 30f;
@@ -186,7 +193,7 @@ internal sealed unsafe class Deformer
         }
     }
 
-    private string CurrentLocalCode() => plugin.Configuration.ShareWithPairs ? EncodeLocal() : string.Empty;
+    private string CurrentLocalCode() => EncodeLocal();
 
     private string EncodeLocal()
     {
@@ -343,7 +350,7 @@ internal sealed unsafe class Deformer
                 setup = config.SetupFor(member.Name);
                 member.Source = SetupSource.Debug;
             }
-            else if (received != null && config.AcceptFromPairs && !(config.DebugSetups && config.PrefersOwn(member.Name)))
+            else if (received != null && !(config.DebugSetups && config.PrefersOwn(member.Name)))
             {
                 setup = received.Setup;
                 member.Source = SetupSource.Pair;
@@ -693,7 +700,6 @@ internal sealed unsafe class Deformer
             }
         }
 
-        if (config.AcceptFromPairs)
         {
             var local = Plugin.ObjectTable.LocalPlayer;
             nearby.Clear();
@@ -971,9 +977,9 @@ internal sealed unsafe class Deformer
 
         engine.LinkWith = config.LinkWith;
         engine.AllowAdult = config.AdultContent;
-        engine.AllowActs = config.ActsEnabled;
+        engine.AllowActs = true;
         engine.AllowSelfActs = config.ActsOnSelf;
-        engine.KeepToRealSkin = config.TouchRealSkin && config.ActsEnabled;
+        engine.KeepToRealSkin = config.TouchRealSkin;
         engine.MouthFaces = config.AdultContent && config.IntimateMode;
         engine.WantRims = config.AdultContent && config.ShowGuides && config.GuideOpening;
 
@@ -1043,7 +1049,7 @@ internal sealed unsafe class Deformer
         // Which bodies it is must not change from frame to frame: a change has a body measured anew.
         var cum = fluid != null && fluid.Fault == null && config.AdultContent && config.IntimateMode && config.CumEnabled;
         skin.WholeSkinFor.Clear();
-        if (config.TouchRealSkin && config.ActsEnabled)
+        if (config.TouchRealSkin)
         {
             foreach (var member in scene)
                 skin.WholeSkinFor.Add(member.Runtime);

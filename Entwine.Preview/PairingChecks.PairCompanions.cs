@@ -39,20 +39,20 @@ internal static partial class PairingChecks
     {
         var settings = new Newtonsoft.Json.JsonSerializerSettings { TypeNameHandling = Newtonsoft.Json.TypeNameHandling.Objects, TypeNameAssemblyFormatHandling = Newtonsoft.Json.TypeNameAssemblyFormatHandling.Simple };
         var before = Newtonsoft.Json.JsonConvert.SerializeObject(new Configuration { Version = 10, PairingEnabled = true }, Newtonsoft.Json.Formatting.Indented, settings);
-        var cut = System.Text.RegularExpressions.Regex.Replace(before, @"\s*""(ShowCompanionsToPairs|ShowPairsCompanions|PairsCompanionsMost)"": [^,\r\n]+,", string.Empty);
+        var cut = System.Text.RegularExpressions.Regex.Replace(before, @"\s*""PairsCompanionsMost"": [^,\r\n]+,", string.Empty);
         var loaded = Newtonsoft.Json.JsonConvert.DeserializeObject<Configuration>(cut, settings)!;
         loaded.Prepare();
-        Check("pairs' companions, settings: a file from before has both switches on and two at once, as a new user",
-            !cut.Contains("ShowPairsCompanions") && loaded is { ShowCompanionsToPairs: true, ShowPairsCompanions: true, PairsCompanionsMost: 2, PairingEnabled: true } && loaded.Version == Configuration.CurrentVersion);
+        Check("pairs' companions, settings: a file from before has two at once, as a new user",
+            !cut.Contains("PairsCompanionsMost") && loaded is { PairsCompanionsMost: 2, PairingEnabled: true } && loaded.Version == Configuration.CurrentVersion);
         var odd = new Configuration { PairsCompanionsMost = 40 };
         odd.Prepare();
         var none = new Configuration { PairsCompanionsMost = -3 };
         none.Prepare();
         Check("pairs' companions, settings: at most four, at least one", odd.PairsCompanionsMost == 4 && none.PairsCompanionsMost == 1);
-        var chosen = new Configuration { ShowCompanionsToPairs = false, ShowPairsCompanions = false, PairsCompanionsMost = 3 };
+        var chosen = new Configuration { PairsCompanionsMost = 3 };
         var back = Newtonsoft.Json.JsonConvert.DeserializeObject<Configuration>(Newtonsoft.Json.JsonConvert.SerializeObject(chosen, settings), settings)!;
         back.Prepare();
-        Check("pairs' companions, settings: what was chosen survives being written to the file and read back", back is { ShowCompanionsToPairs: false, ShowPairsCompanions: false, PairsCompanionsMost: 3 });
+        Check("pairs' companions, settings: what was chosen survives being written to the file and read back", back is { PairsCompanionsMost: 3 });
 
         var aria = new FakeGame();
         aria.LogIn("Aria Vale");
@@ -83,8 +83,7 @@ internal static partial class PairingChecks
         var ariasBox = PairCrypto.CompanionAddress(secret, aria.Identity);
         Run(() => false, 400);
         Check("pairs' companions: with none out, nothing about companions goes to the mailbox", box.Peek(MailKind.Box, ariasBox) == null && mira.Companions.PairCompanions().Count == 0);
-        Check("pairs' companions: both switches start on, and at most two show at once",
-            aria.Config is { ShowCompanionsToPairs: true, ShowPairsCompanions: true, PairsCompanionsMost: 2 } && mira.Config.ShowPairsCompanions);
+        Check("pairs' companions: at most two show at once", aria.Config is { PairsCompanionsMost: 2 } && mira.Config is { PairsCompanionsMost: 2 });
 
         var heard = new List<string>();
         void Listen(string line)
@@ -177,14 +176,6 @@ internal static partial class PairingChecks
             && mira.Companions.PairCompanions() is [{ Out: true }]);
         FileLog.Heard -= Listen;
 
-        mira.Config.ShowPairsCompanions = false;
-        mira.Companions.AskReplan();
-        Check("pairs' companions: switched off on the pair's side, it goes, and says why",
-            Run(() => mira.Companions.PairCompanionsOut == 0 && mira.Companions.PairCompanions() is [{ Out: false, Row.Status: MirrorStatus.NotShown, Row.Why: var why }] && why.Contains("switched off")));
-        mira.Config.ShowPairsCompanions = true;
-        mira.Companions.AskReplan();
-        Check("pairs' companions: switched on again, it is back", Run(() => mira.Companions.PairCompanionsOut == 1));
-
         out1.Add(new SharedCompanion { Name = "Tali Moon", Mode = SharedMode.Staying, Anchored = true, At = new System.Numerics.Vector3(3f, 0f, 1f), Look = PreviewLook() });
         out1.Add(new SharedCompanion { Name = "Nym Tavi", Look = PreviewLook() });
         Check("pairs' companions: three out, at most two shown: two show",
@@ -216,16 +207,6 @@ internal static partial class PairingChecks
         Check("pairs' companions: its owner out of sight, it goes at once", Run(() => mira.Companions.PairCompanionsOut == 0 && mira.Companions.PairCompanions().Count == 0));
         mira.Players.Add(ariaSeen);
         Check("pairs' companions: its owner in sight again and it still out, it comes back", Run(() => mira.Companions.PairCompanionsOut == 1));
-
-        aria.Config.ShowCompanionsToPairs = false;
-        Check("pairs' companions: the owner's own switch off, the pair sees none", Run(() => mira.Companions.PairCompanionsOut == 0 && mira.Companions.PairCompanions().Count == 0));
-        aria.Config.ShowCompanionsToPairs = true;
-        Check("pairs' companions: on again, it is back", Run(() => mira.Companions.PairCompanionsOut == 1));
-
-        aria.Pairing.SetShare(link, false);
-        Check("pairs' companions: a pair the owner shares nothing with sees none", Run(() => mira.Companions.PairCompanionsOut == 0));
-        aria.Pairing.SetShare(link, true);
-        Run(() => mira.Companions.PairCompanionsOut == 1);
 
         out1.Clear();
         Check("pairs' companions: the last one dismissed, it goes", Run(() => mira.Companions.PairCompanionsOut == 0 && mira.Companions.PairCompanions().Count == 0));

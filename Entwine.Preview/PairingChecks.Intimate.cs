@@ -81,7 +81,6 @@ internal static partial class PairingChecks
                 game.Config.Enabled = true;
                 game.Config.PairingEnabled = true;
                 game.Config.HandsEnabled = true;
-                game.Config.ActsEnabled = true;
             }
 
             FakeCharacter Made(bool plug)
@@ -443,20 +442,10 @@ internal static partial class PairingChecks
         Check($"intimate, two plugins: a pet goes into the partner's box beside the record, and the partner's plugin takes it up as ever (\"{aria.Notes.Skip(ariaNotes).FirstOrDefault(n => n.Contains("Mira Sol \"Right hand\"", StringComparison.Ordinal))}\")",
             beside && played);
         two.Live(2500);
-        aria.Config.ActsEnabled = false;
-        two.Live(500);
-        (ariaNotes, var miraNotes) = (aria.Notes.Count, mira.Notes.Count);
-        Pet(aria, MiraAt, 902);
-        Pet(mira, AriaAt, 903);
-        var miraTold = two.Until(() => Kinds(mira) is [(byte)ActKind.Tap, IntimateWire.Kind], 1500);
-        two.Live(1200);
-        Check("intimate, two plugins: with pets and holds off on Aria's side, her pet goes nowhere (her box holds the record alone), and Mira's pet is not taken up on her screen",
-            miraTold && Kinds(aria) is [IntimateWire.Kind] && Count(aria.Notes, "Mira Sol \"Right hand\"", ariaNotes) == 0 && Count(mira.Notes, "Aria Vale \"Right hand\"", miraNotes) == 0);
         m.Slower?.Invoke();
         var apart = After(() => a is { Pace: IntimatePace.Again - 1, LastBy: IntimateBy.Them, LastMove: IntimateMove.Slower });
-        Check($"intimate, two plugins: and intimate mode stays in step with pets and holds off: Slower on Mira's menu shows on Aria's {apart} ms later",
+        Check($"intimate, two plugins: and intimate mode stays in step beside the pets: Slower on Mira's menu shows on Aria's {apart} ms later",
             apart is >= 0 and < 1000 && a.InStep && m.InStep);
-        aria.Config.ActsEnabled = true;
         two.Live(400);
 
         mira.Config.IntimateMode = false;

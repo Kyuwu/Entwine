@@ -157,6 +157,8 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Hotkeys), new Entwine.Windows.Hotkeys(Plugin));
         Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
         Part(nameof(Plugin.Toasts), new ToastWindow());
+        Part(nameof(Plugin.Fluid), new Entwine.Fluid.FluidScene(Config.CumMost));
+        Part(nameof(Plugin.FluidDrawer), new Entwine.Fluid.FluidDrawer(Plugin));
 
         Part(nameof(Plugin.Intimate), new Entwine.Intimate.IntimateService(Plugin));
 
@@ -255,7 +257,7 @@ internal sealed unsafe class FakeGame
                 (member.Source, member.Runtime.Setup) = (SetupSource.Mine, Config.SetupFor(member.Name));
             else if (member.FromCompanion)
                 (member.Source, member.Runtime.Setup, member.Received) = (SetupSource.Debug, Config.SetupFor(member.Name), null);
-            else if (member.Received != null && Config.AcceptFromPairs && !(Config.DebugSetups && Config.PrefersOwn(member.Name)))
+            else if (member.Received != null && !(Config.DebugSetups && Config.PrefersOwn(member.Name)))
                 (member.Source, member.Runtime.Setup) = (SetupSource.Pair, member.Received.Setup);
             else if (Config.DebugSetups)
                 (member.Source, member.Runtime.Setup) = (SetupSource.Debug, Config.SetupFor(member.Name));
@@ -391,7 +393,7 @@ internal sealed unsafe class FakeGame
             engine.AllowAdult = Config.AdultContent;
             engine.MouthFaces = Config.AdultContent && Config.IntimateMode;
             engine.LinkWith = Config.LinkWith;
-            engine.AllowActs = Config.ActsEnabled;
+            engine.AllowActs = true;
             engine.AllowSelfActs = Config.ActsOnSelf;
 
             Deformer.StepIntimate(Config, Config.Enabled, true, dt);

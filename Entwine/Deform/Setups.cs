@@ -398,6 +398,8 @@ public class CharacterSetup
     /// <summary> Forces every value into a safe range. </summary>
     public void Sanitize()
     {
+        // Placed hands are always used and shared now; a setup from before may still say otherwise.
+        PlacedHands = true;
         Name = Clean(Name, 64);
         Plugs ??= [];
         Sockets ??= [];

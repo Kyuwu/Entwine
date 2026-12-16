@@ -76,14 +76,15 @@ internal static class ShareCode
             Name = string.Empty,
             Plugs = adult ? (setup.Plugs ?? []).FindAll(p => p is { Enabled: true }) : [],
             Sockets = adult ? (setup.Sockets ?? []).FindAll(s => s is { Enabled: true }) : [],
-            Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }).ConvertAll(h => setup.PlacedHands && (adult || !h.PinAdult) ? h : WithoutPin(h)),
+            Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }).ConvertAll(h => adult || !h.PinAdult ? h : WithoutPin(h)),
             Spots = OfferedSpots(setup, adult),
             Adult = adult,
             Hugs = setup.Hugs,
             Holding = setup.Holding,
             HugArms = setup.HugArms,
             Give = setup.Give,
-            Watched = setup.Watched,
+            // What is done to this character is seen by its other pairs nearby too: Entwine always shares it.
+            Watched = true,
             FeetToo = setup.FeetToo,
 
             Sway = setup.Sway,
@@ -196,7 +197,7 @@ internal static class ShareCode
         return ordered;
     }
 
-    /// <summary> A hand as it goes out without where it was put: on an adult place while adult content is off, or any place while placed hands are off. </summary>
+    /// <summary> A hand as it goes out without where it was put: on an adult place while adult content is off. </summary>
     private static HandSetup WithoutPin(HandSetup hand)
     {
         var copy = hand.Copy();

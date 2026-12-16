@@ -33,7 +33,6 @@ internal static partial class Shots
         }
 
         var game = CompanionGame(("Lina Faye", Following), ("Tali Moon", Away));
-        game.Config.ActsEnabled = true;
         game.Config.AdultContent = true;
         game.Config.DebugSetups = true;
 
@@ -85,7 +84,7 @@ internal static partial class Shots
             .Select(group => $"{group.Key}: {string.Join(", ", group.Select(row => row.Where))}").ToList();
         Check($"no setting is in two places ({string.Join("; ", twice)})", twice.Count == 0);
 
-        foreach (var label in new[] { "Walk round walls", "Pairs see my companions", "Show my pairs' companions" })
+        foreach (var label in new[] { "Walk round walls", "My pairs' companions" })
             Check($"\"{label}\" is on the General page, with the other companion settings", seen["settings, General"].Any(row => row.Label == label));
 
         Check("petting and holding has no second switch in the settings", seen.All(pair => !pair.Value.Any(row => row.Label.StartsWith("Pet and hold", StringComparison.Ordinal))));

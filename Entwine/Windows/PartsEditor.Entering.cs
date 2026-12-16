@@ -67,11 +67,15 @@ internal sealed partial class PartsEditor
             JiggleRow(SwayParts.Belly, "Belly", has, setup.SwayBelly, v => setup.SwayBelly = v);
             JiggleRow(SwayParts.Chest, "Chest", has, setup.SwayChest, v => setup.SwayChest = v, "The game moves the chest already: more here comes on top of that. 0 is off.");
 
-            var feel = (int)setup.SwayFeel;
-            if (Ui.ChoiceRow("How it moves", "Firm: quick and small. Soft: in between. Heavy: slow and big.", ref feel, FeelChoices))
+            Ui.RowLine();
+            if (Ui.More("jiggle-more", ref jiggleMore))
             {
-                setup.SwayFeel = (SwayFeel)Math.Clamp(feel, 0, FeelChoices.Length - 1);
-                Config.Save();
+                var feel = (int)setup.SwayFeel;
+                if (Ui.ChoiceRow("How it moves", "Firm: quick and small. Soft: in between. Heavy: slow and big.", ref feel, FeelChoices))
+                {
+                    setup.SwayFeel = (SwayFeel)Math.Clamp(feel, 0, FeelChoices.Length - 1);
+                    Config.Save();
+                }
             }
         }
 
@@ -164,17 +168,6 @@ internal sealed partial class PartsEditor
             Config.Save();
         }
 
-        if (setup.Expression.Length > 0)
-        {
-            var strength = setup.ExpressionStrength * 100f;
-            ImGui.PushID("face-strength");
-            if (Ui.SliderRow("Face strength", "100 %: the face as made. Less for a hint of it, more to overdo it.", ref strength, 10f, CharacterSetup.MaxFaceStrength * 100f, "%.0f %%", 100f, out var done))
-                setup.ExpressionStrength = Math.Clamp(strength / 100f, 0.1f, CharacterSetup.MaxFaceStrength);
-            if (done)
-                Config.Save();
-            ImGui.PopID();
-        }
-
         Ui.RowLine();
         Ui.Section("Openings");
         if (sockets.Count == 0)
@@ -203,10 +196,69 @@ internal sealed partial class PartsEditor
             }
         }
 
+        DrawBodyMore(setup, sockets, mouths);
         Ui.EndCard();
     }
 
-    /// <summary> The rows of every opening: whether it opens by itself and how wide, the bulge and the jiggle. </summary>
+    /// <summary> Under More at the end of the body card, each only where it does something: how strong the face is, how wide an opening and the mouth open, and whether the head leans in. </summary>
+    private void DrawBodyMore(CharacterSetup setup, List<SocketSetup> sockets, List<SocketSetup> mouths)
+    {
+        var face = setup.Expression.Length > 0;
+        var fitting = sockets.FindAll(s => PartTemplates.Find(s.Template) is { Kind: PartKind.Socket } && SurfaceRules.HasEdge(s.Template) && s.AutoOpen);
+        var fits = fitting.Count > 0 && fitting.TrueForAll(s => s.OpenToFit);
+        var mouthOpen = Config.IntimateMode && setup.MouthFace && mouths.Exists(s => s.Enabled && s.AutoOpen);
+        if (!face && !fits && !mouthOpen)
+            return;
+
+        Ui.RowLine();
+        if (!Ui.More("body-more", ref bodyMore))
+            return;
+
+        if (face)
+        {
+            var strength = setup.ExpressionStrength * 100f;
+            ImGui.PushID("face-strength");
+            if (Ui.SliderRow("Face strength", "100 %: the face as made. Less for a hint of it, more to overdo it.", ref strength, 10f, CharacterSetup.MaxFaceStrength * 100f, "%.0f %%", 100f, out var done))
+                setup.ExpressionStrength = Math.Clamp(strength / 100f, 0.1f, CharacterSetup.MaxFaceStrength);
+            if (done)
+                Config.Save();
+            ImGui.PopID();
+        }
+
+        if (fits)
+        {
+            ImGui.PushID("opening");
+            var wide = fitting[0].FitWidth * 100f;
+            if (Ui.SliderRow("How wide", "How wide a vagina or anus opens. 100 % is just as wide as what is in. Less is tighter, more is looser.", ref wide,
+                    CharacterSetup.MinFitWidth * 100f, CharacterSetup.MaxFitWidth * 100f, "%.0f %%", 100f, out var settled))
+                fitting.ForEach(s => s.FitWidth = Math.Clamp(wide / 100f, CharacterSetup.MinFitWidth, CharacterSetup.MaxFitWidth));
+            if (settled)
+                Config.Save();
+            ImGui.PopID();
+        }
+
+        if (mouthOpen)
+        {
+            ImGui.PushID("mouth");
+            var wide = mouths[0].FitWidth * 100f;
+            if (Ui.SliderRow("Mouth: how wide", "100 % is just as wide as what is in the mouth. More opens lips and jaw wider.", ref wide,
+                    CharacterSetup.MinFitWidth * 100f, CharacterSetup.MaxFitWidth * 100f, "%.0f %%", 100f, out var settled))
+                mouths.ForEach(s => s.FitWidth = Math.Clamp(wide / 100f, CharacterSetup.MinFitWidth, CharacterSetup.MaxFitWidth));
+            if (settled)
+                Config.Save();
+
+            var lean = setup.MouthLean;
+            if (Ui.SwitchRow("Head leans in", "The head turns to meet what comes into the mouth at a slant.", ref lean))
+            {
+                setup.MouthLean = lean;
+                Config.Save();
+            }
+
+            ImGui.PopID();
+        }
+    }
+
+    /// <summary> The rows of every opening: whether it opens by itself and as wide as what is in, the bulge and the jiggle. </summary>
     private void DrawOpeningRows(List<SocketSetup> sockets)
     {
         var opening = sockets.FindAll(s => PartTemplates.Find(s.Template) is { Kind: PartKind.Socket });
@@ -231,16 +283,6 @@ internal sealed partial class PartsEditor
                     Config.Save();
                 }
 
-                if (fits)
-                {
-                    var wide = fitting[0].FitWidth * 100f;
-                    if (Ui.SliderRow("How wide", "100 % is just as wide as what is in. Less is tighter, more is looser.", ref wide,
-                            CharacterSetup.MinFitWidth * 100f, CharacterSetup.MaxFitWidth * 100f, "%.0f %%", 100f, out var settled))
-                        fitting.ForEach(s => s.FitWidth = Math.Clamp(wide / 100f, CharacterSetup.MinFitWidth, CharacterSetup.MaxFitWidth));
-                    if (settled)
-                        Config.Save();
-                }
-
                 ImGui.EndDisabled();
                 ImGui.Unindent(Under);
             }
@@ -259,7 +301,7 @@ internal sealed partial class PartsEditor
         }
     }
 
-    /// <summary> The rows of the mouth: its face round what is in it, how wide that opens, and whether the head leans in. Greyed while the mouth does not open by itself. </summary>
+    /// <summary> The row of the mouth: its face round what is in it (how wide, and the head leaning in, are under More). Greyed while the mouth does not open by itself. </summary>
     private void DrawMouthRows(CharacterSetup setup, List<SocketSetup> mouths)
     {
         ImGui.PushID("mouth");
@@ -269,26 +311,6 @@ internal sealed partial class PartsEditor
         {
             setup.MouthFace = mouthFace;
             Config.Save();
-        }
-
-        if (mouthFace)
-        {
-            ImGui.Indent(Under);
-            var wide = mouths[0].FitWidth * 100f;
-            if (Ui.SliderRow("How wide", "100 % is just as wide as what is in the mouth. More opens lips and jaw wider.", ref wide,
-                    CharacterSetup.MinFitWidth * 100f, CharacterSetup.MaxFitWidth * 100f, "%.0f %%", 100f, out var settled))
-                mouths.ForEach(s => s.FitWidth = Math.Clamp(wide / 100f, CharacterSetup.MinFitWidth, CharacterSetup.MaxFitWidth));
-            if (settled)
-                Config.Save();
-
-            var lean = setup.MouthLean;
-            if (Ui.SwitchRow("Head leans in", "The head turns to meet what comes into the mouth at a slant.", ref lean))
-            {
-                setup.MouthLean = lean;
-                Config.Save();
-            }
-
-            ImGui.Unindent(Under);
         }
 
         ImGui.EndDisabled();

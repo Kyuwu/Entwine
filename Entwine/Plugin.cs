@@ -731,8 +731,6 @@ public sealed class Plugin : IDalamudPlugin
             Configuration.TouchAuto => ("Auto", "Clicks use whatever reaches: a hand, or a foot where only a foot gets there."),
             _ => ("Hands", "Clicks use your hands again."),
         };
-        if (!Configuration.ActsEnabled)
-            words += " Pet and hold is off: switch it on in the Touch tab.";
         FileLog.Write($"clicks use {LimbWord(Configuration.TouchWith)} by {by}");
         if (inChat)
             Chat.Print($"[Entwine] {title}: {words}");

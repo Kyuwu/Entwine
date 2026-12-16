@@ -27,8 +27,6 @@ internal static partial class PairingChecks
             AdultContent = true,
             DebugSetups = true,
             PartyMode = true,
-            ActsEnabled = true,
-            ShareWithPairs = true,
             GuideShown = true,
             Setups = [mine, theirs],
             SceneNames = ["Aria Vale", "Brio Two"],
@@ -40,7 +38,7 @@ internal static partial class PairingChecks
         Check("companions, settings: settings from before companions are brought to the new version", old.Version == Configuration.CurrentVersion && Configuration.CurrentVersion >= 10);
         Check("companions, settings: and have no companions, as an empty list", old.Companions is { Count: 0 });
         Check("companions, settings: every switch is as it was",
-            old is { Enabled: true, AdultContent: true, DebugSetups: true, PartyMode: true, ActsEnabled: true, ShareWithPairs: true, GuideShown: true, HandsEnabled: true });
+            old is { Enabled: true, AdultContent: true, DebugSetups: true, PartyMode: true, GuideShown: true, HandsEnabled: true });
         Check("companions, settings: the setups made by hand are the same ones, untouched",
             old.Setups is { Count: 2 } && ReferenceEquals(old.Setups[0], mine) && ReferenceEquals(old.Setups[1], theirs) && theirs.Hugs
             && theirs.Hands.Count == handsBefore && mine.Spots.Count == spotsBefore);
@@ -201,7 +199,6 @@ internal static partial class PairingChecks
         var scene = new FakeGame();
         scene.LogIn("Aria Vale");
         scene.Config.DebugSetups = false;
-        scene.Config.AcceptFromPairs = true;
         scene.Add("Aria Vale", FakeCharacter.WithPlug(default, 0f), SetupSource.Mine);
         var companion = scene.Add("Lina Faye", FakeCharacter.WithSockets(new System.Numerics.Vector3(0.5f, 0f, 0f), 0f), SetupSource.None);
         companion.Member.FromCompanion = true;
@@ -232,12 +229,10 @@ internal static partial class PairingChecks
             companion.Member.Source == SetupSource.Debug && companion.Member.Received == null && ReferenceEquals(companion.Member.Runtime.Setup, scene.Config.SavedSetup("Lina Faye"))
             && companion.Member.Runtime.Setup.Hands!.Count == 2);
 
-        scene.Config.ShareWithPairs = true;
         var shared = scene.Deformer.LocalCodeForPairs();
         var linked = scene.Deformer.LocalCodeForLinks();
         var plain = new FakeGame();
         plain.LogIn("Aria Vale");
-        plain.Config.ShareWithPairs = true;
         plain.Add("Aria Vale", FakeCharacter.WithPlug(default, 0f), SetupSource.Mine);
         Check("companions, scene: what a sync plugin and Entwine's own pairs get is the user's own setup, the same with a companion out as without",
             shared.Length > 0 && shared == plain.Deformer.LocalCodeForPairs() && linked == plain.Deformer.LocalCodeForLinks()

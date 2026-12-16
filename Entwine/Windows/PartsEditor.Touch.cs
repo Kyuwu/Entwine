@@ -163,8 +163,7 @@ internal sealed partial class PartsEditor
 
         if (adjustingPlace != null)
             DrawPlaceAdjust(setup, member, has != null, adjustable);
-        if (Config.ActsEnabled)
-            DrawOwnersLimits(setup, mine, name);
+        DrawOwnersLimits(setup, mine, name);
         Ui.EndCard();
     }
 
@@ -272,16 +271,6 @@ internal sealed partial class PartsEditor
 
         if (softDone)
             Config.Save();
-
-        if (!mine)
-            return;
-
-        var watched = setup.Watched;
-        if (Ui.SwitchRow("My pairs may see it", "When someone holds or pets you, your other pairs nearby see it too. Off: only the two of you.", ref watched, Theme.Blend(0.5f)))
-        {
-            setup.Watched = watched;
-            Config.Save();
-        }
     }
 
     /// <summary> Sorts out what each hand is doing this frame, by what moves it as the link engine says: the same as decides it. </summary>
@@ -540,7 +529,7 @@ internal sealed partial class PartsEditor
         var statusX = start + 132f * S;
         ImGui.SameLine(statusX);
         var shown = Ui.Fit(status, statusEnd - 8f * S - statusX);
-        TouchRowsSeen?.Add(new TouchRowSeen { Label = label, Status = shown });
+        TouchRowsSeen?.Add(new TouchRowSeen { Label = label, Status = shown, On = on });
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(colour, shown);
         if (ImGui.IsItemHovered() && (statusTip != null || !ReferenceEquals(shown, status)))
@@ -622,8 +611,7 @@ internal sealed partial class PartsEditor
         var (buttonX, switchX) = RowControls();
         var rowTop = ImGui.GetCursorScreenPos();
         var acts = plugin.Acts;
-        var on = Config.ActsEnabled;
-        var live = Config.Enabled && on;
+        var live = Config.Enabled;
         var one = KeyWords[Math.Clamp(Config.ActKey, 0, KeyWords.Length - 1)];
         var both = KeyWords[Math.Clamp(Config.ActBothKey, 0, KeyWords.Length - 1)];
         var statusEnd = mine ? buttonX : switchX + Ui.SwitchSize.X;
@@ -632,7 +620,6 @@ internal sealed partial class PartsEditor
         var click = feet ? "click with a foot" : "click someone";
         var how = Config.ActKey > 0 ? $"hold {one}, {click}" : Config.ActBothKey > 0 ? $"hold {both}, {click}" : "press the fist button";
         var (text, colour) = nowAct.Count > 0 ? (Line(nowAct, "on"), Theme.Blend(0.5f))
-            : !on ? (mine ? string.Empty : "off", Theme.Faint)
             : !mine ? ("when its player does", Theme.Muted)
             : acts.KeepOn ? (acts.Status.Length > 0 ? acts.Status : feet ? "click with a foot" : "click on someone", Theme.Blue)
             : (how, Theme.Muted);
@@ -641,7 +628,7 @@ internal sealed partial class PartsEditor
                 ? $"Hold {one} and click someone to pet, where they allow it. Keep the mouse button down to hold, and drag to move your hand.\n"
                   + $"Left button: left hand. Right button: right hand. {both}: both hands. Keys: Settings, Keys."
                 : $"{name}'s player petting and holding with the mouse.",
-            on, nowAct.Count > 0, text, colour, statusEnd);
+            true, nowAct.Count > 0, text, colour, statusEnd);
 
         if (!mine)
             return;
@@ -653,23 +640,12 @@ internal sealed partial class PartsEditor
                       + "Also /entwine touch, a key (Settings, Keys), or shift-click Entwine in the server info bar."))
             acts.KeepOn = !acts.KeepOn;
 
-        if (RowSwitch("##acts", ref on, switchX))
-        {
-            Config.ActsEnabled = on;
-            if (!on)
-                acts.KeepOn = false;
-            Config.Save();
-        }
-
         GuideMarks.Row("touch-acts", rowTop);
-        DrawLimbRow(on, statusEnd);
-        if (on)
-        {
-            DrawSelfRow(setup, switchX, statusEnd);
-            DrawRealSkinRow(switchX, statusEnd);
-        }
+        DrawLimbRow(true, statusEnd);
+        DrawSelfRow(setup, switchX, statusEnd);
+        DrawRealSkinRow(switchX, statusEnd);
 
-        if (on && Config.PairingEnabled && plugin.Pairing.State == Pairing.MailboxState.Reachable && !plugin.Pairing.LiveCarried)
+        if (Config.PairingEnabled && plugin.Pairing.State == Pairing.MailboxState.Reachable && !plugin.Pairing.LiveCarried)
         {
             ImGui.Indent(29f * S);
             Ui.Wrapped(OldMailboxNote, Theme.Faint);
@@ -768,8 +744,7 @@ internal sealed partial class PartsEditor
     private void DrawPlacedRow(int rank, CharacterSetup setup, SceneMember? member, bool mine, bool live, string name)
     {
         var placer = plugin.Placer;
-        var used = setup.PlacedHands;
-        if (placer.Active && (!live || (mine && !used)))
+        if (placer.Active && !live)
             placer.Toggle();
 
         var hands = setup.Hands ?? [];
@@ -786,7 +761,7 @@ internal sealed partial class PartsEditor
 
             pins++;
             where += (where.Length > 0 ? "\n" : string.Empty) + $"{hand.Name} on {hand.PinTo}'s {hand.PinSpot.ToLowerInvariant()}";
-            var (full, brief) = used ? WaitingWhy(member, hand) : (string.Empty, string.Empty);
+            var (full, brief) = WaitingWhy(member, hand);
             if (full.Length == 0)
                 continue;
 
@@ -801,11 +776,7 @@ internal sealed partial class PartsEditor
         var statusEnd = buttonX;
 
         string? tip = null;
-        if (pins > 0 && !used)
-        {
-            tip = $"{where}\n\nSaved for when you switch this on.";
-        }
-        else if (pins > 0 && live && waitingCount > 0)
+        if (pins > 0 && live && waitingCount > 0)
         {
             tip = pins == 1
                 ? $"{where}\n\nNot there now: {waiting}. It goes back when it can."
@@ -819,7 +790,7 @@ internal sealed partial class PartsEditor
         string text;
         Vector4 colour;
         var below = string.Empty;
-        if (used && nowPlaced.Count > 0)
+        if (nowPlaced.Count > 0)
         {
             var width = StatusWidth(statusEnd);
             text = PlacedLine(nowPlaced, width, out var whole, out below);
@@ -851,7 +822,6 @@ internal sealed partial class PartsEditor
         else
         {
             (text, colour) = placing ? ("placing", Theme.Blue)
-                : !used ? (string.Empty, Theme.Faint)
                 : pins > 0 && live && waiting.Length > 0
                     ? (ImGui.CalcTextSize($"waiting: {waiting}").X <= StatusWidth(statusEnd) ? $"waiting: {waiting}" : $"waiting: {waitingShort}", Theme.Muted)
                 : pins > 0 ? (Words.Count(pins, "hand") + " placed", Theme.Muted)
@@ -863,9 +833,9 @@ internal sealed partial class PartsEditor
         var rowStart = ImGui.GetCursorPosX();
         OrderRow(rank, "Placed hand",
             mine
-                ? "A hand you dragged onto someone. It stays while you are close, also in a hug, until you lift it. Your pairs see it too. Off: kept, but not used."
-                : $"A hand {name}'s player dragged onto someone. Off: not used.",
-            used, used && nowPlaced.Count > 0, text, colour, statusEnd, tip);
+                ? "A hand you dragged onto someone. It stays while you are close, also in a hug, until you lift it. Your pairs see it too."
+                : $"A hand {name}'s player dragged onto someone.",
+            true, nowPlaced.Count > 0, text, colour, statusEnd, tip);
 
         void Below()
         {
@@ -882,18 +852,10 @@ internal sealed partial class PartsEditor
 
         if (mine)
         {
-            if (RowToggle("place", FontAwesomeIcon.HandPointer, placer.Active, buttonX, live && used,
+            if (RowToggle("place", FontAwesomeIcon.HandPointer, placer.Active, buttonX, live,
                     placer.Active ? "Place: press again to stop placing hands." : "Place: shows your hands as pink handles. Drag one onto a blue ring on someone."))
                 placer.Toggle();
             GuideMarks.Item("touch-place");
-        }
-
-        if (RowSwitch("##placed", ref used, switchX))
-        {
-            setup.PlacedHands = used;
-            if (!used && mine && placer.Active)
-                placer.Toggle();
-            Config.Save();
         }
 
         Below();

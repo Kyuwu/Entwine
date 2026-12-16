@@ -212,7 +212,7 @@ internal sealed unsafe partial class CompanionService
     /// <summary> Now and then, for a companion Glamourer dressed: its exact look as Glamourer has it. </summary>
     private void ShareState(Summoned companion)
     {
-        if (!Config.ShowCompanionsToPairs || !Config.PairingEnabled || !companion.GlamourerApplied)
+        if (!Config.PairingEnabled || !companion.GlamourerApplied)
         {
             (companion.SharedState, companion.SharedStateHash) = (null, 0);
             return;
@@ -569,7 +569,7 @@ internal sealed unsafe partial class CompanionService
     /// <summary> Makes the plan anew, and tells the log what changed: what each owner says, and which are shown or not, and why. </summary>
     private void Plan(IReadOnlyList<OwnerInSight> owners)
     {
-        var plan = MirrorPlan.Decide(owners, Config.ShowPairsCompanions, Config.PairsCompanionsMost, hiddenMirrors, Taken, mirrorNames,
+        var plan = MirrorPlan.Decide(owners, true, Config.PairsCompanionsMost, hiddenMirrors, Taken, mirrorNames,
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), SceneOf);
         mirrorWishes.Clear();
         mirrorWishes.AddRange(plan.Wishes);
@@ -765,7 +765,6 @@ internal sealed unsafe partial class CompanionService
                     Collection = CompanionCollection.Leave,
                     Profile = CompanionProfile.Leave,
                     Follows = wish.State.Mode != SharedMode.Staying,
-                    StaysThroughZones = false,
                     Mirrors = wish.State.Mirrors,
                     Emote = wish.State.Emote,
                     LooksAtMe = CompanionGaze.Never,

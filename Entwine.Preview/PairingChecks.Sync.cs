@@ -44,7 +44,6 @@ internal static partial class PairingChecks
         {
             game.Config.AdultContent = false;
             game.Config.IntimateMode = false;
-            game.Config.ActsEnabled = false;
         }
 
         var rig = new SyncRig(two);
@@ -232,7 +231,6 @@ internal static partial class PairingChecks
         {
             game.Config.AdultContent = false;
             game.Config.IntimateMode = false;
-            game.Config.ActsEnabled = false;
         }
 
         var rig = new SyncRig(two);
@@ -279,8 +277,8 @@ internal static partial class PairingChecks
             rig.Until(() => false, 200);
             var miraSees = two.Mira.Plugin.Tools.ViewOf(two.Mira.Plugin.Tools.Who("Aria Vale"));
             Check($"sync, two plugins: Mira's plugin starts anew after Aria's first press ({first}, back {back}); Aria presses again: \"{said}\"; "
-                  + $"it knocks again ({Knocks() - knocksBefore}) and reaches Mira's screen {(there ? $"{thereAt} ms" : "never")} later (\"{miraSees.ToolNote}\")",
-                first && back && there && Knocks() - knocksBefore == 1 && said.EndsWith("On its way to their screen.", StringComparison.Ordinal)
+                  + $"it knocks again at most once, as her screen reads the boxes of pairs nearby anyway ({Knocks() - knocksBefore}), and reaches Mira's screen {(there ? $"{thereAt} ms" : "never")} later (\"{miraSees.ToolNote}\")",
+                first && back && there && Knocks() - knocksBefore <= 1 && said.EndsWith("On its way to their screen.", StringComparison.Ordinal)
                 && miraSees.ToolNote == "Aria synced the animations." && rig.LoopsM.Apart(FakeGame.AddressAt(0), FakeGame.AddressAt(AriaAt)) < 1e-3f);
         }
         finally

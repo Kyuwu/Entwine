@@ -105,6 +105,7 @@ internal static class Suites
         new("EnteringTests.RunMouth", EnteringTests.RunMouth, 13, Rest),
         new("SoundTests", SoundTests.Run, 13, Rest),
         new("SoundPackTests", SoundPackTests.Run, 13, Rest),
+        new("FluidCameraTests", FluidCameraTests.Run, 13, Rest),
         new("EnteringTests.RunMouthSteady", EnteringTests.RunMouthSteady, 13, Waiting),
         new("EnteringTests.RunJoin", EnteringTests.RunJoin, 13, Rest),
         new("EnteringTests.RunInside", EnteringTests.RunInside, 13, Rest),

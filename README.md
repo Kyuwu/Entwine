@@ -58,7 +58,7 @@ keep it to your own screen.
 ## What it sends
 
 Nothing, until you turn on pairing. Then it leaves locked boxes for your pairs in a small mailbox online: your
-setup, the companions you have out, what your hands do (with Pet and hold on), and in intimate mode the pace and
+setup, the companions you have out, what your hands do, and in intimate mode the pace and
 the climax timing, for that partner only. Only you and that pair can read them. With pair requests on, it also
 looks up the players near you by a hash of their names. The mailbox is never told names, but it does see your IP
 address. Toys talk only to Intiface Central on your own computer. Details: [docs/RELAY.md](docs/RELAY.md).

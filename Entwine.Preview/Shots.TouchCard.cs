@@ -69,15 +69,6 @@ internal static partial class Shots
         var keepOn = TouchScene();
         keepOn.Plugin.Acts.KeepOn = true;
         Mine("keepon", keepOn);
-        var actsOff = TouchScene();
-        actsOff.Config.ActsEnabled = false;
-        Mine("acts-off", actsOff);
-        var placedOff = TouchScene(m =>
-        {
-            LeftShoulder(m);
-            m.PlacedHands = false;
-        });
-        Mine("placed-off", placedOff);
 
         Mine("hands-off", TouchScene(m => m.Hands!.ForEach(h => h.Enabled = false)));
         Mine("one-hand-off", TouchScene(m => m.Hands![0].Enabled = false));
@@ -88,9 +79,6 @@ internal static partial class Shots
         var feetOn = TouchScene();
         (feetOn.Config.TouchWith, feetOn.Config.AdultContent) = (Configuration.TouchFeet, true);
         Mine("feet-on", feetOn);
-        var feetNoActs = TouchScene();
-        (feetNoActs.Config.TouchWith, feetNoActs.Config.ActsEnabled) = (Configuration.TouchFeet, false);
-        Mine("feet-acts-off", feetNoActs);
         var footActs = TouchScene();
         footActs.Config.TouchWith = Configuration.TouchFeet;
         var footActing = FootOnJuno(footActs);
@@ -156,29 +144,28 @@ internal static partial class Shots
                 if (name == "others")
                     continue;
 
-                var switchRight = rows.Count > 0 ? rows[0].SwitchX + 36f * scale : float.NaN;
+                // Pet and hold and Placed hand have no switch: they are always on.
+                var switchRight = rows.Where(r => float.IsFinite(r.SwitchX)).Select(r => r.SwitchX).DefaultIfEmpty(float.NaN).Max() + 36f * scale;
                 Check($"{name} at {scaleName} %: Touch with is right under Pet and hold, with no small button and no switch, its right edge where the switches end ({(limb == null ? "not drawn" : $"{limb.RightX:F0} vs {switchRight:F0}")})",
                     limb != null && limbAt == 1 && float.IsNaN(limb.ButtonX) && float.IsNaN(limb.SwitchX) && MathF.Abs(limb.RightX - switchRight) < 0.5f);
                 Check($"{name} at {scaleName} %: no rows but the hands' own, Touch myself, Real skin and Touch with: no card of feet ({string.Join(", ", rows.Select(r => r.Label))})",
                     rows.All(r => known.Contains(r.Label)));
                 var shows = name.StartsWith("feet") || name == "foot-acts" ? "Feet" : name == "auto-on" ? "Auto" : "Hands";
-                Check($"{name} at {scaleName} %: Touch with shows {shows}, greyed only while Pet and hold is off ({limb?.Choice}, {(limb?.Greyed == true ? "greyed" : "not greyed")})",
-                    limb != null && limb.Choice == shows && limb.Greyed == name is "acts-off" or "feet-acts-off");
+                Check($"{name} at {scaleName} %: Touch with shows {shows}, never greyed ({limb?.Choice}, {(limb?.Greyed == true ? "greyed" : "not greyed")})",
+                    limb != null && limb.Choice == shows && !limb.Greyed);
                 var hands = rows.Where(r => r.Label != PartsEditor.SelfRowLabel && r.Label != PartsEditor.RealSkinRowLabel).ToList();
                 var all = TouchRowNames.All(row => hands.Exists(r => r.Label == row));
                 var buttons = hands.Select(r => r.ButtonX).ToArray();
-                var switches = rows.Select(r => r.SwitchX).ToArray();
-                Check($"{name} at {scaleName} %: the five rows, each with a small button and a switch ({string.Join(", ", rows.Select(r => $"{r.Label} {r.ButtonX:F0}/{r.SwitchX:F0}"))})",
-                    all && hands.Count == 5 && buttons.All(float.IsFinite) && switches.All(float.IsFinite));
+                var switches = rows.Where(r => r.Label is not ("Pet and hold" or "Placed hand")).Select(r => r.SwitchX).ToArray();
+                Check($"{name} at {scaleName} %: the five rows, each with a small button; Pet and hold and Placed hand always on, with no switch, the rest with one ({string.Join(", ", rows.Select(r => $"{r.Label} {r.ButtonX:F0}/{r.SwitchX:F0}"))})",
+                    all && hands.Count == 5 && buttons.All(float.IsFinite) && switches.All(float.IsFinite)
+                    && hands.Where(r => r.Label is "Pet and hold" or "Placed hand").All(r => float.IsNaN(r.SwitchX)));
                 Check($"{name} at {scaleName} %: the small buttons in one column, and the switches in another, Touch myself's and Real skin's too",
                     buttons.Max() - buttons.Min() < 0.5f && switches.Max() - switches.Min() < 0.5f && switches[0] > buttons[0]);
                 var self = rows.FindIndex(r => r.Label == PartsEditor.SelfRowLabel);
                 var realSkin = rows.FindIndex(r => r.Label == PartsEditor.RealSkinRowLabel);
-                Check(name == "acts-off"
-                        ? $"{name} at {scaleName} %: with Pet and hold off there is no Touch myself and no Real skin"
-                        : $"{name} at {scaleName} %: Touch myself is right under Pet and hold, then Real skin, each with a switch and no small button",
-                    name is "acts-off" or "feet-acts-off" ? self < 0 && realSkin < 0
-                        : self == 1 && realSkin == 2 && rows[0].Label == "Pet and hold" && rows.Count == 7 && float.IsNaN(rows[self].ButtonX) && float.IsNaN(rows[realSkin].ButtonX));
+                Check($"{name} at {scaleName} %: Touch myself is right under Pet and hold, then Real skin, each with a switch and no small button",
+                    self == 1 && realSkin == 2 && rows[0].Label == "Pet and hold" && rows.Count == 7 && float.IsNaN(rows[self].ButtonX) && float.IsNaN(rows[realSkin].ButtonX));
             }
         }
 
@@ -216,7 +203,6 @@ internal static partial class Shots
 
         Check("Keep on is lit while it is on, and can be pressed", Row("keepon 100", "Pet and hold") is { Lit: true, Pressable: true });
         Check("Keep on is not lit while it is off", Row("none 100", "Pet and hold") is { Lit: false, Pressable: true });
-        Check("with Pet and hold off, Keep on is not lit and cannot be pressed", Row("acts-off 100", "Pet and hold") is { Lit: false, Pressable: false, On: false });
         Check("Place is lit while placing", Row("placing 100", "Placed hand") is { Lit: true, Pressable: true, Status: "placing" });
         Check("Place is not lit otherwise", Row("none 100", "Placed hand") is { Lit: false, Pressable: true, On: true }
                                             && Row("resting 100", "Placed hand") is { Lit: false, On: true });
@@ -232,52 +218,26 @@ internal static partial class Shots
         Check($"Real skin is on as it comes, and says what it does ({Describe(seen["none 100"], PartsEditor.RealSkinRowLabel)})",
             Row("none 100", PartsEditor.RealSkinRowLabel) is { On: true, Status: "hands keep to the skin" } && new Configuration().TouchRealSkin);
 
-        var mineOff = placedOff.Config.SetupFor("Aria Vale");
-        var ariaOff = placedOff.Bodies.First(b => b.Name == "Aria Vale").Member.Runtime;
         var ariaOn = states.First(s => s.Name == "resting").Game.Bodies.First(b => b.Name == "Aria Vale").Member.Runtime;
-        Check($"on: the placed hand rests on her shoulder ({ariaOn.Hands[0].Use} {ariaOn.Hands[0].Spot?.Setup.Name ?? "nothing"})",
+        Check($"the placed hand rests on her shoulder ({ariaOn.Hands[0].Use} {ariaOn.Hands[0].Spot?.Setup.Name ?? "nothing"})",
             ariaOn.Hands[0] is { Use: HandUse.Placed, Spot.Setup.Name: "Left shoulder" });
-        Check($"off: no hand rests where it was put ({string.Join(", ", ariaOff.Hands.Select(h => $"{h.Setup.Name} {h.Use}"))})",
-            ariaOff.Hands.TrueForAll(h => h.Use != HandUse.Placed && h.PinOwner == null));
-        Check("off: where the hand was put stays saved", mineOff.Hands![0] is { PinTo: Juno, PinSpot: "Left shoulder" });
-        Check("off: the row says nothing (its switch says it), its switch is off, and Place cannot be pressed", Row("placed-off 100", "Placed hand") is { Status: "", On: false, Pressable: false, Lit: false });
-
-        var sent = placedOff.Deformer.LocalCodeForLinks();
-        var hand = mineOff.Hands[0];
-        (mineOff.PlacedHands, hand.PinTo, hand.PinSpot) = (true, string.Empty, string.Empty);
-        var liftedCode = placedOff.Deformer.LocalCodeForLinks();
-        (mineOff.PlacedHands, hand.PinTo, hand.PinSpot) = (false, Juno, "Left shoulder");
-        Check("off: nothing of the placed hand goes to pairs",
-            ShareCode.TryDecode(sent, out var gone, out _) && gone.Hands!.TrueForAll(h => h.PinTo.Length == 0 && h.PinSpot.Length == 0) && sent == liftedCode);
-        Check("on: the placed hand goes to pairs as before",
+        Check("the placed hand goes to pairs",
             ShareCode.TryDecode(states.First(s => s.Name == "resting").Game.Deformer.LocalCodeForLinks(), out var kept, out _) && kept.Hands![0] is { PinTo: Juno, PinSpot: "Left shoulder" });
-        Check("on, as it comes, the switch is not in the code at all, so it is the code from before the switch; copied by hand while off, it is",
-            !CodeText(liftedCode).Contains(nameof(CharacterSetup.PlacedHands), StringComparison.Ordinal)
-            && CodeText(ShareCode.Encode(mineOff)).Contains($"\"{nameof(CharacterSetup.PlacedHands)}\":false", StringComparison.Ordinal));
-        Check("a code without the switch reads as on; one copied while off reads as off",
-            ShareCode.TryDecode(liftedCode, out var older, out _) && older.PlacedHands
-            && ShareCode.TryDecode(ShareCode.Encode(mineOff), out var copied, out _) && !copied.PlacedHands && copied.Hands![0].PinTo == Juno);
-
-        mineOff.PlacedHands = true;
-        placedOff.Play(240);
-        Check($"switched on again, the hand goes back where it was put ({ariaOff.Hands[0].Use} {ariaOff.Hands[0].Spot?.Setup.Name ?? "nothing"})",
-            ariaOff.Hands[0] is { Use: HandUse.Placed, Spot.Setup.Name: "Left shoulder" });
-        mineOff.PlacedHands = false;
-        placedOff.Play(120);
-        Check($"switched off while it rests there, the hand comes away ({ariaOff.Hands[0].Use} {ariaOff.Hands[0].Weight:F2})",
-            ariaOff.Hands[0].Use != HandUse.Placed && ariaOff.Hands[0].PinOwner == null && mineOff.Hands[0].PinTo == Juno);
-
-        var stopping = states.First(s => s.Name == "placing");
-        stopping.Game.Config.SetupFor("Aria Vale").PlacedHands = false;
-        TouchRows(stopping.Window, stopping.Size, 1f);
-        Check("switched off while placing, placing stops", !stopping.Game.Plugin.Placer.Active);
+        var before = CharacterSetup.CreateDefault("Aria Vale");
+        before.Sanitize();
+        before.Hands![0].PinTo = Juno;
+        before.Hands[0].PinSpot = "Left shoulder";
+        before.PlacedHands = false;
+        Check("a setup from before, with placed hands switched off, has them on again and sends where the hand is",
+            ShareCode.TryDecode(ShareCode.EncodeForPairs(before), out var sent, out _) && sent.PlacedHands && sent.Hands![0] is { PinTo: Juno }
+            && !CodeText(ShareCode.EncodeForPairs(before)).Contains(nameof(CharacterSetup.PlacedHands), StringComparison.Ordinal));
 
         var other = seen["others 100"];
         Check($"another character's card: Pet and hold has no button and no switch ({Describe(other, "Pet and hold")}), and there is no Touch myself",
             other.Find(r => r.Label == "Pet and hold") is { } acts && float.IsNaN(acts.ButtonX) && float.IsNaN(acts.SwitchX) && !other.Exists(r => r.Label == PartsEditor.SelfRowLabel));
-        Check($"another character's card: Placed hand has no Place button, and its switch is with the others ({Describe(other, "Placed hand")})",
-            other.Find(r => r.Label == "Placed hand") is { On: true } placed && float.IsNaN(placed.ButtonX)
-            && other.Where(r => r.Label != "Pet and hold").Select(r => r.SwitchX).ToArray() is { Length: 4 } columns && columns.Max() - columns.Min() < 0.5f);
+        Check($"another character's card: Placed hand has no Place button and no switch, and the other switches are in one column ({Describe(other, "Placed hand")})",
+            other.Find(r => r.Label == "Placed hand") is { On: true } placed && float.IsNaN(placed.ButtonX) && float.IsNaN(placed.SwitchX)
+            && other.Where(r => r.Label is not ("Pet and hold" or "Placed hand")).Select(r => r.SwitchX).ToArray() is { Length: 3 } columns && columns.Max() - columns.Min() < 0.5f);
 
         Console.WriteLine($"touch card: {passed} passed, {failed} failed");
         return failed;
@@ -337,7 +297,6 @@ internal static partial class Shots
     private static FakeGame TouchScene(Action<CharacterSetup>? mine = null, Action<CharacterSetup>? juno = null)
     {
         var game = PlacedScene(hugs: false, mine, juno);
-        game.Config.ActsEnabled = true;
         game.Play(10);
         return game;
     }

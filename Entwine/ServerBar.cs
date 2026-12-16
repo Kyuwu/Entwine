@@ -48,7 +48,7 @@ internal sealed class ServerBar : IDisposable
             }
         }
 
-        (bool Show, bool On, bool Touch, bool Hidden) now = (config.ServerBar, config.Enabled, config.Enabled && config.ActsEnabled && plugin.Acts.KeepOn, plugin.Hidden);
+        (bool Show, bool On, bool Touch, bool Hidden) now = (config.ServerBar, config.Enabled, config.Enabled && plugin.Acts.KeepOn, plugin.Hidden);
         if (shown == now)
             return;
 

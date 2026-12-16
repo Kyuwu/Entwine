@@ -191,6 +191,7 @@ if (args.Contains("only"))
         case "selfacts": SelfActTests.Run(only); break;
         case "sound": SoundTests.Run(only); break;
         case "soundpack": SoundPackTests.Run(only); break;
+        case "fluidcamera": FluidCameraTests.Run(only); break;
         case "wiring": WiringTests.Run(only); break;
         case "relay": RelayTests.Run(only); break;
         case "penisshown": PenisShownTests.Run(only); break;

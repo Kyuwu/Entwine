@@ -34,10 +34,16 @@ internal static partial class Shots
         PartTemplates.Set(mine, PartTemplates.Mouth, true);
         var rows = Rows(main);
         Check("a mouth switched on: the user's own card has the row, first of the mouth's own, under the openings'", rows.Contains(row) && rows.IndexOf(row) == rows.IndexOf("Jiggle") + 1);
-        Check("the mouth face on: how wide it opens is just under it", rows.IndexOf("How wide") == rows.IndexOf(row) + 1);
+        Ui.AllMoreOpen = true;
+        var opened = Rows(main);
+        Ui.AllMoreOpen = false;
+        Check("the mouth face on: how wide it opens and whether the head leans in wait under More", !rows.Contains("Mouth: how wide") && opened.Contains("Mouth: how wide") && opened.Contains("Head leans in"));
         Shoot("intimate-mine-mouth-face", main, new Vector2(470, 1500));
         mine.MouthFace = false;
-        Check("the mouth face off: no row for how wide it opens", Rows(main).IndexOf("How wide") != Rows(main).IndexOf(row) + 1);
+        Ui.AllMoreOpen = true;
+        var closed = Rows(main);
+        Ui.AllMoreOpen = false;
+        Check("the mouth face off: no row for how wide it opens", !closed.Contains("Mouth: how wide"));
         Shoot("intimate-mine-mouth-face-off", main, new Vector2(470, 1500));
         mine.MouthFace = true;
 
