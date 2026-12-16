@@ -46,6 +46,13 @@
           ]
         },
         {
+          "title": "Companions",
+          "items": [
+            "Mods and Body shape are called Collection and Profile now, as in Brio.",
+            "With an MCDF both are greyed, as in Brio: the file's mods go in a temporary collection for that companion alone, named like Entwine_Lina_Faye, and its body is the file's or none."
+          ]
+        },
+        {
           "title": "Fixes",
           "items": [
             "Line up and Sync pick up again right after a plugin restart."

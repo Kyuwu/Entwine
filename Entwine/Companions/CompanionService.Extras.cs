@@ -322,13 +322,25 @@ internal sealed unsafe partial class CompanionService
         return file.Problem.Length > 0 && !file.Ready ? new LookResult(LookOutcome.Failed, file.Problem) : McdfLook.Glamour(companion.Name, file, companion.ObjectIndex, out applied);
     }
 
-    /// <summary> Its body, from its look file when the file has one; null when it comes from its Body shape choice. </summary>
+    /// <summary>
+    /// Its body while its look comes from a file: as in Brio, the file alone says it, so the file's Customize+ body, or none from Entwine when the file has none.
+    /// Null when its look comes from elsewhere, and its body from its Profile choice.
+    /// </summary>
     private LookResult? FileShape(Summoned companion)
     {
-        if (companion.Config.Look != CompanionLook.File || ExtraOf(companion).File is not { Ready: true } file || file.Loaded!.Header.CustomizePlus.Length == 0)
+        if (companion.Config.Look != CompanionLook.File || companion.Config.LookFile.Length == 0)
             return null;
 
-        return McdfLook.Shape(companion.Name, file, companion.ObjectIndex, Looks, ref companion.CustomizeProfile);
+        if (ExtraOf(companion).File is { Ready: true } file && file.Loaded!.Header.CustomizePlus.Length > 0)
+            return McdfLook.Shape(companion.Name, file, companion.ObjectIndex, Looks, ref companion.CustomizeProfile);
+
+        if (companion.CustomizeProfile is { } before)
+        {
+            Looks.DropProfile(companion.Name, before);
+            companion.CustomizeProfile = null;
+        }
+
+        return LookResult.Fine;
     }
 
     /// <summary> A file being read: once it is, its mods go to Penumbra, the companion is drawn anew with them, and what it wears and its body go on. </summary>
@@ -356,7 +368,7 @@ internal sealed unsafe partial class CompanionService
         companion.CollectionProblem = problem;
         file.Ready = true;
         companion.Dress.Begin(tick, LookPlan.SettleMs);
-        if (header.CustomizePlus.Length > 0 || companion.Config.Profile != CompanionProfile.Leave || companion.CustomizeProfile != null)
+        if (header.CustomizePlus.Length > 0 || companion.CustomizeProfile != null)
             companion.Shape.Begin(tick, LookPlan.SettleMs);
         if (file.Collection != Guid.Empty && companion.Drawn)
             Redraw(companion, chara, "its look file's mods are with Penumbra", tick);

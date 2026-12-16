@@ -48,12 +48,16 @@ internal static partial class Shots
         lina.Emote = 16;
         foreach (var width in Widths)
             Shoot($"companions-more-{width.X:F0}", CompanionsTab(details, lina), new Vector2(width.X, 1180));
-        Check($"with a look file, Mods says the mods come from it and cannot be changed (\"{MainWindow.ModsSeen}\", greyed {MainWindow.ModsGreyed})",
-            MainWindow.ModsSeen == MainWindow.ModsFromFile && MainWindow.ModsGreyed);
+        Check($"with an MCDF, Collection names its temporary collection, as Brio does, and cannot be changed (\"{MainWindow.CollectionSeen}\", greyed {MainWindow.CollectionGreyed})",
+            MainWindow.CollectionSeen == "Entwine_Lina_Faye" && MainWindow.CollectionGreyed);
+        Check($"with an MCDF, Profile says the body comes from it and cannot be changed (\"{MainWindow.ProfileSeen}\", greyed {MainWindow.ProfileGreyed})",
+            MainWindow.ProfileSeen == MainWindow.ProfileFromFile && MainWindow.ProfileGreyed);
         var fresh0 = details.Config.Companions[1];
         Shoot("companions-mods-own", CompanionsTab(details, fresh0), new Vector2(470, 1170));
-        Check($"with any other look, Mods is a choice as before (\"{MainWindow.ModsSeen}\", greyed {MainWindow.ModsGreyed})",
-            MainWindow.ModsSeen != MainWindow.ModsFromFile && !MainWindow.ModsGreyed);
+        Check($"with any other look, Collection is a choice as before (\"{MainWindow.CollectionSeen}\", greyed {MainWindow.CollectionGreyed})",
+            !MainWindow.CollectionSeen.StartsWith("Entwine_", StringComparison.Ordinal) && !MainWindow.CollectionGreyed);
+        Check($"with any other look, Profile is a choice as before (\"{MainWindow.ProfileSeen}\", greyed {MainWindow.ProfileGreyed})",
+            MainWindow.ProfileSeen != MainWindow.ProfileFromFile && !MainWindow.ProfileGreyed);
 
         var problem = CompanionGame(("Lina Faye", Following with { LookProblem = McdfProblems.Damaged }));
         var broken = problem.Config.Companions![0];
@@ -66,6 +70,6 @@ internal static partial class Shots
         var fresh = details.Config.Companions[1];
         fresh.Emote = 5;
         Shoot("companions-more-new", CompanionsTab(details, fresh), new Vector2(470, 1170));
-        Console.WriteLine($"companions, the Mods row with a look file: {passed} passed, {failed} failed");
+        Console.WriteLine($"companions, the Collection and Profile rows with an MCDF: {passed} passed, {failed} failed");
     }
 }
