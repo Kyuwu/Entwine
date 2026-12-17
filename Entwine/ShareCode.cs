@@ -52,6 +52,8 @@ internal static class ShareCode
 
         if (setup.MouthFace)
             node.AsObject().Remove(nameof(CharacterSetup.MouthFace));
+        if (setup.Cum == null)
+            node.AsObject().Remove(nameof(CharacterSetup.Cum));
         if (!setup.MouthLean)
             node.AsObject().Remove(nameof(CharacterSetup.MouthLean));
 
@@ -65,10 +67,10 @@ internal static class ShareCode
     }
 
     /// <summary> The code that travels to other players through a sync plugin: only the parts that are switched on, and without the character's name. </summary>
-    public static string EncodeForPairs(CharacterSetup setup, bool adult = true, bool intimate = true) => EncodeKept(Trimmed(setup, adult, intimate));
+    public static string EncodeForPairs(CharacterSetup setup, bool adult = true, bool intimate = true, CumShare? cum = null) => EncodeKept(Trimmed(setup, adult, intimate, cum));
 
-    /// <summary> A setup as it goes to other players: see <see cref="EncodeForPairs"/>. </summary>
-    internal static CharacterSetup Trimmed(CharacterSetup setup, bool adult, bool intimate = true)
+    /// <summary> A setup as it goes to other players: see <see cref="EncodeForPairs"/>. <paramref name="cum"/>: the player's cum look, null while their cum is off; it goes only with adult content and intimate mode on. </summary>
+    internal static CharacterSetup Trimmed(CharacterSetup setup, bool adult, bool intimate = true, CumShare? cum = null)
     {
         var climax = adult && intimate;
         return new CharacterSetup
@@ -111,7 +113,15 @@ internal static class ShareCode
             Climax = !climax || setup.Climax,
             ClimaxFace = !climax || setup.ClimaxFace,
             ClimaxStrength = climax ? setup.ClimaxStrength : 1f,
+            Cum = climax && cum != null ? Copy(cum) : null,
         };
+    }
+
+    private static CumShare Copy(CumShare cum)
+    {
+        var copy = new CumShare { Colour = cum.Colour, Amount = cum.Amount, Thickness = cum.Thickness, Stays = cum.Stays };
+        copy.Sanitize();
+        return copy;
     }
 
     private const int KeptCodes = 4;

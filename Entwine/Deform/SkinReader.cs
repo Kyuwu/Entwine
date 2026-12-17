@@ -47,7 +47,7 @@ internal sealed unsafe class SkinReader
     private readonly SkinFiles files = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Member, (SurfaceJob Job, string? Table)> shown = new();
 
-    /// <summary> The bodies whose whole skin is gathered as well, for cum to land on: the user and the partner, while cum is on (set by the deformer). </summary>
+    /// <summary> The bodies whose whole skin is gathered as well (set by the deformer). </summary>
     public readonly HashSet<Member> WholeSkinFor = new();
 
     /// <summary> Before a look at the scene. </summary>

@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Entwine.Deform;
-using Entwine.Fluid;
 
 namespace Entwine.Tests;
 
@@ -43,7 +42,7 @@ internal static class RealSkinTests
     /// neck, head, arms and legs, as wide as <paramref name="trunk"/> says, with a big buttock on either side where <paramref name="butt"/> is above zero.
     /// Points inside another piece are left out, as a model has no skin inside itself.
     /// </summary>
-    internal static FluidSkin BodySkin(PoseEditor editor, float trunk = 1f, float butt = 0f)
+    internal static WholeSkin BodySkin(PoseEditor editor, float trunk = 1f, float butt = 0f)
     {
         Vector3 At(string bone) => editor.TryGet(editor.Find(bone), out var x) ? x.Pos : new Vector3(float.NaN);
         var pieces = new List<Piece>
@@ -144,29 +143,29 @@ internal static class RealSkinTests
         return length < 1e-10f ? a : a + line * Math.Clamp(Vector3.Dot(point - a, line) / length, 0f, 1f);
     }
 
-    /// <summary> A whole skin as the cum skin keeps one, from points in the body's model space, each carried by one bone. </summary>
-    internal static FluidSkin Make(PoseEditor editor, List<(string Bone, Vector3 At, Vector3 Out)> points)
+    /// <summary> A whole skin as the skin reader keeps one, from points in the body's model space, each carried by one bone. </summary>
+    internal static WholeSkin Make(PoseEditor editor, List<(string Bone, Vector3 At, Vector3 Out)> points)
     {
         var bones = points.Select(p => p.Bone).Distinct().ToList();
         var rests = bones.Select(b => editor.TryGet(editor.Find(b), out var x) ? x : new Xform(Vector3.Zero, Quaternion.Identity, Vector3.One)).ToList();
         var n = points.Count;
-        var (boneOf, weight, local, localNormal) = (new ushort[n * FluidSkin.Influences], new float[n * FluidSkin.Influences], new Vector3[n * FluidSkin.Influences], new Vector3[n * FluidSkin.Influences]);
+        var (boneOf, weight, local, localNormal) = (new ushort[n * WholeSkin.Influences], new float[n * WholeSkin.Influences], new Vector3[n * WholeSkin.Influences], new Vector3[n * WholeSkin.Influences]);
         var rest = new Vector3[n];
         for (var v = 0; v < n; v++)
         {
             var b = bones.IndexOf(points[v].Bone);
             var bone = rests[b];
             var back = Quaternion.Conjugate(bone.Rot);
-            var slot = v * FluidSkin.Influences;
+            var slot = v * WholeSkin.Influences;
             (boneOf[slot], weight[slot]) = ((ushort)b, 1f);
             local[slot] = Vector3.Transform(points[v].At - bone.Pos, back) / bone.Scale;
             localNormal[slot] = Vector3.Transform(points[v].Out, back) * bone.Scale;
             rest[v] = points[v].At;
         }
 
-        return new FluidSkin
+        return new WholeSkin
         {
-            Bones = bones.ToArray(), RestAt = rest, BoneOf = boneOf, Weight = weight, Local = local, LocalNormal = localNormal, Around = FluidSkin.AroundOf(rest, Gap), Gap = Gap,
+            Bones = bones.ToArray(), RestAt = rest, BoneOf = boneOf, Weight = weight, Local = local, LocalNormal = localNormal, Around = WholeSkin.AroundOf(rest, Gap), Gap = Gap,
         };
     }
 
@@ -177,7 +176,7 @@ internal static class RealSkinTests
         public required World World;
         public required FakeCharacter One, Two;
         public required Member A, B;
-        public FluidSkin? Skin;
+        public WholeSkin? Skin;
         public TouchSkin? Measure;
         public long Stamp = 1_000_000;
 
@@ -348,7 +347,7 @@ internal static class RealSkinTests
         using var body = FakeCharacter.Soft(Vector3.Zero, 0f);
         var world = new World { HandsEnabled = true };
         world.Add(body, "One");
-        FluidSkin? skin = null;
+        WholeSkin? skin = null;
         var (top, inTop, far, onBack, arm, armSkipped, lift, liftIn, liftNone) = (0f, 0f, 0f, 0f, 0f, 0f, float.NaN, float.NaN, true);
         world.BeforeStep = () =>
         {
@@ -425,7 +424,7 @@ internal static class RealSkinTests
             return new MdlGeometry { Bones = [bone], Meshes = [mesh] };
         }
 
-        var builder = new FluidSkinBuilder();
+        var builder = new WholeSkinBuilder();
         builder.Add(Sheet("j_kosi", new Vector3(-0.9f, 0.1f, 0f), 1.8f, 0.012f), 0, null, bind);
         builder.Add(Sheet("j_kosi", new Vector3(-0.9f, 0.1f, 0.03f), 1.8f, 0.012f), 0, null, bind);
         builder.Add(Sheet("j_kao", new Vector3(3f, 1.6f, 0f), 0.1f, 0.01f), 0, null, bind);
@@ -447,8 +446,8 @@ internal static class RealSkinTests
             }
         }
 
-        t.Check($"whole skin: with more skin than is kept ({gathered} cells), it is thinned to at most {FluidSkin.Most} ({skin?.Count}), the gap it keeps said ({Mm(skin?.Gap ?? 0f)} mm)",
-            skin != null && skin.Count <= FluidSkin.Most && skin.Count > FluidSkin.Most / 2 && skin.Gap > FluidSkin.Spacing);
+        t.Check($"whole skin: with more skin than is kept ({gathered} cells), it is thinned to at most {WholeSkin.Most} ({skin?.Count}), the gap it keeps said ({Mm(skin?.Gap ?? 0f)} mm)",
+            skin != null && skin.Count <= WholeSkin.Most && skin.Count > WholeSkin.Most / 2 && skin.Gap > WholeSkin.Spacing);
         t.Check($"whole skin: the model given last is kept too ({little} of its points), not left out once there was enough", little > 20);
         t.Check($"whole skin: thinned evenly, no stripe wider than about the gap ({Mm(stripes)} mm to the nearest point at most)", skin != null && stripes < skin.Gap * 1.3f);
     }
@@ -462,7 +461,7 @@ internal static class RealSkinTests
         world.BeforeStep = () =>
         {
             var editor = world.Editors[0];
-            if (FluidSkin.FromCapsules(editor) is not { } skin || !skin.Begin(editor))
+            if (WholeSkin.FromCapsules(editor) is not { } skin || !skin.Begin(editor))
                 return;
 
             skin.PoseAll();
@@ -471,7 +470,7 @@ internal static class RealSkinTests
             var (sum, count) = (0f, 0);
             for (var v = 0; v < skin.Count; v++)
             {
-                if (skin.BoneOf[v * FluidSkin.Influences] != neck)
+                if (skin.BoneOf[v * WholeSkin.Influences] != neck)
                     continue;
                 sum += Vector3.Distance(skin.Now[v], Closest(skin.Now[v], low, high));
                 count++;

@@ -61,15 +61,6 @@ internal static class Program
         if (args.Length > 0 && args[0] == "lineup")
             return RunLineUpChecks();
 
-        if (args.Length > 0 && args[0] == "liquid")
-            return LiquidChecks.Run(args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "shots"));
-
-        if (args.Length > 0 && args[0] == "liquid-frame")
-            return LiquidChecks.RunFrame(args.Length > 1 ? args[1] : NewestScene() ?? string.Empty, args.Length > 2 ? args[2] : null);
-
-        if (args.Length > 0 && args[0] == "liquid-body")
-            return LiquidChecks.RunBody(args.Length > 2 ? args[2..] : BodyModelsOfNewestScene(), args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "shots"));
-
         if (args.Length > 0 && args[0] == "together")
             return RunTogetherChecks();
 
@@ -88,8 +79,23 @@ internal static class Program
             return RunParts(args[1].Split(','), args[2], dalamud, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
         }
 
+        if (args.Length > 0 && args[0] == "cum-assets")
+            return CumAssets.Run(args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "cum"), args.Length > 2 ? args[2] : null);
+
+        if (args.Length > 0 && args[0] == "cum-sim")
+            return CumSimPictures.Run(args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "cum-sim"));
+
         if (args.Length > 0 && args[0] == "around")
             return RunAround();
+
+        if (args.Length > 0 && args[0] == "cum-skeleton")
+        {
+            if (args.Length > 1)
+                return CumSkeletonChecks.Run(args[1]);
+
+            Console.Error.WriteLine("Usage: Entwine.Preview cum-skeleton <folder>: builds the cum stand-in's skeleton from the game's own and writes it there.");
+            return 2;
+        }
 
         var output = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "shots");
         Directory.CreateDirectory(output);
@@ -351,35 +357,6 @@ internal static class Program
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunSpeed() => AnimSpeedChecks.Run() > 0 ? 1 : 0;
-
-    /// <summary> The folder of the newest scene saved from the game (Tools, Diagnostics, "Save this scene"); null for none. </summary>
-    private static string? NewestScene()
-    {
-        var scenes = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XIVLauncher", "pluginConfigs", "Entwine", "scenes");
-        return Directory.Exists(scenes) ? Directory.GetDirectories(scenes).Where(d => File.Exists(Path.Combine(d, "scene.json"))).OrderBy(d => d).LastOrDefault() : null;
-    }
-
-    /// <summary> The legs and body models of the first character in the newest scene saved from the game (Tools, Diagnostics, "Save this scene"). </summary>
-    private static string[] BodyModelsOfNewestScene()
-    {
-        var newest = NewestScene();
-        if (newest == null)
-            return [];
-
-        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(newest, "scene.json")));
-        var models = json.RootElement.GetProperty("members")[0].GetProperty("models");
-        var found = new List<string>();
-        for (var i = 0; i < models.GetArrayLength(); i++)
-        {
-            var game = models[i].GetProperty("gamePath").GetString() ?? "";
-            var file = models[i].GetProperty("path").GetString() ?? "";
-            if (File.Exists(file) && (game.EndsWith("_dwn.mdl", StringComparison.Ordinal)
-                    || (game.Contains("/obj/body/", StringComparison.Ordinal) && game.EndsWith("_top.mdl", StringComparison.Ordinal) && game.Contains("c0201", StringComparison.Ordinal))))
-                found.Add(file);
-        }
-
-        return found.ToArray();
-    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunSync() => LoopClocksChecks.Run() + SyncChecks.Run() + ToolsFrameChecks.Run() + PairingChecks.RunSyncPair() > 0 ? 1 : 0;

@@ -135,10 +135,22 @@ internal static unsafe partial class ToolsFrameChecks
         }
     }
 
+    /// <summary>
+    /// Frames until the runtime is done with them: run, a pause for it to finish compiling what they ran, run again, and a pause. Code compiled anew while
+    /// counting shows up as bytes on the counting thread in a long run of checks, though no frame allocates.
+    /// </summary>
+    private static void Settle(Screen screen)
+    {
+        screen.Frames(240);
+        System.Threading.Thread.Sleep(250);
+        screen.Frames(60);
+        System.Threading.Thread.Sleep(250);
+    }
+
     private static void Garbage(List<FakeCharacter> made)
     {
         var screen = new Screen(made);
-        screen.Frames(240);
+        Settle(screen);
         var idle = screen.Frames(600);
         Check($"two characters 1.2 m apart, both in a loop, nobody pressing, the Touch card open: Sync and Line up allocate {idle} bytes in 600 frames",
             idle == 0);
@@ -146,7 +158,7 @@ internal static unsafe partial class ToolsFrameChecks
         var tools = screen.Game.Plugin.Tools;
         var lined = tools.ToggleLineUp(tools.Who()).Took;
         var synced = tools.PressSync(tools.Who()).Took;
-        screen.Frames(240);
+        Settle(screen);
         var held = screen.Frames(600);
         Check($"lined up and showing, and kept in step after a press of Sync: {held} bytes in 600 frames",
             lined && synced && tools.LineUpWith("Mira Sol") is { On: true, Showing: true } && held == 0);

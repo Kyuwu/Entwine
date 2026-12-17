@@ -31,7 +31,7 @@ internal readonly record struct HotkeyAction(string Id, string Group, string Lab
 internal sealed class Hotkeys
 {
     public const string Toggle = "toggle", Hide = "hide", Window = "window", Touch = "touch", Feet = "feet", Wheel = "wheel", Menu = "intimate-menu",
-        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", LineUp = "lineup";
+        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", LineUp = "lineup", CumNow = "cum", PushOut = "push-out";
 
     /// <summary> A part of the user's own character switched on or off: this, then the ready-made part's id. </summary>
     public const string PartPrefix = "part:";
@@ -55,6 +55,8 @@ internal sealed class Hotkeys
         new(Slower, GroupIntimate, "Slower", "One pace slower; during a build-up it holds back."),
         new(Again, GroupIntimate, "Again", "Starts again slowly after resting."),
         new(Leave, GroupIntimate, "Leave intimate mode", "Leaves intimate mode, as /entwine intimate off."),
+        new(CumNow, GroupIntimate, "Cum now", "Your penis cums now, with or without intimate mode. Needs cum on in the Intimate tab."),
+        new(PushOut, GroupIntimate, "Push out", "Lets out the cum that fills you."),
     ];
 
     /// <summary> The ready-made parts that can have a key: not the places, which are on the Touch tab. </summary>
@@ -371,6 +373,14 @@ internal sealed class Hotkeys
                 break;
             case Leave when intimate:
                 plugin.Intimate.Leave();
+                break;
+            case CumNow when config.AdultContent && plugin.Cum != null:
+                if (plugin.Cum.Shoot() is var shot && shot != Cum.CumService.Cumming)
+                    plugin.Toasts.Say("Cum", shot, ToastKind.Info, TimeSpan.FromSeconds(3));
+                break;
+            case PushOut when config.AdultContent && plugin.Cum != null:
+                if (plugin.Cum.PushOut() is var pushed && pushed != Cum.CumService.Pushing)
+                    plugin.Toasts.Say("Push out", pushed, ToastKind.Info, TimeSpan.FromSeconds(3));
                 break;
             default:
                 if (id.StartsWith(PartPrefix, StringComparison.Ordinal))

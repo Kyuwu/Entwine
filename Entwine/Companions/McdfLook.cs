@@ -59,8 +59,8 @@ internal static class McdfLook
 
         try
         {
-            var made = Plugin.PluginInterface.GetIpcSubscriber<string, string, object>("Penumbra.CreateTemporaryCollection.V6").InvokeFunc("Entwine", CollectionName(who));
-            var (code, id) = PenumbraAnswer.CodeAndId(made);
+            var penumbra = Cum.PenumbraTemp.Game;
+            var code = penumbra.CreateCollection(CollectionName(who), out var id);
             if (code != 0 || id == Guid.Empty)
             {
                 FileLog.Write($"companions: {who}: Penumbra made no temporary collection for the look file (it answered {code})");
@@ -68,22 +68,21 @@ internal static class McdfLook
             }
 
             look.Collection = id;
-            var assigned = Plugin.PluginInterface.GetIpcSubscriber<Guid, int, bool, int>("Penumbra.AssignTemporaryCollection.V5").InvokeFunc(id, objectIndex, true);
+            var assigned = penumbra.Assign(id, objectIndex, true);
             if (assigned is not (0 or 1))
             {
                 FileLog.Write($"companions: {who}: Penumbra did not give it the look file's collection (it answered {assigned})");
                 return McdfProblems.Penumbra("assigning", assigned);
             }
 
-            var add = Plugin.PluginInterface.GetIpcSubscriber<string, Guid, Dictionary<string, string>, string, int, int>("Penumbra.AddTemporaryMod.V5");
-            var added = loaded.Redirects.Count > 0 ? add.InvokeFunc(Tag, id, loaded.Redirects, string.Empty, 0) : 0;
+            var added = loaded.Redirects.Count > 0 ? penumbra.AddMod(Tag, id, loaded.Redirects, string.Empty, 0) : 0;
             if (added != 0)
             {
                 FileLog.Write($"companions: {who}: Penumbra did not take the look file's files (it answered {added})");
                 return McdfProblems.Penumbra("the mods", added);
             }
 
-            var meta = loaded.Header.Manipulations.Length > 0 ? add.InvokeFunc(MetaTag, id, new Dictionary<string, string>(), loaded.Header.Manipulations, 0) : 0;
+            var meta = loaded.Header.Manipulations.Length > 0 ? penumbra.AddMod(MetaTag, id, new Dictionary<string, string>(), loaded.Header.Manipulations, 0) : 0;
             if (meta != 0)
             {
                 FileLog.Write($"companions: {who}: Penumbra did not take the look file's meta changes (it answered {meta})");
@@ -160,7 +159,7 @@ internal static class McdfLook
         {
             try
             {
-                var code = Plugin.PluginInterface.GetIpcSubscriber<Guid, int>("Penumbra.DeleteTemporaryCollection.V5").InvokeFunc(look.Collection);
+                var code = Cum.PenumbraTemp.Game.DeleteCollection(look.Collection);
                 FileLog.Write($"companions: {who}: the look file's mods are gone from Penumbra (it answered {code})");
             }
             catch (Exception e)

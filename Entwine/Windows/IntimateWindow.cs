@@ -431,12 +431,28 @@ internal sealed partial class IntimateWindow : Window
         }
 
         var width = Width * S;
-        var shown = Ui.Fit(status, width);
+        var push = view.Cum.MayPushOut;
+        var button = push ? ImGui.GetFrameHeight() : 0f;
+        var shown = Ui.Fit(status, push ? width - 2f * (button + 4f * S) : width);
         var size = ImGui.CalcTextSize(shown);
         var min = ImGui.GetCursorScreenPos();
-        ImGui.GetWindowDrawList().AddText(new Vector2(MathF.Round(min.X + (width - size.X) * 0.5f), min.Y), Theme.U32(Theme.Muted), shown);
-        ImGui.Dummy(new Vector2(width, size.Y));
+        var line = MathF.Max(size.Y, button);
+        ImGui.GetWindowDrawList().AddText(new Vector2(MathF.Round(min.X + (width - size.X) * 0.5f), MathF.Round(min.Y + (line - size.Y) * 0.5f)), Theme.U32(Theme.Muted), shown);
+        PushOutAt = Vector2.Zero;
+        if (push)
+        {
+            ImGui.SetCursorScreenPos(new Vector2(min.X + width - button, min.Y));
+            PushOutAt = ImGui.GetCursorScreenPos() + new Vector2(button * 0.5f);
+            if (Ui.IconButton("push-out", FontAwesomeIcon.AngleDoubleDown, "Push out: lets out what fills you. Pairs see it too."))
+                view.Cum.PushOut?.Invoke();
+            ImGui.SetCursorScreenPos(min);
+        }
+
+        ImGui.Dummy(new Vector2(width, line));
     }
+
+    /// <summary> For the offline preview's checks: where the middle of Push out was drawn last; zero while it does not show. </summary>
+    internal Vector2 PushOutAt;
 
     private string StatusText(bool fresh)
     {

@@ -16,7 +16,7 @@ internal static class Suites
     [
         "solver maths", "scenes on made-up skeletons", "hand-holding", "setup codes", "setups from pairs", "picking and ready-made parts",
         "Entwine's own pairing", "the mailbox's own limits", "companions", "the real surface and a holding hand", "what a frame leaves and costs", "what's new",
-        "around the engine", "intimate mode",
+        "around the engine", "intimate mode", "the cum stand-in's files", "the cum stand-ins",
     ];
 
     private const int Twist = 0, Wrists = 1, Waiting = 2, Rest = 3, Processes = 4;
@@ -105,7 +105,11 @@ internal static class Suites
         new("EnteringTests.RunMouth", EnteringTests.RunMouth, 13, Rest),
         new("SoundTests", SoundTests.Run, 13, Rest),
         new("SoundPackTests", SoundPackTests.Run, 13, Rest),
-        new("FluidCameraTests", FluidCameraTests.Run, 13, Rest),
+        new("CumFloorTests", CumFloorTests.Run, 13, Rest),
+        new("CumSimTests", CumSimTests.Run, 13, Rest),
+        new("CumMouthTests", CumMouthTests.Run, 13, Rest),
+        new("CumThinTests", CumThinTests.Run, 13, Rest),
+        new("CumWireTests", CumWireTests.Run, 13, Rest),
         new("EnteringTests.RunMouthSteady", EnteringTests.RunMouthSteady, 13, Waiting),
         new("EnteringTests.RunJoin", EnteringTests.RunJoin, 13, Rest),
         new("EnteringTests.RunInside", EnteringTests.RunInside, 13, Rest),
@@ -117,6 +121,9 @@ internal static class Suites
 
         new("LoopSyncTests", LoopSyncTests.Run, 13, Waiting),
         new("LineUpTests", LineUpTests.Run, 13, Waiting),
+        new("CumSkeletonTests", CumSkeletonTests.Run, 14, Rest),
+        new("CumModelTests", CumModelTests.Run, 13, Rest),
+        new("CumStandInTests", CumStandInTests.Run, 15, Rest),
     ];
 
     private const string Begins = "\u0001suite ";

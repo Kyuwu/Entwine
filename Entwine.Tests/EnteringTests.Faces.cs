@@ -15,6 +15,26 @@ internal static partial class EnteringTests
         FacesWellMade(t);
         FaceTyped(t);
         FaceShared(t);
+        CumEyeWithFace(t);
+    }
+
+    private static void CumEyeWithFace(T t)
+    {
+        // Cum on the left eye: alone it shuts the lid; with a face that already has the eyes nearly shut, the lid goes no further than shut.
+        var lids = new float[2];
+        var faces = new[] { string.Empty, "sleepy" };
+        for (var k = 0; k < 2; k++)
+        {
+            var (world, b, body) = Alone(faces[k]);
+            using var keep = body;
+            world.Engine.AllowAdult = true;
+            (b.CumEye[0], b.CumEyeFor[0]) = (1f, 30f);
+            world.Run(120);
+            lids[k] = -FaceMoved(body, "j_f_mabup_01_l").Y;
+        }
+
+        t.Check($"faces: cum on an eye shuts it ({lids[0] * 1000f:F1} mm), and with sleepy eyes on as well it goes no further than shut ({lids[1] * 1000f:F1} mm)",
+            lids[0] > 0.0035f && lids[1] > 0.0035f && lids[1] < 0.0040f);
     }
 
     /// <summary> A body alone, with a face kept on. </summary>

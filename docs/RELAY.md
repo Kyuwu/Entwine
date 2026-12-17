@@ -67,6 +67,8 @@ has the two of you in intimate mode, only within 3 s by the mailbox's clock, and
 last one it read. A record never starts intimate mode: each screen starts it from what it sees itself. So a mailbox
 can at worst hold changes back or put the two screens a few seconds apart; it can't make a change up.
 
+**Cum**, with adult content and cum on: for 3 s after you press Cum, push out, clean yourself or begin a climax as the one who gives, the live box for each pair in sight holds one more record of 30 bytes (kind 19): a number for the event, how long ago it was, a seed for the shapes, what it was and how often you cleaned up. A shot is played only within 3 s; plugins from before skip the record.
+
 ## What the mailbox sees
 
 - Locked boxes of up to 4096 bytes under addresses that mean nothing to it. No request carries a name, world,

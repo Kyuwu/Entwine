@@ -286,6 +286,45 @@ public class HandSetup
     public static HandSetup LeftFoot() => new() { Name = "Left foot", Upper = "j_asi_a_l", Lower = "j_asi_b_l", End = "j_asi_d_l", Grip = "j_asi_e_l" };
 }
 
+/// <summary> How a player's cum looks, as it goes to their pairs: the colour as "#rrggbb", how much and how thick (0 to 1 each), and how long it stays (a place in Cum.CumLook.StaysFor). </summary>
+[Serializable]
+public class CumShare
+{
+    public string Colour { get; set; } = "#f2f0e6";
+    public float Amount { get; set; } = 0.6f;
+    public float Thickness { get; set; } = 0.5f;
+    public int Stays { get; set; } = 2;
+
+    /// <summary> The places in Cum.CumLook.StaysFor. </summary>
+    public const int StaysMost = 5;
+
+    public void Sanitize()
+    {
+        Colour = ReadColour(Colour, out var colour) ? WriteColour(colour) : "#f2f0e6";
+        Amount = float.IsFinite(Amount) ? Math.Clamp(Amount, 0f, 1f) : 0.6f;
+        Thickness = float.IsFinite(Thickness) ? Math.Clamp(Thickness, 0f, 1f) : 0.5f;
+        Stays = Math.Clamp(Stays, 0, StaysMost);
+    }
+
+    /// <summary> "#rrggbb" for a colour of 0 to 1 a channel. </summary>
+    public static string WriteColour(Vector3 colour)
+    {
+        static int Channel(float value) => float.IsFinite(value) ? Math.Clamp((int)MathF.Round(value * 255f), 0, 255) : 255;
+        return $"#{Channel(colour.X):x2}{Channel(colour.Y):x2}{Channel(colour.Z):x2}";
+    }
+
+    /// <summary> A colour from "#rrggbb"; false for anything else. </summary>
+    public static bool ReadColour(string? text, out Vector3 colour)
+    {
+        colour = Vector3.One;
+        if (text is not { Length: 7 } || text[0] != '#' || !int.TryParse(text.AsSpan(1), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var rgb))
+            return false;
+
+        colour = new Vector3((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) / 255f;
+        return true;
+    }
+}
+
 /// <summary> Everything set up for one character, saved under the character's name. </summary>
 [Serializable]
 public class CharacterSetup
@@ -379,6 +418,10 @@ public class CharacterSetup
     /// <summary> Intimate mode: how much this character's body moves in the climax: 1 is usual, 0 not at all. </summary>
     public float ClimaxStrength { get; set; } = 1f;
 
+    /// <summary> How this character's cum looks, as its player set it; only in a setup that goes to pairs, and only with adult content and cum on. Not saved with the settings. </summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public CumShare? Cum { get; set; }
+
     /// <summary> A setup that fits any body built on the IVCS skeleton. </summary>
     public static CharacterSetup CreateOpen(string name)
     {
@@ -454,6 +497,7 @@ public class CharacterSetup
         AnimSpeed = Range(AnimSpeed, MinAnimSpeed, MaxAnimSpeed, 1f);
         ExcitedStrength = Range(ExcitedStrength, 0f, MaxExcitedStrength, 1f);
         ClimaxStrength = Range(ClimaxStrength, 0f, MaxClimaxStrength, 1f);
+        Cum?.Sanitize();
 
         Spots ??= [];
         Spots.RemoveAll(s => s == null);

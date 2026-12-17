@@ -105,23 +105,11 @@ public class Configuration : IPluginConfiguration
     /// <summary> Cum on this screen: shots that fly, land and stick, strings and drips, and what flows out of an opening after a climax inside. Off until switched on. </summary>
     public bool CumEnabled { get; set; } = false;
 
-    /// <summary> The user's own cum: its colour (0 to 1 each), how much (0 to 1), how thick (0 to 1), and how long it stays once landed (a place in Fluid.FluidLook.StaysFor). </summary>
-    public System.Numerics.Vector3 CumColour { get; set; } = Fluid.FluidLook.UsualColour;
-    public float CumAmount { get; set; } = 0.6f;
-    public float CumThickness { get; set; } = 0.5f;
-    public int CumStays { get; set; } = 2;
-
-    /// <summary> After a climax inside, it seeps out round the penis, gushes out as it comes out, and drips for a while after. </summary>
-    public bool CumLeaks { get; set; } = true;
-
-    /// <summary> How it is drawn: 0 smooth (Entwine draws it as a liquid into the game's picture), 1 simple (drops drawn over the game), 2 glue models (one thick surface in 3D, drawn into the game's picture). </summary>
-    public int CumDrawer { get; set; } = 0;
-
-    /// <summary> How many drops there may be at once. </summary>
-    public int CumMost { get; set; } = 3000;
-
-    /// <summary> How the liquid goes by the game's depth: 0 as the camera says, 1 flipped, 2 not at all (drawn over everything). </summary>
-    public int CumDepth { get; set; } = 0;
+    /// <summary> The user's own cum: its colour (0 to 1 each), how much (0 to 1), how thick (0 to 1), and how long it stays once landed (a place in Cum.CumLook.StaysFor). </summary>
+    public System.Numerics.Vector3 CumColour { get; set; } = Cum.CumLook.UsualColour;
+    public float CumAmount { get; set; } = Cum.CumLook.UsualAmount;
+    public float CumThickness { get; set; } = Cum.CumLook.UsualThickness;
+    public int CumStays { get; set; } = Cum.CumLook.UsualStays;
 
     /// <summary> In intimate mode, a slide each way and a hit at the deepest point of each stroke (a wet one in a mouth) and a gush with each pulse of a climax, played by the plugin (Sound.SoundService). </summary>
     public bool IntimateSounds { get; set; } = true;
@@ -370,14 +358,8 @@ public class Configuration : IPluginConfiguration
         CumVolume = Share(CumVolume);
         MoanVolume = Share(MoanVolume);
         SoundWetness = Math.Clamp(SoundWetness, 0, 3);
-        CumAmount = float.IsFinite(CumAmount) ? Math.Clamp(CumAmount, 0f, 1f) : 0.6f;
-        CumThickness = float.IsFinite(CumThickness) ? Math.Clamp(CumThickness, 0f, 1f) : 0.5f;
-        CumStays = Math.Clamp(CumStays, 0, Fluid.FluidLook.StaysFor.Length - 1);
-        CumDrawer = Math.Clamp(CumDrawer, 0, 2);
-        CumDepth = Math.Clamp(CumDepth, 0, 2);
-        CumMost = Math.Clamp(CumMost, Fluid.FluidSim.LeastDrops, Fluid.FluidSim.MostDrops);
-        var colour = CumColour;
-        CumColour = float.IsFinite(colour.X + colour.Y + colour.Z) ? System.Numerics.Vector3.Clamp(colour, System.Numerics.Vector3.Zero, System.Numerics.Vector3.One) : Fluid.FluidLook.UsualColour;
+        var cum = new Cum.CumLook(CumColour, CumAmount, CumThickness, CumStays);
+        (CumColour, CumAmount, CumThickness, CumStays) = (cum.Colour, cum.Amount, cum.Thickness, cum.Stays);
         SoundWeight = Math.Clamp(SoundWeight, 0, 2);
 
         static float Share(float volume) => float.IsFinite(volume) ? Math.Clamp(volume, 0f, 1.5f) : 1f;
