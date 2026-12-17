@@ -164,6 +164,7 @@ internal static partial class Shots
         SceneSettings();
         SceneOff();
         SceneOn();
+        SceneCumSkins();
 
         foreach (var fps in new[] { 30, 60, 144 })
             SceneWhole(fps);
@@ -260,6 +261,42 @@ internal static partial class Shots
         view.Climax?.Invoke();
         view.Again?.Invoke();
         return 0;
+    }
+
+    /// <summary>
+    /// With cum on (and touch by the real skin off), the whole skin is read for a body set up by hand once a plug is in it, intimate mode or not, and kept
+    /// after it is out until cum is switched off; never for one standing by.
+    /// </summary>
+    private static void SceneCumSkins()
+    {
+        using var scene = new PlayedScene(together: false);
+        var config = scene.Game.Config;
+        (config.AdultContent, config.CumEnabled, config.TouchRealSkin, config.IntimateMode) = (true, true, false, false);
+        const System.Reflection.BindingFlags Inside = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var skin = (SkinReader)typeof(Deformer).GetField("skin", Inside)!.GetValue(scene.Game.Deformer)!;
+        var choose = typeof(Deformer).GetMethod("ChooseWholeSkins", Inside)!;
+        scene.Each = () => choose.Invoke(scene.Game.Deformer, [config]);
+        bool Whole(Body body) => skin.WholeSkinFor.Contains(body.Member.Runtime);
+
+        scene.Run(0.5f);
+        var apart = (Mine: Whole(scene.Mine), Brio: Whole(scene.Brio), Cleo: Whole(scene.Cleo));
+        scene.Together();
+        scene.Until(() => scene.In, 2f);
+        scene.Run(0.2f);
+        SceneCheck($"cum, whole skins: apart only the user's ({apart}); with the plug in and intimate mode off, Brio's too ({Whole(scene.Brio)}), never Cleo's ({Whole(scene.Cleo)})",
+            apart is { Mine: true, Brio: false, Cleo: false } && scene.In && !scene.State.Active && Whole(scene.Mine) && Whole(scene.Brio) && !Whole(scene.Cleo));
+
+        scene.Away();
+        scene.Until(() => !scene.In, 2f);
+        scene.Run(0.5f);
+        var kept = Whole(scene.Brio);
+        config.CumEnabled = false;
+        scene.Run(0.2f);
+        var off = (Mine: Whole(scene.Mine), Brio: Whole(scene.Brio));
+        config.CumEnabled = true;
+        scene.Run(0.2f);
+        SceneCheck($"cum, whole skins: Brio's kept once the plug is out ({kept}), none with cum off ({off}), and Brio's not again with cum back on and apart ({Whole(scene.Brio)})",
+            !scene.In && kept && off is { Mine: false, Brio: false } && Whole(scene.Mine) && !Whole(scene.Brio));
     }
 
     private static void SceneOn()

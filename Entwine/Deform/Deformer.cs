@@ -103,10 +103,6 @@ internal sealed unsafe class Deformer
     public SceneRecorder SceneFile { get; } = new()
     {
         GameFile = path => Plugin.Data?.GetFile(path)?.Data, Note = FileLog.Write,
-
-        // The next frame the cum is drawn in, with what it was drawn from, so its look can be drawn again offline; none taken after the recording.
-        Began = into => Fluid.FluidRenderer.CaptureInto = System.IO.Path.Combine(into, "liquid"),
-        Ended = () => Fluid.FluidRenderer.CaptureInto = null,
     };
 
     /// <summary> Longer than any emote that is over by itself plays, in seconds. </summary>
@@ -208,7 +204,7 @@ internal sealed unsafe class Deformer
         }
 
         var noAdult = Find(LocalName)?.Runtime.NoAdult ?? false;
-        return ShareCode.EncodeForPairs(setup, plugin.Configuration.AdultContent && !noAdult, plugin.Configuration.IntimateMode);
+        return ShareCode.EncodeForPairs(setup, plugin.Configuration.AdultContent && !noAdult, plugin.Configuration.IntimateMode, Cum.CumService.Share(plugin.Configuration));
     }
 
     /// <summary> The setups that came from the people the user paired with in Entwine itself. </summary>
@@ -766,7 +762,7 @@ internal sealed unsafe class Deformer
             byName.Clear();
             foreach (var actor in Plugin.ObjectTable)
             {
-                if (!HasCharacterModel((GameObject*)actor.Address))
+                if (!HasCharacterModel((GameObject*)actor.Address) || Cum.CumStandIns.IsStandIn(actor.ObjectIndex))
                     continue;
 
                 var actorName = ActorNames.Of(actor);
@@ -827,17 +823,6 @@ internal sealed unsafe class Deformer
             catch (Exception inner)
             {
                 Plugin.Log.Error(inner, "Could not put the bones back after the error.");
-            }
-
-            // Cum is stepped only from here: with the steps stopped, what it held would hang where the bodies were.
-            try
-            {
-                lock (Gate)
-                    plugin.Fluid?.Stop();
-            }
-            catch (Exception inner)
-            {
-                Plugin.Log.Error(inner, "Could not clear the cum after the error.");
             }
         }
     }
@@ -931,7 +916,9 @@ internal sealed unsafe class Deformer
             StepIntimate(config, false, false, dt);
             plugin.Tools?.Frame(scene, null, string.Empty, false, dt);
             SceneFile.Stopped();
-            StepFluid(config, false, dt);
+            ChooseWholeSkins(config);
+            plugin.Cum?.Step(dt, scene);
+            plugin.StandIns?.Render();
             Finish();
             return;
         }
@@ -1022,64 +1009,46 @@ internal sealed unsafe class Deformer
         }
 
         TellActs();
-        StepFluid(config, enabled, dt);
+        ChooseWholeSkins(config);
+
+        // Cum, once the bodies are where they end up this frame: its shots and what it holds, then the stand-ins that draw it.
+        plugin.Cum?.Step(dt, scene);
+        plugin.StandIns?.Render();
 
         Finish();
     }
 
-    /// <summary> The body intimate mode was last on with, kept for cum (what is on it stays on it) while that body is still in the scene. </summary>
-    private Member? fluidPartner;
-
-    /// <summary> Cum, once the bones are where they end up this frame (Fluid.FluidScene). An error in it switches cum off for the session, never the rest. </summary>
-    private void StepFluid(Configuration config, bool enabled, float dt)
+    /// <summary>
+    /// The whole skin is gathered for every body while petting and holding hands go by the real skin (Deform.TouchSkin), and while cum is on for every body
+    /// cum may ever land on (Cum.CumConsent.MayEverTake). Which bodies it is must not change from frame to frame: a change has a body measured anew.
+    /// </summary>
+    private void ChooseWholeSkins(Configuration config)
     {
-        var (fluid, service) = (plugin.Fluid, plugin.Intimate);
-        Member? own = null, partner = null;
-        if (fluid != null && service != null)
-        {
-            own = enabled && LocalName.Length > 0 ? Find(LocalName)?.Runtime : null;
-            if (service.State.ShownPartner is Member shown)
-                fluidPartner = shown;
-            else if (fluidPartner != null && !scene.Exists(member => ReferenceEquals(member.Runtime, fluidPartner)))
-                fluidPartner = null;
-            partner = enabled ? fluidPartner : null;
-        }
-
-        // The whole skin is gathered for every body while petting and holding hands go by the real skin (Deform.TouchSkin), and for the two bodies cum can land on.
-        // Which bodies it is must not change from frame to frame: a change has a body measured anew.
-        var cum = fluid != null && fluid.Fault == null && config.AdultContent && config.IntimateMode && config.CumEnabled;
         skin.WholeSkinFor.Clear();
-        if (config.TouchRealSkin)
+        var cum = plugin.Cum is { On: true };
+
+        // Partners as the cum has them (Cum.CumService): both ends of a plug that is in, and the user's partner in intimate mode. Kept while cum is on, so
+        // a body is not measured anew with each stroke out and in, and its skin stays for the cum left on it.
+        var intimate = plugin.Intimate?.State is { Active: true } state ? state.Partner as Member : null;
+        for (var i = 0; i < scene.Count; i++)
         {
-            foreach (var member in scene)
-                skin.WholeSkinFor.Add(member.Runtime);
+            var body = scene[i].Runtime;
+            if (!cum)
+                body.CumPartner = false;
+            else if (Cum.CumConsent.PartnerOf(body, intimate) is { } partner)
+                (body.CumPartner, partner.CumPartner) = (true, true);
         }
 
-        if (cum && own != null)
-            skin.WholeSkinFor.Add(own);
-        if (cum && partner != null)
-            skin.WholeSkinFor.Add(partner);
-
-        if (fluid == null || service == null)
+        if (!config.TouchRealSkin && !cum)
             return;
 
-        try
+        for (var i = 0; i < scene.Count; i++)
         {
-            fluid.Step(config, enabled, service.State, service, own, partner, dt);
-        }
-        catch (Exception e)
-        {
-            fluid.Fault = $"{e.GetType().Name}: {e.Message}";
-            Plugin.Log.Error(e, "Entwine's cum stopped after an error; everything else goes on.");
-            FileLog.Write($"ERROR in cum, switched off for this session: {e}");
-            try
-            {
-                fluid.Clear(false);
-            }
-            catch (Exception)
-            {
-                // Nothing more to do: it stays off.
-            }
+            var member = scene[i];
+            var body = member.Runtime;
+            var adultPair = !body.IsLocal && !member.FromCompanion && (member.Received != null || member.Source == SetupSource.Pair) && body.Setup.Adult;
+            if (config.TouchRealSkin || Cum.CumConsent.MayEverTake(body.IsLocal, member.FromCompanion, adultPair, body.CumPartner, body.NoAdult))
+                skin.WholeSkinFor.Add(body);
         }
     }
 
@@ -1127,6 +1096,9 @@ internal sealed unsafe class Deformer
 
     /// <summary> Sync and Line up, which pairing hands a partner's presses to and takes the user's from. </summary>
     public PartnerTools? Tools => plugin.Tools;
+
+    /// <summary> Cum, which pairing hands a pair's shots and cleans to and takes the user's from. </summary>
+    public Cum.CumService? CumService => plugin.Cum;
 
     /// <summary> True while a character plays a looping animation, which is what the pace of intimate mode slows down or speeds up. </summary>
     private static bool PlaysLoop(SceneMember member, GameObject* actor)

@@ -335,6 +335,7 @@ internal sealed class IntimateService : IDisposable
             View.Tools = plugin.Tools.ViewOf(plugin.Tools.Who(with));
 
         View.Note = IntimateBridge.NoteFor(on, loop, Pace is { Works: true });
+        plugin.Cum?.FillView(View.Cum);
 
         if (started != startsSeen)
         {
@@ -417,31 +418,9 @@ internal sealed class IntimateService : IDisposable
                 return false;
 
             var rising = Plan.Rising ? Math.Max(100, (int)(Plan.RisingLeft * 1000f)) : 0;
-            said = new IntimateOut(partner.ObjectIndex, partner.GameObjectId, State.Says, State.Share(Clock()) with { RisingIn = rising, Look = ownLook }, State.Dirty);
+            said = new IntimateOut(partner.ObjectIndex, partner.GameObjectId, State.Says, State.Share(Clock()) with { RisingIn = rising }, State.Dirty);
             return true;
         }
-    }
-
-    private Fluid.FluidLook ownLook, partnerLook;
-
-    /// <summary> How the user's own cum looks, as it goes to the partner with each intimate record (set by Fluid.FluidScene every frame). </summary>
-    public Fluid.FluidLook OwnLook
-    {
-        get { lock (gate) return ownLook; }
-        set { lock (gate) ownLook = value; }
-    }
-
-    /// <summary> How the partner's cum looks, as their screen last said; not <see cref="Fluid.FluidLook.Known"/> for a partner whose Entwine says nothing of it. </summary>
-    public Fluid.FluidLook PartnerLook
-    {
-        get { lock (gate) return partnerLook; }
-    }
-
-    /// <summary> Forgets what the partner said of their cum: a new partner, or none. </summary>
-    public void ForgetPartnerLook()
-    {
-        lock (gate)
-            partnerLook = default;
     }
 
     /// <summary> Pairing wrote the last change for the partner. </summary>
@@ -462,7 +441,6 @@ internal sealed class IntimateService : IDisposable
             if (!State.Active || partner.Companion || partner.ObjectIndex != fromIndex || partner.GameObjectId != fromId)
                 return false;
 
-            partnerLook = theirs.Look;
             var now = Clock();
             var left = (says & IntimateWire.Says.On) != 0 && theirs.RisingIn > 0 ? theirs.RisingIn - Math.Max(ageMilliseconds, 0) : 0;
             Interlocked.Exchange(ref partnerRisesUntil, left > 0 ? now + left * 1000L : 0);

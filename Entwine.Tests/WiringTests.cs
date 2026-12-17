@@ -10,7 +10,7 @@ internal static class WiringTests
 {
     /// <summary> The only things the draw pass may call: all of it is for the screen. </summary>
     private static readonly string[] DrawMay =
-        ["drawWatch.Drawn", "Theme.Tick", "ImGui.GetIO", "FluidDrawer.Draw", "Overlay.Draw", "Hotkeys.Poll", "Wheel.PollKey", "Intimate.Draw", "windowSystem.Draw"];
+        ["drawWatch.Drawn", "Theme.Tick", "ImGui.GetIO", "Overlay.Draw", "Hotkeys.Poll", "Wheel.PollKey", "Intimate.Draw", "windowSystem.Draw"];
 
     /// <summary> What the game's frame update has to step, whatever shows. </summary>
     private static readonly string[] UpdateMust =
@@ -116,6 +116,25 @@ internal static class WiringTests
         var sounds = Body(deformer, "private void StepSounds(");
         t.Check("wiring: sounds are asked for where the bodies are stepped, not where windows draw",
             sounds.Contains("Sounds?.Play(", StringComparison.Ordinal) && !Read("Windows/IntimateWindow.cs").Contains("Sounds?.Play(", StringComparison.Ordinal));
+
+        // Cum steps once a frame where the bodies are final: in the deformer's render pass, after the whole skins are chosen, before the stand-ins draw.
+        var cumStep = new Regex(@"\bCum\??\.Step\(");
+        var stepping = names.Select(name => name["source/".Length..].Replace('\\', '/')).Where(name => cumStep.IsMatch(Read(name))).ToArray();
+        var runLocked = Body(deformer, "private void RunLocked()");
+        var steps = cumStep.Matches(runLocked);
+        var inOrder = steps.Count == 2;
+        foreach (Match step in steps)
+        {
+            var skins = runLocked.LastIndexOf("ChooseWholeSkins(", step.Index, StringComparison.Ordinal);
+            var render = runLocked.IndexOf("StandIns?.Render()", step.Index, StringComparison.Ordinal);
+            var finish = runLocked.IndexOf("Finish()", step.Index, StringComparison.Ordinal);
+            inOrder &= skins >= 0 && render > step.Index && render < finish;
+        }
+
+        var lastStep = steps.Count > 0 ? steps[^1].Index : -1;
+        inOrder &= lastStep > runLocked.IndexOf("engine.Step(", StringComparison.Ordinal) && lastStep > runLocked.IndexOf("Tools?.Bake()", StringComparison.Ordinal);
+        t.Check($"wiring: cum is stepped only from the deformer's render pass, after the bodies are final and before its stand-ins draw ({(stepping.Length == 0 ? "nowhere" : string.Join(", ", stepping))}, {steps.Count} calls there)",
+            stepping.SequenceEqual(["Deform/Deformer.cs"]) && cumStep.Matches(deformer).Count == steps.Count && inOrder);
     }
 
     private static void Watch(T t)

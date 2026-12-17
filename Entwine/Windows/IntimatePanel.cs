@@ -102,21 +102,14 @@ internal sealed class IntimatePanel
         Ui.EndCard();
     }
 
-    private float? mostDragged;
-
-    private static readonly string[] CumDrawers = ["Liquid", "Simple drops", "Glue models"];
-    private static readonly string[] CumDepths = ["As the camera says", "Flipped", "Never (on top)"];
-
-    /// <summary> The card for cum: shots, what lands and stays, what flows out of an opening, and how it looks. </summary>
+    /// <summary> The card for cum: its switch, how the user's own looks, cleaning up, and what it is doing. </summary>
     private void DrawCum()
     {
-        var on = Config.IntimateMode;
         if (Ui.BeginCard("intimate-cum", null, "intimate-cum"))
         {
-            ImGui.BeginDisabled(!on);
             var cum = Config.CumEnabled;
             if (Ui.CardTitle(FontAwesomeIcon.Tint, "Cum",
-                    "Shoots with each pulse of a climax, lands and sticks, runs down the skin and drips. After a climax inside it seeps out, gushes out as the penis comes out and drips for a while. You see it on your screen; a partner with this version of Entwine sees it too.",
+                    "Shoots with each pulse of a climax, and with Cum on the menu, its key or /entwine cum. It lands on you, the one you are with, your companions and pairs close by who have adult content on, and runs down and drips. After a climax inside it fills, leaks and drips; Push out lets it out. The game draws it, with Penumbra. Pairs with this version see it too.",
                     ref cum))
             {
                 Config.CumEnabled = cum;
@@ -125,90 +118,52 @@ internal sealed class IntimatePanel
 
             Ui.RowLine();
             ImGui.BeginDisabled(!cum);
-            var leaks = Config.CumLeaks;
-            if (Ui.SwitchRow("Flows out of holes", "After a climax inside, it seeps out round the penis, gushes out when it comes out, runs down and drips.", ref leaks))
-            {
-                Config.CumLeaks = leaks;
-                Config.Save();
-            }
-
-            Ui.RowLine();
-            Ui.Section("How mine looks");
             var colour = Config.CumColour;
-            if (Ui.ColourRow("Colour", "Right click: back to the usual off-white.", ref colour, Fluid.FluidLook.UsualColour))
+            if (Ui.ColourRow("Colour", "Right click: back to the usual off-white.", ref colour, Cum.CumLook.UsualColour))
             {
                 Config.CumColour = colour;
                 Config.Save();
             }
 
             var amount = Config.CumAmount * 100f;
-            if (Ui.SliderRow("Amount", "How much comes out with each pulse, and how far it flies.", ref amount, 0f, 100f, "%.0f %%", 60f, out var amountDone))
+            if (Ui.SliderRow("Amount", "How much comes out with each pulse, and how far it flies.", ref amount, 0f, 100f, "%.0f %%", Cum.CumLook.UsualAmount * 100f, out var amountDone))
                 Config.CumAmount = Math.Clamp(amount / 100f, 0f, 1f);
             if (amountDone)
                 Config.Save();
 
             var thick = Config.CumThickness * 100f;
-            if (Ui.SliderRow("Thickness", "Thin runs and drips quickly; thick clings, strings and stays milky.", ref thick, 0f, 100f, "%.0f %%", 50f, out var thickDone))
+            if (Ui.SliderRow("Thickness", "How thick the ropes and drops are.", ref thick, 0f, 100f, "%.0f %%", Cum.CumLook.UsualThickness * 100f, out var thickDone))
                 Config.CumThickness = Math.Clamp(thick / 100f, 0f, 1f);
             if (thickDone)
                 Config.Save();
 
             var stays = Config.CumStays;
-            if (Ui.ChoiceRow("Stays", "How long it stays once it has landed before it fades. Clean up takes it all away at once.", ref stays, Fluid.FluidLook.StaysLabels))
+            if (Ui.ChoiceRow("Stays", "How long it stays once it has landed. Clean up takes it away at once.", ref stays, Cum.CumLook.StaysLabels))
             {
-                Config.CumStays = Math.Clamp(stays, 0, Fluid.FluidLook.StaysLabels.Length - 1);
+                Config.CumStays = Math.Clamp(stays, 0, Cum.CumLook.StaysMost);
                 Config.Save();
             }
 
             Ui.RowLine();
-            if (Ui.More("cum-more", ref cumMore))
-            {
-                var drawer = Config.CumDrawer;
-                if (Ui.ChoiceRow("Drawn as", "Liquid: drawn into the game's picture, shiny and see-through where thin. Simple drops: plain drops drawn over the game, for when the liquid looks wrong. Glue models: thick glue in 3D that runs together, drips and hangs in strings.", ref drawer, CumDrawers))
-                {
-                    Config.CumDrawer = Math.Clamp(drawer, 0, CumDrawers.Length - 1);
-                    Config.Save();
-                }
-
-                var depth = Config.CumDepth;
-                if (Ui.ChoiceRow("Hidden behind things", "If the liquid shows through bodies, or never shows at all, try Flipped. Never draws it over everything.", ref depth, CumDepths))
-                {
-                    Config.CumDepth = Math.Clamp(depth, 0, CumDepths.Length - 1);
-                    Config.Save();
-                }
-
-                // Taken when the slider is let go: a new number of drops starts the drops afresh.
-                var most = mostDragged ?? Config.CumMost;
-                if (Ui.SliderRow("Most drops", "How many drops there may be at once. Fewer is lighter on your computer. Changing it clears what is out.", ref most, Fluid.FluidSim.LeastDrops, Fluid.FluidSim.MostDrops, "%.0f", 3000f, out var mostDone))
-                    mostDragged = most;
-                if (mostDone)
-                {
-                    Config.CumMost = (int)MathF.Round(most);
-                    Config.Save();
-                    mostDragged = null;
-                }
-            }
-
-            Ui.RowLine();
-            if (Ui.Button("Clean up", FontAwesomeIcon.Broom, tooltip: "Takes all of it away, on your partner's screen too. Also /entwine clean."))
-                plugin.Fluid.RequestClean();
+            if (Ui.Button("Clean up", FontAwesomeIcon.Broom, tooltip: "Takes the cum off you, on your pairs' screens too. Also /entwine clean."))
+                plugin.Cum?.Clean(all: false);
             ImGui.SameLine(0f, 8f * S);
             ImGui.AlignTextToFramePadding();
-            var note = Config.CumDrawer is 0 or 2 ? plugin.FluidDrawer.Note : string.Empty;
-            ImGui.TextColored(Theme.Faint, note.StartsWith("The liquid", StringComparison.Ordinal) ? note : note.Length > 0 ? $"{plugin.Fluid.Status}; {note}" : plugin.Fluid.Status);
-            ImGui.EndDisabled();
+            ImGui.TextColored(Theme.Faint, plugin.Cum?.Status ?? string.Empty);
+            if (Ui.More("cum-more", ref cumMore)
+                && Ui.Button("Clean everything on my screen", FontAwesomeIcon.Broom, tooltip: "Takes away all cum on your screen, whoever's it is. Also /entwine clean all."))
+                plugin.Cum?.Clean(all: true);
             ImGui.EndDisabled();
         }
 
         Ui.EndCard();
     }
 
-    /// <summary> The cards under the body's own: the sounds, the guide lines, and the keys and commands of the menu. </summary>
+    /// <summary> The cards under the body's own: cum, the sounds, the guide lines, and the keys and commands of the menu. </summary>
     public void DrawRest()
     {
         var on = Config.IntimateMode;
         DrawCum();
-
         if (GuideMarks.TakeScroll("intimate-sounds"))
             ImGui.SetScrollY(MathF.Max(0f, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
         if (Ui.BeginCard("intimate-sounds", null, "intimate-sounds"))
@@ -345,6 +300,11 @@ internal sealed class IntimatePanel
             Command("/entwine intimate", "brings the menu back");
             Command("/entwine intimate off", "leaves intimate mode");
             ImGui.EndDisabled();
+            if (Config.CumEnabled)
+            {
+                Command("/entwine cum", "cums now");
+                Command("/entwine clean", "cleans the cum off you");
+            }
             if (key == null)
             {
                 const string keys = "Choose a key";

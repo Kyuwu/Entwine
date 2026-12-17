@@ -33,6 +33,7 @@ internal static partial class Shots
         (toolsPassed, toolsFailed) = (0, 0);
         ToolsMenuShots();
         ToolsMenuClicks();
+        ToolsMenuCum();
         ToolsMenuStatus();
         ToolsMenuSizes();
         ToolsCardShots();

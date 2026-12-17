@@ -367,8 +367,8 @@ internal sealed class BodySurface
     /// <summary> The skin of its neck, kept to tell how much room there is in it; null where too little of it was seen. </summary>
     public NeckSample? NeckSample { get; set; }
 
-    /// <summary> The whole body's skin as points, for cum to land on (see Fluid.FluidSkin); null where it was not asked for or could not be read. </summary>
-    public Entwine.Fluid.FluidSkin? WholeSkin { get; set; }
+    /// <summary> The whole body's skin as points (see Deform.WholeSkin); null where it was not asked for or could not be read. </summary>
+    public WholeSkin? WholeSkin { get; set; }
 
     /// <summary> The shape of the skin past the last bone, in equal pieces from that bone to its end: how far it stands over and under the line the chain goes on in, and half as wide as it is from side to side; in metres on the body at its usual size, empty where not measured. </summary>
     public (float Over, float Under, float Half)[] ShaftTipShape { get; set; } = [];
@@ -1885,7 +1885,7 @@ internal sealed class SurfaceJob
     /// <summary> Its ready-made sockets whose opening's edge is to be measured (see <see cref="SurfaceRules.Openings"/>), by their template. </summary>
     public readonly List<string> Openings = new();
 
-    /// <summary> The whole skin is gathered as well, for cum to land on (Fluid.FluidSkin). </summary>
+    /// <summary> The whole skin is gathered as well (Deform.WholeSkin). </summary>
     public bool WholeSkin;
 }
 
@@ -1955,7 +1955,7 @@ internal static class SurfaceWork
         }
 
         var cloud = new SurfaceCloud();
-        var whole = job.WholeSkin ? new Entwine.Fluid.FluidSkinBuilder() : null;
+        var whole = job.WholeSkin ? new WholeSkinBuilder() : null;
         var names = new List<string>();
         var without = 0;
         var unread = 0;
@@ -2011,9 +2011,9 @@ internal static class SurfaceWork
             }
             catch (Exception e)
             {
-                // The whole skin is only for cum: a fault in gathering it costs that, never the places measured here.
+                // A fault in gathering the whole skin costs only that, never the places measured here.
                 whole = null;
-                said.Add($"the whole skin, for cum to land on: given up ({e.GetType().Name}: {e.Message})");
+                said.Add($"the whole skin: given up ({e.GetType().Name}: {e.Message})");
             }
 
             var carries = false;
@@ -2139,12 +2139,12 @@ internal static class SurfaceWork
             catch (Exception e)
             {
                 surface.WholeSkin = null;
-                said.Add($"the whole skin, for cum to land on: given up ({e.GetType().Name}: {e.Message})");
+                said.Add($"the whole skin: given up ({e.GetType().Name}: {e.Message})");
             }
 
             said.Add(surface.WholeSkin is { } skin
-                ? $"the whole skin, for cum to land on: {skin.Count} points on {skin.Bones.Length} bones"
-                : "the whole skin, for cum to land on: too little of it could be read");
+                ? $"the whole skin: {skin.Count} points on {skin.Bones.Length} bones"
+                : "the whole skin: too little of it could be read");
         }
 
         return surface;

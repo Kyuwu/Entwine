@@ -1,0 +1,28 @@
+using System;
+
+namespace Entwine.Windows;
+
+/// <summary> The intimate menu's Cum bar and Push out, as the menu shows them, and what they do. </summary>
+internal sealed class CumView
+{
+    /// <summary> What the Cum bar says when hovered. </summary>
+    public const string Tip = "Cum now. Pairs see it too.";
+
+    /// <summary> The bar shows: adult content and cum on, and the user's own body has a penis switched on. </summary>
+    public bool Shows { get; set; }
+
+    /// <summary> A climax or a press of Cum goes on: the bar is greyed and says so. </summary>
+    public bool Coming { get; set; }
+
+    /// <summary> The bar does something. </summary>
+    public bool MayCum { get; set; }
+
+    /// <summary> The user's own body is filled and nothing is in it: Push out shows on the line of status. </summary>
+    public bool MayPushOut { get; set; }
+
+    /// <summary> Six pulses from the user's own penis, with no build-up. </summary>
+    public Action? Cum { get; set; }
+
+    /// <summary> Lets out what fills the user's own body. </summary>
+    public Action? PushOut { get; set; }
+}

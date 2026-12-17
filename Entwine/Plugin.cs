@@ -66,6 +66,12 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> The toy link to Intiface Central. </summary>
     internal Toys.ToyService Toys { get; }
 
+    /// <summary> The characters cum is drawn with: client characters with the cum model, posed piece by piece. </summary>
+    internal Cum.CumStandIns StandIns { get; }
+
+    /// <summary> Cum: shots, what lands and stays, what fills and flows out (see Cum.CumService), stepped by the deformer. </summary>
+    internal Cum.CumService Cum { get; }
+
     /// <summary> Intimate mode's sounds, played by the plugin itself (see Sound.SoundService). </summary>
     internal Sound.SoundService Sounds { get; }
 
@@ -74,10 +80,6 @@ public sealed class Plugin : IDalamudPlugin
 
     /// <summary> Intimate mode: its state, its menu and its look. </summary>
     internal IntimateService Intimate { get; }
-
-    /// <summary> Cum in intimate mode: the drops and where they land (see Fluid.FluidScene), and what draws them. </summary>
-    internal Fluid.FluidScene Fluid { get; }
-    internal Fluid.FluidDrawer FluidDrawer { get; }
 
     /// <summary> Sync and Line up with one partner, with or without intimate mode: the Touch card, the menu's bottom row, /entwine sync and /entwine lineup. </summary>
     internal PartnerTools Tools { get; }
@@ -130,6 +132,9 @@ public sealed class Plugin : IDalamudPlugin
         Toys = new Toys.ToyService(this);
         Sounds = new Sound.SoundService(this);
         Companions = new Companions.CompanionService(this);
+        StandIns = new Entwine.Cum.CumStandIns(new Entwine.Cum.GameStandInWorld(), Entwine.Cum.PenumbraTemp.Game,
+            new Entwine.Cum.CumFiles(Entwine.Cum.CumFiles.DefaultFolder, path => Data.GetFile(path)?.Data), Deformer.Gate, FileLog.Write);
+        Cum = new Entwine.Cum.CumService(this, StandIns);
 
         Pairing.CompanionsOut = Companions.SharedCode;
         Pairing.LooksOut = Companions.SharedLooks;
@@ -147,8 +152,6 @@ public sealed class Plugin : IDalamudPlugin
 
         Intimate = new IntimateService(this);
         windowSystem.AddWindow(Intimate.Window);
-        Fluid = new Fluid.FluidScene(Configuration.CumMost);
-        FluidDrawer = new Fluid.FluidDrawer(this);
         Tools = new PartnerTools(this);
 
         Tools.LoopGame = new LoopClocks();
@@ -191,6 +194,10 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} intimate - Opens the intimate menu (18+)\n"
                           + $"    {CommandName} intimate off - Leaves intimate mode\n"
                           + $"    {CommandName} climax|faster|slower|again - As in the intimate menu\n"
+                          + $"    {CommandName} cum - Your penis cums now (18+, cum on)\n"
+                          + $"    {CommandName} cum push - Pushes out the cum that fills you\n"
+                          + $"    {CommandName} clean - Cleans the cum off you, on your pairs' screens too\n"
+                          + $"    {CommandName} clean all - Cleans all cum on your screen\n"
                           + "Without a name, sync and lineup act on the one you're with, else the nearest within 3 m.",
         });
 
@@ -255,6 +262,8 @@ public sealed class Plugin : IDalamudPlugin
         Sounds.Dispose();
 
         Companions.Dispose();
+        Cum.Dispose();
+        StandIns.Dispose();
 
         Ipc.Dispose();
         Prompts.Dispose();
@@ -307,8 +316,6 @@ public sealed class Plugin : IDalamudPlugin
         Deformer.ReleaseAll();
         Tools.Dispose();
         Intimate.Dispose();
-        Fluid.Dispose();
-        FluidDrawer.Dispose();
         AnimSpeed.Dispose();
     }
 
@@ -319,6 +326,7 @@ public sealed class Plugin : IDalamudPlugin
 
         Tracker.OnFrameworkUpdate(framework);
         Companions.Tick();
+        StandIns.Tick(Cum.On, Entwine.Cum.CumStandIns.TestAllowed(Configuration.Enabled, Configuration.AdultContent));
         Sounds.Tick((float)framework.UpdateDelta.TotalSeconds);
         try
         {
@@ -433,7 +441,6 @@ public sealed class Plugin : IDalamudPlugin
     {
         drawWatch.Drawn();
         Theme.Tick(Configuration.Enabled, ImGui.GetIO().DeltaTime);
-        FluidDrawer.Draw();
         if (!Hidden)
             Overlay.Draw();
         Hotkeys.Poll();
@@ -503,16 +510,18 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
-        if (first == "clean" && words.Length == 1)
+        if (first is "cum" or "clean" && Configuration.AdultContent)
         {
-            if (!(Configuration.Enabled && Configuration.AdultContent && Configuration.IntimateMode && Configuration.CumEnabled) || Fluid.Fault != null || Deformer.Fault != null)
+            var rest = words.Length > 1 ? words[1].Trim().ToLowerInvariant() : string.Empty;
+            var said = (first, rest) switch
             {
-                Chat.Print("[Entwine] Cum is off, so there is nothing to clean up.");
-                return;
-            }
-
-            Fluid.RequestClean();
-            Chat.Print("[Entwine] Cleaned up.");
+                ("cum", "") => Cum.Shoot(),
+                ("cum", "push" or "push out") => Cum.PushOut(),
+                ("clean", "") => Cum.Clean(all: false),
+                ("clean", "all") => Cum.Clean(all: true),
+                _ => $"Unknown: /entwine {args.Trim()}. Try /entwine cum, /entwine cum push, /entwine clean or /entwine clean all.",
+            };
+            Chat.Print($"[Entwine] {said}");
             return;
         }
 

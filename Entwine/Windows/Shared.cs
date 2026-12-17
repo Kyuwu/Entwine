@@ -132,7 +132,7 @@ internal static class Pick
         var any = false;
         foreach (var actor in Plugin.ObjectTable)
         {
-            if (!HasCharacterModel(actor))
+            if (!HasCharacterModel(actor) || Cum.CumStandIns.IsStandIn(actor.ObjectIndex))
                 continue;
 
             var name = actor.Name.TextValue;

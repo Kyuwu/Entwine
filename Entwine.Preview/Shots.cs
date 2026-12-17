@@ -81,6 +81,9 @@ internal static partial class Shots
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "tools")
             return Tools() > 0 ? 1 : 0;
 
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "cum")
+            return CumShots() > 0 ? 1 : 0;
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "together")
             return Together() > 0 ? 1 : 0;
 
@@ -135,6 +138,7 @@ internal static partial class Shots
         foreach (var fold in new[] { "showTestMotion", "showPairTest", "showMeasure", "showDiagnostics" })
             typeof(SettingsWindow).GetField(fold, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, fold != "showTestMotion");
         Shoot("settings-tools-open", settings, new Vector2(800, 1040));
+        var cumFailed = CumShots();
 
         var brio = Editing(game.Plugin, "Brio Two");
         var otherParts = typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(brio)!;
@@ -211,7 +215,7 @@ internal static partial class Shots
         news.Play(60);
         Shoot("main-feedback-updated", new MainWindow(news.Plugin), new Vector2(470, 660));
 
-        if (keysFailed > 0 || lookFailed > 0 || guideFailed > 0 || touchFailed > 0 || barsFailed > 0 || toolsFailed > 0)
+        if (keysFailed > 0 || lookFailed > 0 || guideFailed > 0 || touchFailed > 0 || barsFailed > 0 || toolsFailed > 0 || cumFailed > 0)
             return 1;
 
         if (waitedInVain == 0)

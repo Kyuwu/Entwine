@@ -119,6 +119,9 @@ internal sealed class IntimateView
     /// <summary> Sync and Line up with the partner. </summary>
     public ToolsView Tools { get; set; } = new();
 
+    /// <summary> The Cum bar beside them, and Push out. </summary>
+    public CumView Cum { get; } = new();
+
     /// <inheritdoc/>
     public bool MaySync { get => Tools.MaySync; set => Tools.MaySync = value; }
 

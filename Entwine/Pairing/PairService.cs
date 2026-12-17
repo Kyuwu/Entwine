@@ -204,6 +204,30 @@ internal sealed class PairService : IDisposable
 
         if (work != null)
             LineUpTick(work);
+
+        if (work != null)
+            CumTick(work);
+    }
+
+    private int cumSeen;
+    private readonly List<CumIn> cumIn = new();
+
+    /// <summary> Every frame: the user's cum news goes into the pairs' boxes, and a pair's is handed to the cum here (which plays it only while cum is on). </summary>
+    private void CumTick(PairLive work)
+    {
+        if (deformer.CumService is not { } cum || !work.Carried)
+            return;
+
+        if (cum.NewsFor(ref cumSeen, out var news))
+            work.SayCum(news);
+
+        cumIn.Clear();
+        work.TakeCum(cumIn);
+        foreach (var heard in cumIn)
+        {
+            if (SharedWith(heard.From) && here.TryGetValue(heard.From, out var from))
+                cum.Hear(from.ObjectIndex, from.GameObjectId, NameOf(heard.From), heard.News, heard.Age, heard.Shot, heard.Clean);
+        }
     }
 
     /// <summary> What hands do, both ways: only while pets and holds are switched on. </summary>

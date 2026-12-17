@@ -1,16 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using Entwine.Deform;
 
-namespace Entwine.Fluid;
+namespace Entwine.Deform;
 
 /// <summary>
 /// A whole body's skin as points about a centimetre and a half apart, read from every model it shows, each moved by the bones that carry it as the game
-/// moves skin: what drops land on, stick to and run down. Made once per look of the body (in the background, with the rest of SkinReader's work), posed
-/// each frame there are drops about.
+/// moves skin: what hands touch, and what drops land on, stick to and run down. Made once per look of the body (in the background, with the rest of
+/// SkinReader's work), posed only when it is needed.
 /// </summary>
-internal sealed class FluidSkin
+internal sealed class WholeSkin
 {
     public const float Spacing = 0.015f;
     public const int Most = 14000, Least = 64, Influences = 4;
@@ -215,7 +214,10 @@ internal sealed class FluidSkin
     }
 
     /// <summary> The first point a drop of this size meets on its way, coming at the skin from outside; -1 for none. </summary>
-    public int Hit(Vector3 from, Vector3 to, float radius, out float along)
+    public int Hit(Vector3 from, Vector3 to, float radius, out float along) => Hit(from, to, radius, out along, null, 0);
+
+    /// <summary> As <see cref="Hit(Vector3, Vector3, float, out float)"/>, going through the points marked with any of <paramref name="skipBits"/> in <paramref name="skip"/>. </summary>
+    public int Hit(Vector3 from, Vector3 to, float radius, out float along, byte[]? skip, byte skipBits)
     {
         along = 0f;
         if (!Posed)
@@ -241,7 +243,7 @@ internal sealed class FluidSkin
                 {
                     var d = p - Now[v];
                     var distance = d.LengthSquared();
-                    if (distance >= bestDistance)
+                    if (distance >= bestDistance || (skip != null && v < skip.Length && (skip[v] & skipBits) != 0))
                         continue;
 
                     // Only from the outside of the skin: a drop under the skin of a part it came out past goes on.
@@ -264,12 +266,15 @@ internal sealed class FluidSkin
     }
 
     /// <summary> The point nearest a place within a distance (no more than a cell and a half); -1 for none. </summary>
-    public int Nearest(Vector3 at, float within) => Nearest(at, within, Vector3.Zero, false);
+    public int Nearest(Vector3 at, float within) => Nearest(at, within, Vector3.Zero, false, null, 0);
 
     /// <summary> As <see cref="Nearest(Vector3, float)"/>, among the points whose skin faces about the way given. </summary>
-    public int Nearest(Vector3 at, float within, Vector3 facing) => Nearest(at, within, facing, true);
+    public int Nearest(Vector3 at, float within, Vector3 facing) => Nearest(at, within, facing, true, null, 0);
 
-    private int Nearest(Vector3 at, float within, Vector3 facing, bool byFacing)
+    /// <summary> As <see cref="Nearest(Vector3, float, Vector3)"/>, leaving out the points marked with any of <paramref name="skipBits"/> in <paramref name="skip"/>. </summary>
+    public int Nearest(Vector3 at, float within, Vector3 facing, byte[]? skip, byte skipBits) => Nearest(at, within, facing, true, skip, skipBits);
+
+    private int Nearest(Vector3 at, float within, Vector3 facing, bool byFacing, byte[]? skip, byte skipBits)
     {
         if (!Posed)
             return -1;
@@ -285,12 +290,156 @@ internal sealed class FluidSkin
             for (var v = head[Hash(cx + dx, cy + dy, cz + dz)]; v >= 0; v = next[v])
             {
                 var distance = Vector3.DistanceSquared(at, Now[v]);
-                if (distance < bestDistance && (!byFacing || Vector3.Dot(NowNormal[v], facing) >= 0.3f))
+                if (distance < bestDistance && (!byFacing || Vector3.Dot(NowNormal[v], facing) >= 0.3f) && (skip == null || v >= skip.Length || (skip[v] & skipBits) == 0))
                     (best, bestDistance) = (v, distance);
             }
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// How deep a place lies under the skin about it: the most it is under the plane of a point it lies right under (within three quarters of a gap of that point's
+    /// line out), up to <paramref name="deepest"/>; 0 for none. Sees a part over it that the nearest point does not (a breast where it meets the chest).
+    /// Skin facing against <paramref name="facing"/> on the same part as <paramref name="own"/> (the point the piece lies on) does not count: the far side of
+    /// a thin part (the inside of a lip, an ear, thin cloth). On another part it does: a part pressed against it (the other breast, the other thigh).
+    /// </summary>
+    public float Under(Vector3 at, Vector3 facing, float deepest, int own, byte[]? skip, byte skipBits)
+    {
+        if (!Posed)
+            return 0f;
+
+        var ownPart = own >= 0 && own < Count ? PartOf(own) : -1;
+        var side = Gap * 0.75f;
+        var within = side + deepest;
+        var under = 0f;
+        var (cx, cy, cz) = CellOf(at);
+        var reach = Math.Clamp((int)MathF.Ceiling(within / Cell), 1, 3);
+        for (var dx = -reach; dx <= reach; dx++)
+        for (var dy = -reach; dy <= reach; dy++)
+        for (var dz = -reach; dz <= reach; dz++)
+        {
+            for (var v = head[Hash(cx + dx, cy + dy, cz + dz)]; v >= 0; v = next[v])
+            {
+                var d = at - Now[v];
+                var distance = d.LengthSquared();
+                if (distance > within * within || (skip != null && v < skip.Length && (skip[v] & skipBits) != 0))
+                    continue;
+
+                // The far side of the piece's own part; every far side where its part is not known.
+                if (Vector3.Dot(NowNormal[v], facing) < -0.5f && (ownPart < 0 || parts[v] == ownPart))
+                    continue;
+
+                var height = Vector3.Dot(d, NowNormal[v]);
+                if (height < 0f && -height <= deepest && -height > under && distance - height * height < side * side)
+                    under = -height;
+            }
+        }
+
+        return under;
+    }
+
+    // Each point's part, made the first time it is asked for.
+    private int[] parts = [];
+
+    /// <summary>
+    /// Which part of the body a point is on: the bone that carries most of it, with the head, the face and the ears as one (a lip's front and the mouth
+    /// behind it are carried by different bones); -1 for none.
+    /// </summary>
+    public int PartOf(int v)
+    {
+        if (parts.Length != Count)
+        {
+            var ofBone = new int[Bones.Length];
+            for (var b = 0; b < Bones.Length; b++)
+                ofBone[b] = IsHead(Bones[b]) ? Bones.Length : b;
+
+            var made = new int[Count];
+            for (var p = 0; p < made.Length; p++)
+            {
+                var bone = MainBone(p);
+                made[p] = bone >= 0 && bone < ofBone.Length ? ofBone[bone] : -1;
+            }
+
+            parts = made;
+        }
+
+        return v >= 0 && v < parts.Length ? parts[v] : -1;
+    }
+
+    private static bool IsHead(string bone)
+        => bone.StartsWith("j_kao", StringComparison.Ordinal) || bone.StartsWith("j_f_", StringComparison.Ordinal) || bone.StartsWith("j_mimi", StringComparison.Ordinal)
+           || bone.StartsWith("j_zer", StringComparison.Ordinal);
+
+    // The points by where they lie at rest, and a key per bone by its name: made once, the first time cum kept on an older read of the body looks for its
+    // place on this one.
+    private int[] restHead = [], restNext = [], boneKeys = [];
+
+    /// <summary> A key for the bone that carries most of a point, the same on every read of the body's skin (made from the bone's name); 0 for none. </summary>
+    public int BoneKeyOf(int v)
+    {
+        if (boneKeys.Length != Bones.Length)
+        {
+            var keys = new int[Bones.Length];
+            for (var b = 0; b < Bones.Length; b++)
+                keys[b] = NameKey(Bones[b]);
+            boneKeys = keys;
+        }
+
+        var bone = v >= 0 && v < Count ? MainBone(v) : -1;
+        return bone >= 0 && bone < boneKeys.Length ? boneKeys[bone] : 0;
+    }
+
+    /// <summary> The point nearest a place at rest within a distance (no more than two cells), one carried by the bone of <paramref name="boneKey"/> first; -1 for none. </summary>
+    public int NearestAtRest(Vector3 rest, float within, int boneKey)
+    {
+        if (Count == 0)
+            return -1;
+
+        if (restHead.Length != Cells || restNext.Length != Count)
+        {
+            var (head, next) = (new int[Cells], new int[Count]);
+            Array.Fill(head, -1);
+            for (var v = 0; v < Count; v++)
+            {
+                if (!float.IsFinite(RestAt[v].X + RestAt[v].Y + RestAt[v].Z))
+                    continue;
+
+                var slot = Slot(RestAt[v]);
+                next[v] = head[slot];
+                head[slot] = v;
+            }
+
+            (restHead, restNext) = (head, next);
+        }
+
+        var (best, bestDistance, any, anyDistance) = (-1, within * within, -1, within * within);
+        var (cx, cy, cz) = CellOf(rest);
+        var reach = Math.Clamp((int)MathF.Ceiling(within / Cell), 1, 2);
+        for (var dx = -reach; dx <= reach; dx++)
+        for (var dy = -reach; dy <= reach; dy++)
+        for (var dz = -reach; dz <= reach; dz++)
+        {
+            for (var v = restHead[Hash(cx + dx, cy + dy, cz + dz)]; v >= 0; v = restNext[v])
+            {
+                var distance = Vector3.DistanceSquared(rest, RestAt[v]);
+                if (distance < anyDistance)
+                    (any, anyDistance) = (v, distance);
+                if (distance < bestDistance && boneKey != 0 && BoneKeyOf(v) == boneKey)
+                    (best, bestDistance) = (v, distance);
+            }
+        }
+
+        return best >= 0 ? best : any;
+    }
+
+    /// <summary> A number for a bone's name, the same in every run. </summary>
+    private static int NameKey(string name)
+    {
+        var hash = 2166136261u;
+        foreach (var c in name)
+            hash = (hash ^ c) * 16777619u;
+        return (int)(hash | 1u);
     }
 
     private static (int, int, int) CellOf(Vector3 p) => ((int)MathF.Floor(p.X / Cell), (int)MathF.Floor(p.Y / Cell), (int)MathF.Floor(p.Z / Cell));
@@ -360,7 +509,7 @@ internal sealed class FluidSkin
     }
 
     /// <summary> Rough skin from capsules round a body's bones, for a body whose models could not be read: the bones as they are now count as at rest. </summary>
-    public static FluidSkin? FromCapsules(PoseEditor editor)
+    public static WholeSkin? FromCapsules(PoseEditor editor)
     {
         if (!editor.Ready)
             return null;
@@ -427,7 +576,7 @@ internal sealed class FluidSkin
             return null;
 
         var restAt = at.ToArray();
-        return new FluidSkin
+        return new WholeSkin
         {
             Rough = true, Bones = bones.ToArray(), RestAt = restAt, BoneOf = boneOf.ToArray(), Weight = weight.ToArray(), Local = local.ToArray(),
             LocalNormal = localNormal.ToArray(), Around = AroundOf(restAt),
@@ -444,8 +593,8 @@ internal sealed class FluidSkin
     ];
 }
 
-/// <summary> Gathers the skin of a body's models for <see cref="FluidSkin"/>, keeping one point per little cube of space. Runs in the background. </summary>
-internal sealed class FluidSkinBuilder
+/// <summary> Gathers the skin of a body's models for <see cref="WholeSkin"/>, keeping one point per little cube of space. Runs in the background. </summary>
+internal sealed class WholeSkinBuilder
 {
     private readonly record struct Kept(Vector3 At, Vector3 Normal, string[] Bones, float[] Shares);
 
@@ -502,7 +651,7 @@ internal sealed class FluidSkinBuilder
                     Triangles(part.Start, part.Count);
             }
 
-            for (var v = 0; v < used.Length && kept.Count < FluidSkin.Most * 6; v++)
+            for (var v = 0; v < used.Length && kept.Count < WholeSkin.Most * 6; v++)
             {
                 if (!used[v] || normals[v].LengthSquared() < 1e-14f)
                     continue;
@@ -535,7 +684,7 @@ internal sealed class FluidSkinBuilder
                 if (!float.IsFinite(position.X + position.Y + position.Z))
                     continue;
 
-                var key = ((int)MathF.Floor(position.X / FluidSkin.Spacing), (int)MathF.Floor(position.Y / FluidSkin.Spacing), (int)MathF.Floor(position.Z / FluidSkin.Spacing));
+                var key = ((int)MathF.Floor(position.X / WholeSkin.Spacing), (int)MathF.Floor(position.Y / WholeSkin.Spacing), (int)MathF.Floor(position.Z / WholeSkin.Spacing));
                 if (cells.ContainsKey(key))
                     continue;
 
@@ -569,14 +718,14 @@ internal sealed class FluidSkinBuilder
     }
 
     /// <summary> The skin gathered, against the skeleton at rest; null where there is too little of it. </summary>
-    public FluidSkin? Build(BindPose bind)
+    public WholeSkin? Build(BindPose bind)
     {
         // Thinned out evenly where a body has more skin than is kept: one point to each cell of a coarser grid, so that no part of it is left out or striped.
-        var gap = FluidSkin.Spacing;
-        var picked = new List<int>(Math.Min(kept.Count, FluidSkin.Most));
-        if (kept.Count > FluidSkin.Most)
+        var gap = WholeSkin.Spacing;
+        var picked = new List<int>(Math.Min(kept.Count, WholeSkin.Most));
+        if (kept.Count > WholeSkin.Most)
         {
-            gap = FluidSkin.Spacing * MathF.Sqrt(kept.Count / (float)FluidSkin.Most);
+            gap = WholeSkin.Spacing * MathF.Sqrt(kept.Count / (float)WholeSkin.Most);
             var coarse = new HashSet<(int, int, int)>();
             for (var v = 0; v < kept.Count; v++)
             {
@@ -585,12 +734,12 @@ internal sealed class FluidSkinBuilder
                     picked.Add(v);
             }
 
-            if (picked.Count > FluidSkin.Most)
+            if (picked.Count > WholeSkin.Most)
             {
                 var all = picked;
-                picked = new List<int>(FluidSkin.Most);
-                for (var k = 0; k < FluidSkin.Most; k++)
-                    picked.Add(all[(int)((long)k * all.Count / FluidSkin.Most)]);
+                picked = new List<int>(WholeSkin.Most);
+                for (var k = 0; k < WholeSkin.Most; k++)
+                    picked.Add(all[(int)((long)k * all.Count / WholeSkin.Most)]);
             }
         }
         else
@@ -620,7 +769,7 @@ internal sealed class FluidSkinBuilder
 
             var from = boneOf.Count;
             var total = 0f;
-            for (var k = 0; k < carried && boneOf.Count - from < FluidSkin.Influences; k++)
+            for (var k = 0; k < carried && boneOf.Count - from < WholeSkin.Influences; k++)
             {
                 var name = vertex.Bones[order[k]];
                 var share = vertex.Shares[order[k]];
@@ -658,7 +807,7 @@ internal sealed class FluidSkinBuilder
                 continue;
             }
 
-            while (boneOf.Count - from < FluidSkin.Influences)
+            while (boneOf.Count - from < WholeSkin.Influences)
             {
                 boneOf.Add(0);
                 weight.Add(0f);
@@ -675,7 +824,7 @@ internal sealed class FluidSkinBuilder
             at.Add(vertex.At);
         }
 
-        if (at.Count < FluidSkin.Least)
+        if (at.Count < WholeSkin.Least)
             return null;
 
         // Faces wound the other way round give normals into the body: then nothing could land. Turned round where most point inward.
@@ -686,10 +835,10 @@ internal sealed class FluidSkinBuilder
         }
 
         var restAt = at.ToArray();
-        return new FluidSkin
+        return new WholeSkin
         {
             Bones = bones.ToArray(), RestAt = restAt, BoneOf = boneOf.ToArray(), Weight = weight.ToArray(), Local = local.ToArray(), LocalNormal = localNormal.ToArray(),
-            Around = FluidSkin.AroundOf(restAt, gap), Gap = gap,
+            Around = WholeSkin.AroundOf(restAt, gap), Gap = gap,
         };
     }
 

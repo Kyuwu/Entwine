@@ -5,11 +5,11 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary> The bottom of the intimate menu: Sync and Line up side by side, and while the line-up is on, its nudges under them unless they were hidden. </summary>
+/// <summary> The bottom of the intimate menu: Sync and Line up side by side, Cum beside them while it can be pressed, and while the line-up is on, its nudges under them unless they were hidden. </summary>
 internal sealed partial class IntimateWindow
 {
-    /// <summary> For the offline preview's checks: where the middle of Sync, of Line up and of its chevron was drawn last. </summary>
-    internal Vector2 SyncAt, LineUpAt, FoldAt;
+    /// <summary> For the offline preview's checks: where the middle of Sync, of Line up, of its chevron and of Cum was drawn last (Cum: zero while it does not show). </summary>
+    internal Vector2 SyncAt, LineUpAt, FoldAt, CumAt;
 
     /// <summary> For the offline preview's checks: where the middle of each nudge button and of Reset was drawn last. </summary>
     internal Vector2[] NudgeAt => nudges.NudgeAt;
@@ -44,7 +44,9 @@ internal sealed partial class IntimateWindow
 
         var height = ImGui.GetFrameHeight();
         var gap = 8f * S;
-        var each = MathF.Floor((width - gap) * 0.5f);
+        var cum = view.Cum;
+        var thirds = cum.Shows;
+        var each = thirds ? MathF.Floor((width - 2f * gap) / 3f) : MathF.Floor((width - gap) * 0.5f);
         var min = ImGui.GetCursorScreenPos();
 
         var syncSize = new Vector2(each, height);
@@ -58,7 +60,7 @@ internal sealed partial class IntimateWindow
         if (sync.Clicked)
             tools.Sync?.Invoke();
 
-        var lineMin = new Vector2(min.X + width - each, min.Y);
+        var lineMin = new Vector2(thirds ? min.X + each + gap : min.X + width - each, min.Y);
         var fold = line.On ? height : 0f;
         var mainSize = new Vector2(each - fold, height);
         LineUpAt = lineMin + mainSize * 0.5f;
@@ -93,6 +95,10 @@ internal sealed partial class IntimateWindow
         if (toggle.Clicked)
             line.Toggle?.Invoke();
 
+        CumAt = Vector2.Zero;
+        if (thirds)
+            DrawCum(list, new Vector2(min.X + width - each, min.Y), new Vector2(each, height));
+
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(new Vector2(width, height));
 
@@ -102,6 +108,21 @@ internal sealed partial class IntimateWindow
 
         ImGui.Dummy(new Vector2(0f, 1f * S));
         nudges.Draw(line, width);
+    }
+
+    /// <summary> The Cum bar: six pulses with no build-up; greyed while a climax or a press goes on. </summary>
+    private void DrawCum(ImDrawListPtr list, Vector2 min, Vector2 size)
+    {
+        var cum = view.Cum;
+        CumAt = min + size * 0.5f;
+        ImGui.SetCursorScreenPos(min);
+        var press = Bar("tools-cum", size, cum.MayCum);
+        DrawBar(list, min, size, size.Y * 0.5f, press, cum.Coming, cum.MayCum);
+        BarLabel(list, min, size.Y, FontAwesomeIcon.Tint, cum.Coming ? "Coming" : "Cum", cum.Coming, cum.MayCum, press.Hovered, size.X);
+        if (press.Hovered)
+            Ui.Tooltip(cum.Coming ? "Coming now." : CumView.Tip);
+        if (press.Clicked)
+            cum.Cum?.Invoke();
     }
 
     /// <summary> What happened to one of the bottom buttons this frame. </summary>

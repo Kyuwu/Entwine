@@ -236,13 +236,18 @@ internal static partial class Shots
         Check($"...and are there once More is open, after the sounds ({string.Join(", ", opened)})",
             Array.TrueForAll(moreRows, opened.Contains) && opened.IndexOf("Distance") > opened.IndexOf("Moans") && opened.IndexOf("Weight") < opened.IndexOf("Guide lines"));
         Shoot("intimate-card-on", main, new Vector2(470, 2400));
-        // The Cum card, on, with what waits under More open and glue models picked.
-        var (cumWas, drawerWas) = (config.CumEnabled, config.CumDrawer);
-        (config.CumEnabled, config.CumDrawer) = (true, 2);
+
+        // The Cum card, on, with what waits under More open.
+        var cumWas = config.CumEnabled;
+        config.CumEnabled = true;
         Ui.AllMoreOpen = true;
+        var withCum = Rows(main);
         Shoot("intimate-cum-card", main, new Vector2(470, 2600));
         Ui.AllMoreOpen = false;
-        (config.CumEnabled, config.CumDrawer) = (cumWas, drawerWas);
+        config.CumEnabled = cumWas;
+        string[] cumRows = ["Colour", "Amount", "Thickness", "Stays"];
+        Check($"the Cum card: colour, amount, thickness and how long it stays, before the sounds ({string.Join(", ", withCum)})",
+            Array.TrueForAll(cumRows, withCum.Contains) && withCum.IndexOf("Stays") < withCum.IndexOf("Volume") && withCum.IndexOf("Colour") > withCum.IndexOf("Bends against bodies"));
         Shoot("intimate-tab-large", main, new Vector2(470, 2400) * 1.5f, 1.5f);
         Shoot("intimate-tab-smallest", main, new Vector2(430, 660));
 

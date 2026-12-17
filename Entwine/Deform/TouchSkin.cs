@@ -1,17 +1,16 @@
 using System;
 using System.Numerics;
-using Entwine.Fluid;
 
 namespace Entwine.Deform;
 
 /// <summary>
-/// The real skin of one body, for hands: the whole skin its models show (<see cref="FluidSkin"/>, read for cum too, clothes and hair included), posed
+/// The real skin of one body, for hands: the whole skin its models show (<see cref="WholeSkin"/>, clothes and hair included), posed
 /// only where a hand is, with a smooth surface laid over its points: each point's own little plane, the nearer ones counting the more. What a palm rests
 /// on, what fingers close onto and what an arm keeps out of, in place of the shapes guessed from the places.
 /// </summary>
 /// <remarks>
-/// The points' data at rest is the cum skin's own and is only read here; what is posed each frame is kept apart, so cum and hands never pose for each
-/// other. Distances are in the world, in metres.
+/// The points' data at rest is the whole skin's own and is only read here; what is posed each frame is kept apart, so whatever else poses the whole skin
+/// and hands never pose for each other. Distances are in the world, in metres.
 /// </remarks>
 internal sealed class TouchSkin
 {
@@ -27,7 +26,7 @@ internal sealed class TouchSkin
     /// <summary> Which arm's skin a question leaves out: the body's left arm, its right arm, or both. </summary>
     public const int SkipLeft = 1, SkipRight = 2, SkipArms = SkipLeft | SkipRight;
 
-    public readonly FluidSkin Skin;
+    public readonly WholeSkin Skin;
 
     // At rest, worked out once: the bone that carries each point the most, the points of each bone (order[start[b] .. start[b + 1]]), how far a bone's
     // points lie from it, and which bones are of an arm.
@@ -63,7 +62,7 @@ internal sealed class TouchSkin
     private readonly int[] seenIn;
     private int question;
 
-    public TouchSkin(FluidSkin skin)
+    public TouchSkin(WholeSkin skin)
     {
         Skin = skin;
         var count = skin.Count;
@@ -79,14 +78,14 @@ internal sealed class TouchSkin
         for (var v = 0; v < count; v++)
         {
             var (best, weight) = (0, -1f);
-            for (var k = 0; k < FluidSkin.Influences; k++)
+            for (var k = 0; k < WholeSkin.Influences; k++)
             {
-                var slot = v * FluidSkin.Influences + k;
+                var slot = v * WholeSkin.Influences + k;
                 if (skin.Weight[slot] > weight)
                     (best, weight) = (k, skin.Weight[slot]);
             }
 
-            var slotBest = v * FluidSkin.Influences + best;
+            var slotBest = v * WholeSkin.Influences + best;
             var bone = skin.BoneOf[slotBest];
             main[v] = bone;
             counts[bone + 1]++;
@@ -229,9 +228,9 @@ internal sealed class TouchSkin
         var position = Vector3.Zero;
         var facing = Vector3.Zero;
         var total = 0f;
-        for (var k = 0; k < FluidSkin.Influences; k++)
+        for (var k = 0; k < WholeSkin.Influences; k++)
         {
-            var slot = v * FluidSkin.Influences + k;
+            var slot = v * WholeSkin.Influences + k;
             var w = Skin.Weight[slot];
             int bone = Skin.BoneOf[slot];
             if (!(w > 0f) || bone >= boneOk.Length || !boneOk[bone])

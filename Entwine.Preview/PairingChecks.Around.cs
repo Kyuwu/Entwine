@@ -115,17 +115,42 @@ internal static partial class PairingChecks
         [
             "$type", "Version", "WindowOpen", "GuideShown", "LastSeenVersion", "Enabled", "BlendTime", "PartyMode", "HandsEnabled", "ActKey", "ActBothKey",
             "ServerBar", "ActRings", "ActsOnSelf", "TouchRealSkin", "TouchWith", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
-            "IntimateMode", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "CumEnabled", "CumColour", "CumAmount", "CumThickness", "CumStays", "CumLeaks", "CumDrawer", "CumMost", "CumDepth", "IntimateSounds", "IntimateVolume", "SoundDistance", "SoundSides", "SoundMuteInBackground", "SlideSounds", "GagSounds", "ThrustVolume", "SlideVolume", "MouthVolume", "CumVolume", "MoanVolume", "SoundWetness", "SoundWeight", "PlapSounds", "MouthSounds", "CumSounds", "MoanSounds", "LinkWith", "ShowGuides", "GuidePath", "GuideOpening", "GuideRoom", "Setups",
+            "IntimateMode", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "CumEnabled", "CumColour", "CumAmount", "CumThickness", "CumStays", "IntimateSounds", "IntimateVolume", "SoundDistance", "SoundSides", "SoundMuteInBackground", "SlideSounds", "GagSounds", "ThrustVolume", "SlideVolume", "MouthVolume", "CumVolume", "MoanVolume", "SoundWetness", "SoundWeight", "PlapSounds", "MouthSounds", "CumSounds", "MoanSounds", "LinkWith", "ShowGuides", "GuidePath", "GuideOpening", "GuideRoom", "Setups",
             "MainOrder", "MainShown", "MainIconsOnly", "DebugSetups", "PreferOwn", "PairingEnabled", "AcceptPairRequests", "Findable", "AutoPair", "AutoPairSkip", "MailboxUrl", "Links",
             "DeviceSecret", "SceneNames", "Companions", "PairsCompanionsMost", "CompanionPaths", "WheelKey", "KeyBinds", "TestBone",
             "TestAmplitude", "TestPeriod", "BoneA", "BoneB", "AxisA", "AxisB", "ShowOverlay", "AxisLength", "SamplePoint", "LogStats", "WriteEarly",
         ];
-        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's three, 1.1's four, the sounds' six, Touch myself, the guide lines' three, hands or feet, the main menu's three, the sound settings' twelve, cum's nine and Real skin; none of the six sharing switches, as everything is shared, nor the wine red switch), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
+        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's three, 1.1's four, the sounds' six, Touch myself, the guide lines' three, hands or feet, the main menu's three, the sound settings' twelve, cum's five and Real skin; none of the six sharing switches, as everything is shared, nor the wine red switch), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
             names.SequenceEqual(expected));
 
         var back = (Configuration)OpProbe.DeserializeLikeDalamud(text)!;
         back.Prepare();
         Check("settings file: read and written again, it is the same text", OpProbe.SerializeLikeDalamud(back) == text && !back.HasUnsaved());
+
+        // A dev build before the cum was remade also wrote how its liquid was drawn: those four are dropped, the cum's own five are kept.
+        var devJson = Newtonsoft.Json.Linq.JObject.Parse(text);
+        devJson["CumEnabled"] = true;
+        devJson["CumColour"] = Newtonsoft.Json.Linq.JObject.Parse("""{"X":0.5,"Y":0.25,"Z":1.0}""");
+        devJson["CumAmount"] = 0.9f;
+        devJson["CumThickness"] = 0.2f;
+        devJson["CumStays"] = 4;
+        devJson.Property("CumStays")!.AddAfterSelf(new[]
+        {
+            new Newtonsoft.Json.Linq.JProperty("CumLeaks", false), new Newtonsoft.Json.Linq.JProperty("CumDrawer", 2),
+            new Newtonsoft.Json.Linq.JProperty("CumMost", 500), new Newtonsoft.Json.Linq.JProperty("CumDepth", 1),
+        });
+        var dev = (Configuration)OpProbe.DeserializeLikeDalamud(devJson.ToString())!;
+        dev.Prepare();
+        var devNames = Newtonsoft.Json.Linq.JObject.Parse(OpProbe.SerializeLikeDalamud(dev)).Properties().Select(property => property.Name).ToArray();
+        Check("settings file: one from a dev build with the old liquid's four settings loads, keeps the cum's colour, amount, thickness and how long it stays, and is written without the four",
+            dev.CumEnabled && dev.CumColour == new System.Numerics.Vector3(0.5f, 0.25f, 1f) && MathF.Abs(dev.CumAmount - 0.9f) < 1e-6f && MathF.Abs(dev.CumThickness - 0.2f) < 1e-6f
+            && dev.CumStays == 4 && devNames.SequenceEqual(names));
+
+        // The cum look a setup carries to pairs is made when the setup goes out, never saved with the settings.
+        config.SetupFor("Aria Vale").Cum = new Entwine.Deform.CumShare { Colour = "#ff8000" };
+        var withLook = OpProbe.SerializeLikeDalamud(config);
+        config.SetupFor("Aria Vale").Cum = null;
+        Check("settings file: a setup's shared cum look is not saved with the settings", withLook == text && !withLook.Contains("#ff8000", StringComparison.Ordinal));
 
         const string older = """
             {"Version":6,"WindowOpen":false,"Enabled":true,"HandsEnabled":false,"Notifications":true,"MindControl":{"On":true,"Strength":0.5},"SlapMost":0.9,

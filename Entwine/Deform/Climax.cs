@@ -67,6 +67,15 @@ internal sealed partial class Member
 {
     /// <summary> What this body is to show of a climax this frame: see <see cref="ClimaxBody"/>. </summary>
     public ClimaxBody Climax;
+
+    /// <summary> A pulse of a press of Cum (Cum.CumService), with no climax: only its strength, how long it has gone on and its number count. The plug swells with it as in a climax. </summary>
+    public ClimaxBody CumPress;
+
+    /// <summary> Cum on an eye (0 left, 1 right): how far it is to shut (1 shut, less a squint), and for how many seconds more before it opens again. </summary>
+    public readonly float[] CumEye = new float[2], CumEyeFor = new float[2];
+
+    /// <summary> Has been someone's partner for the cum (Cum.CumConsent.PartnerOf) since cum was switched on: its whole skin is read while it is here. </summary>
+    public bool CumPartner;
 }
 
 internal sealed partial class ReactState
@@ -88,6 +97,9 @@ internal sealed partial class ReactState
 
     /// <summary> Which of the two faces it makes, as of when it last had one to make: its plug is the one in, or it is the one entered. </summary>
     public bool PeakGives;
+
+    /// <summary> How far each eye is shut for cum on it, eased (0 left, 1 right), and how fast that changes. </summary>
+    public readonly float[] CumEyeShown = new float[2], CumEyeVelocity = new float[2];
 }
 
 internal sealed partial class EnterState
@@ -147,6 +159,10 @@ internal sealed partial class LinkEngine
     private static ClimaxBody ClimaxOf(Member member)
     {
         var c = member.Climax;
+
+        // A press of Cum with no climax going on: its pulses swell the plug as a climax's do.
+        if (c.PulseStrength <= 0f && c.Level <= 0f && member.CumPress.PulseStrength > 0f)
+            (c.PulseStrength, c.PulseTau, c.PulseNumber, c.Gives) = (member.CumPress.PulseStrength, member.CumPress.PulseTau, member.CumPress.PulseNumber, true);
         var react = member.React;
         if (!member.Setup.Climax && react.ClimaxPart > 0f)
         {

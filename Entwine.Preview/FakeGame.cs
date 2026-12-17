@@ -157,8 +157,6 @@ internal sealed unsafe class FakeGame
         Part(nameof(Plugin.Hotkeys), new Entwine.Windows.Hotkeys(Plugin));
         Part(nameof(Plugin.Toys), new Entwine.Toys.ToyService(Plugin));
         Part(nameof(Plugin.Toasts), new ToastWindow());
-        Part(nameof(Plugin.Fluid), new Entwine.Fluid.FluidScene(Config.CumMost));
-        Part(nameof(Plugin.FluidDrawer), new Entwine.Fluid.FluidDrawer(Plugin));
 
         Part(nameof(Plugin.Intimate), new Entwine.Intimate.IntimateService(Plugin));
 
@@ -166,6 +164,10 @@ internal sealed unsafe class FakeGame
 
         Companions = new Entwine.Companions.CompanionService(Plugin);
         Part(nameof(Plugin.Companions), Companions);
+        var standIns = new Entwine.Cum.CumStandIns(new FakeStandInWorld(), new FakePenumbra(),
+            new Entwine.Cum.CumFiles(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "entwine-preview-cum"), _ => null), Deformer.Gate, _ => { });
+        Part(nameof(Plugin.StandIns), standIns);
+        Part(nameof(Plugin.Cum), new Entwine.Cum.CumService(Plugin, standIns, _ => 0f, () => new Vector3(float.NaN)));
 
         Pairing = new PairService(Config, Deformer, "preview")
         {

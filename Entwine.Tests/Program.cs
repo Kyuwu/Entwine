@@ -191,7 +191,12 @@ if (args.Contains("only"))
         case "selfacts": SelfActTests.Run(only); break;
         case "sound": SoundTests.Run(only); break;
         case "soundpack": SoundPackTests.Run(only); break;
-        case "fluidcamera": FluidCameraTests.Run(only); break;
+        case "cumfloor": CumFloorTests.Run(only); break;
+        case "cumsim": CumSimTests.Run(only); break;
+        case "cummouth": CumMouthTests.Run(only); break;
+        case "cumthin": CumThinTests.Run(only); break;
+        case "cumwire": CumWireTests.Run(only); break;
+        case "cumskeleton": CumSkeletonTests.Run(only); break;
         case "wiring": WiringTests.Run(only); break;
         case "relay": RelayTests.Run(only); break;
         case "penisshown": PenisShownTests.Run(only); break;
@@ -208,6 +213,8 @@ if (args.Contains("only"))
         case "mouthsteady": EnteringTests.RunMouthSteady(only); break;
         case "mouthsteadygame": EnteringTests.RunMouthSteadyGame(only); break;
         case "join": EnteringTests.RunJoin(only); break;
+        case "cummodel": CumModelTests.Run(only); break;
+        case "cumstandins": CumStandInTests.Run(only); break;
     }
 
     Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
