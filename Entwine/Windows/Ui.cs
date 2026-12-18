@@ -769,12 +769,12 @@ internal static class Ui
     /// <summary> Where the lit part of <see cref="RoleBar"/> is on its way to its place, and the frame it was drawn in last. </summary>
     private static (uint Id, float From, float Wide, int Frame) roleGlide;
 
-    /// <summary> A role's colour, by its place in <see cref="RoleBar"/>: giving is pink, receiving is blue, both is the purple they mix to, and just touching stays quiet. </summary>
+    /// <summary> A role's colour, by its place in <see cref="RoleBar"/>: giving is blue, receiving is pink, both is the purple they mix to, and just touching stays quiet. </summary>
     public static Vector4 RoleColour(int role) => role switch
     {
         0 => Vector4.Lerp(Theme.Muted, Theme.Text, 0.35f),
-        1 => Theme.Pink,
-        2 => Theme.Blue,
+        1 => Theme.Blue,
+        2 => Theme.Pink,
         _ => Vector4.Lerp(Theme.Blend(0.5f), Theme.Lilac, 0.6f),
     };
 
