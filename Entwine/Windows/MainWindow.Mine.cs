@@ -6,10 +6,10 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary> The My character tab: the parts of the character the user is playing, and one line on who gets them; or, picked at the top, those of a companion or a character set up by hand. </summary>
+/// <summary> The Body tab: what the character the user is playing does and its parts, its jiggle, face and speed, and one line on who gets them; or, opened with Edit, those of a companion or a character set up by hand. </summary>
 internal sealed partial class MainWindow
 {
-    private void DrawMineTab()
+    private void DrawBodyTab()
     {
         var deformer = plugin.Deformer;
         lock (deformer.Gate)
@@ -31,7 +31,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary> The Touch tab: how the user's character touches and may be touched; or the character picked at the top. </summary>
+    /// <summary> The Touch tab: how the user's character touches and may be touched; or the character opened with Edit. </summary>
     private void DrawTouchTab()
     {
         var deformer = plugin.Deformer;
@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary> The Intimate tab: intimate mode with the way to its menu, the pace and the climax, what the user's own body does while something is in it, then the sounds, the guide lines and the shortcuts. With another character picked at the top, only what its body does. </summary>
+    /// <summary> The Intimate tab: intimate mode with what it is doing and the way to its menu, cum, the sounds, and one More with the rest (the pace and the climax, each sound, what the user's own body does). With another character opened with Edit, only what its body does. </summary>
     private void DrawIntimateTab()
     {
         var deformer = plugin.Deformer;
@@ -68,16 +68,27 @@ internal sealed partial class MainWindow
             }
         }
 
-        intimate.DrawMode();
-        lock (deformer.Gate)
+        var (why, reason) = NearestWhy();
+        var fix = Together.FixedByMyRole(reason) ? "Change mine" : reason == WhyNotIn.NotWithThem ? "Change" : null;
+        if (intimate.DrawMode(why, fix, reason == WhyNotIn.NotWithThem ? "Who your hands and parts work with: General, in the settings." : "What you do: on Body."))
         {
-            intimate.DrawPace(parts, name);
-            if (name != null)
-                parts.DrawIntimate(name);
+            if (reason == WhyNotIn.NotWithThem)
+                plugin.OpenSettings(SettingsWindow.Page.General);
+            else
+                Show(Tab.Body);
         }
 
-        intimate.DrawRest();
+        intimate.DrawCum();
+        intimate.DrawSounds();
+        lock (deformer.Gate)
+        {
+            if (intimate.DrawMore(parts, name) && name != null)
+                parts.DrawIntimate(name);
+        }
     }
+
+    /// <summary> What the user's own body has for adults, for /entwine role and its keys. Call with the scene's lock held. </summary>
+    internal BodyHas BodyFor(string name) => parts.OwnBodyFor(name);
 
     /// <summary> The name of the character the user is playing; null, with a word on it, while not logged in. </summary>
     private string? LocalName()
@@ -104,110 +115,52 @@ internal sealed partial class MainWindow
         if (Ui.BeginCard("absent", Theme.Warn))
         {
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "You are not in the scene yet.");
-            const string label = "Add myself";
+            ImGui.TextColored(Theme.Muted, "You are not in it yet.");
+            const string label = TryAloneLabel;
             var full = deformer.Scene.Count >= Deformer.MaxMembers;
             ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(label, FontAwesomeIcon.Plus));
             ImGui.BeginDisabled(full);
             if (Ui.Button(label, FontAwesomeIcon.Plus, primary: !full, tooltip: full
-                    ? $"The scene is full ({Deformer.MaxMembers}). Take someone out on the Scene tab."
-                    : "Adds your character to the scene."))
-                deformer.Add(local);
+                    ? $"The scene is full ({Deformer.MaxMembers}). Take someone out on Overview."
+                    : TryAloneTip))
+                SetAlone(true, null);
             ImGui.EndDisabled();
         }
 
         Ui.EndCard();
     }
 
-    /// <summary> One line: who gets the user's setup, and what became of the last change to it. </summary>
+    /// <summary> Only when something is wrong with who gets the user's setup: nobody gets it, or the last change could not be sent yet. Nothing while all is well. </summary>
     private void DrawSharingCard()
     {
-        var scale = Theme.Scale;
-        var deformer = plugin.Deformer;
         var pairing = plugin.Pairing;
-
         var pairs = 0;
-        var nearby = 0;
         if (Config.PairingEnabled && pairing.Identity.Length > 0)
         {
             foreach (var link in Config.Links ?? [])
-            {
-                if (!link.IsFor(pairing.Identity))
-                    continue;
-
-                pairs++;
-                nearby += pairing.IsHere(link) ? 1 : 0;
-            }
+                pairs += link.IsFor(pairing.Identity) ? 1 : 0;
         }
 
         // A sync plugin that supports Entwine passes it on once it asked for it.
-        var throughPlugin = deformer.LastAskedForLocal != 0;
-        var shared = pairs > 0 || throughPlugin;
-        if (!Ui.BeginCard("sharing", shared ? Theme.Pink : null))
+        var shared = pairs > 0 || plugin.Deformer.LastAskedForLocal != 0;
+        var stuck = shared && SyncFeedback.Out(plugin, Environment.TickCount64).Stuck;
+        if (shared && !stuck)
+            return;
+
+        if (!Ui.BeginCard("sharing", stuck ? Theme.Warn : null))
         {
             Ui.EndCard();
             return;
         }
 
         var right = ImGui.GetContentRegionMax().X;
-        Ui.Icon(FontAwesomeIcon.ShareAlt, shared ? Theme.Pink : Theme.Faint);
-        ImGui.SameLine(0f, 7f * scale);
+        Ui.Icon(FontAwesomeIcon.ShareAlt, stuck ? Theme.Warn : Theme.Faint);
+        ImGui.SameLine(0f, 7f * Theme.Scale);
         ImGui.AlignTextToFramePadding();
-
-        if (!shared)
-        {
-            ImGui.TextColored(Theme.Muted, "Not shared with anyone");
-            const string label = "Set up";
-            ImGui.SameLine(right - Ui.ButtonWidth(label));
-            if (Ui.Button(label, tooltip: "Pair with a friend in Entwine. A sync plugin that supports Entwine shares it by itself."))
-                plugin.OpenSettings(SettingsWindow.Page.Pairs);
-            Ui.EndCard();
-            return;
-        }
-
-        ImGui.TextUnformatted("Shared with");
-        if (pairs > 0)
-        {
-            ImGui.SameLine(0f, 8f * scale);
-            var who = Words.Count(pairs, "pair");
-            Ui.Pill(who, nearby > 0 ? Theme.Pink : Theme.Muted);
-
-            if (ImGui.IsItemHovered())
-            {
-                Ui.Tooltip(nearby > 0
-                    ? $"Your setup goes to {who}. {nearby} nearby {(nearby == 1 ? "gets" : "get")} changes right away."
-                    : $"Your setup goes to {who}. None is nearby: it waits for when you meet.");
-            }
-        }
-
-        if (throughPlugin)
-        {
-            ImGui.SameLine(0f, (pairs > 0 ? 5f : 8f) * scale);
-            Ui.Pill("sync plugin", Theme.Pink);
-            if (ImGui.IsItemHovered())
-                Ui.Tooltip($"A sync plugin picked up your setup {Words.Ago(deformer.LastAskedForLocal)}.");
-        }
-
-        var gear = right - ImGui.GetFrameHeight();
-        var outgoing = SyncFeedback.Out(plugin, Environment.TickCount64);
-        var (note, colour) = outgoing.Stuck ? ("not sent yet", Theme.Warn)
-            : outgoing.Sending > 0 ? ("sending", Theme.Pink)
-            : outgoing.SentAt != 0 ? ($"sent {Words.Ago(outgoing.SentAt)}", Theme.Muted)
-            : (string.Empty, Theme.Muted);
-        if (note.Length > 0)
-        {
-            ImGui.SameLine(0f, 9f * scale);
-            if (ImGui.GetCursorPosX() + ImGui.CalcTextSize(note).X + 6f * scale <= gear)
-            {
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(colour, note);
-                if (outgoing.SentTip.Length > 0 && ImGui.IsItemHovered())
-                    Ui.Tooltip(outgoing.SentTip);
-            }
-        }
-
-        ImGui.SameLine(gear);
-        if (Ui.IconButton("sharing-settings", FontAwesomeIcon.Cog, "Who gets your setup."))
+        ImGui.TextColored(Theme.Muted, stuck ? "Your last change is not sent yet." : "Not shared with anyone");
+        var label = stuck ? "Pairs" : "Set up";
+        ImGui.SameLine(right - Ui.ButtonWidth(label));
+        if (Ui.Button(label, tooltip: stuck ? "Who gets your setup, and whether the pairing server can be reached." : "Pair with a friend in Entwine. A sync plugin that supports Entwine shares it by itself."))
             plugin.OpenSettings(SettingsWindow.Page.Pairs);
 
         Ui.EndCard();

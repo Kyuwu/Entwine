@@ -5,12 +5,8 @@ using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// The height of the floor under a point: rays down into the game's collision per 10 cm square and metre of height, the first cast from the middle of the
-/// square just above the top of that metre, and on from just under each surface it meets (up to three of them: a table top, then the floor under
-/// it), so what is kept depends only on the square and never on which point asked first. A point gets the highest surface not above it: one under a table
-/// gets the floor under the table. NaN where none is found. Clear it on a zone change.
-/// </summary>
+/// <summary> Finds the floor height under a point with rays into the game's collision, kept per 10 cm square.
+/// Under a table you get the floor below it. NaN when there is no floor. Clear it on a zone change. </summary>
 internal sealed class CumFloor
 {
     /// <summary> The square a ray stands for and the height band it is kept per, in metres. </summary>

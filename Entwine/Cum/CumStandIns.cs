@@ -48,11 +48,8 @@ internal sealed class StandInLook
     public readonly long[] WantedAt = new long[CumStandIns.MostPerLook];
 }
 
-/// <summary>
-/// The cum stand-ins: client characters drawn with the cum model, through a Penumbra collection of their own look. The
-/// render pass hands it this frame's poses (<see cref="Show"/>, then <see cref="Render"/>); <see cref="Tick"/> on the
-/// framework makes, checks and removes the stand-ins to match. Both run on the game's main thread.
-/// </summary>
+/// <summary> The hidden characters that draw the cum, each with our model through its own Penumbra collection.
+/// Tick makes, checks and removes them; Show and Render pose them each frame. </summary>
 internal sealed class CumStandIns : IDisposable
 {
     public const int MostStandIns = 6, MostPerLook = 3, MostLooks = 4;
@@ -81,6 +78,10 @@ internal sealed class CumStandIns : IDisposable
 
     /// <summary> A drawn stand-in is checked this many frames in. </summary>
     public const int CheckAfterFrames = 3;
+
+    /// <summary> How long a drawn stand-in may take to load its model before it counts as broken.
+    /// Redrawing sooner restarts the loading, and the cum then stayed invisible for a minute. </summary>
+    public const long LoadWithinMs = 3000;
 
     /// <summary> Redraws for a stand-in whose model is not right, before its look gives up for a minute. </summary>
     public const int MostRedraws = 2;
@@ -164,12 +165,8 @@ internal sealed class CumStandIns : IDisposable
 
     // ---- the render pass ----
 
-    /// <summary>
-    /// The look for a colour: its index for <see cref="CumStandInPose.Look"/>. A new colour takes a free look; with all
-    /// four in use it is drawn in the user's own look (or the first). Call it every frame for each pose: an index is good
-    /// only while its look is in use, and a look not asked for in 30 s is freed and may go to another colour. Allocates
-    /// nothing unless the colour takes a new look.
-    /// </summary>
+    /// <summary> The look number for a colour. Ask again every frame: after 30 s unused it goes to another colour.
+    /// With all four looks taken, the user's own look is used. </summary>
     public int Look(Vector3 colour, bool own = false)
     {
         var packed = CumFiles.Packed(colour);
@@ -307,10 +304,8 @@ internal sealed class CumStandIns : IDisposable
 
     // ---- the framework ----
 
-    /// <summary>
-    /// Starts the test: one stand-in of this colour 1 m in front of the user for 15 s. Says what it did, in words. Refused
-    /// unless <paramref name="adult"/> (<see cref="TestAllowed"/>); it also stops when a tick says it is no longer allowed.
-    /// </summary>
+    /// <summary> Shows a test stand-in 1 m in front of the user for 15 s, and returns what it did in words.
+    /// Needs adult content on, and stops when that is switched off. </summary>
     public string Test(Vector3 colour, bool adult)
     {
         if (!adult)
@@ -331,10 +326,8 @@ internal sealed class CumStandIns : IDisposable
     /// <summary> Whether the test may run: Entwine and adult content on, cum itself on or not. What the stand-ins are ticked with as allowed. </summary>
     public static bool TestAllowed(bool enabled, bool adult) => enabled && adult;
 
-    /// <summary>
-    /// Upkeep on the framework thread: <paramref name="on"/> is whether cum is shown on this screen at all (off after a cum error too),
-    /// <paramref name="allowed"/> whether the test may run (<see cref="TestAllowed"/>). The test runs while allowed, even with cum off.
-    /// </summary>
+    /// <summary> Makes, checks and removes stand-ins, on the game's main thread.
+    /// "on": cum is shown on this screen. "allowed": the test may run, even with cum off. </summary>
     public void Tick(bool on, bool allowed)
     {
         if (disposed)
@@ -510,10 +503,8 @@ internal sealed class CumStandIns : IDisposable
         return answers;
     }
 
-    /// <summary>
-    /// Every stand-in goes and every look waits for a new collection. Penumbra is asked to drop the old ones once it is
-    /// back (<paramref name="back"/>); while it is away they are kept, to be dropped then.
-    /// </summary>
+    /// <summary> Removes every stand-in, and every look waits for a new collection.
+    /// Old collections are deleted once Penumbra is back ("back"). </summary>
     private void ForgetCollections(string why, bool back)
     {
         RemoveAll(why);
@@ -751,6 +742,9 @@ internal sealed class CumStandIns : IDisposable
                     return;
                 }
 
+                if (Loading(seen) && now - standIn.StageAt < LoadWithinMs)
+                    return;
+
                 Check(standIn, look, seen, now);
                 return;
 
@@ -762,16 +756,34 @@ internal sealed class CumStandIns : IDisposable
                     if (shown.Body)
                         world.Hide(standIn);
                     standIn.Visible = false;
+                    standIn.Tries = 0;
                     log($"cum: stand-in #{standIn.Index} was redrawn from outside; drawn again");
                     Advance(standIn, StandInStage.Assigned, now);
                     return;
                 }
 
-                if (now - standIn.CheckedAt >= CheckEveryMs)
-                    Check(standIn, look, shown, now);
+                if (now - standIn.CheckedAt < CheckEveryMs)
+                    return;
+
+                if (Loading(shown))
+                {
+                    // Its model went and comes back: a redraw whose flags were gone before this saw them.
+                    standIn.Visible = false;
+                    standIn.Tries = 0;
+                    log($"cum: stand-in #{standIn.Index} is loading its model again");
+                    Advance(standIn, StandInStage.Drawing, now);
+                    return;
+                }
+
+                Check(standIn, look, shown, now);
                 return;
         }
     }
+
+    /// <summary> A body whose model is not there yet, or ours with none of its bones yet: not wrong, only not done. </summary>
+    private static bool Loading(in StandInSeen seen)
+        => seen.ModelChara == CumAsset.HostRow
+           && (string.IsNullOrEmpty(seen.ModelFile) || (seen.Bones == 0 && seen.ModelFile.EndsWith(CumFiles.ModelName, StringComparison.OrdinalIgnoreCase)));
 
     private static void Advance(StandIn standIn, StandInStage stage, long now)
     {
@@ -850,17 +862,15 @@ internal sealed class CumStandIns : IDisposable
             return;
         }
 
-        Fail(look, now, $"the model did not load: {standIn.LastError}; see Tools, Diagnostics");
+        Fail(look, now, $"the model did not load: {standIn.LastError}; see Help and fixes, Diagnostics");
         Remove(standIn, $"the model did not load after {MostRedraws} redraws");
     }
 
     /// <summary> Penumbra's answer when it does not know the collection (it was reloaded and forgot it). </summary>
     public const int CollectionMissing = 2;
 
-    /// <summary>
-    /// Penumbra would not give a stand-in its look's collection. It forgot the collection: the look is made anew (<see cref="Renew"/>). Any other answer is
-    /// about this one object: it goes, and the look waits a minute with the answer as its problem, its collection and other stand-ins kept.
-    /// </summary>
+    /// <summary> Penumbra refused to give a stand-in its collection. If it forgot the collection, make a new one.
+    /// Otherwise only this stand-in goes, and its look waits a minute. </summary>
     private void Refused(StandIn standIn, StandInLook look, int answer, long now)
     {
         if (answer == CollectionMissing)
@@ -873,10 +883,8 @@ internal sealed class CumStandIns : IDisposable
         Fail(look, now, standIn.LastError);
     }
 
-    /// <summary>
-    /// Penumbra forgot a look's collection: the look's stand-ins go and its collection is dropped. The first time since a stand-in of it was drawn, a new
-    /// one is made at once; after that the look waits a minute. A look already waiting out a failure only loses its stand-ins: the wait stays.
-    /// </summary>
+    /// <summary> Penumbra forgot a look's collection: remove its stand-ins and make a new collection.
+    /// If that happens again before anything was drawn, the look waits a minute. </summary>
     private void Renew(int l, long now, string why)
     {
         var look = looks[l];
@@ -897,10 +905,8 @@ internal sealed class CumStandIns : IDisposable
         log($"cum: look {look.Key}: {why}; a new collection is made");
     }
 
-    /// <summary>
-    /// Penumbra could not be asked: the look's stand-ins go (none is left on a collection about to be dropped), the look forgets its collection and waits
-    /// a minute, and Penumbra is asked again on the next tick.
-    /// </summary>
+    /// <summary> Penumbra did not answer: remove the look's stand-ins and its collection, and wait a minute.
+    /// Penumbra is asked again on the next tick. </summary>
     private void PenumbraThrew(StandIn standIn, StandInLook look, long now, Exception e)
     {
         standIn.LastError = $"Penumbra could not be asked: {e.GetType().Name}: {e.Message}";

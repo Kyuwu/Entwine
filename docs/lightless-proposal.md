@@ -65,9 +65,11 @@ Things that should make it easy to host:
 
 ## What it would take in Lightless
 
-I read `DESIGN.md` and the integration code on `master` (3.3.0.0). As far as I can tell this is a new
-integration and no change to the core. The sketches below follow `HonorificIntegration` and
-`IpcCallerHonorific`; they are not compiled against your tree.
+This is written. I have it on a branch, `choco/entwine-integration`, in LightlessClient and in LightlessAPI,
+cut from `dev-next2` (1f70b69f) and `gateways2` (9e45b9e). It is a new integration and no change to the core:
+two new files, and about thirty changed lines in six others. It follows `HonorificIntegration` and
+`IpcCallerHonorific`. The client compiles with it; it has not run against a live pair yet. The code below is
+what is on the branch, shortened.
 
 ### LightlessAPI
 
@@ -79,9 +81,18 @@ Entwine = 1 << 9,          // and added to VisualMask
 public string EntwineData { get; set; } = string.Empty;
 ```
 
-`CharacterData` is keyed by property name, so clients without the field should simply not see it. I have not
-read the server; I assume it only needs to be built against the updated API so that it relays the field.
-Please correct me if it validates or rebuilds the DTO somewhere.
+`CharacterData` is keyed by property name, so a client built before this simply does not see the field, and
+one built after it reads an empty setup from an older client. I checked both directions with MessagePack
+3.1.12.
+
+The server, as I read `LightlessHub.Push.cs` on `master`:
+
+- `UserPushData` hands the whole `CharacterData` on. The server therefore has to be built against the updated
+  API, or the field is dropped on that route.
+- `PairPushVisualSingle` and `PairPushVisualDelta` hand entries on with their type as a number, so a change on
+  its own already passes through a server built on the old API.
+- I found nothing that would have to validate this field. Please correct me if the DTO is checked or rebuilt
+  somewhere else.
 
 ### LightlessClient
 
@@ -125,14 +136,18 @@ public sealed class IpcCallerEntwine : IpcServiceBase, IEntwineCharacterIpc
     }
 
     // Empty is a complete answer here: the player shares nothing.
+    // Bounded() turns anything over 40 000 characters into an empty setup, so nothing longer is ever sent.
     ValueTask<string> IEntwineCharacterIpc.CaptureSetupAsync(CancellationToken cancellationToken)
-        => new(CaptureAuthoritativeAsync(_dalamudUtil, () => _getLocalSetup.InvokeFunc(), cancellationToken));
+        => new(CaptureAuthoritativeAsync(_dalamudUtil, () => Bounded(_getLocalSetup.InvokeFunc()), cancellationToken));
 
     bool IEntwineCharacterIpc.TryApplyOnFrameworkThread(int objectIndex, string setup)
         => CallIpcOr(() =>
         {
             _dalamudUtil.EnsureIsOnFramework();
-            _setSetup.InvokeAction(objectIndex, setup);     // an empty string clears
+            if (string.IsNullOrEmpty(setup) || setup.Length > MaxSetupLength)
+                _clearSetup.InvokeAction(objectIndex);
+            else
+                _setSetup.InvokeAction(objectIndex, setup);
             return true;
         }, false, "Could not apply Entwine data for object index {objectIndex}", objectIndex);
 
@@ -186,9 +201,12 @@ And the wiring:
 
 - `Services/Mediator/Messages.cs`: `public record EntwineSetupMessage(string NewSetup) : MessageBase;`
 - `SyncIntegrationServiceCollectionExtensions`: one `AddIntegration<EntwineIntegration, IpcCallerEntwine, IEntwineCharacterIpc>` line.
-- `IntegrationRegistry`: add to `SchemaFields`, `CaptureIntegrations`, `AfterPenumbraManipulation` and
+- `IntegrationRegistry`: added to `SchemaFields`, `CaptureIntegrations`, `AfterPenumbraManipulation` and
   `PluginStateCleanups`. Order among the others does not matter to Entwine.
-- `IpcManager`: the caller as a property, if you want it in the plugin status list.
+- `CharaDataFileHandler.ProjectPlayerData`: the field is emptied, like Pulsar's, so saved character data never
+  carries a setup.
+- `SettingsUi`: one row in the optional plugin list, shown only to users who have Entwine installed. It is
+  looked up through `IpcManager.FindService`, like Intoner, so `IpcManager` itself is untouched.
 
 ## Privacy and consent
 
@@ -230,8 +248,8 @@ A received setup is untrusted input, and Entwine treats it that way.
 
 1. Is an 18+ plugin something you are willing to integrate at all? If not, I would rather know before
    building anything on your side.
-2. Does the server need more than a rebuild against the new API?
+2. As far as I can see the server only needs a rebuild against the updated API. Is that right?
 3. Do you want a Lightless-side switch or pair permission for this field?
-4. Would you prefer the pull requests against `master` or a development branch?
+4. The branch is cut from `dev-next2`. Is that the right base for the pull requests?
 
 Thank you for reading, and for Lightless.

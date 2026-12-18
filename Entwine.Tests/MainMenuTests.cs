@@ -4,36 +4,54 @@ using Entwine.Windows;
 
 namespace Entwine.Tests;
 
-/// <summary> The main window's tabs: which show, in which order, after the user's own choices. </summary>
+/// <summary> The main window's tabs: which show, in which order, after the user's own choices, and what becomes of the names they had before. </summary>
 internal static class MainMenuTests
 {
     public static void Run(T t)
     {
-        var usual = new[] { MainItem.Scene, MainItem.Companions, MainItem.Mine, MainItem.Touch, MainItem.Intimate };
-        t.Check("main menu: nothing chosen shows the five usual tabs, in the usual order", MainMenu.Shown(null, null, adult: true).SequenceEqual(usual));
-        t.Check("main menu: without adult content there is no Intimate tab", MainMenu.Shown(null, null, adult: false).SequenceEqual(usual[..4]));
+        var usual = new[] { MainItem.Overview, MainItem.Touch, MainItem.Body, MainItem.Intimate, MainItem.Companions };
+        t.Check("main menu: nothing chosen shows the five usual tabs, in the usual order: Overview, Touch, Body, Intimate, Companions", MainMenu.Shown(null, null, adult: true).SequenceEqual(usual));
+        t.Check("main menu: without adult content there is no Intimate tab", MainMenu.Shown(null, null, adult: false).SequenceEqual(usual.Where(item => item != MainItem.Intimate)));
         t.Check("main menu: the pages of the settings are off until switched on", MainMenu.All.Count(entry => entry.OnByDefault) == 5);
+        t.Check("main menu: the first tab is called Overview, and Body is Body", MainMenu.Label(MainItem.Overview) == "Overview" && MainMenu.Label(MainItem.Body) == "Body");
 
         var chosen = new Dictionary<string, bool> { ["Companions"] = false, ["Pairs"] = true, ["Toys"] = true };
         var shown = MainMenu.Shown(null, chosen, adult: false);
         t.Check("main menu: a tab switched off goes, a page switched on comes, Toys still needs adult content",
             !shown.Contains(MainItem.Companions) && shown.Contains(MainItem.Pairs) && !shown.Contains(MainItem.Toys));
 
-        var moved = MainMenu.Moved(null, MainItem.Touch, -1);
-        t.Check("main menu: moving Touch up puts it before My character", MainMenu.Order(moved).IndexOf(MainItem.Touch) == 2 && MainMenu.Order(moved).IndexOf(MainItem.Mine) == 3);
-        t.Check("main menu: moving the first one up leaves the order as it was", MainMenu.Moved(null, MainItem.Scene, -1).SequenceEqual(MainMenu.Order(null).Select(i => i.ToString())));
+        var moved = MainMenu.Moved(null, MainItem.Body, -1);
+        t.Check("main menu: moving Body up puts it before Touch", MainMenu.Order(moved).IndexOf(MainItem.Body) == 1 && MainMenu.Order(moved).IndexOf(MainItem.Touch) == 2);
+        t.Check("main menu: moving the first one up leaves the order as it was", MainMenu.Moved(null, MainItem.Overview, -1).SequenceEqual(MainMenu.Order(null).Select(i => i.ToString())));
 
-        var odd = new List<string> { "Touch", "Nonsense", "Touch", "Scene" };
+        var odd = new List<string> { "Touch", "Nonsense", "Touch", "Overview", "3" };
         var order = MainMenu.Order(odd);
-        t.Check("main menu: a saved order with unknown or doubled names still has every tab once", order.Count == MainMenu.All.Length && order.Distinct().Count() == order.Count && order[0] == MainItem.Touch && order[1] == MainItem.Scene);
+        t.Check("main menu: a saved order with unknown, doubled or numbered names still has every tab once", order.Count == MainMenu.All.Length && order.Distinct().Count() == order.Count && order[0] == MainItem.Touch && order[1] == MainItem.Overview);
+
+        // Saved before the tabs were renamed: Scene is Overview now, Mine is Body, and every tab is still there.
+        var before = new List<string> { "Scene", "Companions", "Mine", "Touch", "Intimate", "Pairs", "Toys", "Keys", "Tools", "General" };
+        var kept = MainMenu.Order(before);
+        t.Check($"main menu: an order saved before keeps its order under the new names ({string.Join(", ", kept)})",
+            kept.SequenceEqual([MainItem.Overview, MainItem.Companions, MainItem.Body, MainItem.Touch, MainItem.Intimate, MainItem.Pairs, MainItem.Toys, MainItem.Keys, MainItem.Tools, MainItem.General]));
+        var oldOff = new Dictionary<string, bool> { ["Scene"] = false, ["Mine"] = true, ["Pairs"] = true };
+        t.Check("main menu: tabs switched on or off before, under their old names, stay so",
+            !MainMenu.IsOn(oldOff, MainItem.Overview) && MainMenu.IsOn(oldOff, MainItem.Body) && MainMenu.IsOn(oldOff, MainItem.Pairs)
+            && MainMenu.Shown(before, oldOff, adult: true).SequenceEqual([MainItem.Companions, MainItem.Body, MainItem.Touch, MainItem.Intimate, MainItem.Pairs]));
+        var nobodyLost = MainMenu.Shown(before, null, adult: true);
+        t.Check("main menu: nobody loses a tab: an old order with nothing switched shows the same five", nobodyLost.Count == 5 && usual.All(nobodyLost.Contains));
+        var switched = MainMenu.Switched(oldOff, MainItem.Overview, true);
+        t.Check("main menu: switching a tab saves it under its new name and lets the old one go",
+            switched.TryGetValue("Overview", out var on) && on && !switched.ContainsKey("Scene") && switched["Mine"] && MainMenu.IsOn(switched, MainItem.Overview));
+        t.Check("main menu: moving a tab saves the order under the new names",
+            MainMenu.Moved(before, MainItem.Touch, -1) is var saved && !saved.Contains("Scene") && !saved.Contains("Mine") && saved.Contains("Overview") && saved.Contains("Body"));
 
         var allOff = MainMenu.All.ToDictionary(entry => entry.Item.ToString(), _ => false);
-        t.Check("main menu: with everything off the Scene tab still shows", MainMenu.Shown(null, allOff, adult: true).SequenceEqual([MainItem.Scene]));
+        t.Check("main menu: with everything off the Overview tab still shows", MainMenu.Shown(null, allOff, adult: true).SequenceEqual([MainItem.Overview]));
 
-        var onlyScene = new Dictionary<string, bool> { ["Companions"] = false, ["Mine"] = false, ["Touch"] = false, ["Intimate"] = false };
+        var onlyOverview = new Dictionary<string, bool> { ["Companions"] = false, ["Body"] = false, ["Touch"] = false, ["Intimate"] = false };
         t.Check("main menu: the last tab shown cannot be switched off",
-            !MainMenu.CanSwitchOff(null, onlyScene, adult: true, MainItem.Scene) && MainMenu.CanSwitchOff(null, null, adult: true, MainItem.Scene));
+            !MainMenu.CanSwitchOff(null, onlyOverview, adult: true, MainItem.Overview) && MainMenu.CanSwitchOff(null, null, adult: true, MainItem.Overview));
         t.Check("main menu: Intimate left alone without adult content does not count as shown",
-            !MainMenu.CanSwitchOff(null, new Dictionary<string, bool> { ["Companions"] = false, ["Mine"] = false, ["Touch"] = false }, adult: false, MainItem.Scene));
+            !MainMenu.CanSwitchOff(null, new Dictionary<string, bool> { ["Companions"] = false, ["Body"] = false, ["Touch"] = false }, adult: false, MainItem.Overview));
     }
 }

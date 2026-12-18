@@ -10,10 +10,8 @@ using ModelChara = Lumina.Excel.Sheets.ModelChara;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The cum stand-in's skeleton file: Havok's tagfile read and written back byte for byte, the host's skeleton from the game, and the
-/// built file with its 256 cum bones. A made-up skeleton is checked always; the game's own files where the game is on this computer.
-/// </summary>
+/// <summary> Checks the stand-in's skeleton file: read and written back byte for byte, with the 256 cum bones added.
+/// Uses the game's own files too when the game is installed. </summary>
 internal static class CumSkeletonTests
 {
     public static void Run(T t)

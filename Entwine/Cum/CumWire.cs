@@ -20,16 +20,12 @@ internal enum CumWhat : byte
     PushMouth = 4,
 }
 
-/// <summary>
-/// One cum record as it goes into a pair's live box: the last thing that happened (its number, how long ago, its seed and what it was) and how many times the
-/// sender cleaned themselves. The number and the clean count go round from 255 to 1; 0 is nothing yet.
-/// </summary>
+/// <summary> One cum record sent to a pair: what happened last, when, its seed, and how often they cleaned.
+/// Both counters go from 255 back to 1; 0 means nothing yet. </summary>
 internal readonly record struct CumNews(byte Serial, int MsAgo, byte Seed, CumWhat What, byte Cleans);
 
-/// <summary>
-/// The bytes of the cum record (kind 19) in a pair's live box: 4 to 11 as below, the rest 0. Older plugins skip kinds they do not know, so it reaches only
-/// those that read it.
-/// </summary>
+/// <summary> Reads and writes the cum record (kind 19) in a pair's live box; bytes 4 to 11 are used.
+/// Older plugins skip kinds they do not know. </summary>
 internal static class CumWire
 {
     public const byte Kind = 19, Version = 1;
@@ -77,10 +73,8 @@ internal static class CumWire
         _ => -1,
     };
 
-    /// <summary>
-    /// The news as it goes out with a clean: a spat mouth's record is read by no plugin from before it, so neither would its clean be; it goes on as the
-    /// climax's seed (<paramref name="climaxSeed"/>) under the same serial, which those plugins read (and the clean with it) and newer ones already have.
-    /// </summary>
+    /// <summary> The record to send with a clean. Older plugins cannot read a spit, so they would miss the clean too;
+    /// a spit is sent as the climax's seed instead, with the same number. </summary>
     public static CumNews Cleaned(CumNews news, byte climaxSeed)
         => news.What == CumWhat.PushMouth ? news with { What = CumWhat.ClimaxSeed, Seed = climaxSeed } : news;
 

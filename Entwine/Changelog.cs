@@ -10,6 +10,10 @@ namespace Entwine;
 internal sealed class ChangelogSection
 {
     public string Title { get; set; } = string.Empty;
+
+    /// <summary> Only for adult content: hidden while it is off. </summary>
+    public bool Adult { get; set; }
+
     public List<string> Items { get; set; } = [];
 }
 
@@ -25,10 +29,47 @@ internal sealed class ChangelogVersion
     /// <summary> A few words that sum it up, short enough for one line beside the number and the date. </summary>
     public string Tagline { get; set; } = string.Empty;
 
+    /// <summary> The tagline with nothing for adults in it, shown while adult content is off; empty when the tagline is fine as it is. </summary>
+    public string? SafeTagline { get; set; }
+
     /// <summary> For a small release: one paragraph instead of sections. </summary>
     public string? Message { get; set; }
 
     public List<ChangelogSection>? Sections { get; set; }
+
+    /// <summary> The tagline to show, with or without adult content. </summary>
+    public string TaglineFor(bool adult) => adult || string.IsNullOrWhiteSpace(SafeTagline) ? Tagline : SafeTagline;
+
+    /// <summary> True when something of it shows while adult content is off: a message, or a section not marked adult. </summary>
+    public bool ShowsWithoutAdult()
+    {
+        if (!string.IsNullOrWhiteSpace(Message))
+            return true;
+
+        foreach (var section in Sections ?? [])
+        {
+            if (!section.Adult && section.Items.Count > 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary> How many points are hidden while adult content is off: those in adult sections. </summary>
+    public int AdultCount()
+    {
+        if (Sections == null)
+            return 0;
+
+        var count = 0;
+        foreach (var section in Sections)
+        {
+            if (section.Adult)
+                count += section.Items.Count;
+        }
+
+        return count;
+    }
 }
 
 /// <summary> What is new in each version of Entwine, for the "What's new" window. </summary>
@@ -133,8 +174,9 @@ internal static class Changelog
         return count;
     }
 
-    /// <summary> True when the window has something to show by itself: the plugin running now is newer than the one whose changes the user last looked at. </summary>
-    public static bool Due(IReadOnlyList<ChangelogVersion> all, string? lastSeen, string? running)
+    /// <summary> True when the What's new window should open by itself: this version is newer than the last one looked at.
+    /// Without adult content, only versions with something to show count. </summary>
+    public static bool Due(IReadOnlyList<ChangelogVersion> all, string? lastSeen, string? running, bool adult)
     {
         if (!TryNumber(running, out _))
             return false;
@@ -142,6 +184,21 @@ internal static class Changelog
         if (TryNumber(lastSeen, out _) && !IsNewer(running, lastSeen))
             return false;
 
-        return Unseen(all, lastSeen) > 0;
+        if (adult)
+            return Unseen(all, lastSeen) > 0;
+
+        if (all.Count == 0)
+            return false;
+
+        if (!TryNumber(lastSeen, out _))
+            return all[0].ShowsWithoutAdult();
+
+        foreach (var version in all)
+        {
+            if (IsNewer(version.Number, lastSeen) && version.ShowsWithoutAdult())
+                return true;
+        }
+
+        return false;
     }
 }

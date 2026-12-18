@@ -52,6 +52,9 @@ internal static class ShareCode
 
         if (setup.MouthFace)
             node.AsObject().Remove(nameof(CharacterSetup.MouthFace));
+        // A role not chosen yet is left out: an older Entwine has no roles and reads the same either way.
+        if (setup.Role == PlayRole.Unset)
+            node.AsObject().Remove(nameof(CharacterSetup.Role));
         if (setup.Cum == null)
             node.AsObject().Remove(nameof(CharacterSetup.Cum));
         if (!setup.MouthLean)
@@ -81,6 +84,8 @@ internal static class ShareCode
             Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }).ConvertAll(h => adult || !h.PinAdult ? h : WithoutPin(h)),
             Spots = OfferedSpots(setup, adult),
             Adult = adult,
+            // What the player does goes only with adult content on; an older Entwine skips it.
+            Role = adult ? setup.Role : PlayRole.Unset,
             Hugs = setup.Hugs,
             Holding = setup.Holding,
             HugArms = setup.HugArms,

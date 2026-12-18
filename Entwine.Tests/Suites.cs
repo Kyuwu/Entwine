@@ -72,6 +72,7 @@ internal static class Suites
         new("ShareTests", ShareTests.Run, 3, Waiting),
         new("PairTests", PairTests.Run, 4, Waiting),
         new("TreeTests", TreeTests.Run, 5, Waiting),
+        new("RoleTests", RoleTests.Run, 5, Waiting),
         new("PairingTests", PairingTests.Run, 6, Waiting),
         new("AutoPairTests", AutoPairTests.Run, 6, Waiting),
         new("PairLiveTests", PairLiveTests.Run, 6, Waiting),
@@ -92,6 +93,7 @@ internal static class Suites
         new("BenchChecks", BenchChecks.Run, 10, Wrists),
         new("ChangelogTests", ChangelogTests.Run, 11, Waiting),
         new("MainMenuTests", MainMenuTests.Run, 11, Waiting),
+        new("TogetherTests", TogetherTests.Run, 11, Waiting),
         new("WiringTests", WiringTests.Run, 11, Waiting),
         new("AroundTests", AroundTests.Run, 12, Waiting),
         new("IntimateModeTests", IntimateModeTests.Run, 13, Wrists),
@@ -116,6 +118,7 @@ internal static class Suites
         new("EnteringTests.RunFaces", EnteringTests.RunFaces, 3, Rest),
         new("EnteringTests.RunSway", EnteringTests.RunSway, 3, Rest),
         new("PaceTests", PaceTests.Run, 13, Waiting),
+        new("PaceHoldTests", PaceHoldTests.Run, 13, Waiting),
         new("CueTests", CueTests.Run, 13, Waiting),
         new("ClimaxPlanTests", ClimaxPlanTests.Run, 13, Waiting),
 

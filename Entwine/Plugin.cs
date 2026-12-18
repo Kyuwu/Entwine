@@ -186,13 +186,14 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} touch - Lets you pet and hold without a key (again to stop)\n"
                           + $"    {CommandName} feet - Clicks pet and hold with your feet (again for your hands)\n"
                           + $"    {CommandName} part <name> - Turns one of your parts on or off\n"
+                          + $"    {CommandName} role give|receive|both|touch - What you do (18+)\n"
                           + $"    {CommandName} wheel - Opens the companions' emote wheel\n"
                           + $"    {CommandName} sync [name] - Puts their animation in step with yours\n"
                           + $"    {CommandName} lineup [name] - Draws them onto your spot, or lets go\n"
                           + $"    {CommandName} lineup reset [name] - Clears the line-up nudges\n"
                           + $"    {CommandName} toys stop - Stops every toy and turns the toy link off\n"
                           + $"    {CommandName} intimate - Opens the intimate menu (18+)\n"
-                          + $"    {CommandName} intimate off - Leaves intimate mode\n"
+                          + $"    {CommandName} intimate off - Ends the round for both of you\n"
                           + $"    {CommandName} climax|faster|slower|again - As in the intimate menu\n"
                           + $"    {CommandName} cum - Your penis cums now (18+, cum on)\n"
                           + $"    {CommandName} cum push - Pushes out the cum that fills you\n"
@@ -324,7 +325,7 @@ public sealed class Plugin : IDalamudPlugin
         if (updates < int.MaxValue)
             updates++;
 
-        Tracker.OnFrameworkUpdate(framework);
+        Tracker.OnFrameworkUpdate();
         Companions.Tick();
         StandIns.Tick(Cum.On, Entwine.Cum.CumStandIns.TestAllowed(Configuration.Enabled, Configuration.AdultContent));
         Sounds.Tick((float)framework.UpdateDelta.TotalSeconds);
@@ -510,6 +511,12 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        if (first == "role")
+        {
+            SetRole(words.Length > 1 ? words[1].Trim() : string.Empty, inChat: true);
+            return;
+        }
+
         if (first is "cum" or "clean" && Configuration.AdultContent)
         {
             var rest = words.Length > 1 ? words[1].Trim().ToLowerInvariant() : string.Empty;
@@ -590,7 +597,7 @@ public sealed class Plugin : IDalamudPlugin
                         Chat.Print("[Entwine] Intimate mode will start again by itself.");
                         break;
                     case IntimateService.MenuAsked.NotOn:
-                        Chat.Print("[Entwine] Intimate mode is on and waiting: it starts by itself once a penis goes in. Its menu opens then.");
+                        Chat.Print("[Entwine] Intimate mode is on and waiting: it starts by itself once something goes in. Its menu opens then.");
                         break;
                 }
 
@@ -650,7 +657,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             foreach (var candidate in Windows.Hotkeys.Parts(Configuration.AdultContent))
             {
-                if (string.Equals(candidate.Label, which, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(candidate.Label, which, StringComparison.OrdinalIgnoreCase) || string.Equals(Windows.Hotkeys.PartLabel(candidate), which, StringComparison.OrdinalIgnoreCase))
                     template = candidate;
             }
         }
@@ -667,22 +674,69 @@ public sealed class Plugin : IDalamudPlugin
         else
         {
             bool on;
+            PlayRole was, now;
             lock (Deformer.Gate)
             {
                 var setup = Configuration.SetupFor(local);
                 on = !PartTemplates.IsOn(setup, template.Id);
-                PartTemplates.Set(setup, template.Id, on);
+                was = setup.Role;
+                PartTemplates.Switch(setup, template.Id, on);
+                now = setup.Role;
             }
 
             Configuration.Save();
-            FileLog.Write($"part {template.Label} {(on ? "on" : "off")} by key or command");
-            (title, words) = (template.Label, on ? "On." : "Off.");
+            FileLog.Write($"part {template.Label} {(on ? "on" : "off")} by key or command{(now != was ? $", what I do widened to {PlayRoles.Name(now)}" : string.Empty)}");
+
+            // Switching on a part the role left out widens the role: said, so it is no surprise.
+            (title, words) = (Windows.Hotkeys.PartLabel(template), !on ? "Off." : now != was ? $"On. What I do is {PlayRoles.Name(now)} now." : "On.");
         }
 
         if (inChat)
             Chat.Print($"[Entwine] {title}: {words}");
         else
             Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(2));
+    }
+
+    /// <summary> What the user's character does, from /entwine role and its keys: touch, give, receive or both. Sent to pairs at once, as a pick on Body is. </summary>
+    internal void SetRole(string which, bool inChat)
+    {
+        PlayRole? role = which.Trim().ToLowerInvariant() switch
+        {
+            "touch" or "just touch" => PlayRole.Touch,
+            "give" or "i give" or "gives" => PlayRole.Give,
+            "receive" or "i receive" or "receives" => PlayRole.Receive,
+            "both" => PlayRole.Both,
+            _ => null,
+        };
+
+        var local = ObjectTable.LocalPlayer?.Name.TextValue ?? string.Empty;
+        string words;
+        if (!Configuration.AdultContent)
+        {
+            words = "switch adult content on first, in Settings, General.";
+        }
+        else if (role is not { } picked)
+        {
+            words = "add touch, give, receive or both, as in /entwine role give.";
+        }
+        else if (local.Length == 0)
+        {
+            words = "log in to a character first.";
+        }
+        else
+        {
+            lock (Deformer.Gate)
+                PlayRoles.Pick(Configuration.SetupFor(local), picked, mainWindow.BodyFor(local));
+            Configuration.Save();
+            Deformer.Refresh();
+            FileLog.Write($"what I do: {PlayRoles.Name(picked)} by key or command");
+            words = $"{PlayRoles.Name(picked)}. Your pairs get it now.";
+        }
+
+        if (inChat)
+            Chat.Print($"[Entwine] What I do: {words}");
+        else
+            Toasts.Say("What I do", char.ToUpperInvariant(words[0]) + words[1..], ToastKind.Info, TimeSpan.FromSeconds(3));
     }
 
     /// <summary> The face the user's character keeps on, from /entwine face. </summary>
@@ -762,6 +816,12 @@ public sealed class Plugin : IDalamudPlugin
     internal void OpenSettings(SettingsWindow.Page page = SettingsWindow.Page.General)
         => settingsWindow.Show(page);
 
-    /// <summary> Opens My character on another character's parts: this one, or the first there is. </summary>
+    /// <summary> Opens Body on another character's parts: this one, or the first there is. </summary>
     internal void OpenCharacter(string? name) => mainWindow.ShowCharacter(name);
+
+    /// <summary> Brings one of the main window's tabs to the front. </summary>
+    internal void OpenMain(MainWindow.Tab tab) => mainWindow?.Show(tab);
+
+    /// <summary> Opens Settings, Help and fixes on the backup of one character's setup. </summary>
+    internal void OpenSetupTools(string name) => settingsWindow?.ShowSetupTools(name);
 }

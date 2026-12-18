@@ -3,21 +3,15 @@ using System.IO;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// The stand-in's skeleton: the host monster's own bones, unchanged and in their order so its idle still fits, then 256 bones
-/// j_cum_000 to j_cum_255, each a child of the host's root bone, resting where the model's own space has nothing (no move, no
-/// turn, scale 1): the cum model is made for that. The plugin poses those bones every frame; each piece hangs on one of them.
-/// The skeleton's animation layers (the header's hpla part) stay as the host has them, so the cum bones are in no layer.
-/// </summary>
+/// <summary> Builds the stand-in's skeleton: the borrowed monster's own bones, then our 256 cum bones.
+/// The plugin moves the cum bones itself, every frame. </summary>
 internal static class CumSkeleton
 {
     public const int Count = 256;
     public const string Prefix = "j_cum_";
 
-    /// <summary>
-    /// The cum bones are put in none of the host's animation layers: no animation of the host moves them, and every frame the
-    /// plugin writes all 256 anyway. The header with its layers is kept byte for byte.
-    /// </summary>
+    /// <summary> Always false: the cum bones are in none of the monster's animation layers,
+    /// so no animation moves them. The checks test for it. </summary>
     public const bool InLayers = false;
 
     /// <summary> j_cum_000 to j_cum_255, made once. </summary>

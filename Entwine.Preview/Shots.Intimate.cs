@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
@@ -51,7 +52,7 @@ internal static partial class Shots
         foreach (var (file, _, view) in moments)
             Compose(file, alone, 1f, null, new Placed(new IntimateWindow(view, () => true), menuAt, Look: Palette.Intimate));
 
-        var cell = new Vector2(360, 380);
+        var cell = new Vector2(360, 420);
         var sheet = new Placed[moments.Length];
         for (var i = 0; i < moments.Length; i++)
         {
@@ -92,12 +93,12 @@ internal static partial class Shots
         var settings = new SettingsWindow(game.Plugin);
 
         Theme.Snap(Palette.Intimate);
-        main.Show(MainWindow.Tab.Scene);
+        main.Show(MainWindow.Tab.Overview);
         Shoot("intimate-look-main", main, new Vector2(470, 660));
 
         main.Show(MainWindow.Tab.Touch);
         Shoot("intimate-look-touch", main, new Vector2(470, 1100));
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Body);
         Shoot("intimate-look-mine", main, new Vector2(470, 760));
 
         SetPage(settings, SettingsWindow.Page.General, "Brio Two");
@@ -114,9 +115,9 @@ internal static partial class Shots
         Theme.Snap(true);
         Theme.Snap(Palette.Entwine);
 
-        main.Show(MainWindow.Tab.Scene);
+        main.Show(MainWindow.Tab.Overview);
         var second = new MainWindow(game.Plugin) { WindowName = "Entwine##EntwineMainSecond" };
-        second.Show(MainWindow.Tab.Scene);
+        second.Show(MainWindow.Tab.Overview);
         var mainSize = new Vector2(470, 660);
         Compose("look-side-by-side-main", new Vector2(20 + 470 + 30 + 470 + 20, 44 + 660 + 20), 1f, list =>
         {
@@ -133,7 +134,7 @@ internal static partial class Shots
         {
             var at = steps[i];
             var window = new MainWindow(game.Plugin) { WindowName = $"Entwine##EntwineMainFade{i}" };
-            window.Show(MainWindow.Tab.Scene);
+            window.Show(MainWindow.Tab.Overview);
             strip[i] = new Placed(window, new Vector2(20 + i * (small.X + 16), 44), small, Before: () => FadeTo(at));
         }
 
@@ -159,8 +160,8 @@ internal static partial class Shots
     }
 
     /// <summary> The rows only intimate mode brings, by where they are. </summary>
-    private static readonly string[] CardRows = ["My climax", "Climax face"];
-    private static readonly string[] PageRows = ["Rock when still", "Build-up", "Climax by itself", "Sounds", "Volume", "Plap sounds", "Mouth sounds", "Climax sounds"];
+    private static readonly string[] CardRows = ["My climax"];
+    private static readonly string[] PageRows = [IntimatePanel.RockRow, IntimatePanel.LeadUpRow, "Climax by itself", "Sounds", "Volume", "Plap sounds", "Mouth sounds", "Climax sounds"];
     private const string KeyRow = "Intimate menu";
 
     /// <summary> The switch and the two climax rows on the user's own Intimate card, the Intimate page of the settings, and the menu's key on the Keys page. </summary>
@@ -217,28 +218,41 @@ internal static partial class Shots
         }
 
         var tabOf = typeof(MainWindow).GetField("tab", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var panel = typeof(MainWindow).GetField("intimate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(main)!;
+        var moreOf = typeof(IntimatePanel).GetField("more", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         main.Show(MainWindow.Tab.Intimate);
         var touch = Rows(main);
-        Check("the Intimate tab has the body's two climax rows, and the eight rows that were a page of the settings: rocking, the climax and the sounds",
-            Array.TrueForAll(CardRows, touch.Contains) && Array.TrueForAll(PageRows, touch.Contains));
-        Check($"beside the button for its menu it says what the mode is doing (\"{IntimatePanel.StatusSeen}\")", IntimatePanel.StatusSeen == "Waiting: it starts once a penis goes in.");
-        string[] order = ["Intimate mode", "Rock when still", "Build-up", "Climax by itself", "My climax", "Climax face",
-            "Body reacts", "Trembles", "Face", "Opens up", "As wide as what is in", "Bulge", "Jiggle", "Bends against bodies", "Sounds", "Volume", "Plap sounds", "Slides", "Mouth sounds", "Gags", "Climax sounds", "Moans", "Guide lines", "Path and bones"];
+        string[] firstRows = ["Intimate mode", "Cum", "Sounds", "Volume", "Plap sounds", "Slides", "Mouth sounds", "Gags", "Climax sounds", "Moans"];
+        Check($"as it comes the Intimate tab is short: the mode, Cum as its switch, the Sounds with Volume and a switch for each, and one More ({string.Join(", ", touch)})",
+            touch.SequenceEqual(firstRows));
+        Check("the rest waits under that one More: the pace and the climax, the body's climax row, how loud each sound is",
+            !Array.Exists(CardRows, touch.Contains) && !touch.Contains(IntimatePanel.LeadUpRow) && !touch.Contains(IntimatePanel.CompactRow) && !touch.Contains("Body reacts"));
+        Check($"it says what the mode is doing (\"{IntimatePanel.StatusSeen}\"), and while it waits there is no button for its menu",
+            IntimatePanel.StatusSeen == "Waiting: it starts once something goes in." && !IntimatePanel.MenuButtonSeen && IntimatePanel.OpenMenuLabel == "Show the menu");
+        Shoot("intimate-tab-short", main, new Vector2(470, 900));
+
+        moreOf.SetValue(panel, true);
+        var open = Rows(main);
+        Check("once More is open it has the body's climax row and the rows that were a page of the settings: the hips, the lead-up, the climax and the sounds",
+            Array.TrueForAll(CardRows, open.Contains) && Array.TrueForAll(PageRows, open.Contains));
+        string[] order = ["Intimate mode", "Sounds", "Volume", "Plap sounds", "Moans", IntimatePanel.CompactRow, IntimatePanel.RockRow, IntimatePanel.LeadUpRow, "Climax by itself", "My climax",
+            "Distance", "Weight", "Body reacts", "Trembles", "Opens up", "As wide as what is in", "Bulge", "Bends against bodies"];
+        string[] moved = ["Climax face", "Face", "Jiggle", "Mouth face", "At the climax", "While it goes on", "On deep thrusts"];
+        Check($"the faces and the jiggle on deep thrusts are on Body now, not here ({string.Join(", ", open.Where(moved.Contains))})", !Array.Exists(moved, open.Contains));
         var inOrder = true;
         for (var i = 0; i < order.Length; i++)
-            inOrder &= touch.IndexOf(order[i]) >= 0 && (i == 0 || touch.IndexOf(order[i]) > touch.IndexOf(order[i - 1]));
-        Check($"its rows go: the mode, the pace and the climax with the body's own, the body part by part, the sounds, the guide lines ({string.Join(", ", touch)})", inOrder);
+            inOrder &= open.IndexOf(order[i]) >= 0 && (i == 0 || open.IndexOf(order[i]) > open.IndexOf(order[i - 1]));
+        Check($"its rows go: the mode, the sounds, then under More the menu, the pace and the climax with the body's own, each sound, then the body part by part ({string.Join(", ", open)})", inOrder);
         string[] moreRows = ["Distance", "Left and right", "Mute while tabbed out", "Wetness", "Weight"];
         Check("few people need them: the sounds' distance, sides, muting, wetness and weight wait under More", !Array.Exists(moreRows, touch.Contains));
-        Ui.AllMoreOpen = true;
-        var opened = Rows(main);
-        Ui.AllMoreOpen = false;
-        Check($"...and are there once More is open, after the sounds ({string.Join(", ", opened)})",
-            Array.TrueForAll(moreRows, opened.Contains) && opened.IndexOf("Distance") > opened.IndexOf("Moans") && opened.IndexOf("Weight") < opened.IndexOf("Guide lines"));
+        Check($"...and are there once More is open, after the sounds ({string.Join(", ", open)})",
+            Array.TrueForAll(moreRows, open.Contains) && open.IndexOf("Distance") > open.IndexOf("Moans") && open.IndexOf("Weight") > open.IndexOf("Distance"));
         Shoot("intimate-card-on", main, new Vector2(470, 2400));
 
-        // The Cum card, on, with what waits under More open.
+        // The Cum card: only its switch while off; on, how it looks.
         var cumWas = config.CumEnabled;
+        config.CumEnabled = false;
+        var cumOff = Rows(main);
         config.CumEnabled = true;
         Ui.AllMoreOpen = true;
         var withCum = Rows(main);
@@ -246,17 +260,33 @@ internal static partial class Shots
         Ui.AllMoreOpen = false;
         config.CumEnabled = cumWas;
         string[] cumRows = ["Colour", "Amount", "Thickness", "Stays"];
-        Check($"the Cum card: colour, amount, thickness and how long it stays, before the sounds ({string.Join(", ", withCum)})",
-            Array.TrueForAll(cumRows, withCum.Contains) && withCum.IndexOf("Stays") < withCum.IndexOf("Volume") && withCum.IndexOf("Colour") > withCum.IndexOf("Bends against bodies"));
+        Check($"the Cum card off is only its switch ({string.Join(", ", cumOff.Take(4))})", cumOff.Contains("Cum") && !Array.Exists(cumRows, cumOff.Contains));
+        Check($"the Cum card on: colour, amount, thickness and how long it stays, before the sounds ({string.Join(", ", withCum)})",
+            Array.TrueForAll(cumRows, withCum.Contains) && withCum.IndexOf("Stays") < withCum.IndexOf("Volume") && withCum.IndexOf("Colour") > withCum.IndexOf("Intimate mode"));
         Shoot("intimate-tab-large", main, new Vector2(470, 2400) * 1.5f, 1.5f);
+        moreOf.SetValue(panel, false);
         Shoot("intimate-tab-smallest", main, new Vector2(430, 660));
+        moreOf.SetValue(panel, true);
 
-        string[] guideRows = ["Guide lines", "Path and bones", "Opening", "Room inside"];
+        string[] guideRows = ["Show fit lines", "Path and dots", "Opening", "Room inside"];
         var withGuides = Rows(main);
-        Check("the Intimate tab has the guide lines and a switch for each part of them", Array.TrueForAll(guideRows, withGuides.Contains));
+        Check("the Intimate tab no longer has the fit lines", !Array.Exists(guideRows, withGuides.Contains) && !withGuides.Contains("Guide lines") && !withGuides.Contains("Path and bones"));
         SetPage(settings, SettingsWindow.Page.General, "Brio Two");
-        Check("...and the settings no longer have their switch", !Rows(settings).Contains("Guide lines"));
-        Check("a new user sees all three parts of the guide lines", game.Config is { GuidePath: true, GuideOpening: true, GuideRoom: true });
+        Check("...and General has no switch for them", !Rows(settings).Contains("Show fit lines") && !Rows(settings).Contains("Guide lines"));
+        SetPage(settings, SettingsWindow.Page.Tools, "Brio Two");
+        var guidesWere = config.ShowGuides;
+        config.ShowGuides = false;
+        var toolRowsOff = Rows(settings);
+        Check($"Settings, Help and fixes has the fit lines, called Show fit lines, without the developer tools; while off, only that switch: no switches that look on ({string.Join(", ", toolRowsOff)})",
+            toolRowsOff.Contains("Show fit lines") && !toolRowsOff.Contains("Path and dots") && !toolRowsOff.Contains("Opening") && !toolRowsOff.Contains("Room inside"));
+        Shoot("settings-tools-fit-lines-off", settings, new Vector2(800, 900));
+        config.ShowGuides = true;
+        var toolRows = Rows(settings);
+        Check($"...switched on, a switch for each part of them, with no word of bones ({string.Join(", ", toolRows)})", Array.TrueForAll(guideRows, toolRows.Contains) && !toolRows.Contains("Path and bones"));
+        Shoot("settings-tools-fit-lines", settings, new Vector2(800, 900));
+        config.ShowGuides = guidesWere;
+        Check("a new user has the fit lines off, with all three parts ready for when they switch them on",
+            new Configuration() is { ShowGuides: false, GuidePath: true, GuideOpening: true, GuideRoom: true });
 
         main.Show(MainWindow.Tab.Touch);
         var onTouch = Rows(main);
@@ -297,10 +327,14 @@ internal static partial class Shots
         Shoot("intimate-card-fit", main, new Vector2(470, 1800));
         edged.ForEach(s => s.OpenToFit = false);
 
+        main.Show(MainWindow.Tab.Body);
+        Check("Body has the face at the climax with the other faces", Rows(main) is var faces && faces.Contains("At the climax") && faces.IndexOf("At the climax") > faces.IndexOf("While it goes on"));
         mine.Climax = false;
         main.Show(MainWindow.Tab.Intimate);
         touch = Rows(main);
-        Check("a body that takes no part in the climax has no row for its face", touch.Contains("My climax") && !touch.Contains("Climax face"));
+        main.Show(MainWindow.Tab.Body);
+        Check("a body that takes no part in the climax has no row for its face on Body", touch.Contains("My climax") && !Rows(main).Contains("At the climax"));
+        main.Show(MainWindow.Tab.Intimate);
         Shoot("intimate-card-no-climax", main, new Vector2(470, 1560));
         mine.Climax = true;
 
@@ -339,7 +373,7 @@ internal static partial class Shots
 
         main.Show(MainWindow.Tab.Intimate);
         var asked = Rows(main);
-        Check("without adult content the Intimate tab is the Touch tab", (MainWindow.Tab)tabOf.GetValue(main)! == MainWindow.Tab.Touch && !Array.Exists(PageRows, asked.Contains));
+        Check("without adult content asking for the Intimate tab shows the tab before it, Body", (MainWindow.Tab)tabOf.GetValue(main)! == MainWindow.Tab.Body && !Array.Exists(PageRows, asked.Contains));
         Shoot("intimate-no-adult-page", main, new Vector2(470, 1180));
         config.AdultContent = true;
 

@@ -118,9 +118,11 @@ internal static partial class Shots
         Theme.Snap(Palette.Entwine);
 
         var (_, _, plain, plainSize) = states.First(s => s.Name == "none");
-        hoverNext = new Vector2(402, 249);
+        TouchRows(plain, plainSize, 1f);
+        var bar = PartsEditor.TouchBarSeen;
+        hoverNext = bar.KeepOnAt;
         Shoot("touchcard-everyday-100-keepon-tip", plain, plainSize);
-        hoverNext = new Vector2(402, 317);
+        hoverNext = bar.PlaceAt;
         Shoot("touchcard-everyday-100-place-tip", plain, plainSize);
         var (_, _, feetWindow, feetSize) = states.First(s => s.Name == "feet-on");
         hoverNext = new Vector2(345, 283);
@@ -129,26 +131,36 @@ internal static partial class Shots
         var seen = new Dictionary<string, List<PartsEditor.TouchRowSeen>>();
         var notices = new Dictionary<string, string?>();
         var feetChips = new Dictionary<string, bool?>();
+        var bars = new Dictionary<string, (bool Drawn, bool KeepOnLit, bool KeepOnPressable, bool PlaceLit, bool PlacePressable, string Place, Vector2 KeepOnAt, Vector2 PlaceAt)>();
         var known = TouchRowNames.Append(PartsEditor.SelfRowLabel).Append(PartsEditor.LimbRowLabel).Append(PartsEditor.RealSkinRowLabel).ToHashSet();
         foreach (var (scaleName, scale) in new[] { ("100", 1f), ("150", 1.5f) })
         {
             foreach (var (name, _, window, size) in states)
             {
+                PartsEditor.TouchBarSeen = default;
                 var rows = TouchRows(window, size * scale, scale);
+                bars[$"{name} {scaleName}"] = PartsEditor.TouchBarSeen;
                 seen[$"{name} {scaleName}"] = rows.ToList();
                 notices[$"{name} {scaleName}"] = PartsEditor.TouchNoticeSeen;
                 feetChips[$"{name} {scaleName}"] = PartsEditor.FeetChipSeen;
                 var limbAt = rows.FindIndex(r => r.Label == PartsEditor.LimbRowLabel);
                 var limb = limbAt < 0 ? null : rows[limbAt];
-                rows.RemoveAll(r => r.Label == PartsEditor.LimbRowLabel);
+                var marksAt = rows.FindIndex(r => r.Label == PartsEditor.MarksRowLabel);
+                var marks = marksAt < 0 ? null : rows[marksAt];
+                rows.RemoveAll(r => r.Label is PartsEditor.LimbRowLabel or PartsEditor.MarksRowLabel);
                 if (name == "others")
+                {
+                    Check($"{name} at {scaleName} %: another character's card has no {PartsEditor.MarksRowLabel}", marks == null);
                     continue;
+                }
 
                 // Pet and hold and Placed hand have no switch: they are always on.
                 var switchRight = rows.Where(r => float.IsFinite(r.SwitchX)).Select(r => r.SwitchX).DefaultIfEmpty(float.NaN).Max() + 36f * scale;
                 Check($"{name} at {scaleName} %: Touch with is right under Pet and hold, with no small button and no switch, its right edge where the switches end ({(limb == null ? "not drawn" : $"{limb.RightX:F0} vs {switchRight:F0}")})",
                     limb != null && limbAt == 1 && float.IsNaN(limb.ButtonX) && float.IsNaN(limb.SwitchX) && MathF.Abs(limb.RightX - switchRight) < 0.5f);
-                Check($"{name} at {scaleName} %: no rows but the hands' own, Touch myself, Real skin and Touch with: no card of feet ({string.Join(", ", rows.Select(r => r.Label))})",
+                Check($"{name} at {scaleName} %: {PartsEditor.MarksRowLabel} is right under Touch with, with no small button and no switch, its right edge where the switches end, showing Outline as it comes ({(marks == null ? "not drawn" : $"{marks.Choice}, {marks.RightX:F0} vs {switchRight:F0}")})",
+                    marks != null && marksAt == 2 && float.IsNaN(marks.ButtonX) && float.IsNaN(marks.SwitchX) && MathF.Abs(marks.RightX - switchRight) < 0.5f && marks.Choice == "Outline" && !marks.Greyed);
+                Check($"{name} at {scaleName} %: no rows but the hands' own, Touch myself, Real skin, Touch with and {PartsEditor.MarksRowLabel}: no card of feet ({string.Join(", ", rows.Select(r => r.Label))})",
                     rows.All(r => known.Contains(r.Label)));
                 var shows = name.StartsWith("feet") || name == "foot-acts" ? "Feet" : name == "auto-on" ? "Auto" : "Hands";
                 Check($"{name} at {scaleName} %: Touch with shows {shows}, never greyed ({limb?.Choice}, {(limb?.Greyed == true ? "greyed" : "not greyed")})",
@@ -157,11 +169,14 @@ internal static partial class Shots
                 var all = TouchRowNames.All(row => hands.Exists(r => r.Label == row));
                 var buttons = hands.Select(r => r.ButtonX).ToArray();
                 var switches = rows.Where(r => r.Label is not ("Pet and hold" or "Placed hand")).Select(r => r.SwitchX).ToArray();
-                Check($"{name} at {scaleName} %: the five rows, each with a small button; Pet and hold and Placed hand always on, with no switch, the rest with one ({string.Join(", ", rows.Select(r => $"{r.Label} {r.ButtonX:F0}/{r.SwitchX:F0}"))})",
-                    all && hands.Count == 5 && buttons.All(float.IsFinite) && switches.All(float.IsFinite)
-                    && hands.Where(r => r.Label is "Pet and hold" or "Placed hand").All(r => float.IsNaN(r.SwitchX)));
+                var rowButtons = hands.Where(r => r.Label is not ("Pet and hold" or "Placed hand")).Select(r => r.ButtonX).ToArray();
+                Check($"{name} at {scaleName} %: the five rows; Pet and hold and Placed hand always on, with no small button and no switch (their buttons are in the bar above), the rest with both ({string.Join(", ", rows.Select(r => $"{r.Label} {r.ButtonX:F0}/{r.SwitchX:F0}"))})",
+                    all && hands.Count == 5 && rowButtons.Length == 3 && rowButtons.All(float.IsFinite) && switches.All(float.IsFinite)
+                    && hands.Where(r => r.Label is "Pet and hold" or "Placed hand").All(r => float.IsNaN(r.SwitchX) && float.IsNaN(r.ButtonX)));
+                Check($"{name} at {scaleName} %: the bar of Keep mouse on and Place hands is drawn above the rows ({bars[$"{name} {scaleName}"].Place})",
+                    bars[$"{name} {scaleName}"] is { Drawn: true } drawnBar && drawnBar.KeepOnAt.Y < drawnBar.PlaceAt.Y + 0.5f && drawnBar.KeepOnAt.X < drawnBar.PlaceAt.X);
                 Check($"{name} at {scaleName} %: the small buttons in one column, and the switches in another, Touch myself's and Real skin's too",
-                    buttons.Max() - buttons.Min() < 0.5f && switches.Max() - switches.Min() < 0.5f && switches[0] > buttons[0]);
+                    rowButtons.Max() - rowButtons.Min() < 0.5f && switches.Max() - switches.Min() < 0.5f && switches[0] > rowButtons[0]);
                 var self = rows.FindIndex(r => r.Label == PartsEditor.SelfRowLabel);
                 var realSkin = rows.FindIndex(r => r.Label == PartsEditor.RealSkinRowLabel);
                 Check($"{name} at {scaleName} %: Touch myself is right under Pet and hold, then Real skin, each with a switch and no small button",
@@ -201,13 +216,18 @@ internal static partial class Shots
         Check($"with one hand off, it names that hand (\"{notices["one-hand-off 100"]}\"), and with both on it says nothing",
             notices["one-hand-off 100"] is { } one && one.StartsWith("Your ") && one.EndsWith(" hand is off.") && notices["none 100"] == null && notices["resting 100"] == null);
 
-        Check("Keep on is lit while it is on, and can be pressed", Row("keepon 100", "Pet and hold") is { Lit: true, Pressable: true });
-        Check("Keep on is not lit while it is off", Row("none 100", "Pet and hold") is { Lit: false, Pressable: true });
-        Check("Place is lit while placing", Row("placing 100", "Placed hand") is { Lit: true, Pressable: true, Status: "placing" });
-        Check("Place is not lit otherwise", Row("none 100", "Placed hand") is { Lit: false, Pressable: true, On: true }
-                                            && Row("resting 100", "Placed hand") is { Lit: false, On: true });
-        Check("a sliders button is not lit while its setting is closed, and is while it is open",
-            Row("none 100", "Holding hands") is { Lit: false } && Row("keepon-adjust 100", "Holding hands") is { Lit: true } && Row("keepon-adjust 100", "Pet and hold") is { Lit: true });
+        Check("Keep mouse on is lit while it is on, and can be pressed", bars["keepon 100"] is { KeepOnLit: true, KeepOnPressable: true });
+        Check("Keep mouse on is not lit while it is off", bars["none 100"] is { KeepOnLit: false, KeepOnPressable: true });
+        Check($"Place hands is lit while placing, and says Done placing (\"{bars["placing 100"].Place}\")", bars["placing 100"] is { PlaceLit: true, PlacePressable: true, Place: PartsEditor.PlacingLabel } && Row("placing 100", "Placed hand") is { Status: "placing" });
+        Check("Place hands is not lit otherwise", bars["none 100"] is { PlaceLit: false, PlacePressable: true, Place: PartsEditor.PlaceLabel } && Row("none 100", "Placed hand") is { On: true }
+                                            && bars["resting 100"] is { PlaceLit: false } && Row("resting 100", "Placed hand") is { On: true });
+        Check("a sliders button is not lit while its setting is closed, and is while it is open; Keep mouse on stays lit beside it",
+            Row("none 100", "Holding hands") is { Lit: false } && Row("keepon-adjust 100", "Holding hands") is { Lit: true } && bars["keepon-adjust 100"] is { KeepOnLit: true });
+        Check("another character's card has no bar: the mouse is the user's own", bars["others 100"] is { Drawn: false });
+        var (_, _, adjustWindow, adjustSize) = states.First(s => s.Name == "keepon-adjust");
+        var adjustRows = RowsOf(adjustWindow, adjustSize).Select(r => r.Label).ToList();
+        Check($"Holding hands opens one slider, Takes hold within, not one per hand ({string.Join(", ", adjustRows.Where(l => l.Contains("hand", StringComparison.OrdinalIgnoreCase) || l == PartsEditor.TakesHoldLabel))})",
+            adjustRows.Count(l => l == PartsEditor.TakesHoldLabel) == 1 && !adjustRows.Contains("Right hand") && !adjustRows.Contains("Left hand"));
 
         Check($"Touch myself is off as it comes, and says nothing: its switch says it ({Describe(seen["none 100"], PartsEditor.SelfRowLabel)})",
             Row("none 100", PartsEditor.SelfRowLabel) is { On: false, Status: "" } && !new Configuration().ActsOnSelf);

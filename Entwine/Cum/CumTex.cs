@@ -4,11 +4,8 @@ using System.Numerics;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// The cum's textures, made in code as uncompressed B8G8R8A8 .tex files with a full mip chain: a nearly flat normal map
-/// with a faint wobble that breaks up the gloss, a plain mask, and an id map of soft clouds that blends the glossy
-/// colour-table row with the milky one.
-/// </summary>
+/// <summary> Makes the cum textures in code: a nearly flat normal map, a plain mask,
+/// and an id map that mixes the glossy colour with the milky one. </summary>
 internal static class CumTex
 {
     public const uint FormatBgra = 0x1450;

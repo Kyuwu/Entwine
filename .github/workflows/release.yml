@@ -1,16 +1,12 @@
-# Releases Entwine from a version tag.
-#
-#   1. Set <Version> in Entwine/Entwine.csproj and add the entry at the top of Entwine/changelog.json.
-#   2. Commit and push.
-#   3. git tag v1.2.3.0 && git push origin v1.2.3.0
-#
-# The workflow checks that the tag, the csproj and the changelog say the same version, builds the plugin, runs the
-# offline checks, publishes the release with latest.zip and notes from the changelog, and brings repo.json on main
-# up to date (AssemblyVersion, TestingAssemblyVersion, LastUpdate) when it is not already.
+# Opening a pull request from dev to main builds and checks Entwine. Merging it tags the version and publishes the release.
+# First set <Version> in Entwine/Entwine.csproj and add the same version at the top of Entwine/changelog.json.
 
 name: Release
 
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed]
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -26,22 +22,30 @@ on:
 permissions:
   contents: write
 
+# Releases wait for each other. A new push to an open pull request stops its older check.
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && !github.event.pull_request.merged && format('pr-{0}', github.event.pull_request.number) || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && !github.event.pull_request.merged }}
 
 jobs:
   release:
+    name: ${{ github.event_name == 'pull_request' && !github.event.pull_request.merged && 'Build and check' || 'Release' }}
+    # Only pull requests from this repository's own dev branch, and not ones closed without merging.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'closed' || github.event.pull_request.merged))
     runs-on: windows-latest
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      PUBLISH: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
+      # Empty for a pull request: its version comes from Entwine.csproj.
+      ASKED_TAG: ${{ github.event.inputs.tag || (github.event_name == 'push' && github.ref_name) || '' }}
+      MAY_PUBLISH: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' || github.event.pull_request.merged == true }}
       DOTNET_NOLOGO: '1'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ github.event.pull_request.merged && github.event.pull_request.merge_commit_sha || env.ASKED_TAG || github.ref }}
           fetch-depth: 0
 
       - uses: actions/setup-dotnet@v4
@@ -52,11 +56,12 @@ jobs:
         id: version
         shell: python
         run: |
-          import json, os, re, sys
-          tag = os.environ["TAG"]
-          version = tag[1:] if tag.startswith("v") else tag
+          import json, os, re, subprocess, sys
           csproj = open("Entwine/Entwine.csproj", encoding="utf-8-sig").read()
           found = re.search(r"<Version>([^<]+)</Version>", csproj)
+          asked = os.environ["ASKED_TAG"]
+          tag = asked or "v" + (found.group(1) if found else "")
+          version = tag[1:] if tag.startswith("v") else tag
           changelog = json.load(open("Entwine/changelog.json", encoding="utf-8-sig"))
           top = changelog["versions"][0]
           problems = []
@@ -76,7 +81,12 @@ jobs:
           if problems:
               sys.exit(1)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"version={version}\n")
+              publish = os.environ["MAY_PUBLISH"] == "true"
+              # Merged without a new version: that one is out already, so there is nothing to publish.
+              if not asked and subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"], capture_output=True).returncode == 0:
+                  print(f"::notice::{tag} is released already. Raise the version to release something new.")
+                  publish = False
+              out.write(f"version={version}\ntag={tag}\npublish={str(publish).lower()}\n")
           # Release notes from the newest changelog entry.
           lines = [f"**{top['tagline']}**", ""]
           for section in top.get("sections", []):
@@ -123,10 +133,11 @@ jobs:
           print(f"latest.zip: {len(names)} files, version {version}")
 
       - name: Publish the release
-        if: env.PUBLISH == 'true'
+        if: steps.version.outputs.publish == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           $notes = Join-Path $env:RUNNER_TEMP 'notes.md'
           $title = "Entwine ${{ steps.version.outputs.version }}"
@@ -134,19 +145,21 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:TAG Entwine/bin/Release/Entwine/latest.zip --clobber
           } else {
-            gh release create $env:TAG Entwine/bin/Release/Entwine/latest.zip --title $title --notes-file $notes --verify-tag
+            # Makes the tag too, on the commit that was built, when there is none yet.
+            $commit = git rev-parse HEAD
+            gh release create $env:TAG Entwine/bin/Release/Entwine/latest.zip --title $title --notes-file $notes --target $commit
           }
           if ($LASTEXITCODE -ne 0) { throw "publishing failed" }
 
       - name: Switch to main
-        if: env.PUBLISH == 'true'
+        if: steps.version.outputs.publish == 'true'
         shell: pwsh
         run: |
           git fetch origin main
           git checkout -B main origin/main
 
       - name: repo.json says the new version
-        if: env.PUBLISH == 'true'
+        if: steps.version.outputs.publish == 'true'
         shell: python
         run: |
           import json, re, time
@@ -168,7 +181,7 @@ jobs:
               print("repo.json now says " + version)
 
       - name: Push repo.json
-        if: env.PUBLISH == 'true'
+        if: steps.version.outputs.publish == 'true'
         shell: pwsh
         run: |
           git diff --quiet -- repo.json

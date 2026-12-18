@@ -430,7 +430,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             taken.Add(plugin.Deformer.LocalName);
         taken.AddRange(mirrorNames.Values);
 
-        var made = new CompanionConfig { Name = CompanionNames.Suggest(taken) };
+        var made = new CompanionConfig { Name = CompanionNames.Suggest(taken), Profile = CompanionProfile.Mine };
         Config.Companions = new List<CompanionConfig>(list) { made };
 
         lock (plugin.Deformer.Gate)
@@ -762,6 +762,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
             Move(companion, chara, user, facing, lead, dt, tick);
             Animate(companion, chara, tick);
+            TellWalks(companion);
             Extras(companion, chara, there, tick);
 
             if (companion.Pair == null)
@@ -1354,7 +1355,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         switch (companion.Dress.Next(tick))
         {
             case LookStep.Apply:
-                if (FileWaits(companion, companion.Dress, tick))
+                if (FileWaits(companion, companion.Dress))
                     break;
                 var worn = FileDress(companion, out var applied) ?? Looks.Dress(companion.Config, companion.ObjectIndex, userIndex, companion.Dress.Fresh, out applied);
                 companion.GlamourerApplied |= applied;
@@ -1371,7 +1372,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         switch (companion.Shape.Next(tick))
         {
             case LookStep.Apply:
-                if (FileWaits(companion, companion.Shape, tick))
+                if (FileWaits(companion, companion.Shape))
                     break;
                 var shaped = FileShape(companion) ?? Looks.Shape(companion.Config, companion.ObjectIndex, userIndex, ref companion.CustomizeProfile, companion.Shape.Fresh);
                 companion.Shape.Report(shaped, tick);
@@ -1764,6 +1765,16 @@ internal sealed unsafe partial class CompanionService : IDisposable
         {
             return false;
         }
+    }
+
+    /// <summary> True while the companion's steering walks it, or its legs still show a walk: a place it is put on (Line up, standing in) is no walk. </summary>
+    internal static bool Walks(Steering steer, Gait shown) => steer.Gait != Gait.Idle || shown != Gait.Idle;
+
+    /// <summary> Tells the scene whether the companion walks, for intimate mode's pace: from its steering, not from how far it moved. </summary>
+    private void TellWalks(Summoned companion)
+    {
+        var member = companion.Member ?? (companion.Pair != null && companion.InScene ? plugin.Deformer.Find(companion.Name) : null);
+        member?.Steered(Walks(companion.Steer, companion.Shown));
     }
 
     /// <summary> Shows the animation that fits how the companion moves. </summary>

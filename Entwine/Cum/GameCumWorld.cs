@@ -5,10 +5,8 @@ using Entwine.Deform;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// The cum's world in the game: the scene's bodies this frame (CumService hands them over), each with its whole skin (Deform.WholeSkin, or one made of
-/// capsules round its bones while its models can't be read), its penis tip, its two openings and its eyes, and the floor under them (CumFloor).
-/// </summary>
+/// <summary> The real game behind ICumWorld: this frame's bodies with their skin, penis tip, openings and eyes,
+/// and the floor under them. </summary>
 internal sealed class GameCumWorld : ICumWorld
 {
     /// <summary> What is kept of one body from frame to frame. </summary>
@@ -147,10 +145,8 @@ internal sealed class GameCumWorld : ICumWorld
         return -1;
     }
 
-    /// <summary>
-    /// The skin a body goes by: its whole skin, or one of capsules while its models can't be read. The same body read anew is a new version; for a moment
-    /// without any (its skeleton loading), or with only capsules after a real one, it keeps the one it had.
-    /// </summary>
+    /// <summary> Picks the skin to use for a body: its real one, or rough capsules while its models cannot be read.
+    /// While a new skin loads it keeps the old one. </summary>
     private void Choose(Member member, PoseEditor editor, Kept body)
     {
         var skin = member.Surface?.WholeSkin;
@@ -290,10 +286,8 @@ internal sealed class GameCumWorld : ICumWorld
         return point < excluded.Length && (excluded[point] & Marks(in slot, shooter)) != 0;
     }
 
-    /// <summary>
-    /// Marks on skin points: cum stays on it from no one (hair, a tail), or from anyone but the body itself (its penis and balls); or it lands there but
-    /// does not lift pieces beside it (the tongue, which lies behind the lips).
-    /// </summary>
+    /// <summary> Marks on skin points. Any: no cum stays (hair, tail). Own: the body's own cum does not stay (penis, balls).
+    /// Under: cum lands here, but it lifts nothing beside it (tongue). </summary>
     private const byte AnyMark = 1, OwnMark = 2, UnderMark = 4;
 
     /// <summary> The marks a shooter's cum goes through on this body: its own penis and balls only when it is the shooter's own body. </summary>
@@ -426,10 +420,8 @@ internal sealed class GameCumWorld : ICumWorld
         return float.IsFinite(tip.X + tip.Y + tip.Z);
     }
 
-    /// <summary>
-    /// Where the penis really ends: the middle of the front of its own skin (points carried by its last two bones within <see cref="TipCap"/> of the
-    /// furthest along it); else where its bones put the tip. Nothing further than a bone short of that or two and a half past it counts.
-    /// </summary>
+    /// <summary> The real end of the penis: the middle of the front of its skin.
+    /// Falls back to where its bones put the tip when the skin gives nothing close to that. </summary>
     private Vector3 OnItsSkin(int body, PlugState plug, Vector3 tip, Vector3 way)
     {
         ref var slot = ref slots[body];
@@ -533,10 +525,8 @@ internal sealed class GameCumWorld : ICumWorld
     /// <summary> Cheeks this far apart make a face of usual size, in model space. </summary>
     private const float UsualCheeks = 0.09f;
 
-    /// <summary>
-    /// The mouth by the lips as they are drawn this frame (round a penis or closed): the front of the lower lip, the face's front, the bottom of the chin on
-    /// the skin (else a guess below the lip), and the lower of the two corners.
-    /// </summary>
+    /// <summary> The mouth as the lips are drawn this frame: the lower lip, the way the face looks,
+    /// the bottom of the chin and the lower corner of the lips. </summary>
     private bool MouthOf(int body, float depth, ulong by, out CumOpening opening)
     {
         opening = default;
@@ -593,10 +583,8 @@ internal sealed class GameCumWorld : ICumWorld
         return n > 0;
     }
 
-    /// <summary>
-    /// The skin point at the front of the bottom of the chin, at rest: of the points the jaw or the lower lip carry, near the middle of the face and below the
-    /// lip, the one furthest down and forward. -1 for a skin without them.
-    /// </summary>
+    /// <summary> The skin point at the bottom front of the chin, where drips fall off.
+    /// -1 when the skin has no such point. </summary>
     private static int FindChin(WholeSkin skin)
     {
         var mark = new bool[skin.Bones.Length];

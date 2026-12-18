@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Reflection;
 using Entwine.Companions;
 using Entwine.Deform;
 using Entwine.Pairs;
@@ -147,7 +148,7 @@ internal static partial class Shots
         Shoot("companions-wide", CompanionsTab(three), new Vector2(900, 640));
 
         var scene = new MainWindow(three.Plugin);
-        scene.Show(MainWindow.Tab.Scene);
+        scene.Show(MainWindow.Tab.Overview);
         Shoot("companions-scene", scene, new Vector2(470, 660));
 
         Shoot("companions-parts", Editing(details.Plugin, "Lina Faye"), new Vector2(470, 760));
@@ -187,14 +188,12 @@ internal static partial class Shots
         game.Companions.PretendPairs = [PairsRow("Cleo Wren", "Juno Westlake", MirrorStatus.Shown, drawn: false), PairsRow("Companion One", "Mira Sol", MirrorStatus.Shown, seated: true)];
         Shoot("companions-pairs-states", CompanionsTab(game), new Vector2(470, 1240));
 
-        var paired = Populated();
-        paired.Config.PairingEnabled = true;
-        paired.PairingTick(300);
-        var settings = new SettingsWindow(paired.Plugin);
-        SetPage(settings, SettingsWindow.Page.General, "Brio Two");
-        Shoot("settings-general-companions", settings, new Vector2(800, 640));
-        Shoot("settings-general-companions-big", settings, new Vector2(800, 640) * 1.5f, 1.5f);
-        paired.Pairing.Dispose();
+        // The options for every companion: an Options fold under the list, no longer on Settings, General.
+        game.Companions.PretendPairs = rows;
+        var options = CompanionsTab(game);
+        typeof(MainWindow).GetField("companionOptionsOpen", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(options, true);
+        Shoot("companions-options", options, new Vector2(470, 1400));
+        Shoot("companions-options-big", options, new Vector2(470, 1400) * 1.5f, 1.5f);
     }
 
     private static readonly Vector2 LookCombo = new(370, 420);

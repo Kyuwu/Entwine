@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Numerics;
-using Dalamud.Plugin.Services;
 
 namespace Entwine.Bones;
 
@@ -38,7 +37,7 @@ internal sealed unsafe class LinkTracker
         }
     }
 
-    public void OnFrameworkUpdate(IFramework framework)
+    public void OnFrameworkUpdate()
     {
         Frame++;
         if (config.SamplePoint == SamplePoint.FrameworkUpdate)

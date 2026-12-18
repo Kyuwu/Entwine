@@ -74,7 +74,8 @@ internal static partial class Shots
         public readonly List<string> Log = new();
         public long Micros = 2_000_000;
 
-        public PlayedScene(bool together = true, int fps = 60)
+        /// <param name="hugs"> Whether the three have hugs on. Off unless a scene shows a hug: these scenes show hands that hold, and Aria and Brio face to face would hug instead. </param>
+        public PlayedScene(bool together = true, int fps = 60, bool hugs = false)
         {
             rate = fps;
             Dt = 1f / fps;
@@ -86,6 +87,8 @@ internal static partial class Shots
             Game.Seat(Mine, 0, 1);
             Game.Seat(Brio, 5, 1005);
             Game.Seat(Cleo, 9, 1009);
+            foreach (var name in new[] { "Aria Vale", "Brio Two", "Cleo Wren" })
+                Game.Config.SetupFor(name).Hugs = hugs;
             Service = Game.Plugin.Intimate;
             Service.Clock = () => Micros;
             FileLog.Heard += Hear;
@@ -164,11 +167,14 @@ internal static partial class Shots
         SceneSettings();
         SceneOff();
         SceneOn();
+        SceneHug();
         SceneCumSkins();
 
         foreach (var fps in new[] { 30, 60, 144 })
             SceneWhole(fps);
         SceneNotHolding();
+        SceneStops();
+        SceneEmoteOver();
         AnimWorld.FreeAll();
         SceneSameBones();
 
@@ -185,7 +191,7 @@ internal static partial class Shots
         var fresh = new Configuration();
         fresh.Prepare();
         SceneCheck("settings: a new user has the mode on, no key, no rocking; and no adult content, so none of it does anything",
-            fresh is { IntimateMode: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 14
+            fresh is { IntimateMode: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 15
             && fresh.KeyBinds?.ContainsKey(Entwine.Windows.Hotkeys.Menu) != true);
 
         var mine = CharacterSetup.CreateDefault("Aria Vale");
@@ -193,7 +199,7 @@ internal static partial class Shots
         var before = new Configuration { Version = 11, Enabled = true, AdultContent = true, Setups = [mine], SceneNames = ["Aria Vale"] };
         before.Prepare();
         var file = Newtonsoft.Json.Linq.JObject.FromObject(before);
-        foreach (var name in new[] { "IntimateMode", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "ActsOnSelf" })
+        foreach (var name in new[] { "IntimateMode", "IntimateCompact", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "KeyBinds", "ServerBar", "IntimateSounds", "IntimateVolume", "PlapSounds", "MouthSounds", "CumSounds", "ActsOnSelf" })
             file.Remove(name);
         foreach (var setup in (Newtonsoft.Json.Linq.JArray)file["Setups"]!)
         {
@@ -209,7 +215,7 @@ internal static partial class Shots
         old.Prepare();
         SceneCheck("settings: settings from before intimate mode are brought to the current version with the same defaults, and every other switch as it was",
             was == 11 && !text.Contains("Intimate") && !text.Contains("Climax") && old.Version == Configuration.CurrentVersion
-            && old is { IntimateMode: true, IntimateKey: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSounds: { Source: SoundSource.Own, Files.Count: 0 }, MouthSounds: { Source: SoundSource.Own, Files.Count: 0 }, CumSounds: { Source: SoundSource.Own, Files.Count: 0 }, Enabled: true, AdultContent: true, ActsOnSelf: false }
+            && old is { IntimateMode: true, IntimateCompact: false, IntimateKey: 0, RockWhenStill: false, ClimaxTimer: 0f, ServerBar: true, IntimateSounds: true, IntimateVolume: 0.7f, PlapSounds: { Source: SoundSource.Own, Files.Count: 0 }, MouthSounds: { Source: SoundSource.Own, Files.Count: 0 }, CumSounds: { Source: SoundSource.Own, Files.Count: 0 }, Enabled: true, AdultContent: true, ActsOnSelf: false }
             && old.ClimaxBuildUp == Deform.Climax.BuildFor
             && old.Setups is [{ Name: "Aria Vale", Climax: true, ClimaxFace: true, ClimaxStrength: 1f }] && old.SceneNames is ["Aria Vale"]);
 
@@ -263,10 +269,8 @@ internal static partial class Shots
         return 0;
     }
 
-    /// <summary>
-    /// With cum on (and touch by the real skin off), the whole skin is read for a body set up by hand once a plug is in it, intimate mode or not, and kept
-    /// after it is out until cum is switched off; never for one standing by.
-    /// </summary>
+    /// <summary> With cum on, a body's whole skin is read once a plug is in it, and kept until cum is switched off.
+    /// A body that only stands by is never read. </summary>
     private static void SceneCumSkins()
     {
         using var scene = new PlayedScene(together: false);
@@ -299,6 +303,27 @@ internal static partial class Shots
             !scene.In && kept && off is { Mine: false, Brio: false } && Whole(scene.Mine) && !Whole(scene.Brio));
     }
 
+    /// <summary> With hugs on, as a new setup has them, two face to face hug through the mode instead of holding hands. </summary>
+    private static void SceneHug()
+    {
+        Theme.Snap(Palette.Entwine);
+        Theme.Snap(true);
+        using var scene = new PlayedScene(together: false, hugs: true);
+        var service = scene.Service;
+        var main = new MainWindow(scene.Game.Plugin);
+        main.Show(MainWindow.Tab.Overview);
+
+        scene.Run(0.5f);
+        scene.Together();
+        scene.Until(() => scene.In, 2f);
+        var on = scene.Until(() => scene.State.Active, 3f);
+        scene.Run(Theme.FadeTime + 1f);
+        var runtime = scene.Mine.Member.Runtime;
+        SceneCheck($"hugs on: the mode starts as usual ({Sec(on)} s after the plug is in), and Aria hugs Brio with both arms",
+            scene.State.Active && runtime.HugPartner?.Label == "Brio Two" && runtime.HugWeight > 0.5f && runtime.Hands.Count(Words.IsHugging) == 2);
+        ComposeScene("intimate-scene-hug", new Vector2(20 + 470 + 24 + 328 + 24, 20 + 560 + 20), main, new Vector2(470, 560), service);
+    }
+
     private static void SceneOn()
     {
         Theme.Snap(Palette.Entwine);
@@ -308,7 +333,7 @@ internal static partial class Shots
         var state = scene.State;
         var view = service.View;
         var main = new MainWindow(scene.Game.Plugin);
-        main.Show(MainWindow.Tab.Scene);
+        main.Show(MainWindow.Tab.Overview);
         var mainSize = new Vector2(470, 560);
         var both = new Vector2(20 + 470 + 24 + 328 + 24, 20 + 560 + 20);
 
@@ -358,6 +383,11 @@ internal static partial class Shots
         service.Window.IsOpen = false;
         scene.Run(0.5f);
         SceneCheck("the menu closed: the mode goes on, the menu stays closed", state.Active && !service.Window.IsOpen);
+        main.Show(MainWindow.Tab.Intimate);
+        ComposeScene("intimate-scene-show-the-menu", both, main, mainSize, service);
+        SceneCheck($"going on, the Intimate tab says so (\"{IntimatePanel.StatusSeen}\") and has {IntimatePanel.OpenMenuLabel}",
+            IntimatePanel.MenuButtonSeen && IntimatePanel.StatusSeen.StartsWith("Going on", StringComparison.Ordinal));
+        main.Show(MainWindow.Tab.Overview);
         var chat = scene.Game.Chat.Count;
         scene.Game.Command("intimate");
         SceneCheck("asked for (/entwine intimate): it is back, and nothing is said in the chat", service.Window.IsOpen && scene.Game.Chat.Count == chat);
@@ -408,6 +438,11 @@ internal static partial class Shots
         SceneCheck($"leaving: off at once: \"{scene.Log.LastOrDefault()}\"", left && !state.Active && scene.Log.Count == 6 && scene.Log[5] == "intimate mode: off (left by the user)");
         scene.Run(3f);
         var stays = !state.Active && scene.In;
+        main.Show(MainWindow.Tab.Intimate);
+        ComposeScene("intimate-scene-round-ended", both, main, mainSize, service);
+        SceneCheck($"ended with the plug still in, the Intimate tab says the round ended and has {IntimatePanel.StartAgainLabel}, not Waiting (\"{IntimatePanel.StatusSeen}\")",
+            stays && IntimatePanel.StartAgainSeen && !IntimatePanel.MenuButtonSeen && IntimatePanel.StatusSeen == IntimatePanel.RoundEnded && service.Status is { Running: false, Left: true });
+        main.Show(MainWindow.Tab.Overview);
         chat = scene.Game.Chat.Count;
         scene.Game.Command("intimate");
         var line = scene.Game.Chat.Count == chat + 1 ? scene.Game.Chat[^1] : string.Empty;
@@ -424,8 +459,23 @@ internal static partial class Shots
         scene.Run(IntimateWatch.LeftFor + 0.5f);
         chat = scene.Game.Chat.Count;
         scene.Game.Command("intimate");
-        SceneCheck($"apart, /entwine intimate says \"{(scene.Game.Chat.Count > chat ? scene.Game.Chat[^1] : string.Empty)}\"", scene.Game.Chat.Count == chat + 1 && scene.Game.Chat[^1] == "[Entwine] Intimate mode is on and waiting: it starts by itself once a penis goes in. Its menu opens then." && !state.Active);
+        SceneCheck($"apart, /entwine intimate says \"{(scene.Game.Chat.Count > chat ? scene.Game.Chat[^1] : string.Empty)}\"", scene.Game.Chat.Count == chat + 1 && scene.Game.Chat[^1] == "[Entwine] Intimate mode is on and waiting: it starts by itself once something goes in. Its menu opens then." && !state.Active);
         scene.Together();
+        scene.Until(() => state.Active, 4f);
+
+        scene.Run(1f);
+        var paced = scene.Pace.Written.Count > 0;
+        var (gaveBefore, logBefore) = (scene.Pace.GaveBack, scene.Log.Count);
+        var toastsBefore = scene.Game.Plugin.Toasts.All.Count;
+        var heard = service.Hear(5, 1005, IntimateWire.Says.Left, default(IntimateShared), 80, true);
+        var told = scene.Game.Plugin.Toasts.All.Count > toastsBefore ? scene.Game.Plugin.Toasts.All[^1] : null;
+        SceneCheck($"the partner ended the round: a toast says so, with their first name and how to go on (\"{told?.Title}\": \"{told?.Message}\")",
+            told is { Title: IntimateService.RoundOverTitle } && told.Message.EndsWith(" ended the round. It starts again once you pull out.", StringComparison.Ordinal) && told.Message.IndexOf(' ') == told.Message.IndexOf(" ended", StringComparison.Ordinal));
+        var endedAtOnce = !state.Active;
+        scene.Run(1.5f);
+        SceneCheck($"the partner ended the round (End, their key or /entwine intimate off): it ends here too, and the speeds go back (paced before: {paced}, {scene.Pace.GaveBack - gaveBefore} given back): \"{string.Join("\", \"", scene.Log.Skip(logBefore))}\"",
+            heard && endedAtOnce && !state.Active && scene.Log.Skip(logBefore).Contains("intimate mode: off (the partner ended it)") && scene.Pace.GaveBack > gaveBefore);
+        scene.Game.Command("intimate");
         scene.Until(() => state.Active, 4f);
 
         var gaveBack = scene.Pace.GaveBack;

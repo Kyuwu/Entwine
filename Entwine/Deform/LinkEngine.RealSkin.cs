@@ -46,10 +46,8 @@ internal struct RealSkinView
 
 internal sealed partial class LinkEngine
 {
-    /// <summary>
-    /// Hands go by the real skin each body's models show (see <see cref="TouchSkin"/>): a palm rests on it, fingers close onto it, an arm and a hand on
-    /// its way keep out of it. Where a body's models could not be read, the shapes guessed from its places stay.
-    /// </summary>
+    /// <summary> Hands use the real skin of the drawn models: palms rest on it and arms stay out of it.
+    /// Bodies whose models cannot be read use the guessed shapes. </summary>
     internal bool KeepToRealSkin = true;
 
     /// <summary> Tells one look at the bodies' bones from the next: once at the beginning of a step, and again just before the hands, after everything that moves a body. </summary>
@@ -99,10 +97,8 @@ internal sealed partial class LinkEngine
     /// <summary> True when a hand at this place goes by the real skin of the body: a skin read, the place no shaft. </summary>
     private bool ByRealSkin(Member target, SpotState spot) => KeepToRealSkin && target.Touch != null && !spot.IsShaft;
 
-    /// <summary>
-    /// A point of a place moved to the nearest of the body's real skin, with the way the skin faces there (nearly all of it, a little of the place's own);
-    /// false where no skin of the body is near enough, or it faces too far from the way the place faces.
-    /// </summary>
+    /// <summary> Moves a point of a place onto the nearest real skin, and gives the way that skin faces.
+    /// False when there is no skin close enough, or it faces the wrong way. </summary>
     private bool OnRealSkin(Member target, SpotState spot, HandState hand, Vector3 point, ref Vector3 normal, out Vector3 onSkin)
     {
         onSkin = point;
@@ -143,11 +139,8 @@ internal sealed partial class LinkEngine
     /// <summary> Where along the fingers they are looked at, past the palm's middle, as shares of the hand's length. </summary>
     private static readonly float[] FingersAlong = [0.6f, 0.95f];
 
-    /// <summary>
-    /// Where on a place a palm goes so that it does not sink into skin beside it that stands up higher (the neck beside a shoulder, the other side of a
-    /// cleft): its edge is looked at all round, and where it would be inside the skin the palm is slid away from there. In the place's own directions,
-    /// from <paramref name="on"/>; <paramref name="along"/> is how far a pet's strokes go either way along <paramref name="line"/>.
-    /// </summary>
+    /// <summary> Slides the palm away from higher skin beside it, such as the neck next to a shoulder,
+    /// so its edge does not sink in. "along" is how far a petting stroke goes each way along "line". </summary>
     private Vector2 RoomOnRealSkin(Member target, SpotState spot, HandState hand, SkinMap map, int node, Vector2 on, float width, Vector2 line, float along, Vector3 fingers)
     {
         if (TouchOf(target) is not { } skin)

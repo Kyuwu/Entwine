@@ -6,11 +6,8 @@ using Entwine.Deform;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// The top of the cum: once a frame from the deformer's render pass (<see cref="Step"/>, the bodies posed), the climax's pulses and the Cum button's become
-/// shots or a fill, the simulation steps, and its poses go to the stand-ins that draw it. The windows, keys and commands ask for a shot, a push out or a
-/// clean; pairs hear of them through their live box (CumWire). Cum is on with adult content and its own switch; an error switches it off for the session.
-/// </summary>
+/// <summary> Runs the cum once a frame: turns climax pulses and button presses into shots or fills, then draws them.
+/// On with adult content and its own switch. An error turns it off for the session. </summary>
 internal sealed class CumService : IDisposable
 {
     private readonly Plugin plugin;
@@ -129,10 +126,8 @@ internal sealed class CumService : IDisposable
         return all ? "Cleaned everything on your screen." : "Cleaned up.";
     }
 
-    /// <summary>
-    /// A pair's cum record, from pairing: <paramref name="shot"/> a new event (a shot, a push out or a climax seed), <paramref name="clean"/> they cleaned
-    /// themselves. <paramref name="age"/>: how long ago the event happened, in milliseconds.
-    /// </summary>
+    /// <summary> Cum news from a pair: "shot" is a new event, "clean" means they cleaned themselves.
+    /// "age" is how long ago it happened, in milliseconds. </summary>
     public void Hear(int objectIndex, ulong gameObjectId, string name, in CumNews news, int age, bool shot, bool clean)
     {
         if (!On)
@@ -211,7 +206,7 @@ internal sealed class CumService : IDisposable
             {
                 statusWorded = key;
                 status = key.Answers == false ? "Needs Penumbra."
-                    : key.Stage == LookStage.Failed ? "The model did not load: see Tools, Diagnostics."
+                    : key.Stage == LookStage.Failed ? "The model did not load: see Settings, Help and fixes, Developer tools."
                     : key.Stage is LookStage.Files or LookStage.Collection ? "Loading the model..."
                     : key.Live > 0 ? $"Ready. {key.Live} pieces out." : "Ready.";
             }
@@ -246,7 +241,7 @@ internal sealed class CumService : IDisposable
     private double stepAverage, stepPeak;
     private long peakAt;
 
-    /// <summary> "cum step 0.08 ms (0.21 peak)", for Tools, Diagnostics. </summary>
+    /// <summary> "cum step 0.08 ms (0.21 peak)", for Help and fixes, Diagnostics. </summary>
     public string StepWords => $"cum step {stepAverage:F2} ms ({stepPeak:F2} peak), {Sim.Live} pieces, {World.Bodies} bodies";
 
     private void Measure(long started)
@@ -754,12 +749,13 @@ internal sealed class CumService : IDisposable
     }
 
     private readonly CumStandInPose[] shown = new CumStandInPose[CumSlots.Looks * CumSlots.StandIns];
-    private readonly CumStandInPose warm = new();
+    private readonly CumStandInPose warm = new(), spare = new();
 
-    /// <summary> Each look's poses to the stand-ins, in the stand-ins' own looks; with none of the user's own out, one empty stand-in kept warm while a shot may come. </summary>
+    /// <summary> Sends this frame's pieces to the stand-ins that draw them.
+    /// Keeps an empty stand-in ready in intimate mode, so the first drops are not late. </summary>
     private void Show(Configuration config)
     {
-        var ownShown = false;
+        var (ownShown, ownStand, ownFull, given) = (false, -1, false, 0);
         for (var l = 0; l < CumSlots.Looks; l++)
         {
             var wanted = Math.Min(Sim.Wanted(l), CumSlots.StandIns);
@@ -769,7 +765,9 @@ internal sealed class CumService : IDisposable
             var look = Sim.LookAt(l);
             var own = look.ColourKey == ownLook.ColourKey;
             var standLook = standIns.Look(look.Colour, own);
-            ownShown |= own;
+            given += wanted;
+            if (own)
+                (ownShown, ownStand, ownFull) = (true, standLook, wanted < CumSlots.StandIns && Sim.Slots.NearlyFull(l, wanted - 1));
             for (var s = 0; s < wanted; s++)
             {
                 var from = Sim.Pose(l, s);
@@ -780,10 +778,16 @@ internal sealed class CumService : IDisposable
             }
         }
 
-        if (!ownShown && ownHasPenis && config.IntimateMode)
+        if (!ownShown && (ownHasPenis || World.Bodies > 1) && config.IntimateMode)
         {
             warm.Look = standIns.Look(ownLook.Colour, true);
             standIns.Show(warm);
+        }
+        else if (ownFull && given < CumStandIns.MostStandIns)
+        {
+            // After the look's own poses, so it is the next of its stand-ins.
+            spare.Look = ownStand;
+            standIns.Show(spare);
         }
 
         statusFor = (Sim.Live, standIns.PenumbraAnswers, OwnStage());

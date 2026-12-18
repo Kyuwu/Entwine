@@ -14,7 +14,6 @@ namespace Entwine.Tests;
 /// <summary> What a body does by itself as something goes in: it opens ahead of the tip and by the plug's thickness, closing slowly after. </summary>
 internal static partial class EnteringTests
 {
-    private const int Right = 0;
 
     public static void Run(T t)
     {

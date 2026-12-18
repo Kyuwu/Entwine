@@ -10,10 +10,8 @@ internal enum CumKind : byte
     Tube,
 }
 
-/// <summary>
-/// Which pieces of which stand-ins are taken: a piece takes its slot (look, stand-in, bone) when it is made and keeps it until it ends, so nothing is sorted
-/// or packed from frame to frame and nothing jumps between stand-ins. The lowest stand-in with room is taken first, so few are needed.
-/// </summary>
+/// <summary> Keeps track of which drop, splat and rope slots are in use on each stand-in.
+/// A piece keeps its slot until it ends, so nothing jumps between stand-ins. </summary>
 internal sealed class CumSlots
 {
     public const int Looks = 4, StandIns = 3;
@@ -74,6 +72,14 @@ internal sealed class CumSlots
         }
 
         return 0;
+    }
+
+    /// <summary> Whether a stand-in has three quarters of any kind taken: the next one is needed soon. </summary>
+    public bool NearlyFull(int look, int stand)
+    {
+        var at = look * StandIns + stand;
+        return 4 * BitOperations.PopCount(drops[at]) >= 3 * DropsEach || 4 * BitOperations.PopCount(splats[at]) >= 3 * SplatsEach
+               || 4 * BitOperations.PopCount(tubes[at]) >= 3 * TubesEach;
     }
 
     /// <summary> Every slot of the look free. </summary>

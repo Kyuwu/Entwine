@@ -15,6 +15,7 @@ internal static partial class PairLiveTests
         foreach (var (up, down, lay) in new[] { (0, 0, 0), (150, 150, 0), (200, 200, 500) })
             APickCrosses(t, up, down, lay);
         TheOtherWayRound(t);
+        BothPickAtOnce(t);
         APickAndAPress(t);
         OverOnBoth(t);
         Old0201ReadsThePickAsNothing(t);
@@ -42,16 +43,17 @@ internal static partial class PairLiveTests
         var rev = a.State.Flow.Rev;
         var took = a.State.Pick(SocketPick.Anus, a.Now(pair));
         var heard = pair.Until(() => m.State.Socket.Pick == SocketPick.Anus, 5000);
-        var refused = m.State.Pick(SocketPick.Vagina, m.Now(pair));
+        var told = m.State.PartnerPicked == SocketPick.Anus && m.State.PartnerPickFresh(m.Now(pair)) && !a.State.PartnerPickFresh(a.Now(pair));
         pair.Run(1500);
-        t.Check($"pick, mailbox {total} ms away: Aria picks the anus; Mira's screen has it {heard:F0} ms later, the pace and its number untouched on both, and Mira cannot pick",
-            took == PickResult.Taken && heard >= total - 5 && heard < total + PairLive.Gather.TotalMilliseconds + 60 && refused == PickResult.NotNow
+        t.Check($"pick, mailbox {total} ms away: Aria picks the anus; Mira's screen has it {heard:F0} ms later and says so, the pace and its number untouched on both",
+            took == PickResult.Taken && heard >= total - 5 && heard < total + PairLive.Gather.TotalMilliseconds + 60 && told
             && pair.Agree && a.State.Flow.Rev == rev && m.State.Socket.Pick == SocketPick.Anus && a.State.Socket.Pick == SocketPick.Anus);
 
-        a.State.Pick(SocketPick.Vagina, a.Now(pair));
-        var back = pair.Until(() => m.State.Socket.Pick == SocketPick.Vagina, 5000);
-        t.Check($"pick, mailbox {total} ms away: the vagina picked after it: on Mira's screen {back:F0} ms later, and both have the same number for it",
-            back >= total - 5 && back < total + PairLive.Gather.TotalMilliseconds + 60 && a.State.Socket.Rev == m.State.Socket.Rev && a.State.Socket.Rev == 2);
+        var theirs = m.State.Pick(SocketPick.Vagina, m.Now(pair));
+        var back = pair.Until(() => a.State.Socket.Pick == SocketPick.Vagina, 5000);
+        t.Check($"pick, mailbox {total} ms away: Mira, the one entered, picks the vagina after it: on Aria's screen {back:F0} ms later, and both have the same number for it",
+            theirs == PickResult.Taken && back >= total - 5 && back < total + PairLive.Gather.TotalMilliseconds + 60 && a.State.Socket.Rev == m.State.Socket.Rev && a.State.Socket.Rev == 2
+            && a.State.PartnerPicked == SocketPick.Vagina);
     }
 
     private static void TheOtherWayRound(T t)
@@ -60,8 +62,24 @@ internal static partial class PairLiveTests
         var (a, m) = (pair.A, pair.M);
         var took = m.State.Pick(SocketPick.Anus, m.Now(pair));
         var heard = pair.Until(() => a.State.Socket.Pick == SocketPick.Anus, 5000);
-        t.Check($"pick: the other way round, Mira's plug in Aria: Mira picks, Aria's screen has it {heard:F0} ms later, and Aria cannot pick",
-            took == PickResult.Taken && heard > 0 && heard < 300 + PairLive.Gather.TotalMilliseconds + 60 && a.State.Pick(SocketPick.Vagina, a.Now(pair)) == PickResult.NotNow);
+        var ariaPicks = a.State.Pick(SocketPick.Vagina, a.Now(pair));
+        var ariaHeard = pair.Until(() => m.State.Socket.Pick == SocketPick.Vagina, 5000);
+        t.Check($"pick: the other way round, Mira's plug in Aria: Mira picks, Aria's screen has it {heard:F0} ms later; Aria picks back and Mira's has that {ariaHeard:F0} ms later",
+            took == PickResult.Taken && heard > 0 && heard < 300 + PairLive.Gather.TotalMilliseconds + 60
+            && ariaPicks == PickResult.Taken && ariaHeard > 0 && ariaHeard < 300 + PairLive.Gather.TotalMilliseconds + 60 && a.State.Socket.Rev == m.State.Socket.Rev);
+    }
+
+    /// <summary> The two pick different sockets in the same moment: one pick wins, and both screens end with it. </summary>
+    private static void BothPickAtOnce(T t)
+    {
+        var pair = Picking(150, 150);
+        var (a, m) = (pair.A, pair.M);
+        var mine = a.State.Pick(SocketPick.Anus, a.Now(pair));
+        var theirs = m.State.Pick(SocketPick.Vagina, m.Now(pair));
+        pair.Run(3000);
+        t.Check($"pick: both pick at once, Aria the anus and Mira the vagina: both screens end with the same one ({a.State.Socket.Pick}, {m.State.Socket.Pick}) and the same number",
+            mine == PickResult.Taken && theirs == PickResult.Taken && a.State.Socket.Pick == m.State.Socket.Pick && a.State.Socket.Pick != SocketPick.None
+            && a.State.Socket.Rev == m.State.Socket.Rev && pair.Agree);
     }
 
     private static void APickAndAPress(T t)

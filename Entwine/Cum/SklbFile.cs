@@ -4,10 +4,8 @@ using System.IO;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// A game skeleton file (.sklb): a short header ("blks", then "0021" or "0031"), the skeleton's animation layers ("hpla"), then the
-/// Havok data. The header says where the Havok data starts and nothing about its length, so a new Havok part only replaces the tail.
-/// </summary>
+/// <summary> A game skeleton file (.sklb): a header, the animation layers, then the Havok data.
+/// The Havok data comes last, so it can be replaced without touching the rest. </summary>
 internal sealed class SklbFile
 {
     /// <summary> Everything before the Havok data, kept as it is. </summary>

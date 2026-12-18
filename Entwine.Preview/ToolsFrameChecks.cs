@@ -135,10 +135,8 @@ internal static unsafe partial class ToolsFrameChecks
         }
     }
 
-    /// <summary>
-    /// Frames until the runtime is done with them: run, a pause for it to finish compiling what they ran, run again, and a pause. Code compiled anew while
-    /// counting shows up as bytes on the counting thread in a long run of checks, though no frame allocates.
-    /// </summary>
+    /// <summary> Runs frames until the .NET runtime has finished compiling them.
+    /// Otherwise its compiling would be counted as memory our frames use. </summary>
     private static void Settle(Screen screen)
     {
         screen.Frames(240);

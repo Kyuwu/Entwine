@@ -428,8 +428,8 @@ internal sealed class PairService : IDisposable
         }
     }
 
-    /// <summary> The shared pairs in sight that are told and heard for Sync and Line up right now. </summary>
-    private HashSet<string> ToolsPairs(long now)
+    /// <summary> Knocks on a pair's screen when Sync or Line up has something to tell them, so their Entwine looks at once. </summary>
+    private void KnockForTools(long now)
     {
         toolsWere.Clear();
         toolsWere.UnionWith(toolsPairs);
@@ -437,7 +437,7 @@ internal sealed class PairService : IDisposable
         if (deformer.Tools is not { } tools || Identity.Length == 0 || sync == null)
         {
             pressedAnew.Clear();
-            return toolsPairs;
+            return;
         }
 
         var quiet = (long)ToolsQuiet.TotalMilliseconds;
@@ -462,7 +462,6 @@ internal sealed class PairService : IDisposable
         }
 
         pressedAnew.Clear();
-        return toolsPairs;
     }
 
     /// <summary> True when the line-up with this pair is on and their screen has said nothing of it for <see cref="LineUpUnheard"/>. </summary>
@@ -620,33 +619,23 @@ internal sealed class PairService : IDisposable
         if (live == null)
             return;
 
-        // Pets and holds always go to the pairs in sight, and theirs are always taken.
-        const bool acts = true, hearActs = true;
-        var intimate = deformer.Intimate is { Sharing: true, Engaged: true };
-        var tools = ToolsPairs(Environment.TickCount64);
-        var tell = new List<PairLink>();
-        var hear = new List<PairLink>();
+        KnockForTools(Environment.TickCount64);
+
+        // Every pair in sight is both told and heard.
+        var inReach = new List<PairLink>();
         if (Identity.Length > 0)
         {
             foreach (var link in links)
             {
-                if (!here.ContainsKey(link.Identity) || !link.IsFor(Identity))
-                    continue;
-
-                var forTools = tools.Contains(link.Identity);
-                if (!acts && !intimate && !forTools)
-                    continue;
-
-                tell.Add(link);
-                if (hearActs || intimate || forTools)
-                    hear.Add(link);
+                if (here.ContainsKey(link.Identity) && link.IsFor(Identity))
+                    inReach.Add(link);
             }
         }
 
         var inSight = new List<string>(lastPlayers.Count);
         foreach (var seen in lastPlayers)
             inSight.Add(seen.Identity);
-        live.Update(Identity, device, tell, hear, inSight, acts, hearActs);
+        live.Update(Identity, device, inReach, inReach, inSight);
         TellToolsWhatPairsKnow(live);
     }
 

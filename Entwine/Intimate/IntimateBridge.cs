@@ -39,7 +39,7 @@ internal static class IntimateBridge
             view.MaySlower = view.MayFaster = view.MayClimax = view.MayAgain = false;
             view.InStep = false;
             view.ShowSockets = view.MayPickSocket = view.SocketsHereOnly = false;
-            view.SocketUsed = view.SocketNote = string.Empty;
+            view.SocketUsed = view.SocketNote = view.RoleLine = string.Empty;
             view.SocketNoteFresh = false;
             return;
         }
@@ -47,6 +47,7 @@ internal static class IntimateBridge
         var times = state.Times(now);
         view.Partner = partner;
         view.InStep = inStep;
+        view.RoleLine = RoleLine(partner, state.BothGive ? Giving.Both : state.Gives ? Giving.Me : Giving.Them);
         view.Stage = StageOf(times);
         view.Pace = state.Flow.Step;
         view.PaceLabel = view.Stage switch
@@ -80,16 +81,16 @@ internal static class IntimateBridge
 
             _ => IntimateMove.None,
         };
-        FillSockets(view, state, now);
+        FillSockets(view, state, partner, now);
 
         view.SocketsHereOnly = view.ShowSockets && inStep && !state.PartnerTakesPicks;
     }
 
-    /// <summary> The row of sockets: for the one whose plug is in, while the body entered has both, the two by name, which the plug is in, which was picked and which are in reach. </summary>
-    private static void FillSockets(IntimateView view, IntimateState state, long now)
+    /// <summary> The row of sockets, for both of the two while the body entered has both: the two by name, which the plug is in, which was picked and which are in reach; and for a few seconds what the partner picked. </summary>
+    private static void FillSockets(IntimateView view, IntimateState state, string partner, long now)
     {
         var sockets = state.Sockets;
-        view.ShowSockets = state.Gives && sockets.Shows;
+        view.ShowSockets = sockets.Shows;
         view.SocketNames[0] = sockets.NameOf(SocketPick.Vagina);
         view.SocketNames[1] = sockets.NameOf(SocketPick.Anus);
         view.SocketIn = IndexOf(sockets.In);
@@ -99,7 +100,53 @@ internal static class IntimateBridge
         view.MayPickSocket = state.MayPick(now);
         view.SocketNote = state.SocketNote(now);
         view.SocketNoteFresh = view.SocketNote.Length > 0 && state.SocketNoteFresh(now);
-        view.SocketUsed = !state.Gives && sockets.Shows ? sockets.NameOf(sockets.In) : string.Empty;
+        if (!view.SocketNoteFresh && sockets.Shows && state.PartnerPickFresh(now))
+            (view.SocketNote, view.SocketNoteFresh) = (PickedNote(partner, sockets.NameOf(state.PartnerPicked)), true);
+        view.SocketUsed = sockets.Shows ? sockets.NameOf(sockets.In) : string.Empty;
+    }
+
+    /// <summary> Who gives right now, for the menu's role line. </summary>
+    internal enum Giving : byte
+    {
+        Me,
+        Them,
+        Both,
+    }
+
+    private static string roleFor = string.Empty, roleText = string.Empty;
+    private static Giving roleGiving;
+
+    /// <summary> The menu's role line: "You give · Mira receives", "Mira gives · you receive" or "You both give"; made again only when the partner or who gives changes. </summary>
+    internal static string RoleLine(string partner, Giving giving)
+    {
+        if (partner.Length == 0)
+            return string.Empty;
+        if (ReferenceEquals(partner, roleFor) && giving == roleGiving && roleText.Length > 0)
+            return roleText;
+
+        var them = ToolsView.FirstName(partner);
+        (roleFor, roleGiving) = (partner, giving);
+        roleText = giving switch
+        {
+            Giving.Both => "You both give",
+            Giving.Me => $"You give · {them} receives",
+            _ => $"{them} gives · you receive",
+        };
+        return roleText;
+    }
+
+    private static string pickedFor = string.Empty, pickedName = string.Empty, pickedText = string.Empty;
+
+    /// <summary> What the menu says for a few seconds after the partner picked: "Mira picked anus."; made again only when either changes. </summary>
+    internal static string PickedNote(string partner, string socket)
+    {
+        if (ReferenceEquals(partner, pickedFor) && ReferenceEquals(socket, pickedName) && pickedText.Length > 0)
+            return pickedText;
+
+        (pickedFor, pickedName) = (partner, socket);
+        var them = ToolsView.FirstName(partner);
+        pickedText = $"{(them.Length > 0 ? them : "They")} picked {socket.ToLowerInvariant()}.";
+        return pickedText;
     }
 
     /// <summary> Where a socket is in the menu's row: 0 for the vagina, 1 for the anus, -1 for neither. </summary>

@@ -7,11 +7,8 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Hands on the real skin (Deform.TouchSkin, from the whole skin the models show): a palm rests on it, an arm keeps out of it, the palm's edge keeps off
-/// skin beside it (a neck by a shoulder). The switch off and a body without a skin change nothing. An arm by its own shoulder leans its body away, and a
-/// petting hand does not flip over. The whole skin itself: thinned without gaps, every model kept, and the rough one sized once.
-/// </summary>
+/// <summary> Checks hands on the real skin: palms rest on it, and arms and the palm's edge stay out of it.
+/// Also that bodies without a read skin behave as before. </summary>
 internal static class RealSkinTests
 {
     private static int serial = 880000;
@@ -37,11 +34,8 @@ internal static class RealSkinTests
 
     private readonly record struct Piece(string Bone, Vector3 From, Vector3 To, float Round);
 
-    /// <summary>
-    /// The skin of <see cref="FakeCharacter.Soft"/> as capsules and balls round its bones, in its model space, each piece carried by its first bone: trunk,
-    /// neck, head, arms and legs, as wide as <paramref name="trunk"/> says, with a big buttock on either side where <paramref name="butt"/> is above zero.
-    /// Points inside another piece are left out, as a model has no skin inside itself.
-    /// </summary>
+    /// <summary> Makes a test skin of capsules and balls round a skeleton's bones; "trunk" sets the width, "butt" the buttocks.
+    /// Points inside another piece are left out. </summary>
     internal static WholeSkin BodySkin(PoseEditor editor, float trunk = 1f, float butt = 0f)
     {
         Vector3 At(string bone) => editor.TryGet(editor.Find(bone), out var x) ? x.Pos : new Vector3(float.NaN);
@@ -190,10 +184,8 @@ internal static class RealSkinTests
         public TouchSkin? Skinned() => Measure != null && World.Editors[1].Ready && Measure.Begin(World.Editors[1], ++Stamp) ? Measure : null;
     }
 
-    /// <summary>
-    /// One (the user's own, with a plug) and Two (a pair, every place open) standing as <paramref name="at"/> and <paramref name="yaw"/> say; Two's real
-    /// skin made from its bones (<see cref="BodySkin"/>) and given to it where <paramref name="skin"/>, the engine keeping to it where <paramref name="keep"/>.
-    /// </summary>
+    /// <summary> Sets up two bodies: One (the user, with a plug) and Two (a pair, every place open).
+    /// "skin" gives Two a real skin; "keep" makes the engine use it. </summary>
     internal static Scene Make(Vector3 at, float yaw, float scale, bool skin, bool keep, float trunk = 1f, float butt = 0f, bool surface = true)
     {
         var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);

@@ -61,6 +61,9 @@ internal sealed class StandIn
 
     /// <summary> Given a pose in this frame's render pass. </summary>
     public bool Posed;
+
+    /// <summary> When the log last said the game's culling sphere missed pieces, or that there was no pose to write into. </summary>
+    public long CullToldAt = long.MinValue / 2, NoPoseToldAt = long.MinValue / 2;
 }
 
 /// <summary> What a stand-in's body shows, as read from the game. </summary>
@@ -90,10 +93,8 @@ internal readonly record struct MadeStandIn(uint Slot, nint Address, ushort Inde
     public bool Made => Slot != NoSlot && Address != 0;
 }
 
-/// <summary>
-/// The game as the stand-ins see it. In the game this is <see cref="GameStandInWorld"/>; the offline checks use a made-up one
-/// with an object table in memory. Every call is made on the game's main thread.
-/// </summary>
+/// <summary> What the stand-ins need from the game; the checks use a made-up one.
+/// Called on the game's main thread only. </summary>
 internal interface IStandInWorld
 {
     /// <summary> Milliseconds, as Environment.TickCount64. </summary>
@@ -131,10 +132,8 @@ internal interface IStandInWorld
 
     StandInSeen Look(StandIn standIn);
 
-    /// <summary>
-    /// The render pass: places the stand-in and writes its bones from <paramref name="pose"/> and shows it, or with no pose
-    /// hides it. False when it had no skeleton to write into.
-    /// </summary>
+    /// <summary> Places the stand-in, writes its bones and shows it; with no pose it is hidden.
+    /// False when it has no skeleton to write to. </summary>
     bool Pose(StandIn standIn, CumStandInPose? pose);
 
     /// <summary> Where a piece's middle is in the world as the stand-in's skeleton holds it now. </summary>

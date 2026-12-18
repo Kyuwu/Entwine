@@ -280,9 +280,8 @@ internal sealed partial class LinkEngine
                 member.LeanWanted += editor.DirectionToModel(lean);
                 most = MathF.Max(most, deepest);
 
-                // Too near its own shoulder for the arm to fold that far: the upper body leans away from it a little instead. From the middle of the
-                // act, which stays put: the ends of a pet's strokes lie either side of the shoulder, and a lean away from the nearer would swing over and
-                // back with every stroke.
+                // Too close to the arm's own shoulder to reach, so the upper body leans away a little.
+                // Uses the middle of the stroke: its ends would make the body sway back and forth.
                 if (!ReferenceEquals(act.Target, member) && TooNear(hand, act.Middle)
                     && LeanAwayFor(member.LeanPivot, hand.ShoulderPlain, hand.ReachWorld * NearShare * NearLeanMore, act.Middle, editor.DirectionToWorld(Vector3.UnitY), out var away))
                     member.LeanWanted += editor.DirectionToModel(away);
@@ -295,10 +294,8 @@ internal sealed partial class LinkEngine
     /// <summary> How far an upper body leans over to bring a hand to a place, in degrees, at the most. </summary>
     public const float LeanMost = 30f, LeanLowMore = 25f, LeanBelowHipsMore = 10f;
 
-    /// <summary>
-    /// Nearer its own shoulder than this share of its reach, an arm folds further than an elbow does (about 130 degrees) to bring the hand to a point on
-    /// another body: the other hand is taken where it gets there (Windows.ActInput), and otherwise the upper body leans away (<see cref="LeanAwayMost"/>).
-    /// </summary>
+    /// <summary> A target closer than this share of the arm's reach is too near for the elbow to fold.
+    /// Then the other hand is used if it can reach, or else the upper body leans away. </summary>
     public const float NearShare = 0.42f;
 
     /// <summary> How far a lean away takes the shoulder, as a share of <see cref="NearShare"/>: a little further, so that it does not stop right at the edge. </summary>
@@ -311,10 +308,8 @@ internal sealed partial class LinkEngine
     public static bool TooNear(HandState hand, Vector3 point)
         => !hand.Foot && hand.Standard && hand.ReachWorld > 0f && Vector3.Distance(hand.ShoulderPlain, point) < hand.ReachWorld * NearShare;
 
-    /// <summary>
-    /// How the upper body has to lean away, about the lower spine, for a shoulder to come at least <paramref name="least"/> from a point: to the side or
-    /// back, away from the point as seen from above (<paramref name="up"/> is the body's own way up), never down. False where it needs no lean or cannot tell.
-    /// </summary>
+    /// <summary> How the upper body must lean so its shoulder is at least "least" away from a point.
+    /// Leans sideways or back, never down. False when no lean is needed or it cannot tell. </summary>
     public static bool LeanAwayFor(Vector3 pivot, Vector3 shoulder, float least, Vector3 point, Vector3 up, out Vector3 lean)
     {
         lean = Vector3.Zero;
@@ -762,7 +757,7 @@ internal sealed partial class LinkEngine
                 else if (there)
                 {
                     var speed = act.StrokeReach * MathF.PI / act.StrokeFor * MathF.Sin(MathF.PI * time / act.StrokeFor);
-                    PressGive(target, spot, act, point, normal, AlongSkin(on, act.Line) * speed);
+                    PressGive(target, spot, point, normal, AlongSkin(on, act.Line) * speed);
                 }
 
                 if (act.Time >= all)
@@ -839,7 +834,7 @@ internal sealed partial class LinkEngine
 
                 curl = HoldCurl * on * (shaft ? 1f : 1f - 0.5f * DeformMath.SmoothStep(0.06f, 0.45f, speed));
                 if (on > 0.7f && there && !playing)
-                    HoldGive(target, spot, act, point, on, shaft ? Vector3.Zero : act.Pull + drag);
+                    HoldGive(target, spot, point, on, shaft ? Vector3.Zero : act.Pull + drag);
                 if (on > 0.7f && shaft)
                     ShaftGive(target, spot, act, normal, 0.5f + 0.5f * Math.Clamp(speed / 0.3f, 0f, 1f), stroking: false);
                 break;
@@ -1046,10 +1041,8 @@ internal sealed partial class LinkEngine
             (act.Phase, act.Time) = (phase, 0f);
     }
 
-    /// <summary>
-    /// Which way a petting hand's fingers point, in the world: away from its shoulder toward the middle of its strokes, not toward where the palm is
-    /// just now, and turned softly. Near the shoulder the way to the palm swings round as the palm strokes past, and the hand would flip over with it.
-    /// </summary>
+    /// <summary> Which way a petting hand's fingers point: from the shoulder to the middle of the stroke.
+    /// Not to the palm itself: near the shoulder the hand would flip over as it strokes past. </summary>
     private static Vector3 PetFingersWay(ActRun act, PoseEditor editor, Vector3 toMiddle, float dt)
     {
         if (!float.IsFinite(toMiddle.X + toMiddle.Y + toMiddle.Z) || toMiddle.LengthSquared() < 1e-8f)
@@ -1360,7 +1353,7 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> A hold has the skin at a point: what is soft there goes where it is pulled, as far as it gives, and is squeezed a little. </summary>
-    private void HoldGive(Member target, SpotState spot, ActRun act, Vector3 point, float on, Vector3 pull)
+    private void HoldGive(Member target, SpotState spot, Vector3 point, float on, Vector3 pull)
     {
         var level = 0.35f + 0.65f * Math.Clamp(pull.Length() / 0.08f, 0f, 1f);
         target.GrabbedLevel = MathF.Max(target.GrabbedLevel, level * on);
@@ -1396,7 +1389,7 @@ internal sealed partial class LinkEngine
     private const float PetDrag = 0.03f;
 
     /// <summary> A pet's palm is on the skin: what is soft there gives a little under it and goes along with the stroke, and a head being petted bows a little. </summary>
-    private void PressGive(Member target, SpotState spot, ActRun act, Vector3 point, Vector3 normal, Vector3 moving)
+    private void PressGive(Member target, SpotState spot, Vector3 point, Vector3 normal, Vector3 moving)
     {
         if (target.Editor is not { } editor)
             return;

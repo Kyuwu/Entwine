@@ -5,13 +5,8 @@ using FFXIVClientStructs.Havok.Animation.Rig;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// Writes one stand-in's 256 cum bones from a <see cref="CumStandInPose"/>, in the model space of its skeleton, after the
-/// game posed it and before it is drawn. The stand-in itself goes to the middle of its pieces, scaled so that the model's
-/// box (<see cref="CumModelWriter.Reach"/> round its middle) holds every piece: the game culls the model by that box.
-/// A drop's and a ring's At is its middle; a splat's At is the middle of its flat underside, and its turn's +y is the
-/// surface's normal (the splat's top). The unshown rings of a tube that has shown rings fold onto its nearest shown ring.
-/// </summary>
+/// <summary> Moves one stand-in's 256 cum bones to this frame's pieces, after the game's animation and before drawing.
+/// The stand-in is placed and scaled so the game's culling box holds every piece. </summary>
 internal sealed unsafe class StandInBones
 {
     /// <summary> The smallest scale a stand-in is drawn at: a box of a metre round its middle at the least. </summary>
@@ -76,6 +71,26 @@ internal sealed unsafe class StandInBones
         var half = high - middle;
         var most = MathF.Max(half.X, MathF.Max(half.Y, half.Z));
         return (middle, MathF.Max(LeastScale, Margin * most / CumModelWriter.Reach), shown);
+    }
+
+    /// <summary> The scale to set on the stand-in so the game ends up at "scale" after multiplying by the model's "own" scale.
+    /// The game culls by that result; too small, and cum disappears while still in view. </summary>
+    public static float DrawScale(float scale, float own)
+        => float.IsFinite(own) && own > 1e-3f ? scale / own : scale;
+
+    /// <summary> How many shown pieces reach out of a sphere: with the game's own culling sphere, those that can go while still in view. </summary>
+    public static int Outside(CumStandInPose pose, Vector3 centre, float radius)
+    {
+        var outside = 0;
+        var bones = pose.Bones;
+        for (var b = 0; b < bones.Length; b++)
+        {
+            ref readonly var piece = ref bones[b];
+            if (Shown(piece) && !(Vector3.Distance(piece.At, centre) + Reach(b, piece) <= radius))
+                outside++;
+        }
+
+        return outside;
     }
 
     /// <summary> The live pose of the skeleton's first part, or null while it has none in step. </summary>
@@ -156,11 +171,8 @@ internal sealed unsafe class StandInBones
         return name[prefix.Length + 3] == 0 && value < CumStandInPose.Pieces ? value : -1;
     }
 
-    /// <summary>
-    /// Writes every cum bone from the pose: a shown piece where the pose has it, in the space of the skeleton as it is placed
-    /// now; every other one folded away at the stand-in's middle, but for a ring of a tube with shown rings, which lies on
-    /// the nearest of them so the tube ends there. False when the skeleton has no pose in step to write into.
-    /// </summary>
+    /// <summary> Writes every cum bone: shown pieces go to their place, hidden ones shrink to nothing.
+    /// Returns false when the skeleton is not ready to be written. </summary>
     public bool Write(Skeleton* skeleton, CumStandInPose pose)
     {
         var havok = PoseOf(skeleton);

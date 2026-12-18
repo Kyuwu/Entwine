@@ -24,15 +24,16 @@ internal sealed partial class SettingsWindow : Window
         About,
     }
 
-    private static readonly (Page Page, string Label, FontAwesomeIcon Icon, string Lead)[] Pages =
+    /// <summary> The pages in the list on the left, with the same icons as the main window's tabs.
+    /// Page.Menu is not a page of its own any more: it opens General with the tabs section open. </summary>
+    private static readonly (Page Page, string Label, FontAwesomeIcon Icon)[] Pages =
     [
-        (Page.General, "General", FontAwesomeIcon.SlidersH, "Settings for every character."),
-        (Page.Menu, "Main menu", FontAwesomeIcon.Bars, "Which tabs the main window shows, and in which order."),
-        (Page.Keys, "Keys", FontAwesomeIcon.Keyboard, "Every key Entwine uses."),
-        (Page.Pairs, "Pairs", FontAwesomeIcon.UserFriends, "Pair with friends. No other plugin needed."),
-        (Page.Toys, "Toys", FontAwesomeIcon.Bolt, "Toys through Intiface Central, following what your character feels."),
-        (Page.Tools, "Tools", FontAwesomeIcon.Wrench, "For testing and finding faults."),
-        (Page.About, "About", FontAwesomeIcon.InfoCircle, "What this is, and where to find more."),
+        (Page.General, "General", MainWindow.IconOf(MainItem.General)),
+        (Page.Pairs, "Pairs", MainWindow.IconOf(MainItem.Pairs)),
+        (Page.Keys, "Keys", MainWindow.IconOf(MainItem.Keys)),
+        (Page.Toys, "Toys", MainWindow.IconOf(MainItem.Toys)),
+        (Page.Tools, "Help and fixes", MainWindow.IconOf(MainItem.Tools)),
+        (Page.About, "About", FontAwesomeIcon.InfoCircle),
     ];
 
     private static readonly string[] LinkWithChoices = ["Everyone in my scene", "My pairs and party", "Only my pairs"];
@@ -50,6 +51,20 @@ internal sealed partial class SettingsWindow : Window
     private bool showDiagnostics;
 
     private bool showWhatIsShared;
+
+    /// <summary> Draws the backup and every setting of a setup on Help and fixes. </summary>
+    private PartsEditor? setupParts;
+
+    /// <summary> Whose setup Help and fixes shows; empty for the user's own. </summary>
+    private string setupFor = string.Empty;
+
+    private bool showAdvanced;
+
+    /// <summary> For the offline checks: the rows of the setup card on Help and fixes last drawn. </summary>
+    internal static string SetupCardSeen = string.Empty;
+
+    private bool showTabs;
+    private int scrollToTabs;
 
     public SettingsWindow(Plugin plugin)
         : base("Entwine Settings##EntwineSettings")
@@ -83,8 +98,27 @@ internal sealed partial class SettingsWindow : Window
         BringToFront();
     }
 
+    /// <summary> Opens Help and fixes on one character's backup. </summary>
+    public void ShowSetupTools(string name)
+    {
+        setupFor = name == plugin.Deformer.LocalName ? string.Empty : name;
+        Show(Page.Tools);
+    }
+
+    /// <summary> The page that is drawn for one asked for: the main window's tabs are a fold on General now. </summary>
+    private Page Shown(Page which)
+    {
+        if (which != Page.Menu)
+            return which;
+
+        showTabs = true;
+        scrollToTabs = 4;
+        return Page.General;
+    }
+
     public override void Draw()
     {
+        page = Shown(page);
         DrawSidebar();
         ImGui.SameLine(0f, 14f * S);
 
@@ -104,10 +138,9 @@ internal sealed partial class SettingsWindow : Window
     /// <summary> What a page holds, without its title; the main window draws pages the user added as tabs with this too. </summary>
     internal void DrawPageBody(Page which)
     {
-        switch (which)
+        switch (Shown(which))
         {
             case Page.General: DrawGeneral(); break;
-            case Page.Menu: DrawMenu(); break;
             case Page.Keys: DrawKeys(); break;
             case Page.Pairs: DrawPairs(); break;
             case Page.Toys when Config.AdultContent: DrawToys(); break;
@@ -149,7 +182,7 @@ internal sealed partial class SettingsWindow : Window
 
             var inner = ImGui.GetContentRegionAvail().X;
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, between));
-            foreach (var (which, label, icon, _) in Pages)
+            foreach (var (which, label, icon) in Pages)
             {
                 if (Listed(which) && Ui.NavItem(label, icon, page == which, inner, tight))
                     page = which;
@@ -183,7 +216,7 @@ internal sealed partial class SettingsWindow : Window
 
     private void DrawPageTitle()
     {
-        foreach (var (which, label, icon, lead) in Pages)
+        foreach (var (which, label, icon) in Pages)
         {
             if (which != page)
                 continue;
@@ -192,16 +225,15 @@ internal sealed partial class SettingsWindow : Window
             Ui.Icon(icon, Theme.Pink, framed: false);
             ImGui.SameLine(0f, 8f * S);
             ImGui.TextUnformatted(label);
-            Ui.Help(lead);
             Ui.GradientLine(0.8f);
             ImGui.Dummy(new Vector2(0f, 4f * S));
         }
     }
 
-    /// <summary> A card with a title that folds open and shut when clicked. </summary>
-    private static bool BeginFold(string id, FontAwesomeIcon icon, string title, ref bool open)
+    /// <summary> A card with a title that folds open and shut when clicked; the main window's Companions tab has one too. </summary>
+    internal static bool BeginFold(string id, FontAwesomeIcon icon, string title, ref bool open, string? mark = null)
     {
-        if (!Ui.BeginCard(id))
+        if (!Ui.BeginCard(id, null, mark))
             return false;
 
         var min = ImGui.GetCursorScreenPos();
@@ -245,7 +277,7 @@ internal sealed partial class SettingsWindow : Window
         {
             var adult = Config.AdultContent;
             if (Ui.SwitchRow("Adult content (18+)",
-                    "Plugs, sockets and adult places to touch. Off: hidden, inactive and never sent to pairs.",
+                    "Penis, vagina, intimate mode and adult places to touch. Off: hidden, inactive and never sent to pairs.",
                     ref adult))
             {
                 Config.AdultContent = adult;
@@ -257,6 +289,10 @@ internal sealed partial class SettingsWindow : Window
                 }
 
                 deformer.Refresh();
+
+                // Switched on: Body asks once what the player does, or shows it.
+                if (adult)
+                    plugin.OpenMain(MainWindow.Tab.Body);
             }
         }
 
@@ -274,7 +310,7 @@ internal sealed partial class SettingsWindow : Window
             }
 
             var whom = (int)Config.LinkWith;
-            if (Ui.ChoiceRow("Who can link with me", "Who your hands and parts link with. Everyone else just passes by.", ref whom, LinkWithChoices))
+            if (Ui.ChoiceRow("Who my hands and parts work with", "Everyone else just passes by.", ref whom, LinkWithChoices))
             {
                 Config.LinkWith = (LinkWith)whom;
                 Config.Save();
@@ -283,7 +319,7 @@ internal sealed partial class SettingsWindow : Window
             Ui.RowLine();
             Ui.Section("Quick access");
             var bar = Config.ServerBar;
-            if (Ui.SwitchRow("Show in the server info bar", "At the top right of the screen. Click: on or off. Right-click: this plugin's window. Shift-click: touch without a key.", ref bar))
+            if (Ui.SwitchRow("Show in the server info bar", "At the top right of the screen. Click: on or off. Right-click: this plugin's window. Shift-click: pet and hold without a key.", ref bar))
             {
                 Config.ServerBar = bar;
                 Config.Save();
@@ -292,51 +328,13 @@ internal sealed partial class SettingsWindow : Window
 
         Ui.EndCard();
 
-        if (Ui.BeginCard("companions"))
+        if (scrollToTabs > 0)
         {
-            Ui.Section("Companions");
-            var paths = Config.CompanionPaths;
-            if (Ui.SwitchRow("Walk round walls", "With the vnavmesh plugin they take the stairs too. Without it they come straight.", ref paths))
-            {
-                Config.CompanionPaths = paths;
-                Config.Save();
-                FileLog.Write(paths ? "companions: paths round walls on" : "companions: paths round walls off: companions come straight");
-            }
-
-            if (paths && !plugin.Companions.PathsPresent)
-                Ui.Wrapped("vnavmesh is not installed.", Theme.Muted);
-
-            DrawPairsCompanionsRow();
+            scrollToTabs--;
+            ImGui.SetScrollHereY(0.05f);
         }
 
-        Ui.EndCard();
-
-        if (Ui.BeginCard("look"))
-        {
-            Ui.Section("Look");
-            var rings = Config.ActRings;
-            if (Ui.ChoiceRow("Marks while petting", "While your pet key is held. Outline: a thin line round the place under the mouse, pink where your hand gets there. Rings: a ring on every place others allow.", ref rings, ActInput.RingNames))
-            {
-                Config.ActRings = rings;
-                Config.Save();
-            }
-        }
-
-        Ui.EndCard();
-    }
-
-    private static readonly string[] AtOnce = ["1 at once", "2 at once", "3 at once", "4 at once"];
-
-    /// <summary> One line, with the other companion settings: how many of the pairs' companions show here at once. </summary>
-    private void DrawPairsCompanionsRow()
-    {
-        var most = Math.Clamp(Config.PairsCompanionsMost, 1, AtOnce.Length) - 1;
-        if (Ui.ChoiceRow("My pairs' companions", "How many companions your Entwine pairs nearby have out show at once. The game has few slots for them; hide one on the Companions tab.", ref most, AtOnce))
-        {
-            Config.PairsCompanionsMost = most + 1;
-            Config.Save();
-            plugin.Companions.AskReplan();
-        }
+        DrawTabsFold();
     }
 
     /// <summary> On the Pairs page, folded: what a sync plugin picked up, what pairs send, and what is passed on at all. </summary>
@@ -407,7 +405,131 @@ internal sealed partial class SettingsWindow : Window
         Ui.Wrapped(text);
     }
 
+    /// <summary> The button that puts someone in by hand, only with setting up by hand on. </summary>
+    internal const string AddByHandLabel = "Add someone";
+
+    private string addByHandMessage = string.Empty;
+
+    /// <summary> The button that opens one set up by hand on Body. </summary>
+    internal const string EditByHandLabel = "Edit one";
+
+    /// <summary> The list behind Edit one: those set up by hand in the scene, then those saved and not here. </summary>
+    private void DrawEditByHand(Deform.Deformer deformer)
+    {
+        var local = deformer.LocalName;
+        var any = false;
+        lock (deformer.Gate)
+        {
+            foreach (var member in deformer.Scene)
+            {
+                if (member.Name == local || member.FromCompanion || member.Source != SetupSource.Debug)
+                    continue;
+
+                any = true;
+                if (ImGui.Selectable(member.Name))
+                    plugin.OpenCharacter(member.Name);
+            }
+
+            foreach (var saved in Config.Setups ?? [])
+            {
+                if (saved.Name == local || Config.IsCompanion(saved.Name) || deformer.Find(saved.Name) != null)
+                    continue;
+
+                any = true;
+                if (ImGui.Selectable($"{saved.Name}  (not here)"))
+                    plugin.OpenCharacter(saved.Name);
+            }
+        }
+
+        if (!any)
+            ImGui.TextColored(Theme.Muted, "Nobody set up by hand yet.");
+    }
+
+    /// <summary> Help and fixes: what helps a player when something goes wrong, and behind one switch the tools for testing and finding faults. </summary>
     private void DrawTools()
+    {
+        DrawSomethingWrong();
+        DrawSetupCard();
+
+        if (Config.AdultContent)
+            DrawFitLines();
+
+        DrawDeveloperSwitch();
+        if (Config.DeveloperTools)
+            DrawDeveloperTools();
+    }
+
+    /// <summary> Saving the scene and the event log: what a report needs. </summary>
+    private void DrawSomethingWrong()
+    {
+        if (Ui.BeginCard("help-report", null, "help-report"))
+        {
+            Ui.Heading(FontAwesomeIcon.LifeRing, "Something looks wrong?");
+            Ui.Wrapped("Save the scene while it happens, then send the scene folder and the event log with your report. Nothing is sent by itself.");
+            ImGui.Spacing();
+
+            var sceneFile = plugin.Deformer.SceneFile;
+            ImGui.BeginDisabled(sceneFile.Busy || !Config.Enabled || FileLog.Path.Length == 0);
+            if (Ui.Button("Save this scene", FontAwesomeIcon.Save,
+                    tooltip: "Five seconds after the click, saves four seconds of the scene to a folder on this computer: where the bodies in it are and which models they show. Nothing is sent."))
+                sceneFile.Start(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(FileLog.Path) ?? string.Empty, "scenes", DateTime.Now.ToString("yyyyMMdd-HHmmss")));
+            ImGui.EndDisabled();
+            if (!Config.Enabled && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                Ui.Tooltip("Switch Entwine on first.");
+
+            ImGui.SameLine();
+            ImGui.BeginDisabled(FileLog.Path.Length == 0);
+            if (Ui.Button("Open the event log", FontAwesomeIcon.FileAlt, tooltip: FileLog.Path.Length > 0 ? $"Opens its folder: {FileLog.Path}" : "Not started."))
+                Open(System.IO.Path.GetDirectoryName(FileLog.Path) ?? string.Empty);
+            ImGui.EndDisabled();
+
+            if (sceneFile.Status.Length > 0)
+                Ui.Wrapped(sceneFile.Status, Theme.Muted);
+        }
+
+        Ui.EndCard();
+    }
+
+    /// <summary> The one switch that shows the tools for testing and finding faults. </summary>
+    private void DrawDeveloperSwitch()
+    {
+        if (Ui.BeginCard("help-developer", Config.DeveloperTools ? Theme.Lilac : null, "help-developer"))
+        {
+            var on = Config.DeveloperTools;
+            if (Ui.CardTitle(FontAwesomeIcon.Code, "Developer tools", "Setting up others by hand, every setting of every part, measuring, test motion and the numbers behind the scene. Most players never need them.", ref on))
+            {
+                Config.DeveloperTools = on;
+                Config.Save();
+            }
+
+            if (!on)
+            {
+                Ui.Wrapped("For testing and finding faults.", Theme.Faint);
+                if (Config.DebugSetups)
+                {
+                    ImGui.AlignTextToFramePadding();
+                    ImGui.TextColored(Theme.Lilac, "Setting up others by hand is on.");
+                    ImGui.SameLine();
+                    if (Ui.Button("Turn it off", FontAwesomeIcon.Times))
+                        SetByHand(false);
+                }
+            }
+        }
+
+        Ui.EndCard();
+    }
+
+    private void SetByHand(bool on)
+    {
+        var deformer = plugin.Deformer;
+        Config.DebugSetups = on;
+        Config.Save();
+        lock (deformer.Gate)
+            deformer.Refresh();
+    }
+
+    /// <summary> Everything for testing and finding faults; only while Developer tools is on. </summary>
+    private void DrawDeveloperTools()
     {
         var deformer = plugin.Deformer;
 
@@ -415,23 +537,42 @@ internal sealed partial class SettingsWindow : Window
         {
             var byHand = Config.DebugSetups;
             if (Ui.SwitchRow("Set up other characters by hand",
-                    "For characters whose players don't run Entwine. Saved on this computer, and only you see it. Pick them at the top of My character.",
+                    "For characters whose players don't run Entwine. Saved on this computer, and only you see it. Add them here, then Edit on their card on Overview.",
                     ref byHand, Theme.Lilac))
-            {
-                Config.DebugSetups = byHand;
-                Config.Save();
-                lock (deformer.Gate)
-                    deformer.Refresh();
-            }
+                SetByHand(byHand);
 
             if (Config.DebugSetups)
             {
-                if (Ui.Button("Set them up in My character", FontAwesomeIcon.UserEdit))
-                    plugin.OpenCharacter(null);
+                if (Ui.Button(AddByHandLabel, FontAwesomeIcon.Plus, tooltip: "Puts a character nearby in, to set up by hand. Only on your screen."))
+                    ImGui.OpenPopup("add-by-hand");
+                ImGui.SameLine(0f, 6f * S);
+                if (Ui.Button(EditByHandLabel, FontAwesomeIcon.UserEdit, tooltip: "Opens one set up by hand on Body, with Done to come back. Edit on their card on Overview does the same."))
+                    ImGui.OpenPopup("edit-by-hand");
+                if (ImGui.BeginPopup("edit-by-hand"))
+                {
+                    DrawEditByHand(deformer);
+                    ImGui.EndPopup();
+                }
+
+                if (ImGui.BeginPopup("add-by-hand"))
+                {
+                    if (Pick.Menu("Myself") is { } picked)
+                    {
+                        addByHandMessage = deformer.Add(picked) != null ? string.Empty
+                            : deformer.Scene.Count >= Deform.Deformer.MaxMembers ? $"Only {Deform.Deformer.MaxMembers} can be in at once." : "That character has no name.";
+                    }
+
+                    ImGui.EndPopup();
+                }
+
+                if (addByHandMessage.Length > 0)
+                    Ui.Wrapped(addByHandMessage, Theme.Warn);
             }
         }
 
         Ui.EndCard();
+
+        DrawAdvancedFold();
 
         if (BeginFold("motion", FontAwesomeIcon.Running, "Test motion", ref showTestMotion))
         {
@@ -451,6 +592,139 @@ internal sealed partial class SettingsWindow : Window
 
         if (BeginFold("diagnostics", FontAwesomeIcon.Stethoscope, "Diagnostics", ref showDiagnostics))
             tools.DrawDiagnostics();
+        Ui.EndCard();
+    }
+
+    /// <summary> Back up and restore a setup as a line of text, and every setting of its parts: the user's own, a companion's or one set up by hand. </summary>
+    private void DrawSetupCard()
+    {
+        var deformer = plugin.Deformer;
+        var local = deformer.LocalName;
+        SetupCardSeen = string.Empty;
+        setupName = string.Empty;
+        if (!Ui.BeginCard("tools-setup"))
+        {
+            Ui.EndCard();
+            return;
+        }
+
+        Ui.CardTitle(FontAwesomeIcon.Save, "Back up and restore", "A setup as one line of text: keep it as a backup, or send it to a friend. Paste puts one back; Undo is there for a few seconds.");
+        if (setupFor.Length > 0 && !Config.IsCompanion(setupFor) && Config.SavedSetup(setupFor) == null && deformer.Find(setupFor) == null)
+            setupFor = string.Empty;
+
+        if (meFor != local)
+            (meFor, meLabel) = (local, local.Length > 0 ? $"{local}  (me)" : "Me");
+        var whose = setupFor.Length > 0 ? setupFor : meLabel;
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - 220f * S);
+        ImGui.SetNextItemWidth(220f * S);
+        if (ImGui.BeginCombo("##setup-for", whose))
+        {
+            if (ImGui.Selectable(meLabel, setupFor.Length == 0))
+                setupFor = string.Empty;
+            foreach (var companion in Config.Companions ?? [])
+            {
+                if (companion.Name != local && ImGui.Selectable($"{companion.Name}  (companion)", setupFor == companion.Name))
+                    setupFor = companion.Name;
+            }
+
+            if (Config.DebugSetups)
+            {
+                foreach (var saved in Config.Setups ?? [])
+                {
+                    if (saved.Name != local && !Config.IsCompanion(saved.Name) && ImGui.Selectable(saved.Name, setupFor == saved.Name))
+                        setupFor = saved.Name;
+                }
+            }
+
+            ImGui.EndCombo();
+        }
+
+        var name = setupFor.Length > 0 ? setupFor : local;
+        Ui.RowLine();
+        if (name.Length == 0)
+        {
+            Ui.Wrapped("Log in to a character first.");
+            Ui.EndCard();
+            return;
+        }
+
+        setupParts ??= new PartsEditor(plugin);
+        lock (deformer.Gate)
+            setupParts.DrawBackup(name);
+        Ui.EndCard();
+        setupName = name;
+        if (SetupCardSeenOn)
+            SetupCardSeen = $"{name}: Copy code, Paste code";
+    }
+
+    /// <summary> Whose setup the backup card showed this frame, for the Advanced part editor under Developer tools; empty when nobody's. </summary>
+    private string setupName = string.Empty;
+
+    /// <summary> Every setting of every part of the setup the backup card shows; under Developer tools, as it shows bone names. </summary>
+    private void DrawAdvancedFold()
+    {
+        var open = BeginFold("advanced", FontAwesomeIcon.SlidersH, "Advanced part editor", ref showAdvanced);
+        if (open)
+            Ui.Wrapped(setupName.Length > 0 ? $"Every setting of every part of {setupName}'s setup, bone names too. Rarely needed." : "Log in to a character first.");
+        Ui.EndCard();
+        if (open && setupName.Length > 0 && setupParts != null)
+        {
+            var deformer = plugin.Deformer;
+            lock (deformer.Gate)
+                setupParts.DrawAdvanced(setupName);
+        }
+
+        if (SetupCardSeenOn && open && setupName.Length > 0)
+            SetupCardSeen += ", Advanced part editor";
+    }
+
+    /// <summary> For the offline checks only: <see cref="SetupCardSeen"/> is written. </summary>
+    internal static bool SetupCardSeenOn { get; set; }
+
+    private string meFor = "\u0001", meLabel = "Me";
+
+    /// <summary> The fit lines over the game while a plug is linked: whether they show, and which of their three parts. </summary>
+    private void DrawFitLines()
+    {
+        if (Ui.BeginCard("tools-fit-lines"))
+        {
+            var guides = Config.ShowGuides;
+            if (Ui.CardTitle(FontAwesomeIcon.DraftingCompass, "Show fit lines", "Lines over the game while a penis or another plug is linked, to see how it fits. Only you see them.", ref guides))
+            {
+                Config.ShowGuides = guides;
+                Config.Save();
+            }
+
+            // Its three parts only while it is on: greyed switches still looked on.
+            if (!guides)
+            {
+                Ui.EndCard();
+                return;
+            }
+
+            Ui.RowLine();
+            var path = Config.GuidePath;
+            if (Ui.SwitchRow("Path and dots", "Blue: the path it bends along. Orange dots: where it bends.", ref path))
+            {
+                Config.GuidePath = path;
+                Config.Save();
+            }
+
+            var opening = Config.GuideOpening;
+            if (Ui.SwitchRow("Opening", "Pink: the way in, and the edge of a vagina or anus as it is spread, taken from the body's own skin.", ref opening))
+            {
+                Config.GuideOpening = opening;
+                Config.Save();
+            }
+
+            var room = Config.GuideRoom;
+            if (Ui.SwitchRow("Room inside", "Green: the room inside the body that what is in keeps to.", ref room))
+            {
+                Config.GuideRoom = room;
+                Config.Save();
+            }
+        }
+
         Ui.EndCard();
     }
 
@@ -497,47 +771,62 @@ internal sealed partial class SettingsWindow : Window
             LinkRow("Website", "entwine.kyuwu.com", FontAwesomeIcon.Globe, "Open", () => Open("https://entwine.kyuwu.com"));
             Ui.RowLine();
             LinkRow("Source and help", "github.com/Kyuwu/Entwine", FontAwesomeIcon.CodeBranch, "Open", () => Open("https://github.com/Kyuwu/Entwine"));
-            Ui.RowLine();
-            LinkRow("Event log", FileLog.Path.Length > 0 ? FileLog.Path : "not started", FontAwesomeIcon.FileAlt, "Show",
-                () => Open(System.IO.Path.GetDirectoryName(FileLog.Path) ?? string.Empty));
         }
 
         Ui.EndCard();
 
         if (Ui.BeginCard("commands"))
         {
+            CommandsSeen.Clear();
             Ui.Heading(FontAwesomeIcon.Terminal, "In chat");
             Command("/entwine", "opens or closes the main window");
             Command("/entwine settings", "opens this window");
             Command("/entwine guide", "starts the guide");
             Command("/entwine changelog", "shows what's new");
-            Command("/entwine wheel", "opens the companion emote wheel");
-            Command("/entwine summon Name", "summons a companion; dismiss Name sends it away");
-            Command("/entwine companion Name", "summons it, or sends it away when it is out");
+            Command("/entwine on", "switches Entwine on");
+            Command("/entwine off", "switches it off at once");
+            Command("/entwine toggle", "on or off, for a macro");
+            Command("/entwine hide", "nothing of Entwine on screen, or back");
             Command("/entwine touch", "pet and hold without a key, or stop");
             Command("/entwine feet", "clicks use your hands, your feet, or whatever reaches, in turn");
-            Command("/entwine hide", "nothing of Entwine on screen, or back");
             Command("/entwine part penis", "switches one of your parts on or off");
             Command("/entwine face smile 80", "keeps a face on, that strong; face off drops it");
-            Command("/entwine sync", "puts their animation in step with yours");
             Command("/entwine speed 70", "your looping animations at that speed, kept and seen by pairs; speed off ends it");
+
+            Ui.RowLine();
+            Ui.Section("Companions");
+            Command("/entwine companion Name", "summons it, or sends it away when it is out");
+            Command("/entwine dismiss", "sends all your companions away");
+            Command("/entwine wheel", "opens the companion emote wheel");
+
+            Ui.RowLine();
+            Ui.Section("With someone");
+            Command("/entwine sync", "puts their animation in step with yours");
             Command("/entwine lineup", "draws them on your spot, or lets go");
             Command("/entwine lineup reset", "clears the nudges");
-            ImGui.SetCursorPosX(170f * S);
+            ImGui.SetCursorPosX(CommandColumn * S);
             ImGui.PushTextWrapPos(0f);
             ImGui.TextColored(Theme.Faint, $"{Entwine.Intimate.ToolsWho.Whom} Add a name for someone else.");
             ImGui.PopTextWrapPos();
 
-            if (Config.AdultContent && Config.IntimateMode)
+            if (Config.AdultContent)
             {
-                Command("/entwine intimate", "brings the intimate menu back");
-                Command("/entwine intimate off", "leaves intimate mode");
-                Command("/entwine climax", "as the button; also faster, slower, again");
-            }
+                Ui.RowLine();
+                Ui.Section("Adult");
+                Command("/entwine role give", "what you do: give, receive, both or touch");
+                if (Config.IntimateMode)
+                {
+                    Command("/entwine intimate", "brings the intimate menu back");
+                    Command("/entwine intimate off", "ends the round for both of you");
+                    Command("/entwine climax", "as the button; also faster, slower, again");
+                }
 
-            Command("/entwine on", "switches Entwine on");
-            Command("/entwine off", "switches it off at once");
-            Command("/entwine toggle", "on or off, for a macro");
+                Command("/entwine cum", "cums now, with or without intimate mode");
+                Command("/entwine cum push", "pushes out what fills you");
+                Command("/entwine clean", "cleans the cum off you");
+                Command("/entwine clean all", "cleans everything on your screen");
+                Command("/entwine toys stop", "stops every toy and the toy link");
+            }
         }
 
         Ui.EndCard();
@@ -630,11 +919,28 @@ internal sealed partial class SettingsWindow : Window
         ImGui.PopID();
     }
 
-    private static void Command(string command, string does)
+    /// <summary> Where the words of a command start, before scaling. </summary>
+    internal const float CommandColumn = 190f;
+
+    /// <summary> For the checks: each command as the About page drew it last, with where it ends and where its words start. </summary>
+    internal static readonly List<(string Command, Vector2 CommandMax, Vector2 WordsMin)> CommandsSeen = new();
+
+    /// <summary> A command in blue and what it does beside it, wrapped; a command too long for its column puts its words on the next line. </summary>
+    internal static void Command(string command, string does)
     {
         ImGui.TextColored(Theme.Blue, command);
-        ImGui.SameLine(170f * S);
+        var end = ImGui.GetItemRectMax();
+        var column = CommandColumn * S;
+        if (ImGui.GetItemRectSize().X + 10f * S <= column)
+            ImGui.SameLine(column);
+        else
+            ImGui.SetCursorPosX(column);
+        var at = ImGui.GetCursorScreenPos();
+        ImGui.PushTextWrapPos(0f);
         ImGui.TextColored(Theme.Muted, does);
+        ImGui.PopTextWrapPos();
+        if (CommandsSeen.Count < 64)
+            CommandsSeen.Add((command, end, at));
     }
 
     internal static void Open(string target)

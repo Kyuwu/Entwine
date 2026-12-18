@@ -15,7 +15,7 @@ internal sealed class FakeStandInWorld : IStandInWorld
         public nint Address;
         public ushort Index;
         public bool Drawn, Hidden;
-        public int ReadyIn;
+        public int ReadyIn, ModelIn;
         public int ModelChara;
         public string? ModelFile;
         public int Bones;
@@ -43,6 +43,9 @@ internal sealed class FakeStandInWorld : IStandInWorld
 
     /// <summary> Frames from asking to draw until the body is there. </summary>
     public int LoadFrames = 2;
+
+    /// <summary> Frames the body is there with no model on it yet, after every draw and redraw. </summary>
+    public int ModelFrames;
 
     /// <summary> How many draws in a row show the game's own model, not ours, before ours comes. </summary>
     public int WrongDraws;
@@ -126,6 +129,7 @@ internal sealed class FakeStandInWorld : IStandInWorld
 
     private void Load(Thing thing)
     {
+        thing.ModelIn = ModelFrames;
         if (WrongRows > 0)
         {
             WrongRows--;
@@ -188,6 +192,12 @@ internal sealed class FakeStandInWorld : IStandInWorld
         {
             thing.ReadyIn--;
             return new StandInSeen { Body = false, ModelChara = thing.ModelChara };
+        }
+
+        if (thing.ModelIn > 0)
+        {
+            thing.ModelIn--;
+            return new StandInSeen { Body = true, Hidden = thing.Hidden, ModelChara = thing.ModelChara };
         }
 
         return new StandInSeen { Body = true, Hidden = thing.Hidden, ModelChara = thing.ModelChara, ModelFile = thing.ModelFile, Bones = thing.Bones };

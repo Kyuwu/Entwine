@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using Entwine.Companions;
+using Entwine.Deform;
 using Entwine.Windows;
 
 namespace Entwine.Preview;
@@ -46,6 +47,20 @@ internal static partial class Shots
         lina.HandInHand = true;
         lina.Reacts = CompanionReaction.LeanAndEmote;
         lina.Emote = 16;
+        (MainWindow.CollectionSeen, MainWindow.ProfileSeen) = ("closed", "closed");
+        Shoot("companions-more-folded", CompanionsTab(details, lina), new Vector2(470, 1180));
+        Check($"Collection and Profile are folded away under \"{MainWindow.ModsLabel}\" as it comes (\"{MainWindow.CollectionSeen}\", \"{MainWindow.ProfileSeen}\"), and the details are titled with its name (\"{MainWindow.DetailsTitleSeen}\")",
+            MainWindow.CollectionSeen == "closed" && MainWindow.ProfileSeen == "closed" && MainWindow.DetailsTitleSeen == lina.Name);
+        var adultWas = details.Config.AdultContent;
+        details.Config.AdultContent = false;
+        Shoot("companions-role-everyday", CompanionsTab(details, lina), new Vector2(470, 760));
+        Check($"with adult content off there is no {MainWindow.RoleRowLabel} row (\"{MainWindow.CompanionRoleSeen}\")", MainWindow.CompanionRoleSeen.Length == 0);
+        details.Config.AdultContent = true;
+        Shoot("companions-role", CompanionsTab(details, lina), new Vector2(470, 760));
+        Check($"with adult content on, {MainWindow.RoleRowLabel} shows what it does, in its own words, not \"I give\" or \"I receive\" (\"{MainWindow.CompanionRoleSeen}\")",
+            MainWindow.CompanionRoleSeen == PlayRoles.NameFor(details.Config.SetupFor(lina.Name).Role, mine: false) && !MainWindow.CompanionRoleSeen.StartsWith("I ", StringComparison.Ordinal));
+        details.Config.AdultContent = adultWas;
+        Ui.AllMoreOpen = true;
         foreach (var width in Widths)
             Shoot($"companions-more-{width.X:F0}", CompanionsTab(details, lina), new Vector2(width.X, 1180));
         Check($"with an MCDF, Collection names its temporary collection, as Brio does, and cannot be changed (\"{MainWindow.CollectionSeen}\", greyed {MainWindow.CollectionGreyed})",
@@ -58,6 +73,7 @@ internal static partial class Shots
             !MainWindow.CollectionSeen.StartsWith("Entwine_", StringComparison.Ordinal) && !MainWindow.CollectionGreyed);
         Check($"with any other look, Profile is a choice as before (\"{MainWindow.ProfileSeen}\", greyed {MainWindow.ProfileGreyed})",
             MainWindow.ProfileSeen != MainWindow.ProfileFromFile && !MainWindow.ProfileGreyed);
+        Ui.AllMoreOpen = false;
 
         var problem = CompanionGame(("Lina Faye", Following with { LookProblem = McdfProblems.Damaged }));
         var broken = problem.Config.Companions![0];

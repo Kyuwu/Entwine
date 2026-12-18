@@ -8,13 +8,8 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The cum simulation on made-up bodies: the same seed makes the same shapes, ropes keep their spacing, nothing ends inside the skin, what lies on the floor
-/// lies at its height, cum stays on a body whose skin is read anew, no two pieces share a slot, a frame allocates nothing, an opening fills, leaks, strings
-/// out on pulling out (snapping 6 to 14 cm off) and drips until empty, cum on an eye shuts it and the eye opens once it is gone, kept cum goes with its
-/// body, and goes when its time is up; a pair's fill keeps its colour, a fuller skin read anew leaves nothing inside, a giver leaving mid pull-out is no
-/// trouble, hair is gone through to the scalp (however close it lies), cum lands on another's penis but not the shooter's own, drips and a pull-out rope over a body lie on it, and a fill's seed makes the same pull-out on two screens.
-/// </summary>
+/// <summary> Checks the cum simulation on made-up bodies: shots, ropes, landing, running, filling, leaking and cleaning.
+/// Also that the same seed gives the same shapes, and that a frame allocates no memory. </summary>
 internal static class CumSimTests
 {
     private const ulong Her = 0xA11CE, Him = 0xB0B, Pair = 0xCA7;
@@ -242,10 +237,8 @@ internal static class CumSimTests
         t.Check($"cum sim: no rope ring drawn inside her skin ({ringsInside} of {rings} more than 3 mm in, deepest {Mm(ringDeepest)} mm)", ringsInside == 0 && rings > 100);
     }
 
-    /// <summary>
-    /// Seeds that once left splats a few millimetres in where her breasts meet her chest and belly: shot at her belly, chest and side, no landed splat
-    /// or rope point is ever more than about a millimetre inside her skin, in any frame.
-    /// </summary>
+    /// <summary> Replays seeds that once left splats inside the skin where her breasts meet chest and belly.
+    /// No landed piece may be more than about 1 mm under the skin. </summary>
     private static void Sunk(T t)
     {
         var (splats, ropes, worstSplat, worstRope, seenSplats, seenRopes) = (0, 0, 0f, 0f, 0, 0);

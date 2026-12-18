@@ -11,7 +11,7 @@ using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
 
 namespace Entwine.Tests;
 
-/// <summary> Reads a scene the plugin saved (Tools, Diagnostics, Save this scene) and draws it: as the game had it, and as this build makes it from the same bones. </summary>
+/// <summary> Reads a scene the plugin saved (Help and fixes, Save this scene) and draws it: as the game had it, and as this build makes it from the same bones. </summary>
 internal static partial class EnteringTests
 {
     private sealed class SavedBody

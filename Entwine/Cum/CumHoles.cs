@@ -3,11 +3,8 @@ using System.Numerics;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// Openings filled by a climax inside: a little leaks out while the penis stays in; pulled out, a rope strings from the opening to the tip and snaps, a gush
-/// runs out, and it drips for a while after until it is empty. Push out lets it all out at once as a stream that pools on the floor. A mouth leaks at a
-/// corner and down the chin, spills over the lower lip when pulled out of, drips off the chin a little and is swallowed; pushed out, it is spat.
-/// </summary>
+/// <summary> Openings filled by a climax: they leak, string on pull-out, gush, drip, and empty on Push out.
+/// A mouth drips off the chin and then swallows, or spits on Push out. </summary>
 internal sealed partial class CumSim
 {
     public const int MostHoles = 8;
@@ -80,10 +77,8 @@ internal sealed partial class CumSim
     /// <summary> Pulses filled with no seed so far. </summary>
     private uint unseeded;
 
-    /// <summary>
-    /// A pulse inside an opening (0 vagina, 1 anus, 2 mouth) of <paramref name="receiver"/>, from <paramref name="giver"/>: it fills by the pulse's strength. The
-    /// pull-out rope, gush and drips after are made from the last pulse's <paramref name="seed"/>, so two screens make the same shapes (0: this screen's own).
-    /// </summary>
+    /// <summary> One climax pulse inside an opening (0 vagina, 1 anus, 2 mouth) fills it by the pulse's strength.
+    /// The seed makes what comes out look the same on both screens (0: this screen's own). </summary>
     public void Fill(ulong receiver, int socket, float strength, ulong giver, int seed = 0)
     {
         var h = HoleOf(receiver, socket, true);
@@ -117,10 +112,8 @@ internal sealed partial class CumSim
         return h >= 0 ? holes[h].Fill : 0f;
     }
 
-    /// <summary>
-    /// Lets out what fills one of the body's openings (<paramref name="only"/>, or the vagina first, then the anus, then the mouth): a stream and a rope out
-    /// of it, pooling on the floor; out of a mouth it is spat. Which one it was in <paramref name="socket"/>.
-    /// </summary>
+    /// <summary> Empties one filled opening as a stream onto the floor; a mouth spits.
+    /// Takes "only" if given, or else the first filled of vagina, anus, mouth. </summary>
     public bool PushOut(ulong receiver, int only = -1) => PushOut(receiver, only, out _);
 
     public bool PushOut(ulong receiver, int only, out int socket)
@@ -176,10 +169,8 @@ internal sealed partial class CumSim
         return true;
     }
 
-    /// <summary>
-    /// A pair's push out, as heard: the opening they pushed out of; for a vagina or an anus, whichever of the two is filled here if that one is not (this
-    /// screen may have missed that fill). A mouth is only ever the mouth.
-    /// </summary>
+    /// <summary> A pair pushed out: empty the same opening here.
+    /// If that one is not filled on this screen, try the other of vagina and anus. A mouth is only ever the mouth. </summary>
     public bool PushHeard(ulong receiver, CumWhat what)
     {
         var socket = CumWire.SocketOf(what);
@@ -221,10 +212,8 @@ internal sealed partial class CumSim
         return half > 0.004f && float.IsFinite(half) ? Math.Clamp(half / UsualMouthHalf, 0.5f, 2f) : 1f;
     }
 
-    /// <summary>
-    /// A place behind the lips of a mouth, between its corners and no lower than the lower lip: the teeth and the tongue, where nothing out of the mouth may
-    /// lie (it would float in the face). The further to a side, the further back the lips themselves are. Sizes by the face's (<see cref="MouthScale"/>).
-    /// </summary>
+    /// <summary> True for a place behind the lips, where the teeth and tongue are.
+    /// Cum must not lie there, or it would seem to float in the face. </summary>
     internal static bool InMouth(in CumOpening opening, Vector3 at)
     {
         var up = MouthUp(opening);
@@ -563,10 +552,8 @@ internal sealed partial class CumSim
         }
     }
 
-    /// <summary>
-    /// Push out's rope: its points out of the opening one after another along <paramref name="aim"/>; slow out of a vagina or an anus, so it runs down more than
-    /// it shoots, quicker and thinner out of a mouth.
-    /// </summary>
+    /// <summary> Starts the rope that comes out on Push out, one point after another.
+    /// Slow from a vagina or anus, faster and thinner from a mouth. </summary>
     private void StartStream(int h, in CumOpening opening, Vector3 aim, float least, float most, float every, float radius)
     {
         ref var hole = ref holes[h];

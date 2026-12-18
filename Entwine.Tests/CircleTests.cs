@@ -312,12 +312,6 @@ internal static class CircleTests
         return (at, angle + 180f + yawJitter);
     }
 
-    private static Vector3 RightOf(float yaw)
-    {
-        var rad = yaw * MathF.PI / 180f;
-        return new Vector3(-MathF.Cos(rad), 0f, MathF.Sin(rad));
-    }
-
     private static void Arms(Ring ring, Dictionary<(int, string), ArmMover> arms, int k, float s)
     {
         foreach (var side in new[] { "r", "l" })

@@ -38,6 +38,7 @@ internal static partial class Shots
 
         var seen = new Dictionary<string, List<(string Label, string[]? Choices)>>();
         var main = new MainWindow(game.Plugin);
+        typeof(MainWindow).GetField("companionOptionsOpen", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(main, true);
         foreach (var tab in OwnTabs)
         {
             main.Show(tab);
@@ -48,17 +49,37 @@ internal static partial class Shots
         seen["main window, Companions at 470"] = RowsOf(main, new Vector2(470, 2600));
 
         var settings = new SettingsWindow(game.Plugin);
-        foreach (var fold in new[] { "showPairTest", "showMeasure", "showDiagnostics" })
+        game.Config.DeveloperTools = false;
+        SetPage(settings, SettingsWindow.Page.Tools, "Lina Faye");
+        var helpRows = RowsOf(settings, new Vector2(800, 2600));
+        Check($"Help and fixes, Developer tools off: the scene and the log, the backup, the fit lines and the switch, nothing set up by hand ({string.Join(", ", helpRows.Select(row => row.Label))})",
+            helpRows.Any(row => row.Label == "Developer tools") && !helpRows.Any(row => row.Label == "Set up other characters by hand"));
+
+        game.Config.DeveloperTools = true;
+        foreach (var fold in new[] { "showPairTest", "showMeasure", "showDiagnostics", "showMoreWays" })
             typeof(SettingsWindow).GetField(fold, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
         foreach (var page in Enum.GetValues<SettingsWindow.Page>())
         {
+            if (page == SettingsWindow.Page.Menu)
+                continue;
             SetPage(settings, page, "Lina Faye");
             seen[$"settings, {page}"] = RowsOf(settings, new Vector2(800, 2600));
         }
 
+        SetPage(settings, SettingsWindow.Page.Menu, "Lina Faye");
+        var menuRows = RowsOf(settings, new Vector2(800, 2600));
+        Check("the old Main menu page opens General with the main window's tabs folded open",
+            (SettingsWindow.Page)typeof(SettingsWindow).GetField("page", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(settings)! == SettingsWindow.Page.General
+            && menuRows.Any(row => row.Label == "Adult content (18+)") && MainMenu.All.All(entry => menuRows.Any(row => row.Label == entry.Label)));
+        game.Config.DeveloperTools = false;
+
         static bool IsKey(string[]? choices) => ReferenceEquals(choices, ActInput.KeyNames) || ReferenceEquals(choices, CompanionWheel.KeyNames);
 
-        var actions = Hotkeys.Actions.Select(action => action.Label).Concat(Hotkeys.Parts(true).Select(part => part.Label)).ToHashSet();
+        var actions = Hotkeys.Actions.Concat(Hotkeys.Roles).Select(action => action.Label).Concat(Hotkeys.Parts(true).Select(Hotkeys.PartLabel)).ToHashSet();
+        var keyLabels = seen["settings, Keys"].Select(row => row.Label).ToList();
+        Check($"the Keys page names the mouth and the tongue as Body does, and has What I do under My parts ({string.Join(", ", keyLabels.Where(label => label.StartsWith("What I do", StringComparison.Ordinal) || label is "Penis in my mouth" or "My tongue in them" or "Mouth" or "Tongue"))})",
+            keyLabels.Contains("Penis in my mouth") && keyLabels.Contains("My tongue in them") && !keyLabels.Contains("Mouth") && !keyLabels.Contains("Tongue")
+            && Hotkeys.Roles.All(role => keyLabels.Contains(role.Label)) && keyLabels.Contains("End the round") && !keyLabels.Contains("Leave intimate mode"));
         var keys = seen["settings, Keys"];
         Check("the Keys page has the key for one hand and the one for both hands", keys.Count(row => ReferenceEquals(row.Choices, ActInput.KeyNames)) == 2);
         Check("the Keys page has the key for the companions' emote wheel", keys.Count(row => row.Label == "Emote wheel" && row.Choices == null) == 1);
@@ -75,7 +96,7 @@ internal static partial class Shots
         static string Place(string where) => where switch
         {
             "main window, Companions at 470" => "main window, Companions",
-            "main window, Mine" or "main window, Touch" or "main window, Intimate" or "settings, Others" => "the parts cards",
+            "main window, Body" or "main window, Touch" or "main window, Intimate" or "settings, Others" => "the parts cards",
             _ => where,
         };
         var twice = seen.SelectMany(pair => pair.Value.Where(row => pair.Key != "settings, Keys" || !actions.Contains(row.Label))
@@ -85,18 +106,25 @@ internal static partial class Shots
         Check($"no setting is in two places ({string.Join("; ", twice)})", twice.Count == 0);
 
         foreach (var label in new[] { "Walk round walls", "My pairs' companions" })
-            Check($"\"{label}\" is on the General page, with the other companion settings", seen["settings, General"].Any(row => row.Label == label));
+            Check($"\"{label}\" is on the Companions tab, with the companions, and no more in General", seen["main window, Companions"].Any(row => row.Label == label) && !seen["settings, General"].Any(row => row.Label == label));
 
-        Check("petting and holding has no second switch in the settings", seen.All(pair => !pair.Value.Any(row => row.Label.StartsWith("Pet and hold", StringComparison.Ordinal))));
+        Check($"\"{PartsEditor.MarksRowLabel}\" is on the Touch tab, under Pet and hold, and no more in General",
+            seen["main window, Touch"].Any(row => row.Label == PartsEditor.MarksRowLabel) && !seen.Any(pair => pair.Key.StartsWith("settings", StringComparison.Ordinal) && pair.Value.Any(row => row.Label == PartsEditor.MarksRowLabel)));
+
+        Check("petting and holding has no second switch in the settings, only its key on the Keys page (Pet and hold without holding a key)",
+            seen.All(pair => !pair.Value.Any(row => row.Label.StartsWith("Pet and hold", StringComparison.Ordinal) && !(pair.Key == "settings, Keys" && actions.Contains(row.Label))))
+            && keys.Count(row => row.Label == "Pet and hold without holding a key (on/off)" && row.Choices == null) == 1);
 
         Check("the General page does not repeat Entwine's own switch", !seen["settings, General"].Any(row => row.Label == "Entwine is on"));
 
-        Check("setting up by hand is switched in Tools only", seen.Count(pair => pair.Value.Any(row => row.Label == "Set up other characters by hand")) == 1
+        Check("setting up by hand is switched in Help and fixes only, behind Developer tools", seen.Count(pair => pair.Value.Any(row => row.Label == "Set up other characters by hand")) == 1
             && seen["settings, Tools"].Any(row => row.Label == "Set up other characters by hand"));
 
         game.Config.AdultContent = false;
         SetPage(settings, SettingsWindow.Page.General, "Lina Faye");
-        Check("without adult content there is no switch for the guide lines of plugs", !RowsOf(settings, new Vector2(800, 2600)).Any(row => row.Label == "Guide lines"));
+        Check("without adult content there is no switch for the fit lines of plugs", !RowsOf(settings, new Vector2(800, 2600)).Any(row => row.Label is "Show fit lines" or "Guide lines"));
+        SetPage(settings, SettingsWindow.Page.Tools, "Lina Faye");
+        Check("...not in Help and fixes either", !RowsOf(settings, new Vector2(800, 2600)).Any(row => row.Label is "Show fit lines" or "Path and bones" or "Path and dots"));
         game.Config.AdultContent = true;
 
         var keyboard = new HashSet<int>();

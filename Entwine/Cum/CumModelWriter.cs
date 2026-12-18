@@ -6,11 +6,8 @@ using System.Text;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// The cum model, written in code: 256 pieces, each carried wholly by its own bone (j_cum_000 to j_cum_255), in a model
-/// file (.mdl, version 6) laid out like the game's own monster bodies. Bones 0-63 are drops, 64-127 splats and 128-255
-/// the rings of 16 rope tubes. Posing a bone places, turns and sizes its piece; <see cref="BoneOffset"/> says where.
-/// </summary>
+/// <summary> Writes the cum model file: 256 pieces, each moved by its own bone.
+/// Bones 0-63 are drops, 64-127 splats, 128-255 the rings of 16 rope tubes. </summary>
 internal static class CumModelWriter
 {
     public const uint Version = 0x01000006;
@@ -42,21 +39,16 @@ internal static class CumModelWriter
     public static Vector3 RestCentre(int bone)
         => bone >= FirstRing ? new Vector3(0f, 0f, (bone - FirstRing) % RingsPerTube * RingStep) : Vector3.Zero;
 
-    /// <summary>
-    /// The bone's translation that puts its piece's middle at <paramref name="at"/> when the bone is also turned by
-    /// <paramref name="turn"/> and scaled by <paramref name="scale"/> (the piece's rest middle, <see cref="RestCentre"/>, taken off).
-    /// </summary>
+    /// <summary> Where to put a bone so that its piece's middle ends up at "at",
+    /// after the bone's own turn and scale. </summary>
     public static Vector3 BoneOffset(int bone, Vector3 at, Quaternion turn, Vector3 scale)
         => at - Vector3.Transform(RestCentre(bone) * scale, turn);
 
     /// <summary> The model file's name for a material of a monster body, as the game's own monster models name theirs. </summary>
     public static string MaterialName(int monster, int body) => $"/mt_m{monster:D4}b{body:D4}_a.mtrl";
 
-    /// <summary>
-    /// One vertex at rest. Bone is the model's bone; the mesh's bone table holds it at Bone % 64. Bitangent and Hand are the
-    /// tangent frame as the game's own models store it: the way the texture's v runs, turned round (-dP/dv, square to the
-    /// normal), and 1 or -1 for which way u runs against it (-1 where normal x u runs along v, 1 where it runs against it).
-    /// </summary>
+    /// <summary> One vertex at rest. "Bone" is the model bone that moves it.
+    /// "Bitangent" and "Hand" hold the texture direction the way the game's own models store it. </summary>
     public struct Vertex
     {
         public Vector3 At, Normal, Bitangent;
@@ -456,11 +448,8 @@ internal static class CumModelWriter
             return new Mesh { Vertices = Vertices.ToArray(), Indices = Indices.ToArray(), FirstBone = firstBone };
         }
 
-        /// <summary>
-        /// Each vertex's tangent frame from the texture's directions over the triangles round it, stored as the game's own
-        /// models store theirs (see <see cref="Vertex"/>). Where the texture does not run (a cap's tip), the frame from
-        /// <see cref="Add"/> stays.
-        /// </summary>
+        /// <summary> Works out each vertex's tangent from the texture on the triangles round it.
+        /// Where the texture has no direction, the one from Add stays. </summary>
         private void TangentFrames()
         {
             var alongU = new Vector3[Vertices.Count];

@@ -31,7 +31,9 @@ internal static unsafe partial class PairingChecks
         {
             LineUpAlone();
             LineUpThroughTheMode();
+            LineUpMovedAway();
             LineUpCompanion();
+            LineUpCompanionNudges();
             LineUpTwoScreens();
             LineUpRestart();
             LineUpSwitchedOff();
@@ -183,7 +185,8 @@ internal static unsafe partial class PairingChecks
         scene.Frames(1);
         var offNow = !scene.Tools.LineUpWith("Mira Sol")!.On && scene.Tools.LineUpWith("Mira Sol")!.Showing;
         var refused = scene.Chat("lineup");
-        scene.Frames(30);
+        // On one spot a tongue is in a mouth too: that lets go first, then she goes back.
+        scene.Frames(70);
         var eased = !scene.Tools.LineUpWith("Mira Sol")!.Showing && scene.Hers.PoseIsUntouched(out _);
         scene.Game.Config.Enabled = true;
         scene.Frames(30);
@@ -268,6 +271,134 @@ internal static unsafe partial class PairingChecks
 
         scene.Frames(30);
         Check($"line up: intimate mode ends, the line-up stays on, Mira still drawn on Aria's spot ({scene.Drawn().Root.Z:F3} ahead)", ended && tools.LineUpWith("Mira Sol")!.On && scene.Drawn().Root.Z is > 0.11f and < 0.13f);
+    }
+
+    /// <summary> Lined up before the plug, as in <see cref="LineUpThroughTheMode"/>, until intimate mode is on and paced; then a line-up step, each frame before the plugin's. </summary>
+    private static bool LinedUpAndPaced(LineUpScene scene, Action? before = null)
+    {
+        var game = scene.Game;
+        scene.Aria.Member.Looping = scene.Mira.Member.Looping = true;
+        game.Plugin.Intimate.Pace = new CountedPace();
+        var card = scene.Card();
+        card.LineUp.Toggle!();
+        for (var k = 0; k < 12; k++)
+            card.LineUp.Nudge!(LineUpAxis.Forward, 1, false);
+        for (var k = 0; k < 12; k++)
+            card.LineUp.Nudge!(LineUpAxis.Turn, 1, true);
+        card.LineUp.Nudge!(LineUpAxis.Up, 1, true);
+
+        var began = false;
+        for (var k = 0; k < 240 && !began; k++)
+        {
+            before?.Invoke();
+            scene.Frames(1);
+            began = game.Plugin.Intimate.State.Active;
+        }
+
+        for (var k = 0; k < 60; k++)
+        {
+            before?.Invoke();
+            scene.Frames(1);
+        }
+
+        return began;
+    }
+
+    /// <summary> Lines that start so, heard while something runs. </summary>
+    private static List<string> Hear(string start, Action run)
+    {
+        var heard = new List<string>();
+        void Heard(string line)
+        {
+            if (line.StartsWith(start, StringComparison.Ordinal))
+                heard.Add(line);
+        }
+
+        FileLog.Heard += Heard;
+        try
+        {
+            run();
+        }
+        finally
+        {
+            FileLog.Heard -= Heard;
+        }
+
+        return heard;
+    }
+
+    /// <summary> In intimate mode, Line up lets go as Aria moves away past a metre in one step (no walk): the pace lets go for that reason. </summary>
+    private static void LineUpMovedAway()
+    {
+        using var scene = new LineUpScene(adult: true, SetupSource.Debug);
+        var began = LinedUpAndPaced(scene);
+        var line = scene.Tools.LineUpWith("Mira Sol")!;
+        var heard = Hear("animation speed: ", () =>
+        {
+            scene.Mine.Place(new Vector3(0f, 0f, -1.1f), 0f, 1f);
+            scene.Frames(30);
+        });
+        Check($"line up, intimate mode: Aria steps 1.1 m back at once, Line up lets go (\"{line.Ended}\"), and so does the pace: \"{heard.FirstOrDefault()}\"",
+            began && !line.On && line.Ended == LineUpState.YouMoved && heard.FirstOrDefault() == "animation speed: given back: moved away" && scene.Game.Plugin.Intimate.State.Active);
+    }
+
+    /// <summary> A companion lined up in intimate mode, nudged 20 cm back and forth five frames apart: its place moves fast, yet its steering stands, so the pace stays on. Here its steering does what the
+    /// companion service does with the line-up's ask each frame; seen only from its place, the same nudges would look like walking. </summary>
+    private static void LineUpCompanionNudges()
+    {
+        string Nudged(bool steered)
+        {
+            using var scene = new LineUpScene(adult: true, SetupSource.Debug, companion: true);
+            var asks = (System.Collections.IDictionary)typeof(Entwine.Companions.CompanionService).GetField("lineUpAsks", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(scene.Game.Companions)!;
+            var steer = new Entwine.Companions.Steering();
+            var (from, fromFacing) = (LineUpScene.MiraAt, MathF.PI / 2f);
+            steer.Place(from, fromFacing);
+            var telling = true;
+            void Serve()
+            {
+                if (asks.Contains("Lina"))
+                {
+                    var (ask, _) = ((CompanionLineUp Ask, long At))asks["Lina"]!;
+                    var (spot, facing) = LineUpMath.CompanionStep(from, fromFacing, ask.Spot, ask.Facing, ask.Weight);
+                    steer.Place(spot, facing);
+                }
+
+                scene.Hers.Place(steer.Position, steer.Facing * 180f / MathF.PI, 1f);
+                if (telling)
+                    scene.Mira.Member.Steered(Entwine.Companions.CompanionService.Walks(steer, Entwine.Companions.Gait.Idle));
+            }
+
+            if (!LinedUpAndPaced(scene, Serve))
+                return "intimate mode did not begin";
+
+            if (!steered)
+            {
+                telling = false;
+                Thread.Sleep(600);
+            }
+
+            var card = scene.Card();
+            var heard = Hear("animation speed: given back", () =>
+            {
+                card.LineUp.Nudge!(LineUpAxis.Forward, -1, true);
+                for (var k = 0; k < 60; k++)
+                {
+                    if (k % 5 == 0)
+                    {
+                        card.LineUp.Nudge!(LineUpAxis.Forward, k % 10 == 0 ? 1 : -1, true);
+                        card.LineUp.Nudge!(LineUpAxis.Forward, k % 10 == 0 ? 1 : -1, true);
+                    }
+
+                    Serve();
+                    scene.Frames(1);
+                }
+            });
+            return heard.FirstOrDefault() ?? "nothing";
+        }
+
+        var (steered, placeOnly) = (Nudged(true), Nudged(false));
+        Check($"line up, a companion in intimate mode: 20 cm nudges back and forth, its steering standing: \"{steered}\" (seen from its place only: \"{placeOnly}\")",
+            steered == "nothing" && placeOnly == "animation speed: given back: walking");
     }
 
     /// <summary> A companion: asked to stand on the user's spot, none of its bones written. </summary>

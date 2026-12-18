@@ -1077,9 +1077,6 @@ internal sealed partial class LinkEngine
         return k > 0f ? most - Ramp(most - Ramp(x, k), k) : Math.Clamp(x, 0f, most);
     }
 
-    /// <summary> How high the plug's skin is at the top of a circle of radius 1 that a lip <paramref name="x"/> to the side of its middle meets. </summary>
-    private static float Arc(float x, float half) => half > 1e-6f ? MathF.Sqrt(MathF.Max(0f, 1f - x * x / (half * half))) : 0f;
-
     /// <summary> How high the skin of a shaft of radius <paramref name="r"/> is above its middle, <paramref name="x"/> to the side of it. </summary>
     private static float SkinAt(float x, float r) => r > 1e-6f ? MathF.Sqrt(Ramp(r * r - x * x, RoundSoft * r * r)) : 0f;
 

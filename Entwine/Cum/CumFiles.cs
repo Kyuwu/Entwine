@@ -5,12 +5,8 @@ using System.Numerics;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// The cum stand-ins' files on this computer, in a folder of their own per <see cref="AssetVersion"/>: the model, the skeleton
-/// built from the host's own (read from the game when needed, never shipped), the textures, and one material per colour.
-/// Each is written when it is missing or its bytes differ from what the builders make now; what Penumbra gets is the game
-/// paths they stand in for.
-/// </summary>
+/// <summary> Writes the stand-ins' files to a temporary folder: model, skeleton, textures and a material per colour.
+/// A file is written again only when it is missing or its content changed. </summary>
 internal sealed class CumFiles
 {
     /// <summary> Raised whenever any of the files would come out different (a builder changed), so old files are never used. </summary>

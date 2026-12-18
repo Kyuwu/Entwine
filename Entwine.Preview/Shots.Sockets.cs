@@ -48,6 +48,9 @@ internal static partial class Shots
         var taker = Run(BothInReach with { In = SocketPick.Anus }, false, _ => { });
         var renamed = Run(new PickSockets("Front opening", "Back opening", SocketPick.Anus, true, true), true, _ => { });
         var older = Run(BothInReach, true, run => run.PickSocket(SocketPick.Anus).Wait(2f), old: true);
+        var told = Run(BothInReach, false, run => run.PartnerPicks(SocketPick.Anus).Wait(0.5f));
+        var toldLater = Run(BothInReach, false, run => run.PartnerPicks(SocketPick.Anus).Wait(3.5f));
+        var takerPicks = Run(BothInReach with { In = SocketPick.Anus }, false, run => run.PickSocket(SocketPick.Vagina).Wait(0.4f));
 
         var mouthPicks = -1;
         var mouthPress = PickResult.Taken;
@@ -75,9 +78,13 @@ internal static partial class Shots
         });
 
         Check("the row shows for the one whose plug is in, and only when the body entered has both", giver.ShowSockets && !none.ShowSockets && none.SocketUsed.Length == 0);
-        Check("the one entered sees the name of the one in use, and no row", !taker.ShowSockets && taker.SocketUsed == "Anus" && !taker.MayPickSocket);
+        Check("the one entered sees the row too, with the one in use lit, and can press it", taker is { ShowSockets: true, SocketIn: 1, MayPickSocket: true, SocketUsed: "Anus" });
+        Check($"a pick by the one entered is lit at once on their row ({takerPicks.SocketPicked})", takerPicks is { SocketPicked: 0, SocketIn: 1, SocketNote.Length: 0 });
+        Check($"the role line says who gives (\"{giver.RoleLine}\", \"{taker.RoleLine}\")", giver.RoleLine == "You give · Mira receives" && taker.RoleLine == "Mira gives · you receive" && none.RoleLine == "You give · Mira receives");
+        Check($"the partner picks: the line under the buttons says so for 3 s (\"{told.SocketNote}\", then \"{toldLater.SocketNote}\")",
+            told is { SocketNote: "Mira picked anus.", SocketNoteFresh: true, SocketPicked: 1 } && toldLater is { SocketNoteFresh: false, SocketPicked: 1 } && toldLater.SocketNote != "Mira picked anus.");
         Check("a pick in reach is lit at once, and the plug is in it once it has gone over", going.SocketPicked == 1 && going.SocketIn == 0 && picked is { SocketPicked: 1, SocketIn: 1, SocketNote.Length: 0 });
-        Check($"a pick out of reach changes nothing and says so (\"{far.SocketNote}\")", far is { SocketPicked: -1, SocketIn: 0, SocketNoteFresh: true, SocketNote: "Anus is out of reach." });
+        Check($"a pick out of reach changes nothing and says so (\"{far.SocketNote}\")", far is { SocketPicked: -1, SocketIn: 0, SocketNoteFresh: true, SocketNote: "Anus is out of reach. Try another emote, or Line up." });
         Check("during the climax the row is there but does nothing", climax is { ShowSockets: true, MayPickSocket: false });
         Check($"with the plug in the mouth there is no row and no line about it, and a press does nothing ({mouthPress}); the pick stays ({mouthPick})",
             mouth is { ShowSockets: false, MayPickSocket: false, SocketNote.Length: 0, SocketUsed.Length: 0 } && mouthPress == PickResult.NotNow && mouthPicks == 1 && mouthPick == SocketPick.Anus
@@ -85,7 +92,7 @@ internal static partial class Shots
         Check("back out of the mouth and into the anus, the row is there again with the anus lit", back is { ShowSockets: true, MayPickSocket: true, SocketPicked: 1, SocketIn: 1, SocketNote.Length: 0 });
 
         var menuAt = new Vector2(24, 24);
-        var tall = new Vector2(376, 412);
+        var tall = new Vector2(376, 444);
         void Alone(string file, IntimateView view, float scale = 1f)
             => Compose(file, tall * scale, scale, null, new Placed(new IntimateWindow(view, () => true) { WindowName = $"Entwine intimate###{file}" }, menuAt * scale, Look: Palette.Intimate));
 
@@ -100,6 +107,8 @@ internal static partial class Shots
         Alone("intimate-menu-sockets-8-large", giver, 1.5f);
         Alone("intimate-menu-sockets-10-in-the-mouth", mouth);
         Alone("intimate-menu-sockets-11-back-from-the-mouth", back);
+        Alone("intimate-menu-sockets-13-partner-picked", told);
+        Alone("intimate-menu-sockets-14-entered-picks", takerPicks);
         Compose("intimate-menu-sockets-12-older-partner", tall + new Vector2(0f, 30f), 1f, null,
             new Placed(new IntimateWindow(older, () => true) { WindowName = "Entwine intimate###intimate-menu-sockets-12-older-partner" }, menuAt, Look: Palette.Intimate));
         var olderSize = DrawOnce(new IntimateWindow(older, () => true) { WindowName = "Entwine intimate###sockets-older-size" }, menuAt, new Vector2(600, 900), 1f);
@@ -107,12 +116,14 @@ internal static partial class Shots
         Check($"with a partner on 0.20.1.1 the menu says under the row that a pick is only on this screen, one line taller ({giverSize.Y:0} to {olderSize.Y:0} high, as wide)",
             older is { SocketsHereOnly: true, SocketPicked: 1 } && !giver.SocketsHereOnly && olderSize.X == giverSize.X && olderSize.Y > giverSize.Y && olderSize.Y < giverSize.Y + 30f);
 
-        hoverNext = menuAt + new Vector2(14f + 300f - 38f, 12f + 313f);
+        var hoverMenu = new IntimateWindow(giver, () => true) { WindowName = "Entwine intimate###sockets-hover-at" };
+        DrawOnce(hoverMenu, menuAt, new Vector2(600, 900), 1f);
+        hoverNext = hoverMenu.SocketAt[1];
         Alone("intimate-menu-sockets-9-hover", giver);
 
         var views = new[] { none, giver, going, picked, far, climax, taker, renamed };
         var captions = new[] { "Without the row", "Giver, in the vagina", "Anus picked, going over", "Anus picked, in it", "Anus out of reach", "During the climax", "The one entered", "Renamed sockets" };
-        var cell = new Vector2(360, 418);
+        var cell = new Vector2(360, 450);
         var sheet = new Placed[views.Length];
         for (var i = 0; i < views.Length; i++)
             sheet[i] = new Placed(new IntimateWindow(views[i], () => true) { WindowName = $"Entwine intimate###sockets-sheet-{i}" }, new Vector2(20 + (i % 4) * cell.X, 44 + (i / 4) * cell.Y), Look: Palette.Intimate);
@@ -178,7 +189,7 @@ internal static partial class Shots
         Frames(80);
         Click(0);
         check($"a click on one out of reach changes nothing, and the line under the buttons says so (\"{menu.StatusShown}\")",
-            run.Picks.Count == 2 && run.Picks[1] == (SocketPick.Vagina, PickResult.OutOfReach) && run.State.Socket.Pick == SocketPick.Anus && menu.StatusShown == "Vagina is out of reach.");
+            run.Picks.Count == 2 && run.Picks[1] == (SocketPick.Vagina, PickResult.OutOfReach) && run.State.Socket.Pick == SocketPick.Anus && menu.StatusShown == "Vagina is out of reach. Try another emote, or Line up.");
 
         run.Sockets = run.Sockets with { VaginaInReach = true };
         run.To(IntimatePhase.Climax);

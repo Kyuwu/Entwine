@@ -9,10 +9,8 @@ using Entwine.Tests;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// "cum-assets": writes the cum's files as the plugin makes them (model, material, textures) into a folder, and an .obj
-/// of all 256 pieces in a test pose for a look in Blender: a grid of drops, a ring of splats on the floor, 16 ropes.
-/// </summary>
+/// <summary> The "cum-assets" command: writes the cum model, material and textures to a folder,
+/// plus an .obj of all 256 pieces to look at in Blender. </summary>
 internal static class CumAssets
 {
     /// <summary> A cream white, as the colour picker shows it. </summary>

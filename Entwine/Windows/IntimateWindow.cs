@@ -22,7 +22,25 @@ internal sealed partial class IntimateWindow : Window
     private readonly Func<bool> allowed;
 
     /// <summary> For the offline preview's checks: where the middle of each thing to press was drawn last. </summary>
-    internal Vector2 SlowerAt, FasterAt, MiddleAt, SoundsAt, PinAt, CloseAt;
+    internal Vector2 SlowerAt, FasterAt, MiddleAt, SoundsAt, PinAt, EndAt;
+
+    /// <summary> For the offline preview's checks: the full menu's header, and the cross that ends the round, as they were drawn last. </summary>
+    internal (Vector2 Min, Vector2 Max) HeaderRect, EndRect;
+
+    /// <summary> For the offline preview's checks: the partner's name and the line under it as they were drawn last. </summary>
+    internal string NameShown = "", PaceShown = "";
+
+    /// <summary> For the offline preview's checks: the cross was waiting for its second click when the menu was last drawn. </summary>
+    internal bool EndArmed { get; private set; }
+
+    /// <summary> When the cross was first clicked: a second click within <see cref="EndWaits"/> seconds ends the round, but not one sooner than <see cref="Settle"/>, so a double click does nothing. </summary>
+    private double endArmedAt = double.MinValue;
+
+    /// <summary> How long the cross waits for its second click, in seconds. </summary>
+    internal const double EndWaits = 3.0;
+
+    /// <summary> What the cross says, what it says while it waits for the second click, and the line under the partner's name meanwhile. </summary>
+    internal const string EndTip = "End this round for both of you. It asks once first.", EndSureTip = "Click again to end this round for both of you.", EndSure = "Click again to end for both";
 
     /// <summary> For the offline preview's checks: where the middle of each of the two sockets was drawn last, while the row shows. </summary>
     internal readonly Vector2[] SocketAt = new Vector2[2];
@@ -69,8 +87,15 @@ internal sealed partial class IntimateWindow : Window
     {
         Flags = view.Pinned ? Flags | ImGuiWindowFlags.NoMove : Flags & ~ImGuiWindowFlags.NoMove;
         RespectCloseHotkey = !view.Pinned;
+        // A move of its own lasts one frame, then the spot it was given for its first use is put back.
+        if (!givenKept)
+            (given, givenKept) = ((Position, PositionCondition), true);
+        if (placeTo is { } to)
+            (Position, PositionCondition, placeTo, placed) = (to, ImGuiCond.Always, null, true);
+        else if (placed)
+            (Position, PositionCondition, placed) = (given.At, given.When, false);
         Theme.Push();
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14f, 12f) * S);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, (view.Compact ? new Vector2(12f, 10f) : new Vector2(14f, 12f)) * S);
     }
 
     public override void PostDraw()
@@ -79,21 +104,33 @@ internal sealed partial class IntimateWindow : Window
         Theme.Pop();
     }
 
-    /// <summary> Closed with the window's own button or with Escape: the same as its close button. </summary>
+    /// <summary> Closed with Escape: it only hides. Show the menu on the Intimate tab, its key or /entwine intimate brings it back. </summary>
     public override void OnClose() => view.Close?.Invoke();
 
     public override void Draw()
     {
-        DrawHeader();
-        Ui.GradientLine(0.75f);
-        ImGui.Dummy(new Vector2(0f, 8f * S));
-        DrawPace();
-        DrawMiddle();
-        DrawStatus();
-        DrawTools(DrawSockets());
+        var compact = view.Compact;
+        CompactShown = compact;
+        if (compact)
+        {
+            DrawCompact();
+        }
+        else
+        {
+            DrawHeader();
+            Ui.GradientLine(0.75f, Width * S);
+            ImGui.Dummy(new Vector2(0f, 8f * S));
+            DrawPace();
+            DrawMiddle();
+            DrawStatus();
+            DrawTools(DrawSockets());
+            DrawCumRow();
+        }
+
+        KeepOnScreen(compact);
     }
 
-    /// <summary> The top: the mark, who the user is with, whether the other's screen follows, and the speaker, pin and close. </summary>
+    /// <summary> The top: the mark, who the user is with and whether the other's screen follows, then compact, the speaker, pin and the cross that ends the round. </summary>
     private void DrawHeader()
     {
         var line = ImGui.GetTextLineHeight();
@@ -106,48 +143,118 @@ internal sealed partial class IntimateWindow : Window
         var ringsWidth = radius * 2f * 1.62f;
         Ui.Rings(list, min + new Vector2(ringsWidth * 0.5f + 2f * S, height * 0.5f), radius, 2.5f * S);
 
+        // The four buttons on the right, a little smaller than usual, beside the name: the line under it runs under them.
+        // Compact is first, away from the cross, and the cross keeps a little more room.
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(ImGui.GetStyle().FramePadding.X, 3f * S));
         var frame = ImGui.GetFrameHeight();
-        var controls = frame * 3f + 4f * S;
+        var gap = 1f * S;
+        var closeGap = 3f * S;
+        var controls = frame * 4f + gap * 2f + closeGap;
         var textX = min.X + ringsWidth + 13f * S;
         var room = min.X + width - controls - 8f * S - textX;
 
         const string with = "With";
         var withWidth = ImGui.CalcTextSize(with).X + 5f * S;
         list.AddText(new Vector2(textX, min.Y), Theme.U32(Theme.Muted), with);
-        list.AddText(new Vector2(textX + withWidth, min.Y), Theme.U32(Theme.Text), Ui.Fit(view.Partner, MathF.Max(40f * S, room - withWidth)));
+        NameShown = Ui.Fit(view.Partner, MathF.Max(40f * S, room - withWidth));
+        list.AddText(new Vector2(textX + withWidth, min.Y), Theme.U32(Theme.Text), NameShown);
 
+        // The second line asks while the cross waits for its second click; nothing moves.
+        var asks = EndAsks(ImGui.GetTime());
         var second = min.Y + line + 4f * S;
-        list.AddCircleFilled(new Vector2(textX + 4f * S, second + line * 0.5f + 1f * S), 3f * S, Theme.U32(view.InStep ? Theme.Good : Theme.Faint), 12);
-        list.AddText(new Vector2(textX + 13f * S, second), Theme.U32(Theme.Muted), view.InStep ? SharedPace : "Only on your screen");
+        list.AddCircleFilled(new Vector2(textX + 4f * S, second + line * 0.5f + 1f * S), 3f * S, Theme.U32(asks ? Theme.Bad : view.InStep ? Theme.Good : Theme.Faint), 12);
+        PaceShown = Ui.Fit(asks ? EndSure : view.InStep ? SharedPace : OwnPace, min.X + width - textX - 13f * S);
+        list.AddText(new Vector2(textX + 13f * S, second), Theme.U32(asks ? Theme.Bad : Theme.Muted), PaceShown);
 
-        ImGui.SetCursorScreenPos(new Vector2(min.X + width - controls, min.Y + (height - frame) * 0.5f));
-        SoundsAt = ImGui.GetCursorScreenPos() + new Vector2(frame * 0.5f);
-        PinAt = SoundsAt + new Vector2(frame + 2f * S, 0f);
-        CloseAt = PinAt + new Vector2(frame + 2f * S, 0f);
+        var buttonY = min.Y + MathF.Round((line - frame) * 0.5f);
+        ImGui.SetCursorScreenPos(new Vector2(min.X + width - controls, buttonY));
+        var first = ImGui.GetCursorScreenPos() + new Vector2(frame * 0.5f);
+        FormAt = new Vector2(MathF.Floor(first.X), MathF.Floor(first.Y));
+        SoundsAt = first + new Vector2(frame + gap, 0f);
+        PinAt = SoundsAt + new Vector2(frame + gap, 0f);
+        if (Ui.IconButton("compact", FontAwesomeIcon.CompressAlt, CompactTip))
+            SetCompact(true);
+
+        ImGui.SameLine(0f, gap);
         if (Ui.IconButton("sounds", view.Sounds ? FontAwesomeIcon.VolumeUp : FontAwesomeIcon.VolumeMute, view.Sounds ? "Sounds are on. Click to switch them off." : "Sounds are off. Click to switch them on.", view.Sounds ? null : Theme.Faint))
         {
             view.Sounds = !view.Sounds;
             view.SetSounds?.Invoke(view.Sounds);
         }
 
-        ImGui.SameLine(0f, 2f * S);
-        if (Ui.IconButton("pin", FontAwesomeIcon.Thumbtack, view.Pinned ? "Pinned: it stays here. Click to let it go." : "Pin: keeps the menu here.", view.Pinned ? Theme.Pink : null))
+        ImGui.SameLine(0f, gap);
+        if (Ui.IconButton("pin", FontAwesomeIcon.Thumbtack, view.Pinned ? PinnedTip : "Pin: keeps the menu here.", view.Pinned ? Theme.Pink : null))
         {
             view.Pinned = !view.Pinned;
             view.Pin?.Invoke(view.Pinned);
         }
 
-        ImGui.SameLine(0f, 2f * S);
-        if (Ui.IconButton("close", FontAwesomeIcon.Times, "Hides the menu. /entwine intimate brings it back."))
-            IsOpen = false;
+        ImGui.SameLine(0f, closeGap);
+        DrawEnd("end");
+
+        ImGui.PopStyleVar();
 
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(new Vector2(width, height));
+        HeaderRect = (min, min + new Vector2(width, height));
         ImGui.Dummy(new Vector2(0f, 1f * S));
+        DrawRole(textX - min.X);
     }
+
+    /// <summary> For the offline preview's checks: the role line as it was drawn last; empty while none. </summary>
+    internal string RoleShown = "";
+
+    /// <summary> Under the header: who gives and who receives, from what is in right now. </summary>
+    private void DrawRole(float indent)
+    {
+        RoleShown = string.Empty;
+        if (view.RoleLine.Length == 0)
+            return;
+
+        var width = Width * S;
+        var min = ImGui.GetCursorScreenPos();
+        RoleShown = Ui.Fit(view.RoleLine, width - indent);
+        ImGui.GetWindowDrawList().AddText(new Vector2(min.X + indent, min.Y), Theme.U32(Theme.Pink), RoleShown);
+        ImGui.Dummy(new Vector2(width, ImGui.GetTextLineHeight() + 3f * S));
+    }
+
+    /// <summary> The cross: the first click asks, red, with the menu's second line saying so; a second one a moment later ends the round for both, as the Leave key does. </summary>
+    private void DrawEnd(string id)
+    {
+        var now = ImGui.GetTime();
+        var armed = EndAsks(now);
+        if (Ui.IconButton(id, FontAwesomeIcon.Times, armed ? EndSureTip : EndTip, armed ? Theme.Bad : null))
+        {
+            if (!armed)
+            {
+                (endArmedAt, armed) = (now, true);
+            }
+            else if (now - endArmedAt >= Settle)
+            {
+                (endArmedAt, armed) = (double.MinValue, false);
+                view.Leave?.Invoke();
+            }
+        }
+
+        EndRect = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+        EndAt = (EndRect.Min + EndRect.Max) * 0.5f;
+        GuideMarks.Rect("menu-end", EndRect.Min, EndRect.Max);
+        if (armed)
+            ImGui.GetWindowDrawList().AddRect(EndRect.Min, EndRect.Max, Theme.U32(Theme.Bad), 6f * S, ImDrawFlags.None, 1.5f * S);
+        EndArmed = armed;
+    }
+
+    /// <summary> Whether the cross was clicked once and waits for its second click. </summary>
+    private bool EndAsks(double now) => now - endArmedAt < EndWaits;
 
     /// <summary> Under the name while the partner's screen follows: the pace is the same on both. </summary>
     internal const string SharedPace = "Same pace on both screens";
+
+    /// <summary> Under the name while it does not. </summary>
+    internal const string OwnPace = "Only on your screen";
+
+    /// <summary> What the pin says while the menu is pinned. </summary>
+    private const string PinnedTip = "Pinned: it stays here. Click to let it go.";
 
     /// <summary> The pace: its name, and five steps that fill from the slow end, rose, to the fast end, gold. </summary>
     private void DrawPace()
@@ -157,11 +264,22 @@ internal sealed partial class IntimateWindow : Window
         var min = ImGui.GetCursorScreenPos();
         var list = ImGui.GetWindowDrawList();
 
-        var pace = Math.Clamp(view.Pace, 0, IntimateView.Paces - 1);
-        var name = view.PaceLabel.Length > 0 ? view.PaceLabel : Deform.IntimatePace.Labels[pace];
+        var name = PaceName;
         list.AddText(min, Theme.U32(Theme.Faint), "Pace");
         list.AddText(new Vector2(min.X + width - ImGui.CalcTextSize(name).X, min.Y), Theme.U32(Theme.Text), name);
 
+        var high = 8f * S;
+        DrawSteps(list, new Vector2(min.X, min.Y + line + 7f * S), width, high, 6f * S, 3);
+        ImGui.Dummy(new Vector2(width, line + 7f * S + high));
+    }
+
+    /// <summary> What the pace is called right now: its name, or "Building up", "Together" or "Resting". </summary>
+    private string PaceName => view.PaceLabel.Length > 0 ? view.PaceLabel : Deform.IntimatePace.Labels[Math.Clamp(view.Pace, 0, IntimateView.Paces - 1)];
+
+    /// <summary> The pace's steps in a row, each <paramref name="high"/> high, filled from the slow end, rose, to the fast end, gold; the one picked glows. </summary>
+    private void DrawSteps(ImDrawListPtr list, Vector2 min, float width, float high, float gap, int glowReach)
+    {
+        var pace = Math.Clamp(view.Pace, 0, IntimateView.Paces - 1);
         var want = pace + 1f;
         var dt = ImGui.GetIO().DeltaTime;
         shownSteps = shownSteps < 0f || !float.IsFinite(shownSteps) ? want : shownSteps + (want - shownSteps) * (1f - MathF.Exp(-MathF.Max(0f, dt) * 14f));
@@ -177,9 +295,7 @@ internal sealed partial class IntimateWindow : Window
 
         var going = view.Stage == IntimateStage.Going;
         var resting = view.Stage == IntimateStage.After;
-        var top = min.Y + line + 7f * S;
-        var high = 8f * S;
-        var gap = 6f * S;
+        var top = min.Y;
         var each = (width - gap * (IntimateView.Paces - 1)) / IntimateView.Paces;
         for (var i = 0; i < IntimateView.Paces; i++)
         {
@@ -196,10 +312,8 @@ internal sealed partial class IntimateWindow : Window
             list.AddRectFilled(from, new Vector2(from.X + MathF.Max(high, (to.X - from.X) * fill), to.Y), Theme.U32(colour, breath * lead), high * 0.5f);
 
             if (i == pace && fill >= 1f && !resting)
-                Ui.Glow(list, from, to, high * 0.5f, colour, 0.8f, 3);
+                Ui.Glow(list, from, to, high * 0.5f, colour, 0.8f, glowReach);
         }
-
-        ImGui.Dummy(new Vector2(width, line + 7f * S + high));
     }
 
     /// <summary> How fast the climax pulses, in beats a second. </summary>
@@ -260,6 +374,7 @@ internal sealed partial class IntimateWindow : Window
                 break;
         }
 
+        GuideMarks.Rect("menu-climax", centre - new Vector2(across * 0.5f), centre + new Vector2(across * 0.5f));
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(new Vector2(width, rowHeight));
     }
@@ -412,8 +527,8 @@ internal sealed partial class IntimateWindow : Window
         list.AddText(ImGui.GetFont(), ImGui.GetFontSize() * times, new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
     }
 
-    /// <summary> One line in plain words, in the middle under the buttons. </summary>
-    private void DrawStatus()
+    /// <summary> The line of status as it reads now: a press of a moment ago for a few seconds, else a note, else what either can do. </summary>
+    private string Status()
     {
         var press = (view.Stage, view.LastBy, view.LastMove, view.Pace);
         var dt = ImGui.GetIO().DeltaTime;
@@ -430,25 +545,18 @@ internal sealed partial class IntimateWindow : Window
             status = StatusText(fresh);
         }
 
+        return status;
+    }
+
+    /// <summary> One line in plain words, in the middle under the buttons. </summary>
+    private void DrawStatus()
+    {
         var width = Width * S;
-        var push = view.Cum.MayPushOut;
-        var button = push ? ImGui.GetFrameHeight() : 0f;
-        var shown = Ui.Fit(status, push ? width - 2f * (button + 4f * S) : width);
+        var shown = Ui.Fit(Status(), width);
         var size = ImGui.CalcTextSize(shown);
         var min = ImGui.GetCursorScreenPos();
-        var line = MathF.Max(size.Y, button);
-        ImGui.GetWindowDrawList().AddText(new Vector2(MathF.Round(min.X + (width - size.X) * 0.5f), MathF.Round(min.Y + (line - size.Y) * 0.5f)), Theme.U32(Theme.Muted), shown);
-        PushOutAt = Vector2.Zero;
-        if (push)
-        {
-            ImGui.SetCursorScreenPos(new Vector2(min.X + width - button, min.Y));
-            PushOutAt = ImGui.GetCursorScreenPos() + new Vector2(button * 0.5f);
-            if (Ui.IconButton("push-out", FontAwesomeIcon.AngleDoubleDown, "Push out: lets out what fills you. Pairs see it too."))
-                view.Cum.PushOut?.Invoke();
-            ImGui.SetCursorScreenPos(min);
-        }
-
-        ImGui.Dummy(new Vector2(width, line));
+        ImGui.GetWindowDrawList().AddText(new Vector2(MathF.Round(min.X + (width - size.X) * 0.5f), MathF.Round(min.Y)), Theme.U32(Theme.Muted), shown);
+        ImGui.Dummy(new Vector2(width, size.Y));
     }
 
     /// <summary> For the offline preview's checks: where the middle of Push out was drawn last; zero while it does not show. </summary>
@@ -495,10 +603,11 @@ internal sealed partial class IntimateWindow : Window
     /// <summary> Under the row of sockets while the partner's Entwine is from before socket picks. </summary>
     internal const string SocketsHereOnlyWords = "Only on your screen: they need Entwine 1.0.";
 
-    /// <summary> At the bottom: for the one whose plug is in, the other's two sockets as one small bar of two, the one picked (or else the one in use) lit. </summary>
+    /// <summary> At the bottom, for both of the two while the body entered has both: its two sockets as one small bar of two, the one picked (or else the one in use) lit. </summary>
     private bool DrawSockets()
     {
-        if (!view.ShowSockets && view.SocketUsed.Length == 0)
+        SocketAt[0] = SocketAt[1] = Vector2.Zero;
+        if (!view.ShowSockets)
             return false;
 
         var width = Width * S;
@@ -511,14 +620,6 @@ internal sealed partial class IntimateWindow : Window
         var height = ImGui.GetFrameHeight();
         var labelY = MathF.Round(min.Y + (height - line) * 0.5f);
         list.AddText(new Vector2(min.X, labelY), Theme.U32(Theme.Faint), SocketsLabel);
-
-        if (!view.ShowSockets)
-        {
-            var used = Ui.Fit(view.SocketUsed, width * 0.6f);
-            list.AddText(new Vector2(min.X + width - ImGui.CalcTextSize(used).X, labelY), Theme.U32(Theme.Text), used);
-            ImGui.Dummy(new Vector2(width, height));
-            return true;
-        }
 
         var labelWidth = ImGui.CalcTextSize(SocketsLabel).X + 16f * S;
         var each = MathF.Max(ImGui.CalcTextSize(view.SocketNames[0]).X, ImGui.CalcTextSize(view.SocketNames[1]).X) + 30f * S;
@@ -569,6 +670,7 @@ internal sealed partial class IntimateWindow : Window
                 view.PickSocket?.Invoke(i);
         }
 
+        GuideMarks.Rect("menu-into", min, min + new Vector2(width, height));
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(new Vector2(width, height));
 

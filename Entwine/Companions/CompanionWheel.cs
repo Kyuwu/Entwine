@@ -160,7 +160,7 @@ internal static class CompanionWheel
         return (int)((angle + width * 0.5f) / width) % count;
     }
 
-    /// <summary> Which companion the wheel is for: the one picked with the eye button, else the one it was last used for if it is still out, else the first one out. -1 when none is out. </summary>
+    /// <summary> Which companion the wheel is for: the one picked with the crosshair button, else the one it was last used for if it is still out, else the first one out. -1 when none is out. </summary>
     public static int Target(IReadOnlyList<(string Name, bool Picked)> outNow, string? last)
     {
         for (var i = 0; i < outNow.Count; i++)

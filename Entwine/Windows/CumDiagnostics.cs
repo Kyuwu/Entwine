@@ -6,7 +6,7 @@ using Entwine.Cum;
 
 namespace Entwine.Windows;
 
-/// <summary> The cum stand-ins in Tools, Diagnostics: what Penumbra says, the files, each look and each stand-in, and a test. Shown only with adult content on. </summary>
+/// <summary> The cum stand-ins in Help and fixes, Diagnostics: what Penumbra says, the files, each look and each stand-in, and a test. Shown only with adult content on. </summary>
 internal static class CumDiagnostics
 {
     private static float S => Theme.Scale;

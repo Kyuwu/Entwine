@@ -5,11 +5,8 @@ using Entwine.Cum;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A filled mouth on the made-up body (its head a ball, the mouth on its front): it fills by the pulses, leaks at a corner and down the chin while the penis
-/// stays in, strings from the lower lip on pulling out, spills and drips off the chin, then is swallowed; push out spits it; nothing lies up in the face.
-/// The pull-out rope of any opening lasts long enough to be seen however fast the tip leaves. A spat mouth goes to pairs as its own push out.
-/// </summary>
+/// <summary> Checks a filled mouth: it fills, leaks, strings on pull-out, drips off the chin, and is swallowed or spat.
+/// Also that a fast pull-out still shows its rope, and that pairs hear about a spit. </summary>
 internal static class CumMouthTests
 {
     private const ulong Her = 0xA11CE, Him = 0xB0B;
@@ -221,10 +218,8 @@ internal static class CumMouthTests
             spat && which == CumSim.Mouth && named.Sim.FillOf(Her, 0) > 0f && named.Sim.FillOf(Her, CumSim.Mouth) == 0f);
     }
 
-    /// <summary>
-    /// Her vagina filled, then the tip leaves at <paramref name="speed"/> (m/s); or jumps <paramref name="jump"/> away at once. Also how far from the opening
-    /// any of the rope reached, leaving out what hangs within 10 cm of the tip.
-    /// </summary>
+    /// <summary> Fills her vagina, then moves the tip away at a speed (m/s) or in one jump.
+    /// Returns when the rope snapped, how long it lasted and how far it reached. </summary>
     private static (float Snap, float After, float Lasted, bool Seen, float Farthest) Pull(float speed, float jump = 0f)
     {
         using var scene = CumSimTests.Make();
@@ -287,10 +282,8 @@ internal static class CumMouthTests
             MathF.Max(MathF.Max(slow.Farthest, quick.Farthest), MathF.Max(fast.Farthest, jump.Farthest)) <= CumSim.PullStretch + 0.01f);
     }
 
-    /// <summary>
-    /// Her screen and a pair's: the same mouth fill from the climax's seeds, pulled out; she spits on hers, which goes out as a mouth push out, and the pair's
-    /// screen spits the same way. A plugin from before it leaves the record alone.
-    /// </summary>
+    /// <summary> Checks that a mouth fill and a spit look the same on her screen and on a pair's.
+    /// A plugin too old to know the spit record ignores it. </summary>
     private static void Sync(T t)
     {
         using var own = Make();

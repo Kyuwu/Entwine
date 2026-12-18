@@ -79,6 +79,26 @@ internal sealed class SceneMember
     public nint Address;
     public bool Looping;
 
+    /// <summary> Its loop is over as its mode says (from a loop to Normal), while <see cref="Looping"/> still holds it a moment; and that loop's name, and whether its mode was a loop's last frame. </summary>
+    public bool LoopEnded;
+    public string EndedLoop = string.Empty;
+    public bool LoopModeWas;
+
+    /// <summary> Whether it walks or runs this frame, as where the game has it shows (see <see cref="MoveWatch"/>): an animation speed of Entwine's never slows it then. </summary>
+    public readonly MoveWatch Moves = new();
+    public bool Moving;
+
+    /// <summary> For a companion Entwine moves: whether its steering walks it, and when that was last said (Environment.TickCount64). Places it is put on (Line up, standing in) are no walk. </summary>
+    public volatile bool SteerWalks;
+    public long SteerSaidAt;
+
+    /// <summary> Its steering says whether it walks this frame. </summary>
+    public void Steered(bool walks)
+    {
+        SteerWalks = walks;
+        System.Threading.Volatile.Write(ref SteerSaidAt, Environment.TickCount64);
+    }
+
     public SceneMember(string name)
     {
         Name = name;
@@ -99,7 +119,7 @@ internal sealed unsafe class Deformer
     /// <summary> Measures where the skin of the scene's characters really is, from the models they show. </summary>
     private readonly SkinReader skin = new();
 
-    /// <summary> Saves a few seconds of the scene to a folder when asked (Tools, Diagnostics). </summary>
+    /// <summary> Saves a few seconds of the scene to a folder when asked (Settings, Help and fixes). </summary>
     public SceneRecorder SceneFile { get; } = new()
     {
         GameFile = path => Plugin.Data?.GetFile(path)?.Data, Note = FileLog.Write,
@@ -138,11 +158,15 @@ internal sealed unsafe class Deformer
 
     public IReadOnlyCollection<string> LeftOutOfParty => leftOut;
 
+    /// <summary> Goes up each time someone is taken out or comes back, so a window can tell the list changed without reading it. </summary>
+    public int LeftOutChanges { get; private set; }
+
     public void BringBackParty()
     {
         lock (Gate)
         {
             leftOut.Clear();
+            LeftOutChanges++;
             lastMaintain = 0;
         }
     }
@@ -482,8 +506,8 @@ internal sealed unsafe class Deformer
                 member.FromCompanion = true;
             }
 
-            if (origin == Origin.ByHand)
-                leftOut.Remove(name);
+            if (origin == Origin.ByHand && leftOut.Remove(name))
+                LeftOutChanges++;
 
             member.Slot.Set(actor);
             member.Present = true;
@@ -500,8 +524,8 @@ internal sealed unsafe class Deformer
             if (!scene.Remove(member))
                 return;
 
-            if (byUser && member.Automatic && !member.FromCompanion)
-                leftOut.Add(member.Name);
+            if (byUser && member.Automatic && !member.FromCompanion && leftOut.Add(member.Name))
+                LeftOutChanges++;
 
             if (ReferenceEquals(TestMover, member))
             {
@@ -559,6 +583,31 @@ internal sealed unsafe class Deformer
                 return view.Refresh((FFXIVClientStructs.FFXIV.Client.Graphics.Render.Skeleton*)SkeletonSource(member));
 
             return view.Refresh(member.Slot.Resolve(Plugin.ClientState.IsGPosing, out _));
+        }
+    }
+
+    /// <summary> For the offline preview: the skeleton (a Skeleton*, or zero) of the user's own character while it is not in the scene, and whether it is drawn as a Lalafell. </summary>
+    internal Func<(nint Skeleton, bool Small)>? OwnSource = null;
+
+    /// <summary> Reads the user's own character's skeleton while it is not in the scene, for Body; false with nobody logged in or no body drawn yet. <paramref name="small"/>: drawn as a Lalafell. </summary>
+    public bool ReadOwnSkeleton(SkeletonView view, out bool small)
+    {
+        small = false;
+        lock (Gate)
+        {
+            if (OwnSource != null)
+            {
+                var (skeleton, drawnSmall) = OwnSource();
+                small = skeleton != 0 && drawnSmall;
+                return skeleton != 0 && view.Refresh((FFXIVClientStructs.FFXIV.Client.Graphics.Render.Skeleton*)skeleton);
+            }
+
+            if (Plugin.ObjectTable.LocalPlayer is not { } local || local.Address == 0)
+                return false;
+
+            var actor = (GameObject*)local.Address;
+            small = DrawnSmall(actor);
+            return view.Refresh(actor);
         }
     }
 
@@ -729,7 +778,8 @@ internal sealed unsafe class Deformer
             Join(Plugin.ObjectTable.LocalPlayer, LocalName, Origin.Pairs);
         }
 
-        leftOut.RemoveWhere(name => !wantedByParty.Contains(name) && !wantedByPairs.Contains(name));
+        if (leftOut.RemoveWhere(name => !wantedByParty.Contains(name) && !wantedByPairs.Contains(name)) > 0)
+            LeftOutChanges++;
 
         for (var i = scene.Count - 1; i >= 0; i--)
         {
@@ -871,7 +921,10 @@ internal sealed unsafe class Deformer
 
                 member.Runtime.Climax = default;
                 member.Address = 0;
-                member.Looping = false;
+                member.Looping = member.LoopEnded = member.LoopModeWas = false;
+                member.EndedLoop = string.Empty;
+                member.Moves.Reset();
+                member.Moving = false;
             }
 
             plugin.Intimate?.Released();
@@ -935,7 +988,6 @@ internal sealed unsafe class Deformer
 
             WatchEmote(member, editor != null ? actor : null, dt);
             member.Address = editor != null ? (nint)actor : 0;
-            member.Looping = editor != null && PlaysLoop(member, actor);
 
             if (editor != null)
             {
@@ -1018,10 +1070,8 @@ internal sealed unsafe class Deformer
         Finish();
     }
 
-    /// <summary>
-    /// The whole skin is gathered for every body while petting and holding hands go by the real skin (Deform.TouchSkin), and while cum is on for every body
-    /// cum may ever land on (Cum.CumConsent.MayEverTake). Which bodies it is must not change from frame to frame: a change has a body measured anew.
-    /// </summary>
+    /// <summary> Chooses which bodies get their whole skin read: for touch on real skin, and where cum may land.
+    /// The choice must stay the same from frame to frame, or bodies are measured again. </summary>
     private void ChooseWholeSkins(Configuration config)
     {
         skin.WholeSkinFor.Clear();
@@ -1052,8 +1102,9 @@ internal sealed unsafe class Deformer
         }
     }
 
-    /// <summary> Tells the engine whether a scene character plays an emote that is over by itself this frame (Member.Emoting), from the animations it plays (see <see cref="EmoteWatch"/>). </summary>
-    private void WatchEmote(SceneMember member, GameObject* actor, float dt)
+    /// <summary> Tells the engine whether a scene character plays an emote that is over by itself this frame (Member.Emoting), from the animations it plays (see <see cref="EmoteWatch"/>);
+    /// and whether it loops (SceneMember.Looping), with a loop that is over as its mode says at once (SceneMember.LoopEnded). Null while it is not drawn. </summary>
+    internal void WatchEmote(SceneMember member, GameObject* actor, float dt)
     {
         var seen = emotes.Playing(actor);
         var runtime = member.Runtime;
@@ -1066,6 +1117,8 @@ internal sealed unsafe class Deformer
             if (loop.Length > 0)
                 FileLog.Write($"{member.Name} plays a looping emote ({loop}, animation {held.Timeline} in slot {held.Slot}): hands keep hold");
         }
+
+        WatchLoop(member, actor);
 
         var once = seen.Kind == EmoteKind.Once ? seen.Timeline : (ushort)0;
         if (once != member.EmoteTimeline)
@@ -1100,18 +1153,29 @@ internal sealed unsafe class Deformer
     /// <summary> Cum, which pairing hands a pair's shots and cleans to and takes the user's from. </summary>
     public Cum.CumService? CumService => plugin.Cum;
 
-    /// <summary> True while a character plays a looping animation, which is what the pace of intimate mode slows down or speeds up. </summary>
-    private static bool PlaysLoop(SceneMember member, GameObject* actor)
+    /// <summary> Whether a character plays a looping animation, which is what the pace of intimate mode slows down or speeds up: a loop its animation shows (held through
+    /// the moments it does not, see <see cref="LoopHold"/>) or a loop's mode. A mode that goes from a loop to Normal ends the loop at once, before the held loop lets go. </summary>
+    private static void WatchLoop(SceneMember member, GameObject* actor)
     {
-        if (member.LoopName.Length > 0)
-            return true;
+        if (actor == null)
+        {
+            member.Looping = member.LoopEnded = member.LoopModeWas = false;
+            return;
+        }
 
-        if (actor == null || actor->ObjectKind is not (ObjectKind.Pc or ObjectKind.BattleNpc or ObjectKind.EventNpc or ObjectKind.Retainer or ObjectKind.Companion))
-            return false;
+        var mode = actor->ObjectKind is ObjectKind.Pc or ObjectKind.BattleNpc or ObjectKind.EventNpc or ObjectKind.Retainer or ObjectKind.Companion
+            ? ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)actor)->Mode
+            : FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.None;
+        var loopMode = mode is FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.EmoteLoop or FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.InPositionLoop
+                       || (member.FromCompanion && mode == FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.AnimLock);
 
-        var mode = ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)actor)->Mode;
-        return mode is FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.EmoteLoop or FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.InPositionLoop
-               || (member.FromCompanion && mode == FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.AnimLock);
+        if (member.LoopModeWas && !loopMode && mode == FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes.Normal)
+            (member.LoopEnded, member.EndedLoop) = (true, member.LoopName);
+        else if (loopMode || !string.Equals(member.LoopName, member.EndedLoop, StringComparison.Ordinal))
+            member.LoopEnded = false;
+
+        member.LoopModeWas = loopMode;
+        member.Looping = member.LoopName.Length > 0 || loopMode;
     }
 
     /// <summary> The scene's entry for a body the engine works on; null for none. </summary>
@@ -1133,7 +1197,49 @@ internal sealed unsafe class Deformer
     private static PaceTarget TargetOf(SceneMember? member)
         => member == null
             ? PaceTarget.None
-            : new PaceTarget(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Looping, member.Runtime.Emoting, member.FromCompanion);
+            : new PaceTarget(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Looping, member.Runtime.Emoting, member.FromCompanion, member.Moving, member.LoopEnded);
+
+    /// <summary> How long what a companion's steering said holds, in milliseconds: after that it is watched as any character is. </summary>
+    private const long SteerFresh = 500;
+
+    /// <summary> Who walks or runs this frame, from where the game has each scene character; a companion Entwine moves, from its steering. </summary>
+    private void WatchMoves(float dt)
+    {
+        var now = Environment.TickCount64;
+        foreach (var member in scene)
+        {
+            if (now - System.Threading.Volatile.Read(ref member.SteerSaidAt) < SteerFresh)
+            {
+                member.Moves.Reset();
+                member.Moving = member.SteerWalks;
+            }
+            else
+            {
+                member.Moving = member.Moves.Step(GamePlaceOf(member), dt);
+            }
+        }
+    }
+
+    /// <summary> True while a plug of either body is still in a socket of the other, at any depth, and not on its way out. </summary>
+    private static bool Joined(Member? a, Member? b)
+    {
+        if (a == null || b == null)
+            return false;
+
+        foreach (var plug in a.Plugs)
+        {
+            if (ReferenceEquals(plug.Target?.Owner, b) && !plug.Leaving)
+                return true;
+        }
+
+        foreach (var plug in b.Plugs)
+        {
+            if (ReferenceEquals(plug.Target?.Owner, a) && !plug.Leaving)
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary> One frame of intimate mode, with the gate held, before the engine's step. </summary>
     internal void StepIntimate(Configuration config, bool enabled, bool stepped, float dt)
@@ -1142,6 +1248,7 @@ internal sealed unsafe class Deformer
         if (service == null)
             return;
 
+        WatchMoves(dt);
         var switches = enabled && stepped && config.AdultContent && config.IntimateMode;
         if (!switches && !service.Busy)
         {
@@ -1164,6 +1271,8 @@ internal sealed unsafe class Deformer
             member.Runtime.Climax = showing && stepped ? IntimateBridge.BodyFor(state, member.Runtime, own?.Runtime) : default;
 
         state.Sockets = stepped ? IntimateBridge.SocketsOf(state, own?.Runtime) : default;
+        state.BothGive = stepped && state.Active && own != null && state.Partner is Member partner
+                         && LinkEngine.GivesInto(own.Runtime, partner) && LinkEngine.GivesInto(partner, own.Runtime);
         picksOut = false;
         foreach (var member in scene)
         {
@@ -1184,7 +1293,7 @@ internal sealed unsafe class Deformer
         }
 
         var with = SceneOf(state.ShownPartner as Member);
-        service.Stepped(was, TargetOf(own), TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt, seen.Allowed && seen.In);
+        service.Stepped(was, TargetOf(own), TargetOf(with), with?.Name ?? string.Empty, seen.Loop, why, dt, seen.Allowed && seen.In, Joined(own?.Runtime, state.Partner as Member));
         StepSounds(state, own?.Runtime, link, service.Clock(), dt);
     }
 

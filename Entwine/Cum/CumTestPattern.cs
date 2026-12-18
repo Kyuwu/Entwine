@@ -3,10 +3,8 @@ using System.Numerics;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// The pose of "Test cum stand-in" (Tools, Diagnostics), round a spot on the floor in front of the user: an 8 by 8 wall of
-/// drops, a ring of 8 splats on the floor 3 m across (pieces far apart, for the culling box), and one rope in an S over two tubes.
-/// </summary>
+/// <summary> The pose for "Test cum stand-in": a wall of drops, a ring of splats on the floor and one S-shaped rope.
+/// The splats lie 3 m apart to test that the game does not cull them. </summary>
 internal static class CumTestPattern
 {
     public const float WallStep = 0.06f, WallLow = 0.9f, RingRadius = 1.5f;

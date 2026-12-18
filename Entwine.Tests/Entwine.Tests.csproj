@@ -23,6 +23,8 @@
     <Compile Include="..\Entwine\Deform\HandShape.cs" Link="Plugin\HandShape.cs" />
     <Compile Include="..\Entwine\Deform\Setups.cs" Link="Plugin\Setups.cs" />
     <Compile Include="..\Entwine\Deform\Templates.cs" Link="Plugin\Templates.cs" />
+    <Compile Include="..\Entwine\Deform\PlayRole.cs" Link="Plugin\PlayRole.cs" />
+    <Compile Include="..\Entwine\Deform\Together.cs" Link="Plugin\Together.cs" />
     <Compile Include="..\Entwine\Bones\BoneTree.cs" Link="Plugin\BoneTree.cs" />
     <Compile Include="..\Entwine\Deform\PoseEditor.cs" Link="Plugin\PoseEditor.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.cs" Link="Plugin\LinkEngine.cs" />
@@ -81,6 +83,7 @@
     <Compile Include="..\Entwine\Deform\ToolsWire.cs" Link="Plugin\ToolsWire.cs" />
     <Compile Include="..\Entwine\Intimate\ToolsSeam.cs" Link="Plugin\ToolsSeam.cs" />
     <Compile Include="..\Entwine\Intimate\IntimateSeams.cs" Link="Plugin\IntimateSeams.cs" />
+    <Compile Include="..\Entwine\Intimate\PaceHold.cs" Link="Plugin\PaceHold.cs" />
     <Compile Include="..\Entwine\Intimate\AnimSync.cs" Link="Plugin\AnimSync.cs" />
     <Compile Include="..\Entwine\Deform\LoopSync.cs" Link="Plugin\LoopSync.cs" />
     <!-- Line up -->

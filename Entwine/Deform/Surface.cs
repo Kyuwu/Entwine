@@ -32,10 +32,8 @@ internal sealed class RimSkin
     /// <summary> Along the middle half of the opening, on average: how far its edge is from its middle at rest. </summary>
     public float HalfApart, Carry;
 
-    /// <summary>
-    /// Where along the opening the hole itself lies, from the point between its two sides: as a share of the way from the first vertex of the first side to its last.
-    /// Nought where the skin does not tell (no skin of the opening's own bone at the surface).
-    /// </summary>
+    /// <summary> Where the hole is along the opening, as a share of the way from the first edge point to the last.
+    /// 0 when the skin does not show it. </summary>
     public float HoleShare;
 
     /// <summary> The hole of the opening with its edge at <paramref name="placed"/>: the point between its two sides, moved along it to where the hole's own skin is. </summary>

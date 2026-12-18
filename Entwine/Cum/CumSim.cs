@@ -92,11 +92,8 @@ internal struct CumRandom
     }
 }
 
-/// <summary>
-/// The cum itself, with no game in it: shots out of a tip as ropes and drops, flying, landing on skin and floor, running down, hanging off edges and dripping;
-/// filled openings that leak, string out on pulling out, drip and push out. It sees bodies only through an <see cref="ICumWorld"/>, so it runs offline the
-/// same. Each step ends with every stand-in's pose written (<see cref="Pose"/>). Allocates nothing once made.
-/// </summary>
+/// <summary> The cum simulation, with no game code in it: shots, landing, running, dripping and filled openings.
+/// It sees bodies only through ICumWorld, so it also runs in the checks. Allocates nothing while running. </summary>
 internal sealed partial class CumSim
 {
     /// <summary> Flying things move in steps of this many seconds, at most <see cref="MostSubsteps"/> a frame. </summary>
@@ -167,10 +164,8 @@ internal sealed partial class CumSim
     private int shooterCount;
     private readonly int[] lookPieces = new int[CumSlots.Looks];
 
-    /// <summary>
-    /// How a shooter's cum looks. <paramref name="own"/>: the user's own (used for a shooter when every look is taken). <paramref name="stranger"/>: a pair
-    /// who is not the partner, whose cum stays <see cref="CumLook.StrangerMost"/> at most.
-    /// </summary>
+    /// <summary> Sets how a shooter's cum looks. "own" is the user's look, also used when all looks are taken.
+    /// "stranger" is a pair who is not the partner; their cum stays for a shorter time. </summary>
     public void SetLook(ulong shooter, in CumLook look, bool own = false, bool stranger = false)
     {
         var k = ShooterIndex(shooter);
@@ -371,10 +366,8 @@ internal sealed partial class CumSim
 
     // ---- anchors on skin ----------------------------------------------------------------------------------------------------------------------------------
 
-    /// <summary>
-    /// A piece kept on a body's skin: the skin point, and the piece's place against it in the skin's own frame there (x toward the point beside it, y out of
-    /// the skin, z across), so it turns with the skin whichever way the body turns. The point at rest and its bone find it again on a new read of the skin.
-    /// </summary>
+    /// <summary> Where a piece sits on a body's skin: a skin point, and the piece's offset from it.
+    /// It turns with the skin, and can be found again when the skin is read anew. </summary>
     private struct Anchor
     {
         public ulong Body;
@@ -499,10 +492,8 @@ internal sealed partial class CumSim
     /// <summary> Pulses weaker than this let out no rope: a drop or two, then the tip drips. </summary>
     public const float Weak = 0.5f;
 
-    /// <summary>
-    /// One pulse out of a shooter's tip: a rope and drops (the stronger the pulse, the more and the further), all made from <paramref name="seed"/> so two
-    /// screens make the same shapes. A weak pulse lets out a drop or two and starts the tip dripping.
-    /// </summary>
+    /// <summary> One pulse out of a tip: a rope and drops, more and further when it is stronger.
+    /// The same seed gives the same shapes on both screens. </summary>
     public CumShot Shoot(ulong shooter, Vector3 tip, Vector3 way, float strength, uint seed)
     {
         if (!float.IsFinite(tip.X + tip.Y + tip.Z))
