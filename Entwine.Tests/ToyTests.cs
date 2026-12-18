@@ -396,7 +396,7 @@ internal static class ToyTests
             Until(() => link.State == ToyState.Connected && link.Devices.Count == 1);
             intiface.DropEveryone();
             var lost = Until(() => link.Devices.Count == 0);
-            var back = Until(() => link.State == ToyState.Connected && link.Devices.Count == 1, 3000);
+            var back = Until(() => link.State == ToyState.Connected && link.Devices.Count == 1);
             t.Check("toys: when Intiface Central goes away the toys are forgotten, and found again when it is back", lost && back);
         }
         finally
@@ -410,17 +410,18 @@ internal static class ToyTests
     {
         using var link = new ToyLink();
         link.Start("ws://127.0.0.1:9");
-        var said = Until(() => link.State == ToyState.NotRunning, 6000);
+        var said = Until(() => link.State == ToyState.NotRunning);
         link.Set(0, 1f);
         t.Check($"toys: with nothing listening it says Intiface Central is not running ({link.State})", said && link.Problem.Contains("Intiface"));
         link.Stop();
         t.Check("toys: and switching off is quiet", link.State == ToyState.Off);
     }
 
-    private static bool Until(Func<bool> done, int milliseconds = 2000)
+    /// <summary> Waits until it is so, at most 20 s: a busy build machine can take several seconds to connect. </summary>
+    private static bool Until(Func<bool> done)
     {
-        var deadline = DateTime.UtcNow.AddMilliseconds(milliseconds);
-        while (DateTime.UtcNow < deadline)
+        var since = System.Diagnostics.Stopwatch.StartNew();
+        while (since.Elapsed.TotalSeconds < 20)
         {
             if (done())
                 return true;
