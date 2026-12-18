@@ -113,19 +113,53 @@ internal static partial class PairingChecks
         var names = Newtonsoft.Json.Linq.JObject.Parse(text).Properties().Select(property => property.Name).ToArray();
         string[] expected =
         [
-            "$type", "Version", "WindowOpen", "GuideShown", "LastSeenVersion", "Enabled", "BlendTime", "PartyMode", "HandsEnabled", "ActsEnabled", "ActKey", "ActBothKey",
-            "ServerBar", "ActRings", "ActsOnSelf", "TouchWith", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
-            "IntimateMode", "IntimateLook", "IntimateShare", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "IntimateSounds", "IntimateVolume", "SoundDistance", "SoundSides", "SoundMuteInBackground", "SlideSounds", "GagSounds", "ThrustVolume", "SlideVolume", "MouthVolume", "CumVolume", "MoanVolume", "SoundWetness", "SoundWeight", "PlapSounds", "MouthSounds", "CumSounds", "MoanSounds", "LinkWith", "ShowGuides", "GuidePath", "GuideOpening", "GuideRoom", "Setups", "ShareWithPairs",
-            "AcceptFromPairs", "MainOrder", "MainShown", "MainIconsOnly", "DebugSetups", "PreferOwn", "PairingEnabled", "AcceptPairRequests", "Findable", "AutoPair", "AutoPairSkip", "MailboxUrl", "Links",
-            "DeviceSecret", "SceneNames", "Companions", "ShowCompanionsToPairs", "ShowPairsCompanions", "PairsCompanionsMost", "CompanionPaths", "WheelKey", "KeyBinds", "TestBone",
+            "$type", "Version", "WindowOpen", "GuideShown", "LastSeenVersion", "Enabled", "BlendTime", "PartyMode", "HandsEnabled", "ActKey", "ActBothKey",
+            "ServerBar", "ActRings", "ActsOnSelf", "TouchRealSkin", "TouchWith", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
+            "IntimateMode", "IntimateCompact", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "CumEnabled", "CumColour", "CumAmount", "CumThickness", "CumStays", "IntimateSounds", "IntimateVolume", "SoundDistance", "SoundSides", "SoundMuteInBackground", "SlideSounds", "GagSounds", "ThrustVolume", "SlideVolume", "MouthVolume", "CumVolume", "MoanVolume", "SoundWetness", "SoundWeight", "PlapSounds", "MouthSounds", "CumSounds", "MoanSounds", "LinkWith", "ShowGuides", "GuidePath", "GuideOpening", "GuideRoom", "Setups",
+            "MainOrder", "MainShown", "DebugSetups", "DeveloperTools", "PreferOwn", "PairingEnabled", "AcceptPairRequests", "Findable", "AutoPair", "AutoPairSkip", "MailboxUrl", "Links",
+            "DeviceSecret", "SceneNames", "Companions", "PairsCompanionsMost", "CompanionPaths", "WheelKey", "KeyBinds", "TestBone",
             "TestAmplitude", "TestPeriod", "BoneA", "BoneB", "AxisA", "AxisB", "ShowOverlay", "AxisLength", "SamplePoint", "LogStats", "WriteEarly",
         ];
-        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's five, 1.1's four, the sounds' six, Touch myself, the guide lines' three, hands or feet, the main menu's three and the sound settings' twelve), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
+        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's three and its compact menu, 1.1's four, the sounds' six, Touch myself, the guide lines' three, hands or feet, the main menu's two (Icons only is gone: narrow windows show icons by themselves), the sound settings' twelve, cum's five, Real skin and Developer tools; none of the six sharing switches, as everything is shared, nor the wine red switch), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
             names.SequenceEqual(expected));
 
         var back = (Configuration)OpProbe.DeserializeLikeDalamud(text)!;
         back.Prepare();
         Check("settings file: read and written again, it is the same text", OpProbe.SerializeLikeDalamud(back) == text && !back.HasUnsaved());
+
+        // A dev build before the cum was remade also wrote how its liquid was drawn: those four are dropped, the cum's own five are kept.
+        var devJson = Newtonsoft.Json.Linq.JObject.Parse(text);
+        devJson["CumEnabled"] = true;
+        devJson["CumColour"] = Newtonsoft.Json.Linq.JObject.Parse("""{"X":0.5,"Y":0.25,"Z":1.0}""");
+        devJson["CumAmount"] = 0.9f;
+        devJson["CumThickness"] = 0.2f;
+        devJson["CumStays"] = 4;
+        devJson.Property("CumStays")!.AddAfterSelf(new[]
+        {
+            new Newtonsoft.Json.Linq.JProperty("CumLeaks", false), new Newtonsoft.Json.Linq.JProperty("CumDrawer", 2),
+            new Newtonsoft.Json.Linq.JProperty("CumMost", 500), new Newtonsoft.Json.Linq.JProperty("CumDepth", 1),
+        });
+        var dev = (Configuration)OpProbe.DeserializeLikeDalamud(devJson.ToString())!;
+        dev.Prepare();
+        var devNames = Newtonsoft.Json.Linq.JObject.Parse(OpProbe.SerializeLikeDalamud(dev)).Properties().Select(property => property.Name).ToArray();
+        Check("settings file: one from a dev build with the old liquid's four settings loads, keeps the cum's colour, amount, thickness and how long it stays, and is written without the four",
+            dev.CumEnabled && dev.CumColour == new System.Numerics.Vector3(0.5f, 0.25f, 1f) && MathF.Abs(dev.CumAmount - 0.9f) < 1e-6f && MathF.Abs(dev.CumThickness - 0.2f) < 1e-6f
+            && dev.CumStays == 4 && devNames.SequenceEqual(names));
+
+        // Icons only was a switch on the Main menu page; a file that has it on still loads, and is written without it.
+        var iconsJson = Newtonsoft.Json.Linq.JObject.Parse(text);
+        iconsJson.Property("MainShown")!.AddAfterSelf(new Newtonsoft.Json.Linq.JProperty("MainIconsOnly", true));
+        var icons = (Configuration)OpProbe.DeserializeLikeDalamud(iconsJson.ToString())!;
+        icons.Prepare();
+        var iconsNames = Newtonsoft.Json.Linq.JObject.Parse(OpProbe.SerializeLikeDalamud(icons)).Properties().Select(property => property.Name).ToArray();
+        Check("settings file: one with Icons only switched on, from before it went, loads with everything else kept and is written without it",
+            icons.Version == Configuration.CurrentVersion && icons.SavedSetup("Aria Vale") != null && iconsNames.SequenceEqual(names));
+
+        // The cum look a setup carries to pairs is made when the setup goes out, never saved with the settings.
+        config.SetupFor("Aria Vale").Cum = new Entwine.Deform.CumShare { Colour = "#ff8000" };
+        var withLook = OpProbe.SerializeLikeDalamud(config);
+        config.SetupFor("Aria Vale").Cum = null;
+        Check("settings file: a setup's shared cum look is not saved with the settings", withLook == text && !withLook.Contains("#ff8000", StringComparison.Ordinal));
 
         const string older = """
             {"Version":6,"WindowOpen":false,"Enabled":true,"HandsEnabled":false,"Notifications":true,"MindControl":{"On":true,"Strength":0.5},"SlapMost":0.9,
@@ -138,7 +172,7 @@ internal static partial class PairingChecks
         var friend = loaded.SavedSetup("Old Friend");
         Check("settings file: one with names this version does not know still loads, and keeps what it does know",
             loaded.Version == Configuration.CurrentVersion && !loaded.WindowOpen && loaded.Enabled && MathF.Abs(loaded.BlendTime - 0.5f) < 1e-6f && loaded.PairingEnabled
-            && loaded.MailboxUrl == "https://relay.example.org" && loaded.Links is [{ Name: "Mira Sol", Share: false, Created: 5 }]
+            && loaded.MailboxUrl == "https://relay.example.org" && loaded.Links is [{ Name: "Mira Sol", Created: 5 }]
             && friend is { Hugs: true } && friend.Spots is [{ Name: "Left shoulder", Enabled: true, Pet: true }]);
         Check("settings file: the old Hands switch is still read from it (off then: hands that hold nobody's now), and is on in the file from now",
             loaded.HandsEnabled && friend is { Holding: false } && !loaded.HasUnsaved());
@@ -183,7 +217,22 @@ internal static partial class PairingChecks
             foreach (var place in places)
                 FileLog.Write($"Around Check: spot \"{place}\" found");
             FileLog.Stop();
-            written = File.ReadAllLines(Path.Combine(folder, "entwine.log"));
+            written = File.ReadAllLines(FileLog.FileOf(folder, DateTime.Now));
+
+            // A week of days is kept; older ones go, and files that are not ours by name stay.
+            var today = new DateTime(2026, 12, 18);
+            string[] kept = ["entwine-2026-12-18.log", "entwine-2026-12-12.log", "entwine-notes.log", "mine.txt"], gone = ["entwine-2026-12-11.log", "entwine-2026-12-11.log.old", "entwine-2026-11-30.log"];
+            foreach (var name in kept.Concat(gone))
+                File.WriteAllText(Path.Combine(folder, "logs", name), name);
+            foreach (var name in new[] { "entwine.log", "entwine.log.old" })
+                File.WriteAllText(Path.Combine(folder, name), name);
+            File.SetLastWriteTime(Path.Combine(folder, "entwine.log"), today.AddDays(-2));
+            File.SetLastWriteTime(Path.Combine(folder, "entwine.log.old"), today.AddDays(-8));
+            FileLog.Prune(folder, today);
+            Check("log: seven days are kept and older ones deleted, other files are left alone",
+                kept.All(name => File.Exists(Path.Combine(folder, "logs", name))) && !gone.Any(name => File.Exists(Path.Combine(folder, "logs", name))));
+            Check("log: the single file from before goes once it is a week old",
+                File.Exists(Path.Combine(folder, "entwine.log")) && !File.Exists(Path.Combine(folder, "entwine.log.old")));
         }
         finally
         {

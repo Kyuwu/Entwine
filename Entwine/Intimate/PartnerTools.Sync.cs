@@ -244,7 +244,7 @@ internal sealed partial class PartnerTools
 
     /// <summary> A scene character as Sync reads it. </summary>
     private static PaceTarget TargetOf(SceneMember member)
-        => new(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Looping, member.Runtime.Emoting, member.FromCompanion);
+        => new(member.Address, member.Slot.IsSet ? member.Slot.ObjectIndex : -1, member.Slot.IsSet ? member.Slot.GameObjectId : 0, member.Looping, member.Runtime.Emoting, member.FromCompanion, member.Moving, member.LoopEnded);
 
     /// <summary> Which screens a press reaches. </summary>
     private enum Reach

@@ -79,8 +79,23 @@ internal static class Program
             return RunParts(args[1].Split(','), args[2], dalamud, Path.Combine(xivLauncher, "dalamudAssets", "dev", "UIRes"));
         }
 
+        if (args.Length > 0 && args[0] == "cum-assets")
+            return CumAssets.Run(args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "cum"), args.Length > 2 ? args[2] : null);
+
+        if (args.Length > 0 && args[0] == "cum-sim")
+            return CumSimPictures.Run(args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "cum-sim"));
+
         if (args.Length > 0 && args[0] == "around")
             return RunAround();
+
+        if (args.Length > 0 && args[0] == "cum-skeleton")
+        {
+            if (args.Length > 1)
+                return CumSkeletonChecks.Run(args[1]);
+
+            Console.Error.WriteLine("Usage: Entwine.Preview cum-skeleton <folder>: builds the cum stand-in's skeleton from the game's own and writes it there.");
+            return 2;
+        }
 
         var output = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "shots");
         Directory.CreateDirectory(output);

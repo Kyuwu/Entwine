@@ -67,6 +67,15 @@ internal sealed partial class Member
 {
     /// <summary> What this body is to show of a climax this frame: see <see cref="ClimaxBody"/>. </summary>
     public ClimaxBody Climax;
+
+    /// <summary> A pulse of a press of Cum (Cum.CumService), with no climax: only its strength, how long it has gone on and its number count. The plug swells with it as in a climax. </summary>
+    public ClimaxBody CumPress;
+
+    /// <summary> Cum on an eye (0 left, 1 right): how far it is to shut (1 shut, less a squint), and for how many seconds more before it opens again. </summary>
+    public readonly float[] CumEye = new float[2], CumEyeFor = new float[2];
+
+    /// <summary> Has been someone's partner for the cum (Cum.CumConsent.PartnerOf) since cum was switched on: its whole skin is read while it is here. </summary>
+    public bool CumPartner;
 }
 
 internal sealed partial class ReactState
@@ -88,6 +97,9 @@ internal sealed partial class ReactState
 
     /// <summary> Which of the two faces it makes, as of when it last had one to make: its plug is the one in, or it is the one entered. </summary>
     public bool PeakGives;
+
+    /// <summary> How far each eye is shut for cum on it, eased (0 left, 1 right), and how fast that changes. </summary>
+    public readonly float[] CumEyeShown = new float[2], CumEyeVelocity = new float[2];
 }
 
 internal sealed partial class EnterState
@@ -147,6 +159,10 @@ internal sealed partial class LinkEngine
     private static ClimaxBody ClimaxOf(Member member)
     {
         var c = member.Climax;
+
+        // A press of Cum with no climax going on: its pulses swell the plug as a climax's do.
+        if (c.PulseStrength <= 0f && c.Level <= 0f && member.CumPress.PulseStrength > 0f)
+            (c.PulseStrength, c.PulseTau, c.PulseNumber, c.Gives) = (member.CumPress.PulseStrength, member.CumPress.PulseTau, member.CumPress.PulseNumber, true);
         var react = member.React;
         if (!member.Setup.Climax && react.ClimaxPart > 0f)
         {
@@ -182,7 +198,7 @@ internal sealed partial class LinkEngine
         var c = ClimaxOf(member);
         if (c.Face > 0f)
             react.PeakGives = c.Gives;
-        react.Peak = DeformMath.Ease(react.Peak, member.Setup.ClimaxFace ? c.Face : 0f, ref react.PeakVelocity, dt, 0.12f);
+        react.Peak = DeformMath.Ease(react.Peak, member.Setup is { Faces: true, ClimaxFace: true } ? c.Face : 0f, ref react.PeakVelocity, dt, 0.12f);
         if (c.PulseNumber == react.ClimaxPulse)
             return;
 
@@ -423,7 +439,7 @@ internal sealed class IntimateState
     /// <summary> A change the partner has not been told yet; whoever tells them sets it back. </summary>
     public bool Dirty;
 
-    /// <summary> Which socket the plug that is in goes into, as the one whose plug it is picked it in the menu (IntimatePick.cs). </summary>
+    /// <summary> Which socket the plug that is in goes into, as either of the two picked it in the menu, the newer pick counting (IntimatePick.cs). </summary>
     public readonly IntimatePick Socket = new();
 
     /// <summary> The two sockets of the body entered as the plug that is in has them, handed over by the host each frame: what the menu shows and a pick goes by. </summary>
@@ -434,6 +450,20 @@ internal sealed class IntimateState
 
     private SocketPick refused;
     private long refusedAt = long.MinValue;
+
+    /// <summary> How long the menu says what the partner picked, in seconds. </summary>
+    public const float PartnerPickShowsFor = 3f;
+
+    /// <summary> What the partner picked last, as this screen heard it. </summary>
+    public SocketPick PartnerPicked { get; private set; }
+
+    private long partnerPickedAt = long.MinValue;
+
+    /// <summary> True for a few seconds after the partner picked a socket: the menu says so. </summary>
+    public bool PartnerPickFresh(long now) => partnerPickedAt != long.MinValue && now - partnerPickedAt < (long)(PartnerPickShowsFor * 1_000_000.0) && PartnerPicked == Socket.Pick;
+
+    /// <summary> Each of the two has a plug in the other, handed over by the host each frame: the menu says "You both give". </summary>
+    public bool BothGive;
 
     private float shownVelocity;
     private ClimaxNow last = Climax.None;
@@ -464,7 +494,7 @@ internal sealed class IntimateState
         {
             Flow.Reset();
             Socket.Reset();
-            refusedAt = long.MinValue;
+            refusedAt = partnerPickedAt = long.MinValue;
             Dirty = true;
             (LastBy, LastDid) = (IntimateWho.Nobody, IntimateDid.Nothing);
             partnerOnAt = long.MinValue;
@@ -617,10 +647,10 @@ internal sealed class IntimateState
         return true;
     }
 
-    /// <summary> True while the menu's row of sockets does something: intimate mode is on. </summary>
+    /// <summary> True while the menu's row of sockets does something: intimate mode is on and the body entered has both. Either of the two may pick: the newer pick counts, as with the pace. </summary>
     public bool MayPick(long now)
     {
-        if (!Active || !Gives || !Sockets.Shows)
+        if (!Active || !Sockets.Shows)
             return false;
 
         var times = Flow.Times(now);
@@ -643,7 +673,7 @@ internal sealed class IntimateState
         }
 
         Socket.Set(pick);
-        refusedAt = long.MinValue;
+        refusedAt = partnerPickedAt = long.MinValue;
         Dirty = true;
         return PickResult.Taken;
     }
@@ -651,7 +681,7 @@ internal sealed class IntimateState
     /// <summary> The menu's line about the sockets, empty for none: for a few seconds after a press for one out of reach. </summary>
     public string SocketNote(long now)
     {
-        if (!Active || !Gives || !Sockets.Shows)
+        if (!Active || !Sockets.Shows)
             return string.Empty;
 
         if (SocketNoteFresh(now) && refused != Sockets.In)
@@ -674,7 +704,7 @@ internal sealed class IntimateState
     public bool SocketNoteFresh(long now) => refusedAt != long.MinValue && now - refusedAt < (long)(OutOfReachFor * 1_000_000.0);
 
     /// <summary> What the menu says of a socket out of reach. </summary>
-    public static string OutOfReach(string name) => $"{name} is out of reach.";
+    public static string OutOfReach(string name) => $"{name} is out of reach. Try another emote, or Line up.";
 
     /// <summary> The user leaves: off at once, and not on again by itself until nothing has been in for a moment. </summary>
     public void Leave()
@@ -725,6 +755,8 @@ internal sealed class IntimateState
         Flow.TopStep = theirs.KnowsMorePaces ? IntimatePace.Top : IntimatePace.OldTop;
 
         var picked = Socket.Merge(theirs.Socket, theirs.SocketRev, theirsWinsTies);
+        if (picked && Socket.Pick != SocketPick.None)
+            (PartnerPicked, partnerPickedAt) = (Socket.Pick, now);
         var (step, had, wasHad) = (Flow.Step, Flow.HasClimax, Flow.WasHad(heardAt));
         if (!Flow.Merge(theirs, heardAt, theirsWinsTies))
             return picked;
@@ -784,5 +816,21 @@ internal sealed partial class LinkEngine
         }
 
         return best;
+    }
+
+    /// <summary> True while a plug of one body counts as in a socket of the other, as intimate mode counts it. </summary>
+    public static bool GivesInto(Member giver, Member taker)
+    {
+        foreach (var plug in giver.Plugs)
+        {
+            if (plug.Target is not { } socket || !ReferenceEquals(socket.Owner, taker) || !plug.Solved || !ReferenceEquals(socket.Enter.Plug, plug))
+                continue;
+
+            var e = socket.Enter;
+            if (!e.Light && IntimateWatch.CountsAsIn(e.Depth, e.Length, e.Strength))
+                return true;
+        }
+
+        return false;
     }
 }

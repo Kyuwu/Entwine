@@ -47,6 +47,9 @@ internal sealed unsafe class SkinReader
     private readonly SkinFiles files = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Member, (SurfaceJob Job, string? Table)> shown = new();
 
+    /// <summary> The bodies whose whole skin is gathered as well (set by the deformer). </summary>
+    public readonly HashSet<Member> WholeSkinFor = new();
+
     /// <summary> Before a look at the scene. </summary>
     public void Begin()
     {
@@ -112,6 +115,8 @@ internal sealed unsafe class SkinReader
         }
 
         var kind = body->GetModelType() == CharacterBase.ModelType.Human ? ((Human*)body)->RaceSexId : (ushort)0;
+        var whole = WholeSkinFor.Contains(member);
+        hash.Add(whole);
         hash.Add((nint)body);
         hash.Add((nint)body->Skeleton);
         hash.Add(kind);
@@ -140,7 +145,7 @@ internal sealed unsafe class SkinReader
         if (watch.Busy)
             return;
 
-        var job = new SurfaceJob { Kind = kind, Bind = ReadBind(body->Skeleton), PenisPlug = penis };
+        var job = new SurfaceJob { Kind = kind, Bind = ReadBind(body->Skeleton), PenisPlug = penis, WholeSkin = whole };
         for (var slot = 0; slot < models.Length; slot++)
         {
             var model = models[slot].Value;

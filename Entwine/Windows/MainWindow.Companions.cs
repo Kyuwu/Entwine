@@ -4,6 +4,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Entwine.Companions;
+using Entwine.Deform;
 
 namespace Entwine.Windows;
 
@@ -12,20 +13,25 @@ internal sealed partial class MainWindow
 {
     private const string LookMe = "Me, as I look now";
     private const string LookLeave = "Glamourer's own choice";
-    private const string ModsMine = "Same collection as mine";
-    private const string ModsLeave = "Penumbra's own choice";
+    private const string CollectionMine = "Same collection as mine";
+    private const string CollectionLeave = "Penumbra's own choice";
+    private const string ProfileLeave = "Customize+'s own choice";
+    private const string ProfileMine = "Same profile as mine";
 
-    /// <summary> What the Mods row says while the look comes from a file, which brings its own mods. </summary>
-    internal const string ModsFromFile = "From the look file";
+    /// <summary> What the Profile row says while the look comes from an MCDF, which brings its own body. </summary>
+    internal const string ProfileFromFile = "From the MCDF";
 
-    /// <summary> For the checks: what the Mods row said last, and whether it was greyed. </summary>
-    internal static string ModsSeen { get; private set; } = string.Empty;
+    /// <summary> For the checks: what the Collection row said last, and whether it was greyed. </summary>
+    internal static string CollectionSeen { get; set; } = string.Empty;
 
-    internal static bool ModsGreyed { get; private set; }
-    private const string BodyLeave = "Customize+'s own choice";
-    private const string BodyMine = "Same profile as mine";
+    internal static bool CollectionGreyed { get; private set; }
 
-    private static readonly string[] GazeChoices = ["Never", "When I pick it", "Always"];
+    /// <summary> For the checks: what the Profile row said last, and whether it was greyed. </summary>
+    internal static string ProfileSeen { get; set; } = string.Empty;
+
+    internal static bool ProfileGreyed { get; private set; }
+
+    private static readonly string[] GazeChoices = ["Never", "While I target it", "Always"];
 
     private CompanionConfig? companionOpen;
     private CompanionConfig? companionNamed;
@@ -36,6 +42,111 @@ internal sealed partial class MainWindow
 
     /// <summary> Picks the companion whose details show. </summary>
     internal void ShowCompanion(CompanionConfig? companion) => companionOpen = companion;
+
+    /// <summary> The button under a companion's details that opens its body. </summary>
+    internal const string EditBodyLabel = "Edit body";
+
+    /// <summary> The row that picks what a companion does for adults. </summary>
+    internal const string RoleRowLabel = "What it does";
+
+    /// <summary> For the checks: the details card's title, and what its role row showed ("" when it was not drawn). </summary>
+    internal static string DetailsTitleSeen { get; private set; } = string.Empty;
+
+    internal static string CompanionRoleSeen { get; private set; } = string.Empty;
+
+    private static readonly PlayRole[] CompanionRoles = [PlayRole.Touch, PlayRole.Give, PlayRole.Receive, PlayRole.Both];
+
+    /// <summary> What a companion does in adult play, on the user's screen only. Picked from its body the first time.
+    /// Hidden with adult content off; a Lalafell look gets nothing. </summary>
+    private void DrawCompanionRole(CompanionConfig companion)
+    {
+        CompanionRoleSeen = string.Empty;
+        if (!Config.AdultContent)
+            return;
+
+        var deformer = plugin.Deformer;
+        lock (deformer.Gate)
+        {
+            var member = deformer.Find(companion.Name);
+            Ui.BeginRow(RoleRowLabel, "What it does with you and others for adults. Only on your screen: your pairs' copies of it take no part.", Ui.RowControl);
+            if (member is { Runtime.NoAdult: true })
+            {
+                CompanionRoleSeen = "Nothing for adults (Lalafell).";
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Muted, CompanionRoleSeen);
+                Ui.EndRow();
+                return;
+            }
+
+            var setup = Config.SetupFor(companion.Name);
+            var body = parts.BodyFor(companion.Name);
+            if (setup.Role == PlayRole.Unset && body.Read && PlayRoles.Guess(body, setup) is { } guess)
+            {
+                PlayRoles.Pick(setup, guess.Role, body);
+                if (guess.MouthOn)
+                    PlayRoles.Choose(setup, setup.Role, mouthOn: true);
+                Config.Save();
+                deformer.Refresh();
+                FileLog.Write($"companions: {companion.Name} does \"{PlayRoles.Name(guess.Role)}\", picked from its body ({guess.Because})");
+            }
+
+            var shown = PlayRoles.Name(setup.Role);
+            CompanionRoleSeen = shown;
+            if (ImGui.BeginCombo("##role", shown))
+            {
+                foreach (var role in CompanionRoles)
+                {
+                    if (ImGui.Selectable(PlayRoles.Name(role), PlayRoles.Effective(setup.Role) == role) && PlayRoles.Effective(setup.Role) != role)
+                    {
+                        PlayRoles.Pick(setup, role, body);
+                        Config.Save();
+                        deformer.Refresh();
+                    }
+                }
+
+                ImGui.EndCombo();
+            }
+
+            Ui.EndRow();
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 2f * Theme.Scale);
+            ImGui.TextColored(Theme.Faint, "Only on your screen.");
+        }
+    }
+
+    private static readonly string[] AtOnce = ["1 at once", "2 at once", "3 at once", "4 at once"];
+
+    private bool companionOptionsOpen;
+
+    /// <summary> Under the list, folded shut: what goes for every companion, the user's own and their pairs'. </summary>
+    private void DrawCompanionOptions(CompanionService service)
+    {
+        if (!(SettingsWindow.BeginFold("companion-options", FontAwesomeIcon.SlidersH, "Options", ref companionOptionsOpen) || Ui.AllMoreOpen))
+        {
+            Ui.EndCard();
+            return;
+        }
+
+        var paths = Config.CompanionPaths;
+        if (Ui.SwitchRow("Walk round walls", "With the vnavmesh plugin they take the stairs too. Without it they come straight.", ref paths))
+        {
+            Config.CompanionPaths = paths;
+            Config.Save();
+            FileLog.Write(paths ? "companions: paths round walls on" : "companions: paths round walls off: companions come straight");
+        }
+
+        if (paths && !service.PathsPresent)
+            Ui.Wrapped("vnavmesh is not installed.", Theme.Muted);
+
+        var most = Math.Clamp(Config.PairsCompanionsMost, 1, AtOnce.Length) - 1;
+        if (Ui.ChoiceRow("My pairs' companions", "How many companions your Entwine pairs nearby have out show at once. The game has few slots for them; hide one in the list above.", ref most, AtOnce))
+        {
+            Config.PairsCompanionsMost = most + 1;
+            Config.Save();
+            service.AskReplan();
+        }
+
+        Ui.EndCard();
+    }
 
     private void DrawCompanionsTab()
     {
@@ -62,6 +173,7 @@ internal sealed partial class MainWindow
             DrawCompanionList(service, list);
             DrawCompanionDetails(service, picked, service.View(picked));
             DrawPairsCompanions(service);
+            DrawCompanionOptions(service);
             return;
         }
 
@@ -73,6 +185,7 @@ internal sealed partial class MainWindow
         {
             DrawCompanionList(service, list);
             DrawPairsCompanions(service);
+            DrawCompanionOptions(service);
         }
 
         ImGui.EndChild();
@@ -86,7 +199,7 @@ internal sealed partial class MainWindow
         ImGui.EndChild();
     }
 
-    private const string CompanionsHelp = "Characters of your own, summoned beside you. Only you see them, and your pairs if you let them (Settings, General). Up to four at once.";
+    private const string CompanionsHelp = "Characters of your own, summoned beside you. You and your pairs see them. Up to four at once.";
 
     /// <summary> Nobody yet: what companions are, and the one button that makes the first. </summary>
     private void DrawNoCompanions(CompanionService service)
@@ -119,6 +232,7 @@ internal sealed partial class MainWindow
         Ui.Help(CompanionsHelp);
         ImGui.Dummy(new Vector2(0f, 14f * scale));
         DrawPairsCompanions(service);
+        DrawCompanionOptions(service);
     }
 
     /// <summary> The list: a heading with the New button, then every companion on a line of its own. </summary>
@@ -185,7 +299,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 7f * scale);
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("Pairs' companions");
-        Ui.Help($"Companions your pairs nearby have out. Touch them where their owner allows; it stays on your screen. At most {Config.PairsCompanionsMost} show at once (Settings, General).");
+        Ui.Help($"Companions your pairs nearby have out. Touch them where their owner allows; it stays on your screen. At most {Config.PairsCompanionsMost} show at once: see My pairs' companions, below.");
         ImGui.Dummy(new Vector2(0f, 2f * scale));
 
         for (var i = 0; i < views.Count; i++)
@@ -261,7 +375,8 @@ internal sealed partial class MainWindow
         var picked = ReferenceEquals(companionOpen, companion);
         var frame = ImGui.GetFrameHeight();
         var actionWidth = MathF.Max(Ui.ButtonWidth("Dismiss"), Ui.ButtonWidth("Summon"));
-        var rightStart = ImGui.GetContentRegionMax().X - actionWidth - frame * 2f - 8f * scale;
+        var stayWidth = MathF.Max(Ui.ButtonWidth("Stay"), Ui.ButtonWidth("Come"));
+        var rightStart = ImGui.GetContentRegionMax().X - actionWidth - frame - stayWidth - 10f * scale;
 
         var start = ImGui.GetCursorPos();
         var min = ImGui.GetCursorScreenPos() - new Vector2(5f * scale, 1f * scale);
@@ -273,6 +388,8 @@ internal sealed partial class MainWindow
         var hovered = ImGui.IsItemHovered();
         if (picked || hovered)
             ImGui.GetWindowDrawList().AddRectFilled(min, max, Theme.U32(Theme.Raised, picked ? 0.9f : 0.45f), 5f * scale);
+        if (picked)
+            ImGui.GetWindowDrawList().AddRectFilled(min, new Vector2(min.X + 3f * scale, max.Y), Theme.U32(Theme.Pink), 1.5f * scale);
         ImGui.SetCursorPos(start);
 
         Ui.Dot(view.Out && view.Drawn ? Theme.Good : active ? Theme.Warn : Theme.Faint);
@@ -308,7 +425,7 @@ internal sealed partial class MainWindow
             if (Ui.Button("Dismiss", width: actionWidth, tooltip: "Sends it away. It keeps its name, look and parts."))
                 service.AskDismiss(companion.Name);
         }
-        else if (Ui.Button("Summon", width: actionWidth, tooltip: Config.ShowCompanionsToPairs ? "Appears beside you. Only you and your pairs see it." : "Appears beside you. Only you see it."))
+        else if (Ui.Button("Summon", width: actionWidth, tooltip: "Appears beside you. Only you and your pairs see it."))
         {
             service.AskSummon(companion);
         }
@@ -316,21 +433,23 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0f, 6f * scale);
         if (view.Out)
         {
-            if (Ui.IconButton("target", FontAwesomeIcon.Eye,
-                    view.Targeted ? "Picked. Click to let it go." : "Pick it" + (companion.LooksAtMe == CompanionGaze.WhenTargeted ? ": it looks at you while picked." : ".") + " Only Entwine knows; the game is not told.",
+            if (Ui.IconButton("target", FontAwesomeIcon.Crosshairs,
+                    view.Targeted ? "Targeted. Click to let it go."
+                        : companion.LooksAtMe == CompanionGaze.WhenTargeted ? "Target it: it looks at you while targeted. Only Entwine knows; the game is not told."
+                        : "Target it. Only Entwine knows; the game is not told.",
                     view.Targeted ? Theme.Pink : null))
                 service.AskTarget(companion);
 
-            ImGui.SameLine(0f, 2f * scale);
+            ImGui.SameLine(0f, 4f * scale);
             var staying = view.Mode == CompanionMode.Staying || view.Seated;
-            if (Ui.IconButton("staycome", staying ? FontAwesomeIcon.Walking : FontAwesomeIcon.MapMarkerAlt,
-                    staying ? (view.Seated ? "Come here: it gets up and walks to you." : "Come here: it walks to you.") + (companion.Follows ? " Then it follows you again." : string.Empty)
-                        : "Stay here: it stays where it is until you call it."))
+            if (Ui.Button(staying ? "Come###staycome" : "Stay###staycome", width: stayWidth,
+                    tooltip: staying ? (view.Seated ? (companion.Follows ? "It gets up and walks to you. Then it follows you again." : "It gets up and walks to you.") : (companion.Follows ? "It walks to you. Then it follows you again." : "It walks to you."))
+                        : "It stays where it is until you call it."))
                 service.AskStayOrCome(companion);
         }
         else
         {
-            ImGui.Dummy(new Vector2(frame * 2f + 2f * scale, frame));
+            ImGui.Dummy(new Vector2(frame + 4f * scale + stayWidth, frame));
         }
 
         if (view.Out && !string.IsNullOrEmpty(view.LookProblem))
@@ -378,6 +497,13 @@ internal sealed partial class MainWindow
             return;
         }
 
+        Ui.Icon(FontAwesomeIcon.Walking, Theme.Pink);
+        ImGui.SameLine(0f, 7f * scale);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(companion.Name);
+        DetailsTitleSeen = companion.Name;
+        Ui.RowLine();
+
         if (!ReferenceEquals(companionNamed, companion))
         {
             companionNamed = companion;
@@ -400,8 +526,10 @@ internal sealed partial class MainWindow
         else if (typed && tidy != companion.Name && service.Rename(companion, tidy))
             companionName = tidy;
 
+        DrawCompanionRole(companion);
+
         CompanionSection("Its look");
-        Ui.BeginRow("Look", "Your look now, glamour included, a Glamourer design of yours, a look file, or left to Glamourer.", Ui.RowControl);
+        Ui.BeginRow("Look", "Your look now, glamour included, a Glamourer design of yours, an MCDF, or left to Glamourer.", Ui.RowControl);
         var lookShown = companion.Look switch
         {
             CompanionLook.Me => LookMe,
@@ -425,22 +553,22 @@ internal sealed partial class MainWindow
         Ui.EndRow();
         DrawLookFileRow(service, companion);
 
+        // As in Brio, an MCDF brings its mods and its body: the Collection and Profile rows are greyed while it is on, and say what it uses instead.
         var fromFile = companion.Look == CompanionLook.File && companion.LookFile.Length > 0;
-        Ui.BeginRow("Mods", fromFile
-            ? "The look file brings its own mods. They go in a Penumbra collection made for this companion alone, as Brio does, so no collection of yours is needed."
-            : "The Penumbra collection for its mods: yours, one you pick, or left to Penumbra.", Ui.RowControl);
+        var temporary = McdfLook.CollectionName(companion.Name);
+        Ui.BeginRow("Collection", "The Penumbra collection it wears: the same as yours, one you pick, or left to Penumbra.", Ui.RowControl);
         ImGui.BeginDisabled(fromFile);
-        var modsShown = fromFile ? ModsFromFile : companion.Collection switch
+        var collectionShown = fromFile ? temporary : companion.Collection switch
         {
-            CompanionCollection.Mine => ModsMine,
-            CompanionCollection.Leave => ModsLeave,
+            CompanionCollection.Mine => CollectionMine,
+            CompanionCollection.Leave => CollectionLeave,
             _ => companion.CollectionName.Length > 0 ? companion.CollectionName : "A collection",
         };
-        if (ImGui.BeginCombo("##mods", modsShown, ImGuiComboFlags.HeightLarge))
+        if (ImGui.BeginCombo("##collection", collectionShown, ImGuiComboFlags.HeightLarge))
         {
-            if (ImGui.Selectable(ModsMine, companion.Collection == CompanionCollection.Mine))
+            if (ImGui.Selectable(CollectionMine, companion.Collection == CompanionCollection.Mine))
                 LookChanged(service, companion, () => companion.Collection = CompanionCollection.Mine);
-            if (ImGui.Selectable(ModsLeave, companion.Collection == CompanionCollection.Leave))
+            if (ImGui.Selectable(CollectionLeave, companion.Collection == CompanionCollection.Leave))
                 LookChanged(service, companion, () => companion.Collection = CompanionCollection.Leave);
             if (PickFrom("My collections", looks.Collections, "Penumbra is not here.",
                     companion.Collection == CompanionCollection.Chosen ? companion.CollectionId : Guid.Empty) is { } collection)
@@ -449,28 +577,35 @@ internal sealed partial class MainWindow
         }
 
         ImGui.EndDisabled();
-        (ModsSeen, ModsGreyed) = (modsShown, fromFile);
+        if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            Ui.Tooltip($"Can't pick a collection while it wears an MCDF.\nLike Brio, Entwine puts the file's mods in a temporary collection for this companion alone: {temporary}.\nIt goes away when the companion is dismissed or wears another look.");
+        (CollectionSeen, CollectionGreyed) = (collectionShown, fromFile);
         Ui.EndRow();
 
-        Ui.BeginRow("Body shape", "A Customize+ profile: your active one, one you pick, or none from Entwine.", Ui.RowControl);
-        var bodyShown = companion.Profile switch
+        Ui.BeginRow("Profile", "The Customize+ profile for its body: your active one, one you pick, or none from Entwine.", Ui.RowControl);
+        ImGui.BeginDisabled(fromFile);
+        var profileShown = fromFile ? ProfileFromFile : companion.Profile switch
         {
-            CompanionProfile.Leave => BodyLeave,
-            CompanionProfile.Mine => BodyMine,
+            CompanionProfile.Leave => ProfileLeave,
+            CompanionProfile.Mine => ProfileMine,
             _ => companion.ProfileName.Length > 0 ? companion.ProfileName : "A profile",
         };
-        if (ImGui.BeginCombo("##body", bodyShown, ImGuiComboFlags.HeightLarge))
+        if (ImGui.BeginCombo("##profile", profileShown, ImGuiComboFlags.HeightLarge))
         {
-            if (ImGui.Selectable(BodyLeave, companion.Profile == CompanionProfile.Leave))
-                LookChanged(service, companion, () => companion.Profile = CompanionProfile.Leave);
-            if (ImGui.Selectable(BodyMine, companion.Profile == CompanionProfile.Mine))
+            if (ImGui.Selectable(ProfileMine, companion.Profile == CompanionProfile.Mine))
                 LookChanged(service, companion, () => companion.Profile = CompanionProfile.Mine);
+            if (ImGui.Selectable(ProfileLeave, companion.Profile == CompanionProfile.Leave))
+                LookChanged(service, companion, () => companion.Profile = CompanionProfile.Leave);
             if (PickFrom("My profiles", looks.Profiles, looks.Customize ? "You have no profiles yet." : "Customize+ is not here.",
                     companion.Profile == CompanionProfile.Chosen ? companion.ProfileId : Guid.Empty) is { } profile)
                 LookChanged(service, companion, () => (companion.Profile, companion.ProfileId, companion.ProfileName) = (CompanionProfile.Chosen, profile.Id, profile.Name));
             ImGui.EndCombo();
         }
 
+        ImGui.EndDisabled();
+        if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            Ui.Tooltip("Can't pick a profile while it wears an MCDF.\nLike Brio, its body comes from the file: the file's Customize+ body, or none if it has none.");
+        (ProfileSeen, ProfileGreyed) = (profileShown, fromFile);
         Ui.EndRow();
 
         CompanionSection("With me");
@@ -484,15 +619,8 @@ internal sealed partial class MainWindow
 
         DrawHandInHandRow(companion);
 
-        var stays = companion.StaysThroughZones;
-        if (Ui.SwitchRow("Stays through zone changes", "It comes back by itself after a zone change. Off: summon it again.", ref stays))
-        {
-            companion.StaysThroughZones = stays;
-            Config.Save();
-        }
-
         var gaze = (int)companion.LooksAtMe;
-        if (Ui.ChoiceRow("Looks at me", "It turns its head and eyes to you. \"When I pick it\": while picked with the eye button. Needs Entwine on.", ref gaze, GazeChoices))
+        if (Ui.ChoiceRow("Looks at me", "It turns its head and eyes to you. \"While I target it\": while targeted with the crosshair button on its row. Needs Entwine on.", ref gaze, GazeChoices))
         {
             companion.LooksAtMe = (CompanionGaze)gaze;
             Config.Save();
@@ -554,8 +682,9 @@ internal sealed partial class MainWindow
 
         ImGui.Dummy(new Vector2(0f, 2f * scale));
         Ui.RowLine();
-        if (Ui.Button("Parts", FontAwesomeIcon.HandPaper, tooltip: "Its parts, hands and the places it may be touched, under My character."))
+        if (Ui.Button(EditBodyLabel, FontAwesomeIcon.UserEdit, tooltip: CompanionEditTip))
             ShowCharacter(companion.Name);
+        GuideMarks.Item("companions-edit");
 
         var asking = ReferenceEquals(companionDelete, companion) && Environment.TickCount64 - companionDeleteAt < 4000;
         var label = asking ? "Really delete?" : "Delete";
@@ -577,6 +706,10 @@ internal sealed partial class MainWindow
 
         Ui.EndCard();
         ImGui.PopID();
+
+        // The guide asks for Edit body: the bottom of these details comes into view when it is below what the tab shows.
+        if (GuideMarks.TakeScroll("companions-edit") && ImGui.GetCursorScreenPos().Y > ImGui.GetWindowPos().Y + ImGui.GetWindowHeight())
+            ImGui.SetScrollHereY(1f);
     }
 
     /// <summary> A change to a companion's look: saved, and put on it at once when it is out. </summary>

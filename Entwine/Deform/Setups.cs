@@ -109,7 +109,14 @@ public class Reaction
 public class PlugSetup
 {
     public string Name { get; set; } = "Plug";
+
+    /// <summary> In use: switched on, and allowed by the character's role. Only <see cref="PartTemplates"/> writes it; the link engine and pairs read it. </summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary> Switched on by the player while the role leaves it out, so it comes back with a role that takes it in; null when it is just as <see cref="Enabled"/> says (see <see cref="PartTemplates.ApplyRole"/>). </summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Wanted { get; set; }
 
     /// <summary> Which ready-made part this is, or empty for one the user put together. </summary>
     public string Template { get; set; } = string.Empty;
@@ -189,7 +196,14 @@ public class SpotSetup
 public class SocketSetup
 {
     public string Name { get; set; } = "Socket";
+
+    /// <inheritdoc cref="PlugSetup.Enabled"/>
     public bool Enabled { get; set; } = true;
+
+    /// <inheritdoc cref="PlugSetup.Wanted"/>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Wanted { get; set; }
 
     /// <summary> Which ready-made part this is, or empty for one the user put together. </summary>
     public string Template { get; set; } = string.Empty;
@@ -286,6 +300,45 @@ public class HandSetup
     public static HandSetup LeftFoot() => new() { Name = "Left foot", Upper = "j_asi_a_l", Lower = "j_asi_b_l", End = "j_asi_d_l", Grip = "j_asi_e_l" };
 }
 
+/// <summary> How a player's cum looks, as it goes to their pairs: the colour as "#rrggbb", how much and how thick (0 to 1 each), and how long it stays (a place in Cum.CumLook.StaysFor). </summary>
+[Serializable]
+public class CumShare
+{
+    public string Colour { get; set; } = "#f2f0e6";
+    public float Amount { get; set; } = 0.6f;
+    public float Thickness { get; set; } = 0.5f;
+    public int Stays { get; set; } = 2;
+
+    /// <summary> The places in Cum.CumLook.StaysFor. </summary>
+    public const int StaysMost = 5;
+
+    public void Sanitize()
+    {
+        Colour = ReadColour(Colour, out var colour) ? WriteColour(colour) : "#f2f0e6";
+        Amount = float.IsFinite(Amount) ? Math.Clamp(Amount, 0f, 1f) : 0.6f;
+        Thickness = float.IsFinite(Thickness) ? Math.Clamp(Thickness, 0f, 1f) : 0.5f;
+        Stays = Math.Clamp(Stays, 0, StaysMost);
+    }
+
+    /// <summary> "#rrggbb" for a colour of 0 to 1 a channel. </summary>
+    public static string WriteColour(Vector3 colour)
+    {
+        static int Channel(float value) => float.IsFinite(value) ? Math.Clamp((int)MathF.Round(value * 255f), 0, 255) : 255;
+        return $"#{Channel(colour.X):x2}{Channel(colour.Y):x2}{Channel(colour.Z):x2}";
+    }
+
+    /// <summary> A colour from "#rrggbb"; false for anything else. </summary>
+    public static bool ReadColour(string? text, out Vector3 colour)
+    {
+        colour = Vector3.One;
+        if (text is not { Length: 7 } || text[0] != '#' || !int.TryParse(text.AsSpan(1), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var rgb))
+            return false;
+
+        colour = new Vector3((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) / 255f;
+        return true;
+    }
+}
+
 /// <summary> Everything set up for one character, saved under the character's name. </summary>
 [Serializable]
 public class CharacterSetup
@@ -310,8 +363,15 @@ public class CharacterSetup
     /// <summary> Whoever sent this setup has adult content on. </summary>
     public bool Adult { get; set; } = true;
 
-    /// <summary> This character hugs, and may be hugged, by somebody who has hugs on too. </summary>
+    /// <summary> This character hugs, and may be hugged, by somebody who has hugs on too. On in every new setup (<see cref="CreateOpen"/>), as holding hands is; a saved setup keeps what it had. </summary>
     public bool Hugs { get; set; }
+
+    /// <summary> What this character does in play for adults; the parts it leaves out stay off (see <see cref="PartTemplates.ApplyRole"/>). Goes to pairs only with adult content on. </summary>
+    public PlayRole Role { get; set; } = PlayRole.Unset;
+
+    /// <summary> The role was worked out from the parts of a setup from before roles, and the player has not looked at it yet. Stays on this computer. </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool RoleGuessed { get; set; }
 
     /// <summary> This character's hands take hold of other hands that come close. </summary>
     public bool Holding { get; set; } = true;
@@ -330,6 +390,12 @@ public class CharacterSetup
 
     /// <summary> How much it moves: 1 is usual, 0 not at all. </summary>
     public float ReactStrength { get; set; } = 1f;
+
+    /// <summary> The Jiggle card's own switch. Off: no jiggle from moving or from deep thrusts, whatever is picked under it. </summary>
+    public bool Jiggles { get; set; } = true;
+
+    /// <summary> The Face card's own switch. Off: none of the faces under it show, and what is picked there is kept. </summary>
+    public bool Faces { get; set; } = true;
 
     /// <summary> The soft parts of this body move with its own motion: walking, jumping, dancing. </summary>
     public bool Sway { get; set; }
@@ -379,11 +445,18 @@ public class CharacterSetup
     /// <summary> Intimate mode: how much this character's body moves in the climax: 1 is usual, 0 not at all. </summary>
     public float ClimaxStrength { get; set; } = 1f;
 
-    /// <summary> A setup that fits any body built on the IVCS skeleton. </summary>
+    /// <summary> How this character's cum looks, as its player set it; only in a setup that goes to pairs, and only with adult content and cum on. Not saved with the settings. </summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public CumShare? Cum { get; set; }
+
+    /// <summary> A setup that fits any body built on the IVCS skeleton: what every new character starts with, hugs, the mouth and the tongue on. </summary>
     public static CharacterSetup CreateOpen(string name)
     {
         var setup = CreateDefault(name);
         PartTemplates.AllowEverywhere(setup);
+        setup.Hugs = true;
+        PartTemplates.SetMouthTakes(setup, true);
+        PartTemplates.SetTongueGives(setup, true);
         return setup;
     }
 
@@ -398,6 +471,8 @@ public class CharacterSetup
     /// <summary> Forces every value into a safe range. </summary>
     public void Sanitize()
     {
+        // Placed hands are always used and shared now; a setup from before may still say otherwise.
+        PlacedHands = true;
         Name = Clean(Name, 64);
         Plugs ??= [];
         Sockets ??= [];
@@ -436,6 +511,8 @@ public class CharacterSetup
 
         if (!Enum.IsDefined(HugArms))
             HugArms = HugArms.Automatic;
+        if (!Enum.IsDefined(Role))
+            Role = PlayRole.Unset;
 
         Give = Range(Give, 0f, 1.5f, 1f);
         ReactStrength = Range(ReactStrength, 0f, MaxReactStrength, 1f);
@@ -452,6 +529,7 @@ public class CharacterSetup
         AnimSpeed = Range(AnimSpeed, MinAnimSpeed, MaxAnimSpeed, 1f);
         ExcitedStrength = Range(ExcitedStrength, 0f, MaxExcitedStrength, 1f);
         ClimaxStrength = Range(ClimaxStrength, 0f, MaxClimaxStrength, 1f);
+        Cum?.Sanitize();
 
         Spots ??= [];
         Spots.RemoveAll(s => s == null);
@@ -525,6 +603,8 @@ public class CharacterSetup
                     reaction.Shape = ReactionShape.Ramp;
             }
         }
+
+        PartTemplates.ApplyRole(this);
     }
 
     /// <summary> A part keeps its template name only if that template exists and is of the right kind. </summary>

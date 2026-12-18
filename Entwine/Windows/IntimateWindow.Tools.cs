@@ -5,11 +5,11 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary> The bottom of the intimate menu: Sync and Line up side by side, and while the line-up is on, its nudges under them unless they were hidden. </summary>
+/// <summary> The bottom of the intimate menu: Sync and Line up side by side, or one grey line while neither works; while the line-up is on, its nudges under them unless they were hidden; then Cum now (just me) and Push out while they can be used. </summary>
 internal sealed partial class IntimateWindow
 {
-    /// <summary> For the offline preview's checks: where the middle of Sync, of Line up and of its chevron was drawn last. </summary>
-    internal Vector2 SyncAt, LineUpAt, FoldAt;
+    /// <summary> For the offline preview's checks: where the middle of Sync, of Line up, of its chevron and of Cum was drawn last (zero while it does not show). </summary>
+    internal Vector2 SyncAt, LineUpAt, FoldAt, CumAt;
 
     /// <summary> For the offline preview's checks: where the middle of each nudge button and of Reset was drawn last. </summary>
     internal Vector2[] NudgeAt => nudges.NudgeAt;
@@ -24,12 +24,19 @@ internal sealed partial class IntimateWindow
 
     private readonly LineUpNudges nudges = new();
 
+    /// <summary> For the offline preview's checks: the grey line drawn in place of Sync and Line up while neither works; empty while they show. </summary>
+    internal string ToolsWhyShown = "";
+
+    private string toolsWhyFor = string.Empty, toolsWhy = string.Empty;
+
     private void DrawTools(bool afterSockets)
     {
         var tools = view.Tools;
         var line = tools.LineUp;
         var width = Width * S;
         var list = ImGui.GetWindowDrawList();
+        SyncAt = LineUpAt = FoldAt = Vector2.Zero;
+        ToolsWhyShown = string.Empty;
 
         if (!afterSockets)
         {
@@ -44,9 +51,21 @@ internal sealed partial class IntimateWindow
 
         var height = ImGui.GetFrameHeight();
         var gap = 8f * S;
-        var each = MathF.Floor((width - gap) * 0.5f);
         var min = ImGui.GetCursorScreenPos();
 
+        // Neither can be pressed and Line up is not on: one grey line says why, in a row as high as the buttons so nothing moves.
+        if (!tools.MaySync && !line.May && !line.On)
+        {
+            var why = ToolsWhy(tools.SyncTip, line.WhyNot);
+            ToolsWhyShown = Ui.Fit(why, width);
+            var size = ImGui.CalcTextSize(ToolsWhyShown);
+            list.AddText(new Vector2(MathF.Round(min.X + (width - size.X) * 0.5f), MathF.Round(min.Y + (height - size.Y) * 0.5f)), Theme.U32(Theme.Faint), ToolsWhyShown);
+            ImGui.Dummy(new Vector2(width, height));
+            NudgesShown = false;
+            return;
+        }
+
+        var each = MathF.Floor((width - gap) * 0.5f);
         var syncSize = new Vector2(each, height);
         SyncAt = min + syncSize * 0.5f;
         ImGui.SetCursorScreenPos(min);
@@ -102,6 +121,98 @@ internal sealed partial class IntimateWindow
 
         ImGui.Dummy(new Vector2(0f, 1f * S));
         nudges.Draw(line, width);
+    }
+
+    /// <summary> The grey line in place of Sync and Line up: why neither works, made again only when the reasons change. </summary>
+    private string ToolsWhy(string syncWhy, string lineWhy)
+    {
+        var key = syncWhy.Length > 0 ? syncWhy : lineWhy;
+        if (ReferenceEquals(key, toolsWhyFor) && toolsWhy.Length > 0)
+            return toolsWhy;
+
+        toolsWhyFor = key;
+        toolsWhy = WhyNoTools(syncWhy, lineWhy);
+        return toolsWhy;
+    }
+
+    /// <summary> Why neither Sync nor Line up works, in one line. </summary>
+    internal static string WhyNoTools(string syncWhy, string lineWhy)
+    {
+        const string climax = "Not during the climax.";
+        if (syncWhy == climax || lineWhy == climax)
+            return "Sync and Line up are back after the climax.";
+        if (syncWhy.Contains("looping", StringComparison.Ordinal))
+            return NoLoopWords;
+        return syncWhy.Length > 0 ? syncWhy : lineWhy.Length > 0 ? lineWhy : NoLoopWords;
+    }
+
+    /// <summary> The grey line while neither plays a looping animation. </summary>
+    internal const string NoLoopWords = "Sync needs a looping animation.";
+
+    /// <summary> What Cum says on the full menu. </summary>
+    internal const string CumLabel = "Cum now (just me)", PushOutLabel = "Push out";
+
+    private (bool Cum, bool Push, float Top) cumRowWas;
+    private double cumRowAt = double.MinValue;
+
+    /// <summary> The last row: Cum now (just me) while the user's own penis can, and Push out while the user is filled and nothing is in. Right after either comes, goes or moves in the window, neither takes a click. </summary>
+    private void DrawCumRow()
+    {
+        var cum = view.Cum;
+        CumAt = PushOutAt = Vector2.Zero;
+        var now = ImGui.GetTime();
+        if (!cum.Shows && !cum.MayPushOut)
+        {
+            if (cumRowWas != default)
+                (cumRowWas, cumRowAt) = (default, now);
+            return;
+        }
+
+        var width = Width * S;
+        var height = ImGui.GetFrameHeight();
+        var gap = 8f * S;
+        var list = ImGui.GetWindowDrawList();
+        ImGui.Dummy(new Vector2(width, 2f * S));
+        var min = ImGui.GetCursorScreenPos();
+        var top = MathF.Round(min.Y - ImGui.GetWindowPos().Y);
+        var row = (cum.Shows, cum.MayPushOut, top);
+        if (row != cumRowWas)
+            (cumRowWas, cumRowAt) = (row, now);
+        var calm = now - cumRowAt >= Settle;
+
+        var pushWidth = cum.MayPushOut ? MathF.Floor(cum.Shows ? MathF.Max(ImGui.CalcTextSize(PushOutLabel).X + 48f * S, (width - gap) * 0.38f) : width) : 0f;
+        var cumWidth = cum.Shows ? (cum.MayPushOut ? width - gap - pushWidth : width) : 0f;
+        if (cum.Shows)
+        {
+            var size = new Vector2(cumWidth, height);
+            CumAt = min + size * 0.5f;
+            ImGui.SetCursorScreenPos(min);
+            var press = Bar("tools-cum", size, cum.MayCum);
+            DrawBar(list, min, size, height * 0.5f, press, cum.Coming, cum.MayCum);
+            BarLabel(list, min, height, FontAwesomeIcon.Tint, cum.Coming ? "Coming" : CumLabel, cum.Coming, cum.MayCum, press.Hovered, cumWidth);
+            if (press.Hovered)
+                Ui.Tooltip(cum.Coming ? "Coming now." : CumView.Tip);
+            if (press.Clicked && calm)
+                cum.Cum?.Invoke();
+        }
+
+        if (cum.MayPushOut)
+        {
+            var from = new Vector2(min.X + width - pushWidth, min.Y);
+            var size = new Vector2(pushWidth, height);
+            PushOutAt = from + size * 0.5f;
+            ImGui.SetCursorScreenPos(from);
+            var press = Bar("tools-push-out", size, true);
+            DrawBar(list, from, size, height * 0.5f, press, false, true);
+            BarLabel(list, from, height, FontAwesomeIcon.AngleDoubleDown, PushOutLabel, false, true, press.Hovered, pushWidth);
+            if (press.Hovered)
+                Ui.Tooltip(PushOutTip);
+            if (press.Clicked && calm)
+                cum.PushOut?.Invoke();
+        }
+
+        ImGui.SetCursorScreenPos(min);
+        ImGui.Dummy(new Vector2(width, height));
     }
 
     /// <summary> What happened to one of the bottom buttons this frame. </summary>

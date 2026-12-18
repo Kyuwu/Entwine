@@ -24,6 +24,9 @@ internal readonly record struct LineUpIn(string From, LineUpShared Shared, int A
 /// <summary> What a pair's screen says of their last press of Sync, as it came in. </summary>
 internal readonly record struct PressIn(string From, byte Number, int Age, bool First);
 
+/// <summary> A pair's cum record, heard: <paramref name="Shot"/> its event is new, <paramref name="Clean"/> they cleaned themselves since the last one; <paramref name="Age"/>: how long ago the event happened, in milliseconds. </summary>
+internal readonly record struct CumIn(string From, Cum.CumNews News, int Age, bool Shot, bool Clean);
+
 /// <summary> Tells the user's pairs what their hands are doing right now, and hears the same from them, through live boxes on the mailbox. </summary>
 internal sealed class PairLive
 {
@@ -118,6 +121,8 @@ internal sealed class PairLive
 
         public bool ToolsNews;
 
+        public bool CumNews;
+
         public bool LineUpSays, LineUpNews;
         public LineUpShared LineUpSaid;
         public long LineUpChangedAt = LongAgo;
@@ -151,6 +156,11 @@ internal sealed class PairLive
         public LineUpShared LineUp;
         public int LineUpAge;
         public long LineUpSeenAt;
+
+        public bool CumHas, CumCleansKnown;
+        public Cum.CumNews CumHeard;
+        public long CumAge, CumSeenAt;
+        public byte CumSerialTaken, CumCleansTaken;
     }
 
     private readonly IMailbox mailbox;
@@ -186,6 +196,10 @@ internal sealed class PairLive
     private readonly Dictionary<string, ToolsWire.Knows> knowsHeard = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, long> lineUpHeardAt = new(StringComparer.Ordinal);
+
+    /// <summary> The user's newest cum news, when what it tells of happened, and when it last changed (it goes out for CumWire.Fresh after that). </summary>
+    private Cum.CumNews cumNews;
+    private long cumEventAt = LongAgo, cumChangedAt = LongAgo;
 
     private double tokens = BudgetMost;
     private long budgetAt = LongAgo;
@@ -421,7 +435,7 @@ internal sealed class PairLive
         if (!Carried)
             return;
 
-        var writes = new List<(Out State, byte[] Blob, string Token, bool Farewell, bool WasUrgent, bool HasHolds, bool HadNews, bool HadPress)>();
+        var writes = new List<(Out State, byte[] Blob, string Token, bool Farewell, bool WasUrgent, bool HasHolds, bool HadNews, bool HadPress, bool HadCum)>();
         lock (gate)
         {
             if (myIdentity.Length == 0 || deviceSecret.Length == 0)
@@ -467,30 +481,36 @@ internal sealed class PairLive
 
                 var toolsNews = pressWaits && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
 
+                // Cum news is due like a press, but keeps to the budget (only the partner's goes when it runs low): a climax tells every pair in sight.
+                var cumWaits = state.CumNews && now - cumChangedAt <= Cum.CumWire.Fresh;
+                if (state.CumNews && !cumWaits)
+                    state.CumNews = false;
+                var cumDue = cumWaits && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
+
                 var lineUpNews = state.LineUpSays && state.LineUpNews && since >= (long)NewGap.TotalMilliseconds * (low ? 2 : 1);
                 var lineUpKept = state.LineUpSays && (state.LineUpSaid.On || now - state.LineUpChangedAt < (long)IntimateLastKept.TotalMilliseconds)
                                  && since >= (long)IntimateEvery.TotalMilliseconds;
                 news |= lineUpNews;
                 var due = (state.Dirty && since >= wait) || (holding && since >= (long)HoldEvery.TotalMilliseconds)
                           || news || (partner && IntimateOn && since >= (long)IntimateEvery.TotalMilliseconds)
-                          || toolsNews || lineUpKept;
-                var retry = pressWaits ? PressRetryAfter : RetryAfter;
-                if (!due || now - state.FailedAt < (long)retry.TotalMilliseconds || (tokens < 5 && !(touched && state.Urgent) && !news && !toolsNews))
+                          || toolsNews || cumDue || lineUpKept;
+                var retry = pressWaits || cumWaits ? PressRetryAfter : RetryAfter;
+                if (!due || now - state.FailedAt < (long)retry.TotalMilliseconds || (tokens < 5 && !(touched && state.Urgent) && !news && !toolsNews && !(partner && cumDue)))
                     continue;
 
-                writes.Add((state, Seal(state, now), PairCrypto.WriteToken(deviceSecret, state.Address), false, state.Urgent, holding, (partner && state.IntimateNews) || (state.LineUpSays && state.LineUpNews), pressWaits));
-                state.Dirty = state.Urgent = state.ToolsNews = false;
+                writes.Add((state, Seal(state, now), PairCrypto.WriteToken(deviceSecret, state.Address), false, state.Urgent, holding, (partner && state.IntimateNews) || (state.LineUpSays && state.LineUpNews), pressWaits, cumWaits));
+                state.Dirty = state.Urgent = state.ToolsNews = state.CumNews = false;
                 if (partner)
                     state.IntimateNews = false;
                 state.LineUpNews = false;
             }
 
             foreach (var state in farewells)
-                writes.Add((state, Seal(state, now, nothing: true), PairCrypto.WriteToken(deviceSecret, state.Address), true, true, false, false, false));
+                writes.Add((state, Seal(state, now, nothing: true), PairCrypto.WriteToken(deviceSecret, state.Address), true, true, false, false, false, false));
             farewells.Clear();
         }
 
-        foreach (var (state, blob, token, farewell, wasUrgent, hasHolds, hadNews, hadPress) in writes)
+        foreach (var (state, blob, token, farewell, wasUrgent, hasHolds, hadNews, hadPress, hadCum) in writes)
         {
             bool may;
             lock (gate)
@@ -514,6 +534,7 @@ internal sealed class PairLive
                     state.IntimateNews |= hadNews;
                     state.LineUpNews |= hadNews && state.LineUpSays;
                     state.ToolsNews |= hadPress;
+                    state.CumNews |= hadCum;
                     if (may)
                         state.FailedAt = ticks();
                 }
@@ -537,7 +558,8 @@ internal sealed class PairLive
             var pressRecord = pressed && !intimate && now - press.At <= ToolsWire.PressFresh;
 
             var lineUp = state.LineUpSays;
-            var room = MaxRecords - (intimate ? 1 : 0) - (lineUp ? 1 : 0) - (pressRecord ? 1 : 0);
+            var cumRecord = now - cumChangedAt <= Cum.CumWire.Fresh;
+            var room = MaxRecords - (intimate ? 1 : 0) - (lineUp ? 1 : 0) - (pressRecord ? 1 : 0) - (cumRecord ? 1 : 0);
             var tooMany = -room;
             foreach (var list in (ReadOnlySpan<List<Sent>>)[shots, holds])
             {
@@ -604,6 +626,12 @@ internal sealed class PairLive
             if (pressRecord)
             {
                 ToolsWire.WritePress(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), press.Number, (int)(now - press.At), ToolsWire.ThisBuild);
+                count++;
+            }
+
+            if (cumRecord)
+            {
+                Cum.CumWire.Write(plain.Slice(HeaderBytes + count * RecordBytes, RecordBytes), cumNews with { MsAgo = (int)Math.Clamp(now - cumEventAt, 0, int.MaxValue) });
                 count++;
             }
         }
@@ -768,6 +796,45 @@ internal sealed class PairLive
         (state.PressNumber, state.PressNew, state.PressAge, state.PressSeenAt) = (number, true, (long)age + msAgo, now);
     }
 
+    /// <summary> The user's newest cum news (a shot, a push out, a climax's seed, a clean): it goes into every pair's box for CumWire.Fresh. </summary>
+    public bool SayCum(in Cum.CumNews news)
+    {
+        lock (gate)
+        {
+            if (myIdentity.Length == 0)
+                return false;
+
+            var now = ticks();
+            (cumNews, cumEventAt, cumChangedAt) = (news, now - Math.Max(news.MsAgo, 0), now);
+            foreach (var state in outs.Values)
+                state.CumNews = true;
+            Kick();
+            return true;
+        }
+    }
+
+    /// <summary> What pairs' cum records said that is new since the last call: a new event, or a clean. The first record of a pair's session only says what their clean count is. </summary>
+    public void TakeCum(List<CumIn> into)
+    {
+        lock (gate)
+        {
+            var now = ticks();
+            foreach (var (identity, state) in ins)
+            {
+                if (!state.CumHas)
+                    continue;
+
+                state.CumHas = false;
+                var news = state.CumHeard;
+                var shot = news.Serial != 0 && news.Serial != state.CumSerialTaken;
+                var clean = state.CumCleansKnown && news.Cleans != state.CumCleansTaken;
+                (state.CumSerialTaken, state.CumCleansTaken, state.CumCleansKnown) = (news.Serial, news.Cleans, true);
+                if (shot || clean)
+                    into.Add(new CumIn(identity, news, (int)Math.Clamp(state.CumAge + Math.Max(now - state.CumSeenAt, 0), 0, int.MaxValue), shot, clean));
+            }
+        }
+    }
+
     /// <summary> The line-up with this pair as this screen has it right now: its record goes into their box. </summary>
     public bool SayLineUp(string with, LineUpShared? said, bool news)
     {
@@ -903,6 +970,7 @@ internal sealed class PairLive
             state.Knows = ToolsWire.Knows.None;
 
             (state.PressNumber, state.PressNew, state.PressFirst) = (0, false, true);
+            (state.CumHas, state.CumCleansKnown, state.CumSerialTaken) = (false, false, 0);
         }
 
         var newer = theirTime > state.IntimateTime;
@@ -936,6 +1004,13 @@ internal sealed class PairLive
             {
                 if (newer && !state.HasIntimate && age <= (long)IntimateFresh.TotalMilliseconds && IntimateWire.TryRead(record, out var says, out var flow, out _))
                     (state.HasIntimate, state.IntimateSays, state.IntimateFlow, state.IntimateAge, state.IntimateSeenAt) = (true, says, flow, age, now);
+                continue;
+            }
+
+            if (record[4] == Cum.CumWire.Kind)
+            {
+                if (newer && Cum.CumWire.TryRead(record, out var cum))
+                    (state.CumHas, state.CumHeard, state.CumAge, state.CumSeenAt) = (true, cum, (long)age + cum.MsAgo, now);
                 continue;
             }
 

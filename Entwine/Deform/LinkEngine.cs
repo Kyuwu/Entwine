@@ -15,7 +15,7 @@ internal sealed partial class PlugState
     /// <summary> Whether the log was last told this plug's body shows no erect penis (LinkEngine.Undrawn). </summary>
     public bool UndrawnSaid;
 
-    /// <summary> Those the log was told this plug takes no socket of because of "Who can link with me", by label: once each. </summary>
+    /// <summary> Those the log was told this plug takes no socket of because of "Who my hands and parts work with", by label: once each. </summary>
     public readonly HashSet<string> NotLinkedSaid = new(StringComparer.Ordinal);
 
     /// <summary> How long, in seconds, its body has been measured to show no erect penis while it was in a socket (see LinkEngine.HiddenGrace). </summary>
@@ -49,6 +49,9 @@ internal sealed partial class PlugState
 
     /// <summary> How long its socket has been out of reach on end while still there, in seconds: it lets go only after <see cref="LinkEngine.LeaveAfter"/>. </summary>
     public float AwayFor;
+
+    /// <summary> This frame it is on its way out of its socket's body: no socket of that body is in reach any more past the moment it waits (LinkEngine.LeaveAfter), and it eases off before it lets go. </summary>
+    public bool Leaving;
 
     /// <summary> This frame one of the two, it or its socket, is not drawn (its body is being made anew), and it keeps its socket meanwhile, as it was. </summary>
     public bool Unseen;
@@ -275,6 +278,9 @@ internal sealed partial class HandState
     /// <summary> Last frame the elbow was turned round to keep the arm out of a breast; and while no side kept it out, how many frames it waits before it looks all round again. </summary>
     public bool ArmSteered;
     public int SteerWait;
+
+    /// <summary> How far the elbow is steered round the other body's real skin just now, in radians round the shoulder-to-wrist line, eased (see SolveArm). </summary>
+    public float SteerEased;
 
     /// <summary> Where the wrist was to go, from the shoulder, model space, when the steering round breasts last looked, and the step that was (see LinkEngine.SteerRound). </summary>
     public Vector3 SteerTarget;
@@ -1073,6 +1079,7 @@ internal sealed partial class LinkEngine
             member.Sync();
 
         EaseSurfaces(members, dt);
+        ReadTouchSkins(members);
 
         var gazing = Gazes(members, enabled, dt);
 
@@ -1145,6 +1152,9 @@ internal sealed partial class LinkEngine
         PairSpots(members, enabled && handsEnabled, dt);
 
         KeepClear(members, enabled && handsEnabled, dt);
+
+        // The bodies have moved as they will this frame: the real skin is taken anew for the hands.
+        touchStamp++;
 
         var any = testWeight > 0f || gazing;
         foreach (var member in members)
@@ -1525,10 +1535,8 @@ internal sealed partial class LinkEngine
     /// <summary> How far from its bone the middle of an opening's edge may lie and still be believed, in the body's own space. </summary>
     internal const float OpeningFromBoneMost = 0.12f;
 
-    /// <summary>
-    /// Where the opening of a ready-made socket is on the skin now, in the body's own space: the hole between the two sides of its edge, as the shown models have it.
-    /// The bone such a socket sits on lies inside the body, not at the opening; a plug that aims for the bone goes in beside the opening.
-    /// </summary>
+    /// <summary> Where a ready-made opening is on the skin now, in the body's own space: between its two edges.
+    /// Its bone lies deeper inside, so aiming at the bone would miss the opening. </summary>
     private static bool OpeningOnSkin(SocketState socket, PoseEditor editor, out Vector3 opening)
     {
         opening = default;
@@ -1936,6 +1944,7 @@ internal sealed partial class LinkEngine
         if (plug.SinceLetGo < float.MaxValue)
             plug.SinceLetGo += dt;
 
+        plug.Leaving = false;
         if (KeepUnseen(plug, enabled, blendTime, dt))
             return;
 
@@ -1978,7 +1987,7 @@ internal sealed partial class LinkEngine
                 {
                     if (other.Sockets.Count > 0 && other.Editor is { } far && owner.Editor is { } near
                         && Vector3.Distance(far.RootPosition, near.RootPosition) < 2f && plug.NotLinkedSaid.Add(other.Label))
-                        Note?.Invoke($"{owner.Label} \"{plug.Setup.Name}\" takes no socket of {other.Label}: \"Who can link with me\" (Settings, General) leaves them out");
+                        Note?.Invoke($"{owner.Label} \"{plug.Setup.Name}\" takes no socket of {other.Label}: \"Who my hands and parts work with\" (Settings, General) leaves them out");
                     continue;
                 }
 
@@ -2084,6 +2093,7 @@ internal sealed partial class LinkEngine
             settings = SettingsFor(plug);
         }
 
+        plug.Leaving = plug.Target != null && !waiting && !ReferenceEquals(best?.Owner, plug.Target.Owner);
         UpdateFree(plug, members, freeSkips, want, dt);
 
         var active = plug.Target;
@@ -5399,7 +5409,7 @@ internal sealed partial class LinkEngine
         if (hand.Weight <= 0f)
             return;
 
-        Vector3 target, palmWorld = Vector3.Zero, fingersWorld = Vector3.Zero;
+        Vector3 target, palmWorld, fingersWorld = Vector3.Zero;
         if (theirs != null)
         {
             var bone = member.HugHigh ? theirs.Find("j_sebo_c") : theirs.Find("j_sebo_a");
@@ -5861,7 +5871,7 @@ internal sealed partial class LinkEngine
         {
             var grip = MathF.Min(Math.Clamp(hand.Setup.FingerCurl, 0f, 1f), TouchCurl);
             if (facing)
-                FingersOn(hand, lie.Surface, grip, HandShape.FullGrip, hand.Weight, dt, measured: lie.Surface.Skin.Profile != null);
+                FingersOn(hand, lie.Surface, grip, HandShape.FullGrip, hand.Weight, dt, measured: lie.Surface.Measured);
             else
                 PoseFingers(hand, grip, HandShape.FullGrip, hand.Weight, dt);
         }
@@ -6068,6 +6078,7 @@ internal sealed partial class LinkEngine
         /// <summary> The elbow was turned round to keep the arm out of a breast, and how many frames on it looks all round again (see SteerRound). </summary>
         public bool Steered, SteerTargetSet;
         public int SteerWait;
+        public float SteerEased;
         public Vector3 SteerTarget;
 
         public Vector3 Elbow, Wrist;
@@ -6225,7 +6236,7 @@ internal sealed partial class LinkEngine
             solve.ShoulderRoll = shoulderRoll;
         }
 
-        var steers = room.Count > 0 && armContinued && weight > 0.3f && !forHold;
+        var steers = room.Any && armContinued && weight > 0.3f && !forHold;
         var steer = 0f;
 
         for (var pass = 0; pass < 5; pass++)
@@ -6273,6 +6284,20 @@ internal sealed partial class LinkEngine
 
                     steer = SteerRound(hand, room, shoulder, elbow, wrist, wristTarget, line, going, ahead, out solve.SteerWait);
                     (solve.SteerTarget, solve.SteerTargetSet) = (wristTarget - shoulder, true);
+
+                    // Round another body's real skin the elbow goes softly: that skin is touched all the time, and steering at once swings the elbow at
+                    // every stroke.
+                    if (room.Body.On)
+                    {
+                        var was = armContinued && float.IsFinite(hand.SteerEased) ? hand.SteerEased : 0f;
+                        var change = (steer - was) * (1f - MathF.Exp(-dt / SteerSettle));
+                        var fastest = SteerFastest * DeformMath.RadiansPerDegree * dt;
+                        steer = was + Math.Clamp(change, -fastest, fastest);
+                        if (MathF.Abs(steer) < 1e-4f)
+                            steer = 0f;
+                    }
+
+                    solve.SteerEased = steer;
                 }
 
                 solve.Steered = steer != 0f;
@@ -6371,7 +6396,7 @@ internal sealed partial class LinkEngine
             if (lie.On)
             {
                 var rollWas = wristContinued && hand.LieStep >= step - 1 ? hand.LieRoll : float.NaN;
-                var (palmOn, fingersOn, tilt, edge, total) = HandShape.OnSkin(forearmNow, lie.Normal, palmNow, lie.Wanted, kept, hand.IsRight ? -1f : 1f, solve.LieForearmShown, rollWas, lie.TurnOver, lie.Wanted != Vector3.Zero,
+                var (palmOn, fingersOn, _, _, total) = HandShape.OnSkin(forearmNow, lie.Normal, palmNow, lie.Wanted, kept, hand.IsRight ? -1f : 1f, solve.LieForearmShown, rollWas, lie.TurnOver, lie.Wanted != Vector3.Zero,
                     lie.Given ? fingersTarget : Vector3.Zero, fingersNow, lie.Pet);
                 (solve.LiePalm, solve.LieFingers, solve.LieRoll) = (palmOn, fingersOn, total);
                 wanted = Quaternion.Normalize(Quaternion.Conjugate(forearmBone) * HandShape.TurnTo(palmNow, fingersNow, palmOn, fingersOn) * carriedHand);
@@ -6496,7 +6521,7 @@ internal sealed partial class LinkEngine
                 if (lieContinued && dt > 0f)
                 {
                     var perWorld = 1f / MathF.Max(hand.Owner.Editor?.WorldPerModel ?? 1f, 1e-4f);
-                    if (lie.Surface.Skin.Profile == null)
+                    if (!lie.Surface.Measured)
                     {
                         var eased = liftLast + (lift - liftLast) * (1f - MathF.Exp(-dt / LiftSettle));
                         var pace = LiftFastest * perWorld * dt;
@@ -6551,8 +6576,16 @@ internal sealed partial class LinkEngine
             return into;
         }
 
-        if (Into(going, out _) < (hand.ArmSteered ? ArmClear : ArmClear + ArmStarts))
+        var intoGoing = Into(going, out _);
+        if (intoGoing < (hand.ArmSteered ? ArmClear : ArmClear + ArmStarts))
             return 0f;
+
+        // Lately no side was worth steering to (see SteerWorthIt): it stays as it goes for some frames before looking all round again.
+        if (hand.SteerWait < -1)
+        {
+            wait = hand.SteerWait + 1;
+            return 0f;
+        }
 
         var last = hand.ArmSide - line * Vector3.Dot(hand.ArmSide, line);
         var hasLast = last.LengthSquared() > 1e-4f;
@@ -6601,12 +6634,31 @@ internal sealed partial class LinkEngine
                 (best, bestCost) = (candidate, cost);
         }
 
-        if (Into(best, out _) < ArmClear)
+        var intoBest = Into(best, out _);
+        if (intoBest < ArmClear)
             return Edge(best);
+
+        // Bodies pressed close, so no side keeps the arm out of the skin: keep the elbow as it is unless a side is clearly better.
+        // Only for real skin; a large breast still steers the arm as usual.
+        if (room.Body.On && intoBest > intoGoing * (hand.ArmSteered ? SteerKeepsIt : SteerWorthIt))
+        {
+            ReachSolver.ElbowAt(shoulder, upper, lower, line, wanted, going, out var elbowGoing, out var wristGoing);
+            if (r.IntoSlabs(shoulder, elbowGoing, wristGoing) < ArmClear)
+            {
+                wait = -SteerLooksEvery;
+                return 0f;
+            }
+        }
 
         wait = SteerLooksEvery;
         return HandShape.Signed(going, best, line);
     }
+
+    /// <summary> How soon an elbow steered round another body's real skin gets there, in seconds, and how fast it turns at the most, in degrees a second. </summary>
+    private const float SteerSettle = 0.1f, SteerFastest = 200f;
+
+    /// <summary> Where no side is clear of the other body's real skin, how much less deep a side has to go to be steered to, as a share of how deep the arm goes as it is. </summary>
+    private const float SteerWorthIt = 0.5f, SteerKeepsIt = 0.8f;
 
     /// <summary> How far round from the sides tried each step, in degrees, and how many steps either way. </summary>
     private const float SteerStep = 15f;
@@ -6996,7 +7048,7 @@ internal sealed partial class LinkEngine
         (hand.HeldForearm, hand.HeldForearmShown, hand.HeldForearmStep) = (solve.HeldForearm, solve.HeldForearmShown, forHold && facing ? step : -10);
 
         hand.ArmSide = solve.Side;
-        (hand.ArmSteered, hand.SteerWait) = (solve.Steered, solve.SteerWait);
+        (hand.ArmSteered, hand.SteerWait, hand.SteerEased) = (solve.Steered, solve.SteerWait, solve.SteerEased);
         if (solve.SteerTargetSet)
             (hand.SteerTarget, hand.SteerTargetStep) = (solve.SteerTarget, step);
         hand.ArmUpper = Quaternion.Normalize(solve.TurnUpper * hand.RestUpper.Rot);

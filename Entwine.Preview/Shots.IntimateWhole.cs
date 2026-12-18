@@ -2,10 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Reflection;
 using Entwine.Deform;
 using Entwine.Intimate;
 using Entwine.Toys;
 using Entwine.Windows;
+using CharacterModes = FFXIVClientStructs.FFXIV.Client.Game.Character.CharacterModes;
+using GameCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
+using GameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace Entwine.Preview;
 
@@ -152,7 +156,7 @@ internal static unsafe partial class Shots
         var at = $"whole, {fps} fps";
         var pictures = fps == 60;
         var main = new MainWindow(scene.Game.Plugin);
-        main.Show(MainWindow.Tab.Scene);
+        main.Show(MainWindow.Tab.Overview);
         var mainSize = new Vector2(470, 560);
         var both = new Vector2(20 + 470 + 24 + 328 + 24, 20 + 560 + 20);
         void Picture(string name)
@@ -229,15 +233,21 @@ internal static unsafe partial class Shots
 
         scene.Run(1f);
         scene.Away();
+        var outAt = scene.Seconds;
         scene.Until(() => !scene.In, 2f);
-        var ended = scene.Until(() => !state.Active, 20f);
+        var givenAt = scene.Until(() => whole.Untouched, 3f);
+        var given = scene.Seconds - outAt;
+        SceneCheck($"{at}: out after the climax: both speeds are the game's own to the bit {Sec(given)} s later, while intimate mode still waits: {whole.SpeedLog.LastOrDefault()}",
+            !float.IsNaN(givenAt) && given < 1f && state.Active && whole.SpeedLog.LastOrDefault() == "animation speed: given back: out");
+        var ended = scene.Until(() => !state.Active, 20f) + givenAt;
         SceneCheck($"{at}: out after the climax: off {Sec(ended)} s later: \"{scene.Log.LastOrDefault()}\"",
             MathF.Abs(ended - IntimateWatch.EndAfterClimax) <= frame + 0.05f && scene.Log.Count == 2 && scene.Log[1] == "intimate mode: off (out for a while after the climax)");
         scene.Run(2f);
         SceneCheck($"{at}: the look is the everyday one again, no menu, no body is handed anything", ReferenceEquals(Theme.Look, Palette.Entwine) && Theme.Fade == 1f && !view.Active && !service.Window.DrawConditions() && scene.NobodyHanded && !service.Busy);
-        var given = whole.SpeedLog.Count(line => line.StartsWith("animation speed: given back", StringComparison.Ordinal));
-        SceneCheck($"{at}: both speeds are given back to the bit (x{whole.Own:G9} and x{whole.Partner:G9}), nobody is tracked, and the log has it once: {whole.SpeedLog.LastOrDefault()}",
-            whole.Untouched && !world.Model.Tracking && given == 1 && world.Anim.Works);
+        var reasons = whole.SpeedLog.Where(line => line.StartsWith("animation speed: given back", StringComparison.Ordinal)).Select(line => line.Split(',')[0]).ToArray();
+        SceneCheck($"{at}: both speeds are given back to the bit (x{whole.Own:G9} and x{whole.Partner:G9}), nobody is tracked, and the log says why each time ({string.Join("; ", reasons)})",
+            whole.Untouched && !world.Model.Tracking && world.Anim.Works
+            && reasons.SequenceEqual(["animation speed: given back: the emote is over", "animation speed: given back: out", "animation speed: given back: intimate mode is over"]));
 
         SceneCheck($"{at}: every press that did something is one line in the log ({whole.MenuLog.Count} lines; the last: \"{whole.MenuLog.LastOrDefault()}\")",
             whole.MenuLog.SequenceEqual(
@@ -252,6 +262,151 @@ internal static unsafe partial class Shots
         scene.Run(1f);
         SceneCheck($"{at}: after that nothing is written: a speed the game sets stays as it set it; and the one standing by was never written to in {scene.Seconds:F0} s (the game ran its speed function {cadence})",
             SameBits(whole.Own, 1.15f) && SameBits(whole.Partner, 0.9f) && world.Model.Writes == writes && whole.OtherTouched == 0);
+    }
+
+    /// <summary> The two stop: they walk off together with the plug still in, or the plug comes out. The speeds are the game's own again within a moment, while intimate mode still waits; going on before it ends brings the pace back. </summary>
+    private static void SceneStops()
+    {
+        Theme.Snap(Palette.Entwine);
+        Theme.Snap(true);
+        using var whole = new Whole(60, frame => frame % 10 == 0);
+        var (scene, world) = (whole.Scene, whole.World);
+        var (state, view) = (scene.State, scene.Service.View);
+        scene.Run(0.5f);
+        scene.Together();
+        scene.Until(() => state.Active, 4f);
+        view.Slower?.Invoke();
+        view.Slower?.Invoke();
+        scene.Run(2f * IntimatePace.EaseFor + PaceModel.EaseFor + 0.5f);
+        var paced = whole.Paced(0.55f);
+
+        // Both walk off at walking speed, side by side, the plug still in.
+        var start = scene.Seconds;
+        var walked = 0f;
+        void Walk()
+        {
+            walked += Entwine.Companions.Steering.WalkSpeed * scene.Dt;
+            scene.Mine.Character.Place(new Vector3(walked, 0f, 0f), 0f, 1f);
+            scene.Brio.Character.Place(new Vector3(walked, 0.05f, 0.12f), 180f, 1f);
+        }
+
+        scene.Each = Walk;
+        var back = scene.Until(() => whole.Untouched, 2f);
+        var slowed = 0;
+        scene.Each = () =>
+        {
+            Walk();
+            slowed += whole.Untouched ? 0 : 1;
+        };
+        scene.Run(1f);
+        scene.Each = null;
+        SceneCheck($"stops: walking off together with the plug still in, both speeds are the game's own {Sec(back)} s after the first step and stay so ({slowed} frames not), intimate mode still on: {whole.SpeedLog.LastOrDefault()}",
+            paced && back < 0.6f && slowed == 0 && state.Active && scene.In && whole.SpeedLog.LastOrDefault() == "animation speed: given back: walking");
+
+        var again = scene.Until(() => whole.Paced(0.55f), 2f);
+        SceneCheck($"stops: standing again, the pace is back {Sec(again)} s later: {whole.SpeedLog.LastOrDefault()}",
+            again < 1f && whole.SpeedLog.LastOrDefault() == "animation speed: the pace is back on");
+
+        // A rough stroke: the socket out of reach for a moment, within the moment the plug waits before it lets go.
+        scene.Run(0.5f);
+        var plug = scene.Mine.Member.Runtime.Plugs[0];
+        var (lines, waited, leaving, steady) = (whole.SpeedLog.Count, 0f, false, true);
+        scene.Each = () =>
+        {
+            waited = MathF.Max(waited, plug.AwayFor);
+            leaving |= plug.Leaving;
+            steady &= whole.Paced(0.55f);
+        };
+        scene.Brio.Character.Place(new Vector3(walked, 0.05f, RoughStroke), 180f, 1f);
+        scene.Run(0.25f);
+        scene.Brio.Character.Place(new Vector3(walked, 0.05f, 0.12f), 180f, 1f);
+        scene.Run(0.5f);
+        scene.Each = null;
+        SceneCheck($"stops: a rough stroke, the socket out of reach for 0.25 s and back: no let-go (the plug waited {Sec(waited)} s of {Sec(LinkEngine.LeaveAfter)}), the pace held throughout",
+            waited > 0.1f && waited < LinkEngine.LeaveAfter && !leaving && steady && whole.SpeedLog.Count == lines && state.Active && scene.In);
+
+        scene.Away();
+        var outAt = scene.Seconds;
+        scene.Until(() => whole.Untouched, 3f);
+        var given = scene.Seconds - outAt;
+        SceneCheck($"stops: the plug out, both speeds are the game's own {Sec(given)} s later, intimate mode still waiting: {whole.SpeedLog.LastOrDefault()}",
+            given < 1f && state.Active && whole.SpeedLog.LastOrDefault() == "animation speed: given back: out");
+
+        scene.Run(1f);
+        scene.Mine.Character.Place(new Vector3(walked, 0f, 0f), 0f, 1f);
+        scene.Brio.Character.Place(new Vector3(walked, 0.05f, 0.12f), 180f, 1f);
+        var inAgain = scene.Until(() => whole.Paced(0.55f), 3f);
+        SceneCheck($"stops: in again before intimate mode ends, the pace is back {Sec(inAgain)} s later, at the pace picked", !float.IsNaN(inAgain) && state.Active && state.Flow.Step == 1);
+
+        scene.Away();
+        scene.Until(() => !state.Active, 10f);
+        scene.Run(2f);
+        var writes = world.Model.Writes;
+        scene.Run(1f);
+        SceneCheck($"stops: after intimate mode nothing is kept or written ({world.Model.Writes - writes} writes), {scene.Seconds - start:F0} s in all",
+            whole.Untouched && !world.Model.Tracking && world.Model.Writes == writes && !world.Anim.Hooked && whole.OtherTouched == 0);
+    }
+
+    /// <summary> How far ahead of the user Brio stands for a rough stroke, in metres: the socket out of reach of the plug, yet close enough that the plug waits before it lets go. </summary>
+    private const float RoughStroke = 0.4f;
+
+    /// <summary> A looping emote ends as the game has it: the mode goes back to Normal while the animation still shows it a moment. Read through the deformer's own emote watch,
+    /// the pace lets go at once, not once the held loop is over (LoopHold.HoldSeconds); a loop again brings it back. </summary>
+    private static void SceneEmoteOver()
+    {
+        Theme.Snap(Palette.Entwine);
+        Theme.Snap(true);
+        using var whole = new Whole(60, frame => frame % 10 == 0);
+        var (scene, world) = (whole.Scene, whole.World);
+        var (state, view) = (scene.State, scene.Service.View);
+        var deformer = scene.Game.Deformer;
+        const ushort dance = 3001;
+        var watch = typeof(Deformer).GetField("emotes", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(deformer)!;
+        var sorter = typeof(EmoteWatch).GetField("sorter", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        sorter.SetValue(watch, EmoteSorter.Sort([new EmoteRow(101, "Dance", 1, [(dance, "emote/dance_loop", false)])]));
+
+        static void Plays(GameCharacter* body, bool loopMode, bool shown)
+        {
+            body->Mode = loopMode ? CharacterModes.EmoteLoop : CharacterModes.Normal;
+            body->Timeline.TimelineSequencer.TimelineIds[0] = shown ? dance : (ushort)0;
+        }
+
+        Plays(world.Own, true, true);
+        Plays(world.Partner, true, true);
+        var game = scene.GamePart;
+        scene.GamePart = () =>
+        {
+            game?.Invoke();
+            deformer.WatchEmote(scene.Mine.Member, (GameObject*)world.Own, scene.Dt);
+            deformer.WatchEmote(scene.Brio.Member, (GameObject*)world.Partner, scene.Dt);
+        };
+
+        scene.Run(0.5f);
+        scene.Together();
+        scene.Until(() => state.Active, 4f);
+        view.Slower?.Invoke();
+        view.Slower?.Invoke();
+        scene.Run(2f * IntimatePace.EaseFor + PaceModel.EaseFor + 0.5f);
+        var paced = whole.Paced(0.55f) && scene.Mine.Member is { Looping: true, LoopName: "Dance", LoopEnded: false };
+
+        Plays(world.Own, false, true);
+        var endAt = scene.Seconds;
+        scene.Run(0.1f);
+        Plays(world.Own, false, false);
+        scene.Until(() => whole.Untouched, 2f);
+        var given = scene.Seconds - endAt;
+        var held = scene.Mine.Member is { Looping: true, LoopName: "Dance", LoopEnded: true };
+        SceneCheck($"emote over: the mode goes to Normal, the animation shows the dance 0.1 s more: both speeds are the game's own {Sec(given)} s later, not after the held loop ({Sec(LoopHold.HoldSeconds)} s), which still holds for the rest: {whole.SpeedLog.LastOrDefault()}",
+            paced && given <= PaceModel.EaseFor + 3f * scene.Dt + 0.001f && held && state.Active && whole.SpeedLog.LastOrDefault() == "animation speed: given back: the emote is over");
+
+        scene.Run(LoopHold.HoldSeconds);
+        var over = scene.Mine.Member is { Looping: false, LoopName: "" };
+        Plays(world.Own, true, true);
+        var again = scene.Until(() => whole.Paced(0.55f), 2f);
+        SceneCheck($"emote over: the hold over too ({over}), a dance again brings the pace back {Sec(again)} s later: {whole.SpeedLog.LastOrDefault()}",
+            over && again <= PaceModel.EaseFor + 3f * scene.Dt + 0.001f && !scene.Mine.Member.LoopEnded && whole.SpeedLog.LastOrDefault() == "animation speed: the pace is back on");
+
+        sorter.SetValue(watch, null);
     }
 
     /// <summary> Every bone of every body in the scene as it is in memory right now, model pose and local pose. </summary>
@@ -353,7 +508,7 @@ internal static unsafe partial class Shots
         typeof(IntimateWindow).GetField("pressFor", hidden)!.SetValue(service.Window, (view.Stage, view.LastBy, view.LastMove, view.Pace));
         typeof(IntimateWindow).GetField("pressAge", hidden)!.SetValue(service.Window, 60f);
         var main = new MainWindow(scene.Game.Plugin);
-        main.Show(MainWindow.Tab.Scene);
+        main.Show(MainWindow.Tab.Overview);
         ComposeScene("intimate-whole-4-speed-not-set", new Vector2(20 + 470 + 24 + 328 + 24, 20 + 560 + 20), main, new Vector2(470, 560), service);
 
         scene.Each = null;

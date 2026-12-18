@@ -40,7 +40,7 @@ internal sealed partial class PartnerTools
         var state = line.State;
         if (!state.On)
         {
-            var why = WhyNoLineUp(partner, now);
+            var why = WhyNoLineUp(partner);
             if (why.Length > 0)
                 return new ToolSaid(false, why);
         }
@@ -79,7 +79,7 @@ internal sealed partial class PartnerTools
         lineUps.TryGetValue(partner.Name, out var line);
         var state = line?.State;
         var on = state is { On: true };
-        var why = on ? WhyDim(partner.Name, now) : WhyNoLineUp(partner, now);
+        var why = on ? WhyDim(partner.Name) : WhyNoLineUp(partner);
         view.On = on;
         view.May = why.Length == 0;
         view.WhyNot = why;
@@ -94,9 +94,9 @@ internal sealed partial class PartnerTools
     }
 
     /// <summary> Why the line-up with this partner cannot be turned on right now, in a few words; empty when it can. </summary>
-    private string WhyNoLineUp(in ToolPartner partner, long now)
+    private string WhyNoLineUp(in ToolPartner partner)
     {
-        var dim = WhyDim(partner.Name, now);
+        var dim = WhyDim(partner.Name);
         if (dim.Length > 0)
             return dim;
         if (ownPlace == null)
@@ -109,7 +109,7 @@ internal sealed partial class PartnerTools
     }
 
     /// <summary> Why the button does nothing at all, whether the line-up is on or off: it broke, or the climax. </summary>
-    private string WhyDim(string name, long now)
+    private string WhyDim(string name)
     {
         if (!lineUpDriver.Works)
             return "Line up stopped working. The log says why.";
@@ -200,6 +200,8 @@ internal sealed partial class PartnerTools
                 var why = state.Ended.Length > 0 ? state.Ended : "it could not be drawn";
                 FileLog.Write($"line-up: let go by itself ({why}), with {name}");
                 Told(name, IntimateDid.LetGo, IntimateWho.Nobody, why);
+                if (state.Moved)
+                    plugin.Intimate?.Moved(name);
             }
 
             var showing = lineUpDriver.DrewThisFrame || ask != null;

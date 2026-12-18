@@ -204,7 +204,7 @@ internal sealed class LookSync
         foreach (var link in pairs)
         {
             var secret = link.SecretBytes();
-            if (secret == null || !link.IsFor(identity) || !link.Share || !seen.Contains(link.Identity))
+            if (secret == null || !link.IsFor(identity) || !seen.Contains(link.Identity))
                 continue;
 
             for (var slot = 0; slot < Slots; slot++)

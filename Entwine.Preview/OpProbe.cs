@@ -166,7 +166,6 @@ internal static class OpProbe
         var game = new FakeGame();
         game.LogIn("Aria Vale");
         game.Config.SetupFor("Aria Vale");
-        game.Config.ShareWithPairs = true;
         game.Config.Enabled = true;
         game.Config.AdultContent = true;
         game.Add("Aria Vale", FakeCharacter.WithPlug(default, 0f), SetupSource.Mine);
@@ -294,7 +293,6 @@ internal static class OpProbe
                 game.Players.Add(new Seen(10 + i, (ulong)(1010 + i), name, FakeGame.HomeWorld, FakeGame.HomeWorldName, 2f + i, false, FakeGame.AddressAt(10 + i)));
         }
 
-        game.Config.ActsEnabled = true;
         for (var i = 0; i < 40; i++)
         {
             Forced();
@@ -449,9 +447,9 @@ internal static class OpProbe
         Say("FileLog.Write, for the caller (the line is queued; a pool thread writes it)", Many(() => FileLog.Write(line), 2000, 100));
         Thread.Sleep(500);
 
-        var file = Path.Combine(folder, "entwine.log");
+        var file = FileLog.Path;
         var opens = 0;
-        using (var watcher = new FileSystemWatcher(folder, "entwine.log") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size, EnableRaisingEvents = true })
+        using (var watcher = new FileSystemWatcher(Path.GetDirectoryName(file)!, Path.GetFileName(file)) { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size, EnableRaisingEvents = true })
         {
             watcher.Changed += (_, _) => Interlocked.Increment(ref opens);
             for (var burst = 0; burst < 60; burst++)

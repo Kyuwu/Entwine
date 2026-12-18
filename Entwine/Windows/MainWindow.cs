@@ -7,33 +7,36 @@ using Dalamud.Interface.Windowing;
 
 namespace Entwine.Windows;
 
-/// <summary> The window people live in: who is in the scene and what is linked, the user's companions, the parts of the user's own character, and how it touches and may be touched. </summary>
+/// <summary> The window people live in: who is here and what you do together, how you touch, your body, intimate mode, and your companions. </summary>
 internal sealed partial class MainWindow : Window
 {
     /// <summary> The tabs, as <see cref="MainItem"/> numbers them; the last ones are pages of the settings, shown here when the user adds them. </summary>
     public enum Tab
     {
-        Scene = MainItem.Scene,
-        Companions = MainItem.Companions,
-        Mine = MainItem.Mine,
+        /// <summary> Who is here, and what each does with the user. </summary>
+        Overview = MainItem.Overview,
         Touch = MainItem.Touch,
+        Body = MainItem.Body,
 
-        /// <summary> Intimate mode and what a body does while something is in it. </summary>
+        /// <summary> Intimate mode, cum and sounds. </summary>
         Intimate = MainItem.Intimate,
+        Companions = MainItem.Companions,
         Pairs = MainItem.Pairs,
-        Sharing = MainItem.Sharing,
         Toys = MainItem.Toys,
         Keys = MainItem.Keys,
         Tools = MainItem.Tools,
         General = MainItem.General,
     }
 
-    /// <summary> Each tab's icon, in <see cref="MainItem"/> order. </summary>
+    /// <summary> Each tab's icon, one per <see cref="MainItem"/> in its order; the settings window's list of pages uses the same ones. </summary>
     internal static readonly FontAwesomeIcon[] TabIcons =
     [
-        FontAwesomeIcon.Users, FontAwesomeIcon.Walking, FontAwesomeIcon.User, FontAwesomeIcon.HandHoldingHeart, FontAwesomeIcon.Fire,
-        FontAwesomeIcon.Handshake, FontAwesomeIcon.ShareAlt, FontAwesomeIcon.Bolt, FontAwesomeIcon.Keyboard, FontAwesomeIcon.Wrench, FontAwesomeIcon.SlidersH,
+        FontAwesomeIcon.Users, FontAwesomeIcon.HandHoldingHeart, FontAwesomeIcon.User, FontAwesomeIcon.Fire, FontAwesomeIcon.Walking,
+        FontAwesomeIcon.Handshake, FontAwesomeIcon.Bolt, FontAwesomeIcon.Keyboard, FontAwesomeIcon.Wrench, FontAwesomeIcon.SlidersH,
     ];
+
+    /// <summary> The icon of a tab, or of the settings page it shows. </summary>
+    internal static FontAwesomeIcon IconOf(MainItem item) => TabIcons[(int)item];
 
     private readonly Plugin plugin;
     private readonly PartsEditor parts;
@@ -46,11 +49,15 @@ internal sealed partial class MainWindow : Window
     /// <summary> For the offline checks: the tabs last shown, by name. </summary>
     internal static string[] TabsSeen = [];
 
+    /// <summary> For the offline checks: the header's line under "Entwine is on", as last drawn. </summary>
+    internal static string HeaderSeen = string.Empty;
+
     /// <summary> Draws the pages of the settings that the user added as tabs. </summary>
     private SettingsWindow? pages;
 
+    // Only the part after ### names the window to ImGui, so its place and size are kept when the version changes.
     public MainWindow(Plugin plugin)
-        : base("Entwine##EntwineMain")
+        : base($"Entwine {Changelog.Running}###EntwineMain")
     {
         this.plugin = plugin;
         parts = new PartsEditor(plugin);
@@ -72,14 +79,6 @@ internal sealed partial class MainWindow : Window
             Click = _ => plugin.OpenGuide(),
             ShowTooltip = () => ImGui.SetTooltip("Guide: pairing, touch and hugs"),
         });
-
-        TitleBarButtons.Add(new TitleBarButton
-        {
-            Icon = FontAwesomeIcon.Cog,
-            IconOffset = new Vector2(2, 1),
-            Click = _ => plugin.OpenSettings(),
-            ShowTooltip = () => ImGui.SetTooltip("Settings"),
-        });
     }
 
     public override void OnOpen() => RememberOpen(true);
@@ -90,9 +89,10 @@ internal sealed partial class MainWindow : Window
 
     public override void PostDraw() => Theme.Pop();
 
-    /// <summary> Brings one of the tabs to the front. </summary>
+    /// <summary> Brings one of the tabs to the front, on the user's own setup. </summary>
     public void Show(Tab which)
     {
+        StopEditing();
         tab = which;
         visiting = which;
         IsOpen = true;
@@ -121,6 +121,10 @@ internal sealed partial class MainWindow : Window
         DrawTabs();
         ImGui.Spacing();
 
+        // Someone else's setup is open only on Body, Touch and Intimate: any other tab goes back to the user's own.
+        if (editing.Length > 0 && tab is not (Tab.Body or Tab.Touch or Tab.Intimate))
+            StopEditing();
+
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         var body = ImGui.BeginChild("body", Vector2.Zero, false, ImGuiWindowFlags.None);
         ImGui.PopStyleVar();
@@ -128,8 +132,8 @@ internal sealed partial class MainWindow : Window
         {
             switch (tab)
             {
-                case Tab.Scene:
-                    DrawSceneTab();
+                case Tab.Overview:
+                    DrawOverviewTab();
                     break;
                 case Tab.Companions:
                     DrawCompanionsTab();
@@ -140,11 +144,11 @@ internal sealed partial class MainWindow : Window
                 case Tab.Intimate:
                     DrawIntimateTab();
                     break;
-                case Tab.Pairs or Tab.Sharing or Tab.Toys or Tab.Keys or Tab.Tools or Tab.General:
+                case Tab.Pairs or Tab.Toys or Tab.Keys or Tab.Tools or Tab.General:
                     DrawSettingsTab();
                     break;
                 default:
-                    DrawMineTab();
+                    DrawBodyTab();
                     break;
             }
         }
@@ -175,13 +179,13 @@ internal sealed partial class MainWindow : Window
         for (var i = 0; i < shown.Count; i++)
         {
             labels[i] = MainMenu.Label(shown[i]);
-            icons[i] = TabIcons[(int)shown[i]];
+            icons[i] = IconOf(shown[i]);
             if (shown[i] == (MainItem)tab)
                 at = i;
         }
 
         TabsSeen = labels.ToArray();
-        var picked = Ui.Segmented("tabs", at, labels, icons, Config.MainIconsOnly);
+        var picked = Ui.Segmented("tabs", at, labels, icons);
         if (picked != at)
             tab = (Tab)shown[picked];
     }
@@ -206,7 +210,6 @@ internal sealed partial class MainWindow : Window
         pages.DrawPageBody(tab switch
         {
             Tab.Pairs => SettingsWindow.Page.Pairs,
-            Tab.Sharing => SettingsWindow.Page.Sharing,
             Tab.Toys => SettingsWindow.Page.Toys,
             Tab.Keys => SettingsWindow.Page.Keys,
             Tab.Tools => SettingsWindow.Page.Tools,
@@ -265,7 +268,8 @@ internal sealed partial class MainWindow : Window
         var textX = min.X + ringsWidth + 14f * scale;
         var title = on ? "Entwine is on" : "Entwine is off";
         list.AddText(new Vector2(textX, min.Y), Theme.U32(on ? Theme.Text : Theme.Muted), title);
-        list.AddText(new Vector2(textX, min.Y + line + 4f * scale), Theme.U32(Theme.Muted), HeaderStatus());
+        HeaderSeen = HeaderStatus();
+        list.AddText(new Vector2(textX, min.Y + line + 4f * scale), Theme.U32(Theme.Muted), HeaderSeen);
 
         var frame = ImGui.GetFrameHeight();
         var controls = Ui.SwitchSize.X + 6f * scale + frame;
@@ -333,48 +337,5 @@ internal sealed partial class MainWindow : Window
         }
 
         return onlineWords;
-    }
-
-    private string HeaderStatus()
-    {
-        if (!Config.Enabled)
-            return "No bone is changed.";
-
-        var deformer = plugin.Deformer;
-        lock (deformer.Gate)
-        {
-            var here = 0;
-            var links = 0;
-            var holds = 0;
-            foreach (var member in deformer.Scene)
-            {
-                if (member.Present)
-                    here++;
-
-                foreach (var plug in member.Runtime.Plugs)
-                {
-                    if (Config.AdultContent && Words.IsLinked(plug))
-                        links++;
-                }
-
-                if (member.Runtime.HugPartner != null && member.Runtime.HugWeight > 0.01f)
-                    holds++;
-
-                foreach (var hand in member.Runtime.Hands)
-                {
-                    if (Words.IsHolding(hand))
-                        holds++;
-                    else if (Words.IsTouching(hand))
-                        links++;
-                }
-            }
-
-            links += holds / 2;
-            if (deformer.Scene.Count == 0)
-                return "Nobody is in the scene yet.";
-
-            var who = here == 1 ? "1 character here" : $"{here} characters here";
-            return links == 0 ? $"{who}, nothing linked" : $"{who}, {Words.Count(links, "link")} active";
-        }
     }
 }

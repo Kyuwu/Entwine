@@ -36,13 +36,11 @@ internal sealed partial class ActInput
 
     private const uint RingColour = 0xFFFFC66C;   // blue, as 0xAABBGGRR: a place on somebody else
     private const uint FaintRing = 0x90FFC66C;
-    private const uint GuideRing = 0x58FFC66C;
     private const uint HotColour = 0xFFB67EFF;    // pink: under the user's own hand
     private const uint HotFill = 0x30B67EFF;
     private const uint HandFill = 0x70B67EFF;
     private const uint Outline = 0xC0000000;
     private const uint FaintOutline = 0x60000000;
-    private const uint GuideOutline = 0x38000000;
 
     private readonly Plugin plugin;
 
@@ -156,8 +154,6 @@ internal sealed partial class ActInput
         var config = plugin.Configuration;
         if (!KeepOn && !config.Enabled)
             return "Entwine is off. Switch it on first.";
-        if (!KeepOn && !config.ActsEnabled)
-            return "Pet and hold is off. Switch it on in the Touch tab.";
 
         KeepOn = !KeepOn;
         return null;
@@ -170,7 +166,7 @@ internal sealed partial class ActInput
     private int Mode()
     {
         var config = plugin.Configuration;
-        if (!config.Enabled || !config.ActsEnabled || plugin.Placer.Active || Plugin.Condition[ConditionFlag.InCombat] || Typing())
+        if (!config.Enabled || plugin.Placer.Active || Plugin.Condition[ConditionFlag.InCombat] || Typing())
             return 0;
 
         var io = ImGui.GetIO();
@@ -600,7 +596,12 @@ internal sealed partial class ActInput
         {
             var right = button == ImGuiMouseButton.Right;
             var (wanted, other) = right ? (rightHand, leftHand) : (leftHand, rightHand);
-            if (wanted == null || (other != null && (!Gets(wanted, body, over.Spot, over.World, 1f) || FarSide(wanted, body, over.Spot)) && Gets(other, body, over.Spot, over.World, 1f) && !FarSide(other, body, over.Spot)))
+
+            // The other hand where the one asked for does not get there, or gets there only by folding its arm too far (too near its own shoulder):
+            // then its body leans away instead, if the other does not fit either (LinkEngine.TooNear).
+            bool GetsThere(HandState hand) => Gets(hand, body, over.Spot, over.World, 1f) && !FarSide(hand, body, over.Spot);
+            bool Fits(HandState hand) => GetsThere(hand) && (body.Own || !LinkEngine.TooNear(hand, over.World));
+            if (wanted == null || (other != null && ((!GetsThere(wanted) && GetsThere(other)) || (!Fits(wanted) && Fits(other)))))
                 right = !right;
             started.Hands.Add(new Doing(right, ++serial, false));
         }

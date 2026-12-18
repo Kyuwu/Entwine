@@ -92,10 +92,10 @@ internal static class TreeTests
         t.Check("arm: a bone with nothing above it is no hand", !tree.ArmFor(tree.Find("n_root"), out _, out _, out _) && !tree.ArmFor(tree.Find("n_hara"), out _, out _, out _));
 
         t.Check("repeat: the face skeleton's copy of the head is recognised", tree.IsRepeat(tree.Count - 2) && !tree.IsRepeat(tree.Find("j_kao")) && tree[tree.Find("j_kao")].Partial == 0);
-        t.Check("groups", BoneTree.Classify("iv_omanko", 0) == BoneGroup.Ivcs && BoneTree.Classify("ya_shiri_phys_l", 0) == BoneGroup.Ivcs
-                          && BoneTree.Classify("j_te_r", 0) == BoneGroup.Body && BoneTree.Classify("j_ko_a_l", 0) == BoneGroup.Body && BoneTree.Classify("n_sippo_c", 0) == BoneGroup.Body
-                          && BoneTree.Classify("j_f_face", 1) == BoneGroup.Face && BoneTree.Classify("j_kami_a", 2) == BoneGroup.Hair
-                          && BoneTree.Classify("j_sk_b_c_l", 0) == BoneGroup.Other && BoneTree.Classify("n_buki_r", 0) == BoneGroup.Other && BoneTree.Classify("j_kosode", 0) == BoneGroup.Other);
+        t.Check("groups", BoneTree.Classify("iv_omanko") == BoneGroup.Ivcs && BoneTree.Classify("ya_shiri_phys_l") == BoneGroup.Ivcs
+                          && BoneTree.Classify("j_te_r") == BoneGroup.Body && BoneTree.Classify("j_ko_a_l") == BoneGroup.Body && BoneTree.Classify("n_sippo_c") == BoneGroup.Body
+                          && BoneTree.Classify("j_f_face") == BoneGroup.Face && BoneTree.Classify("j_kami_a") == BoneGroup.Hair
+                          && BoneTree.Classify("j_sk_b_c_l") == BoneGroup.Other && BoneTree.Classify("n_buki_r") == BoneGroup.Other && BoneTree.Classify("j_kosode") == BoneGroup.Other);
 
         var setup = CharacterSetup.CreateDefault("Someone");
         t.Check("templates: a new setup has the five everyday parts, switched on", PartTemplates.All.Count == 8 && PartTemplates.All.Where(p => p.OnByDefault).Count() == 5

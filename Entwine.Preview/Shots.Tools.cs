@@ -33,11 +33,12 @@ internal static partial class Shots
         (toolsPassed, toolsFailed) = (0, 0);
         ToolsMenuShots();
         ToolsMenuClicks();
+        ToolsMenuCum();
         ToolsMenuStatus();
         ToolsMenuSizes();
         ToolsCardShots();
         ToolsCardChecks();
-        Console.WriteLine($"sync and line up, the menu and the Touch card: {toolsPassed} passed, {toolsFailed} failed");
+        Console.WriteLine($"sync and line up, the menu and the Overview cards: {toolsPassed} passed, {toolsFailed} failed");
         return toolsFailed;
     }
 
@@ -116,10 +117,35 @@ internal static partial class Shots
             notKnown.LineUp.Maybe && notKnown.LineUp.Reach().Length == 0 && notKnown.LineUp.ButtonTip().EndsWith("\n" + ToolsView.ReachMaybe, StringComparison.Ordinal)
             && notKnown.SyncTip.EndsWith("\n" + ToolsView.ReachMaybe, StringComparison.Ordinal));
 
+        var neither = ToolsMoment(t =>
+        {
+            (t.MaySync, t.SyncTip) = (false, "You need a looping emote or pose.");
+            (t.LineUp.May, t.LineUp.WhyNot) = (false, "Both of you need to be drawn.");
+        });
+        var neitherMenu = new IntimateWindow(neither, () => true) { WindowName = "Entwine intimate###tools-neither" };
+        var withBoth = new IntimateWindow(ToolsMoment(_ => { }), () => true) { WindowName = "Entwine intimate###tools-with-both" };
+        var neitherSize = DrawOnce(neitherMenu, menuAt, size, 1f);
+        var bothSize = DrawOnce(withBoth, menuAt, size, 1f);
+        Compose("intimate-menu-tools-14-neither-works", size, 1f, null, new Placed(neitherMenu, menuAt, Look: Palette.Intimate));
+        ToolsCheck($"menu: neither Sync nor Line up works: no buttons, one grey line (\"{neitherMenu.ToolsWhyShown}\"), and the menu is as high as with them ({neitherSize.Y:F0}, {bothSize.Y:F0})",
+            neitherMenu.SyncAt == Vector2.Zero && neitherMenu.LineUpAt == Vector2.Zero && neitherMenu.ToolsWhyShown == IntimateWindow.NoLoopWords && MathF.Abs(neitherSize.Y - bothSize.Y) < 0.5f
+            && withBoth.ToolsWhyShown.Length == 0 && withBoth.SyncAt != Vector2.Zero);
+
+        var climaxOff = ToolsMoment(t =>
+        {
+            (t.MaySync, t.SyncTip) = (false, "Not during the climax.");
+            (t.LineUp.May, t.LineUp.WhyNot) = (false, "Not during the climax.");
+        }, run => run.Press(IntimateButton.Faster).To(IntimatePhase.Climax).Wait(1f));
+        var climaxMenu = new IntimateWindow(climaxOff, () => true) { WindowName = "Entwine intimate###tools-climax-off" };
+        DrawOnce(climaxMenu, menuAt, size, 1f);
+        Compose("intimate-menu-tools-15-climax-hidden", size, 1f, null, new Placed(climaxMenu, menuAt, Look: Palette.Intimate));
+        ToolsCheck($"menu: during the climax with Line up off, the grey line says when they are back (\"{climaxMenu.ToolsWhyShown}\"); with Line up on the row stays (shot 10)",
+            climaxMenu.ToolsWhyShown == "Sync and Line up are back after the climax." && climaxMenu.SyncAt == Vector2.Zero);
+
         var large = ToolsMoment(t => (t.LineUp.On, t.LineUp.Offset, t.NudgesOpen) = (true, Nudged, true));
         Compose("intimate-menu-tools-12-large", size * 1.5f, 1.5f, null, new Placed(new IntimateWindow(large, () => true) { WindowName = "Entwine intimate###tools-large" }, menuAt * 1.5f, Look: Palette.Intimate));
 
-        var cell = new Vector2(360, 560);
+        var cell = new Vector2(360, 600);
         var sheet = new Placed[shots.Length];
         for (var i = 0; i < shots.Length; i++)
             sheet[i] = new Placed(new IntimateWindow(shots[i].View, () => true) { WindowName = $"Entwine intimate###tools-sheet-{i}" }, new Vector2(20 + (i % 4) * cell.X, 44 + (i / 4) * cell.Y), Look: Palette.Intimate);
@@ -419,7 +445,7 @@ internal static partial class Shots
         run.Wait(0.1f);
         run.PickSocket(SocketPick.Anus);
         var socket = Shown(() => { });
-        ToolsCheck($"status: a socket press of a moment ago comes before a press of Sync (\"{socket}\")", socket == "Anus is out of reach.");
+        ToolsCheck($"status: a socket press of a moment ago comes before a press of Sync (\"{socket}\")", socket == "Anus is out of reach. Try another emote, or Line up.");
 
         run.Sockets = BothInReach;
         run.Wait(5f);
@@ -464,23 +490,24 @@ internal static partial class Shots
         var plain = SizeOf(ToolsMoment(_ => { }, sockets: new PickSockets()));
 
         string Say(Vector2 size) => FormattableString.Invariant($"{size.X:0} by {size.Y:0}");
-        ToolsCheck($"menu: the one entered (the name of the socket on a row of its own), nudges closed: {Say(receiver)}, within 340 by 380", receiver.X <= 340f && receiver.Y <= 380f);
-        ToolsCheck($"menu: the giver, nudges closed: {Say(giver)}, within 340 by 380", giver.X <= 340f && giver.Y <= 380f);
-        ToolsCheck($"menu: the giver, nudges open: {Say(open)}, within 340 by 530", open.X <= 340f && open.Y <= 530f);
-        ToolsCheck($"menu: no row of sockets: {Say(plain)}, within 340 by 340", plain.X <= 340f && plain.Y <= 340f);
+        // The role line under the header ("Giver: you · Receiver: Mira") costs one line: each height is that much more than before it.
+        ToolsCheck($"menu: the one entered (the row of sockets, as the giver has it), nudges closed: {Say(receiver)}, within 340 by 410", receiver.X <= 340f && receiver.Y <= 410f && MathF.Abs(receiver.Y - giver.Y) < 0.5f);
+        ToolsCheck($"menu: the giver, nudges closed: {Say(giver)}, within 340 by 410", giver.X <= 340f && giver.Y <= 410f);
+        ToolsCheck($"menu: the giver, nudges open: {Say(open)}, within 340 by 560", open.X <= 340f && open.Y <= 560f);
+        ToolsCheck($"menu: no row of sockets: {Say(plain)}, within 340 by 370", plain.X <= 340f && plain.Y <= 370f);
 
-        ToolsCheck($"menu: a long name and the largest nudges fit: {Say(longName)}, as wide as ever", longName.X <= 300f + 28f + 0.5f && longName.Y <= 530f);
-        ToolsCheck($"menu: at 150 % it fits as well: {Say(large)}, within {(300f + 28f) * 1.5f:0} wide and {530f * 1.5f:0} high", large.X <= (300f + 28f) * 1.5f + 0.5f && large.Y <= 530f * 1.5f);
+        ToolsCheck($"menu: a long name and the largest nudges fit: {Say(longName)}, as wide as ever", longName.X <= 300f + 28f + 0.5f && longName.Y <= 560f);
+        ToolsCheck($"menu: at 150 % it fits as well: {Say(large)}, within {(300f + 28f) * 1.5f:0} wide and {560f * 1.5f:0} high", large.X <= (300f + 28f) * 1.5f + 0.5f && large.Y <= 560f * 1.5f);
     }
 
     private const string LongPartner = "Maximiliana Starweaver-Longfellow";
 
-    /// <summary> A Touch card with the In step row drawing <paramref name="fill"/>'s view. </summary>
+    /// <summary> The Overview tab with Juno's card drawing <paramref name="fill"/>'s view in its Sync and Line up row. </summary>
     private static (FakeGame Game, MainWindow Window, ToolsView Tools) InStepScene(Action<ToolsView> fill)
     {
         var game = TouchScene();
         var main = new MainWindow(game.Plugin);
-        main.Show(MainWindow.Tab.Touch);
+        main.Show(MainWindow.Tab.Overview);
         var tools = new ToolsView();
         fill(tools);
         return (game, main, tools);
@@ -490,7 +517,6 @@ internal static partial class Shots
     {
         var states = new (string Name, Action<ToolsView> Fill, float Height)[]
         {
-            ("nobody", t => (t.SyncTip, t.LineUp.WhyNot) = ("Nobody within 3 m.", "Nobody within 3 m."), 560f),
             ("someone", t => Ready(t, Juno), 560f),
             ("synced", t =>
             {
@@ -509,7 +535,7 @@ internal static partial class Shots
             }, 600f),
             ("companion", t =>
             {
-                Ready(t, Lina, companion: true);
+                Ready(t, Juno, companion: true);
                 (t.LineUp.On, t.NudgesOpen) = (true, true);
             }, 760f),
             ("long-name", t =>
@@ -540,13 +566,13 @@ internal static partial class Shots
             {
                 var (_, main, tools) = InStepScene(fill);
                 PartsEditor.ToolsFor = _ => tools;
-                Shoot($"touchcard-instep-everyday-100-{name}", main, new Vector2(470, height));
+                Shoot($"overview-tools-everyday-100-{name}", main, new Vector2(470, height));
                 if (name is "lined-up-open" or "long-name" or "someone" or "partner-synced")
-                    Shoot($"touchcard-instep-everyday-150-{name}", main, new Vector2(470, height) * 1.5f, 1.5f);
+                    Shoot($"overview-tools-everyday-150-{name}", main, new Vector2(470, height) * 1.5f, 1.5f);
                 if (name is "lined-up-open" or "synced")
                 {
                     Theme.Snap(Palette.Intimate);
-                    Shoot($"touchcard-instep-intimate-100-{name}", main, new Vector2(470, height));
+                    Shoot($"overview-tools-intimate-100-{name}", main, new Vector2(470, height));
                     Theme.Snap(Palette.Entwine);
                 }
             }
@@ -554,15 +580,10 @@ internal static partial class Shots
             var (offGame, offMain, offTools) = InStepScene(t => Ready(t, Juno));
             offGame.Config.Enabled = false;
             PartsEditor.ToolsFor = _ => offTools;
-            Shoot("touchcard-instep-everyday-100-entwine-off", offMain, new Vector2(470, 560));
+            Shoot("overview-tools-everyday-100-entwine-off", offMain, new Vector2(470, 560));
             offGame.Config.Enabled = true;
 
             var others = TouchScene();
-            others.Config.DebugSetups = true;
-            others.Config.SetPrefersOwn(Juno, true);
-            others.Config.SetupFor(Juno);
-            others.Assign();
-            others.Play(30);
             var asked = new List<string?>();
             var theirs = new ToolsView();
             Ready(theirs, Juno);
@@ -571,12 +592,29 @@ internal static partial class Shots
                 asked.Add(card);
                 return theirs;
             };
-            Shoot("touchcard-instep-everyday-100-others", Editing(others.Plugin, Juno, MainWindow.Tab.Touch), new Vector2(470, 1150));
+            var overview = new MainWindow(others.Plugin);
+            overview.Show(MainWindow.Tab.Overview);
+            Shoot("overview-tools-everyday-100-asks", overview, new Vector2(470, 560));
             var settings = new SettingsWindow(others.Plugin);
-            ToolsCheck($"card: on another character's card the row asks for that character ({string.Join(", ", asked.Distinct().Select(a => a ?? "own card"))})", asked.Count > 0 && asked.All(a => a == Juno));
+            ToolsCheck($"card: each person card asks for the one it shows, never for the user ({string.Join(", ", asked.Distinct().Select(a => a ?? "own card"))})", asked.Count > 0 && asked.All(a => a == Juno));
 
             SetPage(settings, SettingsWindow.Page.About, Juno);
             Shoot("settings-about-in-chat", settings, new Vector2(800, 1500));
+            var listed = SettingsWindow.CommandsSeen.Select(row => row.Command).ToList();
+            string[] wanted = ["/entwine", "/entwine companion Name", "/entwine dismiss", "/entwine touch", "/entwine speed 70", "/entwine lineup reset"];
+            string[] adult = ["/entwine role give", "/entwine cum", "/entwine cum push", "/entwine clean", "/entwine clean all", "/entwine toys stop"];
+            ToolsCheck($"About lists the commands{(others.Config.AdultContent ? ", the adult ones too" : string.Empty)}, each once, and summon no more beside companion ({string.Join(", ", listed)})",
+                wanted.All(listed.Contains) && (!others.Config.AdultContent || adult.All(listed.Contains)) && listed.Distinct().Count() == listed.Count && !listed.Any(c => c.Contains("summon", StringComparison.Ordinal)));
+            var crowded = SettingsWindow.CommandsSeen.Where(row => row.WordsMin.Y < row.CommandMax.Y - 0.5f && row.WordsMin.X < row.CommandMax.X + 6f).Select(row => row.Command).ToList();
+            ToolsCheck($"About: no command runs into its words ({string.Join(", ", crowded)})", crowded.Count == 0 && SettingsWindow.CommandsSeen.Count == listed.Count);
+            var adultWas = others.Config.AdultContent;
+            others.Config.AdultContent = true;
+            Shoot("settings-about-in-chat-adult", settings, new Vector2(800, 1700));
+            listed = SettingsWindow.CommandsSeen.Select(row => row.Command).ToList();
+            ToolsCheck($"About with adult content: cum, push out, clean and toys stop are listed ({string.Join(", ", listed)})", adult.All(listed.Contains));
+            crowded = SettingsWindow.CommandsSeen.Where(row => row.WordsMin.Y < row.CommandMax.Y - 0.5f && row.WordsMin.X < row.CommandMax.X + 6f).Select(row => row.Command).ToList();
+            ToolsCheck($"About with adult content: no command runs into its words ({string.Join(", ", crowded)})", crowded.Count == 0);
+            others.Config.AdultContent = adultWas;
         }
         finally
         {
@@ -584,48 +622,58 @@ internal static partial class Shots
         }
     }
 
-    /// <summary> Draws a window a few frames and returns the rows of the card of the hands (but Touch myself) and its In step row as the last frame drew them. </summary>
-    private static (List<PartsEditor.TouchRowSeen> Rows, PartsEditor.InStepRowSeen InStep) CardSeen(ToolsRig rig)
+    /// <summary> Draws a window a few frames and returns Juno's card on the Overview tab and its Sync and Line up row as the last frame drew them. </summary>
+    private static (MainWindow.OverviewSeen.CardSeen? Card, PartsEditor.InStepRowSeen InStep) CardSeen(ToolsRig rig)
     {
-        var rows = new List<PartsEditor.TouchRowSeen>();
+        var overview = new MainWindow.OverviewSeen();
         var seen = new PartsEditor.InStepRowSeen();
         try
         {
             rig.Frames(3);
-            PartsEditor.TouchRowsSeen = rows;
+            MainWindow.OverviewSeenNow = overview;
             PartsEditor.InStepSeen = seen;
             rig.Frames(1);
         }
         finally
         {
-            PartsEditor.TouchRowsSeen = null;
+            MainWindow.OverviewSeenNow = null;
             PartsEditor.InStepSeen = null;
         }
 
-        return (rows.Where(r => r.Label is not (PartsEditor.SelfRowLabel or PartsEditor.LimbRowLabel)).ToList(), seen);
+        return (overview.Cards.Find(card => card.Name == Juno), seen);
     }
+
+    /// <summary> The rows of a card but its Sync and Line up row, in a line, to compare. </summary>
+    private static string OtherRows(MainWindow.OverviewSeen.CardSeen? card)
+        => card == null ? "no card" : string.Join("; ", card.Rows.Where(r => r.Label != "Emotes").Select(r => $"{r.Label} \"{r.Status}\" {r.Button}"));
 
     private static void ToolsCardChecks()
     {
         try
         {
-            var rowsBefore = new Dictionary<float, List<PartsEditor.TouchRowSeen>>();
             foreach (var scale in new[] { 1f, 1.5f })
             {
                 var size = new Vector2(470, 1300) * scale;
                 var (_, nobodyMain, nobodyTools) = InStepScene(t => (t.SyncTip, t.LineUp.WhyNot) = ("Nobody within 3 m.", "Nobody within 3 m."));
                 PartsEditor.ToolsFor = _ => nobodyTools;
+                string before;
                 using (var rig = new ToolsRig(nobodyMain, size + new Vector2(40), new Vector2(20), size, scale, Palette.Entwine))
                 {
-                    var (rows, nobody) = CardSeen(rig);
-                    rowsBefore[scale] = rows;
-                    ToolsCheck($"card at {scale * 100f:0} %: nobody close says so, and both buttons are dim (\"{nobody.Status}\")",
-                        nobody is { Drawn: true, Status: "nobody close", SyncPressable: false, LineUpPressable: false, NudgesShown: false });
-                    var frame = Screen.FontSize * scale + 10f * scale;
-                    var switchWidth = 36f * scale;
-                    ToolsCheck($"card at {scale * 100f:0} %: Sync is in the column of the small buttons, Line up in the column of the switches (Sync {nobody.SyncX:F0}, Line up {nobody.LineUpX:F0}; buttons {string.Join("/", rows.Select(r => r.ButtonX.ToString("F0")))}, switches {rows[^1].SwitchX:F0})",
-                        rows.Count == 5 && rows.All(r => MathF.Abs(r.ButtonX - nobody.SyncX) < 0.5f)
-                        && nobody.LineUpX >= rows[^1].SwitchX - 0.5f && nobody.LineUpX + frame <= rows[^1].SwitchX + switchWidth + 0.5f);
+                    var (card, nobody) = CardSeen(rig);
+                    before = OtherRows(card);
+                    ToolsCheck($"card at {scale * 100f:0} %: while neither loops and nothing was pressed, the card has no Sync or Line up, and no line for them ({before})",
+                        card != null && !nobody.Drawn && !card.Tools && !card.Rows.Exists(r => r.Label == "Emotes"));
+                }
+
+                var (_, readyMain, readyTools) = InStepScene(t => Ready(t, Juno));
+                PartsEditor.ToolsFor = _ => readyTools;
+                using (var rig = new ToolsRig(readyMain, size + new Vector2(40), new Vector2(20), size, scale, Palette.Entwine))
+                {
+                    var (card, ready) = CardSeen(rig);
+                    var right = 20f + size.X - 14f * scale;
+                    ToolsCheck($"card at {scale * 100f:0} %: while one loops, Sync and Line up sit at the right of the card, Sync first, both inside it (Sync {ready.SyncX:F0}, Line up {ready.LineUpX:F0}, card ends {right:F0})",
+                        ready is { Drawn: true, SyncPressable: true, LineUpPressable: true } && ready.SyncX < ready.LineUpX && ready.LineUpAt.X < right && ready.SyncX > 20f + size.X * 0.5f);
+                    ToolsCheck($"card at {scale * 100f:0} %: the other rows are the same with the row there ({OtherRows(card)} | {before})", OtherRows(card) == before);
                 }
 
                 var (_, linedMain, linedTools) = InStepScene(t =>
@@ -636,12 +684,8 @@ internal static partial class Shots
                 PartsEditor.ToolsFor = _ => linedTools;
                 using (var rig = new ToolsRig(linedMain, size + new Vector2(40), new Vector2(20), size, scale, Palette.Entwine))
                 {
-                    var (rows, lined) = CardSeen(rig);
-                    var same = rows.Count == rowsBefore[scale].Count && rows.Zip(rowsBefore[scale]).All(p =>
-                        p.First.Label == p.Second.Label && p.First.Status == p.Second.Status && p.First.ButtonX == p.Second.ButtonX
-                        && p.First.SwitchX == p.Second.SwitchX && p.First.Lit == p.Second.Lit && p.First.Pressable == p.Second.Pressable && p.First.On == p.Second.On);
-                    static string Rows(List<PartsEditor.TouchRowSeen> seen) => string.Join("; ", seen.Select(r => $"{r.Label} \"{r.Status}\" {r.ButtonX:F1}/{r.SwitchX:F1} {(r.Lit ? "lit" : "-")} {(r.Pressable ? "can" : "-")} {(r.On ? "on" : "off")}"));
-                    ToolsCheck($"card at {scale * 100f:0} %: rows 1 to 5 are the same whatever the In step row shows ({Rows(rows)} | {Rows(rowsBefore[scale])})", same);
+                    var (card, lined) = CardSeen(rig);
+                    ToolsCheck($"card at {scale * 100f:0} %: the rows above are the same whatever the Sync and Line up row shows ({OtherRows(card)} | {before})", OtherRows(card) == before);
 
                     var right = 20f + size.X - 14f * scale;
                     var inside = lined.NudgeAt.All(p => p.X > 20f && p.X < right) && lined.ResetAt.X < right && lined.FoldAt.X < right && lined.FoldAt.X > lined.ResetAt.X;
@@ -725,17 +769,20 @@ internal static partial class Shots
                 rig.Click(row.SyncAt);
                 rig.Click(row.LineUpAt);
                 ToolsCheck($"card: with Entwine off both buttons are dim and do nothing, and the row says who it is for (\"{row.Status}\")",
-                    calls.Take().Length == 0 && !row.SyncPressable && !row.LineUpPressable && row.Status == "nearest within 3 m");
+                    calls.Take().Length == 0 && !row.SyncPressable && !row.LineUpPressable && row.Status == "with Juno");
                 tools.ToolNote = string.Empty;
                 game.Config.Enabled = true;
             }
 
             PartsEditor.ToolsFor = null;
-            var (_, realMain, _) = InStepScene(_ => { });
+            var (realGame, realMain, _) = InStepScene(_ => { });
             using (var rig = new ToolsRig(realMain, cardSize + new Vector2(40), new Vector2(20), cardSize, 1f, Palette.Entwine))
             {
+                var (_, still) = CardSeen(rig);
+                ToolsCheck($"card: through the plugin, with nobody looping, the row stays away (\"{still.Status}\")", !still.Drawn);
+                realGame.Deformer.Find(Juno)!.Looping = true;
                 var (_, real) = CardSeen(rig);
-                ToolsCheck($"card: through the plugin the row is drawn too (\"{real.Status}\")", real is { Drawn: true, Status: "with Juno" or "nobody close" });
+                ToolsCheck($"card: through the plugin the row comes once Juno loops (\"{real.Status}\")", real is { Drawn: true, Status: "with Juno" });
             }
         }
         finally

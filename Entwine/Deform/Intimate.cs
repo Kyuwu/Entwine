@@ -29,7 +29,7 @@ internal sealed partial class LinkEngine
         if (react.Knock < 0.01f)
             react.Knock = 0f;
 
-        var expression = Expressions.Find(member.Setup.Expression);
+        var expression = Expressions.During(member.Setup);
         var faceWant = !adult || member.InEmote || expression == null ? 0f
             : Math.Clamp(DeformMath.SmoothStep(0f, 0.8f, react.Entered) + 0.35f * react.Knock, 0f, 1f);
         SettleHeldFace(member, dt);
@@ -45,6 +45,7 @@ internal sealed partial class LinkEngine
 
         var pleasedWant = AutoReactions && member.Setup.Reacts && !member.NoAdult && !member.InEmote ? PleasedMost * MathF.Max(member.EarsFelt, member.TailFelt) : 0f;
         react.Pleased = DeformMath.Ease(react.Pleased, pleasedWant, ref react.PleasedVelocity, dt, member.InEmote ? MathF.Max(blendTime, ReactForEmote) : pleasedWant > react.Pleased ? FaceRise : FaceFall);
+        SettleCumEyes(member, AllowAdult && !member.NoAdult, dt);
 
         if (react.Face > 0.05f && !react.FaceNoted && expression != null)
         {
@@ -67,6 +68,60 @@ internal sealed partial class LinkEngine
         }
     }
 
+    /// <summary> How long an eye takes to shut when cum lands on it, and to open again. </summary>
+    private const float CumEyeShuts = 0.08f, CumEyeOpens = 0.7f;
+
+    /// <summary> An eye cum landed on shuts or squints at once, and opens again once its time is up. </summary>
+    private static void SettleCumEyes(Member member, bool adult, float dt)
+    {
+        var react = member.React;
+        for (var side = 0; side < 2; side++)
+        {
+            if (member.CumEyeFor[side] > 0f)
+            {
+                member.CumEyeFor[side] -= dt;
+                if (member.CumEyeFor[side] <= 0f)
+                    member.CumEye[side] = member.CumEyeFor[side] = 0f;
+            }
+
+            var want = adult ? Math.Clamp(member.CumEye[side], 0f, 1f) : 0f;
+            ref var shown = ref react.CumEyeShown[side];
+            shown = DeformMath.Ease(shown, want, ref react.CumEyeVelocity[side], dt, want > shown ? CumEyeShuts : CumEyeOpens);
+            if (want <= 0f && shown < 1e-3f)
+                shown = react.CumEyeVelocity[side] = 0f;
+        }
+    }
+
+    /// <summary> An eye shut for cum on it: its upper lid down, its lower lid up, its brow down a little. </summary>
+    private static readonly FaceMove[][] CumEyeMoves =
+    [
+        [new("j_f_mabup_01_l", new Vector3(0f, -0.0038f, 0f)), new("j_f_mabdn_01_l", new Vector3(0f, 0.0014f, 0f)), new("j_f_mayu_l", new Vector3(0f, -0.0010f, 0f))],
+        [new("j_f_mabup_01_r", new Vector3(0f, -0.0038f, 0f)), new("j_f_mabdn_01_r", new Vector3(0f, 0.0014f, 0f)), new("j_f_mayu_r", new Vector3(0f, -0.0010f, 0f))],
+    ];
+
+    /// <summary> How far down an upper lid goes to shut its eye, in metres. </summary>
+    private const float CumEyeLid = 0.0038f;
+
+    /// <summary> How far an expression shown at <paramref name="level"/> brings each upper lid down (adds to <paramref name="left"/> and <paramref name="right"/>). </summary>
+    private static void LidsDown(Expression expression, float level, ref float left, ref float right)
+    {
+        foreach (var move in expression.Moves)
+        {
+            if (!move.Bone.StartsWith("j_f_mabup_01_", StringComparison.Ordinal) || move.Move.Y >= 0f)
+                continue;
+
+            var down = -move.Move.Y * level;
+            var side = move.Bone[^1];
+            if (side is '}' or 'l')
+                left += down;
+            if (side is '}' or 'r')
+                right += down;
+        }
+    }
+
+    /// <summary> True while an eye is shut for cum on it, at all. </summary>
+    private static bool CumEyesShow(Member member) => member.React.CumEyeShown[0] > 1e-4f || member.React.CumEyeShown[1] > 1e-4f;
+
     /// <summary> How long the face a character keeps on takes to come and to go. </summary>
     private const float HeldRise = 0.35f, HeldFall = 0.3f;
 
@@ -74,7 +129,7 @@ internal sealed partial class LinkEngine
     private void SettleHeldFace(Member member, float dt)
     {
         var react = member.React;
-        var asked = stepOn ? Expressions.Find(member.Setup.HeldFace) : null;
+        var asked = stepOn && member.Setup.Faces ? Expressions.Find(member.Setup.HeldFace) : null;
         if (asked is { Adult: true } && (!AllowAdult || member.NoAdult))
             asked = null;
 
@@ -101,24 +156,48 @@ internal sealed partial class LinkEngine
 
         var mouth = 1f - MouthShown(member);
         var entered = Math.Clamp(member.React.Face, 0f, 1f);
+        var (lidL, lidR) = (0f, 0f);
         var kept = member.React.Held * (1f - peak) * (1f - entered);
         if (kept > 1e-4f && Expressions.Find(member.React.HeldShown) is { } held)
+        {
             moved |= WriteExpression(editor, face, held, kept, mouth);
+            LidsDown(held, kept, ref lidL, ref lidR);
+        }
 
         var strength = Math.Clamp(member.Setup.ExpressionStrength, 0f, CharacterSetup.MaxFaceStrength);
-        if (Expressions.Find(member.Setup.Expression) is { } expression && member.React.Face * strength * (1f - peak) > 1e-4f)
+        if (Expressions.During(member.Setup) is { } expression && member.React.Face * strength * (1f - peak) > 1e-4f)
+        {
             moved |= WriteExpression(editor, face, expression, member.React.Face * strength * (1f - peak), mouth);
+            LidsDown(expression, member.React.Face * strength * (1f - peak), ref lidL, ref lidR);
+        }
 
         var pleased = member.React.Pleased * (1f - peak) * (1f - entered) * (1f - Math.Clamp(member.React.Held, 0f, 1f));
         if (pleased > 1e-4f && Expressions.Find(Expressions.Pleased) is { } smile)
+        {
             moved |= WriteExpression(editor, face, smile, pleased, mouth);
+            LidsDown(smile, pleased, ref lidL, ref lidR);
+        }
 
         if (peak > 1e-4f)
         {
             var busy = false;
             foreach (var socket in member.Sockets)
                 busy |= socket.Setup.Template == PartTemplates.Mouth && socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f;
-            moved |= WriteExpression(editor, face, member.React.PeakGives ? Expressions.PeakGiving : Expressions.PeakTaking, peak, busy ? 0f : mouth);
+            var climax = member.React.PeakGives ? Expressions.PeakGiving : Expressions.PeakTaking;
+            moved |= WriteExpression(editor, face, climax, peak, busy ? 0f : mouth);
+            LidsDown(climax, peak, ref lidL, ref lidR);
+        }
+
+        // An eye cum landed on: shut only as far as the faces above have not shut it already, so the lid never goes past shut.
+        for (var side = 0; side < 2; side++)
+        {
+            var left = Math.Clamp(1f - (side == 0 ? lidL : lidR) / CumEyeLid, 0f, 1f);
+            var shut = member.React.CumEyeShown[side] * left;
+            if (shut <= 1e-4f)
+                continue;
+
+            foreach (var move in CumEyeMoves[side])
+                moved |= FaceBone(editor, face, move.Bone, move, shut, side == 0 ? 1f : -1f);
         }
 
         return moved;

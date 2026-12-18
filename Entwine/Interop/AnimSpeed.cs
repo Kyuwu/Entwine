@@ -319,7 +319,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
                 quietFrames = 0;
                 if (!may)
                 {
-                    left = Release("given back (a switch is off)");
+                    left = Release("given back: a switch is off,");
                 }
                 else
                 {
@@ -371,7 +371,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         if (target.ObjectIndex < 0)
             return PaceWho.Nobody;
 
-        var paced = target.Loops && !target.OneOff;
+        var paced = target.Paced;
         var place = target.Character;
         if (place == 0 || !Speeds.Knows(place, out var mark))
             return new PaceWho(0, target.ObjectIndex, target.GameObjectId, 0, paced);
@@ -386,14 +386,17 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
     }
 
     /// <summary> Every speed goes back exactly as the game had it, and the hook comes out of the game. </summary>
-    public void GiveBack()
+    public void GiveBack() => GiveBack(string.Empty);
+
+    /// <summary> The same, with why for the log. </summary>
+    public void GiveBack(string why)
     {
         try
         {
             string? left;
             lock (sync)
             {
-                left = Release(disposed ? "given back as Entwine unloads" : "given back");
+                left = Release(disposed ? "given back as Entwine unloads" : why.Length > 0 ? $"given back: {why}," : "given back");
 
                 TryAgain();
             }
@@ -515,9 +518,9 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
 
                     quietFrames++;
                     if (quietFrames > QuietAfter)
-                        left = Release("given back (no frame asked for it any more)");
+                        left = Release("given back: no frame asked for it any more,");
                     else if (!may)
-                        left = Release("given back (a switch is off)");
+                        left = Release("given back: a switch is off,");
                 }
             }
 

@@ -23,23 +23,40 @@ internal sealed class IntimatePanel
     /// <summary> What the first card said the mode was doing when it was last drawn, for the checks. </summary>
     internal static string StatusSeen { get; private set; } = string.Empty;
 
-    /// <summary> The label of the button that opens the menu, for the checks. </summary>
-    internal const string OpenMenuLabel = "Open the menu";
+    /// <summary> The label of the button that shows the menu, for the checks. </summary>
+    internal const string OpenMenuLabel = "Show the menu";
+
+    /// <summary> Whether the first card had the button that shows the menu when it was last drawn: only while the mode is going on. For the checks. </summary>
+    internal static bool MenuButtonSeen { get; private set; }
+
+    /// <summary> Whether the first card had Start again when it was last drawn: only after a round was ended while something is still in. For the checks. </summary>
+    internal static bool StartAgainSeen { get; private set; }
+
+    /// <summary> The button after the reason nothing goes in, as last drawn ("Change mine", "Change"); empty while there was none. For the checks. </summary>
+    internal static string WhyButtonSeen { get; private set; } = string.Empty;
+
+    /// <summary> What the card says after a round was ended, until nothing is in. </summary>
+    internal const string RoundEnded = "Round ended. It starts again once you pull out.", StartAgainLabel = "Start again";
+
+    /// <summary> The row of the switch between the full menu and the strip, for the checks. </summary>
+    internal const string CompactRow = "Compact menu";
 
     /// <summary> The picker for the user's own sound files, while it is open: drawn with the window, after everything else. </summary>
     public void DrawDialogs() => soundPicker.Draw();
 
-    /// <summary> The first card: the mode's switch, what it is doing, the button that opens its menu, and who and what it reaches. </summary>
-    public void DrawMode()
+    /// <summary> The first card: the intimate mode switch, what it is doing or why nothing goes in, and Show the menu.
+    /// Returns true when the button after the reason was pressed. </summary>
+    public bool DrawMode(string why, string? whyButton = null, string? whyTip = null)
     {
+        var pressed = false;
         var on = Config.IntimateMode;
         if (!Ui.BeginCard("intimate-mode", on ? Theme.Pink : null, "intimate-mode"))
         {
             Ui.EndCard();
-            return;
+            return false;
         }
 
-        if (Ui.CardTitle(FontAwesomeIcon.Fire, "Intimate mode", "Starts by itself once a penis goes in. A small menu then sets the pace and the climax, for both of you.", ref on))
+        if (Ui.CardTitle(FontAwesomeIcon.Fire, "Intimate mode", "Starts by itself once something goes in. A small menu then sets the pace and the climax, for both of you.", ref on))
         {
             Config.IntimateMode = on;
             Config.Save();
@@ -47,65 +64,251 @@ internal sealed class IntimatePanel
 
         Ui.RowLine();
 
-        var (running, with) = on && plugin.Intimate is { } service ? service.Status : (false, string.Empty);
-        ImGui.BeginDisabled(!running);
-        if (Ui.Button(OpenMenuLabel, FontAwesomeIcon.ExternalLinkAlt,
-                tooltip: running ? "Shows the menu with the pace and the climax." : on ? "The menu opens once intimate mode is going on." : "Intimate mode is off."))
-            plugin.Intimate?.OpenMenu();
-        ImGui.EndDisabled();
-        ImGui.SameLine(0f, 8f * S);
-        ImGui.AlignTextToFramePadding();
-        StatusSeen = !on
-            ? "Off."
-            : running ? (with.Length > 0 ? $"Going on with {with}." : "Going on.") : "Waiting: it starts once a penis goes in.";
-        ImGui.TextColored(running ? Theme.Pink : Theme.Faint, StatusSeen);
+        var (running, with, left) = on && plugin.Intimate is { } service ? service.Status : (false, string.Empty, false);
+        MenuButtonSeen = running;
+        StartAgainSeen = false;
+        WhyButtonSeen = string.Empty;
+        if (running)
+        {
+            if (Ui.Button(OpenMenuLabel, FontAwesomeIcon.ExternalLinkAlt, tooltip: "Shows the menu with the pace and the climax."))
+                plugin.Intimate?.OpenMenu();
+            ImGui.SameLine(0f, 8f * S);
+        }
+
+        if (left)
+        {
+            // Ended while something is still in: it waits until it is out, or for Start again.
+            StartAgainSeen = true;
+            if (Ui.Button(StartAgainLabel, FontAwesomeIcon.Redo, tooltip: "Starts the round again now, at the usual pace. /entwine intimate does too."))
+                plugin.Intimate?.OpenMenu();
+            ImGui.SameLine(0f, 8f * S);
+            ImGui.AlignTextToFramePadding();
+            StatusSeen = RoundEnded;
+            Ui.Wrapped(RoundEnded, Theme.Muted);
+        }
+        else if (!running && on && why.Length > 0)
+        {
+            StatusSeen = why;
+            if (whyButton != null)
+            {
+                var right = ImGui.GetContentRegionMax().X;
+                var width = Ui.ButtonWidth(whyButton);
+                ImGui.PushTextWrapPos(right - width - 8f * S);
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Warn, why);
+                ImGui.PopTextWrapPos();
+                ImGui.SameLine(right - width);
+                pressed = Ui.Button(whyButton, tooltip: whyTip);
+                WhyButtonSeen = whyButton;
+            }
+            else
+            {
+                Ui.Wrapped(why, Theme.Warn);
+            }
+        }
+        else
+        {
+            ImGui.AlignTextToFramePadding();
+            StatusSeen = !on ? "Off."
+                : running ? (with.Length > 0 ? goingWith.Get(0, with, string.Empty, static (a, _) => $"Going on with {a}.") : "Going on.")
+                : "Waiting: it starts once something goes in.";
+            ImGui.TextColored(running ? Theme.Pink : Theme.Faint, StatusSeen);
+        }
+
+        Ui.EndCard();
+        return pressed;
+    }
+
+    private readonly Phrases goingWith = new();
+
+    /// <summary> The card for cum: its switch, how it looks and cleaning up. Off, all but the switch is grey. </summary>
+    public void DrawCum()
+    {
+        var cum = Config.CumEnabled;
+        if (!Ui.BeginCard("intimate-cum", cum ? Theme.Pink : null, "intimate-cum"))
+        {
+            Ui.EndCard();
+            return;
+        }
+
+        if (Ui.CardTitle(FontAwesomeIcon.Tint, "Cum", CumHelp, ref cum))
+        {
+            Config.CumEnabled = cum;
+            Config.Save();
+        }
 
         Ui.RowLine();
-        ImGui.BeginDisabled(!on);
-        var share = Config.IntimateShare;
-        if (Ui.SwitchRow("Share with my partner",
-                "With a pair made in Entwine, what you press goes to them and what they press comes to you. Off: only your screen.",
-                ref share))
+        ImGui.BeginDisabled(!cum);
+        var colour = Config.CumColour;
+        if (Ui.ColourRow("Colour", "Right click: back to the usual off-white.", ref colour, Cum.CumLook.UsualColour))
         {
-            Config.IntimateShare = share;
+            Config.CumColour = colour;
             Config.Save();
         }
 
-        var look = Config.IntimateLook;
-        if (Ui.SwitchRow("Wine red and gold look", "Entwine's windows turn wine red and gold while intimate mode is on. Off: they stay pink and blue.", ref look))
+        var amount = Config.CumAmount * 100f;
+        if (Ui.SliderRow("Amount", "How much comes out with each pulse, and how far it flies.", ref amount, 0f, 100f, "%.0f %%", Cum.CumLook.UsualAmount * 100f, out var amountDone))
+            Config.CumAmount = Math.Clamp(amount / 100f, 0f, 1f);
+        if (amountDone)
+            Config.Save();
+
+        var thick = Config.CumThickness * 100f;
+        if (Ui.SliderRow("Thickness", "How thick the ropes and drops are.", ref thick, 0f, 100f, "%.0f %%", Cum.CumLook.UsualThickness * 100f, out var thickDone))
+            Config.CumThickness = Math.Clamp(thick / 100f, 0f, 1f);
+        if (thickDone)
+            Config.Save();
+
+        var stays = Config.CumStays;
+        if (Ui.ChoiceRow("Stays", "How long it stays once it has landed. Clean up takes it away at once.", ref stays, Cum.CumLook.StaysLabels))
         {
-            Config.IntimateLook = look;
+            Config.CumStays = Math.Clamp(stays, 0, Cum.CumLook.StaysMost);
             Config.Save();
         }
 
+        Ui.RowLine();
+        if (Ui.Button("Clean up", FontAwesomeIcon.Broom, tooltip: "Takes the cum off you, on your pairs' screens too. Also /entwine clean."))
+            plugin.Cum?.Clean(all: false);
+        ImGui.SameLine(0f, 6f * S);
+        if (Ui.Button("Clean everyone", FontAwesomeIcon.Broom, tooltip: "Takes away all cum on your screen, whoever's it is. Also /entwine clean all."))
+            plugin.Cum?.Clean(all: true);
+        ImGui.SameLine(0f, 8f * S);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Faint, cum ? plugin.Cum?.Status ?? string.Empty : string.Empty);
         ImGui.EndDisabled();
         Ui.EndCard();
     }
 
-    /// <summary> The second card: the pace and the climax, with what the user's own body (<paramref name="name"/>) shows of the climax. </summary>
-    public void DrawPace(PartsEditor parts, string? name)
+    /// <summary> What the Cum card says it does. </summary>
+    internal const string CumHelp = "Cum at the climax, or with Cum on the menu. Lands on bodies close by and drips. Pairs see it too. Needs Penumbra.";
+
+    /// <summary> The Sounds card: its switch, the volume, and a switch for each kind of sound. How loud each is, your own files and the rest are under More. </summary>
+    public void DrawSounds()
     {
-        if (Ui.BeginCard("intimate-pace"))
+        var on = Config.IntimateMode;
+        if (GuideMarks.TakeScroll("intimate-sounds"))
+            ImGui.SetScrollY(MathF.Max(0f, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
+        if (!Ui.BeginCard("intimate-sounds", null, "intimate-sounds"))
         {
-            Ui.CardTitle(FontAwesomeIcon.Heartbeat, "Pace and climax", "How a round goes and how it ends. The buttons on the menu set the pace.");
+            Ui.EndCard();
+            return;
+        }
+
+        ImGui.BeginDisabled(!on);
+        var sounds = Config.IntimateSounds;
+        if (Ui.CardTitle(FontAwesomeIcon.VolumeUp, "Sounds",
+                "Strokes, the mouth and the climax, by how fast and how wet it is. Only you hear them. The speaker button on the menu switches them too.",
+                ref sounds))
+        {
+            Config.IntimateSounds = sounds;
+            Config.Save();
+        }
+
+        Ui.RowLine();
+        ImGui.BeginDisabled(!sounds);
+        var loud = Config.IntimateVolume * 100f;
+        if (Ui.SliderRow("Volume", "On top of the game's own sound effect volume. Muted where the game is.", ref loud, 0f, 100f, "%.0f %%", Configuration.Defaults.IntimateVolume * 100f, out var loudDone))
+            Config.IntimateVolume = Math.Clamp(loud / 100f, 0f, 1f);
+        if (loudDone)
+            Config.Save();
+
+        SoundSwitch(SoundKind.Plap, "Plap sounds", "A hit at the deepest point of each stroke.");
+        SoundSwitch(null, "Slides", "A slide each way of a stroke, and a sound going in and coming out.");
+        SoundSwitch(SoundKind.Mouth, "Mouth sounds", "A wet sound with each stroke in a mouth, and a pop when it leaves.");
+        var gags = Config.GagSounds;
+        if (Ui.SwitchRow("Gags", "Gagging when it goes very deep in a mouth.", ref gags))
+        {
+            Config.GagSounds = gags;
+            Config.Save();
+        }
+
+        SoundSwitch(SoundKind.Cum, "Climax sounds", "A sound with each pulse of a climax.");
+        SoundSwitch(SoundKind.Moan, "Moans", "A moan now and then. Entwine has none of its own: switching it on asks for your files.");
+        ImGui.EndDisabled();
+        ImGui.EndDisabled();
+        Ui.EndCard();
+    }
+
+    /// <summary> One kind of sound as a plain switch on the Sounds card. </summary>
+    private void SoundSwitch(SoundKind? kind, string label, string help)
+    {
+        var mine = kind is { } k ? Config.SoundsOf(k) : null;
+        var on = mine != null ? mine.Source != SoundSource.Off : Config.SlideSounds;
+        ImGui.PushID(label);
+        if (Ui.SwitchRow(label, help, ref on))
+            SetSound(kind, mine, on, label);
+        ImGui.PopID();
+    }
+
+    /// <summary> Switches one kind of sound on or off: on plays the user's own files when there are some, Entwine's own otherwise; moans need files first. </summary>
+    private void SetSound(SoundKind? kind, SoundChoice? mine, bool on, string label)
+    {
+        if (mine == null)
+        {
+            Config.SlideSounds = on;
+            Config.Save();
+            return;
+        }
+
+        if (!on)
+            mine.Source = SoundSource.Off;
+        else if (mine.Files is { Count: > 0 })
+            mine.Source = SoundSource.Files;
+        else if (kind == SoundKind.Moan)
+        {
+            PickSounds(SoundKind.Moan, label);
+            return;
+        }
+        else
+            mine.Source = SoundSource.Own;
+
+        Config.Save();
+        plugin.Sounds?.Refresh();
+    }
+
+    /// <summary> The title of the one fold at the end of the tab. </summary>
+    internal const string MoreTitle = "More: pace, each sound, my body";
+
+    /// <summary> The one fold at the end of the Intimate tab: the menu's look, the pace and the climax, each sound on its own, and (as a card of its own under it) what the user's body does. Returns whether it is open. </summary>
+    public bool DrawMore(PartsEditor parts, string? name)
+    {
+        bool shown;
+        if (!Ui.BeginCard("intimate-more", null, "intimate-more"))
+        {
+            Ui.EndCard();
+            return false;
+        }
+
+        shown = Ui.More("intimate-more-fold", ref more, MoreTitle);
+        if (shown)
+        {
+            var on = Config.IntimateMode;
+            Ui.Section("The menu");
+            ImGui.BeginDisabled(!on);
+            var compact = Config.IntimateCompact;
+            if (Ui.SwitchRow(CompactRow, "The menu as one slim strip: the pace, Climax and Cum. The button on the menu switches too.", ref compact))
+            {
+                Config.IntimateCompact = compact;
+                Config.Save();
+            }
+
             Ui.RowLine();
-            ImGui.BeginDisabled(!Config.IntimateMode);
+            Ui.Section("Pace and climax");
             var rock = Config.RockWhenStill;
-            if (Ui.SwitchRow("Rock when still", "With no looping animation to slow, the hips rock at the pace.", ref rock))
+            if (Ui.SwitchRow(RockRow, "With no looping animation to slow, the hips move at the pace by themselves.", ref rock))
             {
                 Config.RockWhenStill = rock;
                 Config.Save();
             }
 
             var build = Config.ClimaxBuildUp;
-            if (Ui.SliderRow("Build-up", "From pressing Climax to the climax. Longer than 6 s: the pace first steps up to the fastest by itself. Slower holds back.",
+            if (Ui.SliderRow(LeadUpRow, "From pressing Climax to the climax. Longer than 6 s: the pace first steps up to the fastest by itself. Slower holds back.",
                     ref build, Intimate.ClimaxPlan.BuildLeast, Intimate.ClimaxPlan.BuildMost, "%.0f s", Deform.Climax.BuildFor, out var buildDone))
                 Config.ClimaxBuildUp = build;
             if (buildDone)
                 Config.Save();
 
             var timer = Config.ClimaxTimer;
-            if (Ui.SliderRow("Climax by itself", "After this many minutes at a pace, with the build-up above. 0: never. The menu counts down.",
+            if (Ui.SliderRow("Climax by itself", "After this many minutes at a pace, with the lead-up above. 0: never. The menu counts down.",
                     ref timer, 0f, Intimate.ClimaxPlan.TimerMost, timer < 0.5f ? "never" : "%.0f min", 0f, out var timerDone, "never"))
                 Config.ClimaxTimer = MathF.Round(timer);
             if (timerDone)
@@ -114,167 +317,76 @@ internal sealed class IntimatePanel
             if (name != null)
                 parts.DrawClimax(name);
             ImGui.EndDisabled();
+
+            DrawSoundDetails();
         }
 
         Ui.EndCard();
+        return shown;
     }
 
-    /// <summary> The cards under the body's own: the sounds, the guide lines, and the keys and commands of the menu. </summary>
-    public void DrawRest()
+    /// <summary> The More fold is open. </summary>
+    private bool more;
+
+    /// <summary> The row that moves the hips by themselves, and the build-up's slider, as they are named now. </summary>
+    internal const string RockRow = "Move hips without an animation", LeadUpRow = "Lead-up to climax";
+
+    /// <summary> Under More: each sound with how loud it is next to the rest, a way to hear one and your own files; then how far they carry and how they sound. </summary>
+    private void DrawSoundDetails()
     {
-        var on = Config.IntimateMode;
-        if (GuideMarks.TakeScroll("intimate-sounds"))
-            ImGui.SetScrollY(MathF.Max(0f, ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y));
-        if (Ui.BeginCard("intimate-sounds", null, "intimate-sounds"))
+        var on = Config.IntimateMode && Config.IntimateSounds;
+        Ui.RowLine();
+        Ui.Section("Each sound");
+        ImGui.BeginDisabled(!on);
+        DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps", "A hit at the deepest point of each stroke, picked by how fast and how wet it is.",
+            Config.ThrustVolume, value => Config.ThrustVolume = value);
+        DrawSoundRow(null, "Slides", "slides", "A slide for each way of a stroke, and a sound for going in and for coming out. They go with Entwine's own plap sounds.",
+            Config.SlideVolume, value => Config.SlideVolume = value);
+        DrawSoundRow(SoundKind.Mouth, "Mouth sounds", "mouth sounds", "A wet sound with each stroke in a mouth, wetter when deep, a pop when it leaves and a swallow at a climax.",
+            Config.MouthVolume, value => Config.MouthVolume = value);
+        DrawSoundRow(SoundKind.Cum, "Climax sounds", "climax sounds", "A sound with each pulse of a climax, by where it lands: inside, in a mouth or outside.",
+            Config.CumVolume, value => Config.CumVolume = value);
+        DrawSoundRow(SoundKind.Moan, "Moans", "moans", "A moan now and then, more often the harder it goes, and one with a climax. Entwine has none of its own: pick your files with the folder button.",
+            Config.MoanVolume, value => Config.MoanVolume = value);
+
+        var carries = Config.SoundDistance;
+        if (Ui.SliderRow("Distance", "How far from the camera you still hear them. Up close they are at full volume; further away they get quieter and duller.", ref carries,
+                SoundPlace.LeastCarries, SoundPlace.MostCarries, "%.0f m", SoundPlace.UsualCarries, out var carriesDone))
+            Config.SoundDistance = Math.Clamp(carries, SoundPlace.LeastCarries, SoundPlace.MostCarries);
+        if (carriesDone)
+            Config.Save();
+
+        var sides = Config.SoundSides;
+        if (Ui.SwitchRow("Left and right", "Sounds come from where they happen: more in the left or the right ear. Off: the same in both.", ref sides))
         {
-            ImGui.BeginDisabled(!on);
-            var sounds = Config.IntimateSounds;
-            if (Ui.CardTitle(FontAwesomeIcon.VolumeUp, "Sounds",
-                    "A slide each way and a hit at the bottom of every stroke, by how fast and how wet it is, and sounds at the climax. Only you hear them. The speaker button on the menu switches them too. With an animation mod that has its own sounds you hear both.",
-                    ref sounds))
-            {
-                Config.IntimateSounds = sounds;
-                Config.Save();
-            }
-
-            Ui.RowLine();
-            ImGui.BeginDisabled(!sounds);
-            var loud = Config.IntimateVolume * 100f;
-            if (Ui.SliderRow("Volume", "On top of the game's own sound effect volume. Muted where the game is.", ref loud, 0f, 100f, "%.0f %%", Configuration.Defaults.IntimateVolume * 100f, out var loudDone))
-                Config.IntimateVolume = Math.Clamp(loud / 100f, 0f, 1f);
-            if (loudDone)
-                Config.Save();
-
-            var carries = Config.SoundDistance;
-            if (Ui.SliderRow("Distance", "How far from the camera you still hear them. Up close they are at full volume; further away they get quieter and duller.", ref carries,
-                    SoundPlace.LeastCarries, SoundPlace.MostCarries, "%.0f m", SoundPlace.UsualCarries, out var carriesDone))
-                Config.SoundDistance = Math.Clamp(carries, SoundPlace.LeastCarries, SoundPlace.MostCarries);
-            if (carriesDone)
-                Config.Save();
-
-            var sides = Config.SoundSides;
-            if (Ui.SwitchRow("Left and right", "Sounds come from where they happen: more in the left or the right ear. Off: the same in both.", ref sides))
-            {
-                Config.SoundSides = sides;
-                Config.Save();
-            }
-
-            var background = Config.SoundMuteInBackground;
-            if (Ui.SwitchRow("Mute while tabbed out", "No sounds while the game is not the window in front.", ref background))
-            {
-                Config.SoundMuteInBackground = background;
-                Config.Save();
-                plugin.Sounds?.Refresh();
-            }
-
-            Ui.RowLine();
-            Ui.Section("What plays");
-            DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps", "A hit at the deepest point of each stroke, picked by how fast and how wet it is.",
-                Config.ThrustVolume, value => Config.ThrustVolume = value);
-            DrawSoundRow(null, "Slides", "slides", "A slide for each way of a stroke, and a sound for going in and for coming out. They go with Entwine's own plap sounds.",
-                Config.SlideVolume, value => Config.SlideVolume = value);
-            DrawSoundRow(SoundKind.Mouth, "Mouth sounds", "mouth sounds", "A wet sound with each stroke in a mouth, wetter when deep, a pop when it leaves and a swallow at a climax.",
-                Config.MouthVolume, value => Config.MouthVolume = value);
-            var gags = Config.GagSounds;
-            if (Ui.SwitchRow("Gags", "Gagging when it goes very deep in a mouth. A voice, so it has its own switch. Goes with Entwine's own mouth sounds.", ref gags))
-            {
-                Config.GagSounds = gags;
-                Config.Save();
-            }
-
-            DrawSoundRow(SoundKind.Cum, "Climax sounds", "climax sounds", "A sound with each pulse of a climax, by where it lands: inside, in a mouth or outside.",
-                Config.CumVolume, value => Config.CumVolume = value);
-            DrawSoundRow(SoundKind.Moan, "Moans", "moans", "A moan now and then, more often the harder it goes, and one with a climax. Entwine has none of its own: pick your files with the folder button.",
-                Config.MoanVolume, value => Config.MoanVolume = value);
-
-            Ui.RowLine();
-            Ui.Section("How it sounds");
-            var wet = Config.SoundWetness;
-            if (Ui.ChoiceRow("Wetness", "Builds by itself: dry at first, wetter with every stroke, soaked after a climax inside. Or keep it one way.", ref wet, WetnessChoices))
-            {
-                Config.SoundWetness = Math.Clamp(wet, 0, WetnessChoices.Length - 1);
-                Config.Save();
-            }
-
-            var weight = Config.SoundWeight;
-            if (Ui.ChoiceRow("Weight", "How heavy hits land. Heavy puts a low thump under more of them.", ref weight, WeightChoices))
-            {
-                Config.SoundWeight = Math.Clamp(weight, 0, WeightChoices.Length - 1);
-                Config.Save();
-            }
-
-            ImGui.EndDisabled();
-            ImGui.EndDisabled();
+            Config.SoundSides = sides;
+            Config.Save();
         }
 
-        Ui.EndCard();
-
-        if (Ui.BeginCard("intimate-guides"))
+        var background = Config.SoundMuteInBackground;
+        if (Ui.SwitchRow("Mute while tabbed out", "No sounds while the game is not the window in front.", ref background))
         {
-            var guides = Config.ShowGuides;
-            if (Ui.CardTitle(FontAwesomeIcon.DraftingCompass, "Guide lines", "Drawn over the game while a penis or another plug is linked. Only you see them.", ref guides))
-            {
-                Config.ShowGuides = guides;
-                Config.Save();
-            }
-
-            Ui.RowLine();
-            ImGui.BeginDisabled(!guides);
-            var path = Config.GuidePath;
-            if (Ui.SwitchRow("Path and bones", "Blue: the path it bends along. Orange dots: its bones.", ref path))
-            {
-                Config.GuidePath = path;
-                Config.Save();
-            }
-
-            var opening = Config.GuideOpening;
-            if (Ui.SwitchRow("Opening", "Pink: the way in, and the edge of a vagina or anus as it is spread, taken from the body's own skin.", ref opening))
-            {
-                Config.GuideOpening = opening;
-                Config.Save();
-            }
-
-            var room = Config.GuideRoom;
-            if (Ui.SwitchRow("Room inside", "Green: the room inside the body that what is in keeps to.", ref room))
-            {
-                Config.GuideRoom = room;
-                Config.Save();
-            }
-
-            ImGui.EndDisabled();
+            Config.SoundMuteInBackground = background;
+            Config.Save();
+            plugin.Sounds?.Refresh();
         }
 
-        Ui.EndCard();
-
-        if (Ui.BeginCard("intimate-menu"))
+        var wet = Config.SoundWetness;
+        if (Ui.ChoiceRow("Wetness", "Builds by itself: dry at first, wetter with every stroke, soaked after a climax inside. Or keep it one way.", ref wet, WetnessChoices))
         {
-            Ui.CardTitle(FontAwesomeIcon.Keyboard, "Shortcuts");
-            Ui.RowLine();
-            ImGui.BeginDisabled(!on);
-            var key = plugin.Hotkeys.Of(Hotkeys.Menu);
-            if (key != null)
-                Command(Hotkeys.Words(key), "shows or hides the menu");
-            Command("/entwine intimate", "brings the menu back");
-            Command("/entwine intimate off", "leaves intimate mode");
-            ImGui.EndDisabled();
-            if (key == null)
-            {
-                const string keys = "Choose a key";
-                if (Ui.Button(keys, FontAwesomeIcon.Keyboard, tooltip: "A key that shows or hides the menu. On the Keys page of the settings."))
-                    plugin.OpenSettings(SettingsWindow.Page.Keys);
-            }
+            Config.SoundWetness = Math.Clamp(wet, 0, WetnessChoices.Length - 1);
+            Config.Save();
         }
 
-        Ui.EndCard();
+        var weight = Config.SoundWeight;
+        if (Ui.ChoiceRow("Weight", "How heavy hits land. Heavy puts a low thump under more of them.", ref weight, WeightChoices))
+        {
+            Config.SoundWeight = Math.Clamp(weight, 0, WeightChoices.Length - 1);
+            Config.Save();
+        }
+
+        ImGui.EndDisabled();
     }
-
-    private static void Command(string command, string does)
-    {
-        ImGui.TextColored(Theme.Blue, command);
-        ImGui.SameLine(170f * S);
-        ImGui.TextColored(Theme.Muted, does);
-    }
-
     /// <summary> Where the user picks their own sound files: drawn with the window, shown only while open. </summary>
     private readonly FileDialogManager soundPicker = new();
 

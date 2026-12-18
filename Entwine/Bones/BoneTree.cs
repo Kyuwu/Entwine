@@ -33,7 +33,7 @@ internal sealed class BoneTree
             Partial = partial;
             Index = index;
             Parent = parent;
-            Group = Classify(name, partial);
+            Group = Classify(name);
         }
     }
 
@@ -214,7 +214,7 @@ internal sealed class BoneTree
     public static bool IsIvcs(string name)
         => name.StartsWith("iv_", StringComparison.Ordinal) || name.StartsWith("ya_", StringComparison.Ordinal);
 
-    public static BoneGroup Classify(string name, int partial)
+    public static BoneGroup Classify(string name)
     {
         if (IsIvcs(name))
             return BoneGroup.Ivcs;

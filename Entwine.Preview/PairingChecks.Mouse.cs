@@ -51,7 +51,6 @@ internal static partial class PairingChecks
             Game.LogIn("Aria Vale");
             Game.Config.Enabled = true;
             Game.Config.HandsEnabled = false;
-            Game.Config.ActsEnabled = true;
             one = legs ? FakeCharacter.Soft(Vector3.Zero, 0f) : FakeCharacter.WithPlug(Vector3.Zero, 0f);
             two = FakeCharacter.Soft(new Vector3(0f, 0f, apart), 180f);
             Aria = Game.Add("Aria Vale", one, SetupSource.Mine);
@@ -190,12 +189,6 @@ internal static partial class PairingChecks
         scene.Run(3);
         Click();
         Check("mouse: over nothing it flips just the same", game.Config.TouchWith == Configuration.TouchFeet);
-
-        game.Config.ActsEnabled = false;
-        scene.Run(2);
-        Click();
-        game.Config.ActsEnabled = true;
-        Check("mouse: with Pet and hold off, the middle button leaves it alone", game.Config.TouchWith == Configuration.TouchFeet);
 
         game.Config.TouchWith = Configuration.TouchHands;
         screen.MoveMouse(scene.At(place.WorldPos));

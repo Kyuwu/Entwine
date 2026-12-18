@@ -40,6 +40,12 @@ internal sealed class ChangelogWindow : Window
     /// <summary> For the offline checks: the names the Contributors tab last drew. </summary>
     internal static readonly List<string> ContributorsSeen = [];
 
+    /// <summary> For the offline checks: every tagline, title and point the versions tab last drew, and the lines saying what was hidden. </summary>
+    internal static readonly List<string> TextSeen = [];
+
+    /// <summary> "2 adult changes hidden.", made once per number. </summary>
+    private static readonly Dictionary<int, string> HiddenTexts = new();
+
     private string lead = string.Empty;
     private string running = string.Empty;
     private bool placeNext;
@@ -55,7 +61,7 @@ internal sealed class ChangelogWindow : Window
         this.plugin = plugin;
         Size = new Vector2(Width, Height);
         SizeCondition = ImGuiCond.Always;
-        waiting = Changelog.Due(Changelog.Versions, Config.LastSeenVersion, Changelog.Running);
+        waiting = Changelog.Due(Changelog.Versions, Config.LastSeenVersion, Changelog.Running, Config.AdultContent);
     }
 
     private Configuration Config => plugin.Configuration;
@@ -96,8 +102,8 @@ internal sealed class ChangelogWindow : Window
         waiting = false;
         running = Changelog.Running;
 
-        unseen = Changelog.Due(all, Config.LastSeenVersion, running) ? Changelog.Unseen(all, Config.LastSeenVersion) : 0;
-        lead = unseen > 1 ? $"{unseen} updates since you last looked" : all.Count > 0 ? all[0].Tagline : string.Empty;
+        unseen = Changelog.Due(all, Config.LastSeenVersion, running, adult: true) ? Changelog.Unseen(all, Config.LastSeenVersion) : 0;
+        lead = unseen > 1 ? $"{unseen} updates since you last looked" : string.Empty;
 
         open.Clear();
         for (var i = 0; i < all.Count; i++)
@@ -145,7 +151,9 @@ internal sealed class ChangelogWindow : Window
     public override void Draw()
     {
         var all = Changelog.Versions;
-        DrawHeader();
+        var adult = Config.AdultContent;
+        TextSeen.Clear();
+        DrawHeader(lead.Length > 0 ? lead : all.Count > 0 ? all[0].TaglineFor(adult) : string.Empty);
         if (Contributors.Groups.Count > 0)
         {
             tab = Ui.Segmented("tabs", tab, TabNames, TabIcons);
@@ -188,7 +196,7 @@ internal sealed class ChangelogWindow : Window
 
                 var width = ImGui.GetContentRegionAvail().X - (ImGui.GetScrollMaxY() > 0f ? 6f * S : 0f);
                 for (var i = 0; i < all.Count; i++)
-                    DrawVersion(all[i], i, width, numberWidth, dateWidth);
+                    DrawVersion(all[i], i, width, numberWidth, dateWidth, adult);
             }
         }
 
@@ -197,7 +205,7 @@ internal sealed class ChangelogWindow : Window
     }
 
     /// <summary> Entwine's mark and name with the version that is running, and under it what this window is and the newest version in a few words. </summary>
-    private void DrawHeader()
+    private void DrawHeader(string lead)
     {
         var list = ImGui.GetWindowDrawList();
         var min = ImGui.GetCursorScreenPos();
@@ -234,7 +242,7 @@ internal sealed class ChangelogWindow : Window
     }
 
     /// <summary> One version: a line with its number, its date and what it was about, that folds open to the rest when clicked. </summary>
-    private void DrawVersion(ChangelogVersion version, int index, float width, float numberWidth, float dateWidth)
+    private void DrawVersion(ChangelogVersion version, int index, float width, float numberWidth, float dateWidth, bool adult)
     {
         ImGui.PushID(version.Number);
         var isOpen = open.Contains(version.Number);
@@ -285,14 +293,16 @@ internal sealed class ChangelogWindow : Window
             right -= 10f * S;
         }
 
-        list.AddText(new Vector2(x, top), Theme.U32(Theme.Text), Ui.Fit(version.Tagline, right - x));
+        var tagline = version.TaglineFor(adult);
+        Seen(tagline);
+        list.AddText(new Vector2(x, top), Theme.U32(Theme.Text), Ui.Fit(tagline, right - x));
 
         if (isOpen)
         {
             var pad = 16f * S;
             ImGui.Indent(pad);
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8f, 5f) * S);
-            DrawContent(version, width - pad * 2f);
+            DrawContent(version, width - pad * 2f, adult);
             ImGui.PopStyleVar();
             ImGui.Unindent(pad);
 
@@ -304,12 +314,14 @@ internal sealed class ChangelogWindow : Window
         ImGui.PopID();
     }
 
-    /// <summary> What a version brought: its sections, each a title with a bar of colour and its points under it, or its one message. </summary>
-    private static void DrawContent(ChangelogVersion version, float width)
+    /// <summary> Draws a version's sections, each with a title and its points, or its single message.
+    /// Without adult content, adult sections are hidden and one line says how many points that left out. </summary>
+    private static void DrawContent(ChangelogVersion version, float width, bool adult)
     {
         var wrap = ImGui.GetCursorPosX() + width;
         if (!string.IsNullOrEmpty(version.Message))
         {
+            Seen(version.Message);
             ImGui.PushTextWrapPos(wrap);
             ImGui.TextUnformatted(version.Message);
             ImGui.PopTextWrapPos();
@@ -319,23 +331,47 @@ internal sealed class ChangelogWindow : Window
         if (sections == null)
             return;
 
+        var groups = 0;
+        string? title = null;
+        foreach (var section in sections)
+        {
+            if (!adult && section.Adult)
+                continue;
+            if (section.Title != title)
+                groups++;
+            title = section.Title;
+        }
+
         var list = ImGui.GetWindowDrawList();
         var line = ImGui.GetTextLineHeight();
+        var group = -1;
+        title = null;
+        var accent = Theme.Blend(0f);
         for (var s = 0; s < sections.Count; s++)
         {
-            var accent = Theme.Blend(sections.Count > 1 ? s / (sections.Count - 1f) : 0f);
-            if (s > 0)
-                ImGui.Dummy(new Vector2(0f, 2f * S));
+            if (!adult && sections[s].Adult)
+                continue;
 
-            var min = ImGui.GetCursorScreenPos();
-            var strip = line + 8f * S;
-            list.AddRectFilled(min, min + new Vector2(width, strip), Theme.U32(Theme.Raised, 0.6f), 6f * S);
-            list.AddRectFilled(min + new Vector2(0f, 4f * S), min + new Vector2(3f * S, strip - 4f * S), Theme.U32(accent), 2f * S);
-            list.AddText(new Vector2(min.X + 12f * S, MathF.Round(min.Y + (strip - line) * 0.5f)), Theme.U32(accent), sections[s].Title);
-            ImGui.Dummy(new Vector2(width, strip));
+            if (sections[s].Title != title)
+            {
+                group++;
+                title = sections[s].Title;
+                accent = Theme.Blend(groups > 1 ? group / (groups - 1f) : 0f);
+                if (group > 0)
+                    ImGui.Dummy(new Vector2(0f, 2f * S));
+
+                Seen(title);
+                var min = ImGui.GetCursorScreenPos();
+                var strip = line + 8f * S;
+                list.AddRectFilled(min, min + new Vector2(width, strip), Theme.U32(Theme.Raised, 0.6f), 6f * S);
+                list.AddRectFilled(min + new Vector2(0f, 4f * S), min + new Vector2(3f * S, strip - 4f * S), Theme.U32(accent), 2f * S);
+                list.AddText(new Vector2(min.X + 12f * S, MathF.Round(min.Y + (strip - line) * 0.5f)), Theme.U32(accent), title);
+                ImGui.Dummy(new Vector2(width, strip));
+            }
 
             foreach (var item in sections[s].Items)
             {
+                Seen(item);
                 var at = ImGui.GetCursorScreenPos();
                 ImGui.Dummy(new Vector2(22f * S, line));
                 list.AddCircleFilled(new Vector2(at.X + 14f * S, at.Y + line * 0.5f + 1f * S), 2.5f * S, Theme.U32(accent, 0.85f), 12);
@@ -345,6 +381,27 @@ internal sealed class ChangelogWindow : Window
                 ImGui.PopTextWrapPos();
             }
         }
+
+        var hidden = adult ? 0 : version.AdultCount();
+        if (hidden == 0)
+            return;
+
+        if (!HiddenTexts.TryGetValue(hidden, out var text))
+            HiddenTexts[hidden] = text = $"{Words.Count(hidden, "adult change")} hidden.";
+        Seen(text);
+        if (group >= 0)
+            ImGui.Dummy(new Vector2(0f, 1f * S));
+        ImGui.PushTextWrapPos(wrap);
+        ImGui.TextColored(Theme.Faint, text);
+        ImGui.PopTextWrapPos();
+        if (ImGui.IsItemHovered())
+            Ui.Tooltip("Switch on adult content (Settings, General) to see them.");
+    }
+
+    private static void Seen(string text)
+    {
+        if (TextSeen.Count < 4096)
+            TextSeen.Add(text);
     }
 
     /// <summary> The people whose work is in Entwine: each kind under its title, each person a line with what is theirs and a way to them. </summary>

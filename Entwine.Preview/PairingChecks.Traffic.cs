@@ -7,11 +7,10 @@ namespace Entwine.Preview;
 
 internal static partial class PairingChecks
 {
-    /// <summary> "traffic [seconds] [acts]": prints the mailbox's writes and reads per minute for both plugins together. </summary>
+    /// <summary> "traffic [seconds]": prints the mailbox's writes and reads per minute for both plugins together. </summary>
     public static int RunTrafficProbe(string[] args)
     {
         var seconds = args.Length > 1 && int.TryParse(args[1], out var given) ? given : 60;
-        var acts = args.Contains("acts");
         var real = (PairingSession.Pause, PairService.RoundEvery, PairSync.FetchEvery, PairSync.SettleFor, PairSync.AwaySettleFor);
         PairingSession.Pause = TimeSpan.FromMilliseconds(15);
         PairService.RoundEvery = TimeSpan.FromMilliseconds(20);
@@ -26,7 +25,6 @@ internal static partial class PairingChecks
             {
                 game.Config.AdultContent = false;
                 game.Config.IntimateMode = false;
-                game.Config.ActsEnabled = acts;
                 for (var i = 0; i < game.Players.Count; i++)
                     game.Players[i] = game.Players[i] with { Distance = 2f };
             }
@@ -41,7 +39,7 @@ internal static partial class PairingChecks
             two.Live(seconds * 1000);
             var perMinute = 60.0 / seconds;
             Console.WriteLine(FormattableString.Invariant(
-                $"traffic ({(ready ? "paired" : "NOT PAIRED")}, pets and holds {(acts ? "on" : "off")}, {seconds} s, both plugins together, per minute): live box writes {(box.LivePuts - livePuts) * perMinute:F1}, live box reads {(box.LiveReads - liveReads) * perMinute:F1}, other writes {(box.Puts - puts - (box.LivePuts - livePuts)) * perMinute:F1}, other reads {(box.Reads - reads - (box.LiveReads - liveReads)) * perMinute:F1}"));
+                $"traffic ({(ready ? "paired" : "NOT PAIRED")}, {seconds} s, both plugins together, per minute): live box writes {(box.LivePuts - livePuts) * perMinute:F1}, live box reads {(box.LiveReads - liveReads) * perMinute:F1}, other writes {(box.Puts - puts - (box.LivePuts - livePuts)) * perMinute:F1}, other reads {(box.Reads - reads - (box.LiveReads - liveReads)) * perMinute:F1}"));
             return ready ? 0 : 1;
         }
         finally

@@ -127,7 +127,7 @@ internal sealed partial class LinkEngine
 
     /// <summary> True when this body's soft parts move with it now. </summary>
     private bool Sways(Member member)
-        => stepOn && member.Setup.Sway && !member.NoAdult && member.Ready && Math.Clamp(member.Setup.Give, 0f, 1.5f) > 0f;
+        => stepOn && member.Setup is { Jiggles: true, Sway: true } && !member.NoAdult && member.Ready && Math.Clamp(member.Setup.Give, 0f, 1.5f) > 0f;
 
     /// <summary> Before anything is written: sees how every soft bone moved since the last frame and lets it lag and swing. </summary>
     private void ReadSway(List<Member> members, float dt)

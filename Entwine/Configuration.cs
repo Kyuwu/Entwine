@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 14;
+    public const int CurrentVersion = 15;
 
     public int Version { get; set; } = 0;
 
@@ -36,9 +36,6 @@ public class Configuration : IPluginConfiguration
     /// <summary> Hands of different characters take hold of each other when they come close. </summary>
     public bool HandsEnabled { get; set; } = true;
 
-    /// <summary> Holding and petting with the mouse: the user's hands do so where they click on another character while the key is held. </summary>
-    public bool ActsEnabled { get; set; } = false;
-
     /// <summary> The key that, held, lets a click on another character be a pet or a hold with one hand (the left button for the left hand. </summary>
     public int ActKey { get; set; } = 1;
 
@@ -53,6 +50,9 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> Petting and holding the user's own body with the mouse, as others' (see Windows.ActInput): only where its own hands reach, never an arm. </summary>
     public bool ActsOnSelf { get; set; } = false;
+
+    /// <summary> Petting and holding hands go by the skin each body's models really show (Deform.TouchSkin): a palm and fingers rest on it, an arm keeps out of it as it can. Off: by the places' guessed shapes. </summary>
+    public bool TouchRealSkin { get; set; } = true;
 
     /// <summary> What a click pets and holds with (see Windows.ActInput): hands, feet, or each time what reaches (<see cref="TouchHands"/>, <see cref="TouchFeet"/>, <see cref="TouchAuto"/>). </summary>
     public int TouchWith { get; set; } = TouchHands;
@@ -90,11 +90,8 @@ public class Configuration : IPluginConfiguration
     /// <summary> Intimate mode: once a plug is in a socket of another body, its menu opens and the pace and the climax can be set. </summary>
     public bool IntimateMode { get; set; } = true;
 
-    /// <summary> While intimate mode is on, Entwine's windows wear the wine red and gold look. </summary>
-    public bool IntimateLook { get; set; } = true;
-
-    /// <summary> The presses of the intimate menu go to the partner, when that is one of the user's own pairs who is shared with, and the partner's are taken. </summary>
-    public bool IntimateShare { get; set; } = true;
+    /// <summary> The intimate menu as one slim strip: the pace, Climax and Cum, without the rest. </summary>
+    public bool IntimateCompact { get; set; } = false;
 
     /// <summary> Before 1.1: the key that brought the intimate menu back, one of <see cref="Companions.CompanionWheel.KeyNames"/> by its place. </summary>
     public int IntimateKey { get; set; } = 0;
@@ -107,6 +104,15 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> After this many minutes at a pace a climax comes by itself, with the build-up above; 0 for never, as to begin with. </summary>
     public float ClimaxTimer { get; set; } = 0f;
+
+    /// <summary> Cum on this screen: shots that fly, land and stick, strings and drips, and what flows out of an opening after a climax inside. Off until switched on. </summary>
+    public bool CumEnabled { get; set; } = false;
+
+    /// <summary> The user's own cum: its colour (0 to 1 each), how much (0 to 1), how thick (0 to 1), and how long it stays once landed (a place in Cum.CumLook.StaysFor). </summary>
+    public System.Numerics.Vector3 CumColour { get; set; } = Cum.CumLook.UsualColour;
+    public float CumAmount { get; set; } = Cum.CumLook.UsualAmount;
+    public float CumThickness { get; set; } = Cum.CumLook.UsualThickness;
+    public int CumStays { get; set; } = Cum.CumLook.UsualStays;
 
     /// <summary> In intimate mode, a slide each way and a hit at the deepest point of each stroke (a wet one in a mouth) and a gush with each pulse of a climax, played by the plugin (Sound.SoundService). </summary>
     public bool IntimateSounds { get; set; } = true;
@@ -166,9 +172,10 @@ public class Configuration : IPluginConfiguration
     /// <summary> Who the parts of the user's own character may link with. </summary>
     public LinkWith LinkWith { get; set; } = LinkWith.Everyone;
 
-    public bool ShowGuides { get; set; } = true;
+    /// <summary> The fit lines over the game while a plug is linked (Settings, Help and fixes): off as it comes. A saved value stays as it was. </summary>
+    public bool ShowGuides { get; set; } = false;
 
-    /// <summary> What of the guide lines shows while they are on: the plug's path and bones. </summary>
+    /// <summary> What of the fit lines shows while they are on: the plug's path and bones. </summary>
     public bool GuidePath { get; set; } = true;
 
     public bool GuideOpening { get; set; } = true;
@@ -178,23 +185,17 @@ public class Configuration : IPluginConfiguration
     /// <summary> One saved setup per character name. </summary>
     public List<CharacterSetup>? Setups { get; set; }
 
-    /// <summary> Hands the setup of the user's own character to a sync plugin that asks for it, which passes it on to the user's pairs. </summary>
-    public bool ShareWithPairs { get; set; } = false;
-
-    /// <summary> Uses the setups that other players send for their own characters. </summary>
-    public bool AcceptFromPairs { get; set; } = true;
-
     /// <summary> The main window's tabs in the user's order, by name; null or missing ones in the default order. </summary>
     public List<string>? MainOrder { get; set; }
 
     /// <summary> The main window's tabs the user switched on or off, by name; the rest as by default. </summary>
     public Dictionary<string, bool>? MainShown { get; set; }
 
-    /// <summary> The main window's tabs show only their icons, with the name on hover. </summary>
-    public bool MainIconsOnly { get; set; } = false;
-
     /// <summary> Debug: characters that send no setup use one made by hand on this computer, saved under their name. </summary>
     public bool DebugSetups { get; set; } = false;
+
+    /// <summary> Settings, Help and fixes: shows the tools for testing and finding faults. Off: only the few that help a player. </summary>
+    public bool DeveloperTools { get; set; } = false;
 
     /// <summary> Debug: characters for which the hand-made setup is used even though they send their own. </summary>
     public List<string>? PreferOwn { get; set; }
@@ -228,12 +229,6 @@ public class Configuration : IPluginConfiguration
 
     /// <summary> The user's companions: characters of their own making that can be summoned beside them. </summary>
     public List<Companions.CompanionConfig>? Companions { get; set; }
-
-    /// <summary> The user's pairs (Entwine's own, auto-paired ones included) see the user's companions that are out, while they are near. </summary>
-    public bool ShowCompanionsToPairs { get; set; } = true;
-
-    /// <summary> The companions of the user's pairs show on the user's screen while their owner is near. </summary>
-    public bool ShowPairsCompanions { get; set; } = true;
 
     /// <summary> How many of the pairs' companions show at once, 1 to 4: the game's slots for such characters are shared with the user's own companions and with GPose tools. </summary>
     public int PairsCompanionsMost { get; set; } = 2;
@@ -346,6 +341,8 @@ public class Configuration : IPluginConfiguration
             }
         }
 
+        var rolesCame = Version is > 0 and < 15;
+
         HandsEnabled = true;
         Version = CurrentVersion;
         LastSeenVersion ??= string.Empty;
@@ -367,6 +364,8 @@ public class Configuration : IPluginConfiguration
         CumVolume = Share(CumVolume);
         MoanVolume = Share(MoanVolume);
         SoundWetness = Math.Clamp(SoundWetness, 0, 3);
+        var cum = new Cum.CumLook(CumColour, CumAmount, CumThickness, CumStays);
+        (CumColour, CumAmount, CumThickness, CumStays) = (cum.Colour, cum.Amount, cum.Thickness, cum.Stays);
         SoundWeight = Math.Clamp(SoundWeight, 0, 2);
 
         static float Share(float volume) => float.IsFinite(volume) ? Math.Clamp(volume, 0f, 1.5f) : 1f;
@@ -414,6 +413,14 @@ public class Configuration : IPluginConfiguration
         foreach (var setup in Setups)
             setup.Sanitize();
 
+        // Roles came in: each setup gets the role its parts add up to, so nothing changes, and the player's own is asked about once on Body.
+        // After the setups are tidied, so parts saved without their ready-made name are known by it.
+        if (rolesCame)
+        {
+            foreach (var setup in Setups)
+                PlayRoles.Migrate(setup, IsCompanion(setup.Name));
+        }
+
         BlendTime = float.IsFinite(BlendTime) ? Math.Clamp(BlendTime, 0f, 1.5f) : 0.25f;
         TestAmplitude = float.IsFinite(TestAmplitude) ? Math.Clamp(TestAmplitude, 0.01f, 0.5f) : 0.10f;
         TestPeriod = float.IsFinite(TestPeriod) ? Math.Clamp(TestPeriod, 0.5f, 10f) : 3f;
@@ -431,10 +438,17 @@ public class Configuration : IPluginConfiguration
                 return setup;
         }
 
-        var created = CharacterSetup.CreateOpen(name);
-        created.Sanitize();
+        var created = FreshSetup(name);
         Setups.Add(created);
         return created;
+    }
+
+    /// <summary> What a character starts with, one of the user's own companions too (see <see cref="CharacterSetup.CreateOpen"/>). Not saved. </summary>
+    public CharacterSetup FreshSetup(string name)
+    {
+        var fresh = CharacterSetup.CreateOpen(name);
+        fresh.Sanitize();
+        return fresh;
     }
 
     /// <summary> Forgets a character set up by hand: its saved setup and whether its own was set aside. </summary>

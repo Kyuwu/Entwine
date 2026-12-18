@@ -266,7 +266,7 @@ internal sealed partial class LinkEngine
             foreach (var spot in member.Spots)
             {
                 spot.ProfileShare = 0f;
-                if (!KeepToOuterSkin || editor == null || !spot.Found || spot.Profile is not { } profile || !spot.Facts.OnChest || !(spot.Dome > 0f))
+                if (!KeepToOuterSkin || editor == null || !spot.Found || spot.Profile == null || !spot.Facts.OnChest || !(spot.Dome > 0f))
                     continue;
 
                 var (off, turn) = (Vector3.Zero, Quaternion.Identity);
@@ -378,11 +378,12 @@ internal sealed partial class LinkEngine
         return true;
     }
 
-    /// <summary> The large breasts an arm keeps out of this frame (see <see cref="ArmRoom"/>): its own body's measured chests, and those of the body it touches. </summary>
+    /// <summary> What an arm must stay out of this frame: both bodies' chests and real skin.
+    /// The arms of both bodies are left out. </summary>
     private ArmRoom RoomFor(HandState hand, Member? other, SpotState? touched)
     {
         var room = default(ArmRoom);
-        if (!KeepToOuterSkin || hand.Owner.Editor is not { } editor)
+        if (hand.Owner.Editor is not { } editor)
             return room;
 
         void Take(Member body)
@@ -394,11 +395,33 @@ internal sealed partial class LinkEngine
             }
         }
 
-        Take(hand.Owner);
         var own = other == null || ReferenceEquals(other, hand.Owner);
-        if (!own)
-            Take(other!);
-        if (room.Count == 0)
+        if (KeepToOuterSkin)
+        {
+            Take(hand.Owner);
+            if (!own)
+                Take(other!);
+        }
+
+        // The real skin is for a hand in an act (a pet, a hold): hands that rest, hug or hold hands go by what they always did.
+        if (KeepToRealSkin && hand.Act != null)
+        {
+            if (!own && TouchOf(other!) is { } theirs)
+                room.Body = new RealSkinView { Skin = theirs, From = editor, Skip = TouchSkin.SkipArms };
+            if (TouchOf(hand.Owner) is { } mine)
+                room.OwnBody = new RealSkinView { Skin = mine, From = editor, Skip = TouchSkin.SkipArms };
+
+            // The other body's skin is posed once between the shoulder and the place, as far round as the arm can go: the questions about the arm this
+            // frame are then within it. Its own body's skin is only asked about where the hand is on its way, and is posed there as asked.
+            if (room.Body.Skin is { } body && touched is { Found: true })
+            {
+                var shoulder = editor.ToWorld(hand.RestUpper.Pos);
+                var apart = Vector3.Distance(shoulder, touched.WorldPos);
+                body.Prepare((shoulder + touched.WorldPos) * 0.5f, apart * 0.5f + hand.ReachWorld * 0.35f + TouchSkin.Reach * body.Size);
+            }
+        }
+
+        if (!room.Any)
             return room;
 
         var perModel = 1f / MathF.Max(editor.WorldPerModel, 1e-4f);

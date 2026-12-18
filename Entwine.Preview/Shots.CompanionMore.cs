@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using Entwine.Companions;
+using Entwine.Deform;
 using Entwine.Windows;
 
 namespace Entwine.Preview;
@@ -46,14 +47,33 @@ internal static partial class Shots
         lina.HandInHand = true;
         lina.Reacts = CompanionReaction.LeanAndEmote;
         lina.Emote = 16;
+        (MainWindow.CollectionSeen, MainWindow.ProfileSeen) = ("closed", "closed");
+        Shoot("companions-look-rows", CompanionsTab(details, lina), new Vector2(470, 1180));
+        Check($"Collection and Profile show right under Look, with nothing to open (\"{MainWindow.CollectionSeen}\", \"{MainWindow.ProfileSeen}\"), and the details are titled with its name (\"{MainWindow.DetailsTitleSeen}\")",
+            MainWindow.CollectionSeen != "closed" && MainWindow.ProfileSeen != "closed" && MainWindow.DetailsTitleSeen == lina.Name);
+        var adultWas = details.Config.AdultContent;
+        details.Config.AdultContent = false;
+        Shoot("companions-role-everyday", CompanionsTab(details, lina), new Vector2(470, 760));
+        Check($"with adult content off there is no {MainWindow.RoleRowLabel} row (\"{MainWindow.CompanionRoleSeen}\")", MainWindow.CompanionRoleSeen.Length == 0);
+        details.Config.AdultContent = true;
+        Shoot("companions-role", CompanionsTab(details, lina), new Vector2(470, 760));
+        Check($"with adult content on, {MainWindow.RoleRowLabel} shows what it does (\"{MainWindow.CompanionRoleSeen}\")",
+            MainWindow.CompanionRoleSeen == PlayRoles.Name(details.Config.SetupFor(lina.Name).Role));
+        details.Config.AdultContent = adultWas;
+        Ui.AllMoreOpen = true;
         foreach (var width in Widths)
             Shoot($"companions-more-{width.X:F0}", CompanionsTab(details, lina), new Vector2(width.X, 1180));
-        Check($"with a look file, Mods says the mods come from it and cannot be changed (\"{MainWindow.ModsSeen}\", greyed {MainWindow.ModsGreyed})",
-            MainWindow.ModsSeen == MainWindow.ModsFromFile && MainWindow.ModsGreyed);
+        Check($"with an MCDF, Collection names its temporary collection, as Brio does, and cannot be changed (\"{MainWindow.CollectionSeen}\", greyed {MainWindow.CollectionGreyed})",
+            MainWindow.CollectionSeen == "Entwine_Lina_Faye" && MainWindow.CollectionGreyed);
+        Check($"with an MCDF, Profile says the body comes from it and cannot be changed (\"{MainWindow.ProfileSeen}\", greyed {MainWindow.ProfileGreyed})",
+            MainWindow.ProfileSeen == MainWindow.ProfileFromFile && MainWindow.ProfileGreyed);
         var fresh0 = details.Config.Companions[1];
         Shoot("companions-mods-own", CompanionsTab(details, fresh0), new Vector2(470, 1170));
-        Check($"with any other look, Mods is a choice as before (\"{MainWindow.ModsSeen}\", greyed {MainWindow.ModsGreyed})",
-            MainWindow.ModsSeen != MainWindow.ModsFromFile && !MainWindow.ModsGreyed);
+        Check($"with any other look, Collection is a choice as before (\"{MainWindow.CollectionSeen}\", greyed {MainWindow.CollectionGreyed})",
+            !MainWindow.CollectionSeen.StartsWith("Entwine_", StringComparison.Ordinal) && !MainWindow.CollectionGreyed);
+        Check($"with any other look, Profile is a choice as before (\"{MainWindow.ProfileSeen}\", greyed {MainWindow.ProfileGreyed})",
+            MainWindow.ProfileSeen != MainWindow.ProfileFromFile && !MainWindow.ProfileGreyed);
+        Ui.AllMoreOpen = false;
 
         var problem = CompanionGame(("Lina Faye", Following with { LookProblem = McdfProblems.Damaged }));
         var broken = problem.Config.Companions![0];
@@ -66,6 +86,6 @@ internal static partial class Shots
         var fresh = details.Config.Companions[1];
         fresh.Emote = 5;
         Shoot("companions-more-new", CompanionsTab(details, fresh), new Vector2(470, 1170));
-        Console.WriteLine($"companions, the Mods row with a look file: {passed} passed, {failed} failed");
+        Console.WriteLine($"companions, the Collection and Profile rows with an MCDF: {passed} passed, {failed} failed");
     }
 }

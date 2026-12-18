@@ -90,6 +90,10 @@ internal sealed unsafe class FakeGame
     /// <summary> The name of the character the user plays, or empty for "not logged in". </summary>
     public string LocalName = string.Empty;
 
+    /// <summary> The user's own body while it is not in the scene, as Body reads it; null for none drawn. <see cref="OwnSmall"/>: drawn as a Lalafell. </summary>
+    public FakeCharacter? OwnBody;
+    public bool OwnSmall;
+
     /// <summary> A made-up camera: where on the picture a point in the world is, or null for "not in view". </summary>
     public Func<Vector3, Vector2?>? Camera;
 
@@ -164,6 +168,10 @@ internal sealed unsafe class FakeGame
 
         Companions = new Entwine.Companions.CompanionService(Plugin);
         Part(nameof(Plugin.Companions), Companions);
+        var standIns = new Entwine.Cum.CumStandIns(new FakeStandInWorld(), new FakePenumbra(),
+            new Entwine.Cum.CumFiles(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "entwine-preview-cum"), _ => null), Deformer.Gate, _ => { });
+        Part(nameof(Plugin.StandIns), standIns);
+        Part(nameof(Plugin.Cum), new Entwine.Cum.CumService(Plugin, standIns, _ => 0f, () => new Vector3(float.NaN)));
 
         Pairing = new PairService(Config, Deformer, "preview")
         {
@@ -193,6 +201,8 @@ internal sealed unsafe class FakeGame
 
             return 0;
         };
+
+        Deformer.OwnSource = () => LocalName.Length > 0 && OwnBody != null ? ((nint)OwnBody.Skel, OwnSmall) : (0, false);
 
         Deformer.PlaceSource = member =>
         {
@@ -255,7 +265,7 @@ internal sealed unsafe class FakeGame
                 (member.Source, member.Runtime.Setup) = (SetupSource.Mine, Config.SetupFor(member.Name));
             else if (member.FromCompanion)
                 (member.Source, member.Runtime.Setup, member.Received) = (SetupSource.Debug, Config.SetupFor(member.Name), null);
-            else if (member.Received != null && Config.AcceptFromPairs && !(Config.DebugSetups && Config.PrefersOwn(member.Name)))
+            else if (member.Received != null && !(Config.DebugSetups && Config.PrefersOwn(member.Name)))
                 (member.Source, member.Runtime.Setup) = (SetupSource.Pair, member.Received.Setup);
             else if (Config.DebugSetups)
                 (member.Source, member.Runtime.Setup) = (SetupSource.Debug, Config.SetupFor(member.Name));
@@ -391,7 +401,7 @@ internal sealed unsafe class FakeGame
             engine.AllowAdult = Config.AdultContent;
             engine.MouthFaces = Config.AdultContent && Config.IntimateMode;
             engine.LinkWith = Config.LinkWith;
-            engine.AllowActs = Config.ActsEnabled;
+            engine.AllowActs = true;
             engine.AllowSelfActs = Config.ActsOnSelf;
 
             Deformer.StepIntimate(Config, Config.Enabled, true, dt);
