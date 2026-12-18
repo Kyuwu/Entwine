@@ -472,14 +472,14 @@ internal sealed partial class SettingsWindow : Window
             ImGui.BeginDisabled(sceneFile.Busy || !Config.Enabled || FileLog.Path.Length == 0);
             if (Ui.Button("Save this scene", FontAwesomeIcon.Save,
                     tooltip: "Five seconds after the click, saves four seconds of the scene to a folder on this computer: where the bodies in it are and which models they show. Nothing is sent."))
-                sceneFile.Start(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(FileLog.Path) ?? string.Empty, "scenes", DateTime.Now.ToString("yyyyMMdd-HHmmss")));
+                sceneFile.Start(System.IO.Path.Combine(FileLog.Home, "scenes", DateTime.Now.ToString("yyyyMMdd-HHmmss")));
             ImGui.EndDisabled();
             if (!Config.Enabled && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 Ui.Tooltip("Switch Entwine on first.");
 
             ImGui.SameLine();
             ImGui.BeginDisabled(FileLog.Path.Length == 0);
-            if (Ui.Button("Open the event log", FontAwesomeIcon.FileAlt, tooltip: FileLog.Path.Length > 0 ? $"Opens its folder: {FileLog.Path}" : "Not started."))
+            if (Ui.Button("Open the event log", FontAwesomeIcon.FileAlt, tooltip: FileLog.Path.Length > 0 ? $"Opens its folder. Today's file: {System.IO.Path.GetFileName(FileLog.Path)}. One file a day, kept for a week." : "Not started."))
                 Open(System.IO.Path.GetDirectoryName(FileLog.Path) ?? string.Empty);
             ImGui.EndDisabled();
 

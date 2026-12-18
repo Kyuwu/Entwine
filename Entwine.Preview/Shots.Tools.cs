@@ -490,7 +490,7 @@ internal static partial class Shots
         var plain = SizeOf(ToolsMoment(_ => { }, sockets: new PickSockets()));
 
         string Say(Vector2 size) => FormattableString.Invariant($"{size.X:0} by {size.Y:0}");
-        // The role line under the header ("You give · Mira receives") costs one line: each height is that much more than before it.
+        // The role line under the header ("Giver: you · Receiver: Mira") costs one line: each height is that much more than before it.
         ToolsCheck($"menu: the one entered (the row of sockets, as the giver has it), nudges closed: {Say(receiver)}, within 340 by 410", receiver.X <= 340f && receiver.Y <= 410f && MathF.Abs(receiver.Y - giver.Y) < 0.5f);
         ToolsCheck($"menu: the giver, nudges closed: {Say(giver)}, within 340 by 410", giver.X <= 340f && giver.Y <= 410f);
         ToolsCheck($"menu: the giver, nudges open: {Say(open)}, within 340 by 560", open.X <= 340f && open.Y <= 560f);

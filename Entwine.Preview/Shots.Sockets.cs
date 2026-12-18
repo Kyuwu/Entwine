@@ -80,7 +80,7 @@ internal static partial class Shots
         Check("the row shows for the one whose plug is in, and only when the body entered has both", giver.ShowSockets && !none.ShowSockets && none.SocketUsed.Length == 0);
         Check("the one entered sees the row too, with the one in use lit, and can press it", taker is { ShowSockets: true, SocketIn: 1, MayPickSocket: true, SocketUsed: "Anus" });
         Check($"a pick by the one entered is lit at once on their row ({takerPicks.SocketPicked})", takerPicks is { SocketPicked: 0, SocketIn: 1, SocketNote.Length: 0 });
-        Check($"the role line says who gives (\"{giver.RoleLine}\", \"{taker.RoleLine}\")", giver.RoleLine == "You give · Mira receives" && taker.RoleLine == "Mira gives · you receive" && none.RoleLine == "You give · Mira receives");
+        Check($"the role line says who gives (\"{giver.RoleLine}\", \"{taker.RoleLine}\")", giver.RoleLine == "Giver: you · Receiver: Mira" && taker.RoleLine == "Giver: Mira · Receiver: you" && none.RoleLine == "Giver: you · Receiver: Mira");
         Check($"the partner picks: the line under the buttons says so for 3 s (\"{told.SocketNote}\", then \"{toldLater.SocketNote}\")",
             told is { SocketNote: "Mira picked anus.", SocketNoteFresh: true, SocketPicked: 1 } && toldLater is { SocketNoteFresh: false, SocketPicked: 1 } && toldLater.SocketNote != "Mira picked anus.");
         Check("a pick in reach is lit at once, and the plug is in it once it has gone over", going.SocketPicked == 1 && going.SocketIn == 0 && picked is { SocketPicked: 1, SocketIn: 1, SocketNote.Length: 0 });

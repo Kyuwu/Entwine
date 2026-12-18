@@ -113,8 +113,8 @@ internal static class Together
     public static string Pill(PlayRole role) => PlayRoles.Effective(role) switch
     {
         PlayRole.Touch => "just touch",
-        PlayRole.Give => "gives",
-        PlayRole.Receive => "receives",
+        PlayRole.Give => "giver",
+        PlayRole.Receive => "receiver",
         _ => "both",
     };
 

@@ -121,7 +121,7 @@ internal sealed class IntimatePanel
 
     private readonly Phrases goingWith = new();
 
-    /// <summary> The card for cum: only its switch while it is off; on, how it looks and cleaning up. </summary>
+    /// <summary> The card for cum: its switch, how it looks and cleaning up. Off, all but the switch is grey. </summary>
     public void DrawCum()
     {
         var cum = Config.CumEnabled;
@@ -137,13 +137,8 @@ internal sealed class IntimatePanel
             Config.Save();
         }
 
-        if (!cum)
-        {
-            Ui.EndCard();
-            return;
-        }
-
         Ui.RowLine();
+        ImGui.BeginDisabled(!cum);
         var colour = Config.CumColour;
         if (Ui.ColourRow("Colour", "Right click: back to the usual off-white.", ref colour, Cum.CumLook.UsualColour))
         {
@@ -178,7 +173,8 @@ internal sealed class IntimatePanel
             plugin.Cum?.Clean(all: true);
         ImGui.SameLine(0f, 8f * S);
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Faint, plugin.Cum?.Status ?? string.Empty);
+        ImGui.TextColored(Theme.Faint, cum ? plugin.Cum?.Status ?? string.Empty : string.Empty);
+        ImGui.EndDisabled();
         Ui.EndCard();
     }
 

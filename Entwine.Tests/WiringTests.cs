@@ -21,7 +21,7 @@ internal static class WiringTests
 
     /// <summary> The files that may read the draw pass's own clock: what they time is only seen. </summary>
     private static readonly string[] DrawClockMay =
-        ["Plugin.cs", "Windows/ActInput.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/Toasts.cs"];
+        ["Plugin.cs", "Windows/ActInput.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
 
     public static void Run(T t)
     {

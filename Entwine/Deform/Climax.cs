@@ -198,7 +198,7 @@ internal sealed partial class LinkEngine
         var c = ClimaxOf(member);
         if (c.Face > 0f)
             react.PeakGives = c.Gives;
-        react.Peak = DeformMath.Ease(react.Peak, member.Setup.ClimaxFace ? c.Face : 0f, ref react.PeakVelocity, dt, 0.12f);
+        react.Peak = DeformMath.Ease(react.Peak, member.Setup is { Faces: true, ClimaxFace: true } ? c.Face : 0f, ref react.PeakVelocity, dt, 0.12f);
         if (c.PulseNumber == react.ClimaxPulse)
             return;
 

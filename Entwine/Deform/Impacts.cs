@@ -50,7 +50,7 @@ internal sealed partial class LinkEngine
             return;
 
         e.Armed = false;
-        if (!ready || e.Light || !socket.Setup.Impacts || e.Approach < ImpactFrom || e.SinceImpact < ImpactsApart)
+        if (!ready || e.Light || !socket.Setup.Impacts || !socket.Owner.Setup.Jiggles || e.Approach < ImpactFrom || e.SinceImpact < ImpactsApart)
             return;
 
         var strength = DeformMath.SmoothStep(ImpactFrom, ImpactFull, e.Approach) * e.Strength;

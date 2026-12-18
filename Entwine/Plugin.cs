@@ -703,8 +703,8 @@ public sealed class Plugin : IDalamudPlugin
         PlayRole? role = which.Trim().ToLowerInvariant() switch
         {
             "touch" or "just touch" => PlayRole.Touch,
-            "give" or "i give" or "gives" => PlayRole.Give,
-            "receive" or "i receive" or "receives" => PlayRole.Receive,
+            "give" or "giver" or "gives" => PlayRole.Give,
+            "receive" or "receiver" or "receives" => PlayRole.Receive,
             "both" => PlayRole.Both,
             _ => null,
         };
@@ -758,6 +758,8 @@ public sealed class Plugin : IDalamudPlugin
             {
                 var setup = Configuration.SetupFor(local);
                 setup.HeldFace = id ?? setup.HeldFace;
+                if (id is { Length: > 0 })
+                    setup.Faces = true;
                 setup.HeldFaceStrength = strength ?? setup.HeldFaceStrength;
                 words = Expressions.Find(setup.HeldFace) is { } face ? $"{face.Label} at {setup.HeldFaceStrength * 100f:F0} %." : "Off.";
             }

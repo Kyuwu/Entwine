@@ -33,17 +33,32 @@ internal sealed partial class PartsEditor
         var noAdult = member?.Runtime.NoAdult ?? lookedSmall;
         var sockets = setup.Sockets ?? [];
         var thrusts = IntimateShown(member, lookedSmall) && sockets.Exists(s => s != null);
-        if (!Ui.BeginCard("jiggle", setup.Sway && !noAdult ? Theme.Blend(0.5f) : null, mark))
+        if (!Ui.BeginCard("jiggle", setup is { Jiggles: true, Sway: true } && !noAdult ? Theme.Blend(0.5f) : null, mark))
         {
             Ui.EndCard();
             return;
         }
 
-        Ui.CardTitle(FontAwesomeIcon.WaveSquare, "Jiggle", mine
+        var help = mine
             ? "How your body moves and gives. Your pairs see it too."
             : Config.IsCompanion(name) ? touchWords.Get(102, name, string.Empty, static (a, _) => $"How {a}'s body moves and gives. Your pairs see it too.")
-            : touchWords.Get(103, name, string.Empty, static (a, _) => $"How {a}'s body moves and gives, on your screen only."));
+            : touchWords.Get(103, name, string.Empty, static (a, _) => $"How {a}'s body moves and gives, on your screen only.");
+        if (noAdult && !thrusts)
+        {
+            Ui.CardTitle(FontAwesomeIcon.WaveSquare, "Jiggle", help);
+        }
+        else
+        {
+            var jiggles = setup.Jiggles;
+            if (Ui.CardTitle(FontAwesomeIcon.WaveSquare, "Jiggle", help, ref jiggles))
+            {
+                setup.Jiggles = jiggles;
+                Config.Save();
+            }
+        }
+
         Ui.RowLine();
+        ImGui.BeginDisabled(!setup.Jiggles);
 
         if (!noAdult)
         {
@@ -92,6 +107,8 @@ internal sealed partial class PartsEditor
             }
         }
 
+        // How soft the body is under a hand has nothing to do with the switch.
+        ImGui.EndDisabled();
         var soft = setup.Give * 100f;
         if (Ui.SliderRow("Softness", mine
                 ? "How much your body gives under a hand or a bump. 0 %: firm. 100 %: normal. 150 %: extra soft."
@@ -152,17 +169,24 @@ internal sealed partial class PartsEditor
         var (faces, choices) = adult ? (Expressions.All, FaceChoices) : (PlainFaces, PlainFaceChoices);
         var held = Expressions.Find(setup.HeldFace);
         var during = adult ? Expressions.Find(setup.Expression) : null;
-        if (!Ui.BeginCard("face", held != null || during != null ? Theme.Blend(0.5f) : null))
+        if (!Ui.BeginCard("face", setup.Faces && (held != null || during != null) ? Theme.Blend(0.5f) : null))
         {
             Ui.EndCard();
             return;
         }
 
-        Ui.CardTitle(FontAwesomeIcon.Smile, "Face", mine
-            ? "The faces you make. Your pairs see them too."
-            : Config.IsCompanion(name) ? touchWords.Get(104, name, string.Empty, static (a, _) => $"The faces {a} makes. Your pairs see them too.")
-            : touchWords.Get(105, name, string.Empty, static (a, _) => $"The faces {a} makes, on your screen only."));
+        var makes = setup.Faces;
+        if (Ui.CardTitle(FontAwesomeIcon.Smile, "Face", mine
+                ? "The faces you make. Your pairs see them too."
+                : Config.IsCompanion(name) ? touchWords.Get(104, name, string.Empty, static (a, _) => $"The faces {a} makes. Your pairs see them too.")
+                : touchWords.Get(105, name, string.Empty, static (a, _) => $"The faces {a} makes, on your screen only."), ref makes))
+        {
+            setup.Faces = makes;
+            Config.Save();
+        }
+
         Ui.RowLine();
+        ImGui.BeginDisabled(!setup.Faces);
 
         var at = Array.FindIndex(faces, e => e.Id == setup.HeldFace) + 1;
         if (Ui.ChoiceRow("Resting face", held?.Description ?? "None: the face stays the game's own.", ref at, choices))
@@ -184,6 +208,7 @@ internal sealed partial class PartsEditor
 
         if (!adult)
         {
+            ImGui.EndDisabled();
             Ui.EndCard();
             return;
         }
@@ -221,6 +246,7 @@ internal sealed partial class PartsEditor
             DrawMouthRows(setup, mouths);
 
         Ui.Wrapped("During intimate mode these take over from the resting face.", Theme.Faint);
+        ImGui.EndDisabled();
         Ui.EndCard();
     }
 

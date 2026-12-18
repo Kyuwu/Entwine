@@ -238,7 +238,7 @@ internal static partial class PairingChecks
         older = Newtonsoft.Json.JsonConvert.DeserializeObject<Configuration>(text)!;
         older.Prepare();
         var (g, e, n, h) = (older.SavedSetup("Old Giver")!, older.SavedSetup("Old Everything")!, older.SavedSetup("Old Nova")!, older.SavedSetup("Old Hugless")!);
-        Check("roles: after the update a setup with only a penis on is I give, asked about once, every part in use as before",
+        Check("roles: after the update a setup with only a penis on is Giver, asked about once, every part in use as before",
             older.Version == Configuration.CurrentVersion && g.Role == PlayRole.Give && g.RoleGuessed
             && PartTemplates.IsOn(g, PartTemplates.Plug) && !PartTemplates.IsOn(g, PartTemplates.Vagina) && !PartTemplates.IsOn(g, PartTemplates.Anus));
         Check("roles: and the usual setup is Both, nothing changed", e.Role == PlayRole.Both && e.RoleGuessed && PartTemplates.IsOn(e, PartTemplates.Plug) && PartTemplates.IsOn(e, PartTemplates.Vagina) && PartTemplates.IsOn(e, PartTemplates.Anus));

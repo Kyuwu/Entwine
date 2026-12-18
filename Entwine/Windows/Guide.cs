@@ -195,7 +195,7 @@ internal sealed class GuideWindow : Window
             new(Chapter.More, FontAwesomeIcon.HandSparkles, "Pet and hold",
                 PetText,
                 ["touch-keepon", "touch-acts"], ShowTouch, PetChecks,
-                "Only where the other person allows it. Yours are under Where others may touch me."),
+                "Only where the other person allows it. You pick yours under How close others may get, from Nobody to everywhere."),
 
             new(Chapter.More, FontAwesomeIcon.HandPointer, "Place a hand",
                 () => "Press Place hands at the top of the Touch tab, then drag a pink handle onto a blue ring on someone. The hand stays there until you lift it.",
@@ -222,16 +222,16 @@ internal sealed class GuideWindow : Window
                 "Nothing adult is sent to your pairs while it is off."),
 
             new(Chapter.Adult, FontAwesomeIcon.PuzzlePiece, "What do you do?",
-                () => "On Body, pick what you do: Just touch, I give, I receive or Both. It is picked for your body: press Done if it fits. "
+                () => "On Body, pick what you are. Giver goes into others, Receiver takes them in, Both does both, Just touch is hands only. One is picked for your body: press Done if it fits. "
                       + "Then stand close, face each other and play a looping emote. Parts find each other by themselves.",
                 ["mine-parts"], () => showMain(MainWindow.Tab.Body), PartsChecks,
                 "Fine-tune, under it, changes single parts."),
 
             new(Chapter.Adult, FontAwesomeIcon.Fire, "The intimate menu",
                 () => "It opens by itself once something goes in. Slower and Faster set the pace for you both. Climax brings you there together. "
-                      + "Into picks where, when there is a choice. The cross ends the round; it asks once first.",
+                      + "Into picks where, when there is a choice. The arrows make the menu one slim strip. The cross ends the round; it asks once first.",
                 ["intimate-mode", "menu-climax", "menu-into", "menu-end"], ShowMenu, MenuChecks,
-                "Your pair shares the pace and the climax. Settings, Keys has a key for the menu."),
+                "Your pair shares the pace and the climax. Want to see cum? Switch it on in its card on the Intimate tab. It needs Penumbra."),
         ];
 
         firstMore = Array.FindIndex(steps, s => s.Part == Chapter.More);

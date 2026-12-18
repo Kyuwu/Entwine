@@ -109,6 +109,9 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary> The same colour a role has in What I do on Body. </summary>
+    private static Vector4 RoleColour(PlayRole role) => Ui.RoleColour((int)PlayRoles.Effective(role) - (int)PlayRole.Touch);
+
     /// <summary> With pairs already: "Pair with Kio Aster" while a player with Entwine who is not paired yet is targeted, or what became of the request. Nothing otherwise. </summary>
     private void DrawBarPair(OverviewSeen? seen)
     {
@@ -342,12 +345,13 @@ internal sealed partial class MainWindow
         var adult = Config.AdultContent && !(me?.NoAdult ?? false);
         if (adult)
         {
-            // Not picked yet: Body asks. Picked: what the role does on this body, so a Both with nothing to receive with says gives.
+            // Not picked yet: Body asks. Picked: what the role does on this body, so a Both with nothing to take in says giver.
             var role = Config.SetupFor(name).Role;
             var unset = role == PlayRole.Unset;
-            var pill = unset ? NotPicked : Together.Pill(own is { Present: true } ? Together.Narrowed(role, me!) : role);
+            var does = own is { Present: true } ? Together.Narrowed(role, me!) : role;
+            var pill = unset ? NotPicked : Together.Pill(does);
             ImGui.SameLine(0f, 5f * scale);
-            Ui.Pill(pill, unset ? Theme.Faint : Theme.Pink, unset ? "Pick what you do on Body." : "What you do. Change it on Body.");
+            Ui.Pill(pill, unset ? Theme.Faint : RoleColour(does), unset ? "Pick what you do on Body." : "What you do. Change it on Body.");
             if (ImGui.IsItemHovered())
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             if (ImGui.IsItemClicked())
@@ -487,9 +491,10 @@ internal sealed partial class MainWindow
         if (iAdult && theyAdult && !them.NoAdult)
         {
             var role = Together.RoleOf(them.Setup, pair);
-            var pill = Together.Pill(member.Present ? Together.Narrowed(role, them) : role);
+            var does = member.Present ? Together.Narrowed(role, them) : role;
+            var pill = Together.Pill(does);
             ImGui.SameLine(0f, 5f * scale);
-            Ui.Pill(pill, Theme.Pink, pair ? "What they do." : "What it does. Change it with Edit.");
+            Ui.Pill(pill, RoleColour(does), pair ? "What they do." : "What it does. Change it with Edit.");
             card?.Pills.Add(pill);
         }
 
@@ -699,8 +704,8 @@ internal sealed partial class MainWindow
     {
         WhyNotIn.TheirAdultOff => phrases.Get(30, first, string.Empty, static (a, _) => $"{a} has adult content off."),
         WhyNotIn.TheirLalafell => phrases.Get(31, first, string.Empty, static (a, _) => $"{a} is a Lalafell: no adult play."),
-        WhyNotIn.BothGive => "You both only give. One of you picks I receive or Both.",
-        WhyNotIn.BothReceive => "You both only receive. One of you picks I give or Both.",
+        WhyNotIn.BothGive => "You are both Giver. One of you picks Receiver or Both.",
+        WhyNotIn.BothReceive => "You are both Receiver. One of you picks Giver or Both.",
         WhyNotIn.TheyJustTouch => phrases.Get(32, first, string.Empty, static (a, _) => $"{a} only wants hands. Nothing goes in."),
         WhyNotIn.MeJustTouch => "You picked Just touch. Nothing goes in.",
         WhyNotIn.MyPenisHidden => "Your penis isn't showing on your body.",

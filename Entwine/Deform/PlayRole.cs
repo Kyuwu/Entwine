@@ -235,21 +235,12 @@ public static class PlayRoles
         return new RoleGuess(PlayRole.Receive, true, "no penis, vagina or anus, so the mouth");
     }
 
-    /// <summary> The role's name as the window shows it for the user's own character. </summary>
+    /// <summary> The role's name as the windows show it. </summary>
     public static string Name(PlayRole role) => Effective(role) switch
     {
         PlayRole.Touch => "Just touch",
-        PlayRole.Give => "I give",
-        PlayRole.Receive => "I receive",
-        _ => "Both",
-    };
-
-    /// <summary> The role's name for the user's own character (I give) or for someone else, as a companion (Gives): the same words as the pills on the cards. </summary>
-    public static string NameFor(PlayRole role, bool mine) => mine ? Name(role) : Effective(role) switch
-    {
-        PlayRole.Touch => "Just touch",
-        PlayRole.Give => "Gives",
-        PlayRole.Receive => "Receives",
+        PlayRole.Give => "Giver",
+        PlayRole.Receive => "Receiver",
         _ => "Both",
     };
 
@@ -270,9 +261,9 @@ public static class PlayRoles
 
         // Both on a body that can do only one side: say it works as that one, so it is clear what Both changes.
         if (role == PlayRole.Both && into != null && body.Read && !body.HardPenis && !body.PenisHidden)
-            return $"Others go into {into}. This body has no penis, so {(mine ? "it is the same as I receive" : "it only receives")}.";
+            return $"Others go into {into}. This body has no penis, so {(mine ? "it is the same as Receiver" : "it is a Receiver only")}.";
         if (role == PlayRole.Both && with != null && body.Read && !body.Vagina && !body.Anus)
-            return $"{goes} with {with}. This body has no vagina or anus, so {(mine ? "it is the same as I give" : "it only gives")}.";
+            return $"{goes} with {with}. This body has no vagina or anus, so {(mine ? "it is the same as Giver" : "it is a Giver only")}.";
         if (into != null)
             return $"Others go into {into}.";
         if (with != null)

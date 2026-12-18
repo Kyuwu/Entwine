@@ -90,13 +90,13 @@ internal sealed partial class MainWindow
                 FileLog.Write($"companions: {companion.Name} does \"{PlayRoles.Name(guess.Role)}\", picked from its body ({guess.Because})");
             }
 
-            var shown = PlayRoles.NameFor(setup.Role, mine: false);
+            var shown = PlayRoles.Name(setup.Role);
             CompanionRoleSeen = shown;
             if (ImGui.BeginCombo("##role", shown))
             {
                 foreach (var role in CompanionRoles)
                 {
-                    if (ImGui.Selectable(PlayRoles.NameFor(role, mine: false), PlayRoles.Effective(setup.Role) == role) && PlayRoles.Effective(setup.Role) != role)
+                    if (ImGui.Selectable(PlayRoles.Name(role), PlayRoles.Effective(setup.Role) == role) && PlayRoles.Effective(setup.Role) != role)
                     {
                         PlayRoles.Pick(setup, role, body);
                         Config.Save();

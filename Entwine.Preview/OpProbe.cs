@@ -447,9 +447,9 @@ internal static class OpProbe
         Say("FileLog.Write, for the caller (the line is queued; a pool thread writes it)", Many(() => FileLog.Write(line), 2000, 100));
         Thread.Sleep(500);
 
-        var file = Path.Combine(folder, "entwine.log");
+        var file = FileLog.Path;
         var opens = 0;
-        using (var watcher = new FileSystemWatcher(folder, "entwine.log") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size, EnableRaisingEvents = true })
+        using (var watcher = new FileSystemWatcher(Path.GetDirectoryName(file)!, Path.GetFileName(file)) { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size, EnableRaisingEvents = true })
         {
             watcher.Changed += (_, _) => Interlocked.Increment(ref opens);
             for (var burst = 0; burst < 60; burst++)

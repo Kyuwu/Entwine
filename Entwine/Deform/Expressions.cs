@@ -212,6 +212,9 @@ internal static class Expressions
         new("j_f_ago", Vector3.Zero, 7f),
     ]);
 
+    /// <summary> The face a character makes while something is in it; null for none, or with its faces off. </summary>
+    public static Expression? During(CharacterSetup setup) => setup.Faces ? Find(setup.Expression) : null;
+
     /// <summary> The expression with this id, or null for none or one not known here (a newer plugin's). </summary>
     public static Expression? Find(string? id)
     {

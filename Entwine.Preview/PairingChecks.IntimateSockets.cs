@@ -61,7 +61,7 @@ internal static partial class PairingChecks
         Check($"sockets, two plugins: Mira bent over in front of Aria: the mode is on on both, the plug in the vagina on both screens; both menus have the row with the vagina lit, both in reach on Mira's screen too; the role lines say who gives (\"{a.RoleLine}\", \"{m.RoleLine}\")",
             ready && began && In(two.AriaHers, two.AriaMira, PartTemplates.Vagina) && In(two.MiraAria, two.MiraHers, PartTemplates.Vagina)
             && a is { ShowSockets: true, SocketIn: 0, MayPickSocket: true } && m is { ShowSockets: true, SocketIn: 0, SocketUsed: "Vagina", MayPickSocket: true }
-            && m.SocketReach[0] && m.SocketReach[1] && a.RoleLine == "You give · Mira receives" && m.RoleLine == "Aria gives · you receive");
+            && m.SocketReach[0] && m.SocketReach[1] && a.RoleLine == "Giver: you · Receiver: Mira" && m.RoleLine == "Giver: Aria · Receiver: you");
 
         var screen = new Screen(744, 476, fonts);
         var menus = new[]

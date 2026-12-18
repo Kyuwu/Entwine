@@ -77,8 +77,8 @@ internal static class TogetherTests
 
     private static void Pills(T t)
     {
-        t.Check("overview: the pill words", Together.Pill(PlayRole.Touch) == "just touch" && Together.Pill(PlayRole.Give) == "gives"
-            && Together.Pill(PlayRole.Receive) == "receives" && Together.Pill(PlayRole.Both) == "both" && Together.Pill(PlayRole.Unset) == "both");
+        t.Check("overview: the pill words", Together.Pill(PlayRole.Touch) == "just touch" && Together.Pill(PlayRole.Give) == "giver"
+            && Together.Pill(PlayRole.Receive) == "receiver" && Together.Pill(PlayRole.Both) == "both" && Together.Pill(PlayRole.Unset) == "both");
 
         var old = Body("Mira Sol").Setup;
         old.Role = PlayRole.Unset;
@@ -131,7 +131,7 @@ internal static class TogetherTests
 
         t.Check("why not: both Both but no penis found on either: nothing goes in, never too far",
             Why(NoPlug("A B", PlayRole.Both), NoPlug("C D", PlayRole.Both)) == WhyNotIn.NothingGoesIn);
-        t.Check("why not: Both and I receive with no penis found: nothing goes in, never too far",
+        t.Check("why not: Both and Receiver with no penis found: nothing goes in, never too far",
             Why(NoPlug("A B", PlayRole.Both), NoPlug("C D", PlayRole.Receive)) == WhyNotIn.NothingGoesIn
             && Why(NoPlug("A B", PlayRole.Receive), NoPlug("C D", PlayRole.Both)) == WhyNotIn.NothingGoesIn);
         t.Check("why not: nothing goes in has no button", !Together.FixedByMyRole(WhyNotIn.NothingGoesIn));

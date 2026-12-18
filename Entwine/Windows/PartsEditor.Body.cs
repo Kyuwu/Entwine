@@ -11,15 +11,11 @@ namespace Entwine.Windows;
 /// <summary> The Body tab: what a character does for adults (one role over its parts), and below it Fine-tune for the parts one by one. </summary>
 internal sealed partial class PartsEditor
 {
-    private static readonly string[] RoleLabels = ["Just touch", "I give", "I receive", "Both"];
+    private static readonly string[] RoleLabels = ["Just touch", "Giver", "Receiver", "Both"];
 
-    /// <summary> The same choices for someone else, as a companion: the words of the pills on the cards, so "I receive" never stands next to another's name. </summary>
-    private static readonly string[] OthersRoleLabels = ["Just touch", "Gives", "Receives", "Both"];
     private static readonly FontAwesomeIcon[] RoleIcons = [FontAwesomeIcon.HandPaper, FontAwesomeIcon.LongArrowAltRight, FontAwesomeIcon.DotCircle, FontAwesomeIcon.SyncAlt];
     private static readonly PlayRole[] RoleValues = [PlayRole.Touch, PlayRole.Give, PlayRole.Receive, PlayRole.Both];
 
-    private static readonly string[] PenisLabels = ["Hard", "Soft"];
-    private static readonly FontAwesomeIcon[] PenisIcons = [FontAwesomeIcon.ArrowUp, FontAwesomeIcon.ArrowDown];
 
     /// <summary> For the offline checks: what the Body tab showed last. </summary>
     internal static BodySeen? Seen { get; set; }
@@ -27,14 +23,14 @@ internal sealed partial class PartsEditor
     /// <summary> What the Body tab drew, for the offline checks. </summary>
     internal sealed class BodySeen
     {
-        public bool Asked, RoleCard, GuessLine, FineTune, NoAdultLine, PenisChoice;
+        public bool Asked, RoleCard, GuessLine, FineTune, NoAdultLine;
         public string RoleLine = string.Empty, RightNow = string.Empty, Missing = string.Empty, Guess = string.Empty, GuessedLine = string.Empty, Message = string.Empty;
         public readonly List<string> Warnings = new(), Rows = new(), GroupLines = new(), Buttons = new();
 
         /// <summary> Forgets the last frame, so what is seen is one frame's. </summary>
         public void Clear()
         {
-            Asked = RoleCard = GuessLine = FineTune = NoAdultLine = PenisChoice = false;
+            Asked = RoleCard = GuessLine = FineTune = NoAdultLine = false;
             RoleLine = RightNow = Missing = Guess = GuessedLine = Message = string.Empty;
             Warnings.Clear();
             Rows.Clear();
@@ -43,7 +39,7 @@ internal sealed partial class PartsEditor
         }
     }
 
-    private static readonly string[] KeepLabels = ["Keep Just touch", "Keep I give", "Keep I receive", "Keep Both"];
+    private static readonly string[] KeepLabels = ["Keep Just touch", "Keep Giver", "Keep Receiver", "Keep Both"];
 
     private (RoleGuess? Guess, string Words) guessWords;
     private (PlayRole Role, string? Says, string Words) guessedLine;
@@ -131,12 +127,19 @@ internal sealed partial class PartsEditor
 
         var role = PlayRoles.Effective(setup.Role);
         var at = Array.IndexOf(RoleValues, role);
-        var picked = Ui.Segmented("role", at, mine ? RoleLabels : OthersRoleLabels, RoleIcons);
+        var picked = Ui.RoleBar("role", at, RoleLabels, RoleIcons);
         if (picked != at && picked >= 0)
         {
             PlayRoles.Pick(setup, RoleValues[picked], body);
             Config.Save();
             role = RoleValues[picked];
+        }
+
+        // The body mod decides which penis shows. One with both always gives with the hard one: the soft one goes in nowhere.
+        if (body.BothPenises && PartTemplates.SoftPenis(setup))
+        {
+            PartTemplates.SetSoftPenis(setup, false);
+            Config.Save();
         }
 
         var line = RoleLine(role, body, setup, mine);
@@ -145,22 +148,6 @@ internal sealed partial class PartsEditor
             seen.RoleLine = line;
         if (member != null && has == null)
             Ui.Wrapped("Not here right now, so its body can't be checked.", Theme.Faint);
-
-        if (PlayRoles.Gives(role) && body.BothPenises && (PartTemplates.IsWanted(setup, PartTemplates.Plug) || PartTemplates.IsWanted(setup, PartTemplates.SoftPlug)))
-        {
-            var soft = PartTemplates.SoftPenis(setup) ? 1 : 0;
-            Ui.BeginRow("Penis", "Hard stands and goes into others. Soft hangs and goes in nowhere.", Ui.ChoicePillWidth(PenisLabels, PenisIcons));
-            var now = Ui.ChoicePill("penis", soft, PenisLabels, PenisIcons, Theme.Pink);
-            Ui.EndRow();
-            if (now != soft)
-            {
-                PartTemplates.SetSoftPenis(setup, now == 1);
-                Config.Save();
-            }
-
-            if (seen != null)
-                seen.PenisChoice = true;
-        }
 
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Faint, "Right now:");
@@ -190,7 +177,7 @@ internal sealed partial class PartsEditor
         Ui.CardTitle(FontAwesomeIcon.PuzzlePiece, "What do you do?");
         Ui.Wrapped("You can change this any time on Body.", Theme.Faint);
         var at = pick is { } p ? Array.IndexOf(RoleValues, p) : -1;
-        var picked = Ui.Segmented("first-role", at, RoleLabels, RoleIcons);
+        var picked = Ui.RoleBar("first-role", at, RoleLabels, RoleIcons);
         if (picked != at && picked >= 0)
             rolePick = RoleValues[picked];
 
@@ -235,8 +222,8 @@ internal sealed partial class PartsEditor
         {
             var words = fits switch
             {
-                PlayRole.Receive => $"From your old setup, we picked {PlayRoles.Name(role)}. Your body has no penis, so it works as I receive.",
-                PlayRole.Give => $"From your old setup, we picked {PlayRoles.Name(role)}. Your body has no vagina or anus, so it works as I give.",
+                PlayRole.Receive => $"From your old setup, we picked {PlayRoles.Name(role)}. Your body has no penis, so it works as Receiver.",
+                PlayRole.Give => $"From your old setup, we picked {PlayRoles.Name(role)}. Your body has no vagina or anus, so it works as Giver.",
                 _ => $"From your old setup, we picked {PlayRoles.Name(role)}. Pick another below if it is wrong.",
             };
             guessedLine = (role, FitsWords(fits), words);
@@ -429,9 +416,9 @@ internal sealed partial class PartsEditor
         if (adult)
         {
             GatherGiving(setup, has, body);
-            DrawGroup(setup, member, has != null, mine ? "When I give" : "When it gives", PlayRoles.Gives(role) ? null : OffLine(role, giving: true, mine));
+            DrawGroup(setup, member, has != null, "As giver", PlayRoles.Gives(role) ? null : OffLine(role, giving: true, mine));
             GatherReceiving(setup, has);
-            DrawGroup(setup, member, has != null, mine ? "When I receive" : "When it receives", PlayRoles.Receives(role) ? null : OffLine(role, giving: false, mine));
+            DrawGroup(setup, member, has != null, "As receiver", PlayRoles.Receives(role) ? null : OffLine(role, giving: false, mine));
             GatherOral(setup, has, mine);
             DrawGroup(setup, member, has != null, "Oral", role == PlayRole.Touch ? OffLine(role, giving: true, mine) : null);
         }
@@ -465,7 +452,7 @@ internal sealed partial class PartsEditor
         if (offerBoth && message.Length > 0 && PlayRoles.Effective(setup.Role) != PlayRole.Both)
         {
             const string both = "Switch to Both";
-            if (Ui.Button(both, FontAwesomeIcon.SyncAlt, tooltip: "You give and receive, so the part you added works."))
+            if (Ui.Button(both, FontAwesomeIcon.SyncAlt, tooltip: "You are Giver and Receiver at once, so the part you added works."))
             {
                 PartTemplates.SetRole(setup, PlayRole.Both);
                 Say("Switched to Both.", bad: false);
@@ -490,8 +477,8 @@ internal sealed partial class PartsEditor
     private static string OffLine(PlayRole role, bool giving, bool mine) => role switch
     {
         PlayRole.Touch => "Off with Just touch.",
-        _ when giving => mine ? "Off while you only receive." : "Off while it only receives.",
-        _ => mine ? "Off while you only give." : "Off while it only gives.",
+        _ when giving => mine ? "Off while you are only a Receiver." : "Off while it is only a Receiver.",
+        _ => mine ? "Off while you are only a Giver." : "Off while it is only a Giver.",
     };
 
     /// <summary> The giving parts: one Penis row for the hard and the soft one, then the plugs from mods. Not the tongue: it is under Oral. </summary>
@@ -504,9 +491,9 @@ internal sealed partial class PartsEditor
         var part = TemplatePart(setup, penis) ?? TemplatePart(setup, PartTemplates.Find(soft ? PartTemplates.Plug : PartTemplates.SoftPlug)!);
         bool? onBody = has == null ? null : body.HardPenis || body.PenisHidden || body.SoftPenis;
         if (part != null)
-            fineRows.Add((part, "Penis", null, "Goes into others when it is hard. Hard or soft is picked above.", PartKind.Plug, onBody, PartTemplates.Plug));
+            fineRows.Add((part, "Penis", null, "Goes into others.", PartKind.Plug, onBody, PartTemplates.Plug));
         else if (onBody != false)
-            fineRows.Add((penis, "Penis", null, "Goes into others when it is hard.", PartKind.Plug, onBody, PartTemplates.Plug));
+            fineRows.Add((penis, "Penis", null, "Goes into others.", PartKind.Plug, onBody, PartTemplates.Plug));
         else
             missing.Add("penis");
 
