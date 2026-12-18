@@ -75,13 +75,12 @@ internal static class RoleTests
             PartTemplates.SetRole(setup, role);
             var gives = role is PlayRole.Give or PlayRole.Both or PlayRole.Unset;
             var takes = role is PlayRole.Receive or PlayRole.Both or PlayRole.Unset;
-            var oral = role != PlayRole.Touch;
             t.Check($"role {role}: the penis and a plug of the user's own are {(gives ? "on" : "off")}",
                 Plug(setup, PartTemplates.Plug).Enabled == gives && OwnPlug(setup).Enabled == gives);
             t.Check($"role {role}: vagina, anus and a socket of the user's own are {(takes ? "on" : "off")}",
                 Socket(setup, PartTemplates.Vagina).Enabled == takes && Socket(setup, PartTemplates.Anus).Enabled == takes && OwnSocket(setup).Enabled == takes);
-            t.Check($"role {role}: mouth and tongue are {(oral ? "on" : "off")}",
-                Socket(setup, PartTemplates.Mouth).Enabled == oral && Plug(setup, PartTemplates.Tongue).Enabled == oral);
+            t.Check($"role {role}: mouth and tongue are {(takes ? "on" : "off")}, as they go with receiving",
+                Socket(setup, PartTemplates.Mouth).Enabled == takes && Plug(setup, PartTemplates.Tongue).Enabled == takes);
             t.Check($"role {role}: hands are left alone", setup.Hands!.All(h => h.Enabled));
             t.Check($"role {role}: every part is still wanted", setup.Plugs!.Where(p => p.Template != PartTemplates.SoftPlug).All(PartTemplates.IsWanted) && setup.Sockets!.All(PartTemplates.IsWanted));
             t.Check($"role {role}: a wish is kept apart only where the role leaves the part out",
@@ -135,7 +134,9 @@ internal static class RoleTests
         t.Check("oral: Penis in my mouth makes the mouth and switches it on", PartTemplates.MouthTakes(oral) && PartTemplates.IsOn(oral, PartTemplates.Mouth) && !PartTemplates.TongueGives(oral));
         PartTemplates.SetTongueGives(oral, true);
         PartTemplates.SetRole(oral, PlayRole.Give);
-        t.Check("oral: both stay on in Giver", PartTemplates.IsOn(oral, PartTemplates.Mouth) && PartTemplates.IsOn(oral, PartTemplates.Tongue));
+        t.Check("oral: both off in Giver, still picked", !PartTemplates.IsOn(oral, PartTemplates.Mouth) && !PartTemplates.IsOn(oral, PartTemplates.Tongue) && PartTemplates.MouthTakes(oral) && PartTemplates.TongueGives(oral));
+        PartTemplates.Switch(oral, PartTemplates.Tongue, true);
+        t.Check("oral: the tongue switched on in Giver widens to Both", oral.Role == PlayRole.Both && PartTemplates.IsOn(oral, PartTemplates.Tongue) && PartTemplates.IsOn(oral, PartTemplates.Mouth));
         PartTemplates.SetRole(oral, PlayRole.Touch);
         t.Check("oral: both off with Just touch, still picked", !PartTemplates.IsOn(oral, PartTemplates.Mouth) && !PartTemplates.IsOn(oral, PartTemplates.Tongue) && PartTemplates.MouthTakes(oral) && PartTemplates.TongueGives(oral));
         PartTemplates.SetMouthTakes(oral, false);
@@ -200,10 +201,10 @@ internal static class RoleTests
             ("penis and anus", s => PartTemplates.Set(s, PartTemplates.Vagina, false), PlayRole.Both),
             ("penis only", s => { PartTemplates.Set(s, PartTemplates.Vagina, false); PartTemplates.Set(s, PartTemplates.Anus, false); }, PlayRole.Give),
             ("vagina and anus", s => PartTemplates.Set(s, PartTemplates.Plug, false), PlayRole.Receive),
-            ("a soft penis and a tongue", s => { PartTemplates.Set(s, PartTemplates.SoftPlug, true); PartTemplates.Set(s, PartTemplates.Tongue, true); PartTemplates.Set(s, PartTemplates.Vagina, false); PartTemplates.Set(s, PartTemplates.Anus, false); }, PlayRole.Give),
+            ("a soft penis and a tongue", s => { PartTemplates.Set(s, PartTemplates.SoftPlug, true); PartTemplates.Set(s, PartTemplates.Tongue, true); PartTemplates.Set(s, PartTemplates.Vagina, false); PartTemplates.Set(s, PartTemplates.Anus, false); }, PlayRole.Both),
             ("the mouth only", s => { PartTemplates.Apply(s, SetupPreset.HandsOnly); PartTemplates.Set(s, PartTemplates.Mouth, true); }, PlayRole.Receive),
             ("the mouth and the tongue", s => { PartTemplates.Apply(s, SetupPreset.HandsOnly); PartTemplates.Set(s, PartTemplates.Mouth, true); PartTemplates.Set(s, PartTemplates.Tongue, true); }, PlayRole.Receive),
-            ("the tongue only", s => { PartTemplates.Apply(s, SetupPreset.HandsOnly); PartTemplates.Set(s, PartTemplates.Tongue, true); }, PlayRole.Give),
+            ("the tongue only", s => { PartTemplates.Apply(s, SetupPreset.HandsOnly); PartTemplates.Set(s, PartTemplates.Tongue, true); }, PlayRole.Receive),
             ("hands only", s => PartTemplates.Apply(s, SetupPreset.HandsOnly), PlayRole.Touch),
             ("nothing at all", s => PartTemplates.Apply(s, SetupPreset.Nothing), PlayRole.Touch),
             ("a vagina and a plug of the user's own", s => { PartTemplates.Set(s, PartTemplates.Plug, false); PartTemplates.Set(s, PartTemplates.Anus, false); s.Plugs!.Add(new PlugSetup { Name = "Toy", Bones = "a, b" }); }, PlayRole.Both),
@@ -416,12 +417,12 @@ internal static class RoleTests
         [
             ("Just touch", PlayRole.Touch, full, "Hands, hugs and petting. Nothing goes in."),
             ("Giver", PlayRole.Give, full, "You go into others with your penis."),
-            ("Receiver", PlayRole.Receive, full, "Others go into your vagina and anus."),
-            ("Both", PlayRole.Both, full, "You go into others with your penis, and others go into your vagina and anus."),
-            ("not chosen yet works as Both", PlayRole.Unset, full, "You go into others with your penis, and others go into your vagina and anus."),
-            ("Receiver, a body with only an anus", PlayRole.Receive, BodyHas.From(Bones([.. penis, .. soft, "iv_omanko"]), null, false), "Others go into your anus."),
-            ("Both, a body with a penis and an anus", PlayRole.Both, BodyHas.From(Bones("iv_omanko"), false, false), "You go into others with your penis, and others go into your anus."),
-            ("a body that could not be read names everything", PlayRole.Both, BodyHas.Unknown, "You go into others with your penis, and others go into your vagina and anus."),
+            ("Receiver", PlayRole.Receive, full, "Others go into your vagina, anus and mouth."),
+            ("Both", PlayRole.Both, full, "You go into others with your penis, and others go into your vagina, anus and mouth."),
+            ("not chosen yet works as Both", PlayRole.Unset, full, "You go into others with your penis, and others go into your vagina, anus and mouth."),
+            ("Receiver, a body with only an anus", PlayRole.Receive, BodyHas.From(Bones([.. penis, .. soft, "iv_omanko"]), null, false), "Others go into your anus and mouth."),
+            ("Both, a body with a penis and an anus", PlayRole.Both, BodyHas.From(Bones("iv_omanko"), false, false), "You go into others with your penis, and others go into your anus and mouth."),
+            ("a body that could not be read names everything", PlayRole.Both, BodyHas.Unknown, "You go into others with your penis, and others go into your vagina, anus and mouth."),
         ];
 
         foreach (var (name, role, body, line) in rows)
@@ -444,13 +445,13 @@ internal static class RoleTests
             PlayRoles.Says(PlayRole.Both, penisOnly, setup) == "You go into others with your penis. This body has no vagina or anus, so it is the same as Giver.");
         PartTemplates.SetTongueGives(bare, true);
         PartTemplates.SetMouthTakes(bare, true);
-        t.Check("role line: ...with My tongue in them ticked, the tongue", PlayRoles.CanGive(none, bare) && PlayRoles.Says(PlayRole.Give, none, bare) == "You go into others with your tongue.");
+        t.Check("role line: ...also with My tongue in them ticked, as that goes with receiving", !PlayRoles.CanGive(none, bare) && PlayRoles.Says(PlayRole.Give, none, bare) == "Nothing goes into others yet.");
         t.Check("role line: Receiver on it, with Penis in my mouth ticked, the mouth", PlayRoles.Says(PlayRole.Receive, none, bare) == "Others go into your mouth.");
 
         var noAnus = CharacterSetup.CreateOpen("Someone");
         noAnus.Sanitize();
         PartTemplates.Set(noAnus, PartTemplates.Anus, false);
-        t.Check("role line: a hole switched off under Fine-tune is not named", PlayRoles.Says(PlayRole.Receive, full, noAnus) == "Others go into your vagina.");
+        t.Check("role line: a hole switched off under Fine-tune is not named", PlayRoles.Says(PlayRole.Receive, full, noAnus) == "Others go into your vagina and mouth.");
 
         var toy = CharacterSetup.CreateOpen("Someone");
         toy.Sanitize();
@@ -464,8 +465,6 @@ internal static class RoleTests
         PartTemplates.SetSoftPenis(softOnly, true);
         t.Check("role line: a soft penis goes in nowhere: Giver with only it has nothing to give with",
             !PlayRoles.CanGive(full, softOnly) && PlayRoles.Says(PlayRole.Give, full, softOnly) == "Nothing goes into others yet.");
-        PartTemplates.SetTongueGives(softOnly, true);
-        t.Check("role line: ...and with the tongue ticked, the tongue", PlayRoles.Says(PlayRole.Give, full, softOnly) == "You go into others with your tongue.");
         PartTemplates.SetSoftPenis(softOnly, false);
         t.Check("role line: ...and Hard again, the penis", PlayRoles.Says(PlayRole.Give, full, softOnly) == "You go into others with your penis.");
 
