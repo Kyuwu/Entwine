@@ -180,6 +180,15 @@ jobs:
               open("repo.json", "w", encoding="utf-8", newline="").write(text)
               print("repo.json now says " + version)
 
+      - name: repo.json says how many downloads
+        if: steps.version.outputs.publish == 'true'
+        # The release is out already: a count that fails is left for the daily job.
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/download_count.py
+
       - name: Push repo.json
         if: steps.version.outputs.publish == 'true'
         shell: pwsh
