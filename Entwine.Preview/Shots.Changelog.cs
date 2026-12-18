@@ -65,6 +65,8 @@ internal static partial class Shots
             Console.WriteLine($"ok    what's new: the Contributors tab thanks all {listed} people");
         }
 
+        failed += WhatsNewAdult(all);
+
         var game = Populated();
         var settings = new SettingsWindow(game.Plugin);
         SetPage(settings, SettingsWindow.Page.About, "Brio Two");

@@ -32,10 +32,8 @@ internal sealed class RimSkin
     /// <summary> Along the middle half of the opening, on average: how far its edge is from its middle at rest. </summary>
     public float HalfApart, Carry;
 
-    /// <summary>
-    /// Where along the opening the hole itself lies, from the point between its two sides: as a share of the way from the first vertex of the first side to its last.
-    /// Nought where the skin does not tell (no skin of the opening's own bone at the surface).
-    /// </summary>
+    /// <summary> Where the hole is along the opening, as a share of the way from the first edge point to the last.
+    /// 0 when the skin does not show it. </summary>
     public float HoleShare;
 
     /// <summary> The hole of the opening with its edge at <paramref name="placed"/>: the point between its two sides, moved along it to where the hole's own skin is. </summary>
@@ -366,6 +364,9 @@ internal sealed class BodySurface
 
     /// <summary> The skin of its neck, kept to tell how much room there is in it; null where too little of it was seen. </summary>
     public NeckSample? NeckSample { get; set; }
+
+    /// <summary> The whole body's skin as points (see Deform.WholeSkin); null where it was not asked for or could not be read. </summary>
+    public WholeSkin? WholeSkin { get; set; }
 
     /// <summary> The shape of the skin past the last bone, in equal pieces from that bone to its end: how far it stands over and under the line the chain goes on in, and half as wide as it is from side to side; in metres on the body at its usual size, empty where not measured. </summary>
     public (float Over, float Under, float Half)[] ShaftTipShape { get; set; } = [];
@@ -1881,6 +1882,9 @@ internal sealed class SurfaceJob
 
     /// <summary> Its ready-made sockets whose opening's edge is to be measured (see <see cref="SurfaceRules.Openings"/>), by their template. </summary>
     public readonly List<string> Openings = new();
+
+    /// <summary> The whole skin is gathered as well (Deform.WholeSkin). </summary>
+    public bool WholeSkin;
 }
 
 /// <summary> Measures a body from what was gathered about it, and says in plain words what it did. </summary>
@@ -1949,6 +1953,7 @@ internal static class SurfaceWork
         }
 
         var cloud = new SurfaceCloud();
+        var whole = job.WholeSkin ? new WholeSkinBuilder() : null;
         var names = new List<string>();
         var without = 0;
         var unread = 0;
@@ -1979,16 +1984,6 @@ internal static class SurfaceWork
                 continue;
             }
 
-            var carries = false;
-            foreach (var bone in model.Bones)
-                carries |= SurfaceRules.Counts(bone) || (job.Openings.Count > 0 && SurfaceRules.IsOpeningSide(bone));
-
-            if (!carries)
-            {
-                without++;
-                continue;
-            }
-
             var made = RaceDeform.KindIn(seen.GamePath);
             if (made == 0 || (table != null && !table.Knows(made)))
                 made = RaceDeform.KindIn(seen.Path);
@@ -2007,6 +2002,27 @@ internal static class SurfaceWork
                 fit = $"made for c{made:D4}, which the game does not reshape for c{job.Kind:D4}: taken as it is";
             else
                 fit = $"made for c{made:D4}, reshaped for c{job.Kind:D4} as the game does";
+
+            try
+            {
+                whole?.Add(model, seen.Attributes, reshape, job.Bind);
+            }
+            catch (Exception e)
+            {
+                // A fault in gathering the whole skin costs only that, never the places measured here.
+                whole = null;
+                said.Add($"the whole skin: given up ({e.GetType().Name}: {e.Message})");
+            }
+
+            var carries = false;
+            foreach (var bone in model.Bones)
+                carries |= SurfaceRules.Counts(bone) || (job.Openings.Count > 0 && SurfaceRules.IsOpeningSide(bone));
+
+            if (!carries)
+            {
+                without++;
+                continue;
+            }
 
             cloud.Add(model, seen.Attributes, reshape, job.Bind, names.Count);
             names.Add(name);
@@ -2112,6 +2128,23 @@ internal static class SurfaceWork
         }
 
         said.Add($"{surface.Count + (surface.ShaftCount > 0 ? 1 : 0)} of {places} places measured");
+        if (whole != null && whole.Count > 0)
+        {
+            try
+            {
+                surface.WholeSkin = whole.Build(job.Bind);
+            }
+            catch (Exception e)
+            {
+                surface.WholeSkin = null;
+                said.Add($"the whole skin: given up ({e.GetType().Name}: {e.Message})");
+            }
+
+            said.Add(surface.WholeSkin is { } skin
+                ? $"the whole skin: {skin.Count} points on {skin.Bones.Length} bones"
+                : "the whole skin: too little of it could be read");
+        }
+
         return surface;
     }
 }

@@ -88,22 +88,52 @@ internal static class GuideMarks
     }
 }
 
-/// <summary> A short guide, step by step: what Entwine does, pairing with a friend, touch, companions, and making the window one's own. It ends at the switch for adult content; with that on, it goes on through what is for adults. </summary>
+/// <summary> The guide: four steps to hold hands with a friend, then optional steps on touch, companions and Body.
+/// With adult content on, three more steps follow. </summary>
 internal sealed class GuideWindow : Window
 {
     /// <summary> One thing a step checks: what it says once done, what it says until then. </summary>
     private readonly record struct Check(string Done, string Waiting, bool Ok);
 
-    private sealed record Step(FontAwesomeIcon Icon, string Title, Func<string> Text, string[] Marks, Action? Go, Func<Check[]>? Checks, string Note = "", bool Menu = false);
+    /// <summary> The parts of the guide: the path everyone takes, the optional rest, and what only shows with adult content on. </summary>
+    private enum Chapter
+    {
+        Core,
+        More,
+        Adult,
+    }
+
+    private sealed record Step(Chapter Part, FontAwesomeIcon Icon, string Title, Func<string> Text, string[] Marks, Action? Go, Func<Check[]>? Checks, string Note = "");
 
     private const float Width = 410f;
 
     private readonly Plugin plugin;
     private readonly Step[] steps;
 
+    /// <summary> Over each step's title: which step of which part it is, made once. </summary>
+    private readonly string[] labels;
+
+    /// <summary> The last step of the path everyone takes, the first of More, and the first for adults. </summary>
+    private readonly int coreEnd, firstMore, firstAdult;
+
     private int step;
     private long shownAt;
     private bool placeNext;
+
+    /// <summary> Who the user held hands with while the guide was open: the tick stays once it was done. </summary>
+    private string heldWith = string.Empty;
+
+    /// <summary> The outlines of one frame, kept so drawing makes no new list. </summary>
+    private readonly List<(Vector2 Min, Vector2 Max)> boxes = new();
+
+    /// <summary> The ticks of a step, kept so drawing makes no new arrays. </summary>
+    private readonly Check[] oneCheck = new Check[1], twoChecks = new Check[2], threeChecks = new Check[3];
+
+    /// <summary> Words made once and kept, so drawing a frame makes no new text. </summary>
+    private readonly Phrases phrases = new();
+
+    private (int Key, int Both) petFor = (-1, -1);
+    private string petText = string.Empty;
 
     private static float S => Theme.Scale;
 
@@ -122,142 +152,134 @@ internal sealed class GuideWindow : Window
             GuideMarks.ScrollTo("mine-touch");
         }
 
-        void ShowSounds()
+        void ShowCompanions()
+        {
+            showMain(MainWindow.Tab.Companions);
+            GuideMarks.ScrollTo("companions-edit");
+        }
+
+        void ShowBody()
+        {
+            showMain(MainWindow.Tab.Body);
+            GuideMarks.ScrollTo("mine-body");
+        }
+
+        void ShowMenu()
         {
             showMain(MainWindow.Tab.Intimate);
-            GuideMarks.ScrollTo("intimate-sounds");
+            if (plugin.Intimate is { Status.Running: true } service)
+                service.OpenMenu();
         }
 
         steps =
         [
-            new(FontAwesomeIcon.Heart, "Welcome to Entwine",
-                () => "Characters that really touch: hands that hold, a hand on a shoulder, hugs, and companions of your own. This takes two minutes.",
+            new(Chapter.Core, FontAwesomeIcon.Heart, "Welcome to Entwine",
+                () => "Characters that really touch: hands that hold, hugs, and companions of your own. Here is how to hold a friend's hand. About five minutes.",
                 [], null, null,
                 "It all runs on your computer. Nothing is sent until you turn on pairing."),
 
-            new(FontAwesomeIcon.PuzzlePiece, "Pick your parts",
-                () => "On My character, switch on what your character has. Only here to hold hands? Press Hands only.",
-                ["mine-parts"], () => showMain(MainWindow.Tab.Mine), PartsChecks),
+            new(Chapter.Core, FontAwesomeIcon.PowerOff, "Switch it on",
+                () => "The switch at the top starts Entwine. Off, nothing moves.",
+                ["main-switch"], () => showMain(MainWindow.Tab.Overview), () => One(new("Entwine is on", "Entwine is off", Config.Enabled))),
 
-            new(FontAwesomeIcon.PowerOff, "Switch it on",
-                () => "The switch at the top starts Entwine.",
-                ["main-switch"], () => showMain(MainWindow.Tab.Scene), () =>
-                [
-                    new("Entwine is on", "Entwine is off", Config.Enabled),
-                ]),
+            new(Chapter.Core, FontAwesomeIcon.UserFriends, "Pair with a friend",
+                () => "Target your friend, then press Pair with their name on Overview. They press Accept.",
+                ["overview-pair", "overview-paired"], () => showMain(MainWindow.Tab.Overview), PairedChecks,
+                "What you share is locked: only you two can read it."),
 
-            new(FontAwesomeIcon.UserFriends, "Pair with a friend",
-                () => "In Settings, Pairs, turn on pairing. Then stand near your friend, right-click them and pick Send Entwine Pair Request.",
-                ["pairs-switch"], () => showSettings(SettingsWindow.Page.Pairs), PairedChecks,
-                "They need Entwine with pairing on. What you share is locked: only you two can read it.", Menu: true),
+            new(Chapter.Core, FontAwesomeIcon.HandHoldingHeart, "Hold hands and hug",
+                () => "Once paired, stand close: you both show up on Overview by yourselves. Hands that come close take hold. Face each other for a hug.",
+                ["overview-hold", "overview-hug"], () => showMain(MainWindow.Tab.Overview), HoldChecks,
+                "Their card says what is going on, and why when something does not."),
 
-            new(FontAwesomeIcon.HandHoldingHeart, "Hold hands and hug",
-                () => "Hands that come close take hold by themselves. Reaching out rests a free hand on a shoulder or waist when you stand close, where the other allows. "
-                      + "For hugs, switch Hug on. Both of you need it; then stand close, face to face.",
-                ["touch-holding", "touch-reach", "touch-hug"], ShowTouch, HoldChecks,
-                "Walk hand in hand, or make a ring of three or four. Companions join in."),
-
-            new(FontAwesomeIcon.HandSparkles, "Pet and hold",
+            new(Chapter.More, FontAwesomeIcon.HandSparkles, "Pet and hold",
                 PetText,
-                ["touch-acts", "touch-places"], ShowTouch, PetChecks,
-                "Only where the other person allows it. Yours are under Where others may touch me."),
+                ["touch-keepon", "touch-acts"], ShowTouch, PetChecks,
+                "Only where the other person allows it. You pick yours under How close others may get, from Nobody to everywhere."),
 
-            new(FontAwesomeIcon.HandPointer, "Place a hand",
-                () => "Press the pointing-hand button on the Placed hand row, then drag a pink handle onto a blue ring on someone. The hand stays there until you lift it.",
+            new(Chapter.More, FontAwesomeIcon.HandPointer, "Place a hand",
+                () => "Press Place hands at the top of the Touch tab, then drag a pink handle onto a blue ring on someone. The hand stays there until you lift it.",
                 ["touch-place"], ShowTouch, PlacedChecks),
 
-            new(FontAwesomeIcon.Walking, "Companions",
-                () => "On Companions, press New for a character of your own. It follows you, holds your hand and sits where you sit, and you can touch it like anyone else. "
-                      + "Its parts are under My character: pick it in the Setting up bar at the top.",
-                ["companions-new"], () => showMain(MainWindow.Tab.Companions), () =>
-                [
-                    new(Words.Count(Config.Companions?.Count ?? 0, "companion") + " made", "No companion yet", Config.Companions is { Count: > 0 }),
-                ],
+            new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Line up",
+                () => "While one of you plays a looping emote, their card on Overview has Sync and Line up. Sync starts your emotes together. Line up moves one of you onto the other.",
+                ["overview-emotes"], () => showMain(MainWindow.Tab.Overview), null,
+                "Your pair sees the same."),
+
+            new(Chapter.More, FontAwesomeIcon.Walking, "Companions",
+                () => "On Companions, press New for a character of your own. It follows you, holds your hand and sits where you sit. Edit body, under its details, sets its body and touch.",
+                ["companions-new", "companions-edit"], ShowCompanions, CompanionChecks,
                 "Your pairs see your companions. They work in GPose too."),
 
-            new(FontAwesomeIcon.Bars, "Make it yours",
-                () => "Settings, Main menu picks which tabs the main window shows, and in which order. Pages of the settings can be tabs too, so one window is enough in GPose. "
-                      + "Settings, Keys has every key Entwine uses.",
-                ["menu-tabs"], () => showSettings(SettingsWindow.Page.Menu), null),
+            new(Chapter.More, FontAwesomeIcon.Bars, "Make it yours",
+                () => "Body sets how your character jiggles, the face it keeps and how fast its emotes play. Settings, General, Main window tabs picks the tabs.",
+                ["mine-body"], ShowBody, null,
+                "Settings, Keys has every key Entwine uses."),
 
-            new(FontAwesomeIcon.PepperHot, "One more thing... for grown-ups",
+            new(Chapter.Adult, FontAwesomeIcon.PepperHot, "Adult content",
                 AdultText,
-                ["adult-switch"], () => showSettings(SettingsWindow.Page.General), () =>
-                [
-                    new("Adult content is on. Have fun, be nice", "Adult content is off: wholesome mode", Config.AdultContent),
-                ],
-                "Off is fine: hands, pets and hugs stay, and nothing adult goes to your pairs."),
+                ["adult-switch"], () => showSettings(SettingsWindow.Page.General), () => One(new("Adult content is on", "Adult content is off", Config.AdultContent)),
+                "Nothing adult is sent to your pairs while it is off."),
 
-            new(FontAwesomeIcon.PuzzlePiece, "Adult parts",
-                () => "My character has more rows now: penis, vagina, anus, mouth and tongue. Switch on what your character has. "
-                      + "When two characters are close and facing right, parts find each other and go in by themselves.",
-                ["mine-parts"], () => showMain(MainWindow.Tab.Mine), PartsChecks,
-                "The sliders button on a row moves a part until it sits right on your body."),
+            new(Chapter.Adult, FontAwesomeIcon.PuzzlePiece, "What do you do?",
+                () => "On Body, pick what you are. Giver goes into others, Receiver takes them in, Both does both, Just touch is hands only. One is picked for your body: press Done if it fits. "
+                      + "Then stand close, face each other and play a looping emote. Parts find each other by themselves.",
+                ["mine-parts"], () => showMain(MainWindow.Tab.Body), PartsChecks,
+                "Fine-tune, under it, changes single parts."),
 
-            new(FontAwesomeIcon.HandSparkles, "Touch, for adults",
-                () => "Pet and hold reaches adult places too, with hands or feet: a hand closes round a penis, fingers go on a crotch. "
-                      + "NSFW places, under Where others may touch me, says whether others may.",
-                ["touch-acts", "touch-places"], ShowTouch, () =>
-                [
-                    new("Pet and hold is on", "Pet and hold is off", Config.ActsEnabled),
-                ]),
-
-            new(FontAwesomeIcon.Fire, "Intimate mode",
-                () => "It starts by itself when something goes in. Its menu sets the pace for you both, and you finish together. "
-                      + "The Intimate tab has what your body does meanwhile: reactions, face, bulge.",
-                ["intimate-mode", "mine-intimate"], () => showMain(MainWindow.Tab.Intimate), () =>
-                [
-                    new("Intimate mode is on", "Intimate mode is off", Config.IntimateMode),
-                ],
-                "A pair shares the pace and the climax with you. The key for the menu is in Settings, Keys."),
-
-            new(FontAwesomeIcon.Crosshairs, "Line up and speed",
-                () => "On the Touch tab, the In step row has two buttons. Sync starts your emotes together. Line up moves one of you onto the other: drag a value, or type it. "
-                      + "Animation speed, under it, sets how fast your emote plays.",
-                ["touch-instep"], ShowTouch, null,
-                "Your pair sees the same spot and the same speed."),
-
-            new(FontAwesomeIcon.VolumeUp, "Sounds",
-                () => "Entwine plays its own sounds: a slide each way, a hit by how fast and how wet it is, a mouth's own, and every pulse of a climax. "
-                      + "The Sounds card sets the volume, how far they carry and what plays.",
-                ["intimate-sounds"], ShowSounds, () =>
-                [
-                    new("Sounds are on", "Sounds are off", Config.IntimateSounds),
-                ],
-                "Only you hear them. Your own sound files work too: the folder button on each row."),
-
-            new(FontAwesomeIcon.Heart, "That's it",
-                () => "Have a toy? Settings, Toys links it through Intiface, and it follows what your character feels. "
-                      + "What's new, in Settings, About, lists every change and thanks the people whose sounds are in Entwine.",
-                [], null, null,
-                "Have fun, be nice."),
+            new(Chapter.Adult, FontAwesomeIcon.Fire, "The intimate menu",
+                () => "It opens by itself once something goes in. Slower and Faster set the pace for you both. Climax brings you there together. "
+                      + "Into picks where, when there is a choice. The arrows make the menu one slim strip. The cross ends the round; it asks once first.",
+                ["intimate-mode", "menu-climax", "menu-into", "menu-end"], ShowMenu, MenuChecks,
+                "Your pair shares the pace and the climax. Want to see cum? Switch it on in its card on the Intimate tab. It needs Penumbra."),
         ];
 
+        firstMore = Array.FindIndex(steps, s => s.Part == Chapter.More);
+        firstAdult = Array.FindIndex(steps, s => s.Part == Chapter.Adult);
+        coreEnd = firstMore - 1;
+
+        labels = new string[steps.Length];
         for (var i = 0; i < steps.Length; i++)
         {
-            if (steps[i].Marks is ["adult-switch"])
-                gate = i;
+            var part = steps[i].Part;
+            var first = part switch { Chapter.Core => 0, Chapter.More => firstMore, _ => firstAdult };
+            var count = part switch { Chapter.Core => firstMore, Chapter.More => firstAdult - firstMore, _ => steps.Length - firstAdult };
+            var name = part switch { Chapter.Core => "STEP", Chapter.More => "MORE", _ => "FOR ADULTS" };
+            labels[i] = $"{name} {i - first + 1} OF {count}";
         }
     }
 
-    /// <summary> The step with the switch for adult content: the guide ends there while it is off. </summary>
-    private readonly int gate;
-
-    /// <summary> How many steps the guide has right now: up to the switch for adult content, or all of them with it on. </summary>
-    private int Count => Config.AdultContent ? steps.Length : gate + 1;
-
-    /// <summary> For the offline preview's checks: which step has the switch for adult content. </summary>
-    internal int GateStep => gate;
+    /// <summary> How many steps the guide has now; the adult steps count only with adult content on.
+    /// The step with the adult switch stays while the user is looking at it. </summary>
+    private int Count => Config.AdultContent ? steps.Length : step == firstAdult ? firstAdult + 1 : firstAdult;
 
     private Configuration Config => plugin.Configuration;
 
     /// <summary> How many steps the guide has right now. </summary>
     public int StepCount => Count;
 
-    /// <summary> For the offline preview's checks: the words and the title of a step as it shows them right now. </summary>
+    /// <summary> For the offline preview's checks: the first step for adults, the last of the path everyone takes, and the first of More. </summary>
+    internal int GateStep => firstAdult;
+
+    internal int CoreEnd => coreEnd;
+
+    internal int MoreStep => firstMore;
+
+    /// <summary> For the offline preview's checks: the words, the title and the grey line of a step as it shows them right now. </summary>
     internal string StepText(int index) => steps[Math.Clamp(index, 0, steps.Length - 1)].Text();
 
     internal string StepTitle(int index) => steps[Math.Clamp(index, 0, steps.Length - 1)].Title;
+
+    internal string StepNote(int index) => steps[Math.Clamp(index, 0, steps.Length - 1)].Note;
+
+    /// <summary> For the offline preview's checks: the names of what a step makes glow. </summary>
+    internal IReadOnlyList<string> StepMarks(int index) => steps[Math.Clamp(index, 0, steps.Length - 1)].Marks;
+
+    /// <summary> For the offline preview's checks: how many of the step's outlines were on screen when the guide was drawn last. </summary>
+    internal int MarksShown { get; private set; }
+
+    /// <summary> For the offline preview's checks: the buttons of the footer as drawn last. </summary>
+    internal string FooterShown { get; private set; } = string.Empty;
 
     /// <summary> For the offline preview's checks: the step on show. </summary>
     internal int StepShown => step;
@@ -274,6 +296,7 @@ internal sealed class GuideWindow : Window
         IsOpen = true;
         GuideMarks.Active = true;
         placeNext = true;
+        heldWith = string.Empty;
         Show(0);
     }
 
@@ -311,7 +334,12 @@ internal sealed class GuideWindow : Window
     {
         var width = Width * S;
         if (step >= Count)
-            Show(Count - 1);
+        {
+            // Adult content went off on a step for adults: back to the step with its switch.
+            step = firstAdult;
+            Show(firstAdult);
+        }
+
         var current = steps[step];
         var now = Environment.TickCount64;
 
@@ -325,12 +353,6 @@ internal sealed class GuideWindow : Window
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
         ImGui.TextUnformatted(current.Text());
         ImGui.PopTextWrapPos();
-
-        if (current.Menu)
-        {
-            ImGui.Dummy(new Vector2(0f, 2f * S));
-            DrawMenu(now);
-        }
 
         if (current.Checks?.Invoke() is { Length: > 0 } checks)
         {
@@ -347,7 +369,7 @@ internal sealed class GuideWindow : Window
         }
 
         var shown = 0;
-        var boxes = new List<(Vector2 Min, Vector2 Max)>();
+        boxes.Clear();
         for (var i = 0; i < current.Marks.Length; i++)
         {
             if (!GuideMarks.TryGet(current.Marks[i], out var min, out var max))
@@ -370,6 +392,7 @@ internal sealed class GuideWindow : Window
                 boxes.Add((min, max));
         }
 
+        MarksShown = shown;
         foreach (var (min, max) in boxes)
             Highlight(min, max, step + 1, now);
 
@@ -377,36 +400,48 @@ internal sealed class GuideWindow : Window
         DrawFooter(width, current, shown);
     }
 
-    /// <summary> A dot for each step, from pink to blue, the steps behind filled in and the one on show glowing. </summary>
+    /// <summary> The first step of the part the step on show is in, and the step after its last that can be shown now. </summary>
+    private (int First, int End) ChapterOf(int index)
+    {
+        var first = index >= firstAdult ? firstAdult : index >= firstMore ? firstMore : 0;
+        var end = index >= firstAdult ? steps.Length : index >= firstMore ? firstAdult : firstMore;
+        return (first, Math.Min(end, Count));
+    }
+
+    /// <summary> A dot for each step of the part on show only (so "STEP 1 OF 4" has four), from pink to blue, the steps behind filled in and the one on show glowing. </summary>
     private void DrawProgress(float width, long now)
     {
-        var count = Count;
-        var radius = (count > 12 ? 5.5f : 6.5f) * S;
+        var (first, end) = ChapterOf(step);
+        var count = Math.Max(1, end - first);
+        var radius = 6.5f * S;
         var height = 24f * S;
         var min = ImGui.GetCursorScreenPos();
         var list = ImGui.GetWindowDrawList();
-        var gap = (width - radius * 2f) / (count - 1);
-        Vector2 At(int i) => new(min.X + radius + gap * i, min.Y + height * 0.5f);
+        var span = MathF.Max(1f, count - 1);
+        var gap = (width - radius * 2f) / span;
+        Vector2 At(int i) => new(min.X + radius + gap * (i - first), min.Y + height * 0.5f);
 
-        list.AddLine(At(0), At(count - 1), Theme.U32(Theme.Line), 2f * S);
-        if (step > 0)
+        list.AddLine(At(first), At(first + count - 1), Theme.U32(Theme.Line), 2f * S);
+        if (step > first)
         {
-            var end = Theme.U32(Theme.Blend(step / (count - 1f)));
-            list.AddRectFilledMultiColor(At(0) - new Vector2(0f, 1f * S), At(step) + new Vector2(0f, 1f * S), Theme.U32(Theme.Pink), end, end, Theme.U32(Theme.Pink));
+            var reached = Theme.U32(Theme.Blend((step - first) / span));
+            list.AddRectFilledMultiColor(At(first) - new Vector2(0f, 1f * S), At(step) + new Vector2(0f, 1f * S), Theme.U32(Theme.Pink), reached, reached, Theme.U32(Theme.Pink));
         }
 
         var pulse = 0.5f + 0.5f * MathF.Sin(now / 1000f * 3.2f);
         var jumpTo = -1;
-        for (var i = 0; i < count; i++)
+        for (var i = first; i < first + count; i++)
         {
             var centre = At(i);
-            var colour = Theme.Blend(i / (count - 1f));
+            var colour = Theme.Blend((i - first) / span);
             var hit = radius + 4f * S;
             ImGui.SetCursorScreenPos(centre - new Vector2(hit, hit));
-            if (ImGui.InvisibleButton($"##step{i}", new Vector2(hit, hit) * 2f))
+            ImGui.PushID(i);
+            if (ImGui.InvisibleButton("##step", new Vector2(hit, hit) * 2f))
                 jumpTo = i;
+            ImGui.PopID();
             if (ImGui.IsItemHovered())
-                Ui.Tooltip($"{i + 1}. {steps[i].Title}");
+                Ui.Tooltip($"{i - first + 1}. {steps[i].Title}");
 
             if (i < step)
             {
@@ -431,17 +466,19 @@ internal sealed class GuideWindow : Window
             Show(jumpTo);
     }
 
-    /// <summary> The step's sign in a soft circle, which step it is, and its title. </summary>
+    /// <summary> The step's sign in a soft circle, which step of which part it is, and its title. </summary>
     private void DrawTitle(Step current, float width)
     {
         var radius = 21f * S;
         var min = ImGui.GetCursorScreenPos();
         var list = ImGui.GetWindowDrawList();
         var centre = min + new Vector2(radius, radius);
+        var (first, end) = ChapterOf(step);
+        var tone = Theme.Blend((step - first) / MathF.Max(1f, end - first - 1));
 
         list.AddCircleFilled(centre, radius, Theme.U32(Theme.Pink, 0.13f), 40);
         list.AddCircleFilled(centre + new Vector2(radius * 0.35f, radius * 0.2f), radius * 0.72f, Theme.U32(Theme.Blue, 0.10f), 40);
-        list.AddCircle(centre, radius, Theme.U32(Theme.Blend(step / (Count - 1f)), 0.6f), 40, 1.5f * S);
+        list.AddCircle(centre, radius, Theme.U32(tone, 0.6f), 40, 1.5f * S);
         if (step == 0)
             Ui.Rings(list, centre, radius * 0.4f, 2.6f * S);
         else
@@ -449,8 +486,7 @@ internal sealed class GuideWindow : Window
 
         var line = ImGui.GetTextLineHeight();
         var textX = min.X + radius * 2f + 13f * S;
-        var label = $"STEP {step + 1} OF {Count}";
-        list.AddText(new Vector2(textX, centre.Y - line - 1f * S), Theme.U32(Theme.Blend(step / (Count - 1f))), label);
+        list.AddText(new Vector2(textX, centre.Y - line - 1f * S), Theme.U32(tone), labels[step]);
         list.AddText(new Vector2(textX, centre.Y + 1f * S), Theme.U32(Theme.Text), current.Title);
 
         ImGui.SetCursorScreenPos(min);
@@ -483,50 +519,10 @@ internal sealed class GuideWindow : Window
         ImGui.TextColored(check.Ok ? Theme.Text : Theme.Muted, check.Ok ? check.Done : check.Waiting);
     }
 
-    /// <summary> What the game's menu looks like when a player is right-clicked, with Entwine's entry glowing. </summary>
-    private static void DrawMenu(long now)
-    {
-        var line = ImGui.GetTextLineHeight();
-        var row = line + 7f * S;
-        var width = 262f * S;
-        var min = ImGui.GetCursorScreenPos() + new Vector2(14f * S, 0f);
-        var list = ImGui.GetWindowDrawList();
-        string[] rows = ["Send Tell", "Invite to Party", "Send Entwine Pair Request"];
-        var max = min + new Vector2(width, row * rows.Length + 8f * S);
+    private const string ShowMeLabel = "Show me", SkipLabel = "Skip the guide", MoreLabel = "More", BackLabel = "Back";
 
-        list.AddRectFilled(min, max, Theme.U32(new Vector4(0.10f, 0.09f, 0.13f, 1f)), 6f * S);
-        list.AddRect(min, max, Theme.U32(Theme.Line), 6f * S);
-
-        var pulse = 0.5f + 0.5f * MathF.Sin(now / 1000f * 3.2f);
-        for (var i = 0; i < rows.Length; i++)
-        {
-            var top = min.Y + 4f * S + row * i;
-            var mine = i == rows.Length - 1;
-            var x = min.X + 12f * S;
-            if (mine)
-            {
-                var from = new Vector2(min.X + 4f * S, top);
-                var to = new Vector2(max.X - 4f * S, top + row);
-                list.AddRectFilled(from, to, Theme.U32(Theme.Pink, 0.16f + 0.10f * pulse), 4f * S);
-                list.AddRect(from, to, Theme.U32(Theme.Pink, 0.45f + 0.35f * pulse), 4f * S);
-
-                var box = new Vector2(x, top + (row - line) * 0.5f);
-                list.AddRectFilled(box, box + new Vector2(line, line), Theme.U32(Theme.Pink), 3f * S);
-                var e = ImGui.CalcTextSize("E");
-                list.AddText(box + (new Vector2(line, line) - e) * 0.5f, Theme.U32(Theme.OnAccent), "E");
-                x += line + 7f * S;
-            }
-
-            list.AddText(new Vector2(x, top + (row - line) * 0.5f), Theme.U32(mine ? Theme.Text : Theme.Muted), rows[i]);
-        }
-
-        var pointer = new Vector2(max.X - 30f * S + 3f * S * pulse, max.Y - row * 0.5f);
-        Ui.IconAt(list, FontAwesomeIcon.MousePointer, pointer + new Vector2(6f * S, 8f * S), 0xFFFFFFFF);
-
-        ImGui.Dummy(new Vector2(width + 14f * S, max.Y - min.Y + 4f * S));
-    }
-
-    /// <summary> Skip on the left; Back and Next, or Done, on the right. </summary>
+    /// <summary> The buttons under a step: Show me and Skip on the left, Back and Next (or Done) on the right.
+    /// At the end of the basic steps: More next to Done, and no Skip. </summary>
     private void DrawFooter(float width, Step current, int shown)
     {
         ImGui.Dummy(new Vector2(0f, 2f * S));
@@ -536,35 +532,69 @@ internal sealed class GuideWindow : Window
 
         var left = ImGui.GetCursorPosX();
         var last = step == Count - 1;
-        if (current.Marks.Length > 0 && shown == 0)
+        var atCoreEnd = step == coreEnd && !last;
+        var showMe = current.Marks.Length > 0 && shown == 0;
+        var skip = !last && !atCoreEnd;
+        var drewLeft = false;
+        if (showMe)
         {
-            if (Ui.Button("Show me", FontAwesomeIcon.Eye, tooltip: "Opens what this step is about."))
+            if (Ui.Button(ShowMeLabel, FontAwesomeIcon.Eye, tooltip: "Opens what this step is about."))
                 Show(step);
-        }
-        else if (!last)
-        {
-            if (Ui.Button("Skip the guide", tooltip: "Find it again in Settings, General."))
-                IsOpen = false;
+            drewLeft = true;
         }
 
-        var next = last ? "Done" : "Next";
-        var nextWidth = Ui.ButtonWidth(next, last ? FontAwesomeIcon.Check : FontAwesomeIcon.ArrowRight);
-        var backWidth = step > 0 ? Ui.ButtonWidth("Back") + 6f * S : 0f;
-        ImGui.SameLine(left + width - nextWidth - backWidth);
+        if (skip)
+        {
+            if (drewLeft)
+                ImGui.SameLine(0f, 6f * S);
+            if (Ui.Button(SkipLabel, tooltip: "Find it again in Settings, General."))
+                IsOpen = false;
+            drewLeft = true;
+        }
+
+        var done = last || atCoreEnd;
+        var next = done ? "Done" : "Next";
+        var nextIcon = done ? FontAwesomeIcon.Check : FontAwesomeIcon.ArrowRight;
+        var nextWidth = Ui.ButtonWidth(next, nextIcon);
+        var moreWidth = atCoreEnd ? Ui.ButtonWidth(MoreLabel, FontAwesomeIcon.ArrowRight) + 6f * S : 0f;
+        var backWidth = step > 0 ? Ui.ButtonWidth(BackLabel) + 6f * S : 0f;
+        var rightX = left + width - nextWidth - moreWidth - backWidth;
+        if (drewLeft)
+            ImGui.SameLine(rightX);
+        else
+            ImGui.SetCursorPosX(rightX);
+
         if (step > 0)
         {
-            if (Ui.Button("Back"))
+            if (Ui.Button(BackLabel))
                 Show(step - 1);
             ImGui.SameLine(0f, 6f * S);
         }
 
-        if (Ui.Button(next, last ? FontAwesomeIcon.Check : FontAwesomeIcon.ArrowRight, primary: true))
+        if (atCoreEnd)
         {
-            if (last)
+            if (Ui.Button(MoreLabel, FontAwesomeIcon.ArrowRight, tooltip: "A few more things, for when you want them: petting, placing a hand, emotes, companions and your body."))
+                Show(step + 1);
+            ImGui.SameLine(0f, 6f * S);
+        }
+
+        if (Ui.Button(next, nextIcon, primary: true, tooltip: atCoreEnd ? "That is all you need. The rest is in the guide any time: Settings, General." : null))
+        {
+            if (done)
                 IsOpen = false;
             else
                 Show(step + 1);
         }
+
+        FooterShown = (showMe, skip, atCoreEnd, done) switch
+        {
+            (true, true, _, _) => "Show me, Skip, Next",
+            (true, false, true, _) => "Show me, More, Done",
+            (true, false, false, _) => "Show me, Done",
+            (false, true, _, _) => "Skip, Next",
+            (false, false, true, _) => "More, Done",
+            _ => "Done",
+        };
     }
 
     /// <summary> A glowing outline around what a step is about, with the step's number at its corner. </summary>
@@ -589,20 +619,38 @@ internal sealed class GuideWindow : Window
         var radius = 9.5f * S;
         list.AddCircleFilled(badge, radius + 1.5f * S, Theme.U32(Theme.Window with { W = 1f }), 20);
         list.AddCircleFilled(badge, radius, Theme.U32(Theme.Full.Pink), 20);
-        var text = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var text = Numbers[Math.Clamp(number, 0, Numbers.Length - 1)];
         var size = ImGui.CalcTextSize(text);
         list.AddText(new Vector2(MathF.Round(badge.X - size.X * 0.5f), MathF.Round(badge.Y - size.Y * 0.5f)), Theme.U32(Theme.Full.OnAccent), text);
+    }
+
+    /// <summary> Numbers as text, made once. </summary>
+    private static readonly string[] Numbers = BuildNumbers();
+
+    private static string[] BuildNumbers()
+    {
+        var words = new string[33];
+        for (var i = 0; i < words.Length; i++)
+            words[i] = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return words;
+    }
+
+    private static string Number(int n) => Numbers[Math.Clamp(n, 0, Numbers.Length - 1)];
+
+    private Check[] One(Check check)
+    {
+        oneCheck[0] = check;
+        return oneCheck;
     }
 
     private Check[] PartsChecks()
     {
         var name = plugin.Deformer.LocalName;
         if (name.Length == 0)
-            return [new("", "Log in with a character", false)];
+            return One(new(string.Empty, "Log in with a character", false));
 
-        var setup = Config.SavedSetup(name);
-        var summary = setup == null ? "the ready-made parts" : Words.Summary(setup, Config.AdultContent);
-        return [new($"Your parts: {summary}", "Every part is off", setup == null || summary != "every part is off")];
+        var role = Config.SavedSetup(name)?.Role ?? PlayRole.Unset;
+        return One(new(phrases.Get(1, PlayRoles.Name(role), string.Empty, static (a, _) => $"You picked {a}"), "Not picked yet", role != PlayRole.Unset));
     }
 
     /// <summary> The user's own setup, or the one their character gets the first time when there is none yet: every place on. </summary>
@@ -612,33 +660,60 @@ internal sealed class GuideWindow : Window
         return name.Length == 0 ? null : Config.SavedSetup(name) ?? CharacterSetup.CreateOpen(name);
     }
 
+    /// <summary> Holding hands and hugs switched on, and a hand held with someone, once, while the guide is open. </summary>
     private Check[] HoldChecks()
     {
         var setup = Mine();
         var holding = setup != null && setup.Holding && (setup.Hands ?? []).Exists(hand => hand.Enabled);
-        return
-        [
-            new("Holding hands is on", "Holding hands is off", holding),
-            new("Reaching out is on", "Reaching out is off", setup != null && (setup.Hands ?? []) is { Count: > 0 } hands && hands.TrueForAll(hand => hand.Touch)),
-            new("Hugs are on", "Hugs are off", setup?.Hugs == true),
-        ];
+        if (heldWith.Length == 0)
+            heldWith = HeldWith();
+
+        threeChecks[0] = new("Holding hands is on", "Holding hands is off", holding);
+        threeChecks[1] = new("Hugs are on", "Hugs are off", setup?.Hugs == true);
+        threeChecks[2] = new(phrases.Get(2, heldWith, string.Empty, static (a, _) => $"Held hands with {a}"), "No hand held yet", heldWith.Length > 0);
+        return threeChecks;
+    }
+
+    /// <summary> Who the user's character holds hands with right now; empty while nobody. </summary>
+    private string HeldWith()
+    {
+        var deformer = plugin.Deformer;
+        lock (deformer.Gate)
+        {
+            if (deformer.LocalName.Length == 0 || deformer.Find(deformer.LocalName) is not { Present: true } own)
+                return string.Empty;
+
+            foreach (var other in deformer.Scene)
+            {
+                if (!ReferenceEquals(other, own) && (Together.Holding(own.Runtime, other.Runtime) || Together.Holding(other.Runtime, own.Runtime)))
+                    return other.Name;
+            }
+        }
+
+        return string.Empty;
     }
 
     /// <summary> How to pet and hold, with the keys as they are set. </summary>
     private string PetText()
     {
+        var now = (Config.ActKey, Config.ActBothKey);
+        if (now == petFor)
+            return petText;
+
         var names = ActInput.KeyNames;
         string Name(int key) => names[Math.Clamp(key, 0, names.Length - 1)];
-        var how = Config.ActKey > 0 ? $"hold {Name(Config.ActKey)} and click someone"
-            : Config.ActBothKey > 0 ? $"hold {Name(Config.ActBothKey)} and click someone"
-            : "press the fist button on that row and click someone";
+        var key = Config.ActKey > 0 ? Config.ActKey : Config.ActBothKey;
         var both = Config.ActKey > 0 && Config.ActBothKey > 0 && Config.ActBothKey != Config.ActKey ? $" {Name(Config.ActBothKey)} uses both hands." : string.Empty;
-        return $"Switch on Pet and hold. Then {how} to pet them. Keep the mouse button down to hold, and drag to move your hand.{both} Touch with, under it, picks hands, feet or Auto.";
+        const string rest = " Keep the button down to hold, drag to move your hand.";
+        petText = key > 0
+            ? $"Hold {Name(key)} and click someone to pet them.{rest}{both} Keep mouse on, on the Touch tab, does it without a key."
+            : $"Press Keep mouse on, on the Touch tab, and click someone to pet them.{rest}";
+        petFor = now;
+        return petText;
     }
 
-    private const string AdultWhere = "You installed a plugin tagged NSFW. If you are 18 or over, the switch is right here. We won't tell anyone.";
-    private const string AdultOff = AdultWhere + "\n\nThe guide ends here while it is off. Switch it on and it goes on with what is for adults.";
-    private const string AdultOn = AdultWhere + "\n\nIt is on: press Next for the adult parts, intimate mode and the sounds.";
+    private const string AdultOn = "It is on, in Settings, General. Off hides all of it again.";
+    private const string AdultOff = "It is off now. Switch it on to go on, or press Done.";
 
     /// <summary> Where the adult switch is, and what the guide does with it off and on. </summary>
     private string AdultText() => Config.AdultContent ? AdultOn : AdultOff;
@@ -653,11 +728,8 @@ internal sealed class GuideWindow : Window
                 places++;
         }
 
-        return
-        [
-            new("Pet and hold is on", "Pet and hold is off", Config.ActsEnabled),
-            new($"Others may touch you: {Words.Count(places, "place")}", "Nobody may touch you yet", places > 0),
-        ];
+        var done = phrases.Get(3, Number(places), string.Empty, static (a, _) => a == "1" ? "Others may touch you: 1 place" : $"Others may touch you: {a} places");
+        return One(new(done, "Nobody may touch you yet", places > 0));
     }
 
     private Check[] PlacedChecks()
@@ -668,12 +740,29 @@ internal sealed class GuideWindow : Window
         {
             if (hand.PinTo.Length > 0 && (!hand.PinAdult || Config.AdultContent))
             {
-                placed = new($"{hand.Name} on {hand.PinTo}'s {hand.PinSpot.ToLowerInvariant()}", string.Empty, true);
+                var where = phrases.Get(4, hand.PinTo, hand.PinSpot, static (a, b) => $"{a}'s {b.ToLowerInvariant()}");
+                placed = new(phrases.Get(5, hand.Name, where, static (a, b) => $"{a} on {b}"), string.Empty, true);
                 break;
             }
         }
 
-        return setup is { PlacedHands: false } ? [new("Placed hands are on", "Placed hands are off", false), placed] : [placed];
+        return One(placed);
+    }
+
+    private Check[] CompanionChecks()
+    {
+        var count = Config.Companions?.Count ?? 0;
+        var done = phrases.Get(6, Number(count), string.Empty, static (a, _) => a == "1" ? "1 companion made" : $"{a} companions made");
+        return One(new(done, "No companion yet", count > 0));
+    }
+
+    /// <summary> Intimate mode's switch, and whether a round goes on right now. </summary>
+    private Check[] MenuChecks()
+    {
+        var (running, with, _) = plugin.Intimate?.Status ?? (false, string.Empty, false);
+        twoChecks[0] = new("Intimate mode is on", "Intimate mode is off", Config.IntimateMode);
+        twoChecks[1] = new(with.Length > 0 ? phrases.Get(7, with, string.Empty, static (a, _) => $"Going on with {a}") : "Going on", "Not going on yet", Config.IntimateMode && running);
+        return twoChecks;
     }
 
     private Check[] PairedChecks()
@@ -690,12 +779,12 @@ internal sealed class GuideWindow : Window
             count++;
         }
 
-        var who = count == 1 ? first : $"{first} and {Words.Count(count - 1, "other")}";
-        return
-        [
-            new("Pairing is on", "Pairing is off", Config.PairingEnabled),
-            new("Connected", "Not connected yet", Config.PairingEnabled && pairing.State == MailboxState.Reachable),
-            new($"Paired with {who}", "No pair yet", count > 0),
-        ];
+        var who = count == 0 ? string.Empty
+            : count == 1 ? phrases.Get(8, first!, string.Empty, static (a, _) => $"Paired with {a}")
+            : phrases.Get(9, first!, Number(count - 1), static (a, b) => b == "1" ? $"Paired with {a} and 1 other" : $"Paired with {a} and {b} others");
+        threeChecks[0] = new("Pairing is on", "Pairing is off", Config.PairingEnabled);
+        threeChecks[1] = new("Connected", "Not connected yet", Config.PairingEnabled && pairing.State == MailboxState.Reachable);
+        threeChecks[2] = new(who, "No pair yet", count > 0);
+        return threeChecks;
     }
 }

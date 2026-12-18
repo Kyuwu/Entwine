@@ -75,11 +75,20 @@ internal static partial class Shots
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "changelog")
             return WhatsNew();
 
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "overview")
+            return OverviewShots() > 0 ? 1 : 0;
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "touchcard")
             return TouchCardShots() > 0 ? 1 : 0;
 
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "tools")
             return Tools() > 0 ? 1 : 0;
+
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "compact")
+            return IntimateCompact() > 0 ? 1 : 0;
+
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "cum")
+            return CumShots() > 0 ? 1 : 0;
 
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "together")
             return Together() > 0 ? 1 : 0;
@@ -99,9 +108,10 @@ internal static partial class Shots
         wheelNext = (new Vector2(250, 330), -1.2f);
         Shoot("main-scene-scrolled", main, new Vector2(470, 460));
 
-        Shoot("main-add-menu", main, new Vector2(470, 660), 1f, new Vector2(92, 193));
+        hoverNext = new Vector2(20 + 470 - 30, 20 + 92);
+        Shoot("main-overview-try-alone-tip", main, new Vector2(470, 660));
 
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Body);
         Shoot("main-mine", main, new Vector2(470, 760));
 
         wheelNext = (new Vector2(250, 400), -0.35f);
@@ -109,6 +119,11 @@ internal static partial class Shots
 
         var mineParts = (PartsEditor)typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
         var adjusting = typeof(PartsEditor).GetField("adjusting", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var fineTune = typeof(PartsEditor).GetField("fineTune", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+        // The parts are under Fine-tune, once the first question on Body is answered.
+        PlayRoles.Choose(game.Config.SetupFor("Aria Vale"), PlayRole.Give);
+        fineTune.SetValue(mineParts, true);
         var rightHand = game.Config.SetupFor("Aria Vale").Hands!.First(hand => hand.Name == "Right hand");
         adjusting.SetValue(mineParts, rightHand);
         Shoot("main-mine-adjust", main, new Vector2(470, 980));
@@ -118,8 +133,9 @@ internal static partial class Shots
         rightHand.Offset = Vector3.Zero;
 
         adjusting.SetValue(mineParts, null);
+        fineTune.SetValue(mineParts, false);
 
-        main.Show(MainWindow.Tab.Scene);
+        main.Show(MainWindow.Tab.Overview);
         Shoot("main-scene-large", main, new Vector2(470, 660) * 1.5f, 1.5f);
 
         var settings = new SettingsWindow(game.Plugin);
@@ -132,33 +148,50 @@ internal static partial class Shots
         var keysFailed = Keys();
 
         SetPage(settings, SettingsWindow.Page.Tools, "Brio Two");
+        game.Config.DeveloperTools = true;
+        Shoot("settings-help-developer", settings, new Vector2(800, 900));
         foreach (var fold in new[] { "showTestMotion", "showPairTest", "showMeasure", "showDiagnostics" })
             typeof(SettingsWindow).GetField(fold, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, fold != "showTestMotion");
-        Shoot("settings-tools-open", settings, new Vector2(800, 1040));
+        Shoot("settings-tools-open", settings, new Vector2(800, 1240));
+        game.Config.DeveloperTools = false;
+        game.Config.DebugSetups = true;
+        Shoot("settings-help-byhand-left-on", settings, new Vector2(800, 580));
+        game.Config.DebugSetups = false;
+        SetPage(settings, SettingsWindow.Page.General, "Brio Two");
+        typeof(SettingsWindow).GetField("showTabs", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, false);
+        Shoot("settings-general-folded", settings, new Vector2(800, 900));
+        var cumFailed = CumShots();
 
         var brio = Editing(game.Plugin, "Brio Two");
         var otherParts = typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(brio)!;
 
         var frontSocket = game.Config.SetupFor("Brio Two").Sockets!.First();
         frontSocket.Offset = new Vector3(0f, -0.015f, 0.01f);
+        fineTune.SetValue(otherParts, true);
         adjusting.SetValue(otherParts, frontSocket);
-        Shoot("main-others-adjust", brio, new Vector2(470, 900));
+        Shoot("main-others-adjust", brio, new Vector2(470, 1100));
         adjusting.SetValue(otherParts, null);
+        fineTune.SetValue(otherParts, false);
         frontSocket.Offset = Vector3.Zero;
 
-        typeof(PartsEditor).GetField("showEverySetting", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(otherParts, true);
-        Shoot("main-others-every", brio, new Vector2(470, 1040));
+        // Every setting is in Settings, Help and fixes now, as the Advanced part editor under Developer tools.
+        settings.ShowSetupTools("Brio Two");
+        game.Config.DeveloperTools = true;
+        var showAdvanced = typeof(SettingsWindow).GetField("showAdvanced", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        showAdvanced.SetValue(settings, true);
+        Shoot("main-others-every", settings, new Vector2(800, 1600));
+        showAdvanced.SetValue(settings, false);
+        game.Config.DeveloperTools = false;
         Shoot("settings-large", settings, new Vector2(800, 760) * 1.5f, 1.5f);
         brio.Show(MainWindow.Tab.Touch);
         Shoot("main-others-touch", brio, new Vector2(470, 1040));
         brio.Show(MainWindow.Tab.Intimate);
         Shoot("main-others-intimate", brio, new Vector2(470, 1040));
-        brio.Show(MainWindow.Tab.Mine);
-        typeof(PartsEditor).GetField("showEverySetting", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(otherParts, false);
+        brio.Show(MainWindow.Tab.Body);
 
         game.Plugin.Picker.Start(game.Bodies[0].Member, PickKind.Chain,
-            "click the first bone of the chain. The bones below it join by themselves; shift-click another bone to end the chain there.", _ => { });
-        main.Show(MainWindow.Tab.Mine);
+            "click where it starts, shift-click where it ends, then Done.", _ => { });
+        main.Show(MainWindow.Tab.Body);
         Shoot("main-picking", main, new Vector2(470, 660));
         game.Plugin.Picker.Cancel();
 
@@ -178,8 +211,8 @@ internal static partial class Shots
         var barsFailed = TitleBarsAndToasts();
         Companions();
         Entering();
-        var lookFailed = Intimate() + IntimateScene() + MouthFaceRows();
-        var toolsFailed = Tools() + Together() + MainMenuShots();
+        var lookFailed = Intimate() + IntimateScene() + MouthFaceRows() + BodyShots() + PlacesChecks();
+        var toolsFailed = Tools() + IntimateCompact() + Together() + MainMenuShots() + OverviewShots();
         var unread = WhatsNew();
 
         var fresh = new FakeGame();
@@ -187,12 +220,19 @@ internal static partial class Shots
         var first = new MainWindow(fresh.Plugin);
         Shoot("main-empty", first, new Vector2(470, 520));
 
+        var alone = new FakeGame();
+        alone.LogIn("Aria Vale");
+        alone.Config.Enabled = true;
+        alone.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
+        alone.Play(30);
+        Shoot("main-scene-alone", new MainWindow(alone.Plugin), new Vector2(470, 520));
+
         var everyday = Populated();
         everyday.Config.AdultContent = false;
         everyday.Play(30);
         var everydayMain = new MainWindow(everyday.Plugin);
         Shoot("main-scene-everyday", everydayMain, new Vector2(470, 560));
-        everydayMain.Show(MainWindow.Tab.Mine);
+        everydayMain.Show(MainWindow.Tab.Body);
         Shoot("main-mine-everyday", everydayMain, new Vector2(470, 760));
 
         var off = Populated();
@@ -211,7 +251,7 @@ internal static partial class Shots
         news.Play(60);
         Shoot("main-feedback-updated", new MainWindow(news.Plugin), new Vector2(470, 660));
 
-        if (keysFailed > 0 || lookFailed > 0 || guideFailed > 0 || touchFailed > 0 || barsFailed > 0 || toolsFailed > 0)
+        if (keysFailed > 0 || settingsPagesFailed > 0 || lookFailed > 0 || guideFailed > 0 || touchFailed > 0 || barsFailed > 0 || toolsFailed > 0 || cumFailed > 0)
             return 1;
 
         if (waitedInVain == 0)
@@ -246,9 +286,10 @@ internal static partial class Shots
         Shoot("settings-pairs-just-synced", settings, size);
         System.Threading.Thread.Sleep((int)SyncFeedback.ShowFor + 200);
         Shoot("settings-pairs-on", settings, size);
+        PairsPageChecks(game, settings);
 
         var mine = new MainWindow(game.Plugin);
-        mine.Show(MainWindow.Tab.Mine);
+        mine.Show(MainWindow.Tab.Body);
         Shoot("main-mine-paired", mine, new Vector2(470, 760));
 
         var settle = (PairSync.SettleFor, PairSync.SettleAtMost);
@@ -297,22 +338,27 @@ internal static partial class Shots
         run.Wait(2000);
         game.PairingTick(300);
         Shoot("settings-pairs-paired", settings, size);
+        // The whole Pairs page, with what is shared opened.
+        var sharedFold = settings.GetType().GetField("showWhatIsShared", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        sharedFold.SetValue(settings, true);
+        Shoot("settings-pairs-shared", settings, new Vector2(size.X, 1500));
+        sharedFold.SetValue(settings, false);
 
         var tali = game.Player("Tali Moon", 26, 42, "Phoenix");
         var zara = game.Player("Zara Vale", 28);
         game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { tali.Address, zara.Address };
         game.Paired("Tali Moon", 42, "Phoenix", theirs).Auto = true;
-        var paused = game.Paired("Zara Vale", FakeGame.HomeWorld, FakeGame.HomeWorldName);
-        (paused.Auto, paused.Share) = (true, false);
+        game.Paired("Zara Vale", FakeGame.HomeWorld, FakeGame.HomeWorldName).Auto = true;
         var askEvery = SyncPlugins.AskEvery;
         SyncPlugins.AskEvery = TimeSpan.Zero;
         game.Pairing.SetAutoPair(true);
         game.PairingTick(700);
         System.Threading.Thread.Sleep((int)SyncFeedback.ShowFor + 200);
         game.PairingTick();
-        Shoot("settings-pairs-auto", settings, new Vector2(800, 760));
+        typeof(SettingsWindow).GetField("showMoreWays", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
+        Shoot("settings-pairs-auto", settings, new Vector2(800, 1000));
         typeof(SettingsWindow).GetField("showAutoPairs", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, true);
-        Shoot("settings-pairs-auto-open", settings, new Vector2(800, 900));
+        Shoot("settings-pairs-auto-open", settings, new Vector2(800, 1140));
         typeof(SettingsWindow).GetField("showAutoPairs", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, false);
 
         var (autoLook, autoIdle) = (AutoPairs.LookEvery, AutoPairs.LookIdleEvery);
@@ -332,7 +378,7 @@ internal static partial class Shots
             game.PairingTick();
             return game.Pairing.Session is { Auto: true, Stage: PairingStage.WaitingForThem };
         });
-        Shoot("settings-pairs-auto-asking", settings, new Vector2(800, 760));
+        Shoot("settings-pairs-auto-asking", settings, new Vector2(800, 1000));
         game.Pairing.CancelPairing();
         game.Players.Remove(juno);
         game.SyncPlugins["LightlessSync.GetHandledAddresses"] = () => new System.Collections.Generic.List<nint> { tali.Address, zara.Address };
@@ -341,11 +387,12 @@ internal static partial class Shots
 
         game.SyncPlugins.Clear();
         game.PairingTick(100);
-        Shoot("settings-pairs-auto-nosync", settings, new Vector2(800, 760));
+        Shoot("settings-pairs-auto-nosync", settings, new Vector2(800, 1000));
+        typeof(SettingsWindow).GetField("showMoreWays", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(settings, false);
         SyncPlugins.AskEvery = askEvery;
 
         var top = new MainWindow(game.Plugin);
-        top.Show(MainWindow.Tab.Scene);
+        top.Show(MainWindow.Tab.Overview);
         Shoot("main-online", top, new Vector2(470, 660));
         Shoot("main-online-narrow", top, new Vector2(430, 500));
 
@@ -469,7 +516,7 @@ internal static partial class Shots
     }
 
     /// <summary> The main window on a tab, with another character picked at the top. </summary>
-    private static MainWindow Editing(Plugin plugin, string character, MainWindow.Tab tab = MainWindow.Tab.Mine)
+    private static MainWindow Editing(Plugin plugin, string character, MainWindow.Tab tab = MainWindow.Tab.Body)
     {
         var main = new MainWindow(plugin);
         main.Show(tab);
@@ -508,68 +555,180 @@ internal static partial class Shots
         var guide = new GuideWindow(game.Plugin, main.Show, page => SetPage(settings, page, "Brio Two"));
         guide.Start();
 
-        var mainAt = (main as Window, new Vector2(20, 20), (Vector2?)new Vector2(470, 700));
-        var settingsLeft = (settings as Window, new Vector2(20, 20), (Vector2?)new Vector2(800, 640));
-        for (var i = 0; i < guide.StepCount; i++)
+        // What each picture of a step lit up: how many of its outlines were on screen, and every name noted while it was drawn.
+        var lit = new int[guide.StepCount];
+        var seen = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+        void Shot(GuideWindow which, int index, Action shoot)
         {
-            guide.Show(i);
-            var inSettings = i == 3 || i == guide.GateStep || i == guide.GateStep - 1;
-            if (inSettings)
-                ShootTogether($"guide-{i + 1}", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null));
-            else
-                ShootTogether($"guide-{i + 1}", new Vector2(960, 740), mainAt, (guide, new Vector2(510, 150), null));
+            ClearGuideMarks();
+            shoot();
+            lit[index] = Math.Max(lit[index], which.MarksShown);
+            seen.UnionWith(GuideMarkNames());
         }
 
+        var mainAt = (main as Window, new Vector2(20, 20), (Vector2?)new Vector2(470, 700));
+        var settingsLeft = (settings as Window, new Vector2(20, 20), (Vector2?)new Vector2(800, 640));
         var gate = guide.GateStep;
         var all = guide.StepCount;
-        string[] adultWords = ["penis", "vagina", "anus", "intimate", "climax", "nsfw", "adult", "crotch"];
-        var early = Enumerable.Range(0, gate).Where(i => adultWords.Any(word => (guide.StepTitle(i) + " " + guide.StepText(i)).Contains(word, StringComparison.OrdinalIgnoreCase))).ToArray();
-        Check($"no step before the switch for adult content says anything adult ({(early.Length == 0 ? "none" : string.Join(", ", early.Select(i => i + 1)))})", early.Length == 0);
-        string[] before = ["Pick your parts", "Pair with a friend", "Hold hands and hug", "Pet and hold", "Place a hand", "Companions", "Make it yours"];
-        Check("before the switch it covers parts, pairing, holding, petting, placing, companions and the main menu",
-            before.All(title => Enumerable.Range(0, gate).Any(i => guide.StepTitle(i) == title)));
-        string[] after = ["Adult parts", "Touch, for adults", "Intimate mode", "Line up and speed", "Sounds"];
-        Check($"with adult content on, the guide goes on after the switch with parts, touch, intimate mode, line up and sounds ({all} steps, the switch at {gate + 1})",
-            all > gate + 1 && after.All(title => Enumerable.Range(gate + 1, all - gate - 1).Any(i => guide.StepTitle(i) == title)));
-        Check("with it on, the step with the switch says to press Next", guide.StepText(gate).Contains("press Next", StringComparison.Ordinal));
+        var menuStep = all - 1;
+        var syncStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Sync and Line up", -1);
+        for (var i = 0; i < all; i++)
+        {
+            guide.Show(i);
+            var index = i;
+            if (i == gate)
+            {
+                Shot(guide, i, () => ShootTogether($"guide-{index + 1}", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null)));
+            }
+            else if (i == menuStep)
+            {
+                // The menu as it shows during a round, beside the Intimate tab: Climax, Into (the body has both) and End.
+                var view = Moment(_ => { });
+                view.ShowSockets = true;
+                (view.SocketNames[0], view.SocketNames[1]) = ("Vagina", "Anus");
+                (view.SocketIn, view.MayPickSocket, view.SocketReach[0], view.SocketReach[1]) = (0, true, true, true);
+                var menu = new IntimateWindow(view, () => true) { WindowName = "Entwine intimate###guide-menu" };
+                System.Threading.Thread.Sleep(260);
+                Shot(guide, i, () => Compose($"guide-{index + 1}", new Vector2(1330, 740), 1f, null,
+                    new Placed(main, new Vector2(20, 20), new Vector2(470, 700), Palette.Entwine),
+                    new Placed(menu, new Vector2(510, 20), Look: Palette.Intimate),
+                    new Placed(guide, new Vector2(880, 150), Look: Palette.Entwine)));
+            }
+            else if (i == syncStep)
+            {
+                // Sync and Line up show on a card while one of the two plays a looping emote.
+                var mira = game.Plugin.Deformer.Find("Mira Sol")!;
+                mira.Looping = true;
+                Shot(guide, i, () => ShootTogether($"guide-{index + 1}", new Vector2(960, 740), mainAt, (guide, new Vector2(510, 150), null)));
+                mira.Looping = false;
+            }
+            else
+            {
+                Shot(guide, i, () => ShootTogether($"guide-{index + 1}", new Vector2(960, 740), mainAt, (guide, new Vector2(510, 150), null)));
+            }
+        }
 
-        guide.Show(gate + 3);
-        config.AdultContent = false;
-        Check($"with adult content off, the guide ends at the switch ({guide.StepCount} steps)", guide.StepCount == gate + 1);
-        Check("...and says it goes on once the switch is on", guide.StepText(gate).Contains("Switch it on and it goes on", StringComparison.Ordinal));
-        ShootTogether("guide-gate-off", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null));
-        Check($"a guide that was on an adult step when the switch went off is back at the switch (step {guide.StepShown + 1})", guide.StepShown == gate);
-        guide.Show(all - 1);
-        Check("with it off, no step past the switch can be reached", guide.StepShown == gate);
-        config.AdultContent = true;
+        // Companions with one made: its details, with Edit body.
+        var companionStep = Enumerable.Range(0, all).FirstOrDefault(i => guide.StepTitle(i) == "Companions", -1);
+        var made = CompanionGame(("Lina Faye", Following));
+        var madeMain = CompanionsTab(made);
+        var madeGuide = new GuideWindow(made.Plugin, madeMain.Show, _ => { });
+        madeGuide.Start();
+        madeGuide.Show(companionStep);
+        Shot(madeGuide, companionStep, () => ShootTogether($"guide-{companionStep + 1}-one-made", new Vector2(960, 740), (madeMain, new Vector2(20, 20), new Vector2(470, 700)), (madeGuide, new Vector2(510, 150), null)));
 
+        // A new player, not paired yet: Overview has the card to pair from.
         var fresh = new FakeGame();
         fresh.LogIn("Aria Vale");
+        var freshMain = new MainWindow(fresh.Plugin);
         var freshSettings = new SettingsWindow(fresh.Plugin);
-        var freshGuide = new GuideWindow(fresh.Plugin, _ => { }, page => SetPage(freshSettings, page, "Brio Two"));
+        var freshGuide = new GuideWindow(fresh.Plugin, freshMain.Show, page => SetPage(freshSettings, page, "Brio Two"));
         freshGuide.Start();
-        freshGuide.Show(3);
-        ShootTogether("guide-4-fresh", new Vector2(1300, 700), (freshSettings, new Vector2(20, 20), new Vector2(800, 640)), (freshGuide, new Vector2(840, 150), null));
+        var pairStep = Enumerable.Range(0, freshGuide.StepCount).FirstOrDefault(i => freshGuide.StepTitle(i) == "Pair with a friend", -1);
+        freshGuide.Show(pairStep);
+        Shot(freshGuide, pairStep, () => ShootTogether($"guide-{pairStep + 1}-fresh", new Vector2(960, 740), (freshMain, new Vector2(20, 20), new Vector2(470, 700)), (freshGuide, new Vector2(510, 150), null)));
+        var freshPair = OverviewCard(fresh);
+        Check($"for a new player the pairing step points at the Pair with a friend card on Overview ({freshGuide.MarksShown} of its outlines on screen; the card {(freshPair ? "drawn" : "not drawn")})", freshPair && freshGuide.MarksShown > 0);
+
+        var missing = Enumerable.Range(0, all).Where(i => guide.StepMarks(i).Count > 0 && lit[i] == 0).Select(i => $"{i + 1}. {guide.StepTitle(i)}").ToArray();
+        Check($"every step that points at something has its outline on screen in its picture ({(missing.Length == 0 ? "all" : "not: " + string.Join(", ", missing))})", missing.Length == 0);
+        var never = Enumerable.Range(0, all).SelectMany(i => guide.StepMarks(i)).Distinct().Where(mark => !seen.Contains(mark)).ToArray();
+        Check($"every outline the guide names is drawn by a real control somewhere ({(never.Length == 0 ? "all" : "never drawn: " + string.Join(", ", never))})", never.Length == 0);
+
+        string[] core = ["Welcome to Entwine", "Switch it on", "Pair with a friend", "Hold hands and hug"];
+        string[] more = ["Pet and hold", "Place a hand", "Sync and Line up", "Companions", "Make it yours"];
+        string[] adult = ["Adult content", "What do you do?", "The intimate menu"];
+        string Titles(int from, int to) => string.Join(", ", Enumerable.Range(from, Math.Max(0, to - from)).Select(i => guide.StepTitle(i)));
+        Check($"the path everyone takes is four steps: welcome, switch on, pair from Overview, hold hands and hug ({Titles(0, guide.CoreEnd + 1)})",
+            guide.CoreEnd == core.Length - 1 && Enumerable.Range(0, core.Length).All(i => guide.StepTitle(i) == core[i]));
+        Check($"then More: petting, placing a hand, Sync and Line up, companions and Body ({Titles(guide.MoreStep, gate)})",
+            guide.MoreStep == core.Length && gate - guide.MoreStep == more.Length && Enumerable.Range(0, more.Length).All(i => guide.StepTitle(guide.MoreStep + i) == more[i]));
+        Check($"with adult content on, three steps for adults close it: the switch, What I do on Body, the intimate menu ({Titles(gate, all)})",
+            all - gate == adult.Length && Enumerable.Range(0, adult.Length).All(i => guide.StepTitle(gate + i) == adult[i]));
+
+        Check("the welcome says how long it takes: about five minutes", guide.StepText(0).Contains("About five minutes", StringComparison.Ordinal));
+        Check("the pairing step pairs on Overview with the button as it reads (Pair with and their name), not from Settings", guide.StepText(2).Contains("press Pair with their name on Overview", StringComparison.Ordinal) && !guide.StepText(2).Contains("Settings", StringComparison.Ordinal));
+        Check("holding hands says you both show up on Overview by yourselves once paired and close",
+            guide.StepText(3).Contains("Once paired, stand close: you both show up on Overview by yourselves.", StringComparison.Ordinal));
+        Check("the step on companions names Edit body", guide.StepText(companionStep).Contains("Edit body", StringComparison.Ordinal));
+        Check("the step on the menu names Climax, Into and the cross", new[] { "Climax", "Into", "The cross ends the round" }.All(word => guide.StepText(menuStep).Contains(word, StringComparison.Ordinal)));
+        Check("the step on what you do names the four choices of What I do", new[] { "Just touch", "Giver", "Receiver", "Both" }.All(word => guide.StepText(gate + 1).Contains(word, StringComparison.Ordinal)));
+        var joke = Enumerable.Range(0, all).Where(i => (guide.StepText(i) + " " + guide.StepNote(i)).Contains("tell anyone", StringComparison.OrdinalIgnoreCase)).ToArray();
+        Check("no step jokes about the switch for adults", joke.Length == 0);
+
+        string[] adultWords = ["penis", "vagina", "anus", "intimate", "climax", "nsfw", "adult", "crotch", "sex"];
+        var early = Enumerable.Range(0, gate).Where(i => adultWords.Any(word => (guide.StepTitle(i) + " " + guide.StepText(i) + " " + guide.StepNote(i)).Contains(word, StringComparison.OrdinalIgnoreCase))).ToArray();
+        Check($"no step of the path everyone takes or of More says anything adult ({(early.Length == 0 ? "none" : string.Join(", ", early.Select(i => i + 1)))})", early.Length == 0);
+        Check("the step with the switch says where it is", guide.StepText(gate).Contains("Settings, General", StringComparison.Ordinal));
+
+        // The buttons: Skip beside Show me, More beside Done at the end of the path everyone takes.
+        guide.Show(guide.CoreEnd);
+        ShootTogether("guide-core-end", new Vector2(960, 740), mainAt, (guide, new Vector2(510, 150), null));
+        Check($"at the end of the path everyone takes, More sits beside Done ({guide.FooterShown})", guide.FooterShown.EndsWith("More, Done", StringComparison.Ordinal));
+        guide.Show(guide.MoreStep);
+        ShootTogether("guide-skip-and-show-me", new Vector2(480, 460), (guide, new Vector2(20, 20), null));
+        Check($"when what a step is about is not on screen, Skip stays beside Show me ({guide.FooterShown})", guide.FooterShown == "Show me, Skip, Next");
+        guide.Show(guide.MoreStep);
+        ShootTogether("guide-skip", new Vector2(960, 740), mainAt, (guide, new Vector2(510, 150), null));
+        Check($"with it on screen, Skip and Next ({guide.FooterShown})", guide.FooterShown == "Skip, Next");
+
+        guide.Show(gate + 2);
+        config.AdultContent = false;
+        ShootTogether("guide-gate-off", new Vector2(1300, 700), settingsLeft, (guide, new Vector2(840, 150), null));
+        Check($"a guide that was on a step for adults when the switch went off is back at the switch (step {guide.StepShown + 1})", guide.StepShown == gate);
+        Check($"...which stays while it is on show, and says how to go on ({guide.StepCount} steps): \"{guide.StepText(gate)}\"",
+            guide.StepCount == gate + 1 && guide.StepText(gate).Contains("Switch it on to go on", StringComparison.Ordinal));
+        guide.Show(all - 1);
+        Check("with it off, no step past the switch can be reached", guide.StepShown == gate);
+        guide.Show(gate - 1);
+        Check($"with adult content off, the guide ends after More once the switch is left ({guide.StepCount} steps)", guide.StepCount == gate);
+        ShootTogether("guide-end-without-adult", new Vector2(960, 740), mainAt, (guide, new Vector2(510, 150), null));
+        Check($"...and its last step says Done ({guide.FooterShown})", guide.FooterShown.EndsWith("Done", StringComparison.Ordinal) && !guide.FooterShown.Contains("Next", StringComparison.Ordinal));
+        config.AdultContent = true;
+
         freshGuide.Show(0);
         ShootTogether("guide-1-alone", new Vector2(480, 420), (freshGuide, new Vector2(20, 20), null));
 
-        var pet = Array.FindIndex(Enumerable.Range(0, freshGuide.StepCount).ToArray(), i => freshGuide.StepText(i).StartsWith("Switch on Pet and hold", StringComparison.Ordinal));
-        Check("the guide has a step on petting", pet >= 0);
+        var pet = Array.FindIndex(Enumerable.Range(0, freshGuide.StepCount).ToArray(), i => freshGuide.StepTitle(i) == "Pet and hold");
+        Check($"the guide has a step on petting, with the key it uses and no switch that is gone (\"{(pet >= 0 ? freshGuide.StepText(pet) : string.Empty)}\")",
+            pet >= 0 && freshGuide.StepText(pet).StartsWith("Hold Alt and click someone to pet them. Keep the button down to hold, drag to move your hand.", StringComparison.Ordinal)
+            && freshGuide.StepText(pet).Contains("Keep mouse on, on the Touch tab, does it without a key.", StringComparison.Ordinal) && !freshGuide.StepText(pet).Contains("Switch on", StringComparison.Ordinal) && !freshGuide.StepText(pet).Contains("fist", StringComparison.Ordinal));
         fresh.Config.ActKey = 0;
         fresh.Config.ActBothKey = 0;
-        Check("without keys, the step on petting points at the fist button", pet >= 0 && freshGuide.StepText(pet).Contains("press the fist button", StringComparison.Ordinal));
+        Check("without keys, the step on petting points at Keep mouse on", pet >= 0 && freshGuide.StepText(pet).StartsWith("Press Keep mouse on, on the Touch tab, and click someone", StringComparison.Ordinal));
         fresh.Config.ActBothKey = 2;
-        Check("with only the both-hands key, the step on petting names that key", pet >= 0 && freshGuide.StepText(pet).Contains("hold Ctrl", StringComparison.Ordinal) && !freshGuide.StepText(pet).Contains("uses both hands", StringComparison.Ordinal));
+        Check("with only the both-hands key, the step on petting names that key", pet >= 0 && freshGuide.StepText(pet).StartsWith("Hold Ctrl and click someone", StringComparison.Ordinal) && !freshGuide.StepText(pet).Contains("uses both hands", StringComparison.Ordinal));
 
         var place = Array.FindIndex(Enumerable.Range(0, freshGuide.StepCount).ToArray(), i => freshGuide.StepText(i).Contains("pink handle", StringComparison.Ordinal));
-        Check($"the step on placing a hand names its button by its sign (\"{(place >= 0 ? freshGuide.StepText(place) : string.Empty)}\")",
-            place >= 0 && freshGuide.StepText(place).StartsWith("Press the pointing-hand button on the Placed hand row", StringComparison.Ordinal)
-            && !freshGuide.StepText(place).Contains("Press Place", StringComparison.Ordinal));
+        Check($"the step on placing a hand names its button by its words, Place hands (\"{(place >= 0 ? freshGuide.StepText(place) : string.Empty)}\")",
+            place >= 0 && freshGuide.StepText(place).StartsWith("Press Place hands at the top of the Touch tab", StringComparison.Ordinal)
+            && !freshGuide.StepText(place).Contains("pointing-hand", StringComparison.Ordinal));
 
         GuideMarks.Active = false;
         Console.WriteLine($"the guide, every step: {passed} passed, {failed} failed");
         return failed;
     }
+
+    /// <summary> Whether the Overview tab of this game draws the card to pair from. </summary>
+    private static bool OverviewCard(FakeGame game)
+    {
+        var seen = new MainWindow.OverviewSeen();
+        MainWindow.OverviewSeenNow = seen;
+        var main = new MainWindow(game.Plugin);
+        main.Show(MainWindow.Tab.Overview);
+        Shoot("guide-fresh-overview", main, new Vector2(470, 700));
+        MainWindow.OverviewSeenNow = null;
+        return seen.PairCard;
+    }
+
+    private static System.Collections.IDictionary GuideMarkTable()
+        => (System.Collections.IDictionary)typeof(GuideMarks).GetField("Marks", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+
+    /// <summary> Forgets every place noted so far, so a picture shows only what it drew itself; the guide stays open. </summary>
+    private static void ClearGuideMarks() => GuideMarkTable().Clear();
+
+    /// <summary> The names noted since the marks were last forgotten. </summary>
+    private static string[] GuideMarkNames() => GuideMarkTable().Keys.Cast<string>().ToArray();
 
     /// <summary> The Toys page, as if Intiface Central were running with two toys, and the settings without adult content. </summary>
     private static void Toys()
@@ -845,7 +1004,7 @@ internal static partial class Shots
         both.Plugin.Placer.Toggle();
         Shoot("touch-430-both-placed-placing", main, narrow);
         both.Plugin.Placer.Toggle();
-        main.Show(MainWindow.Tab.Scene);
+        main.Show(MainWindow.Tab.Overview);
         Shoot("scene-430-both-placed-hug", main, new Vector2(430, 520));
 
         var placing = PlacedScene(hugs: false, lina: true);
@@ -1025,14 +1184,9 @@ internal static partial class Shots
 
         var accept = LongScene(null, hugs: true);
         accept.Config.DebugSetups = true;
-        accept.Config.AcceptFromPairs = false;
         accept.Assign();
         accept.Play(30);
         var settings = Editing(accept.Plugin, Long);
-        Shoot("long-accept-off-470", settings, new Vector2(470, 1200));
-        Shoot("long-accept-off-big", settings, new Vector2(470, 1200) * 1.5f, 1.5f);
-
-        accept.Config.AcceptFromPairs = true;
         accept.Assign();
         accept.Play(30);
         Shoot("long-accept-on-470", settings, new Vector2(470, 560));
@@ -1079,10 +1233,8 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Touch);
         Shoot("main-touch-mine", main, new Vector2(470, 900));
 
-        game.Config.ActsEnabled = true;
         PartTemplates.SetOffered(mine, PartTemplates.Waist, true);
         Shoot("main-touch-acts", main, new Vector2(470, 1060));
-        game.Config.ActsEnabled = false;
 
         var touchParts = (PartsEditor)typeof(MainWindow).GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
         typeof(PartsEditor).GetField("adjustingPlace", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(touchParts, PartTemplates.Shoulders);
@@ -1261,7 +1413,6 @@ internal static partial class Shots
         game.LogIn("Aria Vale");
         game.Config.Enabled = true;
         game.Config.HandsEnabled = true;
-        game.Config.ShareWithPairs = true;
 
         game.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
 
@@ -1272,6 +1423,10 @@ internal static partial class Shots
 
         game.Add("Brio Two", FakeCharacter.WithSockets(new Vector3(0, 0, 0.21f), 180f), SetupSource.Debug);
         game.Add("Nym Tavi", null, SetupSource.None);
+
+        // This scene shows hands that hold: Aria and Brio stand face to face, so with hugs on, as new setups now have them, they would hug instead.
+        game.Config.SetupFor("Aria Vale").Hugs = false;
+        game.Config.SetupFor("Brio Two").Hugs = false;
 
         game.SyncPluginAsked(12);
         game.Play(240);

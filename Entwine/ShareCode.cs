@@ -50,8 +50,17 @@ internal static class ShareCode
             }
         }
 
+        if (setup.Jiggles)
+            node.AsObject().Remove(nameof(CharacterSetup.Jiggles));
+        if (setup.Faces)
+            node.AsObject().Remove(nameof(CharacterSetup.Faces));
         if (setup.MouthFace)
             node.AsObject().Remove(nameof(CharacterSetup.MouthFace));
+        // A role not chosen yet is left out: an older Entwine has no roles and reads the same either way.
+        if (setup.Role == PlayRole.Unset)
+            node.AsObject().Remove(nameof(CharacterSetup.Role));
+        if (setup.Cum == null)
+            node.AsObject().Remove(nameof(CharacterSetup.Cum));
         if (!setup.MouthLean)
             node.AsObject().Remove(nameof(CharacterSetup.MouthLean));
 
@@ -65,28 +74,32 @@ internal static class ShareCode
     }
 
     /// <summary> The code that travels to other players through a sync plugin: only the parts that are switched on, and without the character's name. </summary>
-    public static string EncodeForPairs(CharacterSetup setup, bool adult = true, bool intimate = true) => EncodeKept(Trimmed(setup, adult, intimate));
+    public static string EncodeForPairs(CharacterSetup setup, bool adult = true, bool intimate = true, CumShare? cum = null) => EncodeKept(Trimmed(setup, adult, intimate, cum));
 
-    /// <summary> A setup as it goes to other players: see <see cref="EncodeForPairs"/>. </summary>
-    internal static CharacterSetup Trimmed(CharacterSetup setup, bool adult, bool intimate = true)
+    /// <summary> A setup as it goes to other players: see <see cref="EncodeForPairs"/>. <paramref name="cum"/>: the player's cum look, null while their cum is off; it goes only with adult content and intimate mode on. </summary>
+    internal static CharacterSetup Trimmed(CharacterSetup setup, bool adult, bool intimate = true, CumShare? cum = null)
     {
         var climax = adult && intimate;
         return new CharacterSetup
         {
             Name = string.Empty,
             Plugs = adult ? (setup.Plugs ?? []).FindAll(p => p is { Enabled: true }) : [],
-            Sockets = adult ? (setup.Sockets ?? []).FindAll(s => s is { Enabled: true }) : [],
-            Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }).ConvertAll(h => setup.PlacedHands && (adult || !h.PinAdult) ? h : WithoutPin(h)),
+            Sockets = adult ? (setup.Sockets ?? []).FindAll(s => s is { Enabled: true }).ConvertAll(s => setup.Jiggles ? s : WithoutImpacts(s)) : [],
+            Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }).ConvertAll(h => adult || !h.PinAdult ? h : WithoutPin(h)),
             Spots = OfferedSpots(setup, adult),
             Adult = adult,
+            // What the player does goes only with adult content on; an older Entwine skips it.
+            Role = adult ? setup.Role : PlayRole.Unset,
             Hugs = setup.Hugs,
             Holding = setup.Holding,
             HugArms = setup.HugArms,
             Give = setup.Give,
-            Watched = setup.Watched,
+            // What is done to this character is seen by its other pairs nearby too: Entwine always shares it.
+            Watched = true,
             FeetToo = setup.FeetToo,
 
-            Sway = setup.Sway,
+            // The cards' own switches go as what they come to, so an older Entwine sees the same.
+            Sway = setup.Jiggles && setup.Sway,
             SwayChest = setup.SwayChest,
             SwayButt = setup.SwayButt,
             SwayThighs = setup.SwayThighs,
@@ -96,21 +109,29 @@ internal static class ShareCode
             Reacts = setup.Reacts,
             ReactStrength = setup.ReactStrength,
 
-            Expression = adult ? setup.Expression : string.Empty,
+            Expression = adult && setup.Faces ? setup.Expression : string.Empty,
             ExpressionStrength = setup.ExpressionStrength,
-            HeldFace = adult || Expressions.Find(setup.HeldFace) is not { Adult: true } ? setup.HeldFace : string.Empty,
+            HeldFace = setup.Faces && (adult || Expressions.Find(setup.HeldFace) is not { Adult: true }) ? setup.HeldFace : string.Empty,
             HeldFaceStrength = setup.HeldFaceStrength,
             AnimSpeed = setup.AnimSpeed,
             Excited = adult && setup.Excited,
             ExcitedStrength = setup.ExcitedStrength,
 
-            MouthFace = !adult || (climax && setup.MouthFace),
+            MouthFace = !adult || (climax && setup.Faces && setup.MouthFace),
             MouthLean = adult && climax && setup.MouthLean,
 
             Climax = !climax || setup.Climax,
-            ClimaxFace = !climax || setup.ClimaxFace,
+            ClimaxFace = !climax || (setup.Faces && setup.ClimaxFace),
             ClimaxStrength = climax ? setup.ClimaxStrength : 1f,
+            Cum = climax && cum != null ? Copy(cum) : null,
         };
+    }
+
+    private static CumShare Copy(CumShare cum)
+    {
+        var copy = new CumShare { Colour = cum.Colour, Amount = cum.Amount, Thickness = cum.Thickness, Stays = cum.Stays };
+        copy.Sanitize();
+        return copy;
     }
 
     private const int KeptCodes = 4;
@@ -196,7 +217,14 @@ internal static class ShareCode
         return ordered;
     }
 
-    /// <summary> A hand as it goes out without where it was put: on an adult place while adult content is off, or any place while placed hands are off. </summary>
+    /// <summary> A hand as it goes out without where it was put: on an adult place while adult content is off. </summary>
+    private static SocketSetup WithoutImpacts(SocketSetup socket)
+    {
+        var copy = JsonSerializer.Deserialize<SocketSetup>(JsonSerializer.Serialize(socket, Options), Options)!;
+        copy.Impacts = false;
+        return copy;
+    }
+
     private static HandSetup WithoutPin(HandSetup hand)
     {
         var copy = hand.Copy();

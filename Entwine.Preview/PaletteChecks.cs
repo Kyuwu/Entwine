@@ -294,7 +294,7 @@ internal static class PaletteChecks
 
         var flow = run.State.Flow;
         Frames(6);
-        Check(FormattableString.Invariant($"the menu is compact: {size.X:0} by {size.Y:0}, within 340 by 340"), size.X > 200f && size.X <= 340f && size.Y > 150f && size.Y <= 340f);
+        Check(FormattableString.Invariant($"the menu is compact: {size.X:0} by {size.Y:0}, within 340 by 370 (with the role line under the header)"), size.X > 200f && size.X <= 340f && size.Y > 150f && size.Y <= 370f);
 
         Press(menu.SlowerAt);
         Check("going: Slower reaches the flow once", Reached() == "S" && flow is { Step: 2, Rev: 1 });
@@ -374,8 +374,8 @@ internal static class PaletteChecks
         Check("pin again: let go", !view.Pinned && pins == 2 && (menu.Flags & ImGuiWindowFlags.NoMove) == 0 && menu.RespectCloseHotkey);
 
         rev = flow.Rev;
-        Press(menu.CloseAt);
-        Check("close: the menu closes, and the mode goes on", !menu.IsOpen && Reached().Length == 0 && flow.Rev == rev && run.State.Active);
+        Press(menu.EndAt);
+        Check("the cross: the first press only asks, and the mode goes on", menu.IsOpen && menu.EndArmed && Reached().Length == 0 && flow.Rev == rev && run.State.Active);
 
         var odd = new IntimateView { Active = true, Partner = "Mira Sol", Stage = IntimateStage.BuildUp, Pace = 99, StageLength = 0f, StageTime = float.NaN, MaySlower = true };
         var oddMenu = new IntimateWindow(odd, () => true) { WindowName = "Entwine intimate###odd" };

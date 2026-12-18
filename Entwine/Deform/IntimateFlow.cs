@@ -698,6 +698,8 @@ internal static class IntimateWire
     /// <summary> Where in its loop the sender's own animation is (0 to 255 for once round) and how long the loop is in hundredths of a second; 0 for no loop. </summary>
     public readonly record struct Loop(byte Phase, ushort Hundredths);
 
+    // Reserved, written as zero and not read: bytes 8, 9, 15, 28 and 29, and bits 32, 64 and 128 of byte 5. Earlier dev builds read a cum look from
+    // them when bit 32 was set, so they stay free.
     public static void Write(Span<byte> record, Says says, in IntimateShared flow, Loop loop)
     {
         record[..Bytes].Clear();

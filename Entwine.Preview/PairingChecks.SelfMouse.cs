@@ -20,7 +20,7 @@ internal static partial class PairingChecks
         var game = new FakeGame();
         var screen = new Screen(760, 620, fonts);
         game.LogIn("Aria Vale");
-        (game.Config.Enabled, game.Config.HandsEnabled, game.Config.ActsEnabled, game.Config.AdultContent) = (true, false, true, true);
+        (game.Config.Enabled, game.Config.HandsEnabled, game.Config.AdultContent) = (true, false, true);
 
         var setup = game.Config.SetupFor("Aria Vale");
         foreach (var template in PartTemplates.Spots)

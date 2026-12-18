@@ -50,7 +50,7 @@ internal static partial class Shots
         Shoot("intimate-mine-no-sockets", main, new Vector2(470, 1300));
         mine.Sockets = sockets;
 
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Body);
         Shoot("intimate-mine-parts", main, new Vector2(470, 1100));
         Shoot("intimate-mine-parts-wide", main, new Vector2(900, 900));
 
@@ -60,7 +60,7 @@ internal static partial class Shots
         adjusting.SetValue(others, null);
         Shoot("intimate-others", settings, new Vector2(470, 1500));
 
-        settings.Show(MainWindow.Tab.Mine);
+        settings.Show(MainWindow.Tab.Body);
         adjusting.SetValue(others, game.Config.SetupFor("Brio Two").Sockets!.First());
         Shoot("intimate-socket-adjust", settings, new Vector2(470, 1000));
         adjusting.SetValue(others, null);
@@ -69,7 +69,7 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Touch);
         Shoot("intimate-adult-off", main, new Vector2(470, 1300));
         Shoot("intimate-adult-off-430", main, new Vector2(430, 1300));
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Body);
         Shoot("intimate-adult-off-parts", main, new Vector2(470, 700));
         game.Config.AdultContent = true;
 

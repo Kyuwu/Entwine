@@ -28,7 +28,7 @@ internal sealed unsafe class BonePicker
     private static readonly (string Label, uint Colour, bool Shown)[] Groups =
     [
         ("Body", 0xFFFFFFFF, true),
-        ("IVCS", 0xFFE070FF, true),
+        ("Adult parts", 0xFFE070FF, true),
         ("Face", 0xFFFFE060, false),
         ("Hair", 0xFF70B0FF, false),
         ("Clothes and gear", 0xFFB0B0B0, false),
@@ -130,7 +130,7 @@ internal sealed unsafe class BonePicker
             case PickKind.Hand:
                 if (!tree.ArmFor(node, out var upper, out var lower, out var grip))
                 {
-                    Say("That bone has no arm above it. Click a hand.", bad: true);
+                    Say("That isn't a hand. Click a hand.", bad: true);
                     break;
                 }
 
@@ -143,18 +143,19 @@ internal sealed unsafe class BonePicker
                 break;
 
             case PickKind.Chain:
-                if (shift && selected.Count > 0)
+                var ends = shift && selected.Count > 0;
+                if (ends)
                 {
                     var path = tree.PathDown(selected[0], node);
                     if (path == null)
                     {
-                        Say($"{Describe(node)} isn't below {Describe(selected[0])}, so they can't form a chain.", bad: true);
+                        Say("Those two aren't on one line. Click further along.", bad: true);
                         break;
                     }
 
                     if (path.Count > PlugSolver.MaxBones)
                     {
-                        Say($"That's {path.Count} bones; a chain has at most {PlugSolver.MaxBones}.", bad: true);
+                        Say("That's too long. Pick a shorter piece.", bad: true);
                         break;
                     }
 
@@ -167,9 +168,9 @@ internal sealed unsafe class BonePicker
                     selected.AddRange(tree.AutoChain(node));
                 }
 
-                Say(selected.Count >= 2
-                    ? $"{selected.Count} bones, base first. Shift-click to end the chain elsewhere, or press Done."
-                    : "One bone so far. Shift-click where the chain should end.");
+                Say(ends
+                    ? "Ends there. Press Done, or shift-click somewhere else."
+                    : selected.Count >= 2 ? "Started. Shift-click where it should end, or press Done." : "Started. Shift-click where it should end.");
                 break;
         }
     }
@@ -201,7 +202,7 @@ internal sealed unsafe class BonePicker
         if (!present)
             Ui.Wrapped("This character isn't on screen, so there's nothing to click.", Theme.Warn);
         else
-            Ui.Wrapped("The dots are its bones. Hover one to see its name. The camera works as usual.");
+            Ui.Wrapped("The dots are places on the body. The camera works as usual.");
 
         if (selected.Count > 0)
         {
@@ -212,7 +213,7 @@ internal sealed unsafe class BonePicker
                     names.Add(Describe(node));
             }
 
-            Ui.Wrapped(Kind == PickKind.Chain ? $"Chain: {string.Join("  >  ", names)}" : $"Picked: {string.Join(", ", names)}", Theme.Blue);
+            Ui.Wrapped(Kind == PickKind.Chain ? $"Picked: {string.Join("  >  ", names)}" : $"Picked: {string.Join(", ", names)}", Theme.Blue);
         }
 
         if (Message.Length > 0)
@@ -390,9 +391,9 @@ internal sealed unsafe class BonePicker
                 ImGui.TextUnformatted(Describe(hovered));
                 ImGui.TextDisabled(Kind switch
                 {
-                    PickKind.Socket => "Click to use this bone.",
-                    PickKind.Hand => "Click a hand to use its arm.",
-                    _ => selected.Count == 0 ? "Click to start the chain here." : "Click: start here instead. Shift-click: end the chain here.",
+                    PickKind.Socket => "Click: use this place.",
+                    PickKind.Hand => "Click: use this hand.",
+                    _ => selected.Count == 0 ? "Click: start here." : "Click: start here. Shift-click: end here.",
                 });
                 ImGui.EndTooltip();
             }

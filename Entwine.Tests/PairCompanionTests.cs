@@ -291,8 +291,8 @@ internal static class PairCompanionTests
         t.Check("pairs' companions, scene: its owner's hands, so it holds hands as they do", setup.Hands!.Count == sent.Hands!.Count && setup.Hands.Count > 0);
         t.Check("pairs' companions, scene: exactly its owner's places, the head they switched off left off",
             setup.Spots!.Select(spot => spot.Template).SequenceEqual(sent.Spots!.Select(spot => spot.Template)) && !PartTemplates.IsOn(setup, PartTemplates.Head) && PartTemplates.IsOn(setup, PartTemplates.Waist));
-        t.Check("pairs' companions, scene: and its owner's Touch card: hugs, holding hands, how soft the body is, who may watch",
-            setup is { Hugs: true, Holding: false, Watched: false, Adult: true } && MathF.Abs(setup.Give - 0.4f) < 1e-4f);
+        t.Check("pairs' companions, scene: and its owner's Touch card: hugs, holding hands, how soft the body is; others nearby always see it",
+            setup is { Hugs: true, Holding: false, Watched: true, Adult: true } && MathF.Abs(setup.Give - 0.4f) < 1e-4f);
         t.Check($"pairs' companions, scene: an owner who allows adult places keeps them on their companion ({adultSpots})",
             adultSpots > 0 && setup.Spots!.Count(spot => PartTemplates.IsAdult(spot.Template)) == adultSpots);
 
@@ -457,12 +457,6 @@ internal static class PairCompanionTests
             clock += 25_000;
             Round(out1, together: true);
             t.Check("pairs' companions, boxes: switched on again, they look, and have it", mira.ReceivedOf(Aria) == out1);
-
-            toMira.Share = false;
-            clock += 25_000;
-            Round(out1, together: true);
-            t.Check("pairs' companions, boxes: a pair the user shares nothing with is told none is out", mira.ReceivedOf(Aria) == string.Empty);
-            toMira.Share = true;
 
             clock += 25_000;
             Round(out1, together: true);

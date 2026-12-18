@@ -256,7 +256,7 @@ internal sealed unsafe partial class CompanionService
     });
 
     /// <summary> For a companion whose look is to come from a file, as what it wears or its body is about to go on: true while the file is not read and with Penumbra yet. </summary>
-    private bool FileWaits(Summoned companion, LookPlan plan, long tick)
+    private bool FileWaits(Summoned companion, LookPlan plan)
     {
         if (companion.Config.Look != CompanionLook.File)
             return false;
@@ -290,10 +290,8 @@ internal sealed unsafe partial class CompanionService
     /// <summary> How long at the most a new companion is kept from being drawn while its look file is read, in milliseconds. </summary>
     private const long FileHoldMs = 20_000;
 
-    /// <summary>
-    /// A new companion whose look comes from a file: true while it is to wait before it is drawn. As Brio does, the file's mods are given their own Penumbra collection
-    /// for it before it is drawn at all, so it is drawn once and with them, not first with other mods and then anew.
-    /// </summary>
+    /// <summary> For a new companion whose look is a file: true while it must wait before it is drawn.
+    /// The file's mods go into a Penumbra collection first, so it is drawn only once. </summary>
     private bool FileHolds(Summoned companion, Character* chara, long tick)
     {
         if (companion.Config.Look != CompanionLook.File || companion.Config.LookFile.Length == 0)
@@ -322,13 +320,23 @@ internal sealed unsafe partial class CompanionService
         return file.Problem.Length > 0 && !file.Ready ? new LookResult(LookOutcome.Failed, file.Problem) : McdfLook.Glamour(companion.Name, file, companion.ObjectIndex, out applied);
     }
 
-    /// <summary> Its body, from its look file when the file has one; null when it comes from its Body shape choice. </summary>
+    /// <summary> The Customize+ body from the companion's look file, or none if the file has none.
+    /// Null when its look does not come from a file. </summary>
     private LookResult? FileShape(Summoned companion)
     {
-        if (companion.Config.Look != CompanionLook.File || ExtraOf(companion).File is not { Ready: true } file || file.Loaded!.Header.CustomizePlus.Length == 0)
+        if (companion.Config.Look != CompanionLook.File || companion.Config.LookFile.Length == 0)
             return null;
 
-        return McdfLook.Shape(companion.Name, file, companion.ObjectIndex, Looks, ref companion.CustomizeProfile);
+        if (ExtraOf(companion).File is { Ready: true } file && file.Loaded!.Header.CustomizePlus.Length > 0)
+            return McdfLook.Shape(companion.Name, file, companion.ObjectIndex, Looks, ref companion.CustomizeProfile);
+
+        if (companion.CustomizeProfile is { } before)
+        {
+            Looks.DropProfile(companion.Name, before);
+            companion.CustomizeProfile = null;
+        }
+
+        return LookResult.Fine;
     }
 
     /// <summary> A file being read: once it is, its mods go to Penumbra, the companion is drawn anew with them, and what it wears and its body go on. </summary>
@@ -356,7 +364,7 @@ internal sealed unsafe partial class CompanionService
         companion.CollectionProblem = problem;
         file.Ready = true;
         companion.Dress.Begin(tick, LookPlan.SettleMs);
-        if (header.CustomizePlus.Length > 0 || companion.Config.Profile != CompanionProfile.Leave || companion.CustomizeProfile != null)
+        if (header.CustomizePlus.Length > 0 || companion.CustomizeProfile != null)
             companion.Shape.Begin(tick, LookPlan.SettleMs);
         if (file.Collection != Guid.Empty && companion.Drawn)
             Redraw(companion, chara, "its look file's mods are with Penumbra", tick);

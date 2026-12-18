@@ -35,6 +35,7 @@ internal static partial class EnteringTests
         TwoScreensAfterAgain(t);
         EndsAfterOut(t);
         PartnerWithoutTheMode(t);
+        CumPartners(t);
         PaceMovesTheBodies(t);
         ClimaxSettingsTravel(t);
     }
@@ -1210,6 +1211,29 @@ internal static partial class EnteringTests
                 alone && !c.State.InStep(c.Micros) && c.Other.Climax.Shows
                 && (ownGives ? most is { Eye: > 9f, Excite: > 0.3f, Opening: > 3f, Arch: > 3f } : most is { Girth: > 0.29f, Hips: > 18f, OtherLid: > 3.3f }));
         }
+    }
+
+    /// <summary> Who counts as a body's partner for the cum (and so gets its whole skin read): both ends of a plug that is in, with or without intimate mode. </summary>
+    private static void CumPartners(T t)
+    {
+        const float dt = 1f / 60f;
+        using var c = new Couple().Begin(dt);
+        var cara = new Member(CharacterSetup.CreateDefault("Cara"), "Cara");
+        var inside = LinkEngine.IntimateLinkOf(c.B).In;
+        t.Check("cum partners: with the plug in, each end is the other's partner, intimate mode or not",
+            inside && ReferenceEquals(Cum.CumConsent.PartnerOf(c.A, null), c.B) && ReferenceEquals(Cum.CumConsent.PartnerOf(c.B, null), c.A)
+            && ReferenceEquals(Cum.CumConsent.PartnerOf(c.A, cara), c.B));
+        t.Check("cum partners: a body nobody is in with has none; the user's partner in intimate mode counts for the user only",
+            Cum.CumConsent.PartnerOf(cara, c.A) == null && !cara.IsLocal);
+
+        cara.IsLocal = true;
+        var forUser = Cum.CumConsent.PartnerOf(cara, c.A);
+        cara.IsLocal = false;
+        t.Check("cum partners: the user with no plug in has their partner in intimate mode", ReferenceEquals(forUser, c.A));
+
+        c.GlideTo(0.04f, 0.40f, 1f, dt);
+        c.Run(0.5f, dt);
+        t.Check("cum partners: once the plug is out, a body that is not the user has none", !LinkEngine.IntimateLinkOf(c.A).In && Cum.CumConsent.PartnerOf(c.A, null) == null);
     }
 
     /// <summary> With no looping animation to slow or speed up (or no way to), the pace still sets what Entwine itself moves. </summary>

@@ -34,6 +34,12 @@
     <Compile Include="..\Entwine.Tests\PairingFakes.cs" Link="Tests\PairingFakes.cs" />
     <!-- And intimate mode of one couple on a made-up clock, for the pictures of its menu. -->
     <Compile Include="..\Entwine.Tests\IntimateKit.cs" Link="Tests\IntimateKit.cs" />
+    <!-- The game on this computer, read only, for the cum stand-in's host skeleton and material template. -->
+    <Compile Include="..\Entwine.Tests\GameInstall.cs" Link="Tests\GameInstall.cs" />
+    <!-- And the made-up bodies the cum simulation runs on, for its pictures. -->
+    <Compile Include="..\Entwine.Tests\CumBodies.cs" Link="Tests\CumBodies.cs" />
+    <!-- And the made-up game and Penumbra the cum stand-ins' checks run on, for the picture of their Diagnostics. -->
+    <Compile Include="..\Entwine.Tests\CumStandInFakes.cs" Link="Tests\CumStandInFakes.cs" />
     <!-- "What's new" as the plugin carries it. -->
     <EmbeddedResource Include="..\Entwine\changelog.json" LogicalName="Entwine.changelog.json" Link="Plugin\changelog.json" />
     <EmbeddedResource Include="..\Entwine\contributors.json" LogicalName="Entwine.contributors.json" Link="Plugin\contributors.json" />

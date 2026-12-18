@@ -30,6 +30,9 @@ internal static class McdfLook
 {
     private const string Tag = "Entwine look file", MetaTag = "Entwine look file meta";
 
+    /// <summary> The name of the temporary Penumbra collection that holds a companion's file mods, made as Brio makes its own ("Brio_..."): "Entwine_Lina_Faye". </summary>
+    public static string CollectionName(string who) => "Entwine_" + CompanionNames.Tidy(who).Replace(' ', '_');
+
     /// <summary> Where the files of looks from files are put while in use: a folder of Entwine's own in the system's temporary folder. </summary>
     public static string Root => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Entwine", "looks");
 
@@ -56,8 +59,8 @@ internal static class McdfLook
 
         try
         {
-            var made = Plugin.PluginInterface.GetIpcSubscriber<string, string, object>("Penumbra.CreateTemporaryCollection.V6").InvokeFunc("Entwine", $"Entwine {who}");
-            var (code, id) = PenumbraAnswer.CodeAndId(made);
+            var penumbra = Cum.PenumbraTemp.Game;
+            var code = penumbra.CreateCollection(CollectionName(who), out var id);
             if (code != 0 || id == Guid.Empty)
             {
                 FileLog.Write($"companions: {who}: Penumbra made no temporary collection for the look file (it answered {code})");
@@ -65,22 +68,21 @@ internal static class McdfLook
             }
 
             look.Collection = id;
-            var assigned = Plugin.PluginInterface.GetIpcSubscriber<Guid, int, bool, int>("Penumbra.AssignTemporaryCollection.V5").InvokeFunc(id, objectIndex, true);
+            var assigned = penumbra.Assign(id, objectIndex, true);
             if (assigned is not (0 or 1))
             {
                 FileLog.Write($"companions: {who}: Penumbra did not give it the look file's collection (it answered {assigned})");
                 return McdfProblems.Penumbra("assigning", assigned);
             }
 
-            var add = Plugin.PluginInterface.GetIpcSubscriber<string, Guid, Dictionary<string, string>, string, int, int>("Penumbra.AddTemporaryMod.V5");
-            var added = loaded.Redirects.Count > 0 ? add.InvokeFunc(Tag, id, loaded.Redirects, string.Empty, 0) : 0;
+            var added = loaded.Redirects.Count > 0 ? penumbra.AddMod(Tag, id, loaded.Redirects, string.Empty, 0) : 0;
             if (added != 0)
             {
                 FileLog.Write($"companions: {who}: Penumbra did not take the look file's files (it answered {added})");
                 return McdfProblems.Penumbra("the mods", added);
             }
 
-            var meta = loaded.Header.Manipulations.Length > 0 ? add.InvokeFunc(MetaTag, id, new Dictionary<string, string>(), loaded.Header.Manipulations, 0) : 0;
+            var meta = loaded.Header.Manipulations.Length > 0 ? penumbra.AddMod(MetaTag, id, new Dictionary<string, string>(), loaded.Header.Manipulations, 0) : 0;
             if (meta != 0)
             {
                 FileLog.Write($"companions: {who}: Penumbra did not take the look file's meta changes (it answered {meta})");
@@ -88,7 +90,7 @@ internal static class McdfLook
             }
 
             FileLog.Write($"companions: {who}: Penumbra has the look file's mods ({loaded.Redirects.Count} game paths{(loaded.Header.Manipulations.Length > 0 ? " and its meta changes" : string.Empty)}) "
-                          + $"in a temporary collection for it alone, on object #{objectIndex}; no other collection is used for it");
+                          + $"in the temporary collection \"{CollectionName(who)}\" for it alone, on object #{objectIndex}; no other collection is used for it");
             return string.Empty;
         }
         catch (Exception e)
@@ -157,7 +159,7 @@ internal static class McdfLook
         {
             try
             {
-                var code = Plugin.PluginInterface.GetIpcSubscriber<Guid, int>("Penumbra.DeleteTemporaryCollection.V5").InvokeFunc(look.Collection);
+                var code = Cum.PenumbraTemp.Game.DeleteCollection(look.Collection);
                 FileLog.Write($"companions: {who}: the look file's mods are gone from Penumbra (it answered {code})");
             }
             catch (Exception e)

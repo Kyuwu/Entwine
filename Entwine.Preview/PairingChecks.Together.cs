@@ -46,7 +46,6 @@ internal static partial class PairingChecks
         var (aria, mira) = (two.Aria, two.Mira);
         foreach (var game in new[] { aria, mira })
         {
-            game.Config.ActsEnabled = false;
             game.Config.AdultContent = false;
             game.Config.IntimateMode = false;
         }

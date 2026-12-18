@@ -779,7 +779,7 @@ internal static class ActTests
             && spots.Where(s => s.Template == PartTemplates.Ears).All(s => !s.Enabled && s.Grab && !s.Pet) && spots.Count(s => s.Template == PartTemplates.Ears) == 2);
         t.Check("travels: places a hand may rest on go first, so a plugin that keeps only so many loses none of them",
             spots.Count == 6 && spots[0].Enabled && spots[1].Enabled && spots.Skip(2).All(s => !s.Enabled) && spots[0].Pet);
-        t.Check("travels: the owner's limits go along", MathF.Abs(sent.Give - 1.25f) < 1e-6f && !sent.Watched);
+        t.Check("travels: the owner's limits go along, and what is done to them is always seen by their other pairs nearby", MathF.Abs(sent.Give - 1.25f) < 1e-6f && sent.Watched);
 
         var json = CodeJson(ShareCode.EncodeForPairs(setup));
         t.Check("travels: older plugins read where a hand may pet as before, and that a slap lands no firmer than a pet",

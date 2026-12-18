@@ -197,6 +197,15 @@ internal static unsafe class Bench
             var friend = s.Add(friendBody, "Friend");
 
             user.Setup.Holding = friend.Setup.Holding = false;
+            // Recorded before new setups had hugs on: this scene is about the plug, not a hug.
+            user.Setup.Hugs = friend.Setup.Hugs = false;
+            // Nor the mouth and the tongue, on in new setups since: so close, one's tongue reaches the other's mouth.
+            foreach (var setup in new[] { user.Setup, friend.Setup })
+            {
+                PartTemplates.SetMouthTakes(setup, false);
+                PartTemplates.SetTongueGives(setup, false);
+            }
+
             friend.Setup.Plugs![0].Enabled = false;
             s.Each = frame =>
             {
@@ -250,6 +259,8 @@ internal static unsafe class Bench
             var user = s.Add(Body(Vector3.Zero, 0f), "User", local: true);
             var friend = s.Add(Body(new Vector3(0f, 0f, 0.45f), 180f), "Friend");
             user.Setup.Holding = friend.Setup.Holding = false;
+            // Recorded before new setups had hugs on: this scene is about the hand, not a hug.
+            user.Setup.Hugs = friend.Setup.Hugs = false;
             ActAsk? ask = null;
             s.Each = frame =>
             {
@@ -302,6 +313,8 @@ internal static unsafe class Bench
             var user = s.Add(Body(Vector3.Zero, 0f), "User", local: true);
             var friend = s.Add(Body(new Vector3(0f, 0f, 0.45f), 180f), "Friend");
             user.Setup.Holding = friend.Setup.Holding = false;
+            // Recorded before new setups had hugs on: this scene is about the hand, not a hug.
+            user.Setup.Hugs = friend.Setup.Hugs = false;
             friend.LeansIntoPets = true;
             var serial = 2000;
             s.Each = frame =>

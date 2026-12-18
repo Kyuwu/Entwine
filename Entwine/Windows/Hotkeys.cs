@@ -31,10 +31,30 @@ internal readonly record struct HotkeyAction(string Id, string Group, string Lab
 internal sealed class Hotkeys
 {
     public const string Toggle = "toggle", Hide = "hide", Window = "window", Touch = "touch", Feet = "feet", Wheel = "wheel", Menu = "intimate-menu",
-        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", LineUp = "lineup";
+        Climax = "climax", Faster = "faster", Slower = "slower", Again = "again", Leave = "leave", Sync = "sync", LineUp = "lineup", CumNow = "cum", PushOut = "push-out";
 
     /// <summary> A part of the user's own character switched on or off: this, then the ready-made part's id. </summary>
     public const string PartPrefix = "part:";
+
+    /// <summary> What the user does picked by a key: this, then touch, give, receive or both, as /entwine role takes them. </summary>
+    public const string RolePrefix = "role:";
+
+    /// <summary> The keys for What I do, in the order the Keys page lists them under My parts (adult content only). </summary>
+    public static readonly HotkeyAction[] Roles =
+    [
+        new(RolePrefix + "touch", GroupParts, "What I do: Just touch", "Hands, hugs and petting. Nothing goes in. /entwine role touch does too."),
+        new(RolePrefix + "give", GroupParts, "What I do: Giver", "You go into others. /entwine role give does too."),
+        new(RolePrefix + "receive", GroupParts, "What I do: Receiver", "Others go into you. /entwine role receive does too."),
+        new(RolePrefix + "both", GroupParts, "What I do: Both", "Giver and Receiver at once. /entwine role both does too."),
+    ];
+
+    /// <summary> A part's name on the Keys page and in /entwine part: the mouth and the tongue by what Body calls them. </summary>
+    public static string PartLabel(PartTemplate template) => template.Id switch
+    {
+        PartTemplates.Mouth => "Penis in my mouth",
+        PartTemplates.Tongue => "My tongue in them",
+        _ => template.Label,
+    };
 
     public const string GroupEntwine = "Entwine", GroupCompanions = "Companions", GroupPartner = "With a partner", GroupIntimate = "Intimate mode", GroupParts = "My parts";
 
@@ -44,17 +64,19 @@ internal sealed class Hotkeys
         new(Toggle, GroupEntwine, "Entwine on or off", "Switches Entwine on or off, as the switch in its window."),
         new(Window, GroupEntwine, "Main window", "Opens or closes Entwine's window."),
         new(Hide, GroupEntwine, "Hide everything", "Hides all of Entwine on screen, for pictures and videos: windows, menus, rings. Bodies still move. Press again to show it."),
-        new(Touch, GroupEntwine, "Touch without a key", "Press once: clicks on others pet and hold, no key needed. Press again to give the mouse back."),
+        new(Touch, GroupEntwine, "Pet and hold without holding a key (on/off)", "Press once: clicks on others pet and hold, no key needed. Press again to give the mouse back."),
         new(Feet, GroupEntwine, "Hands, feet or Auto", "Switches what a click pets and holds with: your hands, your feet, or whatever reaches."),
         new(Wheel, GroupCompanions, "Emote wheel", "Opens the companion wheel at the mouse. Let go over a slice to pick it."),
         new(Sync, GroupPartner, "Sync", "Puts their animation in step with yours: the one you're with, or the nearest within 3 m."),
         new(LineUp, GroupPartner, "Line up", "Draws them onto your spot, or lets go."),
         new(Menu, GroupIntimate, "Intimate menu", "Shows or hides the menu while intimate mode is on."),
-        new(Climax, GroupIntimate, "Climax", "As the button: with the build-up set on the Intimate tab. Pressed again while building up: at once."),
+        new(Climax, GroupIntimate, "Climax (lead-up, both of you)", "As the button: with the build-up set on the Intimate tab. Pressed again while building up: at once."),
         new(Faster, GroupIntimate, "Faster", "One pace faster."),
         new(Slower, GroupIntimate, "Slower", "One pace slower; during a build-up it holds back."),
-        new(Again, GroupIntimate, "Again", "Starts again slowly after resting."),
-        new(Leave, GroupIntimate, "Leave intimate mode", "Leaves intimate mode, as /entwine intimate off."),
+        new(Again, GroupIntimate, "Go again", "Starts again slowly after resting."),
+        new(Leave, GroupIntimate, "End the round", "Ends this round for both of you, as the cross on the menu and /entwine intimate off."),
+        new(CumNow, GroupIntimate, "Cum now (just me)", "Your penis cums now, with or without intimate mode. Needs cum on in the Intimate tab."),
+        new(PushOut, GroupIntimate, "Push out", "Lets out the cum that fills you."),
     ];
 
     /// <summary> The ready-made parts that can have a key: not the places, which are on the Touch tab. </summary>
@@ -370,11 +392,21 @@ internal sealed class Hotkeys
                 plugin.Intimate.Press(IntimateButton.Again);
                 break;
             case Leave when intimate:
-                plugin.Intimate.Leave();
+                plugin.Intimate.EndRound();
+                break;
+            case CumNow when config.AdultContent && plugin.Cum != null:
+                if (plugin.Cum.Shoot() is var shot && shot != Cum.CumService.Cumming)
+                    plugin.Toasts.Say("Cum", shot, ToastKind.Info, TimeSpan.FromSeconds(3));
+                break;
+            case PushOut when config.AdultContent && plugin.Cum != null:
+                if (plugin.Cum.PushOut() is var pushed && pushed != Cum.CumService.Pushing)
+                    plugin.Toasts.Say("Push out", pushed, ToastKind.Info, TimeSpan.FromSeconds(3));
                 break;
             default:
                 if (id.StartsWith(PartPrefix, StringComparison.Ordinal))
                     plugin.FlipPart(id[PartPrefix.Length..], inChat: false);
+                else if (id.StartsWith(RolePrefix, StringComparison.Ordinal) && config.AdultContent)
+                    plugin.SetRole(id[RolePrefix.Length..], inChat: false);
                 break;
         }
     }

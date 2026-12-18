@@ -1,0 +1,40 @@
+# Once a day, writes the total number of downloads into repo.json, so Dalamud's plugin list shows it.
+
+name: Download count
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: download-count
+
+jobs:
+  count:
+    if: github.repository == 'Kyuwu/Entwine'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update repo.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # Main may move meanwhile: start again from its newest commit, a few times.
+          for try in 1 2 3; do
+            git fetch origin main
+            git reset --hard origin/main
+            python3 tools/download_count.py
+            if git diff --quiet -- repo.json; then exit 0; fi
+            git commit -m "repo.json: download count" -- repo.json
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          exit 1

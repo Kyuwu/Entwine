@@ -97,7 +97,7 @@ internal static partial class Shots
         return () =>
         {
             var total = FirstDraw(screen, main, new Vector2(470, 660));
-            main.Show(MainWindow.Tab.Mine);
+            main.Show(MainWindow.Tab.Body);
             total += FirstDraw(screen, main, new Vector2(470, 760));
             changelog.Show();
             total += FirstDraw(screen, changelog, new Vector2(560, 640));
@@ -184,10 +184,10 @@ internal static partial class Shots
         var game = Populated();
         var main = new MainWindow(game.Plugin);
         var first = Frames(main, new Vector2(470, 660), 5);
-        Console.WriteLine($"  the main window's first frame ever (Scene tab): {first.FirstMs:F1} ms; a frame once warm: {first.MedianUs / 1000:F2} ms");
-        main.Show(MainWindow.Tab.Mine);
+        Console.WriteLine($"  the main window's first frame ever (Overview tab): {first.FirstMs:F1} ms; a frame once warm: {first.MedianUs / 1000:F2} ms");
+        main.Show(MainWindow.Tab.Body);
         var mine = Frames(main, new Vector2(470, 760), 5);
-        Console.WriteLine($"  its My character tab, first frame: {mine.FirstMs:F1} ms; warm: {mine.MedianUs / 1000:F2} ms");
+        Console.WriteLine($"  its Body tab, first frame: {mine.FirstMs:F1} ms; warm: {mine.MedianUs / 1000:F2} ms");
         var changelog = new ChangelogWindow(game.Plugin);
         changelog.Show();
         var news = Frames(changelog, new Vector2(560, 640), 5);

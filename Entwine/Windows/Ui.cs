@@ -42,13 +42,14 @@ internal static class Ui
         return size.X;
     }
 
-    /// <summary> Draws an icon with its middle on a point. </summary>
-    public static void IconAt(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour)
+    /// <summary> Draws an icon with its middle on a point; returns how large it is. </summary>
+    public static Vector2 IconAt(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour)
     {
         using var font = IconFont();
         var glyph = icon.ToIconString();
         var size = ImGui.CalcTextSize(glyph);
         list.AddText(new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
+        return size;
     }
 
     /// <summary> An icon as an item on the current line, in a box as high as a framed control so it lines up with text beside it. </summary>
@@ -547,6 +548,27 @@ internal static class Ui
         return changed;
     }
 
+    /// <summary> One colour on a row, with a picker at the right edge; a right click puts it back to <paramref name="reset"/>. </summary>
+    public static bool ColourRow(string label, string description, ref Vector3 value, Vector3 reset)
+    {
+        ImGui.PushID(label);
+        var control = 190f * S;
+        var start = RowText(label, description, control, out var end);
+        ImGui.SetCursorPos(new Vector2(start.X + ImGui.GetContentRegionAvail().X - control, start.Y));
+        ImGui.SetNextItemWidth(control);
+        var changed = ImGui.ColorEdit3("##colour", ref value, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel | ImGuiColorEditFlags.NoOptions);
+        if (ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+        {
+            value = reset;
+            changed = true;
+        }
+
+        ImGui.SetCursorPos(end);
+        ImGui.Dummy(Vector2.Zero);
+        ImGui.PopID();
+        return changed;
+    }
+
     /// <summary> One setting on a row with a choice of a few at the right edge. </summary>
     public static bool ChoiceRow(string label, string description, ref int value, string[] choices)
     {
@@ -625,6 +647,34 @@ internal static class Ui
     /// <summary> How wide the control of a row with a choice or a slider is. </summary>
     public static float RowControl => 190f * S;
 
+    /// <summary> For the preview's checks only: while true, every <see cref="More"/> is open. </summary>
+    internal static bool AllMoreOpen { get; set; }
+
+    /// <summary> A small "More" line in a card (or <paramref name="label"/>) that opens the rows few people need; true while open. Click it again to close. </summary>
+    public static bool More(string id, ref bool open, string label = "More")
+    {
+        ImGui.PushID(id);
+        var min = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var height = ImGui.GetFrameHeight();
+        if (ImGui.InvisibleButton("##more", new Vector2(MathF.Max(width, 1f), height)))
+            open = !open;
+        var hovered = ImGui.IsItemHovered();
+        if (hovered)
+            Tooltip(open ? "Hides these again." : "Settings few people need.");
+
+        var shown = open || AllMoreOpen;
+        var list = ImGui.GetWindowDrawList();
+        var middle = min.Y + height * 0.5f;
+        var colour = Theme.U32(hovered ? Theme.Text : Theme.Faint);
+        IconAt(list, shown ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.ChevronDown, new Vector2(min.X + 7f * S, middle), colour);
+        var text = shown ? "Less" : label;
+        var size = ImGui.CalcTextSize(text);
+        list.AddText(new Vector2(min.X + 20f * S, middle - size.Y * 0.5f), colour, text);
+        ImGui.PopID();
+        return shown;
+    }
+
     /// <summary> A thin line between rows inside a card. </summary>
     public static void RowLine()
     {
@@ -637,8 +687,8 @@ internal static class Ui
     /// <summary> As many choices as <see cref="Segmented"/> shows at the most. </summary>
     private const int SegmentedMost = 12;
 
-    /// <summary> A row of choices of which one is picked, shown as one rounded bar. Where names do not fit, or with iconsOnly, the choices not picked show only their icon, with the name on hover. </summary>
-    public static int Segmented(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons, bool iconsOnly = false)
+    /// <summary> A row of choices of which one is picked, shown as one rounded bar. Where names do not fit, the choices not picked show only their icon, with the name on hover. </summary>
+    public static int Segmented(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons)
     {
         var width = ImGui.GetContentRegionAvail().X;
         var height = ImGui.GetFrameHeight() + 8f * S;
@@ -657,11 +707,11 @@ internal static class Ui
         for (var i = 0; i < count; i++)
             widest = MathF.Max(widest, ImGui.CalcTextSize(labels[i]).X + IconSize(icons[i]).X + gap + pad);
 
-        var even = !iconsOnly && widest <= width / Math.Max(count, 1);
+        var even = widest <= width / Math.Max(count, 1);
         for (var i = 0; i < count; i++)
-            shows[i] = even || i == selected ? (iconsOnly ? Mark : Both) : iconsOnly ? Mark : Named;
+            shows[i] = even || i == selected ? Both : Named;
         var total = SegmentWidths(labels, icons, shows, wide, count, gap, pad);
-        if (!even && !iconsOnly && total > width)
+        if (!even && total > width)
         {
             for (var i = 0; i < count; i++)
                 shows[i] = i == selected ? Both : Mark;
@@ -716,6 +766,118 @@ internal static class Ui
         return selected;
     }
 
+    /// <summary> Where the lit part of <see cref="RoleBar"/> is on its way to its place, and the frame it was drawn in last. </summary>
+    private static (uint Id, float From, float Wide, int Frame) roleGlide;
+
+    /// <summary> A role's colour, by its place in <see cref="RoleBar"/>: giving is blue, receiving is pink, both is the purple they mix to, and just touching stays quiet. </summary>
+    public static Vector4 RoleColour(int role) => role switch
+    {
+        0 => Vector4.Lerp(Theme.Muted, Theme.Text, 0.35f),
+        1 => Theme.Blue,
+        2 => Theme.Pink,
+        _ => Vector4.Lerp(Theme.Blend(0.5f), Theme.Lilac, 0.6f),
+    };
+
+    /// <summary> The plugin's main choice, Just touch, Giver, Receiver or Both: larger than other groups, the picked one glowing in its own colour. Returns the one picked now. </summary>
+    public static int RoleBar(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons)
+    {
+        var width = ImGui.GetContentRegionAvail().X;
+        var height = MathF.Round(ImGui.GetFrameHeight() + 15f * S);
+        var min = ImGui.GetCursorScreenPos();
+        var list = ImGui.GetWindowDrawList();
+        var (inset, gap, pad) = (4f * S, 7f * S, 14f * S);
+        list.AddRectFilled(min, min + new Vector2(width, height), Theme.U32(Theme.Window), height * 0.5f);
+        list.AddRect(min, min + new Vector2(width, height), Theme.U32(Theme.Line), height * 0.5f, ImDrawFlags.None, S);
+
+        // Every choice with its icon; in a narrow window only the picked one keeps it.
+        Span<float> wide = stackalloc float[4];
+        Span<byte> shows = stackalloc byte[4];
+        shows.Clear();
+        var total = SegmentWidths(labels, icons, shows, wide, labels.Length, gap, pad);
+        if (total > width - inset * 2f)
+        {
+            for (var i = 0; i < labels.Length; i++)
+                shows[i] = (byte)(i == selected ? 0 : 1);
+            total = SegmentWidths(labels, icons, shows, wide, labels.Length, gap, pad);
+        }
+
+        var stretch = (width - inset * 2f) / total;
+        ImGui.PushID(id);
+        var from = min.X + inset;
+        var hoveredAt = -1;
+        Span<float> starts = stackalloc float[4];
+        for (var i = 0; i < labels.Length; i++)
+        {
+            wide[i] *= stretch;
+            starts[i] = from;
+            ImGui.SetCursorScreenPos(new Vector2(from, min.Y));
+            if (ImGui.InvisibleButton(labels[i], new Vector2(wide[i], height)))
+                selected = i;
+            if (ImGui.IsItemHovered())
+                hoveredAt = i;
+            from += wide[i];
+        }
+
+        if (selected >= 0)
+        {
+            var (glideFrom, glideWide) = Glide(ImGui.GetID("glide"), starts[selected], wide[selected]);
+            DrawRole(list, new Vector2(glideFrom, min.Y + inset), new Vector2(glideFrom + glideWide, min.Y + height - inset), RoleColour(selected));
+        }
+
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var (on, hovered) = (i == selected, i == hoveredAt);
+            var middle = min.Y + height * 0.5f;
+            if (hovered && !on)
+                list.AddRectFilled(new Vector2(starts[i], min.Y + inset), new Vector2(starts[i] + wide[i], min.Y + height - inset), Theme.U32(Theme.Raised, 0.7f), height * 0.5f);
+
+            var textSize = ImGui.CalcTextSize(labels[i]);
+            var iconWidth = shows[i] == 0 ? IconSize(icons[i]).X + gap : 0f;
+            var x = starts[i] + (wide[i] - textSize.X - iconWidth) * 0.5f;
+            if (iconWidth > 0f)
+                IconAt(list, icons[i], new Vector2(x + (iconWidth - gap) * 0.5f, middle), Theme.U32(on ? Theme.Text : RoleColour(i), on || hovered ? 1f : 0.7f));
+            list.AddText(new Vector2(MathF.Round(x + iconWidth), MathF.Round(middle - textSize.Y * 0.5f)), Theme.U32(on || hovered ? Theme.Text : Theme.Muted), labels[i]);
+        }
+
+        ImGui.PopID();
+        ImGui.SetCursorScreenPos(min);
+        ImGui.Dummy(new Vector2(width, height));
+        return selected;
+    }
+
+    /// <summary> Slides the lit part to its new place. One that was not on screen in the last frame starts there at once. </summary>
+    private static (float From, float Wide) Glide(uint id, float from, float wide)
+    {
+        var frame = ImGui.GetFrameCount();
+        var going = roleGlide.Id == id && frame - roleGlide.Frame == 1 && MathF.Abs(roleGlide.From - from) > 0.5f;
+        var share = going ? 1f - MathF.Exp(-16f * Math.Clamp(ImGui.GetIO().DeltaTime, 0f, 0.1f)) : 1f;
+        roleGlide = (id, going ? roleGlide.From + (from - roleGlide.From) * share : from, going ? roleGlide.Wide + (wide - roleGlide.Wide) * share : wide, frame);
+        return (roleGlide.From, roleGlide.Wide);
+    }
+
+    /// <summary> The picked role: a bright edge, a fill that is lighter on the left, and a soft glow that breathes. </summary>
+    private static void DrawRole(ImDrawListPtr list, Vector2 min, Vector2 max, Vector4 colour)
+    {
+        var breath = 0.5f + 0.5f * MathF.Sin((float)(ImGui.GetTime() * Math.PI * 0.6));
+        (min, max) = (new Vector2(MathF.Round(min.X), min.Y), new Vector2(MathF.Round(max.X), max.Y));
+        var rounding = (max.Y - min.Y) * 0.5f;
+        for (var k = 4; k >= 1; k--)
+        {
+            var spread = new Vector2(k * 1.3f * S);
+            list.AddRect(min - spread, max + spread, Theme.U32(colour, (0.12f + 0.1f * breath) * (5 - k) / 4f), rounding + spread.X, ImDrawFlags.None, 2f * S);
+        }
+
+        // Round ends in one colour each, and the middle running from the one to the other.
+        var (left, right) = (Theme.U32(Shade(0.62f)), Theme.U32(Shade(0.3f)));
+        var radius = MathF.Floor(rounding);
+        list.AddCircleFilled(new Vector2(min.X + radius, (min.Y + max.Y) * 0.5f), rounding, left, 32);
+        list.AddCircleFilled(new Vector2(max.X - radius, (min.Y + max.Y) * 0.5f), rounding, right, 32);
+        list.AddRectFilledMultiColor(new Vector2(min.X + radius, min.Y), new Vector2(max.X - radius, max.Y), left, right, right, left);
+        list.AddRect(min, max, Theme.U32(colour), rounding, ImDrawFlags.None, 1.8f * S);
+
+        Vector4 Shade(float share) => Vector4.Lerp(Theme.Window with { W = 1f }, colour, share);
+    }
+
     /// <summary> How wide each choice of <see cref="Segmented"/> is with its icon and name (0), its name (1) or its icon (2); the sum. </summary>
     private static float SegmentWidths(ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons, ReadOnlySpan<byte> how, Span<float> into, int count, float gap, float pad)
     {
@@ -734,61 +896,70 @@ internal static class Ui
         return sum;
     }
 
-    /// <summary> How wide <see cref="ChoicePill"/> is for these choices. </summary>
+    /// <summary> How wide <see cref="ChoicePill"/> is with these parts. </summary>
     public static float ChoicePillWidth(ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons)
     {
         var width = 0f;
-        for (var i = 0; i < labels.Length; i++)
-            width += ChoicePillPart(labels[i], icons[i]);
-        return width + 4f * S;
+        foreach (var label in labels)
+            width += PillPart(label);
+        return width + 2f * PillInset * S;
     }
 
-    private const float ChoicePillIcon = 0.8f;
+    /// <summary> The icons' size against usual, the room each gets whatever its shape, and the room round the lit part. </summary>
+    private const float PillIcon = 0.8f, PillIconRoom = 16f, PillInset = 3f;
 
-    private static float ChoicePillPart(string label, FontAwesomeIcon icon) => ImGui.CalcTextSize(label).X + IconSize(icon).X * ChoicePillIcon + 5f * S + 18f * S;
+    private static float PillPart(string label) => ImGui.CalcTextSize(label).X + (PillIconRoom + 4f + 18f) * S;
 
-    /// <summary> A small switch of two or more choices, as high as <see cref="Switch"/>: a rounded bar sized to its words, the picked one lit. </summary>
+    /// <summary> A small group of which one is picked: the picked one is lit. Returns the one picked now. </summary>
     public static int ChoicePill(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons, Vector4 colour, string? tooltip = null)
     {
         var box = ImGui.GetFrameHeight();
-        var height = MathF.Min(box, SwitchSize.Y);
+        var height = MathF.Min(box, 26f * S);
         var size = new Vector2(ChoicePillWidth(labels, icons), height);
         var corner = ImGui.GetCursorScreenPos();
-        var min = corner + new Vector2(0f, (box - height) * 0.5f);
+        var min = corner + new Vector2(0f, MathF.Round((box - height) * 0.5f));
         var list = ImGui.GetWindowDrawList();
-        var inset = 2f * S;
-        var rounding = height * 0.5f;
-        list.AddRectFilled(min, min + size, Theme.U32(Theme.Raised), rounding);
-        list.AddRect(min, min + size, Theme.U32(Theme.Line), rounding, ImDrawFlags.None, S);
+        var inset = PillInset * S;
+        list.AddRectFilled(min, min + size, Theme.U32(Theme.Window), height * 0.5f);
+        list.AddRect(min, min + size, Theme.U32(Theme.Line), height * 0.5f, ImDrawFlags.None, S);
 
         ImGui.PushID(id);
         var from = min.X + inset;
-        var anyHovered = false;
+        var (anyHovered, wasOn) = (false, true);
         for (var i = 0; i < labels.Length; i++)
         {
-            var each = ChoicePillPart(labels[i], icons[i]);
-            var partMin = new Vector2(from, min.Y);
-            from += each;
-            ImGui.SetCursorScreenPos(new Vector2(from - each, corner.Y));
+            var each = PillPart(labels[i]);
+            ImGui.SetCursorScreenPos(new Vector2(from, corner.Y));
             if (ImGui.InvisibleButton(labels[i], new Vector2(each, box)))
                 selected = i;
             var hovered = ImGui.IsItemHovered();
             anyHovered |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
-            var on = selected == i;
+            var on = i == selected;
 
-            var boxMin = partMin + new Vector2(0f, inset);
-            var boxMax = partMin + new Vector2(each, height - inset);
+            var partMin = new Vector2(from + S, min.Y + inset);
+            var partMax = new Vector2(from + each - S, min.Y + height - inset);
+            var rounding = (partMax.Y - partMin.Y) * 0.5f;
             if (on)
-                list.AddRectFilled(boxMin, boxMax, Theme.U32(colour, hovered ? 1f : 0.88f), (height - inset * 2f) * 0.5f);
+            {
+                list.AddRectFilled(partMin, partMax, Theme.U32(colour, hovered ? 0.42f : 0.3f), rounding);
+                list.AddRect(partMin, partMax, Theme.U32(colour, 0.75f), rounding, ImDrawFlags.None, S);
+                Glow(list, partMin, partMax, rounding, colour, 0.4f, 2);
+            }
             else if (hovered)
-                list.AddRectFilled(boxMin, boxMax, Theme.U32(Theme.RaisedHover), (height - inset * 2f) * 0.5f);
+            {
+                list.AddRectFilled(partMin, partMax, Theme.U32(Theme.RaisedHover), rounding);
+            }
 
-            var textSize = ImGui.CalcTextSize(labels[i]);
-            var iconWidth = IconSize(icons[i]).X * ChoicePillIcon;
-            var x = partMin.X + 9f * S;
+            // A thin line between two that are both off: a lit one stands out by itself.
+            if (i > 0 && !on && !wasOn)
+                list.AddLine(new Vector2(from, partMin.Y + 4f * S), new Vector2(from, partMax.Y - 4f * S), Theme.U32(Theme.Line), S);
+            wasOn = on;
+
             var middle = min.Y + height * 0.5f;
-            IconAt(list, icons[i], new Vector2(x + iconWidth * 0.5f, middle), Theme.U32(on ? Theme.Knob : hovered ? Theme.Muted : Theme.Faint), ChoicePillIcon);
-            list.AddText(new Vector2(MathF.Round(x + iconWidth + 5f * S), MathF.Round(middle - textSize.Y * 0.5f)), Theme.U32(on ? Theme.Knob : hovered ? Theme.Text : Theme.Muted), labels[i]);
+            var x = from + 9f * S;
+            IconAt(list, icons[i], new Vector2(x + PillIconRoom * 0.5f * S, middle), Theme.U32(on ? colour : hovered ? Theme.Muted : Theme.Faint), PillIcon);
+            list.AddText(new Vector2(MathF.Round(x + (PillIconRoom + 4f) * S), MathF.Round(middle - ImGui.GetTextLineHeight() * 0.5f)), Theme.U32(on || hovered ? Theme.Text : Theme.Muted), labels[i]);
+            from += each;
         }
 
         ImGui.PopID();
@@ -917,11 +1088,12 @@ internal static class Ui
             list.AddText(new Vector2(max.X + 10f * S, corner.Y + (box.Y - captionSize.Y) * 0.5f), Theme.U32(Theme.Muted), caption);
     }
 
-    /// <summary> A thin line across, pink at one end and blue at the other, fading out toward the right. </summary>
-    public static void GradientLine(float alpha = 0.9f)
+    /// <summary> A thin line across, pink at one end and blue at the other, fading out toward the right; as wide as there is room, or <paramref name="width"/>. </summary>
+    public static void GradientLine(float alpha = 0.9f, float width = 0f)
     {
         var min = ImGui.GetCursorScreenPos();
-        var width = ImGui.GetContentRegionAvail().X;
+        if (width <= 0f)
+            width = ImGui.GetContentRegionAvail().X;
         var pink = Theme.U32(Theme.Pink, alpha);
         var blue = Theme.U32(Theme.Blue, alpha * 0.35f);
         ImGui.GetWindowDrawList().AddRectFilledMultiColor(min, min + new Vector2(width, 2f * S), pink, blue, blue, pink);

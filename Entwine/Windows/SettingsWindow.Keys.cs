@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Entwine.Deform;
 
 namespace Entwine.Windows;
 
@@ -15,7 +17,7 @@ internal sealed partial class SettingsWindow
         keysSeen.Clear();
         if (Ui.BeginCard("keys"))
         {
-            Ui.Section(Config.ActsEnabled ? "Pet and hold" : "Pet and hold (off: switch it on in the Touch tab)");
+            Ui.Section("Pet and hold");
             var one = Config.ActKey;
             if (Ui.ChoiceRow("One hand", "Hold it and click someone: left button for the left hand, right for the right.", ref one, ActInput.KeyNames))
             {
@@ -54,8 +56,14 @@ internal sealed partial class SettingsWindow
 
             Ui.RowLine();
             Ui.Section(Hotkeys.GroupParts);
+            if (Config.AdultContent)
+            {
+                foreach (var role in Hotkeys.Roles)
+                    KeyRow(role.Id, role.Label, role.Description);
+            }
+
             foreach (var template in Hotkeys.Parts(Config.AdultContent))
-                KeyRow(Hotkeys.PartPrefix + template.Id, template.Label, $"Switches your {template.Label.ToLowerInvariant()} on or off. /entwine part {template.Label.ToLowerInvariant()} does too.");
+                KeyRow(Hotkeys.PartPrefix + template.Id, Hotkeys.PartLabel(template), PartHelp(template));
         }
 
         Ui.EndCard();
@@ -65,8 +73,6 @@ internal sealed partial class SettingsWindow
             Ui.Section("Always the same");
             FixedKey("Esc, right-click", "closes the emote wheel");
             FixedKey("Ctrl-click", "types a number into a slider");
-            if (Config.AdultContent)
-                FixedKey("Shift-click", "ends a plug's chain early when picking bones");
         }
 
         Ui.EndCard();
@@ -110,6 +116,18 @@ internal sealed partial class SettingsWindow
         }
 
         ImGui.PopID();
+    }
+
+    private static readonly Dictionary<string, string> partHelp = new(StringComparer.Ordinal);
+
+    /// <summary> What a part's key does, made once for each part. </summary>
+    private static string PartHelp(PartTemplate template)
+    {
+        if (partHelp.TryGetValue(template.Id, out var known))
+            return known;
+
+        var label = Hotkeys.PartLabel(template);
+        return partHelp[template.Id] = $"Switches {(template.Id is PartTemplates.Mouth or PartTemplates.Tongue ? label : $"your {label.ToLowerInvariant()}")} on or off. /entwine part {label.ToLowerInvariant()} does too.";
     }
 
     /// <summary> A key that cannot be changed, and what it does, on one line. </summary>

@@ -3,7 +3,7 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary> The large breasts an arm keeps out of: the measured outer skin round chests (see <see cref="SkinProfile"/>). </summary>
+/// <summary> What an arm keeps out of: the measured outer skin round large breasts (see <see cref="SkinProfile"/>), and the real skin of the body it goes to and of its own (see <see cref="TouchSkin"/>). </summary>
 internal struct ArmRoom
 {
     /// <summary> How much room an arm keeps from the skin past its own thickness, in metres at the body's usual size. </summary>
@@ -19,6 +19,12 @@ internal struct ArmRoom
 
     /// <summary> The arm is on its own body: its elbow keeps to its own side of the body's middle. </summary>
     public bool Own;
+
+    /// <summary> The real skin of the body the hand goes to (not its own), and of its own body, its arms left out. </summary>
+    public RealSkinView Body, OwnBody;
+
+    /// <summary> True when there is anything at all to keep out of. </summary>
+    public readonly bool Any => Count > 0 || Body.On || OwnBody.On;
 
     public void Add(in SkinView view, bool touched)
     {
@@ -49,6 +55,23 @@ internal struct ArmRoom
     public readonly float Into(Vector3 shoulder, Vector3 elbow, Vector3 wrist)
     {
         var deepest = float.MinValue;
+        if (Body.On)
+        {
+            for (var k = 0; k < Samples; k++)
+            {
+                var t = k / (float)(Samples - 1);
+                deepest = MathF.Max(deepest, RealDepth(Vector3.Lerp(shoulder, elbow, 0.3f + 0.7f * t), Upper));
+                deepest = MathF.Max(deepest, RealDepth(Vector3.Lerp(elbow, wrist, 0.8f * t), ForearmFrom + (ForearmTo - ForearmFrom) * 0.8f * t));
+            }
+        }
+
+        return MathF.Max(deepest, IntoSlabs(shoulder, elbow, wrist));
+    }
+
+    /// <summary> The same, for the measured outer skin round breasts alone. </summary>
+    public readonly float IntoSlabs(Vector3 shoulder, Vector3 elbow, Vector3 wrist)
+    {
+        var deepest = float.MinValue;
         for (var i = 0; i < Count; i++)
         {
             var view = At(i, out var touched);
@@ -67,6 +90,29 @@ internal struct ArmRoom
 
     private const int Samples = 6;
 
+    /// <summary> Where a point of the hand's way is deeper under a body's real skin than <paramref name="depth"/> says: how deep, and the way out. </summary>
+    private static void Deeper(in RealSkinView view, Vector3 point, float radius, float share, ref float depth, ref Vector3 way)
+    {
+        if (!view.On || !(share > 0f))
+            return;
+
+        var under = (radius - view.Distance(point, out var facing)) * share;
+        if (float.IsFinite(under) && under > depth && facing != Vector3.Zero)
+            (depth, way) = (under, facing);
+    }
+
+    /// <summary> How deep a round piece of the arm is in the real skin of the body being touched.
+    /// The arm's own body is not checked here; OutOf handles that for the hand's way. </summary>
+    private readonly float RealDepth(Vector3 point, float radius)
+    {
+        var distance = Body.Distance(point, out _);
+        return float.IsFinite(distance) ? radius + Margin - RealSlack - distance : float.MinValue;
+    }
+
+    /// <summary> How far an arm may go into the other body's skin before it is steered away, in model lengths.
+    /// The arm's thickness is a guess, so without this the elbow would swing with every stroke. </summary>
+    private const float RealSlack = 0.012f;
+
     private static float DepthAt(in SkinView view, Vector3 point, float radius)
     {
         var reach = radius + Margin / view.ToTable;
@@ -79,11 +125,16 @@ internal struct ArmRoom
         return float.IsFinite(above) ? (reach - above) * view.Share : float.MinValue;
     }
 
-    /// <summary> How far a point of the hand's way is under the outer skin of any slab but the one the hand is on. </summary>
+    /// <summary> How far a point of the hand's way is under the outer skin of any slab but the one the hand is on, or under the real skin. </summary>
     public readonly Vector3 OutOf(Vector3 point, float radius, float touchedShare, out float depth)
     {
         depth = 0f;
         var way = Vector3.Zero;
+        // The body the hand goes to counts as the slab it is on does: fully on the way there, not at all once the hand is on it (or a dragged hold
+        // would be lifted off the very skin it holds).
+        Deeper(Body, point, radius, touchedShare, ref depth, ref way);
+        Deeper(OwnBody, point, radius, Own ? touchedShare : 1f, ref depth, ref way);
+
         for (var i = 0; i < Count; i++)
         {
             var view = At(i, out var touched);

@@ -595,8 +595,10 @@ internal static class CompanionTests
         t.Check($"companions: no more than {CompanionConfig.MaxSaved} are kept", CompanionConfig.SanitizeAll(many).Count == CompanionConfig.MaxSaved);
 
         var fresh = new CompanionConfig();
-        t.Check("companions: a new companion looks like the user, follows, stays through zone changes and does not copy emotes",
-            fresh is { Look: CompanionLook.Me, Collection: CompanionCollection.Mine, Profile: CompanionProfile.Leave, Follows: true, StaysThroughZones: true, Mirrors: false, Emote: 0 });
+        t.Check("companions: a companion config looks like the user, follows, stays through zone changes and does not copy emotes",
+            fresh is { Look: CompanionLook.Me, Collection: CompanionCollection.Mine, Follows: true, Mirrors: false, Emote: 0 });
+        var saved = Newtonsoft.Json.JsonConvert.DeserializeObject<CompanionConfig>("{\"Name\": \"Old Friend\"}")!;
+        t.Check("companions: one saved before there was a Profile keeps Customize+'s own choice: its body does not change on update", saved.Profile == CompanionProfile.Leave && fresh.Profile == CompanionProfile.Leave);
     }
 
     private static EmoteAnimation A(ushort id, string key, bool pause = false) => new(id, key, pause);

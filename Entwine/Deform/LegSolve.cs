@@ -254,13 +254,6 @@ internal static class LegSolve
         foot = FootTurn(f, shin, a);
     }
 
-    /// <summary> Where the ankle is at these angles. </summary>
-    public static Vector3 AnkleAt(in LegFrame f, in LegAngles a)
-    {
-        Ways(f, a, out var thigh, out var piece, out var shin, out _);
-        return f.Hip + thigh * f.Thigh + piece * f.Piece + shin * f.Shin;
-    }
-
     /// <summary> The foot's turn from how the animation has it, with the shin turned by <paramref name="shinTurn"/> and the ankle at the angles' own. </summary>
     private static Quaternion FootTurn(in LegFrame f, Quaternion shinTurn, in LegAngles a)
         => Quaternion.Normalize(shinTurn * f.ShinTurnWas * AnkleTurn(a.Pitch, a.Turn, a.Tilt) * Quaternion.Conjugate(f.FootTurnWas));

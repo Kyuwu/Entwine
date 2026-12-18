@@ -8,11 +8,11 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary> The main window's own menu: the bar that picks whose parts My character, Touch and Intimate show, and the tabs the user chose on the Main menu page. </summary>
+/// <summary> The main window's own menu: the Editing bar over Body, Touch and Intimate, and the tabs the user chose in the Main window tabs fold on General. </summary>
 internal static partial class Shots
 {
     /// <summary> The main window's own tabs, without the pages of the settings a user can add as tabs. </summary>
-    private static readonly MainWindow.Tab[] OwnTabs = [MainWindow.Tab.Scene, MainWindow.Tab.Companions, MainWindow.Tab.Mine, MainWindow.Tab.Touch, MainWindow.Tab.Intimate];
+    private static readonly MainWindow.Tab[] OwnTabs = [MainWindow.Tab.Overview, MainWindow.Tab.Touch, MainWindow.Tab.Body, MainWindow.Tab.Intimate, MainWindow.Tab.Companions];
 
     private static int MainMenuShots()
     {
@@ -36,68 +36,137 @@ internal static partial class Shots
         plain.Config.DebugSetups = false;
         plain.Play(10);
         var plainMain = new MainWindow(plain.Plugin);
-        plainMain.Show(MainWindow.Tab.Mine);
+        plainMain.Show(MainWindow.Tab.Body);
         RowsOf(plainMain, new Vector2(470, 760));
-        Check("with no companions and setting up by hand off there is no bar: My character is as it was", MainWindow.WhoSeen.Length == 0);
-        Check("nothing chosen: the five usual tabs", MainWindow.TabsSeen.SequenceEqual(["Scene", "Companions", "My character", "Touch", "Intimate"]));
+        Check("nothing opened with Edit: no Editing bar, Body is the user's own", MainWindow.WhoSeen.Length == 0);
+        Check($"nothing chosen: the five usual tabs, Overview first ({string.Join(", ", MainWindow.TabsSeen)})", MainWindow.TabsSeen.SequenceEqual(["Overview", "Touch", "Body", "Intimate", "Companions"]));
 
         var game = Populated();
         game.Config.DebugSetups = true;
         game.Play(10);
         var main = new MainWindow(game.Plugin);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Body);
         RowsOf(main, new Vector2(470, 760));
-        Check($"with setting up by hand on, the bar is there and picks the user's own (\"{MainWindow.WhoSeen}\")", MainWindow.WhoSeen == "Aria Vale  (me)");
+        Check($"with setting up by hand on there is still no picker at the top: the user's own (\"{MainWindow.WhoSeen}\")", MainWindow.WhoSeen.Length == 0);
         Shoot("main-who-me", main, new Vector2(470, 760));
 
         main.ShowCharacter("Brio Two");
         var rows = RowsOf(main, new Vector2(470, 1400)).Select(r => r.Label).ToList();
-        Check($"picking Brio Two shows Brio Two on My character (\"{MainWindow.WhoSeen}\")", MainWindow.WhoSeen == "Brio Two" && (MainWindow.Tab)tabOf.GetValue(main)! == MainWindow.Tab.Mine);
+        Check($"Edit on Brio Two opens Body with the Editing bar (\"{MainWindow.WhoSeen}\")",
+            MainWindow.WhoSeen == MainWindow.EditingTitle("Brio Two") && MainWindow.WhoSeen == "Editing Brio Two · only on your screen" && (MainWindow.Tab)tabOf.GetValue(main)! == MainWindow.Tab.Body);
         Shoot("main-who-other-mine", main, new Vector2(470, 900));
 
-        main.Show(MainWindow.Tab.Touch);
+        // A click on the row of tabs only changes the tab; Show, from outside the window, goes back to the user's own.
+        void PickTab(MainWindow window, MainWindow.Tab which) => tabOf.SetValue(window, which);
+
+        PickTab(main, MainWindow.Tab.Touch);
         RowsOf(main, new Vector2(470, 1400));
-        Check("the pick stays on the Touch tab", MainWindow.WhoSeen == "Brio Two");
+        Check("the Editing bar stays on the Touch tab", MainWindow.WhoSeen == MainWindow.EditingTitle("Brio Two"));
         Shoot("main-who-other-touch", main, new Vector2(470, 900));
 
-        main.Show(MainWindow.Tab.Intimate);
+        PickTab(main, MainWindow.Tab.Intimate);
         var intimate = RowsOf(main, new Vector2(470, 1600)).Select(r => r.Label).ToList();
         Check($"on Intimate it shows only Brio Two's body, not the user's mode, sounds or shortcuts ({string.Join(", ", intimate)})",
             intimate.Contains("Body reacts") && !intimate.Contains("Intimate mode") && !intimate.Contains("Sounds"));
         Shoot("main-who-other-intimate", main, new Vector2(470, 900));
 
+        var doneAt = Vector2.Zero;
+        using (var doneRig = new ToolsRig(main, new Vector2(520, 960), new Vector2(20, 20), new Vector2(470, 900), 1f, Palette.Entwine))
+        {
+            doneRig.Frames(3);
+            doneAt = MainWindow.DoneAt;
+            doneRig.Click(doneAt);
+            doneRig.Frames(2);
+        }
+
+        Check($"Done goes back to the user's own on the same tab (Done at {doneAt.X:F0},{doneAt.Y:F0}; bar \"{MainWindow.WhoSeen}\")",
+            doneAt != Vector2.Zero && MainWindow.WhoSeen.Length == 0 && (string)editingOf.GetValue(main)! == string.Empty && (MainWindow.Tab)tabOf.GetValue(main)! == MainWindow.Tab.Intimate);
+
+        main.ShowCharacter("Brio Two");
+        PickTab(main, MainWindow.Tab.Overview);
+        RowsOf(main, new Vector2(470, 760));
+        PickTab(main, MainWindow.Tab.Body);
+        RowsOf(main, new Vector2(470, 760));
+        Check("leaving for Overview closes the Editing bar: back on Body it is the user's own", MainWindow.WhoSeen.Length == 0 && (string)editingOf.GetValue(main)! == string.Empty);
+
         main.ShowCharacter("Nobody Here");
         RowsOf(main, new Vector2(470, 760));
-        Check("a name that cannot be set up falls back to the user's own", MainWindow.WhoSeen == "Aria Vale  (me)" && (string)editingOf.GetValue(main)! == string.Empty);
+        Check("a name that cannot be edited opens the user's own", MainWindow.WhoSeen.Length == 0 && (string)editingOf.GetValue(main)! == string.Empty);
 
         game.Config.SetupFor("Mira Sol");
         main.ShowCharacter("Mira Sol");
         RowsOf(main, new Vector2(470, 760));
-        Check($"a pair cannot be set up by hand: the switch is greyed (\"{MainWindow.WhoSeen}\", switch {MainWindow.OverrideSeen})", MainWindow.WhoSeen == "Mira Sol" && MainWindow.OverrideSeen == "off");
+        Check($"a pair is never edited, even with a setup saved for them: no bar, no switch (\"{MainWindow.WhoSeen}\", switch \"{MainWindow.OverrideSeen}\")", MainWindow.WhoSeen.Length == 0 && MainWindow.OverrideSeen.Length == 0);
         Shoot("main-who-paired", main, new Vector2(470, 400));
         game.Config.SetPrefersOwn("Mira Sol", true);
         game.Assign();
+        main.ShowCharacter("Mira Sol");
         RowsOf(main, new Vector2(470, 760));
-        Check($"left on from before, it can still be switched off (switch {MainWindow.OverrideSeen})", MainWindow.OverrideSeen == "on");
+        Check($"set aside from before, the pair can be opened so the switch can be turned off (switch {MainWindow.OverrideSeen})", MainWindow.OverrideSeen == "on" && MainWindow.WhoSeen == MainWindow.EditingTitle("Mira Sol"));
         Shoot("main-who-paired-left-on", main, new Vector2(470, 900));
         game.Config.SetPrefersOwn("Mira Sol", false);
         game.Assign();
+        RowsOf(main, new Vector2(470, 760));
+        Check("switched off, Mira Sol is a pair again and the bar closes by itself", MainWindow.WhoSeen.Length == 0 && (string)editingOf.GetValue(main)! == string.Empty);
 
         game.Config.Setups!.Add(CharacterSetup.CreateOpen("Gone Away"));
         main.ShowCharacter("Gone Away");
         RowsOf(main, new Vector2(470, 760));
-        Check($"one set up before and not in the scene can be picked (\"{MainWindow.WhoSeen}\")", MainWindow.WhoSeen == "Gone Away  (not in the scene)");
+        Check($"one set up before and not in the scene opens from Help and fixes, Edit one (\"{MainWindow.WhoSeen}\")", MainWindow.WhoSeen == MainWindow.EditingTitle("Gone Away"));
         Shoot("main-who-gone", main, new Vector2(470, 520));
         game.Config.ForgetSetup("Gone Away");
         RowsOf(main, new Vector2(470, 760));
-        Check("removed, it is gone from the bar and the user's own shows again", MainWindow.WhoSeen == "Aria Vale  (me)" && game.Config.SavedSetup("Gone Away") == null);
+        Check("forgotten, the bar closes and the user's own shows again", MainWindow.WhoSeen.Length == 0 && game.Config.SavedSetup("Gone Away") == null);
+
+        var companionGame = Populated();
+        companionGame.Config.DebugSetups = false;
+        companionGame.Config.Companions = [new Entwine.Companions.CompanionConfig { Name = "Nova Starling" }];
+        companionGame.Play(10);
+        var companionMain = new MainWindow(companionGame.Plugin);
+        companionMain.ShowCharacter("Nova Starling");
+        RowsOf(companionMain, new Vector2(470, 900));
+        Check($"a companion opens with the Editing bar, setting up by hand off, and the bar says it is your companion, not only on your screen (\"{MainWindow.WhoSeen}\")", MainWindow.WhoSeen == "Editing Nova Starling · your companion");
+        Check($"a companion that is not summoned says to summon it, not to wait till it is close (\"{MainWindow.WhoNoteSeen}\")",
+            companionGame.Plugin.Deformer.Find("Nova Starling") == null && MainWindow.WhoNoteSeen == MainWindow.NotOutWords && MainWindow.WhoNoteSeen == "Not out now. Summon it on Companions to see it on the body.");
+        Shoot("main-editing-companion", companionMain, new Vector2(470, 900));
+
+        // The guide and the settings open Body from outside the window: that shows the user's own, even with a companion left open with Edit.
+        typeof(Plugin).GetField("mainWindow", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(companionGame.Plugin, companionMain);
+        var adultWas = companionGame.Config.AdultContent;
+        companionGame.Config.AdultContent = true;
+        PickTab(companionMain, MainWindow.Tab.Touch);
+        RowsOf(companionMain, new Vector2(470, 900));
+        Check("before: the companion is still open with Edit on Touch", MainWindow.WhoSeen == MainWindow.EditingTitle("Nova Starling", companion: true));
+        companionGame.Plugin.OpenMain(MainWindow.Tab.Body);
+        var ownBody = new PartsEditor.BodySeen();
+        PartsEditor.Seen = ownBody;
+        RowsOf(companionMain, new Vector2(470, 1400));
+        PartsEditor.Seen = null;
+        Check($"opened from outside, Body shows the user's own: no Editing bar, the user's own role card (bar \"{MainWindow.WhoSeen}\", asked {ownBody.Asked}, card {ownBody.RoleCard})",
+            MainWindow.WhoSeen.Length == 0 && (string)editingOf.GetValue(companionMain)! == string.Empty && (MainWindow.Tab)tabOf.GetValue(companionMain)! == MainWindow.Tab.Body
+            && (ownBody.Asked || ownBody.RoleCard));
+        companionGame.Config.AdultContent = adultWas;
+        companionMain.ShowCharacter("Nova Starling");
+        RowsOf(companionMain, new Vector2(470, 900));
+        Check("Edit on the companion again opens it on Body", MainWindow.WhoSeen == MainWindow.EditingTitle("Nova Starling", companion: true) && (MainWindow.Tab)tabOf.GetValue(companionMain)! == MainWindow.Tab.Body);
+        companionMain.ShowCharacter("Brio Two");
+        RowsOf(companionMain, new Vector2(470, 760));
+        Check("with setting up by hand off, someone who is not a companion cannot be edited", MainWindow.WhoSeen.Length == 0);
+
+        game.Config.MainShown = new Dictionary<string, bool> { ["Mine"] = false, ["Pairs"] = true };
+        game.Config.MainOrder = ["Scene", "Companions", "Mine", "Touch", "Intimate"];
+        main.Show(MainWindow.Tab.Overview);
+        RowsOf(main, new Vector2(470, 660));
+        Check($"tabs saved before they were renamed keep their order and switches: Scene is Overview, Mine is Body ({string.Join(", ", MainWindow.TabsSeen)})",
+            MainWindow.TabsSeen.SequenceEqual(["Overview", "Companions", "Touch", "Intimate", "Pairs"]));
+        Shoot("main-menu-from-before", main, new Vector2(470, 660));
 
         game.Config.MainShown = new Dictionary<string, bool> { ["Companions"] = false, ["Pairs"] = true, ["Tools"] = true };
-        game.Config.MainOrder = MainMenu.Moved(null, MainItem.Touch, -1);
-        main.Show(MainWindow.Tab.Scene);
+        game.Config.MainOrder = MainMenu.Moved(null, MainItem.Body, -1);
+        main.Show(MainWindow.Tab.Overview);
         RowsOf(main, new Vector2(470, 660));
-        Check($"the tabs follow the menu: Companions gone, Touch before My character, Pairs and Tools at the end ({string.Join(", ", MainWindow.TabsSeen)})",
-            MainWindow.TabsSeen.SequenceEqual(["Scene", "Touch", "My character", "Intimate", "Pairs", "Tools"]));
+        Check($"the tabs follow the menu: Companions gone, Body before Touch, Pairs and Help and fixes at the end ({string.Join(", ", MainWindow.TabsSeen)})",
+            MainWindow.TabsSeen.SequenceEqual(["Overview", "Body", "Touch", "Intimate", "Pairs", "Help and fixes"]));
         Shoot("main-menu-custom", main, new Vector2(470, 660));
 
         main.Show(MainWindow.Tab.Pairs);
@@ -108,7 +177,7 @@ internal static partial class Shots
         main.Show(MainWindow.Tab.Companions);
         RowsOf(main, new Vector2(470, 660));
         Check("a tab switched off still comes up when something asks for it, for as long as it is shown", MainWindow.TabsSeen.Contains("Companions"));
-        tabOf.SetValue(main, MainWindow.Tab.Scene);
+        tabOf.SetValue(main, MainWindow.Tab.Overview);
         RowsOf(main, new Vector2(470, 660));
         Check("...and is gone again once another tab is picked", !MainWindow.TabsSeen.Contains("Companions"));
 
@@ -119,26 +188,61 @@ internal static partial class Shots
         game.Config.AdultContent = true;
 
         game.Config.MainShown = MainMenu.All.ToDictionary(entry => entry.Item.ToString(), _ => true);
-        main.Show(MainWindow.Tab.Mine);
+        main.Show(MainWindow.Tab.Body);
         Shoot("main-menu-all-470", main, new Vector2(470, 660));
         Shoot("main-menu-all-430", main, new Vector2(430, 660));
-        game.Config.MainIconsOnly = true;
-        Shoot("main-menu-icons", main, new Vector2(470, 660));
-        game.Config.MainIconsOnly = false;
 
         var settings = new SettingsWindow(game.Plugin);
         SetPage(settings, SettingsWindow.Page.Menu, "Brio Two");
-        Shoot("settings-menu-custom", settings, new Vector2(800, 700));
+        Shoot("settings-menu-custom", settings, new Vector2(800, 1000));
         var fresh = Populated();
         var freshSettings = new SettingsWindow(fresh.Plugin);
         SetPage(freshSettings, SettingsWindow.Page.Menu, "Brio Two");
         var menuRows = RowsOf(freshSettings, new Vector2(800, 900)).Select(r => r.Label).ToList();
-        Check($"the Main menu page has its switches ({string.Join(", ", menuRows)})", menuRows.Contains("Icons only"));
-        Shoot("settings-menu", freshSettings, new Vector2(800, 700));
+        Check($"the Main window tabs fold on General has a switch per tab and no Icons only switch, as narrow windows fall back to icons by themselves ({string.Join(", ", menuRows)})",
+            !menuRows.Contains("Icons only") && MainMenu.All.All(entry => menuRows.Contains(entry.Label)));
+        Shoot("settings-menu", freshSettings, new Vector2(800, 1000));
         fresh.Config.AdultContent = false;
-        Shoot("settings-menu-everyday", freshSettings, new Vector2(800, 700));
+        Shoot("settings-menu-everyday", freshSettings, new Vector2(800, 1000));
+
+        TabIconChecks(Check);
 
         Console.WriteLine($"the main window's menu: {passed} passed, {failed} failed");
         return failed;
+    }
+
+    /// <summary> One icon per tab, the one meant for it, and the same one on the settings page a tab shows. </summary>
+    private static void TabIconChecks(Action<string, bool> check)
+    {
+        var meant = new Dictionary<MainItem, Dalamud.Interface.FontAwesomeIcon>
+        {
+            [MainItem.Overview] = Dalamud.Interface.FontAwesomeIcon.Users,
+            [MainItem.Companions] = Dalamud.Interface.FontAwesomeIcon.Walking,
+            [MainItem.Body] = Dalamud.Interface.FontAwesomeIcon.User,
+            [MainItem.Touch] = Dalamud.Interface.FontAwesomeIcon.HandHoldingHeart,
+            [MainItem.Intimate] = Dalamud.Interface.FontAwesomeIcon.Fire,
+            [MainItem.Pairs] = Dalamud.Interface.FontAwesomeIcon.Handshake,
+            [MainItem.Toys] = Dalamud.Interface.FontAwesomeIcon.Bolt,
+            [MainItem.Keys] = Dalamud.Interface.FontAwesomeIcon.Keyboard,
+            [MainItem.Tools] = Dalamud.Interface.FontAwesomeIcon.Wrench,
+            [MainItem.General] = Dalamud.Interface.FontAwesomeIcon.SlidersH,
+        };
+        var items = Enum.GetValues<MainItem>();
+        check($"one tab icon per tab ({MainWindow.TabIcons.Length} icons, {MainMenu.All.Length} tabs)",
+            MainWindow.TabIcons.Length == MainMenu.All.Length && MainMenu.All.Length == items.Length);
+        var wrong = items.Where(item => !meant.TryGetValue(item, out var icon) || MainWindow.IconOf(item) != icon).ToList();
+        check($"every tab shows its own icon ({(wrong.Count == 0 ? "all right" : string.Join(", ", wrong.Select(item => $"{item}: {MainWindow.IconOf(item)}")))})", wrong.Count == 0);
+        check("no two tabs share an icon", MainWindow.TabIcons.Distinct().Count() == MainWindow.TabIcons.Length);
+
+        var pages = (Array)typeof(SettingsWindow).GetField("Pages", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+        var differ = new List<string>();
+        foreach (var page in pages)
+        {
+            var tuple = (System.Runtime.CompilerServices.ITuple)page!;
+            if (Enum.TryParse<MainItem>(tuple[0]!.ToString(), out var item) && !Equals(tuple[2], MainWindow.IconOf(item)))
+                differ.Add($"{item}: {tuple[2]} in the settings, {MainWindow.IconOf(item)} as a tab");
+        }
+
+        check($"a settings page and its tab share one icon ({(differ.Count == 0 ? "all the same" : string.Join("; ", differ))})", differ.Count == 0);
     }
 }

@@ -186,6 +186,7 @@ internal sealed partial class LinkEngine
                 react.Level = react.LevelVelocity = react.Shiver = 0f;
                 react.Face = react.FaceVelocity = react.Excite = react.ExciteVelocity = 0f;
                 react.Peak = react.PeakVelocity = react.Pleased = react.PleasedVelocity = 0f;
+                react.CumEyeShown[0] = react.CumEyeShown[1] = react.CumEyeVelocity[0] = react.CumEyeVelocity[1] = 0f;
                 if (react.Held > 1e-4f && member.Ready && member.Editor is { } own && WriteFace(member, own, BodyFrame.Of(own)))
                 {
                     member.GiveMoved = true;
@@ -214,7 +215,7 @@ internal sealed partial class LinkEngine
             var jaw = false;
             foreach (var socket in member.Sockets)
                 jaw |= socket.Setup.Template == PartTemplates.Mouth && (socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f || MouthShows(socket) > 1e-4f);
-            var face = react.Face > 1e-4f || react.Peak > 1e-4f || react.Pleased > 1e-4f || react.Held > 1e-4f;
+            var face = react.Face > 1e-4f || react.Peak > 1e-4f || react.Pleased > 1e-4f || react.Held > 1e-4f || CumEyesShow(member);
             var tender = AutoReactions && member.Setup.Reacts && !member.InEmote && (member.EarsFelt > 0f || member.TailFelt > 0f);
             var tremble = react.Excite > 1e-4f;
             var push = climax.Gives && (climax.Press > 1e-4f || climax.Beat > 1e-4f || climax.Rock > 1e-5f);

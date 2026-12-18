@@ -27,8 +27,6 @@ internal static partial class PairingChecks
             AdultContent = true,
             DebugSetups = true,
             PartyMode = true,
-            ActsEnabled = true,
-            ShareWithPairs = true,
             GuideShown = true,
             Setups = [mine, theirs],
             SceneNames = ["Aria Vale", "Brio Two"],
@@ -40,7 +38,7 @@ internal static partial class PairingChecks
         Check("companions, settings: settings from before companions are brought to the new version", old.Version == Configuration.CurrentVersion && Configuration.CurrentVersion >= 10);
         Check("companions, settings: and have no companions, as an empty list", old.Companions is { Count: 0 });
         Check("companions, settings: every switch is as it was",
-            old is { Enabled: true, AdultContent: true, DebugSetups: true, PartyMode: true, ActsEnabled: true, ShareWithPairs: true, GuideShown: true, HandsEnabled: true });
+            old is { Enabled: true, AdultContent: true, DebugSetups: true, PartyMode: true, GuideShown: true, HandsEnabled: true });
         Check("companions, settings: the setups made by hand are the same ones, untouched",
             old.Setups is { Count: 2 } && ReferenceEquals(old.Setups[0], mine) && ReferenceEquals(old.Setups[1], theirs) && theirs.Hugs
             && theirs.Hands.Count == handsBefore && mine.Spots.Count == spotsBefore);
@@ -134,11 +132,11 @@ internal static partial class PairingChecks
             !cut.Contains("\"Companions\"") && loaded.Companions is { Count: 0 } && loaded.Version == Configuration.CurrentVersion && loaded is { DebugSetups: true } && loaded.Setups is { Count: 1 } && loaded.Setups[0].Name == "Brio Two");
 
         Check("what's new, settings: a new user has seen the version they start with", fresh.LastSeenVersion == Changelog.Running && fresh.LastSeenVersion.Length > 0
-            && !Changelog.Due(Changelog.Versions, fresh.LastSeenVersion, Changelog.Running));
+            && !Changelog.Due(Changelog.Versions, fresh.LastSeenVersion, Changelog.Running, adult: true));
 
         Check("what's new, settings: settings from before do not say what was seen", old.LastSeenVersion.Length == 0 && fromEight.LastSeenVersion.Length == 0 && loaded.LastSeenVersion.Length == 0);
         Check("what's new, settings: and so are shown what is new once, with the newest version as the new one",
-            Changelog.Versions.Count > 0 && Changelog.Due(Changelog.Versions, old.LastSeenVersion, Changelog.Versions[0].Number) && Changelog.Unseen(Changelog.Versions, old.LastSeenVersion) == 1);
+            Changelog.Versions.Count > 0 && Changelog.Due(Changelog.Versions, old.LastSeenVersion, Changelog.Versions[0].Number, adult: true) && Changelog.Unseen(Changelog.Versions, old.LastSeenVersion) == 1);
 
         fromEight.LastSeenVersion = "0.13.0.0";
         var seenAgain = JsonConvert.DeserializeObject<Configuration>(JsonConvert.SerializeObject(fromEight, Formatting.Indented, settings), settings)!;
@@ -157,6 +155,7 @@ internal static partial class PairingChecks
         Check("companions: and its own parts, saved under its name, with every place to touch switched on",
             game.Config.SavedSetup(made!.Name) is { } parts && parts.Hands!.Count == 2 && PartTemplates.Spots.All(place => PartTemplates.IsOn(parts, place.Id) || (!place.Rests && PartTemplates.IsOffered(parts, place.Id))));
         Check("companions: it is in the settings", game.Config.Companions is { Count: 1 } && ReferenceEquals(game.Config.Companions[0], made));
+        Check($"companions: a new one takes the user's own look, collection and body profile ({made.Look}, {made.Collection}, {made.Profile})", made is { Look: CompanionLook.Me, Collection: CompanionCollection.Mine, Profile: CompanionProfile.Mine });
         var second = service.New()!;
         Check("companions: the next one gets another name", second.Name != made.Name && game.Config.Companions!.Count == 2);
 
@@ -190,7 +189,7 @@ internal static partial class PairingChecks
             service.OutCount == 0 && !service.View(made).Out && service.View(made).Note.Length == 0 && game.Config.Companions!.Contains(made));
 
         var tabs = Entwine.Windows.MainMenu.Shown(null, null, adult: true).Select(item => item.ToString()).ToArray();
-        Check($"companions: the main window's tabs are Scene, Companions, My character, Touch, Intimate until the user changes them ({string.Join(", ", tabs)})", tabs.SequenceEqual(["Scene", "Companions", "Mine", "Touch", "Intimate"]));
+        Check($"companions: the main window's tabs are Overview, Touch, Body, Intimate, Companions until the user changes them ({string.Join(", ", tabs)})", tabs.SequenceEqual(["Overview", "Touch", "Body", "Intimate", "Companions"]));
 
         service.AskDelete(second);
         Check("companions: deleting waits for the game's next frame", game.Config.Companions.Contains(second));
@@ -201,7 +200,6 @@ internal static partial class PairingChecks
         var scene = new FakeGame();
         scene.LogIn("Aria Vale");
         scene.Config.DebugSetups = false;
-        scene.Config.AcceptFromPairs = true;
         scene.Add("Aria Vale", FakeCharacter.WithPlug(default, 0f), SetupSource.Mine);
         var companion = scene.Add("Lina Faye", FakeCharacter.WithSockets(new System.Numerics.Vector3(0.5f, 0f, 0f), 0f), SetupSource.None);
         companion.Member.FromCompanion = true;
@@ -232,12 +230,10 @@ internal static partial class PairingChecks
             companion.Member.Source == SetupSource.Debug && companion.Member.Received == null && ReferenceEquals(companion.Member.Runtime.Setup, scene.Config.SavedSetup("Lina Faye"))
             && companion.Member.Runtime.Setup.Hands!.Count == 2);
 
-        scene.Config.ShareWithPairs = true;
         var shared = scene.Deformer.LocalCodeForPairs();
         var linked = scene.Deformer.LocalCodeForLinks();
         var plain = new FakeGame();
         plain.LogIn("Aria Vale");
-        plain.Config.ShareWithPairs = true;
         plain.Add("Aria Vale", FakeCharacter.WithPlug(default, 0f), SetupSource.Mine);
         Check("companions, scene: what a sync plugin and Entwine's own pairs get is the user's own setup, the same with a companion out as without",
             shared.Length > 0 && shared == plain.Deformer.LocalCodeForPairs() && linked == plain.Deformer.LocalCodeForLinks()

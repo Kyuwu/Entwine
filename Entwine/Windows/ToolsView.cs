@@ -2,7 +2,7 @@ using System;
 
 namespace Entwine.Windows;
 
-/// <summary> Sync and Line up with one partner, as the intimate menu's bottom row and the Touch card's "In step" row show them. </summary>
+/// <summary> Sync and Line up with one partner, as the intimate menu's bottom row and the Overview cards' Sync and Line up row show them. </summary>
 internal sealed class ToolsView
 {
     /// <summary> What Sync does, in the same words wherever it is said: the menu, the Touch card, the chat, the settings. </summary>

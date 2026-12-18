@@ -187,15 +187,24 @@ if (args.Contains("only"))
         case "fingershape": FingerShapeTests.Run(only); break;
         case "keepclear": KeepClearTests.Run(only); break;
         case "touchdepth": TouchDepthTests.Run(only); break;
+        case "realskin": RealSkinTests.Run(only); break;
         case "selfacts": SelfActTests.Run(only); break;
         case "sound": SoundTests.Run(only); break;
         case "soundpack": SoundPackTests.Run(only); break;
+        case "cumfloor": CumFloorTests.Run(only); break;
+        case "cumsim": CumSimTests.Run(only); break;
+        case "cummouth": CumMouthTests.Run(only); break;
+        case "cumthin": CumThinTests.Run(only); break;
+        case "cumwire": CumWireTests.Run(only); break;
+        case "cumskeleton": CumSkeletonTests.Run(only); break;
         case "wiring": WiringTests.Run(only); break;
         case "relay": RelayTests.Run(only); break;
         case "penisshown": PenisShownTests.Run(only); break;
         case "fingering": FingeringTests.Run(only); break;
         case "companioncommands": CompanionCommandTests.Run(only); break;
         case "speeds": SpeedShareTests.Run(only); break;
+        case "roles": RoleTests.Run(only); break;
+        case "together": TogetherTests.Run(only); break;
         case "faces": EnteringTests.RunFaces(only); break;
         case "sway": EnteringTests.RunSway(only); break;
         case "skin": SkinTests.Run(only); break;
@@ -206,6 +215,8 @@ if (args.Contains("only"))
         case "mouthsteady": EnteringTests.RunMouthSteady(only); break;
         case "mouthsteadygame": EnteringTests.RunMouthSteadyGame(only); break;
         case "join": EnteringTests.RunJoin(only); break;
+        case "cummodel": CumModelTests.Run(only); break;
+        case "cumstandins": CumStandInTests.Run(only); break;
     }
 
     Console.WriteLine($"{only.Passed} passed, {only.Failed} failed");
@@ -569,7 +580,11 @@ if (args.Contains("mode") || args.Contains("pace") || args.Contains("cues") || a
     }
 
     if (args.Contains("mode") || args.Contains("pace"))
+    {
         PaceTests.Run(only);
+        PaceHoldTests.Run(only);
+    }
+
     if (args.Contains("mode") || args.Contains("cues"))
         CueTests.Run(only);
     if (args.Contains("mode") || args.Contains("plan"))

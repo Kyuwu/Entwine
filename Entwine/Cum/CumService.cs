@@ -1,0 +1,826 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Numerics;
+using Entwine.Deform;
+
+namespace Entwine.Cum;
+
+/// <summary> Runs the cum once a frame: turns climax pulses and button presses into shots or fills, then draws them.
+/// On with adult content and its own switch. An error turns it off for the session. </summary>
+internal sealed class CumService : IDisposable
+{
+    private readonly Plugin plugin;
+    private readonly CumStandIns standIns;
+    private readonly CumFloor floor;
+    private readonly Func<Vector3> camera;
+
+    public GameCumWorld World { get; }
+
+    public CumSim Sim { get; }
+
+    /// <summary> Why cum is off for the rest of the session after an error in it; empty while it works. </summary>
+    public string Fault { get; private set; } = string.Empty;
+
+    /// <summary> How long a press of Cum takes, from the press to the end of its last pulse, in seconds. </summary>
+    public static readonly float PressFor = Climax.PulseAt[^1] - Climax.PulseAt[0] + Climax.PulseFor;
+
+    /// <summary> A pulse heard or played late by more than this is left out, in seconds. </summary>
+    public const float LateMost = 0.3f;
+
+    /// <summary> Own fill above this: Push out shows on the menu. </summary>
+    public const float PushFrom = 0.15f;
+
+    public CumService(Plugin plugin, CumStandIns standIns, Func<Vector3, float>? floorRay = null, Func<Vector3>? camera = null)
+    {
+        this.plugin = plugin;
+        this.standIns = standIns;
+        this.camera = camera ?? GameCamera;
+        floor = new CumFloor(floorRay);
+        World = new GameCumWorld(floor);
+        Sim = new CumSim(World) { Note = FileLog.Write, Who = NameOf };
+        for (var k = 0; k < shown.Length; k++)
+            shown[k] = new CumStandInPose();
+        random = new CumRandom((uint)Environment.TickCount);
+        Plugin.ClientState.TerritoryChanged += OnZone;
+    }
+
+    public void Dispose() => Plugin.ClientState.TerritoryChanged -= OnZone;
+
+    private volatile bool zoneChanged;
+
+    private void OnZone(uint territory) => zoneChanged = true;
+
+    // ---- asked for by the windows, keys, commands and pairs -----------------------------------------------------------------------------------------------
+
+    private readonly object asks = new();
+    private bool shootAsked, pushAsked;
+    private int cleanAsked;
+
+    private readonly struct Heard(int index, ulong id, string name, CumNews news, int age, bool shot, bool clean)
+    {
+        public readonly int Index = index;
+        public readonly ulong Id = id;
+        public readonly string Name = name;
+        public readonly CumNews News = news;
+        public readonly int Age = age;
+        public readonly bool Shot = shot, Clean = clean;
+        public readonly long At = Environment.TickCount64;
+    }
+
+    private readonly Heard[] heard = new Heard[8];
+    private int heardCount;
+
+    /// <summary> True while cum is on and works on this screen. </summary>
+    public bool On
+    {
+        get
+        {
+            var config = plugin.Configuration;
+            return config.Enabled && config.AdultContent && config.CumEnabled && Fault.Length == 0;
+        }
+    }
+
+    /// <summary> The Cum button, key or command: six pulses from the user's own penis, as in a climax with no build-up. Says what it did, in words. </summary>
+    public string Shoot()
+    {
+        var config = plugin.Configuration;
+        if (!config.AdultContent || !config.CumEnabled)
+            return "Cum is off. Switch it on in the Intimate tab.";
+        if (Fault.Length > 0)
+            return $"Cum is off after an error: {Fault}";
+        if (!ownHasPenis)
+            return "Your character has no penis switched on.";
+        if (coming)
+            return "Already coming.";
+
+        lock (asks)
+            shootAsked = true;
+        return Cumming;
+    }
+
+    /// <summary> What <see cref="Shoot"/> and <see cref="PushOut"/> say when they went ahead. </summary>
+    public const string Cumming = "Cumming.", Pushing = "Pushing out.";
+
+    /// <summary> Lets out what fills the user's own body. Says what it did, in words. </summary>
+    public string PushOut()
+    {
+        if (!On)
+            return "Cum is off.";
+        if (ownFill <= 0f)
+            return "Nothing to push out.";
+
+        lock (asks)
+            pushAsked = true;
+        return Pushing;
+    }
+
+    /// <summary> Cleans the user's own body, or with <paramref name="all"/> everything on this screen. Says what it did, in words. </summary>
+    public string Clean(bool all)
+    {
+        if (!On)
+            return "Cum is off, so there is nothing to clean up.";
+
+        lock (asks)
+            cleanAsked = Math.Max(cleanAsked, all ? 2 : 1);
+        return all ? "Cleaned everything on your screen." : "Cleaned up.";
+    }
+
+    /// <summary> Cum news from a pair: "shot" is a new event, "clean" means they cleaned themselves.
+    /// "age" is how long ago it happened, in milliseconds. </summary>
+    public void Hear(int objectIndex, ulong gameObjectId, string name, in CumNews news, int age, bool shot, bool clean)
+    {
+        if (!On)
+            return;
+
+        lock (asks)
+        {
+            if (heardCount < heard.Length)
+                heard[heardCount++] = new Heard(objectIndex, gameObjectId, name, news, age, shot, clean);
+        }
+    }
+
+    // ---- what goes to pairs -------------------------------------------------------------------------------------------------------------------------------
+
+    private CumNews newsOut;
+    private long newsAt;
+    private int newsVersion;
+    private byte serial, cleans;
+
+    private void Tell(CumWhat what, byte seed, bool clean = false)
+    {
+        lock (asks)
+        {
+            if (clean)
+            {
+                cleans = CumWire.Next(cleans);
+                newsOut = CumWire.Cleaned(newsOut, climaxSeed);
+            }
+            else
+            {
+                serial = CumWire.Next(serial);
+                newsAt = Environment.TickCount64;
+                newsOut = newsOut with { Serial = serial, Seed = seed, What = what };
+            }
+
+            newsOut = newsOut with { Cleans = cleans };
+            newsVersion++;
+        }
+    }
+
+    /// <summary> For pairing: the user's newest cum news, when it changed since <paramref name="seen"/>; its age is from now. </summary>
+    public bool NewsFor(ref int seen, out CumNews news)
+    {
+        lock (asks)
+        {
+            news = newsOut with { MsAgo = (int)Math.Clamp(Environment.TickCount64 - newsAt, 0, int.MaxValue) };
+            if (seen == newsVersion)
+                return false;
+
+            seen = newsVersion;
+            return true;
+        }
+    }
+
+    // ---- for the windows ----------------------------------------------------------------------------------------------------------------------------------
+
+    private volatile bool ownHasPenis, coming, ownIn;
+    private volatile float ownFill;
+
+    /// <summary> One line for the Cum card. </summary>
+    public string Status
+    {
+        get
+        {
+            var config = plugin.Configuration;
+            if (Fault.Length > 0)
+                return $"Off after an error: {Fault}";
+            if (standIns.Broken.Length > 0)
+                return $"Off after an error: {standIns.Broken}";
+            if (!config.CumEnabled)
+                return "Off.";
+
+            // Worded only when asked for and changed, never in the frame's step.
+            var key = statusFor;
+            if (key != statusWorded)
+            {
+                statusWorded = key;
+                status = key.Answers == false ? "Needs Penumbra."
+                    : key.Stage == LookStage.Failed ? "The model did not load: see Settings, Help and fixes, Developer tools."
+                    : key.Stage is LookStage.Files or LookStage.Collection ? "Loading the model..."
+                    : key.Live > 0 ? $"Ready. {key.Live} pieces out." : "Ready.";
+            }
+
+            return status;
+        }
+    }
+
+    private string status = "Ready.";
+    private (int Live, bool? Answers, LookStage Stage) statusWorded = (0, null, LookStage.Ready);
+
+    /// <summary> Fills the menu's Cum bar and Push out. </summary>
+    public void FillView(Windows.CumView view)
+    {
+        var config = plugin.Configuration;
+        view.Shows = config.AdultContent && config.CumEnabled && Fault.Length == 0 && ownHasPenis;
+        view.Coming = coming;
+        view.MayCum = view.Shows && !coming;
+        view.MayPushOut = config.AdultContent && config.CumEnabled && Fault.Length == 0 && ownFill > PushFrom && !ownIn;
+        view.Cum ??= () => Shoot();
+        view.PushOut ??= () => PushOut();
+    }
+
+    /// <summary> For the shared setup: the user's cum look while their cum is on; null while off. </summary>
+    public static CumShare? Share(Configuration config)
+        => config.AdultContent && config.CumEnabled
+            ? new CumShare { Colour = CumShare.WriteColour(config.CumColour), Amount = config.CumAmount, Thickness = config.CumThickness, Stays = config.CumStays }
+            : null;
+
+    // ---- step time, for Diagnostics -----------------------------------------------------------------------------------------------------------------------
+
+    private double stepAverage, stepPeak;
+    private long peakAt;
+
+    /// <summary> "cum step 0.08 ms (0.21 peak)", for Help and fixes, Diagnostics. </summary>
+    public string StepWords => $"cum step {stepAverage:F2} ms ({stepPeak:F2} peak), {Sim.Live} pieces, {World.Bodies} bodies";
+
+    private void Measure(long started)
+    {
+        var ms = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
+        stepAverage += (ms - stepAverage) * 0.05;
+        var now = Environment.TickCount64;
+        if (ms > stepPeak || now - peakAt > 5000)
+            (stepPeak, peakAt) = (ms, now);
+    }
+
+    // ---- the step -----------------------------------------------------------------------------------------------------------------------------------------
+
+    private bool wasOn;
+
+    /// <summary> Once a frame from the deformer's render pass with its gate held, after the bodies have their final pose this frame. </summary>
+    public void Step(float dt, IReadOnlyList<SceneMember> scene)
+    {
+        if (!On)
+        {
+            Off(scene);
+            return;
+        }
+
+        wasOn = true;
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            StepNow(dt, scene);
+        }
+        catch (Exception e)
+        {
+            Fault = $"{e.GetType().Name}: {e.Message}";
+            FileLog.Write($"ERROR in cum, switched off for this session: {e}");
+            try
+            {
+                Off(scene);
+            }
+            catch (Exception)
+            {
+                // Nothing more to do: it stays off.
+            }
+        }
+
+        Measure(started);
+    }
+
+    /// <summary> Cum is off: everything out is gone, nothing swells. </summary>
+    private void Off(IReadOnlyList<SceneMember> scene)
+    {
+        if (!wasOn)
+            return;
+
+        wasOn = false;
+        lock (asks)
+        {
+            (shootAsked, pushAsked, cleanAsked, heardCount) = (false, false, 0, 0);
+            Array.Clear(heard);
+        }
+
+        var ended = Sim.CleanAll();
+        if (ended > 0)
+            FileLog.Write($"cum: cleaned {ended} pieces (cum is off)");
+        World.Clear();
+        Array.Clear(trains);
+        cues.Reset();
+        (ownHasPenis, coming, ownIn, ownFill) = (false, false, false, 0f);
+        for (var i = 0; i < scene.Count; i++)
+        {
+            var body = scene[i].Runtime;
+            body.CumPress = default;
+            Array.Clear(body.CumEye);
+            Array.Clear(body.CumEyeFor);
+        }
+    }
+
+    private static double Clock() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+
+    private Vector3 ownColour = new(float.NaN), colourSeen = new(float.NaN);
+    private double colourAt;
+    private CumLook ownLook;
+    private ulong ownKey, ownPartnerKey;
+
+    private void StepNow(float dt, IReadOnlyList<SceneMember> scene)
+    {
+        var config = plugin.Configuration;
+        var now = Clock();
+        if (zoneChanged)
+        {
+            zoneChanged = false;
+            floor.Clear();
+            var ended = Sim.CleanAll();
+            Array.Clear(trains);
+            FileLog.Write($"cum: cleaned {ended} pieces (zone change)");
+        }
+
+        // A new colour is taken once the picker has rested a moment: each colour is a look of its own, with its own files.
+        if (config.CumColour != colourSeen)
+            (colourSeen, colourAt) = (config.CumColour, now);
+        if (ownColour != colourSeen && (now - colourAt > 0.4 || float.IsNaN(ownColour.X)))
+            ownColour = colourSeen;
+        ownLook = new CumLook(ownColour, config.CumAmount, config.CumThickness, config.CumStays);
+
+        Bodies(scene, dt);
+        Asked(scene, now);
+        Climaxes(now);
+        Trains(now);
+        Sim.Step(dt, camera());
+        Eyes();
+        Swell(scene, now);
+        Show(config);
+    }
+
+    // ---- bodies -------------------------------------------------------------------------------------------------------------------------------------------
+
+    private readonly SceneMember?[] gathered = new SceneMember?[CumSim.MostBodies];
+    private readonly ulong[] gatheredKeys = new ulong[CumSim.MostBodies];
+
+    /// <summary> A key for a scene character by its name, the same on every frame and through GPose; never 0. </summary>
+    public static ulong KeyOf(string name)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (var c in name)
+            hash = (hash ^ c) * 1099511628211UL;
+        return hash == 0 ? 1 : hash;
+    }
+
+    private string NameOf(ulong key)
+    {
+        var b = World.IndexOf(key);
+        return b >= 0 ? World.NameAt(b) : "someone gone";
+    }
+
+    /// <summary> The scene's bodies for this frame, who each is to the cum, and each shooter's look. </summary>
+    private void Bodies(IReadOnlyList<SceneMember> scene, float dt)
+    {
+        World.Begin(dt);
+        var n = 0;
+        for (var i = 0; i < scene.Count; i++)
+        {
+            var member = scene[i];
+            if (n >= gathered.Length || member.Runtime.Editor is not { Ready: true })
+                continue;
+
+            gathered[n] = member;
+            gatheredKeys[n++] = KeyOf(member.Name);
+        }
+
+        var intimate = plugin.Intimate?.State is { Active: true } state ? state.Partner as Member : null;
+        (ownKey, ownPartnerKey) = (0, 0);
+        SceneMember? own = null;
+        for (var i = 0; i < n; i++)
+        {
+            var member = gathered[i]!;
+            var body = member.Runtime;
+            var partner = CumConsent.PartnerOf(body, intimate);
+            var partnerKey = 0UL;
+            for (var j = 0; j < n && partner != null; j++)
+            {
+                if (ReferenceEquals(gathered[j]!.Runtime, partner))
+                    partnerKey = gatheredKeys[j];
+            }
+
+            var pair = !body.IsLocal && !member.FromCompanion && (member.Received != null || member.Source == Pairs.SetupSource.Pair);
+            var who = new CumWho(gatheredKeys[i], partnerKey, body.Editor!.RootPosition, body.IsLocal, member.FromCompanion, pair, body.Setup.Adult, body.NoAdult);
+            if (!World.Add(body, member.Name, who))
+                continue;
+
+            if (body.IsLocal)
+                (own, ownKey, ownPartnerKey) = (member, who.Key, partnerKey);
+        }
+
+        // Each shooter's look: the user's and their companions' as set here, a pair's as their setup says (or the user's own while it says nothing).
+        for (var b = 0; b < World.Bodies; b++)
+        {
+            ref readonly var who = ref World.WhoAt(b);
+            var setup = World.MemberAt(b).Setup;
+            if (who.Local)
+                Sim.SetLook(who.Key, ownLook, own: true);
+            else if (who.Pair && setup.Cum is { } share && CumShare.ReadColour(share.Colour, out var colour))
+                Sim.SetLook(who.Key, new CumLook(colour, share.Amount, share.Thickness, share.Stays), stranger: who.Key != ownPartnerKey);
+            else
+                Sim.SetLook(who.Key, ownLook, stranger: who.Pair && who.Key != ownPartnerKey);
+        }
+
+        var ownMember = own?.Runtime;
+        ownHasPenis = ownMember is { NoAdult: false } && GameCumWorld.HasPenis(ownMember);
+        ownIn = ownMember != null && LinkEngine.IntimateLinkOf(ownMember) is { In: true, Gives: false };
+        ownFill = ownKey != 0 ? MathF.Max(MathF.Max(Sim.FillOf(ownKey, 0), Sim.FillOf(ownKey, 1)), Sim.FillOf(ownKey, CumSim.Mouth)) : 0f;
+        Array.Clear(gathered);
+    }
+
+    // ---- presses, and what pairs said ---------------------------------------------------------------------------------------------------------------------
+
+    private readonly Heard[] taking = new Heard[8];
+    private CumRandom random;
+
+    private void Asked(IReadOnlyList<SceneMember> scene, double now)
+    {
+        bool shoot, push;
+        int clean, count;
+        lock (asks)
+        {
+            (shoot, push, clean, count) = (shootAsked, pushAsked, cleanAsked, heardCount);
+            (shootAsked, pushAsked, cleanAsked, heardCount) = (false, false, 0, 0);
+            Array.Copy(heard, taking, count);
+            Array.Clear(heard);
+        }
+
+        var own = ownKey != 0 ? World.IndexOf(ownKey) : -1;
+        if (shoot && own >= 0 && ownHasPenis && !coming)
+        {
+            var seed = (byte)random.Next();
+            StartTrain(ownKey, now, seed);
+            Tell(CumWhat.Shot, seed);
+            FileLog.Write($"cum: you pressed Cum (shot {serial}, seed {seed})");
+        }
+
+        if (push && ownKey != 0 && Sim.PushOut(ownKey, -1, out var socket))
+        {
+            Tell(CumWire.PushOf(socket), 0);
+            FileLog.Write(socket == CumSim.Mouth ? "cum: you spat out what filled your mouth" : $"cum: you pushed out of your {CumSim.OpeningName(socket)}");
+        }
+
+        if (clean > 0)
+        {
+            var ended = clean == 2 ? Sim.CleanAll() : ownKey != 0 ? Sim.Clean(ownKey) : 0;
+            Tell(CumWhat.Shot, 0, clean: true);
+            FileLog.Write($"cum: cleaned {ended} pieces ({(clean == 2 ? "you cleaned everything on your screen" : "you cleaned yourself")})");
+        }
+
+        for (var k = 0; k < count; k++)
+            Take(taking[k], scene, now);
+        Array.Clear(taking);
+    }
+
+    /// <summary> One pair's record: a shot from their tip here, a push out or a clean of their body, or the seed of their climax. </summary>
+    private void Take(in Heard said, IReadOnlyList<SceneMember> scene, double now)
+    {
+        var key = 0UL;
+        for (var i = 0; i < scene.Count; i++)
+        {
+            var member = scene[i];
+            if (member.Slot.IsSet && member.Slot.ObjectIndex == said.Index && member.Slot.GameObjectId == said.Id && member.Runtime is { NoAdult: false, Setup.Adult: true })
+                key = KeyOf(member.Name);
+        }
+
+        if (key == 0)
+        {
+            FileLog.Write($"cum: heard from {said.Name}, who is not in the scene here; skipped");
+            return;
+        }
+
+        if (said.Clean)
+            FileLog.Write($"cum: {said.Name} cleaned up; {Sim.Clean(key)} pieces gone here");
+
+        if (!said.Shot)
+            return;
+
+        var age = (int)Math.Clamp(said.Age + Math.Max(Environment.TickCount64 - said.At, 0), 0, int.MaxValue);
+        var what = said.News.What switch
+        {
+            CumWhat.Shot => "shot",
+            CumWhat.ClimaxSeed => "climax",
+            _ => "push out",
+        };
+        if (age > CumWire.Fresh)
+        {
+            FileLog.Write($"cum: heard {what} {said.News.Serial} from {said.Name}, too old, skipped");
+            return;
+        }
+
+        FileLog.Write($"cum: heard {what} {said.News.Serial} from {said.Name}, {age} ms old");
+        switch (said.News.What)
+        {
+            case CumWhat.Shot:
+                StartTrain(key, now - age / 1000.0, said.News.Seed);
+                break;
+            case CumWhat.PushVagina:
+            case CumWhat.PushAnus:
+            case CumWhat.PushMouth:
+                Sim.PushHeard(key, said.News.What);
+                break;
+            case CumWhat.ClimaxSeed:
+                (heardSeedKey, heardSeed, heardSeedAt) = (key, said.News.Seed, now);
+                break;
+        }
+    }
+
+    // ---- the climax ---------------------------------------------------------------------------------------------------------------------------------------
+
+    private readonly PulseCues cues = new();
+    private bool climaxOn;
+    private byte climaxSeed;
+    private ulong heardSeedKey;
+    private byte heardSeed;
+    private double heardSeedAt = double.MinValue;
+
+    /// <summary> The climax's pulses as they reach the tip: shots from the one who gives, or a fill where the penis is in. </summary>
+    private void Climaxes(double now)
+    {
+        var service = plugin.Intimate;
+        if (service == null || !service.State.Active || ownKey == 0)
+        {
+            cues.Reset();
+            climaxOn = false;
+            return;
+        }
+
+        var state = service.State;
+        var times = state.Times(service.Clock());
+        var climax = times.Phase is IntimatePhase.Build or IntimatePhase.Climax or IntimatePhase.After || (times.Phase == IntimatePhase.Flow && times.Leading);
+        if (climax && !climaxOn)
+        {
+            climaxSeed = (byte)random.Next();
+            if (state.Gives)
+            {
+                Tell(CumWhat.ClimaxSeed, climaxSeed);
+                FileLog.Write($"cum: your climax, seed {climaxSeed}");
+            }
+        }
+
+        climaxOn = climax;
+        Span<PulseCue> due = stackalloc PulseCue[8];
+        var count = cues.Step(times, due);
+        var giver = state.Gives ? ownKey : ownPartnerKey;
+        var b = giver != 0 ? World.IndexOf(giver) : -1;
+        if (b < 0)
+            return;
+
+        // The partner's seed when their screen said it within the climax; else this screen's own.
+        var seed = !state.Gives && heardSeedKey == giver && now - heardSeedAt < 30.0 ? heardSeed : climaxSeed;
+        for (var k = 0; k < count; k++)
+            Pulse(b, Math.Clamp(due[k].Strength, 0.2f, 1f), due[k].Pulse, CumWire.SeedOf(seed, due[k].Pulse), false);
+    }
+
+    // ---- presses of Cum -----------------------------------------------------------------------------------------------------------------------------------
+
+    private struct Train
+    {
+        public bool On;
+        public ulong Key;
+        public double Start;
+        public byte Seed;
+        public int Next;
+    }
+
+    private readonly Train[] trains = new Train[4];
+
+    /// <summary> When pulse k of a press sets off and when it is at the tip, in seconds after the press. </summary>
+    private static readonly float[] PressFrom = BuildPress(0f), PressTip = BuildPress(Climax.TipAt);
+
+    private static float[] BuildPress(float plus)
+    {
+        var at = new float[Climax.Pulses];
+        for (var k = 0; k < at.Length; k++)
+            at[k] = Climax.PulseAt[k] - Climax.PulseAt[0] + plus;
+        return at;
+    }
+
+    private void StartTrain(ulong key, double start, byte seed)
+    {
+        var at = 0;
+        for (var t = 0; t < trains.Length; t++)
+        {
+            if (trains[t].On && trains[t].Key == key)
+            {
+                at = t;
+                break;
+            }
+
+            if (!trains[t].On)
+                at = t;
+        }
+
+        trains[at] = new Train { On = true, Key = key, Start = start, Seed = seed };
+    }
+
+    private void Trains(double now)
+    {
+        var own = false;
+        for (var t = 0; t < trains.Length; t++)
+        {
+            ref var train = ref trains[t];
+            if (!train.On)
+                continue;
+
+            var since = (float)(now - train.Start);
+            var b = World.IndexOf(train.Key);
+            while (train.Next < Climax.Pulses && since >= PressTip[train.Next])
+            {
+                if (b >= 0 && since - PressTip[train.Next] <= LateMost)
+                    Pulse(b, Climax.PulseStrengths[train.Next], train.Next + 1, CumWire.SeedOf(train.Seed, train.Next + 1), true);
+                train.Next++;
+            }
+
+            if (since > PressFor + 0.1f)
+                train.On = false;
+            else
+                own |= train.Key == ownKey;
+        }
+
+        var service = plugin.Intimate;
+        var phase = service is { State.Active: true } ? service.State.Times(service.Clock()).Phase : IntimatePhase.Off;
+        coming = own || (service is { State.Active: true, State.Gives: true } && phase is IntimatePhase.Build or IntimatePhase.Climax);
+    }
+
+    /// <summary> The plug of every body a press of Cum goes on swells with its pulses, as in a climax (Climax.Girth through LinkEngine.ClimaxOf), from the next frame. </summary>
+    private void Swell(IReadOnlyList<SceneMember> scene, double now)
+    {
+        for (var i = 0; i < scene.Count; i++)
+            scene[i].Runtime.CumPress = default;
+
+        for (var t = 0; t < trains.Length; t++)
+        {
+            var b = trains[t].On ? World.IndexOf(trains[t].Key) : -1;
+            if (b < 0)
+                continue;
+
+            var since = (float)(now - trains[t].Start);
+            var k = -1;
+            for (var p = 0; p < Climax.Pulses; p++)
+            {
+                if (since >= PressFrom[p])
+                    k = p;
+            }
+
+            var tau = k >= 0 ? since - PressFrom[k] : -1f;
+            if (k >= 0 && tau <= Climax.PulseFor)
+                World.MemberAt(b).CumPress = new ClimaxBody { PulseStrength = Climax.PulseStrengths[k], PulseTau = tau, PulseNumber = k + 1, Gives = true };
+        }
+    }
+
+    // ---- one pulse ----------------------------------------------------------------------------------------------------------------------------------------
+
+    private readonly Sound.SoundLayer[] layers = new Sound.SoundLayer[4];
+
+    /// <summary> One pulse of a body's penis: a fill where it is in a vagina, an anus or a mouth, else a shot from its tip. </summary>
+    private void Pulse(int b, float strength, int pulse, uint seed, bool sound)
+    {
+        var giver = World.MemberAt(b);
+        var key = World.WhoAt(b).Key;
+        if (giver.NoAdult)
+            return;
+
+        var link = LinkEngine.IntimateLinkOf(giver);
+        if (link is { In: true, Gives: true, Socket: { } socket })
+        {
+            var into = socket.Setup.Template == PartTemplates.Vagina ? 0 : socket.Setup.Template == PartTemplates.Anus ? 1 : socket.Setup.Template == PartTemplates.Mouth ? CumSim.Mouth : -1;
+            var receiver = link.Partner != null ? World.IndexOf(link.Partner) : -1;
+            if (into >= 0 && receiver >= 0)
+                Sim.Fill(World.WhoAt(receiver).Key, into, strength, key, (int)seed);
+            if (sound)
+                PlaySound(pulse, strength, socket.Setup.Template == PartTemplates.Mouth ? Sound.SoundRecipes.InMouth : Sound.SoundRecipes.Inside, socket.WorldPos);
+            return;
+        }
+
+        if (!World.TipOf(b, out var tip, out var way))
+            return;
+
+        var shot = Sim.Shoot(key, tip, way, strength, seed);
+        FileLog.Write($"cum: shot {pulse}/{Climax.Pulses} from {World.NameAt(b)}: {shot.Ropes} ropes, {shot.Drops} drops, seed {seed}");
+        if (sound)
+            PlaySound(pulse, strength, Sound.SoundRecipes.Outside, tip);
+    }
+
+    /// <summary> A press's gush, as a climax's pulse sounds (Deformer.StepSounds plays those). </summary>
+    private void PlaySound(int pulse, float strength, int where, Vector3 at)
+    {
+        if (plugin.Sounds is not { } sounds)
+            return;
+
+        if (!sounds.UsesPack(Sound.SoundKind.Cum))
+        {
+            sounds.Play(Sound.SoundKind.Cum, strength, at);
+            return;
+        }
+
+        var count = Sound.SoundRecipes.Pulse(pulse, strength, where, layers);
+        for (var i = 0; i < count; i++)
+            sounds.PlayLayer(layers[i], at);
+    }
+
+    // ---- eyes, poses, words -------------------------------------------------------------------------------------------------------------------------------
+
+    /// <summary> Cum on an eye: the face shuts it, or squints, and opens it again a moment later; a clean opens it at once. </summary>
+    private void Eyes()
+    {
+        foreach (var eye in Sim.TakeEyes())
+        {
+            var b = World.IndexOf(eye.Body);
+            if (b < 0 || eye.Side is < 0 or > 1)
+                continue;
+
+            var member = World.MemberAt(b);
+            if (eye.Shut <= 0f)
+            {
+                member.CumEye[eye.Side] = member.CumEyeFor[eye.Side] = 0f;
+                continue;
+            }
+
+            member.CumEye[eye.Side] = MathF.Max(member.CumEye[eye.Side], eye.Shut);
+            member.CumEyeFor[eye.Side] = MathF.Max(member.CumEyeFor[eye.Side], 1.5f + 2.5f * eye.Shut);
+        }
+    }
+
+    private readonly CumStandInPose[] shown = new CumStandInPose[CumSlots.Looks * CumSlots.StandIns];
+    private readonly CumStandInPose warm = new(), spare = new();
+
+    /// <summary> Sends this frame's pieces to the stand-ins that draw them.
+    /// Keeps an empty stand-in ready in intimate mode, so the first drops are not late. </summary>
+    private void Show(Configuration config)
+    {
+        var (ownShown, ownStand, ownFull, given) = (false, -1, false, 0);
+        for (var l = 0; l < CumSlots.Looks; l++)
+        {
+            var wanted = Math.Min(Sim.Wanted(l), CumSlots.StandIns);
+            if (wanted <= 0)
+                continue;
+
+            var look = Sim.LookAt(l);
+            var own = look.ColourKey == ownLook.ColourKey;
+            var standLook = standIns.Look(look.Colour, own);
+            given += wanted;
+            if (own)
+                (ownShown, ownStand, ownFull) = (true, standLook, wanted < CumSlots.StandIns && Sim.Slots.NearlyFull(l, wanted - 1));
+            for (var s = 0; s < wanted; s++)
+            {
+                var from = Sim.Pose(l, s);
+                var to = shown[l * CumSlots.StandIns + s];
+                Array.Copy(from.Bones, to.Bones, CumStandInPose.Pieces);
+                (to.Used, to.Look) = (from.Used, standLook);
+                standIns.Show(to);
+            }
+        }
+
+        if (!ownShown && (ownHasPenis || World.Bodies > 1) && config.IntimateMode)
+        {
+            warm.Look = standIns.Look(ownLook.Colour, true);
+            standIns.Show(warm);
+        }
+        else if (ownFull && given < CumStandIns.MostStandIns)
+        {
+            // After the look's own poses, so it is the next of its stand-ins.
+            spare.Look = ownStand;
+            standIns.Show(spare);
+        }
+
+        statusFor = (Sim.Live, standIns.PenumbraAnswers, OwnStage());
+    }
+
+    /// <summary> What the Cum card's line is made from, as the last step left it. </summary>
+    private (int Live, bool? Answers, LookStage Stage) statusFor = (0, null, LookStage.Ready);
+
+    private LookStage OwnStage()
+    {
+        foreach (var look in standIns.Looks)
+        {
+            if (look.InUse && look.Own)
+                return look.Stage;
+        }
+
+        return LookStage.Ready;
+    }
+
+    /// <summary> Where the game's camera is; NaN while it is not known. </summary>
+    private static unsafe Vector3 GameCamera()
+    {
+        try
+        {
+            var cameras = FFXIVClientStructs.FFXIV.Client.Game.Control.CameraManager.Instance();
+            if (cameras == null || cameras->Camera == null)
+                return new Vector3(float.NaN);
+
+            return cameras->Camera->CameraBase.SceneCamera.Object.Position;
+        }
+        catch (Exception)
+        {
+            return new Vector3(float.NaN);
+        }
+    }
+}

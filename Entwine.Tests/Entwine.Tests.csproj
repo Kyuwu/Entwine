@@ -23,6 +23,8 @@
     <Compile Include="..\Entwine\Deform\HandShape.cs" Link="Plugin\HandShape.cs" />
     <Compile Include="..\Entwine\Deform\Setups.cs" Link="Plugin\Setups.cs" />
     <Compile Include="..\Entwine\Deform\Templates.cs" Link="Plugin\Templates.cs" />
+    <Compile Include="..\Entwine\Deform\PlayRole.cs" Link="Plugin\PlayRole.cs" />
+    <Compile Include="..\Entwine\Deform\Together.cs" Link="Plugin\Together.cs" />
     <Compile Include="..\Entwine\Bones\BoneTree.cs" Link="Plugin\BoneTree.cs" />
     <Compile Include="..\Entwine\Deform\PoseEditor.cs" Link="Plugin\PoseEditor.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.cs" Link="Plugin\LinkEngine.cs" />
@@ -36,6 +38,10 @@
     <Compile Include="..\Entwine\Deform\MdlGeometry.cs" Link="Plugin\MdlGeometry.cs" />
     <Compile Include="..\Entwine\Deform\RaceDeform.cs" Link="Plugin\RaceDeform.cs" />
     <Compile Include="..\Entwine\Deform\Surface.cs" Link="Plugin\Surface.cs" />
+    <Compile Include="..\Entwine\Deform\WholeSkin.cs" Link="Plugin\WholeSkin.cs" />
+    <Compile Include="..\Entwine\Cum\CumFloor.cs" Link="Plugin\CumFloor.cs" />
+    <Compile Include="..\Entwine\Deform\TouchSkin.cs" Link="Plugin\TouchSkin.cs" />
+    <Compile Include="..\Entwine\Deform\LinkEngine.RealSkin.cs" Link="Plugin\LinkEngine.RealSkin.cs" />
     <Compile Include="..\Entwine\Deform\SkinProfile.cs" Link="Plugin\SkinProfile.cs" />
     <Compile Include="..\Entwine\Deform\ArmRoom.cs" Link="Plugin\ArmRoom.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Surface.cs" Link="Plugin\LinkEngine.Surface.cs" />
@@ -77,6 +83,7 @@
     <Compile Include="..\Entwine\Deform\ToolsWire.cs" Link="Plugin\ToolsWire.cs" />
     <Compile Include="..\Entwine\Intimate\ToolsSeam.cs" Link="Plugin\ToolsSeam.cs" />
     <Compile Include="..\Entwine\Intimate\IntimateSeams.cs" Link="Plugin\IntimateSeams.cs" />
+    <Compile Include="..\Entwine\Intimate\PaceHold.cs" Link="Plugin\PaceHold.cs" />
     <Compile Include="..\Entwine\Intimate\AnimSync.cs" Link="Plugin\AnimSync.cs" />
     <Compile Include="..\Entwine\Deform\LoopSync.cs" Link="Plugin\LoopSync.cs" />
     <!-- Line up -->
@@ -126,6 +133,36 @@
     <Compile Include="..\Entwine\Changelog.cs" Link="Plugin\Changelog.cs" />
     <Compile Include="..\Entwine\Contributors.cs" Link="Plugin\Contributors.cs" />
     <Compile Include="..\Entwine\Faults.cs" Link="Plugin\Faults.cs" />
+    <!-- The cum stand-in's files -->
+    <Compile Include="..\Entwine\Cum\HavokTagfile.cs" Link="Plugin\HavokTagfile.cs" />
+    <Compile Include="..\Entwine\Cum\SklbFile.cs" Link="Plugin\SklbFile.cs" />
+    <Compile Include="..\Entwine\Cum\HavokSkeleton.cs" Link="Plugin\HavokSkeleton.cs" />
+    <Compile Include="..\Entwine\Cum\CumSkeleton.cs" Link="Plugin\CumSkeleton.cs" />
+    <Compile Include="..\Entwine\Cum\CumAsset.cs" Link="Plugin\CumAsset.cs" />
+    <!-- The cum's own files, made in code -->
+    <Compile Include="..\Entwine\Cum\CumModelWriter.cs" Link="Plugin\CumModelWriter.cs" />
+    <Compile Include="..\Entwine\Cum\CumMaterial.cs" Link="Plugin\CumMaterial.cs" />
+    <Compile Include="..\Entwine\Cum\CumTex.cs" Link="Plugin\CumTex.cs" />
+    <!-- The cum's simulation, run on made-up bodies -->
+    <Compile Include="..\Entwine\Cum\CumPose.cs" Link="Plugin\CumPose.cs" />
+    <Compile Include="..\Entwine\Cum\CumLook.cs" Link="Plugin\CumLook.cs" />
+    <Compile Include="..\Entwine\Cum\CumWorld.cs" Link="Plugin\CumWorld.cs" />
+    <Compile Include="..\Entwine\Cum\CumSlots.cs" Link="Plugin\CumSlots.cs" />
+    <Compile Include="..\Entwine\Cum\CumSim.cs" Link="Plugin\CumSim.cs" />
+    <Compile Include="..\Entwine\Cum\CumPieces.cs" Link="Plugin\CumPieces.cs" />
+    <Compile Include="..\Entwine\Cum\CumRopes.cs" Link="Plugin\CumRopes.cs" />
+    <Compile Include="..\Entwine\Cum\CumHoles.cs" Link="Plugin\CumHoles.cs" />
+    <!-- The cum between screens and who it lands on -->
+    <Compile Include="..\Entwine\Cum\CumWire.cs" Link="Plugin\CumWire.cs" />
+    <Compile Include="..\Entwine\Cum\CumConsent.cs" Link="Plugin\CumConsent.cs" />
+    <Compile Include="..\Entwine\Windows\CumView.cs" Link="Plugin\CumView.cs" />
+    <!-- The cum stand-ins: their life on a made-up game, their files, and the bone writer. -->
+    <Compile Include="..\Entwine\Cum\CumFiles.cs" Link="Plugin\CumFiles.cs" />
+    <Compile Include="..\Entwine\Cum\IPenumbraTemp.cs" Link="Plugin\IPenumbraTemp.cs" />
+    <Compile Include="..\Entwine\Cum\StandInWorld.cs" Link="Plugin\StandInWorld.cs" />
+    <Compile Include="..\Entwine\Cum\StandInBones.cs" Link="Plugin\StandInBones.cs" />
+    <Compile Include="..\Entwine\Cum\CumStandIns.cs" Link="Plugin\CumStandIns.cs" />
+    <Compile Include="..\Entwine\Cum\CumTestPattern.cs" Link="Plugin\CumTestPattern.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- "What's new" as the plugin carries it, and the plugin's project file, to check that the newest entry is the version being built. -->
@@ -154,6 +191,13 @@
     </Reference>
     <Reference Include="InteropGenerator.Runtime">
       <HintPath>$(DalamudLibPath)InteropGenerator.Runtime.dll</HintPath>
+    </Reference>
+    <!-- The game's own files where the game is on this computer, read only: the cum's host skeleton and template material, and its files read back. -->
+    <Reference Include="Lumina">
+      <HintPath>$(DalamudLibPath)Lumina.dll</HintPath>
+    </Reference>
+    <Reference Include="Lumina.Excel">
+      <HintPath>$(DalamudLibPath)Lumina.Excel.dll</HintPath>
     </Reference>
     <!-- For the saved settings' names, which the plugin's setups carry (Dalamud saves settings with it). -->
     <Reference Include="Newtonsoft.Json">

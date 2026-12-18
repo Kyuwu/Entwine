@@ -1,15 +1,20 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Entwine;
 
-/// <summary> A small text log next to the plugin's settings. </summary>
+/// <summary> A small text log next to the plugin's settings: one file a day in the folder logs, kept for a week. </summary>
 internal static class FileLog
 {
-    private const long MaxBytes = 2 * 1024 * 1024;
+    /// <summary> How many days are kept, today among them. </summary>
+    public const int DaysKept = 7;
+
+    /// <summary> One day's file starts over past this size; the part before is kept beside it once. </summary>
+    private const long MaxBytes = 5 * 1024 * 1024;
 
     private const long RepeatWithinMs = 10_000;
 
@@ -25,7 +30,8 @@ internal static class FileLog
     private static int waitingSize;
     private static int leftOut;
     private static bool draining;
-    private static string? path;
+    private static string? folder;
+    private static DateTime prunedOn;
 
     private static string? lastLine;
     private static long lastLineAt;
@@ -33,19 +39,29 @@ internal static class FileLog
     private static long repeatsSince;
     private static DateTime repeatLast;
 
-    public static string Path => path ?? string.Empty;
+    /// <summary> Today's file; empty while the log is not open. </summary>
+    public static string Path => folder == null ? string.Empty : FileOf(folder, DateTime.Now);
+
+    /// <summary> The plugin's own folder, which holds logs and scenes; empty while the log is not open. </summary>
+    public static string Home => folder ?? string.Empty;
+
+    /// <summary> The file for a day, such as logs/entwine-2026-12-18.log. </summary>
+    internal static string FileOf(string home, DateTime day)
+        => System.IO.Path.Combine(home, "logs", $"entwine-{day.ToString(DayFormat, CultureInfo.InvariantCulture)}.log");
+
+    private const string DayFormat = "yyyy-MM-dd";
 
     public static void Start(string directory)
     {
         try
         {
-            Directory.CreateDirectory(directory);
-            path = System.IO.Path.Combine(directory, "entwine.log");
+            Directory.CreateDirectory(System.IO.Path.Combine(directory, "logs"));
+            (folder, prunedOn) = (directory, default);
             Write("---- plugin loaded ----");
         }
         catch (Exception e)
         {
-            path = null;
+            folder = null;
             Plugin.Log.Warning($"Entwine could not open its log file: {e.Message}");
         }
     }
@@ -64,7 +80,7 @@ internal static class FileLog
         {
         }
 
-        if (path == null)
+        if (folder == null)
             return;
 
         var start = false;
@@ -141,7 +157,7 @@ internal static class FileLog
         {
             lock (Gate)
             {
-                if (path != null && repeats > 0)
+                if (folder != null && repeats > 0)
                     Queue(DateTime.Now, RepeatNote(repeats, repeatLast));
                 (lastLine, repeats) = (null, 0);
             }
@@ -162,7 +178,7 @@ internal static class FileLog
         {
         }
 
-        path = null;
+        folder = null;
     }
 
     private static void Drain()
@@ -207,22 +223,72 @@ internal static class FileLog
 
     private static void Save((DateTime Time, string Line)[] lines, int missed)
     {
-        var file = path;
-        if (file == null)
+        var home = folder;
+        if (home == null)
             return;
 
+        var gathered = Gather(lines);
+        if (missed > 0)
+            gathered.Add((DateTime.Now, $"({missed} more lines left out: they came faster than they could be written)"));
+
+        // Each line goes in the file of its own day, also the ones from just before midnight.
+        for (var from = 0; from < gathered.Count;)
+        {
+            var day = gathered[from].Time.Date;
+            var to = from;
+            while (to < gathered.Count && gathered[to].Time.Date == day)
+                to++;
+
+            try
+            {
+                if (prunedOn != day)
+                {
+                    prunedOn = day;
+                    Prune(home, day);
+                }
+
+                var file = FileOf(home, day);
+                StartOverIfLarge(file);
+                using var writer = Open(file);
+                for (var i = from; i < to; i++)
+                    writer.WriteLine($"{gathered[i].Time:yyyy-MM-dd HH:mm:ss.fff}  {OneLine(gathered[i].Line)}");
+            }
+            catch
+            {
+            }
+
+            from = to;
+        }
+    }
+
+    /// <summary> Deletes the logs from before the last <see cref="DaysKept"/> days, and the single file older versions wrote once that is as old. Other files are left alone. </summary>
+    internal static void Prune(string home, DateTime today)
+    {
+        var oldest = today.Date.AddDays(1 - DaysKept);
+        foreach (var file in Directory.EnumerateFiles(System.IO.Path.Combine(home, "logs"), "entwine-*.log*"))
+        {
+            var name = System.IO.Path.GetFileName(file);
+            if (name.Length >= 18 && DateTime.TryParseExact(name.AsSpan(8, 10), DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) && day < oldest)
+                Delete(file);
+        }
+
+        foreach (var name in (ReadOnlySpan<string>)["entwine.log", "entwine.log.old"])
+        {
+            var file = System.IO.Path.Combine(home, name);
+            if (File.Exists(file) && File.GetLastWriteTime(file) < oldest)
+                Delete(file);
+        }
+    }
+
+    private static void Delete(string file)
+    {
         try
         {
-            StartOverIfLarge(file);
-            using var writer = Open(file);
-            foreach (var (time, line) in Gather(lines))
-                writer.WriteLine($"{time:yyyy-MM-dd HH:mm:ss.fff}  {OneLine(line)}");
-
-            if (missed > 0)
-                writer.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  ({missed} more lines left out: they came faster than they could be written)");
+            File.Delete(file);
         }
-        catch
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            // Open somewhere: the next day tries again.
         }
     }
 
@@ -296,7 +362,7 @@ internal static class FileLog
         catch
         {
             if (info.Length > 2 * MaxBytes)
-                File.WriteAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  (the lines before were dropped: entwine.log.old could not be replaced){Environment.NewLine}");
+                File.WriteAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  (the lines before were dropped: the .old file could not be replaced){Environment.NewLine}");
         }
     }
 

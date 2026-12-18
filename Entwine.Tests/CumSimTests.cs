@@ -1,0 +1,1068 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Entwine.Cum;
+using Entwine.Deform;
+
+namespace Entwine.Tests;
+
+/// <summary> Checks the cum simulation on made-up bodies: shots, ropes, landing, running, filling, leaking and cleaning.
+/// Also that the same seed gives the same shapes, and that a frame allocates no memory. </summary>
+internal static class CumSimTests
+{
+    private const ulong Her = 0xA11CE, Him = 0xB0B, Pair = 0xCA7;
+    private const float Frame = 1f / 60f;
+    private static readonly Vector3 Camera = new(0f, 1.4f, 2.5f);
+
+    public static void Run(T t)
+    {
+        SameSeed(t);
+        Spacing(t);
+        Sunk(t);
+        OnTheFloor(t);
+        ReadAnew(t);
+        SlotsOwned(t);
+        NoAllocations(t);
+        FillAndDrips(t);
+        PullOutSnaps(t);
+        Eyes(t);
+        Follows(t);
+        Stays(t);
+        TipDrips(t);
+        PairFillLook(t);
+        FullerReadAnew(t);
+        GiverLeaves(t);
+        EyesOpenAgain(t);
+        ThroughHair(t);
+        OthersPenis(t);
+        OverABody(t);
+        FillSeed(t);
+    }
+
+    private static string Mm(float metres) => (metres * 1000f).ToString("F1", CultureInfo.InvariantCulture);
+
+    // ---- the scene -----------------------------------------------------------------------------------------------------------------------------------------
+
+    internal sealed class Scene : IDisposable
+    {
+        public required CumTestWorld World;
+        public required CumTestBody Her, Him;
+        public required CumSim Sim;
+        public readonly CumPieceView[] Views = new CumPieceView[4096];
+        public int Count;
+
+        public void Dispose() => World.Dispose();
+
+        public void Step(int frames = 1)
+        {
+            for (var k = 0; k < frames; k++)
+            {
+                World.Frame();
+                Sim.Step(Frame, Camera);
+            }
+        }
+
+        public void Look() => Count = Math.Min(Sim.Pieces(Views), Views.Length);
+    }
+
+    /// <summary> Her standing at the middle facing +z, an opening between her legs; his tip half a metre in front of her at hip height, pointing at her. </summary>
+    internal static Scene Make(bool still = true, uint look = 0)
+    {
+        var world = new CumTestWorld { Still = still };
+        var her = world.Add(new CumTestBody(Her, Vector3.Zero, 0f));
+        (her.HasOpening, her.Opening, her.OpeningOut) = (true, new Vector3(0f, 0.822f, 0.104f), Vector3.Normalize(new Vector3(0f, -0.6f, 0.8f)));
+        var him = world.Add(new CumTestBody(Him, new Vector3(0f, 0.95f, 0.5f), new Vector3(0f, 0.3f, -1f)));
+        var sim = new CumSim(world);
+        sim.SetLook(Him, look == 0 ? CumLook.Usual : new CumLook(new Vector3(0.9f, 0.85f, 0.7f), 1f, 1f, 5), own: true);
+        return new Scene { World = world, Her = her, Him = him, Sim = sim };
+    }
+
+    /// <summary> A climax's six pulses out of his tip, as the climax spaces them, stepping on between. </summary>
+    internal static void Climax(Scene scene, uint seed)
+    {
+        var (sim, him) = (scene.Sim, scene.Him);
+        var start = sim.Now;
+        for (var k = 0; k < Deform.Climax.Pulses; k++)
+        {
+            while (sim.Now - start < Deform.Climax.PulseAt[k] - Deform.Climax.PulseAt[0])
+                scene.Step();
+            sim.Shoot(Him, him.Tip, him.TipWay, Deform.Climax.PulseStrengths[k], seed * 31u + (uint)k);
+        }
+    }
+
+    // ---- checks -------------------------------------------------------------------------------------------------------------------------------------------
+
+    private static void SameSeed(T t)
+    {
+        using var one = Make();
+        using var two = Make();
+        using var other = Make();
+        var (frames, same, differs) = (0, true, false);
+        for (var k = 0; k < Deform.Climax.Pulses; k++)
+        {
+            var at = Deform.Climax.PulseAt[k] - Deform.Climax.PulseAt[0];
+            while (one.Sim.Now < at)
+            {
+                one.Step();
+                two.Step();
+                other.Step();
+                same &= SamePoses(one.Sim, two.Sim);
+                differs |= !SamePoses(one.Sim, other.Sim);
+                frames++;
+            }
+
+            one.Sim.Shoot(Him, one.Him.Tip, one.Him.TipWay, Deform.Climax.PulseStrengths[k], 7u * 31u + (uint)k);
+            two.Sim.Shoot(Him, two.Him.Tip, two.Him.TipWay, Deform.Climax.PulseStrengths[k], 7u * 31u + (uint)k);
+            other.Sim.Shoot(Him, other.Him.Tip, other.Him.TipWay, Deform.Climax.PulseStrengths[k], 8u * 31u + (uint)k);
+        }
+
+        for (var f = 0; f < 300; f++)
+        {
+            one.Step();
+            two.Step();
+            other.Step();
+            same &= SamePoses(one.Sim, two.Sim);
+            differs |= !SamePoses(one.Sim, other.Sim);
+            frames++;
+        }
+
+        t.Check($"cum sim: the same seeds make the very same poses on two screens, every frame of a climax and after ({frames} frames, {one.Sim.Live} pieces)", same && one.Sim.Live > 20);
+        t.Check("cum sim: other seeds make other shapes", differs);
+    }
+
+    private static bool SamePoses(CumSim a, CumSim b)
+    {
+        for (var l = 0; l < CumSlots.Looks; l++)
+        {
+            if (a.Wanted(l) != b.Wanted(l))
+                return false;
+
+            for (var s = 0; s < a.Wanted(l); s++)
+            {
+                if (!MemoryMarshal.AsBytes(a.Pose(l, s).Bones.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(b.Pose(l, s).Bones.AsSpan())))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary> The worst gap between two neighbouring points of a shot's rope, as a share off its spacing. </summary>
+    private static float WorstSpacing(Scene scene, out int pairs)
+    {
+        var (worst, n) = (0f, 0);
+        for (var k = 0; k + 1 < scene.Count; k++)
+        {
+            ref var a = ref scene.Views[k];
+            ref var b = ref scene.Views[k + 1];
+            if (!a.Shot || a.Rope != b.Rope || b.Point != a.Point + 1 || a.Stage == CumPieceStage.Waiting || b.Stage == CumPieceStage.Waiting)
+                continue;
+
+            var off = MathF.Abs(Vector3.Distance(a.At, b.At) / a.Spacing - 1f);
+            worst = MathF.Max(worst, off);
+            n++;
+        }
+
+        pairs = n;
+        return worst;
+    }
+
+    /// <summary> Where his tip is for the spacing and skin checks: at her belly, her chest (the breasts' edges, ropes hanging off them), from a side. </summary>
+    private static readonly (Vector3 Tip, Vector3 Way)[] Aims =
+    [
+        (new Vector3(0f, 0.95f, 0.5f), new Vector3(0f, 0.3f, -1f)),
+        (new Vector3(0f, 1.15f, 0.45f), new Vector3(0f, 0.25f, -1f)),
+        (new Vector3(0.2f, 1.2f, 0.4f), new Vector3(-0.5f, 0.2f, -1f)),
+        (new Vector3(0f, 1.0f, 0.3f), new Vector3(0f, 0.6f, -1f)),
+        (new Vector3(-0.1f, 1.3f, 0.35f), new Vector3(0.1f, 0.1f, -1f)),
+    ];
+
+    private static void Spacing(T t)
+    {
+        var (worst, pairs) = (0f, 0);
+        var (inside, deepest, landed, pieces) = (0, 0f, 0, 0);
+        var (rings, ringsInside, ringDeepest) = (0, 0, 0f);
+        for (var a = 0; a < Aims.Length; a++)
+        {
+            using var scene = Make();
+            (scene.Him.Tip, scene.Him.TipWay) = (Aims[a].Tip, Vector3.Normalize(Aims[a].Way));
+            var start = scene.Sim.Now;
+            Climax(scene, 11u + (uint)a);
+            while (scene.Sim.Now - start < 6.0)
+            {
+                scene.Step();
+                scene.Look();
+                worst = MathF.Max(worst, WorstSpacing(scene, out var n));
+                pairs += n;
+            }
+
+            // Nothing inside her: landed pieces and the rings drawn between them.
+            for (var k = 0; k < scene.Count; k++)
+            {
+                ref var v = ref scene.Views[k];
+                if (v.Stage is CumPieceStage.Waiting)
+                    continue;
+
+                pieces++;
+                landed += v.Stage == CumPieceStage.Skin ? 1 : 0;
+                var outside = scene.Her.Outside(v.At);
+                deepest = MathF.Min(deepest, outside);
+                inside += outside < -0.002f ? 1 : 0;
+            }
+
+            for (var l = 0; l < CumSlots.Looks; l++)
+            {
+                for (var s = 0; s < scene.Sim.Wanted(l); s++)
+                {
+                    var bones = scene.Sim.Pose(l, s).Bones;
+                    for (var bone = CumStandInPose.Rings; bone < CumStandInPose.Pieces; bone++)
+                    {
+                        if (bones[bone].Size == Vector3.Zero)
+                            continue;
+
+                        var outside = scene.Her.Outside(bones[bone].At);
+                        rings++;
+                        ringDeepest = MathF.Min(ringDeepest, outside);
+                        ringsInside += outside < -0.003f ? 1 : 0;
+                    }
+                }
+            }
+        }
+
+        t.Check($"cum sim: a rope's points keep their spacing within 5%, flying, landing and lying, shot at her belly, chest and side ({worst * 100f:F1}% off at worst, {pairs} gaps seen)",
+            worst <= 0.05f && pairs > 2000);
+        t.Check($"cum sim: no piece ends inside her skin ({inside} of {pieces} more than 2 mm in, {landed} on her skin, deepest {Mm(deepest)} mm)", inside == 0 && landed > 150);
+        t.Check($"cum sim: no rope ring drawn inside her skin ({ringsInside} of {rings} more than 3 mm in, deepest {Mm(ringDeepest)} mm)", ringsInside == 0 && rings > 100);
+    }
+
+    /// <summary> Replays seeds that once left splats inside the skin where her breasts meet chest and belly.
+    /// No landed piece may be more than about 1 mm under the skin. </summary>
+    private static void Sunk(T t)
+    {
+        var (splats, ropes, worstSplat, worstRope, seenSplats, seenRopes) = (0, 0, 0f, 0f, 0, 0);
+        var (worstSeed, worstAim) = (0u, 0);
+        foreach (var seed in new uint[] { 200, 700, 900, 1500, 300, 1100 })
+        {
+            for (var a = 0; a < Aims.Length; a++)
+            {
+                using var scene = Make();
+                (scene.Him.Tip, scene.Him.TipWay) = (Aims[a].Tip, Vector3.Normalize(Aims[a].Way));
+                var (start, pulse) = (scene.Sim.Now, 0);
+                while (scene.Sim.Now - start < 8.0)
+                {
+                    if (pulse < Deform.Climax.Pulses && scene.Sim.Now - start >= Deform.Climax.PulseAt[pulse] - Deform.Climax.PulseAt[0])
+                    {
+                        scene.Sim.Shoot(Him, scene.Him.Tip, scene.Him.TipWay, Deform.Climax.PulseStrengths[pulse], seed * 31u + (uint)pulse);
+                        pulse++;
+                    }
+
+                    scene.Step();
+                    scene.Look();
+                    for (var k = 0; k < scene.Count; k++)
+                    {
+                        ref var v = ref scene.Views[k];
+                        if (v.Stage != CumPieceStage.Skin || v.Body != Her)
+                            continue;
+
+                        var outside = scene.Her.Outside(v.At);
+                        if (v.Shot)
+                        {
+                            seenRopes++;
+                            ropes += outside < -0.0012f ? 1 : 0;
+                            worstRope = MathF.Min(worstRope, outside);
+                        }
+                        else if (v.Kind == CumKind.Splat)
+                        {
+                            seenSplats++;
+                            splats += outside < -0.0012f ? 1 : 0;
+                            if (outside < worstSplat)
+                                (worstSplat, worstSeed, worstAim) = (outside, seed, a);
+                        }
+                    }
+                }
+            }
+        }
+
+        t.Check($"cum sim: over six seeds and five aims no landed splat is more than 1.2 mm inside her ({splats} of {seenSplats} seen, deepest {Mm(worstSplat)} mm, seed {worstSeed} aim {worstAim})",
+            splats == 0 && seenSplats > 1000);
+        t.Check($"cum sim: nor a rope point lying on her ({ropes} of {seenRopes} seen, deepest {Mm(worstRope)} mm)", ropes == 0 && seenRopes > 1000);
+    }
+
+    private static void OnTheFloor(T t)
+    {
+        using var scene = Make();
+        scene.Her.Takes = false;
+        scene.World.Floor = 0.02f;
+        Climax(scene, 23);
+        scene.Step(240);
+        scene.Look();
+        var (floor, off, flying) = (0, 0, 0);
+        var (low, high) = (float.MaxValue, float.MinValue);
+        for (var k = 0; k < scene.Count; k++)
+        {
+            ref var v = ref scene.Views[k];
+            if (v.Stage == CumPieceStage.Flying && v.Kind != CumKind.Tube)
+                flying++;
+            if (v.Stage != CumPieceStage.Floor)
+                continue;
+
+            floor++;
+            var above = v.At.Y - scene.World.Floor;
+            (low, high) = (MathF.Min(low, above), MathF.Max(high, above));
+            off += above < 0f || above > 0.7f * v.Radius + 0.001f ? 1 : 0;
+        }
+
+        t.Check($"cum sim: with no one to land on, it all lies on the floor at its height ({floor} pieces, {off} off it, {Mm(low)} to {Mm(high)} mm over it, {flying} drops still flying)",
+            floor > 30 && off == 0 && flying == 0);
+        var worst = WorstSpacing(scene, out var pairs);
+        t.Check($"cum sim: ropes lying on the floor keep their spacing ({worst * 100f:F1}% off at worst, {pairs} gaps)", worst <= 0.05f && pairs > 10);
+    }
+
+    private static void ReadAnew(T t)
+    {
+        using var scene = Make();
+        Climax(scene, 31);
+        scene.Step(180);
+        scene.Look();
+        var before = new Dictionary<(int, int), Vector3>();
+        for (var k = 0; k < scene.Count; k++)
+        {
+            if (scene.Views[k].Stage == CumPieceStage.Skin && scene.Views[k].Body == Her)
+                before[(scene.Views[k].Rope, scene.Views[k].Point)] = scene.Views[k].At;
+        }
+
+        scene.Her.ReadSkinAnew(0.0135f, 0.37f);
+        scene.Step();
+        scene.Look();
+        var (kept, moved) = (0, 0f);
+        for (var k = 0; k < scene.Count; k++)
+        {
+            ref var v = ref scene.Views[k];
+            if (v.Stage != CumPieceStage.Skin || v.Body != Her || !before.TryGetValue((v.Rope, v.Point), out var was))
+                continue;
+
+            kept++;
+            moved = MathF.Max(moved, Vector3.Distance(was, v.At));
+        }
+
+        t.Check($"cum sim: her skin read anew, the cum on it finds its place on the new one ({kept} of {before.Count} kept, moved {Mm(moved)} mm at most; {scene.Sim.Counts.Moved} moved, {scene.Sim.Counts.Lost} lost)",
+            before.Count > 30 && kept >= before.Count * 0.95f && moved < 0.015f);
+
+        scene.Step(60);
+        scene.Look();
+        var (inside, onHer) = (0, 0);
+        for (var k = 0; k < scene.Count; k++)
+        {
+            if (scene.Views[k].Stage != CumPieceStage.Skin)
+                continue;
+            onHer++;
+            inside += scene.Her.Outside(scene.Views[k].At) < -0.002f ? 1 : 0;
+        }
+
+        t.Check($"cum sim: and a second later it still lies on her, none of it inside ({onHer} on her, {inside} inside)", onHer >= kept * 0.95f && inside == 0);
+    }
+
+    private static void SlotsOwned(T t)
+    {
+        using var scene = Make();
+        scene.Sim.SetLook(Pair, new CumLook(new Vector3(0.4f, 0.8f, 1f), 1f, 0.8f, 5));
+        var (shared, checks, fullyOwned) = (0, 0, true);
+        var taken = new HashSet<(int, int, int)>();
+        var ropesSeen = new HashSet<int>();
+        for (var round = 0; round < 8; round++)
+        {
+            Climax(scene, (uint)(100 + round));
+            for (var k = 0; k < Deform.Climax.Pulses; k++)
+                scene.Sim.Shoot(Pair, scene.Him.Tip + new Vector3(0.05f, 0f, 0f), scene.Him.TipWay, 1f, (uint)(900 + round * 8 + k));
+            scene.Step(30);
+
+            scene.Look();
+            taken.Clear();
+            ropesSeen.Clear();
+            var slots = 0;
+            for (var k = 0; k < scene.Count; k++)
+            {
+                ref var v = ref scene.Views[k];
+                if (v.Kind == CumKind.Tube && !ropesSeen.Add(v.Rope))
+                    continue;
+
+                slots++;
+                shared += taken.Add((v.Look, v.Stand, v.Bone)) ? 0 : 1;
+                if (v.Bone1 >= 0)
+                {
+                    slots++;
+                    shared += taken.Add((v.Look, v.Stand1, v.Bone1)) ? 0 : 1;
+                }
+
+                fullyOwned &= scene.Sim.Slots.Taken(v.Look, v.Kind, v.Stand, v.Kind == CumKind.Tube ? (v.Bone - CumStandInPose.Rings) / CumStandInPose.RingsPerTube : v.Bone - (v.Kind == CumKind.Drop ? 0 : CumStandInPose.Splats));
+            }
+
+            var used = 0;
+            for (var l = 0; l < CumSlots.Looks; l++)
+            {
+                for (var s = 0; s < CumSlots.StandIns; s++)
+                    used += scene.Sim.Slots.Used(l, s);
+            }
+
+            fullyOwned &= used == slots;
+            checks++;
+        }
+
+        t.Check($"cum sim: no two pieces ever share a slot, and every taken slot has its piece ({shared} shared over {checks} looks, {scene.Sim.Counts.Evicted} old pieces gave theirs to new ones)",
+            shared == 0 && fullyOwned && scene.Sim.Counts.Evicted > 0);
+        t.Check($"cum sim: two looks, each on its own stand-ins (yours {scene.Sim.Wanted(0)}, the pair's {scene.Sim.Wanted(1)})", scene.Sim.Wanted(0) > 0 && scene.Sim.Wanted(1) > 0 && scene.Sim.LookOn(1));
+    }
+
+    private static void NoAllocations(T t)
+    {
+        using var scene = Make();
+
+        // Once through everything first, so nothing is made for the first time while counting.
+        Through(scene, 50);
+        scene.Sim.PushOut(Her);
+        scene.Step(600);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Through(scene, 60);
+        var after = GC.GetAllocatedBytesForCurrentThread();
+        t.Check($"cum sim: 600 frames of a climax, a fill, a pull-out and drips allocate nothing ({after - before} bytes, {scene.Sim.Live} pieces at the end)", after == before);
+    }
+
+    /// <summary> 600 frames: a climax outside, then six pulses inside her, held in, pulled out and dripping. </summary>
+    private static void Through(Scene scene, uint seed)
+    {
+        var (sim, him, her) = (scene.Sim, scene.Him, scene.Her);
+        var tip = him.Tip;
+        var pulse = 0;
+        for (var f = 0; f < 600; f++)
+        {
+            if (f % 36 == 0 && pulse < Deform.Climax.Pulses)
+            {
+                sim.Shoot(Him, him.Tip, him.TipWay, Deform.Climax.PulseStrengths[pulse], seed + (uint)pulse);
+                pulse++;
+            }
+
+            if (f == 250)
+                her.Depth = 0.05f;
+            if (f is >= 260 and < 320 && f % 10 == 0)
+                sim.Fill(Her, 0, 1f, Him);
+            if (f == 400)
+            {
+                her.Depth = 0f;
+                him.Tip = her.ToWorld(her.Opening);
+            }
+
+            if (f > 400)
+                him.Tip += her.DirectionToWorld(her.OpeningOut) * (0.1f * Frame);
+            scene.Step();
+        }
+
+        him.Tip = tip;
+    }
+
+    private static void FillAndDrips(T t)
+    {
+        using var scene = Make();
+        var (sim, her, him) = (scene.Sim, scene.Her, scene.Him);
+        her.Depth = 0.05f;
+        him.Tip = her.ToWorld(her.Opening);
+        var expected = 0f;
+        for (var k = 0; k < Deform.Climax.Pulses; k++)
+        {
+            sim.Fill(Her, 0, Deform.Climax.PulseStrengths[k], Him);
+            expected = MathF.Min(1f, expected + CumSim.FillEach * Deform.Climax.PulseStrengths[k] * CumLook.Usual.Much);
+            scene.Step(36);
+        }
+
+        t.Check($"cum sim: six pulses inside fill her by their strengths ({sim.FillOf(Her, 0) * 100f:F1}%, {expected * 100f:F1}% expected)", MathF.Abs(sim.FillOf(Her, 0) - expected) < 1e-4f);
+        scene.Step(600);
+        t.Check($"cum sim: held in after, a little leaks out now and then and runs down her ({sim.Counts.Leaks} leaks in 10 s)", sim.Counts.Leaks is >= 2 and <= 6);
+
+        // Pulled out at 8 cm a second.
+        her.Depth = 0f;
+        var way = her.DirectionToWorld(her.OpeningOut);
+        for (var f = 0; f < 60 * 100; f++)
+        {
+            if (f < 180)
+                him.Tip += way * (0.08f * Frame);
+            scene.Step();
+        }
+
+        var left = expected - CumSim.GushTakes;
+        var drips = (int)MathF.Ceiling(left / CumSim.DripTakes - 1e-3f);
+        var c = sim.Counts;
+        t.Check($"cum sim: pulled out, a rope strings out and snaps {Mm(c.LastSnap)} mm off after {c.LastSnapAfter:F2} s, and {c.Gushes} drops gush out",
+            c.Snaps == 1 && c.LastSnap is >= CumSim.PullLeast and <= CumSim.PullMost && c.Gushes is >= 3 and <= 6);
+        t.Check($"cum sim: then it drips until empty ({c.Drips} drips, {drips} expected, {sim.FillOf(Her, 0) * 100f:F0}% left), the drops pooling on the floor ({c.Pools} pools, {c.Merged} joined them)",
+            c.Drips == drips && sim.FillOf(Her, 0) == 0f && c.Pools >= 1 && c.Merged >= 1);
+
+        // Filled again and pushed out.
+        her.Depth = 0.05f;
+        for (var k = 0; k < 4; k++)
+            sim.Fill(Her, 0, 1f, Him);
+        scene.Step(10);
+        her.Depth = 0f;
+        scene.Step(10);
+        var pooled = c.Pools + c.Merged;
+        var pushed = sim.PushOut(Her);
+        scene.Step(60 * 6);
+        t.Check($"cum sim: push out lets it all out as a stream that pools ({sim.FillOf(Her, 0) * 100f:F0}% left, {sim.Counts.Pools + sim.Counts.Merged - pooled} more in pools)",
+            pushed && sim.FillOf(Her, 0) == 0f && sim.Counts.PushOuts == 1 && sim.Counts.Pools + sim.Counts.Merged - pooled >= 5);
+
+        // Someone joins the scene ahead of her (her place in the list changes) and she pushes out before the next step: it comes out of her.
+        using var late = Make();
+        late.Her.Depth = 0.05f;
+        for (var k = 0; k < 4; k++)
+            late.Sim.Fill(Her, 0, 1f, Him);
+        late.Step(10);
+        late.Her.Depth = 0f;
+        late.Step(10);
+        late.World.All.Insert(0, new CumTestBody(Pair, new Vector3(1f, 0f, 0f), 0f));
+        var pushedLate = late.Sim.PushOut(Her);
+        late.Step(5);
+        late.Look();
+        var fromHer = 0;
+        var opening = late.Her.ToWorld(late.Her.Opening);
+        for (var k = 0; k < late.Count; k++)
+            fromHer += late.Views[k].Kind == CumKind.Tube && late.Views[k].Stage != CumPieceStage.Waiting && Vector3.Distance(late.Views[k].At, opening) < 0.05f ? 1 : 0;
+
+        t.Check($"cum sim: a push out asked for as someone joins ahead of her in the scene still comes out of her ({(pushedLate ? "pushed" : "refused")}, {fromHer} stream points by her opening)",
+            pushedLate && fromHer > 0);
+    }
+
+    private static void PullOutSnaps(T t)
+    {
+        var (least, most, all) = (float.MaxValue, 0f, true);
+        for (var k = 0; k < 8; k++)
+        {
+            using var scene = Make();
+            var (sim, her, him) = (scene.Sim, scene.Her, scene.Him);
+            var key = Her;
+            her.Depth = 0.05f;
+            him.Tip = her.ToWorld(her.Opening);
+            for (var p = 0; p < 3 + k; p++)
+                sim.Fill(key, 0, 1f, Him, 100 + 8 * k + p);
+            scene.Step(10 + 7 * k);
+            her.Depth = 0f;
+            var way = her.DirectionToWorld(her.OpeningOut);
+            for (var f = 0; f < 240; f++)
+            {
+                him.Tip += way * ((0.05f + 0.02f * k) * Frame);
+                scene.Step();
+            }
+
+            all &= sim.Counts.Snaps == 1;
+            (least, most) = (MathF.Min(least, sim.Counts.LastSnap), MathF.Max(most, sim.Counts.LastSnap));
+        }
+
+        t.Check($"cum sim: the pull-out rope always snaps between 6 and 14 cm ({Mm(least)} to {Mm(most)} mm over eight pull-outs)",
+            all && least >= CumSim.PullLeast && most <= CumSim.PullMost && most - least > 0.03f);
+
+        using var back = Make();
+        back.Her.Depth = 0.05f;
+        back.Him.Tip = back.Her.ToWorld(back.Her.Opening);
+        back.Sim.Fill(Her, 0, 1f, Him);
+        back.Sim.Fill(Her, 0, 1f, Him);
+        back.Step(10);
+        back.Her.Depth = 0f;
+        back.Step(15);
+        var strung = back.Sim.Live;
+        back.Her.Depth = 0.04f;
+        back.Step(200);
+        t.Check($"cum sim: back in before it snapped, the rope is gone and nothing snaps ({back.Sim.Counts.Snaps} snaps)", back.Sim.Counts.Snaps == 0 && strung > 0);
+    }
+
+    private static void Eyes(T t)
+    {
+        using var scene = Make();
+        var eye = scene.World.All[0].ToWorld(CumTestWorld.EyeModel(scene.Her, 0));
+        scene.Him.Tip = eye + new Vector3(0f, -0.01f, 0.12f);
+        scene.Him.TipWay = -Vector3.UnitZ;
+        for (var k = 0; k < 3; k++)
+        {
+            scene.Sim.Shoot(Him, scene.Him.Tip, scene.Him.TipWay, 0.6f, 5u + (uint)k);
+            scene.Step(20);
+        }
+
+        scene.Step(60);
+        var (left, right) = (0f, 0f);
+        foreach (var e in scene.Sim.TakeEyes())
+        {
+            if (e.Body != Her)
+                continue;
+            if (e.Side == 0)
+                left = MathF.Max(left, e.Shut);
+            else
+                right = MathF.Max(right, e.Shut);
+        }
+
+        t.Check($"cum sim: a shot onto her left eye shuts it (left {left:F2}, right {right:F2})", left >= 0.99f && right < 0.99f);
+
+        var cleaned = scene.Sim.Clean(Her);
+        var opened = 0;
+        foreach (var e in scene.Sim.TakeEyes())
+            opened += e.Body == Her && e.Shut == 0f ? 1 : 0;
+        scene.Step();
+        scene.Look();
+        var onHer = 0;
+        for (var k = 0; k < scene.Count; k++)
+            onHer += scene.Views[k].Body == Her ? 1 : 0;
+        t.Check($"cum sim: cleaned, nothing is left on her and both eyes open ({cleaned} pieces cleaned, {opened} eyes opened, {onHer} left)", cleaned > 0 && opened == 2 && onHer == 0);
+    }
+
+    private static unsafe void Follows(T t)
+    {
+        using var scene = Make(still: false);
+        Climax(scene, 41);
+        scene.Step(180);
+        scene.Look();
+        var before = new Dictionary<(int, int), Vector3>();
+        for (var k = 0; k < scene.Count; k++)
+        {
+            if (scene.Views[k].Stage == CumPieceStage.Skin)
+                before[(scene.Views[k].Rope, scene.Views[k].Point)] = scene.Views[k].At;
+        }
+
+        var walk = new Vector3(0.5f, 0f, 0.2f);
+        scene.Her.Character!.Place(walk, 0f, 1f);
+        scene.Step();
+        scene.Look();
+        var (followed, off) = (0, 0f);
+        for (var k = 0; k < scene.Count; k++)
+        {
+            ref var v = ref scene.Views[k];
+            if (v.Stage != CumPieceStage.Skin || !before.TryGetValue((v.Rope, v.Point), out var was))
+                continue;
+
+            followed++;
+            off = MathF.Max(off, Vector3.Distance(v.At, was + walk));
+        }
+
+        t.Check($"cum sim: cum on her goes with her as she walks off ({followed} of {before.Count} pieces, {Mm(off)} mm off at most)", before.Count > 30 && followed == before.Count && off < 0.002f);
+
+        // Turned round, it stays on the same spots of her.
+        scene.Her.Character.Place(walk, 90f, 1f);
+        scene.Step();
+        scene.Look();
+        var inside = 0;
+        for (var k = 0; k < scene.Count; k++)
+        {
+            if (scene.Views[k].Stage != CumPieceStage.Skin)
+                continue;
+            var outside = scene.Her.Outside(scene.Views[k].At);
+            inside += outside < -0.002f || outside > 0.01f ? 1 : 0;
+        }
+
+        t.Check($"cum sim: and as she turns, still on her skin, none of it inside or off ({inside} off)", inside == 0);
+    }
+
+    private static void Stays(T t)
+    {
+        using var scene = Make();
+        scene.Sim.SetLook(Him, new CumLook(CumLook.UsualColour, 0.6f, 0.5f, 0), own: true);
+        Climax(scene, 51);
+        scene.Step(60 * 20);
+        scene.Look();
+        var landed = 0;
+        for (var k = 0; k < scene.Count; k++)
+            landed += scene.Views[k].Stage is CumPieceStage.Skin or CumPieceStage.Floor ? 1 : 0;
+
+        for (var k = 0; k < 15 * 10; k++)
+            scene.Sim.Step(0.1f, Camera);
+        scene.Look();
+        var (left, pools) = (0, 0);
+        for (var k = 0; k < scene.Count; k++)
+        {
+            ref var v = ref scene.Views[k];
+            if (v.Stage is CumPieceStage.Skin or CumPieceStage.Floor)
+                (left, pools) = (left + (v.Pool ? 0 : 1), pools + (v.Pool ? 1 : 0));
+        }
+
+        for (var k = 0; k < 45 * 10; k++)
+            scene.Sim.Step(0.1f, Camera);
+        t.Check($"cum sim: set to stay 30 s, landed cum is gone after that ({landed} after 20 s, {left} after 35 s, and {pools} pools the tip still drips into; {scene.Sim.Live} once it stopped)",
+            landed > 30 && left == 0 && scene.Sim.Live == 0);
+
+        using var pair = Make();
+        pair.Sim.SetLook(Pair, new CumLook(new Vector3(0.5f, 0.6f, 1f), 1f, 0.5f, CumLook.StaysMost), stranger: true);
+        for (var k = 0; k < 3; k++)
+            pair.Sim.Shoot(Pair, pair.Him.Tip, pair.Him.TipWay, 1f, (uint)(70 + k));
+        pair.Step(120);
+        pair.Look();
+        var first = pair.Count;
+        for (var k = 0; k < 310 * 10; k++)
+            pair.Sim.Step(0.1f, Camera);
+        pair.Look();
+        t.Check($"cum sim: a pair who is not the partner: theirs goes after 5 minutes, though they set it to stay ({first} pieces, {pair.Count} after 5 min)", first > 10 && pair.Count == 0);
+    }
+
+    private static void TipDrips(T t)
+    {
+        using var scene = Make();
+        scene.Her.Takes = false;
+        scene.Sim.Shoot(Him, scene.Him.Tip, scene.Him.TipWay, 0.35f, 3);
+        scene.Step(60 * 30);
+        var c = scene.Sim.Counts;
+        t.Check($"cum sim: a weak last pulse starts the tip dripping: beads snap off and pool on the floor under it ({c.Dripped} drips, {c.Pools} pools, {c.Merged} joined)",
+            c.Dripped >= 3 && c.Pools >= 1 && c.Merged >= 1);
+
+        // Hanging by her, the drip is not looked at against her skin every step: a creeping point only now and then.
+        using var near = Make();
+        near.Sim.Shoot(Him, near.Him.Tip, near.Him.TipWay, 0.35f, 3);
+        const int frames = 60 * 20;
+        near.Step(frames);
+        var every = frames * 2 * 5;
+        t.Check($"cum sim: a tip drip hanging 20 s is kept out of the skin cheaply ({near.Sim.Counts.KeptOut} looks at its points, {every} if every step looked)",
+            near.Sim.Counts.KeptOut > 0 && near.Sim.Counts.KeptOut < every / 4);
+    }
+
+    /// <summary> Her filled by <paramref name="giver"/> (a tip at her opening), held in a while, then pulled out at 8 cm a second along her opening's way. </summary>
+    private static void FillAndPull(Scene scene, CumTestBody giver, int pulses, int held, Action? everyFrame = null, int seed = 0, int frames = 240)
+    {
+        var her = scene.Her;
+        her.Depth = 0.05f;
+        giver.Tip = her.ToWorld(her.Opening);
+        giver.TipWay = -her.DirectionToWorld(her.OpeningOut);
+        for (var k = 0; k < pulses; k++)
+            scene.Sim.Fill(Her, 0, 1f, giver.Key, seed == 0 ? 0 : seed + k);
+        scene.Step(held);
+        her.Depth = 0f;
+        var way = her.DirectionToWorld(her.OpeningOut);
+        for (var f = 0; f < frames; f++)
+        {
+            if (f < 180)
+                giver.Tip += way * (0.08f * Frame);
+            scene.Step();
+            everyFrame?.Invoke();
+        }
+    }
+
+    private static void PairFillLook(T t)
+    {
+        using var scene = Make();
+        var blue = new CumLook(new Vector3(0.3f, 0.5f, 1f), 0.8f, 0.6f, 3);
+        scene.Sim.SetLook(Pair, blue);
+        var pair = scene.World.Add(new CumTestBody(Pair, Vector3.Zero, -Vector3.UnitZ));
+        var (seen, wrong) = (0, 0);
+        FillAndPull(scene, pair, 5, 60, () =>
+        {
+            scene.Look();
+            for (var k = 0; k < scene.Count; k++)
+            {
+                var look = scene.Views[k].Look;
+                seen++;
+                wrong += scene.Sim.LookOn(look) && scene.Sim.LookAt(look).ColourKey == blue.ColourKey ? 0 : 1;
+            }
+        }, frames: 60 * 20);
+
+        t.Check($"cum sim: a pair's fill comes out in their colour: pull-out rope, gush and drips ({seen} pieces seen over 20 s, {wrong} not in it; {scene.Sim.Counts.Drips} drips)",
+            seen > 200 && wrong == 0 && scene.Sim.Counts.Snaps == 1 && scene.Sim.Counts.Drips >= 2);
+    }
+
+    private static void FullerReadAnew(T t)
+    {
+        using var scene = Make();
+        Climax(scene, 31);
+        scene.Step(180);
+        scene.Look();
+        var before = 0;
+        for (var k = 0; k < scene.Count; k++)
+            before += scene.Views[k].Stage == CumPieceStage.Skin && scene.Views[k].Body == Her ? 1 : 0;
+
+        scene.Her.ReadSkinAnew(0.0135f, 0.37f, 0.01f);
+        var (inside, deepest, onHer) = (0, 0f, 0);
+        for (var f = 0; f < 60; f++)
+        {
+            scene.Step();
+            scene.Look();
+            for (var k = 0; k < scene.Count; k++)
+            {
+                if (scene.Views[k].Stage != CumPieceStage.Skin || scene.Views[k].Body != Her)
+                    continue;
+
+                var outside = scene.Her.Outside(scene.Views[k].At);
+                deepest = MathF.Min(deepest, outside);
+                inside += outside < -0.002f ? 1 : 0;
+                onHer += f == 59 ? 1 : 0;
+            }
+        }
+
+        t.Check($"cum sim: her skin read anew a centimetre fuller, the cum on it lies on the new skin, none of it inside ({onHer} of {before} on her, {inside} times inside over a second, deepest {Mm(deepest)} mm)",
+            before > 30 && onHer >= before * 0.9f && inside == 0);
+    }
+
+    private static void GiverLeaves(T t)
+    {
+        using var scene = Make();
+        Exception? thrown = null;
+        var leftAt = -1;
+        var frame = 0;
+        var lastTip = Vector3.Zero;
+        var snappedAt = -1.0;
+        var hanging = 0;
+        try
+        {
+            FillAndPull(scene, scene.Him, 5, 30, () =>
+            {
+                // A third of a second into pulling out, he leaves the scene (his body is no longer in the list).
+                if (++frame == 20)
+                {
+                    lastTip = scene.Him.Tip;
+                    scene.World.All.Remove(scene.Him);
+                    leftAt = scene.Sim.Live;
+                }
+
+                if (snappedAt < 0 && scene.Sim.Counts.Snaps > 0)
+                    snappedAt = scene.Sim.Now;
+
+                // A second after the snap: nothing held where his tip was last seen.
+                if (snappedAt >= 0 && scene.Sim.Now - snappedAt > 1.0)
+                {
+                    scene.Look();
+                    for (var k = 0; k < scene.Count; k++)
+                    {
+                        if (scene.Views[k].Stage == CumPieceStage.Held && Vector3.Distance(scene.Views[k].At, lastTip) < 0.01f)
+                            hanging++;
+                    }
+                }
+            }, frames: 60 * 5);
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        t.Check($"cum sim: the giver leaving the scene mid pull-out is no trouble: the rope still snaps and the rest runs on ({(thrown == null ? "nothing thrown" : thrown.GetType().Name)}, {leftAt} pieces when he left, {scene.Sim.Counts.Snaps} snaps)",
+            thrown == null && leftAt > 0 && scene.Sim.Counts.Snaps == 1);
+        t.Check($"cum sim: and from a second after the snap no drip hangs in the air where his tip was ({hanging} held points seen there)", snappedAt >= 0 && hanging == 0);
+
+        // A tip dripping when its shooter leaves: the bead falls and the drip ends.
+        using var drip = Make();
+        drip.Sim.Shoot(Him, drip.Him.Tip, drip.Him.TipWay, 0.3f, 77);
+        drip.Step(60);
+        var before = DripsHeld(drip);
+        drip.World.All.Remove(drip.Him);
+        drip.Step(60);
+        t.Check($"cum sim: a tip dripping when he leaves lets go of its drip ({before} held before, {DripsHeld(drip)} a second after)", before > 0 && DripsHeld(drip) == 0);
+    }
+
+    private static int DripsHeld(Scene scene)
+    {
+        scene.Look();
+        var held = 0;
+        for (var k = 0; k < scene.Count; k++)
+        {
+            if (scene.Views[k].Stage == CumPieceStage.Held)
+                held++;
+        }
+
+        return held;
+    }
+
+    private static void EyesOpenAgain(T t)
+    {
+        using var scene = Make();
+        scene.Sim.SetLook(Him, new CumLook(CumLook.UsualColour, 0.6f, 0.5f, 0), own: true);
+        var eye = scene.Her.ToWorld(CumTestWorld.EyeModel(scene.Her, 0));
+        scene.Him.Tip = eye + new Vector3(0f, -0.01f, 0.12f);
+        scene.Him.TipWay = -Vector3.UnitZ;
+        for (var k = 0; k < 3; k++)
+        {
+            scene.Sim.Shoot(Him, scene.Him.Tip, scene.Him.TipWay, 0.6f, 5u + (uint)k);
+            scene.Step(20);
+        }
+
+        scene.Step(60);
+        var shut = 0f;
+        foreach (var e in scene.Sim.TakeEyes())
+            shut = e.Body == Her && e.Side == 0 ? MathF.Max(shut, e.Shut) : shut;
+
+        var (opened, events) = (false, 0);
+        for (var s = 0; s < 40 * 10; s++)
+        {
+            scene.Sim.Step(0.1f, Camera);
+            foreach (var e in scene.Sim.TakeEyes())
+            {
+                events++;
+                opened |= e.Body == Her && e.Side == 0 && e.Shut == 0f;
+            }
+        }
+
+        t.Check($"cum sim: set to stay 30 s, cum on her eye shuts it ({shut:F2}) and once it is gone the eye opens again by itself ({(opened ? "opened" : "still shut")}, {events} eye events, {scene.Sim.Live} pieces left)",
+            shut >= 0.99f && opened && scene.Sim.Live == 0);
+
+        // Many bodies cleaned at once: each eye is told once, none lost.
+        using var many = new CumTestWorld();
+        var sim = new CumSim(many);
+        for (var b = 0; b < 12; b++)
+            many.Add(new CumTestBody(0x100u + (ulong)b, new Vector3(b * 2f, 0f, 0f), 0f));
+        sim.Step(Frame, Camera);
+        sim.CleanAll();
+        var told = new HashSet<(ulong, int)>();
+        var twice = 0;
+        foreach (var e in sim.TakeEyes())
+            twice += told.Add((e.Body, e.Side)) && e.Shut == 0f ? 0 : 1;
+        t.Check($"cum sim: everything cleaned with twelve bodies here, every eye is told it is open once ({told.Count} of 24, {twice} told twice or not open)", told.Count == 24 && twice == 0);
+    }
+
+    private static void ThroughHair(T t)
+    {
+        // Hair standing well off the scalp, and lying 2 mm over it.
+        foreach (var off in new[] { 0.02f, 0.002f })
+        {
+            using var scene = Make();
+            scene.Her.GrowHair(off: off);
+            var head = scene.Her.ToWorld(scene.Her.HeadModel);
+            var (inside, deepest, frames) = (0, 0f, 0);
+            for (var a = 0; a < 3; a++)
+            {
+                // At her hairline from in front and a little above, a little off to each side; every frame looked at, flying pieces too.
+                scene.Him.Tip = head + new Vector3(-0.04f + 0.04f * a, 0.12f, 0.4f);
+                scene.Him.TipWay = Vector3.Normalize(head + new Vector3(0f, 0.07f, 0.07f) - scene.Him.Tip);
+                for (var k = 0; k < Deform.Climax.Pulses; k++)
+                {
+                    scene.Sim.Shoot(Him, scene.Him.Tip, scene.Him.TipWay, Deform.Climax.PulseStrengths[k], 61u * 7u + (uint)(a * 8 + k));
+                    for (var f = 0; f < 30; f++, frames++)
+                    {
+                        scene.Step();
+                        scene.Look();
+                        for (var p = 0; p < scene.Count; p++)
+                        {
+                            if (scene.Views[p].Stage == CumPieceStage.Waiting)
+                                continue;
+
+                            var outside = scene.Her.Outside(scene.Views[p].At);
+                            deepest = MathF.Min(deepest, outside);
+                            inside += outside < -0.003f ? 1 : 0;
+                        }
+                    }
+                }
+            }
+
+            scene.Look();
+            var onHead = 0;
+            for (var k = 0; k < scene.Count; k++)
+                onHead += scene.Views[k].Stage == CumPieceStage.Skin && Vector3.Distance(scene.Views[k].At, head) < 0.13f ? 1 : 0;
+
+            t.Check($"cum sim: shot at her hairline with the hair {Mm(off)} mm over her scalp, it goes through the hair onto her scalp and face and never into her head ({onHead} on her head, {inside} times a piece was inside over {frames} frames, deepest {Mm(deepest)} mm)",
+                onHead > 20 && inside == 0);
+        }
+    }
+
+    private static void OthersPenis(T t)
+    {
+        // A band of her lower belly marked as a penis: his cum lands on it; her own (shot from the same place) goes through it.
+        var counts = new (int OnMarked, int Landed)[2];
+        for (var own = 0; own < 2; own++)
+        {
+            using var scene = Make();
+            var her = scene.Her;
+            for (var v = 0; v < her.Skin!.Count; v++)
+            {
+                var rest = her.Skin.RestAt[v];
+                if (her.NoCum[v] == 0 && rest.Z > 0.03f && rest.Y is > 0.88f and < 1.0f)
+                    her.NoCum[v] = CumTestBody.PenisMark;
+            }
+
+            ulong shooter = Him;
+            if (own == 1)
+            {
+                (her.HasTip, her.Tip, her.TipWay) = (true, scene.Him.Tip, scene.Him.TipWay);
+                scene.Sim.SetLook(Her, CumLook.Usual, own: true);
+                shooter = Her;
+            }
+
+            var start = scene.Sim.Now;
+            for (var k = 0; k < Deform.Climax.Pulses; k++)
+            {
+                while (scene.Sim.Now - start < Deform.Climax.PulseAt[k] - Deform.Climax.PulseAt[0])
+                    scene.Step();
+                scene.Sim.Shoot(shooter, scene.Him.Tip, scene.Him.TipWay, Deform.Climax.PulseStrengths[k], 1300u + (uint)k);
+            }
+
+            scene.Step(60);
+            scene.Look();
+            for (var k = 0; k < scene.Count; k++)
+            {
+                if (scene.Views[k].Stage != CumPieceStage.Skin || scene.Views[k].Body != Her)
+                    continue;
+
+                // Splats well inside the band (a splat at its edge may lie half over it).
+                counts[own].Landed++;
+                var model = her.ToModel(scene.Views[k].At);
+                if (scene.Views[k].Kind == CumKind.Splat && model.Y is > 0.895f and < 0.985f && MathF.Abs(model.X) < 0.07f && model.Z > 0.05f)
+                    counts[own].OnMarked++;
+            }
+        }
+
+        t.Check($"cum sim: his drops land on her penis ({counts[0].OnMarked} of {counts[0].Landed} landed pieces are splats on it)", counts[0].OnMarked > 5);
+        t.Check($"cum sim: her own drops go through her own penis ({counts[1].OnMarked} of {counts[1].Landed} landed pieces are splats on it)", counts[1].OnMarked == 0 && counts[1].Landed > 10);
+    }
+
+    private static void OverABody(T t)
+    {
+        // Her opening put in the air just over the top of another's head; pulled out sideways, the rope sags over that head and it drips onto it.
+        using var scene = Make();
+        var other = scene.World.Add(new CumTestBody(Pair, new Vector3(1f, 0f, 0f), 0f));
+        var top = other.ToWorld(other.HeadModel) + new Vector3(0f, other.Pieces[5].Round, 0f);
+        scene.Her.Opening = scene.Her.ToModel(top + new Vector3(0f, 0.012f, 0f));
+        scene.Her.OpeningOut = Vector3.Normalize(new Vector3(1f, -0.15f, 0f));
+        var (deepest, inside, ropePoints) = (0f, 0, 0);
+        FillAndPull(scene, scene.Him, 6, 30, () =>
+        {
+            scene.Look();
+            for (var k = 0; k < scene.Count; k++)
+            {
+                ref var v = ref scene.Views[k];
+                if (v.Stage == CumPieceStage.Waiting)
+                    continue;
+
+                var outside = other.Outside(v.At);
+                deepest = MathF.Min(deepest, outside);
+                inside += outside < -0.002f ? 1 : 0;
+                ropePoints += v.Kind == CumKind.Tube && outside < 0.01f ? 1 : 0;
+            }
+        }, frames: 60 * 40);
+
+        scene.Look();
+        var onIt = 0;
+        for (var k = 0; k < scene.Count; k++)
+            onIt += scene.Views[k].Body == Pair ? 1 : 0;
+        t.Check($"cum sim: drips and a pull-out rope over another's head lie on it, never through it ({onIt} pieces on it, {ropePoints} rope points against it, {inside} inside, deepest {Mm(deepest)} mm; {scene.Sim.Counts.Dripped} drips)",
+            onIt >= 3 && ropePoints > 20 && inside == 0);
+    }
+
+    private static void FillSeed(T t)
+    {
+        // The same pulses' seeds on two screens, held in for different times (so the leaks come differently): the same pull-out.
+        var results = new (float Snap, int Gushes, int Leaks)[3];
+        for (var k = 0; k < 3; k++)
+        {
+            using var scene = Make();
+            FillAndPull(scene, scene.Him, 4, k == 1 ? 60 * 9 : 60 * 4, seed: k == 2 ? 9000 : 4000, frames: 200);
+            results[k] = (scene.Sim.Counts.LastSnap, scene.Sim.Counts.Gushes, scene.Sim.Counts.Leaks);
+        }
+
+        t.Check($"cum sim: a fill's seed makes the same pull-out on two screens, however the leaks came ({Mm(results[0].Snap)} and {Mm(results[1].Snap)} mm, {results[0].Gushes} and {results[1].Gushes} gushed, after {results[0].Leaks} and {results[1].Leaks} leaks)",
+            results[0].Snap == results[1].Snap && results[0].Gushes == results[1].Gushes && results[0].Leaks != results[1].Leaks && results[0].Snap > 0f);
+        t.Check($"cum sim: and another seed another one ({Mm(results[2].Snap)} mm, {results[2].Gushes} gushed)",
+            results[2].Snap != results[0].Snap || results[2].Gushes != results[0].Gushes);
+
+        // No seed heard: three fills and pull-outs in a row on her are not all the same.
+        using var own = Make();
+        var snaps = new (float Snap, int Gushes)[3];
+        for (var k = 0; k < 3; k++)
+        {
+            var (gushed, snapped) = (own.Sim.Counts.Gushes, own.Sim.Counts.Snaps);
+            FillAndPull(own, own.Him, 4, 60, frames: 200);
+            snaps[k] = (own.Sim.Counts.Snaps > snapped ? own.Sim.Counts.LastSnap : 0f, own.Sim.Counts.Gushes - gushed);
+            own.Sim.Clean(Her);
+        }
+
+        var differ = snaps[0] != snaps[1] || snaps[1] != snaps[2];
+        t.Check($"cum sim: with no seed, pull-outs in a row differ ({Mm(snaps[0].Snap)}, {Mm(snaps[1].Snap)} and {Mm(snaps[2].Snap)} mm; {snaps[0].Gushes}, {snaps[1].Gushes} and {snaps[2].Gushes} gushed)",
+            differ && snaps[0].Snap > 0f && snaps[1].Snap > 0f && snaps[2].Snap > 0f);
+    }
+}
