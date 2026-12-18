@@ -9,8 +9,9 @@ namespace Entwine.Cum;
 /// The stand-in is placed and scaled so the game's culling box holds every piece. </summary>
 internal sealed unsafe class StandInBones
 {
-    /// <summary> The smallest scale a stand-in is drawn at: a box of a metre round its middle at the least. </summary>
-    public const float LeastScale = 0.5f;
+    /// <summary> The smallest scale a stand-in is drawn at: a box of 2 m round its middle. The game's sphere lags a frame behind,
+    /// so it has to hold pieces that have just flown out. </summary>
+    public const float LeastScale = 1f;
 
     /// <summary> How far inside the model's box the farthest piece stays: its reach times this is the box. </summary>
     public const float Margin = 1.25f;

@@ -614,17 +614,17 @@ public static class PartTemplates
         }
     }
 
-    /// <summary> True for the parts of the mouth: the tongue as a plug and the mouth as a socket. They are the "Oral" choices, in every role but Just touch. </summary>
+    /// <summary> True for the parts of the mouth: the tongue as a plug and the mouth as a socket. Both go with receiving. </summary>
     public static bool IsOral(PlugSetup plug) => (plug.Template.Length > 0 ? plug.Template : Infer(plug)) == Tongue;
 
     /// <inheritdoc cref="IsOral(PlugSetup)"/>
     public static bool IsOral(SocketSetup socket) => (socket.Template.Length > 0 ? socket.Template : Infer(socket)) == Mouth;
 
-    /// <summary> True when the role lets this plug be used: a tongue in every role but Just touch, any other plug only where the role gives. </summary>
-    public static bool Allows(PlayRole role, PlugSetup plug) => IsOral(plug) ? role != PlayRole.Touch : PlayRoles.Gives(role);
+    /// <summary> True when the role lets this plug be used: a tongue where the role receives, any other plug where it gives. </summary>
+    public static bool Allows(PlayRole role, PlugSetup plug) => IsOral(plug) ? PlayRoles.Receives(role) : PlayRoles.Gives(role);
 
-    /// <summary> True when the role lets this socket be used: a mouth in every role but Just touch, any other socket only where the role receives. </summary>
-    public static bool Allows(PlayRole role, SocketSetup socket) => IsOral(socket) ? role != PlayRole.Touch : PlayRoles.Receives(role);
+    /// <summary> True when the role lets this socket be used: where it receives. </summary>
+    public static bool Allows(PlayRole role, SocketSetup socket) => PlayRoles.Receives(role);
 
     /// <summary> True when the player has this part switched on, whether or not the role uses it now. </summary>
     public static bool IsWanted(PlugSetup plug) => plug.Wanted ?? plug.Enabled;
@@ -696,12 +696,12 @@ public static class PartTemplates
         ApplyRole(setup);
     }
 
-    /// <summary> The smallest step up from a role that takes this plug in: Just touch gives, receiving becomes Both. </summary>
+    /// <summary> The smallest step up from a role that takes this plug in: Just touch gives (with a tongue it receives), receiving becomes Both. </summary>
     public static PlayRole Widened(PlayRole role, PlugSetup plug)
     {
         if (Allows(role, plug))
             return role;
-        return role == PlayRole.Touch ? PlayRole.Give : PlayRole.Both;
+        return role != PlayRole.Touch ? PlayRole.Both : IsOral(plug) ? PlayRole.Receive : PlayRole.Give;
     }
 
     /// <summary> The smallest step up from a role that takes this socket in: Just touch receives, giving becomes Both. </summary>
