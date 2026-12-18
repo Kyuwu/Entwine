@@ -20,8 +20,11 @@ internal enum Origin
     /// <summary> Party mode added it. </summary>
     Party,
 
-    /// <summary> It sent a setup, or it is the user's own character next to one that did. </summary>
+    /// <summary> It sent a setup. </summary>
     Pairs,
+
+    /// <summary> The user's own character: always in while Entwine is on. </summary>
+    Own,
 
     /// <summary> One of the user's own companions, summoned here. </summary>
     Companion,
@@ -40,7 +43,7 @@ internal sealed class SceneMember
     /// <summary> In the user's party right now, however it came into the scene. </summary>
     public bool InParty;
 
-    /// <summary> Added because of a setup a pair sent, and removed when that setup goes. </summary>
+    /// <summary> Added because of a setup a pair sent, and removed when that setup goes. Also set for the user's own character. </summary>
     public bool FromPairs;
 
     /// <summary> One of the user's own companions (see Companions.CompanionService): a character made on this computer. </summary>
@@ -491,9 +494,9 @@ internal sealed unsafe class Deformer
                 if (scene.Count >= MaxMembers)
                     return null;
 
-                member = new SceneMember(name) { FromParty = origin == Origin.Party, FromPairs = origin == Origin.Pairs, FromCompanion = origin == Origin.Companion };
+                member = new SceneMember(name) { FromParty = origin == Origin.Party, FromPairs = origin is Origin.Pairs or Origin.Own, FromCompanion = origin == Origin.Companion };
                 scene.Add(member);
-                var why = origin switch { Origin.Party => ", from the party", Origin.Pairs => ", through a pair's setup", Origin.Companion => ", your companion", _ => string.Empty };
+                var why = origin switch { Origin.Party => ", from the party", Origin.Pairs => ", through a pair's setup", Origin.Companion => ", your companion", Origin.Own => ", your own character", _ => string.Empty };
                 FileLog.Write($"scene: added {name} (object #{actor.ObjectIndex}{why})");
             }
             else if (origin == Origin.ByHand)
@@ -726,6 +729,13 @@ internal sealed unsafe class Deformer
         foreach (var sceneMember in scene)
             sceneMember.InParty = partyNames.Contains(sceneMember.Name);
 
+        // The user's own character comes first, so there is always room for it, with or without anyone close.
+        if (LocalName.Length > 0 && config.Enabled)
+        {
+            wantedByPairs.Add(LocalName);
+            Join(Plugin.ObjectTable.LocalPlayer, LocalName, Origin.Own);
+        }
+
         if (config.PartyMode)
         {
             var party = Plugin.Party;
@@ -761,21 +771,9 @@ internal sealed unsafe class Deformer
                 }
             }
 
-            if (wantedByPairs.Count > 0 && LocalName.Length > 0)
-            {
-                wantedByPairs.Add(LocalName);
-                Join(local, LocalName, Origin.Pairs);
-            }
-
             nearby.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
             foreach (var (_, actor, name) in nearby)
                 Join(actor, name, Origin.Pairs);
-        }
-
-        if (LocalName.Length > 0 && scene.Exists(static member => member.FromCompanion))
-        {
-            wantedByPairs.Add(LocalName);
-            Join(Plugin.ObjectTable.LocalPlayer, LocalName, Origin.Pairs);
         }
 
         if (leftOut.RemoveWhere(name => !wantedByParty.Contains(name) && !wantedByPairs.Contains(name)) > 0)

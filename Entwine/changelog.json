@@ -66,6 +66,8 @@
         {
           "title": "Main window",
           "items": [
+            "It works with nobody close too: you are always in while Entwine is on.",
+            "The title bar shows the version you are running.",
             "Scene is now Overview: who is here and what you do together, and why when something does not work, with a button where you can fix it.",
             "My character is now Body: jiggle, face and speed, with Fine-tune for your hands.",
             "Edit on a companion's card opens it on Body. Done brings you back.",
@@ -87,7 +89,7 @@
         {
           "title": "Companions",
           "items": [
-            "Mods and Body shape are called Collection and Profile now, as in Brio.",
+            "Mods and Body shape are called Collection and Profile now, as in Brio, and show right under Look.",
             "With an MCDF both are greyed, as in Brio: the file's mods go in a temporary collection for that companion alone, named like Entwine_Lina_Faye, and its body is the file's or none."
           ]
         },

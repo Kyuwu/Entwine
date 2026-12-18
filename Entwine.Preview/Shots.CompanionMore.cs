@@ -48,9 +48,9 @@ internal static partial class Shots
         lina.Reacts = CompanionReaction.LeanAndEmote;
         lina.Emote = 16;
         (MainWindow.CollectionSeen, MainWindow.ProfileSeen) = ("closed", "closed");
-        Shoot("companions-more-folded", CompanionsTab(details, lina), new Vector2(470, 1180));
-        Check($"Collection and Profile are folded away under \"{MainWindow.ModsLabel}\" as it comes (\"{MainWindow.CollectionSeen}\", \"{MainWindow.ProfileSeen}\"), and the details are titled with its name (\"{MainWindow.DetailsTitleSeen}\")",
-            MainWindow.CollectionSeen == "closed" && MainWindow.ProfileSeen == "closed" && MainWindow.DetailsTitleSeen == lina.Name);
+        Shoot("companions-look-rows", CompanionsTab(details, lina), new Vector2(470, 1180));
+        Check($"Collection and Profile show right under Look, with nothing to open (\"{MainWindow.CollectionSeen}\", \"{MainWindow.ProfileSeen}\"), and the details are titled with its name (\"{MainWindow.DetailsTitleSeen}\")",
+            MainWindow.CollectionSeen != "closed" && MainWindow.ProfileSeen != "closed" && MainWindow.DetailsTitleSeen == lina.Name);
         var adultWas = details.Config.AdultContent;
         details.Config.AdultContent = false;
         Shoot("companions-role-everyday", CompanionsTab(details, lina), new Vector2(470, 760));

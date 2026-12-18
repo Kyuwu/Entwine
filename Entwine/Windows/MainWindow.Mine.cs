@@ -26,7 +26,6 @@ internal sealed partial class MainWindow
             }
 
             DrawSharingCard();
-            DrawAbsentCard(name);
             parts.Draw(name, mine: true);
         }
     }
@@ -48,7 +47,6 @@ internal sealed partial class MainWindow
                 return;
             }
 
-            DrawAbsentCard(name);
             parts.DrawTouch(name);
         }
     }
@@ -102,32 +100,6 @@ internal sealed partial class MainWindow
         Centred("Not logged in", Theme.Text);
         Centred("Log in to a character first.", Theme.Muted);
         return null;
-    }
-
-    /// <summary> While the user's own character is not in the scene: a line that says so, with a button that adds it. </summary>
-    private void DrawAbsentCard(string name)
-    {
-        var deformer = plugin.Deformer;
-        var local = Plugin.ObjectTable.LocalPlayer;
-        if (local == null || deformer.Find(name) != null)
-            return;
-
-        if (Ui.BeginCard("absent", Theme.Warn))
-        {
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "You are not in it yet.");
-            const string label = TryAloneLabel;
-            var full = deformer.Scene.Count >= Deformer.MaxMembers;
-            ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(label, FontAwesomeIcon.Plus));
-            ImGui.BeginDisabled(full);
-            if (Ui.Button(label, FontAwesomeIcon.Plus, primary: !full, tooltip: full
-                    ? $"The scene is full ({Deformer.MaxMembers}). Take someone out on Overview."
-                    : TryAloneTip))
-                SetAlone(true, null);
-            ImGui.EndDisabled();
-        }
-
-        Ui.EndCard();
     }
 
     /// <summary> Only when something is wrong with who gets the user's setup: nobody gets it, or the last change could not be sent yet. Nothing while all is well. </summary>

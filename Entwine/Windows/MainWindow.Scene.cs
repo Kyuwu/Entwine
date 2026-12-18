@@ -12,7 +12,6 @@ namespace Entwine.Windows;
 /// <summary> The Overview tab: who is here right now and what each does with the user, in plain words, with a button where something can be fixed. Nothing to set up. </summary>
 internal sealed partial class MainWindow
 {
-    private string sceneMessage = string.Empty;
 
     /// <summary> The line on who was taken out, made again only when the list changes. </summary>
     private string leftOutWords = string.Empty;
@@ -36,7 +35,7 @@ internal sealed partial class MainWindow
     /// <summary> What the Overview tab drew in one frame. </summary>
     internal sealed class OverviewSeen
     {
-        public bool PairCard, TryAlone, TryAloneOn, Empty;
+        public bool PairCard, Empty;
         public string PairButton = string.Empty, PairLine = string.Empty, EmptyLine = string.Empty, LeftOut = string.Empty, BarPair = string.Empty;
         public readonly List<CardSeen> Cards = new();
 
@@ -50,9 +49,6 @@ internal sealed partial class MainWindow
         }
     }
 
-    private const string TryAloneLabel = "Try alone";
-    private const string TryAloneTip = "Puts you in on your own: to touch yourself, or to try your parts. Pairs and companions bring you in by themselves.";
-
     /// <summary> For the guide: the first pair's card this frame was noted already, and the card being drawn is that one, so its rows are noted too. </summary>
     private bool pairCardMarked, markingRows;
 
@@ -65,17 +61,7 @@ internal sealed partial class MainWindow
         {
             var scene = deformer.Scene;
             var own = deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
-            var othersIn = 0;
-            for (var i = 0; i < scene.Count; i++)
-            {
-                if (!ReferenceEquals(scene[i], own))
-                    othersIn++;
-            }
-
-            DrawOverviewBar(own, othersIn, seen);
-
-            if (sceneMessage.Length > 0)
-                Ui.Wrapped(sceneMessage, Theme.Warn);
+            DrawBarPair(seen);
 
             if (!HasPairs())
                 DrawPairCard(seen);
@@ -123,32 +109,6 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary> The line at the top of Overview with "Try alone", for being in the scene on your own.
-    /// Once the user has pairs, a button to pair with a targeted friend comes before it. </summary>
-    private void DrawOverviewBar(SceneMember? own, int othersIn, OverviewSeen? seen)
-    {
-        var scale = Theme.Scale;
-        var alone = own is { Automatic: false } && othersIn == 0;
-        var local = Plugin.ObjectTable.LocalPlayer;
-        var width = ImGui.CalcTextSize(TryAloneLabel).X + 8f * scale + Ui.SwitchSize.X;
-        DrawBarPair(seen);
-        ImGui.SetCursorPosX(ImGui.GetContentRegionMax().X - width);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(alone ? Theme.Text : Theme.Muted, TryAloneLabel);
-        if (ImGui.IsItemHovered())
-            Ui.Tooltip(TryAloneTip);
-        ImGui.SameLine(0f, 8f * scale);
-        ImGui.BeginDisabled(local == null);
-        var flipped = alone;
-        if (Ui.Switch("##alone", ref flipped))
-            SetAlone(flipped, own);
-        ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            Ui.Tooltip(TryAloneTip);
-        if (seen != null)
-            (seen.TryAlone, seen.TryAloneOn) = (true, alone);
-    }
-
     /// <summary> With pairs already: "Pair with Kio Aster" while a player with Entwine who is not paired yet is targeted, or what became of the request. Nothing otherwise. </summary>
     private void DrawBarPair(OverviewSeen? seen)
     {
@@ -156,7 +116,6 @@ internal sealed partial class MainWindow
         if (!Config.PairingEnabled || !pairing.Running || Plugin.Targets.Target == null || !HasPairs())
             return;
 
-        var startX = ImGui.GetCursorPosX();
         if (pairing.Session is { } session)
         {
             if (session.Auto)
@@ -168,8 +127,6 @@ internal sealed partial class MainWindow
             ImGui.SameLine();
             if (Ui.Button(session.Stage == PairingStage.Failed ? "OK###bar-pair" : "Cancel###bar-pair"))
                 pairing.CancelPairing();
-            ImGui.SameLine();
-            ImGui.SetCursorPosX(startX);
             return;
         }
 
@@ -181,27 +138,6 @@ internal sealed partial class MainWindow
             PairWith(candidate, candidate.Name);
         if (seen != null)
             seen.BarPair = label[..label.IndexOf("###", StringComparison.Ordinal)];
-        ImGui.SameLine();
-    }
-
-    /// <summary> Puts the user's own character in on its own, or takes it out again (pairs and companions bring it back by themselves). </summary>
-    private void SetAlone(bool on, SceneMember? own)
-    {
-        var deformer = plugin.Deformer;
-        if (!on)
-        {
-            if (own is { Automatic: false })
-                deformer.Remove(own);
-            sceneMessage = string.Empty;
-            return;
-        }
-
-        if (Plugin.ObjectTable.LocalPlayer is not { } local)
-            return;
-
-        if (!Config.Enabled)
-            plugin.SetEnabled(true, announce: false);
-        sceneMessage = deformer.Add(local) == null ? $"Only {Deformer.MaxMembers} can be in at once." : string.Empty;
     }
 
     /// <summary> True when the user has a pair in Entwine, or a pair's setup came through a sync plugin. </summary>
@@ -293,7 +229,6 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered())
             Ui.Tooltip("Right-click a friend, pair requests, auto-pair: on Pairs in the settings. A sync plugin that supports Entwine shares your setup too.");
 
-        // Being in it alone is the Try alone switch above the card: no second way here.
         if (plugin.Companions != null)
         {
             Ui.RowLine();
@@ -451,7 +386,7 @@ internal sealed partial class MainWindow
         if (!Config.Enabled)
             return EntwineOff;
         if (own == null)
-            return "Not in it yet. Someone close brings you in, or Try alone.";
+            return "Not here right now.";
         if (!own.Present)
             return "Not here right now.";
 
@@ -612,7 +547,7 @@ internal sealed partial class MainWindow
 
         if (own is not { Present: true })
         {
-            PersonRow(card, string.Empty, "You are not in it yet: stand close.", Theme.Muted);
+            PersonRow(card, string.Empty, "You are not here right now.", Theme.Muted);
             return;
         }
 
