@@ -211,7 +211,7 @@ internal static partial class Shots
         var barsFailed = TitleBarsAndToasts();
         Companions();
         Entering();
-        var lookFailed = Intimate() + IntimateScene() + MouthFaceRows() + BodyShots();
+        var lookFailed = Intimate() + IntimateScene() + MouthFaceRows() + BodyShots() + PlacesChecks();
         var toolsFailed = Tools() + IntimateCompact() + Together() + MainMenuShots() + OverviewShots();
         var unread = WhatsNew();
 
@@ -652,7 +652,7 @@ internal static partial class Shots
             guide.StepText(3).Contains("Once paired, stand close: you both show up on Overview by yourselves.", StringComparison.Ordinal));
         Check("the step on companions names Edit body", guide.StepText(companionStep).Contains("Edit body", StringComparison.Ordinal));
         Check("the step on the menu names Climax, Into and the cross", new[] { "Climax", "Into", "The cross ends the round" }.All(word => guide.StepText(menuStep).Contains(word, StringComparison.Ordinal)));
-        Check("the step on what you do names the four choices of What I do", new[] { "Just touch", "I give", "I receive", "Both" }.All(word => guide.StepText(gate + 1).Contains(word, StringComparison.Ordinal)));
+        Check("the step on what you do names the four choices of What I do", new[] { "Just touch", "Giver", "Receiver", "Both" }.All(word => guide.StepText(gate + 1).Contains(word, StringComparison.Ordinal)));
         var joke = Enumerable.Range(0, all).Where(i => (guide.StepText(i) + " " + guide.StepNote(i)).Contains("tell anyone", StringComparison.OrdinalIgnoreCase)).ToArray();
         Check("no step jokes about the switch for adults", joke.Length == 0);
 

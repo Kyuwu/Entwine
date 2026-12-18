@@ -326,7 +326,7 @@ internal sealed partial class LinkEngine
 
     /// <summary> The mouth face is on for this mouth: adult content and intimate mode's own switch, the body's own "Mouth face", and "Opens up" (a mouth that does not open up stays shut). </summary>
     private bool GoesRound(SocketState socket)
-        => socket.Setup.Template == PartTemplates.Mouth && MouthFaces && socket.Owner.Setup.MouthFace && !socket.Owner.NoAdult && OpensBySelf(socket) && !socket.Enter.Light;
+        => socket.Setup.Template == PartTemplates.Mouth && MouthFaces && socket.Owner.Setup is { Faces: true, MouthFace: true } && !socket.Owner.NoAdult && OpensBySelf(socket) && !socket.Enter.Light;
 
     /// <summary> How far a mouth opens by itself with a plug in it (Settle), from how far it would (<paramref name="opened"/>). </summary>
     private float MouthOpening(SocketState socket, float opened)
@@ -409,7 +409,7 @@ internal sealed partial class LinkEngine
         e.MouthDeep = Math.Clamp(SpringTo(e.MouthDeep, plug != null ? Math.Clamp(e.Full, 0f, 1f) : e.MouthDeep, ref e.MouthDeepVelocity, dt, DeepTime), 0f, 1f);
         (e.MouthDt, e.MouthFollowsDone) = (dt, false);
 
-        var eyes = Expressions.Find(owner.Setup.Expression) == null ? 1f : 0f;
+        var eyes = Expressions.During(owner.Setup) == null ? 1f : 0f;
         if (e.Mouth > 0f)
             e.EyesShare = DeformMath.Ease(e.EyesShare, eyes, ref e.EyesShareVelocity, dt, EyesHandOver);
         else

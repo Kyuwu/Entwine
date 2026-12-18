@@ -50,6 +50,10 @@ internal static class ShareCode
             }
         }
 
+        if (setup.Jiggles)
+            node.AsObject().Remove(nameof(CharacterSetup.Jiggles));
+        if (setup.Faces)
+            node.AsObject().Remove(nameof(CharacterSetup.Faces));
         if (setup.MouthFace)
             node.AsObject().Remove(nameof(CharacterSetup.MouthFace));
         // A role not chosen yet is left out: an older Entwine has no roles and reads the same either way.
@@ -80,7 +84,7 @@ internal static class ShareCode
         {
             Name = string.Empty,
             Plugs = adult ? (setup.Plugs ?? []).FindAll(p => p is { Enabled: true }) : [],
-            Sockets = adult ? (setup.Sockets ?? []).FindAll(s => s is { Enabled: true }) : [],
+            Sockets = adult ? (setup.Sockets ?? []).FindAll(s => s is { Enabled: true }).ConvertAll(s => setup.Jiggles ? s : WithoutImpacts(s)) : [],
             Hands = (setup.Hands ?? []).FindAll(h => h is { Enabled: true }).ConvertAll(h => adult || !h.PinAdult ? h : WithoutPin(h)),
             Spots = OfferedSpots(setup, adult),
             Adult = adult,
@@ -94,7 +98,8 @@ internal static class ShareCode
             Watched = true,
             FeetToo = setup.FeetToo,
 
-            Sway = setup.Sway,
+            // The cards' own switches go as what they come to, so an older Entwine sees the same.
+            Sway = setup.Jiggles && setup.Sway,
             SwayChest = setup.SwayChest,
             SwayButt = setup.SwayButt,
             SwayThighs = setup.SwayThighs,
@@ -104,19 +109,19 @@ internal static class ShareCode
             Reacts = setup.Reacts,
             ReactStrength = setup.ReactStrength,
 
-            Expression = adult ? setup.Expression : string.Empty,
+            Expression = adult && setup.Faces ? setup.Expression : string.Empty,
             ExpressionStrength = setup.ExpressionStrength,
-            HeldFace = adult || Expressions.Find(setup.HeldFace) is not { Adult: true } ? setup.HeldFace : string.Empty,
+            HeldFace = setup.Faces && (adult || Expressions.Find(setup.HeldFace) is not { Adult: true }) ? setup.HeldFace : string.Empty,
             HeldFaceStrength = setup.HeldFaceStrength,
             AnimSpeed = setup.AnimSpeed,
             Excited = adult && setup.Excited,
             ExcitedStrength = setup.ExcitedStrength,
 
-            MouthFace = !adult || (climax && setup.MouthFace),
+            MouthFace = !adult || (climax && setup.Faces && setup.MouthFace),
             MouthLean = adult && climax && setup.MouthLean,
 
             Climax = !climax || setup.Climax,
-            ClimaxFace = !climax || setup.ClimaxFace,
+            ClimaxFace = !climax || (setup.Faces && setup.ClimaxFace),
             ClimaxStrength = climax ? setup.ClimaxStrength : 1f,
             Cum = climax && cum != null ? Copy(cum) : null,
         };
@@ -213,6 +218,13 @@ internal static class ShareCode
     }
 
     /// <summary> A hand as it goes out without where it was put: on an adult place while adult content is off. </summary>
+    private static SocketSetup WithoutImpacts(SocketSetup socket)
+    {
+        var copy = JsonSerializer.Deserialize<SocketSetup>(JsonSerializer.Serialize(socket, Options), Options)!;
+        copy.Impacts = false;
+        return copy;
+    }
+
     private static HandSetup WithoutPin(HandSetup hand)
     {
         var copy = hand.Copy();

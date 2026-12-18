@@ -391,6 +391,12 @@ public class CharacterSetup
     /// <summary> How much it moves: 1 is usual, 0 not at all. </summary>
     public float ReactStrength { get; set; } = 1f;
 
+    /// <summary> The Jiggle card's own switch. Off: no jiggle from moving or from deep thrusts, whatever is picked under it. </summary>
+    public bool Jiggles { get; set; } = true;
+
+    /// <summary> The Face card's own switch. Off: none of the faces under it show, and what is picked there is kept. </summary>
+    public bool Faces { get; set; } = true;
+
     /// <summary> The soft parts of this body move with its own motion: walking, jumping, dancing. </summary>
     public bool Sway { get; set; }
 

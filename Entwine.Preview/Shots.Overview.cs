@@ -81,7 +81,7 @@ internal static partial class Shots
         Check($"the header says who is here in words, not a count of links (\"{MainWindow.HeaderSeen}\")",
             MainWindow.HeaderSeen.StartsWith("With ", StringComparison.Ordinal) || MainWindow.HeaderSeen.StartsWith("Holding hands with ", StringComparison.Ordinal) || MainWindow.HeaderSeen.StartsWith("Hugging ", StringComparison.Ordinal));
         Check($"the user's own card first, with its role pill: Both on a body with only a penis says gives ({string.Join(", ", full.Cards.FirstOrDefault()?.Pills ?? [])})",
-            full.Cards.FirstOrDefault() is { Own: true, Close: false } mine && mine.Pills.SequenceEqual(["you", "gives"]));
+            full.Cards.FirstOrDefault() is { Own: true, Close: false } mine && mine.Pills.SequenceEqual(["you", "giver"]));
         var mira = full.Cards.Find(card => card.Name == "Mira Sol");
         Check($"a pair's card: Paired and what they do, rows for holding hands, a hug and sex, no Edit ({Describe(mira)})",
             mira is { Edit: false } && mira.Pills.Contains("Paired") && mira.Pills.Count == 2 && Labels(mira).Take(3).SequenceEqual(["Hold hands", "Hug", "Sex"]));
@@ -99,7 +99,7 @@ internal static partial class Shots
         var everyday = OverviewOf(main, new Vector2(470, 1100));
         Shoot("overview-scene-everyday", main, new Vector2(470, 1100));
         Check($"with adult content off: no Sex row and no role pill anywhere ({string.Join("; ", everyday.Cards.Select(Describe))})",
-            everyday.Cards.All(card => !Labels(card).Contains("Sex") && !card.Pills.Any(p => p is "gives" or "receives" or "both" or "just touch")));
+            everyday.Cards.All(card => !Labels(card).Contains("Sex") && !card.Pills.Any(p => p is "giver" or "receiver" or "both" or "just touch")));
         game.Config.AdultContent = true;
 
         // Switched off: nothing can move, so no card says what goes on, what could, or why not.
@@ -141,10 +141,10 @@ internal static partial class Shots
         Shoot("overview-why-both-give", why, new Vector2(470, 760));
         var juno = both.Cards.Find(card => card.Name == Juno);
         Check($"both only give: one line says so, with Change mine ({Describe(juno)})",
-            juno is { Why: "You both only give. One of you picks I receive or Both.", WhyButton: "Change mine" } && juno.Pills.Contains("gives"));
+            juno is { Why: "You are both Giver. One of you picks Receiver or Both.", WhyButton: "Change mine" } && juno.Pills.Contains("giver"));
         why.Show(MainWindow.Tab.Intimate);
         RowsOf(why, new Vector2(470, 900));
-        Check($"the Intimate tab says the same for the one closest (\"{IntimatePanel.StatusSeen}\")", IntimatePanel.StatusSeen == "You both only give. One of you picks I receive or Both.");
+        Check($"the Intimate tab says the same for the one closest (\"{IntimatePanel.StatusSeen}\")", IntimatePanel.StatusSeen == "You are both Giver. One of you picks Receiver or Both.");
         Shoot("intimate-status-why", why, new Vector2(470, 520));
 
         var hugsOff = TouchScene(mine: setup => setup.Hugs = false, juno: setup => setup.Hugs = true);

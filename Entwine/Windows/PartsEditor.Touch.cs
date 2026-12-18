@@ -33,7 +33,7 @@ internal sealed partial class PartsEditor
     /// <summary> The two buttons of the action bar at the top of the user's own card. </summary>
     internal const string KeepOnLabel = "Keep mouse on", PlaceLabel = "Place hands", PlacingLabel = "Done placing";
 
-    /// <summary> The button on "Where others may touch me" that opens the sliders that move a place. </summary>
+    /// <summary> The button on "How close others may get" that opens the sliders that move a place. </summary>
     internal const string MovePlaceLabel = "Move a place";
 
     private readonly Phrases touchWords = new();
@@ -176,10 +176,10 @@ internal sealed partial class PartsEditor
         Ui.Icon(FontAwesomeIcon.Child, Theme.Blend(0.5f));
         ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(Ui.Fit(mine ? "Where others may touch me" : $"Where others may touch {name}", ImGui.GetContentRegionAvail().X - 2f * ImGui.GetFrameHeight() - Ui.ButtonWidth(MovePlaceLabel)));
+        ImGui.TextUnformatted(Ui.Fit(mine ? ClosenessTitle : $"How close others may get to {name}", ImGui.GetContentRegionAvail().X - 2f * ImGui.GetFrameHeight() - Ui.ButtonWidth(MovePlaceLabel)));
         Ui.Help(mine
-            ? "Where other hands may rest, pet and hold you: one switch for the everyday places, one for the adult ones. Under them you see who is touching you where."
-            : $"Where other hands may rest, pet and hold {name}: one switch for the everyday places, one for the adult ones. Under them you see who is touching where.");
+            ? "Where other hands may rest, pet and hold you. Pick a step, then add the places you want to leave out."
+            : $"Where other hands may rest, pet and hold {name}. Pick a step, then add the places to leave out.");
 
         var adult = Config.AdultContent && !(member?.Runtime.NoAdult ?? false);
         var adjustable = AdjustablePlaces(setup, has, adult);
@@ -197,7 +197,7 @@ internal sealed partial class PartsEditor
         }
 
         Ui.RowLine();
-        DrawPlaceSwitches(setup, member, has, adult, mine, name);
+        DrawCloseness(setup, member, has, adult, mine, name);
         if (mine)
             GuideMarks.Row("touch-places", placesTop);
 
@@ -317,7 +317,7 @@ internal sealed partial class PartsEditor
         reachChecks.Add(("Reaching out is off: switch it on above.", touching));
         reachChecks.Add(($"You don't link with {other.Name}: see Who my hands and parts work with in Settings, General.", deformer.MayLink(member, other)));
         reachChecks.Add((paired
-            ? $"{other.Name} allows no places yet. They pick them under Where others may touch me."
+            ? $"{other.Name} allows no places yet. They pick them under How close others may get."
             : $"{other.Name} allows no places yet. Pair with them, or set them up by hand (Settings, Help and fixes, Developer tools).", offers));
         reachChecks.Add(($"Stand closer to {other.Name}.", System.Numerics.Vector3.Distance(theirs.RootPosition, mine.RootPosition) < 1.2f));
         reachBad = reachChecks.FindAll(check => !check.Ok).Count;
@@ -542,7 +542,7 @@ internal sealed partial class PartsEditor
     }
 
     private const string WithoutPlacesHelp =
-        "Hands only go where the other person allows. They pick places on their Touch card, under \"Where others may touch me\".";
+        "Hands only go where the other person allows. They pick places on their Touch card, under \"How close others may get\".";
 
     /// <summary> The left part of one row: its name, and what it is doing. A row under another (sub) hangs off it with a short line. </summary>
     private void OrderRow(string label, string tip, bool on, bool active, string status, Vector4 colour, float statusEnd, string? statusTip = null, bool sub = false)
@@ -682,10 +682,7 @@ internal sealed partial class PartsEditor
     internal const string SelfRowLabel = "Touch myself";
 
     /// <summary> The name of the row under Pet and hold that picks hands or feet, and the switch for feet among the places. </summary>
-    internal const string LimbRowLabel = "Touch with", FeetChipLabel = "Feet too";
-
-    /// <summary> For the checks: how the switch for feet among the places stood. </summary>
-    internal static bool? FeetChipSeen { get; private set; }
+    internal const string LimbRowLabel = "Touch with";
 
     private static readonly string[] LimbNames = ["Hands", "Feet", "Auto"];
     private static readonly FontAwesomeIcon[] LimbIcons = [FontAwesomeIcon.HandPaper, FontAwesomeIcon.ShoePrints, FontAwesomeIcon.Magic];
@@ -764,7 +761,7 @@ internal sealed partial class PartsEditor
             places |= spot.Template is not (PartTemplates.Shoulders or PartTemplates.UpperArms);
 
         var (text, colour, tip) = !on ? (string.Empty, Theme.Faint, (string?)null)
-            : !places ? ("no places yet", Theme.Warn, "Your places are the ones under \"Where others may touch me\". Switched off there, they still work for you.")
+            : !places ? ("no places yet", Theme.Warn, "Your places are the ones under \"How close others may get\". Switched off there, they still work for you.")
             : ("where your hands reach", Theme.Muted, null);
         OrderRow(SelfRowLabel, SelfHelp, on, false, text, colour, statusEnd, tip, sub: true);
         if (RowSwitch("##self", ref on, switchX))
@@ -1112,7 +1109,7 @@ internal sealed partial class PartsEditor
         OrderRow("Reaching out",
             mine
                 ? "A free hand rests on a place the other allows when you stand close, by itself. It lets go when you move apart.\n"
-                  + "They pick their places under Where others may touch me; you pick yours in the card below."
+                  + "They pick their places under How close others may get; you pick yours in the card below."
                 : $"{name}'s free hands rest on places others allow, when close.",
             touching, nowReach.Count > 0, text, colour, adjustX, tip);
 
@@ -1256,127 +1253,5 @@ internal sealed partial class PartsEditor
 
         var bottom = ImGui.GetItemRectMax().Y;
         ImGui.GetWindowDrawList().AddLine(top + new Vector2(8f * S, 2f * S), new Vector2(top.X + 8f * S, bottom), Theme.U32(Theme.Blend(0.5f), 0.5f), 2f * S);
-    }
-
-    /// <summary> What the two switches showed last, and who was touching where, for the checks: "SFW places: all, NSFW places: some" and the line under them. </summary>
-    internal static string PlaceSwitchesSeen { get; private set; } = string.Empty;
-
-    internal static string TouchedNowSeen { get; private set; } = string.Empty;
-
-    private readonly List<(string Words, bool Adult)> touchesNow = new();
-    private readonly List<string> placeWords = new();
-
-    /// <summary> Two switches instead of one a place: the everyday places, and the ones for adults (only with adult content on). </summary>
-    private void DrawPlaceSwitches(CharacterSetup setup, SceneMember? member, HashSet<string>? has, bool adult, bool mine, string name)
-    {
-        GatherTouches(member);
-        var seen = string.Empty;
-        for (var group = 0; group < (adult ? 2 : 1); group++)
-        {
-            var forAdults = group == 1;
-            var (on, total) = (0, 0);
-            placeWords.Clear();
-            foreach (var template in PartTemplates.Spots)
-            {
-                if (template.Adult != forAdults || (has != null && !Array.TrueForAll(template.Needs, has.Contains)))
-                    continue;
-
-                total++;
-                if (PartTemplates.IsOffered(setup, template.Id))
-                    on++;
-                placeWords.Add(template.Label.ToLowerInvariant());
-            }
-
-            var label = forAdults ? "NSFW places" : "SFW places";
-            var all = total > 0 && on == total;
-            FontAwesomeIcon? mark = on == 0 ? null : all ? FontAwesomeIcon.Check : FontAwesomeIcon.Minus;
-            var touched = touchesNow.Exists(touch => touch.Adult == forAdults);
-            var tip = $"{Listed(placeWords)}. " + (on == 0
-                ? "Off: no other hand goes there."
-                : all ? "On: other hands may rest, pet and hold there." : $"{on} of {total} are on. Click to switch all of them on.");
-            seen += $"{(group > 0 ? ", " : string.Empty)}{label}: {(on == 0 ? "off" : all ? "all" : "some")}";
-
-            if (group > 0)
-                ImGui.SameLine(0f, 6f * S);
-            if (Ui.Chip(label, mark, on > 0, touched ? Theme.Blue : Theme.Blend(0.5f), tip))
-            {
-                foreach (var template in PartTemplates.Spots)
-                {
-                    if (template.Adult == forAdults)
-                        PartTemplates.SetOffered(setup, template.Id, !all);
-                }
-
-                Config.Save();
-            }
-        }
-
-        ImGui.SameLine(0f, 6f * S);
-        var feet = setup.FeetToo;
-        if (Ui.Chip(FeetChipLabel, feet ? FontAwesomeIcon.Check : null, feet, Theme.Blend(0.5f),
-                feet ? (mine ? "On: others may use their feet too, where their hands may." : $"On: feet may go where hands may on {name}.")
-                    : (mine ? "Off: only hands, no feet on you." : $"Off: only hands, no feet on {name}.")))
-        {
-            setup.FeetToo = !feet;
-            Config.Save();
-        }
-
-        PlaceSwitchesSeen = seen;
-        FeetChipSeen = setup.FeetToo;
-        TouchedNowSeen = string.Empty;
-        if (member is not { Present: true })
-            return;
-
-        if (touchesNow.Count == 0)
-        {
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Faint, mine ? "Nobody is touching you right now." : $"Nobody is touching {name} right now.");
-            return;
-        }
-
-        placeWords.Clear();
-        foreach (var (words, _) in touchesNow)
-            placeWords.Add(words);
-        TouchedNowSeen = $"Right now: {string.Join(", ", placeWords)}.";
-        Ui.Icon(FontAwesomeIcon.HandPaper, Theme.Blue, framed: false);
-        ImGui.SameLine(0f, 6f * S);
-        Ui.Wrapped(TouchedNowSeen, Theme.Text);
-    }
-
-    /// <summary> Words in a row as a sentence begins: "Shoulders, waist and head". </summary>
-    private static string Listed(List<string> words)
-    {
-        if (words.Count == 0)
-            return "No place on this body";
-
-        var text = words.Count == 1 ? words[0] : $"{string.Join(", ", words.GetRange(0, words.Count - 1))} and {words[^1]}";
-        return char.ToUpperInvariant(text[0]) + text[1..];
-    }
-
-    /// <summary> Fills <see cref="touchesNow"/>: every hand that rests on this body, and every hand that pets or holds it. </summary>
-    private void GatherTouches(SceneMember? member)
-    {
-        touchesNow.Clear();
-        if (member is not { Present: true })
-            return;
-
-        var runtime = member.Runtime;
-        foreach (var spot in runtime.Spots)
-        {
-            var hand = spot.Wanted;
-            if (hand != null && ReferenceEquals(hand.Spot, spot) && hand.Weight > 0.01f)
-                touchesNow.Add(($"{Words.HandLabel(hand)} on the {spot.Setup.Name.ToLowerInvariant()}", spot.Facts.Adult));
-        }
-
-        foreach (var other in plugin.Deformer.Scene)
-        {
-            if (!other.Present)
-                continue;
-
-            foreach (var hand in other.Runtime.Hands)
-            {
-                if (hand.Act is { Phase: not ActPhase.Return } act && ReferenceEquals(act.Target, runtime))
-                    touchesNow.Add(($"{Words.HandLabel(hand)} {(act.Kind == ActKind.Hold ? "holds" : "pets")} the {act.Spot.Setup.Name.ToLowerInvariant()}", act.Spot.Facts.Adult));
-            }
-        }
     }
 }

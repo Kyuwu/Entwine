@@ -654,7 +654,7 @@ internal sealed partial class PartsEditor
                 break;
         }
 
-        Say(works ? "Added." : giving ? "Added. It works when you pick I give or Both." : "Added. It works when you pick I receive or Both.", bad: false);
+        Say(works ? "Added." : giving ? "Added. It works when you pick Giver or Both." : "Added. It works when you pick Receiver or Both.", bad: false);
         offerBoth = !works;
     }
 

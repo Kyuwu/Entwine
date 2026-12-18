@@ -217,7 +217,22 @@ internal static partial class PairingChecks
             foreach (var place in places)
                 FileLog.Write($"Around Check: spot \"{place}\" found");
             FileLog.Stop();
-            written = File.ReadAllLines(Path.Combine(folder, "entwine.log"));
+            written = File.ReadAllLines(FileLog.FileOf(folder, DateTime.Now));
+
+            // A week of days is kept; older ones go, and files that are not ours by name stay.
+            var today = new DateTime(2026, 12, 18);
+            string[] kept = ["entwine-2026-12-18.log", "entwine-2026-12-12.log", "entwine-notes.log", "mine.txt"], gone = ["entwine-2026-12-11.log", "entwine-2026-12-11.log.old", "entwine-2026-11-30.log"];
+            foreach (var name in kept.Concat(gone))
+                File.WriteAllText(Path.Combine(folder, "logs", name), name);
+            foreach (var name in new[] { "entwine.log", "entwine.log.old" })
+                File.WriteAllText(Path.Combine(folder, name), name);
+            File.SetLastWriteTime(Path.Combine(folder, "entwine.log"), today.AddDays(-2));
+            File.SetLastWriteTime(Path.Combine(folder, "entwine.log.old"), today.AddDays(-8));
+            FileLog.Prune(folder, today);
+            Check("log: seven days are kept and older ones deleted, other files are left alone",
+                kept.All(name => File.Exists(Path.Combine(folder, "logs", name))) && !gone.Any(name => File.Exists(Path.Combine(folder, "logs", name))));
+            Check("log: the single file from before goes once it is a week old",
+                File.Exists(Path.Combine(folder, "entwine.log")) && !File.Exists(Path.Combine(folder, "entwine.log.old")));
         }
         finally
         {

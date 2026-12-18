@@ -36,7 +36,9 @@ internal sealed unsafe class Screen
         Height = height;
         raster = new Raster(width, height);
 
-        ImGui.SetCurrentContext(ImGui.CreateContext());
+        var context = ImGui.CreateContext();
+        ImGui.SetCurrentContext(context);
+        Drop(context);
         var io = ImGui.GetIO();
         io.Handle->IniFilename = null;
         io.DisplaySize = new Vector2(width, height);
@@ -60,6 +62,17 @@ internal sealed unsafe class Screen
             ImGui.SetTexID(io.Fonts, i, id);
             textures[i + 1] = new Texture { Width = texWidth, Height = texHeight, Pixels = (uint*)pixels };
         }
+    }
+
+    private static readonly Queue<ImGuiContextPtr> Alive = new();
+
+    /// <summary> Frees the screens from before the last few: each holds its own fonts, and hundreds of them took 17 GB. </summary>
+    private static void Drop(ImGuiContextPtr newest)
+    {
+        Alive.Enqueue(newest);
+        while (Alive.Count > 4)
+            ImGui.DestroyContext(Alive.Dequeue());
+        ImGui.SetCurrentContext(newest);
     }
 
     private static ImFontPtr AddFont(ImGuiIOPtr io, string file, float size, ushort[] ranges)

@@ -29,7 +29,7 @@ internal sealed partial class LinkEngine
         if (react.Knock < 0.01f)
             react.Knock = 0f;
 
-        var expression = Expressions.Find(member.Setup.Expression);
+        var expression = Expressions.During(member.Setup);
         var faceWant = !adult || member.InEmote || expression == null ? 0f
             : Math.Clamp(DeformMath.SmoothStep(0f, 0.8f, react.Entered) + 0.35f * react.Knock, 0f, 1f);
         SettleHeldFace(member, dt);
@@ -129,7 +129,7 @@ internal sealed partial class LinkEngine
     private void SettleHeldFace(Member member, float dt)
     {
         var react = member.React;
-        var asked = stepOn ? Expressions.Find(member.Setup.HeldFace) : null;
+        var asked = stepOn && member.Setup.Faces ? Expressions.Find(member.Setup.HeldFace) : null;
         if (asked is { Adult: true } && (!AllowAdult || member.NoAdult))
             asked = null;
 
@@ -165,7 +165,7 @@ internal sealed partial class LinkEngine
         }
 
         var strength = Math.Clamp(member.Setup.ExpressionStrength, 0f, CharacterSetup.MaxFaceStrength);
-        if (Expressions.Find(member.Setup.Expression) is { } expression && member.React.Face * strength * (1f - peak) > 1e-4f)
+        if (Expressions.During(member.Setup) is { } expression && member.React.Face * strength * (1f - peak) > 1e-4f)
         {
             moved |= WriteExpression(editor, face, expression, member.React.Face * strength * (1f - peak), mouth);
             LidsDown(expression, member.React.Face * strength * (1f - peak), ref lidL, ref lidR);

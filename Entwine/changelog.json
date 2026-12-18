@@ -29,6 +29,7 @@
             "An elbow is steered round the other body only where the arm would clearly go in, so it no longer jerks at every touch.",
             "Standing side by side, a click takes the other hand when that one fits. Otherwise the upper body leans away a little.",
             "A stroking hand points at the middle of its strokes and turns softly, so it no longer flips over.",
+            "How close others may get, on the Touch tab: pick a step, from Nobody to everywhere, and add exceptions. It takes the place of the switches for places and feet.",
             "Real skin on the Touch tab switches it, on to begin with. Off, or for a body whose models can't be read, hands go by the shapes of the places as before."
           ]
         },
@@ -69,6 +70,7 @@
             "It works with nobody close too: you are always in while Entwine is on.",
             "The title bar shows the version you are running.",
             "Scene is now Overview: who is here and what you do together, and why when something does not work, with a button where you can fix it.",
+            "Jiggle and Face have a switch of their own in the title. What you picked under it is kept.",
             "My character is now Body: jiggle, face and speed, with Fine-tune for your hands.",
             "Edit on a companion's card opens it on Body. Done brings you back.",
             "Once you have pairs, Overview has Pair with for a new friend you target."
@@ -78,7 +80,8 @@
           "title": "What I do",
           "adult": true,
           "items": [
-            "Body asks one thing: Just touch, I give, I receive or Both. It picks which of your parts take part. Fine-tune under it has them one by one.",
+            "Body asks one thing: Just touch, Giver, Receiver or Both. It picks which of your parts take part. Fine-tune under it has them one by one.",
+            "Hard or soft is no longer asked: your body mod decides what shows, and the one that can go in is used.",
             "Penis in my mouth and My tongue in them are under Fine-tune, Oral. Both are on for a new character. Yours stay as you had them.",
             "Your old setup was turned into one of these, and Body says which once.",
             "Overview cards say what each does, and why nothing goes in.",
@@ -123,6 +126,7 @@
             "Pairs: while pairing is off, one line says how to pair. Accept pair requests, being found and auto-pair are under More ways to pair.",
             "Your pairs show Ready, Nearby, Not nearby or Paused. Remove asks Remove? before it removes.",
             "The count of people with pairing on is on the Pairs page now, and the mailbox address waits behind Use another mailbox.",
+            "The event log is one file a day now, in the folder logs, kept for a week.",
             "Tools is now Help and fixes: Save this scene, the event log, Show fit lines and Back up and restore. The rest waits behind a Developer tools switch, off to begin with.",
             "The companion settings are in an Options fold on the Companions tab, and Marks while petting is on the Touch tab.",
             "The Main menu page is a fold on General now, Main window tabs, with left and right arrows.",

@@ -129,8 +129,8 @@ internal static class IntimateBridge
         roleText = giving switch
         {
             Giving.Both => "You both give",
-            Giving.Me => $"You give · {them} receives",
-            _ => $"{them} gives · you receive",
+            Giving.Me => $"Giver: you · Receiver: {them}",
+            _ => $"Giver: {them} · Receiver: you",
         };
         return roleText;
     }
@@ -239,7 +239,7 @@ internal static class IntimateBridge
         if (!member.Setup.Climax)
             return new ClimaxBody { Gives = body.Gives, Rock = body.Rock, Rate = body.Rate, Shown = body.Shown };
 
-        if (!member.Setup.ClimaxFace)
+        if (member.Setup is not { Faces: true, ClimaxFace: true })
             body.Face = 0f;
         return body;
     }

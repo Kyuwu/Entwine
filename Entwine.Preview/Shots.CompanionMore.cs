@@ -57,8 +57,8 @@ internal static partial class Shots
         Check($"with adult content off there is no {MainWindow.RoleRowLabel} row (\"{MainWindow.CompanionRoleSeen}\")", MainWindow.CompanionRoleSeen.Length == 0);
         details.Config.AdultContent = true;
         Shoot("companions-role", CompanionsTab(details, lina), new Vector2(470, 760));
-        Check($"with adult content on, {MainWindow.RoleRowLabel} shows what it does, in its own words, not \"I give\" or \"I receive\" (\"{MainWindow.CompanionRoleSeen}\")",
-            MainWindow.CompanionRoleSeen == PlayRoles.NameFor(details.Config.SetupFor(lina.Name).Role, mine: false) && !MainWindow.CompanionRoleSeen.StartsWith("I ", StringComparison.Ordinal));
+        Check($"with adult content on, {MainWindow.RoleRowLabel} shows what it does (\"{MainWindow.CompanionRoleSeen}\")",
+            MainWindow.CompanionRoleSeen == PlayRoles.Name(details.Config.SetupFor(lina.Name).Role));
         details.Config.AdultContent = adultWas;
         Ui.AllMoreOpen = true;
         foreach (var width in Widths)

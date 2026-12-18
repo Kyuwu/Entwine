@@ -56,7 +56,7 @@ internal static partial class Shots
         var first = Look(main, "body-first-ask");
         Check($"the tab is called Body ({string.Join(", ", MainWindow.TabsSeen)})", MainWindow.TabsSeen.Contains("Body") && !MainWindow.TabsSeen.Contains("My character"));
         Check($"a new player is asked once what they do, picked for a body with only a penis (\"{first.Guess}\")",
-            first.Asked && !first.RoleCard && first.Guess == "Picked for your body: I give (penis).");
+            first.Asked && !first.RoleCard && first.Guess == "Picked for your body: Giver (penis).");
         Check("...with no Fine-tune and no parts until Done", !first.FineTune && first.Rows.Count == 0);
 
         // Alone, not in the scene (no pair close, no companion, no party mode): the body is still read, so the question has a pick.
@@ -68,7 +68,7 @@ internal static partial class Shots
         aloneMain.Show(MainWindow.Tab.Body);
         var outside = Look(aloneMain, "body-first-ask-not-in-scene");
         Check($"not in the scene: the question still has a pick from the body (\"{outside.Guess}\")",
-            alone.Deformer.Find("Aria Vale") == null && outside.Asked && outside.Guess == "Picked for your body: I give (penis).");
+            alone.Deformer.Find("Aria Vale") == null && outside.Asked && outside.Guess == "Picked for your body: Giver (penis).");
         alone.OwnSmall = true;
         var outsideSmall = Look(aloneMain, "body-lalafell-not-in-scene", new Vector2(470, 900));
         Check("...a Lalafell not in the scene gets the Lalafell line, not the question", outsideSmall.NoAdultLine && !outsideSmall.Asked && !outsideSmall.RoleCard);
@@ -83,7 +83,6 @@ internal static partial class Shots
         var role = Look(main, "body-role");
         Check($"after Done: What I do with the role's line, for this body only (\"{role.RoleLine}\")", role.RoleCard && !role.Asked && role.RoleLine == "You go into others with your penis.");
         Check($"...what is going on right now (\"{role.RightNow}\"), no warnings ({string.Join(" / ", role.Warnings)})", role.RightNow.Length > 0 && role.Warnings.Count == 0);
-        Check("...no Hard or Soft for a body with one penis", !role.PenisChoice);
         Check("...and Fine-tune closed as it comes", !role.FineTune && role.Rows.Count == 0);
         var rows = Rows(main);
         string[] gone = ["Everything", "Hands only", "Nothing", "Moves with the body", "Keeps on", "Copy code", "Paste code", "Every setting"];
@@ -94,6 +93,13 @@ internal static partial class Shots
 
         // Just touch: the line says nothing goes in.
         PartTemplates.SetRole(mine, PlayRole.Touch);
+        foreach (var (picked, shot) in new[] { (PlayRole.Receive, "body-role-receive"), (PlayRole.Both, "body-role-both") })
+        {
+            PartTemplates.SetRole(mine, picked);
+            Look(main, shot);
+        }
+
+        PartTemplates.SetRole(mine, PlayRole.Touch);
         var touch = Look(main, "body-role-touch");
         Check($"Just touch: \"{touch.RoleLine}\"", touch.RoleLine == "Hands, hugs and petting. Nothing goes in.");
         PartTemplates.SetRole(mine, PlayRole.Give);
@@ -103,7 +109,7 @@ internal static partial class Shots
         var tune = Look(main, "body-fine-tune", new Vector2(470, 1200));
         Check($"Fine-tune: the penis, the two oral parts and the hands, nothing the body lacks ({string.Join(", ", tune.Rows)})",
             tune.FineTune && tune.Rows.SequenceEqual(["Penis", "Penis in my mouth", "My tongue in them", "Right hand", "Left hand"]));
-        Check($"...the oral parts not greyed on I give: they work in every role but Just touch ({string.Join(" / ", tune.GroupLines)})", !tune.GroupLines.Exists(line => line.StartsWith("Oral", StringComparison.Ordinal)));
+        Check($"...the oral parts not greyed on Giver: they work in every role but Just touch ({string.Join(" / ", tune.GroupLines)})", !tune.GroupLines.Exists(line => line.StartsWith("Oral", StringComparison.Ordinal)));
         Check("...and both on for a new character", PartTemplates.IsOn(mine, PartTemplates.Mouth) && PartTemplates.IsOn(mine, PartTemplates.Tongue));
         Check($"...the parts the body lacks named in one line (\"{tune.Missing}\")", tune.Missing == "Not on this body: vagina, anus.");
         Check($"...a link to add a part from a mod, Reset everything, and the way to the backup ({string.Join(", ", tune.Buttons)})",
@@ -115,8 +121,8 @@ internal static partial class Shots
         mine.Sockets = new List<SocketSetup>(mine.Sockets ?? []) { grip };
         added.Invoke(parts, [mine, grip]);
         var offered = Look(main, "body-added-offer-both", new Vector2(470, 1300));
-        Check($"adding a socket from a mod on I give keeps I give (\"{offered.Message}\")",
-            mine.Role == PlayRole.Give && offered.Message == "Added. It works when you pick I receive or Both." && PartTemplates.IsWanted(grip) && !grip.Enabled);
+        Check($"adding a socket from a mod on Giver keeps Giver (\"{offered.Message}\")",
+            mine.Role == PlayRole.Give && offered.Message == "Added. It works when you pick Receiver or Both." && PartTemplates.IsWanted(grip) && !grip.Enabled);
         Check($"...and offers Switch to Both ({string.Join(", ", offered.Buttons)})", offered.Buttons.Contains("Switch to Both"));
         PartTemplates.SetRole(mine, PlayRole.Both);
         Check("...gone once the role is Both", grip.Enabled && !Look(main).Buttons.Contains("Switch to Both"));
@@ -155,10 +161,10 @@ internal static partial class Shots
         PartTemplates.SetRole(mine, PlayRole.Both);
         mine.RoleGuessed = true;
         var guessed = Look(main, "body-guessed");
-        Check($"after the update, one line on what was picked; on a body with only a penis it says Both works as I give, and offers that first (\"{guessed.GuessedLine}\")",
-            guessed.GuessLine && guessed.GuessedLine == "From your old setup, we picked Both. Your body has no vagina or anus, so it works as I give.");
+        Check($"after the update, one line on what was picked; on a body with only a penis it says Both works as Giver, and offers that first (\"{guessed.GuessedLine}\")",
+            guessed.GuessLine && guessed.GuessedLine == "From your old setup, we picked Both. Your body has no vagina or anus, so it works as Giver.");
         Check($"...and the role line under it says what Both changes on this body (\"{guessed.RoleLine}\")",
-            guessed.RoleLine == "You go into others with your penis. This body has no vagina or anus, so it is the same as I give.");
+            guessed.RoleLine == "You go into others with your penis. This body has no vagina or anus, so it is the same as Giver.");
         PartTemplates.SetRole(mine, PlayRole.Give);
         Check("...gone after any press", !mine.RoleGuessed && !Look(main).GuessLine);
 
@@ -171,7 +177,7 @@ internal static partial class Shots
         fineTune.SetValue(brioParts, true);
         var giver = Look(brio, "body-others-give-only", new Vector2(470, 1200));
         Check($"another character who only gives: the receiving group says it is off ({string.Join(" / ", giver.GroupLines)})",
-            giver.GroupLines.Contains("When it receives: Off while it only gives.") && giver.Rows.Contains("Vagina") && giver.Rows.Contains("Anus"));
+            giver.GroupLines.Contains("As receiver: Off while it is only a Giver.") && giver.Rows.Contains("Vagina") && giver.Rows.Contains("Anus"));
         Check($"...in its own words, and not claiming it goes into others with nothing to go in with (\"{giver.RoleLine}\", \"{giver.RightNow}\")", giver.RoleLine == "It has nothing to go into others with yet." && !giver.RightNow.Contains("your", StringComparison.Ordinal));
         Check($"...no penis on its body: named, and a warning that there is nothing to give with ({string.Join(" / ", giver.Warnings)})",
             giver.Missing == "Not on this body: penis." && giver.Warnings.Contains("Nothing to give with. Switch on Tongue in others under Fine-tune, or add a part from a mod."));

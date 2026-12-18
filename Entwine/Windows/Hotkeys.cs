@@ -43,9 +43,9 @@ internal sealed class Hotkeys
     public static readonly HotkeyAction[] Roles =
     [
         new(RolePrefix + "touch", GroupParts, "What I do: Just touch", "Hands, hugs and petting. Nothing goes in. /entwine role touch does too."),
-        new(RolePrefix + "give", GroupParts, "What I do: I give", "You go into others. /entwine role give does too."),
-        new(RolePrefix + "receive", GroupParts, "What I do: I receive", "Others go into you. /entwine role receive does too."),
-        new(RolePrefix + "both", GroupParts, "What I do: Both", "You give and receive. /entwine role both does too."),
+        new(RolePrefix + "give", GroupParts, "What I do: Giver", "You go into others. /entwine role give does too."),
+        new(RolePrefix + "receive", GroupParts, "What I do: Receiver", "Others go into you. /entwine role receive does too."),
+        new(RolePrefix + "both", GroupParts, "What I do: Both", "Giver and Receiver at once. /entwine role both does too."),
     ];
 
     /// <summary> A part's name on the Keys page and in /entwine part: the mouth and the tongue by what Body calls them. </summary>

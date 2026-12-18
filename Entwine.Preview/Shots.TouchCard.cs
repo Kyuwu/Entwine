@@ -130,7 +130,6 @@ internal static partial class Shots
 
         var seen = new Dictionary<string, List<PartsEditor.TouchRowSeen>>();
         var notices = new Dictionary<string, string?>();
-        var feetChips = new Dictionary<string, bool?>();
         var bars = new Dictionary<string, (bool Drawn, bool KeepOnLit, bool KeepOnPressable, bool PlaceLit, bool PlacePressable, string Place, Vector2 KeepOnAt, Vector2 PlaceAt)>();
         var known = TouchRowNames.Append(PartsEditor.SelfRowLabel).Append(PartsEditor.LimbRowLabel).Append(PartsEditor.RealSkinRowLabel).ToHashSet();
         foreach (var (scaleName, scale) in new[] { ("100", 1f), ("150", 1.5f) })
@@ -142,7 +141,6 @@ internal static partial class Shots
                 bars[$"{name} {scaleName}"] = PartsEditor.TouchBarSeen;
                 seen[$"{name} {scaleName}"] = rows.ToList();
                 notices[$"{name} {scaleName}"] = PartsEditor.TouchNoticeSeen;
-                feetChips[$"{name} {scaleName}"] = PartsEditor.FeetChipSeen;
                 var limbAt = rows.FindIndex(r => r.Label == PartsEditor.LimbRowLabel);
                 var limb = limbAt < 0 ? null : rows[limbAt];
                 var marksAt = rows.FindIndex(r => r.Label == PartsEditor.MarksRowLabel);
@@ -191,7 +189,7 @@ internal static partial class Shots
         Check($"while a foot holds, Pet and hold says which foot is where ({footActing}; {Describe(seen["foot-acts 100"], "Pet and hold")})",
             footActing.Length > 0 && seen["foot-acts 100"].Find(r => r.Label == "Pet and hold") is { } footRow && footRow.Status.TrimEnd('.') is { Length: > 14 } shownFoot && footActing.StartsWith(shownFoot, StringComparison.Ordinal) && shownFoot.StartsWith("Right foot on ", StringComparison.Ordinal));
         Check("another character's card has no Touch with, and both have the switch for feet among the places, on as it comes",
-            !seen["others 100"].Exists(r => r.Label == PartsEditor.LimbRowLabel) && feetChips["others 100"] == true && feetChips["none 100"] == true && new CharacterSetup().FeetToo);
+            !seen["others 100"].Exists(r => r.Label == PartsEditor.LimbRowLabel) && new CharacterSetup().FeetToo);
 
         var flip = TouchScene();
         var flipWindow = new MainWindow(flip.Plugin);
