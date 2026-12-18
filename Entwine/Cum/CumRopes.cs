@@ -3,12 +3,8 @@ using System.Numerics;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// Ropes: points tied one after another at a spacing. A shot's points come out of the tip one right after another and fly; the first to touch skin is pinned
-/// there and the rest lay themselves down one by one where they touch, what is past an edge hangs (and drops off its end), what reaches the floor lies there.
-/// A drip hangs from a tip or an opening, a bead growing at its end until it snaps off. A pull-out rope runs from an opening to the tip that left it, sagging
-/// and thinning until it snaps; a tip that leaves too fast for it to be seen tears it off, and what is left hangs from the opening a moment. Each rope is drawn on one or two of a stand-in's tubes, its points smoothed onto the tube's eight rings.
-/// </summary>
+/// <summary> Cum ropes: rows of points that fly, stick to skin, hang over edges and lie on the floor.
+/// Also drips that hang from a tip, and ropes that stretch and snap on pull-out. </summary>
 internal sealed partial class CumSim
 {
     public const int MostRopes = CumSlots.Looks * CumSlots.StandIns * CumSlots.TubesEach;
@@ -29,10 +25,8 @@ internal sealed partial class CumSim
     /// <summary> A pull-out rope snaps this far apart at the most, or after this long. </summary>
     public const float PullLeast = 0.06f, PullMost = 0.14f, PullLongest = 2.5f;
 
-    /// <summary>
-    /// A pull-out rope holds the tip at least this long (s, picked between the two), stretching past its snapping length with it up to
-    /// <see cref="PullStretch"/> (m); a tip further off sooner tears it off, and the opening's half hangs on until that time and <see cref="PullHangs"/> more.
-    /// </summary>
+    /// <summary> How long a pull-out rope holds at least (s), how far it stretches (m),
+    /// and how long its torn half still hangs from the opening (s). </summary>
     public const float PullHoldLeast = 0.4f, PullHoldMost = 0.7f, PullStretch = 0.25f, PullHangs = 0.35f;
 
     /// <summary> A torn pull-out rope draws back this fast (m/s) to hang this long between its points (m). </summary>
@@ -460,11 +454,8 @@ internal sealed partial class CumSim
     /// <summary> A free point of a drip or pull-out rope is looked at again once it moved this far (m) since it was last: a slow creep adds up to it. </summary>
     public const float KeepOutEvery = 0.0005f;
 
-    /// <summary>
-    /// A drip's or pull-out rope's free points meeting skin are kept on top of it, to slide down it or hang over it, not through a thigh. A point is looked at
-    /// over all the way it went since it was last, once that is <see cref="KeepOutEvery"/> (a body's skin is posed whole for it), so a drip hanging for half
-    /// a minute costs little.
-    /// </summary>
+    /// <summary> Keeps the loose points of a drip or pull-out rope on top of the skin, not through it.
+    /// Checked only after a point has moved far enough, because posing the skin is slow. </summary>
     private void KeepOut(int r)
     {
         ref var rope = ref ropes[r];
@@ -502,10 +493,8 @@ internal sealed partial class CumSim
         }
     }
 
-    /// <summary>
-    /// Each point pulled back to the spacing from the ones beside it, and kept from folding back on itself (every other point at least <see cref="Unfold"/>
-    /// spacings apart), so a rope bends but never zigzags; points down or held do not move.
-    /// </summary>
+    /// <summary> Pulls each point back to its distance from its neighbours and stops the rope folding onto itself.
+    /// Points that are down or held do not move. </summary>
     private void Tie(int r)
     {
         ref var rope = ref ropes[r];
@@ -667,10 +656,8 @@ internal sealed partial class CumSim
         (p.At, p.Prev, p.Normal) = (want, want, Vector3.UnitY);
     }
 
-    /// <summary>
-    /// Where a point lands on a plane (facing <paramref name="n"/>, at <paramref name="height"/> along it) so the rope keeps its spacing: at the spacing from a
-    /// neighbour already down (from both, where both are), and no further from one down further along than the free points between can reach.
-    /// </summary>
+    /// <summary> Where a point lands so the rope keeps its spacing to neighbours that are already down.
+    /// It never goes further than the rope between them can reach. </summary>
     private Vector3 KeepSpacing(int r, int i, Vector3 want, Vector3 n, float height)
     {
         want += n * (height - Vector3.Dot(want, n));
@@ -688,9 +675,8 @@ internal sealed partial class CumSim
         if (after >= 0)
             (c1, r1) = Circle(points[first + after].At, gapsAfter * spacing * Slack(gapsAfter), n, height);
 
-        // One gap away: on that circle. Down on one side only: on that side's circle too, about a whole stretch of rope away, so the points still in the
-        // air between have room to lie down in a line (a point that lands at its real hit near the front, with free points between, folds them into a
-        // loop). Further on both sides: within both.
+        // One gap away: exactly on that circle. Further away on both sides: inside both circles.
+        // Down on one side only: about a whole stretch away, so the points between do not fold into a loop.
         var exact0 = before >= 0 && gapsBefore == 1;
         var exact1 = after >= 0 && gapsAfter == 1;
         if (exact0 && exact1)
@@ -719,12 +705,8 @@ internal sealed partial class CumSim
         return want;
     }
 
-    /// <summary>
-    /// The way a rope lying down goes on past point <paramref name="j"/> toward point <paramref name="i"/>: on along the rope as it lies, back toward the
-    /// shooter along the skin (the more, the more glancing the shot), downhill as much as the skin is steep, and toward where point i really hit only as much
-    /// as that is a stretch of rope away (<paramref name="reach"/>): a shot's points fly much the same way and hit near the front, which would lay the rope
-    /// back over itself. It turns at most <see cref="LayTurn"/> from the way the rope lies, so it bends but never folds into a hairpin or a loop.
-    /// </summary>
+    /// <summary> The direction a rope keeps lying in: along itself, downhill, and a little toward where the next point hit.
+    /// It turns by at most LayTurn, so it bends but never folds back. </summary>
     private Vector3 LayWay(int r, int i, int j, Vector3 n, Vector3 toward, float reach)
     {
         var first = r * RopePoints;
@@ -760,10 +742,8 @@ internal sealed partial class CumSim
     /// <summary> How much of the whole stretch of rope between two points already down a point may be laid at, with this many gaps between. </summary>
     private static float Slack(int gaps) => gaps >= 3 ? 0.88f : gaps == 2 ? 0.95f : 1f;
 
-    /// <summary>
-    /// Brought no further from a point already down on either side than the rope between can reach (laid on one skin plane and lifted onto another, it may
-    /// be); false where both cannot be met (it is not to be pinned then).
-    /// </summary>
+    /// <summary> Pulls a point back to within reach of its neighbours that are already down.
+    /// False when it cannot reach both; then it must not be pinned. </summary>
     private bool InReach(int r, int i, ref Vector3 want)
     {
         var first = r * RopePoints;
@@ -1001,10 +981,8 @@ internal sealed partial class CumSim
         NextDrip(ref rope, cycle, cycle * 1.6f);
     }
 
-    /// <summary>
-    /// A pull-out rope sags and thins as its ends part; it snaps a little way off once it has held a moment, or after a while. Stretched further before then
-    /// it sags more and thins more; past <see cref="PullStretch"/> it tears off the tip, and the opening's half draws back and hangs a moment.
-    /// </summary>
+    /// <summary> A pull-out rope sags and thins as the two ends part, then snaps.
+    /// Stretched too far it tears off the tip, and the rest hangs from the opening for a moment. </summary>
     private void SettlePull(int r, float dt)
     {
         ref var rope = ref ropes[r];
@@ -1066,10 +1044,8 @@ internal sealed partial class CumSim
         Tear(r);
     }
 
-    /// <summary>
-    /// Torn off the tip: what is left is never longer than <see cref="PullStretch"/>, each free point laid back within its reach of the opening (it does
-    /// not fly back from where the tip went) and still.
-    /// </summary>
+    /// <summary> The rope tore off the tip: shorten what is left to at most PullStretch and stop it moving,
+    /// so it does not fly back. </summary>
     private void Tear(int r)
     {
         ref var rope = ref ropes[r];

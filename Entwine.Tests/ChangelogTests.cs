@@ -19,7 +19,51 @@ internal static class ChangelogTests
     {
         TheFile(t);
         WhenItShows(t);
+        WithoutAdultContent(t);
         ThePeople(t);
+    }
+
+    /// <summary> Words that only belong in what adult content shows. </summary>
+    private static readonly Regex AdultWords = new(
+        @"\b(cum|penis|vagina|anus|plugs?|sockets?|climax|intimate|moans?|toys?|nsfw|sex|crotch|balls|build-up|bulges?|mouth|strap|gags?|thrust|ahegao)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary> With adult content off the window shows the plain tagline and only the sections not marked adult, and says how many points it hid. </summary>
+    private static void WithoutAdultContent(T t)
+    {
+        var all = Changelog.Versions;
+        var adultSections = all.Sum(version => (version.Sections ?? []).Count(section => section.Adult));
+        t.Check($"changelog, adult off: the built-in file marks its adult sections ({adultSections} of {all.Sum(version => (version.Sections ?? []).Count)})", adultSections > 0);
+
+        foreach (var version in all)
+        {
+            var name = $"changelog {version.Number}, adult off";
+            var tagline = version.TaglineFor(false);
+            var shown = (version.Sections ?? []).Where(section => !section.Adult).SelectMany(section => section.Items.Append(section.Title)).Append(tagline).Append(version.Message ?? string.Empty).ToList();
+            var slips = shown.Where(text => AdultWords.IsMatch(text)).Select(text => AdultWords.Match(text).Value).Distinct().ToList();
+            t.Check($"{name}: nothing it shows is for adults only{(slips.Count == 0 ? string.Empty : $" (it says {string.Join(", ", slips)}: mark that section \"adult\": true, or give the version a \"safeTagline\")")}", slips.Count == 0);
+            t.Check($"{name}: it counts the points it hides ({version.AdultCount()})",
+                version.AdultCount() == (version.Sections ?? []).Where(section => section.Adult).Sum(section => section.Items.Count));
+
+            var safe = version.SafeTagline ?? string.Empty;
+            if (safe.Length == 0)
+                continue;
+
+            t.Check($"{name}: its plain tagline fits on one line ({safe.Length} letters, at most {LongestTagline})", safe.Length <= LongestTagline && safe == safe.Trim() && !safe.Contains('\n'));
+            t.Check($"{name}: its plain tagline is plain letters and differs from the tagline", safe.All(letter => letter is >= ' ' and <= '~') && safe != version.Tagline);
+            t.Check($"{name}: with adult content on, the full tagline shows", version.TaglineFor(true) == version.Tagline);
+        }
+
+        var read = Changelog.Parse("""
+            { "versions": [
+                { "number": "0.2.0.0", "date": "March 1st 2027", "tagline": "Cum and hugs", "safeTagline": "Hugs",
+                  "sections": [ { "title": "Hugs", "items": [ "a" ] }, { "title": "Cum", "adult": true, "items": [ "b", "c" ] } ] },
+                { "number": "0.1.0.0", "date": "March 1st 2027", "tagline": "Hugs", "sections": [ { "title": "Hugs", "items": [ "a" ] } ] } ] }
+            """);
+        t.Check("changelog: an adult section and a plain tagline are read; without them nothing is hidden",
+            read.Count == 2 && read[0].Sections![1].Adult && !read[0].Sections![0].Adult && read[0].AdultCount() == 2
+            && read[0].TaglineFor(false) == "Hugs" && read[0].TaglineFor(true) == "Cum and hugs"
+            && read[1].AdultCount() == 0 && read[1].SafeTagline == null && read[1].TaglineFor(false) == "Hugs");
     }
 
     /// <summary> The Contributors tab: the list built into the plugin, and what is kept of a list that is not clean. </summary>
@@ -154,17 +198,31 @@ internal static class ChangelogTests
         t.Check("changelog: a version is not newer than itself", !Changelog.IsNewer("0.4.0.0", "0.4.0.0"));
         t.Check("changelog: something that is no version is neither newer nor older", !Changelog.IsNewer("", "0.4.0.0") && !Changelog.IsNewer("0.4.0.0", "") && !Changelog.IsNewer("0.4.0.0", null));
 
-        t.Check("changelog: updated by one version: due, one is new", Changelog.Due(all, "0.3.1.0", "0.4.0.0") && Changelog.Unseen(all, "0.3.1.0") == 1);
-        t.Check("changelog: skipped two versions: due, three are new", Changelog.Due(all, "0.2.0.0", "0.4.0.0") && Changelog.Unseen(all, "0.2.0.0") == 3);
+        t.Check("changelog: updated by one version: due, one is new", Changelog.Due(all, "0.3.1.0", "0.4.0.0", adult: true) && Changelog.Unseen(all, "0.3.1.0") == 1);
+        t.Check("changelog: skipped two versions: due, three are new", Changelog.Due(all, "0.2.0.0", "0.4.0.0", adult: true) && Changelog.Unseen(all, "0.2.0.0") == 3);
         t.Check("changelog: last looked at a version that is not in the list: the ones after it are new", Changelog.Unseen(all, "0.3.0.5") == 2);
 
-        t.Check("changelog: seen already: not due", !Changelog.Due(all, "0.4.0.0", "0.4.0.0"));
-        t.Check("changelog: an older version put back: not due", !Changelog.Due(all, "0.4.0.0", "0.3.1.0"));
+        t.Check("changelog: seen already: not due", !Changelog.Due(all, "0.4.0.0", "0.4.0.0", adult: true));
+        t.Check("changelog: an older version put back: not due", !Changelog.Due(all, "0.4.0.0", "0.3.1.0", adult: true));
 
-        t.Check("changelog: last seen not known: due, the newest is new", Changelog.Due(all, "", "0.4.0.0") && Changelog.Unseen(all, "") == 1 && Changelog.Unseen(all, null) == 1);
+        t.Check("changelog: last seen not known: due, the newest is new", Changelog.Due(all, "", "0.4.0.0", adult: true) && Changelog.Unseen(all, "") == 1 && Changelog.Unseen(all, null) == 1);
 
-        t.Check("changelog: a newer plugin than the list knows of, all of it seen: not due", !Changelog.Due(all, "0.4.0.0", "0.5.0.0"));
-        t.Check("changelog: an empty list: not due", !Changelog.Due([], "", "0.4.0.0") && Changelog.Unseen([], "0.1.0.0") == 0);
-        t.Check("changelog: the running version not known: not due", !Changelog.Due(all, "0.3.0.0", ""));
+        t.Check("changelog: a newer plugin than the list knows of, all of it seen: not due", !Changelog.Due(all, "0.4.0.0", "0.5.0.0", adult: true));
+        t.Check("changelog: an empty list: not due", !Changelog.Due([], "", "0.4.0.0", adult: true) && Changelog.Unseen([], "0.1.0.0") == 0);
+        t.Check("changelog: the running version not known: not due", !Changelog.Due(all, "0.3.0.0", "", adult: true));
+
+        var adultOnly = Changelog.Parse("""
+            { "versions": [
+                { "number": "0.6.0.0", "date": "March 5th 2027", "tagline": "Cum", "sections": [ { "title": "Cum", "adult": true, "items": [ "a" ] } ] },
+                { "number": "0.5.0.0", "date": "March 4th 2027", "tagline": "Hugs", "sections": [ { "title": "Hugs", "items": [ "a" ] }, { "title": "Cum", "adult": true, "items": [ "b" ] } ] },
+                { "number": "0.4.1.0", "date": "March 3rd 2027", "tagline": "Fix", "message": "One thing." },
+                { "number": "0.4.0.0", "date": "March 3rd 2027", "tagline": "Four", "sections": [ { "title": "A", "items": [ "a" ] } ] } ] }
+            """);
+        t.Check("changelog, adult off: only an adult version is new: not due, with adult content on it is",
+            !Changelog.Due(adultOnly, "0.5.0.0", "0.6.0.0", adult: false) && Changelog.Due(adultOnly, "0.5.0.0", "0.6.0.0", adult: true));
+        t.Check("changelog, adult off: an adult version and one with something plain are new: due",
+            Changelog.Due(adultOnly, "0.4.1.0", "0.6.0.0", adult: false) && Changelog.Due(adultOnly, "0.4.0.0", "0.6.0.0", adult: false));
+        t.Check("changelog, adult off: a version with a message counts", Changelog.Due(adultOnly, "0.4.0.0", "0.4.1.0", adult: false));
+        t.Check("changelog, adult off: last seen not known and the newest is only for adults: not due", !Changelog.Due(adultOnly, "", "0.6.0.0", adult: false));
     }
 }

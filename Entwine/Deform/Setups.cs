@@ -109,7 +109,14 @@ public class Reaction
 public class PlugSetup
 {
     public string Name { get; set; } = "Plug";
+
+    /// <summary> In use: switched on, and allowed by the character's role. Only <see cref="PartTemplates"/> writes it; the link engine and pairs read it. </summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary> Switched on by the player while the role leaves it out, so it comes back with a role that takes it in; null when it is just as <see cref="Enabled"/> says (see <see cref="PartTemplates.ApplyRole"/>). </summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Wanted { get; set; }
 
     /// <summary> Which ready-made part this is, or empty for one the user put together. </summary>
     public string Template { get; set; } = string.Empty;
@@ -189,7 +196,14 @@ public class SpotSetup
 public class SocketSetup
 {
     public string Name { get; set; } = "Socket";
+
+    /// <inheritdoc cref="PlugSetup.Enabled"/>
     public bool Enabled { get; set; } = true;
+
+    /// <inheritdoc cref="PlugSetup.Wanted"/>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Wanted { get; set; }
 
     /// <summary> Which ready-made part this is, or empty for one the user put together. </summary>
     public string Template { get; set; } = string.Empty;
@@ -349,8 +363,15 @@ public class CharacterSetup
     /// <summary> Whoever sent this setup has adult content on. </summary>
     public bool Adult { get; set; } = true;
 
-    /// <summary> This character hugs, and may be hugged, by somebody who has hugs on too. </summary>
+    /// <summary> This character hugs, and may be hugged, by somebody who has hugs on too. On in every new setup (<see cref="CreateOpen"/>), as holding hands is; a saved setup keeps what it had. </summary>
     public bool Hugs { get; set; }
+
+    /// <summary> What this character does in play for adults; the parts it leaves out stay off (see <see cref="PartTemplates.ApplyRole"/>). Goes to pairs only with adult content on. </summary>
+    public PlayRole Role { get; set; } = PlayRole.Unset;
+
+    /// <summary> The role was worked out from the parts of a setup from before roles, and the player has not looked at it yet. Stays on this computer. </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool RoleGuessed { get; set; }
 
     /// <summary> This character's hands take hold of other hands that come close. </summary>
     public bool Holding { get; set; } = true;
@@ -422,11 +443,14 @@ public class CharacterSetup
     [Newtonsoft.Json.JsonIgnore]
     public CumShare? Cum { get; set; }
 
-    /// <summary> A setup that fits any body built on the IVCS skeleton. </summary>
+    /// <summary> A setup that fits any body built on the IVCS skeleton: what every new character starts with, hugs, the mouth and the tongue on. </summary>
     public static CharacterSetup CreateOpen(string name)
     {
         var setup = CreateDefault(name);
         PartTemplates.AllowEverywhere(setup);
+        setup.Hugs = true;
+        PartTemplates.SetMouthTakes(setup, true);
+        PartTemplates.SetTongueGives(setup, true);
         return setup;
     }
 
@@ -481,6 +505,8 @@ public class CharacterSetup
 
         if (!Enum.IsDefined(HugArms))
             HugArms = HugArms.Automatic;
+        if (!Enum.IsDefined(Role))
+            Role = PlayRole.Unset;
 
         Give = Range(Give, 0f, 1.5f, 1f);
         ReactStrength = Range(ReactStrength, 0f, MaxReactStrength, 1f);
@@ -571,6 +597,8 @@ public class CharacterSetup
                     reaction.Shape = ReactionShape.Ramp;
             }
         }
+
+        PartTemplates.ApplyRole(this);
     }
 
     /// <summary> A part keeps its template name only if that template exists and is of the right kind. </summary>

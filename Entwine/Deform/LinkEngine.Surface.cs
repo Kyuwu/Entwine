@@ -266,7 +266,7 @@ internal sealed partial class LinkEngine
             foreach (var spot in member.Spots)
             {
                 spot.ProfileShare = 0f;
-                if (!KeepToOuterSkin || editor == null || !spot.Found || spot.Profile is not { } profile || !spot.Facts.OnChest || !(spot.Dome > 0f))
+                if (!KeepToOuterSkin || editor == null || !spot.Found || spot.Profile == null || !spot.Facts.OnChest || !(spot.Dome > 0f))
                     continue;
 
                 var (off, turn) = (Vector3.Zero, Quaternion.Identity);
@@ -378,10 +378,8 @@ internal sealed partial class LinkEngine
         return true;
     }
 
-    /// <summary>
-    /// What an arm keeps out of this frame (see <see cref="ArmRoom"/>): its own body's measured chests and those of the body it touches, and the real skin
-    /// of that body and of its own, the arms of both left out.
-    /// </summary>
+    /// <summary> What an arm must stay out of this frame: both bodies' chests and real skin.
+    /// The arms of both bodies are left out. </summary>
     private ArmRoom RoomFor(HandState hand, Member? other, SpotState? touched)
     {
         var room = default(ArmRoom);

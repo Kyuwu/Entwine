@@ -16,7 +16,7 @@ internal sealed class ArmGauge
     public readonly Member Who;
     public readonly string Side;
     public readonly string Label;
-    private readonly Quaternion upperMade, lowerMade, handMade, twistMade;
+    private readonly Quaternion upperMade, lowerMade, twistMade;
     private readonly Vector3 alongMade;
 
     public readonly List<float> Wrist = new(), WristAnim = new(), Forearm = new(), ForearmAnim = new(), TwistBone = new(), Upper = new();
@@ -34,7 +34,6 @@ internal sealed class ArmGauge
         (Body, Who, Side, Label) = (body, who, side, label);
         upperMade = body.Rest($"j_ude_a_{side}").Rot;
         lowerMade = body.Rest($"j_ude_b_{side}").Rot;
-        handMade = body.Rest($"j_te_{side}").Rot;
         twistMade = body.Rest($"n_hte_{side}").Rot;
         alongMade = Vector3.Normalize(body.Rest($"j_te_{side}").Pos - body.Rest($"j_ude_b_{side}").Pos);
     }

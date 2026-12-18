@@ -58,11 +58,12 @@ internal static partial class PairingChecks
 
         var began = two.Until(() => a.Active && m.Active && a.InStep && m.InStep, 8000);
         two.Live(800);
-        Check("sockets, two plugins: Mira bent over in front of Aria: the mode is on on both, the plug in the vagina on both screens; Aria's menu has the row, Mira's names the vagina",
+        Check($"sockets, two plugins: Mira bent over in front of Aria: the mode is on on both, the plug in the vagina on both screens; both menus have the row with the vagina lit, both in reach on Mira's screen too; the role lines say who gives (\"{a.RoleLine}\", \"{m.RoleLine}\")",
             ready && began && In(two.AriaHers, two.AriaMira, PartTemplates.Vagina) && In(two.MiraAria, two.MiraHers, PartTemplates.Vagina)
-            && a is { ShowSockets: true, SocketIn: 0, MayPickSocket: true } && m is { ShowSockets: false, SocketUsed: "Vagina", MayPickSocket: false });
+            && a is { ShowSockets: true, SocketIn: 0, MayPickSocket: true } && m is { ShowSockets: true, SocketIn: 0, SocketUsed: "Vagina", MayPickSocket: true }
+            && m.SocketReach[0] && m.SocketReach[1] && a.RoleLine == "You give · Mira receives" && m.RoleLine == "Aria gives · you receive");
 
-        var screen = new Screen(744, 446, fonts);
+        var screen = new Screen(744, 476, fonts);
         var menus = new[]
         {
             new IntimateWindow(a, () => true) { WindowName = "Entwine intimate###sockets-aria" },
@@ -114,19 +115,38 @@ internal static partial class PairingChecks
         a.PickSocket?.Invoke(1);
         FileLog.Heard -= Hear;
         var watch = Stopwatch.StartNew();
-        var herScreen = two.Until(() => In(two.AriaHers, two.AriaMira, PartTemplates.Anus), 4000) ? watch.ElapsedMilliseconds : -1;
-        var miraScreen = two.Until(() => In(two.MiraAria, two.MiraHers, PartTemplates.Anus), 4000) ? watch.ElapsedMilliseconds : -1;
+        var miraTold = false;
+        bool MiraTold()
+        {
+            miraTold |= m.SocketNote == "Aria picked anus.";
+            return false;
+        }
+
+        var herScreen = two.Until(() => MiraTold() || In(two.AriaHers, two.AriaMira, PartTemplates.Anus), 4000) ? watch.ElapsedMilliseconds : -1;
+        var miraScreen = two.Until(() => MiraTold() || In(two.MiraAria, two.MiraHers, PartTemplates.Anus), 4000) ? watch.ElapsedMilliseconds : -1;
         two.Until(() => m.SocketUsed == "Anus" && a.SocketIn == 1, 2000);
         two.Live(600);
-        Check($"sockets, two plugins: Aria picks the anus: on her screen her plug is in it {herScreen} ms later, and on Mira's screen too, {miraScreen} ms later; Mira's menu names it, and the log says so",
-            herScreen is > 900 and < 2500 && miraScreen is > 900 and < 3500 && a is { SocketPicked: 1, SocketIn: 1 } && m.SocketUsed == "Anus"
+        Check($"sockets, two plugins: Aria picks the anus: on her screen her plug is in it {herScreen} ms later, and on Mira's screen too, {miraScreen} ms later; Mira's menu lights it and said \"Aria picked anus.\" ({miraTold}), and the log says so",
+            herScreen is > 900 and < 2500 && miraScreen is > 900 and < 3500 && a is { SocketPicked: 1, SocketIn: 1 } && m is { SocketUsed: "Anus", SocketPicked: 1 } && miraTold
             && logged == 1 && In(two.AriaHers, two.AriaMira, PartTemplates.Anus) && In(two.MiraAria, two.MiraHers, PartTemplates.Anus));
         Picture("intimate-pair-sockets-2-anus");
 
+        var ariaTold = false;
+        bool AriaTold()
+        {
+            ariaTold |= a.SocketNote == "Mira picked vagina.";
+            return false;
+        }
+
+        watch.Restart();
         m.PickSocket?.Invoke(0);
-        two.Live(1500);
-        Check("sockets, two plugins: a press on Mira's side does nothing: still in the anus on both screens",
-            In(two.AriaHers, two.AriaMira, PartTemplates.Anus) && In(two.MiraAria, two.MiraHers, PartTemplates.Anus) && theirs.State.Socket.Pick == SocketPick.Anus);
+        var backHere = two.Until(() => AriaTold() || In(two.MiraAria, two.MiraHers, PartTemplates.Vagina), 4000) ? watch.ElapsedMilliseconds : -1;
+        var backThere = two.Until(() => AriaTold() || In(two.AriaHers, two.AriaMira, PartTemplates.Vagina), 4000) ? watch.ElapsedMilliseconds : -1;
+        two.Live(400);
+        Check($"sockets, two plugins: Mira, the one entered, picks the vagina: on her screen Aria's plug is back in it {backHere} ms later, on Aria's {backThere} ms later; Aria's menu said \"Mira picked vagina.\" ({ariaTold}), and both have the same pick",
+            backHere is > 0 and < 3500 && backThere is > 0 and < 3500 && ariaTold && In(two.AriaHers, two.AriaMira, PartTemplates.Vagina) && In(two.MiraAria, two.MiraHers, PartTemplates.Vagina)
+            && theirs.State.Socket.Pick == SocketPick.Vagina && hers.State.Socket.Pick == SocketPick.Vagina && theirs.State.Socket.Rev == hers.State.Socket.Rev);
+        Picture("intimate-pair-sockets-2b-mira-picks");
 
         aria.Config.AdultContent = false;
         two.Live(1500);
@@ -205,8 +225,9 @@ internal static partial class PairingChecks
 
         var began = two.Until(() => a.Active && m.Active && a.InStep && m.InStep, 8000);
         two.Live(800);
-        Check($"sockets, a partner on 0.20.1.1: the pace is shared ({a.InStep}, {m.InStep}); Aria's menu has the row and says under it \"{IntimateWindow.SocketsHereOnlyWords}\" ({a.SocketsHereOnly}); Mira's says nothing of it",
-            ready && began && a is { ShowSockets: true, SocketsHereOnly: true, MayPickSocket: true } && !m.SocketsHereOnly && In(two.MiraAria, two.MiraHers, PartTemplates.Vagina));
+        // Both read the one mailbox, so each screen hears the other as 0.20.1.1.
+        Check($"sockets, a partner on 0.20.1.1: the pace is shared ({a.InStep}, {m.InStep}); Aria's menu has the row and says under it \"{IntimateWindow.SocketsHereOnlyWords}\" ({a.SocketsHereOnly}); Mira, the one entered, has the row too and the same line ({m.SocketsHereOnly})",
+            ready && began && a is { ShowSockets: true, SocketsHereOnly: true, MayPickSocket: true } && m is { ShowSockets: true, SocketsHereOnly: true, MayPickSocket: true } && In(two.MiraAria, two.MiraHers, PartTemplates.Vagina));
 
         a.PickSocket?.Invoke(1);
         var herScreen = two.Until(() => In(two.AriaHers, two.AriaMira, PartTemplates.Anus), 4000);
@@ -214,7 +235,7 @@ internal static partial class PairingChecks
         Check("sockets, a partner on 0.20.1.1: Aria picks the anus: her plug goes over on her screen, on Mira's it stays in the vagina, and Aria's menu still says it is only on her screen",
             herScreen && In(two.MiraAria, two.MiraHers, PartTemplates.Vagina) && mira.Plugin.Intimate.State.Socket.Pick == SocketPick.None && a.SocketsHereOnly && a.InStep);
 
-        var screen = new Screen(380, 476, fonts);
+        var screen = new Screen(380, 506, fonts);
         var menu = new IntimateWindow(a, () => true) { WindowName = "Entwine intimate###sockets-older" };
         Theme.PushIconFont = () =>
         {

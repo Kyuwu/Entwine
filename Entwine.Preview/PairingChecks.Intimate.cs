@@ -243,6 +243,7 @@ internal static partial class PairingChecks
         {
             IntimateScenario(output, fonts);
             IntimateUnseen();
+            IntimateWalkOff();
             IntimateSocketsScenario(output, fonts);
             IntimateSocketsOlderScenario(output, fonts);
         }
@@ -288,6 +289,65 @@ internal static partial class PairingChecks
         var after = watch.ElapsedMilliseconds;
         Check($"intimate, interface hidden: Climax by its key builds up and comes with nothing drawn ({after} ms after the key, pace {from} to {hers.State.Flow.Step}; began {began}, asked {asked}, came {came})",
             began && asked && came && after is > 1200 and < 6000 && hers.State.Flow.Step > from && two.Said("intimate mode: Climax at the end of the build-up") == 1);
+    }
+
+    /// <summary> Aria walks off with the plug still in: each screen sees her walk from where its own game has her, and each gives the speeds back for that reason. </summary>
+    private static void IntimateWalkOff()
+    {
+        using var two = new Lovers();
+        var (aria, mira) = (two.Aria, two.Mira);
+        var (hers, theirs) = (aria.Plugin.Intimate, mira.Plugin.Intimate);
+        FakeGame? running = null;
+        var said = new List<(FakeGame Game, string Line)>();
+        void Heard(string line)
+        {
+            if (running != null && line.StartsWith("animation speed: ", StringComparison.Ordinal))
+            {
+                lock (said)
+                    said.Add((running, line));
+            }
+        }
+
+        string First(FakeGame game, string start)
+        {
+            lock (said)
+                return said.FirstOrDefault(s => ReferenceEquals(s.Game, game) && s.Line.StartsWith(start, StringComparison.Ordinal)).Line ?? string.Empty;
+        }
+
+        var (walking, back) = (false, 0f);
+        two.BeforeFrame = game =>
+        {
+            running = game;
+            if (!walking || !ReferenceEquals(game, two.Aria))
+                return;
+
+            back += Entwine.Companions.Steering.WalkSpeed / 60f;
+            two.AriaHers.Character.Place(new Vector3(0f, 0f, -back), 0f, 1f);
+            two.MiraAria.Character.Place(new Vector3(0f, 0f, -back), 0f, 1f);
+        };
+
+        FileLog.Heard += Heard;
+        try
+        {
+            two.Live(300);
+            var paired = aria.Pairing.StartPairing() & mira.Pairing.StartPairing()
+                && two.Until(() => two.AriaMira.Member.Source == SetupSource.Pair && two.MiraAria.Member.Source == SetupSource.Pair, 8000);
+            two.Live(600);
+            two.Together();
+            var began = paired && two.Until(() => hers.State.Active && theirs.State.Active, 6000);
+            two.Live(500);
+
+            const string given = "animation speed: given back";
+            walking = true;
+            var both = two.Until(() => First(aria, given).Length > 0 && First(mira, given).Length > 0, 3000);
+            var (onAria, onMira) = (First(aria, given), First(mira, given));
+            Check($"intimate, two plugins: Aria walks off with the plug in, and both screens give the speeds back as she walks (\"{onAria}\" on hers, \"{onMira}\" on Mira's, {back:F2} m off), intimate mode still on",
+                began && both && onAria == "animation speed: given back: walking" && onMira == "animation speed: given back: walking" && hers.State.Active && theirs.State.Active);
+        }
+        finally
+        {
+            FileLog.Heard -= Heard;
+        }
     }
 
     private static void IntimateScenario(string output, string fonts)

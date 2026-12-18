@@ -30,7 +30,7 @@ internal sealed partial class PartsEditor
         for (var i = 0; adult && i < plugs.Count; i++)
         {
             ImGui.PushID($"plug{i}");
-            if (DrawPlug(plugs[i], sceneMember, bones, i))
+            if (DrawPlug(setup, plugs[i], sceneMember, bones, i))
             {
                 var next = new List<PlugSetup>(plugs);
                 next.RemoveAt(i);
@@ -47,7 +47,7 @@ internal sealed partial class PartsEditor
         for (var i = 0; adult && i < sockets.Count; i++)
         {
             ImGui.PushID($"socket{i}");
-            if (DrawSocket(sockets[i], sceneMember, bones, i))
+            if (DrawSocket(setup, sockets[i], sceneMember, bones, i))
             {
                 var next = new List<SocketSetup>(sockets);
                 next.RemoveAt(i);
@@ -83,7 +83,9 @@ internal sealed partial class PartsEditor
             ImGui.BeginDisabled((setup.Plugs?.Count ?? 0) >= MaxPlugs);
             if (Ui.Button("Add a plug", FontAwesomeIcon.Plus))
             {
-                setup.Plugs = new List<PlugSetup>(setup.Plugs ?? []) { new() { Name = "New plug", Bones = string.Empty } };
+                var made = new PlugSetup { Name = "New plug", Bones = string.Empty };
+                setup.Plugs = new List<PlugSetup>(setup.Plugs ?? []) { made };
+                PartTemplates.Switch(setup, made, true);
                 Config.Save();
             }
 
@@ -92,7 +94,9 @@ internal sealed partial class PartsEditor
             ImGui.BeginDisabled((setup.Sockets?.Count ?? 0) >= MaxSockets);
             if (Ui.Button("Add a socket", FontAwesomeIcon.Plus))
             {
-                setup.Sockets = new List<SocketSetup>(setup.Sockets ?? []) { new() { Name = "New socket", Reactions = [] } };
+                var made = new SocketSetup { Name = "New socket", Reactions = [] };
+                setup.Sockets = new List<SocketSetup>(setup.Sockets ?? []) { made };
+                PartTemplates.Switch(setup, made, true);
                 Config.Save();
             }
 
@@ -131,14 +135,14 @@ internal sealed partial class PartsEditor
     }
 
     /// <summary> One plug. </summary>
-    private bool DrawPlug(PlugSetup plug, SceneMember? sceneMember, Func<List<string>> bones, int index)
+    private bool DrawPlug(CharacterSetup setup, PlugSetup plug, SceneMember? sceneMember, Func<List<string>> bones, int index)
     {
         if (!ImGui.CollapsingHeader($"Plug: {plug.Name}###header"))
             return false;
 
         var remove = false;
         ImGui.Indent();
-        OnAndName(plug.Enabled, v => plug.Enabled = v, plug.Name, v => plug.Name = v);
+        OnAndName(plug.Enabled, v => PartTemplates.Switch(setup, plug, v), plug.Name, v => plug.Name = v);
 
         var chain = plug.Bones;
         ImGui.SetNextItemWidth(-110f * S);
@@ -186,14 +190,14 @@ internal sealed partial class PartsEditor
     }
 
     /// <summary> One socket. </summary>
-    private bool DrawSocket(SocketSetup socket, SceneMember? sceneMember, Func<List<string>> bones, int index)
+    private bool DrawSocket(CharacterSetup setup, SocketSetup socket, SceneMember? sceneMember, Func<List<string>> bones, int index)
     {
         if (!ImGui.CollapsingHeader($"Socket: {socket.Name}###header"))
             return false;
 
         var remove = false;
         ImGui.Indent();
-        OnAndName(socket.Enabled, v => socket.Enabled = v, socket.Name, v => socket.Name = v);
+        OnAndName(socket.Enabled, v => PartTemplates.Switch(setup, socket, v), socket.Name, v => socket.Name = v);
         BoneField("Bone", socket.Bone, v => socket.Bone = v, bones, null);
 
         if (sceneMember != null && Config.Enabled && socket.Enabled && index < sceneMember.Runtime.Sockets.Count && ReferenceEquals(sceneMember.Runtime.Sockets[index].Setup, socket))
@@ -267,10 +271,7 @@ internal sealed partial class PartsEditor
         var remove = false;
         ImGui.Indent();
 
-        if (!Config.HandsEnabled)
-            Ui.Wrapped("Holding hands is off.", Theme.Warn);
-
-        OnAndName(hand.Enabled, v => hand.Enabled = v, hand.Name, v => hand.Name = v);
+        OnAndName(hand.Enabled, v => PartTemplates.SetOn(hand, v), hand.Name, v => hand.Name = v);
         BoneField("Upper arm", hand.Upper, v => hand.Upper = v, bones, null);
         BoneField("Forearm", hand.Lower, v => hand.Lower = v, bones, null);
         BoneField("Hand", hand.End, v => hand.End = v, bones, "The hand bone sits at the wrist.");

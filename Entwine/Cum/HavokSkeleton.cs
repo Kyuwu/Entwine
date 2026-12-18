@@ -34,10 +34,8 @@ internal readonly record struct QsTransform(Vector4 Translation, Quaternion Rota
     }
 }
 
-/// <summary>
-/// The skeleton of a tagfile, read out: hkRootLevelContainer, its hkaAnimationContainer, and that one's first hkaSkeleton.
-/// The arrays are copies; <see cref="CumSkeleton"/> edits the objects themselves.
-/// </summary>
+/// <summary> A read-only copy of the first skeleton in a Havok file: its bones, parents and rest pose.
+/// CumSkeleton edits the file's own objects instead. </summary>
 internal sealed class HavokSkeleton
 {
     public string? Name;

@@ -4,10 +4,8 @@ using Entwine.Companions;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// Penumbra's temporary collections, through its IPC: used by the companions' looks from files and by the cum stand-ins.
-/// Each call goes through <see cref="PretendIpc"/> when that is set (the offline preview answers in Penumbra's place).
-/// </summary>
+/// <summary> Penumbra's temporary collections through its IPC, for companions' look files and cum stand-ins.
+/// The offline preview answers instead when PretendIpc is set. </summary>
 internal sealed class PenumbraTemp : IPenumbraTemp
 {
     /// <summary> The one Entwine asks. </summary>

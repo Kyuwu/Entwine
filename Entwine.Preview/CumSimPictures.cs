@@ -7,12 +7,8 @@ using Entwine.Tests;
 
 namespace Entwine.Preview;
 
-/// <summary>
-/// "cum-sim": runs the cum simulation on a made-up body and draws what it poses, with the real cum model's pieces placed as the stand-ins would place them,
-/// into PNGs at a few moments: front and side of the whole body, a close look at the chest and belly from the front, and the floor from above. Runs: a
-/// climax from half a metre in front of her, a climax inside her, pulled out after, the same pulled out fast, and a climax in her mouth, pulled out (it
-/// leaks, strings, spills and is swallowed) and once more spat out.
-/// </summary>
+/// <summary> The "cum-sim" command: runs the cum simulation on a made-up body and saves PNG pictures of it.
+/// Covers a climax in front, one inside (slow and fast pull-out) and one in the mouth (swallowed and spat). </summary>
 internal static class CumSimPictures
 {
     private const ulong Her = 0xA11CE, Him = 0xB0B;

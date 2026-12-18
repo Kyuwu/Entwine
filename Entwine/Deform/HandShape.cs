@@ -9,9 +9,6 @@ internal static class HandShape
     /// <summary> Half the thickness of a hand, as a share of the distance from the wrist to the middle finger's base. </summary>
     public const float HalfThickness = 0.14f;
 
-    /// <summary> How far a finger joint closes at full grip, in degrees: 0 is the base joint. </summary>
-    public static float FullGripDegrees(int joint) => FullGrip[joint];
-
     /// <summary> A hand's grip, joint by joint from the knuckle, in degrees from straight: what a hand on a body closes a share of. </summary>
     public static readonly float[] FullGrip = [35f, 50f, 30f];
 
@@ -176,9 +173,7 @@ internal static class HandShape
     private static float Past(float roll, float most, in RollHelp help)
         => float.IsFinite(roll) ? MathF.Abs(roll) - most - MathF.Max(0f, help.Most - help.Taken * MathF.Sign(roll)) : 0f;
 
-    private static float Farther(float a, float b) => MathF.Max(float.IsFinite(a) ? MathF.Abs(a) : 0f, float.IsFinite(b) ? MathF.Abs(b) : 0f);
-
-    /// <summary> One hand's roll from its own palm at each direction round the circle (see <see cref="ContactNormal(Vector3. </summary>
+    /// <summary> One hand's roll from its own palm at each direction round the circle. </summary>
     private static void CountRolls(Vector3 forearm, Vector3 natural, Vector3 from, float roll, float at, Vector3 e1, Vector3 e2, Span<float> forward, Span<float> back, float palm = 1f)
     {
         const float step = 2f * MathF.PI / Directions;

@@ -6,7 +6,7 @@ using Entwine.Deform;
 
 namespace Entwine.Windows;
 
-/// <summary> The line-up's nudges, the same in the intimate menu and under the Touch card's "In step" row. </summary>
+/// <summary> The line-up's nudges, the same in the intimate menu and in the Overview cards' Sync and Line up row. </summary>
 internal sealed class LineUpNudges
 {
     /// <summary> A held nudge goes again after this many seconds, then this often; held longer than <see cref="RepeatFastAfter"/>, this often. </summary>
@@ -155,8 +155,9 @@ internal sealed class LineUpNudges
             var hovered = can && ImGui.IsItemHovered();
             var strength = can ? 1f : 0.45f;
             list.AddRectFilled(min, min + size, Theme.U32(on ? Theme.PinkDeep : hovered ? Theme.RaisedHover : Theme.Raised, strength), 6f * S);
+            // The side picked stays readable when it can't be changed: only its fill is dimmed.
             var text = ImGui.CalcTextSize(words[i]);
-            list.AddText(new Vector2(MathF.Round(min.X + (size.X - text.X) * 0.5f), MathF.Round(min.Y + (size.Y - text.Y) * 0.5f)), Theme.U32(on ? Theme.OnAccent : hovered ? Theme.Text : Theme.Muted, strength), words[i]);
+            list.AddText(new Vector2(MathF.Round(min.X + (size.X - text.X) * 0.5f), MathF.Round(min.Y + (size.Y - text.Y) * 0.5f)), Theme.U32(on ? Theme.OnAccent : hovered ? Theme.Text : Theme.Muted, on ? 1f : strength), words[i]);
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 Ui.Tooltip(!line.May ? line.ButtonTip() : line.MoverTip(me));
             if (clicked && can && !on)

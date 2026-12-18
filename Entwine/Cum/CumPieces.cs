@@ -17,10 +17,8 @@ internal sealed partial class CumSim
     /// <summary> Splats on skin steeper than this (its facing against up) run down for <see cref="RunFor"/> seconds at up to <see cref="RunSpeed"/>. </summary>
     public const float Steep = 0.55f, RunFor = 3f, RunSpeed = 0.014f;
 
-    /// <summary>
-    /// A running splat leaves a thin, long one behind it, this big against it and stretched this much, each overlapping the one before by all but this
-    /// part of its length, so together they read as one wet streak.
-    /// </summary>
+    /// <summary> A running splat leaves smaller, longer splats behind it that overlap into one wet streak:
+    /// their size, their stretch, and how often one is left. </summary>
     public const float TrailSize = 0.5f, TrailStretch = 2.4f, TrailEvery = 0.35f;
 
     /// <summary> Drops landing this near a pool join it; a pool grows to this radius at most. </summary>
@@ -216,10 +214,8 @@ internal sealed partial class CumSim
         }
     }
 
-    /// <summary>
-    /// The first skin a piece meets on its way, of the bodies its shooter's cum may land on; not its shooter's own until clear of the tip. Skin cum does not
-    /// stay on is gone through, to the skin past it (the scalp under the hair, however close the hair lies).
-    /// </summary>
+    /// <summary> The first skin a flying piece hits, among the bodies this cum may land on.
+    /// Passes through hair, and through the shooter's own skin close to the tip. </summary>
     private bool HitSkin(ulong shooter, bool clear, Vector3 from, Vector3 to, float radius, out int body, out int point, out Vector3 hit)
     {
         (body, point, hit) = (-1, -1, default);
@@ -321,10 +317,8 @@ internal sealed partial class CumSim
         blob.Eyes = NearEyes(b, at);
     }
 
-    /// <summary>
-    /// Laid on one skin point's plane, a piece can sink into the skin beside it where the skin bends inward (where a breast meets the chest): then it is
-    /// lifted onto the skin nearest it, and kept on that point instead.
-    /// </summary>
+    /// <summary> Where skin bends inward (a breast meeting the chest), a piece can sink into the skin beside it.
+    /// Then it is lifted onto that skin and kept there instead. </summary>
     private bool OnTop(int b, ulong shooter, ref Vector3 at, ref int point, ref Vector3 p, ref Vector3 n, float lift)
     {
         var nearest = world.Nearest(b, at, 0.02f, n);
@@ -343,10 +337,8 @@ internal sealed partial class CumSim
     /// <summary> The most a piece is lifted off the skin it would sink into, in metres. </summary>
     private const float MostLift = 0.006f;
 
-    /// <summary>
-    /// A piece lifted along <paramref name="n"/> until its middle and its ends (<paramref name="at"/> plus and minus <paramref name="half"/>) are over the skin
-    /// about them, by at most <see cref="MostLift"/>; looked at again after each lift, as lifting it off one plane can bring it under another.
-    /// </summary>
+    /// <summary> Lifts a piece until its middle and both ends are above the skin, by at most MostLift.
+    /// Checks again after each lift, since one lift can push it under another part. </summary>
     private Vector3 OutOfSkin(int b, Vector3 at, Vector3 n, Vector3 half, int own, ulong shooter)
     {
         var (lifted, before) = (0f, float.MaxValue);
@@ -443,10 +435,8 @@ internal sealed partial class CumSim
         return true;
     }
 
-    /// <summary>
-    /// A splat made right on the skin (a leak, what is left at an opening): near <paramref name="at"/>, on the nearest skin it stays on, running down from
-    /// there. By a mouth (<paramref name="socket"/> 2, <paramref name="opening"/>) never on skin inside it.
-    /// </summary>
+    /// <summary> Puts a splat straight onto the nearest skin, for a leak or what is left at an opening.
+    /// Next to a mouth (socket 2) it never goes inside the mouth. </summary>
     private bool SplatOn(int b, ulong shooter, int look, float stays, Vector3 at, Vector3 facing, float radius, int socket = -1, in CumOpening opening = default)
     {
         if (!Posed(b))
@@ -577,10 +567,8 @@ internal sealed partial class CumSim
             blob.LayLocal = Vector3.UnitX;
     }
 
-    /// <summary>
-    /// A running splat leaves a thin trail: a smaller, flatter, longer splat where it is now, lying the way it runs, ending with it (or before it, never
-    /// after), lifted off the skin where it curves away so its ends do not sink in.
-    /// </summary>
+    /// <summary> Leaves a thin splat behind a running one, lying the way it runs.
+    /// It disappears together with the running splat, or before it. </summary>
     private void Trail(int k, int b, Vector3 at, Vector3 n)
     {
         ref var blob = ref blobs[k];

@@ -18,6 +18,9 @@ internal sealed class PairPrompts : IDisposable
 
     private readonly Plugin plugin;
 
+    /// <summary> What the toast says once two are paired: and what happens next. </summary>
+    internal static string PairedWords(string name) => $"You and {name} are paired. Stand close: you both show up on Overview by yourselves.";
+
     private readonly Dictionary<string, (string Id, bool Auto)> asking = new(StringComparer.Ordinal);
     private readonly List<string> gone = new();
 
@@ -59,7 +62,7 @@ internal sealed class PairPrompts : IDisposable
         {
             pairedAt = pairing.JustPairedAt;
             if (pairing.JustPaired.Length > 0)
-                Say("Paired", $"You and {pairing.JustPaired} are paired.", ToastKind.Success, TimeSpan.FromSeconds(8));
+                Say("Paired", PairedWords(pairing.JustPaired), ToastKind.Success, TimeSpan.FromSeconds(8));
         }
 
         if (pairing.Session is { Stage: PairingStage.Failed, Auto: false } session && !ReferenceEquals(session, toldFailure))

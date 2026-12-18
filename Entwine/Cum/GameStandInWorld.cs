@@ -5,6 +5,7 @@ using Dalamud.Game.ClientState.Conditions;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using FFXIVClientStructs.FFXIV.Client.System.Resource.Handle;
 
@@ -15,6 +16,9 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
 {
     /// <summary> Object 200: the first client slot. Posing tools leave it alone in GPose, so a stand-in made there is moved on. </summary>
     private const int SkippedInGPose = 200;
+
+    /// <summary> The same trouble with a stand-in goes in the log at most this often. </summary>
+    private const long TellEveryMs = 10_000;
 
     private byte[] lastFile = [];
     private string lastFileText = string.Empty;
@@ -234,9 +238,15 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
         }
 
         var skeleton = body->Skeleton;
+        var own = OwnScale(draw, skeleton);
+
+        // Still as the game worked it out this frame, from what was written in the last one.
+        if (standIn.Visible)
+            CheckCulling(standIn, body, pose, own);
+
         chara->GameObject.Position = middle;
         draw->Object.Position = middle;
-        draw->Object.Scale = new Vector3(scale);
+        draw->Object.Scale = new Vector3(StandInBones.DrawScale(scale, own));
         if (skeleton != null)
         {
             skeleton->Transform.Position = middle;
@@ -245,7 +255,36 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
 
         var written = standIn.Bones.Write(skeleton, pose);
         draw->IsVisible = written;
+        if (!written && Now - standIn.NoPoseToldAt > TellEveryMs)
+        {
+            standIn.NoPoseToldAt = Now;
+            FileLog.Write($"cum: stand-in #{standIn.Index} is hidden with {shown} pieces on it: its skeleton has no pose in step");
+        }
+
         return written;
+    }
+
+    /// <summary> What the game makes the skeleton's scale of the draw object's by: the model's own scale and its global one together. Read before either is written. </summary>
+    private static float OwnScale(DrawObject* draw, Skeleton* skeleton)
+        => skeleton == null ? 1f : ((Vector3)skeleton->Transform.Scale).Y / ((Vector3)draw->Object.Scale).Y;
+
+    /// <summary> Says in the log when the sphere the game culls the stand-in by does not hold its pieces: they can then vanish while in view. </summary>
+    private void CheckCulling(StandIn standIn, CharacterBase* body, CumStandInPose pose, float own)
+    {
+        if (Now - standIn.CullToldAt <= TellEveryMs)
+            return;
+
+        FFXIVClientStructs.FFXIV.Common.Math.SphereBounds sphere = default;
+        body->ComputeSphereBounds(&sphere);
+        Vector3 centre = sphere.CenterPoint;
+        var outside = StandInBones.Outside(pose, centre, sphere.Radius);
+        if (outside == 0)
+            return;
+
+        standIn.CullToldAt = Now;
+        var (middle, scale, shown) = StandInBones.Placement(pose);
+        FileLog.Write($"cum: stand-in #{standIn.Index}: {outside} of {shown} pieces are outside the sphere the game culls it by (radius {sphere.Radius:F2} m, "
+                      + $"{Vector3.Distance(centre, middle):F2} m off their middle; scale {scale:F2}, the model's own {own:F2}; zone {Territory})");
     }
 
     public bool ReadBack(StandIn standIn, int bone, out Vector3 world)

@@ -3,15 +3,8 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// The real skin of one body, for hands: the whole skin its models show (<see cref="WholeSkin"/>, clothes and hair included), posed
-/// only where a hand is, with a smooth surface laid over its points: each point's own little plane, the nearer ones counting the more. What a palm rests
-/// on, what fingers close onto and what an arm keeps out of, in place of the shapes guessed from the places.
-/// </summary>
-/// <remarks>
-/// The points' data at rest is the whole skin's own and is only read here; what is posed each frame is kept apart, so whatever else poses the whole skin
-/// and hands never pose for each other. Distances are in the world, in metres.
-/// </remarks>
+/// <summary> One body's real skin for hands: what palms rest on, fingers close on and arms stay out of.
+/// Posed only where a hand is. World positions, in metres. </summary>
 internal sealed class TouchSkin
 {
     /// <summary> How wide each point's plane counts round it, in metres on a body of usual size: about how far apart the points are. </summary>
@@ -318,10 +311,8 @@ internal sealed class TouchSkin
         return count;
     }
 
-    /// <summary>
-    /// How far a point (in the world) is outside the skin, in metres; below zero inside. Further than <see cref="Reach"/> from any skin it is taken
-    /// for outside: <see cref="float.PositiveInfinity"/>. <paramref name="facing"/> is the way the skin faces there, zero where none was found.
-    /// </summary>
+    /// <summary> How far a point is from the skin in metres: below zero inside, infinity when no skin is near.
+    /// "facing" is the way the skin faces there, zero when none was found. </summary>
     public float Distance(Vector3 p, out Vector3 facing, int skip = 0)
     {
         facing = Vector3.Zero;
@@ -360,10 +351,8 @@ internal sealed class TouchSkin
         return float.IsFinite(distance) ? distance : float.PositiveInfinity;
     }
 
-    /// <summary>
-    /// The nearest place on the skin to a point (in the world), found by going along the skin's facing as far as the point is out of it, a few times; with
-    /// the way the skin faces there. False where no skin is near enough, or the nearest is further than <paramref name="most"/>.
-    /// </summary>
+    /// <summary> The nearest place on the skin to a point, and the way the skin faces there.
+    /// False when the skin is further than "most". </summary>
     public bool Nearest(Vector3 point, float most, int skip, out Vector3 onSkin, out Vector3 facing)
     {
         (onSkin, facing) = (point, Vector3.Zero);
@@ -392,12 +381,8 @@ internal sealed class TouchSkin
         return true;
     }
 
-    /// <summary>
-    /// Where the skin is along a line through <paramref name="point"/> that goes the way <paramref name="way"/> points (unit length): the nearest place
-    /// on that line where the skin is, looked for in from the point down to <paramref name="below"/> metres where the point is outside, out from it up
-    /// to <paramref name="above"/> metres where it is inside. How far out from the point that is (below zero: in from it), and the way the skin faces
-    /// there. False where no skin is found within that.
-    /// </summary>
+    /// <summary> Where a line through a point meets the skin, searched "above" metres outward and "below" metres inward.
+    /// "lift" is how far out that is (below zero: inward). False when no skin is found. </summary>
     public bool Onto(Vector3 point, Vector3 way, float above, float below, int skip, out float lift, out Vector3 facing)
     {
         (lift, facing) = (0f, Vector3.Zero);

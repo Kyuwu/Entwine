@@ -79,19 +79,6 @@ internal readonly record struct LoopWhy(LoopNot Not, LoopNot First = LoopNot.Non
     };
 }
 
-/// <summary> Who the partner is, as far as Sync goes: only for the words. </summary>
-internal enum SyncWith
-{
-    /// <summary> One of the user's own companions: only this screen. </summary>
-    Companion,
-
-    /// <summary> A pair whose Entwine knows Sync: a press goes to their screen too, where the user's body follows their loop. </summary>
-    Pair,
-
-    /// <summary> Anybody else: only this screen. </summary>
-    Player,
-}
-
 /// <summary> Sync with one partner: the partner's looping animation is put where the user's is, on this screen, at the next frame; the user's own animation is never written. </summary>
 internal sealed class AnimSync
 {

@@ -42,13 +42,14 @@ internal static class Ui
         return size.X;
     }
 
-    /// <summary> Draws an icon with its middle on a point. </summary>
-    public static void IconAt(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour)
+    /// <summary> Draws an icon with its middle on a point; returns how large it is. </summary>
+    public static Vector2 IconAt(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour)
     {
         using var font = IconFont();
         var glyph = icon.ToIconString();
         var size = ImGui.CalcTextSize(glyph);
         list.AddText(new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
+        return size;
     }
 
     /// <summary> An icon as an item on the current line, in a box as high as a framed control so it lines up with text beside it. </summary>
@@ -649,8 +650,8 @@ internal static class Ui
     /// <summary> For the preview's checks only: while true, every <see cref="More"/> is open. </summary>
     internal static bool AllMoreOpen { get; set; }
 
-    /// <summary> A small "More" line in a card that opens the rows few people need; true while open. Click it again to close. </summary>
-    public static bool More(string id, ref bool open)
+    /// <summary> A small "More" line in a card (or <paramref name="label"/>) that opens the rows few people need; true while open. Click it again to close. </summary>
+    public static bool More(string id, ref bool open, string label = "More")
     {
         ImGui.PushID(id);
         var min = ImGui.GetCursorScreenPos();
@@ -667,7 +668,7 @@ internal static class Ui
         var middle = min.Y + height * 0.5f;
         var colour = Theme.U32(hovered ? Theme.Text : Theme.Faint);
         IconAt(list, shown ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.ChevronDown, new Vector2(min.X + 7f * S, middle), colour);
-        var text = shown ? "Less" : "More";
+        var text = shown ? "Less" : label;
         var size = ImGui.CalcTextSize(text);
         list.AddText(new Vector2(min.X + 20f * S, middle - size.Y * 0.5f), colour, text);
         ImGui.PopID();
@@ -686,8 +687,8 @@ internal static class Ui
     /// <summary> As many choices as <see cref="Segmented"/> shows at the most. </summary>
     private const int SegmentedMost = 12;
 
-    /// <summary> A row of choices of which one is picked, shown as one rounded bar. Where names do not fit, or with iconsOnly, the choices not picked show only their icon, with the name on hover. </summary>
-    public static int Segmented(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons, bool iconsOnly = false)
+    /// <summary> A row of choices of which one is picked, shown as one rounded bar. Where names do not fit, the choices not picked show only their icon, with the name on hover. </summary>
+    public static int Segmented(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons)
     {
         var width = ImGui.GetContentRegionAvail().X;
         var height = ImGui.GetFrameHeight() + 8f * S;
@@ -706,11 +707,11 @@ internal static class Ui
         for (var i = 0; i < count; i++)
             widest = MathF.Max(widest, ImGui.CalcTextSize(labels[i]).X + IconSize(icons[i]).X + gap + pad);
 
-        var even = !iconsOnly && widest <= width / Math.Max(count, 1);
+        var even = widest <= width / Math.Max(count, 1);
         for (var i = 0; i < count; i++)
-            shows[i] = even || i == selected ? (iconsOnly ? Mark : Both) : iconsOnly ? Mark : Named;
+            shows[i] = even || i == selected ? Both : Named;
         var total = SegmentWidths(labels, icons, shows, wide, count, gap, pad);
-        if (!even && !iconsOnly && total > width)
+        if (!even && total > width)
         {
             for (var i = 0; i < count; i++)
                 shows[i] = i == selected ? Both : Mark;
@@ -966,11 +967,12 @@ internal static class Ui
             list.AddText(new Vector2(max.X + 10f * S, corner.Y + (box.Y - captionSize.Y) * 0.5f), Theme.U32(Theme.Muted), caption);
     }
 
-    /// <summary> A thin line across, pink at one end and blue at the other, fading out toward the right. </summary>
-    public static void GradientLine(float alpha = 0.9f)
+    /// <summary> A thin line across, pink at one end and blue at the other, fading out toward the right; as wide as there is room, or <paramref name="width"/>. </summary>
+    public static void GradientLine(float alpha = 0.9f, float width = 0f)
     {
         var min = ImGui.GetCursorScreenPos();
-        var width = ImGui.GetContentRegionAvail().X;
+        if (width <= 0f)
+            width = ImGui.GetContentRegionAvail().X;
         var pink = Theme.U32(Theme.Pink, alpha);
         var blue = Theme.U32(Theme.Blue, alpha * 0.35f);
         ImGui.GetWindowDrawList().AddRectFilledMultiColor(min, min + new Vector2(width, 2f * S), pink, blue, blue, pink);

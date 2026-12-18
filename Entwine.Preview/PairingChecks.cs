@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Entwine.Deform;
@@ -189,7 +190,91 @@ internal static partial class PairingChecks
             friend?.Spots is [{ Pet: true, Grab: true, Enabled: true }] && MathF.Abs(friend.Give - 0.8f) < 1e-5f
             && loaded.ToySettings is [{ Source: Entwine.Toys.ToySource.Petted }] && loaded.Version == Configuration.CurrentVersion);
 
+        RoleSettingsChecks(open, mine);
         CompanionScenario();
+    }
+
+    /// <summary> Roles in the whole plugin's settings: what a new setup starts with, and settings from before roles after the update. </summary>
+    private static void RoleSettingsChecks(Configuration open, CharacterSetup mine)
+    {
+        Check("roles: a new character has no role yet, hugs on, and both oral parts on",
+            mine.Role == PlayRole.Unset && !mine.RoleGuessed && mine.Hugs && PartTemplates.MouthTakes(mine) && PartTemplates.TongueGives(mine)
+            && PartTemplates.IsOn(mine, PartTemplates.Plug) && PartTemplates.IsOn(mine, PartTemplates.Vagina));
+        var nova = open.SetupFor("Nova Starling");
+        Check("roles: a new companion's setup has both oral parts on", PartTemplates.MouthTakes(nova) && PartTemplates.TongueGives(nova) && nova.Hugs && !nova.RoleGuessed);
+        PartTemplates.SetMouthTakes(mine, false);
+        Check("roles: a setup that is there already is left as it is, the mouth switched off too",
+            ReferenceEquals(open.SetupFor("Somebody New"), mine) && !PartTemplates.MouthTakes(mine));
+        PartTemplates.SetMouthTakes(mine, true);
+
+        var withCompanion = new Configuration { Companions = [new Entwine.Companions.CompanionConfig { Name = "Lumi Vale" }] };
+        var lumi = withCompanion.SetupFor("Lumi Vale");
+        Check("roles: a companion's setup made in the scene, by Edit or after Forget has both oral parts on too",
+            PartTemplates.MouthTakes(lumi) && PartTemplates.TongueGives(lumi));
+        PartTemplates.SetMouthTakes(lumi, false);
+        PartTemplates.SetTongueGives(lumi, false);
+        PartTemplates.Set(lumi, PartTemplates.Vagina, false);
+        PartsEditor.ResetToDefaults(withCompanion, lumi);
+        Check("roles: Defaults on a companion puts both oral parts back on with the rest",
+            PartTemplates.IsOn(lumi, PartTemplates.Mouth) && PartTemplates.IsOn(lumi, PartTemplates.Tongue) && PartTemplates.IsOn(lumi, PartTemplates.Vagina) && lumi.Name == "Lumi Vale");
+        var stranger = withCompanion.SetupFor("Not A Companion");
+        PartTemplates.SetMouthTakes(stranger, false);
+        PartsEditor.ResetToDefaults(withCompanion, stranger);
+        Check("roles: Defaults on anyone else puts the oral parts back on too", PartTemplates.MouthTakes(stranger) && PartTemplates.TongueGives(stranger));
+
+        var giver = CharacterSetup.CreateDefault("Old Giver");
+        giver.Sockets!.ForEach(socket => (socket.Enabled, socket.Wanted) = (false, null));
+        var everything = CharacterSetup.CreateDefault("Old Everything");
+        var oldNova = CharacterSetup.CreateDefault("Old Nova");
+        var hugless = CharacterSetup.CreateDefault("Old Hugless");
+        hugless.Hugs = false;
+        var older = new Configuration
+        {
+            Version = 14,
+            Setups = [giver, everything, oldNova, hugless],
+            Companions = [new Entwine.Companions.CompanionConfig { Name = "Old Nova" }],
+        };
+        var text = Newtonsoft.Json.JsonConvert.SerializeObject(older);
+        older = Newtonsoft.Json.JsonConvert.DeserializeObject<Configuration>(text)!;
+        older.Prepare();
+        var (g, e, n, h) = (older.SavedSetup("Old Giver")!, older.SavedSetup("Old Everything")!, older.SavedSetup("Old Nova")!, older.SavedSetup("Old Hugless")!);
+        Check("roles: after the update a setup with only a penis on is I give, asked about once, every part in use as before",
+            older.Version == Configuration.CurrentVersion && g.Role == PlayRole.Give && g.RoleGuessed
+            && PartTemplates.IsOn(g, PartTemplates.Plug) && !PartTemplates.IsOn(g, PartTemplates.Vagina) && !PartTemplates.IsOn(g, PartTemplates.Anus));
+        Check("roles: and the usual setup is Both, nothing changed", e.Role == PlayRole.Both && e.RoleGuessed && PartTemplates.IsOn(e, PartTemplates.Plug) && PartTemplates.IsOn(e, PartTemplates.Vagina) && PartTemplates.IsOn(e, PartTemplates.Anus));
+        Check("roles: a saved companion stays as saved, with no oral part added and no question (only new setups start with both on)",
+            n.Role == PlayRole.Both && !n.RoleGuessed && !PartTemplates.MouthTakes(n) && !PartTemplates.TongueGives(n) && PartTemplates.IsOn(n, PartTemplates.Plug) && PartTemplates.IsOn(n, PartTemplates.Vagina));
+        Check("roles: a saved setup keeps its hugs as they were", !h.Hugs && e.Hugs == CharacterSetup.CreateDefault("x").Hugs);
+
+        PartTemplates.SetRole(g, PlayRole.Receive);
+        older.Prepare();
+        var again = Newtonsoft.Json.JsonConvert.DeserializeObject<Configuration>(Newtonsoft.Json.JsonConvert.SerializeObject(older))!;
+        again.Prepare();
+        var g2 = again.SavedSetup("Old Giver")!;
+        Check("roles: the step runs once, and a picked role and what it leaves out are saved",
+            g2.Role == PlayRole.Receive && !g2.RoleGuessed && !PartTemplates.IsOn(g2, PartTemplates.Plug) && PartTemplates.IsWanted(g2, PartTemplates.Plug) && PartTemplates.IsOn(g2, PartTemplates.Vagina) == false);
+
+        var oldSaved = Newtonsoft.Json.JsonConvert.DeserializeObject<OlderSetups>(Newtonsoft.Json.JsonConvert.SerializeObject(again))!;
+        Check("roles: an older Entwine reading these settings back sees the parts in use as they are",
+            oldSaved.Setups!.First(s => s.Name == "Old Giver").Plugs!.All(p => !p.Enabled) && oldSaved.Setups!.First(s => s.Name == "Old Everything").Plugs!.All(p => p.Enabled));
+    }
+
+    /// <summary> Settings as an Entwine from before roles reads them: no role, no wish on a part. </summary>
+    private sealed class OlderSetups
+    {
+        public List<OlderSetup>? Setups { get; set; }
+    }
+
+    private sealed class OlderSetup
+    {
+        public string Name { get; set; } = string.Empty;
+        public List<OlderPart>? Plugs { get; set; }
+        public List<OlderPart>? Sockets { get; set; }
+    }
+
+    private sealed class OlderPart
+    {
+        public bool Enabled { get; set; } = true;
     }
 
     private static void Scenario()

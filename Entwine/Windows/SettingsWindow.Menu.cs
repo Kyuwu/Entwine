@@ -5,43 +5,34 @@ using Dalamud.Interface;
 
 namespace Entwine.Windows;
 
-/// <summary> The Main menu page: which tabs the main window shows, in which order, and how. </summary>
+/// <summary> On General, folded: which tabs the main window shows, and in which order. </summary>
 internal sealed partial class SettingsWindow
 {
-    private void DrawMenu()
+    /// <summary> What each tab holds, in a few words, for the rows of the fold. </summary>
+    internal static string TabHolds(MainItem item) => MainMenu.All[(int)item].Lead;
+
+    /// <summary> The main window's tabs, folded shut until opened: each with left and right, what it holds, and a switch. </summary>
+    private void DrawTabsFold()
     {
-        var order = MainMenu.Order(Config.MainOrder);
-        if (Ui.BeginCard("menu-tabs", null, "menu-tabs"))
+        if (BeginFold("menu-tabs", FontAwesomeIcon.Bars, "Main window tabs", ref showTabs, "menu-tabs"))
         {
-            Ui.CardTitle(FontAwesomeIcon.Bars, "Tabs in the main window",
-                "Switch tabs on or off and move them up or down. Pages of these settings can be tabs too, so you need only one window open, in GPose for example.");
+            Ui.Wrapped("Switch tabs on or off and move them left or right. Pages of these settings can be tabs too, so one window is enough in GPose.");
+            ImGui.Spacing();
+            var order = MainMenu.Order(Config.MainOrder);
             for (var i = 0; i < order.Count; i++)
                 DrawMenuRow(order[i], i == 0, i == order.Count - 1);
-        }
-
-        Ui.EndCard();
-
-        if (Ui.BeginCard("menu-look"))
-        {
-            var iconsOnly = Config.MainIconsOnly;
-            if (Ui.SwitchRow("Icons only", "The tabs show their icon, and their name when you hover over them. Handy with many tabs or a narrow window.", ref iconsOnly))
-            {
-                Config.MainIconsOnly = iconsOnly;
-                Config.Save();
-            }
 
             Ui.RowLine();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "The five usual tabs, in the usual order.");
             const string reset = "Back to the defaults";
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Faint, "The five usual tabs, in the usual order.");
             ImGui.SameLine(ImGui.GetContentRegionMax().X - Ui.ButtonWidth(reset, FontAwesomeIcon.Undo));
-            var custom = Config.MainOrder != null || Config.MainShown != null || Config.MainIconsOnly;
+            var custom = Config.MainOrder != null || Config.MainShown != null;
             ImGui.BeginDisabled(!custom);
             if (Ui.Button(reset, FontAwesomeIcon.Undo))
             {
                 Config.MainOrder = null;
                 Config.MainShown = null;
-                Config.MainIconsOnly = false;
                 Config.Save();
                 FileLog.Write("settings: the main window's tabs are back to the defaults");
             }
@@ -52,7 +43,7 @@ internal sealed partial class SettingsWindow
         Ui.EndCard();
     }
 
-    /// <summary> One tab: up and down, its icon and name, what it holds, and its switch. </summary>
+    /// <summary> One tab: left and right, its icon and name, what it holds, and its switch. </summary>
     private void DrawMenuRow(MainItem item, bool first, bool last)
     {
         var scale = S;
@@ -64,20 +55,21 @@ internal sealed partial class SettingsWindow
 
         ImGui.PushID(item.ToString());
         ImGui.BeginDisabled(first);
-        if (Ui.IconButton("up", FontAwesomeIcon.ChevronUp, "Move up: more to the left."))
+        if (Ui.IconButton("left", FontAwesomeIcon.ChevronLeft, "Move left."))
             Move(item, -1);
         ImGui.EndDisabled();
         ImGui.SameLine(0f, 2f * scale);
         ImGui.BeginDisabled(last);
-        if (Ui.IconButton("down", FontAwesomeIcon.ChevronDown, "Move down: more to the right."))
+        if (Ui.IconButton("right", FontAwesomeIcon.ChevronRight, "Move right."))
             Move(item, 1);
         ImGui.EndDisabled();
 
         ImGui.SameLine(0f, 10f * scale);
-        Ui.Icon(MainWindow.TabIcons[(int)item], lit ? Theme.Pink : Theme.Faint, framed: false);
+        Ui.Icon(MainWindow.IconOf(item), lit ? Theme.Pink : Theme.Faint, framed: false);
         ImGui.SameLine(0f, 8f * scale);
         ImGui.AlignTextToFramePadding();
         var label = MainMenu.Label(item);
+        Ui.RowsSeen?.Add((label, null));
         ImGui.TextColored(lit ? Theme.Text : Theme.Muted, label);
 
         var switchX = right - Ui.SwitchSize.X;
@@ -86,18 +78,18 @@ internal sealed partial class SettingsWindow
             widest = MathF.Max(widest, ImGui.CalcTextSize(entry.Label).X);
         ImGui.SameLine(ImGui.GetItemRectMin().X - ImGui.GetWindowPos().X + ImGui.GetScrollX() + widest + 16f * scale);
         var room = switchX - ImGui.GetCursorPosX() - 10f * scale;
-        var lead = adultMissing ? "Needs adult content (General)." : MainMenu.All[(int)item].Lead;
+        var holds = adultMissing ? "Needs adult content (above)." : TabHolds(item);
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Faint, Ui.Fit(lead, room));
+        ImGui.TextColored(Theme.Faint, Ui.Fit(holds, room));
         if (ImGui.IsItemHovered())
-            Ui.Tooltip(lead);
+            Ui.Tooltip(holds);
 
         ImGui.SameLine(switchX);
         ImGui.BeginDisabled(lastOne || adultMissing);
         var flipped = on;
         if (Ui.Switch("##on", ref flipped))
         {
-            var chosen = new Dictionary<string, bool>(Config.MainShown ?? []) { [item.ToString()] = flipped };
+            var chosen = MainMenu.Switched(Config.MainShown, item, flipped);
             Config.MainShown = chosen;
             Config.Save();
             FileLog.Write($"settings: the main window's {label} tab is {(flipped ? "shown" : "hidden")}");

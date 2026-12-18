@@ -510,7 +510,7 @@ public static class PartTemplates
         if (template == null)
             return;
 
-        if (on && template.Excludes.Length > 0 && IsOn(setup, template.Excludes))
+        if (on && template.Excludes.Length > 0 && IsWanted(setup, template.Excludes))
             Set(setup, template.Excludes, false);
 
         switch (template.Kind)
@@ -520,12 +520,16 @@ public static class PartTemplates
                 {
                     if (plug.Template != id)
                         continue;
-                    plug.Enabled = on;
+                    Wish(setup, plug, on);
                     return;
                 }
 
                 if (on && (setup.Plugs?.Count ?? 0) < 4)
+                {
                     setup.Plugs = new List<PlugSetup>(setup.Plugs ?? []) { NewPlug(id) };
+                    ApplyRole(setup);
+                }
+
                 return;
 
             case PartKind.Spot:
@@ -554,12 +558,16 @@ public static class PartTemplates
                 {
                     if (socket.Template != id)
                         continue;
-                    socket.Enabled = on;
+                    Wish(setup, socket, on);
                     return;
                 }
 
                 if (on && (setup.Sockets?.Count ?? 0) < 8)
+                {
                     setup.Sockets = new List<SocketSetup>(setup.Sockets ?? []) { NewSocket(id) };
+                    ApplyRole(setup);
+                }
+
                 return;
 
             default:
@@ -567,7 +575,7 @@ public static class PartTemplates
                 {
                     if (hand.Template != id)
                         continue;
-                    hand.Enabled = on;
+                    SetOn(hand, on);
                     return;
                 }
 
@@ -577,14 +585,18 @@ public static class PartTemplates
         }
     }
 
+    /// <summary> A quick choice for the whole character. Everything gives and receives; Hands only and Nothing are Just touch, with every plug and socket off. </summary>
     public static void Apply(CharacterSetup setup, SetupPreset preset)
     {
+        setup.Role = preset == SetupPreset.Everything ? PlayRole.Both : PlayRole.Touch;
+        setup.RoleGuessed = false;
         foreach (var plug in setup.Plugs ?? [])
-            plug.Enabled = preset == SetupPreset.Everything;
+            Wish(plug, preset == SetupPreset.Everything);
         foreach (var socket in setup.Sockets ?? [])
-            socket.Enabled = preset == SetupPreset.Everything;
+            Wish(socket, preset == SetupPreset.Everything);
+        ApplyRole(setup);
         foreach (var hand in setup.Hands ?? [])
-            hand.Enabled = preset != SetupPreset.Nothing;
+            SetOn(hand, preset != SetupPreset.Nothing);
 
         if (preset == SetupPreset.Nothing)
         {
@@ -601,6 +613,176 @@ public static class PartTemplates
             }
         }
     }
+
+    /// <summary> True for the parts of the mouth: the tongue as a plug and the mouth as a socket. They are the "Oral" choices, in every role but Just touch. </summary>
+    public static bool IsOral(PlugSetup plug) => (plug.Template.Length > 0 ? plug.Template : Infer(plug)) == Tongue;
+
+    /// <inheritdoc cref="IsOral(PlugSetup)"/>
+    public static bool IsOral(SocketSetup socket) => (socket.Template.Length > 0 ? socket.Template : Infer(socket)) == Mouth;
+
+    /// <summary> True when the role lets this plug be used: a tongue in every role but Just touch, any other plug only where the role gives. </summary>
+    public static bool Allows(PlayRole role, PlugSetup plug) => IsOral(plug) ? role != PlayRole.Touch : PlayRoles.Gives(role);
+
+    /// <summary> True when the role lets this socket be used: a mouth in every role but Just touch, any other socket only where the role receives. </summary>
+    public static bool Allows(PlayRole role, SocketSetup socket) => IsOral(socket) ? role != PlayRole.Touch : PlayRoles.Receives(role);
+
+    /// <summary> True when the player has this part switched on, whether or not the role uses it now. </summary>
+    public static bool IsWanted(PlugSetup plug) => plug.Wanted ?? plug.Enabled;
+
+    /// <inheritdoc cref="IsWanted(PlugSetup)"/>
+    public static bool IsWanted(SocketSetup socket) => socket.Wanted ?? socket.Enabled;
+
+    /// <summary> True when the setup has this ready-made plug or socket and the player has it switched on, whether or not the role uses it now. </summary>
+    public static bool IsWanted(CharacterSetup setup, string id)
+    {
+        foreach (var plug in setup.Plugs ?? [])
+            if (plug.Template == id) return IsWanted(plug);
+        foreach (var socket in setup.Sockets ?? [])
+            if (socket.Template == id) return IsWanted(socket);
+        return IsOn(setup, id);
+    }
+
+    /// <summary> The one rule for parts: a part is used when the player has it on and the role allows it.
+    /// "Wanted" remembers parts the role switched off, so they come back later. </summary>
+    public static void ApplyRole(CharacterSetup setup)
+    {
+        foreach (var plug in setup.Plugs ?? [])
+        {
+            if (plug == null)
+                continue;
+            var allowed = Allows(setup.Role, plug);
+            var wanted = IsWanted(plug);
+            plug.Enabled = wanted && allowed;
+            plug.Wanted = wanted && !allowed ? true : null;
+        }
+
+        foreach (var socket in setup.Sockets ?? [])
+        {
+            if (socket == null)
+                continue;
+            var allowed = Allows(setup.Role, socket);
+            var wanted = IsWanted(socket);
+            socket.Enabled = wanted && allowed;
+            socket.Wanted = wanted && !allowed ? true : null;
+        }
+    }
+
+    /// <summary> Switches one plug on or off as the player wants it; the role says whether it is used. </summary>
+    public static void Wish(CharacterSetup setup, PlugSetup plug, bool on)
+    {
+        Wish(plug, on);
+        ApplyRole(setup);
+    }
+
+    /// <inheritdoc cref="Wish(CharacterSetup, PlugSetup, bool)"/>
+    public static void Wish(CharacterSetup setup, SocketSetup socket, bool on)
+    {
+        Wish(socket, on);
+        ApplyRole(setup);
+    }
+
+    private static void Wish(PlugSetup plug, bool on) => (plug.Enabled, plug.Wanted) = (on, null);
+
+    private static void Wish(SocketSetup socket, bool on) => (socket.Enabled, socket.Wanted) = (on, null);
+
+    /// <summary> Switches a hand or foot on or off. Roles leave hands alone. </summary>
+    public static void SetOn(HandSetup hand, bool on) => hand.Enabled = on;
+
+    /// <summary> Gives the character a role and uses its parts by it. </summary>
+    public static void SetRole(CharacterSetup setup, PlayRole role)
+    {
+        setup.Role = role;
+        setup.RoleGuessed = false;
+        ApplyRole(setup);
+    }
+
+    /// <summary> The smallest step up from a role that takes this plug in: Just touch gives, receiving becomes Both. </summary>
+    public static PlayRole Widened(PlayRole role, PlugSetup plug)
+    {
+        if (Allows(role, plug))
+            return role;
+        return role == PlayRole.Touch ? PlayRole.Give : PlayRole.Both;
+    }
+
+    /// <summary> The smallest step up from a role that takes this socket in: Just touch receives, giving becomes Both. </summary>
+    public static PlayRole Widened(PlayRole role, SocketSetup socket)
+    {
+        if (Allows(role, socket))
+            return role;
+        return role == PlayRole.Touch ? PlayRole.Receive : PlayRole.Both;
+    }
+
+    /// <summary> Switches a part on or off from the parts list, its key or /entwine part.
+    /// Switching on a part the role leaves out widens the role to include it. </summary>
+    public static void Switch(CharacterSetup setup, string id, bool on)
+    {
+        Set(setup, id, on);
+        if (!on)
+            return;
+
+        foreach (var plug in setup.Plugs ?? [])
+        {
+            if (plug.Template == id)
+                Widen(setup, plug);
+        }
+
+        foreach (var socket in setup.Sockets ?? [])
+        {
+            if (socket.Template == id)
+                Widen(setup, socket);
+        }
+    }
+
+    /// <inheritdoc cref="Switch(CharacterSetup, string, bool)"/>
+    public static void Switch(CharacterSetup setup, object part, bool on)
+    {
+        switch (part)
+        {
+            case PlugSetup plug:
+                Wish(setup, plug, on);
+                if (on)
+                    Widen(setup, plug);
+                break;
+            case SocketSetup socket:
+                Wish(setup, socket, on);
+                if (on)
+                    Widen(setup, socket);
+                break;
+            case HandSetup hand:
+                SetOn(hand, on);
+                break;
+        }
+    }
+
+    private static void Widen(CharacterSetup setup, PlugSetup plug)
+    {
+        var role = Widened(setup.Role, plug);
+        if (role != setup.Role)
+            SetRole(setup, role);
+    }
+
+    private static void Widen(CharacterSetup setup, SocketSetup socket)
+    {
+        var role = Widened(setup.Role, socket);
+        if (role != setup.Role)
+            SetRole(setup, role);
+    }
+
+    /// <summary> Which penis is picked: the soft one only when it is on and the hard one is not. </summary>
+    public static bool SoftPenis(CharacterSetup setup) => IsWanted(setup, SoftPlug) && !IsWanted(setup, Plug);
+
+    /// <summary> Picks the hard or the soft penis: the one picked goes on, the other off. </summary>
+    public static void SetSoftPenis(CharacterSetup setup, bool soft) => Set(setup, soft ? SoftPlug : Plug, true);
+
+    /// <summary> "Penis in my mouth": the mouth as a socket, wanted. </summary>
+    public static bool MouthTakes(CharacterSetup setup) => IsWanted(setup, Mouth);
+
+    /// <summary> "My tongue in them": the tongue as a plug, wanted. </summary>
+    public static bool TongueGives(CharacterSetup setup) => IsWanted(setup, Tongue);
+
+    public static void SetMouthTakes(CharacterSetup setup, bool on) => Set(setup, Mouth, on);
+
+    public static void SetTongueGives(CharacterSetup setup, bool on) => Set(setup, Tongue, on);
 
     /// <summary> How far a socket opens at full depth: 0 is not at all, 0.25 is a quarter wider, 1 is twice as wide. </summary>
     public static float GetOpening(SocketSetup socket)

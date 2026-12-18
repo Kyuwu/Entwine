@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -11,6 +12,16 @@ internal sealed partial class SettingsWindow
 {
     private bool showMailbox;
     private bool showAutoPairs;
+    private bool showMoreWays;
+    private bool showAddress;
+    private int onlineShown = -1;
+    private string onlineText = string.Empty;
+
+    /// <summary> For the offline checks: the word on each pair's pill, as the list was last drawn. </summary>
+    internal static readonly List<string> PairPillsSeen = [];
+
+    /// <summary> For the offline checks: whether the line on pair requests being off was drawn last time. </summary>
+    internal static bool RequestsOffShown;
     private string mailboxText = string.Empty;
     private bool mailboxEditing;
     private PairLink? removeArmed;
@@ -25,7 +36,7 @@ internal sealed partial class SettingsWindow
         if (Ui.BeginCard("pairing", on ? Theme.Pink : null, "pairs-switch"))
         {
             if (Ui.SwitchRow("Pair with people in Entwine",
-                    "Right-click a friend to send a pair request. Once they accept, you share the parts you chose through a small mailbox online, locked for you two. Off: Entwine connects to nothing.",
+                    "Once a friend accepts, you share your setup through a small mailbox online, locked for you two. Off: Entwine connects to nothing.",
                     ref on))
             {
                 Config.PairingEnabled = on;
@@ -36,6 +47,7 @@ internal sealed partial class SettingsWindow
             switch (state)
             {
                 case MailboxState.Off:
+                    Ui.Wrapped("Turn this on, then right-click a friend who has Entwine and pick Send Entwine Pair Request. They need Entwine with pairing on too.");
                     break;
                 case MailboxState.BadAddress:
                     Status("address", Theme.Bad, "The mailbox address must start with https://.");
@@ -48,49 +60,66 @@ internal sealed partial class SettingsWindow
                     break;
                 case MailboxState.Reachable:
                     Ui.Pill("connected", Theme.Good, "Changes reach your pairs right away.", framed: false);
-                    DrawOnline(pairing);
+                    DrawOnline(pairing.Online);
                     break;
                 default:
                     Status("no answer", Theme.Bad, "Can't reach the mailbox. Entwine keeps trying.");
                     break;
+            }
+
+            RequestsOffShown = on && !Config.AcceptPairRequests;
+            if (RequestsOffShown)
+            {
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Faint, "Pair requests are off, so friends can't ask you.");
+                ImGui.SameLine();
+                if (Ui.Button("Turn on", FontAwesomeIcon.UserPlus, tooltip: "Lets players near you send you a pair request."))
+                {
+                    Config.AcceptPairRequests = true;
+                    Config.Save();
+                }
             }
         }
 
         Ui.EndCard();
 
         if (Config.PairingEnabled)
-        {
             DrawPairWithSomeone(pairing);
-            DrawRequests(pairing);
-        }
 
         DrawPairList(pairing);
         DrawAutoPairs(pairing);
+        DrawMoreWays(pairing);
         DrawSharing();
         DrawMailbox(pairing, state);
     }
 
-    /// <summary> Beside "Connected", small: how many Entwine users have pairing on right now. </summary>
-    private static void DrawOnline(PairService pairing)
+    /// <summary> Beside "Connected": how many Entwine users have pairing on right now. </summary>
+    private void DrawOnline(int? online)
     {
-        if (pairing.Online is not { } count)
+        if (online is not { } count)
             return;
 
+        if (count != onlineShown)
+        {
+            onlineShown = count;
+            onlineText = count == 1 ? "1 person has pairing on right now." : $"{count} people have pairing on right now.";
+        }
+
         ImGui.SameLine(0f, 8f * S);
-        ImGui.TextColored(Theme.Faint, $"{count} online");
+        ImGui.TextColored(Theme.Faint, onlineText);
         if (ImGui.IsItemHovered())
             Ui.Tooltip("Entwine users with pairing on right now, you included. Counted without names.");
     }
 
-    private void DrawRequests(PairService pairing)
+    /// <summary> Folded shut: pair requests from others, being found nearby, and auto-pair through a sync plugin. </summary>
+    private void DrawMoreWays(PairService pairing)
     {
-        if (!Ui.BeginCard("requests"))
+        if (!BeginFold("requests", FontAwesomeIcon.UserPlus, "More ways to pair", ref showMoreWays, "pairs-more"))
         {
             Ui.EndCard();
             return;
         }
 
-        Ui.Section("Ways to pair");
         var take = Config.AcceptPairRequests;
         if (Ui.SwitchRow("Accept pair requests",
                 "Players near you can send you a pair request, with Accept and Decline. To notice them, Entwine asks the mailbox about players near you.",
@@ -111,7 +140,7 @@ internal sealed partial class SettingsWindow
 
         DrawAutoPairSwitch(pairing);
 
-        if (Config.Findable)
+        if (Config.Findable && Config.PairingEnabled)
         {
             Ui.RowLine();
             DrawFound(pairing);
@@ -313,6 +342,7 @@ internal sealed partial class SettingsWindow
             return;
         }
 
+        PairPillsSeen.Clear();
         Ui.Heading(FontAwesomeIcon.UserFriends, links.Count == 0 ? "Your pairs" : $"Your pairs ({links.Count})");
         if (links.Count == 0)
         {
@@ -343,7 +373,7 @@ internal sealed partial class SettingsWindow
         if (BeginFold("autopairs", FontAwesomeIcon.Sync, $"Auto-paired ({links.Count})", ref showAutoPairs))
         {
             ImGui.TextColored(Theme.Muted, "Paired through your sync plugin.");
-            Ui.Help("Paired because your sync plugin syncs you and you both accepted. The switch pauses one. A removed one stays away until you turn auto-pair off and on.");
+            Ui.Help("Paired because your sync plugin syncs you and you both accepted. A removed one stays away until you turn auto-pair off and on.");
             for (var i = 0; i < links.Count; i++)
             {
                 Ui.RowLine();
@@ -377,7 +407,7 @@ internal sealed partial class SettingsWindow
         Vector4 colour;
         if (!active)
         {
-            (pill, colour, tip) = ("paused", Theme.Faint, "Pairing is switched off.");
+            (pill, colour, tip) = ("Paused", Theme.Faint, "Pairing is switched off.");
         }
         else if (!mineNow)
         {
@@ -392,17 +422,17 @@ internal sealed partial class SettingsWindow
         }
         else if (here && !string.IsNullOrEmpty(status.Received))
         {
-            (pill, colour, tip) = ("linked", Theme.Blue, "Nearby. Their parts are in use.");
+            (pill, colour, tip) = ("Ready", Theme.Blue, "Nearby, and their setup is here.");
         }
         else if (here)
         {
-            (pill, colour, tip) = ("here", Theme.Muted, status.Received == null ? "Nearby. Their setup is on its way." : "Nearby. They share nothing with you.");
+            (pill, colour, tip) = ("Nearby", Theme.Muted, status.Received == null ? "Nearby. Their setup is on its way." : "Nearby. They share nothing with you.");
         }
         else
         {
-            (pill, colour, tip) = ("away", Theme.Faint, status.Published
-                ? "Not nearby. Your setup waits for when you meet."
-                : "Not nearby.");
+            (pill, colour, tip) = ("Not nearby", Theme.Faint, status.Published
+                ? "Your setup waits for when you meet."
+                : "Not near you right now.");
         }
 
         if (mineNow && status.Problem.Length == 0)
@@ -416,22 +446,24 @@ internal sealed partial class SettingsWindow
                 (pill, colour, tip) = ("sent", Theme.Pink with { W = 0.45f + 0.55f * sent },  "Your setup just went to them.");
         }
 
+        var now = Environment.TickCount64;
+        var armed = ReferenceEquals(removeArmed, link) && now - removeArmedAt < 4000;
+        const string really = "Remove?";
         var right = ImGui.GetContentRegionMax().X;
-        var side = ImGui.GetFrameHeight();
+        var side = armed ? Ui.ButtonWidth(really) : ImGui.GetFrameHeight();
         var gap = 10f * S;
         var pillWidth = Ui.PillWidth(pill);
 
         ImGui.SameLine(right - side - gap - pillWidth);
         Ui.Pill(pill, colour, tip);
+        if (PairPillsSeen.Count < 64)
+            PairPillsSeen.Add(pill);
 
         ImGui.SameLine(right - side);
-        var now = Environment.TickCount64;
-        var armed = ReferenceEquals(removeArmed, link) && now - removeArmedAt < 4000;
-        if (Ui.IconButton("##remove", armed ? FontAwesomeIcon.Check : FontAwesomeIcon.TrashAlt,
-                armed
-                    ? link.Auto ? "Click again to remove. It stays away until you turn auto-pair off and on." : "Click again to remove this pair."
-                    : link.Auto ? "Remove this auto-pair." : "Remove this pair.",
-                armed ? Theme.Bad : null))
+        var removing = armed
+            ? Ui.Button(really, tooltip: link.Auto ? "Click again to remove. It stays away until you turn auto-pair off and on." : "Click again to remove this pair.")
+            : Ui.IconButton("##remove", FontAwesomeIcon.TrashAlt, link.Auto ? "Remove this auto-pair." : "Remove this pair.");
+        if (removing)
         {
             if (armed)
             {
@@ -450,45 +482,58 @@ internal sealed partial class SettingsWindow
 
     private void DrawMailbox(PairService pairing, MailboxState state)
     {
-        if (BeginFold("mailbox", FontAwesomeIcon.Envelope, "The mailbox", ref showMailbox))
+        if (BeginFold("mailbox", FontAwesomeIcon.Envelope, "Privacy and the mailbox", ref showMailbox))
         {
-            Ui.Wrapped("A small server that holds locked setups until your pair picks them up. Leave the address as it is.");
-
-            if (!mailboxEditing)
-                mailboxText = Config.MailboxUrl;
-
-            var reset = "Default";
-            var check = "Check";
-            var buttons = Ui.ButtonWidth(reset, FontAwesomeIcon.Undo) + Ui.ButtonWidth(check, FontAwesomeIcon.Sync) + ImGui.GetStyle().ItemSpacing.X * 2f;
-            ImGui.SetNextItemWidth(MathF.Max(120f * S, ImGui.GetContentRegionAvail().X - buttons));
-            ImGui.InputTextWithHint("##address", "https://", ref mailboxText, 200);
-            mailboxEditing = ImGui.IsItemActive();
-            if (ImGui.IsItemDeactivatedAfterEdit())
-                SetMailbox(mailboxText);
-
-            ImGui.SameLine();
-            if (Ui.Button(reset, FontAwesomeIcon.Undo, tooltip: "Back to Entwine's own mailbox."))
-                SetMailbox(HttpMailbox.DefaultAddress);
-
-            ImGui.SameLine();
-            ImGui.BeginDisabled(!pairing.Running);
-            if (Ui.Button(check, FontAwesomeIcon.Sync, tooltip: "Ask the mailbox whether it is there."))
-                pairing.Knock();
-            ImGui.EndDisabled();
-
-            if (state == MailboxState.BadAddress)
-                Ui.Wrapped("That address won't work. It must start with https://.", Theme.Bad);
-
-            Ui.RowLine();
+            Ui.Wrapped("A small server holds locked setups until your pair picks them up.");
             ImGui.TextColored(Theme.Muted, "What the mailbox gets to see");
             Bullet("Locked boxes it can't open. It is never told a name.");
             Bullet("Your IP address, as any website does, and when you read or write.");
             Bullet("With pair requests, being found or auto-pair on: lookups for players near you. These come from names, so whoever runs the mailbox and has a list of names could tell who is near you.");
             Bullet("While pairing is on: a random number about once a minute, to count who is online. Kept a few minutes, in memory.");
             Bullet("Nothing at all while pairing is off.");
+
+            Ui.RowLine();
+            var custom = !string.Equals(Config.MailboxUrl, HttpMailbox.DefaultAddress, StringComparison.Ordinal);
+            if (showAddress || custom || state == MailboxState.BadAddress)
+                DrawAddress(pairing, state);
+            else if (Ui.Button("Use another mailbox...", FontAwesomeIcon.Server, tooltip: "Only if you run your own. Most players keep Entwine's own."))
+                showAddress = true;
         }
 
         Ui.EndCard();
+    }
+
+    /// <summary> The mailbox's address, with a way back to Entwine's own and a button to try it. </summary>
+    private void DrawAddress(PairService pairing, MailboxState state)
+    {
+        ImGui.TextColored(Theme.Muted, "Mailbox address");
+        if (!mailboxEditing)
+            mailboxText = Config.MailboxUrl;
+
+        var reset = "Default";
+        var check = "Check";
+        var buttons = Ui.ButtonWidth(reset, FontAwesomeIcon.Undo) + Ui.ButtonWidth(check, FontAwesomeIcon.Sync) + ImGui.GetStyle().ItemSpacing.X * 2f;
+        ImGui.SetNextItemWidth(MathF.Max(120f * S, ImGui.GetContentRegionAvail().X - buttons));
+        ImGui.InputTextWithHint("##address", "https://", ref mailboxText, 200);
+        mailboxEditing = ImGui.IsItemActive();
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            SetMailbox(mailboxText);
+
+        ImGui.SameLine();
+        if (Ui.Button(reset, FontAwesomeIcon.Undo, tooltip: "Back to Entwine's own mailbox."))
+        {
+            SetMailbox(HttpMailbox.DefaultAddress);
+            showAddress = false;
+        }
+
+        ImGui.SameLine();
+        ImGui.BeginDisabled(!pairing.Running);
+        if (Ui.Button(check, FontAwesomeIcon.Sync, tooltip: "Ask the mailbox whether it is there."))
+            pairing.Knock();
+        ImGui.EndDisabled();
+
+        if (state == MailboxState.BadAddress)
+            Ui.Wrapped("That address won't work. It must start with https://.", Theme.Bad);
     }
 
     private void SetMailbox(string text)

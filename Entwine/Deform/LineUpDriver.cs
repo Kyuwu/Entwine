@@ -25,9 +25,6 @@ internal sealed class LineUpDriver
     /// <summary> Both of the two were drawn at the last <see cref="Place"/>, so the line-up can show: for the button. </summary>
     public bool Ready { get; private set; }
 
-    /// <summary> How many bodies are drawn somewhere else this frame. </summary>
-    public int DrawnCount => drawn.Count;
-
     /// <summary> After the editors began, before the engine's step, once for each partner whose line-up there is. </summary>
     public bool Place(LineUpState state, PoseEditor? own, Vector3 ownPlace, PoseEditor? partner, Vector3 partnerPlace, bool companion, bool gone, float dt, out CompanionLineUp? ask, bool holdOut = false)
     {

@@ -101,20 +101,16 @@ internal struct ArmRoom
             (depth, way) = (under, facing);
     }
 
-    /// <summary>
-    /// How deep a round piece of the arm about a point goes into the real skin of the body the hand goes to (the forearm's last fifth is left to the hand
-    /// on it). The arm's own body is not looked at here: an arm hangs against its own side by itself, and only the hand's way keeps out of it (<see cref="OutOf"/>).
-    /// </summary>
+    /// <summary> How deep a round piece of the arm is in the real skin of the body being touched.
+    /// The arm's own body is not checked here; OutOf handles that for the hand's way. </summary>
     private readonly float RealDepth(Vector3 point, float radius)
     {
         var distance = Body.Distance(point, out _);
         return float.IsFinite(distance) ? radius + Margin - RealSlack - distance : float.MinValue;
     }
 
-    /// <summary>
-    /// How far an arm may lie in the other body's real skin before it is steered round it, in model lengths. The arm's thickness here is a guess from the
-    /// hand's size, and the skin's surface is smoothed over its points: steered at every touch, the elbow would swing about with every stroke.
-    /// </summary>
+    /// <summary> How far an arm may go into the other body's skin before it is steered away, in model lengths.
+    /// The arm's thickness is a guess, so without this the elbow would swing with every stroke. </summary>
     private const float RealSlack = 0.012f;
 
     private static float DepthAt(in SkinView view, Vector3 point, float radius)

@@ -90,6 +90,10 @@ internal sealed unsafe class FakeGame
     /// <summary> The name of the character the user plays, or empty for "not logged in". </summary>
     public string LocalName = string.Empty;
 
+    /// <summary> The user's own body while it is not in the scene, as Body reads it; null for none drawn. <see cref="OwnSmall"/>: drawn as a Lalafell. </summary>
+    public FakeCharacter? OwnBody;
+    public bool OwnSmall;
+
     /// <summary> A made-up camera: where on the picture a point in the world is, or null for "not in view". </summary>
     public Func<Vector3, Vector2?>? Camera;
 
@@ -197,6 +201,8 @@ internal sealed unsafe class FakeGame
 
             return 0;
         };
+
+        Deformer.OwnSource = () => LocalName.Length > 0 && OwnBody != null ? ((nint)OwnBody.Skel, OwnSmall) : (0, false);
 
         Deformer.PlaceSource = member =>
         {

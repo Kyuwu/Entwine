@@ -104,7 +104,7 @@ internal static partial class Shots
         }
 
         check($"the guide, {lookName} look, {size} %: no window menu, only the close button", !guide.AllowPinning && !guide.AllowClickthrough && !guide.AllowBackgroundBlur && guide.TitleBarButtons.Count == 0);
-        check($"the main window, {lookName} look, {size} %: the window menu, the guide and the settings buttons stay", main.AllowPinning && main.TitleBarButtons.Count == 2);
+        check($"the main window, {lookName} look, {size} %: the window menu and the guide button stay; Settings is the gear in the header, not a second one in the title bar", main.AllowPinning && main.TitleBarButtons.Count == 1);
     }
 
     /// <summary> An empty window with Dalamud's defaults, to show which title-bar buttons those bring. </summary>
@@ -256,7 +256,7 @@ internal static partial class Shots
                 ToastSheet($"toasts-mixed-{lookName}-{size}", look, scale, toasts =>
                 {
                     Request(toasts, "Lina Faye", "Raiden");
-                    Plain(toasts, "Paired", "You and Juno Westlake are paired.", ToastKind.Success, 8);
+                    Plain(toasts, "Paired", "You and Juno Westlake are paired. Stand close: you both show up on Overview by yourselves.", ToastKind.Success, 8);
                     Plain(toasts, "Pair request sent", "Asked Mira Sol. You're paired once they accept.", ToastKind.Info, 6);
                     Plain(toasts, "Could not ask", "Mira Sol is too far away.", ToastKind.Warning, 8);
                 });
@@ -271,7 +271,7 @@ internal static partial class Shots
         ToastSheet("toasts-mixed-everyday-100-while-off", Palette.Entwine, 1f, toasts =>
         {
             Request(toasts, "Lina Faye", "Raiden");
-            Plain(toasts, "Paired", "You and Juno Westlake are paired.", ToastKind.Success, 8);
+            Plain(toasts, "Paired", "You and Juno Westlake are paired. Stand close: you both show up on Overview by yourselves.", ToastKind.Success, 8);
         });
         Theme.Snap(true);
     }
@@ -337,7 +337,7 @@ internal static partial class Shots
 
         var toasts = new ToastWindow();
         Request(toasts, "Lina Faye", "Raiden");
-        Plain(toasts, "Paired", "You and Juno Westlake are paired.", ToastKind.Success, 8);
+        Plain(toasts, "Paired", "You and Juno Westlake are paired. Stand close: you both show up on Overview by yourselves.", ToastKind.Success, 8);
         Plain(toasts, "Pair request sent", "Asked Mira Sol. You're paired once they accept.", ToastKind.Info, 6);
         DrawToasts(name, look, 1f, new Vector2(880f, 500f), (toasts, new Vector2(500f, 20f)), (guide, new Vector2(20f, 20f)));
     }

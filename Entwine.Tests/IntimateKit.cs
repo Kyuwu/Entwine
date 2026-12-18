@@ -91,6 +91,19 @@ internal sealed class IntimateRun
         return this;
     }
 
+    /// <summary> The partner's screen picks a socket: its record comes with the pick and a number past this screen's. </summary>
+    public IntimateRun PartnerPicks(SocketPick pick)
+    {
+        lock (Gate)
+        {
+            var share = State.Share(Micros) with { Socket = pick, SocketRev = (ushort)(State.Socket.Rev + 1), KnowsSync = true, KnowsLineUp = true };
+            State.Hear(IntimateWire.Says.On, share, Micros, false, Micros);
+            Fill();
+        }
+
+        return this;
+    }
+
     /// <summary> Fills the view from the state as it is at this moment of the clock. </summary>
     public void Fill() => IntimateBridge.Fill(View, State, PartnerName, State.InStep(Micros), Micros);
 

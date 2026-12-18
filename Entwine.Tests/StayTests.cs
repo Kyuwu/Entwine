@@ -183,7 +183,7 @@ internal static class StayTests
         t.Check($"walking apart: the hold is gone within a second ({frames / 60f:F2} s)", right.Weight <= 0.02f && frames < 60);
     }
 
-    /// <summary> "Who can link with me": only links that involve the user's own character are affected. </summary>
+    /// <summary> "Who my hands and parts work with": only links that involve the user's own character are affected. </summary>
     private static void WhoCanLink(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
@@ -233,7 +233,7 @@ internal static class StayTests
         plugWorld.Run(90);
         var told = plugWorld.Notes.FindAll(n => n.Contains("takes no socket of S", StringComparison.Ordinal));
         t.Check($"who: a plug does not link with a stranger's socket when only pairs may, and the log says why once ({told.Count}: {told.FirstOrDefault()})",
-            p.Plugs[0].Target == null && told.Count == 1 && told[0].Contains("Who can link with me", StringComparison.Ordinal));
+            p.Plugs[0].Target == null && told.Count == 1 && told[0].Contains("Who my hands and parts work with", StringComparison.Ordinal));
         s.Kin = Kin.Pair;
         plugWorld.Run(90);
         t.Check("who: and does with a pair's", p.Plugs[0].Target != null);

@@ -9,7 +9,6 @@ namespace Entwine.Tests;
 internal static class GiveTests
 {
     private const int Right = 0;
-    private const int Left = 1;
     private static int serial = 5000;
 
     public static void Run(T t)

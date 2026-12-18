@@ -7,11 +7,8 @@ using Entwine.Cum;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// Cum on thin parts, skin on both faces a few millimetres apart (a lip, an ear, thin cloth): splats and ropes lie on the face they land on, not lifted off
-/// it by the far face behind, and splats still run down it; a lip with a wall behind it the same. Another part pressed against skin still stops what runs
-/// down to it. The tongue takes cum but lifts nothing. A leak goes on past skin cum does not stay on; by a mouth, one moved inside it as it is laid is dropped.
-/// </summary>
+/// <summary> Checks cum on thin parts (lip, ear, thin cloth): it lies on the side it landed on and still runs down.
+/// Also that a pressed part stops it, and that nothing stays inside a mouth. </summary>
 internal static class CumThinTests
 {
     private const ulong Her = 0xA11CE, Him = 0xB0B;
@@ -94,10 +91,8 @@ internal static class CumThinTests
         return new OnSheet(splats, highest, lowest, count, most, rope, ropeHighest, ropeLowest);
     }
 
-    /// <summary>
-    /// A sheet 1, 2 and 3 mm thick and a slab 5 cm thick (its back far out of reach) with the same front: what lands on the sheet lies as high over its front
-    /// as on the slab, within a millimetre, never in it, and runs down it as far.
-    /// </summary>
+    /// <summary> Thin sheets and a thick slab with the same front must behave the same:
+    /// cum lies equally high on both (within 1 mm) and runs down equally far. </summary>
     private static void Sheets(T t)
     {
         var at = new Vector3(0f, 1.05f, 0.3f);
@@ -119,11 +114,8 @@ internal static class CumThinTests
         }
     }
 
-    /// <summary>
-    /// A lip 2.5 mm thick facing forward and a little down, the inside of the mouth behind it (a wall 3 mm thick 3 mm behind it, or one half a millimetre
-    /// thick right behind it), carried by another face bone as in the game's faces: what lands on the lip lies on its front within a millimetre of a solid
-    /// lip, and runs down it.
-    /// </summary>
+    /// <summary> A 2.5 mm thick lip with the inside of the mouth right behind it:
+    /// cum must lie and run on its front just as on a solid lip. </summary>
     private static void Lip(T t)
     {
         var at = new Vector3(0f, 1.05f, 0.3f);
@@ -143,10 +135,8 @@ internal static class CumThinTests
         }
     }
 
-    /// <summary>
-    /// A slab with a block carried by another bone pressed 3 mm into its front (as one breast against the other, or the inner thighs), the line where they
-    /// meet below where splats land: what runs down the slab stops at that line, none past it and none inside the block.
-    /// </summary>
+    /// <summary> A block pressed 3 mm into a slab, like one breast against the other.
+    /// Cum that runs down the slab must stop where the two meet. </summary>
     private static void Crease(T t)
     {
         var at = new Vector3(0f, 1.05f, 0.3f);
@@ -202,10 +192,8 @@ internal static class CumThinTests
         }
     }
 
-    /// <summary>
-    /// A tongue out over the chin (a flap 3 mm thick carried by the tongue's bone): a drop falling on it lands on it, and it lifts nothing beside it (a
-    /// place on a lip under its upper face is left where it is, where any other skin there would lift it).
-    /// </summary>
+    /// <summary> A tongue hanging over the chin: a drop falling on it lands on it,
+    /// and it does not lift cum off the lip beside it. </summary>
     private static void Tongue(T t)
     {
         using var scene = CumSimTests.Make();
@@ -274,10 +262,8 @@ internal static class CumThinTests
             onMarked == 1 && kept && on == 1 && from < 0.02f);
     }
 
-    /// <summary>
-    /// A splat by a mouth whose skin point is just outside it, but which is lifted into it as it is laid (a mouth turned so its inside is the way the skin
-    /// faces): dropped, where by another opening it is kept; dropped before it takes a slot, so with every slot taken no splat ends for it.
-    /// </summary>
+    /// <summary> A splat beside a mouth that would be lifted into it is dropped; beside any other opening it is kept.
+    /// It is dropped before it takes a slot, so no other splat is lost for it. </summary>
     private static void MouthLiftedIn(T t)
     {
         using var scene = CumSimTests.Make();

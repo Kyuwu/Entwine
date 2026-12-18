@@ -9,12 +9,8 @@ using FFXIVClientStructs.Havok.Animation.Rig;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The cum stand-ins without the game: their life from made to removed on a made-up object table and Penumbra, the files
-/// written for a look and read back, and the bone writer's maths on a skeleton laid out in memory like the game's.
-/// What only the game can show: that it draws the model at all, that Penumbra swaps the files on that one object, that the
-/// writes land after the animation and before drawing, and how it looks.
-/// </summary>
+/// <summary> Checks the cum stand-ins without the game: made, drawn, redrawn and removed, their files and their bones.
+/// Only the game itself can show that the model is drawn and how it looks. </summary>
 internal static class CumStandInTests
 {
     private static readonly byte[] Sklb = CumSkeletonTests.MadeUpSklb(3);
@@ -246,6 +242,30 @@ internal static class CumStandInTests
         broken.World.WrongDraws = 0;
         broken.For(45_000, wanted);
         t.Check("stand-ins: after the minute it is tried again", broken.Ready.Length == 1);
+
+        // A model slower than the first look at it: waited for, not redrawn (which starts its loading over) and not given up on for a minute.
+        var slow = new Rig(folder + "-slow");
+        slow.World.ModelFrames = 40;
+        var slowPose = slow.Pose(Pink);
+        slow.For(1500, slowPose);
+        t.Check("stand-ins: a model still loading is waited for, with no redraw", slow.Ready.Length == 1 && slow.Penumbra.Redraws.Count == 0 && slow.Ready[0].Tries == 0);
+        var slowThing = slow.World.Things.Values.Single();
+        for (var again = 0; again < 4; again++)
+        {
+            slowThing.Hidden = true;
+            slow.For(1500, slowPose);
+        }
+
+        t.Check("stand-ins: Redraw All four times over: back within a second and a half each time, on the same stand-in",
+            slow.Ready.Length == 1 && slowThing.Visible && slow.World.Made == 1 && slow.Penumbra.Redraws.Count == 0 && slow.StandIns.Looks[slowPose.Look].Stage == LookStage.Ready);
+        slowThing.ModelIn = 40;
+        slow.For(1500, slowPose);
+        t.Check("stand-ins: a ready one whose model went is waited for too", slow.Ready.Length == 1 && slowThing.Visible && slow.World.Made == 1 && slow.Said($"cum: stand-in #{slowThing.Index} is loading its model again"));
+
+        var never = new Rig(folder + "-never");
+        never.World.ModelFrames = 100_000;
+        never.For(4000, never.Pose(Pink));
+        t.Check("stand-ins: no model at all for 3 s: then it is redrawn", never.Penumbra.Redraws.Count == 1 && never.Out == 1);
 
         var row = new Rig(folder + "-row");
         row.World.WrongRows = 1;
@@ -568,29 +588,35 @@ internal static class CumStandInTests
         var poses = new[] { rig.Pose(Cream, 60), rig.Pose(Cream, 30), rig.Pose(Pink, 10) };
         rig.For(3000, poses);
         var standIns = rig.StandIns;
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var f = 0; f < 600; f++)
+        // The least of three rounds: .NET sometimes allocates for itself while it compiles; a frame that allocates shows in every round.
+        var least = long.MaxValue;
+        for (var round = 0; round < 3; round++)
         {
-            lock (rig.Gate)
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var f = 0; f < 600; f++)
             {
-                poses[0].Look = poses[1].Look = standIns.Look(Cream);
-                poses[2].Look = standIns.Look(Pink, own: true);
-                foreach (var pose in poses)
-                    standIns.Show(pose);
-                standIns.Render();
+                lock (rig.Gate)
+                {
+                    poses[0].Look = poses[1].Look = standIns.Look(Cream);
+                    poses[2].Look = standIns.Look(Pink, own: true);
+                    foreach (var pose in poses)
+                        standIns.Show(pose);
+                    standIns.Render();
+                }
             }
+
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
         }
 
-        var after = GC.GetAllocatedBytesForCurrentThread();
-        t.Check($"stand-ins: 600 render passes with three stand-ins posed and their looks asked for allocate nothing ({after - before} bytes)", rig.Ready.Length == 3 && after - before == 0);
+        t.Check($"stand-ins: 600 render passes with three stand-ins posed and their looks asked for allocate nothing ({least} bytes)", rig.Ready.Length == 3 && least == 0);
 
         var placed = poses[0];
-        before = GC.GetAllocatedBytesForCurrentThread();
+        var placedFrom = GC.GetAllocatedBytesForCurrentThread();
         var sum = 0f;
         for (var f = 0; f < 600; f++)
             sum += StandInBones.Placement(placed).Scale;
-        after = GC.GetAllocatedBytesForCurrentThread();
-        t.Check("stand-ins: placing a stand-in allocates nothing", after - before == 0 && sum > 0f);
+        var placedBytes = GC.GetAllocatedBytesForCurrentThread() - placedFrom;
+        t.Check("stand-ins: placing a stand-in allocates nothing", placedBytes == 0 && sum > 0f);
     }
 
     // ---- the bone writer ----
@@ -675,6 +701,24 @@ internal static class CumStandInTests
         var odd = new CumStandInPose();
         odd.Bones[3] = new CumBonePose { At = new Vector3(float.NaN, 0f, 0f), Size = Vector3.One, Turn = Quaternion.Identity };
         t.Check("bone writer: a piece that is nowhere is not shown", StandInBones.Placement(odd).Shown == 0);
+
+        // The game culls by the model's sphere at the draw object's scale times the model's own.
+        var right = true;
+        foreach (var own in new[] { 0.05f, 0.4f, 1f, 2.5f })
+            right &= MathF.Abs(StandInBones.DrawScale(1.7f, own) * own - 1.7f) < 1e-4f;
+        t.Check("culling: whatever the model's own scale, the game ends up at the stand-in's scale", right);
+        t.Check("culling: a model scale that makes no sense is left out", StandInBones.DrawScale(1.7f, 0f) == 1.7f && StandInBones.DrawScale(1.7f, float.NaN) == 1.7f);
+
+        // Far out in an open zone, splats 3 m apart: the sphere at the right scale holds them, one shrunk by the model's scale does not.
+        var wide = new CumStandInPose();
+        var spot = new Vector3(612f, 41f, -703f);
+        wide.Bones[CumStandInPose.Splats] = new CumBonePose { At = spot, Size = Vector3.One, Turn = Quaternion.Identity };
+        wide.Bones[CumStandInPose.Splats + 1] = new CumBonePose { At = spot + new Vector3(3f, 0f, 0f), Size = Vector3.One, Turn = Quaternion.Identity };
+        var (wideMiddle, wideScale, _) = StandInBones.Placement(wide);
+        var whole = MathF.Sqrt(3f) * CumModelWriter.Reach * wideScale;
+        t.Check("culling: the sphere at the stand-in's scale holds every piece", StandInBones.Outside(wide, wideMiddle, whole) == 0);
+        t.Check("culling: one shrunk by the model's own scale misses them, and that is counted", StandInBones.Outside(wide, wideMiddle, whole * 0.4f) == 2);
+        t.Check("culling: a sphere that is nowhere holds nothing", StandInBones.Outside(wide, new Vector3(float.NaN), whole) == 2);
     }
 
     /// <summary> The host's three bones, then the 256 cum bones in a jumbled order, as a skeleton in memory. </summary>

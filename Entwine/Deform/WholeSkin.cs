@@ -4,11 +4,8 @@ using System.Numerics;
 
 namespace Entwine.Deform;
 
-/// <summary>
-/// A whole body's skin as points about a centimetre and a half apart, read from every model it shows, each moved by the bones that carry it as the game
-/// moves skin: what hands touch, and what drops land on, stick to and run down. Made once per look of the body (in the background, with the rest of
-/// SkinReader's work), posed only when it is needed.
-/// </summary>
+/// <summary> A whole body's skin as points about 1.5 cm apart, read from every model it shows.
+/// Read once per look in the background, and posed only when needed. </summary>
 internal sealed class WholeSkin
 {
     public const float Spacing = 0.015f;
@@ -298,12 +295,8 @@ internal sealed class WholeSkin
         return best;
     }
 
-    /// <summary>
-    /// How deep a place lies under the skin about it: the most it is under the plane of a point it lies right under (within three quarters of a gap of that point's
-    /// line out), up to <paramref name="deepest"/>; 0 for none. Sees a part over it that the nearest point does not (a breast where it meets the chest).
-    /// Skin facing against <paramref name="facing"/> on the same part as <paramref name="own"/> (the point the piece lies on) does not count: the far side of
-    /// a thin part (the inside of a lip, an ear, thin cloth). On another part it does: a part pressed against it (the other breast, the other thigh).
-    /// </summary>
+    /// <summary> How deep a place is under the skin around it, at most "deepest"; 0 when it is not under.
+    /// Ignores the far side of the same thin part (a lip, an ear), but not another part pressed against it. </summary>
     public float Under(Vector3 at, Vector3 facing, float deepest, int own, byte[]? skip, byte skipBits)
     {
         if (!Posed)
@@ -342,10 +335,8 @@ internal sealed class WholeSkin
     // Each point's part, made the first time it is asked for.
     private int[] parts = [];
 
-    /// <summary>
-    /// Which part of the body a point is on: the bone that carries most of it, with the head, the face and the ears as one (a lip's front and the mouth
-    /// behind it are carried by different bones); -1 for none.
-    /// </summary>
+    /// <summary> Which body part a skin point is on: the bone that carries most of it. The whole head counts as one part.
+    /// -1 for none. </summary>
     public int PartOf(int v)
     {
         if (parts.Length != Count)

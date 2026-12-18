@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Entwine.Deform;
@@ -8,7 +6,7 @@ using Entwine.Pairs;
 
 namespace Entwine.Windows;
 
-/// <summary> The bar at the top of My character, Touch and Intimate that picks whose parts they show: the user's own, a companion's, or those of a character set up by hand. </summary>
+/// <summary> The Editing bar at the top of Body, Touch and Intimate while they show someone else: a companion, or a character set up by hand. Edit on their card opens it; Done goes back to the user's own. </summary>
 internal sealed partial class MainWindow
 {
     /// <summary> The other character the three tabs show; empty for the user's own. </summary>
@@ -17,211 +15,207 @@ internal sealed partial class MainWindow
     private string? forgetAsked;
     private long forgetAskedAt;
 
-    /// <summary> For the offline checks: what the bar last showed as picked; empty when there was no bar. </summary>
+    private string editingTitleFor = string.Empty, editingTitle = string.Empty;
+
+    /// <summary> The line under the Editing bar while the character is not around: a companion that is not summoned, or someone else. </summary>
+    internal const string NotOutWords = "Not out now. Summon it on Companions to see it on the body.", NotHereWords = "Not here now. It shows up on Overview once it is close.";
+
+    /// <summary> What Done says on the Editing bar. </summary>
+    internal const string DoneLabel = "Done";
+
+    /// <summary> For the offline checks: the Editing bar's title as last drawn; empty when there was no bar. </summary>
     internal static string WhoSeen = string.Empty;
 
-    /// <summary> For the offline checks: the switch to set up a pair by hand, last drawn "on" or "off" to press; empty when there was none. </summary>
+    /// <summary> For the offline checks: the line under the Editing bar while the character is not around; empty when there was none. </summary>
+    internal static string WhoNoteSeen = string.Empty;
+
+    /// <summary> For the offline checks: the switch to set up a pair by hand, "on" when it was last drawn (only left on from before); empty when there was none. </summary>
     internal static string OverrideSeen = string.Empty;
 
-    /// <summary> Brings My character to the front on another character: this one, or the first there is. </summary>
+    /// <summary> For the offline checks: where the middle of Done was drawn last; zero while there was no bar. </summary>
+    internal static System.Numerics.Vector2 DoneAt;
+
+    /// <summary> The Editing bar's title for a character. </summary>
+    /// <summary> The Editing bar's title for a character: a companion is the user's own and its pairs see much of it; one set up by hand is only on the user's screen. </summary>
+    internal static string EditingTitle(string name, bool companion = false) => companion ? $"Editing {name} · your companion" : $"Editing {name} · only on your screen";
+
+    /// <summary> Opens Body on another character, with the Editing bar: this one, or with none given the first that can be edited. One that cannot be edited (a pair, someone gone) leaves the user's own. </summary>
     public void ShowCharacter(string? name)
     {
-        string? pick = name;
-        if (pick == null)
+        var local = Plugin.ObjectTable.LocalPlayer?.Name.TextValue;
+        string? pick;
+        lock (plugin.Deformer.Gate)
+            pick = name != null ? (CanEdit(name, local) ? name : null) : FirstEditable(local);
+
+        var was = editing;
+        Show(Tab.Body);
+        if (pick != null)
         {
-            lock (plugin.Deformer.Gate)
-            {
-                var others = OtherNames(Plugin.ObjectTable.LocalPlayer?.Name.TextValue);
-                pick = others.Count > 0 ? others[0] : null;
-            }
+            editing = pick;
+            if (pick != was)
+                parts.Reset();
         }
 
-        if ((pick ?? string.Empty) != editing)
-        {
-            editing = pick ?? string.Empty;
-            parts.Reset();
-        }
-
-        Show(Tab.Mine);
         BringToFront();
     }
 
-    /// <summary> The characters besides the user that can be set up here: companions always, and with setting up by hand on, everyone in the scene and everyone set up before. </summary>
-    private List<string> OtherNames(string? local)
+    /// <summary> Back to the user's own setup. </summary>
+    private void StopEditing()
     {
-        var names = new List<string>();
+        if (editing.Length == 0)
+            return;
+
+        editing = string.Empty;
+        forgetAsked = null;
+        parts.Reset();
+    }
+
+    /// <summary> Whether the three tabs can show this character: one of the user's companions always; with setting up by hand on, anyone in the scene who sends no setup of their own, and anyone set up before. Never a pair. </summary>
+    private bool CanEdit(string name, string? local)
+    {
+        if (name.Length == 0 || name == local)
+            return false;
+        if (Config.IsCompanion(name))
+            return true;
+        if (!Config.DebugSetups)
+            return false;
+
+        var member = plugin.Deformer.Find(name);
+        return member != null ? member.Source == SetupSource.Debug : Config.SavedSetup(name) != null;
+    }
+
+    /// <summary> The first character that can be edited: a companion, then someone set up by hand in the scene, then one set up before. </summary>
+    private string? FirstEditable(string? local)
+    {
         foreach (var companion in Config.Companions ?? [])
         {
-            if (companion.Name != local && !names.Contains(companion.Name))
-                names.Add(companion.Name);
+            if (CanEdit(companion.Name, local))
+                return companion.Name;
         }
 
         if (!Config.DebugSetups)
-            return names;
+            return null;
 
         foreach (var member in plugin.Deformer.Scene)
         {
-            if (member.Name != local && !names.Contains(member.Name))
-                names.Add(member.Name);
+            if (CanEdit(member.Name, local))
+                return member.Name;
         }
 
         foreach (var saved in Config.Setups ?? [])
         {
-            if (saved.Name != local && !names.Contains(saved.Name))
-                names.Add(saved.Name);
+            if (CanEdit(saved.Name, local))
+                return saved.Name;
         }
 
-        return names;
+        return null;
     }
 
-    private string WhoLabel(string name)
-        => Config.IsCompanion(name) ? $"{name}  (companion)"
-            : plugin.Deformer.Find(name) == null ? $"{name}  (not in the scene)"
-            : name;
-
-    /// <summary> The bar that picks whose parts the tab shows; only there when there is someone besides the user. Returns the other character picked, or null for the user's own. theirOwn: that character sends its own setup, so there is nothing to set. </summary>
+    /// <summary> The Editing bar, while the tabs show someone else. Returns that character, or null for the user's own. theirOwn: it sends its own setup, so there is nothing to set. </summary>
     private string? DrawWho(string? local, out bool theirOwn)
     {
         theirOwn = false;
         WhoSeen = string.Empty;
+        WhoNoteSeen = string.Empty;
         OverrideSeen = string.Empty;
-        var names = OtherNames(local);
-        if (names.Count == 0 || (editing.Length > 0 && !names.Contains(editing)))
-        {
-            if (editing.Length > 0)
-                parts.Reset();
-            editing = string.Empty;
-        }
-
-        if (names.Count == 0)
+        DoneAt = default;
+        if (editing.Length > 0 && !CanEdit(editing, local))
+            StopEditing();
+        if (editing.Length == 0)
             return null;
 
         var scale = Theme.Scale;
-        var other = editing.Length > 0;
-        var deformer = plugin.Deformer;
-        if (Ui.BeginCard("who", other ? Theme.Lilac : null))
+        if (!ReferenceEquals(editingTitleFor, editing))
+            (editingTitleFor, editingTitle) = (editing, EditingTitle(editing, Config.IsCompanion(editing)));
+
+        if (Ui.BeginCard("who", Theme.Lilac))
         {
             var right = ImGui.GetContentRegionMax().X;
-            Ui.Icon(other ? FontAwesomeIcon.UserEdit : FontAwesomeIcon.User, other ? Theme.Lilac : Theme.Faint);
+            var doneWidth = Ui.ButtonWidth(DoneLabel, FontAwesomeIcon.Check);
+            Ui.Icon(FontAwesomeIcon.UserEdit, Theme.Lilac);
             ImGui.SameLine(0f, 7f * scale);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "Setting up");
-            ImGui.SameLine(0f, 8f * scale);
+            var shown = Ui.Fit(editingTitle, MathF.Max(60f * scale, right - ImGui.GetCursorPosX() - doneWidth - 10f * scale));
+            ImGui.TextUnformatted(shown);
+            if (!ReferenceEquals(shown, editingTitle) && ImGui.IsItemHovered())
+                Ui.Tooltip(editingTitle);
+            WhoSeen = editingTitle;
 
-            const string back = "Back to me";
-            var backWidth = other ? Ui.ButtonWidth(back, FontAwesomeIcon.User) + 8f * scale : 0f;
-            var me = local == null ? "Me" : $"{local}  (me)";
-            ImGui.SetNextItemWidth(MathF.Max(120f * scale, right - ImGui.GetCursorPosX() - backWidth));
-            WhoSeen = other ? WhoLabel(editing) : me;
-            if (ImGui.BeginCombo("##who", WhoSeen))
+            ImGui.SameLine(right - doneWidth);
+            DoneAt = ImGui.GetCursorScreenPos() + new System.Numerics.Vector2(doneWidth, ImGui.GetFrameHeight()) * 0.5f;
+            if (Ui.Button(DoneLabel, FontAwesomeIcon.Check, primary: true, tooltip: "Back to your own."))
             {
-                if (ImGui.Selectable(me, !other) && other)
-                {
-                    editing = string.Empty;
-                    parts.Reset();
-                }
-
-                foreach (var name in names)
-                {
-                    if (ImGui.Selectable(WhoLabel(name), name == editing) && name != editing)
-                    {
-                        editing = name;
-                        parts.Reset();
-                    }
-                }
-
-                ImGui.EndCombo();
+                StopEditing();
+                Ui.EndCard();
+                return null;
             }
 
-            if (ImGui.IsItemHovered() && !ImGui.IsPopupOpen("##who"))
-                Ui.Tooltip("Whose parts these tabs show: yours, a companion's, or a character you set up by hand.");
-
-            if (other)
-            {
-                ImGui.SameLine(right - backWidth + 8f * scale);
-                if (Ui.Button(back, FontAwesomeIcon.User, tooltip: "Your own parts again."))
-                {
-                    editing = string.Empty;
-                    parts.Reset();
-                }
-            }
-
-            if (other && editing.Length > 0)
-                theirOwn = DrawWhoNote(deformer.Find(editing));
+            theirOwn = DrawWhoNote(plugin.Deformer.Find(editing));
         }
 
         Ui.EndCard();
         return editing.Length > 0 ? editing : null;
     }
 
-    /// <summary> One line under the bar on the character picked: what changes reach, or why there is nothing to set; with a way to remove one set up by hand. Returns whether it sends its own setup. </summary>
+    /// <summary> A line under the bar only when there is something to say: not here now (with Forget for one set up by hand), or a pair's own setup set aside from before. Returns whether it sends its own setup. </summary>
     private bool DrawWhoNote(SceneMember? member)
     {
         var name = editing;
         var deformer = plugin.Deformer;
         var companion = Config.IsCompanion(name);
-        var removable = !companion && Config.SavedSetup(name) != null;
-        var right = ImGui.GetContentRegionMax().X;
-        var asking = forgetAsked == name && Environment.TickCount64 - forgetAskedAt < 4000;
-        var label = asking ? "Really remove?" : "Remove";
-        var buttonWidth = removable ? Ui.ButtonWidth(label, FontAwesomeIcon.TrashAlt) + 10f * Theme.Scale : 0f;
-
         var theirOwn = member?.Source == SetupSource.Pair;
-        var (note, colour) = member == null ? ("Not in the scene. Add it on the Scene tab to see it work.", Theme.Warn)
-            : member.Received != null && Config.PrefersOwn(name) ? ($"{name} sends their own setup, but you set it aside. You see this instead.", Theme.Blue)
-            : member.Received != null ? ($"{name} sends their own setup ({Words.Summary(member.Received.Setup, Config.AdultContent)}). Nothing to set here.", Theme.Blue)
-            : companion ? ("Your companion: its parts, and where it may be touched.", Theme.Muted)
-            : ($"Only on your screen. {name} sees none of this.", Theme.Muted);
 
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + MathF.Max(80f * Theme.Scale, right - buttonWidth - ImGui.GetCursorPosX()));
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(colour, note);
-        ImGui.PopTextWrapPos();
-
-        if (removable)
+        if (member == null)
         {
-            ImGui.SameLine(right - buttonWidth + 10f * Theme.Scale);
-            if (Ui.Button($"{label}###forget", FontAwesomeIcon.TrashAlt,
-                    tooltip: asking ? "Click again to remove it for good." : member == null
-                        ? "Removes this character and what you set up for it."
-                        : "Removes what you set up for this character. While it is in the scene it starts again from the defaults."))
-            {
-                if (asking)
-                {
-                    Config.ForgetSetup(name);
-                    Config.Save();
-                    deformer.Refresh();
-                    FileLog.Write($"main window: the setup made by hand for {name} is removed");
-                    forgetAsked = null;
-                    editing = string.Empty;
-                    parts.Reset();
-                    return false;
-                }
+            var forgettable = !companion && Config.SavedSetup(name) != null;
+            var right = ImGui.GetContentRegionMax().X;
+            var asking = forgetAsked == name && Environment.TickCount64 - forgetAskedAt < 4000;
+            var label = asking ? "Really forget?###forget" : "Forget this setup###forget";
+            var buttonWidth = forgettable ? Ui.ButtonWidth(label, FontAwesomeIcon.TrashAlt) + 10f * Theme.Scale : 0f;
 
-                forgetAsked = name;
-                forgetAskedAt = Environment.TickCount64;
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + MathF.Max(80f * Theme.Scale, right - buttonWidth - ImGui.GetCursorPosX()));
+            ImGui.AlignTextToFramePadding();
+            WhoNoteSeen = companion ? NotOutWords : NotHereWords;
+            ImGui.TextColored(Theme.Muted, WhoNoteSeen);
+            ImGui.PopTextWrapPos();
+
+            if (forgettable)
+            {
+                ImGui.SameLine(right - buttonWidth + 10f * Theme.Scale);
+                if (Ui.Button(label, FontAwesomeIcon.TrashAlt, tooltip: asking ? "Click again to forget it for good." : "Forgets what you set up for this character."))
+                {
+                    if (asking)
+                    {
+                        Config.ForgetSetup(name);
+                        Config.Save();
+                        deformer.Refresh();
+                        FileLog.Write($"main window: the setup made by hand for {name} is forgotten");
+                        StopEditing();
+                        return false;
+                    }
+
+                    forgetAsked = name;
+                    forgetAskedAt = Environment.TickCount64;
+                }
             }
+
+            return false;
         }
 
-        if (member?.Received != null)
+        // A pair's own setup set aside with a switch from an older version: shown here so it can be switched off. Once off, they are a pair again and the bar closes.
+        if (member.Received != null && Config.PrefersOwn(name))
         {
-            // While paired, what they chose is what is shown; a switch left on from before can still be switched off.
-            var prefer = Config.PrefersOwn(name);
-            OverrideSeen = prefer ? "on" : "off";
-            ImGui.BeginDisabled(!prefer);
-            if (Ui.LabeledSwitch($"Set {name} up myself instead", ref prefer, prefer
-                    ? "On from before. Switch it off to see what they chose. Once off, it stays off while you are paired."
-                    : $"Paired: you see the setup {name} chose."))
+            Ui.Wrapped($"{name} sends their own setup, but you set it aside. You see this instead.", Theme.Blue);
+            var prefer = true;
+            OverrideSeen = "on";
+            if (Ui.LabeledSwitch($"Set {name} up myself instead", ref prefer,
+                    "On from before. Switch it off to see what they chose. Once off, it stays off while you are paired."))
             {
                 Config.SetPrefersOwn(name, prefer);
                 Config.Save();
                 deformer.Refresh();
                 theirOwn = !prefer;
             }
-
-            ImGui.EndDisabled();
-            if (!prefer && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                Ui.Tooltip($"Paired: you see the setup {name} chose.");
         }
 
         return theirOwn;

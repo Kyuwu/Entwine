@@ -85,10 +85,8 @@ internal sealed class HkObject
     }
 }
 
-/// <summary>
-/// An array value. Items is typed by kind: byte[] (byte), long[] (int), float[] (real, and vectors flattened), HkRef[] (object),
-/// HkObject[] (struct), string?[] (string), object?[] (tuples).
-/// </summary>
+/// <summary> An array in a Havok file. The type of "Items" depends on the kind:
+/// byte[], long[], float[], HkRef[], HkObject[], string[] or object[] (tuples). </summary>
 internal sealed class HkArray
 {
     public int Count;
@@ -98,11 +96,8 @@ internal sealed class HkArray
     public int IntWidth = 4;
 }
 
-/// <summary>
-/// Havok's binary tagfile, version 3: the layout inside the game's .sklb skeletons (magic 1E 0D B0 CA CE FA 11 D0). It describes itself:
-/// class layouts come first, then the objects. Numbers are varints with the sign in the lowest bit, floats are raw, and strings are kept in
-/// one table, so a string written once is later written as its place in it. Reading and writing back gives the same bytes.
-/// </summary>
+/// <summary> Reads and writes Havok's binary tagfile (version 3), the format inside the game's .sklb skeletons.
+/// Reading a file and writing it back gives the same bytes. </summary>
 internal sealed class HkTagfile
 {
     public const int Void = 0, Byte = 1, Int = 2, Real = 3, Vec4 = 4, Vec8 = 5, Vec12 = 6, Vec16 = 7, Object = 8, Struct = 9, CString = 10;

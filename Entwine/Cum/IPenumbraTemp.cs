@@ -3,10 +3,8 @@ using System.Collections.Generic;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// The Penumbra calls for files of Entwine's own on one object alone: temporary collections, their mods, and which object has
-/// which. Each answer is Penumbra's own code (0 done, 1 nothing to change). A call throws when Penumbra is not there to ask.
-/// </summary>
+/// <summary> The Penumbra calls that give one object its own files: make a collection, add a mod, assign it.
+/// Each returns Penumbra's code (0 done, 1 nothing to change) and throws when Penumbra is not there. </summary>
 internal interface IPenumbraTemp
 {
     /// <summary> Penumbra is there and speaks the API these calls are made for (5). </summary>

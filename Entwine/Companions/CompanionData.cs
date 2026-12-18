@@ -85,6 +85,7 @@ public class CompanionConfig
 
     public string CollectionName { get; set; } = string.Empty;
 
+    /// <summary> The Customize+ profile of its body. Companions made since it can be picked take the user's own (see CompanionService.New), as their look and collection do; ones saved before keep Customize+'s own choice. </summary>
     public CompanionProfile Profile { get; set; } = CompanionProfile.Leave;
 
     public Guid ProfileId { get; set; }

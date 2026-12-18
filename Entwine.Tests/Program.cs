@@ -203,6 +203,8 @@ if (args.Contains("only"))
         case "fingering": FingeringTests.Run(only); break;
         case "companioncommands": CompanionCommandTests.Run(only); break;
         case "speeds": SpeedShareTests.Run(only); break;
+        case "roles": RoleTests.Run(only); break;
+        case "together": TogetherTests.Run(only); break;
         case "faces": EnteringTests.RunFaces(only); break;
         case "sway": EnteringTests.RunSway(only); break;
         case "skin": SkinTests.Run(only); break;
@@ -578,7 +580,11 @@ if (args.Contains("mode") || args.Contains("pace") || args.Contains("cues") || a
     }
 
     if (args.Contains("mode") || args.Contains("pace"))
+    {
         PaceTests.Run(only);
+        PaceHoldTests.Run(only);
+    }
+
     if (args.Contains("mode") || args.Contains("cues"))
         CueTests.Run(only);
     if (args.Contains("mode") || args.Contains("plan"))

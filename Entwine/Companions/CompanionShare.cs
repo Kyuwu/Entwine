@@ -514,6 +514,7 @@ internal static class MirrorSetup
 
         setup.Plugs = [];
         setup.Sockets = [];
+        setup.Role = PlayRole.Unset;
         return ShareCode.EncodeForPairs(setup, setup.Adult);
     }
 }

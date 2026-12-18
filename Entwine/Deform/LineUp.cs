@@ -287,6 +287,12 @@ internal sealed class LineUpState
     /// <summary> Why it last ended by itself, in a few words for the menu; empty when it did not, or since it was turned on again. </summary>
     public string Ended { get; private set; } = string.Empty;
 
+    /// <summary> What <see cref="Ended"/> says when one of the two moved away. </summary>
+    public const string YouMoved = "you moved", TheyMoved = "they moved";
+
+    /// <summary> It last ended by itself because one of the two moved away. </summary>
+    public bool Moved => Ended is YouMoved or TheyMoved;
+
     private float ramp;
     private bool placed;
     private Vector3 userStart, partnerStart;
@@ -495,9 +501,9 @@ internal sealed class LineUpState
         if (Across(seen.UserPlace, seen.PartnerPlace) > FarEnd)
             return "you are too far apart";
         if (Across(seen.UserPlace, userStart) > MovedEnd)
-            return "you moved";
+            return YouMoved;
         if (seen.PartnerMoves && Across(seen.PartnerPlace, partnerStart) > MovedEnd)
-            return "they moved";
+            return TheyMoved;
         return string.Empty;
     }
 

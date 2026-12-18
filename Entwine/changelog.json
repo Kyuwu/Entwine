@@ -2,11 +2,13 @@
   "versions": [
     {
       "number": "1.6.0.0",
-      "date": "December 16th 2026",
+      "date": "December 18th 2026",
       "tagline": "Cum, real skin and fewer settings",
+      "safeTagline": "Real skin and fewer settings",
       "sections": [
         {
           "title": "Cum",
+          "adult": true,
           "items": [
             "Cum is new: a card on the Intimate tab, off to begin with. The game draws it as models, lit and shaded like gear. It needs Penumbra.",
             "Each pulse of a climax shoots ropes and drops from the tip. They land and stay on skin, run down a little and drip. On the floor they pool.",
@@ -15,6 +17,7 @@
             "Push out on the menu, its key or /entwine cum push lets out what fills you.",
             "Cum on the intimate menu, its key or /entwine cum: six pulses with no build-up, also outside intimate mode. The penis swells with each, and with intimate mode on the climax sounds play.",
             "Cum on an eye shuts it for a moment.",
+            "It shows from the first shot, yours or your partner's. After Penumbra redraws everyone it comes back within seconds.",
             "Pick its colour, amount, thickness and how long it stays. Pairs see your shots and push outs, and with intimate mode on your look too.",
             "Clean up on the card or /entwine clean takes it off you, on your pairs' screens too. /entwine clean all clears everything on your screen."
           ]
@@ -32,18 +35,53 @@
         {
           "title": "Everything shared",
           "items": [
-            "No more sharing switches. Your pairs get your setups, companions, intimate mode and cum, and you get theirs. Pairing itself can still be turned off.",
+            "No more sharing switches. Your pairs get your setups and companions, and you get theirs. Pairing itself can still be turned off.",
             "Setups also go to your pairs through a sync plugin now. That had its own switch, off to begin with.",
             "Your holds, pets and placed hands always show to the one you touch. Pet and hold and Placed hand have no switch any more; a pet still needs its key held.",
             "The Sharing page is gone. What is shared is now a fold on the Pairs page."
           ]
         },
         {
+          "title": "Everything shared",
+          "adult": true,
+          "items": [
+            "Intimate mode and cum are shared with your pairs too."
+          ]
+        },
+        {
           "title": "Fewer settings",
           "items": [
-            "Settings few people need wait under a small More line: in the Cum and Sounds cards, in Jiggle, and on a body part (Face strength, How wide, Head leans in).",
-            "Gone: Fade time (yours is kept), the switch for the wine red and gold look (it is always on) and Stays through zone changes (your companions always come back).",
-            "The palm switch is only under Every setting now."
+            "The palm switch is only in the Advanced part editor now (Settings, Help and fixes, Developer tools).",
+            "Gone: Stays through zone changes (your companions always come back)."
+          ]
+        },
+        {
+          "title": "Fewer settings",
+          "adult": true,
+          "items": [
+            "Settings few people need wait under one More at the end of the Intimate tab.",
+            "Gone: Fade time (yours is kept) and the switch for the wine red and gold look (it is always on)."
+          ]
+        },
+        {
+          "title": "Main window",
+          "items": [
+            "Scene is now Overview: who is here and what you do together, and why when something does not work, with a button where you can fix it.",
+            "My character is now Body: jiggle, face and speed, with Fine-tune for your hands.",
+            "Edit on a companion's card opens it on Body. Done brings you back.",
+            "Once you have pairs, Overview has Pair with for a new friend you target."
+          ]
+        },
+        {
+          "title": "What I do",
+          "adult": true,
+          "items": [
+            "Body asks one thing: Just touch, I give, I receive or Both. It picks which of your parts take part. Fine-tune under it has them one by one.",
+            "Penis in my mouth and My tongue in them are under Fine-tune, Oral. Both are on for a new character. Yours stay as you had them.",
+            "Your old setup was turned into one of these, and Body says which once.",
+            "Overview cards say what each does, and why nothing goes in.",
+            "Into on the menu: either of you picks Vagina or Anus. The newer pick wins.",
+            "/entwine role give, receive, both or touch changes it, and so do four keys under My parts."
           ]
         },
         {
@@ -51,6 +89,43 @@
           "items": [
             "Mods and Body shape are called Collection and Profile now, as in Brio.",
             "With an MCDF both are greyed, as in Brio: the file's mods go in a temporary collection for that companion alone, named like Entwine_Lina_Faye, and its body is the file's or none."
+          ]
+        },
+        {
+          "title": "Intimate menu",
+          "adult": true,
+          "items": [
+            "Compact menu: the intimate menu as one slim strip, with the X on it. Switch it on the menu, or under More on the Intimate tab."
+          ]
+        },
+        {
+          "title": "Clearer windows",
+          "items": [
+            "The guide's Pet and hold step says how it works now: hold the key and click someone."
+          ]
+        },
+        {
+          "title": "Clearer windows",
+          "adult": true,
+          "items": [
+            "The X on the intimate menu ends the round for both of you, and speeds go back to normal. It asks once first. So do its key and /entwine intimate off. Escape only hides the menu.",
+            "After that a toast says the round is over, on both screens. While still inside, the Intimate tab has Start again.",
+            "Fit lines are off to begin with, and moved to Settings, Help and fixes as Show fit lines.",
+            "Show the menu, on the Intimate tab, is only there while the mode is going on.",
+            "About lists the chat commands, with the words under the long ones. Clearer key names, such as Climax (lead-up, both of you) and Cum now (just me)."
+          ]
+        },
+        {
+          "title": "Settings",
+          "items": [
+            "Pairs: while pairing is off, one line says how to pair. Accept pair requests, being found and auto-pair are under More ways to pair.",
+            "Your pairs show Ready, Nearby, Not nearby or Paused. Remove asks Remove? before it removes.",
+            "The count of people with pairing on is on the Pairs page now, and the mailbox address waits behind Use another mailbox.",
+            "Tools is now Help and fixes: Save this scene, the event log, Show fit lines and Back up and restore. The rest waits behind a Developer tools switch, off to begin with.",
+            "The companion settings are in an Options fold on the Companions tab, and Marks while petting is on the Touch tab.",
+            "The Main menu page is a fold on General now, Main window tabs, with left and right arrows.",
+            "Who can link with me is now called Who my hands and parts work with.",
+            "What's new hides the changes for adults while adult content is off."
           ]
         },
         {
@@ -65,9 +140,11 @@
       "number": "1.5.0.0",
       "date": "December 15th 2026",
       "tagline": "Sounds, faces, jiggle and a main menu",
+      "safeTagline": "Faces, jiggle and a main menu",
       "sections": [
         {
           "title": "Sounds",
+          "adult": true,
           "items": [
             "Entwine has its own sounds now. Every stroke has a slide on the way in, a hit at the bottom and a slide on the way out, picked by how fast it goes.",
             "It gets wetter as you go: dry at first, wet after a while, sticky once it is soaked. A climax inside makes it wet at once.",
@@ -81,18 +158,25 @@
         {
           "title": "Main window",
           "items": [
-            "Other characters moved out of the settings. A Setting up bar at the top of My character, Touch and Intimate picks whose parts you see: yours, a companion's, or a character you set up by hand.",
             "New settings page, Main menu: switch tabs on or off and put them in your own order. Pages of the settings can be tabs too, so one window is enough in GPose.",
             "Icons only shows the tabs as icons. The tab row does that by itself when the names do not fit.",
-            "A character set up by hand can be removed again."
+            "A character set up by hand can be removed again.",
+            "Other characters moved out of the settings. A Setting up bar at the top of My character and Touch picks whose parts you see: yours, a companion's, or a character you set up by hand."
           ]
         },
         {
           "title": "Faces and jiggle",
           "items": [
-            "Eleven new faces: Smile, Grin, Smirk, Pout, Shy, Angry, Sad, Sleepy, Wink, Tongue out and Ahegao.",
+            "Ten new faces: Smile, Grin, Smirk, Pout, Shy, Angry, Sad, Sleepy, Wink and Tongue out.",
             "A Face card on the Touch tab keeps a face on, with a slider for how strong. In chat: /entwine face smile 80, /entwine face off.",
             "Jiggle: Moves with the body. Butt, thighs and belly lag a little behind a move and swing back. Off to begin with; it needs a body with soft bones."
+          ]
+        },
+        {
+          "title": "Faces and jiggle",
+          "adult": true,
+          "items": [
+            "Ahegao, for adult content."
           ]
         },
         {
@@ -114,15 +198,28 @@
         {
           "title": "Guide and credits",
           "items": [
-            "The guide is new: companions and the main menu are in it. It ends at the switch for adult content; with that on, it goes on through adult parts, intimate mode, Line up and the sounds.",
             "What's new has a Contributors tab that thanks the people whose sounds are in Entwine."
+          ]
+        },
+        {
+          "title": "Guide and credits",
+          "adult": true,
+          "items": [
+            "The guide is new: companions and the main menu are in it. It ends at the switch for adult content; with that on, it goes on through adult parts, intimate mode, Line up and the sounds."
           ]
         },
         {
           "title": "Fixes",
           "items": [
-            "The tongue no longer goes through the lower lip on Tongue out and Ahegao.",
+            "The tongue no longer goes through the lower lip on Tongue out.",
             "For a pair who sends their own setup, setting them up yourself is greyed out."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "The tongue no longer goes through the lower lip on Ahegao either."
           ]
         }
       ]
@@ -131,6 +228,7 @@
       "number": "1.4.2.0",
       "date": "December 13th 2026",
       "tagline": "Companions in GPose, and better aim",
+      "safeTagline": "Companions in GPose",
       "sections": [
         {
           "title": "Companions in GPose",
@@ -142,6 +240,7 @@
         },
         {
           "title": "Aim",
+          "adult": true,
           "items": [
             "A penis aims at the real opening of a vagina or anus, as the skin of the body has it, not at a bone a few cm inside. No more going in behind the lips.",
             "Depth counts from the skin now, so the belly bulge and the knock at the base come a little earlier.",
@@ -150,6 +249,7 @@
         },
         {
           "title": "Fixes",
+          "adult": true,
           "items": [
             "A mouth or other opening no longer stays stuck open when the other character leaves while being drawn anew, as when leaving GPose."
           ]
@@ -171,9 +271,15 @@
         {
           "title": "Fixes",
           "items": [
-            "The mouth closes as a penis pulls out, instead of staying a little open while it is near. It still opens as one comes toward it.",
             "With feet, a place shows as in reach only when your leg really gets there, so a click no longer ends in \"too far for your foot\".",
             "A click on the side of a body facing away from that hand or foot uses the other one."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "The mouth closes as a penis pulls out, instead of staying a little open while it is near. It still opens as one comes toward it."
           ]
         }
       ]
@@ -182,19 +288,27 @@
       "number": "1.4.0.0",
       "date": "December 13th 2026",
       "tagline": "Feet, and a mouth that fits",
+      "safeTagline": "Pet and hold with your feet",
       "sections": [
         {
           "title": "Feet",
           "items": [
             "Pet and hold with your feet. Under What my hands do, set Touch with to Feet. Also /entwine feet, a key, or a middle click while you touch.",
-            "Left button: left foot. Right button: right foot. Ctrl: both feet. On a penis one foot strokes it, and both feet take it between the soles.",
             "Legs move like legs: the knee bends one way only, hips and ankles have limits, and a leg never goes through the other one. A place your foot can't reach says so.",
             "Feet too, under Where others may touch me: switch it off and only hands may touch you.",
             "Your pairs see your feet once they have this version too."
           ]
         },
         {
+          "title": "Feet",
+          "adult": true,
+          "items": [
+            "Left button: left foot. Right button: right foot. Ctrl: both feet. On a penis one foot strokes it, and both feet take it between the soles."
+          ]
+        },
+        {
           "title": "Mouth",
+          "adult": true,
           "items": [
             "The mouth goes round the head of a penis on the way in, and round a thick one all the way: lips sealed on it, corners along, the jaw down, cheeks sucking, a bigger bulge in the throat.",
             "At full depth the lips stay on it and the penis no longer shows through the side of the neck.",
@@ -204,17 +318,29 @@
         {
           "title": "Hands",
           "items": [
+            "Two hands on the chest keep apart instead of sliding into each other."
+          ]
+        },
+        {
+          "title": "Hands",
+          "adult": true,
+          "items": [
             "Holding a penis, the hand gets to the tip.",
-            "Two hands on the chest keep apart instead of sliding into each other.",
             "A hand held on the crotch of a body without a penis plays with two fingers: they rub in front where you hold high, and go in lower down."
           ]
         },
         {
           "title": "Other",
           "items": [
-            "The Intimate tab is sorted into cards: Intimate mode, Pace and climax, Sounds, Guide lines, Shortcuts.",
             "Save this scene (Tools, Diagnostics) keeps four seconds of what happens, so a look that is off can be fixed exactly. Nothing is sent.",
             "The small marks on the Touch tab line up."
+          ]
+        },
+        {
+          "title": "Other",
+          "adult": true,
+          "items": [
+            "The Intimate tab is sorted into cards: Intimate mode, Pace and climax, Sounds, Guide lines, Shortcuts."
           ]
         }
       ]
@@ -223,20 +349,33 @@
       "number": "1.3.1.0",
       "date": "December 13th 2026",
       "tagline": "Moans, slider defaults, pairing fix",
+      "safeTagline": "Slider defaults and a pairing fix",
       "sections": [
         {
           "title": "New",
           "items": [
+            "Right click a slider to put it back to how it comes. Hover over it to see what that is."
+          ]
+        },
+        {
+          "title": "New",
+          "adult": true,
+          "items": [
             "Moans: pick your own sound files under Intimate, Sounds. They play between the strokes, sooner after each other the harder it goes, and through the climax. They play on your own screen.",
-            "Right click a slider to put it back to how it comes. Hover over it to see what that is.",
             "A longer build-up counts down for both of you: press Climax with a build-up and your partner's menu shows the same countdown, whatever their own build-up is set to. Both of you need this version."
           ]
         },
         {
           "title": "Fixes",
           "items": [
+            "A hand held with the mouse lets go when the game's interface is hidden, instead of staying held."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
             "With the game's interface hidden, the climax build-up and Climax by itself stood still and your keys did nothing. They go on now.",
-            "A hand held with the mouse lets go when the game's interface is hidden, instead of staying held.",
             "Pairing: after the mailbox was away for a moment, pace, Sync and Climax no longer reached your partner until Entwine was loaded anew. It now picks up again by itself. Both of you need this version."
           ]
         }
@@ -246,6 +385,7 @@
       "number": "1.3.0.0",
       "date": "December 13th 2026",
       "tagline": "Better hands, touch reactions, sounds",
+      "safeTagline": "Better hands, neater petting",
       "sections": [
         {
           "title": "Hands that hold like a game hand",
@@ -253,12 +393,19 @@
             "Fingers take one grip per hand and move as one, in every hold. Less finger spaghetti.",
             "A hand on a body closes from the knuckles and lies on the skin instead of standing off it.",
             "Fingers open out of a large chest instead of sinking in.",
-            "Stroking a penis: the hand lies across the shaft with the fingers round it and the elbow out.",
             "Held hands: the thumbs stay out of each other's fingers, also while walking."
           ]
         },
         {
+          "title": "Hands that hold like a game hand",
+          "adult": true,
+          "items": [
+            "Stroking a penis: the hand lies across the shaft with the fingers round it and the elbow out."
+          ]
+        },
+        {
           "title": "New: bodies react to touch",
+          "adult": true,
           "items": [
             "Held or petted at a place for adults (chest, butt, crotch, penis), a body reacts like it does to being entered, only less: the back arches, the head goes back, the toes curl. A pet sends a short shiver through it.",
             "Ears fold back and flick under a hand, a tail sways, and the face looks pleased.",
@@ -267,6 +414,7 @@
         },
         {
           "title": "New: sounds in intimate mode",
+          "adult": true,
           "items": [
             "Plaps, mouth sounds and climax sounds, made by Entwine. A soft stroke sounds softer.",
             "Intimate tab, Sounds: the volume, and for each kind Entwine's sounds, your own files, or off.",
@@ -277,35 +425,54 @@
           "title": "Petting with the mouse",
           "items": [
             "The bubbles on every place are gone. A thin line shows round the place under your mouse: pink where your hand gets there, pale where it is too far. The rings are still there under Settings, Marks while petting.",
-            "On a penis the words say click to stroke. With only the tip within reach they say too far, step closer. The line round it is smoother and glows.",
             "With both hands, each hand keeps to its own side of the other body. Arms no longer cross when the mouse goes over to the other side.",
             "What my hands do says when your hands are switched off, with a button to switch them on."
           ]
         },
         {
+          "title": "Petting with the mouse",
+          "adult": true,
+          "items": [
+            "On a penis the words say click to stroke. With only the tip within reach they say too far, step closer. The line round it is smoother and glows."
+          ]
+        },
+        {
           "title": "New: the Intimate tab",
+          "adult": true,
           "items": [
             "Intimate mode has a tab of its own in the main window. Everything for it is there: the mode, your body, the climax, the sounds. It is gone from the Settings and the Touch tab.",
             "Open the menu on that tab brings the intimate menu back while the mode is going on.",
             "Guide lines moved there too, with a switch for each part: the path and bones, the opening, and the room inside (the green lines).",
             "The pink line round a vagina or anus now follows its real edge as it is spread.",
-      "My body, Opening: As wide as what is in. A vagina or anus then spreads as wide as the penis or toy in it is thick, with a slider for tighter or looser. Off as it comes.",
-      "Again after a climax starts slowly, not at the pace from before it."
+            "My body, Opening: As wide as what is in. A vagina or anus then spreads as wide as the penis or toy in it is thick, with a slider for tighter or looser. Off as it comes.",
+            "Again after a climax starts slowly, not at the pace from before it."
           ]
         },
         {
           "title": "Places to touch",
           "items": [
+            "New place: lower legs, between the thighs and the feet."
+          ]
+        },
+        {
+          "title": "Places to touch",
+          "adult": true,
+          "items": [
             "Where others may touch me is two switches now: SFW places and NSFW places. A line under them says who is touching you where right now.",
-            "New place: lower legs, between the thighs and the feet.",
             "New place: balls. Pet and hold them like a penis. They pulse with a climax too."
           ]
         },
         {
           "title": "Fixes",
           "items": [
-            "A penis, tail or toy no longer sticks out through the other body. Inside, it follows the body, bends with it, and is shown shorter or thinner where it would not fit.",
             "Your companion's collection in Penumbra goes when the companion goes, and comes back with it."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "A penis, tail or toy no longer sticks out through the other body. Inside, it follows the body, bends with it, and is shown shorter or thinner where it would not fit."
           ]
         }
       ]
@@ -330,6 +497,7 @@
       "sections": [
         {
           "title": "Fixes",
+          "adult": true,
           "items": [
             "The pace changes the animation speed again in intimate mode (1.2 switched it off by mistake)."
           ]
@@ -350,12 +518,18 @@
         {
           "title": "Fixes",
           "items": [
-            "The Penis part only goes in while an erect penis is shown. Soft, hidden or not worn, it no longer opens anything or starts intimate mode.",
             "Models from mods with symbols or accented letters in their folder names are read now.",
             "Where others may touch me: an All button, and a plainer How soft.",
             "Hands rest on the skin of a large chest instead of sinking in, and arms go round the chest instead of through it.",
             "Characters you make in GPose (Brio, Ktisis) always link with you, like companions, whatever Who can link with me says. The log says when that setting leaves someone out.",
             "A companion in a Glamourer design no longer takes your own colours (skin, hair, eyes)."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "The Penis part only goes in while an erect penis is shown. Soft, hidden or not worn, it no longer opens anything or starts intimate mode."
           ]
         }
       ]
@@ -364,12 +538,19 @@
       "number": "1.1.1.0",
       "date": "December 9th 2026",
       "tagline": "Fingers and mouth fixes",
+      "safeTagline": "Finger fixes",
       "sections": [
         {
           "title": "Fixes",
           "items": [
             "Held hands: the fingers take one grip, also where the animation already has a fist. No more finger spaghetti.",
-            "A hand resting on someone lies flat.",
+            "A hand resting on someone lies flat."
+          ]
+        },
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
             "Mouth: the lips rest on the plug all round, the corners of the mouth stay together, and the jaw opens only as far as it needs."
           ]
         }
@@ -392,7 +573,13 @@
           "title": "New: keys for everything",
           "items": [
             "Settings, Keys: pick any key, with Ctrl, Alt or Shift if you like, or a side mouse button.",
-            "Keys for Entwine on or off, the window, the emote wheel, Sync, Line up, and each of your parts.",
+            "Keys for Entwine on or off, the window, the emote wheel, Sync, Line up, and each of your parts."
+          ]
+        },
+        {
+          "title": "New: keys for everything",
+          "adult": true,
+          "items": [
             "With adult content: keys for Climax, Faster, Slower, Again, the intimate menu and leaving it.",
             "New in chat, for macros: /entwine toggle, hide, part (a part's name), climax, faster, slower and again.",
             "The emote wheel and intimate menu keys you had are kept."
@@ -400,6 +587,7 @@
         },
         {
           "title": "New: Intimate",
+          "adult": true,
           "items": [
             "Two faster paces: Faster and Fastest. With a partner on an older Entwine the pace stops at Fast.",
             "Build-up: set how long it takes, up to a minute. Longer than 6 s, the pace steps up by itself first.",
@@ -411,7 +599,13 @@
           "items": [
             "The Touch tab has two cards now: what your hands do, and where others may touch you.",
             "When your hands don't reach out to someone close, the card says why.",
-            "The usual places in one click, or none.",
+            "The usual places in one click, or none."
+          ]
+        },
+        {
+          "title": "Touch",
+          "adult": true,
+          "items": [
             "The penis place says it is for the mouse only: hands are not placed there."
           ]
         }
@@ -431,7 +625,13 @@
             "Placed hands: drag one of your hands onto someone. It stays while you're close.",
             "Pet and hold: hold Alt and click someone to pet them. Keep the mouse button down to hold.",
             "Companions: characters of your own that follow you, hold hands and hug.",
-            "Pairing: pair with friends, or with the people Lightless, Snowcloak or PlayerSync syncs you with. You see each other's parts.",
+            "Pairing: pair with friends, or with the people Lightless, Snowcloak or PlayerSync syncs you with. You see each other's parts."
+          ]
+        },
+        {
+          "title": "What Entwine does",
+          "adult": true,
+          "items": [
             "Adult content (18+, off until you turn it on): plugs and sockets that react to depth, with bulges, jiggle, faces and bodies that respond.",
             "Intimate mode: starts once you're joined. You set the pace together and finish together.",
             "Toys: through Intiface Central, they follow along."
@@ -448,6 +648,7 @@
         },
         {
           "title": "New: Intimate",
+          "adult": true,
           "items": [
             "The one giving picks vagina or anus in the intimate menu. The plug slides over by itself.",
             "A plug in the mouth now opens the lips and jaw around it. Switch: Mouth face.",
@@ -471,6 +672,7 @@
         },
         {
           "title": "Other",
+          "adult": true,
           "items": [
             "Sync, Line up and picking a socket need Entwine 1.0 on both screens. With an older version they work on your screen only."
           ]
@@ -505,7 +707,13 @@
         {
           "title": "Other",
           "items": [
-            "A shorter hitch after loading.",
+            "A shorter hitch after loading."
+          ]
+        },
+        {
+          "title": "Other",
+          "adult": true,
+          "items": [
             "Dynamic socket improvements."
           ]
         }
@@ -534,6 +742,7 @@
         },
         {
           "title": "Other",
+          "adult": true,
           "items": [
             "Dynamic socket improvements."
           ]
@@ -574,6 +783,7 @@
         },
         {
           "title": "Other",
+          "adult": true,
           "items": [
             "Dynamic socket improvements."
           ]
@@ -603,6 +813,7 @@
         },
         {
           "title": "Other",
+          "adult": true,
           "items": [
             "Dynamic socket improvements."
           ]
@@ -629,6 +840,7 @@
         },
         {
           "title": "Other",
+          "adult": true,
           "items": [
             "Dynamic socket improvements."
           ]
@@ -660,8 +872,14 @@
         {
           "title": "Other",
           "items": [
-            "Dynamic socket improvements.",
             "The About page lists other plugins and what each adds."
+          ]
+        },
+        {
+          "title": "Other",
+          "adult": true,
+          "items": [
+            "Dynamic socket improvements."
           ]
         }
       ]
@@ -780,9 +998,11 @@
       "number": "0.13.1.0",
       "date": "December 6th 2026",
       "tagline": "What is in stays in",
+      "safeTagline": "Fixes for adult parts",
       "sections": [
         {
           "title": "Plugs and sockets",
+          "adult": true,
           "items": [
             "What is in stays in the body. A long part no longer goes straight on and out through the other side: inside, it curves gently along the body, up along the spine from below and down the neck from the mouth.",
             "Pushed in as far as it goes, a plug no longer shoots off sideways, folds up or lets go. It stays in."
@@ -963,9 +1183,15 @@
           ]
         },
         {
-          "title": "Pairs and toys",
+          "title": "Pairs",
           "items": [
-            "Pairs see what your hands do within moments, locked like everything else you share.",
+            "Pairs see what your hands do within moments, locked like everything else you share."
+          ]
+        },
+        {
+          "title": "Toys",
+          "adult": true,
+          "items": [
             "Toys can follow a hand that has taken hold, and give a short pulse when an act lands."
           ]
         },
@@ -1087,6 +1313,7 @@
       "number": "0.8.0.0",
       "date": "December 3rd 2026",
       "tagline": "Hugs, placed hands, adult switch, toys",
+      "safeTagline": "Hugs, placed hands, adult switch",
       "sections": [
         {
           "title": "Hugs",
@@ -1105,12 +1332,19 @@
           "title": "Adult content (18+)",
           "items": [
             "Adult content is one switch now, on the General page. Off: everything for adults is hidden, does nothing, and is not sent to your pairs. Hands, hugs and ordinary touch stay.",
-            "If you already used Entwine, it is on for you. New installs start with it off.",
+            "If you already used Entwine, it is on for you. New installs start with it off."
+          ]
+        },
+        {
+          "title": "Adult content (18+)",
+          "adult": true,
+          "items": [
             "With it on there are adult places to touch, and toys."
           ]
         },
         {
           "title": "Toys (18+)",
+          "adult": true,
           "items": [
             "The Toys page connects to Intiface Central on your own computer, and only to that. Your toys follow what your own character feels.",
             "\"Stop all toys\", or /entwine toys stop, halts every toy at once. Nobody can control anyone else's toy."
@@ -1248,6 +1482,7 @@
         },
         {
           "title": "Hands and sockets",
+          "adult": true,
           "items": [
             "The sliders button beside a hand or a socket has X, Y and Z to move the spot where it takes hold, up to 15 cm each way. A pink ring on the body shows the spot."
           ]
@@ -1313,10 +1548,16 @@
           "title": "Where it began",
           "items": [
             "Hands take hold of another character's hand when the two come close, and let go when they drift apart.",
-            "Plugs and sockets bend toward each other and react to depth.",
             "Your own parts: add them by clicking on the character's skeleton.",
             "Copy code and Paste code pass a character's setup to a friend as one line of text.",
             "Works in GPose and in the normal world, on top of animation, physics, Customize+ and posing tools."
+          ]
+        },
+        {
+          "title": "Where it began",
+          "adult": true,
+          "items": [
+            "Plugs and sockets bend toward each other and react to depth."
           ]
         }
       ]

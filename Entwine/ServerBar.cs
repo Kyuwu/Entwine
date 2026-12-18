@@ -84,9 +84,9 @@ internal sealed class ServerBar : IDisposable
     private static string Tip(bool on, bool touch)
     {
         var state = !on ? "Entwine is off: it changes nothing."
-            : touch ? "Entwine is on. Touch without a key is on: a click on someone pets, holding the button holds."
+            : touch ? "Entwine is on. Pet and hold without a key is on: a click on someone pets, holding the button holds."
             : "Entwine is on.";
-        return $"{state}\nClick: switch it {(on ? "off" : "on")}. Right-click: the main window.\nShift-click: touch without a key {(touch ? "off" : "on")}.";
+        return $"{state}\nClick: switch it {(on ? "off" : "on")}. Right-click: the main window.\nShift-click: pet and hold without a key {(touch ? "off" : "on")}.";
     }
 
     private void OnClick(DtrInteractionEvent click)

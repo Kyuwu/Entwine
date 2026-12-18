@@ -70,6 +70,7 @@ internal static partial class Shots
         finally
         {
             FileLog.Heard -= Hear;
+            PartsEditor.InStepSeenFor = null;
             foreach (var body in bodies)
                 body.Dispose();
             Theme.Snap(Palette.Entwine);
@@ -102,6 +103,10 @@ internal static partial class Shots
         var mira = game.Add("Mira Sol", Made(FakeCharacter.WithSockets(miraAt, 90f)), SetupSource.Debug);
         var lina = game.Add("Lina", Made(FakeCharacter.WithSockets(linaAt, 0f)), SetupSource.Debug);
         lina.Member.FromCompanion = true;
+
+        // This scene shows hands that hold after Line up: Aria and Mira end face to face, so with hugs on, as new setups now have them, they would hug instead.
+        foreach (var name in new[] { "Aria Vale", "Mira Sol", "Lina" })
+            game.Config.SetupFor(name).Hugs = false;
         game.Seat(aria, 0, 1);
         game.Seat(mira, 5, 1005);
         game.Seat(lina, 240, 1240);
@@ -155,8 +160,9 @@ internal static partial class Shots
         Frames(3);
 
         var main = new MainWindow(game.Plugin);
-        main.Show(MainWindow.Tab.Touch);
-        var cardSize = new Vector2(470, 900);
+        main.Show(MainWindow.Tab.Overview);
+        PartsEditor.InStepSeenFor = "Mira Sol";
+        var cardSize = new Vector2(470, 1100);
         var menu = intimate.Window;
         var menuSize = new Vector2(380, 640);
         ToolsRig Card() => new(main, cardSize + new Vector2(40, 40), new Vector2(20, 20), cardSize, 1f, Palette.Entwine);

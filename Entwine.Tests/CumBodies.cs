@@ -6,10 +6,8 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// A made-up body for the cum: a <see cref="FakeCharacter.Soft"/> skeleton with a whole skin of capsules and balls round its bones (trunk, chest, neck, head,
-/// arms, legs), each point carried by its first bone, and the same capsules to tell how far a place is inside it. Or only a penis tip, for a shooter.
-/// </summary>
+/// <summary> A made-up body for the cum checks: a skeleton with a skin of capsules and balls round its bones.
+/// Can also be only a penis tip, for a shooter. </summary>
 internal sealed class CumTestBody : IDisposable
 {
     public readonly ulong Key;
@@ -57,10 +55,8 @@ internal sealed class CumTestBody : IDisposable
     /// <summary> Thin parts (a lip, an ear, thin cloth): flat boxes carried by a bone, skin on both faces; the front face at At facing Out, in model space. </summary>
     public readonly List<(string Bone, Vector3 At, Vector3 Out, Vector3 Up, float Wide, float High, float Thick)> Sheets = new();
 
-    /// <summary>
-    /// Each skin point: <see cref="HairMark"/> for one cum does not stay on, <see cref="PenisMark"/> for one only the body's own cum does not stay on,
-    /// <see cref="TongueMark"/> for one cum lands on but that lifts nothing beside it (as the game's world marks the tongue).
-    /// </summary>
+    /// <summary> One mark per skin point: hair (cum never stays), penis (its own cum never stays),
+    /// or tongue (cum lands on it, but it lifts nothing beside it). </summary>
     public byte[] NoCum = [];
 
     public const byte HairMark = 1, PenisMark = 2, TongueMark = 4;
@@ -318,10 +314,8 @@ internal sealed class CumTestBody : IDisposable
     public unsafe Vector3 DirectionToWorld(Vector3 model) => Vector3.Transform(model, Character!.Skel->Transform.Rotation);
 }
 
-/// <summary>
-/// The cum's world offline: made-up bodies and a flat floor. <see cref="Still"/>: the bodies never move, so each skin is posed once and kept (the cum then
-/// costs nothing but itself); else each <see cref="Frame"/> takes the bodies as they stand anew.
-/// </summary>
+/// <summary> The cum's world without the game: made-up bodies on a flat floor.
+/// "Still" means the bodies never move, so each skin is posed only once. </summary>
 internal sealed class CumTestWorld : ICumWorld, IDisposable
 {
     public readonly List<CumTestBody> All = new();

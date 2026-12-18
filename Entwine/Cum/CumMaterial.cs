@@ -6,11 +6,8 @@ using System.Text;
 
 namespace Entwine.Cum;
 
-/// <summary>
-/// The cum's material (.mtrl), one per colour, made from a game material read at start: a Dawntrail character.shpk
-/// gear material whose shader keys and constants are kept, with our three textures and our colour-table rows. No game
-/// file ships in the plugin, and the material follows the game's own layout after a patch.
-/// </summary>
+/// <summary> Makes the cum material: a gear material read from the game, with our textures and colours put in.
+/// No game file ships with the plugin. </summary>
 internal static class CumMaterial
 {
     /// <summary> The template: a character.shpk gear material in the default texture mode, no decal, one UV set, three textures (normal, mask, id) and a 32-row colour table. </summary>
@@ -151,10 +148,8 @@ internal static class CumMaterial
         }
     }
 
-    /// <summary>
-    /// The cum's material for <paramref name="colour"/> (sRGB, 0 to 1), from the template's bytes and the three texture
-    /// paths; null, and why, when the template is not the kind this was made for (the game changed it).
-    /// </summary>
+    /// <summary> Builds the material file for one colour from the game's template.
+    /// Returns null, and says why, when a patch changed the template. </summary>
     public static byte[]? Build(ReadOnlySpan<byte> template, Vector3 colour, string normal, string mask, string id, out string why)
     {
         if (Read(template, out why) is not { } p)

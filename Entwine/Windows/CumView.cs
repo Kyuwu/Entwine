@@ -6,9 +6,9 @@ namespace Entwine.Windows;
 internal sealed class CumView
 {
     /// <summary> What the Cum bar says when hovered. </summary>
-    public const string Tip = "Cum now. Pairs see it too.";
+    public const string Tip = "Just you, right now, with no lead-up. Works outside intimate mode too. Pairs see it.";
 
-    /// <summary> The bar shows: adult content and cum on, and the user's own body has a penis switched on. </summary>
+    /// <summary> The bar shows: adult content and cum on, and the user's own body gives with a penis (switched on, so the role gives). </summary>
     public bool Shows { get; set; }
 
     /// <summary> A climax or a press of Cum goes on: the bar is greyed and says so. </summary>
@@ -17,7 +17,7 @@ internal sealed class CumView
     /// <summary> The bar does something. </summary>
     public bool MayCum { get; set; }
 
-    /// <summary> The user's own body is filled and nothing is in it: Push out shows on the line of status. </summary>
+    /// <summary> The user's own body is filled and nothing is in it: Push out shows at the bottom of the menu. </summary>
     public bool MayPushOut { get; set; }
 
     /// <summary> Six pulses from the user's own penis, with no build-up. </summary>

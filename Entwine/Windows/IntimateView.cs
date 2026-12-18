@@ -58,6 +58,9 @@ internal sealed class IntimateView
     /// <summary> Who the user is with, by name. </summary>
     public string Partner { get; set; } = string.Empty;
 
+    /// <summary> Who gives, from what is in right now: "You give · Mira receives", "Mira gives · you receive" or "You both give"; empty for none. </summary>
+    public string RoleLine { get; set; } = string.Empty;
+
     /// <summary> True when the other's screen follows this one: a pair who has the mode too. </summary>
     public bool InStep { get; set; }
 
@@ -116,6 +119,9 @@ internal sealed class IntimateView
     /// <summary> Intimate mode's sounds are on: the speaker in the menu's corner shows it and switches them. </summary>
     public bool Sounds { get; set; } = true;
 
+    /// <summary> The menu is one slim strip: Slower, the pace, Faster, Climax, Cum and Push out. </summary>
+    public bool Compact { get; set; }
+
     /// <summary> Sync and Line up with the partner. </summary>
     public ToolsView Tools { get; set; } = new();
 
@@ -170,13 +176,13 @@ internal sealed class IntimateView
     /// <summary> The partner's screen follows the pace but its Entwine is from before socket picks: a pick moves the plug only on this screen. </summary>
     public bool SocketsHereOnly { get; set; }
 
-    /// <summary> One plain line about the sockets, such as "Anus is out of reach."; empty for none. </summary>
+    /// <summary> One plain line about the sockets, such as "Anus is out of reach." or "Mira picked anus."; empty for none. </summary>
     public string SocketNote { get; set; } = string.Empty;
 
     /// <summary> <see cref="SocketNote"/> is about a press of a moment ago: it comes before anything else for a few seconds. </summary>
     public bool SocketNoteFresh { get; set; }
 
-    /// <summary> For the one entered: the name of the socket in use; empty while neither, or when there is nothing to pick between. </summary>
+    /// <summary> The name of the socket in use; empty while neither, or when there is nothing to pick between. </summary>
     public string SocketUsed { get; set; } = string.Empty;
 
     /// <summary> A step slower. </summary>
@@ -200,6 +206,12 @@ internal sealed class IntimateView
     /// <summary> Sounds on or off, as the user just chose with the speaker. </summary>
     public Action<bool>? SetSounds { get; set; }
 
+    /// <summary> The strip or the full menu, as the user just chose on the menu. </summary>
+    public Action<bool>? SetCompact { get; set; }
+
     /// <summary> The user closed the menu. </summary>
     public Action? Close { get; set; }
+
+    /// <summary> The user ended the round with End on the menu: as the Leave key and /entwine intimate off. </summary>
+    public Action? Leave { get; set; }
 }

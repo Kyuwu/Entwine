@@ -36,13 +36,11 @@ internal sealed partial class ActInput
 
     private const uint RingColour = 0xFFFFC66C;   // blue, as 0xAABBGGRR: a place on somebody else
     private const uint FaintRing = 0x90FFC66C;
-    private const uint GuideRing = 0x58FFC66C;
     private const uint HotColour = 0xFFB67EFF;    // pink: under the user's own hand
     private const uint HotFill = 0x30B67EFF;
     private const uint HandFill = 0x70B67EFF;
     private const uint Outline = 0xC0000000;
     private const uint FaintOutline = 0x60000000;
-    private const uint GuideOutline = 0x38000000;
 
     private readonly Plugin plugin;
 

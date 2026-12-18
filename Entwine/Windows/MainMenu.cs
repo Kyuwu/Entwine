@@ -3,14 +3,14 @@ using System.Collections.Generic;
 
 namespace Entwine.Windows;
 
-/// <summary> An item the main window can show in its row of tabs. </summary>
+/// <summary> An item the main window can show in its row of tabs. Saved by name; <see cref="MainMenu.Parse"/> also reads the names they had before. </summary>
 public enum MainItem
 {
-    Scene,
-    Companions,
-    Mine,
+    Overview,
     Touch,
+    Body,
     Intimate,
+    Companions,
     Pairs,
     Toys,
     Keys,
@@ -24,22 +24,40 @@ internal static class MainMenu
     /// <summary> Every item in its default order, with its name, what it holds, and whether it is shown when the user has not chosen. </summary>
     public static readonly (MainItem Item, string Label, string Lead, bool OnByDefault)[] All =
     [
-        (MainItem.Scene, "Scene", "Who is in the scene and what is linked.", true),
-        (MainItem.Companions, "Companions", "Your companions.", true),
-        (MainItem.Mine, "My character", "Your parts, or a companion's.", true),
-        (MainItem.Touch, "Touch", "How hands touch and where they may.", true),
-        (MainItem.Intimate, "Intimate", "Intimate mode and what a body does.", true),
-        (MainItem.Pairs, "Pairs", "The Pairs page of the settings.", false),
-        (MainItem.Toys, "Toys", "The Toys page of the settings.", false),
-        (MainItem.Keys, "Keys", "The Keys page of the settings.", false),
-        (MainItem.Tools, "Tools", "The Tools page of the settings.", false),
-        (MainItem.General, "General", "The General page of the settings.", false),
+        (MainItem.Overview, "Overview", "Who is here and what you do together.", true),
+        (MainItem.Touch, "Touch", "Hands, hugs, and where others may touch you.", true),
+        (MainItem.Body, "Body", "What you do, your parts, jiggle, face and speed.", true),
+        (MainItem.Intimate, "Intimate", "Intimate mode, cum and sounds.", true),
+        (MainItem.Companions, "Companions", "Characters of your own, summoned beside you.", true),
+        (MainItem.Pairs, "Pairs", "Pair with friends; who you are paired with.", false),
+        (MainItem.Toys, "Toys", "Toys through Intiface Central.", false),
+        (MainItem.Keys, "Keys", "Every key Entwine uses.", false),
+        (MainItem.Tools, "Help and fixes", "Save a scene, the event log, developer tools.", false),
+        (MainItem.General, "General", "Adult content, who joins in, and the guide.", false),
     ];
+
+    /// <summary> Names saved before the tabs were renamed, and the tab each became. </summary>
+    private static readonly (string Old, MainItem Item)[] OldNames = [("Scene", MainItem.Overview), ("Mine", MainItem.Body)];
 
     public static string Label(MainItem item) => All[(int)item].Label;
 
     /// <summary> Items that need adult content, and are left out without it. </summary>
     public static bool NeedsAdult(MainItem item) => item is MainItem.Intimate or MainItem.Toys;
+
+    /// <summary> The item a saved name stands for: its own name, or the name it had before. </summary>
+    public static bool Parse(string? name, out MainItem item)
+    {
+        foreach (var (old, renamed) in OldNames)
+        {
+            if (string.Equals(name, old, StringComparison.Ordinal))
+            {
+                item = renamed;
+                return true;
+            }
+        }
+
+        return Enum.TryParse(name, out item) && Enum.IsDefined(item) && !int.TryParse(name, out _);
+    }
 
     /// <summary> Every item in the user's order: the saved order first, then any item it does not name, in the default order. </summary>
     public static List<MainItem> Order(IReadOnlyList<string>? saved)
@@ -47,7 +65,7 @@ internal static class MainMenu
         var order = new List<MainItem>(All.Length);
         foreach (var name in saved ?? [])
         {
-            if (Enum.TryParse<MainItem>(name, out var item) && Enum.IsDefined(item) && !order.Contains(item))
+            if (Parse(name, out var item) && !order.Contains(item))
                 order.Add(item);
         }
 
@@ -60,9 +78,34 @@ internal static class MainMenu
         return order;
     }
 
-    /// <summary> Whether the user has an item on: their choice, or the default when they made none. </summary>
+    /// <summary> Whether the user has an item on: their choice (under its name now, or the one it had before), or the default when they made none. </summary>
     public static bool IsOn(IReadOnlyDictionary<string, bool>? chosen, MainItem item)
-        => chosen != null && chosen.TryGetValue(item.ToString(), out var on) ? on : All[(int)item].OnByDefault;
+    {
+        if (chosen == null)
+            return All[(int)item].OnByDefault;
+        if (chosen.TryGetValue(item.ToString(), out var on))
+            return on;
+        foreach (var (old, renamed) in OldNames)
+        {
+            if (renamed == item && chosen.TryGetValue(old, out on))
+                return on;
+        }
+
+        return All[(int)item].OnByDefault;
+    }
+
+    /// <summary> The user's choices with one item switched: saved under its name now, the one it had before let go. </summary>
+    public static Dictionary<string, bool> Switched(IReadOnlyDictionary<string, bool>? chosen, MainItem item, bool on)
+    {
+        var made = new Dictionary<string, bool>(chosen ?? new Dictionary<string, bool>()) { [item.ToString()] = on };
+        foreach (var (old, renamed) in OldNames)
+        {
+            if (renamed == item)
+                made.Remove(old);
+        }
+
+        return made;
+    }
 
     /// <summary> The items the row of tabs shows, in order; never empty. </summary>
     public static List<MainItem> Shown(IReadOnlyList<string>? saved, IReadOnlyDictionary<string, bool>? chosen, bool adult)
@@ -75,7 +118,7 @@ internal static class MainMenu
         }
 
         if (shown.Count == 0)
-            shown.Add(MainItem.Scene);
+            shown.Add(MainItem.Overview);
         return shown;
     }
 

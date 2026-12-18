@@ -14,10 +14,8 @@ using Entwine.Deform;
 
 namespace Entwine.Tests;
 
-/// <summary>
-/// The cum's own files, made in code: the model of 256 pieces, its material and its textures, each read back the ways
-/// the game's files get read here (Entwine's own model reader, Lumina, and the Python modding scripts) and checked.
-/// </summary>
+/// <summary> Checks the cum files made in code (model, material, textures)
+/// by reading each one back with our reader, Lumina and the Python modding scripts. </summary>
 internal static class CumModelTests
 {
     /// <summary> The Python scripts that read model, material and texture files (xivmdl.py, mtrl_dump.py, xivtex.py). </summary>
@@ -580,12 +578,8 @@ internal static class CumModelTests
         return file;
     }
 
-    /// <summary>
-    /// The tangent frame as the game's own models store it (seen on the host's and other monsters' models): the stored vector
-    /// is the way the texture's v runs, turned round, and its fourth part is minus which way u runs against it. A drop's
-    /// texture is laid flat on it from the front, so it turns over round its middle; the triangles there share vertices of
-    /// both sides and are left out.
-    /// </summary>
+    /// <summary> Checks that each vertex's tangent points the way the game's own models store it.
+    /// Skips a drop's middle triangles, where the texture flips over. </summary>
     private static void Tangents(T t, CumModelWriter.Mesh[] meshes)
     {
         int triangles = 0, counted = 0, along = 0, handed = 0;

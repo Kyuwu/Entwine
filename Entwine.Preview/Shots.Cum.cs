@@ -9,7 +9,7 @@ using Entwine.Windows;
 
 namespace Entwine.Preview;
 
-/// <summary> The cum stand-ins' block in Tools, Diagnostics, on a made-up game and Penumbra: as it reads while the test runs and a second look is being drawn. </summary>
+/// <summary> The cum stand-ins' block in Help and fixes, Diagnostics, on a made-up game and Penumbra: as it reads while the test runs and a second look is being drawn. </summary>
 internal static partial class Shots
 {
     private sealed class CumBlock(CumStandIns standIns) : Window("Diagnostics##EntwinePreviewCum")

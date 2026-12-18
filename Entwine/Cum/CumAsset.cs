@@ -1,10 +1,7 @@
 namespace Entwine.Cum;
 
-/// <summary>
-/// The host the cum stand-ins are made from, and the game paths whose files are swapped for ours on those stand-ins only.
-/// The host is the wind-up cursor minion: a monster model (ModelChara type 3) with one body, a skeleton of three bones
-/// (n_root, n_hara, j_hito), an idle with no effects or sounds, and no effect of its own on the body.
-/// </summary>
+/// <summary> The game model we borrow for cum stand-ins: the wind-up cursor minion, with one body and three bones.
+/// Its files are swapped for ours on the stand-ins only. </summary>
 internal static class CumAsset
 {
     /// <summary> The ModelChara row a stand-in is given. </summary>
