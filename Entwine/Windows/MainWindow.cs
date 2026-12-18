@@ -55,8 +55,9 @@ internal sealed partial class MainWindow : Window
     /// <summary> Draws the pages of the settings that the user added as tabs. </summary>
     private SettingsWindow? pages;
 
+    // Only the part after ### names the window to ImGui, so its place and size are kept when the version changes.
     public MainWindow(Plugin plugin)
-        : base("Entwine##EntwineMain")
+        : base($"Entwine {Changelog.Running}###EntwineMain")
     {
         this.plugin = plugin;
         parts = new PartsEditor(plugin);

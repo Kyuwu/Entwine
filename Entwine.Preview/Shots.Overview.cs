@@ -40,8 +40,6 @@ internal static partial class Shots
         Shoot("overview-first-run-430", first, new Vector2(430, 760));
         Check($"no pairs yet: the Pair with a friend card, with the pairing switch, the button for the target and what they need (\"{seen.PairButton}\", \"{seen.PairLine}\")",
             seen is { PairCard: true, PairButton: "Pair with my target", PairLine: "Target a friend first." });
-        Check($"no Add character: being in it alone is the Try alone switch, off as it comes ({(seen.TryAlone ? "drawn" : "not drawn")}, {(seen.TryAloneOn ? "on" : "off")})",
-            seen is { TryAlone: true, TryAloneOn: false });
         var own = seen.Cards.FirstOrDefault();
         Check($"the user's own card comes first, short, with no X (\"{own?.Line}\")",
             own is { Own: true, Close: false, Edit: false } && own.Name == "Aria Vale" && own.Rows.Count == 0);
@@ -57,14 +55,14 @@ internal static partial class Shots
         Check($"pairing on but nobody targeted: the button waits and says why (\"{offPairing.PairLine}\")", offPairing is { PairCard: true, PairButton: "Pair with my target" } && offPairing.PairLine.Length > 0);
         fresh.Config.PairingEnabled = false;
 
-        // Trying alone: the user's own character in, on its own.
+        // Nobody close: the user's own character is in all the same.
         fresh.Config.Enabled = true;
         fresh.Add("Aria Vale", FakeCharacter.WithPlug(Vector3.Zero, 0f), SetupSource.Mine);
         fresh.Play(30);
         var alone = OverviewOf(first, new Vector2(470, 760));
-        Shoot("overview-try-alone", first, new Vector2(470, 760));
-        Check($"in alone: Try alone is on, the own card says nothing goes on (\"{alone.Cards.FirstOrDefault()?.Line}\")",
-            alone is { TryAloneOn: true } && alone.Cards.FirstOrDefault() is { Own: true, Line: "Nothing going on." });
+        Shoot("overview-alone", first, new Vector2(470, 760));
+        Check($"nobody close: the own card says nothing goes on (\"{alone.Cards.FirstOrDefault()?.Line}\")",
+            alone.Cards.FirstOrDefault() is { Own: true, Line: "Nothing going on." });
 
         // A scene with a pair, one set up by hand and one not using Entwine.
         var game = Populated();

@@ -43,9 +43,6 @@ internal sealed partial class MainWindow
     /// <summary> Picks the companion whose details show. </summary>
     internal void ShowCompanion(CompanionConfig? companion) => companionOpen = companion;
 
-    /// <summary> The fold with the Collection and Profile rows. </summary>
-    internal const string ModsLabel = "More (mods and body)";
-
     /// <summary> The button under a companion's details that opens its body. </summary>
     internal const string EditBodyLabel = "Edit body";
 
@@ -56,8 +53,6 @@ internal sealed partial class MainWindow
     internal static string DetailsTitleSeen { get; private set; } = string.Empty;
 
     internal static string CompanionRoleSeen { get; private set; } = string.Empty;
-
-    private bool companionMods;
 
     private static readonly PlayRole[] CompanionRoles = [PlayRole.Touch, PlayRole.Give, PlayRole.Receive, PlayRole.Both];
 
@@ -558,64 +553,60 @@ internal sealed partial class MainWindow
         Ui.EndRow();
         DrawLookFileRow(service, companion);
 
-        Ui.RowLine();
-        if (Ui.More("mods", ref companionMods, ModsLabel))
+        // As in Brio, an MCDF brings its mods and its body: the Collection and Profile rows are greyed while it is on, and say what it uses instead.
+        var fromFile = companion.Look == CompanionLook.File && companion.LookFile.Length > 0;
+        var temporary = McdfLook.CollectionName(companion.Name);
+        Ui.BeginRow("Collection", "The Penumbra collection it wears: the same as yours, one you pick, or left to Penumbra.", Ui.RowControl);
+        ImGui.BeginDisabled(fromFile);
+        var collectionShown = fromFile ? temporary : companion.Collection switch
         {
-            // As in Brio, an MCDF brings its mods and its body: the Collection and Profile rows are greyed while it is on, and say what it uses instead.
-            var fromFile = companion.Look == CompanionLook.File && companion.LookFile.Length > 0;
-            var temporary = McdfLook.CollectionName(companion.Name);
-            Ui.BeginRow("Collection", "The Penumbra collection it wears: the same as yours, one you pick, or left to Penumbra.", Ui.RowControl);
-            ImGui.BeginDisabled(fromFile);
-            var collectionShown = fromFile ? temporary : companion.Collection switch
-            {
-                CompanionCollection.Mine => CollectionMine,
-                CompanionCollection.Leave => CollectionLeave,
-                _ => companion.CollectionName.Length > 0 ? companion.CollectionName : "A collection",
-            };
-            if (ImGui.BeginCombo("##collection", collectionShown, ImGuiComboFlags.HeightLarge))
-            {
-                if (ImGui.Selectable(CollectionMine, companion.Collection == CompanionCollection.Mine))
-                    LookChanged(service, companion, () => companion.Collection = CompanionCollection.Mine);
-                if (ImGui.Selectable(CollectionLeave, companion.Collection == CompanionCollection.Leave))
-                    LookChanged(service, companion, () => companion.Collection = CompanionCollection.Leave);
-                if (PickFrom("My collections", looks.Collections, "Penumbra is not here.",
-                        companion.Collection == CompanionCollection.Chosen ? companion.CollectionId : Guid.Empty) is { } collection)
-                    LookChanged(service, companion, () => (companion.Collection, companion.CollectionId, companion.CollectionName) = (CompanionCollection.Chosen, collection.Id, collection.Name));
-                ImGui.EndCombo();
-            }
-
-            ImGui.EndDisabled();
-            if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                Ui.Tooltip($"Can't pick a collection while it wears an MCDF.\nLike Brio, Entwine puts the file's mods in a temporary collection for this companion alone: {temporary}.\nIt goes away when the companion is dismissed or wears another look.");
-            (CollectionSeen, CollectionGreyed) = (collectionShown, fromFile);
-            Ui.EndRow();
-
-            Ui.BeginRow("Profile", "The Customize+ profile for its body: your active one, one you pick, or none from Entwine.", Ui.RowControl);
-            ImGui.BeginDisabled(fromFile);
-            var profileShown = fromFile ? ProfileFromFile : companion.Profile switch
-            {
-                CompanionProfile.Leave => ProfileLeave,
-                CompanionProfile.Mine => ProfileMine,
-                _ => companion.ProfileName.Length > 0 ? companion.ProfileName : "A profile",
-            };
-            if (ImGui.BeginCombo("##profile", profileShown, ImGuiComboFlags.HeightLarge))
-            {
-                if (ImGui.Selectable(ProfileMine, companion.Profile == CompanionProfile.Mine))
-                    LookChanged(service, companion, () => companion.Profile = CompanionProfile.Mine);
-                if (ImGui.Selectable(ProfileLeave, companion.Profile == CompanionProfile.Leave))
-                    LookChanged(service, companion, () => companion.Profile = CompanionProfile.Leave);
-                if (PickFrom("My profiles", looks.Profiles, looks.Customize ? "You have no profiles yet." : "Customize+ is not here.",
-                        companion.Profile == CompanionProfile.Chosen ? companion.ProfileId : Guid.Empty) is { } profile)
-                    LookChanged(service, companion, () => (companion.Profile, companion.ProfileId, companion.ProfileName) = (CompanionProfile.Chosen, profile.Id, profile.Name));
-                ImGui.EndCombo();
-            }
-
-            ImGui.EndDisabled();
-            if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                Ui.Tooltip("Can't pick a profile while it wears an MCDF.\nLike Brio, its body comes from the file: the file's Customize+ body, or none if it has none.");
-            (ProfileSeen, ProfileGreyed) = (profileShown, fromFile);
-            Ui.EndRow();
+            CompanionCollection.Mine => CollectionMine,
+            CompanionCollection.Leave => CollectionLeave,
+            _ => companion.CollectionName.Length > 0 ? companion.CollectionName : "A collection",
+        };
+        if (ImGui.BeginCombo("##collection", collectionShown, ImGuiComboFlags.HeightLarge))
+        {
+            if (ImGui.Selectable(CollectionMine, companion.Collection == CompanionCollection.Mine))
+                LookChanged(service, companion, () => companion.Collection = CompanionCollection.Mine);
+            if (ImGui.Selectable(CollectionLeave, companion.Collection == CompanionCollection.Leave))
+                LookChanged(service, companion, () => companion.Collection = CompanionCollection.Leave);
+            if (PickFrom("My collections", looks.Collections, "Penumbra is not here.",
+                    companion.Collection == CompanionCollection.Chosen ? companion.CollectionId : Guid.Empty) is { } collection)
+                LookChanged(service, companion, () => (companion.Collection, companion.CollectionId, companion.CollectionName) = (CompanionCollection.Chosen, collection.Id, collection.Name));
+            ImGui.EndCombo();
         }
+
+        ImGui.EndDisabled();
+        if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            Ui.Tooltip($"Can't pick a collection while it wears an MCDF.\nLike Brio, Entwine puts the file's mods in a temporary collection for this companion alone: {temporary}.\nIt goes away when the companion is dismissed or wears another look.");
+        (CollectionSeen, CollectionGreyed) = (collectionShown, fromFile);
+        Ui.EndRow();
+
+        Ui.BeginRow("Profile", "The Customize+ profile for its body: your active one, one you pick, or none from Entwine.", Ui.RowControl);
+        ImGui.BeginDisabled(fromFile);
+        var profileShown = fromFile ? ProfileFromFile : companion.Profile switch
+        {
+            CompanionProfile.Leave => ProfileLeave,
+            CompanionProfile.Mine => ProfileMine,
+            _ => companion.ProfileName.Length > 0 ? companion.ProfileName : "A profile",
+        };
+        if (ImGui.BeginCombo("##profile", profileShown, ImGuiComboFlags.HeightLarge))
+        {
+            if (ImGui.Selectable(ProfileMine, companion.Profile == CompanionProfile.Mine))
+                LookChanged(service, companion, () => companion.Profile = CompanionProfile.Mine);
+            if (ImGui.Selectable(ProfileLeave, companion.Profile == CompanionProfile.Leave))
+                LookChanged(service, companion, () => companion.Profile = CompanionProfile.Leave);
+            if (PickFrom("My profiles", looks.Profiles, looks.Customize ? "You have no profiles yet." : "Customize+ is not here.",
+                    companion.Profile == CompanionProfile.Chosen ? companion.ProfileId : Guid.Empty) is { } profile)
+                LookChanged(service, companion, () => (companion.Profile, companion.ProfileId, companion.ProfileName) = (CompanionProfile.Chosen, profile.Id, profile.Name));
+            ImGui.EndCombo();
+        }
+
+        ImGui.EndDisabled();
+        if (fromFile && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            Ui.Tooltip("Can't pick a profile while it wears an MCDF.\nLike Brio, its body comes from the file: the file's Customize+ body, or none if it has none.");
+        (ProfileSeen, ProfileGreyed) = (profileShown, fromFile);
+        Ui.EndRow();
 
         CompanionSection("With me");
         var follows = companion.Follows;

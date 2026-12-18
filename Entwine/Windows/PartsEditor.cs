@@ -28,10 +28,10 @@ internal sealed partial class PartsEditor
     private string message = string.Empty;
     private bool messageBad;
 
-    /// <summary> Whether the setup drawn now is the user's own: only then can Try alone on Overview bring the body in. </summary>
+    /// <summary> Whether the setup drawn now is the user's own: that body is in whenever Entwine is on. </summary>
     private bool drawingOwn = true;
 
-    private const string ShowsWhenClose = "It shows on the body once it is close.", ShowsWhenCloseOrAlone = "It shows on the body once it is close, or with Try alone on Overview.";
+    private const string ShowsWhenClose = "It shows on the body once it is close.", ShowsWhenOn = "It shows on your body while Entwine is on.";
 
     public PartsEditor(Plugin plugin) => this.plugin = plugin;
 
@@ -514,7 +514,7 @@ internal sealed partial class PartsEditor
         if (!Config.Enabled)
             Ui.Wrapped("Switch Entwine on to see it on the body.", Theme.Warn);
         else if (member == null || !bodyHere)
-            Ui.Wrapped(drawingOwn ? ShowsWhenCloseOrAlone : ShowsWhenClose);
+            Ui.Wrapped(drawingOwn ? ShowsWhenOn : ShowsWhenClose);
         else if (!meetKnown)
             Ui.Wrapped("Waiting for the body.", Theme.Faint);
     }
