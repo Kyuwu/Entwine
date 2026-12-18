@@ -109,8 +109,8 @@ internal static partial class Shots
         var tune = Look(main, "body-fine-tune", new Vector2(470, 1200));
         Check($"Fine-tune: the penis, the two oral parts and the hands, nothing the body lacks ({string.Join(", ", tune.Rows)})",
             tune.FineTune && tune.Rows.SequenceEqual(["Penis", "Penis in my mouth", "My tongue in them", "Right hand", "Left hand"]));
-        Check($"...the oral parts not greyed on Giver: they work in every role but Just touch ({string.Join(" / ", tune.GroupLines)})", !tune.GroupLines.Exists(line => line.StartsWith("Oral", StringComparison.Ordinal)));
-        Check("...and both on for a new character", PartTemplates.IsOn(mine, PartTemplates.Mouth) && PartTemplates.IsOn(mine, PartTemplates.Tongue));
+        Check($"...the oral parts under As receiver, grey on Giver ({string.Join(" / ", tune.GroupLines)})", tune.GroupLines.SequenceEqual(["As receiver: Off while you are only a Giver."]));
+        Check("...and both picked for a new character", PartTemplates.MouthTakes(mine) && PartTemplates.TongueGives(mine) && !PartTemplates.IsOn(mine, PartTemplates.Mouth));
         Check($"...the parts the body lacks named in one line (\"{tune.Missing}\")", tune.Missing == "Not on this body: vagina, anus.");
         Check($"...a link to add a part from a mod, Reset everything, and the way to the backup ({string.Join(", ", tune.Buttons)})",
             tune.Buttons.Contains("+ Add a part from a mod (strap-on, tail, toy, extra arm)") && tune.Buttons.Contains("Reset everything") && tune.Buttons.Contains("Back up and more"));
@@ -180,7 +180,7 @@ internal static partial class Shots
             giver.GroupLines.Contains("As receiver: Off while it is only a Giver.") && giver.Rows.Contains("Vagina") && giver.Rows.Contains("Anus"));
         Check($"...in its own words, and not claiming it goes into others with nothing to go in with (\"{giver.RoleLine}\", \"{giver.RightNow}\")", giver.RoleLine == "It has nothing to go into others with yet." && !giver.RightNow.Contains("your", StringComparison.Ordinal));
         Check($"...no penis on its body: named, and a warning that there is nothing to give with ({string.Join(" / ", giver.Warnings)})",
-            giver.Missing == "Not on this body: penis." && giver.Warnings.Contains("Nothing to give with. Switch on Tongue in others under Fine-tune, or add a part from a mod."));
+            giver.Missing == "Not on this body: penis." && giver.Warnings.Contains("Nothing to give with. Add a part from a mod under Fine-tune."));
         // Only receiving with nothing to take in: the line says so, and a warning says how to fix it.
         PartTemplates.SetRole(brioSetup, PlayRole.Receive);
         var wantedBefore = (PartTemplates.IsWanted(brioSetup, PartTemplates.Vagina), PartTemplates.IsWanted(brioSetup, PartTemplates.Anus), PartTemplates.MouthTakes(brioSetup));

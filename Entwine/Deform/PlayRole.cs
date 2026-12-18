@@ -14,7 +14,7 @@ public enum PlayRole
     /// <summary> Goes into others with a penis, or with a part from a mod. </summary>
     Give,
 
-    /// <summary> Others go into the vagina and anus. </summary>
+    /// <summary> Others go into the vagina, anus and mouth. </summary>
     Receive,
 
     /// <summary> Gives and receives. </summary>
@@ -82,39 +82,25 @@ public static class PlayRoles
     /// <summary> The role as it is used: one not chosen yet works as Both. </summary>
     public static PlayRole Effective(PlayRole role) => role == PlayRole.Unset ? PlayRole.Both : role;
 
-    /// <summary> The role the parts that are on add up to, as setups were before roles: a penis or other plug gives, a vagina, anus or other socket receives. The tongue and the mouth count only when nothing else is on. </summary>
+    /// <summary> The role the parts that are on add up to, as setups were before roles: a penis or other plug gives,
+    /// and a vagina, anus, mouth, tongue or other socket receives. </summary>
     public static PlayRole FromParts(CharacterSetup setup)
     {
-        bool plug = false, socket = false, tongue = false, mouth = false;
+        bool gives = false, receives = false;
         foreach (var p in setup.Plugs ?? [])
         {
             if (p is not { Enabled: true })
                 continue;
             if (PartTemplates.IsOral(p))
-                tongue = true;
+                receives = true;
             else
-                plug = true;
+                gives = true;
         }
 
         foreach (var s in setup.Sockets ?? [])
-        {
-            if (s is not { Enabled: true })
-                continue;
-            if (PartTemplates.IsOral(s))
-                mouth = true;
-            else
-                socket = true;
-        }
+            receives |= s is { Enabled: true };
 
-        if (plug && socket)
-            return PlayRole.Both;
-        if (plug)
-            return PlayRole.Give;
-        if (socket)
-            return PlayRole.Receive;
-        if (mouth)
-            return PlayRole.Receive;
-        return tongue ? PlayRole.Give : PlayRole.Touch;
+        return gives && receives ? PlayRole.Both : gives ? PlayRole.Give : receives ? PlayRole.Receive : PlayRole.Touch;
     }
 
     /// <summary> What a pair's setup says they do: the role they sent, or for a pair on an older Entwine the role their parts add up to. <see cref="PlayRole.Unset"/> while their adult content is off: then nothing is said at all. </summary>
@@ -244,8 +230,7 @@ public static class PlayRoles
         _ => "Both",
     };
 
-    /// <summary> One line that says what a role means for this body, naming only parts it has and that are on.
-    /// Mouth and tongue are named only when nothing else gives or takes. </summary>
+    /// <summary> One line that says what a role means for this body, naming only parts it has and that are on. </summary>
     public static string Says(PlayRole role, BodyHas body, CharacterSetup setup, bool mine = true)
     {
         role = Effective(role);
@@ -279,41 +264,32 @@ public static class PlayRoles
     /// <summary> True when something is on that this body can take in: a vagina or anus it has (or may have, not read yet), a part from a mod, or the mouth. </summary>
     public static bool CanReceive(BodyHas body, CharacterSetup setup) => TakesIn(body, setup, "your") != null;
 
-    /// <summary> True when something is on that this body can give with: a penis it has, a part from a mod, or the tongue. </summary>
+    /// <summary> True when something is on that this body can give with: a penis it has, or a part from a mod. </summary>
     public static bool CanGive(BodyHas body, CharacterSetup setup)
     {
-        var (penis, mod, tongue) = GiveParts(body, setup);
-        return penis || mod || tongue;
+        var (penis, mod) = GiveParts(body, setup);
+        return penis || mod;
     }
 
     private static string? GivesWith(BodyHas body, CharacterSetup setup, string whose)
     {
-        var (penis, mod, tongue) = GiveParts(body, setup);
+        var (penis, mod) = GiveParts(body, setup);
         if (penis && mod)
             return $"{whose} penis, or a part from a mod";
         if (penis)
             return $"{whose} penis";
-        if (mod)
-            return "a part from a mod";
-        return tongue ? $"{whose} tongue" : null;
+        return mod ? "a part from a mod" : null;
     }
 
-    /// <summary> What is on to give with: the hard penis on a body that has it (or may have, not read yet), a part from a mod, the tongue. A soft penis goes in nowhere. </summary>
-    private static (bool Penis, bool Mod, bool Tongue) GiveParts(BodyHas body, CharacterSetup setup)
+    /// <summary> What is on to give with: the hard penis on a body that has it (or may have, not read yet), or a part from a mod. A soft penis goes in nowhere. </summary>
+    private static (bool Penis, bool Mod) GiveParts(BodyHas body, CharacterSetup setup)
     {
         var penis = PartTemplates.IsWanted(setup, PartTemplates.Plug) && (!body.Read || body.HardPenis || body.PenisHidden);
-        bool mod = false, tongue = false;
+        var mod = false;
         foreach (var plug in setup.Plugs ?? [])
-        {
-            if (plug == null || !PartTemplates.IsWanted(plug))
-                continue;
-            if (PartTemplates.IsOral(plug))
-                tongue = true;
-            else if (plug.Template.Length == 0)
-                mod = true;
-        }
+            mod |= plug != null && plug.Template.Length == 0 && PartTemplates.IsWanted(plug) && !PartTemplates.IsOral(plug);
 
-        return (penis, mod, tongue);
+        return (penis, mod);
     }
 
     private static string? TakesIn(BodyHas body, CharacterSetup setup, string whose)
@@ -331,14 +307,20 @@ public static class PlayRoles
                 mod = true;
         }
 
-        var holes = vagina && anus ? $"{whose} vagina and anus" : vagina ? $"{whose} vagina" : anus ? $"{whose} anus" : null;
-        if (holes != null && mod)
-            return $"{holes}, or a part from a mod";
-        if (holes != null)
-            return holes;
-        if (mod)
-            return "a part from a mod";
-        return mouth ? $"{whose} mouth" : null;
+        var holes = (vagina, anus, mouth) switch
+        {
+            (true, true, true) => "vagina, anus and mouth",
+            (true, true, false) => "vagina and anus",
+            (true, false, true) => "vagina and mouth",
+            (false, true, true) => "anus and mouth",
+            (true, false, false) => "vagina",
+            (false, true, false) => "anus",
+            (false, false, true) => "mouth",
+            _ => null,
+        };
+        if (holes == null)
+            return mod ? "a part from a mod" : null;
+        return mod ? $"{whose} {holes}, or a part from a mod" : $"{whose} {holes}";
     }
 
     /// <summary> The player's own pick, or their press on a guess: the role is theirs from now on. </summary>

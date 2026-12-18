@@ -123,6 +123,17 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
         chara->GameObject.TargetableStatus &= ~ObjectTargetableFlags.IsTargetable;
     }
 
+    /// <summary> Keeps the stand-in from floating, and returns how far up the game had it. The game lifts its creatures to hover or swim,
+    /// and culls by that place: lifted, the cum vanishes while it is in view. </summary>
+    private static float NoFloat(Character* chara)
+    {
+        var height = chara->Effects.CurrentFloatHeight;
+        chara->Effects.CurrentFloatHeight = 0f;
+        chara->Effects.TargetFloatHeight = 0f;
+        chara->GameObject.DrawOffset = default;
+        return height;
+    }
+
     private static Character* Of(StandIn standIn)
     {
         var manager = ClientObjectManager.Instance();
@@ -142,6 +153,7 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
             return;
 
         Nameless(chara);
+        NoFloat(chara);
         var system = TargetSystem.Instance();
         if (system != null && system->Target == &chara->GameObject)
             Plugin.Targets.Target = null;
@@ -239,10 +251,11 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
 
         var skeleton = body->Skeleton;
         var own = OwnScale(draw, skeleton);
+        var floated = NoFloat(chara);
 
         // Still as the game worked it out this frame, from what was written in the last one.
         if (standIn.Visible)
-            CheckCulling(standIn, body, pose, own);
+            CheckCulling(standIn, body, pose, own, floated);
 
         chara->GameObject.Position = middle;
         draw->Object.Position = middle;
@@ -269,7 +282,7 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
         => skeleton == null ? 1f : ((Vector3)skeleton->Transform.Scale).Y / ((Vector3)draw->Object.Scale).Y;
 
     /// <summary> Says in the log when the sphere the game culls the stand-in by does not hold its pieces: they can then vanish while in view. </summary>
-    private void CheckCulling(StandIn standIn, CharacterBase* body, CumStandInPose pose, float own)
+    private void CheckCulling(StandIn standIn, CharacterBase* body, CumStandInPose pose, float own, float floated)
     {
         if (Now - standIn.CullToldAt <= TellEveryMs)
             return;
@@ -283,8 +296,9 @@ internal sealed unsafe class GameStandInWorld : IStandInWorld
 
         standIn.CullToldAt = Now;
         var (middle, scale, shown) = StandInBones.Placement(pose);
+        var off = centre - middle;
         FileLog.Write($"cum: stand-in #{standIn.Index}: {outside} of {shown} pieces are outside the sphere the game culls it by (radius {sphere.Radius:F2} m, "
-                      + $"{Vector3.Distance(centre, middle):F2} m off their middle; scale {scale:F2}, the model's own {own:F2}; zone {Territory})");
+                      + $"{off.Length():F2} m off their middle: {off.X:F2} {off.Y:F2} {off.Z:F2}, floated {floated:F2}; scale {scale:F2}, the model's own {own:F2}; zone {Territory})");
     }
 
     public bool ReadBack(StandIn standIn, int bone, out Vector3 world)

@@ -695,7 +695,7 @@ internal static class CumStandInTests
         }
 
         t.Check("bone writer: placed and scaled, every piece of 200 random poses up to 3 m across is well inside the model's box", inside);
-        t.Check($"bone writer: the stand-in is never drawn smaller than half (smallest {smallest:F2})", smallest >= StandInBones.LeastScale);
+        t.Check($"bone writer: the stand-in is never drawn smaller than its least size (smallest {smallest:F2})", smallest >= StandInBones.LeastScale);
         var empty = StandInBones.Placement(new CumStandInPose());
         t.Check("bone writer: a pose with nothing shown places nothing", empty.Shown == 0);
         var odd = new CumStandInPose();

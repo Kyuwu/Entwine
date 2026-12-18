@@ -279,7 +279,7 @@ internal sealed partial class PartsEditor
         if (body.Read && !body.HardPenis && !body.PenisHidden && !body.SoftPenis && !body.Vagina && !body.Anus)
             Warn(mine ? "Your body mod has no penis, vagina or anus. Hands, hugs, mouth and tongue still work." : "Its body mod has no penis, vagina or anus. Hands, hugs, mouth and tongue still work.");
         if (role == PlayRole.Give && !PlayRoles.CanGive(body, setup))
-            Warn(mine ? "Nothing to give with. Switch on My tongue in them under Fine-tune, or add a part from a mod." : "Nothing to give with. Switch on Tongue in others under Fine-tune, or add a part from a mod.");
+            Warn("Nothing to give with. Add a part from a mod under Fine-tune.");
         if (role == PlayRole.Receive && !PlayRoles.CanReceive(body, setup))
             Warn(mine ? "Nothing to take in. Switch on Penis in my mouth under Fine-tune, or add a part from a mod." : "Nothing to take in. Switch on Penis in the mouth under Fine-tune, or add a part from a mod.");
     }
@@ -417,10 +417,8 @@ internal sealed partial class PartsEditor
         {
             GatherGiving(setup, has, body);
             DrawGroup(setup, member, has != null, "As giver", PlayRoles.Gives(role) ? null : OffLine(role, giving: true, mine));
-            GatherReceiving(setup, has);
+            GatherReceiving(setup, has, mine);
             DrawGroup(setup, member, has != null, "As receiver", PlayRoles.Receives(role) ? null : OffLine(role, giving: false, mine));
-            GatherOral(setup, has, mine);
-            DrawGroup(setup, member, has != null, "Oral", role == PlayRole.Touch ? OffLine(role, giving: true, mine) : null);
         }
 
         GatherHands(setup, has);
@@ -481,7 +479,7 @@ internal sealed partial class PartsEditor
         _ => mine ? "Off while you are only a Giver." : "Off while it is only a Giver.",
     };
 
-    /// <summary> The giving parts: one Penis row for the hard and the soft one, then the plugs from mods. Not the tongue: it is under Oral. </summary>
+    /// <summary> The giving parts: one Penis row for the hard and the soft one, then the plugs from mods. Not the tongue: it goes with receiving. </summary>
     private void GatherGiving(CharacterSetup setup, HashSet<string>? has, BodyHas body)
     {
         fineRows.Clear();
@@ -507,8 +505,8 @@ internal sealed partial class PartsEditor
         }
     }
 
-    /// <summary> The receiving parts: vagina and anus, then the sockets from mods. Not the mouth: it is under Oral. </summary>
-    private void GatherReceiving(CharacterSetup setup, HashSet<string>? has)
+    /// <summary> The receiving parts: vagina and anus, the mouth and tongue, then the sockets from mods. </summary>
+    private void GatherReceiving(CharacterSetup setup, HashSet<string>? has, bool mine)
     {
         fineRows.Clear();
         foreach (var id in (ReadOnlySpan<string>)[PartTemplates.Vagina, PartTemplates.Anus])
@@ -522,6 +520,7 @@ internal sealed partial class PartsEditor
                 fineRows.Add(((object?)part ?? template, template.Label, null, OpensWords, PartKind.Socket, onBody, id));
         }
 
+        GatherOral(setup, has, mine);
         foreach (var socket in setup.Sockets ?? [])
         {
             if (socket == null || PartTemplates.IsOral(socket) || socket.Template.Length > 0)
@@ -531,10 +530,9 @@ internal sealed partial class PartsEditor
         }
     }
 
-    /// <summary> The mouth and the tongue: in use in every role but Just touch, so in a group of their own. </summary>
+    /// <summary> The mouth and the tongue, added to the receiving rows. </summary>
     private void GatherOral(CharacterSetup setup, HashSet<string>? has, bool mine)
     {
-        fineRows.Clear();
         foreach (var id in (ReadOnlySpan<string>)[PartTemplates.Mouth, PartTemplates.Tongue])
         {
             var template = PartTemplates.Find(id)!;
