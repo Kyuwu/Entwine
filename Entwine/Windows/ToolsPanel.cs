@@ -366,7 +366,7 @@ internal sealed class ToolsPanel
         if (Config.AdultContent)
         {
             Ui.RowLine();
-            CumDiagnostics.Draw(plugin.StandIns, Config.CumColour, Entwine.Cum.CumStandIns.TestAllowed(Config.Enabled, Config.AdultContent));
+            CumDiagnostics.Draw(plugin.StandIns, Config.CumColour, new Entwine.Cum.CumLook(Config.CumColour, 0f, 0f, 0, Config.CumSeeThrough).SeeThroughStep, Entwine.Cum.CumStandIns.TestAllowed(Config.Enabled, Config.AdultContent));
             if (plugin.Cum != null)
                 ImGui.TextUnformatted(plugin.Cum.Fault.Length > 0 ? $"{plugin.Cum.StepWords}; off after an error: {plugin.Cum.Fault}" : plugin.Cum.StepWords);
         }

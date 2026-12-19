@@ -198,7 +198,7 @@ internal sealed class GuideWindow : Window
                 "Only where the other person allows it. You pick yours under How close others may get, from Nobody to everywhere."),
 
             new(Chapter.More, FontAwesomeIcon.HandPointer, "Place a hand",
-                () => "Press Place hands at the top of the Touch tab, then drag a pink handle onto a blue ring on someone. The hand stays there until you lift it.",
+                () => "Press Place hands at the top of the Touch tab, then drag a pink handle onto a blue ring on someone. The hand stays there until you lift it. Your companions' hands show as purple handles.",
                 ["touch-place"], ShowTouch, PlacedChecks),
 
             new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Line up",

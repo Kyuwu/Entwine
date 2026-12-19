@@ -222,7 +222,7 @@ internal static partial class Shots
         var moreOf = typeof(IntimatePanel).GetField("more", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         main.Show(MainWindow.Tab.Intimate);
         var touch = Rows(main);
-        string[] firstRows = ["Intimate mode", "Cum", "Colour", "Amount", "Thickness", "Stays", "Sounds", "Volume", "Plap sounds", "Slides", "Mouth sounds", "Gags", "Climax sounds", "Moans"];
+        string[] firstRows = ["Intimate mode", "Cum", "Colour", "Amount", "Thickness", "See-through", "Stays", "Sounds", "Volume", "Plap sounds", "Slides", "Mouth sounds", "Gags", "Climax sounds", "Moans"];
         Check($"as it comes the Intimate tab is short: the mode, Cum and how it looks, the Sounds with Volume and a switch for each, and one More ({string.Join(", ", touch)})",
             touch.SequenceEqual(firstRows));
         Check("the rest waits under that one More: the pace and the climax, the body's climax row, how loud each sound is",
@@ -259,10 +259,10 @@ internal static partial class Shots
         Shoot("intimate-cum-card", main, new Vector2(470, 2600));
         Ui.AllMoreOpen = false;
         config.CumEnabled = cumWas;
-        string[] cumRows = ["Colour", "Amount", "Thickness", "Stays"];
+        string[] cumRows = ["Colour", "Amount", "Thickness", "See-through", "Stays"];
         Check($"the Cum card off keeps its rows, grey as on the other cards ({string.Join(", ", cumOff.Take(6))})", cumOff.Contains("Cum") && Array.TrueForAll(cumRows, cumOff.Contains));
         Shoot("intimate-cum-card-off", main, new Vector2(470, 1000));
-        Check($"the Cum card on: colour, amount, thickness and how long it stays, before the sounds ({string.Join(", ", withCum)})",
+        Check($"the Cum card on: colour, amount, thickness, see-through and how long it stays, before the sounds ({string.Join(", ", withCum)})",
             Array.TrueForAll(cumRows, withCum.Contains) && withCum.IndexOf("Stays") < withCum.IndexOf("Volume") && withCum.IndexOf("Colour") > withCum.IndexOf("Intimate mode"));
         Shoot("intimate-tab-large", main, new Vector2(470, 2400) * 1.5f, 1.5f);
         moreOf.SetValue(panel, false);

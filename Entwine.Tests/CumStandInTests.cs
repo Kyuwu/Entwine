@@ -13,6 +13,9 @@ namespace Entwine.Tests;
 /// Only the game itself can show that the model is drawn and how it looks. </summary>
 internal static class CumStandInTests
 {
+    /// <summary> The usual see-through step. </summary>
+    private static readonly int Step = CumLook.Usual.SeeThroughStep;
+
     private static readonly byte[] Sklb = CumSkeletonTests.MadeUpSklb(3);
     private static readonly byte[] Template = CumModelTests.MakeTemplate();
     private static readonly Vector3 Cream = new(0.95f, 0.94f, 0.9f), Pink = new(1f, 0.7f, 0.8f), Blue = new(0.4f, 0.6f, 1f), Green = new(0.4f, 1f, 0.5f), Gold = new(1f, 0.85f, 0.2f);
@@ -95,7 +98,7 @@ internal static class CumStandInTests
 
         public CumStandInPose Pose(Vector3 colour, int drops = 5)
         {
-            var pose = new CumStandInPose { Look = StandIns.Look(colour), Used = drops };
+            var pose = new CumStandInPose { Look = StandIns.Look(colour, Step), Used = drops };
             for (var i = 0; i < drops; i++)
                 pose.Bones[i] = new CumBonePose { At = World.PlayerAt + new Vector3(0.05f * i, 1f, 0.5f), Turn = Quaternion.Identity, Size = Vector3.One };
             return pose;
@@ -107,7 +110,7 @@ internal static class CumStandInTests
     private static void Files(T t, string folder)
     {
         var files = new CumFiles(folder, Game);
-        var first = files.Prepare(Cream);
+        var first = files.Prepare(Cream, Step);
         t.Check($"cum files: a look's files are written ({first.Problem})", first.Ready && first.Written == 6);
         t.Check("cum files: Penumbra gets the host's model, skeleton, material and our three textures",
             first.Files.Keys.OrderBy(k => k).SequenceEqual(new[] { CumAsset.Model, CumAsset.Skeleton, CumAsset.Material, CumAsset.NormalTexture, CumAsset.MaskTexture, CumAsset.IdTexture }.OrderBy(k => k))
@@ -130,20 +133,20 @@ internal static class CumStandInTests
         t.Check("cum files: the textures are B8G8R8A8 with their own header", normal.Length > CumTex.HeaderSize && BitConverter.ToUInt32(normal, 4) == CumTex.FormatBgra);
 
         var times = first.Files.Values.Select(File.GetLastWriteTimeUtc).ToArray();
-        var again = files.Prepare(Cream);
+        var again = files.Prepare(Cream, Step);
         t.Check("cum files: asked again, nothing is written (only what is missing is)", again.Ready && again.Written == 0
             && again.Files.Values.Select(File.GetLastWriteTimeUtc).SequenceEqual(times));
         var grey = new Vector3(0.9f);
         var shade = grey + new Vector3(0.005f, -0.004f, 0.003f);
-        t.Check("cum files: a colour a shade off is the same look (5 bits a channel)", CumFiles.Key(grey) == CumFiles.Key(shade) && CumFiles.Key(grey) != CumFiles.Key(Cream)
-            && files.Prepare(grey).Written == 1 && files.Prepare(shade).Written == 0);
-        var pink = files.Prepare(Pink);
+        t.Check("cum files: a colour a shade off is the same look (5 bits a channel)", CumFiles.Key(grey, Step) == CumFiles.Key(shade, Step) && CumFiles.Key(grey, Step) != CumFiles.Key(Cream, Step)
+            && files.Prepare(grey, Step).Written == 1 && files.Prepare(shade, Step).Written == 0);
+        var pink = files.Prepare(Pink, Step);
         t.Check("cum files: another colour writes only its own material", pink.Ready && pink.Written == 1 && pink.Files[CumAsset.Material] != first.Files[CumAsset.Material]
             && pink.Files[CumAsset.Model] == first.Files[CumAsset.Model]);
 
         File.Delete(first.Files[CumAsset.Skeleton]);
         File.WriteAllBytes(first.Files[CumAsset.Model], []);
-        var mended = files.Prepare(Cream);
+        var mended = files.Prepare(Cream, Step);
         t.Check("cum files: a missing or empty file is written again", mended.Written == 2 && new FileInfo(first.Files[CumAsset.Model]).Length == model.Length);
         t.Check("cum files: no half-written file is left behind", Directory.GetFiles(folder, "*.part").Length == 0);
 
@@ -152,13 +155,14 @@ internal static class CumStandInTests
         File.WriteAllBytes(first.Files[CumAsset.Model], stale);
         var old = File.ReadAllBytes(first.Files[CumAsset.NormalTexture]);
         File.WriteAllBytes(first.Files[CumAsset.NormalTexture], old[..^4]);
-        var renewed = new CumFiles(folder, Game).Prepare(Cream);
+        var renewed = new CumFiles(folder, Game).Prepare(Cream, Step);
         t.Check($"cum files: a file whose bytes differ from what the builders make now is written again ({renewed.Written})", renewed.Written == 2
             && File.ReadAllBytes(first.Files[CumAsset.Model]).AsSpan().SequenceEqual(model) && File.ReadAllBytes(first.Files[CumAsset.NormalTexture]).AsSpan().SequenceEqual(normal));
-        t.Check("cum files: one number a colour, the same for colours of one look", CumFiles.Packed(grey) == CumFiles.Packed(shade) && CumFiles.Packed(grey) != CumFiles.Packed(Cream)
-            && CumFiles.Packed(Vector3.One) == 0x7FFF && CumFiles.Packed(Vector3.Zero) == 0 && CumFiles.Packed(new Vector3(float.NaN)) == 0x7FFF);
+        t.Check("cum files: one number a colour, the same for colours of one look", CumFiles.Packed(grey, Step) == CumFiles.Packed(shade, Step) && CumFiles.Packed(grey, Step) != CumFiles.Packed(Cream, Step)
+            && CumFiles.Packed(Vector3.One, 0) == 0x7FFF && CumFiles.Packed(Vector3.Zero, 0) == 0 && CumFiles.Packed(new Vector3(float.NaN), 0) == 0x7FFF
+            && CumFiles.Packed(Cream, Step) != CumFiles.Packed(Cream, Step + 1));
 
-        var noGame = new CumFiles(Path.Combine(folder, "nogame"), _ => null).Prepare(Cream);
+        var noGame = new CumFiles(Path.Combine(folder, "nogame"), _ => null).Prepare(Cream, Step);
         t.Check($"cum files: without the game's skeleton nothing is handed to Penumbra, and it says why ({noGame.Problem})",
             !noGame.Ready && noGame.Files.Count == 0 && noGame.Problem.Contains(CumAsset.Skeleton, StringComparison.Ordinal));
         t.Check("cum files: their folder is per version, in Entwine's own temporary folder",
@@ -166,7 +170,7 @@ internal static class CumStandInTests
 
         if (GameInstall.Data != null)
         {
-            var real = new CumFiles(Path.Combine(folder, "game"), GameInstall.Read).Prepare(Cream);
+            var real = new CumFiles(Path.Combine(folder, "game"), GameInstall.Read).Prepare(Cream, Step);
             t.Check($"cum files: from the game's own host skeleton and template material too ({real.Problem})", real.Ready && real.Written == 6);
         }
     }
@@ -197,8 +201,10 @@ internal static class CumStandInTests
         var poses = made!.Poses;
         rig.For(4000);
         t.Check("stand-ins: no pose for a while: it is hidden, but kept for the next shot", rig.Out == 1 && !made.Visible && made.Poses > poses);
-        rig.For(1200);
-        t.Check("stand-ins: not wanted for 5 s, it is removed", rig.Out == 0 && rig.Said($"cum: stand-in #{made.Index} removed (not wanted for 5 s)"));
+        rig.For(50_000);
+        t.Check("stand-ins: still there most of a minute later, so the next climax makes none anew", rig.Out == 1 && rig.World.Made == 1);
+        rig.For(7000);
+        t.Check("stand-ins: not wanted for a minute, it is removed", rig.Out == 0 && rig.Said($"cum: stand-in #{made.Index} removed (not wanted for 60 s)"));
         t.Check("stand-ins: removed, its body goes at once and the character is deleted a tick later, with the deformer's gate held",
             rig.World.Things.Count == 0 && made.Hides >= 1 && rig.World.Deleted == 1 && rig.World.DeletedOutsideGate == 0
             && rig.World.Events.IndexOf($"hide #{made.Index}") < rig.World.Events.IndexOf($"delete #{made.Index}"));
@@ -312,9 +318,9 @@ internal static class CumStandInTests
         var draws = rig.World.Events.Where(e => e.StartsWith("draw", StringComparison.Ordinal)).Count();
         t.Check($"stand-ins: every one drawn once ({draws})", draws == rig.World.Made);
 
-        var four = rig.StandIns.Look(Green);
-        var fifth = rig.StandIns.Look(Gold);
-        t.Check("stand-ins: a fifth colour is drawn in a look already there", four == 3 && fifth is >= 0 and < CumStandIns.MostLooks && rig.StandIns.Looks[fifth].Key != CumFiles.Key(Gold));
+        var four = rig.StandIns.Look(Green, Step);
+        var fifth = rig.StandIns.Look(Gold, Step);
+        t.Check("stand-ins: a fifth colour is drawn in a look already there", four == 3 && fifth is >= 0 and < CumStandIns.MostLooks && rig.StandIns.Looks[fifth].Key != CumFiles.Key(Gold, Step));
 
         var full = new Rig(folder + "-full");
         full.World.Slots = 0;
@@ -517,10 +523,10 @@ internal static class CumStandInTests
         var rig = new Rig(folder);
         rig.World.ReadBackError = new Vector3(0.0004f, 0f, 0f);
         rig.World.PlayerFacing = MathF.PI / 2f;
-        var said = rig.StandIns.Test(Pink, adult: true);
+        var said = rig.StandIns.Test(Pink, Step, adult: true);
         rig.For(2500);
         var thing = rig.World.Things.Values.SingleOrDefault();
-        t.Check($"test stand-in: it is made in the user's colour and shown ({said})", thing is { Visible: true } && rig.StandIns.Looks[thing.LastPose!.Look].Key == CumFiles.Key(Pink));
+        t.Check($"test stand-in: it is made in the user's colour and shown ({said})", thing is { Visible: true } && rig.StandIns.Looks[thing.LastPose!.Look].Key == CumFiles.Key(Pink, Step));
         t.Check($"test stand-in: four bones are read back and the error is told in mm ({rig.StandIns.TestResult})",
             rig.Said($"cum: test pattern: bones read back within {0.4f:F2} mm") && rig.StandIns.TestResult.Contains($"{0.4f:F2} mm", StringComparison.Ordinal));
         var front = rig.World.PlayerAt + CumTestPattern.Forward(rig.World.PlayerFacing);
@@ -528,17 +534,17 @@ internal static class CumStandInTests
         t.Check("test stand-in: 1 m in front of the user", MathF.Abs(wall.X - front.X) < 0.25f && MathF.Abs(wall.Z - front.Z) < 0.25f);
         rig.For(13_000);
         t.Check("test stand-in: it shows 15 s", rig.StandIns.TestLeft == 0f && !thing.Visible);
-        rig.For(6000);
+        rig.For(61_000);
         t.Check("test stand-in: then it goes", rig.Out == 0);
 
         var noOne = new Rig(folder + "-none");
         noOne.World.HasPlayer = false;
-        t.Check("test stand-in: without a character it says so", noOne.StandIns.Test(Pink, adult: true).StartsWith("Log in", StringComparison.Ordinal));
+        t.Check("test stand-in: without a character it says so", noOne.StandIns.Test(Pink, Step, adult: true).StartsWith("Log in", StringComparison.Ordinal));
 
         var child = new Rig(folder + "-noadult");
         child.On = false;
         child.Allowed = false;
-        var refused = child.StandIns.Test(Pink, adult: false);
+        var refused = child.StandIns.Test(Pink, Step, adult: false);
         child.For(2500);
         t.Check($"test stand-in: refused without adult content ({refused})", refused.Contains("adult content", StringComparison.Ordinal) && child.StandIns.TestLeft == 0f && child.World.Made == 0);
 
@@ -546,7 +552,7 @@ internal static class CumStandInTests
         var off = new Rig(folder + "-off");
         var (enabled, adult) = (true, true);
         (off.On, off.Allowed) = (false, CumStandIns.TestAllowed(enabled, adult));
-        off.StandIns.Test(Pink, adult: CumStandIns.TestAllowed(enabled, adult));
+        off.StandIns.Test(Pink, Step, adult: CumStandIns.TestAllowed(enabled, adult));
         off.For(2500);
         var shownOff = off.Ready.Length == 1;
         adult = false;
@@ -559,14 +565,14 @@ internal static class CumStandInTests
         own.World.ReadBackError = new Vector3(0f, 0.0003f, 0f);
         var mine = new[] { own.Pose(Pink), own.Pose(Pink) };
         own.For(2000, mine);
-        own.StandIns.Test(Pink, adult: true);
+        own.StandIns.Test(Pink, Step, adult: true);
         own.For(2500, mine);
         t.Check($"test stand-in: with the user's own cum in the same colour, the test's own stand-in is read back ({own.StandIns.TestResult})",
             own.StandIns.TestResult.Contains($"{0.3f:F2} mm", StringComparison.Ordinal) && own.StandIns.All.ToArray().Count(s => s != null) == 3);
 
         var never = new Rig(folder + "-never");
         never.World.Slots = 0;
-        never.StandIns.Test(Pink, adult: true);
+        never.StandIns.Test(Pink, Step, adult: true);
         never.For(16_000);
         t.Check($"test stand-in: not drawn in 15 s, it says so ({never.StandIns.TestResult})",
             never.StandIns.TestResult.StartsWith("Not drawn in 15 s", StringComparison.Ordinal) && never.Said("cum: test stand-in was not drawn in 15 s"));
@@ -574,7 +580,7 @@ internal static class CumStandInTests
         var neverOff = new Rig(folder + "-never-off");
         (neverOff.On, neverOff.Allowed) = (false, true);
         neverOff.World.Slots = 0;
-        neverOff.StandIns.Test(Pink, adult: true);
+        neverOff.StandIns.Test(Pink, Step, adult: true);
         neverOff.For(16_000);
         t.Check($"test stand-in: with cum off too, not drawn in 15 s, it says so ({neverOff.StandIns.TestResult})",
             neverOff.StandIns.TestResult.StartsWith("Not drawn in 15 s", StringComparison.Ordinal) && neverOff.Said("cum: test stand-in was not drawn in 15 s"));
@@ -597,8 +603,8 @@ internal static class CumStandInTests
             {
                 lock (rig.Gate)
                 {
-                    poses[0].Look = poses[1].Look = standIns.Look(Cream);
-                    poses[2].Look = standIns.Look(Pink, own: true);
+                    poses[0].Look = poses[1].Look = standIns.Look(Cream, Step);
+                    poses[2].Look = standIns.Look(Pink, Step, own: true);
                     foreach (var pose in poses)
                         standIns.Show(pose);
                     standIns.Render();

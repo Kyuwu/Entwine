@@ -119,6 +119,22 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary> The name of the slider for how far behind it stays. </summary>
+    internal const string FollowDistanceRow = "Follow distance";
+
+    /// <summary> How far the user gets before it comes along; grey while it does not follow, or holds the user's hand. </summary>
+    private void DrawFollowDistanceRow(CompanionConfig companion)
+    {
+        ImGui.BeginDisabled(!companion.Follows || companion.HandInHand);
+        var distance = companion.FollowDistance;
+        if (Ui.SliderRow(FollowDistanceRow, "How far you get before it comes along. Further: it waits longer and trails behind you.",
+                ref distance, CompanionConfig.FollowLeast, CompanionConfig.FollowMost, "%.0f m", CompanionConfig.FollowLeast, out var done))
+            companion.FollowDistance = MathF.Round(distance);
+        if (done)
+            Config.Save();
+        ImGui.EndDisabled();
+    }
+
     /// <summary> What it does when petted. </summary>
     private void DrawWhenPettedRow(CompanionConfig companion)
     {

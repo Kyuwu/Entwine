@@ -14,7 +14,7 @@ internal static partial class Shots
 {
     private sealed class CumBlock(CumStandIns standIns) : Window("Diagnostics##EntwinePreviewCum")
     {
-        public override void Draw() => CumDiagnostics.Draw(standIns, Pink, adult: true);
+        public override void Draw() => CumDiagnostics.Draw(standIns, Pink, CumLook.Usual.SeeThroughStep, adult: true);
     }
 
     private static readonly Vector3 Pink = new(1f, 0.7f, 0.8f);
@@ -57,9 +57,9 @@ internal static partial class Shots
                 }
             }
 
-            standIns.Test(Pink, adult: true);
+            standIns.Test(Pink, CumLook.Usual.SeeThroughStep, adult: true);
             Frames(2000);
-            var cream = new CumStandInPose { Look = standIns.Look(new Vector3(0.95f, 0.94f, 0.9f)), Used = 3 };
+            var cream = new CumStandInPose { Look = standIns.Look(new Vector3(0.95f, 0.94f, 0.9f), CumLook.Usual.SeeThroughStep), Used = 3 };
             for (var i = 0; i < 3; i++)
                 cream.Bones[i] = new CumBonePose { At = world.PlayerAt + new Vector3(0.1f * i, 1f, 0.3f), Turn = Quaternion.Identity, Size = Vector3.One };
             world.WrongDraws = 100;

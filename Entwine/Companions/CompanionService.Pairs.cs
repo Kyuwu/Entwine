@@ -186,6 +186,9 @@ internal sealed unsafe partial class CompanionService
             Reacts = config.Reacts,
             Speed = Entwine.Intimate.HandSpeed.Clamp(plugin.Configuration.SetupFor(companion.Name).AnimSpeed),
             LineUp = lined,
+            FollowDistance = config.FollowDistance,
+            KeepsFacing = config.LooksAtMe == CompanionGaze.Never,
+            Pins = PlacedPins.Of(plugin.Configuration.SetupFor(companion.Name), plugin.Configuration.AdultContent),
         };
     }
 

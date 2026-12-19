@@ -33,6 +33,9 @@ internal sealed class StandInLook
     /// <summary> The colour as <see cref="CumFiles.Packed"/>: what a colour is matched by, without making text. </summary>
     public int Packed = -1;
 
+    /// <summary> How see-through it is, as <see cref="CumLook.SeeThroughStep"/>. </summary>
+    public int Step;
+
     /// <summary> Its name for the log and files, as rrggbb. </summary>
     public string Key = string.Empty;
     public LookStage Stage;
@@ -57,8 +60,9 @@ internal sealed class CumStandIns : IDisposable
     /// <summary> One stand-in is made, or first drawn, at most this often: two loading at once took each other's files. </summary>
     public const long MakeEveryMs = 250;
 
-    /// <summary> A stand-in not asked for this long goes; until then an empty one stays, so the next shot shows at once. </summary>
-    public const long UnwantedMs = 5000;
+    /// <summary> A stand-in not asked for this long goes: making one anew costs a frame, so it waits for the next shot.
+    /// With every place taken it goes sooner, to make room. </summary>
+    public const long UnwantedMs = 60_000, UnwantedFullMs = 5000;
 
     /// <summary> A look's k-th stand-in is made while it was asked for within this. </summary>
     public const long WantedFreshMs = 1000;
@@ -165,11 +169,11 @@ internal sealed class CumStandIns : IDisposable
 
     // ---- the render pass ----
 
-    /// <summary> The look number for a colour. Ask again every frame: after 30 s unused it goes to another colour.
+    /// <summary> The look number for a colour and a see-through step. Ask again every frame: after 30 s unused it goes to another colour.
     /// With all four looks taken, the user's own look is used. </summary>
-    public int Look(Vector3 colour, bool own = false)
+    public int Look(Vector3 colour, int step, bool own = false)
     {
-        var packed = CumFiles.Packed(colour);
+        var packed = CumFiles.Packed(colour, step);
         var free = -1;
         for (var i = 0; i < looks.Length; i++)
         {
@@ -200,7 +204,8 @@ internal sealed class CumStandIns : IDisposable
         taken.Own = own;
         taken.Colour = CumFiles.Rounded(colour);
         taken.Packed = packed;
-        taken.Key = CumFiles.Key(colour);
+        taken.Step = step;
+        taken.Key = CumFiles.Key(colour, step);
         taken.Stage = LookStage.Waiting;
         taken.Collection = Guid.Empty;
         taken.Writing = null;
@@ -306,7 +311,7 @@ internal sealed class CumStandIns : IDisposable
 
     /// <summary> Shows a test stand-in 1 m in front of the user for 15 s, and returns what it did in words.
     /// Needs adult content on, and stops when that is switched off. </summary>
-    public string Test(Vector3 colour, bool adult)
+    public string Test(Vector3 colour, int step, bool adult)
     {
         if (!adult)
             return "Needs Entwine on and adult content on.";
@@ -314,7 +319,7 @@ internal sealed class CumStandIns : IDisposable
         if (!world.Player(out var at, out var facing))
             return "Log in with a character first.";
 
-        var look = Look(colour, own: true);
+        var look = Look(colour, step, own: true);
         CumTestPattern.Fill(testPose, at + CumTestPattern.Forward(facing), facing, look);
         testUntil = world.Now + TestForMs;
         testRead = false;
@@ -437,10 +442,11 @@ internal sealed class CumStandIns : IDisposable
             }
         }
 
+        var patience = Count >= MostStandIns || Array.TrueForAll(looks, look => look.InUse) ? UnwantedFullMs : UnwantedMs;
         foreach (var standIn in standIns)
         {
-            if (standIn != null && now - standIn.LastWantedAt > UnwantedMs)
-                Remove(standIn, $"not wanted for {UnwantedMs / 1000} s");
+            if (standIn != null && now - standIn.LastWantedAt > patience)
+                Remove(standIn, $"not wanted for {patience / 1000} s");
         }
 
         Prepare(now);
@@ -529,8 +535,8 @@ internal sealed class CumStandIns : IDisposable
             switch (look.Stage)
             {
                 case LookStage.Waiting:
-                    var colour = look.Colour;
-                    look.Writing = filesInline ? Task.FromResult(files.Prepare(colour)) : Task.Run(() => files.Prepare(colour));
+                    var (colour, step) = (look.Colour, look.Step);
+                    look.Writing = filesInline ? Task.FromResult(files.Prepare(colour, step)) : Task.Run(() => files.Prepare(colour, step));
                     look.Stage = LookStage.Files;
                     goto case LookStage.Files;
 

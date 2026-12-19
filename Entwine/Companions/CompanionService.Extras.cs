@@ -153,7 +153,9 @@ internal sealed unsafe partial class CompanionService
         }
 
         extra.HandOn = false;
-        var spot = FollowSpots.Spot(user, heading.Angle, companion.Spot);
+        // Called over, it comes all the way; following, it keeps the distance set for it.
+        var distance = companion.Mode == CompanionMode.Coming ? CompanionConfig.FollowLeast : companion.Config.FollowDistance;
+        var spot = FollowSpots.Spot(user, heading.Angle, companion.Spot, distance);
         Vector3? via = null;
         if (Config.CompanionPaths)
         {
@@ -166,7 +168,7 @@ internal sealed unsafe partial class CompanionService
             extra.Path.Reset();
         }
 
-        steer.Follow(spot, user, userFacing, dt, heading.Speed, via, extra.Path.WayLeft);
+        steer.Follow(spot, user, userFacing, dt, heading.Speed, via, extra.Path.WayLeft, Steering.Leash(distance), companion.Config.LooksAtMe != CompanionGaze.Never);
     }
 
     /// <summary> Which of the user's hands are free for this companion to hold: holding nobody else, on nobody, not in a hug or an act. </summary>

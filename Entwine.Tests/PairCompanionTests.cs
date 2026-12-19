@@ -33,6 +33,7 @@ internal static class PairCompanionTests
         Follows(t);
         Stays(t);
         Boxes(t);
+        PlacedHands(t);
     }
 
     private static GameLook Look(byte race = 4, byte clan = 8)
@@ -51,6 +52,44 @@ internal static class PairCompanionTests
         look.Weapons[1] = 0;
         look.Glasses[0] = 12;
         return look;
+    }
+
+    /// <summary> A companion's placed hands and follow distance on its way to a pair: read back as sent, and set on their screen. </summary>
+    private static void PlacedHands(T t)
+    {
+        var setup = CharacterSetup.CreateOpen("Lina Faye");
+        setup.Sanitize();
+        var right = setup.Hands!.Find(h => h.Template == PartTemplates.RightHand)!;
+        var left = setup.Hands.Find(h => h.Template == PartTemplates.LeftHand)!;
+        (right.PinTo, right.PinSpot) = ("Mira Sol", "Left shoulder");
+        (left.PinTo, left.PinSpot, left.PinAdult) = ("Aria Vale", "Butt", true);
+
+        var everyday = PlacedPins.Of(setup, adult: false);
+        var all = PlacedPins.Of(setup, adult: true);
+        t.Check("pairs' companions, placed hands: one on a place for adults goes only with adult content on", !everyday.Contains("Butt") && everyday.Contains("Left shoulder") && all.Contains("Butt"));
+
+        var sent = Lina() with { Pins = all, FollowDistance = 7f, KeepsFacing = true };
+        var ok = CompanionShare.TryDecode(CompanionShare.Encode([sent], 0), out var read, out _) && read.Companions.Count == 1;
+        t.Check("pairs' companions, placed hands: they and the follow distance are read as sent, and the rest too", ok && read.Companions[0].SameAs(sent));
+        var plain = Lina();
+        t.Check("pairs' companions, placed hands: without either, a box is as long as it always was",
+            CompanionShare.Encode([plain], 0) == CompanionShare.Encode([plain with { FollowDistance = CompanionConfig.FollowLeast }], 0)
+            && CompanionShare.Encode([plain], 0).Length < CompanionShare.Encode([sent], 0).Length);
+
+        // On the pair's screen: the owner's own setup, whose own placed hand must not be copied.
+        var owner = CharacterSetup.CreateOpen("Aria Vale");
+        owner.Sanitize();
+        var ownHand = owner.Hands!.Find(h => h.Template == PartTemplates.LeftHand)!;
+        (ownHand.PinTo, ownHand.PinSpot) = ("Mira Sol", "Head");
+        var scene = MirrorSetup.From(ShareCode.EncodeForPairs(owner));
+        t.Check("pairs' companions, placed hands: it does not copy where its owner's own hand is",
+            ShareCode.TryDecode(scene, out var bare, out _) && bare.Hands!.TrueForAll(h => h.PinTo.Length == 0));
+        t.Check("pairs' companions, placed hands: its own are put where its owner put them",
+            ShareCode.TryDecode(MirrorSetup.With(scene, all), out var placed, out _)
+            && placed.Hands!.Exists(h => h.Template == PartTemplates.RightHand && h is { PinTo: "Mira Sol", PinSpot: "Left shoulder", PinAdult: false })
+            && placed.Hands.Exists(h => h.Template == PartTemplates.LeftHand && h is { PinTo: "Aria Vale", PinSpot: "Butt", PinAdult: true }));
+        t.Check("pairs' companions, placed hands: text that makes no sense places nothing", ShareCode.TryDecode(MirrorSetup.With(scene, "R0\tonly\nnonsense\nX0\ta\tb"), out var none, out _)
+            && none.Hands!.TrueForAll(h => h.PinTo.Length == 0));
     }
 
     private static SharedCompanion Lina(string name = "Lina Faye") => new()

@@ -399,7 +399,117 @@ internal sealed partial class CumSim
                     ropes[r].Away = true;
                 }
             }
+
+            if (!ropes[r].Away && ropes[r].Kind is RopeKind.Shot or RopeKind.Stream)
+                BreakStretched(r);
         }
+    }
+
+    /// <summary> How far past its own length a rope between two points that are down may be drawn before it breaks: a share of it, in metres at least and at most. </summary>
+    public const float BreakShare = 1.5f, BreakLeast = 0.04f, BreakMost = 0.15f;
+
+    /// <summary> A rope stuck to two bodies, or to two parts of one, that moved apart: it breaks in the middle of the widest gap, once a frame at most. </summary>
+    private void BreakStretched(int r)
+    {
+        var first = r * RopePoints;
+        var (last, cut, worst) = (-1, -1, 0f);
+        for (var i = 0; i < ropes[r].Count; i++)
+        {
+            var state = points[first + i].State;
+            if (state == PointState.Waiting)
+                return;
+            if (state is not (PointState.Pinned or PointState.Floor))
+                continue;
+
+            if (last >= 0)
+            {
+                var length = (i - last) * ropes[r].Spacing;
+                var past = Vector3.Distance(points[first + last].At, points[first + i].At) - length - Math.Clamp(length * BreakShare, BreakLeast, BreakMost);
+                if (past > worst)
+                    (worst, cut) = (past, (last + i + 1) / 2);
+            }
+
+            last = i;
+        }
+
+        if (cut > 0)
+            Break(r, cut);
+    }
+
+    /// <summary> Breaks a rope in two before point "cut": each half goes on by itself, thin where it tore. A half of one point is gone. </summary>
+    private void Break(int r, int cut)
+    {
+        Counts.Broke++;
+        var first = r * RopePoints;
+        var count = ropes[r].Count;
+        var other = count - cut >= 2 && cut >= 2 ? HalfRope(r) : -1;
+        if (!ropes[r].On)
+            return; // it was the oldest, and made room for its own half
+
+        if (other >= 0)
+        {
+            Array.Copy(points, first + cut, points, other * RopePoints, count - cut);
+            ropes[other].Count = count - cut;
+            points[other * RopePoints].Radius *= TornThin;
+        }
+
+        // Without a rope for the other half, the longer one stays.
+        var keepEnd = other < 0 && count - cut > cut;
+        for (var i = 0; i < count; i++)
+        {
+            ref var p = ref points[first + i];
+            if (keepEnd == i >= cut)
+                continue;
+            if (other < 0 && p.Eyes != 0)
+                LetEyes(p.Anchor.Body, p.Eyes);
+            p.Eyes = 0;
+        }
+
+        if (keepEnd)
+            Array.Copy(points, first + cut, points, first, count - cut);
+        ropes[r].Count = keepEnd ? count - cut : cut;
+        for (var i = ropes[r].Count; i < RopePoints; i++)
+            points[first + i] = default;
+        if (ropes[r].Count < 2)
+        {
+            EndRope(r);
+            return;
+        }
+
+        points[first + (keepEnd ? 0 : cut - 1)].Radius *= TornThin;
+    }
+
+    /// <summary> How thin a torn end is, as a share of what it was. </summary>
+    private const float TornThin = 0.45f;
+
+    /// <summary> A rope for the half that breaks off, the same in all but its points: with the second tube of a long rope, else with one of its own. -1 for none. </summary>
+    private int HalfRope(int r)
+    {
+        var made = -1;
+        if (ropes[r].Tube1 >= 0)
+        {
+            made = Array.FindIndex(ropes, rope => !rope.On);
+            if (made < 0)
+                return -1;
+
+            ropes[made] = ropes[r];
+            (ropes[made].Stand0, ropes[made].Tube0) = (ropes[r].Stand1, ropes[r].Tube1);
+            ropes[r].Stand1 = ropes[r].Tube1 = ropes[made].Stand1 = ropes[made].Tube1 = -1;
+            Array.Clear(points, made * RopePoints, RopePoints);
+        }
+        else
+        {
+            var whole = ropes[r];
+            made = NewRope(whole.Look, 1, whole.Kind);
+            if (made < 0)
+                return -1;
+
+            (whole.Stand0, whole.Tube0) = (ropes[made].Stand0, ropes[made].Tube0);
+            ropes[made] = whole;
+        }
+
+        ropes[made].Random = new CumRandom(ropes[r].Random.Next());
+        return made;
     }
 
     private void FlyRopes(float h)

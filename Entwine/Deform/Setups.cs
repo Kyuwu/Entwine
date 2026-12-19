@@ -307,6 +307,7 @@ public class CumShare
     public string Colour { get; set; } = "#f2f0e6";
     public float Amount { get; set; } = 0.6f;
     public float Thickness { get; set; } = 0.5f;
+    public float SeeThrough { get; set; } = 0.5f;
     public int Stays { get; set; } = 2;
 
     /// <summary> The places in Cum.CumLook.StaysFor. </summary>
@@ -317,6 +318,7 @@ public class CumShare
         Colour = ReadColour(Colour, out var colour) ? WriteColour(colour) : "#f2f0e6";
         Amount = float.IsFinite(Amount) ? Math.Clamp(Amount, 0f, 1f) : 0.6f;
         Thickness = float.IsFinite(Thickness) ? Math.Clamp(Thickness, 0f, 1f) : 0.5f;
+        SeeThrough = float.IsFinite(SeeThrough) ? Math.Clamp(SeeThrough, 0f, 1f) : 0.5f;
         Stays = Math.Clamp(Stays, 0, StaysMost);
     }
 
