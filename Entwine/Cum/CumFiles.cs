@@ -5,19 +5,22 @@ using System.Numerics;
 
 namespace Entwine.Cum;
 
-/// <summary> Writes the stand-ins' files to a temporary folder: model, skeleton, textures and a material per colour.
-/// A file is written again only when it is missing or its content changed. </summary>
+/// <summary> Writes the stand-ins' files to a temporary folder: model, skeleton, textures, a material per colour and a normal map
+/// per see-through step. A file is written again only when it is missing or its content changed. </summary>
 internal sealed class CumFiles
 {
     /// <summary> Raised whenever any of the files would come out different (a builder changed), so old files are never used. </summary>
-    public const int AssetVersion = 1;
+    public const int AssetVersion = 2;
 
     /// <summary> The model's file name: the drawn model's file must end with it. </summary>
     public const string ModelName = CumAsset.M + CumAsset.B + "_entwine_cum.mdl";
 
     public const string SkeletonName = "skl_" + CumAsset.M + CumAsset.B + "_entwine_cum.sklb";
 
-    public const string NormalName = "entwine_cum_n.tex", MaskName = "entwine_cum_m.tex", IdName = "entwine_cum_id.tex";
+    public const string MaskName = "entwine_cum_m.tex", IdName = "entwine_cum_id.tex";
+
+    /// <summary> The normal map of a see-through step. </summary>
+    public static string NormalName(int step) => $"entwine_cum_n{step:D2}.tex";
 
     /// <summary> Where they go: Entwine's own folder in the system's temporary folder. </summary>
     public static string DefaultFolder => Path.Combine(Path.GetTempPath(), "Entwine", "cum", $"v{AssetVersion}");
@@ -41,7 +44,7 @@ internal sealed class CumFiles
 
     private readonly Func<string, byte[]?> readGame;
     private readonly object gate = new();
-    private byte[]? template, modelBytes, skeletonBytes, normalBytes, maskBytes, idBytes;
+    private byte[]? template, modelBytes, skeletonBytes, maskBytes, idBytes;
     private int vertices;
 
     public CumFiles(string folder, Func<string, byte[]?> readGame)
@@ -55,22 +58,22 @@ internal sealed class CumFiles
     /// <summary> A colour as a look keeps it: 5 bits a channel, so near colours share one look. </summary>
     public static Vector3 Rounded(Vector3 colour) => new(Five(colour.X) / 31f, Five(colour.Y) / 31f, Five(colour.Z) / 31f);
 
-    /// <summary> The rounded colour as one number, 5 bits a channel: the same for colours that share a look. </summary>
-    public static int Packed(Vector3 colour) => (Five(colour.X) << 10) | (Five(colour.Y) << 5) | Five(colour.Z);
+    /// <summary> The rounded colour and the see-through step as one number: the same for those that share a look. </summary>
+    public static int Packed(Vector3 colour, int step) => (step << 15) | (Five(colour.X) << 10) | (Five(colour.Y) << 5) | Five(colour.Z);
 
     private static int Five(float c) => (int)MathF.Round(Math.Clamp(float.IsFinite(c) ? c : 1f, 0f, 1f) * 31f);
 
-    /// <summary> A look's name, as rrggbb of its rounded colour. </summary>
-    public static string Key(Vector3 colour)
+    /// <summary> A look's name: rrggbb of its rounded colour, then its see-through step. </summary>
+    public static string Key(Vector3 colour, int step)
     {
         var c = Rounded(colour);
-        return $"{Byte(c.X):x2}{Byte(c.Y):x2}{Byte(c.Z):x2}";
+        return $"{Byte(c.X):x2}{Byte(c.Y):x2}{Byte(c.Z):x2}-{step:D2}";
     }
 
     private static byte Byte(float c) => (byte)MathF.Round(c * 255f);
 
-    /// <summary> The files for a colour, written where missing or different. Safe to call from any thread. </summary>
-    public Prepared Prepare(Vector3 colour)
+    /// <summary> The files for a colour and a see-through step, written where missing or different. Safe to call from any thread. </summary>
+    public Prepared Prepare(Vector3 colour, int step)
     {
         var result = new Prepared();
         var rounded = Rounded(colour);
@@ -81,7 +84,7 @@ internal sealed class CumFiles
                 Directory.CreateDirectory(Folder);
                 var model = Path.Combine(Folder, ModelName);
                 var skeleton = Path.Combine(Folder, SkeletonName);
-                var normal = Path.Combine(Folder, NormalName);
+                var normal = Path.Combine(Folder, NormalName(step));
                 var mask = Path.Combine(Folder, MaskName);
                 var id = Path.Combine(Folder, IdName);
                 var material = Path.Combine(Folder, CumMaterial.FileName(rounded));
@@ -106,10 +109,9 @@ internal sealed class CumFiles
                     return result;
                 }
 
-                normalBytes ??= CumTex.Normal();
                 maskBytes ??= CumTex.Mask();
                 idBytes ??= CumTex.Id();
-                result.Written += Put(normal, normalBytes) + Put(mask, maskBytes) + Put(id, idBytes);
+                result.Written += Put(normal, CumTex.Normal(step)) + Put(mask, maskBytes) + Put(id, idBytes);
 
                 template ??= readGame(CumMaterial.TemplateMaterial);
                 if (template != null)

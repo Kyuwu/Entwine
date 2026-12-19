@@ -29,7 +29,7 @@ internal static class CumAssets
         var meshes = CumModelWriter.Build();
         var model = CumModelWriter.Write(meshes, CumModelWriter.MaterialName(monster, body));
         File.WriteAllBytes(Path.Combine(folder, "cum.mdl"), model);
-        File.WriteAllBytes(Path.Combine(folder, "entwine_cum_n.tex"), CumTex.Normal());
+        File.WriteAllBytes(Path.Combine(folder, "entwine_cum_n.tex"), CumTex.Normal(CumLook.Usual.SeeThroughStep));
         File.WriteAllBytes(Path.Combine(folder, "entwine_cum_m.tex"), CumTex.Mask());
         File.WriteAllBytes(Path.Combine(folder, "entwine_cum_id.tex"), CumTex.Id());
         Console.WriteLine($"cum.mdl: {meshes.Sum(x => x.Vertices.Length)} vertices, {meshes.Sum(x => x.Indices.Length) / 3} triangles, {CumModelWriter.BoneCount} bones, {model.Length} bytes");

@@ -81,7 +81,71 @@ internal static class CompanionTests
         Saved(t);
         Emotes(t);
         Mirror(t);
+        FollowDistance(t);
         CompanionMoreTests.Run(t);
+    }
+
+    /// <summary> How far the user gets before a companion comes along, and how far it trails: the least is as it always was. </summary>
+    private static void FollowDistance(T t)
+    {
+        // The user walks off in a straight line and stops: how far they were as it set off, the furthest it was, and how far it is once both stand.
+        (float SetOff, float Furthest, float Rests, int Jumps) Walk(float distance, float speed)
+        {
+            var (user, heading, steer) = (Vector3.Zero, new Heading(), new Steering());
+            steer.Place(FollowSpots.Spot(user, 0f, 0), 0f);
+            var start = steer.Position;
+            var (setOff, furthest, jumps) = (0f, 0f, 0);
+            for (var k = 0; k < 60 * 20; k++)
+            {
+                if (k < 60 * 8)
+                    user += Vector3.UnitZ * speed * Frame;
+                heading.Update(user, 0f, Frame);
+                steer.Follow(FollowSpots.Spot(user, heading.Angle, 0, distance), user, 0f, Frame, heading.Speed, leash: Steering.Leash(distance));
+                jumps += steer.Teleported ? 1 : 0;
+                var apart = Flat(steer.Position - user);
+                furthest = MathF.Max(furthest, apart);
+                if (setOff == 0f && steer.Position != start)
+                    setOff = apart;
+            }
+
+            return (setOff, furthest, Flat(steer.Position - user), jumps);
+        }
+
+        t.Check("companions, follow distance: the least is how it was before", Steering.Leash(CompanionConfig.FollowLeast) == Steering.StayNear
+            && FollowSpots.Spot(Vector3.One, 0.4f, 1, CompanionConfig.FollowLeast) == FollowSpots.Spot(Vector3.One, 0.4f, 1));
+        foreach (var speed in new[] { 2.4f, 6f })
+        {
+            var (near, middle, far) = (Walk(2f, speed), Walk(6f, speed), Walk(10f, speed));
+            t.Check($"companions, follow distance at {speed:F1} m/s: it sets off later the further it is ({near.SetOff:F1}, {middle.SetOff:F1}, {far.SetOff:F1} m)",
+                near.SetOff < 2.2f && middle.SetOff is > 5.5f and < 6.5f && far.SetOff is > 9.5f and < 10.5f);
+            t.Check($"companions, follow distance at {speed:F1} m/s: and it trails further behind, also once both stand ({near.Rests:F1}, {middle.Rests:F1}, {far.Rests:F1} m)",
+                near.Rests < 2f && middle.Rests > near.Rests + 1f && far.Rests > middle.Rests + 1f && far.Rests < CompanionShare.RestNearOwner);
+            t.Check($"companions, follow distance at {speed:F1} m/s: it walks all the way, and is never left behind ({far.Furthest:F1} m at most)",
+                near.Jumps + middle.Jumps + far.Jumps == 0 && far.Furthest < 16f);
+        }
+
+        // Standing, with the user walking round it within its leash: it turns along, or with "Looks at me: Never" not at all.
+        float Turns(bool faces)
+        {
+            var (spot, steer, most) = (FollowSpots.Spot(Vector3.Zero, 0f, 0), new Steering(), 0f);
+            steer.Place(spot, 0.3f);
+            for (var k = 0; k < 600; k++)
+            {
+                var user = spot + new Vector3(MathF.Sin(k * 0.02f), 0f, MathF.Cos(k * 0.02f)) * 1.4f;
+                steer.Follow(spot, user, 0f, Frame, 0f, faces: faces);
+                most = MathF.Max(most, MathF.Abs(Steering.Wrap(steer.Facing - 0.3f)));
+            }
+
+            return most;
+        }
+
+        t.Check($"companions, looks at me: standing it turns to the user, with Never it does not ({Turns(true):F2}, {Turns(false):F2} rad)", Turns(true) > 1f && Turns(false) == 0f);
+
+        var odd = new CompanionConfig { Name = "Lina Faye", FollowDistance = float.NaN };
+        odd.Sanitize();
+        var wide = new CompanionConfig { Name = "Lina Faye", FollowDistance = 99f };
+        wide.Sanitize();
+        t.Check("companions, follow distance: a saved one that makes no sense is brought back", odd.FollowDistance == CompanionConfig.FollowLeast && wide.FollowDistance == CompanionConfig.FollowMost);
     }
 
     private static void Spots(T t)

@@ -51,6 +51,9 @@ internal static partial class Shots
         Shoot("companions-look-rows", CompanionsTab(details, lina), new Vector2(470, 1180));
         Check($"Collection and Profile show right under Look, with nothing to open (\"{MainWindow.CollectionSeen}\", \"{MainWindow.ProfileSeen}\"), and the details are titled with its name (\"{MainWindow.DetailsTitleSeen}\")",
             MainWindow.CollectionSeen != "closed" && MainWindow.ProfileSeen != "closed" && MainWindow.DetailsTitleSeen == lina.Name);
+        (lina.HandInHand, lina.FollowDistance) = (false, 6f);
+        Shoot("companions-follow-distance", CompanionsTab(details, lina), new Vector2(470, 1240));
+        (lina.HandInHand, lina.FollowDistance) = (true, CompanionConfig.FollowLeast);
         var adultWas = details.Config.AdultContent;
         details.Config.AdultContent = false;
         Shoot("companions-role-everyday", CompanionsTab(details, lina), new Vector2(470, 760));

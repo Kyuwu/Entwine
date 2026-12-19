@@ -40,6 +40,8 @@
     <Compile Include="..\Entwine\Deform\Surface.cs" Link="Plugin\Surface.cs" />
     <Compile Include="..\Entwine\Deform\WholeSkin.cs" Link="Plugin\WholeSkin.cs" />
     <Compile Include="..\Entwine\Cum\CumFloor.cs" Link="Plugin\CumFloor.cs" />
+    <Compile Include="..\Entwine\Cum\CumWarmUp.cs" Link="Plugin\CumWarmUp.cs" />
+    <Compile Include="..\Entwine\Deform\FreezeWatch.cs" Link="Plugin\FreezeWatch.cs" />
     <Compile Include="..\Entwine\Deform\TouchSkin.cs" Link="Plugin\TouchSkin.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.RealSkin.cs" Link="Plugin\LinkEngine.RealSkin.cs" />
     <Compile Include="..\Entwine\Deform\SkinProfile.cs" Link="Plugin\SkinProfile.cs" />
@@ -120,6 +122,7 @@
     <Compile Include="..\Entwine\Companions\EmoteBook.cs" Link="Plugin\EmoteBook.cs" />
     <Compile Include="..\Entwine\Companions\LookPlan.cs" Link="Plugin\LookPlan.cs" />
     <Compile Include="..\Entwine\Companions\CompanionShare.cs" Link="Plugin\CompanionShare.cs" />
+    <Compile Include="..\Entwine\Companions\PlacedPins.cs" Link="Plugin\PlacedPins.cs" />
     <Compile Include="..\Entwine\Companions\MirrorPlan.cs" Link="Plugin\MirrorPlan.cs" />
     <Compile Include="..\Entwine\Companions\MirrorLook.cs" Link="Plugin\MirrorLook.cs" />
     <Compile Include="..\Entwine\Companions\PetReaction.cs" Link="Plugin\PetReaction.cs" />

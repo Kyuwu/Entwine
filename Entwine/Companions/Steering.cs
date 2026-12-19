@@ -26,10 +26,12 @@ internal static class FollowSpots
 
     public static int Count => Offsets.Length;
 
-    /// <summary> The spot with this number for a user standing here and heading this way (the game's rotation: 0 looks along +Z). </summary>
-    public static Vector3 Spot(Vector3 user, float heading, int index)
+    /// <summary> The spot with this number for a user standing here and heading this way (the game's rotation: 0 looks along +Z).
+    /// With a longer follow distance it lies further back: half of what that is more than the least. </summary>
+    public static Vector3 Spot(Vector3 user, float heading, int index, float distance = CompanionConfig.FollowLeast)
     {
         var (left, back) = Offsets[((index % Offsets.Length) + Offsets.Length) % Offsets.Length];
+        back += 0.5f * MathF.Max(0f, CompanionConfig.FollowWithin(distance) - CompanionConfig.FollowLeast);
         var forward = new Vector3(MathF.Sin(heading), 0f, MathF.Cos(heading));
         var toLeft = new Vector3(MathF.Cos(heading), 0f, -MathF.Sin(heading));
         return user + toLeft * left - forward * back;
@@ -194,11 +196,15 @@ internal sealed partial class Steering
         Distance = 0f;
     }
 
+    /// <summary> How far the user may get from it before it comes along, for a follow distance: the least is <see cref="StayNear"/>, as it always was. </summary>
+    public static float Leash(float distance) => MathF.Max(StayNear, CompanionConfig.FollowWithin(distance) - CompanionConfig.FollowLeast + StayNear);
+
     /// <summary> It is to go to its spot even though it stands as if arrived: after "Come here". </summary>
     public void Rouse() => Arrived = false;
 
-    /// <summary> One frame of following. </summary>
-    public void Follow(Vector3 spot, Vector3 user, float userFacing, float dt, float userSpeed = 0f, Vector3? via = null, float wayLeft = 0f)
+    /// <summary> One frame of following. "leash": having arrived, it stays for as long as the user is within this many metres.
+    /// "faces": standing, it turns toward the user; else it keeps facing the way it came. </summary>
+    public void Follow(Vector3 spot, Vector3 user, float userFacing, float dt, float userSpeed = 0f, Vector3? via = null, float wayLeft = 0f, float leash = StayNear, bool faces = true)
     {
         Teleported = false;
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.1f) : 0f;
@@ -237,7 +243,7 @@ internal sealed partial class Steering
 
         var fromUser = Position - user;
         fromUser.Y = 0f;
-        if (Arrived && distance > LeaveBeyond && fromUser.Length() > StayNear)
+        if (Arrived && distance > LeaveBeyond && fromUser.Length() > leash)
             Arrived = false;
         else if (!Arrived && distance <= ArriveWithin && Speed <= 1f)
             Arrived = true;
@@ -278,7 +284,7 @@ internal sealed partial class Steering
                 Facing = TurnToward(Facing, MathF.Atan2(direction.X, direction.Z), TurnMoving * dt);
             turning = false;
         }
-        else if (Arrived)
+        else if (Arrived && faces)
         {
             LookAt(user, dt);
         }

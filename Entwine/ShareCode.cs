@@ -129,7 +129,7 @@ internal static class ShareCode
 
     private static CumShare Copy(CumShare cum)
     {
-        var copy = new CumShare { Colour = cum.Colour, Amount = cum.Amount, Thickness = cum.Thickness, Stays = cum.Stays };
+        var copy = new CumShare { Colour = cum.Colour, Amount = cum.Amount, Thickness = cum.Thickness, SeeThrough = cum.SeeThrough, Stays = cum.Stays };
         copy.Sanitize();
         return copy;
     }

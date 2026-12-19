@@ -3,29 +3,30 @@ using System.Numerics;
 
 namespace Entwine.Cum;
 
-/// <summary> How one shooter's cum looks and behaves, as its owner set it: colour, how much, how thick, how long it stays once landed. </summary>
+/// <summary> How one shooter's cum looks and behaves, as its owner set it: colour, how much, how thick, how see-through, how long it stays once landed. </summary>
 internal readonly struct CumLook
 {
     public readonly Vector3 Colour;
 
     /// <summary> 0 to 1 each. </summary>
-    public readonly float Amount, Thickness;
+    public readonly float Amount, Thickness, SeeThrough;
 
     /// <summary> A place in <see cref="StaysFor"/>. </summary>
     public readonly int Stays;
 
-    public CumLook(Vector3 colour, float amount, float thickness, int stays)
+    public CumLook(Vector3 colour, float amount, float thickness, int stays, float seeThrough = UsualSeeThrough)
     {
         Colour = float.IsFinite(colour.X + colour.Y + colour.Z) ? Vector3.Clamp(colour, Vector3.Zero, Vector3.One) : UsualColour;
         Amount = float.IsFinite(amount) ? Math.Clamp(amount, 0f, 1f) : UsualAmount;
         Thickness = float.IsFinite(thickness) ? Math.Clamp(thickness, 0f, 1f) : UsualThickness;
+        SeeThrough = float.IsFinite(seeThrough) ? Math.Clamp(seeThrough, 0f, 1f) : UsualSeeThrough;
         Stays = Math.Clamp(stays, 0, StaysMost);
     }
 
     /// <summary> The colour cum has unless its owner picked another: a milky off-white. </summary>
     public static readonly Vector3 UsualColour = new(0.95f, 0.94f, 0.90f);
 
-    public const float UsualAmount = 0.6f, UsualThickness = 0.5f;
+    public const float UsualAmount = 0.6f, UsualThickness = 0.5f, UsualSeeThrough = 0.5f;
     public const int UsualStays = 2;
 
     /// <summary> How long landed cum stays, by <see cref="Stays"/>, in seconds; the last is "until cleaned". </summary>
@@ -44,14 +45,33 @@ internal readonly struct CumLook
     /// <summary> Seconds landed cum stays; infinity until it is cleaned. </summary>
     public float Seconds => StaysFor[Math.Clamp(Stays, 0, StaysMost)];
 
-    /// <summary> How much comes out, as a factor: 0.4 to 1.8. </summary>
-    public float Much => 0.4f + 1.4f * Amount;
+    /// <summary> How much comes out, as a factor: 0.25 to 2.8. </summary>
+    public float Much => Between(0.25f, UsualMuch, 2.8f, UsualAmount, Amount);
 
-    /// <summary> How thick it is, as a factor: 0.6 to 1.4. </summary>
-    public float Thick => 0.6f + 0.8f * Thickness;
+    /// <summary> <see cref="Much"/> at the usual amount. </summary>
+    public const float UsualMuch = 1.24f;
 
-    /// <summary> The colour rounded to 5 bits a channel: two looks with the same key are drawn with the same material. </summary>
-    public int ColourKey => (Channel(Colour.X) << 10) | (Channel(Colour.Y) << 5) | Channel(Colour.Z);
+    /// <summary> How thick it is, as a factor: 0.35 to 1.8. </summary>
+    public float Thick => Between(0.35f, 1f, 1.8f, UsualThickness, Thickness);
+
+    /// <summary> See-through in steps of 5 in a hundred: each step has a texture of its own. </summary>
+    public const int SeeThroughSteps = 20;
+
+    public int SeeThroughStep => (int)MathF.Round(SeeThrough * SeeThroughSteps);
+
+    /// <summary> How solid the clear parts and the milky clouds are at a step, from 0 (see-through) to 1. </summary>
+    public static (float Clear, float Milk) Solid(int step)
+    {
+        var share = Math.Clamp(step, 0, SeeThroughSteps) / (float)SeeThroughSteps;
+        return (Between(1f, 0.35f, 0.08f, UsualSeeThrough, share), Between(1f, 0.75f, 0.3f, UsualSeeThrough, share));
+    }
+
+    /// <summary> A slider's value: least at 0, usual at its usual place and most at 1, evenly in between. </summary>
+    private static float Between(float least, float usual, float most, float usualAt, float at)
+        => at < usualAt ? least + (usual - least) * at / usualAt : usual + (most - usual) * (at - usualAt) / (1f - usualAt);
+
+    /// <summary> The colour rounded to 5 bits a channel, and the see-through step: two looks with the same key are drawn with the same files. </summary>
+    public int Key => (SeeThroughStep << 15) | (Channel(Colour.X) << 10) | (Channel(Colour.Y) << 5) | Channel(Colour.Z);
 
     private static int Channel(float value) => Math.Clamp((int)MathF.Round(value * 31f), 0, 31);
 }
