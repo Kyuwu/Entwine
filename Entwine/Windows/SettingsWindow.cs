@@ -405,9 +405,6 @@ internal sealed partial class SettingsWindow : Window
         Ui.Wrapped(text);
     }
 
-    /// <summary> The button that puts someone in by hand, only with setting up by hand on. </summary>
-    internal const string AddByHandLabel = "Add someone";
-
     private string addByHandMessage = string.Empty;
 
     /// <summary> The button that opens one set up by hand on Body. </summary>
@@ -543,7 +540,7 @@ internal sealed partial class SettingsWindow : Window
 
             if (Config.DebugSetups)
             {
-                if (Ui.Button(AddByHandLabel, FontAwesomeIcon.Plus, tooltip: "Puts a character nearby in, to set up by hand. Only on your screen."))
+                if (Ui.Button(MainWindow.AddSomeoneLabel, FontAwesomeIcon.Plus, tooltip: "Puts a character nearby in, to set up by hand. Only on your screen."))
                     ImGui.OpenPopup("add-by-hand");
                 ImGui.SameLine(0f, 6f * S);
                 if (Ui.Button(EditByHandLabel, FontAwesomeIcon.UserEdit, tooltip: "Opens one set up by hand on Body, with Done to come back. Edit on their card on Overview does the same."))
@@ -556,11 +553,8 @@ internal sealed partial class SettingsWindow : Window
 
                 if (ImGui.BeginPopup("add-by-hand"))
                 {
-                    if (Pick.Menu("Myself") is { } picked)
-                    {
-                        addByHandMessage = deformer.Add(picked) != null ? string.Empty
-                            : deformer.Scene.Count >= Deform.Deformer.MaxMembers ? $"Only {Deform.Deformer.MaxMembers} can be in at once." : "That character has no name.";
-                    }
+                    if (Pick.Menu(self: null) is { } picked)
+                        addByHandMessage = MainWindow.AddByHand(Config, deformer, picked);
 
                     ImGui.EndPopup();
                 }

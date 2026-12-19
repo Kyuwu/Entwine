@@ -9,7 +9,7 @@ namespace Entwine;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
-    public const int CurrentVersion = 15;
+    public const int CurrentVersion = 16;
 
     public int Version { get; set; } = 0;
 
@@ -173,7 +173,7 @@ public class Configuration : IPluginConfiguration
     /// <summary> Who the parts of the user's own character may link with. </summary>
     public LinkWith LinkWith { get; set; } = LinkWith.Everyone;
 
-    /// <summary> The fit lines over the game while a plug is linked (Settings, Help and fixes): off as it comes. A saved value stays as it was. </summary>
+    /// <summary> The fit lines over the game while a plug is linked (Settings, Help and fixes): off as it comes. </summary>
     public bool ShowGuides { get; set; } = false;
 
     /// <summary> What of the fit lines shows while they are on: the plug's path and bones. </summary>
@@ -340,6 +340,12 @@ public class Configuration : IPluginConfiguration
                 if (PartTemplates.IsOffered(setup, PartTemplates.Shaft))
                     PartTemplates.SetOffered(setup, PartTemplates.Balls, true);
             }
+        }
+
+        // They were on as they came until 1.6 and saved that way, so most never chose them.
+        if (Version < 16)
+        {
+            ShowGuides = false;
         }
 
         var rolesCame = Version is > 0 and < 15;

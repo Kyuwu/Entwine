@@ -1,6 +1,32 @@
 {
   "versions": [
     {
+      "number": "1.6.4.0",
+      "date": "December 19th 2026",
+      "tagline": "Add someone is back",
+      "sections": [
+        {
+          "title": "Overview",
+          "items": [
+            "Add someone is back, under the cards: for someone who doesn't use Entwine, or an actor you made in GPose (Brio, Ktisis). Edit on their card sets them up. Only you see it."
+          ]
+        },
+        {
+          "title": "Look",
+          "items": [
+            "A new icon in the plugin installer."
+          ]
+        },
+        {
+          "title": "Settings",
+          "adult": true,
+          "items": [
+            "Show fit lines goes off once for everyone, as it was on by itself before 1.6. Want the lines? Switch it on under Settings, Help and fixes."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.6.3.0",
       "date": "December 19th 2026",
       "tagline": "Small fix",
