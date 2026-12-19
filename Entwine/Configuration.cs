@@ -108,10 +108,11 @@ public class Configuration : IPluginConfiguration
     /// <summary> Cum on this screen: shots that fly, land and stick, strings and drips, and what flows out of an opening after a climax inside. Off until switched on. </summary>
     public bool CumEnabled { get; set; } = false;
 
-    /// <summary> The user's own cum: its colour (0 to 1 each), how much (0 to 1), how thick (0 to 1), and how long it stays once landed (a place in Cum.CumLook.StaysFor). </summary>
+    /// <summary> The user's own cum: its colour (0 to 1 each), how much (0 to 1), how thick (0 to 1), how see-through (0 to 1), and how long it stays once landed (a place in Cum.CumLook.StaysFor). </summary>
     public System.Numerics.Vector3 CumColour { get; set; } = Cum.CumLook.UsualColour;
     public float CumAmount { get; set; } = Cum.CumLook.UsualAmount;
     public float CumThickness { get; set; } = Cum.CumLook.UsualThickness;
+    public float CumSeeThrough { get; set; } = Cum.CumLook.UsualSeeThrough;
     public int CumStays { get; set; } = Cum.CumLook.UsualStays;
 
     /// <summary> In intimate mode, a slide each way and a hit at the deepest point of each stroke (a wet one in a mouth) and a gush with each pulse of a climax, played by the plugin (Sound.SoundService). </summary>
@@ -364,8 +365,8 @@ public class Configuration : IPluginConfiguration
         CumVolume = Share(CumVolume);
         MoanVolume = Share(MoanVolume);
         SoundWetness = Math.Clamp(SoundWetness, 0, 3);
-        var cum = new Cum.CumLook(CumColour, CumAmount, CumThickness, CumStays);
-        (CumColour, CumAmount, CumThickness, CumStays) = (cum.Colour, cum.Amount, cum.Thickness, cum.Stays);
+        var cum = new Cum.CumLook(CumColour, CumAmount, CumThickness, CumStays, CumSeeThrough);
+        (CumColour, CumAmount, CumThickness, CumSeeThrough, CumStays) = (cum.Colour, cum.Amount, cum.Thickness, cum.SeeThrough, cum.Stays);
         SoundWeight = Math.Clamp(SoundWeight, 0, 2);
 
         static float Share(float volume) => float.IsFinite(volume) ? Math.Clamp(volume, 0f, 1.5f) : 1f;

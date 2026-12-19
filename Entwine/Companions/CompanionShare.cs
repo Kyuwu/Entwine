@@ -171,6 +171,15 @@ internal sealed record SharedCompanion
     /// <summary> How fast it plays its looping animations, as its owner set it: 1 is the game's own. </summary>
     public float Speed { get; init; } = 1f;
 
+    /// <summary> How far its owner gets before it comes along, in metres. </summary>
+    public float FollowDistance { get; init; } = CompanionConfig.FollowLeast;
+
+    /// <summary> Standing, it does not turn toward its owner: it never looks at them. </summary>
+    public bool KeepsFacing { get; init; }
+
+    /// <summary> Where its owner placed its hands, as <see cref="PlacedPins"/> writes it; empty for nowhere. </summary>
+    public string Pins { get; init; } = string.Empty;
+
     /// <summary> Lined up with its owner: where it stands against them, as set; null while it is not. </summary>
     public LineUpOffset? LineUp { get; init; }
 
@@ -202,8 +211,8 @@ internal static class CompanionShare
 
     private const byte CopyFlag = 1, LookFlag = 2, AnchorFlag = 4, MirrorFlag = 8, StandFlag = 16, RestFlag = 32;
 
-    private const byte RestOwnerPart = 1, ExactLookPart = 2, SpeedPart = 4, LineUpPart = 8;
-    private const int TailMost = 1 + 12 + 11 + 1 + 8;
+    private const byte RestOwnerPart = 1, ExactLookPart = 2, SpeedPart = 4, LineUpPart = 8, DistancePart = 16, PinsPart = 32, KeepsFacingPart = 64;
+    private const int TailMost = 1 + 12 + 11 + 1 + 8 + 1 + 1 + PlacedPins.MostBytes;
 
     /// <summary> The look boxes there are per pair and side: one for each companion that can be out. </summary>
     public const int LookSlots = MaxCompanions;
@@ -268,9 +277,13 @@ internal static class CompanionShare
             var exact = companion.LookHash != 0 && companion.LookSlot < LookSlots;
             var speed = Entwine.Intimate.HandSpeed.Set(companion.Speed);
             var lined = companion.LineUp is { IsFinite: true };
-            if (rest || exact || speed || lined)
+            var distance = CompanionConfig.FollowWithin(companion.FollowDistance);
+            var apart = distance > CompanionConfig.FollowLeast;
+            var pins = PlacedPins.Bytes(companion.Pins);
+            if (rest || exact || speed || lined || apart || pins.Length > 0 || companion.KeepsFacing)
             {
-                record[r++] = (byte)((rest ? RestOwnerPart : 0) | (exact ? ExactLookPart : 0) | (speed ? SpeedPart : 0) | (lined ? LineUpPart : 0));
+                record[r++] = (byte)((rest ? RestOwnerPart : 0) | (exact ? ExactLookPart : 0) | (speed ? SpeedPart : 0) | (lined ? LineUpPart : 0)
+                                     | (apart ? DistancePart : 0) | (pins.Length > 0 ? PinsPart : 0) | (companion.KeepsFacing ? KeepsFacingPart : 0));
                 if (rest)
                 {
                     BinaryPrimitives.WriteSingleLittleEndian(record[r..], Round(companion.RestOwnerAt.X, 100f));
@@ -298,6 +311,17 @@ internal static class CompanionShare
                     BinaryPrimitives.WriteInt16LittleEndian(record[(r + 4)..], Millimetres(offset.Up));
                     BinaryPrimitives.WriteInt16LittleEndian(record[(r + 6)..], (short)Math.Clamp((int)MathF.Round(offset.Turn * 100f), short.MinValue, short.MaxValue));
                     r += 8;
+                }
+
+                // Parts an older Entwine does not know come last: it stops reading before them.
+                if (apart)
+                    record[r++] = (byte)MathF.Round(distance * 10f);
+
+                if (pins.Length > 0)
+                {
+                    record[r++] = (byte)pins.Length;
+                    pins.CopyTo(record[r..]);
+                    r += pins.Length;
                 }
             }
 
@@ -465,6 +489,19 @@ internal static class CompanionShare
                 BinaryPrimitives.ReadInt16LittleEndian(record[(r + 6)..]) / 100f).Clamped();
         }
 
+        if ((tail & LineUpPart) != 0)
+            r += 8;
+
+        var distance = CompanionConfig.FollowLeast;
+        if ((tail & DistancePart) != 0 && record.Length >= r + 1)
+            distance = CompanionConfig.FollowWithin(record[r] / 10f);
+        if ((tail & DistancePart) != 0)
+            r += 1;
+
+        var pins = string.Empty;
+        if ((tail & PinsPart) != 0 && record.Length >= r + 1 && record.Length >= r + 1 + record[r])
+            pins = PlacedPins.Text(record.Slice(r + 1, record[r]));
+
         return new SharedCompanion
         {
             Name = name,
@@ -490,6 +527,9 @@ internal static class CompanionShare
             LookLength = lookLength,
             Speed = speed,
             LineUp = lineUp,
+            FollowDistance = distance,
+            Pins = pins,
+            KeepsFacing = (tail & KeepsFacingPart) != 0,
             Reacts = (flags & (NoReactFlag | EmoteReactFlag)) switch
             {
                 NoReactFlag => CompanionReaction.Off,
@@ -515,7 +555,33 @@ internal static class MirrorSetup
         setup.Plugs = [];
         setup.Sockets = [];
         setup.Role = PlayRole.Unset;
+
+        // Where the owner's own hands are placed is not where the companion's are: those come with the companion.
+        PlacedPins.Clear(setup);
         return ShareCode.EncodeForPairs(setup, setup.Adult);
+    }
+
+    /// <summary> What <see cref="With"/> made lately: it is asked for again and again while nothing changes. </summary>
+    private static readonly Dictionary<(string Scene, string Pins), string> Made = new();
+
+    /// <summary> The same setup with a companion's hands placed where its owner placed them. </summary>
+    public static string With(string scene, string pins)
+    {
+        if (pins.Length == 0 || scene.Length == 0)
+            return scene;
+
+        lock (Made)
+        {
+            if (Made.TryGetValue((scene, pins), out var known))
+                return known;
+            if (!ShareCode.TryDecode(scene, out var setup, out _))
+                return scene;
+
+            PlacedPins.Apply(setup, pins);
+            if (Made.Count > 16)
+                Made.Clear();
+            return Made[(scene, pins)] = ShareCode.EncodeForPairs(setup, setup.Adult);
+        }
     }
 }
 

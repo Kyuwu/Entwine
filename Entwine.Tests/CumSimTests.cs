@@ -39,6 +39,131 @@ internal static class CumSimTests
         OthersPenis(t);
         OverABody(t);
         FillSeed(t);
+        Sliders(t);
+        Freezes(t);
+        Breaks(t);
+    }
+
+    /// <summary> The sliders on the Cum card: each end is far from the other, and the usual look is as it always was. </summary>
+    private static void Sliders(T t)
+    {
+        CumLook Look(float amount, float thickness, float seeThrough) => new(Vector3.One, amount, thickness, 2, seeThrough);
+        var (least, usual, most) = (Look(0f, 0f, 0f), CumLook.Usual, Look(1f, 1f, 1f));
+        t.Check($"cum sliders: amount from {least.Much:F2} over {usual.Much:F2} to {most.Much:F2}", usual.Much == CumLook.UsualMuch && most.Much > 10f * least.Much);
+        t.Check($"cum sliders: thickness from {least.Thick:F2} over {usual.Thick:F2} to {most.Thick:F2}", usual.Thick == 1f && most.Thick > 5f * least.Thick);
+        var rising = true;
+        for (var k = 1; k <= 100; k++)
+        {
+            var (a, b) = (Look((k - 1) / 100f, (k - 1) / 100f, 0f), Look(k / 100f, k / 100f, 0f));
+            rising &= b.Much > a.Much && b.Thick > a.Thick;
+        }
+
+        t.Check("cum sliders: every step of amount and thickness is more than the one before", rising);
+        var solid = CumLook.Solid(0);
+        var water = CumLook.Solid(CumLook.SeeThroughSteps);
+        var clearer = true;
+        for (var step = 1; step <= CumLook.SeeThroughSteps; step++)
+            clearer &= CumLook.Solid(step).Clear < CumLook.Solid(step - 1).Clear && CumLook.Solid(step).Milk < CumLook.Solid(step - 1).Milk && CumLook.Solid(step).Clear < CumLook.Solid(step).Milk;
+        t.Check($"cum sliders: see-through 0 is solid, 100 nearly water ({water.Clear:F2}, clouds {water.Milk:F2})", solid == (1f, 1f) && water.Clear < 0.1f && clearer);
+        t.Check("cum sliders: another see-through step is another look, the same step the same", least.Key != Look(0f, 0f, 1f).Key && Look(0f, 0f, 0.5f).Key == Look(1f, 1f, 0.51f).Key);
+
+        (int Ropes, int Drops, float Reach) Shot(CumLook look)
+        {
+            using var scene = Make();
+            scene.Sim.SetLook(scene.Him.Key, look, own: true);
+            var shot = scene.Sim.Shoot(scene.Him.Key, new Vector3(0f, 1f, 3f), Vector3.UnitZ, 1f, 5);
+            return (shot.Ropes, shot.Drops, 0f);
+        }
+
+        var (few, some, lots) = (Shot(least), Shot(usual), Shot(most));
+        t.Check($"cum sliders: more comes out with more amount ({few.Ropes}+{few.Drops}, {some.Ropes}+{some.Drops}, {lots.Ropes}+{lots.Drops} ropes and drops)",
+            some.Ropes == 1 && lots.Ropes == 2 && few.Drops < some.Drops && lots.Drops >= 2 * some.Drops);
+    }
+
+    /// <summary> Ropes stuck to two people pressed together break as one of them walks off, instead of being drawn out across the room. </summary>
+    private static unsafe void Breaks(T t)
+    {
+        const ulong beside = 0x77;
+        var (broke, across, widest, kept, before, ended) = (0, 0, 0f, 0, 0, 0);
+        for (var seed = 0; seed < 6; seed++)
+        {
+            using var scene = Make(still: false);
+            var other = scene.World.Add(new CumTestBody(beside, new Vector3(0.05f, 0f, 0f), 0f));
+            for (var k = 0; k < 30; k++)
+            {
+                // Onto their fronts, where now the one and now the other is nearest.
+                var from = new Vector3(-0.12f + 0.03f * ((k * 7 + seed) % 10), 0.80f + 0.02f * k, 0.45f);
+                scene.Sim.Shoot(scene.Him.Key, from, Vector3.Normalize(new Vector3(0.25f, 0.05f, -1f)), 1f, (uint)(seed * 100 + k));
+                scene.Step(6);
+            }
+
+            scene.Step(200);
+            scene.Look();
+            var bodies = new Dictionary<int, HashSet<ulong>>();
+            for (var k = 0; k < scene.Count; k++)
+            {
+                ref var v = ref scene.Views[k];
+                if (v.Rope < 0 || !v.Shot)
+                    continue;
+                before++;
+                if (v.Stage == CumPieceStage.Skin)
+                    (bodies.TryGetValue(v.Rope, out var on) ? on : bodies[v.Rope] = []).Add(v.Body);
+            }
+
+            foreach (var on in bodies.Values)
+                across += on.Count > 1 ? 1 : 0;
+
+            for (var k = 1; k <= 90; k++)
+            {
+                other.Character!.Place(new Vector3(0.05f + 0.02f * k, 0f, 0f), 0f, 1f);
+                scene.Step();
+            }
+
+            scene.Step(10);
+            scene.Look();
+            var last = new Dictionary<int, (int Point, Vector3 At)>();
+            for (var k = 0; k < scene.Count; k++)
+            {
+                ref var v = ref scene.Views[k];
+                if (v.Rope < 0 || !v.Shot)
+                    continue;
+                kept++;
+                if (last.TryGetValue(v.Rope, out var was) && v.Point == was.Point + 1)
+                    widest = MathF.Max(widest, Vector3.Distance(was.At, v.At));
+                last[v.Rope] = (v.Point, v.At);
+            }
+
+            broke += scene.Sim.Counts.Broke;
+            scene.Sim.CleanAll();
+            scene.Step(2);
+            ended += scene.Sim.Live;
+        }
+
+        t.Check($"cum sim: ropes stuck to two people break as one walks off ({across} lay across both, {broke} breaks)", across > 0 && broke > 0);
+        t.Check($"cum sim: none is drawn out far (widest {widest * 100f:F0} cm between two points)", widest < CumRopesLimit);
+        t.Check($"cum sim: and both halves stay ({kept} points of {before})", kept > before * 0.75f);
+        t.Check($"cum sim: cleaned after that, every piece is given back ({ended} left)", ended == 0);
+    }
+
+    /// <summary> The furthest two neighbouring points of a rope may be apart: a spacing and the most it stretches, and a little for a frame's way. </summary>
+    private const float CumRopesLimit = CumSim.MostSpacing + CumSim.BreakMost + 0.03f;
+
+    /// <summary> Cum's code is compiled ahead of the first shot, and a freeze says whose it was. </summary>
+    private static void Freezes(T t)
+    {
+        t.Check("cum warm-up: its code compiles ahead of the first shot", CumWarmUp.Compile() > 200);
+
+        var said = new List<string>();
+        var watch = new Deform.FreezeWatch(said.Add);
+        long At(double seconds) => 1 + (long)(seconds * System.Diagnostics.Stopwatch.Frequency);
+        watch.Frame(At(1.0), At(1.002));
+        watch.Frame(At(1.016), At(1.018));
+        t.Check("freeze log: nothing while all is well", said.Count == 0);
+        watch.Frame(At(6.016), At(6.018));
+        t.Check($"freeze log: a game that stood still says for how long, and that it was not Entwine (\"{(said.Count > 0 ? said[^1] : string.Empty)}\")", said.Count == 1 && said[0].Contains("stood still") && said[0].Contains(" 2 ms"));
+        watch.Frame(At(6.034), At(6.114));
+        watch.Frame(At(6.130), At(6.210));
+        t.Check($"freeze log: a slow step of its own is told, once in a while (\"{(said.Count > 0 ? said[^1] : string.Empty)}\")", said.Count == 2 && said[1].Contains("slow") && said[1].Contains(" 80 ms"));
     }
 
     private static string Mm(float metres) => (metres * 1000f).ToString("F1", CultureInfo.InvariantCulture);
@@ -692,7 +817,8 @@ internal static class CumSimTests
         pair.Step(120);
         pair.Look();
         var first = pair.Count;
-        for (var k = 0; k < 310 * 10; k++)
+        // Half a minute more than that: a drop that fell off and landed later stays its own five minutes.
+        for (var k = 0; k < 330 * 10; k++)
             pair.Sim.Step(0.1f, Camera);
         pair.Look();
         t.Check($"cum sim: a pair who is not the partner: theirs goes after 5 minutes, though they set it to stay ({first} pieces, {pair.Count} after 5 min)", first > 10 && pair.Count == 0);
@@ -753,7 +879,7 @@ internal static class CumSimTests
             {
                 var look = scene.Views[k].Look;
                 seen++;
-                wrong += scene.Sim.LookOn(look) && scene.Sim.LookAt(look).ColourKey == blue.ColourKey ? 0 : 1;
+                wrong += scene.Sim.LookOn(look) && scene.Sim.LookAt(look).Key == blue.Key ? 0 : 1;
             }
         }, frames: 60 * 20);
 

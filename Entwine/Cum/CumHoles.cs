@@ -268,8 +268,8 @@ internal sealed partial class CumSim
     /// <summary> The look slot what runs out of an opening is drawn in now: its giver's colour's, taken again if another colour took it meanwhile. </summary>
     private int HoleSlot(ref Hole hole)
     {
-        var l = LookIndex(hole.Look.ColourKey);
-        if (!looks[l].Own && looks[l].Key == hole.Look.ColourKey)
+        var l = LookIndex(hole.Look.Key);
+        if (!looks[l].Own && looks[l].Key == hole.Look.Key)
             looks[l].Look = hole.Look;
         hole.Slot = (byte)l;
         return l;

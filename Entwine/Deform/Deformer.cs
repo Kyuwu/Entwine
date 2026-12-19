@@ -848,16 +848,20 @@ internal sealed unsafe class Deformer
             or FFXIVClientStructs.FFXIV.Client.Game.CameraControlMode.FirstPersonUnk;
     }
 
+    private readonly FreezeWatch watch = new(FileLog.Write);
+
     /// <summary> Called from the render hook. </summary>
     public void Run()
     {
         if (Fault != null)
             return;
 
+        var began = Stopwatch.GetTimestamp();
         try
         {
             lock (Gate)
                 RunLocked();
+            watch.Frame(began, Stopwatch.GetTimestamp());
         }
         catch (Exception e)
         {

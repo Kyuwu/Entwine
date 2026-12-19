@@ -46,13 +46,13 @@ public enum CompanionProfile
     Chosen,
 }
 
-/// <summary> When a companion turns its head toward the user. </summary>
+/// <summary> Whether a companion turns toward the user, with its head and eyes too. </summary>
 public enum CompanionGaze
 {
-    /// <summary> It looks where its animation has it look. </summary>
+    /// <summary> It looks where its animation has it look, and keeps facing where it is. </summary>
     Never,
 
-    /// <summary> While it is the user's target. </summary>
+    /// <summary> Only in older settings: while it was picked in Entwine. Read as <see cref="Always"/>. </summary>
     WhenTargeted,
 
     /// <summary> Whenever the user is in front of it or beside it. </summary>
@@ -95,6 +95,15 @@ public class CompanionConfig
     /// <summary> Keeps a spot near the user and walks along. </summary>
     public bool Follows { get; set; } = true;
 
+    /// <summary> How far the user gets before it comes along, in metres, and how far it then trails behind them. </summary>
+    public float FollowDistance { get; set; } = FollowLeast;
+
+    /// <summary> The least and the most that can be. </summary>
+    public const float FollowLeast = 2f, FollowMost = 10f;
+
+    /// <summary> A follow distance brought within what it can be. </summary>
+    public static float FollowWithin(float distance) => float.IsFinite(distance) ? Math.Clamp(distance, FollowLeast, FollowMost) : FollowLeast;
+
     /// <summary> Plays the emotes the user's own character starts. </summary>
     public bool Mirrors { get; set; }
 
@@ -102,7 +111,7 @@ public class CompanionConfig
     public uint Emote { get; set; }
 
     /// <summary> When it turns its head toward the user. </summary>
-    public CompanionGaze LooksAtMe { get; set; } = CompanionGaze.WhenTargeted;
+    public CompanionGaze LooksAtMe { get; set; } = CompanionGaze.Always;
 
     /// <summary> Whenever the user starts an emote, it is put exactly where the user stands. </summary>
     public bool StandsInMe { get; set; }
@@ -135,10 +144,11 @@ public class CompanionConfig
             Collection = CompanionCollection.Mine;
         if (!Enum.IsDefined(Profile))
             Profile = CompanionProfile.Leave;
-        if (!Enum.IsDefined(LooksAtMe))
-            LooksAtMe = CompanionGaze.WhenTargeted;
+        if (LooksAtMe != CompanionGaze.Never)
+            LooksAtMe = CompanionGaze.Always;
         if (!Enum.IsDefined(Reacts))
             Reacts = CompanionReaction.Lean;
+        FollowDistance = FollowWithin(FollowDistance);
         LookFile = (LookFile ?? string.Empty).Trim();
         if (LookFile.Length > 1024)
             LookFile = string.Empty;

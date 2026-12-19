@@ -45,7 +45,6 @@ internal sealed partial class PartsEditor
     private void DrawTouchBar(bool live)
     {
         var acts = plugin.Acts;
-        var placer = plugin.Placer;
         ImGui.BeginDisabled(!live);
         if (Ui.Button(KeepOnLabel, FontAwesomeIcon.HandRock, primary: acts.KeepOn && live,
                 tooltip: acts.KeepOn
@@ -57,16 +56,28 @@ internal sealed partial class PartsEditor
         var keepOnAt = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
 
         ImGui.SameLine(0f, 6f * S);
-        var placing = placer.Active && live;
-        var place = placing ? PlacingLabel : PlaceLabel;
-        if (Ui.Button(placing ? PlacingLabel + "###place" : PlaceLabel + "###place", FontAwesomeIcon.HandPointer, primary: placing,
-                tooltip: placing ? "Stops placing hands. Placed hands stay where they are." : "Shows your hands as pink handles. Drag one onto a blue ring on someone."))
-            placer.Toggle();
+        var (placing, place, placeAt) = DrawPlaceButton(live);
         GuideMarks.Item("touch-place");
-        var placeAt = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
         ImGui.EndDisabled();
         TouchBarSeen = (true, acts.KeepOn, live, placing, live, place, keepOnAt, placeAt);
         ImGui.Dummy(new Vector2(0f, 2f * S));
+    }
+
+    /// <summary> For the checks: where the middle of Place hands was drawn last. </summary>
+    internal static Vector2 PlaceButtonAt { get; set; }
+
+    /// <summary> Place hands, or Done placing while it is on: on the user's own card and on a companion's. </summary>
+    private (bool Placing, string Label, Vector2 At) DrawPlaceButton(bool live)
+    {
+        var placer = plugin.Placer;
+        var placing = placer.Active && live;
+        var place = placing ? PlacingLabel : PlaceLabel;
+        if (Ui.Button(placing ? PlacingLabel + "###place" : PlaceLabel + "###place", FontAwesomeIcon.HandPointer, primary: placing,
+                tooltip: placing ? "Stops placing hands. Placed hands stay where they are."
+                    : "Shows your hands as pink handles and your companions' as purple ones. Drag one onto a blue ring on someone."))
+            placer.Toggle();
+        PlaceButtonAt = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
+        return (placing, place, PlaceButtonAt);
     }
 
     private void DrawTouchCard(CharacterSetup setup, SceneMember? member, HashSet<string>? has, bool mine, string name)
@@ -91,8 +102,18 @@ internal sealed partial class PartsEditor
 
             Ui.Help(OrderHelp);
             Ui.RowLine();
+            var placeable = !mine && Config.IsCompanion(name);
             if (mine)
+            {
                 DrawTouchBar(Config.Enabled);
+            }
+            else if (placeable)
+            {
+                ImGui.BeginDisabled(!Config.Enabled || member is not { Present: true });
+                DrawPlaceButton(Config.Enabled);
+                ImGui.EndDisabled();
+                ImGui.Dummy(new Vector2(0f, 2f * S));
+            }
 
             var live = Config.Enabled;
             if (!live)
@@ -141,7 +162,7 @@ internal sealed partial class PartsEditor
                         DrawActRow(setup, mine, name);
                         break;
                     case HandUse.Placed:
-                        DrawPlacedRow(setup, member, mine, live, name);
+                        DrawPlacedRow(setup, member, mine, placeable, live, name);
                         break;
                     case HandUse.Hug:
                         DrawHugRow(setup, hugPartner, mine, name);
@@ -791,7 +812,7 @@ internal sealed partial class PartsEditor
     }
 
     /// <summary> 1: hands the user put somewhere by dragging, and the way to put them there. </summary>
-    private void DrawPlacedRow(CharacterSetup setup, SceneMember? member, bool mine, bool live, string name)
+    private void DrawPlacedRow(CharacterSetup setup, SceneMember? member, bool mine, bool companion, bool live, string name)
     {
         var placer = plugin.Placer;
         if (placer.Active && !live)
@@ -820,7 +841,7 @@ internal sealed partial class PartsEditor
             whyNot += (whyNot.Length > 0 ? "; " : string.Empty) + $"{hand.Name} ({full})";
         }
 
-        var placing = mine && live && placer.Active;
+        var placing = (mine || companion) && live && placer.Active;
         var switchX = RowControls().Switch;
 
         var statusEnd = switchX + Ui.SwitchSize.X;
@@ -884,6 +905,7 @@ internal sealed partial class PartsEditor
         OrderRow("Placed hand",
             mine
                 ? "A hand you dragged onto someone. It stays while you are close, also in a hug, until you lift it. Your pairs see it too."
+                : companion ? $"A hand of {name} you dragged onto someone, or onto you. It stays while they are close, until you lift it. Your pairs see it too."
                 : $"A hand {name}'s player dragged onto someone.",
             true, nowPlaced.Count > 0, text, colour, statusEnd, tip);
 
@@ -907,7 +929,7 @@ internal sealed partial class PartsEditor
         placer.MarkShown();
         var indent = 29f * S;
         ImGui.Indent(indent);
-        Ui.Wrapped(placer.Message.Length > 0 ? placer.Message : "Drag a pink handle onto a blue ring in the game.", Theme.Blue);
+        Ui.Wrapped(placer.Message.Length > 0 ? placer.Message : companion ? "Drag a purple handle onto a blue ring in the game." : "Drag a pink handle onto a blue ring in the game.", Theme.Blue);
 
         if (placer.ShaftOffered)
             Ui.Wrapped("The penis has no ring: hands aren't placed there. Pet or hold it with the mouse instead (Pet and hold, above).", Theme.Muted);
