@@ -67,7 +67,8 @@ internal static class ShareTests
         for (var i = 0; i < 200; i++) many.Append(i == 0 ? "{}" : ",{}");
         many.Append("]}");
         t.Check("share: crowded code reads", ShareCode.TryDecode(Pack(many.ToString()), out var cut, out _));
-        t.Check("share: and is cut to the limits", cut.Plugs!.Count == 4 && cut.Sockets!.Count == 8);
+        // An empty plug has the penis's bones, so the first of them is the ready-made one and comes on top.
+        t.Check("share: and is cut to the limits", cut.Plugs!.Count == PartTemplates.MostOwnPlugs + 1 && PartTemplates.OwnPlugs(cut.Plugs) == PartTemplates.MostOwnPlugs && cut.Sockets!.Count == 8);
 
         var bomb = Pack("{\"Name\":\"" + new string('a', 3_000_000) + "\"}");
         t.Check($"share: a code that unpacks to megabytes is refused ({bomb.Length} characters in)", bomb.Length < 40_000 && !ShareCode.TryDecode(bomb, out _, out _));
