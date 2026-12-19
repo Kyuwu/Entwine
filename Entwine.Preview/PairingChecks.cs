@@ -155,6 +155,12 @@ internal static partial class PairingChecks
             setup.Spots = setup.Spots!.FindAll(spot => spot.Template != Entwine.Deform.PartTemplates.LowerLegs);
         Entwine.Deform.PartTemplates.SetOffered(noLegs, Entwine.Deform.PartTemplates.Thighs, false);
         Entwine.Deform.PartTemplates.SetOffered(noLegs, Entwine.Deform.PartTemplates.Feet, false);
+        var lines = new Configuration { Version = 15, ShowGuides = true, GuideRoom = false };
+        lines.Prepare();
+        var linesOn = new Configuration { Version = Configuration.CurrentVersion, ShowGuides = true };
+        linesOn.Prepare();
+        Check("settings: the fit lines, on from before they came off, go off once and stay on when chosen after",
+            lines is { ShowGuides: false, GuidePath: true, GuideRoom: false } && linesOn.ShowGuides);
         older14.Version = 13;
         older14.Prepare();
         Check("settings: settings from before the lower legs get them where the thighs or the feet were on, for everything, and not where neither was",

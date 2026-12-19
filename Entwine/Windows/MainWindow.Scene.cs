@@ -36,6 +36,9 @@ internal sealed partial class MainWindow
     internal sealed class OverviewSeen
     {
         public bool PairCard, Empty;
+
+        /// <summary> Where the middle of Add someone was drawn. </summary>
+        public Vector2 AddAt;
         public string PairButton = string.Empty, PairLine = string.Empty, EmptyLine = string.Empty, LeftOut = string.Empty, BarPair = string.Empty;
         public readonly List<CardSeen> Cards = new();
 
@@ -90,6 +93,7 @@ internal sealed partial class MainWindow
 
             if (others == 0)
                 DrawNobodyClose(seen);
+            DrawAddSomeone(deformer, centred: others == 0, seen);
 
             if (deformer.LeftOutOfParty.Count > 0)
             {
@@ -313,6 +317,54 @@ internal sealed partial class MainWindow
         Centred(how, Theme.Muted);
         if (seen != null)
             (seen.Empty, seen.EmptyLine) = (true, how);
+    }
+
+    /// <summary> The button that puts in someone who does not use Entwine, and what the menu behind it says of them. </summary>
+    internal const string AddSomeoneLabel = "Add someone", AddSomeoneTip = "For someone who doesn't use Entwine, or a Brio actor. You set them up with Edit, and only you see it.";
+
+    private string addMessage = string.Empty;
+
+    /// <summary> Under the cards: the way to put in someone without Entwine. Pairs and companions come by themselves. </summary>
+    private void DrawAddSomeone(Deformer deformer, bool centred, OverviewSeen? seen)
+    {
+        ImGui.Spacing();
+        if (centred)
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + MathF.Max(0f, (ImGui.GetContentRegionAvail().X - Ui.ButtonWidth(AddSomeoneLabel, FontAwesomeIcon.Plus)) * 0.5f));
+        if (Ui.Button(AddSomeoneLabel, FontAwesomeIcon.Plus, tooltip: AddSomeoneTip))
+            ImGui.OpenPopup("add-someone");
+        if (seen != null)
+            seen.AddAt = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
+
+        if (ImGui.BeginPopup("add-someone"))
+        {
+            if (Pick.Menu(self: null) is { } picked)
+                addMessage = AddByHand(Config, deformer, picked);
+            ImGui.EndPopup();
+        }
+
+        if (addMessage.Length > 0)
+            Ui.Wrapped(addMessage, Theme.Warn);
+    }
+
+    /// <summary> Puts someone in by hand. Without a setup of their own, setting up by hand goes on, so Edit is on their card.
+    /// Returns why it did not work, or nothing. </summary>
+    internal static string AddByHand(Configuration config, Deformer deformer, Dalamud.Game.ClientState.Objects.Types.IGameObject picked)
+    {
+        // Entwine tells characters apart by name: a copy of the user with their name would take their own place.
+        if (picked.Name.TextValue is { Length: > 0 } name && name == deformer.LocalName)
+            return "It has your own name, so Entwine takes it for you. Give it another name first.";
+
+        if (deformer.Add(picked) is not { } added)
+            return deformer.Scene.Count >= Deformer.MaxMembers ? $"Only {Deformer.MaxMembers} can be in at once." : "That character has no name.";
+
+        if (!config.DebugSetups && added is { Received: null, FromCompanion: false })
+        {
+            config.DebugSetups = true;
+            config.Save();
+            deformer.Refresh();
+        }
+
+        return string.Empty;
     }
 
     private static void Centred(string text, Vector4 colour)

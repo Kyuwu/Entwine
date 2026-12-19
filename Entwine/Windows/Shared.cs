@@ -109,8 +109,8 @@ internal static class Pick
         return draw != null && draw->GetObjectType() == ObjectType.CharacterBase;
     }
 
-    /// <summary> The entries of a menu that chooses a character: the target, the user's own character (under the given words), or anybody nearby. </summary>
-    public static IGameObject? Menu(string self = "Myself")
+    /// <summary> The entries of a menu that chooses a character: the target, the user's own character (under the given words, or left out), or anybody nearby. </summary>
+    public static IGameObject? Menu(string? self = "Myself")
     {
         IGameObject? picked = null;
         var target = Target();
@@ -122,10 +122,13 @@ internal static class Pick
         ImGui.EndDisabled();
 
         var local = Plugin.ObjectTable.LocalPlayer;
-        ImGui.BeginDisabled(local == null);
-        if (ImGui.MenuItem(self))
-            picked = local;
-        ImGui.EndDisabled();
+        if (self != null)
+        {
+            ImGui.BeginDisabled(local == null);
+            if (ImGui.MenuItem(self))
+                picked = local;
+            ImGui.EndDisabled();
+        }
 
         ImGui.Separator();
         ImGui.TextColored(Theme.Faint, "Nearby");
@@ -136,7 +139,7 @@ internal static class Pick
                 continue;
 
             var name = actor.Name.TextValue;
-            if (name.Length == 0)
+            if (name.Length == 0 || (self == null && local != null && actor.Address == local.Address))
                 continue;
 
             any = true;

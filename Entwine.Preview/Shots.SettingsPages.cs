@@ -117,7 +117,8 @@ internal static partial class Shots
         SettingsCheck($"what's new, adult off: none of the {seen.Count} lines it draws is for adults ({string.Join(", ", slips)})", slips.Count == 0 && seen.Count > 0);
         var said = seen.Count(text => IsHiddenLine(text));
         SettingsCheck($"what's new, adult off: each of the {hiding} versions with adult changes says how many it hid ({said})", said == hiding);
-        SettingsCheck($"what's new, adult off: {all[0].Number} says \"{AdultHidden(all[0].AdultCount())}\"", seen.Contains(AdultHidden(all[0].AdultCount())));
+        var newest = all.First(version => version.AdultCount() > 0);
+        SettingsCheck($"what's new, adult off: {newest.Number} says \"{AdultHidden(newest.AdultCount())}\"", seen.Contains(AdultHidden(newest.AdultCount())));
         SettingsCheck($"what's new, adult off: the plain taglines are shown ({all.Count(version => version.SafeTagline != null)} versions have one)",
             all.Where(version => version.SafeTagline != null).All(version => seen.Contains(version.SafeTagline!) && !seen.Contains(version.Tagline)));
 

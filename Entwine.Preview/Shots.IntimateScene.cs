@@ -191,7 +191,7 @@ internal static partial class Shots
         var fresh = new Configuration();
         fresh.Prepare();
         SceneCheck("settings: a new user has the mode on, no key, no rocking; and no adult content, so none of it does anything",
-            fresh is { IntimateMode: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 15
+            fresh is { IntimateMode: true, IntimateKey: 0, RockWhenStill: false, AdultContent: false } && Configuration.CurrentVersion == 16
             && fresh.KeyBinds?.ContainsKey(Entwine.Windows.Hotkeys.Menu) != true);
 
         var mine = CharacterSetup.CreateDefault("Aria Vale");

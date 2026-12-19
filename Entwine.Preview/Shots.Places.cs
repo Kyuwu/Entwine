@@ -140,6 +140,44 @@ internal static partial class Shots
         editing.SetValue(main, string.Empty);
         Frames(3);
 
+        // Add someone, under the cards on Overview: the button opens its menu, and who is picked can be set up at once.
+        main.Show(MainWindow.Tab.Overview);
+        var seen = MainWindow.OverviewSeenNow = new MainWindow.OverviewSeen();
+        Frames(3);
+        Click(seen.AddAt);
+        var open = ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
+        Check($"Add someone is on Overview, and a click opens its menu (at {seen.AddAt})", seen.AddAt != Vector2.Zero && open);
+        screen.Save(System.IO.Path.Combine(output, "overview-add-someone.png"));
+        MainWindow.OverviewSeenNow = null;
+
+        game.Config.DebugSetups = false;
+        var stranger = Stand.Make<Dalamud.Game.ClientState.Objects.Types.IGameObject>((method, _) => method.Name switch
+        {
+            "get_ObjectIndex" => (ushort)77,
+            "get_GameObjectId" => 7700UL,
+            "get_Name" => (Dalamud.Game.Text.SeStringHandling.SeString)"Tess Newcomer",
+            _ => null,
+        });
+        var said = MainWindow.AddByHand(game.Config, game.Plugin.Deformer, stranger);
+        // In the game the next frame hands out the setups; here, adding them once more does.
+        game.Plugin.Deformer.Add(stranger);
+        Check($"someone without Entwine, added: in, with a setup of the user's own making (\"{said}\", {game.Plugin.Deformer.Find("Tess Newcomer")?.Source})",
+            said.Length == 0 && game.Config.DebugSetups && game.Plugin.Deformer.Find("Tess Newcomer")?.Source == Entwine.Pairs.SetupSource.Debug);
+        game.Plugin.Deformer.Remove(game.Plugin.Deformer.Find("Tess Newcomer")!);
+
+        var before = game.Plugin.Deformer.Scene.Count;
+        var copy = Stand.Make<Dalamud.Game.ClientState.Objects.Types.IGameObject>((method, _) => method.Name switch
+        {
+            "get_ObjectIndex" => (ushort)210,
+            "get_GameObjectId" => 21000UL,
+            "get_Name" => (Dalamud.Game.Text.SeStringHandling.SeString)game.Plugin.Deformer.LocalName,
+            _ => null,
+        });
+        var refused = MainWindow.AddByHand(game.Config, game.Plugin.Deformer, copy);
+        Check($"a copy with the user's own name is not taken in their place (\"{refused}\", {game.Plugin.Deformer.LocalName})",
+            game.Plugin.Deformer.LocalName.Length > 0 && refused.Length > 0 && game.Plugin.Deformer.Scene.Count == before);
+        main.Show(MainWindow.Tab.Touch);
+
         foreach (var off in new[] { PartTemplates.Nose, PartTemplates.Belly, PartTemplates.Waist, PartTemplates.Cheeks })
             PartTemplates.SetOffered(mine, off, false);
         Theme.PushIconFont = null;
