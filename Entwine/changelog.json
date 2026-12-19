@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "number": "1.6.3.0",
+      "date": "December 19th 2026",
+      "tagline": "Small fix",
+      "sections": [
+        {
+          "title": "Fixes",
+          "adult": true,
+          "items": [
+            "Add a part from a mod: you can add 4 parts that go into others. The ready-made penis and tongue no longer count.",
+            "A greyed button there says why: it already has the most it can have."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.6.2.0",
       "date": "December 19th 2026",
       "tagline": "Improved cummies",

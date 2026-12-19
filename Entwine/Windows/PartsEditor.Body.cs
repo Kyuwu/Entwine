@@ -699,20 +699,23 @@ internal sealed partial class PartsEditor
         ImGui.Indent(14f * S);
         if (adult)
         {
-            ImGui.BeginDisabled(!can || (setup.Plugs?.Count ?? 0) >= MaxPlugs);
-            if (Ui.Button("It goes into others", FontAwesomeIcon.LongArrowAltRight, tooltip: "A strap-on, a tail or a toy. Click where it starts, shift-click where it ends."))
+            var plugsFull = PlugsFull(setup);
+            ImGui.BeginDisabled(!can || plugsFull);
+            if (Ui.Button("It goes into others", FontAwesomeIcon.LongArrowAltRight, tooltip: plugsFull ? Full(PartTemplates.MostOwnPlugs, "added parts like this") : "A strap-on, a tail or a toy. Click where it starts, shift-click where it ends."))
                 PickPlug(setup, member!, null);
             ImGui.EndDisabled();
             ImGui.SameLine(0f, 4f * S);
-            ImGui.BeginDisabled(!can || (setup.Sockets?.Count ?? 0) >= MaxSockets);
-            if (Ui.Button("Others go into it", FontAwesomeIcon.DotCircle, tooltip: "Click where things go in."))
+            var socketsFull = (setup.Sockets?.Count ?? 0) >= MaxSockets;
+            ImGui.BeginDisabled(!can || socketsFull);
+            if (Ui.Button("Others go into it", FontAwesomeIcon.DotCircle, tooltip: socketsFull ? Full(MaxSockets, "parts like this") : "Click where things go in."))
                 PickSocket(setup, member!, null);
             ImGui.EndDisabled();
             ImGui.SameLine(0f, 4f * S);
         }
 
-        ImGui.BeginDisabled(!can || (setup.Hands?.Count ?? 0) >= MaxHands);
-        if (Ui.Button("An extra arm", FontAwesomeIcon.HandPaper, tooltip: "Click its hand. The arm comes along by itself."))
+        var handsFull = (setup.Hands?.Count ?? 0) >= MaxHands;
+        ImGui.BeginDisabled(!can || handsFull);
+        if (Ui.Button("An extra arm", FontAwesomeIcon.HandPaper, tooltip: handsFull ? Full(MaxHands, "arms") : "Click its hand. The arm comes along by itself."))
             PickHand(setup, member!, null);
         ImGui.EndDisabled();
         if (!can)

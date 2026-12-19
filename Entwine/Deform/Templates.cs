@@ -365,6 +365,36 @@ public static class PartTemplates
         return template is Plug or SoftPlug;
     }
 
+    /// <summary> How many plugs of their own making a character can have. The ready-made ones come on top. </summary>
+    public const int MostOwnPlugs = 4;
+
+    /// <summary> How many plugs are not ready-made. A second one of the same ready-made kind counts as well. </summary>
+    public static int OwnPlugs(IReadOnlyList<PlugSetup>? plugs)
+    {
+        var own = 0;
+        for (var i = 0; i < (plugs?.Count ?? 0); i++)
+            own += IsOwn(plugs!, i) ? 1 : 0;
+        return own;
+    }
+
+    /// <summary> The plugs without the own ones past <see cref="MostOwnPlugs"/>. </summary>
+    internal static List<PlugSetup> WithinMost(List<PlugSetup> plugs)
+    {
+        var own = 0;
+        return plugs.Where((_, i) => !IsOwn(plugs, i) || ++own <= MostOwnPlugs).ToList();
+    }
+
+    private static bool IsOwn(IReadOnlyList<PlugSetup> plugs, int at)
+    {
+        for (var i = 0; i < at; i++)
+        {
+            if (plugs[i].Template == plugs[at].Template)
+                return true;
+        }
+
+        return plugs[at].Template.Length == 0;
+    }
+
     public static string Infer(PlugSetup plug)
     {
         var bones = Normalise(plug.Bones);

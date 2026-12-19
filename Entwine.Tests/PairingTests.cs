@@ -192,7 +192,13 @@ internal static class PairingTests
 
         var full = CharacterSetup.CreateDefault("Someone");
         PartTemplates.Apply(full, SetupPreset.Everything);
-        for (var n = 0; full.Plugs!.Count < 4; n++)
+        foreach (var ready in new[] { PartTemplates.Plug, PartTemplates.SoftPlug, PartTemplates.Tongue })
+        {
+            if (!full.Plugs!.Exists(p => p.Template == ready))
+                full.Plugs.Add(PartTemplates.NewPlug(ready));
+        }
+
+        for (var n = 0; n < PartTemplates.MostOwnPlugs; n++)
             full.Plugs.Add(new PlugSetup { Name = $"Own plug number {n}", Bones = string.Join(", ", Enumerable.Range(0, 8).Select(i => $"j_own_chain{n}_bone_{i}")), Reach = 1.37f + n, Softness = 0.41f });
         for (var n = 0; full.Sockets!.Count < 8; n++)
         {
@@ -223,7 +229,7 @@ internal static class PairingTests
         t.Check($"box: a new setup fits the mailbox ({sizeNew} of {room} bytes)", sizeNew < room);
         t.Check($"box: so does every ready-made part and every place on the body, each moved and switched on for everything ({sizeEverything} bytes)", everything.Spots!.Count == 33 && sizeEverything < room);
         t.Check($"box: and that with as many own parts on top as there is room for in the windows, with room to spare ({sizeFull} bytes)",
-            full.Plugs.Count == 4 && full.Sockets.Count == 8 && full.Hands.Count == 4 && full.Spots!.Count == 33 && sizeFull < room - 512);
+            full.Plugs.Count == 7 && full.Sockets.Count == 8 && full.Hands.Count == 4 && full.Spots!.Count == 33 && sizeFull < room - 512);
 
         var device = Device();
         t.Check("token: one per box, per computer", PairCrypto.WriteToken(device, boxA) != PairCrypto.WriteToken(device, boxM)

@@ -12,7 +12,7 @@ namespace Entwine.Windows;
 /// <summary> A character's body as most people need it: what it does, its parts under Fine-tune, its jiggle, faces and speed, and how it touches. </summary>
 internal sealed partial class PartsEditor
 {
-    private const int MaxPlugs = 4, MaxSockets = 8, MaxHands = 4, MaxReactions = 12;
+    private const int MaxSockets = 8, MaxHands = 4, MaxReactions = 12;
     private const int NameLength = 32, BoneLength = 64, ChainLength = 512;
 
     private readonly Plugin plugin;
@@ -535,7 +535,10 @@ internal sealed partial class PartsEditor
 
     private const string PartGone = "That part changed while you were picking. Nothing was done.";
 
-    private static string Full(int most, string kind) => $"It already has {most} {kind}, the most it can have.";
+    private static string Full(int most, string kind) => $"It already has {most} {kind}, the most it can have. Remove one first.";
+
+    /// <summary> Whether no more plugs can be added. The ready-made ones do not count. </summary>
+    private static bool PlugsFull(CharacterSetup setup) => PartTemplates.OwnPlugs(setup.Plugs) >= PartTemplates.MostOwnPlugs;
 
     private void PickSocket(CharacterSetup setup, SceneMember member, SocketSetup? existing)
     {
@@ -584,9 +587,9 @@ internal sealed partial class PartsEditor
                 if (names.Count < 2)
                     return;
 
-                if (existing != null ? setup.Plugs?.Contains(existing) != true : (setup.Plugs?.Count ?? 0) >= MaxPlugs)
+                if (existing != null ? setup.Plugs?.Contains(existing) != true : PlugsFull(setup))
                 {
-                    Say(existing != null ? PartGone : Full(MaxPlugs, "plugs"), bad: true);
+                    Say(existing != null ? PartGone : Full(PartTemplates.MostOwnPlugs, "added plugs"), bad: true);
                     return;
                 }
 
