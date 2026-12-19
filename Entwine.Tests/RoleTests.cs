@@ -32,6 +32,27 @@ internal static class RoleTests
         OldReaders(t);
         Saved(t);
         OnlyTemplatesWrite(t);
+        Most(t);
+    }
+
+    /// <summary> How many plugs fit: four of the user's own, with the ready-made ones on top. </summary>
+    private static void Most(T t)
+    {
+        PlugSetup Own(int n) => new() { Name = $"Own {n}", Bones = $"own_{n}_a, own_{n}_b" };
+        var setup = CharacterSetup.CreateDefault("Someone");
+        setup.Plugs = [Own(0), PartTemplates.NewPlug(PartTemplates.Plug), Own(1), Own(2), Own(3), PartTemplates.NewPlug(PartTemplates.Tongue)];
+        setup.Sanitize();
+        t.Check("most plugs: four own ones and the ready-made ones all stay", setup.Plugs!.Count == 6 && PartTemplates.OwnPlugs(setup.Plugs) == 4);
+
+        setup.Plugs.Add(Own(4));
+        setup.Sanitize();
+        t.Check("most plugs: a fifth own one does not", setup.Plugs!.Count == 6 && setup.Plugs.TrueForAll(p => p.Name != "Own 4"));
+
+        // Someone else's setup may hold the same ready-made one many times.
+        for (var n = 0; n < 50; n++)
+            setup.Plugs.Add(PartTemplates.NewPlug(PartTemplates.Tongue));
+        setup.Sanitize();
+        t.Check("most plugs: nor do more of the same ready-made one", setup.Plugs!.Count == 6);
     }
 
     /// <summary> A setup with every ready-made part and one of the user's own of each kind, all switched on. </summary>

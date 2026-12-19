@@ -357,7 +357,7 @@ internal static class CumModelTests
             try
             {
                 var file = Load<Lumina.Data.Files.TexFile>(data);
-                t.Check($"cum textures, read by Lumina: {name}", file.Header.Width == size && file.Header.MipLevelsCount == mips && (uint)file.Header.Format == CumTex.FormatBgra);
+                t.Check($"cum textures, read by Lumina: {name}", file.Header.Width == size && file.Header.MipCount == mips && (uint)file.Header.Format == CumTex.FormatBgra);
             }
             catch (Exception e)
             {

@@ -206,6 +206,7 @@ if (args.Contains("only"))
         case "companioncommands": CompanionCommandTests.Run(only); break;
         case "speeds": SpeedShareTests.Run(only); break;
         case "roles": RoleTests.Run(only); break;
+        case "pairing": PairingTests.Run(only); break;
         case "together": TogetherTests.Run(only); break;
         case "faces": EnteringTests.RunFaces(only); break;
         case "sway": EnteringTests.RunSway(only); break;

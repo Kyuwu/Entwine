@@ -184,6 +184,7 @@ internal static partial class EnteringTests
         var up = Vector3.Cross(inward, across);
         var middle = at + inward * along;
         var cut = new List<(Vector2, Vector2, bool)>();
+        Span<Vector3> hit = stackalloc Vector3[3];
         foreach (var m in meshes)
         {
             var mesh = model.Meshes[m];
@@ -201,7 +202,6 @@ internal static partial class EnteringTests
                 inside[v] = heaviest >= 0 && Array.IndexOf(InsideMouth, model.Bones[heaviest]) >= 0;
             }
 
-            Span<Vector3> hit = stackalloc Vector3[3];
             for (var i = 0; i + 2 < mesh.Indices.Length; i += 3)
             {
                 var (a, b, c) = (mesh.Indices[i], mesh.Indices[i + 1], mesh.Indices[i + 2]);

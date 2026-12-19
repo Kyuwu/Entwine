@@ -80,8 +80,9 @@ internal sealed partial class PartsEditor
         ImGui.Spacing();
         if (adult)
         {
-            ImGui.BeginDisabled((setup.Plugs?.Count ?? 0) >= MaxPlugs);
-            if (Ui.Button("Add a plug", FontAwesomeIcon.Plus))
+            var plugsFull = PlugsFull(setup);
+            ImGui.BeginDisabled(plugsFull);
+            if (Ui.Button("Add a plug", FontAwesomeIcon.Plus, tooltip: plugsFull ? Full(PartTemplates.MostOwnPlugs, "added plugs") : null))
             {
                 var made = new PlugSetup { Name = "New plug", Bones = string.Empty };
                 setup.Plugs = new List<PlugSetup>(setup.Plugs ?? []) { made };
@@ -91,8 +92,9 @@ internal sealed partial class PartsEditor
 
             ImGui.EndDisabled();
             ImGui.SameLine();
-            ImGui.BeginDisabled((setup.Sockets?.Count ?? 0) >= MaxSockets);
-            if (Ui.Button("Add a socket", FontAwesomeIcon.Plus))
+            var socketsFull = (setup.Sockets?.Count ?? 0) >= MaxSockets;
+            ImGui.BeginDisabled(socketsFull);
+            if (Ui.Button("Add a socket", FontAwesomeIcon.Plus, tooltip: socketsFull ? Full(MaxSockets, "sockets") : null))
             {
                 var made = new SocketSetup { Name = "New socket", Reactions = [] };
                 setup.Sockets = new List<SocketSetup>(setup.Sockets ?? []) { made };
@@ -104,8 +106,9 @@ internal sealed partial class PartsEditor
             ImGui.SameLine();
         }
 
-        ImGui.BeginDisabled((setup.Hands?.Count ?? 0) >= MaxHands);
-        if (Ui.Button("Add a hand", FontAwesomeIcon.Plus))
+        var handsFull = (setup.Hands?.Count ?? 0) >= MaxHands;
+        ImGui.BeginDisabled(handsFull);
+        if (Ui.Button("Add a hand", FontAwesomeIcon.Plus, tooltip: handsFull ? Full(MaxHands, "hands") : null))
         {
             setup.Hands = new List<HandSetup>(setup.Hands ?? []) { new() { Name = "New hand" } };
             Config.Save();

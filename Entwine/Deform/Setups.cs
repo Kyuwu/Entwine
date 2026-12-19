@@ -481,8 +481,6 @@ public class CharacterSetup
 
         Plugs.RemoveAll(p => p == null);
         Sockets.RemoveAll(s => s == null);
-        if (Plugs.Count > 4)
-            Plugs = Plugs.GetRange(0, 4);
         if (Sockets.Count > 8)
             Sockets = Sockets.GetRange(0, 8);
 
@@ -571,6 +569,10 @@ public class CharacterSetup
             plug.MaxBend = Range(plug.MaxBend, 5f, 180f, 50f);
             plug.Softness = Range(plug.Softness, 0f, 1f, 0.25f);
         }
+
+        // Only now, as it goes by which plugs are ready-made.
+        if (PartTemplates.OwnPlugs(Plugs) > PartTemplates.MostOwnPlugs)
+            Plugs = PartTemplates.WithinMost(Plugs);
 
         foreach (var socket in Sockets)
         {
