@@ -233,13 +233,16 @@ internal sealed class CumService : IDisposable
     /// <summary> For the shared setup: the user's cum look while their cum is on; null while off. </summary>
     public static CumShare? Share(Configuration config)
         => config.AdultContent && config.CumEnabled
-            ? new CumShare { Colour = CumShare.WriteColour(config.CumColour), Amount = config.CumAmount, Thickness = config.CumThickness, Stays = config.CumStays }
+            ? new CumShare { Colour = CumShare.WriteColour(config.CumColour), Amount = config.CumAmount, Thickness = config.CumThickness, SeeThrough = config.CumSeeThrough, Stays = config.CumStays }
             : null;
 
     // ---- step time, for Diagnostics -----------------------------------------------------------------------------------------------------------------------
 
     private double stepAverage, stepPeak;
-    private long peakAt;
+    private long peakAt, slowToldAt;
+
+    /// <summary> A step that takes longer than this is felt, in milliseconds, and goes in the log. </summary>
+    private const double SlowMs = 20.0;
 
     /// <summary> "cum step 0.08 ms (0.21 peak)", for Help and fixes, Diagnostics. </summary>
     public string StepWords => $"cum step {stepAverage:F2} ms ({stepPeak:F2} peak), {Sim.Live} pieces, {World.Bodies} bodies";
@@ -251,6 +254,11 @@ internal sealed class CumService : IDisposable
         var now = Environment.TickCount64;
         if (ms > stepPeak || now - peakAt > 5000)
             (stepPeak, peakAt) = (ms, now);
+        if (ms > SlowMs && now - slowToldAt > 5000)
+        {
+            slowToldAt = now;
+            FileLog.Write($"cum: slow, one step took {ms:F0} ms ({Sim.Live} pieces, {World.Bodies} bodies)");
+        }
     }
 
     // ---- the step -----------------------------------------------------------------------------------------------------------------------------------------
@@ -267,6 +275,7 @@ internal sealed class CumService : IDisposable
         }
 
         wasOn = true;
+        CumWarmUp.Start();
         var started = Stopwatch.GetTimestamp();
         try
         {
@@ -321,6 +330,7 @@ internal sealed class CumService : IDisposable
     private static double Clock() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     private Vector3 ownColour = new(float.NaN), colourSeen = new(float.NaN);
+    private float ownSeeThrough = float.NaN, seeThroughSeen = float.NaN;
     private double colourAt;
     private CumLook ownLook;
     private ulong ownKey, ownPartnerKey;
@@ -338,12 +348,12 @@ internal sealed class CumService : IDisposable
             FileLog.Write($"cum: cleaned {ended} pieces (zone change)");
         }
 
-        // A new colour is taken once the picker has rested a moment: each colour is a look of its own, with its own files.
-        if (config.CumColour != colourSeen)
-            (colourSeen, colourAt) = (config.CumColour, now);
-        if (ownColour != colourSeen && (now - colourAt > 0.4 || float.IsNaN(ownColour.X)))
-            ownColour = colourSeen;
-        ownLook = new CumLook(ownColour, config.CumAmount, config.CumThickness, config.CumStays);
+        // A new colour or see-through is taken once it has rested a moment: each is a look of its own, with its own files.
+        if (config.CumColour != colourSeen || config.CumSeeThrough != seeThroughSeen)
+            (colourSeen, seeThroughSeen, colourAt) = (config.CumColour, config.CumSeeThrough, now);
+        if ((ownColour != colourSeen || ownSeeThrough != seeThroughSeen) && (now - colourAt > 0.4 || float.IsNaN(ownColour.X)))
+            (ownColour, ownSeeThrough) = (colourSeen, seeThroughSeen);
+        ownLook = new CumLook(ownColour, config.CumAmount, config.CumThickness, config.CumStays, ownSeeThrough);
 
         Bodies(scene, dt);
         Asked(scene, now);
@@ -414,6 +424,8 @@ internal sealed class CumService : IDisposable
                 (own, ownKey, ownPartnerKey) = (member, who.Key, partnerKey);
         }
 
+        pairLook = null;
+
         // Each shooter's look: the user's and their companions' as set here, a pair's as their setup says (or the user's own while it says nothing).
         for (var b = 0; b < World.Bodies; b++)
         {
@@ -422,7 +434,12 @@ internal sealed class CumService : IDisposable
             if (who.Local)
                 Sim.SetLook(who.Key, ownLook, own: true);
             else if (who.Pair && setup.Cum is { } share && CumShare.ReadColour(share.Colour, out var colour))
-                Sim.SetLook(who.Key, new CumLook(colour, share.Amount, share.Thickness, share.Stays), stranger: who.Key != ownPartnerKey);
+            {
+                var look = new CumLook(colour, share.Amount, share.Thickness, share.Stays, share.SeeThrough);
+                Sim.SetLook(who.Key, look, stranger: who.Key != ownPartnerKey);
+                if ((pairLook == null || who.Key == ownPartnerKey) && !who.NoAdult && GameCumWorld.HasPenis(World.MemberAt(b)))
+                    pairLook = look;
+            }
             else
                 Sim.SetLook(who.Key, ownLook, stranger: who.Pair && who.Key != ownPartnerKey);
         }
@@ -749,13 +766,17 @@ internal sealed class CumService : IDisposable
     }
 
     private readonly CumStandInPose[] shown = new CumStandInPose[CumSlots.Looks * CumSlots.StandIns];
-    private readonly CumStandInPose warm = new(), spare = new();
+    private readonly CumStandInPose warm = new(), warmPair = new(), spare = new();
+
+    /// <summary> The look of the pair most likely to come next: the partner, else one nearby with a penis. </summary>
+    private CumLook? pairLook;
 
     /// <summary> Sends this frame's pieces to the stand-ins that draw them.
-    /// Keeps an empty stand-in ready in intimate mode, so the first drops are not late. </summary>
+    /// Keeps empty stand-ins ready in intimate mode, for the user and a pair, so the first drops are not late. </summary>
     private void Show(Configuration config)
     {
         var (ownShown, ownStand, ownFull, given) = (false, -1, false, 0);
+        var pairShown = pairLook is not { } waiting || waiting.Key == ownLook.Key;
         for (var l = 0; l < CumSlots.Looks; l++)
         {
             var wanted = Math.Min(Sim.Wanted(l), CumSlots.StandIns);
@@ -763,9 +784,10 @@ internal sealed class CumService : IDisposable
                 continue;
 
             var look = Sim.LookAt(l);
-            var own = look.ColourKey == ownLook.ColourKey;
-            var standLook = standIns.Look(look.Colour, own);
+            var own = look.Key == ownLook.Key;
+            var standLook = standIns.Look(look.Colour, look.SeeThroughStep, own);
             given += wanted;
+            pairShown |= look.Key == pairLook?.Key;
             if (own)
                 (ownShown, ownStand, ownFull) = (true, standLook, wanted < CumSlots.StandIns && Sim.Slots.NearlyFull(l, wanted - 1));
             for (var s = 0; s < wanted; s++)
@@ -780,7 +802,7 @@ internal sealed class CumService : IDisposable
 
         if (!ownShown && (ownHasPenis || World.Bodies > 1) && config.IntimateMode)
         {
-            warm.Look = standIns.Look(ownLook.Colour, true);
+            warm.Look = standIns.Look(ownLook.Colour, ownLook.SeeThroughStep, true);
             standIns.Show(warm);
         }
         else if (ownFull && given < CumStandIns.MostStandIns)
@@ -788,6 +810,13 @@ internal sealed class CumService : IDisposable
             // After the look's own poses, so it is the next of its stand-ins.
             spare.Look = ownStand;
             standIns.Show(spare);
+        }
+
+        // A pair's too, so their first shot does not have to wait for it or hold up a frame.
+        if (!pairShown && config.IntimateMode && pairLook is { } next && given + 2 <= CumStandIns.MostStandIns)
+        {
+            warmPair.Look = standIns.Look(next.Colour, next.SeeThroughStep);
+            standIns.Show(warmPair);
         }
 
         statusFor = (Sim.Live, standIns.PenumbraAnswers, OwnStage());

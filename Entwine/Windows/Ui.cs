@@ -778,8 +778,9 @@ internal static class Ui
         _ => Vector4.Lerp(Theme.Blend(0.5f), Theme.Lilac, 0.6f),
     };
 
-    /// <summary> The plugin's main choice, Just touch, Giver, Receiver or Both: larger than other groups, the picked one glowing in its own colour. Returns the one picked now. </summary>
-    public static int RoleBar(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons)
+    /// <summary> The plugin's main choice, Just touch, Giver, Receiver or Both: larger than other groups, the picked one glowing in its own colour.
+    /// "first" is the role whose colour the first choice has; "locked" is a choice that cannot be picked yet, shown faint. </summary>
+    public static int RoleBar(string id, int selected, ReadOnlySpan<string> labels, ReadOnlySpan<FontAwesomeIcon> icons, int first = 0, int locked = -1, string lockedTip = "")
     {
         var width = ImGui.GetContentRegionAvail().X;
         var height = MathF.Round(ImGui.GetFrameHeight() + 15f * S);
@@ -811,17 +812,23 @@ internal static class Ui
             wide[i] *= stretch;
             starts[i] = from;
             ImGui.SetCursorScreenPos(new Vector2(from, min.Y));
-            if (ImGui.InvisibleButton(labels[i], new Vector2(wide[i], height)))
+            if (ImGui.InvisibleButton(labels[i], new Vector2(wide[i], height)) && i != locked)
                 selected = i;
             if (ImGui.IsItemHovered())
-                hoveredAt = i;
+            {
+                if (i != locked)
+                    hoveredAt = i;
+                else if (lockedTip.Length > 0)
+                    Tooltip(lockedTip);
+            }
+
             from += wide[i];
         }
 
         if (selected >= 0)
         {
             var (glideFrom, glideWide) = Glide(ImGui.GetID("glide"), starts[selected], wide[selected]);
-            DrawRole(list, new Vector2(glideFrom, min.Y + inset), new Vector2(glideFrom + glideWide, min.Y + height - inset), RoleColour(selected));
+            DrawRole(list, new Vector2(glideFrom, min.Y + inset), new Vector2(glideFrom + glideWide, min.Y + height - inset), RoleColour(first + selected));
         }
 
         for (var i = 0; i < labels.Length; i++)
@@ -835,8 +842,8 @@ internal static class Ui
             var iconWidth = shows[i] == 0 ? IconSize(icons[i]).X + gap : 0f;
             var x = starts[i] + (wide[i] - textSize.X - iconWidth) * 0.5f;
             if (iconWidth > 0f)
-                IconAt(list, icons[i], new Vector2(x + (iconWidth - gap) * 0.5f, middle), Theme.U32(on ? Theme.Text : RoleColour(i), on || hovered ? 1f : 0.7f));
-            list.AddText(new Vector2(MathF.Round(x + iconWidth), MathF.Round(middle - textSize.Y * 0.5f)), Theme.U32(on || hovered ? Theme.Text : Theme.Muted), labels[i]);
+                IconAt(list, icons[i], new Vector2(x + (iconWidth - gap) * 0.5f, middle), Theme.U32(on ? Theme.Text : RoleColour(first + i), i == locked ? 0.35f : on || hovered ? 1f : 0.7f));
+            list.AddText(new Vector2(MathF.Round(x + iconWidth), MathF.Round(middle - textSize.Y * 0.5f)), Theme.U32(i == locked ? Theme.Faint : on || hovered ? Theme.Text : Theme.Muted), labels[i]);
         }
 
         ImGui.PopID();
@@ -867,12 +874,21 @@ internal static class Ui
             list.AddRect(min - spread, max + spread, Theme.U32(colour, (0.12f + 0.1f * breath) * (5 - k) / 4f), rounding + spread.X, ImDrawFlags.None, 2f * S);
         }
 
-        // Round ends in one colour each, and the middle running from the one to the other.
-        var (left, right) = (Theme.U32(Shade(0.62f)), Theme.U32(Shade(0.3f)));
-        var radius = MathF.Floor(rounding);
-        list.AddCircleFilled(new Vector2(min.X + radius, (min.Y + max.Y) * 0.5f), rounding, left, 32);
-        list.AddCircleFilled(new Vector2(max.X - radius, (min.Y + max.Y) * 0.5f), rounding, right, 32);
-        list.AddRectFilledMultiColor(new Vector2(min.X + radius, min.Y), new Vector2(max.X - radius, max.Y), left, right, right, left);
+        if (ImGui.GetStyle().Alpha < 1f)
+        {
+            // Greyed: one piece, as overlapping see-through ones would show.
+            list.AddRectFilled(min, max, Theme.U32(Shade(0.46f)), rounding);
+        }
+        else
+        {
+            // Round ends in one colour each, and the middle running from the one to the other.
+            var (left, right) = (Theme.U32(Shade(0.62f)), Theme.U32(Shade(0.3f)));
+            var radius = MathF.Floor(rounding);
+            list.AddCircleFilled(new Vector2(min.X + radius, (min.Y + max.Y) * 0.5f), rounding, left, 32);
+            list.AddCircleFilled(new Vector2(max.X - radius, (min.Y + max.Y) * 0.5f), rounding, right, 32);
+            list.AddRectFilledMultiColor(new Vector2(min.X + radius, min.Y), new Vector2(max.X - radius, max.Y), left, right, right, left);
+        }
+
         list.AddRect(min, max, Theme.U32(colour), rounding, ImDrawFlags.None, 1.8f * S);
 
         Vector4 Shade(float share) => Vector4.Lerp(Theme.Window with { W = 1f }, colour, share);

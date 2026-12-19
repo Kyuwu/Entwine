@@ -139,6 +139,8 @@ internal sealed class IntimatePanel
 
         Ui.RowLine();
         ImGui.BeginDisabled(!cum);
+        Ui.RoleBar("cum-from", 0, CumFrom, CumFromIcons, first: 1, locked: 1, lockedTip: "Work in progress.");
+        ImGui.Spacing();
         var colour = Config.CumColour;
         if (Ui.ColourRow("Colour", "Right click: back to the usual off-white.", ref colour, Cum.CumLook.UsualColour))
         {
@@ -156,6 +158,12 @@ internal sealed class IntimatePanel
         if (Ui.SliderRow("Thickness", "How thick the ropes and drops are.", ref thick, 0f, 100f, "%.0f %%", Cum.CumLook.UsualThickness * 100f, out var thickDone))
             Config.CumThickness = Math.Clamp(thick / 100f, 0f, 1f);
         if (thickDone)
+            Config.Save();
+
+        var seeThrough = Config.CumSeeThrough * 100f;
+        if (Ui.SliderRow("See-through", "How see-through it is: 0 is solid, 100 nearly water. The milky clouds stay denser.", ref seeThrough, 0f, 100f, "%.0f %%", Cum.CumLook.UsualSeeThrough * 100f, out var seeThroughDone))
+            Config.CumSeeThrough = Math.Clamp(seeThrough / 100f, 0f, 1f);
+        if (seeThroughDone)
             Config.Save();
 
         var stays = Config.CumStays;
@@ -177,6 +185,11 @@ internal sealed class IntimatePanel
         ImGui.EndDisabled();
         Ui.EndCard();
     }
+
+    /// <summary> The bar on the Cum card. The second choice is a placeholder: it cannot be picked and does nothing yet. </summary>
+    internal static readonly string[] CumFrom = ["Penis", "Pussy (WIP)"];
+
+    private static readonly FontAwesomeIcon[] CumFromIcons = [FontAwesomeIcon.LongArrowAltRight, FontAwesomeIcon.DotCircle];
 
     /// <summary> What the Cum card says it does. </summary>
     internal const string CumHelp = "Cum at the climax, or with Cum on the menu. Lands on bodies close by and drips. Pairs see it too. Needs Penumbra.";
@@ -271,14 +284,14 @@ internal sealed class IntimatePanel
     /// <summary> The one fold at the end of the Intimate tab: the menu's look, the pace and the climax, each sound on its own, and (as a card of its own under it) what the user's body does. Returns whether it is open. </summary>
     public bool DrawMore(PartsEditor parts, string? name)
     {
-        bool shown;
+        // Scrolled out of view the fold is still open: saying it is not would drop the card under it, and the page would jump back.
         if (!Ui.BeginCard("intimate-more", null, "intimate-more"))
         {
             Ui.EndCard();
-            return false;
+            return more || Ui.AllMoreOpen;
         }
 
-        shown = Ui.More("intimate-more-fold", ref more, MoreTitle);
+        var shown = Ui.More("intimate-more-fold", ref more, MoreTitle);
         if (shown)
         {
             var on = Config.IntimateMode;

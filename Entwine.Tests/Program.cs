@@ -201,6 +201,8 @@ if (args.Contains("only"))
         case "relay": RelayTests.Run(only); break;
         case "penisshown": PenisShownTests.Run(only); break;
         case "fingering": FingeringTests.Run(only); break;
+        case "companions": CompanionTests.Run(only); break;
+        case "paircompanions": PairCompanionTests.Run(only); break;
         case "companioncommands": CompanionCommandTests.Run(only); break;
         case "speeds": SpeedShareTests.Run(only); break;
         case "roles": RoleTests.Run(only); break;

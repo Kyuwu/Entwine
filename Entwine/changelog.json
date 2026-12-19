@@ -1,6 +1,34 @@
 {
   "versions": [
     {
+      "number": "1.6.2.0",
+      "date": "December 19th 2026",
+      "tagline": "Improved cummies",
+      "safeTagline": "Companions place their hands",
+      "sections": [
+        {
+          "title": "Companions",
+          "items": [
+            "Place hands works for your companions too: their hands show as purple handles. Drag one onto anyone who allows it, you too. Your pairs see it, once they have this version.",
+            "Follow distance, on Companions: how far you get before a companion comes along, from 2 to 10 m. Further away it also trails behind you more. The Come button still brings it close.",
+            "Looks at me is a plain switch now. Off, a companion does not turn its body to you either. While I target it is gone: companions can't be targeted."
+          ]
+        },
+        {
+          "title": "Improved cummies",
+          "adult": true,
+          "items": [
+            "Cum is see-through now, with milkier clouds in it. It was solid white before.",
+            "See-through on the Cum card sets how much: 0 is solid, 100 nearly water. Your pairs see it too, once they have this version.",
+            "Amount and Thickness do much more now, and a high Amount shoots further. They count from the next shot.",
+            "A shot makes the game stutter less: what it needs is made ready beforehand and kept, for a pair too.",
+            "A string stuck to two people breaks when they move apart. It stretched on and on before.",
+            "The Intimate tab no longer jumps back when you scroll to the end with More open."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.6.1.0",
       "date": "December 18th 2026",
       "tagline": "Fixes",

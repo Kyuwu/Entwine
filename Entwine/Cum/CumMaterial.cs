@@ -24,6 +24,12 @@ internal static class CumMaterial
     /// <summary> The glossy row (0): smooth, a faint glow of its own colour. The milky row (1): darker and rougher. </summary>
     public const float GlossRoughness = 0.1f, MilkRoughness = 0.3f, Glow = 0.08f, MilkShade = 0.75f, MilkSpecular = 0.6f;
 
+    /// <summary> The shader flag that lets a material be see-through, and the constant with the opacity from which it is drawn solid. </summary>
+    public const uint SeeThroughFlag = 0x10, SolidFromConstant = 0x29AC0223;
+
+    /// <summary> Just under 1, so nothing of the cum is drawn solid. </summary>
+    public const float SolidFrom = 0.99f;
+
     // Columns of a row, counted in halves.
     private const int Diffuse = 0, Specular = 4, Emissive = 8, SheenRate = 12, Roughness = 16, Metalness = 18, TileAlpha = 26;
 
@@ -185,8 +191,26 @@ internal static class CumMaterial
         WriteRows(table, p.DataSet, Linear(colour));
         if (p.HasDye)
             table.AsSpan(Rows * RowHalves * 2).Clear(); // no dyes
+        SeeThrough(p.ShaderPart);
 
         return Assemble(p, paths, table);
+    }
+
+    /// <summary> Switches see-through on in a material's shader part, as see-through gear has it. </summary>
+    private static void SeeThrough(Span<byte> shader)
+    {
+        BinaryPrimitives.WriteUInt32LittleEndian(shader[8..], BinaryPrimitives.ReadUInt32LittleEndian(shader[8..]) | SeeThroughFlag);
+        int keys = BinaryPrimitives.ReadUInt16LittleEndian(shader[2..]), constants = BinaryPrimitives.ReadUInt16LittleEndian(shader[4..]);
+        int samplers = BinaryPrimitives.ReadUInt16LittleEndian(shader[6..]);
+        var constantsAt = 12 + 8 * keys;
+        var valuesAt = constantsAt + 8 * constants + 12 * samplers;
+        for (var i = 0; i < constants; i++)
+        {
+            var entry = shader[(constantsAt + 8 * i)..];
+            var at = valuesAt + BinaryPrimitives.ReadUInt16LittleEndian(entry[4..]);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(entry) == SolidFromConstant && at + 4 <= shader.Length)
+                BinaryPrimitives.WriteSingleLittleEndian(shader[at..], SolidFrom);
+        }
     }
 
     /// <summary> Rows 0 (glossy) and 1 (milky), repeated down the table; columns this does not set keep the template's first row. </summary>

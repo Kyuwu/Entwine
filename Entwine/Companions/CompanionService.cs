@@ -775,7 +775,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
             if (companion.Member is { } member)
             {
                 member.Runtime.GazeAtLocal = there && !companion.StandIn.Active && companion.Loop?.Pose != PoseKind.Sleep
-                                             && (config.LooksAtMe == CompanionGaze.Always || (config.LooksAtMe == CompanionGaze.WhenTargeted && companion.Targeted));
+                                             && config.LooksAtMe != CompanionGaze.Never;
             }
         }
     }
@@ -1458,7 +1458,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
 
         companion.Targeted = picked;
         FileLog.Write(picked
-            ? $"companions: {companion.Name} is picked in Entwine{(companion.Config.LooksAtMe == CompanionGaze.Never ? string.Empty : ", and looks at you")}; the game's own target is left alone"
+            ? $"companions: {companion.Name} is picked in Entwine; the game's own target is left alone"
             : $"companions: {companion.Name} is not picked any more");
     }
 
@@ -1689,7 +1689,7 @@ internal sealed unsafe partial class CompanionService : IDisposable
         }
         else if (companion.Mode == CompanionMode.Staying && companion.Returning)
         {
-            steer.Follow(companion.StoodAt, user, steer.Facing, dt);
+            steer.Follow(companion.StoodAt, user, steer.Facing, dt, faces: companion.Config.LooksAtMe != CompanionGaze.Never);
             if (steer.Arrived || steer.Teleported)
                 companion.Returning = false;
         }

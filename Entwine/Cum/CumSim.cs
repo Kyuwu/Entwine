@@ -14,7 +14,7 @@ internal struct CumEyeEvent
 /// <summary> What happened so far, for the log, Diagnostics and the checks. </summary>
 internal struct CumCounts
 {
-    public int Shots, Ropes, Drops, Splats, FloorSplats, Pools, Merged, Leaks, Gushes, Drips, Dripped, Snaps, PushOuts, Moved, Lost, Evicted, Cleaned;
+    public int Shots, Ropes, Drops, Splats, FloorSplats, Pools, Merged, Leaks, Gushes, Drips, Dripped, Snaps, Broke, PushOuts, Moved, Lost, Evicted, Cleaned;
 
     /// <summary> Mouths spat out and swallowed. </summary>
     public int Spits, Swallows;
@@ -184,11 +184,11 @@ internal sealed partial class CumSim
         // A changed colour is a new look: the old one stays as long as its pieces do.
         for (var l = 0; l < looks.Length; l++)
         {
-            if (looks[l].On && looks[l].Own && looks[l].Key != look.ColourKey)
+            if (looks[l].On && looks[l].Own && looks[l].Key != look.Key)
                 looks[l].Own = false;
         }
 
-        var at = LookIndex(look.ColourKey, true);
+        var at = LookIndex(look.Key, true);
         looks[at].Own = true;
         looks[at].Look = look;
     }
@@ -265,8 +265,8 @@ internal sealed partial class CumSim
     private int LookFor(ulong shooter, out CumLook look, out float stays)
     {
         look = LookOf(shooter, out var stranger);
-        var l = LookIndex(look.ColourKey);
-        if (!looks[l].Own && looks[l].Key == look.ColourKey)
+        var l = LookIndex(look.Key);
+        if (!looks[l].Own && looks[l].Key == look.Key)
             looks[l].Look = look;
         stays = stranger ? MathF.Min(look.Seconds, CumLook.StrangerMost) : look.Seconds;
         return l;
@@ -492,6 +492,9 @@ internal sealed partial class CumSim
     /// <summary> Pulses weaker than this let out no rope: a drop or two, then the tip drips. </summary>
     public const float Weak = 0.5f;
 
+    /// <summary> With this much or more, a strong pulse lets out two ropes: from about 80 % on the slider. </summary>
+    public const float TwoRopesFrom = 2f;
+
     /// <summary> One pulse out of a tip: a rope and drops, more and further when it is stronger.
     /// The same seed gives the same shapes on both screens. </summary>
     public CumShot Shoot(ulong shooter, Vector3 tip, Vector3 way, float strength, uint seed)
@@ -507,13 +510,17 @@ internal sealed partial class CumSim
         var (ropes, drops) = (0, 0);
         Counts.Shots++;
 
-        var v0 = (1.8f + 2.4f * s) * (0.85f + 0.3f * random.Float());
+        // More of it flies a little further too.
+        var v0 = (1.8f + 2.4f * s) * (0.85f + 0.3f * random.Float()) * MathF.Pow(much / CumLook.UsualMuch, 0.2f);
         if (s >= Weak)
         {
             var length = (0.06f + 0.16f * s) * MathF.Sqrt(much);
-            var aim = Vector3.Normalize(random.InCone(way, (3f + 9f * (1f - s)) * MathF.PI / 180f) + Vector3.UnitY * 0.08f);
-            if (StartShotRope(shooter, look, stays, tip, aim, v0, s, thick, length, ref random) >= 0)
-                ropes++;
+            for (var r = 0; r < (much >= TwoRopesFrom ? 2 : 1); r++)
+            {
+                var aim = Vector3.Normalize(random.InCone(way, (3f + 9f * (1f - s)) * MathF.PI / 180f) + Vector3.UnitY * 0.08f);
+                if (StartShotRope(shooter, look, stays, tip, aim, v0 * (r == 0 ? 1f : 0.8f), s, thick, length, ref random) >= 0)
+                    ropes++;
+            }
         }
 
         var count = s >= Weak ? (int)MathF.Round((0.5f + 2.5f * s) * much) : 1 + (int)(random.Float() * 2f);

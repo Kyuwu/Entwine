@@ -110,8 +110,8 @@ internal static partial class PairingChecks
         fromEight.Prepare();
         Check("companions, settings: companions saved before they could look at the user or stand in them are brought to the new version",
             !eightText.Contains("LooksAtMe") && !eightText.Contains("StandsInMe") && fromEight.Version == Configuration.CurrentVersion && fromEight is { Enabled: true } && fromEight.Companions is { Count: 2 });
-        Check("companions, settings: and each looks at the user while it is their target and does not stand in them, as a new one does",
-            fromEight.Companions!.All(c => c is { LooksAtMe: CompanionGaze.WhenTargeted, StandsInMe: false }));
+        Check("companions, settings: and each looks at the user and does not stand in them, as a new one does",
+            fromEight.Companions!.All(c => c is { LooksAtMe: CompanionGaze.Always, StandsInMe: false }));
         Check("companions, settings: with everything else of theirs as it was",
             fromEight.Companions![0] is { Name: "Lina Faye", Look: CompanionLook.Design, DesignName: "Summer dress", Mirrors: true, Emote: 52, Follows: true }
             && fromEight.Companions[0].Design == design && fromEight.Companions[1] is { Name: "Tali Moon", Follows: false, Look: CompanionLook.Me });

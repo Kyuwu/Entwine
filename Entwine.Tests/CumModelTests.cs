@@ -18,6 +18,9 @@ namespace Entwine.Tests;
 /// by reading each one back with our reader, Lumina and the Python modding scripts. </summary>
 internal static class CumModelTests
 {
+    /// <summary> The usual see-through step. </summary>
+    private static readonly int Step = CumLook.Usual.SeeThroughStep;
+
     /// <summary> The Python scripts that read model, material and texture files (xivmdl.py, mtrl_dump.py, xivtex.py). </summary>
     private const string Scripts = @"E:\DAWNTRAILMODS\.claude\skills\ffxiv-modding\scripts";
 
@@ -340,10 +343,10 @@ internal static class CumModelTests
 
     private static void Textures(T t, string folder)
     {
-        var normal = CumTex.Normal();
+        var normal = CumTex.Normal(Step);
         var mask = CumTex.Mask();
         var id = CumTex.Id();
-        t.Check("cum textures: the same every time", normal.SequenceEqual(CumTex.Normal()) && id.SequenceEqual(CumTex.Id()));
+        t.Check("cum textures: the same every time", normal.SequenceEqual(CumTex.Normal(Step)) && id.SequenceEqual(CumTex.Id()));
         foreach (var (name, data, size, mips) in new[] { ("normal", normal, 128, 8), ("mask", mask, 4, 3), ("id", id, 128, 8) })
         {
             var header = data.AsSpan();
@@ -387,7 +390,7 @@ internal static class CumModelTests
         var n = read[0];
         t.Check($"cum textures, read by xivtex.py: the normal map is nearly flat (red {Floats(n, "mean")[0]:F1}, green {Floats(n, "mean")[1]:F1}) with a faint wobble",
             MathF.Abs(Floats(n, "mean")[0] - 127.5f) < 3f && MathF.Abs(Floats(n, "mean")[1] - 127.5f) < 3f
-            && Floats(n, "high")[0] - Floats(n, "low")[0] is > 6f and < 60f && Floats(n, "low")[2] == 255f && Floats(n, "low")[3] == 255f);
+            && Floats(n, "high")[0] - Floats(n, "low")[0] is > 6f and < 60f && Floats(n, "low")[2] == MathF.Round(CumLook.Solid(Step).Clear * 255f) && Floats(n, "high")[2] == MathF.Round(CumLook.Solid(Step).Milk * 255f) && Floats(n, "low")[3] == 255f);
         t.Check("cum textures, read by xivtex.py: the mask is full specular, the table's roughness, no occlusion", Floats(read[1], "low").All(x => x == 255f));
         var i = read[2];
         t.Check($"cum textures, read by xivtex.py: the id map stays in row pair 0 and is mostly glossy ({Floats(i, "mean")[1] / 2.55f:F0}% glossy)",
@@ -410,7 +413,7 @@ internal static class CumModelTests
         t.Check("cum material, made-up template: each texture where its sampler reads it", read.Textures.SequenceEqual([Paths.Id, Paths.Normal, Paths.Mask]));
         t.Check("cum material, made-up template: UV set, colour set, shader and its keys, constants and samplers as they were",
             read.UvSets.SequenceEqual(before.UvSets) && read.ColourSets.SequenceEqual(before.ColourSets) && read.Shader == "character.shpk"
-            && read.ShaderPart.SequenceEqual(before.ShaderPart) && read.Additional.SequenceEqual(before.Additional));
+            && KeptButSeeThrough(before.ShaderPart, read.ShaderPart) && read.Additional.SequenceEqual(before.Additional));
         t.Check("cum material, made-up template: the file says its own size", BinaryPrimitives.ReadUInt16LittleEndian(built.AsSpan(4)) == built.Length);
         Rows(t, "made-up template", read, colour);
         t.Check("cum material, made-up template: a column it does not set keeps the template's", MathF.Abs(read.Row(0, 3) - 0.7f) < 1e-3f && MathF.Abs(read.Row(1, 3) - 0.7f) < 1e-3f);
@@ -420,6 +423,34 @@ internal static class CumModelTests
         wrong[wrong.Length - 4 - 12 * 3 + 0] ^= 0xFF; // the first sampler (the id map's) no longer known
         t.Check("cum material, made-up template: a template without the id map's sampler is refused, saying why",
             CumMaterial.Build(wrong, colour, Paths.Normal, Paths.Mask, Paths.Id, out why) == null && why.Contains("565F8FD8", StringComparison.Ordinal));
+    }
+
+    /// <summary> The shader part is the template's, with only the see-through flag added and the solid-from value changed. </summary>
+    private static bool KeptButSeeThrough(byte[] before, byte[] after)
+    {
+        if (before.Length != after.Length || (BinaryPrimitives.ReadUInt32LittleEndian(after.AsSpan(8)) & CumMaterial.SeeThroughFlag) == 0)
+            return false;
+
+        var back = (byte[])after.Clone();
+        before.AsSpan(8, 4).CopyTo(back.AsSpan(8));
+        if (SolidFromAt(before) is >= 0 and var at)
+            before.AsSpan(at, 4).CopyTo(back.AsSpan(at));
+        return back.SequenceEqual(before);
+    }
+
+    private static float SolidFrom(byte[] shader) => SolidFromAt(shader) is >= 0 and var at ? BinaryPrimitives.ReadSingleLittleEndian(shader.AsSpan(at)) : float.NaN;
+
+    private static int SolidFromAt(byte[] shader)
+    {
+        int Short(int at) => BinaryPrimitives.ReadUInt16LittleEndian(shader.AsSpan(at));
+        var constants = 12 + 8 * Short(2);
+        for (var i = 0; i < Short(4); i++)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(shader.AsSpan(constants + 8 * i)) == CumMaterial.SolidFromConstant)
+                return constants + 8 * Short(4) + 12 * Short(6) + Short(constants + 8 * i + 4);
+        }
+
+        return -1;
     }
 
     private static void Rows(T t, string what, CumMaterial.Parts read, Vector3 colour)
@@ -525,7 +556,8 @@ internal static class CumModelTests
             return;
 
         t.Check("cum material: our three textures, for the normal, mask and id samplers", read.Textures.SequenceEqual([Paths.Normal, Paths.Mask, Paths.Id]));
-        t.Check("cum material: the game's shader keys, constants and samplers kept", read.ShaderPart.SequenceEqual(before.ShaderPart) && read.Keys.Length > 0);
+        t.Check("cum material: the game's shader keys, constants and samplers kept, but for being see-through", KeptButSeeThrough(before.ShaderPart, read.ShaderPart) && read.Keys.Length > 0);
+        t.Check("cum material: nothing of it is drawn solid", SolidFrom(read.ShaderPart) == CumMaterial.SolidFrom && SolidFrom(before.ShaderPart) != CumMaterial.SolidFrom);
         Rows(t, "from the game's", read, colour);
 
         try

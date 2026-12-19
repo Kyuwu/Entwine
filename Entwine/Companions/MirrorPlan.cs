@@ -58,7 +58,7 @@ internal static class MirrorMotion
             {
                 if (steer.Arrived)
                     steer.Rouse();
-                steer.Follow(state.RestAt, owner, state.RestFacing, dt);
+                steer.Follow(state.RestAt, owner, state.RestFacing, dt, faces: !state.KeepsFacing);
             }
             else
             {
@@ -80,13 +80,14 @@ internal static class MirrorMotion
             }
             else
             {
-                steer.Follow(state.At, owner, state.Facing, dt);
+                steer.Follow(state.At, owner, state.Facing, dt, faces: !state.KeepsFacing);
             }
 
             return;
         }
 
-        steer.Follow(FollowSpots.Spot(owner, heading.Angle, state.Spot), owner, ownerFacing, dt, heading.Speed);
+        var distance = state.Mode == SharedMode.Coming ? CompanionConfig.FollowLeast : state.FollowDistance;
+        steer.Follow(FollowSpots.Spot(owner, heading.Angle, state.Spot, distance), owner, ownerFacing, dt, heading.Speed, leash: Steering.Leash(distance), faces: !state.KeepsFacing);
     }
 }
 
@@ -188,7 +189,8 @@ internal sealed class MirrorPlan
             }
 
             shown++;
-            plan.Wishes.Add(new MirrorWish(key, owner.Identity, owner.Name, companion.Name, name, owner.ObjectIndex, owner.GameObjectId, companion, modded, scene(owner.Setup)));
+            plan.Wishes.Add(new MirrorWish(key, owner.Identity, owner.Name, companion.Name, name, owner.ObjectIndex, owner.GameObjectId, companion, modded,
+                MirrorSetup.With(scene(owner.Setup), companion.Pins)));
             plan.Rows.Add(new MirrorRow(key, owner.Identity, owner.Name, companion.Name, MirrorStatus.Shown, string.Empty, modded));
         }
 

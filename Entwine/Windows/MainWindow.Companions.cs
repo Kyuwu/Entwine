@@ -31,8 +31,6 @@ internal sealed partial class MainWindow
 
     internal static bool ProfileGreyed { get; private set; }
 
-    private static readonly string[] GazeChoices = ["Never", "While I target it", "Always"];
-
     private CompanionConfig? companionOpen;
     private CompanionConfig? companionNamed;
     private string companionName = string.Empty;
@@ -434,9 +432,7 @@ internal sealed partial class MainWindow
         if (view.Out)
         {
             if (Ui.IconButton("target", FontAwesomeIcon.Crosshairs,
-                    view.Targeted ? "Targeted. Click to let it go."
-                        : companion.LooksAtMe == CompanionGaze.WhenTargeted ? "Target it: it looks at you while targeted. Only Entwine knows; the game is not told."
-                        : "Target it. Only Entwine knows; the game is not told.",
+                    view.Targeted ? "The emote wheel plays for this one. Click to let it go." : "Pick it for the emote wheel.",
                     view.Targeted ? Theme.Pink : null))
                 service.AskTarget(companion);
 
@@ -618,11 +614,12 @@ internal sealed partial class MainWindow
         }
 
         DrawHandInHandRow(companion);
+        DrawFollowDistanceRow(companion);
 
-        var gaze = (int)companion.LooksAtMe;
-        if (Ui.ChoiceRow("Looks at me", "It turns its head and eyes to you. \"While I target it\": while targeted with the crosshair button on its row. Needs Entwine on.", ref gaze, GazeChoices))
+        var looksAtMe = companion.LooksAtMe != CompanionGaze.Never;
+        if (Ui.SwitchRow("Looks at me", "It turns to you, with its head and eyes too. Off: it keeps facing where it is. The head needs Entwine on.", ref looksAtMe))
         {
-            companion.LooksAtMe = (CompanionGaze)gaze;
+            companion.LooksAtMe = looksAtMe ? CompanionGaze.Always : CompanionGaze.Never;
             Config.Save();
         }
 

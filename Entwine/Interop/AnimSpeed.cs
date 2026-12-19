@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 using Dalamud.Hooking;
 using Dalamud.Plugin.Services;
 using Entwine.Deform;
@@ -55,6 +56,10 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
 
     public AnimSpeed(Func<bool> allowed) => this.allowed = allowed;
 
+    /// <summary> The search for <see cref="SpeedCall"/>, begun with the plugin, off the game's thread: it takes a tenth of a second,
+    /// which was felt when intimate mode first began. </summary>
+    private readonly Task<nint> search = Task.Run(FindCall);
+
     /// <summary> The first time a speed is to be set: the hook is made, not yet put in. </summary>
     private bool Make()
     {
@@ -65,7 +70,7 @@ internal sealed unsafe class AnimSpeed : IPaceWriter, IDisposable
         try
         {
             var known = TimelineContainer.Addresses.CalculateAndApplyOverallSpeed.Value;
-            var called = FindCall();
+            var called = search.GetAwaiter().GetResult();
             var address = called != nint.Zero ? called : known;
             if (address == nint.Zero)
             {

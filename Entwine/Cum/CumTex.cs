@@ -16,9 +16,13 @@ internal static class CumTex
     /// <summary> How much the clouds' height tilts the normal map's normals: a faint wobble of a few degrees. </summary>
     public const float Wobble = 0.48f;
 
-    /// <summary> The normal map: red and green the normal's x and y, blue (opacity in the game's normal maps) and alpha full. </summary>
-    public static byte[] Normal(int seed = 11)
+    /// <summary> The seed of the milky clouds: the id map and the normal map's opacity share them. </summary>
+    private const int MilkSeed = 23;
+
+    /// <summary> The normal map: red and green the normal's x and y, blue how solid it is at a see-through step (see <see cref="CumLook.Solid"/>). </summary>
+    public static byte[] Normal(int step, int seed = 11)
     {
+        var (clear, milk) = CumLook.Solid(step);
         var height = new float[Size * Size];
         for (var y = 0; y < Size; y++)
         {
@@ -34,7 +38,8 @@ internal static class CumTex
                 var dx = height[y * Size + (x + 1) % Size] - height[y * Size + (x + Size - 1) % Size];
                 var dy = height[(y + 1) % Size * Size + x] - height[(y + Size - 1) % Size * Size + x];
                 var n = Vector3.Normalize(new Vector3(-dx * Wobble, -dy * Wobble, 1f));
-                Put(pixels, y * Size + x, Unit(n.X), Unit(n.Y), 255, 255);
+                var solid = Lerp(milk, clear, Clear(x, y, MilkSeed));
+                Put(pixels, y * Size + x, Unit(n.X), Unit(n.Y), (byte)MathF.Round(solid * 255f), 255);
             }
         }
 
@@ -51,23 +56,23 @@ internal static class CumTex
     }
 
     /// <summary> The id map: row pair 0 everywhere (red 0); green picks inside it, 255 the glossy row 0, 0 the milky row 1. </summary>
-    public static byte[] Id(int seed = 23)
+    public static byte[] Id(int seed = MilkSeed)
     {
         var pixels = new byte[Size * Size * 4];
         for (var y = 0; y < Size; y++)
         {
             for (var x = 0; x < Size; x++)
             {
-                // Mostly glossy, with soft milky clouds over about a third of it.
-                var c = Clouds(x, y, Size, 4, 4, seed);
-                var t = Math.Clamp((c - 0.32f) / 0.24f, 0f, 1f);
-                t = t * t * (3f - 2f * t);
-                Put(pixels, y * Size + x, 0, (byte)MathF.Round(t * 255f), 0, 255);
+                Put(pixels, y * Size + x, 0, (byte)MathF.Round(Clear(x, y, seed) * 255f), 0, 255);
             }
         }
 
         return Write(Size, Size, pixels);
     }
+
+    /// <summary> How clear and glossy a spot is, 0 to 1: mostly clear, with soft milky clouds over about a third of it. </summary>
+    private static float Clear(int x, int y, int seed)
+        => Smooth(Math.Clamp((Clouds(x, y, Size, 4, 4, seed) - 0.32f) / 0.24f, 0f, 1f));
 
     private static byte Unit(float v) => (byte)MathF.Round(Math.Clamp(v * 0.5f + 0.5f, 0f, 1f) * 255f);
 

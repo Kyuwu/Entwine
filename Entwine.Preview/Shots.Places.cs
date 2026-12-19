@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
@@ -84,6 +85,60 @@ internal static partial class Shots
             ClosenessRules.Of(mine, adult: true) == Closeness.Cosy && PartsEditor.ExceptionAt.Keys.SequenceEqual([PartTemplates.Nose]));
         Click(PartsEditor.ExceptionAt[PartTemplates.Nose]);
         Check("a click on the exception allows it again", PartTemplates.IsOffered(mine, PartTemplates.Nose) && PartsEditor.ExceptionAt.Count == 0);
+
+        // More on the Intimate tab, scrolled down until its card is out of view: the card under it stays, so the page does not jump back.
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var panel = typeof(MainWindow).GetField("intimate", hidden)!.GetValue(main)!;
+        var moreOf = typeof(IntimatePanel).GetField("more", hidden)!;
+        moreOf.SetValue(panel, true);
+        game.Config.IntimateMode = true;
+        var tall = size;
+        size = new Vector2(470, 420);
+        main.Show(MainWindow.Tab.Intimate);
+        Frames(6);
+        for (var turn = 0; turn < 60; turn++)
+        {
+            screen.Wheel(new Vector2(250, 330), -3f);
+            Frames(1);
+        }
+
+        var gone = 0;
+        var moreShown = false;
+        for (var frame = 0; frame < 20; frame++)
+        {
+            Ui.RowsSeen = [];
+            Frames(1);
+            gone += Ui.RowsSeen.Count == 0 ? 1 : 0;
+            moreShown |= Ui.RowsSeen.Exists(row => row.Label == IntimatePanel.LeadUpRow);
+            Ui.RowsSeen = null;
+        }
+
+        Check($"More, scrolled to the end: its card is out of view and the one under it stays ({gone} of 20 frames without it)", gone == 0 && !moreShown);
+        size = tall;
+        moreOf.SetValue(panel, false);
+        main.Show(MainWindow.Tab.Touch);
+        Frames(3);
+
+        // A companion's Touch card: Place hands is there, and a click starts placing. A character set up by hand has no such button.
+        var editing = typeof(MainWindow).GetField("editing", hidden)!;
+        editing.SetValue(main, "Brio Two");
+        PartsEditor.PlaceButtonAt = Vector2.Zero;
+        Frames(3);
+        Check("someone who is no companion has no Place hands", PartsEditor.PlaceButtonAt == Vector2.Zero);
+        game.Config.Companions = [new Entwine.Companions.CompanionConfig { Name = "Brio Two" }];
+        game.Plugin.Deformer.Find("Brio Two")!.FromCompanion = true;
+        game.Config.Enabled = true;
+        Frames(3);
+        if (game.Plugin.Placer.Active)
+            game.Plugin.Placer.Toggle();
+        Click(PartsEditor.PlaceButtonAt);
+        Check($"a companion's Touch card has Place hands, and a click starts placing (at {PartsEditor.PlaceButtonAt})", PartsEditor.PlaceButtonAt != Vector2.Zero && game.Plugin.Placer.Active);
+        screen.Save(System.IO.Path.Combine(output, "touch-companion-placing.png"));
+        game.Plugin.Placer.Toggle();
+        game.Plugin.Deformer.Find("Brio Two")!.FromCompanion = false;
+        game.Config.Companions = [];
+        editing.SetValue(main, string.Empty);
+        Frames(3);
 
         foreach (var off in new[] { PartTemplates.Nose, PartTemplates.Belly, PartTemplates.Waist, PartTemplates.Cheeks })
             PartTemplates.SetOffered(mine, off, false);
