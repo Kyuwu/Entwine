@@ -7444,8 +7444,9 @@ internal sealed partial class LinkEngine
     /// <summary> How fast fingers open out of a measured skin at the most, in degrees a second. </summary>
     private const float OffFastest = 300f;
 
-    /// <summary> How soon a thumb stands off what came under it, in seconds; and how far a thumb stands off a shaft, in radians, from before the hand gets there. </summary>
-    private const float OffEase = 0.12f, ThumbOffShaft = ThumbOffMost * DeformMath.RadiansPerDegree;
+    /// <summary> How soon a thumb stands off what came under it, in seconds; and how far a thumb stands off a shaft, in radians, from before the hand gets there:
+    /// no further than a thumb opens. </summary>
+    private const float OffEase = 0.12f, ThumbOffShaft = 50f * DeformMath.RadiansPerDegree;
 
     /// <summary> How far the fingers of a hand holding a body close where there is room, as a share of a full grip: a firm hand, as good as flat. </summary>
     private const float HoldLight = 1f;
@@ -7458,6 +7459,11 @@ internal sealed partial class LinkEngine
 
     /// <summary> A thumb closing over a shaft keeps this much more than a pad off it: the hand moves on under it between two frames. </summary>
     private const float ThumbPadMore = 1.25f;
+
+    /// <summary> In how many halvings a thumb's stand and lean over a shaft are found, fine enough not to show as steps;
+    /// and how soon it gives way to a shaft that got thicker under it, in seconds: quickly, never in one frame. </summary>
+    private const int ThumbHalvings = 10;
+    private const float ThumbClearEase = 0.03f;
 
     /// <summary> How soon a hand closes round a shaft, in seconds: it is closed by the time it strokes. </summary>
     private const float ShaftGripEase = 0.09f;
@@ -7674,12 +7680,9 @@ internal sealed partial class LinkEngine
         if (thumb.Joints < 2)
             return false;
 
-        // No room beside the shaft even standing up: it stays up, and does not lean over.
-        if (!ThumbFits(thumb, surface, stand, 0f, 0, pad))
-            return true;
-
+        // Where even that does not clear the shaft it stands as far as a thumb goes: the search then ends there by itself.
         var (low, high) = (HandShape.ThumbStandLeast * DeformMath.RadiansPerDegree, stand);
-        for (var halving = 0; halving < 6; halving++)
+        for (var halving = 0; halving < ThumbHalvings; halving++)
         {
             var middle = 0.5f * (low + high);
             if (ThumbFits(thumb, surface, middle, 0f, 0, pad))
@@ -7690,7 +7693,7 @@ internal sealed partial class LinkEngine
 
         stand = high;
         (low, high) = (0f, HandShape.ThumbLeanMost * DeformMath.RadiansPerDegree);
-        for (var halving = 0; halving < 6; halving++)
+        for (var halving = 0; halving < ThumbHalvings; halving++)
         {
             var middle = 0.5f * (low + high);
             if (ThumbFits(thumb, surface, stand, middle, 1, pad))
@@ -7842,13 +7845,14 @@ internal sealed partial class LinkEngine
             // to one or from it where nothing was measured this frame, both go again.
             var round = ReferenceEquals(shape, HandShape.ShaftGrip) && hand.ShaftGripStep == stepCount;
             var soon = 1f - MathF.Exp(-MathF.Max(dt, 0f) / ThumbOverEase);
-            // The thumb: stands up at once where the shaft needs it, leans back at once where it got thicker; all else softly.
+            // The thumb: stands up quickly where the shaft needs it, leans back quickly where it got thicker; all else softly.
             var thumbTo = round ? hand.ThumbWanted : 0f;
             hand.ThumbGrip = hand.FingerShare < 0.05f ? thumbTo : hand.ThumbGrip + (thumbTo - hand.ThumbGrip) * soon;
             if (round && hand.ThumbWanted > 0f)
             {
-                hand.ThumbStand = hand.ThumbStandWanted > hand.ThumbStand ? hand.ThumbStandWanted : hand.ThumbStand + (hand.ThumbStandWanted - hand.ThumbStand) * soon;
-                hand.ThumbLean = hand.ThumbLeanWanted < hand.ThumbLean ? hand.ThumbLeanWanted : hand.ThumbLean + (hand.ThumbLeanWanted - hand.ThumbLean) * soon;
+                var quick = 1f - MathF.Exp(-MathF.Max(dt, 0f) / ThumbClearEase);
+                hand.ThumbStand += (hand.ThumbStandWanted - hand.ThumbStand) * (hand.ThumbStandWanted > hand.ThumbStand ? quick : soon);
+                hand.ThumbLean += (hand.ThumbLeanWanted - hand.ThumbLean) * (hand.ThumbLeanWanted < hand.ThumbLean ? quick : soon);
             }
 
             for (var finger = HandState.Index; finger <= HandState.Little; finger++)
