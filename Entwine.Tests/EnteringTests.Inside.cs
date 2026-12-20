@@ -444,7 +444,10 @@ internal static partial class EnteringTests
     /// <summary> A tube of skin round a body's penis chain at rest, as a model would have it: so wide to the sides, and so far above and below the chain's line. </summary>
     private static ShaftSample? ShaftTube(FakeCharacter body, float half, float above, float below)
     {
-        var bind = BustKit.Bind(body);
+        // The rest pose has each bone's turn, as a model's has: without it the skin would lie back from every joint.
+        var bind = new BindPose();
+        foreach (var bone in body.Partials[0].Bones)
+            bind.Add(bone.Name, bone.Parent, bone.Pos, bone.Rot, Vector3.One);
         var joints = SurfaceRules.ShaftChain.Select(name => bind.TryGet(name, out var at) ? at : Vector3.Zero).ToArray();
         const int round = 16, rings = 4;
         var (skin, triangles) = (new List<SurfaceCloud.EdgeVertex>(), new List<int>());
@@ -563,6 +566,10 @@ internal static partial class EnteringTests
         return NeckSample.From(skin, bind);
     }
 
+    /// <summary> How far the neck scene's plug is pushed on from 30 cm before the lips. 24 cm until 1.7: the body leant back from it then,
+    /// and without that the tube alone has the bones in the neck as thin as the skin would. </summary>
+    private const float NeckIn = 0.21f;
+
     /// <summary> A long thick plug stood deep in a made-up mouth for a second, with a ring of skin so far round the neck kept for the body (0: none). </summary>
     private static (float[] Thick, float AtLips, float Crossed, float Near, bool In) PlayNeck(float ring)
     {
@@ -574,7 +581,7 @@ internal static partial class EnteringTests
         scene.World.Run(20, InsideDt);
         for (var k = 1; k <= 30; k++)
         {
-            scene.Put(0.30f - 0.24f * DeformMath.SmoothStep(0f, 1f, k / 30f));
+            scene.Put(0.30f - NeckIn * DeformMath.SmoothStep(0f, 1f, k / 30f));
             scene.World.Frame(InsideDt);
         }
 
@@ -721,7 +728,7 @@ internal static partial class EnteringTests
         var driveKick = drive * 2f * MathF.PI * ThrustHertz;
         foreach (var (name, c, steady) in new[]
                  {
-                     ("a mouth", new InsideCase(InsideSocket.MouthMade, InsidePose.Standing, 1f, 0.40f, 6, 0.08f, 0f, 0f), true),
+                     ("a mouth", new InsideCase(InsideSocket.MouthMade, InsidePose.Standing, 1f, 0.40f, 6, 0.08f, 0f, 0f), false),
                      ("a mouth with the game's face", new InsideCase(InsideSocket.MouthGame, InsidePose.Standing, 1f, 0.40f, 6, 0.08f, 0f, 0f), false),
                      ("a vagina", new InsideCase(InsideSocket.Vagina, InsidePose.Standing, 1f, 0.40f, 6, 0.16f, 0f, 0f), true),
                      ("an anus", new InsideCase(InsideSocket.Anus, InsidePose.Standing, 1f, 0.40f, 6, 0.16f, 0f, 0f), true),
@@ -739,6 +746,16 @@ internal static partial class EnteringTests
             else
                 t.Check($"inside, thrust into {name}: no bone is more than two and a half times as fast as the base at 30, 60 or 144 fps",
                     runs.All(r => r.Run.Speed < 2.5f * drive));
+
+            // A mouth takes the plug in to its base since 1.7: the body no longer leans back from it. That deep a bone goes
+            // from one thickness to the next within a frame or two, so there it is each frame's step that is held to.
+            if (c.Socket is InsideSocket.MouthMade or InsideSocket.MouthGame)
+            {
+                var (thinStep, shortStep) = (runs.Max(r => r.Run.ThinRate / r.Fps), runs.Max(r => r.Run.ShortRate / r.Fps));
+                t.Check($"inside, thrust into {name}: how close together it is placed and how thin it is made change a step at a time: in no frame at 30, 60 or 144 fps is a bone made more than 27 % thinner or thicker (most {thinStep:P0}), or the plug placed more than 10 % closer together or further apart (most {shortStep:P0})",
+                    mid.ShortRate > 0f && mid.ThinRate > 0f && thinStep < 0.27f && shortStep < 0.10f);
+                continue;
+            }
 
             t.Check($"inside, thrust into {name}: how close together it is placed and how thin it is made change without a jump: at 144 fps no more than a quarter faster a second than at 60",
                 mid.ShortRate > 0f && mid.ThinRate > 0f && fast.ShortRate < 1.25f * mid.ShortRate && fast.ThinRate < 1.25f * mid.ThinRate);
