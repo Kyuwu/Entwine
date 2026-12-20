@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Entwine.Deform;
@@ -14,6 +15,7 @@ internal static unsafe class KissTests
         Alone(t, 0.30f, 1f, 0.92f);
         TooFar(t);
         FaceEarsAndTail(t);
+        SameInEveryRun(t);
         OnlyOne(t);
         WithAHug(t);
         WithHandsOnTheHips(t, hugs: false);
@@ -202,6 +204,36 @@ internal static unsafe class KissTests
         two.Place(new Vector3(0f, 0f, 1.2f), 180f, 1f);
         world.Run(300);
         t.Check("kiss, whole faces: stepping apart, faces, ears and tails are as the animation has them", a.Glad == 0f && b.Glad == 0f && one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _));
+    }
+
+    /// <summary> The frames at which the first of two kissing bodies twitches an ear, for ten seconds. </summary>
+    private static List<int> EarTwitches()
+    {
+        using var one = BenchBody.Make(Vector3.Zero, 0f);
+        using var two = BenchBody.Make(new Vector3(0f, 0f, 0.32f), 180f);
+        var (world, a, _) = Scene(one, two, true, true, hugs: false);
+        world.Reactions = true;
+        var (at, count) = (new List<int>(), 0);
+        for (var frame = 0; frame < 600; frame++)
+        {
+            world.Frame();
+            if (a.EarsCount != count)
+                at.Add(frame);
+            count = a.EarsCount;
+        }
+
+        return at;
+    }
+
+    /// <summary> What a body does must not go by what else was made in the same run: the recorded poses are played in runs of their own. </summary>
+    private static void SameInEveryRun(T t)
+    {
+        var first = EarTwitches();
+        for (var k = 0; k < 7; k++)
+            _ = new Member(CharacterSetup.CreateDefault("nobody"), "nobody");
+        var again = EarTwitches();
+        t.Check($"kiss, ears: they twitch at the same moments however many characters were made before ({first.Count} twitches in ten seconds, the first at frame {(first.Count > 0 ? first[0] : -1)})",
+            first.Count >= 3 && first.SequenceEqual(again));
     }
 
     /// <summary> Both must have it on. </summary>
