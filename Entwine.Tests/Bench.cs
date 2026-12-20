@@ -542,6 +542,12 @@ internal static unsafe class Bench
                 rounds = Math.Max(1, int.Parse(arg[7..], CultureInfo.InvariantCulture));
             else if (arg.StartsWith("compare=", StringComparison.Ordinal))
                 other = arg[8..];
+            else if (arg.StartsWith("made=", StringComparison.Ordinal))
+            {
+                // "bench poses made=7": as in a run where other checks made characters first. The sums must not go by that.
+                for (var k = int.Parse(arg[5..], CultureInfo.InvariantCulture); k > 0; k--)
+                    _ = new Member(CharacterSetup.CreateDefault("nobody"), "nobody");
+            }
             else if (arg.StartsWith("sklb=", StringComparison.Ordinal))
             {
                 BenchBody.Real = BenchBody.Read(arg[5..]);

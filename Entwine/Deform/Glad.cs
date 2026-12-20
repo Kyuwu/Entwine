@@ -62,11 +62,20 @@ internal sealed partial class LinkEngine
         if (member.GladClock < member.EarsNext)
             return;
 
-        // Now one ear, now the other, now both, and never at an even pace.
-        var chance = unchecked((uint)(member.Id * 73856093) ^ (uint)(member.EarsCount * 19349663)) % 1000u / 1000f;
+        // Now one ear, now the other, now both, and never at an even pace: each character its own, by its name.
+        var chance = (PaceOf(member.Label) ^ unchecked((uint)(member.EarsCount * 19349663))) % 1000u / 1000f;
         if (member.EarsNext > 0f)
             (member.EarsTwitched, member.EarsWhich) = (0f, member.EarsCount % 3);
         member.EarsCount++;
         member.EarsNext = member.GladClock + (EarsApartLeast + (EarsApartMost - EarsApartLeast) * chance) * (1f - 0.4f * quick);
+    }
+
+    /// <summary> A number for a name, the same in every run and on every screen: not how many characters came before this one. </summary>
+    private static uint PaceOf(string? name)
+    {
+        var pace = 2166136261u;
+        foreach (var letter in name ?? string.Empty)
+            pace = unchecked((pace ^ letter) * 16777619u);
+        return pace;
     }
 }
