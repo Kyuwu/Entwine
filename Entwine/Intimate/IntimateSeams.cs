@@ -51,5 +51,39 @@ internal interface IPaceWriter
     void Forget();
 }
 
+/// <summary> Why whoever keeps the character in place let go by itself. </summary>
+internal enum StayEnd
+{
+    None,
+
+    /// <summary> The user kept trying to move. </summary>
+    KeptMoving,
+
+    /// <summary> A switch went off, or the game needs the character free: a fight, a cutscene, a change of zone. </summary>
+    GameNeedsIt,
+
+    /// <summary> It stopped working. </summary>
+    Failed,
+}
+
+/// <summary> Whoever keeps the user's own character from walking off by a key (Interop.MoveLock). </summary>
+internal interface IStayPut
+{
+    /// <summary> Why it cannot hold, in a few words; null while it can, as far as is known. </summary>
+    string? Failure { get; }
+
+    /// <summary> True while it holds the character. </summary>
+    bool Holding { get; }
+
+    /// <summary> Why it let go by itself since <see cref="LetGo"/> was last called; it holds no more until then. </summary>
+    StayEnd Ended { get; }
+
+    /// <summary> Once a frame of the render pass while the character should stay: it holds for the next few frames. </summary>
+    void Hold();
+
+    /// <summary> Lets go at once, and forgets why it last ended. </summary>
+    void LetGo(string why);
+}
+
 /// <summary> What pairing writes into the partner's live box (one IntimateWire record), and who that partner is as the game names them. </summary>
 internal readonly record struct IntimateOut(int PartnerIndex, ulong PartnerId, IntimateWire.Says Says, IntimateShared Flow, bool Dirty);

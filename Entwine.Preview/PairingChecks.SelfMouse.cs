@@ -173,6 +173,20 @@ internal static partial class PairingChecks
         screen.Press(click);
         Run(40);
         var holding = me.Hands.Any(h => h.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } act && ReferenceEquals(act.Spot, belly));
+        ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, true);
+        Run(3);
+        screen.Release();
+        Run(2);
+        ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, false);
+        Run(120);
+        var stays = game.Plugin.Acts.Kept;
+        Check($"own body: let go with Shift held, the hand goes on holding your own belly (\"{(stays.Count > 0 ? ActInput.KeptWords(stays[0]) : string.Empty)}\")",
+            holding && stays.Count == 1 && stays[0].Own && stays[0].Running && ActInput.KeptWords(stays[0]).EndsWith("on your own belly", StringComparison.Ordinal)
+            && me.Hands.Any(h => h.Act is { Kind: ActKind.Hold, Phase: ActPhase.Held } act && ReferenceEquals(act.Spot, belly)));
+        game.Plugin.Acts.LiftAll();
+        Run(90);
+        screen.Press(click);
+        Run(45);
         var status = game.Plugin.Acts.Status;
         screen.Release();
         Run(4);

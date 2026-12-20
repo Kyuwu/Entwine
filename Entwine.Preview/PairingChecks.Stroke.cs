@@ -51,7 +51,9 @@ internal static partial class PairingChecks
         Check("stroke: and in the plugin of whoever it is done to, the same two hands, one behind the other and in step",
             pairedThere && inStepThere && Count(aria.Notes, $"Mira Sol \"Right hand\" pets Aria Vale \"{name}\"", ariaNotes) > 0
             && Count(aria.Notes, $"Mira Sol \"Left hand\" pets Aria Vale \"{name}\"", ariaNotes) > 0);
-        two.Live(1500);
+        // The pets are over on both screens before the hold is asked for: three strokes and the way back take some seconds.
+        two.Until(() => Own(true)?.Act == null && Own(false)?.Act == null && Theirs(true)?.Act == null && Theirs(false)?.Act == null, 8000);
+        two.Live(500);
 
         (ariaNotes, miraNotes) = (aria.Notes.Count, mira.Notes.Count);
         var hold = two.Next();

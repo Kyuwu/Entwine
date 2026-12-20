@@ -15,13 +15,13 @@ internal static class WiringTests
     /// <summary> What the game's frame update has to step, whatever shows. </summary>
     private static readonly string[] UpdateMust =
     [
-        "Tracker.OnFrameworkUpdate", "Companions.Tick", "Sounds.Tick", "drawWatch.Tick", "Hotkeys.Tick", "Intimate.Tick", "Deformer.Maintain",
+        "Tracker.OnFrameworkUpdate", "Companions.Tick", "Sounds.Tick", "drawWatch.Tick", "Acts.TickHidden", "Hotkeys.Tick", "Intimate.Tick", "Deformer.Maintain",
         "Tools.Tick", "Toys.Tick", "Pairing.Tick", "Prompts.Tick", "serverBar.Tick", "Configuration.SaveWhenDue",
     ];
 
     /// <summary> The files that may read the draw pass's own clock: what they time is only seen. </summary>
     private static readonly string[] DrawClockMay =
-        ["Plugin.cs", "Windows/ActInput.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
+        ["Plugin.cs", "Windows/ActInput.cs", "Windows/HandPlacer.cs", "Windows/IntimateWindow.cs", "Windows/LineUpNudges.cs", "Windows/Toasts.cs", "Windows/Ui.cs"];
 
     public static void Run(T t)
     {
@@ -81,6 +81,8 @@ internal static class WiringTests
         var intimate = Read("Intimate/IntimateService.cs");
         var intimateDraw = Body(intimate, "public void Draw()");
         var intimateTick = Body(intimate, "public void Tick()");
+        t.Check("wiring: stay in place ends by itself in intimate mode's Tick, which also runs with the game's interface hidden, and never in its Draw",
+            intimateTick.Contains("StepStay(", StringComparison.Ordinal) && !intimateDraw.Contains("StepStay(", StringComparison.Ordinal) && !intimateDraw.Contains("StayPut", StringComparison.Ordinal));
         t.Check("wiring: intimate mode's build-up and timer are stepped by its Tick, and its Draw presses nothing",
             intimateTick.Contains("StepPlan(", StringComparison.Ordinal) && intimateDraw.Length > 0
             && !Regex.IsMatch(intimateDraw, @"StepPlan\(|Plan\.Tick\(|press\w*\?*\.Invoke|\.Press\("));

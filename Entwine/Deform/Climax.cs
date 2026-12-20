@@ -129,8 +129,8 @@ internal sealed partial class EnterState
 
 internal sealed partial class LinkEngine
 {
-    /// <summary> At a full climax: how much further the back arches and the rest of the reaction goes, as a share of a full reaction, held and with each pulse. </summary>
-    public const float ClimaxArch = 0.35f, ClimaxArchBeat = 0.08f;
+    /// <summary> At a full climax: how much further the body's reaction goes, as a share of a full reaction, held and with each pulse. </summary>
+    public const float ClimaxReacts = 0.35f, ClimaxReactsBeat = 0.08f;
 
     /// <summary> How much more an excited body trembles at a full climax, as a share of its usual most. </summary>
     public const float ClimaxExcite = 0.6f;
@@ -462,7 +462,7 @@ internal sealed class IntimateState
     /// <summary> True for a few seconds after the partner picked a socket: the menu says so. </summary>
     public bool PartnerPickFresh(long now) => partnerPickedAt != long.MinValue && now - partnerPickedAt < (long)(PartnerPickShowsFor * 1_000_000.0) && PartnerPicked == Socket.Pick;
 
-    /// <summary> Each of the two has a plug in the other, handed over by the host each frame: the menu says "You both give". </summary>
+    /// <summary> Each of the two has a plug in the other, handed over by the host each frame: the menu says "Both: Giver and Receiver". </summary>
     public bool BothGive;
 
     private float shownVelocity;

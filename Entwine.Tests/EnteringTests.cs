@@ -615,7 +615,7 @@ internal static partial class EnteringTests
         }
 
         var shallow = b.React.Level;
-        var shallowHead = HeadBack(body);
+        var shallowThigh = Turned(body, "j_asi_a_l");
         Glide(world, body, At, 0.12f, 0.02f, 1f, Sample);
         for (var k = 0; k < 180; k++)
         {
@@ -624,14 +624,16 @@ internal static partial class EnteringTests
         }
 
         var deep = b.React.Level;
-        var deepHead = HeadBack(body);
+        var deepThigh = Turned(body, "j_asi_a_l");
         t.Check($"reacts: more the deeper it is, held still ({shallow:F2} with a fifth in, {deep:F2} nearly all the way)", shallow > 0.1f && deep > shallow * 1.4f);
-        t.Check($"reacts: the head goes back ({shallowHead * 1000f:F0} then {deepHead * 1000f:F0} mm)", shallowHead > 0.003f && deepHead > shallowHead);
-        t.Check($"reacts: the toes curl ({Turned(body, "j_asi_e_l"):F1} degrees), the thighs open (knee {-SceneKit.Off(body, "j_asi_b_l").X * 1000f:F1} mm out) and the hips tilt to meet it ({Turned(body, "j_kosi"):F2} degrees)",
-            Turned(body, "j_asi_e_l") > 3f && -SceneKit.Off(body, "j_asi_b_l").X > 0.002f && Turned(body, "j_kosi") > 0.3f);
+        t.Check($"reacts: the thighs open, more the deeper ({shallowThigh:F2} then {deepThigh:F2} degrees; knee {-SceneKit.Off(body, "j_asi_b_l").X * 1000f:F1} mm out), and the hips tilt to meet it ({Turned(body, "j_kosi"):F2} degrees)",
+            shallowThigh > 0.2f && deepThigh > shallowThigh && -SceneKit.Off(body, "j_asi_b_l").X > 0.002f && Turned(body, "j_kosi") > 0.3f);
+        var (back, neck, toes) = (TurnedAgainst(body, "j_sebo_b", "j_sebo_a", 0), TurnedAgainst(body, "j_kubi", "j_sebo_b", 0), TurnedAgainst(body, "j_asi_e_l", "j_asi_d_l", 0));
+        t.Check($"reacts: the back, the head and the toes stay as the animation has them (back {back:F2}, neck {neck:F2}, toes {toes:F2} degrees; head {HeadBack(body) * 1000f:F1} mm back)",
+            back < 0.1f && neck < 0.1f && toes < 0.1f && MathF.Abs(HeadBack(body)) < 0.0005f);
         t.Check($"reacts: the feet stay where they stand ({Vector3.Distance(body.WorldNow("j_asi_d_r"), SceneKit.Animated(body, "j_asi_d_r")) * 1000f:F1} mm)",
             Vector3.Distance(body.WorldNow("j_asi_d_r"), SceneKit.Animated(body, "j_asi_d_r")) < 0.04f);
-        t.Check($"reacts: the plug's own body lightly ({a.React.Level:F2})", a.React.Level > 0.02f && a.React.Level < deep * 0.6f && HeadBack(plugBody) < 0f);
+        t.Check($"reacts: the plug's own body lightly ({a.React.Level:F2})", a.React.Level > 0.02f && a.React.Level < deep * 0.6f && MathF.Abs(HeadBack(plugBody)) < 1e-5f);
 
         var most = 0f;
         for (var k = 0; k < 240; k++)
@@ -681,8 +683,8 @@ internal static partial class EnteringTests
         var (world, a, b) = Scene(plugBody, body);
         world.Run(240);
         var level = b.React.Level;
-        var head = HeadBack(body);
-        t.Check($"emote: reacting to begin with ({level:F2})", level > 0.2f && head > 0.005f);
+        var thigh = Turned(body, "j_asi_a_l");
+        t.Check($"emote: reacting to begin with ({level:F2}, thighs {thigh:F2} degrees open)", level > 0.2f && thigh > 0.5f);
 
         var watch = new Steps(body, ("j_kao", 0), ("j_asi_e_l", 0), ("j_sebo_c", 0), ("iv_omanko", 0));
         b.Emoting = true;
@@ -711,19 +713,19 @@ internal static partial class EnteringTests
 
     private static void ReactSwitchAndStrength(T t)
     {
-        float HeadWith(Action<CharacterSetup> setUp)
+        float ThighWith(Action<CharacterSetup> setUp)
         {
             using var plugBody = PlugBody(Vector3.Zero, 0f);
             using var body = Body(At(0.03f), 180f);
             var (world, _, _) = Scene(plugBody, body, setUp);
             world.Run(240);
-            return HeadBack(body);
+            return Turned(body, "j_asi_a_l");
         }
 
-        var usual = HeadWith(_ => { });
-        var half = HeadWith(setup => setup.ReactStrength = 0.5f);
-        var off = HeadWith(setup => setup.Reacts = false);
-        t.Check($"reacts: half the strength is about half as far ({usual * 1000f:F1} then {half * 1000f:F1} mm), off is nothing ({off * 1000f:F2} mm)",
+        var usual = ThighWith(_ => { });
+        var half = ThighWith(setup => setup.ReactStrength = 0.5f);
+        var off = ThighWith(setup => setup.Reacts = false);
+        t.Check($"reacts: half the strength is about half as far ({usual:F2} then {half:F2} degrees), off is nothing ({off:F3} degrees)",
             half > usual * 0.4f && half < usual * 0.6f && off == 0f);
     }
 

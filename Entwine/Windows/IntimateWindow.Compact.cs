@@ -117,10 +117,10 @@ internal sealed partial class IntimateWindow
         return Vector2.Max(low, Vector2.Min(at, high - size));
     }
 
-    /// <summary> The strip: the pace buttons round its name, Climax beside them, the full menu's button, the cross that ends the round (and the pin while pinned), then Cum and Push out while they can be used, or before Slower against the right edge. Nothing that comes and goes moves the rest. </summary>
+    /// <summary> The strip: the pace buttons round its name, Climax beside them, the full menu's button, the cross that ends the round (and the lock while the character stays in place), then Cum and Push out while they can be used, or before Slower against the right edge. Nothing that comes and goes moves the rest. </summary>
     private void DrawCompact()
     {
-        SoundsAt = PinAt = SyncAt = LineUpAt = FoldAt = CumAt = PushOutAt = EndAt = Vector2.Zero;
+        SoundsAt = StayAt = SyncAt = LineUpAt = FoldAt = CumAt = PushOutAt = EndAt = Vector2.Zero;
         RoleShown = ToolsWhyShown = string.Empty;
         SocketAt[0] = SocketAt[1] = Vector2.Zero;
         NudgesShown = false;
@@ -196,15 +196,15 @@ internal sealed partial class IntimateWindow
         DrawnIcon(EndRect.Min, EndRect.Max);
         x += frame;
 
-        if (view.Pinned)
+        if (view.Stay)
         {
             x += 2f * S;
             ImGui.SetCursorScreenPos(new Vector2(x, buttonTop));
-            PinAt = new Vector2(x, buttonTop) + new Vector2(frame * 0.5f);
-            if (Ui.IconButton("strip-pin", FontAwesomeIcon.Thumbtack, PinnedTip, Theme.Pink))
+            StayAt = new Vector2(x, buttonTop) + new Vector2(frame * 0.5f);
+            if (Ui.IconButton("strip-stay", FontAwesomeIcon.Lock, StayOnTip, Theme.Pink))
             {
-                view.Pinned = false;
-                view.Pin?.Invoke(false);
+                view.Stay = false;
+                view.SetStay?.Invoke(false);
             }
 
             DrawnIcon(ImGui.GetItemRectMin(), ImGui.GetItemRectMax());

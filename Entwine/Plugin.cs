@@ -87,6 +87,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary> Sets the speed the two characters of intimate mode play their looping animations at, on this computer only. </summary>
     internal AnimSpeed AnimSpeed { get; }
 
+    /// <summary> Keeps the user's own character in place while the intimate menu's lock is on. </summary>
+    internal MoveLock MoveLock { get; }
+
     private readonly WindowSystem windowSystem = new("Entwine");
     private readonly MainWindow mainWindow;
     private readonly SettingsWindow settingsWindow;
@@ -158,6 +161,8 @@ public sealed class Plugin : IDalamudPlugin
 
         AnimSpeed = new AnimSpeed(() => Configuration.Enabled && ((Configuration.AdultContent && Configuration.IntimateMode) || Tools is { SpeedAsked: true }));
         Intimate.Pace = AnimSpeed;
+        MoveLock = new MoveLock(() => Configuration.Enabled && Configuration.AdultContent && Configuration.IntimateMode);
+        Intimate.StayPut = MoveLock;
 
         changelogWindow = new ChangelogWindow(this);
         windowSystem.AddWindow(changelogWindow);
@@ -185,6 +190,10 @@ public sealed class Plugin : IDalamudPlugin
                           + $"    {CommandName} hide - Hides everything of Entwine, for pictures (again to show)\n"
                           + $"    {CommandName} touch - Lets you pet and hold without a key (again to stop)\n"
                           + $"    {CommandName} feet - Clicks pet and hold with your feet (again for your hands)\n"
+                          + $"    {CommandName} feel gentle|natural|firm - How your hands pet and stroke\n"
+                          + $"    {CommandName} stay - A hold stays when you let go (again to stop)\n"
+                          + $"    {CommandName} lift - Takes every hand and foot that stays off\n"
+                          + $"    {CommandName} keeps - A hand you moved to and fro on a penis strokes on by itself (18+)\n"
                           + $"    {CommandName} part <name> - Turns one of your parts on or off\n"
                           + $"    {CommandName} role give|receive|both|touch - What you do (18+)\n"
                           + $"    {CommandName} wheel - Opens the companions' emote wheel\n"
@@ -288,10 +297,11 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             AnimSpeed.Dispose();
+            MoveLock.Dispose();
         }
         catch (Exception e)
         {
-            Log.Error(e, "Could not take the animation speed hook out while unloading.");
+            Log.Error(e, "Could not take a hook out while unloading.");
         }
 
         windowSystem.RemoveAllWindows();
@@ -318,6 +328,7 @@ public sealed class Plugin : IDalamudPlugin
         Tools.Dispose();
         Intimate.Dispose();
         AnimSpeed.Dispose();
+        MoveLock.Dispose();
     }
 
     private void OnFrameworkUpdate(IFramework framework)
@@ -333,9 +344,12 @@ public sealed class Plugin : IDalamudPlugin
         {
             if (drawWatch.Tick())
             {
-                Acts.Stop();
-                FileLog.Write("the game's interface is hidden: a hand held with the mouse lets go; keys, timers and sounds go on");
+                var stays = Acts.Hidden();
+                FileLog.Write($"the game's interface is hidden: a hand held with the mouse {(stays ? "stays" : "lets go")}; hands that stay, keys, timers and sounds go on");
             }
+
+            if (!drawWatch.Showing)
+                Acts.TickHidden();
 
             Hotkeys.Tick();
             Intimate.Tick();
@@ -511,6 +525,12 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        if (first == "feel")
+        {
+            SetFeel(words.Length > 1 ? words[1].Trim() : string.Empty);
+            return;
+        }
+
         if (first == "role")
         {
             SetRole(words.Length > 1 ? words[1].Trim() : string.Empty, inChat: true);
@@ -580,6 +600,19 @@ public sealed class Plugin : IDalamudPlugin
             case "foot":
                 FlipFeet(inChat: true);
                 break;
+            case "stay":
+                Configuration.HandsStay = !Configuration.HandsStay;
+                Configuration.Save();
+                Chat.Print(Configuration.HandsStay ? "[Entwine] Holds stay: your hand or foot stays where you let go." : "[Entwine] Holds stay is off: a hold lets go when you do.");
+                break;
+            case "keeps" or "keepsgoing" or "keeps going" when Configuration.AdultContent:
+                Configuration.KeepsGoing = !Configuration.KeepsGoing;
+                Configuration.Save();
+                Chat.Print(Configuration.KeepsGoing ? "[Entwine] Keeps going: a hand you moved to and fro strokes on while the mouse is still." : "[Entwine] Keeps going is off: a held hand stays where the mouse is.");
+                break;
+            case "lift":
+                LiftHands();
+                break;
             case "wheel":
                 if (!Wheel.Flip())
                     Chat.Print("[Entwine] No companion is out.");
@@ -641,6 +674,13 @@ public sealed class Plugin : IDalamudPlugin
         {
             Acts.KeepOn = false;
             Acts.Stop();
+
+            // The button that frees the character is out of sight now, so it is free.
+            if (Intimate?.View is { Stay: true } view)
+            {
+                view.Stay = false;
+                view.SetStay?.Invoke(false);
+            }
         }
 
         FileLog.Write(Hidden ? "hidden: nothing of Entwine shows" : "shown again");
@@ -803,6 +843,42 @@ public sealed class Plugin : IDalamudPlugin
             Toasts.Say(title, words, ToastKind.Info, TimeSpan.FromSeconds(3));
     }
 
+    /// <summary> Takes every hand and foot of the user's own character that stays off, from /entwine lift. </summary>
+    private void LiftHands()
+    {
+        var lifted = Acts.LiftAll();
+        lock (Deformer.Gate)
+        {
+            foreach (var hand in Deformer.LocalName.Length > 0 ? Configuration.SetupFor(Deformer.LocalName).Hands ?? [] : [])
+            {
+                lifted += hand.PinTo.Length > 0 ? 1 : 0;
+                (hand.PinTo, hand.PinSpot, hand.PinAdult, hand.PinAcross, hand.PinAlong) = (string.Empty, string.Empty, false, 0f, 0f);
+            }
+        }
+
+        if (lifted > 0)
+            Configuration.Save();
+        Chat.Print(lifted > 0 ? "[Entwine] Every hold lifted." : "[Entwine] No hand or foot is staying.");
+    }
+
+    /// <summary> How your hands pet and stroke, from /entwine feel: gentle, natural or firm; with no word it says which it is. </summary>
+    private void SetFeel(string word)
+    {
+        if (word.Length > 0)
+        {
+            if (!Enum.TryParse<Deform.TouchFeel>(word, ignoreCase: true, out var feel) || !Enum.IsDefined(feel) || int.TryParse(word, out _))
+            {
+                Chat.Print("[Entwine] Feel: pick gentle, natural or firm.");
+                return;
+            }
+
+            Configuration.TouchFeel = feel;
+            Configuration.Save();
+        }
+
+        Chat.Print($"[Entwine] Feel: {Configuration.TouchFeel.ToString().ToLowerInvariant()}.");
+    }
+
     /// <summary> The choice of <see cref="Configuration.TouchWith"/> in a word, for the log. </summary>
     internal static string LimbWord(int with) => with switch { Configuration.TouchFeet => "feet", Configuration.TouchAuto => "hands or feet, what reaches", _ => "hands" };
 
@@ -814,16 +890,90 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OpenSettingsUi() => OpenSettings();
 
-    /// <summary> Opens the settings window on a page. </summary>
-    internal void OpenSettings(SettingsWindow.Page page = SettingsWindow.Page.General)
-        => settingsWindow.Show(page);
+    /// <summary> The other character Body, Touch and Intimate show, in whichever window they are; empty for the user's own. </summary>
+    internal string EditingWho
+    {
+        get => editingWho ?? string.Empty;
+        set => editingWho = value;
+    }
 
-    /// <summary> Opens Body on another character's parts: this one, or the first there is. </summary>
-    internal void OpenCharacter(string? name) => mainWindow.ShowCharacter(name);
+    private string? editingWho;
 
-    /// <summary> Brings one of the main window's tabs to the front. </summary>
-    internal void OpenMain(MainWindow.Tab tab) => mainWindow?.Show(tab);
+    /// <summary> Whether an item is a tab of the main window now; if not, it is a page of the settings. </summary>
+    private bool IsTab(MainItem item) => MainMenu.IsTab(Configuration.MainOrder, Configuration.MainShown, Configuration.AdultContent, item);
+
+    /// <summary> Opens the settings: as they were left, or on a page. A page the user made a tab of the main window opens there instead. </summary>
+    internal void OpenSettings(SettingsWindow.Page? page = null)
+    {
+        if (page is { } asked && SettingsWindow.ItemOf(asked) is { } item && IsTab(item) && mainWindow != null)
+            ShowInMain(item);
+        else
+            settingsWindow?.Show(page);
+    }
+
+    /// <summary> Opens Body on another character's parts: this one, or the first there is. False when there is no window to open it in. </summary>
+    internal bool OpenCharacter(string? name)
+    {
+        if (IsTab(MainItem.Body) || settingsWindow == null)
+            mainWindow?.ShowCharacter(name);
+        else
+            settingsWindow.ShowCharacter(name);
+        return mainWindow != null;
+    }
+
+    /// <summary> Brings a tab to the front where it lives: in the main window's row, or as a page of the settings when the user took it out of the row. </summary>
+    internal bool OpenMain(MainWindow.Tab tab)
+    {
+        var item = (MainItem)tab;
+        if (IsTab(item) || settingsWindow == null)
+            ShowInMain(item);
+        else
+            settingsWindow.ShowTab(item);
+        return mainWindow != null;
+    }
+
+    /// <summary> Brings a tab of the main window to the front, for the settings' search; false when there is no main window. </summary>
+    internal bool ShowInMain(MainItem item)
+    {
+        if (mainWindow == null)
+            return false;
+
+        mainWindow.Show((MainWindow.Tab)item);
+        mainWindow.BringToFront();
+        return true;
+    }
+
+    /// <summary> Opens Companions on one of them, where that tab lives. </summary>
+    internal bool OpenCompanion(Entwine.Companions.CompanionConfig? companion)
+    {
+        if (mainWindow == null)
+            return false;
+
+        if (IsTab(MainItem.Companions) || settingsWindow == null)
+        {
+            if (companion != null)
+                mainWindow.ShowCompanion(companion);
+            ShowInMain(MainItem.Companions);
+        }
+        else
+        {
+            settingsWindow.ShowCompanion(companion);
+        }
+
+        return true;
+    }
 
     /// <summary> Opens Settings, Help and fixes on the backup of one character's setup. </summary>
-    internal void OpenSetupTools(string name) => settingsWindow?.ShowSetupTools(name);
+    internal void OpenSetupTools(string name)
+    {
+        if (IsTab(MainItem.Tools) && mainWindow != null)
+        {
+            mainWindow.ShowSetupTools(name);
+            mainWindow.BringToFront();
+        }
+        else
+        {
+            settingsWindow?.ShowSetupTools(name);
+        }
+    }
 }

@@ -40,6 +40,19 @@ internal sealed class IntimateService : IDisposable
     /// <summary> Whoever sets the speed of the game's own animations (Interop.AnimSpeed, put here by the plugin); used only while it works. </summary>
     public IPaceWriter? Pace { get; set; }
 
+    /// <summary> Whoever keeps the user's own character in place while the menu's lock is on (Interop.MoveLock, put here by the plugin). </summary>
+    public IStayPut? StayPut { get; set; }
+
+    /// <summary> Kept in place, the own character walked off all the same (something the lock does not hold): seen in the render pass, acted on in the frame update. </summary>
+    private volatile bool stayWalked;
+
+    /// <summary> Frames in a row in which the lock was on and nothing held the character; and after how many it goes off. </summary>
+    private int stayIdle;
+    private const int StayIdleMost = 30;
+
+    /// <summary> The toast when the user kept moving until the lock let go. </summary>
+    internal const string StayFreeTitle = "Free to move", StayFreeWords = "You kept trying to move, so Stay in place is off.";
+
     /// <summary> The one clock (IntimateBridge.Now). </summary>
     public Func<long> Clock { get; set; } = IntimateBridge.Now;
 
@@ -101,6 +114,12 @@ internal sealed class IntimateService : IDisposable
             plugin.Configuration.Save();
             plugin.Sounds.Refresh();
             FileLog.Write($"sounds: switched {(on ? "on" : "off")} in the menu");
+        };
+        View.SetStay = on =>
+        {
+            FileLog.Write($"intimate menu: stay in place {(on ? "on" : "off")}");
+            (stayWalked, stayIdle) = (false, 0);
+            StayPut?.LetGo(on ? "asked anew" : "switched off in the menu");
         };
         View.Compact = plugin.Configuration.IntimateCompact;
         View.SetCompact = on =>
@@ -192,8 +211,41 @@ internal sealed class IntimateService : IDisposable
     {
         var config = plugin.Configuration;
         View.Compact = config.IntimateCompact;
+        StepStay(config);
         if (config.AdultContent && config.IntimateMode || View.Active)
             StepPlan();
+    }
+
+    /// <summary> Stay in place goes off by itself: with the round or intimate mode's switches, when the user walks off or keeps trying to,
+    /// when the game needs the character free, and when nothing holds it any more. </summary>
+    private void StepStay(Configuration config)
+    {
+        View.StayNote = StayPut?.Failure ?? string.Empty;
+        if (!View.Stay)
+            return;
+
+        bool on;
+        lock (gate)
+            on = State.Active;
+
+        var ended = StayPut?.Ended ?? StayEnd.None;
+        stayIdle = StayPut is { Holding: false } ? stayIdle + 1 : 0;
+        var why = !(config.Enabled && config.AdultContent && config.IntimateMode) ? "intimate mode is off"
+            : !on ? "the round is over"
+            : ended == StayEnd.KeptMoving ? "the user kept moving"
+            : ended != StayEnd.None || View.StayNote.Length > 0 ? "the game needs the character free, or it cannot hold"
+            : stayWalked ? "the character walked off"
+            : stayIdle > StayIdleMost ? "nothing held it any more"
+            : null;
+        if (why == null)
+            return;
+
+        View.Stay = false;
+        (stayWalked, stayIdle) = (false, 0);
+        StayPut?.LetGo(why);
+        FileLog.Write($"intimate menu: stay in place off ({why})");
+        if (ended == StayEnd.KeptMoving && on)
+            plugin.Toasts.Say(StayFreeTitle, StayFreeWords, Windows.ToastKind.Info, TimeSpan.FromSeconds(4));
     }
 
     /// <summary> The plan's presses, and its line in the menu. </summary>
@@ -300,6 +352,15 @@ internal sealed class IntimateService : IDisposable
 
         if (on)
             (partner, partnerName) = (with, name);
+
+        // Kept in place: held for as long as the round goes on and the character does not walk off by something other than a key.
+        if (on && View.Stay)
+        {
+            if (own.Moving)
+                stayWalked = true;
+            else
+                StayPut?.Hold();
+        }
 
         anyLoop = loop;
         busy = on || State.Shown > 0f;
@@ -417,8 +478,17 @@ internal sealed class IntimateService : IDisposable
     /// <summary> The menu's key, as Windows.Hotkeys hears it: shows the menu, or hides it again, while intimate mode is on. </summary>
     public void FlipMenu()
     {
-        if (menuLive)
-            Window.IsOpen = !Window.IsOpen;
+        if (!menuLive)
+            return;
+
+        Window.IsOpen = !Window.IsOpen;
+
+        // Hidden, its lock is out of sight: the character is free, as when everything is hidden.
+        if (!Window.IsOpen && View.Stay)
+        {
+            View.Stay = false;
+            View.SetStay?.Invoke(false);
+        }
     }
 
     /// <summary> Brings the menu back, as /entwine intimate does; after the user left. </summary>

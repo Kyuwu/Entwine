@@ -110,8 +110,8 @@ internal static partial class Shots
             new Placed(new IntimateWindow(everyday, () => true) { WindowName = "Entwine intimate###compact-everyday" }, menuAt, Look: Palette.Entwine, Before: () => everyday.Compact = true));
 
         var pinned = CompactMoment(run => run.Press(IntimateButton.Faster), filled: true);
-        (pinned.Pinned, pinned.Compact) = (true, true);
-        Compose("intimate-compact-pinned", new Vector2(460, 100), 1f, null, new Placed(new IntimateWindow(pinned, () => true) { WindowName = "Entwine intimate###compact-pinned" }, menuAt, Look: Palette.Intimate));
+        (pinned.Stay, pinned.Compact) = (true, true);
+        Compose("intimate-compact-stay", new Vector2(460, 100), 1f, null, new Placed(new IntimateWindow(pinned, () => true) { WindowName = "Entwine intimate###compact-pinned" }, menuAt, Look: Palette.Intimate));
 
         var pushing = stages[4].View;
         Compose("intimate-compact-large", new Vector2(620, 140), 1.5f, null,
@@ -198,8 +198,8 @@ internal static partial class Shots
             inOrder &= strip.CumAt.X > strip.EndAt.X && after.X >= strip.CumAt.X;
             CompactCheck($"{file}, {word}: one row, left to right: Slower, the pace, Faster, Climax, the full menu's button, the cross, Cum{(view.Cum.MayPushOut ? " and Push out" : string.Empty)}", inOrder);
             CompactCheck($"{file}, {word}: End is inside what the window shows ({Rect(strip.EndRect)})", Within(strip.EndRect, shows) && Within(strip.EndRect, strip.Strip));
-            CompactCheck($"{file}, {word}: none of the rest is drawn: no speaker, pin, Sync, Line up or sockets",
-                strip.SoundsAt == Vector2.Zero && strip.PinAt == Vector2.Zero && strip.SyncAt == Vector2.Zero && strip.LineUpAt == Vector2.Zero
+            CompactCheck($"{file}, {word}: none of the rest is drawn: no speaker, lock, Sync, Line up or sockets",
+                strip.SoundsAt == Vector2.Zero && strip.StayAt == Vector2.Zero && strip.SyncAt == Vector2.Zero && strip.LineUpAt == Vector2.Zero
                 && strip.SocketAt[0] == Vector2.Zero && !strip.NudgesShown && (view.Cum.MayPushOut ? strip.PushOutAt != Vector2.Zero : strip.PushOutAt == Vector2.Zero));
             view.Compact = false;
         }
@@ -280,12 +280,12 @@ internal static partial class Shots
         CompactCheck($"{word}: Push out reaches what it does once ({pushes})", pushes == 1);
 
         rig.Click(menu.FormAt);
-        CompactCheck($"{word}: the strip's button after Climax opens the full menu, and says so to the view", !view.Compact && told.Count == 1 && !told[0] && !menu.CompactShown && menu.PinAt != Vector2.Zero);
-        var step = menu.PinAt.X - menu.SoundsAt.X;
-        CompactCheck(FormattableString.Invariant($"{word}: the full menu's header: compact, speaker, pin, cross, compact away from the cross and the cross {menu.EndAt.X - menu.PinAt.X - step:0.#} px further off than the rest"),
-            menu.FormAt.X < menu.SoundsAt.X && menu.SoundsAt.X < menu.PinAt.X && menu.PinAt.X < menu.EndAt.X && menu.EndAt.X - menu.PinAt.X - step >= 2f * scale - 0.1f);
+        CompactCheck($"{word}: the strip's button after Climax opens the full menu, and says so to the view", !view.Compact && told.Count == 1 && !told[0] && !menu.CompactShown && menu.StayAt != Vector2.Zero);
+        var step = menu.StayAt.X - menu.SoundsAt.X;
+        CompactCheck(FormattableString.Invariant($"{word}: the full menu's header: compact, speaker, lock, cross, compact away from the cross and the cross {menu.EndAt.X - menu.StayAt.X - step:0.#} px further off than the rest"),
+            menu.FormAt.X < menu.SoundsAt.X && menu.SoundsAt.X < menu.StayAt.X && menu.StayAt.X < menu.EndAt.X && menu.EndAt.X - menu.StayAt.X - step >= 2f * scale - 0.1f);
         rig.Click(menu.FormAt);
-        CompactCheck($"{word}: the full menu's compact button goes back to the strip", view.Compact && told.Count == 2 && told[1] && menu.CompactShown && menu.PinAt == Vector2.Zero);
+        CompactCheck($"{word}: the full menu's compact button goes back to the strip", view.Compact && told.Count == 2 && told[1] && menu.CompactShown && menu.StayAt == Vector2.Zero);
 
         // The cross on the strip: as on the full menu, it asks first, a double click does nothing, and a second click a moment later ends the round once.
         var ends = 0;
@@ -324,7 +324,7 @@ internal static partial class Shots
         });
 
         rig.Frames(6);
-        CompactCheck($"{word}: the cross is in the header, last on the first line", menu.EndAt != Vector2.Zero && menu.PinAt.X < menu.EndAt.X && MathF.Abs(menu.EndAt.Y - menu.PinAt.Y) < 1f && menu.EndRect.Max.X <= menu.HeaderRect.Max.X + 1f);
+        CompactCheck($"{word}: the cross is in the header, last on the first line", menu.EndAt != Vector2.Zero && menu.StayAt.X < menu.EndAt.X && MathF.Abs(menu.EndAt.Y - menu.StayAt.Y) < 1f && menu.EndRect.Max.X <= menu.HeaderRect.Max.X + 1f);
         CompactCheck($"{word}: the full menu shows the partner's name uncut ({menu.NameShown}) and the pace line uncut ({menu.PaceShown})",
             menu.NameShown == name && menu.PaceShown is IntimateWindow.SharedPace or IntimateWindow.OwnPace);
 
@@ -403,14 +403,14 @@ internal static partial class Shots
         }
     }
 
-    /// <summary> Pinned on the full menu, the strip has a pink pin after the full menu's button that lets it go. </summary>
+    /// <summary> Staying in place, the strip has a pink lock after the full menu's button that frees the character. </summary>
     private static void CompactPinned(float scale)
     {
         var word = scale == 1f ? "usual size" : FormattableString.Invariant($"{scale:0.#}x");
         var view = CompactMoment(run => run.Press(IntimateButton.Faster), filled: true);
         var told = new System.Collections.Generic.List<bool>();
-        (view.Compact, view.Pinned) = (true, true);
-        view.Pin = told.Add;
+        (view.Compact, view.Stay) = (true, true);
+        view.SetStay = told.Add;
         var menu = new IntimateWindow(view, () => true) { WindowName = $"Entwine intimate###compact-pinned-{scale}" };
         using var rig = new ToolsRig(menu, new Vector2(800, 300) * scale, new Vector2(24, 24) * scale, null, scale, Palette.Intimate);
         rig.Frames(6);
@@ -418,11 +418,11 @@ internal static partial class Shots
         var pinIn = menu.StripIconCount == 7;
         for (var i = 0; i < menu.StripIconCount; i++)
             pinIn &= Within(menu.StripIcons[i], menu.StripClip);
-        CompactCheck($"{word}: pinned, the strip shows the pin after the full menu's button and before Cum, inside the window, and the window can't be moved or closed with Escape",
-            menu.PinAt != Vector2.Zero && menu.PinAt.X > menu.FormAt.X && menu.CumAt.X > menu.PinAt.X && pinIn && (menu.Flags & ImGuiWindowFlags.NoMove) != 0 && !menu.RespectCloseHotkey);
-        rig.Click(menu.PinAt);
-        CompactCheck($"{word}: the strip's pin lets it go and says so; the full menu's button stays put",
-            !view.Pinned && told.Count == 1 && !told[0] && menu.PinAt == Vector2.Zero && menu.FormAt == full && (menu.Flags & ImGuiWindowFlags.NoMove) == 0);
+        CompactCheck($"{word}: staying in place, the strip shows the lock after the full menu's button and before Cum, inside the window; the window can be moved, and Escape does not close it",
+            menu.StayAt != Vector2.Zero && menu.StayAt.X > menu.FormAt.X && menu.CumAt.X > menu.StayAt.X && pinIn && (menu.Flags & ImGuiWindowFlags.NoMove) == 0 && !menu.RespectCloseHotkey);
+        rig.Click(menu.StayAt);
+        CompactCheck($"{word}: the strip's lock frees the character and says so; the full menu's button stays put",
+            !view.Stay && told.Count == 1 && !told[0] && menu.StayAt == Vector2.Zero && menu.FormAt == full && (menu.Flags & ImGuiWindowFlags.NoMove) == 0);
     }
 
     /// <summary> One window on a screen of its own, placed as the game places it: only where the window asks to go, after its PreDraw. A start is given to the window as the plugin gives one, for its first use. </summary>
@@ -494,7 +494,7 @@ internal static partial class Shots
     {
         var screen = new Vector2(1200, 900);
         var view = CompactMoment(run => run.Press(IntimateButton.Faster), filled: true);
-        (view.Compact, view.Pinned) = (false, pinned);
+        (view.Compact, view.Stay) = (false, pinned);
         var (cums, pushes) = (0, 0);
         view.Cum.Cum = () => cums++;
         view.Cum.PushOut = () => pushes++;
@@ -505,18 +505,18 @@ internal static partial class Shots
             size = sizing.Size;
         }
 
-        foreach (var which in new[] { "speaker", "pin", "close" })
+        foreach (var which in new[] { "speaker", "lock", "close" })
         {
             view.Compact = false;
             using var rig = new DeskRig(new IntimateWindow(view, () => true) { WindowName = $"Entwine intimate###edge-switch-{pinned}-{which}" }, new Vector2(screen.X - size.X, 300), screen);
             rig.Frames(6);
             var menu = rig.Window;
-            var at = which == "speaker" ? menu.SoundsAt : which == "pin" ? menu.PinAt : menu.EndAt;
+            var at = which == "speaker" ? menu.SoundsAt : which == "lock" ? menu.StayAt : menu.EndAt;
             rig.Click(menu.FormAt);
             rig.Frames(40);
             var before = (cums, pushes);
             rig.Click(at);
-            CompactCheck(FormattableString.Invariant($"{(pinned ? "pinned " : "")}full menu against the right edge, switched to the strip: a click where its {which} was, about 0.7 s later, lets nothing out ({cums - before.cums} cum, {pushes - before.pushes} push out)"),
+            CompactCheck(FormattableString.Invariant($"{(pinned ? "staying in place, " : "")}full menu against the right edge, switched to the strip: a click where its {which} was, about 0.7 s later, lets nothing out ({cums - before.cums} cum, {pushes - before.pushes} push out)"),
                 cums == before.cums && pushes == before.pushes);
         }
     }
@@ -546,9 +546,9 @@ internal static partial class Shots
                 !view.Compact && Vector2.Distance(back, rig.Window.FormAt) < 1f && Vector2.Distance(fullAt, rig.At) < 1f && rig.Size == fullSize);
         }
 
-        // The full menu against the right edge, pinned and with Cum and Push out: the strip is wider there, and stays on the screen.
+        // The full menu against the right edge, staying in place and with Cum and Push out: the strip is wider there, and stays on the screen.
         var right = CompactMoment(run => run.Press(IntimateButton.Faster), filled: true);
-        (right.Compact, right.Pinned) = (false, true);
+        (right.Compact, right.Stay) = (false, true);
         using (var rig = new DeskRig(Menu(right, "right"), new Vector2(screen.X - fullSize.X, 300), screen))
         {
             rig.Frames(6);
@@ -631,16 +631,16 @@ internal static partial class Shots
                 moved < 0.5f && pushIn && worked == (1, 1) && rig.OnScreen && rig.At.X + rig.Size.X >= screen.X - 0.5f && menu.CumAt == Vector2.Zero && menu.PushOutAt == Vector2.Zero);
         }
 
-        // Unpinned on the strip, Cum slides to where the pin was: a click there a second later lets nothing out, two seconds later Cum works.
+        // Freed on the strip, Cum slides to where the lock was: a click there a second later lets nothing out, two seconds later Cum works.
         var unpin = CompactMoment(run => run.Press(IntimateButton.Faster));
-        (unpin.Compact, unpin.Pinned) = (true, true);
+        (unpin.Compact, unpin.Stay) = (true, true);
         var unpinCums = 0;
         unpin.Cum.Cum = () => unpinCums++;
         using (var rig = new DeskRig(Menu(unpin, "unpin"), new Vector2(400, 500), screen))
         {
             rig.Frames(6);
             var menu = rig.Window;
-            var pin = menu.PinAt;
+            var pin = menu.StayAt;
             rig.Click(pin);
             var half = (menu.Strip.Max.Y - menu.Strip.Min.Y) * 0.5f;
             var over = MathF.Abs(menu.CumAt.X - pin.X) < half;
@@ -649,8 +649,8 @@ internal static partial class Shots
             var early = unpinCums;
             rig.Frames(60);
             rig.Click(menu.CumAt);
-            CompactCheck(FormattableString.Invariant($"unpinned on the strip, Cum takes the pin's spot ({over}); a click there a second later lets nothing out ({early} cum), and later Cum works ({unpinCums})"),
-                !unpin.Pinned && over && early == 0 && unpinCums == 1);
+            CompactCheck(FormattableString.Invariant($"freed on the strip, Cum takes the lock's spot ({over}); a click there a second later lets nothing out ({early} cum), and later Cum works ({unpinCums})"),
+                !unpin.Stay && over && early == 0 && unpinCums == 1);
         }
 
         Theme.Snap(Palette.Entwine);

@@ -13,10 +13,63 @@ internal static class PlacedHandTests
     public static void Run(T t)
     {
         MovedToAnotherPlace(t);
+        WhereItWasLetGo(t);
         NeverReachWithTouchOff(t);
         SamePlace(t, brioFirst: true);
         SamePlace(t, brioFirst: false);
         WhyItCameAway(t);
+    }
+
+    /// <summary> A hand put on a place lies where it was let go on it, not on the place's middle; one put on the middle lies as before. </summary>
+    private static void WhereItWasLetGo(T t)
+    {
+        using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
+        using var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f, 0.94f);
+        var (world, a, b) = FieldScene(one, two);
+        a.Setup.Hugs = b.Setup.Hugs = false;
+        foreach (var hand in a.Setup.Hands!)
+            hand.Touch = false;
+        var right = a.Setup.Hands[Right];
+        (right.PinTo, right.PinSpot) = ("Brio Two", "Left shoulder");
+        world.Run(120);
+        var place = b.Spots.First(s => s.Setup.Name == "Left shoulder");
+        var middle = a.Hands[Right].ShownGripWorld;
+        var offMiddle = Vector3.Distance(middle, place.WorldPos);
+
+        var on = new Vector2(0.03f, -0.04f);
+        (right.PinAcross, right.PinAlong) = (on.X, on.Y);
+        world.Run(90);
+        var map = new SkinMap();
+        world.Engine.BuildRest(a, b, map);
+        var there = map.At(map.IndexOf(place), on);
+        var grip = a.Hands[Right].ShownGripWorld;
+        var (off, moved) = (there is { } point ? Vector3.Distance(grip, point.At) : 1f, Vector3.Distance(grip, middle));
+        t.Check($"placed hand: let go 5 cm from the middle of her shoulder, it lies there ({off * 100f:F1} cm from that point, as a hand on the middle is {offMiddle * 100f:F1} cm from the middle), {moved * 100f:F1} cm from where it lay on the middle; still told as placed",
+            there != null && off < offMiddle + 0.012f && moved > 0.03f && a.Hands[Right] is { Use: HandUse.Placed, Spot: var spot } && ReferenceEquals(spot, place));
+
+        (right.PinAcross, right.PinAlong) = (0f, 0f);
+        world.Run(90);
+        t.Check($"placed hand: put back on the middle, it lies as it did ({Vector3.Distance(a.Hands[Right].ShownGripWorld, middle) * 1000f:F1} mm from there)", Vector3.Distance(a.Hands[Right].ShownGripWorld, middle) < 0.003f);
+
+        var setup = CharacterSetup.CreateOpen("x");
+        (setup.Hands![0].PinTo, setup.Hands[0].PinSpot, setup.Hands[0].PinAcross, setup.Hands[0].PinAlong) = ("Brio Two", "Left shoulder", 0.03f, -0.04f);
+        (setup.Hands[1].PinAcross, setup.Hands[1].PinAlong) = (9f, float.NaN);
+        setup.Sanitize();
+        var told = ShareCode.TryDecode(ShareCode.EncodeForPairs(setup), out var back, out _) ? back.Hands!.Find(hand => hand.PinTo == "Brio Two") : null;
+        t.Check("placed hand: where on the place goes to pairs with the hand; a hand that is placed nowhere keeps none of it, whatever its numbers",
+            told is { PinSpot: "Left shoulder", PinAcross: 0.03f, PinAlong: -0.04f } && setup.Hands[1] is { PinAcross: 0f, PinAlong: 0f });
+        var companion = CharacterSetup.CreateOpen("c");
+        var theirs = companion.Hands!.Find(hand => hand.Template == PartTemplates.RightHand)!;
+        (theirs.PinTo, theirs.PinSpot, theirs.PinAcross, theirs.PinAlong) = ("Aria Vale", "Head", 0.025f, -0.01f);
+        var pins = Companions.PlacedPins.Of(companion, adult: false);
+        var shown = CharacterSetup.CreateOpen("c");
+        Companions.PlacedPins.Apply(shown, pins);
+        var (first, second) = (pins.Split('\n')[0], pins.Split('\n').ElementAtOrDefault(1) ?? string.Empty);
+        t.Check($"placed hand: a companion's hand tells pairs where on the place too, on a line of its own that an older Entwine skips (\"{first.Replace('\t', ' ')}\", \"{second.Replace('\t', ' ')}\")",
+            first == "R0\tAria Vale\tHead" && second.StartsWith('r') && shown.Hands!.Find(hand => hand.Template == PartTemplates.RightHand) is { PinTo: "Aria Vale", PinSpot: "Head", PinAcross: 0.025f, PinAlong: -0.01f });
+
+        var old = new HandSetup { PinTo = "Brio Two", PinSpot = "Left shoulder" };
+        t.Check("placed hand: one placed before, or by an older Entwine, is on the middle of its place", old is { PinAcross: 0f, PinAlong: 0f });
     }
 
     /// <summary> His right hand rests on her shoulder where he put it, reaching out on its own switched off; he drags it to her waist. </summary>

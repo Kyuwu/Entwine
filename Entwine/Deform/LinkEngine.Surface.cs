@@ -380,7 +380,7 @@ internal sealed partial class LinkEngine
 
     /// <summary> What an arm must stay out of this frame: both bodies' chests and real skin.
     /// The arms of both bodies are left out. </summary>
-    private ArmRoom RoomFor(HandState hand, Member? other, SpotState? touched)
+    private ArmRoom RoomFor(HandState hand, Member? other, SpotState? touched, Vector3? toward = null)
     {
         var room = default(ArmRoom);
         if (hand.Owner.Editor is not { } editor)
@@ -403,8 +403,8 @@ internal sealed partial class LinkEngine
                 Take(other!);
         }
 
-        // The real skin is for a hand in an act (a pet, a hold): hands that rest, hug or hold hands go by what they always did.
-        if (KeepToRealSkin && hand.Act != null)
+        // The real skin is for every hand that goes to a body: in an act, resting on a place, or round somebody in a hug.
+        if (KeepToRealSkin)
         {
             if (!own && TouchOf(other!) is { } theirs)
                 room.Body = new RealSkinView { Skin = theirs, From = editor, Skip = TouchSkin.SkipArms };
@@ -413,11 +413,11 @@ internal sealed partial class LinkEngine
 
             // The other body's skin is posed once between the shoulder and the place, as far round as the arm can go: the questions about the arm this
             // frame are then within it. Its own body's skin is only asked about where the hand is on its way, and is posed there as asked.
-            if (room.Body.Skin is { } body && touched is { Found: true })
+            if (room.Body.Skin is { } body && (toward ?? (touched is { Found: true } ? touched.WorldPos : null)) is { } there)
             {
                 var shoulder = editor.ToWorld(hand.RestUpper.Pos);
-                var apart = Vector3.Distance(shoulder, touched.WorldPos);
-                body.Prepare((shoulder + touched.WorldPos) * 0.5f, apart * 0.5f + hand.ReachWorld * 0.35f + TouchSkin.Reach * body.Size);
+                var apart = Vector3.Distance(shoulder, there);
+                body.Prepare((shoulder + there) * 0.5f, apart * 0.5f + hand.ReachWorld * 0.35f + TouchSkin.Reach * body.Size);
             }
         }
 

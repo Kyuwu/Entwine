@@ -643,7 +643,7 @@ internal static class ActTests
     private static void TenderPlaces(T t)
     {
         const int Face = 1;
-        (float Level, float Arch, bool Touched, bool Hips, bool Said, bool Back) Held(bool reacts, bool reactions = true)
+        (float Level, float Thigh, bool Touched, bool Hips, bool Said, bool Back) Held(bool reacts, bool reactions = true)
         {
             using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
             using var two = FakeCharacter.Soft(new Vector3(0f, 0f, 0.45f), 180f);
@@ -660,19 +660,19 @@ internal static class ActTests
                 world.Frame();
             }
 
-            var seen = (b.React.Level, Turned(two, "j_sebo_b"), b.React.Touched, b.React.Hips, world.Notes.Any(n => n.Contains("reacts to being touched")));
+            var seen = (b.React.Level, Turned(two, "j_asi_a_l"), b.React.Touched, b.React.Hips, world.Notes.Any(n => n.Contains("reacts to being touched")));
             Finish(world, hand);
             world.Run(300);
             return (seen.Level, seen.Item2, seen.Touched, seen.Hips, seen.Item5, b.React.Level == 0f && one.PoseIsUntouched(out _) && two.PoseIsUntouched(out _));
         }
 
         var held = Held(reacts: true);
-        t.Check($"tender: held at a place for adults, a body reacts as to something in it, by half at the most ({held.Level:F2}; the back {held.Arch:F1} degrees), without the hips, and the log says so",
-            held is { Level: > 0.2f, Touched: true, Hips: false, Said: true } && held.Level <= LinkEngine.TouchReacts + 0.02f && held.Arch > 0.8f);
+        t.Check($"tender: held at a place for adults, a body reacts as to something in it, by half at the most ({held.Level:F2}), without the hips (thighs {held.Thigh:F2} degrees), and the log says so",
+            held is { Level: > 0.2f, Touched: true, Hips: false, Said: true } && held.Level <= LinkEngine.TouchReacts + 0.02f && held.Thigh < 0.01f);
         t.Check("tender: let go, it settles, and no bone holds anything of it", held.Back);
         var still = Held(reacts: false);
         var older = Held(reacts: true, reactions: false);
-        t.Check($"tender: not with \"Reacts\" off in its setup ({still.Level:F2}), nor with the reactions off ({older.Level:F2})", still.Level == 0f && still.Arch < 0.01f && older.Level == 0f && older.Arch < 0.01f);
+        t.Check($"tender: not with \"Reacts\" off in its setup ({still.Level:F2}), nor with the reactions off ({older.Level:F2})", still.Level == 0f && still.Thigh < 0.01f && older.Level == 0f && older.Thigh < 0.01f);
 
         {
             using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);

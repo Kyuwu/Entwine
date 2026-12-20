@@ -6,11 +6,14 @@ namespace Entwine.Deform;
 
 internal sealed partial class LinkEngine
 {
-    /// <summary> At full reaction, in degrees: the back arching, the head going back and aside, the hips tilting, the thighs opening, the feet pointing and the toes curling. </summary>
-    public const float BackArch = 15f, HeadBack = 13f, HeadAside = 6f, HipTilt = 7f, ThighsOpen = 3.5f, FootPoint = 14f, ToesCurl = 28f, ToesCurlMore = 18f;
+    /// <summary> At full reaction, in degrees: the hips tilting and the thighs opening. </summary>
+    public const float HipTilt = 7f, ThighsOpen = 3.5f;
 
     /// <summary> A shiver at its strongest, in degrees, how fast it goes, in turns a second, and how long it lasts, in seconds. </summary>
     public const float ShiverTwist = 0.5f, ShiverNod = 0.35f, ShiverHertz = 5f, ShiverFor = 0.8f;
+
+    /// <summary> How long a shiver takes to die away when an emote begins or the switch goes off, in seconds: never at once. </summary>
+    private const float ShiverCut = 0.15f;
 
     /// <summary> How much of the plug has to go in, with some speed, for an entry to count as deep; and how far apart two shivers are at the least, in seconds. </summary>
     private const float DeepShare = 0.8f, ShiversApart = 2.5f;
@@ -29,12 +32,6 @@ internal sealed partial class LinkEngine
 
     /// <summary> The body whose plug is in reacts by this share of what the other does. </summary>
     private const float PlugSideReacts = 0.35f;
-
-    /// <summary> The toes of IVCS feet, each of which curls a little more. </summary>
-    private static readonly string[] IvcsToes = ["oya", "hito", "naka", "kusu", "ko"];
-
-    private static readonly string[] Ankles = ["j_asi_d_l", "j_asi_d_r"], Toes = ["j_asi_e_l", "j_asi_e_r"], Shins = ["j_asi_c_l", "j_asi_c_r"], KneeBones = ["j_asi_b_l", "j_asi_b_r"];
-    private static readonly string[][] IvcsToeBones = [Array.ConvertAll(IvcsToes, toe => $"iv_asi_{toe}_a_l"), Array.ConvertAll(IvcsToes, toe => $"iv_asi_{toe}_a_r")];
 
     /// <summary> How much each body is to react next step: by how deep, and more while it moves. </summary>
     private static void WantReactions(Member member, bool on)
@@ -145,35 +142,35 @@ internal sealed partial class LinkEngine
     /// <summary> How much movement adds: still is three quarters, going in and out briskly is all of it. </summary>
     private static float Moving(float metresASecond) => 0.75f + 0.25f * DeformMath.SmoothStep(0.02f, 0.3f, metresASecond);
 
-    /// <summary> Before the plugs are worked out: each body that reacts turns its back, head, hips, thighs and feet that little, and a mouth that opens by itself drops its jaw. </summary>
+    /// <summary> Before the plugs are worked out: each body that reacts turns its hips and thighs that little, and a mouth that opens by itself drops its jaw. </summary>
     private bool WriteReactions(List<Member> members, float blendTime, float dt)
     {
         var any = false;
         foreach (var member in members)
         {
             var react = member.React;
-            react.AskedBack = react.AskedHead = react.AskedToes = 0f;
             SettleClimax(member, dt);
             var climax = ClimaxOf(member);
             var reactBy = member.Setup.Reacts ? Math.Clamp(member.Setup.ReactStrength, 0f, CharacterSetup.MaxReactStrength) * (climax.Gives ? 0.5f : 1f) : 0f;
-            var want = member.InEmote ? 0f : react.Want + ClimaxArch * climax.Level * reactBy;
+            var want = member.InEmote ? 0f : react.Want + ClimaxReacts * climax.Level * reactBy;
             var time = member.InEmote ? MathF.Max(blendTime, ReactForEmote) : want > react.Level ? ReactRise : ReactFall;
             react.Level = DeformMath.Ease(react.Level, want, ref react.LevelVelocity, dt, time);
             react.SinceShiver += dt;
             if (react.Shiver > 0f)
             {
                 react.ShiverTime += dt;
-                if (react.ShiverTime >= ShiverFor || member.InEmote || !member.Setup.Reacts)
+                if (member.InEmote || !member.Setup.Reacts)
+                    react.Shiver = MathF.Max(0f, react.Shiver - dt / ShiverCut);
+                if (react.ShiverTime >= ShiverFor || react.Shiver <= 0f)
                     react.Shiver = react.ShiverTime = 0f;
             }
 
-            react.Time = react.Level > 0f ? react.Time + dt : 0f;
             SettleFaceAndTremble(member, blendTime, dt);
 
             if (react.Level > 0.05f && !react.Noted)
             {
                 react.Noted = true;
-                Note?.Invoke(react.Touched ? $"{member.Label} reacts to being touched" : $"{member.Label} reacts to being entered{(react.Hips ? string.Empty : " (back, head and feet only)")}");
+                Note?.Invoke(react.Touched ? $"{member.Label} reacts to being touched" : $"{member.Label} reacts to being entered{(react.Hips ? string.Empty : " (not the hips)")}");
             }
             else if (react.Level <= 0f && react.Noted)
             {
@@ -187,10 +184,15 @@ internal sealed partial class LinkEngine
                 react.Face = react.FaceVelocity = react.Excite = react.ExciteVelocity = 0f;
                 react.Peak = react.PeakVelocity = react.Pleased = react.PleasedVelocity = 0f;
                 react.CumEyeShown[0] = react.CumEyeShown[1] = react.CumEyeVelocity[0] = react.CumEyeVelocity[1] = 0f;
-                if (react.Held > 1e-4f && member.Ready && member.Editor is { } own && WriteFace(member, own, BodyFrame.Of(own)))
+                var shows = react.Held > 1e-4f || member.KissFace > 1e-4f;
+                if ((shows || member.Glad > 0f) && member.Ready && member.Editor is { } own)
                 {
-                    member.GiveMoved = true;
-                    any = true;
+                    // A kiss and a hug are for everybody: the face of the one, and ears and a tail that are glad.
+                    var frame = BodyFrame.Of(own);
+                    var wrote = shows && WriteFace(member, own, frame);
+                    wrote |= member.Glad > 0f && EarsAndTail(member, own, frame, felt: false);
+                    member.GiveMoved |= wrote;
+                    any |= wrote;
                 }
 
                 continue;
@@ -210,13 +212,13 @@ internal sealed partial class LinkEngine
                 continue;
             }
 
-            var beat = ClimaxArchBeat * climax.Beat * reactBy;
+            var beat = ClimaxReactsBeat * climax.Beat * reactBy;
             var posture = react.Level > 1e-4f || react.Shiver > 0f || beat > 1e-4f;
             var jaw = false;
             foreach (var socket in member.Sockets)
                 jaw |= socket.Setup.Template == PartTemplates.Mouth && (socket.Enter.Open * socket.Enter.DriveMix * socket.Weight > 1e-4f || MouthShows(socket) > 1e-4f);
-            var face = react.Face > 1e-4f || react.Peak > 1e-4f || react.Pleased > 1e-4f || react.Held > 1e-4f || CumEyesShow(member);
-            var tender = AutoReactions && member.Setup.Reacts && !member.InEmote && (member.EarsFelt > 0f || member.TailFelt > 0f);
+            var face = react.Face > 1e-4f || react.Peak > 1e-4f || react.Pleased > 1e-4f || react.Held > 1e-4f || member.KissFace > 1e-4f || CumEyesShow(member);
+            var tender = AutoReactions && member.Setup.Reacts && !member.InEmote && (member.EarsFelt > 0f || member.TailFelt > 0f || member.Glad > 0f);
             var tremble = react.Excite > 1e-4f;
             var push = climax.Gives && (climax.Press > 1e-4f || climax.Beat > 1e-4f || climax.Rock > 1e-5f);
             var breath = climax.Breath > 1e-4f;
@@ -241,22 +243,13 @@ internal sealed partial class LinkEngine
         return any;
     }
 
+    /// <summary> The hips tilt to meet what is in and the thighs open a little; a shiver shakes the upper back. </summary>
     private static bool Posture(Member member, PoseEditor editor, in BodyFrame body, float dt, float more = 0f)
     {
         var react = member.React;
         var level = react.Level + more;
         const float rad = DeformMath.RadiansPerDegree;
         var moved = false;
-
-        for (var side = 0; side < Sides.Length; side++)
-        {
-            var foot = FootSide(editor, side, body.Side);
-            moved |= TurnBone(editor, Ankles[side], foot, FootPoint * rad * level);
-            moved |= TurnBone(editor, Toes[side], foot, ToesCurl * rad * level);
-            react.AskedToes = ToesCurl * level;
-            foreach (var toe in IvcsToeBones[side])
-                moved |= TurnBone(editor, toe, foot, ToesCurlMore * rad * level);
-        }
 
         react.HipShare = DeformMath.Ease(react.HipShare, react.Hips ? 1f : 0f, ref react.HipVelocity, dt, 0.4f);
         var hips = level * react.HipShare;
@@ -275,49 +268,18 @@ internal sealed partial class LinkEngine
         react.Tilt = DeformMath.Ease(react.Tilt, tilt, ref react.TiltVelocity, dt, 0.4f);
         moved |= TiltHips(editor, body.Side, HipTilt * rad * hips * react.Tilt);
 
-        var spine = editor.Find("j_sebo_b").Valid ? "j_sebo_b" : "j_sebo_a";
-        moved |= TurnBone(editor, spine, body.Side, -BackArch * rad * level);
-        react.AskedBack = BackArch * level;
         if (react.Shiver > 0f)
         {
             var t = react.ShiverTime;
             var shake = react.Shiver * DeformMath.SmoothStep(0f, 0.12f, t) * (1f - DeformMath.SmoothStep(0.25f, ShiverFor, t));
             var phase = 2f * MathF.PI * ShiverHertz * t;
+            var spine = editor.Find("j_sebo_b").Valid ? "j_sebo_b" : "j_sebo_a";
             var upper = editor.Find("j_sebo_c").Valid ? "j_sebo_c" : spine;
             moved |= TurnBone(editor, upper, body.Up, ShiverTwist * rad * shake * MathF.Sin(phase));
             moved |= TurnBone(editor, upper, body.Side, ShiverNod * rad * shake * MathF.Sin(phase * 1.3f + 1f));
         }
 
-        var aside = HeadSideOf(member) * HeadAside * rad * level * (0.75f + 0.25f * MathF.Sin(react.Time * 0.9f));
-        moved |= TurnBone(editor, "j_kubi", body.Side, -HeadBack * rad * level);
-        moved |= TurnBone(editor, "j_kubi", body.Front, aside);
-        var head = Quaternion.CreateFromAxisAngle(body.Front, aside) * Quaternion.CreateFromAxisAngle(body.Side, -HeadBack * rad * level);
-        react.AskedHead = 2f * MathF.Acos(Math.Clamp(MathF.Abs(head.W), 0f, 1f)) / rad;
         return moved;
-    }
-
-    /// <summary> Which side a body's head goes to: told by its name, so it is the same on every screen. </summary>
-    private static float HeadSideOf(Member member)
-    {
-        var sum = 0;
-        foreach (var c in member.Label ?? string.Empty)
-            sum += c;
-        return (sum & 1) == 0 ? 1f : -1f;
-    }
-
-    /// <summary> Across the foot, to the body's left: square to the shin and the way the toes point. </summary>
-    private static Vector3 FootSide(PoseEditor editor, int side, Vector3 fallback)
-    {
-        if (!BodyFrame.At(editor, Ankles[side], out var ankle) || !BodyFrame.At(editor, Toes[side], out var toes)
-            || !(BodyFrame.At(editor, Shins[side], out var knee) || BodyFrame.At(editor, KneeBones[side], out knee)))
-            return fallback;
-
-        var across = Vector3.Cross(knee - ankle, toes - ankle);
-        if (across.LengthSquared() < 1e-10f)
-            return fallback;
-
-        across = Vector3.Normalize(across);
-        return Vector3.Dot(across, fallback) < 0f ? -across : across;
     }
 
     /// <summary> Turns a bone and everything on it about the bone itself. </summary>

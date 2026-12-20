@@ -15,16 +15,52 @@ internal static class Ui
 
     private static IDisposable? IconFont() => Theme.PushIconFont?.Invoke();
 
+    /// <summary> Two icons of Entwine's own, drawn by hand: a peg for what goes into others, a ring for what takes them in. No glyph of the icon font has these numbers. </summary>
+    internal const FontAwesomeIcon Peg = (FontAwesomeIcon)0xE0F1, Ring = (FontAwesomeIcon)0xE0F2;
+
+    private static readonly string OwnSizeGlyph = FontAwesomeIcon.DotCircle.ToIconString();
+
     private static Vector2 IconSize(FontAwesomeIcon icon)
     {
         using var font = IconFont();
-        return ImGui.CalcTextSize(icon.ToIconString());
+        return ImGui.CalcTextSize(icon is Peg or Ring ? OwnSizeGlyph : icon.ToIconString());
+    }
+
+    /// <summary> Draws the peg or the ring on a field 24 wide with its middle on a point; <paramref name="side"/> is how large that field is on screen. </summary>
+    private static void OwnIcon(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, float side, uint colour)
+    {
+        // A little over a line high, so they are as large as the font's own icons beside them.
+        side *= 1.3f;
+        var unit = side / 24f;
+        var from = new Vector2(MathF.Round(centre.X - side * 0.5f), MathF.Round(centre.Y - side * 0.5f));
+        Vector2 At(float x, float y) => from + new Vector2(x, y) * unit;
+        if (icon == Ring)
+        {
+            list.AddCircle(At(12f, 12f), 7.8f * unit, colour, 0, MathF.Max(1.5f, 3.4f * unit));
+            list.AddCircleFilled(At(12f, 12f), MathF.Max(1f, 1.9f * unit), colour);
+            return;
+        }
+
+        // Its foot, its shaft and its rounded head, pointing right. The three meet on whole pixels and do not overlap: a faint colour would show it.
+        var (foot, head) = (MathF.Round(At(4.8f, 0f).X), MathF.Round(At(15.5f, 0f).X));
+        list.AddRectFilled(At(2f, 5.5f), new Vector2(foot, At(0f, 18.5f).Y), colour, 1.4f * unit, ImDrawFlags.RoundCornersLeft);
+        list.AddRectFilled(new Vector2(foot, MathF.Round(At(0f, 9f).Y)), new Vector2(head, MathF.Round(At(0f, 15f).Y)), colour);
+        list.PathLineTo(new Vector2(head, At(0f, 7.2f).Y));
+        list.PathArcTo(new Vector2(head + 1.5f * unit, At(0f, 12f).Y), 4.8f * unit, -MathF.PI * 0.5f, MathF.PI * 0.5f);
+        list.PathLineTo(new Vector2(head, At(0f, 16.8f).Y));
+        list.PathFillConvex(colour);
     }
 
     /// <summary> Draws an icon with its middle on a point, <paramref name="times"/> its usual size. </summary>
     public static void IconAt(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour, float times)
     {
         using var font = IconFont();
+        if (icon is Peg or Ring)
+        {
+            OwnIcon(list, icon, centre, ImGui.CalcTextSize(OwnSizeGlyph).Y * times, colour);
+            return;
+        }
+
         var glyph = icon.ToIconString();
         var size = ImGui.CalcTextSize(glyph) * times;
         list.AddText(ImGui.GetFont(), ImGui.GetFontSize() * times, new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
@@ -46,6 +82,13 @@ internal static class Ui
     public static Vector2 IconAt(ImDrawListPtr list, FontAwesomeIcon icon, Vector2 centre, uint colour)
     {
         using var font = IconFont();
+        if (icon is Peg or Ring)
+        {
+            var own = ImGui.CalcTextSize(OwnSizeGlyph);
+            OwnIcon(list, icon, centre, own.Y, colour);
+            return own;
+        }
+
         var glyph = icon.ToIconString();
         var size = ImGui.CalcTextSize(glyph);
         list.AddText(new Vector2(MathF.Round(centre.X - size.X * 0.5f), MathF.Round(centre.Y - size.Y * 0.5f)), colour, glyph);
@@ -81,6 +124,64 @@ internal static class Ui
         return clicked;
     }
 
+    // Discord's mark on a field 127 wide and 96 high, as pieces that each bulge outward and lie over each other: the body, two ears, two legs.
+    private static readonly Vector2[][] DiscordPieces =
+    [
+        [new(19.39f, 8.09f), new(49f, 6.83f), new(78.14f, 6.83f), new(107.75f, 8.09f), new(118.01f, 26.4f), new(124.24f, 44.51f), new(126.94f, 62.44f), new(126.6f, 80.21f),
+            new(87.54f, 85.25f), new(39.6f, 85.25f), new(0.54f, 80.21f), new(0.2f, 62.44f), new(2.9f, 44.51f), new(9.13f, 26.4f)],
+        [new(19.39f, 8.09f), new(45.64f, 0f), new(49f, 6.83f), new(49f, 20f), new(16f, 20f)],
+        [new(107.75f, 8.09f), new(111.14f, 20f), new(78.14f, 20f), new(78.14f, 6.83f), new(81.5f, 0f)],
+        [new(1f, 70f), new(39.6f, 70f), new(39.6f, 85.25f), new(32.71f, 96.36f), new(0.54f, 80.21f)],
+        [new(126.14f, 70f), new(126.6f, 80.21f), new(94.43f, 96.36f), new(87.54f, 85.25f), new(87.54f, 70f)],
+    ];
+
+    private static readonly Vector2[] DiscordPoints = new Vector2[16];
+
+    /// <summary> A square button with Discord's mark, drawn by hand: the game's icon font has no brands. <paramref name="behind"/> is what it lies on. </summary>
+    public static bool DiscordButton(string id, string tooltip, Vector4 behind)
+    {
+        var side = ImGui.GetFrameHeight();
+        var min = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton(id, new Vector2(side, side));
+        var hovered = ImGui.IsItemHovered();
+        var held = ImGui.IsItemActive();
+
+        var list = ImGui.GetWindowDrawList();
+        var under = behind with { W = 1f };
+        if (hovered || held)
+        {
+            var fill = held ? Theme.RaisedHover : Theme.Raised;
+            list.AddRectFilled(min, min + new Vector2(side, side), Theme.U32(fill), 6f * S);
+            under = Vector4.Lerp(under, fill with { W = 1f }, fill.W);
+        }
+
+        // The mark, then its two eyes in the colour under it.
+        var unit = side * 0.66f / 127.14f;
+        var from = min + new Vector2(side - 127.14f * unit, side - 96.36f * unit) * 0.5f;
+        var ink = Theme.U32((hovered ? Theme.Text : Theme.Muted) with { W = 1f });
+        foreach (var piece in DiscordPieces)
+        {
+            for (var i = 0; i < piece.Length; i++)
+                DiscordPoints[i] = from + piece[i] * unit;
+            list.AddConvexPolyFilled(ref DiscordPoints[0], piece.Length, ink);
+        }
+
+        foreach (var eye in (ReadOnlySpan<float>)[42.45f, 84.69f])
+        {
+            for (var i = 0; i < 12; i++)
+            {
+                var (sin, cos) = MathF.SinCos(MathF.Tau * i / 12f);
+                DiscordPoints[i] = from + new Vector2(eye + cos * 11.45f, 52.97f + sin * 12.72f) * unit;
+            }
+
+            list.AddConvexPolyFilled(ref DiscordPoints[0], 12, Theme.U32(under));
+        }
+
+        if (ImGui.IsItemHovered())
+            Tooltip(tooltip);
+        return clicked;
+    }
+
     /// <summary> A button with an optional icon in front of its words. </summary>
     public static bool Button(string label, FontAwesomeIcon? icon = null, bool primary = false, float width = 0f, string? tooltip = null)
     {
@@ -95,6 +196,8 @@ internal static class Ui
         var clicked = ImGui.InvisibleButton(label, size);
         var hovered = ImGui.IsItemHovered();
         var held = ImGui.IsItemActive();
+        if (tooltip != null)
+            Search.Named(shown, tooltip);
 
         var fill = primary
             ? (held ? Theme.PinkDeep : hovered ? Theme.Pink : Vector4.Lerp(Theme.PinkDeep, Theme.Pink, 0.35f))
@@ -144,6 +247,8 @@ internal static class Ui
         var min = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton(label, size);
         var hovered = ImGui.IsItemHovered();
+        if (tooltip != null)
+            Search.Named(shown, tooltip);
 
         var list = ImGui.GetWindowDrawList();
         var rounding = size.Y * 0.5f;
@@ -203,6 +308,7 @@ internal static class Ui
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(Visible(label));
+        Search.Named(Visible(label), help);
         if (ImGui.IsItemClicked())
         {
             on = !on;
@@ -224,6 +330,7 @@ internal static class Ui
         if (ImGui.SliderFloat(label, ref v, min, max, format) && !float.IsNaN(v))
             set(Math.Clamp(v, min, max));
         var finished = ImGui.IsItemDeactivatedAfterEdit();
+        Search.Named(Visible(label), help);
         if (RightClickResets(ref v, Math.Clamp(reset, min, max), format))
         {
             set(v);
@@ -359,7 +466,11 @@ internal static class Ui
     }
 
     /// <summary> The small title at the top of a card of settings: what its rows are about. </summary>
-    public static void Section(string title) => ImGui.TextColored(Theme.Faint, title);
+    public static void Section(string title)
+    {
+        ImGui.TextColored(Theme.Faint, title);
+        Search.Named(title, title: true);
+    }
 
     /// <summary> A card's title: an icon in pink, the words, and what the card is about behind a small sign. </summary>
     public static void CardTitle(FontAwesomeIcon icon, string title, string help = "")
@@ -368,6 +479,7 @@ internal static class Ui
         ImGui.SameLine(0f, 7f * S);
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(title);
+        Search.Named(title, help, title: true);
         if (help.Length > 0)
             Help(help);
     }
@@ -387,6 +499,7 @@ internal static class Ui
         Icon(icon, Theme.Pink, framed: false);
         ImGui.SameLine(0f, 7f * S);
         ImGui.TextUnformatted(title);
+        Search.Named(title, title: true);
     }
 
     /// <summary> The part of a label that is shown: ImGui hides everything after "##". </summary>
@@ -425,7 +538,10 @@ internal static class Ui
         return shown;
     }
 
-    private readonly record struct OpenCard(uint Key, bool Drawn, Vector4? Accent, float PadBottom, Vector2 SeenMin, Vector2 SeenMax, string? Mark);
+    private readonly record struct OpenCard(uint Key, bool Drawn, Vector4? Accent, float PadBottom, Vector2 SeenMin, Vector2 SeenMax, string? Mark, string Id);
+
+    /// <summary> The name of the card being drawn, as given to <see cref="BeginCard"/>; empty outside one. </summary>
+    internal static string CardId => Cards.Count > 0 ? Cards.Peek().Id : string.Empty;
 
     private static readonly Dictionary<uint, float> CardHeights = new();
     private static readonly Stack<OpenCard> Cards = new();
@@ -441,14 +557,18 @@ internal static class Ui
         var seenMin = outside.GetClipRectMin();
         var seenMax = outside.GetClipRectMax();
 
+        // A search result in this card: the page comes to it, also while the card is out of view and draws nothing.
+        if (Search.ScrollsTo(id))
+            ImGui.SetScrollFromPosY(ImGui.GetCursorScreenPos().Y - ImGui.GetWindowPos().Y, 0.15f);
+
         ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.Card);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, pad);
         ImGui.PushStyleVar(ImGuiStyleVar.ChildBorderSize, 1f);
-        var drawn = ImGui.BeginChild(id, new Vector2(0f, height), true, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+        var drawn = ImGui.BeginChild(id, new Vector2(0f, height), true, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse) && !CardsOutOfView;
         ImGui.PopStyleVar(2);
         ImGui.PopStyleColor();
 
-        Cards.Push(new OpenCard(key, drawn, accent, pad.Y, seenMin, seenMax, mark));
+        Cards.Push(new OpenCard(key, drawn, accent, pad.Y, seenMin, seenMax, mark, id));
         return drawn;
     }
 
@@ -478,7 +598,9 @@ internal static class Ui
             }
         }
 
+        var (cardMin, cardSize) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
         ImGui.EndChild();
+        Search.CardDone(card.Id, card.Drawn, cardMin, cardMin + cardSize);
     }
 
     /// <summary> One setting on a row: its name on the left, what it does behind a small sign, a switch at the right edge. </summary>
@@ -599,6 +721,19 @@ internal static class Ui
         return changed;
     }
 
+    /// <summary> For the preview's checks only: every card says it is out of view, as when scrolled away. A page must stay as long as it was. </summary>
+    internal static bool CardsOutOfView { get; set; }
+
+    /// <summary> For the preview's checks only: while not null, where each scrolling page is, how far it can go, and how long it is. </summary>
+    internal static Dictionary<string, (float At, float Most, float Length)>? PagesSeen { get; set; }
+
+    /// <summary> Called at the end of a scrolling page, for <see cref="PagesSeen"/>. </summary>
+    internal static void SeePage(string name)
+    {
+        if (PagesSeen != null)
+            PagesSeen[name] = (ImGui.GetScrollY(), ImGui.GetScrollMaxY(), ImGui.GetCursorPosY());
+    }
+
     /// <summary> For the preview's checks only: while not null, every setting row drawn adds its name here, with the list it chooses from when it has one. </summary>
     internal static List<(string Label, string[]? Choices)>? RowsSeen { get; set; }
 
@@ -613,6 +748,7 @@ internal static class Ui
         ImGui.PushTextWrapPos(start.X + MathF.Max(room, 60f * S));
         ImGui.TextUnformatted(label);
         ImGui.PopTextWrapPos();
+        Search.Named(label, description, row: true);
         if (description.Length > 0)
         {
             if (ImGui.IsItemHovered())
@@ -653,6 +789,8 @@ internal static class Ui
     /// <summary> A small "More" line in a card (or <paramref name="label"/>) that opens the rows few people need; true while open. Click it again to close. </summary>
     public static bool More(string id, ref bool open, string label = "More")
     {
+        if (Search.Opens())
+            open = true;
         ImGui.PushID(id);
         var min = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
@@ -673,6 +811,50 @@ internal static class Ui
         list.AddText(new Vector2(min.X + 20f * S, middle - size.Y * 0.5f), colour, text);
         ImGui.PopID();
         return shown;
+    }
+
+    /// <summary> The rows a page of a long list shows, with the page kept within what there is. </summary>
+    public static (int From, int To) PageOf(ref int page, int count, int perPage)
+    {
+        var pages = Math.Max(1, (count + perPage - 1) / perPage);
+        page = Math.Clamp(page, 0, pages - 1);
+        var from = page * perPage;
+        return (from, Math.Min(from + perPage, count));
+    }
+
+    private static readonly Dictionary<(int From, int To, int Count), string> PagerWords = new();
+
+    /// <summary> For the preview's checks only: the words the page turner drew last. </summary>
+    internal static string PagerSeen { get; set; } = string.Empty;
+
+    /// <summary> The page turner under a long list: back, which rows of how many, and on. </summary>
+    public static void Pager(ref int page, int count, int perPage)
+    {
+        var (from, to) = PageOf(ref page, count, perPage);
+        if (!PagerWords.TryGetValue((from, to, count), out var words))
+        {
+            if (PagerWords.Count > 256)
+                PagerWords.Clear();
+            PagerWords[(from, to, count)] = words = $"{from + 1} to {to} of {count}";
+        }
+
+        PagerSeen = words;
+        var side = ImGui.GetFrameHeight();
+        var gap = 8f * S;
+        var wide = side * 2f + gap * 2f + ImGui.CalcTextSize(words).X;
+        ImGui.SetCursorPosX(MathF.Max(ImGui.GetCursorPosX(), ImGui.GetContentRegionMax().X - wide));
+        ImGui.BeginDisabled(from <= 0);
+        if (IconButton("##back", FontAwesomeIcon.ChevronLeft, "The page before."))
+            page--;
+        ImGui.EndDisabled();
+        ImGui.SameLine(0f, gap);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, words);
+        ImGui.SameLine(0f, gap);
+        ImGui.BeginDisabled(to >= count);
+        if (IconButton("##on", FontAwesomeIcon.ChevronRight, "The next page."))
+            page++;
+        ImGui.EndDisabled();
     }
 
     /// <summary> A thin line between rows inside a card. </summary>
@@ -814,6 +996,7 @@ internal static class Ui
             ImGui.SetCursorScreenPos(new Vector2(from, min.Y));
             if (ImGui.InvisibleButton(labels[i], new Vector2(wide[i], height)) && i != locked)
                 selected = i;
+            Search.Named(labels[i]);
             if (ImGui.IsItemHovered())
             {
                 if (i != locked)
@@ -984,6 +1167,122 @@ internal static class Ui
         if (tooltip != null && anyHovered)
             Tooltip(tooltip);
         return selected;
+    }
+
+    /// <summary> Tiles side by side across the room there is: where the first begins and how large each is. </summary>
+    public readonly record struct TileRow(Vector2 Min, Vector2 Size, float Gap, bool Side = false)
+    {
+        public Vector2 At(int place) => new(MathF.Round(Min.X + place * (Size.X + Gap)), Min.Y);
+    }
+
+    /// <summary> Room for this many tiles side by side: low ones with the icon beside the name, or with <paramref name="side"/> small ones
+    /// with the icon at the left and the words under the name. </summary>
+    public static TileRow BeginTiles(int count, bool side = false)
+    {
+        var gap = (side ? 6f : 8f) * S;
+        var height = side ? ImGui.GetTextLineHeight() * 2f + 12f * S : ImGui.GetFrameHeight() + 6f * S;
+        return new TileRow(ImGui.GetCursorScreenPos(), new Vector2((ImGui.GetContentRegionAvail().X - gap * (count - 1)) / count, height), gap, side);
+    }
+
+    /// <summary> Goes on below a row of tiles. </summary>
+    public static void EndTiles(in TileRow row)
+    {
+        ImGui.SetCursorScreenPos(row.Min);
+        ImGui.Dummy(new Vector2(ImGui.GetContentRegionAvail().X, row.Size.Y));
+    }
+
+    /// <summary> One bar across the room there is, for a row of which a single one is picked: unlike tiles its parts are joined, so it reads as one choice. </summary>
+    public static TileRow BeginChoice(int count)
+    {
+        var min = ImGui.GetCursorScreenPos();
+        var size = new Vector2(ImGui.GetContentRegionAvail().X, MathF.Round(ImGui.GetFrameHeight() + 4f * S));
+        var list = ImGui.GetWindowDrawList();
+        list.AddRectFilled(min, min + size, Theme.U32(Theme.Window), size.Y * 0.5f);
+        list.AddRect(min, min + size, Theme.U32(Theme.Line), size.Y * 0.5f, ImDrawFlags.None, S);
+        return new TileRow(min, new Vector2((size.X - 2f * PillInset * S) / count, size.Y), 0f);
+    }
+
+    /// <summary> Where a part of a choice bar begins: the parts lie inside the bar's edge. </summary>
+    public static Vector2 ChoiceAt(in TileRow row, int place) => row.At(place) + new Vector2(PillInset * S, 0f);
+
+    /// <summary> One part of a choice bar: its icon and name, lit in its colour when it is the picked one; true when clicked. End the bar with <see cref="EndTiles"/>. </summary>
+    public static bool Choice(in TileRow row, int place, FontAwesomeIcon icon, string name, int picked, Vector4 colour)
+    {
+        var inset = PillInset * S;
+        var from = ChoiceAt(row, place);
+        ImGui.SetCursorScreenPos(from);
+        var clicked = ImGui.InvisibleButton(name, row.Size);
+        var hovered = ImGui.IsItemHovered();
+        Search.Named(name);
+        if (hovered)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+
+        var list = ImGui.GetWindowDrawList();
+        var on = place == picked;
+        var partMin = new Vector2(from.X + S, from.Y + inset);
+        var partMax = new Vector2(from.X + row.Size.X - S, from.Y + row.Size.Y - inset);
+        var rounding = (partMax.Y - partMin.Y) * 0.5f;
+        if (on)
+        {
+            list.AddRectFilled(partMin, partMax, Theme.U32(colour, hovered ? 0.42f : 0.3f), rounding);
+            list.AddRect(partMin, partMax, Theme.U32(colour, 0.75f), rounding, ImDrawFlags.None, S);
+            Glow(list, partMin, partMax, rounding, colour, 0.4f, 2);
+        }
+        else if (hovered)
+        {
+            list.AddRectFilled(partMin, partMax, Theme.U32(Theme.RaisedHover), rounding);
+        }
+
+        // A thin line between two that are both off: a lit one stands out by itself.
+        if (place > 0 && !on && place - 1 != picked)
+            list.AddLine(new Vector2(from.X, partMin.Y + 4f * S), new Vector2(from.X, partMax.Y - 4f * S), Theme.U32(Theme.Line), S);
+
+        var iconWidth = IconSize(icon).X + 7f * S;
+        var left = from.X + (row.Size.X - iconWidth - ImGui.CalcTextSize(name).X) * 0.5f;
+        IconAt(list, icon, new Vector2(left + (iconWidth - 7f * S) * 0.5f, from.Y + row.Size.Y * 0.5f), Theme.U32(on ? colour : hovered ? Theme.Muted : Theme.Faint));
+        list.AddText(new Vector2(MathF.Round(left + iconWidth), MathF.Round(from.Y + (row.Size.Y - ImGui.GetTextLineHeight()) * 0.5f)), Theme.U32(on || hovered ? Theme.Text : Theme.Muted), name);
+        return clicked;
+    }
+
+    /// <summary> One tile: an icon and a name, on a small one a few words under it, lit in its colour while on; true when clicked.
+    /// <paramref name="keep"/> is room kept free at the right of a small tile, for a button that lies on it. </summary>
+    public static bool Tile(in TileRow row, int place, FontAwesomeIcon icon, string name, string words, bool on, Vector4 colour, Vector4? wordsColour = null, float keep = 0f)
+    {
+        var (from, size) = (row.At(place), row.Size);
+        ImGui.SetCursorScreenPos(from);
+        var clicked = ImGui.InvisibleButton(name, size);
+        var hovered = ImGui.IsItemHovered();
+        if (hovered)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+
+        var list = ImGui.GetWindowDrawList();
+        var rounding = 9f * S;
+        list.AddRectFilled(from, from + size, Theme.U32(on ? Vector4.Lerp(Theme.Card, colour, 0.2f) : hovered ? Theme.Raised : Theme.Window), rounding);
+        list.AddRect(from, from + size, Theme.U32(on ? colour : hovered ? Theme.Muted : Theme.Line), rounding, ImDrawFlags.None, (on ? 1.6f : 1f) * S);
+        if (on)
+            Glow(list, from, from + size, rounding, colour, 0.7f, 3);
+
+        var iconInk = Theme.U32(on ? colour : hovered ? Theme.Muted : Theme.Faint);
+        var nameInk = Theme.U32(on || hovered ? Theme.Text : Theme.Muted);
+        var line = ImGui.GetTextLineHeight();
+        if (row.Side)
+        {
+            var iconRoom = 20f * S;
+            var textLeft = MathF.Round(from.X + 9f * S + iconRoom + 6f * S);
+            var textTop = MathF.Round(from.Y + (size.Y - line * 2f - 1f * S) * 0.5f);
+            IconAt(list, icon, new Vector2(from.X + 9f * S + iconRoom * 0.5f, from.Y + size.Y * 0.5f), iconInk, 1.1f);
+            list.PushClipRect(new Vector2(textLeft, from.Y), new Vector2(from.X + size.X - 5f * S - keep, from.Y + size.Y), true);
+            list.AddText(new Vector2(textLeft, textTop), nameInk, name);
+            list.AddText(new Vector2(textLeft, textTop + line + 1f * S), Theme.U32(wordsColour ?? (on ? Theme.Muted : Theme.Faint)), words);
+            list.PopClipRect();
+            return clicked;
+        }
+
+        var iconWidth = IconSize(icon).X + 7f * S;
+        var left = from.X + (size.X - iconWidth - ImGui.CalcTextSize(name).X) * 0.5f;
+        IconAt(list, icon, new Vector2(left + (iconWidth - 7f * S) * 0.5f, from.Y + size.Y * 0.5f), iconInk);
+        list.AddText(new Vector2(MathF.Round(left + iconWidth), MathF.Round(from.Y + (size.Y - line) * 0.5f)), nameInk, name);
+        return clicked;
     }
 
     /// <summary> How high <see cref="NavItem"/> is; <paramref name="tight"/> for a list that is short of room. </summary>

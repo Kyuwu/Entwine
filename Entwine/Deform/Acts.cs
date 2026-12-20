@@ -46,7 +46,8 @@ internal sealed class ActAsk
     /// <summary> For a pet: how many times the palm goes across, there and back counting as two. 1 is a short pat; 0 is as many as a pet usually has. </summary>
     public int Strokes;
 
-    /// <summary> How far a hold pulls the skin, in metres, in the target's own directions (its left, up and front). </summary>
+    /// <summary> A hold: how far it pulls the skin, in metres, in the target's own directions. A pet tells its rhythm and feel here instead
+    /// (<see cref="LinkEngine.RhythmSaid"/>), a hold on a penis how it goes on by itself (<see cref="HoldRhythm.Said"/>). </summary>
     public Vector3 Pull;
 
     /// <summary> How long ago whoever asks last said so, in seconds. </summary>

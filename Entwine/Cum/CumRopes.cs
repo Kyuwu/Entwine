@@ -41,6 +41,9 @@ internal sealed partial class CumSim
         Drip,
         Pull,
         Stream,
+
+        /// <summary> Drool: laid on skin point by point by the bead running down it (see CumDrool). </summary>
+        Drool,
     }
 
     private enum PointState : byte
@@ -91,6 +94,13 @@ internal sealed partial class CumSim
         public ulong Giver;
         public float Hold;
         public bool Torn;
+
+        /// <summary> A mouth's string (off the chin, to the tip): thin, with a small bead. </summary>
+        public bool Fine;
+
+        /// <summary> Drool: the bead that lays it. A drip: the bead of drool it hangs from. As its number + 1 and when it landed; 0 for none. </summary>
+        public int Head;
+        public double HeadLanded;
     }
 
     private struct RopePoint
@@ -318,10 +328,11 @@ internal sealed partial class CumSim
     private void StepSources()
     {
         FollowTips();
+        FollowOpenings();
         for (var r = 0; r < ropes.Length; r++)
         {
             ref var rope = ref ropes[r];
-            if (!rope.On)
+            if (!rope.On || rope.Kind == RopeKind.Drool)
                 continue;
 
             var b = BodyIndex(rope.Owner);
@@ -338,6 +349,17 @@ internal sealed partial class CumSim
             {
                 if (world.TipOf(b, out var tip, out var way) && float.IsFinite(tip.X + tip.Y + tip.Z))
                     (rope.From, rope.Way) = (tip, rope.Kind == RopeKind.Shot ? rope.Way : way);
+            }
+            else if (rope.Head > 0)
+            {
+                // Hanging from a bead of drool: it goes with the bead, and falls once that is gone.
+                if (!DroolHolds(in rope, out var held))
+                {
+                    LetDripFall(r);
+                    continue;
+                }
+
+                rope.From = held;
             }
             else if (world.OpeningOf(b, rope.Socket, out var opening))
             {
@@ -359,7 +381,7 @@ internal sealed partial class CumSim
     {
         ref var rope = ref ropes[r];
         ref var end = ref points[r * RopePoints + rope.Count - 1];
-        var k = StartDrop(rope.Owner, rope.Look, rope.Stays, end.At, (end.At - end.Prev) / lastStep, MathF.Max(rope.Bead * 1.3f, 0.0012f), 0f, true);
+        var k = StartDrop(rope.Owner, rope.Look, rope.Stays, end.At, (end.At - end.Prev) / lastStep, MathF.Max(rope.Bead * 1.3f * (rope.Fine ? FineString : 1f), 0.0012f), 0f, true);
         if (k >= 0)
             blobs[k].Clear = true;
         EndRope(r);
@@ -1062,6 +1084,7 @@ internal sealed partial class CumSim
         var first = r * RopePoints;
         rope.Spacing += rope.Grow * dt;
         rope.Bead += 0.0005f * dt;
+        var fine = rope.Fine ? FineString : 1f;
 
         // A sticky string, thickest where it leaves and at the bead, thinning as it draws out.
         var draw = Math.Clamp(rope.Spacing * (rope.Count - 1) / MathF.Max(rope.SnapAt, 1e-3f), 0f, 1f);
@@ -1069,14 +1092,14 @@ internal sealed partial class CumSim
         {
             var t = i / (float)(rope.Count - 1);
             var neck = 1f - 0.35f * draw * MathF.Sin(MathF.PI * t);
-            points[first + i].Radius = 0.0016f * rope.Thick * neck * (1.4f - 0.4f * t) + (i == rope.Count - 1 ? rope.Bead : 0f);
+            points[first + i].Radius = (0.0016f * rope.Thick * neck * (1.4f - 0.4f * t) + (i == rope.Count - 1 ? rope.Bead : 0f)) * fine;
         }
 
         if (rope.Spacing * (rope.Count - 1) < rope.SnapAt)
             return;
 
         ref var end = ref points[first + rope.Count - 1];
-        var k = StartDrop(rope.Owner, rope.Look, rope.Stays, end.At, (end.At - end.Prev) / lastStep, rope.Bead * 1.3f, 0f, true);
+        var k = StartDrop(rope.Owner, rope.Look, rope.Stays, end.At, (end.At - end.Prev) / lastStep, rope.Bead * 1.3f * fine, 0f, true);
         if (k >= 0)
             (blobs[k].Launch, blobs[k].ClearAfter) = (rope.From, OpeningClear);
         rope.Snaps++;
@@ -1098,7 +1121,7 @@ internal sealed partial class CumSim
         ref var rope = ref ropes[r];
         var first = r * RopePoints;
         var after = (float)(Now - rope.Born);
-        var start = PullRadius * rope.Thick;
+        var start = PullRadius * rope.Thick * (rope.Fine ? FineString : 1f);
         if (rope.Torn)
         {
             HangTorn(r, after, dt);
@@ -1187,7 +1210,7 @@ internal sealed partial class CumSim
         var first = r * RopePoints;
         rope.Spacing = MathF.Max(PullDroop, rope.Spacing - PullRecoil * dt);
         for (var i = 0; i < rope.Count; i++)
-            points[first + i].Radius = PullRadius * rope.Thick * (1f - 0.45f * i / (rope.Count - 1));
+            points[first + i].Radius = PullRadius * rope.Thick * (rope.Fine ? FineString : 1f) * (1f - 0.45f * i / (rope.Count - 1));
 
         if (after < rope.Hold + PullHangs)
             return;
@@ -1207,7 +1230,8 @@ internal sealed partial class CumSim
 
         var side = Across(opening.Out);
         for (var k = 0; k < 2; k++)
-            SplatOn(b, body, look, stays, opening.At + side * random.Range(-0.012f, 0.012f) - Vector3.UnitY * random.Range(0f, 0.01f), opening.Out, PullRadius * thick * 1.4f, socket, opening);
+            SplatOn(b, body, look, stays, opening.At + side * random.Range(-0.012f, 0.012f) - Vector3.UnitY * random.Range(0f, 0.01f), opening.Out,
+                (socket == Mouth ? LipSplat : PullRadius * 1.4f) * thick, socket, opening);
     }
 
     // ---- drawing ------------------------------------------------------------------------------------------------------------------------------------------
@@ -1221,6 +1245,10 @@ internal sealed partial class CumSim
         while (m < rope.Count && points[first + m].State != PointState.Waiting)
             m++;
         if (m < 2)
+            return;
+
+        // Drool that has not run yet is only its bead.
+        if (rope.Kind == RopeKind.Drool && Vector3.DistanceSquared(points[first].At, points[first + m - 1].At) < 1e-6f)
             return;
 
         var tubes = rope.Tube1 >= 0 ? 2 : 1;

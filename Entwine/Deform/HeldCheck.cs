@@ -10,7 +10,7 @@ internal sealed partial class LinkEngine
     private const float HeldCheckEvery = 1f, HeldNoteEvery = 2f, HeldRefreshEvery = 30f;
 
     /// <summary> A change of the amount asked worth a refresher: this share of what was said last, and at least this much (centimetres, or degrees). </summary>
-    private const float HeldChange = 0.25f, HeldChangeOpen = 0.2f, HeldChangeTurn = 1f;
+    private const float HeldChange = 0.25f, HeldChangeOpen = 0.2f;
 
     /// <summary> A change of how much of it is held that is worth a line at once (after <see cref="HeldNoteEvery"/>). </summary>
     private const float HeldShareChange = 0.1f;
@@ -18,7 +18,7 @@ internal sealed partial class LinkEngine
     /// <summary> Held less than this share of what was asked: something put it back. </summary>
     private const float HeldShare = 0.85f;
 
-    /// <summary> At the end of a step: measures what the bones hold of the opening and the reactions, and tells the log now and then. </summary>
+    /// <summary> At the end of a step: measures what the bones hold of the opening, and tells the log now and then. </summary>
     private void CheckHeld(List<Member> members)
     {
         foreach (var member in members)
@@ -43,24 +43,6 @@ internal sealed partial class LinkEngine
                 e.HeldOut = HeldApart(editor, sides.Left, sides.Right, e.AskedAcross);
                 NoteHeldOpening(socket, sides);
             }
-
-            var react = member.React;
-            if (react.AskedBack <= 0f && react.AskedToes <= 0f)
-            {
-                react.HeldBack = react.HeldHead = react.HeldToes = 0f;
-                react.HeldSaidAsked = react.HeldSaidHeld = 0f;
-                continue;
-            }
-
-            if (enterClock - react.CheckedAt < HeldCheckEvery)
-                continue;
-
-            react.CheckedAt = enterClock;
-            var spine = editor.Find("j_sebo_b").Valid ? "j_sebo_b" : "j_sebo_a";
-            react.HeldBack = LocalTurn(editor, spine);
-            react.HeldHead = LocalTurn(editor, "j_kubi");
-            react.HeldToes = MathF.Max(LocalTurn(editor, "j_asi_e_l"), LocalTurn(editor, "j_asi_e_r"));
-            NoteHeldReaction(member);
         }
     }
 
@@ -73,20 +55,6 @@ internal sealed partial class LinkEngine
             return 0f;
 
         return 0.5f * (Vector3.Dot(lNow.Pos - rNow.Pos, across) - Vector3.Dot(lWas.Pos - rWas.Pos, across));
-    }
-
-    /// <summary> How far a bone is turned against the bone it hangs on, from how the two were before anything wrote them this frame, in degrees. </summary>
-    internal static float LocalTurn(PoseEditor editor, string name)
-    {
-        var bone = editor.Find(name);
-        var parent = editor.ParentOf(bone);
-        if (!editor.TryGet(bone, out var now) || !editor.TryGetUnwritten(bone, out var was) || !editor.TryGet(parent, out var parentNow) || !editor.TryGetUnwritten(parent, out var parentWas))
-            return 0f;
-
-        var turnNow = Quaternion.Conjugate(parentNow.Rot) * now.Rot;
-        var turnWas = Quaternion.Conjugate(parentWas.Rot) * was.Rot;
-        var dot = MathF.Abs(Quaternion.Dot(Quaternion.Normalize(turnNow), Quaternion.Normalize(turnWas)));
-        return 2f * MathF.Acos(Math.Clamp(dot, 0f, 1f)) / DeformMath.RadiansPerDegree;
     }
 
     /// <summary> True when two amounts differ by enough for a refresher. </summary>
@@ -120,21 +88,5 @@ internal sealed partial class LinkEngine
         Note?.Invoke($"{socket.Owner.Label} \"{socket.Setup.Name}\": the opening asked {asked:F1} cm a side of {sides.Left} and {sides.Right}, they hold {held:F1} cm at the end of the frame"
                     + (held < asked * HeldShare ? " (something after the opening put them back)" : string.Empty)
                     + $"; the edge of the opening follows them about {edge * 100f:F0} %, so it is about {2f * MathF.Max(held, 0f) * edge:F1} cm wider");
-    }
-
-    private void NoteHeldReaction(Member member)
-    {
-        var react = member.React;
-        var asked = MathF.Max(react.AskedBack, react.AskedToes * 0.5f);
-        var held = MathF.Max(react.HeldBack, react.HeldToes * 0.5f);
-        if (react.AskedBack < 0.5f || !HeldWorthSaying(react.HeldSaidAt, react.HeldSaidAsked, react.HeldSaidHeld, asked, held, HeldChangeTurn))
-            return;
-
-        react.HeldSaidAt = enterClock;
-        react.HeldSaidAsked = asked;
-        react.HeldSaidHeld = held;
-        var lost = react.HeldBack < react.AskedBack * HeldShare || react.HeldHead < react.AskedHead * HeldShare || react.HeldToes < react.AskedToes * HeldShare;
-        Note?.Invoke($"{member.Label} reacts: back asked {react.AskedBack:F1} degrees, held {react.HeldBack:F1}; head asked {react.AskedHead:F1}, held {react.HeldHead:F1}; toes asked {react.AskedToes:F0}, held {react.HeldToes:F0}"
-                    + (lost ? " (something after the reactions turned a joint back)" : string.Empty));
     }
 }

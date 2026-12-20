@@ -44,6 +44,23 @@ internal sealed partial class CumSim
         /// <summary> Fell from a drip or a stream: where it lands on the floor it starts a pool. A thin wet trail left by a running splat. </summary>
         public bool Drip, Pool, Thin;
 
+        /// <summary> Squirt: it runs down skin faster and longer. Of its stream: drawn long and thin while it flies. </summary>
+        public bool Water, Jet;
+
+        /// <summary> Drool from a mouth: the bead at the end of the strand it lays down the face (see CumDrool). </summary>
+        public bool Fine;
+
+        /// <summary> Drool stopped where the skin turns to face down (under the jaw): a drip may hang from it. </summary>
+        public bool Hangs;
+
+        /// <summary> The strand it lays, as its rope's number + 1 and when that rope began; 0 for none. </summary>
+        public short Strand;
+        public double StrandBorn;
+
+        /// <summary> Drool: why it stopped (see CumDrool), and that the log has it. </summary>
+        public byte Why;
+        public bool Told;
+
         /// <summary> Clear of its shooter's tip, so it may land on the shooter: once this far from where it was let out. </summary>
         public bool Clear;
         public float ClearAfter;
@@ -311,7 +328,7 @@ internal sealed partial class CumSim
         (blob.From, blob.Wide) = (blob.Radius, wide);
         blob.Landed = Now;
         blob.Ends = Now + blob.Stays;
-        blob.RunUntil = n.Y < Steep ? Now + RunFor : 0;
+        blob.RunUntil = n.Y < Steep ? Now + RunFor * (blob.Water ? WaterRunsFor : 1f) : 0;
         blob.Speed = Vector3.Zero;
         Counts.Splats++;
         blob.Eyes = NearEyes(b, at);
@@ -380,14 +397,15 @@ internal sealed partial class CumSim
         ref var blob = ref blobs[k];
         var flat = new Vector3(blob.Speed.X, 0f, blob.Speed.Z);
         var at = new Vector3(blob.At.X, floor + 0.0005f, blob.At.Z);
-        var wide = blob.Radius * (2f + 0.2f * blob.Speed.Length());
+        // Squirt spreads far wider on the floor than cum: a few drips are a puddle.
+        var wide = blob.Radius * (2f + 0.2f * blob.Speed.Length()) * (blob.Water ? WaterSpreads : 1f);
 
         // Into a pool of its look near it.
         for (var j = 0; j < blobs.Length; j++)
         {
             ref var pool = ref blobs[j];
             if (!pool.Pool || pool.Stage != BlobStage.Floor || pool.Look != blob.Look
-                || Vector3.DistanceSquared(pool.At, at) > Square(PoolReach + pool.Wide) || MathF.Abs(pool.At.Y - at.Y) > 0.05f)
+                || Vector3.DistanceSquared(pool.At, at) > Square((blob.Water ? WaterPoolReach : PoolReach) + pool.Wide) || MathF.Abs(pool.At.Y - at.Y) > 0.05f)
                 continue;
 
             pool.Wide = MathF.Min(PoolMost, MathF.Sqrt(pool.Wide * pool.Wide + wide * wide));
@@ -438,29 +456,35 @@ internal sealed partial class CumSim
     /// <summary> Puts a splat straight onto the nearest skin, for a leak or what is left at an opening.
     /// Next to a mouth (socket 2) it never goes inside the mouth. </summary>
     private bool SplatOn(int b, ulong shooter, int look, float stays, Vector3 at, Vector3 facing, float radius, int socket = -1, in CumOpening opening = default)
+        => SplatAt(b, shooter, look, stays, at, facing, radius, socket, opening) >= 0;
+
+    /// <summary> As <see cref="SplatOn"/>; the splat's index, -1 for none. </summary>
+    private int SplatAt(int b, ulong shooter, int look, float stays, Vector3 at, Vector3 facing, float radius, int socket = -1, in CumOpening opening = default)
     {
         if (!Posed(b))
-            return false;
+            return -1;
 
         var point = world.NearestFor(b, at, 0.03f, facing, shooter);
         if (point < 0 || !world.PointAt(b, point, out var p, out _) || (socket == Mouth && InMouth(opening, p)))
-            return false;
+            return -1;
 
         // Where it ends up as it is laid (lifted, or onto a point beside), before it takes a slot: by a mouth, never inside it.
         var speed = -Vector3.UnitY * 0.2f;
         if (!LandingOn(b, shooter, point, p, speed, radius, out var landing) || (socket == Mouth && InMouth(opening, landing.At)))
-            return false;
+            return -1;
 
         var k = NewBlob(shooter, look, stays, at, speed, radius, 0f, false);
         if (k < 0)
-            return false;
+            return -1;
 
         LandOnSkin(k, b, in landing);
         if (blobs[k].Stage != BlobStage.Skin)
-            return false;
+            return -1;
 
-        blobs[k].RunUntil = Now + RunFor;
-        return true;
+        // By a mouth it is drool: it runs only once it has a strand to lay, never leaving a row of pieces on a face.
+        blobs[k].Fine = socket == Mouth;
+        blobs[k].RunUntil = socket == Mouth ? 0 : Now + RunFor;
+        return k;
     }
 
     /// <summary> Splats on skin go with it (and run down where it is steep); everything grows in, and shrinks away at its end. </summary>
@@ -496,6 +520,10 @@ internal sealed partial class CumSim
                 continue;
             }
 
+            // Drool waits while the skin under it lies too flat to run on (a head tilted back): its time goes on once that is upright.
+            if (blob.Fine && Now < blob.RunUntil && n.Y >= Steep)
+                blob.RunUntil += dt;
+
             if (Now < blob.RunUntil && n.Y < Steep && dt > 0f)
             {
                 Run(ref blob, b, n, dt);
@@ -505,12 +533,19 @@ internal sealed partial class CumSim
                     continue;
                 }
 
-                if (blob.Ran >= TrailEvery * 2f * TrailSize * blob.Radius * TrailStretch && !blob.Pool)
+                if (blob.Fine)
+                {
+                    LayStrand(ref blob, at, n);
+                }
+                else if (blob.Ran >= TrailStep(in blob) && !blob.Pool)
                 {
                     blob.Ran = 0f;
                     Trail(k, b, at, n);
                 }
             }
+
+            if (blob.Fine && blob.Strand != 0 && !blob.Told && Now >= blob.RunUntil)
+                TellDrool(ref blob);
 
             blob.At = at;
             blob.Normal = n;
@@ -529,11 +564,12 @@ internal sealed partial class CumSim
         if (down.LengthSquared() < 1e-6f || !ToLocal(b, blob.Anchor, Vector3.Normalize(down), out var back))
             return;
 
-        var step = RunSpeed * (1f - n.Y) * dt;
+        var step = RunSpeed * (blob.Water ? WaterRuns : 1f) * (1f - n.Y) * dt;
         blob.Anchor.Local += back * step;
 
         // Another part rising ahead under it (the top of a breast below the chest): it stops there, in the crease, out of the skin, before it runs in.
-        if (Place(b, blob.Anchor, out var ahead, out _) && Posed(b) && world.Under(b, ahead, n, MostLift, blob.Anchor.Point, blob.Shooter) > 0.0003f)
+        // Not drool: a small bead on a face's tight curves always seems to be under the skin beside it, and it would stop at the lip.
+        if (!blob.Fine && Place(b, blob.Anchor, out var ahead, out _) && Posed(b) && world.Under(b, ahead, n, MostLift, blob.Anchor.Point, blob.Shooter) > 0.0003f)
         {
             blob.Anchor.Local -= back * step;
             blob.RunUntil = 0;
@@ -547,8 +583,10 @@ internal sealed partial class CumSim
         blob.Stretch = MathF.Min(blob.Stretch + step * 4f, 1.8f);
 
         // Half way to the next point: on to the point nearest, as high off the skin as it was (so it follows the skin's bends, never sinking in).
+        // Drool much sooner, to keep to a chin's curve.
         var local = blob.Anchor.Local;
-        if (local.X * local.X + local.Z * local.Z < 0.006f * 0.006f || !Place(b, blob.Anchor, out var at, out _))
+        var hop = blob.Fine ? DroolHop : 0.006f;
+        if (local.X * local.X + local.Z * local.Z < hop * hop || !Place(b, blob.Anchor, out var at, out _))
             return;
 
         var next = world.Toward(b, blob.Anchor.Point, at);
@@ -558,7 +596,7 @@ internal sealed partial class CumSim
         // Skin it does not stay on below (hair, the shooter's own penis): it stops here.
         if (world.Excluded(b, next, blob.Shooter))
         {
-            blob.RunUntil = 0;
+            (blob.RunUntil, blob.Why) = (0, StoppedNoSkin);
             return;
         }
 
@@ -569,6 +607,10 @@ internal sealed partial class CumSim
 
     /// <summary> Leaves a thin splat behind a running one, lying the way it runs.
     /// It disappears together with the running splat, or before it. </summary>
+    /// <summary> How far a running splat goes before it leaves the next piece of its trail. </summary>
+    private static float TrailStep(in Blob blob)
+        => (blob.Water ? WaterTrailEvery : TrailEvery) * 2f * TrailSize * blob.Radius * TrailStretch;
+
     private void Trail(int k, int b, Vector3 at, Vector3 n)
     {
         ref var blob = ref blobs[k];
@@ -618,9 +660,9 @@ internal sealed partial class CumSim
         {
             // Stretched along the way it flies, thinner across so it holds as much.
             var speed = blob.Speed.Length();
-            var stretch = MathF.Min(1f + 0.06f * speed, 2.2f);
+            var stretch = blob.Jet ? MathF.Min(1f + JetBySpeed * speed, JetMost) : MathF.Min(1f + 0.06f * speed, 2.2f);
             var r = blob.Radius / CumModelWriter.DropRadius;
-            var across = r / MathF.Sqrt(stretch);
+            var across = blob.Jet ? r * JetAcross : r / MathF.Sqrt(stretch);
             piece.At = blob.At;
             piece.Turn = Along(speed > 1e-4f ? blob.Speed / speed : Vector3.UnitZ, Vector3.UnitY);
             piece.Size = new Vector3(across, across, r * stretch);

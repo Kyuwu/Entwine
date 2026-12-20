@@ -31,6 +31,13 @@ internal sealed partial class SettingsWindow
                 Config.ActBothKey = both;
                 Config.Save();
             }
+
+            var stay = Config.StayKey;
+            if (Ui.ChoiceRow("Hold stays", "Held as you let go, the hand or foot stays; with Holds stay on it lets go instead.\nNot one of the two keys above.", ref stay, ActInput.KeyNames))
+            {
+                Config.StayKey = stay;
+                Config.Save();
+            }
         }
 
         Ui.EndCard();
@@ -134,6 +141,7 @@ internal sealed partial class SettingsWindow
     private static void FixedKey(string key, string does)
     {
         ImGui.TextColored(Theme.Blue, key);
+        Search.Named(key, does, row: true);
         ImGui.SameLine(140f * S);
         ImGui.TextColored(Theme.Muted, does);
     }

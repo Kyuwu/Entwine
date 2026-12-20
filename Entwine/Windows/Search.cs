@@ -1,0 +1,268 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+
+namespace Entwine.Windows;
+
+/// <summary> What must be on before a thing the search finds is there at all. </summary>
+[Flags]
+internal enum SearchNeeds : byte
+{
+    None = 0,
+    Adult = 1,
+    Developer = 2,
+
+    /// <summary> There only while adult content is off: the same thing is elsewhere with it on. </summary>
+    NoAdult = 4,
+}
+
+/// <summary> One thing the search finds: its name, what it does, the tab or page it is on, the card it is in and that card's title. </summary>
+internal readonly record struct SearchEntry(string Label, string Hint, string Place, string Card, string Under, SearchNeeds Needs);
+
+/// <summary> A named thing as it was drawn, for the preview that writes the search's list. </summary>
+internal readonly record struct SearchSeen(string Label, string Hint, string Place, string Card, bool Title);
+
+/// <summary> The settings' search: what there is to find, and pointing at one of them where it is drawn, with the guide's marker. </summary>
+internal static partial class Search
+{
+    /// <summary> The page About, which is no tab. </summary>
+    internal const string About = "About";
+
+    /// <summary> How long the marker stays on what was found. </summary>
+    private const long Life = 8000;
+
+    /// <summary> How many frames the page is moved to bring it into view; after that the user scrolls freely. </summary>
+    private const int ScrollFrames = 14;
+
+    /// <summary> How many frames folds in its card are opened for it; after that they shut again when clicked. </summary>
+    private const int OpenFrames = 40;
+
+    /// <summary> The tab or page being drawn right now; empty outside one. </summary>
+    internal static string Place { get; set; } = string.Empty;
+
+    /// <summary> For the preview only: while not null, every named thing that is drawn is written down here. </summary>
+    internal static List<SearchSeen>? Seen { get; set; }
+
+    private static string wantPlace = string.Empty;
+    private static string wantCard = string.Empty;
+    private static string wantLabel = string.Empty;
+    private static long wantedAt;
+    private static int wantedFrame;
+    private static int scrollLeft;
+
+    private static int rowFrame = -1;
+    private static Vector2 rowMin;
+    private static Vector2 rowMax;
+
+    /// <summary> For the preview's checks: what the marker was last drawn around, and in which frame; Row is false when it was the whole card. </summary>
+    internal static (Vector2 Min, Vector2 Max, int Frame, bool Row) Marked { get; private set; } = (default, default, -1, false);
+
+    /// <summary> Points at one of the things found from now on: the window that draws it scrolls to it and the marker goes around it. </summary>
+    internal static void PointAt(SearchEntry entry)
+    {
+        (wantPlace, wantCard, wantLabel) = (entry.Place, entry.Card, entry.Label);
+        wantedAt = Environment.TickCount64;
+        wantedFrame = ImGui.GetFrameCount();
+        scrollLeft = ScrollFrames;
+        rowFrame = -1;
+    }
+
+    /// <summary> Stops pointing. </summary>
+    internal static void Forget() => (wantPlace, wantCard, wantLabel, scrollLeft) = (string.Empty, string.Empty, string.Empty, 0);
+
+    /// <summary> True while something is pointed at and the tab or page it is on is the one being drawn. </summary>
+    private static bool Here
+    {
+        get
+        {
+            if (wantPlace.Length == 0 || Place != wantPlace)
+                return false;
+
+            if (Environment.TickCount64 - wantedAt <= Life)
+                return true;
+
+            Forget();
+            return false;
+        }
+    }
+
+    /// <summary> A named thing was just drawn, as the item drawn last; one in a row of settings counts as wide as its row. </summary>
+    internal static void Named(string label, string? hint = null, bool row = false, bool title = false)
+    {
+        if (Seen == null && wantPlace.Length == 0)
+            return;
+
+        if (Place.Length == 0 || label.Length == 0)
+            return;
+
+        Seen?.Add(new SearchSeen(label, hint ?? string.Empty, Place, Ui.CardId, title));
+        // A tab or page that was looked for is no row: a switch of the same name in one of its cards is not it.
+        if (wantLabel != label || !Here || (wantCard.Length > 0 ? Ui.CardId != wantCard : Ui.CardId.Length > 0 && !title))
+            return;
+
+        var frame = ImGui.GetFrameCount();
+        if (rowFrame == frame)
+            return;
+
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        if (row)
+            max.X = MathF.Max(max.X, ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X);
+        (rowMin, rowMax, rowFrame) = (min, max, frame);
+
+        // Not in a card: the page itself is being drawn, so it can be moved from here.
+        if (Ui.CardId.Length == 0 && scrollLeft > 0)
+        {
+            scrollLeft--;
+            ImGui.SetScrollHereY(0.3f);
+        }
+
+        var list = ImGui.GetWindowDrawList();
+        Mark(min, max, list.GetClipRectMin(), list.GetClipRectMax(), true);
+    }
+
+    /// <summary> True when the card about to be drawn is the one looked for and the page still has to be brought to it. </summary>
+    internal static bool ScrollsTo(string card)
+    {
+        if (scrollLeft <= 0 || wantCard != card || !Here || ImGui.GetFrameCount() - rowFrame <= 1)
+            return false;
+
+        scrollLeft--;
+        return true;
+    }
+
+    /// <summary> True when folds have to open for what is looked for: in this card, or in the one being drawn. </summary>
+    internal static bool Opens(string? card = null)
+        => wantCard.Length > 0 && (card ?? Ui.CardId) == wantCard && Here && ImGui.GetFrameCount() - wantedFrame <= OpenFrames;
+
+    /// <summary> A card is done and the page is being drawn again: bring the row found in it into view, or mark the card when its row is not there. </summary>
+    internal static void CardDone(string card, bool drawn, Vector2 min, Vector2 max)
+    {
+        if (wantCard != card || !Here)
+            return;
+
+        var list = ImGui.GetWindowDrawList();
+        var (seenMin, seenMax) = (list.GetClipRectMin(), list.GetClipRectMax());
+        if (rowFrame != ImGui.GetFrameCount())
+        {
+            if (drawn)
+                Mark(min, max, seenMin, seenMax, false);
+            return;
+        }
+
+        if (scrollLeft <= 0)
+            return;
+
+        scrollLeft--;
+        var edge = 24f * Theme.Scale;
+        if (rowMin.Y < seenMin.Y + edge || rowMax.Y > seenMax.Y - edge)
+            ImGui.SetScrollY(MathF.Max(0f, ImGui.GetScrollY() + (rowMin.Y + rowMax.Y - seenMin.Y - seenMax.Y) * 0.5f));
+    }
+
+    /// <summary> The guide's marker around a place, as much of it as can be seen. </summary>
+    private static void Mark(Vector2 min, Vector2 max, Vector2 seenMin, Vector2 seenMax, bool row)
+    {
+        var from = Vector2.Max(min, seenMin);
+        var to = Vector2.Min(max, seenMax);
+        if (to.X - from.X < 4f || to.Y - from.Y < 4f)
+            return;
+
+        Marked = (from, to, ImGui.GetFrameCount(), row);
+        GuideWindow.Outline(from, to, Environment.TickCount64);
+    }
+
+    private static readonly char[] Spaces = [' ', '\t', ','];
+
+    /// <summary> What a text finds, best first: every word of it must be in the name, in what it does, or in where it is. </summary>
+    /// Returns how many fit in all; the list holds the best of them, <paramref name="most"/> at the most.
+    internal static int Find(string text, bool adult, bool developer, List<SearchEntry> into, int most = 60)
+    {
+        into.Clear();
+        var words = text.Split(Spaces, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+            return 0;
+
+        var scored = new List<(int Score, int Order, SearchEntry Entry)>();
+        var order = 0;
+        void Try(SearchEntry entry)
+        {
+            order++;
+            if (!Shown(entry, adult, developer))
+                return;
+
+            var place = PlaceLabel(entry.Place);
+            var sum = 0;
+            foreach (var word in words)
+            {
+                var score = Score(entry.Label, word, 0);
+                if (score < 0)
+                    score = Score(entry.Under, word, 6);
+                if (score < 0)
+                    score = Score(place, word, 6);
+                if (score < 0 && entry.Hint.Contains(word, StringComparison.OrdinalIgnoreCase))
+                    score = 10;
+                if (score < 0)
+                    return;
+
+                sum += score;
+            }
+
+            scored.Add((sum, order, entry));
+        }
+
+        foreach (var (item, label, lead, _) in MainMenu.All)
+            Try(new SearchEntry(label, lead, item.ToString(), string.Empty, string.Empty, SearchNeeds.None));
+        Try(new SearchEntry(About, "The version, what is new, the plugins Entwine works with, and every chat command.", About, string.Empty, string.Empty, SearchNeeds.None));
+        foreach (var entry in All)
+        {
+            // A card named like its tab would be there twice, once as the tab itself.
+            if (entry.Under.Length == 0 && entry.Label == PlaceLabel(entry.Place))
+                continue;
+            Try(entry);
+        }
+
+        scored.Sort(static (a, b) => a.Score != b.Score ? a.Score.CompareTo(b.Score) : a.Order.CompareTo(b.Order));
+        for (var i = 0; i < scored.Count && i < most; i++)
+            into.Add(scored[i].Entry);
+        return scored.Count;
+    }
+
+    /// <summary> Whether a thing is there at all with what is switched on. </summary>
+    internal static bool Shown(SearchEntry entry, bool adult, bool developer)
+    {
+        if (!adult && (entry.Needs.HasFlag(SearchNeeds.Adult) || (ItemOf(entry.Place) is { } item && MainMenu.NeedsAdult(item))))
+            return false;
+
+        if (adult && entry.Needs.HasFlag(SearchNeeds.NoAdult))
+            return false;
+
+        return developer || !entry.Needs.HasFlag(SearchNeeds.Developer);
+    }
+
+    /// <summary> How well a word fits a text: at its start, at the start of one of its words, or somewhere in it; below zero when not at all. </summary>
+    private static int Score(string text, string word, int worse)
+    {
+        var at = text.IndexOf(word, StringComparison.OrdinalIgnoreCase);
+        if (at < 0)
+            return -1;
+
+        if (at == 0)
+            return worse + (text.Length == word.Length ? 0 : 1);
+
+        while (at > 0 && char.IsLetterOrDigit(text[at - 1]))
+        {
+            at = text.IndexOf(word, at + 1, StringComparison.OrdinalIgnoreCase);
+            if (at < 0)
+                return worse + 3;
+        }
+
+        return worse + 2;
+    }
+
+    /// <summary> The tab or page a place is, or null for About. </summary>
+    internal static MainItem? ItemOf(string place) => Enum.TryParse<MainItem>(place, out var item) ? item : null;
+
+    /// <summary> A place by the name the user sees. </summary>
+    internal static string PlaceLabel(string place) => ItemOf(place) is { } item ? MainMenu.Label(item) : About;
+}

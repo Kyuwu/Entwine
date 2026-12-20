@@ -68,12 +68,12 @@ internal sealed partial class MainWindow
 
         var (why, reason) = NearestWhy();
         var fix = Together.FixedByMyRole(reason) ? "Change mine" : reason == WhyNotIn.NotWithThem ? "Change" : null;
-        if (intimate.DrawMode(why, fix, reason == WhyNotIn.NotWithThem ? "Who your hands and parts work with: General, in the settings." : "What you do: on Body."))
+        if (intimate.DrawMode(why, fix, reason == WhyNotIn.NotWithThem ? "Who your hands and parts work with: on General." : "What you do: on Body."))
         {
             if (reason == WhyNotIn.NotWithThem)
                 plugin.OpenSettings(SettingsWindow.Page.General);
             else
-                Show(Tab.Body);
+                GoTo(Tab.Body);
         }
 
         intimate.DrawCum();
@@ -119,7 +119,7 @@ internal sealed partial class MainWindow
         if (shared && !stuck)
             return;
 
-        if (!Ui.BeginCard("sharing", stuck ? Theme.Warn : null))
+        if (!Ui.BeginCard("not-shared", stuck ? Theme.Warn : null))
         {
             Ui.EndCard();
             return;
