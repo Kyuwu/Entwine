@@ -249,7 +249,7 @@ internal static class PaletteChecks
         var run = new IntimateRun().Begin();
         var view = run.View;
         var pins = 0;
-        view.Pin = _ => pins++;
+        view.SetStay = _ => pins++;
         var menu = new IntimateWindow(view, () => true);
         var size = Vector2.Zero;
 
@@ -366,12 +366,19 @@ internal static class PaletteChecks
         Check($"no note: the press shows for a few seconds (\"{pressed}\"), then what either can do (\"{menu.StatusShown}\")",
             pressed == "You sped up." && menu.StatusShown is "Either of you can set the pace." or "You set the pace.");
 
-        Press(menu.PinAt);
+        Press(menu.StayAt);
         Frames(1);
-        Check("pin: pinned, told to the view, and not to be dragged", view.Pinned && pins == 1 && (menu.Flags & ImGuiWindowFlags.NoMove) != 0 && !menu.RespectCloseHotkey);
-        Press(menu.PinAt);
+        Check("stay in place: on, told to the view; the menu can still be dragged, and Escape does not close it, so the button stays in reach",
+            view.Stay && pins == 1 && (menu.Flags & ImGuiWindowFlags.NoMove) == 0 && !menu.RespectCloseHotkey);
+        Press(menu.StayAt);
         Frames(1);
-        Check("pin again: let go", !view.Pinned && pins == 2 && (menu.Flags & ImGuiWindowFlags.NoMove) == 0 && menu.RespectCloseHotkey);
+        Check("stay in place again: off, told to the view, and Escape closes the menu again", !view.Stay && pins == 2 && (menu.Flags & ImGuiWindowFlags.NoMove) == 0 && menu.RespectCloseHotkey);
+
+        view.StayNote = "the game's own key functions were not found";
+        Press(menu.StayAt);
+        Frames(1);
+        Check("stay in place where the character cannot be kept: the button does nothing and tells nobody", !view.Stay && pins == 2);
+        view.StayNote = string.Empty;
 
         rev = flow.Rev;
         Press(menu.EndAt);

@@ -39,21 +39,24 @@ internal static class HugTests
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f);
         var (world, a, _) = Scene(one, two);
-        foreach (var hand in a.Setup.Hands!)
-            hand.Enabled = false;
+        a.Setup.Hands![0].Enabled = false;
         var neck = one.WorldNow("j_kubi");
         world.Run(200);
-        t.Check("hug: switched-off hands do not go round anybody, though the body still leans in",
-            a.HugPartner != null && a.Hands.All(h => !h.Hugging && h.Weight == 0f) && one.WorldNow("j_kubi").Z - neck.Z > 0.01f);
+        var off = a.Hands.First(h => ReferenceEquals(h.Setup, a.Setup.Hands[0]));
+        t.Check("hug: a switched-off hand does not go round anybody, though the body still leans in and the other arm hugs",
+            a.HugPartner != null && !off.Hugging && off.Weight == 0f && a.Hands.Any(h => h.Hugging) && one.WorldNow("j_kubi").Z - neck.Z > 0.01f);
+
+        foreach (var hand in a.Setup.Hands!)
+            hand.Enabled = false;
+        world.Run(240);
+        t.Check("hug: with every hand switched off, touch is off and nobody hugs", a.HugPartner == null && a.HugWeight == 0f);
     }
 
     private static void FadesOut(T t)
     {
         using var one = FakeCharacter.WithPlug(Vector3.Zero, 0f);
         using var two = FakeCharacter.WithSockets(new Vector3(0f, 0f, 0.40f), 180f);
-        var (world, a, b) = Scene(one, two);
-        foreach (var hand in a.Setup.Hands!.Concat(b.Setup.Hands!))
-            hand.Enabled = false;
+        var (world, a, _) = Scene(one, two);
         world.Run(200);
         world.Enabled = false;
         world.Frame();

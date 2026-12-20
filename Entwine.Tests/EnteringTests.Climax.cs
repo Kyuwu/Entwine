@@ -344,7 +344,7 @@ internal static partial class EnteringTests
         using var c = new Couple().Begin(dt);
         var e = c.B.Sockets[0].Enter;
         c.Run(1f, dt);
-        var before = (Hips: c.Hips(), Opening: c.Opening(), Belly: c.Belly(), Bulge: e.Bulge, Arch: Turned(c.Taker, "j_sebo_b"), Excite: c.B.React.Excite, Depth: c.A.Plugs[0].Depth);
+        var before = (Hips: c.Hips(), Opening: c.Opening(), Belly: c.Belly(), Bulge: e.Bulge, Arch: Turned(c.Taker, "j_asi_a_l"), Excite: c.B.React.Excite, Depth: c.A.Plugs[0].Depth);
         t.Check($"climax, bodies: in to begin with, intimate mode on ({before.Depth * 100f:F1} cm in, the opening {F(before.Opening, "F1")} mm wider at its edge, the belly out {F(before.Belly, "F1")} mm)",
             c.State.Active && ReferenceEquals(c.State.Partner, c.A) && !c.State.Gives && before.Depth > 0.08f && before.Opening > 10f && before.Belly > 5f && before.Hips == 0f);
 
@@ -362,8 +362,8 @@ internal static partial class EnteringTests
             buildGirth = MathF.Max(buildGirth, c.Girth(2));
             buildPulse |= c.A.Climax.PulseNumber != 0 || c.B.Climax.PulseNumber != 0;
         });
-        t.Check($"climax, bodies: through the build-up no pulse comes and no hips push (the back {F(Turned(c.Taker, "j_sebo_b") - before.Arch, "F1")} degrees further, the trembling {F(c.B.React.Excite)} from {F(before.Excite)})",
-            !buildPulse && buildHips == 0f && buildGirth < 1.04f && Turned(c.Taker, "j_sebo_b") > before.Arch + 1.5f && c.B.React.Excite > before.Excite + 0.15f);
+        t.Check($"climax, bodies: through the build-up no pulse comes and no hips push (the thighs {F(Turned(c.Taker, "j_asi_a_l") - before.Arch, "F1")} degrees further, the trembling {F(c.B.React.Excite)} from {F(before.Excite)})",
+            !buildPulse && buildHips == 0f && buildGirth < 1.04f && Turned(c.Taker, "j_asi_a_l") > before.Arch + 0.35f && c.B.React.Excite > before.Excite + 0.15f);
 
         var most = new (float Hips, float Opening, float Belly, float Bulge, float Arch, float Shiver)[6];
         var shivers = 0;
@@ -379,7 +379,7 @@ internal static partial class EnteringTests
                 return;
 
             most[k] = (MathF.Max(most[k].Hips, c.Hips()), MathF.Max(most[k].Opening, c.Opening()), MathF.Max(most[k].Belly, c.Belly()), MathF.Max(most[k].Bulge, e.Bulge),
-                MathF.Max(most[k].Arch, Turned(c.Taker, "j_sebo_b")), MathF.Max(most[k].Shiver, c.B.React.Shiver));
+                MathF.Max(most[k].Arch, Turned(c.Taker, "j_asi_a_l")), MathF.Max(most[k].Shiver, c.B.React.Shiver));
         });
 
         t.Check($"climax, bodies: the hips of the one whose plug it is press in and push with each pulse ({string.Join(", ", most.Select(m => F(m.Hips, "F1")))} mm at the most)",
@@ -388,8 +388,8 @@ internal static partial class EnteringTests
             most.All(m => m.Opening > before.Opening + 3f && m.Opening < before.Opening + 12f));
         t.Check($"climax, bodies: the belly swells as it reaches the tip ({string.Join(", ", most.Select(m => F(m.Belly, "F1")))} mm, {F(before.Belly, "F1")} before; bulge at most {F(most.Max(m => m.Bulge))} of {F(before.Bulge)})",
             most.All(m => m.Belly > before.Belly + 4f && m.Bulge > before.Bulge * 1.25f && m.Bulge < before.Bulge * 1.7f));
-        t.Check($"climax, bodies: the back arches further and the body shivers with each pulse ({string.Join(", ", most.Select(m => F(m.Arch - before.Arch, "F1")))} degrees further; {shivers} shivers, the first x{F(most[0].Shiver)})",
-            most.All(m => m.Arch > before.Arch + 3f && m.Arch < before.Arch + 12f) && shivers == 6 && MathF.Abs(most[0].Shiver - LinkEngine.ClimaxShiver) < 0.01f && most[5].Shiver < most[0].Shiver * 0.5f);
+        t.Check($"climax, bodies: the thighs open further and the body shivers with each pulse ({string.Join(", ", most.Select(m => F(m.Arch - before.Arch, "F1")))} degrees further; {shivers} shivers, the first x{F(most[0].Shiver)})",
+            most.All(m => m.Arch > before.Arch + 0.7f && m.Arch < before.Arch + 2.8f) && shivers == 6 && MathF.Abs(most[0].Shiver - LinkEngine.ClimaxShiver) < 0.01f && most[5].Shiver < most[0].Shiver * 0.5f);
         t.Check($"climax, bodies: an excited body trembles more ({F(c.B.React.Excite)} from {F(before.Excite)})", c.B.React.Excite > before.Excite + 0.4f);
 
         t.Check($"climax, bodies: the head of the one entered goes no faster than {F(rates.Of(HeadPace), "F0")} mm a second, the hips of the other {F(rates.Of(HipsPace), "F0")} mm a second, the chest {F(rates.Of(ChestPace), "F1")} degrees a second",
@@ -473,7 +473,7 @@ internal static partial class EnteringTests
             (c.A.Setup.ClimaxStrength, c.B.Setup.ClimaxStrength) = (strength, strength);
             (c.A.Setup.ClimaxFace, c.B.Setup.ClimaxFace) = (face, face);
             c.Run(1f, dt);
-            var arch = Turned(c.Taker, "j_sebo_b");
+            var arch = Turned(c.Taker, "j_asi_a_l");
             c.Press(IntimateButton.Climax);
             var rates = new Rates();
             float girth = 0f, hips = 0f, back = 0f, lid = 0f;
@@ -482,7 +482,7 @@ internal static partial class EnteringTests
                 rates.Sample(HeadPace, SceneKit.Off(c.Taker, "j_kao") * 1000f, dt, 0f);
                 girth = MathF.Max(girth, c.Girth(2));
                 hips = MathF.Max(hips, c.Hips());
-                back = MathF.Max(back, Turned(c.Taker, "j_sebo_b") - arch);
+                back = MathF.Max(back, Turned(c.Taker, "j_asi_a_l") - arch);
                 lid = MathF.Max(lid, -FaceMoved(c.Giver, "j_f_mabup_01_l").Y * 1000f);
             });
             c.Until(() => c.State.Now.Phase == IntimatePhase.After, dt, 12f);
@@ -496,7 +496,7 @@ internal static partial class EnteringTests
         var twice = With(2f);
         var none = With(0f);
         var nothing = With(0f, face: false);
-        t.Check($"climax, strength: at half, the swelling ({half.Girth * 100f:F0} of {usual.Girth * 100f:F0} %), the hips ({F(half.Hips, "F1")} of {F(usual.Hips, "F1")} mm) and the arch ({F(half.Arch, "F1")} of {F(usual.Arch, "F1")} degrees) are half",
+        t.Check($"climax, strength: at half, the swelling ({half.Girth * 100f:F0} of {usual.Girth * 100f:F0} %), the hips ({F(half.Hips, "F1")} of {F(usual.Hips, "F1")} mm) and the thighs ({F(half.Arch, "F1")} of {F(usual.Arch, "F1")} degrees) are half",
             MathF.Abs(half.Girth / usual.Girth - 0.5f) < 0.03f && MathF.Abs(half.Hips / usual.Hips - 0.5f) < 0.03f && MathF.Abs(half.Arch / usual.Arch - 0.5f) < 0.08f);
         t.Check($"climax, strength: ...and the head goes half as fast ({F(half.Head, "F0")} of {F(usual.Head, "F0")} mm a second), the breath after half as deep ({F(half.Breath, "F1")} of {F(usual.Breath, "F1")} degrees)",
             MathF.Abs(half.Head / usual.Head - 0.5f) < 0.1f && MathF.Abs(half.Breath / usual.Breath - 0.5f) < 0.08f);
@@ -724,7 +724,7 @@ internal static partial class EnteringTests
             using var c = new Couple();
             setUp(c);
             c.Begin(dt).Run(1f, dt);
-            var arch = Turned(c.Taker, "j_sebo_b");
+            var arch = Turned(c.Taker, "j_asi_a_l");
             var (opening, belly, excite) = (c.Opening(), c.Belly(), c.B.React.Excite);
             c.Press(IntimateButton.Climax);
             (float Girth, float Hips, float Arch, float Shiver, float Excite, float Opening, float Belly, float Bulge, float Eye, float OtherLid, float Before) most = default;
@@ -733,7 +733,7 @@ internal static partial class EnteringTests
                 if (c.State.Now.Phase != IntimatePhase.Climax)
                     return;
 
-                most = (MathF.Max(most.Girth, c.Girth(2) - 1f), MathF.Max(most.Hips, c.Hips()), MathF.Max(most.Arch, Turned(c.Taker, "j_sebo_b") - arch), MathF.Max(most.Shiver, c.B.React.Shiver),
+                most = (MathF.Max(most.Girth, c.Girth(2) - 1f), MathF.Max(most.Hips, c.Hips()), MathF.Max(most.Arch, Turned(c.Taker, "j_asi_a_l") - arch), MathF.Max(most.Shiver, c.B.React.Shiver),
                     MathF.Max(most.Excite, c.B.React.Excite - excite), MathF.Max(most.Opening, c.Opening() - opening), MathF.Max(most.Belly, c.Belly() - belly), MathF.Max(most.Bulge, c.B.Sockets[0].Enter.Bulge),
                     MathF.Max(most.Eye, TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1)), MathF.Max(most.OtherLid, -FaceMoved(c.Giver, "j_f_mabup_01_l").Y * 1000f), opening);
             });
@@ -741,21 +741,21 @@ internal static partial class EnteringTests
         }
 
         var all = Play(_ => { });
-        t.Check($"climax, switches: everything on: plug +{all.Girth * 100f:F0} %, hips {F(all.Hips, "F1")} mm, arch +{F(all.Arch, "F1")} degrees, shiver x{F(all.Shiver)}, trembling +{F(all.Excite)}, opening +{F(all.Opening, "F1")} mm, belly +{F(all.Belly, "F1")} mm",
-            all is { Girth: > 0.29f, Hips: > 18f, Arch: > 3f, Shiver: > 0.99f, Excite: > 0.4f, Opening: > 3f, Belly: > 4f, Eye: > 9f, OtherLid: > 3.3f });
+        t.Check($"climax, switches: everything on: plug +{all.Girth * 100f:F0} %, hips {F(all.Hips, "F1")} mm, thighs +{F(all.Arch, "F1")} degrees, shiver x{F(all.Shiver)}, trembling +{F(all.Excite)}, opening +{F(all.Opening, "F1")} mm, belly +{F(all.Belly, "F1")} mm",
+            all is { Girth: > 0.29f, Hips: > 18f, Arch: > 0.7f, Shiver: > 0.99f, Excite: > 0.4f, Opening: > 3f, Belly: > 4f, Eye: > 9f, OtherLid: > 3.3f });
 
         var still = Play(c => c.B.Setup.Reacts = false);
-        t.Check($"climax, switches: \"Reacts\" off on the one entered: no arch ({F(still.Arch, "F2")} degrees) and no shiver ({F(still.Shiver)}); the opening, the belly, the face and the trembling as they were",
-            still.Arch < 1.3f && still.Shiver == 0f && still.Opening > 3f && still.Belly > 4f && still.Eye > 9f && still.Excite > 0.4f && still.Girth > 0.29f && still.Hips > 18f);
+        t.Check($"climax, switches: \"Reacts\" off on the one entered: no thighs opening further ({F(still.Arch, "F2")} degrees) and no shiver ({F(still.Shiver)}); the opening, the belly, the face and the trembling as they were",
+            still.Arch < 0.5f && still.Shiver == 0f && still.Opening > 3f && still.Belly > 4f && still.Eye > 9f && still.Excite > 0.4f && still.Girth > 0.29f && still.Hips > 18f);
         var stillOther = Play(c => c.A.Setup.Reacts = false);
         t.Check($"climax, switches: \"Reacts\" off on the other: its hips keep still ({F(stillOther.Hips, "F2")} mm); its plug swells all the same (+{stillOther.Girth * 100f:F0} %)",
-            stillOther.Hips == 0f && stillOther.Girth > 0.29f && stillOther.OtherLid > 3.3f && stillOther.Arch > 3f);
+            stillOther.Hips == 0f && stillOther.Girth > 0.29f && stillOther.OtherLid > 3.3f && stillOther.Arch > 0.7f);
 
         var calm = Play(c => c.B.Setup.Excited = false);
-        t.Check($"climax, switches: \"Trembles\" off: no trembling at all (+{F(calm.Excite)}), the rest as it was (arch +{F(calm.Arch, "F1")})", calm.Excite == 0f && calm.Arch > 3f && calm.Opening > 3f);
+        t.Check($"climax, switches: \"Trembles\" off: no trembling at all (+{F(calm.Excite)}), the rest as it was (thighs +{F(calm.Arch, "F1")})", calm.Excite == 0f && calm.Arch > 0.7f && calm.Opening > 3f);
 
         var flat = Play(c => c.B.Setup.Sockets![0].Bulge = false);
-        t.Check($"climax, switches: \"Bulge\" off: the belly stays flat (bulge {F(flat.Bulge)}; its bone goes {F(flat.Belly, "F2")} mm with the back's arch), the opening still goes round the swelling (+{F(flat.Opening, "F1")} mm)",
+        t.Check($"climax, switches: \"Bulge\" off: the belly stays flat (bulge {F(flat.Bulge)}; its bone goes {F(flat.Belly, "F2")} mm), the opening still goes round the swelling (+{F(flat.Opening, "F1")} mm)",
             flat.Bulge == 0f && MathF.Abs(flat.Belly) < 1.5f && flat.Opening > 3f);
 
         var shut = Play(c => c.B.Setup.Sockets![0].AutoOpen = false);
@@ -764,11 +764,11 @@ internal static partial class EnteringTests
 
         var withoutOther = Play(c => c.A.Setup.Climax = false);
         t.Check($"climax, switches: \"Climax\" off on the one whose plug it is: no swelling (+{withoutOther.Girth * 100f:F1} %), no push ({F(withoutOther.Hips, "F2")} mm), its own face ({F(withoutOther.OtherLid, "F1")} mm); "
-                + $"the one entered still arches (+{F(withoutOther.Arch, "F1")} degrees) and makes the face ({F(withoutOther.Eye, "F1")} degrees)",
-            withoutOther.Girth == 0f && withoutOther.Hips == 0f && withoutOther.OtherLid < 2.6f && withoutOther.Arch > 3f && withoutOther.Eye > 9f && MathF.Abs(withoutOther.Opening) < 0.5f);
+                + $"the one entered still reacts (thighs +{F(withoutOther.Arch, "F1")} degrees) and makes the face ({F(withoutOther.Eye, "F1")} degrees)",
+            withoutOther.Girth == 0f && withoutOther.Hips == 0f && withoutOther.OtherLid < 2.6f && withoutOther.Arch > 0.7f && withoutOther.Eye > 9f && MathF.Abs(withoutOther.Opening) < 0.5f);
         var without = Play(c => c.B.Setup.Climax = false);
-        t.Check($"climax, switches: \"Climax\" off on the one entered: no arch (+{F(without.Arch, "F2")}), no shiver, no face ({F(without.Eye, "F2")} degrees); the plug in it still swells (+{without.Girth * 100f:F0} %) and its opening goes round it (+{F(without.Opening, "F1")} mm)",
-            without.Arch < 1.3f && without.Shiver == 0f && without.Eye < 0.1f && without.Excite < 0.1f && without.Girth > 0.29f && without.Hips > 18f && without.Opening > 3f);
+        t.Check($"climax, switches: \"Climax\" off on the one entered: no thighs opening further (+{F(without.Arch, "F2")}), no shiver, no face ({F(without.Eye, "F2")} degrees); the plug in it still swells (+{without.Girth * 100f:F0} %) and its opening goes round it (+{F(without.Opening, "F1")} mm)",
+            without.Arch < 0.5f && without.Shiver == 0f && without.Eye < 0.1f && without.Excite < 0.1f && without.Girth > 0.29f && without.Hips > 18f && without.Opening > 3f);
 
         foreach (var fps in new[] { 60f, 144f })
         {
@@ -1005,7 +1005,7 @@ internal static partial class EnteringTests
                 c.Run(ToAgain + 0.5f, dt, () =>
                 {
                     var now = c.State.Now;
-                    frames.Add(new RoundFrame(now.Phase, now.Climax.Pulse, c.State.Speed, c.Girth(0), c.Girth(5), c.Hips(), c.Opening(), c.Belly(), Turned(c.Taker, "j_sebo_b"),
+                    frames.Add(new RoundFrame(now.Phase, now.Climax.Pulse, c.State.Speed, c.Girth(0), c.Girth(5), c.Hips(), c.Opening(), c.Belly(), Turned(c.Taker, "j_asi_a_l"),
                         TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1), -FaceMoved(c.Giver, "j_f_mabup_01_l").Y * 1000f, c.State.Toy,
                         (now.MaySlower ? "S" : "") + (now.MayFaster ? "F" : "") + (now.MayClimax ? "C" : "") + (now.MayAgain ? "A" : "")));
                 });
@@ -1042,8 +1042,8 @@ internal static partial class EnteringTests
             t.Check($"second round at {fps:F0} fps: the same timeline frame for frame ({first.Count} frames; phases, pulses and live buttons differ in {soon.Steps}; speed {soon.Speed:F4} and toys {soon.Toy:F4} apart at the most)",
                 first.Count == second.Count && soon.Steps == 0 && soon.Speed < 0.002f && soon.Toy < 0.002f && first.Any(f => f.Phase == IntimatePhase.Build) && first.Count(f => f.Pulse == 5) > 0 && first[^1].Buttons == "A");
             t.Check($"second round at {fps:F0} fps: and the same on the bodies but for the last of the first one's breath and belly (apart at the most: swelling {soon.Girth:F4}, hips {soon.Hips:F3} mm, opening {soon.Opening:F3} mm, "
-                    + $"belly {soon.Belly:F2} mm, arch {soon.Arch:F2} degrees, faces {soon.Face:F2})",
-                soon.Girth < 0.002f && soon.Hips < 0.02f && soon.Opening < 0.05f && soon.Belly < 0.8f && soon.Arch < 0.4f && soon.Face < 0.15f);
+                    + $"belly {soon.Belly:F2} mm, thighs {soon.Arch:F2} degrees, faces {soon.Face:F2})",
+                soon.Girth < 0.002f && soon.Hips < 0.02f && soon.Opening < 0.05f && soon.Belly < 0.8f && soon.Arch < 0.1f && soon.Face < 0.15f);
 
             c.Run(Climax.BreathFor, dt);
             var third = Round();
@@ -1052,8 +1052,8 @@ internal static partial class EnteringTests
             var fourth = Round();
             var clean = Compare(third, fourth);
             t.Check($"second round at {fps:F0} fps: begun once nothing is left of the one before, two rounds are the same in everything (swelling {clean.Girth:F5}, hips {clean.Hips:F4} mm, opening {clean.Opening:F4} mm, "
-                    + $"belly {clean.Belly:F4} mm, arch {clean.Arch:F3} degrees, faces {clean.Face:F3}, speed {clean.Speed:F5}; {clean.Steps} frames differ)",
-                third.Count == fourth.Count && clean.Steps == 0 && clean.Speed < 1e-4f && clean.Girth < 1e-4f && clean.Hips < 0.005f && clean.Opening < 0.01f && clean.Belly < 0.02f && clean.Arch < 0.12f && clean.Face < 0.15f && later.Steps == 0);
+                    + $"belly {clean.Belly:F4} mm, thighs {clean.Arch:F3} degrees, faces {clean.Face:F3}, speed {clean.Speed:F5}; {clean.Steps} frames differ)",
+                third.Count == fourth.Count && clean.Steps == 0 && clean.Speed < 1e-4f && clean.Girth < 1e-4f && clean.Hips < 0.005f && clean.Opening < 0.01f && clean.Belly < 0.02f && clean.Arch < 0.03f && clean.Face < 0.15f && later.Steps == 0);
         }
     }
 
@@ -1194,22 +1194,22 @@ internal static partial class EnteringTests
         {
             using var c = new Couple(ownGives).Begin(dt);
             c.Run(1f, dt);
-            var arch = Turned(c.Taker, "j_sebo_b");
+            var arch = Turned(c.Taker, "j_asi_a_l");
             var (opening, excite) = (c.Opening(), c.B.React.Excite);
             var alone = c.State.Active && !c.State.InStep(c.Micros) && ReferenceEquals(c.State.Partner, c.Other) && c.State.Gives == ownGives;
             c.Press(IntimateButton.Climax);
             (float Girth, float Hips, float Arch, float Opening, float Excite, float Eye, float OtherLid) most = default;
             c.Until(() => c.State.Now.Climax.Pulse == 1, dt, 12f, () =>
             {
-                most = (MathF.Max(most.Girth, c.Girth(2) - 1f), MathF.Max(most.Hips, c.Hips()), MathF.Max(most.Arch, Turned(c.Taker, "j_sebo_b") - arch), MathF.Max(most.Opening, c.Opening() - opening),
+                most = (MathF.Max(most.Girth, c.Girth(2) - 1f), MathF.Max(most.Hips, c.Hips()), MathF.Max(most.Arch, Turned(c.Taker, "j_asi_a_l") - arch), MathF.Max(most.Opening, c.Opening() - opening),
                     MathF.Max(most.Excite, c.B.React.Excite - excite), MathF.Max(most.Eye, TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1)), MathF.Max(most.OtherLid, -FaceMoved(c.Giver, "j_f_mabup_01_l").Y * 1000f));
             });
 
             t.Check(ownGives
-                    ? $"partner without the mode, entered: on this screen their body still shows the climax (face {F(most.Eye, "F1")} degrees, trembling +{F(most.Excite)}, opening +{F(most.Opening, "F1")} mm, arch +{F(most.Arch, "F1")} degrees), only on this screen"
+                    ? $"partner without the mode, entered: on this screen their body still shows the climax (face {F(most.Eye, "F1")} degrees, trembling +{F(most.Excite)}, opening +{F(most.Opening, "F1")} mm, thighs +{F(most.Arch, "F1")} degrees), only on this screen"
                     : $"partner without the mode, whose plug it is: on this screen their body still shows the climax (plug +{most.Girth * 100f:F0} %, hips {F(most.Hips, "F1")} mm, eyes shut {F(most.OtherLid, "F1")} mm), only on this screen",
                 alone && !c.State.InStep(c.Micros) && c.Other.Climax.Shows
-                && (ownGives ? most is { Eye: > 9f, Excite: > 0.3f, Opening: > 3f, Arch: > 3f } : most is { Girth: > 0.29f, Hips: > 18f, OtherLid: > 3.3f }));
+                && (ownGives ? most is { Eye: > 9f, Excite: > 0.3f, Opening: > 3f, Arch: > 0.7f } : most is { Girth: > 0.29f, Hips: > 18f, OtherLid: > 3.3f }));
         }
     }
 
@@ -1403,17 +1403,17 @@ internal static partial class EnteringTests
         ShareCode.TryDecode(ShareCode.EncodeForPairs(theirs), out theirs, out _);
         c.B.Setup = theirs;
         c.Run(1f, dt);
-        var arch = Turned(c.Taker, "j_sebo_b");
+        var arch = Turned(c.Taker, "j_asi_a_l");
         c.Press(IntimateButton.Climax);
         float eye = 0f, further = 0f, girth = 0f;
         c.Until(() => c.State.Now.Climax.Pulse == 1, dt, 12f, () =>
         {
             eye = MathF.Max(eye, TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1));
-            further = MathF.Max(further, Turned(c.Taker, "j_sebo_b") - arch);
+            further = MathF.Max(further, Turned(c.Taker, "j_asi_a_l") - arch);
             girth = MathF.Max(girth, c.Girth(2) - 1f);
         });
-        t.Check($"climax, settings: a pair set to take no part shows none of it on this screen (eyes {F(eye, "F2")} degrees, arch +{F(further, "F2")}), while the user's own plug swells (+{girth * 100f:F0} %)",
-            c.State.Active && eye < 0.1f && further < 1.3f && girth > 0.29f);
+        t.Check($"climax, settings: a pair set to take no part shows none of it on this screen (eyes {F(eye, "F2")} degrees, thighs +{F(further, "F2")}), while the user's own plug swells (+{girth * 100f:F0} %)",
+            c.State.Active && eye < 0.1f && further < 0.5f && girth > 0.29f);
     }
 
     /// <summary> Two codes say the same of the climax's three settings. </summary>

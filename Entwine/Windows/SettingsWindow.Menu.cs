@@ -16,7 +16,7 @@ internal sealed partial class SettingsWindow
     {
         if (BeginFold("menu-tabs", FontAwesomeIcon.Bars, "Main window tabs", ref showTabs, "menu-tabs"))
         {
-            Ui.Wrapped("Switch tabs on or off and move them left or right. Pages of these settings can be tabs too, so one window is enough in GPose.");
+            Ui.Wrapped("Switch tabs on or off and move them. A tab that is off is a page here instead; pages here can be tabs too.");
             ImGui.Spacing();
             var order = MainMenu.Order(Config.MainOrder);
             for (var i = 0; i < order.Count; i++)
@@ -71,6 +71,7 @@ internal sealed partial class SettingsWindow
         var label = MainMenu.Label(item);
         Ui.RowsSeen?.Add((label, null));
         ImGui.TextColored(lit ? Theme.Text : Theme.Muted, label);
+        Search.Named(label, "On: a tab of the main window. Off: a page of the settings.", row: true);
 
         var switchX = right - Ui.SwitchSize.X;
         var widest = 0f;

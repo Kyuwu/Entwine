@@ -915,7 +915,8 @@ internal sealed unsafe class Deformer
                 member.Runtime.ActTimes.Clear();
                 member.Runtime.GrabbedLevel = member.Runtime.PetPulse = member.Runtime.PetPeak = member.Runtime.Sensitive = 0f;
                 member.Runtime.GiveMoved = false;
-                member.Runtime.Lean = member.Runtime.LeanVelocity = member.Runtime.LeanWanted = System.Numerics.Vector3.Zero;
+                member.Runtime.Lean = member.Runtime.LeanVelocity = member.Runtime.LeanWanted = member.Runtime.Rock = member.Runtime.RockWanted = member.Runtime.LeanNeck = System.Numerics.Vector3.Zero;
+                member.Runtime.LeanLow = member.Runtime.LeanLowWanted = 0f;
                 member.EmoteTimeline = member.EmoteWaitedOut = 0;
                 member.LoopName = string.Empty;
                 member.LoopHold.Reset();
@@ -1020,7 +1021,9 @@ internal sealed unsafe class Deformer
         engine.AllowAdult = config.AdultContent;
         engine.AllowActs = true;
         engine.AllowSelfActs = config.ActsOnSelf;
-        engine.KeepToRealSkin = config.TouchRealSkin;
+        engine.KeepToRealSkin = !config.LegacyTouch;
+        engine.Feel = config.TouchFeel;
+        engine.KeepsGoing = config.KeepsGoing;
         engine.MouthFaces = config.AdultContent && config.IntimateMode;
         engine.WantRims = config.AdultContent && config.ShowGuides && config.GuideOpening;
 
@@ -1091,7 +1094,7 @@ internal sealed unsafe class Deformer
                 (body.CumPartner, partner.CumPartner) = (true, true);
         }
 
-        if (!config.TouchRealSkin && !cum)
+        if (config.LegacyTouch && !cum)
             return;
 
         for (var i = 0; i < scene.Count; i++)
@@ -1099,7 +1102,7 @@ internal sealed unsafe class Deformer
             var member = scene[i];
             var body = member.Runtime;
             var adultPair = !body.IsLocal && !member.FromCompanion && (member.Received != null || member.Source == SetupSource.Pair) && body.Setup.Adult;
-            if (config.TouchRealSkin || Cum.CumConsent.MayEverTake(body.IsLocal, member.FromCompanion, adultPair, body.CumPartner, body.NoAdult))
+            if (!config.LegacyTouch || Cum.CumConsent.MayEverTake(body.IsLocal, member.FromCompanion, adultPair, body.CumPartner, body.NoAdult))
                 skin.WholeSkinFor.Add(body);
         }
     }
@@ -1592,6 +1595,9 @@ internal sealed unsafe class Deformer
 
     /// <summary> Works out the skin of a character in the scene as far as another one's hand may be on it, to take hold or to pet, from the places as the engine last read them. </summary>
     public void BuildSkin(SceneMember actor, SceneMember target, bool hold, SkinMap into) => engine.BuildSkin(actor.Runtime, target.Runtime, hold, into);
+
+    /// <summary> The same as far as another one's hand may be put on it to rest: its places that are switched on. </summary>
+    public void BuildRestSkin(SceneMember actor, SceneMember target, SkinMap into) => engine.BuildRest(actor.Runtime, target.Runtime, into);
 
     /// <summary> Ends whatever other players' plugins asked of their characters' hands, as when pairing or grabbing is switched off: with nobody left to say so, nothing goes on. </summary>
     public void ForgetRemoteActs()

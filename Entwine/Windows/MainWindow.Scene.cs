@@ -234,7 +234,7 @@ internal sealed partial class MainWindow
         if (more)
             plugin.OpenSettings(SettingsWindow.Page.Pairs);
         if (ImGui.IsItemHovered())
-            Ui.Tooltip("Right-click a friend, pair requests, auto-pair: on Pairs in the settings. A sync plugin that supports Entwine shares your setup too.");
+            Ui.Tooltip("Ways to pair are on Pairs. A sync plugin that supports Entwine shares your setup too.");
 
         if (plugin.Companions != null)
         {
@@ -298,9 +298,7 @@ internal sealed partial class MainWindow
 
     private void MakeCompanion()
     {
-        if (plugin.Companions?.New() is { } made)
-            ShowCompanion(made);
-        Show(Tab.Companions);
+        GoToCompanion(plugin.Companions?.New());
     }
 
     /// <summary> Nobody but the user: a word on how others come in. </summary>
@@ -320,7 +318,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary> The button that puts in someone who does not use Entwine, and what the menu behind it says of them. </summary>
-    internal const string AddSomeoneLabel = "Add someone", AddSomeoneTip = "For someone who doesn't use Entwine, or a Brio actor. You set them up with Edit, and only you see it.";
+    internal const string AddSomeoneLabel = "Add someone", AddSomeoneTip = "For someone without Entwine, or a Brio actor. Only you see it.";
 
     private string addMessage = string.Empty;
 
@@ -407,7 +405,7 @@ internal sealed partial class MainWindow
             if (ImGui.IsItemHovered())
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             if (ImGui.IsItemClicked())
-                Show(Tab.Body);
+                GoTo(Tab.Body);
             if (card != null)
                 card.PillOpensBody = true;
             card?.Pills.Add(pill);
@@ -554,7 +552,7 @@ internal sealed partial class MainWindow
         if (canEdit)
         {
             if (Ui.Button("Edit", tooltip: member.FromCompanion ? CompanionEditTip : "Its setup. Only on your screen."))
-                ShowCharacter(member.Name);
+                GoToCharacter(member.Name);
             ImGui.SameLine(0f, 4f * scale);
             if (card != null)
                 card.Edit = true;
@@ -575,7 +573,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary> What Edit and Edit body say on a companion: what its pairs see, and what stays on the user's screen. </summary>
-    internal const string CompanionEditTip = "Its body, touch and parts. Your pairs see its jiggle, face and touch; its parts work only on your screen.";
+    internal const string CompanionEditTip = "Its body, touch and parts. Its parts work only on your screen.";
 
     /// <summary> The rows of a card: Hold hands, Hug, Sex, what is free, and Sync and Line up while one of the two loops. </summary>
     private void DrawPersonRows(SceneMember member, SceneMember? own, bool pair, bool mirror, bool iAdult, bool theyAdult, OverviewSeen.CardSeen? card)
@@ -588,7 +586,7 @@ internal sealed partial class MainWindow
 
         if (member.Source == SetupSource.None)
         {
-            if (PersonRow(card, string.Empty, "Not using Entwine with you.", Theme.Muted, "Pair", "Pair with them on Pairs in the settings."))
+            if (PersonRow(card, string.Empty, "Not using Entwine with you.", Theme.Muted, "Pair", "Pair with them on Pairs."))
                 plugin.OpenSettings(SettingsWindow.Page.Pairs);
             return;
         }
@@ -742,13 +740,13 @@ internal sealed partial class MainWindow
         if (card != null)
             (card.Why, card.WhyButton) = (words, button ?? string.Empty);
         var colour = why is WhyNotIn.TurnedAway or WhyNotIn.TooFar ? Theme.Muted : Theme.Warn;
-        if (!PersonRow(card, "Sex", words, colour, button, why == WhyNotIn.NotWithThem ? "Who your hands and parts work with: General, in the settings." : "What you do: on Body."))
+        if (!PersonRow(card, "Sex", words, colour, button, why == WhyNotIn.NotWithThem ? "Who your hands and parts work with: on General." : "What you do: on Body."))
             return;
 
         if (why == WhyNotIn.NotWithThem)
             plugin.OpenSettings(SettingsWindow.Page.General);
         else
-            Show(Tab.Body);
+            GoTo(Tab.Body);
     }
 
     /// <summary> The words for a reason, in one sentence with no numbers. </summary>

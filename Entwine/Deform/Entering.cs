@@ -128,17 +128,8 @@ internal sealed partial class ReactState
     /// <summary> A short shiver, 0 to 1, fading by itself; how long it has gone on, and how long since the last one began. </summary>
     public float Shiver, ShiverTime, SinceShiver = 10f;
 
-    /// <summary> Seconds this body has reacted, for a slow sway of the head. </summary>
-    public float Time;
-
     /// <summary> Written to the log that it reacts, so it is said once until it stops. </summary>
     public bool Noted;
-
-    /// <summary> What the reaction asked this frame, in degrees: the back's arch, the head's turn (back and aside together) and the toes' curl. </summary>
-    public float AskedBack, AskedHead, AskedToes, HeldBack, HeldHead, HeldToes;
-
-    /// <summary> For the log: when the held check last ran and last said something, and the back it told of. </summary>
-    public float CheckedAt = -100f, HeldSaidAt = -100f, HeldSaidAsked, HeldSaidHeld;
 
     /// <summary> How far this body is entered, 0 to about 1, without the setup's strength: for its face and its trembling, which go on with the reactions off. </summary>
     public float Entered;

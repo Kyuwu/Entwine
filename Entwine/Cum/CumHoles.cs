@@ -41,6 +41,10 @@ internal sealed partial class CumSim
     /// <summary> Spat at most this far up (the world-up part of its way), so a head tilted back does not spit onto its own face. </summary>
     public const float SpitRise = 0.35f;
 
+    /// <summary> How big what lies on the lips is before it spreads to over twice that (m, times the look's thickness),
+    /// and how thin a mouth's strings are against others. </summary>
+    public const float LipSplat = 0.001f, FineString = 0.5f;
+
     /// <summary> Half a mouth's width on a face of usual size (m): the lips' sizes are by it. </summary>
     public const float UsualMouthHalf = 0.025f;
 
@@ -205,6 +209,18 @@ internal sealed partial class CumSim
         return Whole(flat, Across(Vector3.UnitY)) * MathF.Sqrt(1f - SpitRise * SpitRise) + Vector3.UnitY * SpitRise;
     }
 
+    /// <summary> A place along a mouth's lower lip: from one corner (-1) over the middle (0) to the other (1). </summary>
+    internal static Vector3 AlongLip(in CumOpening opening, float across)
+    {
+        var side = Whole(Vector3.Cross(MouthUp(opening), opening.Out), Across(opening.Out));
+        var corner = opening.Leak - opening.At;
+        var along = Vector3.Dot(corner, side);
+        var half = MathF.Max(MathF.Abs(along), 0.012f * MouthScale(opening));
+
+        // The corner told of is the one on one side; the other is its mirror. Up and back the lip curves to both alike, and no further past a corner.
+        return opening.At + side * (half * across) + (corner - side * along) * MathF.Min(across * across, 1f);
+    }
+
     /// <summary> How big a mouth is against one of usual size, by half its width (from the front of its lower lip to its lower corner). </summary>
     internal static float MouthScale(in CumOpening opening)
     {
@@ -240,6 +256,21 @@ internal sealed partial class CumSim
     /// <summary> A splat by an opening, on its body's skin; by a mouth only on the lips and the chin, never inside. </summary>
     private bool OpeningSplat(int b, ref Hole hole, in CumOpening opening, Vector3 at, float radius)
         => SplatOn(b, hole.Body, HoleSlot(ref hole), hole.Stays, at, opening.Out, radius, hole.Socket, opening);
+
+    /// <summary> Drool by a mouth: more down the strand that already begins there, else a new bead that runs down for its own while and lays one. </summary>
+    private bool LipSplatAt(int b, ref Hole hole, in CumOpening opening, Vector3 at, float radius, float runs)
+    {
+        var look = HoleSlot(ref hole);
+        if (FeedStrand(hole.Body, look, at, runs, hole.Look.Thick, hole.Stays))
+            return true;
+
+        var k = SplatAt(b, hole.Body, look, hole.Stays, at, opening.Out, radius, hole.Socket, opening);
+        if (k < 0)
+            return false;
+
+        StartStrand(k, b, runs);
+        return true;
+    }
 
     private int HoleOf(ulong body, int socket, bool make)
     {
@@ -318,9 +349,15 @@ internal sealed partial class CumSim
                 var leaking = hole.Fill > 0f && Now - hole.LastPulse < LeakFor;
                 if (leaking && Now >= hole.NextLeak)
                 {
-                    hole.NextLeak = Now + hole.Leaks.Range(2f, 4f);
-                    var size = (mouth ? 0.0022f : 0.0028f) * hole.Look.Thick * hole.Leaks.Range(0.8f, 1.2f);
-                    if (OpeningSplat(b, ref hole, opening, mouth ? opening.Leak : opening.Low, size))
+                    // A mouth less often: each leak is a streak down the chin, and many would make a beard of it.
+                    hole.NextLeak = Now + (mouth ? hole.Leaks.Range(4f, 7f) : hole.Leaks.Range(2f, 4f));
+                    var size = (mouth ? LipSplat : 0.0028f) * hole.Look.Thick * hole.Leaks.Range(0.8f, 1.2f);
+
+                    // A mouth drools out of either corner, and each leak runs on down the strand that is there.
+                    var leaked = mouth
+                        ? LipSplatAt(b, ref hole, opening, AlongLip(opening, ((hole.Leaks.Next() & 1) == 0 ? -1f : 1f) * hole.Leaks.Range(CornerFrom, CornerTo)), size, hole.Leaks.Range(0.8f, 2.2f))
+                        : OpeningSplat(b, ref hole, opening, opening.Low, size);
+                    if (leaked)
                         Counts.Leaks++;
                 }
 
@@ -331,8 +368,9 @@ internal sealed partial class CumSim
                         hole.NextDrip = Now + hole.Leaks.Range(4f, 6f);
                     else if (Now >= hole.NextDrip)
                     {
-                        hole.NextDrip = Now + hole.Leaks.Range(5f, 8f);
-                        ChinDrip(ref hole, opening, hole.Leaks.Next());
+                        // No drool has run to an edge yet: nothing to drip, look again in a moment.
+                        var (wait, seed) = (hole.Leaks.Range(5f, 8f), hole.Leaks.Next());
+                        hole.NextDrip = Now + (ChinDrip(ref hole, opening, seed) ? wait : 1f);
                     }
                 }
 
@@ -356,10 +394,10 @@ internal sealed partial class CumSim
 
                 if (mouth)
                 {
-                    // Drips off the chin for a moment, then is swallowed.
+                    // What is left is swallowed after a moment. The drool on the chin drips a while longer: it is outside already.
                     hole.SwallowFrom = Now + SwallowAfter;
                     hole.SwallowRate = 0f;
-                    hole.DripsUntil = hole.SwallowFrom;
+                    hole.DripsUntil = hole.SwallowFrom + DroolDripsFor;
                     hole.NextDrip = Now + hole.Random.Range(0.8f, 1.6f);
                 }
                 else
@@ -375,7 +413,10 @@ internal sealed partial class CumSim
             if (hole.Dribble)
             {
                 hole.Dribble = false;
-                OpeningSplat(b, ref hole, opening, opening.At - MouthUp(opening) * 0.002f, 0.003f * hole.Look.Thick);
+                if (mouth)
+                    LipSplatAt(b, ref hole, opening, opening.At - MouthUp(opening) * 0.002f, LipSplat * 1.2f * hole.Look.Thick, 0.5f);
+                else
+                    OpeningSplat(b, ref hole, opening, opening.At - MouthUp(opening) * 0.002f, 0.003f * hole.Look.Thick);
             }
 
             if (mouth && hole.SwallowFrom > 0 && Now >= hole.SwallowFrom && hole.PushLeft == 0 && hole.Fill > 0f)
@@ -391,12 +432,17 @@ internal sealed partial class CumSim
                 }
             }
 
-            if (hole.Fill > 0f && hole.Pull < 0 && hole.Drip < 0 && hole.PushLeft == 0 && Now >= hole.NextDrip && Now < hole.DripsUntil)
+            // A chin drips while the string from the lip still hangs: they are not in the same place, as at other openings.
+            if (hole.Fill > 0f && (mouth || hole.Pull < 0) && hole.Drip < 0 && hole.PushLeft == 0 && Now >= hole.NextDrip && Now < hole.DripsUntil)
             {
+                var takes = true;
                 if (mouth)
                 {
-                    ChinDrip(ref hole, opening, hole.Random.Next());
-                    hole.NextDrip = Now + hole.Random.Range(1.2f, 2.2f);
+                    // Only what is still in the mouth is taken from; once it swallows, a drip is of what lies outside.
+                    var (seed, wait) = (hole.Random.Next(), hole.Random.Range(2.5f, 4f));
+                    var dripped = ChinDrip(ref hole, opening, seed);
+                    hole.NextDrip = Now + (dripped ? wait : 0.5f);
+                    takes = dripped && Now < hole.SwallowFrom;
                 }
                 else
                 {
@@ -412,7 +458,8 @@ internal sealed partial class CumSim
                     Counts.Drips++;
                 }
 
-                hole.Fill = MathF.Max(0f, hole.Fill - DripTakes);
+                if (takes)
+                    hole.Fill = MathF.Max(0f, hole.Fill - DripTakes);
             }
 
             // A mouth is done once it is empty (swallowed or spat); an opening also once it has dripped long enough.
@@ -422,18 +469,25 @@ internal sealed partial class CumSim
         }
     }
 
-    /// <summary> A short drip off the bottom of a mouth's chin, of what ran down it. </summary>
-    private void ChinDrip(ref Hole hole, in CumOpening opening, uint seed)
+    /// <summary> A thin drip off the end of a strand of drool, where one has run down from this mouth. False while none has:
+    /// a drip from bare skin would seem to leak out of the chin or the neck. </summary>
+    private bool ChinDrip(ref Hole hole, in CumOpening opening, uint seed)
     {
-        var r = StartDrip(hole.Body, hole.Socket, HoleSlot(ref hole), hole.Stays, opening.Low, Vector3.Normalize(opening.Out - MouthUp(opening)), seed, 1.5f, 2.5f);
-        if (r < 0)
-            return;
+        var head = DroolEnd(hole.Body, opening.At, DroolFrom * MouthScale(opening));
+        if (head < 0)
+            return false;
 
+        var r = StartDrip(hole.Body, hole.Socket, HoleSlot(ref hole), hole.Stays, blobs[head].At, Vector3.Normalize(opening.Out - MouthUp(opening)), seed, 2.5f, 4.5f);
+        if (r < 0)
+            return false;
+
+        (ropes[r].Head, ropes[r].HeadLanded) = (head + 1, blobs[head].Landed);
         ropes[r].SnapsMost = 1;
         ropes[r].Ends = Now + 12.0;
-        ropes[r].Bead *= 0.8f;
+        ropes[r].Fine = true;
         hole.Drip = r;
         Counts.Drips++;
+        return true;
     }
 
     /// <summary> The rope from the opening to the tip leaving it: both ends held, the middle sagging. </summary>
@@ -455,6 +509,7 @@ internal sealed partial class CumSim
         rope.Count = 8;
         rope.Stays = hole.Stays;
         rope.Thick = hole.Look.Thick;
+        rope.Fine = hole.Socket == Mouth;
         rope.Random = new CumRandom(hole.Random.Next());
         rope.SnapAt = rope.Random.Range(PullLeast, PullMost - 0.005f);
         rope.Hold = rope.Random.Range(PullHoldLeast, PullHoldMost);
@@ -470,7 +525,7 @@ internal sealed partial class CumSim
             p.State = i == 0 || i == rope.Count - 1 ? PointState.Held : PointState.Free;
             p.At = p.Prev = rope.From + way * (reach * i / (rope.Count - 1));
             p.Normal = Vector3.UnitY;
-            p.Radius = PullRadius * rope.Thick;
+            p.Radius = PullRadius * rope.Thick * (rope.Fine ? FineString : 1f);
             p.Clear = true;
         }
 
@@ -522,28 +577,41 @@ internal sealed partial class CumSim
         }
     }
 
-    /// <summary> Pulled out of a mouth: some spills over the lower lip and runs down the chin, and a drop or two falls off the lip. </summary>
+    /// <summary> Pulled out of a mouth: drool out of both corners, one of them running as far as the jaw, a little over the lower lip,
+    /// and now and then a small drop off the lip. </summary>
     private void Spill(int h, int b, in CumOpening opening)
     {
         ref var hole = ref holes[h];
         var thick = hole.Look.Thick;
         var up = MouthUp(opening);
-        var side = Whole(Vector3.Cross(up, opening.Out), Across(opening.Out));
-        var count = 2 + (int)(hole.Random.Float() * 2f);
-        for (var k = 0; k < count; k++)
+        var far = (hole.Random.Next() & 1) == 0 ? -1f : 1f;
+        for (var k = 0; k < 3; k++)
         {
-            var at = opening.At + side * hole.Random.Range(-0.01f, 0.01f) - up * hole.Random.Range(0f, 0.004f);
-            if (OpeningSplat(b, ref hole, opening, at, 0.0034f * thick * hole.Random.Range(0.85f, 1.15f)))
+            Vector3 at;
+            float runs;
+            if (k < 2)
+            {
+                at = AlongLip(opening, (k == 0 ? far : -far) * hole.Random.Range(CornerFrom, CornerTo));
+                runs = k == 0 ? ToTheJaw : hole.Random.Range(0.5f, 1.1f);
+            }
+            else
+            {
+                // Under the lower lip, to one side of its middle.
+                at = AlongLip(opening, ((hole.Random.Next() & 1) == 0 ? -1f : 1f) * hole.Random.Range(0.25f, 0.6f)) - up * (hole.Random.Range(0.005f, 0.008f) * MouthScale(opening));
+                runs = hole.Random.Range(0.3f, 0.8f);
+            }
+
+            if (LipSplatAt(b, ref hole, opening, at, LipSplat * thick * hole.Random.Range(0.9f, 1.3f), runs))
                 Counts.Gushes++;
         }
 
         var look = HoleSlot(ref hole);
-        var drops = 1 + (int)(hole.Random.Float() * 2f);
+        var drops = hole.Random.Float() < 0.5f ? 1 : 0;
         var down = Vector3.Normalize(opening.Out - up * 0.8f);
         for (var k = 0; k < drops; k++)
         {
             var d = StartDrop(hole.Body, look, hole.Stays, opening.At + opening.Out * 0.004f - up * 0.002f, hole.Random.InCone(down, 0.4f) * hole.Random.Range(0.1f, 0.3f),
-                0.0026f * thick * hole.Random.Range(0.8f, 1.2f), 0.15f + k * 0.2f, true);
+                0.0016f * thick * hole.Random.Range(0.8f, 1.2f), 0.15f + k * 0.2f, true);
             if (d < 0)
                 continue;
 

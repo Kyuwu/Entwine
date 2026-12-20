@@ -88,6 +88,7 @@
     <Compile Include="..\Entwine\Intimate\ToolsSeam.cs" Link="Plugin\ToolsSeam.cs" />
     <Compile Include="..\Entwine\Intimate\IntimateSeams.cs" Link="Plugin\IntimateSeams.cs" />
     <Compile Include="..\Entwine\Intimate\PaceHold.cs" Link="Plugin\PaceHold.cs" />
+    <Compile Include="..\Entwine\Intimate\StayTries.cs" Link="Plugin\StayTries.cs" />
     <Compile Include="..\Entwine\Intimate\AnimSync.cs" Link="Plugin\AnimSync.cs" />
     <Compile Include="..\Entwine\Deform\LoopSync.cs" Link="Plugin\LoopSync.cs" />
     <!-- Line up -->
@@ -96,6 +97,12 @@
     <Compile Include="..\Entwine\Deform\Grip.cs" Link="Plugin\Grip.cs" />
     <Compile Include="..\Entwine\Deform\Gesture.cs" Link="Plugin\Gesture.cs" />
     <Compile Include="..\Entwine\Deform\Stroke.cs" Link="Plugin\Stroke.cs" />
+    <Compile Include="..\Entwine\Deform\StrokeFlow.cs" Link="Plugin\StrokeFlow.cs" />
+    <Compile Include="..\Entwine\Deform\KeepsGoing.cs" Link="Plugin\KeepsGoing.cs" />
+    <Compile Include="..\Entwine\Deform\FingerFlow.cs" Link="Plugin\FingerFlow.cs" />
+    <Compile Include="..\Entwine\Deform\Lean.cs" Link="Plugin\Lean.cs" />
+    <Compile Include="..\Entwine\Deform\Kiss.cs" Link="Plugin\Kiss.cs" />
+    <Compile Include="..\Entwine\Deform\Glad.cs" Link="Plugin\Glad.cs" />
     <Compile Include="..\Entwine\Deform\Fingering.cs" Link="Plugin\Fingering.cs" />
     <Compile Include="..\Entwine\Deform\LegSolve.cs" Link="Plugin\LegSolve.cs" />
     <Compile Include="..\Entwine\Deform\LinkEngine.Feet.cs" Link="Plugin\LinkEngine.Feet.cs" />
@@ -157,6 +164,8 @@
     <Compile Include="..\Entwine\Cum\CumPieces.cs" Link="Plugin\CumPieces.cs" />
     <Compile Include="..\Entwine\Cum\CumRopes.cs" Link="Plugin\CumRopes.cs" />
     <Compile Include="..\Entwine\Cum\CumHoles.cs" Link="Plugin\CumHoles.cs" />
+    <Compile Include="..\Entwine\Cum\CumSquirt.cs" Link="Plugin\CumSquirt.cs" />
+    <Compile Include="..\Entwine\Cum\CumDrool.cs" Link="Plugin\CumDrool.cs" />
     <!-- The cum between screens and who it lands on -->
     <Compile Include="..\Entwine\Cum\CumWire.cs" Link="Plugin\CumWire.cs" />
     <Compile Include="..\Entwine\Cum\CumConsent.cs" Link="Plugin\CumConsent.cs" />

@@ -16,6 +16,9 @@ internal struct CumCounts
 {
     public int Shots, Ropes, Drops, Splats, FloorSplats, Pools, Merged, Leaks, Gushes, Drips, Dripped, Snaps, Broke, PushOuts, Moved, Lost, Evicted, Cleaned;
 
+    /// <summary> Pulses squirted, and drips from what they left wet. </summary>
+    public int Squirts, Dribbles;
+
     /// <summary> Mouths spat out and swallowed. </summary>
     public int Spits, Swallows;
 
@@ -48,8 +51,8 @@ internal struct CumPieceView
     /// <summary> The rope and its point; for a drop or splat, -1 and its own number. </summary>
     public int Rope, Point;
 
-    /// <summary> A shot's rope (tied at its spacing); a pool on the floor; drawn this frame. </summary>
-    public bool Shot, Pool, Shown;
+    /// <summary> A shot's rope (tied at its spacing); a pool on the floor; drawn this frame; a strand of drool. </summary>
+    public bool Shot, Pool, Shown, Drool;
 }
 
 /// <summary> A small seeded random sequence (xorshift), the same on every computer for the same seed. </summary>
@@ -569,6 +572,7 @@ internal sealed partial class CumSim
                 EndHole(h);
         }
 
+        DrySquirts(body);
         OpenEye(body, 0, true);
         OpenEye(body, 1, true);
         Counts.Cleaned += ended;
@@ -602,6 +606,8 @@ internal sealed partial class CumSim
             if (holes[h].On)
                 EndHole(h);
         }
+
+        DrySquirts(0);
 
         // Every eye shut now (its pieces ended above opened it already) and every body here opens; each is told once.
         for (var e = 0; e < eyes.Length; e++)
@@ -782,6 +788,7 @@ internal sealed partial class CumSim
         SettleBlobs(frame);
         SettleRopes(frame);
         StepHoles(frame);
+        StepSquirts();
         Draw(camera);
 
         for (var b = 0; b < bodyCount; b++)
@@ -934,7 +941,7 @@ internal sealed partial class CumSim
                             PointState.Held => CumPieceStage.Held, _ => CumPieceStage.Flying,
                         },
                         Body = p.State == PointState.Pinned ? p.Anchor.Body : 0, At = p.At, Normal = p.Normal, Radius = p.Radius, Rope = r, Point = i,
-                        Spacing = rope.Spacing, Shot = rope.Kind is RopeKind.Shot or RopeKind.Stream, Shown = !rope.Far,
+                        Spacing = rope.Spacing, Shot = rope.Kind is RopeKind.Shot or RopeKind.Stream, Shown = !rope.Far, Drool = rope.Kind == RopeKind.Drool,
                     };
                 }
 

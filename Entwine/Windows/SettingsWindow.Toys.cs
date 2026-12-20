@@ -25,7 +25,7 @@ internal sealed partial class SettingsWindow
         if (Ui.BeginCard("toylink", on ? Theme.Pink : null))
         {
             if (Ui.SwitchRow("Connect to Intiface Central",
-                    "Intiface Central is a free app that runs toys. Entwine connects only to it, on this computer. Your toys follow what your character feels. Nobody controls anyone else's toy.",
+                    "A free app that runs toys. Entwine connects to it on this computer only.\nYour toys follow what your character feels; nobody controls anyone else's.",
                     ref on))
             {
                 Config.ToysEnabled = on;
@@ -124,7 +124,7 @@ internal sealed partial class SettingsWindow
             if (setting.Enabled)
             {
                 var source = (int)setting.Source;
-                if (Ui.ChoiceRow("Follows", "What makes it run. Everything: the strongest of all. A pet is a short pulse, a hand holding you a steady level.", ref source, SourceChoices))
+                if (Ui.ChoiceRow("Follows", "What makes it run. Everything: the strongest of all.", ref source, SourceChoices))
                 {
                     setting.Source = (ToySource)source;
                     Config.Save();

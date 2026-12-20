@@ -122,6 +122,31 @@ internal static class MainMenu
         return shown;
     }
 
+    /// <summary> The order of the settings' list: its own pages first, then the main window's own tabs. </summary>
+    public static readonly MainItem[] SettingsOrder =
+    [
+        MainItem.General, MainItem.Pairs, MainItem.Keys, MainItem.Toys, MainItem.Tools,
+        MainItem.Overview, MainItem.Touch, MainItem.Body, MainItem.Intimate, MainItem.Companions,
+    ];
+
+    /// <summary> Whether an item is a tab of the main window right now. </summary>
+    public static bool IsTab(IReadOnlyList<string>? saved, IReadOnlyDictionary<string, bool>? chosen, bool adult, MainItem item)
+        => Shown(saved, chosen, adult).Contains(item);
+
+    /// <summary> The items the settings list as pages: every one that is not a tab of the main window, so each is in one place. </summary>
+    public static List<MainItem> InSettings(IReadOnlyList<string>? saved, IReadOnlyDictionary<string, bool>? chosen, bool adult)
+    {
+        var tabs = Shown(saved, chosen, adult);
+        var pages = new List<MainItem>(SettingsOrder.Length);
+        foreach (var item in SettingsOrder)
+        {
+            if (!tabs.Contains(item) && (adult || !NeedsAdult(item)))
+                pages.Add(item);
+        }
+
+        return pages;
+    }
+
     /// <summary> The order with one item moved up (-1) or down (+1); as it was at either end. </summary>
     public static List<string> Moved(IReadOnlyList<string>? saved, MainItem item, int by)
     {

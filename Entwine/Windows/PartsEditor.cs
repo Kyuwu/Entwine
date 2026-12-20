@@ -149,6 +149,7 @@ internal sealed partial class PartsEditor
         var shown = Ui.Fit(label, room);
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(on ? Theme.Text : Theme.Muted, shown);
+        Search.Named(label, description, row: true);
         if (ImGui.IsItemHovered() && (description != null || !ReferenceEquals(shown, label)))
             Ui.Tooltip(description ?? label);
         if (kindNote != null && ImGui.CalcTextSize(label).X + 6f * S + ImGui.CalcTextSize(kindNote).X <= room)

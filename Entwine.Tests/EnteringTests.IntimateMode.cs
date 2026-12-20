@@ -253,16 +253,16 @@ internal static partial class EnteringTests
         float OpenNow() => Spread(c.Taker, "iv_inshin_l", "iv_inshin_r") * LinkEngine.SideEdgeCarry * 1000f;
         float Belly() => Vector3.Dot(c.Taker.Now("iv_fukubu_phys").Pos - c.Taker.Rest("iv_fukubu_phys").Pos, Vector3.UnitZ) * 1000f;
         float Hips() => SceneKit.Off(c.Giver, "j_kosi").Length() * 1000f;
-        var before = (Spread: OpenNow(), Belly: Belly(), Bulge: e.Bulge, Arch: Turned(c.Taker, "j_sebo_b"), Head: Turned(c.Taker, "j_kubi"), Toes: Turned(c.Taker, "j_asi_e_l"), Depth: c.A.Plugs[0].Depth,
+        var before = (Spread: OpenNow(), Belly: Belly(), Bulge: e.Bulge, Arch: Turned(c.Taker, "j_asi_a_l"), Depth: c.A.Plugs[0].Depth,
             Lid: -FaceMoved(c.Taker, "j_f_mabup_01_l").Y * 1000f, Jaw: TurnedAgainst(c.Taker, "j_f_ago", "j_f_face", 1), Excite: c.B.React.Excite);
-        Console.WriteLine($"before: opening {F(before.Spread, "F1")} mm wider at its edge, belly bone {F(before.Belly, "F1")} mm forward (bulge {F(before.Bulge)}), back {F(before.Arch, "F1")} deg, head {F(before.Head, "F1")} deg, toes {F(before.Toes, "F1")} deg, "
+        Console.WriteLine($"before: opening {F(before.Spread, "F1")} mm wider at its edge, belly bone {F(before.Belly, "F1")} mm forward (bulge {F(before.Bulge)}), thighs {F(before.Arch, "F1")} deg open, "
                           + $"Brio's lids {F(before.Lid, "F1")} mm down and jaw {F(before.Jaw, "F1")} deg (Blissful), trembling {F(before.Excite)}");
 
         c.State.Press(IntimateButton.Climax, c.Micros);
         var pressed = c.Seconds;
 
         c.Run(Climax.Lead + Climax.BuildFor - 0.02f, dt);
-        Console.WriteLine($"end of build-up ({F((float)(c.Seconds - pressed))} s after the press): speed x{F(c.State.Speed)}, plug {F((c.Girth(2) - 1f) * 100f, "F1")} % thicker, back {F(Turned(c.Taker, "j_sebo_b"), "F1")} deg, "
+        Console.WriteLine($"end of build-up ({F((float)(c.Seconds - pressed))} s after the press): speed x{F(c.State.Speed)}, plug {F((c.Girth(2) - 1f) * 100f, "F1")} % thicker, thighs {F(Turned(c.Taker, "j_asi_a_l"), "F1")} deg, "
                           + $"Brio's lids {F(-FaceMoved(c.Taker, "j_f_mabup_01_l").Y * 1000f, "F1")} mm down, eyes {F(TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1), "F1")} deg up, jaw {F(TurnedAgainst(c.Taker, "j_f_ago", "j_f_face", 1), "F1")} deg; "
                           + $"Aria's lids {F(-FaceMoved(c.Giver, "j_f_mabup_01_l").Y * 1000f, "F1")} mm down, jaw {F(TurnedAgainst(c.Giver, "j_f_ago", "j_f_face", 1), "F1")} deg; trembling {F(c.B.React.Excite)}");
 
@@ -285,7 +285,7 @@ internal static partial class EnteringTests
             p.Spread = MathF.Max(p.Spread, OpenNow());
             p.Belly = MathF.Max(p.Belly, Belly());
             p.Bulge = MathF.Max(p.Bulge, e.Bulge);
-            p.Arch = MathF.Max(p.Arch, Turned(c.Taker, "j_sebo_b"));
+            p.Arch = MathF.Max(p.Arch, Turned(c.Taker, "j_asi_a_l"));
             p.Shiver = MathF.Max(p.Shiver, c.B.React.Shiver);
             p.Lid = MathF.Max(p.Lid, -FaceMoved(c.Taker, "j_f_mabup_01_l").Y * 1000f);
             p.Eye = MathF.Max(p.Eye, TurnedAgainst(c.Taker, "j_f_eye_l", "j_f_face", 1));
@@ -313,7 +313,7 @@ internal static partial class EnteringTests
         {
             Console.WriteLine($"  {k + 1}: plug +{string.Join("/", p.Girth.Select(g => F((g - 1f) * 100f, "F0")))} % (a..f), hips {F(p.Hips, "F1")} mm in, depth {F(p.Depth * 100f, "F1")} cm (before {F(before.Depth * 100f, "F1")}), "
                               + $"opening {F(p.Spread, "F1")} mm (before {F(before.Spread, "F1")}), belly bone {F(p.Belly, "F0")} mm = skin {F(p.Belly * LinkEngine.BellyCarry, "F1")} mm (before {F(before.Belly * LinkEngine.BellyCarry, "F1")}), bulge {F(p.Bulge)} with fill {F(p.Fill)}, "
-                              + $"back {F(p.Arch, "F1")} deg, shiver x{F(p.Shiver, "F1")}");
+                              + $"thighs {F(p.Arch, "F1")} deg, shiver x{F(p.Shiver, "F1")}");
         }
 
         var first = peaks[0];

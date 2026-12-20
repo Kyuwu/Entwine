@@ -58,42 +58,22 @@ internal sealed partial class PartsEditor
         DrawTouchedNow(member);
     }
 
-    /// <summary> The steps side by side, each with its icon, its name and where it allows touching. Returns the one picked now. </summary>
+    /// <summary> The steps side by side in one low row, each with its icon and its name; where it allows touching is said under the row and on the tile's tip. Returns the one picked now. </summary>
     private static int DrawSteps(int step, int count)
     {
         StepAt.Clear();
-        var gap = 8f * S;
-        var line = ImGui.GetTextLineHeight();
-        var size = new Vector2((ImGui.GetContentRegionAvail().X - gap * (count - 1)) / count, line * 3f + 44f * S);
-        var min = ImGui.GetCursorScreenPos();
-        var list = ImGui.GetWindowDrawList();
-        var rounding = 9f * S;
+        var row = Ui.BeginTiles(count);
         for (var i = 0; i < count; i++)
         {
-            var from = new Vector2(MathF.Round(min.X + i * (size.X + gap)), min.Y);
-            ImGui.SetCursorScreenPos(from);
-            if (ImGui.InvisibleButton(Steps[i].Name, size))
+            if (Ui.Tile(row, i, Steps[i].Icon, Steps[i].Name, Steps[i].Where, i == step, StepColour(i)))
                 step = i;
-            var (on, hovered) = (i == step, ImGui.IsItemHovered());
-            if (hovered)
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-
-            var colour = StepColour(i);
-            list.AddRectFilled(from, from + size, Theme.U32(on ? Vector4.Lerp(Theme.Card, colour, 0.2f) : hovered ? Theme.Raised : Theme.Window), rounding);
-            list.AddRect(from, from + size, Theme.U32(on ? colour : hovered ? Theme.Muted : Theme.Line), rounding, ImDrawFlags.None, (on ? 1.6f : 1f) * S);
-            if (on)
-                Ui.Glow(list, from, from + size, rounding, colour, 0.7f, 3);
-
-            var middle = from.X + size.X * 0.5f;
-            Ui.IconAt(list, Steps[i].Icon, new Vector2(middle, from.Y + 21f * S), Theme.U32(on ? colour : hovered ? Theme.Muted : Theme.Faint), 1.35f);
-            var top = from.Y + 38f * S;
-            Centre(list, Steps[i].Name, middle, top, Theme.U32(on || hovered ? Theme.Text : Theme.Muted));
-            CentreWrapped(list, Steps[i].Where, middle, top + line + 1f * S, size.X - 10f * S, Theme.U32(on ? Theme.Muted : Theme.Faint));
-            StepAt.Add(from + size * 0.5f);
+            Search.Named(Steps[i].Name, Steps[i].Where);
+            if (ImGui.IsItemHovered())
+                Ui.Tooltip(Steps[i].Where);
+            StepAt.Add(row.At(i) + row.Size * 0.5f);
         }
 
-        ImGui.SetCursorScreenPos(min);
-        ImGui.Dummy(new Vector2(ImGui.GetContentRegionAvail().X, size.Y));
+        Ui.EndTiles(row);
         return step;
     }
 
@@ -106,25 +86,6 @@ internal sealed partial class PartsEditor
         _ => Theme.Pink,
     };
 
-    private static void Centre(ImDrawListPtr list, string text, float middle, float top, uint ink)
-        => list.AddText(new Vector2(MathF.Round(middle - ImGui.CalcTextSize(text).X * 0.5f), MathF.Round(top)), ink, text);
-
-    /// <summary> The text in the middle, on two lines when it does not fit on one: split at the last space that fits. </summary>
-    private static void CentreWrapped(ImDrawListPtr list, string text, float middle, float top, float room, uint ink)
-    {
-        var cut = text.Length;
-        while (cut > 0 && ImGui.CalcTextSize(text[..cut]).X > room)
-            cut = text.LastIndexOf(' ', cut - 1);
-        if (cut <= 0 || cut == text.Length)
-        {
-            Centre(list, text, middle, top, ink);
-            return;
-        }
-
-        Centre(list, text[..cut], middle, top, ink);
-        Centre(list, text[(cut + 1)..], middle, top + ImGui.GetTextLineHeight(), ink);
-    }
-
     /// <summary> "But not": each place this step allows that is switched off, a click puts it back; and a button that adds one. </summary>
     private void DrawExceptions(CharacterSetup setup, HashSet<string>? has, bool adult, Closeness step, bool mine)
     {
@@ -132,9 +93,14 @@ internal sealed partial class PartsEditor
         if (step == Closeness.Nobody)
             return;
 
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, mine ? "But not my" : "But not its");
         var right = ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X;
+        var any = HasExceptions(setup, has, adult, step);
+        if (any)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Muted, mine ? "But not my" : "But not its");
+        }
+
         foreach (var place in PartTemplates.Spots)
         {
             if (!CanExcept(place, has, adult, step) || PartTemplates.IsOffered(setup, place.Id))
@@ -158,7 +124,8 @@ internal sealed partial class PartsEditor
         }
 
         const string add = "Exception";
-        NextOnLine(right, Ui.ButtonWidth(add, FontAwesomeIcon.Plus));
+        if (any)
+            NextOnLine(right, Ui.ButtonWidth(add, FontAwesomeIcon.Plus));
         if (Ui.Button(add, FontAwesomeIcon.Plus, tooltip: "Pick a place nobody may touch."))
             ImGui.OpenPopup("add-exception");
         if (!ImGui.BeginPopup("add-exception"))
@@ -177,6 +144,21 @@ internal sealed partial class PartsEditor
         }
 
         ImGui.EndPopup();
+    }
+
+    /// <summary> Whether anything this step allows is switched off, so there is something to say "But not" about. </summary>
+    private static bool HasExceptions(CharacterSetup setup, HashSet<string>? has, bool adult, Closeness step)
+    {
+        if (!setup.FeetToo && step >= Closeness.Cosy)
+            return true;
+
+        foreach (var place in PartTemplates.Spots)
+        {
+            if (CanExcept(place, has, adult, step) && !PartTemplates.IsOffered(setup, place.Id))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary> Whether a place can be an exception: the step allows it, this body has it, and adult ones only with adult content on. </summary>

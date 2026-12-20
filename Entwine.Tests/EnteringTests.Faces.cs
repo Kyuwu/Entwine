@@ -16,6 +16,19 @@ internal static partial class EnteringTests
         FaceTyped(t);
         FaceShared(t);
         CumEyeWithFace(t);
+        GladWithIt(t);
+    }
+
+    /// <summary> Ears and a tail go by the same as the faces: glad with something in, still with "Reacts" off. </summary>
+    private static void GladWithIt(T t)
+    {
+        var (world, b, body, plugBody) = Entered(s => s.Expression = "bliss");
+        using var keepBody = body;
+        using var keepPlug = plugBody;
+        var glad = b.Glad;
+        b.Setup.Reacts = false;
+        world.Run(120);
+        t.Check($"ears and tail: with something in they are glad ({glad:F2}), and not with \"Reacts\" off ({b.Glad:F2})", glad > 0.5f && b.Glad == 0f);
     }
 
     private static void CumEyeWithFace(T t)

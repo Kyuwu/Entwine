@@ -9,6 +9,12 @@ internal sealed partial class LinkEngine
     /// <summary> Holding and petting take part. </summary>
     public bool AllowActs { get; set; }
 
+    /// <summary> How the user's own hands go about a pet: slow and light, as it comes, or quicker and closer. A pair's hands go as their own plugin says. </summary>
+    public TouchFeel Feel = TouchFeel.Natural;
+
+    /// <summary> Whether the user's own held hand goes on by itself while the mouse stands still (see <see cref="HoldRhythm"/>). </summary>
+    public bool KeepsGoing = true;
+
     /// <summary> The user's own hands may pet and hold the user's own body too (see <see cref="SelfWhyNot"/>). </summary>
     public bool AllowSelfActs { get; set; }
 
@@ -163,11 +169,17 @@ internal sealed partial class LinkEngine
         foreach (var member in members)
         {
             member.HasLeanPivot = false;
-            if (member.Ready && member.Editor is { } body && body.Find("j_sebo_a") is { Valid: true } spine && body.TryGet(spine, out var lower))
+            member.LeanSpine = default;
+            for (var i = 0; i < LeanSpine.Bones.Length && member.Ready && member.Editor is { } body; i++)
             {
-                member.LeanPivot = body.ToWorld(lower.Pos);
-                member.HasLeanPivot = true;
+                if (LeanBone(body, member, i) is { Valid: true } bone && body.TryGet(bone, out var at))
+                    member.LeanSpine.Add(body.ToWorld(at.Pos));
+                else if (i == 0)
+                    break;
             }
+
+            if (member.LeanSpine.Count > 0)
+                (member.LeanPivot, member.HasLeanPivot) = (member.LeanSpine.A, true);
 
             foreach (var hand in member.Limbs)
                 hand.ShoulderPlain = hand.ShoulderWorld;
@@ -182,6 +194,7 @@ internal sealed partial class LinkEngine
             (member.EarsFelt, member.TailFelt) = (Faded(member.EarsFelt, dt), Faded(member.TailFelt, dt));
             (member.EarsSince, member.TailSince) = (member.EarsSince + dt, member.TailSince + dt);
             member.TailClock = member.TailFelt > 0f ? member.TailClock + dt : 0f;
+            SettleGlad(member, dt);
 
             for (var i = member.ActTimes.Count - 1; i >= 0; i--)
             {
@@ -237,9 +250,9 @@ internal sealed partial class LinkEngine
                         && act.Phase is ActPhase.Out or ActPhase.Down or ActPhase.Stroke && ReferenceEquals(ask.Spot, act.Spot) && ReferenceEquals(ask.Target, act.Target)
                         && member.ActTimes.Count < ActsASecond)
                     {
-                        var done = act.Phase == ActPhase.Stroke ? (int)(act.Time / act.StrokeFor) : 0;
+                        var done = act.Flow.On ? act.Flow.Half : act.Phase == ActPhase.Stroke ? (int)(act.Time / act.StrokeFor) : 0;
                         act.Strokes = Math.Min(act.Strokes + 2, done + 1 + PetStrokes);
-                        Began.Add((hand, new ActRun { Serial = ask.Serial, Kind = ActKind.Tap, Target = act.Target, Spot = act.Spot, On = act.On, Way = act.Way, Strength = act.Strength, Strokes = ask.Strokes }));
+                        Began.Add((hand, new ActRun { Serial = ask.Serial, Kind = ActKind.Tap, Target = act.Target, Spot = act.Spot, On = act.On, Way = act.Way, Strength = act.Strength, Strokes = ask.Strokes, Pull = act.Pull }));
                         hand.ActSerial = ask.Serial;
                         hand.Asked = ask = null;
                         member.ActTimes.Add(0f);
@@ -261,34 +274,95 @@ internal sealed partial class LinkEngine
         }
 
         PairShaftActs(members, dt);
+        StepFlows(members, dt);
 
         foreach (var member in members)
         {
             member.LeanWanted = Vector3.Zero;
-            if (member.Editor is not { } editor || !member.HasLeanPivot || ActsOnItself(member))
+            if (member.Editor is not { } editor)
                 continue;
 
-            var most = LeanMost;
+            if (!MayLean(member))
+            {
+                member.LeanWanted = KissLean(member, editor);
+                continue;
+            }
+
+            // How low the bend has to be for every hand to get there; then each hand's lean with the bend there.
+            var spine = member.LeanSpine;
+            var low = 0f;
             foreach (var hand in member.Hands)
             {
-                if (hand.Act is not { } act || act.Phase == ActPhase.Return || !hand.Found)
+                if (!LeansFor(hand, member, out var to, out _, out _))
                     continue;
 
-                var point = act.Furthest;
+                // The bend it asks for counts also where the lean does not get the hand all the way there.
+                spine.Solve(hand.ShoulderPlain, hand.ReachWorld * LeanReach, to, out _, out var needs, LeanMostFor(hand, to));
+                low = MathF.Max(low, needs);
+            }
+
+            spine.Low = member.LeanLowWanted = low;
+            member.LeanHolds = false;
+            var (most, more) = (LeanMost, 1f);
+            foreach (var hand in member.Hands)
+            {
+                if (!LeansFor(hand, member, out var point, out var share, out var act))
+                    continue;
+
                 var deepest = LeanMostFor(hand, point);
-                LeanFor(member.LeanPivot, hand.ShoulderPlain, hand.ReachWorld * LeanReach, point, out var lean, deepest);
-                member.LeanWanted += editor.DirectionToModel(lean);
+                spine.For(hand.ShoulderPlain, hand.ReachWorld * LeanReach, point, out var lean, deepest);
+                member.LeanWanted += editor.DirectionToModel(lean) * share;
+                member.LeanHolds |= act is not { Kind: ActKind.Tap } && lean != Vector3.Zero;
                 most = MathF.Max(most, deepest);
+                more = MathF.Max(more, spine.More(hand.ShoulderPlain));
 
                 // Too close to the arm's own shoulder to reach, so the upper body leans away a little.
                 // Uses the middle of the stroke: its ends would make the body sway back and forth.
-                if (!ReferenceEquals(act.Target, member) && TooNear(hand, act.Middle)
+                if (act is { Phase: not ActPhase.Return } && TooNear(hand, act.Middle)
                     && LeanAwayFor(member.LeanPivot, hand.ShoulderPlain, hand.ReachWorld * NearShare * NearLeanMore, act.Middle, editor.DirectionToWorld(Vector3.UnitY), out var away))
-                    member.LeanWanted += editor.DirectionToModel(away);
+                    member.LeanWanted += editor.DirectionToModel(away) * spine.More(hand.ShoulderPlain);
             }
 
-            member.LeanWanted = Capped(member.LeanWanted, most * DeformMath.RadiansPerDegree);
+            // In a hug or a kiss the upper body is where that puts it: it does not lean over, or away, for a hand as well, or the two go through each other.
+            var taken = Math.Clamp(MathF.Max(member.HugWeight, member.KissWeight), 0f, 1f);
+            member.LeanWanted = Capped(member.LeanWanted, most * more * DeformMath.RadiansPerDegree) * (1f - taken) + KissLean(member, editor);
         }
+    }
+
+    /// <summary> One of the bones a body leans over with, by its place in <see cref="LeanSpine.Bones"/>: the lowest, and each higher one that carries the arms, as a bone that does not would bend the back without bringing a hand any nearer. </summary>
+    private static BoneRef LeanBone(PoseEditor body, Member member, int place)
+    {
+        var bone = body.Find(LeanSpine.Bones[place]);
+        if (place == 0 || !bone.Valid)
+            return bone;
+
+        foreach (var hand in member.Hands)
+        {
+            if (!hand.Found || hand.Foot)
+                continue;
+
+            var above = hand.Upper;
+            for (var guard = 0; guard < 32 && above.Valid; guard++)
+            {
+                if (above == bone)
+                    return bone;
+                above = body.ParentOf(above);
+            }
+
+            return BoneRef.None;
+        }
+
+        return BoneRef.None;
+    }
+
+    /// <summary> True for a body that may lean over for its hands: it has a spine, its setup lets it, and none of its hands is on the body itself. </summary>
+    public static bool MayLean(Member member) => member.HasLeanPivot && member.Setup.LeanOver && !ActsOnItself(member);
+
+    /// <summary> How long a petting hand that goes out waits for its body to lean over, in seconds: most of the lean's own time, so that it does not get there on a stretched arm. A hold does not wait: it follows the mouse. </summary>
+    private static float LeanWait(Member member)
+    {
+        var angle = member.LeanWanted.Length();
+        return angle > 4f * DeformMath.RadiansPerDegree ? LeanSpine.TimeFor(angle) * 0.8f : 0f;
     }
 
     /// <summary> How far an upper body leans over to bring a hand to a place, in degrees, at the most. </summary>
@@ -357,29 +431,9 @@ internal sealed partial class LinkEngine
     /// <summary> The share of the arm's reach a lean brings the place within: near enough that the arm does not have to lock straight. </summary>
     private const float LeanReach = 0.93f;
 
-    /// <summary> How the upper body has to lean, about the lower spine, for a shoulder to come within <paramref name="reach"/> of a point. </summary>
+    /// <summary> How an upper body that hinges at the lower spine alone would have to lean for a shoulder to come within <paramref name="reach"/> of a point. What is in reach goes by this, as it did before the whole back bent: a bending back gets to all of it (see <see cref="LeanSpine.Solve"/>). </summary>
     public static bool LeanFor(Vector3 pivot, Vector3 shoulder, float reach, Vector3 point, out Vector3 lean, float mostDegrees = LeanMost)
-    {
-        lean = Vector3.Zero;
-        var most = mostDegrees * DeformMath.RadiansPerDegree;
-        var arm = shoulder - pivot;
-        var to = point - pivot;
-        var (armLength, toLength) = (arm.Length(), to.Length());
-        if (Vector3.Distance(shoulder, point) <= reach)
-            return true;
-        if (armLength < 1e-4f || toLength < 1e-4f || !(reach > 0f))
-            return false;
-
-        var between = MathF.Acos(Math.Clamp(Vector3.Dot(arm, to) / (armLength * toLength), -1f, 1f));
-        var cosine = (armLength * armLength + toLength * toLength - reach * reach) / (2f * armLength * toLength);
-        var needed = cosine >= 1f ? float.MaxValue : between - MathF.Acos(Math.Clamp(cosine, -1f, 1f));
-        var axis = Vector3.Cross(arm, to);
-        if (axis.LengthSquared() < 1e-10f)
-            return false;
-
-        lean = Vector3.Normalize(axis) * Math.Clamp(needed, 0f, MathF.Min(most, between));
-        return needed <= most;
-    }
+        => LeanSpine.Hinged(pivot, shoulder, reach, point, out lean, mostDegrees);
 
     /// <summary> True when this hand gets to a point, leaning its body over if it has to and may (<paramref name="lean"/>. </summary>
     public static bool Reaches(HandState hand, Vector3 point, float margin, bool both = false, bool lean = true)
@@ -391,7 +445,7 @@ internal sealed partial class LinkEngine
         if (hand.Foot)
             return Vector3.Distance(hand.ShoulderPlain, point) <= reach && FootGets(hand, point, margin);
         return Vector3.Distance(hand.ShoulderPlain, point) <= reach
-               || (lean && !hand.Foot && hand.Owner.HasLeanPivot && !ActsOnItself(hand.Owner) && LeanFor(hand.Owner.LeanPivot, hand.ShoulderPlain, reach, point, out _, LeanMostFor(hand, point)));
+               || (lean && !hand.Foot && MayLean(hand.Owner) && LeanFor(hand.Owner.LeanPivot, hand.ShoulderPlain, reach, point, out _, LeanMostFor(hand, point)));
     }
 
     /// <summary> True while a hand of this body pets or holds the body itself: the body does not lean over then, for either hand. </summary>
@@ -496,6 +550,8 @@ internal sealed partial class LinkEngine
         var shown = hand.ShownStep == stepCount - 1;
         var kind = ActKinds.Played(ask.Kind);
         var strength = float.IsFinite(ask.Strength) ? Math.Clamp(ask.Strength, 0f, 1f) : 0f;
+        // Only a pet tells its rhythm and feel there: a hold's three numbers are its pull, or how it goes on by itself.
+        var (rhythm, feel) = RhythmOf(kind == ActKind.Tap ? ask.Pull : Vector3.Zero, ask.Serial, hand.Owner.IsLocal ? Feel : TouchFeel.Natural);
         var act = new ActRun
         {
             Serial = ask.Serial,
@@ -505,9 +561,11 @@ internal sealed partial class LinkEngine
             On = Within(ask.On),
             Way = float.IsFinite(ask.Way.X + ask.Way.Y) && ask.Way.LengthSquared() > 1e-6f ? Vector2.Normalize(ask.Way) : Vector2.Zero,
             Strength = kind == ActKind.Tap ? MathF.Min(strength, PetMost) : strength,
-            Pull = ask.Pull,
+            Pull = kind == ActKind.Tap ? RhythmSaid(rhythm, feel) : ask.Pull,
+            Rhythm = rhythm,
+            Feel = feel,
             Strokes = kind != ActKind.Tap ? 0 : ask.Strokes <= 0 ? PetStrokes : Math.Min(ask.Strokes, PetStrokesMost),
-            StrokeFor = ask.Strokes == 1 ? PatStrokeFor : PetStrokeFor,
+            StrokeFor = (ask.Strokes == 1 ? PatStrokeFor : PetStrokeFor) * StrokeFlow.SlowerBy(feel),
             Phase = kind == ActKind.Hold ? ActPhase.Held : ActPhase.Out,
             FromModel = shown ? hand.ShownGripModel : hand.GripModel,
             FromPalm = shown ? hand.ShownPalmModel : hand.PalmModel,
@@ -674,6 +732,18 @@ internal sealed partial class LinkEngine
         var side = RoundSide(hand, editor);
         act.Time += dt;
 
+        // Where a hand stroking a shaft is along it this frame, by its rhythm: from as it comes down until it has lifted off.
+        var flows = shaft && act.Kind == ActKind.Tap && act.Flow.On;
+        Vector2 FlowOn()
+        {
+            var range = act.ShaftHigh - act.ShaftLow;
+            var free = spot.ShaftOutside >= spot.ShaftLength - 1e-3f && !act.ShaftShort && !hand.Foot;
+            act.ShaftTwist = free && act.ShaftMate == null ? act.Flow.Roll * ShaftRollMost * DeformMath.RadiansPerDegree * ((act.Flow.Seed & 1) == 0 ? 1f : -1f) : 0f;
+            act.ShaftTipWeight += ((free && act.ShaftMate != null ? act.Flow.TipWeight : 0f) - act.ShaftTipWeight) * (dt > 0f ? 1f - MathF.Exp(-dt / ShaftPartTime) : 1f);
+            act.ShaftSpread = act.ShaftTipWeight * act.Flow.Along * range * 0.5f;
+            return act.On + act.Line * (act.ShaftLow + act.Flow.Along * range - act.ShaftSpread - (act.On.Y + spot.ShaftLength * 0.5f));
+        }
+
         var point = Skin(act.On, out var normal);
         var desired = point + normal * palmOut;
         var curl = 0f;
@@ -687,7 +757,7 @@ internal sealed partial class LinkEngine
                 point = Skin(act.On - act.Line * act.StrokeReach, out normal);
                 desired = point + normal * (palmOut + PetHover);
                 if (act.OutTime <= 0f)
-                    act.OutTime = MathF.Max(0.3f, Vector3.Distance(from, desired) / (PetPace * (hand.Foot ? FootPace : 1f)));
+                    act.OutTime = MathF.Max(MathF.Max(0.3f, Vector3.Distance(from, desired) / (PetPace * (hand.Foot ? FootPace : 1f))), LeanWait(hand.Owner));
 
                 act.FromShare = 1f - DeformMath.SmoothStep(0f, act.OutTime, act.Time);
                 if (act.Time >= act.OutTime)
@@ -704,7 +774,7 @@ internal sealed partial class LinkEngine
 
             case ActPhase.Down:
             {
-                point = Skin(act.On - act.Line * act.StrokeReach, out normal);
+                point = Skin(flows ? FlowOn() : act.On - act.Line * act.StrokeReach, out normal);
                 var share = Math.Clamp(act.Time / PetSettle, 0f, 1f);
                 var down = DeformMath.SmoothStep(0f, 1f, share);
                 desired = point + normal * (palmOut + PetHover * (1f - down) - press * down);
@@ -720,41 +790,30 @@ internal sealed partial class LinkEngine
 
             case ActPhase.Stroke:
             {
-                var all = act.Strokes * act.StrokeFor;
-                if (shaft)
-                {
-                    act.ShaftPlan ??= ShaftStrokes(act.Strokes, act.ShaftMate is { } m ? Math.Min(act.Serial, m.Serial) : act.Serial);
-                    all = ShaftPlanLength(act.ShaftPlan) * act.StrokeFor;
-                }
-
-                var time = MathF.Min(act.Time, all);
-                var across = -act.StrokeReach * MathF.Cos(MathF.PI * time / act.StrokeFor);
-                var shaftSpeed = 0f;
-                if (shaft && act.ShaftPlan != null)
-                {
-                    var (along, twist, tip, pace) = ShaftPlanAt(act.ShaftPlan, time / act.StrokeFor);
-                    var range = act.ShaftHigh - act.ShaftLow;
-                    var outside = spot.ShaftOutside >= spot.ShaftLength - 1e-3f && !act.ShaftShort;
-                    act.ShaftTwist = act.ShaftMate == null && outside ? twist : 0f;
-                    tip &= outside;
-                    shaftSpeed = pace * range / act.StrokeFor;
-
-                    var middle = act.ShaftLow + along * range;
-                    act.ShaftTipWeight += ((tip && act.ShaftMate != null && !hand.Foot ? 1f : 0f) - act.ShaftTipWeight) * (dt > 0f ? 1f - MathF.Exp(-dt / ShaftPartTime) : 1f);
-                    act.ShaftSpread = act.ShaftTipWeight * along * range * 0.5f;
-                    middle -= act.ShaftSpread;
-                    across = middle - (act.On.Y + spot.ShaftLength * 0.5f);
-                }
-
-                var on = act.On + act.Line * across;
-                point = Skin(on, out normal);
-                desired = point + normal * (palmOut - press);
                 curl = petCurl;
                 if (shaft)
                 {
-                    ShaftGive(target, spot, act, normal, 0.6f + 0.4f * Math.Clamp(MathF.Max(MathF.Abs(shaftSpeed), MathF.Abs(act.ShaftTwist)) / 0.4f, 0f, 1f), stroking: true);
+                    var along = flows ? FlowOn() : act.On - act.Line * act.StrokeReach;
+                    point = Skin(along, out normal);
+                    desired = point + normal * (palmOut - press);
+                    var shaftSpeed = act.Flow.Speed * (act.ShaftHigh - act.ShaftLow);
+                    ShaftGive(target, spot, act, normal, 0.6f + 0.4f * Math.Clamp(MathF.Max(MathF.Abs(shaftSpeed), MathF.Abs(act.ShaftTwist)) / 0.4f, 0f, 1f), stroking: true,
+                        ToElbow(hand, point), Math.Clamp(shaftSpeed / ShaftDragSpeed, -1f, 1f));
+                    if (!flows || act.Flow.Ending)
+                    {
+                        act.EndOn = along;
+                        next = ActPhase.Lift;
+                    }
+
+                    break;
                 }
-                else if (there)
+
+                var all = act.Strokes * act.StrokeFor;
+                var time = MathF.Min(act.Time, all);
+                var on = act.On + act.Line * (-act.StrokeReach * MathF.Cos(MathF.PI * time / act.StrokeFor));
+                point = Skin(on, out normal);
+                desired = point + normal * (palmOut - press);
+                if (there)
                 {
                     var speed = act.StrokeReach * MathF.PI / act.StrokeFor * MathF.Sin(MathF.PI * time / act.StrokeFor);
                     PressGive(target, spot, point, normal, AlongSkin(on, act.Line) * speed);
@@ -771,9 +830,9 @@ internal sealed partial class LinkEngine
 
             case ActPhase.Lift:
             {
-                var share = Math.Clamp(act.Time / PetLift, 0f, 1f);
+                var share = Math.Clamp(act.Time / (flows ? ShaftLift : PetLift), 0f, 1f);
                 var up = DeformMath.SmoothStep(0f, 1f, share);
-                point = Skin(act.EndOn, out normal);
+                point = Skin(flows ? FlowOn() : act.EndOn, out normal);
                 desired = point + normal * (palmOut + PetHover * up - press * (1f - up));
                 curl = petCurl * (1f - up);
                 if (share >= 1f)
@@ -836,7 +895,7 @@ internal sealed partial class LinkEngine
                 if (on > 0.7f && there && !playing)
                     HoldGive(target, spot, point, on, shaft ? Vector3.Zero : act.Pull + drag);
                 if (on > 0.7f && shaft)
-                    ShaftGive(target, spot, act, normal, 0.5f + 0.5f * Math.Clamp(speed / 0.3f, 0f, 1f), stroking: false);
+                    ShaftGive(target, spot, act, normal, 0.5f + 0.5f * Math.Clamp(speed / 0.3f, 0f, 1f), stroking: false, ToElbow(hand, point), Math.Clamp(act.ShaftHoldVelocity / ShaftDragSpeed, -1f, 1f));
                 break;
             }
         }
@@ -896,7 +955,7 @@ internal sealed partial class LinkEngine
             if (hand.Foot)
                 reach = shaft ? ToesOnShaft(hand, Vector3.Cross(ShaftAt(spot, act.ShaftS).Way, normal), editor) : Vector3.Zero;
             else if (shaft)
-                reach = HoldFingersWay(hand, act, spot, normal, reach, editor, dt, ShaftAt(spot, act.ShaftS).Way);
+                reach = Trailing(hand, act, spot, flows, HoldFingersWay(hand, act, spot, normal, reach, editor, dt, ShaftAt(spot, act.ShaftS).Way));
             else if (playing)
                 reach = play.Fingers;
             else if (act.Kind == ActKind.Hold && act.Phase == ActPhase.Held && there)
@@ -1007,7 +1066,7 @@ internal sealed partial class LinkEngine
             var (shape, closed) = shaft ? (HandShape.ShaftGrip, 1f) : (HandShape.BodyGrip, HoldLight);
             closed *= Math.Clamp(curl / HoldCurl, 0f, 1f);
             if (shaft && there && (act.Phase is ActPhase.Held or ActPhase.Down or ActPhase.Stroke or ActPhase.Lift || (act.Phase == ActPhase.Out && act.FromShare < 0.5f)))
-                FingersOn(hand, ShaftSurface.Of(spot, editor), closed, shape, hand.Weight, dt, shaft: true);
+                FingersOn(hand, ShaftSurface.Of(spot, editor), closed, shape, hand.Weight, dt, shaft: true, slack: flows ? StrokeFlow.SlackOf(act.Feel) * act.Flow.Loose : act.Kind == ActKind.Hold ? StrokeFlow.SlackOf(act.Feel) * act.HoldLoose : 0f);
             else if (!shaft && there && lie.On && act.Phase == ActPhase.Held)
                 FingersOn(hand, lie.Surface, closed, shape, hand.Weight, dt, measured: lie.Surface.Measured);
             else
@@ -1032,7 +1091,7 @@ internal sealed partial class LinkEngine
         if (playing)
             FingersDone(hand, act, fingered!, play, dt);
         else
-            (act.FingerTipSet, act.FingerDepth, act.Fingering) = (false, 0f, false);
+            (act.FingerTipSet, act.FingerDepth, act.Fingering, act.FingerInSaid) = (false, 0f, false, false);
 
         if (lands)
             Land(hand, act, contact, there);
@@ -1060,6 +1119,16 @@ internal sealed partial class LinkEngine
         }
 
         return editor.DirectionToWorld(act.WrapWay);
+    }
+
+    /// <summary> The way a stroking hand's fingers point across a shaft, the wrist going first and the fingers trailing a little behind it. Only on a shaft that is in nothing. </summary>
+    private static Vector3 Trailing(HandState hand, ActRun act, SpotState spot, bool flows, Vector3 across)
+    {
+        if (!flows || hand.Foot || act.ShaftShort || spot.ShaftOutside < spot.ShaftLength - 1e-3f || across.LengthSquared() < 1e-8f)
+            return across;
+
+        var angle = ShaftTrailMost * DeformMath.RadiansPerDegree * Math.Clamp(act.Flow.Trail / ShaftTrailFull, -1f, 1f);
+        return Vector3.Normalize(across) - ShaftAt(spot, act.ShaftS).Way * MathF.Tan(angle);
     }
 
     /// <summary> How quickly two hands on a shaft part for play near the tip and come together again, in seconds. </summary>
@@ -1455,16 +1524,30 @@ internal sealed partial class LinkEngine
         {
             member.GiveMoved = false;
 
-            if (member.LeanWanted != Vector3.Zero || member.Lean != Vector3.Zero)
+            if (member.LeanWanted != Vector3.Zero || member.Lean != Vector3.Zero || member.Rock != Vector3.Zero || member.LeanNeck != Vector3.Zero)
             {
-                DeformMath.Spring(ref member.Lean, ref member.LeanVelocity, member.LeanWanted, LeanPace, 1f, dt);
+                // The bend goes lower or higher softly; a body that begins to lean has it where it is asked for at once, and one coming up keeps it.
+                if (member.Lean == Vector3.Zero)
+                    member.LeanLow = member.LeanLowWanted;
+                else if (member.LeanWanted != Vector3.Zero)
+                    member.LeanLow += (member.LeanLowWanted - member.LeanLow) * (dt > 0f ? 1f - MathF.Exp(-dt / LeanSpine.LowTime) : 0f);
+
+                // For a pet softly over, the deeper the longer. For a hold as quick as ever, and so back up: the arm settles by where the body is, and one that
+                // settled on a body still on its way wrings its wrist when it lets go.
+                var quick = member.LeanHolds || member.LeanWanted.LengthSquared() < member.Lean.LengthSquared();
+                var pace = 4.74f / (quick ? LeanSpine.QuickTime : LeanSpine.TimeFor(member.LeanWanted.Length()));
+                DeformMath.Spring(ref member.Lean, ref member.LeanVelocity, member.LeanWanted, pace, 1f, dt);
                 if (!float.IsFinite(member.Lean.X + member.Lean.Y + member.Lean.Z) || (member.LeanWanted == Vector3.Zero && member.Lean.LengthSquared() < 1e-8f && member.LeanVelocity.LengthSquared() < 1e-6f))
                     member.Lean = member.LeanVelocity = Vector3.Zero;
 
-                var angle = member.Lean.Length();
-                if (angle > 1e-5f && member.Ready && member.Editor is { } own && own.Find("j_sebo_a") is { Valid: true } spine && own.TryGet(spine, out var lower))
+                // Leaning over for a hand the head stays up; leaning in for a kiss it goes along, or the neck has to crane for it.
+                var headUp = LeanSpine.NeckBack * (1f - Math.Clamp(member.KissWeight, 0f, 1f));
+                member.LeanNeck += (member.Lean * headUp - member.LeanNeck) * (dt > 0f ? 1f - MathF.Exp(-dt / LeanSpine.NeckLag) : 0f);
+                if (!float.IsFinite(member.LeanNeck.X + member.LeanNeck.Y + member.LeanNeck.Z) || (member.Lean == Vector3.Zero && member.LeanNeck.LengthSquared() < 1e-8f))
+                    member.LeanNeck = Vector3.Zero;
+
+                if (member.Ready && member.Editor is { } own && WriteLean(own, member))
                 {
-                    own.MoveSubtree(spine, lower.Pos, lower.Pos, Quaternion.CreateFromAxisAngle(member.Lean / angle, angle), includeSelf: true, exclude: BoneRef.None);
                     member.GiveMoved = true;
                     any = true;
                 }
@@ -1534,8 +1617,45 @@ internal sealed partial class LinkEngine
         return any;
     }
 
-    /// <summary> How quickly a body leans over for its hand and comes back up, in radians a second: most of the way in a fifth of a second. </summary>
-    private const float LeanPace = 22f;
+    /// <summary> Bends the back by how far the body leans, each bone of the spine its share from the top down, the lowest with the rock of its strokes too; and turns the neck back so the head stays up. </summary>
+    private static bool WriteLean(PoseEditor own, Member member)
+    {
+        var spine = new LeanSpine { Low = float.IsFinite(member.LeanLow) ? member.LeanLow : 1f };
+        for (var i = 0; i < LeanSpine.Bones.Length; i++)
+        {
+            if (LeanBone(own, member, i) is { Valid: true } bone && own.TryGet(bone, out var at))
+                spine.Add(at.Pos);
+            else if (i == 0)
+                return false;
+        }
+
+        var (angle, rock, moved) = (member.Lean.Length(), member.Rock.Length(), false);
+        var place = spine.Count;
+        for (var i = LeanSpine.Bones.Length - 1; i >= 0; i--)
+        {
+            if (LeanBone(own, member, i) is not { Valid: true } bone || !own.TryGet(bone, out var at))
+                continue;
+
+            place--;
+            var turn = angle > 1e-5f ? Quaternion.CreateFromAxisAngle(member.Lean / angle, angle * spine.Share(place)) : Quaternion.Identity;
+            if (place == 0 && rock > 1e-6f)
+                turn = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(member.Rock / rock, rock) * turn);
+            if (turn.IsIdentity)
+                continue;
+
+            own.MoveSubtree(bone, at.Pos, at.Pos, turn, includeSelf: true, exclude: BoneRef.None);
+            moved = true;
+        }
+
+        var back = member.LeanNeck.Length();
+        if (back > 1e-5f && own.Find("j_kubi") is { Valid: true } neck && own.TryGet(neck, out var neckAt))
+        {
+            own.MoveSubtree(neck, neckAt.Pos, neckAt.Pos, Quaternion.CreateFromAxisAngle(member.LeanNeck / back, -back), includeSelf: true, exclude: BoneRef.None);
+            moved = true;
+        }
+
+        return moved;
+    }
 
     private static Vector3 Capped(Vector3 value, float most)
     {

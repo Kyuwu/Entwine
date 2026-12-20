@@ -89,8 +89,8 @@ internal sealed class CumService : IDisposable
             return "Cum is off. Switch it on in the Intimate tab.";
         if (Fault.Length > 0)
             return $"Cum is off after an error: {Fault}";
-        if (!ownHasPenis)
-            return "Your character has no penis switched on.";
+        if (!ownHasPenis && !ownSquirts)
+            return "Your character has no penis or pussy switched on.";
         if (coming)
             return "Already coming.";
 
@@ -184,7 +184,13 @@ internal sealed class CumService : IDisposable
 
     // ---- for the windows ----------------------------------------------------------------------------------------------------------------------------------
 
-    private volatile bool ownHasPenis, coming, ownIn;
+    private volatile bool ownHasPenis, ownHasVagina, ownSquirts, coming, ownIn;
+
+    /// <summary> What the user's own body has switched on, as the last step read it: the Cum card's bar goes by it. </summary>
+    public (bool Penis, bool Pussy) OwnParts => (ownHasPenis, ownHasVagina);
+
+    /// <summary> The bodies of this frame that come from their pussy: they have one, and no penis or their owner picked it. </summary>
+    private readonly bool[] squirts = new bool[CumSim.MostBodies];
     private volatile float ownFill;
 
     /// <summary> One line for the Cum card. </summary>
@@ -222,7 +228,7 @@ internal sealed class CumService : IDisposable
     public void FillView(Windows.CumView view)
     {
         var config = plugin.Configuration;
-        view.Shows = config.AdultContent && config.CumEnabled && Fault.Length == 0 && ownHasPenis;
+        view.Shows = config.AdultContent && config.CumEnabled && Fault.Length == 0 && (ownHasPenis || ownSquirts);
         view.Coming = coming;
         view.MayCum = view.Shows && !coming;
         view.MayPushOut = config.AdultContent && config.CumEnabled && Fault.Length == 0 && ownFill > PushFrom && !ownIn;
@@ -233,7 +239,12 @@ internal sealed class CumService : IDisposable
     /// <summary> For the shared setup: the user's cum look while their cum is on; null while off. </summary>
     public static CumShare? Share(Configuration config)
         => config.AdultContent && config.CumEnabled
-            ? new CumShare { Colour = CumShare.WriteColour(config.CumColour), Amount = config.CumAmount, Thickness = config.CumThickness, SeeThrough = config.CumSeeThrough, Stays = config.CumStays }
+            ? new CumShare
+            {
+                Colour = CumShare.WriteColour(config.CumColour), Amount = config.CumAmount, Thickness = config.CumThickness, SeeThrough = config.CumSeeThrough, Stays = config.CumStays,
+                From = config.CumFrom,
+                Squirt = new SquirtShare { Colour = CumShare.WriteColour(config.SquirtColour), Amount = config.SquirtAmount, Far = config.SquirtFar, SeeThrough = config.SquirtSeeThrough, Stays = config.SquirtStays },
+            }
             : null;
 
     // ---- step time, for Diagnostics -----------------------------------------------------------------------------------------------------------------------
@@ -332,7 +343,10 @@ internal sealed class CumService : IDisposable
     private Vector3 ownColour = new(float.NaN), colourSeen = new(float.NaN);
     private float ownSeeThrough = float.NaN, seeThroughSeen = float.NaN;
     private double colourAt;
-    private CumLook ownLook;
+    private CumLook ownLook, ownSquirt;
+    private Vector3 squirtColour = new(float.NaN), squirtColourSeen = new(float.NaN);
+    private float squirtClear = float.NaN, squirtClearSeen = float.NaN;
+    private double squirtAt;
     private ulong ownKey, ownPartnerKey;
 
     private void StepNow(float dt, IReadOnlyList<SceneMember> scene)
@@ -354,6 +368,11 @@ internal sealed class CumService : IDisposable
         if ((ownColour != colourSeen || ownSeeThrough != seeThroughSeen) && (now - colourAt > 0.4 || float.IsNaN(ownColour.X)))
             (ownColour, ownSeeThrough) = (colourSeen, seeThroughSeen);
         ownLook = new CumLook(ownColour, config.CumAmount, config.CumThickness, config.CumStays, ownSeeThrough);
+        if (config.SquirtColour != squirtColourSeen || config.SquirtSeeThrough != squirtClearSeen)
+            (squirtColourSeen, squirtClearSeen, squirtAt) = (config.SquirtColour, config.SquirtSeeThrough, now);
+        if ((squirtColour != squirtColourSeen || squirtClear != squirtClearSeen) && (now - squirtAt > 0.4 || float.IsNaN(squirtColour.X)))
+            (squirtColour, squirtClear) = (squirtColourSeen, squirtClearSeen);
+        ownSquirt = CumLook.Squirt(squirtColour, config.SquirtAmount, config.SquirtStays, squirtClear);
 
         Bodies(scene, dt);
         Asked(scene, now);
@@ -425,25 +444,50 @@ internal sealed class CumService : IDisposable
         }
 
         pairLook = null;
+        var config = plugin.Configuration;
+        var (ownVagina, ownComes) = (false, false);
 
         // Each shooter's look: the user's and their companions' as set here, a pair's as their setup says (or the user's own while it says nothing).
         for (var b = 0; b < World.Bodies; b++)
         {
             ref readonly var who = ref World.WhoAt(b);
             var setup = World.MemberAt(b).Setup;
+
+            // From the pussy: with one and no penis, or with both and it picked. A pair's only when their plugin has squirt.
+            var vagina = !who.NoAdult && World.HasVagina(b);
+            var picked = who.Local && !who.Companion ? config.CumFrom : who.Pair ? setup.Cum?.From ?? 0 : 0;
+            squirts[b] = vagina && (picked == 1 || !GameCumWorld.HasPenis(World.MemberAt(b))) && (!who.Pair || setup.Cum?.Squirt != null);
+            if (who.Key == ownKey && ownKey != 0)
+                (ownVagina, ownComes) = (vagina, squirts[b]);
+
+            // A tip that still dripped goes into an opening: the drip ends, or it would hang and fall inside the other.
+            if (!who.NoAdult && InsideOf(World.MemberAt(b)) != null)
+                Sim.StopTipDrip(who.Key);
+
+            var stranger = who.Pair && who.Key != ownPartnerKey;
             if (who.Local)
+            {
                 Sim.SetLook(who.Key, ownLook, own: true);
+                Sim.SetSquirt(who.Key, ownSquirt, config.SquirtFar);
+            }
             else if (who.Pair && setup.Cum is { } share && CumShare.ReadColour(share.Colour, out var colour))
             {
                 var look = new CumLook(colour, share.Amount, share.Thickness, share.Stays, share.SeeThrough);
-                Sim.SetLook(who.Key, look, stranger: who.Key != ownPartnerKey);
-                if ((pairLook == null || who.Key == ownPartnerKey) && !who.NoAdult && GameCumWorld.HasPenis(World.MemberAt(b)))
-                    pairLook = look;
+                Sim.SetLook(who.Key, look, stranger: stranger);
+                var wet = ownSquirt;
+                if (share.Squirt is { } theirs && CumShare.ReadColour(theirs.Colour, out var clear))
+                    Sim.SetSquirt(who.Key, wet = CumLook.Squirt(clear, theirs.Amount, theirs.Stays, theirs.SeeThrough), theirs.Far, stranger);
+                if ((pairLook == null || who.Key == ownPartnerKey) && !who.NoAdult && (squirts[b] || GameCumWorld.HasPenis(World.MemberAt(b))))
+                    pairLook = squirts[b] ? wet : look;
             }
             else
-                Sim.SetLook(who.Key, ownLook, stranger: who.Pair && who.Key != ownPartnerKey);
+            {
+                Sim.SetLook(who.Key, ownLook, stranger: stranger);
+                Sim.SetSquirt(who.Key, ownSquirt, config.SquirtFar, stranger);
+            }
         }
 
+        (ownHasVagina, ownSquirts) = (ownVagina, ownComes);
         var ownMember = own?.Runtime;
         ownHasPenis = ownMember is { NoAdult: false } && GameCumWorld.HasPenis(ownMember);
         ownIn = ownMember != null && LinkEngine.IntimateLinkOf(ownMember) is { In: true, Gives: false };
@@ -469,12 +513,13 @@ internal sealed class CumService : IDisposable
         }
 
         var own = ownKey != 0 ? World.IndexOf(ownKey) : -1;
-        if (shoot && own >= 0 && ownHasPenis && !coming)
+        if (shoot && own >= 0 && (ownHasPenis || ownSquirts) && !coming)
         {
             var seed = (byte)random.Next();
-            StartTrain(ownKey, now, seed);
-            Tell(CumWhat.Shot, seed);
-            FileLog.Write($"cum: you pressed Cum (shot {serial}, seed {seed})");
+            var squirt = ownSquirts;
+            StartTrain(ownKey, now, seed, squirt);
+            Tell(squirt ? CumWhat.Squirt : CumWhat.Shot, seed);
+            FileLog.Write($"cum: you pressed Cum ({(squirt ? "squirt" : "shot")} {serial}, seed {seed})");
         }
 
         if (push && ownKey != 0 && Sim.PushOut(ownKey, -1, out var socket))
@@ -522,6 +567,7 @@ internal sealed class CumService : IDisposable
         var what = said.News.What switch
         {
             CumWhat.Shot => "shot",
+            CumWhat.Squirt => "squirt",
             CumWhat.ClimaxSeed => "climax",
             _ => "push out",
         };
@@ -535,7 +581,8 @@ internal sealed class CumService : IDisposable
         switch (said.News.What)
         {
             case CumWhat.Shot:
-                StartTrain(key, now - age / 1000.0, said.News.Seed);
+            case CumWhat.Squirt:
+                StartTrain(key, now - age / 1000.0, said.News.Seed, said.News.What == CumWhat.Squirt);
                 break;
             case CumWhat.PushVagina:
             case CumWhat.PushAnus:
@@ -584,15 +631,57 @@ internal sealed class CumService : IDisposable
         climaxOn = climax;
         Span<PulseCue> due = stackalloc PulseCue[8];
         var count = cues.Step(times, due);
-        var giver = state.Gives ? ownKey : ownPartnerKey;
+        var (giver, taker) = state.Gives ? (ownKey, ownPartnerKey) : (ownPartnerKey, ownKey);
         var b = giver != 0 ? World.IndexOf(giver) : -1;
-        if (b < 0)
-            return;
+        var r = taker != 0 ? World.IndexOf(taker) : -1;
 
         // The partner's seed when their screen said it within the climax; else this screen's own.
         var seed = !state.Gives && heardSeedKey == giver && now - heardSeedAt < 30.0 ? heardSeed : climaxSeed;
+        Spurts(times, b, r, seed);
         for (var k = 0; k < count; k++)
-            Pulse(b, Math.Clamp(due[k].Strength, 0.2f, 1f), due[k].Pulse, CumWire.SeedOf(seed, due[k].Pulse), false);
+        {
+            var (strength, pulseSeed) = (Math.Clamp(due[k].Strength, 0.2f, 1f), CumWire.SeedOf(seed, due[k].Pulse));
+
+            // The one who gives comes from one of the two: a giver who squirts shoots nothing.
+            if (b >= 0 && squirts[b])
+                SquirtPulse(b, strength, due[k].Pulse, pulseSeed, false);
+            else if (b >= 0)
+                Pulse(b, strength, due[k].Pulse, pulseSeed, false);
+            if (r >= 0 && squirts[r])
+                SquirtPulse(r, strength, due[k].Pulse, pulseSeed ^ OtherSeed, false);
+        }
+    }
+
+    /// <summary> Makes the receiver's squirt differ from the giver's, from the same climax seed. </summary>
+    private const uint OtherSeed = 0x9E3779B9u;
+
+    /// <summary> When the weak spurts come on the way to a climax, as shares of the lead and the build-up; and how strong the first is. </summary>
+    private static readonly float[] SpurtAt = [0.35f, 0.6f, 0.83f];
+
+    private const float SpurtStrength = 0.24f;
+    private int spurtNext;
+
+    /// <summary> On the way to the climax, whoever squirts lets out a few weak spurts: each a little stronger than the last. </summary>
+    private void Spurts(in IntimateTimes times, int giver, int taker, byte seed)
+    {
+        if (times.StageLength <= 0f || !(times.Phase == IntimatePhase.Build || (times.Phase == IntimatePhase.Flow && times.Leading)))
+        {
+            spurtNext = 0;
+            return;
+        }
+
+        while (spurtNext < SpurtAt.Length && times.StageTime >= SpurtAt[spurtNext] * times.StageLength)
+        {
+            var n = spurtNext++;
+            if (times.StageTime - SpurtAt[n] * times.StageLength > LateMost)
+                continue;
+
+            var (strength, spurtSeed) = (SpurtStrength + 0.08f * n, CumWire.SeedOf(seed, 16 + n));
+            if (giver >= 0 && squirts[giver])
+                SquirtPulse(giver, strength, 0, spurtSeed, false);
+            if (taker >= 0 && squirts[taker])
+                SquirtPulse(taker, strength, 0, spurtSeed ^ OtherSeed, false);
+        }
     }
 
     // ---- presses of Cum -----------------------------------------------------------------------------------------------------------------------------------
@@ -604,6 +693,9 @@ internal sealed class CumService : IDisposable
         public double Start;
         public byte Seed;
         public int Next;
+
+        /// <summary> Squirted from the pussy, not shot from the penis. </summary>
+        public bool Squirt;
     }
 
     private readonly Train[] trains = new Train[4];
@@ -619,7 +711,7 @@ internal sealed class CumService : IDisposable
         return at;
     }
 
-    private void StartTrain(ulong key, double start, byte seed)
+    private void StartTrain(ulong key, double start, byte seed, bool squirt = false)
     {
         var at = 0;
         for (var t = 0; t < trains.Length; t++)
@@ -634,7 +726,7 @@ internal sealed class CumService : IDisposable
                 at = t;
         }
 
-        trains[at] = new Train { On = true, Key = key, Start = start, Seed = seed };
+        trains[at] = new Train { On = true, Key = key, Start = start, Seed = seed, Squirt = squirt };
     }
 
     private void Trains(double now)
@@ -650,7 +742,9 @@ internal sealed class CumService : IDisposable
             var b = World.IndexOf(train.Key);
             while (train.Next < Climax.Pulses && since >= PressTip[train.Next])
             {
-                if (b >= 0 && since - PressTip[train.Next] <= LateMost)
+                if (b >= 0 && since - PressTip[train.Next] <= LateMost && train.Squirt)
+                    SquirtPulse(b, Climax.PulseStrengths[train.Next], train.Next + 1, CumWire.SeedOf(train.Seed, train.Next + 1), true);
+                else if (b >= 0 && since - PressTip[train.Next] <= LateMost)
                     Pulse(b, Climax.PulseStrengths[train.Next], train.Next + 1, CumWire.SeedOf(train.Seed, train.Next + 1), true);
                 train.Next++;
             }
@@ -663,7 +757,7 @@ internal sealed class CumService : IDisposable
 
         var service = plugin.Intimate;
         var phase = service is { State.Active: true } ? service.State.Times(service.Clock()).Phase : IntimatePhase.Off;
-        coming = own || (service is { State.Active: true, State.Gives: true } && phase is IntimatePhase.Build or IntimatePhase.Climax);
+        coming = own || (service is { State.Active: true } going && (going.State.Gives || ownSquirts) && phase is IntimatePhase.Build or IntimatePhase.Climax);
     }
 
     /// <summary> The plug of every body a press of Cum goes on swells with its pulses, as in a climax (Climax.Girth through LinkEngine.ClimaxOf), from the next frame. </summary>
@@ -674,7 +768,7 @@ internal sealed class CumService : IDisposable
 
         for (var t = 0; t < trains.Length; t++)
         {
-            var b = trains[t].On ? World.IndexOf(trains[t].Key) : -1;
+            var b = trains[t].On && !trains[t].Squirt ? World.IndexOf(trains[t].Key) : -1;
             if (b < 0)
                 continue;
 
@@ -704,11 +798,11 @@ internal sealed class CumService : IDisposable
         if (giver.NoAdult)
             return;
 
-        var link = LinkEngine.IntimateLinkOf(giver);
-        if (link is { In: true, Gives: true, Socket: { } socket })
+        // In an opening at all, however shallow on this stroke, it fills: shot from in there it would come out of the other's neck or back.
+        if ((LinkEngine.IntimateLinkOf(giver) is { In: true, Gives: true, Socket: { } linked } ? linked : InsideOf(giver)) is { } socket)
         {
             var into = socket.Setup.Template == PartTemplates.Vagina ? 0 : socket.Setup.Template == PartTemplates.Anus ? 1 : socket.Setup.Template == PartTemplates.Mouth ? CumSim.Mouth : -1;
-            var receiver = link.Partner != null ? World.IndexOf(link.Partner) : -1;
+            var receiver = World.IndexOf(socket.Owner);
             if (into >= 0 && receiver >= 0)
                 Sim.Fill(World.WhoAt(receiver).Key, into, strength, key, (int)seed);
             if (sound)
@@ -723,6 +817,27 @@ internal sealed class CumService : IDisposable
         FileLog.Write($"cum: shot {pulse}/{Climax.Pulses} from {World.NameAt(b)}: {shot.Ropes} ropes, {shot.Drops} drops, seed {seed}");
         if (sound)
             PlaySound(pulse, strength, Sound.SoundRecipes.Outside, tip);
+    }
+
+    /// <summary> The opening a body's penis is in by any depth at all, counted as in or not. Null when it is outside. </summary>
+    private static SocketState? InsideOf(Member giver)
+    {
+        if (GameCumWorld.PenisOf(giver) is not { Target: { } socket, Solved: true } plug || !ReferenceEquals(socket.Enter.Plug, plug))
+            return null;
+
+        return !socket.Enter.Light && socket.Enter.Depth > 0f ? socket : null;
+    }
+
+    /// <summary> One pulse of a body's pussy: a stream and spray out of it, or a weak spurt. Pulse 0 is a spurt on the way to a climax. </summary>
+    private void SquirtPulse(int b, float strength, int pulse, uint seed, bool sound)
+    {
+        if (World.MemberAt(b).NoAdult || !World.SquirtOf(b, out var at, out var way))
+            return;
+
+        var shot = Sim.Squirt(World.WhoAt(b).Key, at, way, strength, seed);
+        FileLog.Write(pulse > 0 ? $"cum: squirt {pulse}/{Climax.Pulses} from {World.NameAt(b)}: {shot.Drops} drops, seed {seed}" : $"cum: a spurt from {World.NameAt(b)}: {shot.Drops} drops, seed {seed}");
+        if (sound)
+            PlaySound(pulse, strength, Sound.SoundRecipes.Outside, at);
     }
 
     /// <summary> A press's gush, as a climax's pulse sounds (Deformer.StepSounds plays those). </summary>
@@ -775,8 +890,10 @@ internal sealed class CumService : IDisposable
     /// Keeps empty stand-ins ready in intimate mode, for the user and a pair, so the first drops are not late. </summary>
     private void Show(Configuration config)
     {
+        // The user's look to keep ready: what they come from.
+        var ownNext = ownSquirts ? ownSquirt : ownLook;
         var (ownShown, ownStand, ownFull, given) = (false, -1, false, 0);
-        var pairShown = pairLook is not { } waiting || waiting.Key == ownLook.Key;
+        var pairShown = pairLook is not { } waiting || waiting.Key == ownNext.Key;
         for (var l = 0; l < CumSlots.Looks; l++)
         {
             var wanted = Math.Min(Sim.Wanted(l), CumSlots.StandIns);
@@ -784,7 +901,7 @@ internal sealed class CumService : IDisposable
                 continue;
 
             var look = Sim.LookAt(l);
-            var own = look.Key == ownLook.Key;
+            var own = look.Key == ownNext.Key;
             var standLook = standIns.Look(look.Colour, look.SeeThroughStep, own);
             given += wanted;
             pairShown |= look.Key == pairLook?.Key;
@@ -800,9 +917,9 @@ internal sealed class CumService : IDisposable
             }
         }
 
-        if (!ownShown && (ownHasPenis || World.Bodies > 1) && config.IntimateMode)
+        if (!ownShown && (ownHasPenis || ownSquirts || World.Bodies > 1) && config.IntimateMode)
         {
-            warm.Look = standIns.Look(ownLook.Colour, ownLook.SeeThroughStep, true);
+            warm.Look = standIns.Look(ownNext.Colour, ownNext.SeeThroughStep, true);
             standIns.Show(warm);
         }
         else if (ownFull && given < CumStandIns.MostStandIns)

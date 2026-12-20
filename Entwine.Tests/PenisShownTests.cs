@@ -40,7 +40,7 @@ internal static class PenisShownTests
     private static readonly string[] SoftChain = ["iv_funyachin_phy_a", "iv_funyachin_phy_b", "iv_funyachin_phy_c", "iv_funyachin_phy_d", "iv_funyachin_phy_e", "iv_funyachin_phy_f"];
 
     /// <summary> A made-up body model: skin round the waist, and with <paramref name="penis"/> rings of skin round the chain too. </summary>
-    private static MdlGeometry Model(bool penis, bool soft = false, bool rigid = false, bool hangs = false, bool head = false)
+    private static MdlGeometry Model(bool penis, bool soft = false, bool rigid = false, bool hangs = false, bool head = false, float cloth = float.NaN, bool knot = false)
     {
         var maker = new ModelMaker();
         var chain = soft ? SoftChain : SurfaceRules.ShaftChain;
@@ -64,6 +64,20 @@ internal static class PenisShownTests
             }
         }
 
+        // Clothes on the waist: a sheet across the line, this far in front of the chain's fourth bone (behind it, below zero).
+        for (var row = 0; !float.IsNaN(cloth) && row <= 30; row++)
+        {
+            for (var column = 0; column <= 30; column++)
+                maker.Add(new Vector3(-0.15f + 0.01f * column, 0.70f + 0.01f * row, ChainZ(3) + cloth), ("j_kosi", 255));
+        }
+
+        // A knot on the waist that hangs in front, past the fourth bone: small, and not on along the line.
+        for (var k = 0; knot && k < 24; k++)
+        {
+            var angle = k * MathF.PI * 2f / 24f;
+            maker.Add(new Vector3(MathF.Cos(angle) * 0.015f, 0.85f + MathF.Sin(angle) * 0.015f, ChainZ(3) + 0.004f + 0.002f * (k % 3)), ("j_kosi", 255));
+        }
+
         for (var ring = 1; head && ring <= HeadRings.Length; ring++)
         {
             for (var k = 0; k < 24; k++)
@@ -82,14 +96,15 @@ internal static class PenisShownTests
 
     private static readonly float[] HeadRings = [0.02f, 0.02f, 0.02f, 0.017f, 0.012f, 0.004f];
 
-    private static BodySurface? Measure(bool penis, bool unreadable, out List<string> said, bool soft = false, string why = "made up", bool rigid = false, bool hangs = false, bool head = false)
+    private static BodySurface? Measure(bool penis, bool unreadable, out List<string> said, bool soft = false, string why = "made up", bool rigid = false, bool hangs = false, bool head = false,
+        float cloth = float.NaN, bool knot = false)
     {
         var job = new SurfaceJob { Kind = 101, Bind = Bind(), PenisPlug = true };
         job.Models.Add(new SurfaceJob.ModelSeen("body.mdl", string.Empty, uint.MaxValue));
         if (unreadable)
             job.Models.Add(new SurfaceJob.ModelSeen("other.mdl", string.Empty, uint.MaxValue));
         said = new List<string>();
-        var model = Model(penis, soft, rigid, hangs, head);
+        var model = Model(penis, soft, rigid, hangs, head, cloth, knot);
         return SurfaceWork.Run(job, path => path == "other.mdl" ? (null, why) : (model, string.Empty), null, said);
     }
 
@@ -140,6 +155,17 @@ internal static class PenisShownTests
         var rigid = Measure(penis: true, unreadable: false, out var saidRigid, rigid: true);
         t.Check(N($"penis shown: one that hangs down on the waist is no erect one ({hanging?.ShaftHidden}); a rigid one on the waist that stands out takes part ({rigid?.ShaftHidden}: {string.Join("; ", saidRigid.Where(x => x.Contains("penis")))})"),
             hanging is { ShaftHidden: true } && rigid is { ShaftHidden: false, ShaftSkin: 0 } && saidRigid.Any(x => x.Contains("stand out where one is", StringComparison.Ordinal)));
+
+        // Clothes are no penis: a top that stands off the belly near where one begins, a skirt that stands out across the line, a knot that hangs there.
+        var worn = Measure(penis: false, unreadable: false, out var saidWorn, cloth: -0.03f);
+        var skirt = Measure(penis: false, unreadable: false, out var saidSkirt, cloth: 0.03f);
+        var knot = Measure(penis: false, unreadable: false, out _, knot: true);
+        t.Check(N($"penis shown: clothes near where one would stand are no penis: a top that stands off the belly ({worn?.ShaftHidden}), a skirt across the line ({skirt?.ShaftHidden}: {string.Join("; ", saidSkirt.Where(x => x.Contains("penis")))}), a knot that hangs there ({knot?.ShaftHidden})"),
+            worn is { ShaftHidden: true } && skirt is { ShaftHidden: true } && knot is { ShaftHidden: true }
+            && saidWorn.Any(x => x.Contains("no erect one is shown", StringComparison.Ordinal)) && saidSkirt.Any(x => x.Contains("clothes or the body", StringComparison.Ordinal)));
+
+        var under = Measure(penis: true, unreadable: false, out _, rigid: true, cloth: -0.03f);
+        t.Check(N($"penis shown: a rigid one on the waist still takes part with a top worn behind it ({under?.ShaftHidden})"), under is { ShaftHidden: false });
     }
 
     /// <summary> A model the game has loaded but that cannot be read (its file gone from the disk since, or cut short) may show a penis: the plug takes part, and the log says why. </summary>

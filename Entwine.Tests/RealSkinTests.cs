@@ -298,11 +298,13 @@ internal static class RealSkinTests
                 (went.Hand, went.Arm) = (MathF.Max(went.Hand, handMost), MathF.Max(went.Arm, armMost));
                 var gap = skin.Distance(hand.ShownGripWorld, out _, skip) - palmOut;
                 var contact = skin.Distance(hand.Act.Point, out _, skip);
+                // The point is measured whether or not the palm is near any skin: by a guessed shape it can be far off it.
+                if (float.IsFinite(contact) && steady)
+                    went.ContactMost = MathF.Max(went.ContactMost, MathF.Abs(contact));
                 if (float.IsFinite(gap) && float.IsFinite(contact) && steady)
                 {
                     (went.GapSum, went.GapFrames) = (went.GapSum + gap, went.GapFrames + 1);
                     went.GapMost = MathF.Max(went.GapMost, MathF.Abs(gap));
-                    went.ContactMost = MathF.Max(went.ContactMost, MathF.Abs(contact));
                     went.PalmIn = MathF.Max(went.PalmIn, -(gap + palmOut));
                 }
             }
@@ -529,8 +531,9 @@ internal static class RealSkinTests
             }
 
             // Standing shoulder to shoulder there is no room for a hand at the near shoulder: there the fingers still go in a little.
-            t.Check($"real skin: pets on shoulders and heads from three sides at two heights ({runs} runs): fingers in the skin, a neck's included, in fewer than half as many as without it ({handIn} against {handInOff} runs; deepest now {Mm(handMost)} mm: {worst})",
-                runs >= 60 && handIn * 2 <= handInOff && handMost < 0.04f);
+            // Since 1.7 fingers never bend back: beside a neck they dip in where they used to stand up along it, so real skin helps less here.
+            t.Check($"real skin: pets on shoulders and heads from three sides at two heights ({runs} runs): fingers in the skin, a neck's included, in fewer runs than without it ({handIn} against {handInOff} runs; deepest now {Mm(handMost)} mm: {worst})",
+                runs >= 60 && handIn < handInOff && handMost < 0.06f);
             t.Check($"real skin: and the arm less deep in the other body than without it ({armDeep} against {armDeepOff} runs over 30 mm)", armDeep < armDeepOff);
         }
     }

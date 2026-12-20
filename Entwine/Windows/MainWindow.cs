@@ -55,11 +55,15 @@ internal sealed partial class MainWindow : Window
     /// <summary> Draws the pages of the settings that the user added as tabs. </summary>
     private SettingsWindow? pages;
 
+    /// <summary> The settings window this one draws tabs for, as its pages; null for the main window itself. </summary>
+    private readonly SettingsWindow? host;
+
     // Only the part after ### names the window to ImGui, so its place and size are kept when the version changes.
-    public MainWindow(Plugin plugin)
+    public MainWindow(Plugin plugin, SettingsWindow? host = null)
         : base($"Entwine {Changelog.Running}###EntwineMain")
     {
         this.plugin = plugin;
+        this.host = host;
         parts = new PartsEditor(plugin);
         intimate = new IntimatePanel(plugin);
         SizeConstraints = new WindowSizeConstraints
@@ -98,6 +102,13 @@ internal sealed partial class MainWindow : Window
         IsOpen = true;
     }
 
+    /// <summary> Opens Help and fixes, as a tab here, on one character's backup. </summary>
+    public void ShowSetupTools(string name)
+    {
+        Show(Tab.Tools);
+        (pages ??= new SettingsWindow(plugin)).SetupFor(name);
+    }
+
     private void RememberOpen(bool open)
     {
         if (plugin.Configuration.WindowOpen == open)
@@ -121,40 +132,99 @@ internal sealed partial class MainWindow : Window
         DrawTabs();
         ImGui.Spacing();
 
-        // Someone else's setup is open only on Body, Touch and Intimate: any other tab goes back to the user's own.
-        if (editing.Length > 0 && tab is not (Tab.Body or Tab.Touch or Tab.Intimate))
-            StopEditing();
-
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         var body = ImGui.BeginChild("body", Vector2.Zero, false, ImGuiWindowFlags.None);
         ImGui.PopStyleVar();
         if (body)
         {
-            switch (tab)
-            {
-                case Tab.Overview:
-                    DrawOverviewTab();
-                    break;
-                case Tab.Companions:
-                    DrawCompanionsTab();
-                    break;
-                case Tab.Touch:
-                    DrawTouchTab();
-                    break;
-                case Tab.Intimate:
-                    DrawIntimateTab();
-                    break;
-                case Tab.Pairs or Tab.Toys or Tab.Keys or Tab.Tools or Tab.General:
-                    DrawSettingsTab();
-                    break;
-                default:
-                    DrawBodyTab();
-                    break;
-            }
+            DrawTabBody(tab);
+            Ui.SeePage("main");
         }
 
         ImGui.EndChild();
-        intimate.DrawDialogs();
+        DrawDialogs();
+    }
+
+    /// <summary> What a tab holds, without the row of tabs; the settings draw a tab the user took out of the row with this too, as a page. </summary>
+    internal void DrawTabBody(Tab which)
+    {
+        tab = which;
+        FollowEditing();
+
+        // Someone else's setup is open only on Body, Touch and Intimate: this window leaving those for another tab goes back to the user's own.
+        if (ShowsWho(drawn) && !ShowsWho(which))
+            StopEditing();
+        drawn = which;
+
+        var before = Search.Place;
+        Search.Place = which.ToString();
+        switch (tab)
+        {
+            case Tab.Overview:
+                DrawOverviewTab();
+                break;
+            case Tab.Companions:
+                DrawCompanionsTab();
+                break;
+            case Tab.Touch:
+                DrawTouchTab();
+                break;
+            case Tab.Intimate:
+                DrawIntimateTab();
+                break;
+            case Tab.Pairs or Tab.Toys or Tab.Keys or Tab.Tools or Tab.General:
+                DrawSettingsTab();
+                break;
+            default:
+                DrawBodyTab();
+                break;
+        }
+
+        Search.Place = before;
+    }
+
+    /// <summary> The windows a tab opens over everything, after the tab itself. </summary>
+    internal void DrawDialogs() => intimate.DrawDialogs();
+
+    /// <summary> True when this window is the one that shows a tab: the main window for one in its row, the settings for one taken out of it. </summary>
+    private bool Mine(Tab which) => (host == null) == MainMenu.IsTab(Config.MainOrder, Config.MainShown, Config.AdultContent, (MainItem)which);
+
+    /// <summary> From inside one tab to another, wherever that one lives: here, or in the other window. </summary>
+    private void GoTo(Tab which)
+    {
+        if (!Mine(which) && plugin.OpenMain(which))
+            return;
+
+        if (host != null)
+            host.ShowTab((MainItem)which);
+        else
+            Show(which);
+    }
+
+    /// <summary> To Body on another character, wherever Body lives. </summary>
+    private void GoToCharacter(string? name)
+    {
+        if (!Mine(Tab.Body) && plugin.OpenCharacter(name))
+            return;
+
+        if (host != null)
+            host.ShowCharacter(name);
+        else
+            ShowCharacter(name);
+    }
+
+    /// <summary> To Companions with this one picked, wherever Companions lives. </summary>
+    private void GoToCompanion(Entwine.Companions.CompanionConfig? companion)
+    {
+        if (!Mine(Tab.Companions) && plugin.OpenCompanion(companion))
+            return;
+
+        if (companion != null)
+            ShowCompanion(companion);
+        if (host != null)
+            host.ShowTab(MainItem.Companions);
+        else
+            Show(Tab.Companions);
     }
 
     /// <summary> The row of tabs the user chose, in their order; a tab brought to the front from elsewhere joins it while it is the one shown. </summary>
@@ -162,8 +232,14 @@ internal sealed partial class MainWindow : Window
     {
         var shown = MainMenu.Shown(Config.MainOrder, Config.MainShown, Config.AdultContent);
         var item = (MainItem)tab;
+        var own = shown.Count;
         if (!shown.Contains(item))
         {
+            // Switched off while it was the one open: it stays, as a visitor, until another tab is picked.
+            var frame = ImGui.GetFrameCount();
+            if (inRow == tab && frame - inRowFrame <= 1)
+                visiting = tab;
+
             if (visiting == tab && (Config.AdultContent || !MainMenu.NeedsAdult(item)))
                 shown.Add(item);
             else
@@ -188,7 +264,20 @@ internal sealed partial class MainWindow : Window
         var picked = Ui.Segmented("tabs", at, labels, icons);
         if (picked != at)
             tab = (Tab)shown[picked];
+
+        var place = shown.IndexOf((MainItem)tab);
+        (inRow, inRowFrame) = (place >= 0 && place < own ? tab : null, ImGui.GetFrameCount());
     }
+
+    // The tab this window drew last.
+    private Tab drawn;
+
+    /// <summary> Whether a tab can show someone else's setup, with the Editing bar. </summary>
+    internal static bool ShowsWho(Tab which) => which is Tab.Body or Tab.Touch or Tab.Intimate;
+
+    // The tab that was open and in the row of the user's own tabs when the row was drawn last, and the frame that was.
+    private Tab? inRow;
+    private int inRowFrame;
 
     /// <summary> In place of a tab that is not shown: the nearest one shown before it in the user's order, or the first. </summary>
     private MainItem Nearest(List<MainItem> shown, MainItem gone)

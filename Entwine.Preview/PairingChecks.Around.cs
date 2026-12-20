@@ -114,13 +114,13 @@ internal static partial class PairingChecks
         string[] expected =
         [
             "$type", "Version", "WindowOpen", "GuideShown", "LastSeenVersion", "Enabled", "BlendTime", "PartyMode", "HandsEnabled", "ActKey", "ActBothKey",
-            "ServerBar", "ActRings", "ActsOnSelf", "TouchRealSkin", "TouchWith", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
-            "IntimateMode", "IntimateCompact", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "CumEnabled", "CumColour", "CumAmount", "CumThickness", "CumSeeThrough", "CumStays", "IntimateSounds", "IntimateVolume", "SoundDistance", "SoundSides", "SoundMuteInBackground", "SlideSounds", "GagSounds", "ThrustVolume", "SlideVolume", "MouthVolume", "CumVolume", "MoanVolume", "SoundWetness", "SoundWeight", "PlapSounds", "MouthSounds", "CumSounds", "MoanSounds", "LinkWith", "ShowGuides", "GuidePath", "GuideOpening", "GuideRoom", "Setups",
+            "ServerBar", "ActRings", "ActsOnSelf", "LegacyTouch", "TouchFeel", "KeepsGoing", "HandsStay", "StayKey", "TouchWith", "AdultContent", "ToysEnabled", "ToyAddress", "ToyMost", "ToysPauseInCombat", "ToySettings",
+            "IntimateMode", "IntimateCompact", "IntimateKey", "RockWhenStill", "ClimaxBuildUp", "ClimaxTimer", "CumEnabled", "CumColour", "CumAmount", "CumThickness", "CumSeeThrough", "CumStays", "CumFrom", "SquirtColour", "SquirtAmount", "SquirtFar", "SquirtSeeThrough", "SquirtStays", "IntimateSounds", "IntimateVolume", "SoundDistance", "SoundSides", "SoundMuteInBackground", "SlideSounds", "GagSounds", "ThrustVolume", "SlideVolume", "MouthVolume", "CumVolume", "MoanVolume", "SoundWetness", "SoundWeight", "PlapSounds", "MouthSounds", "CumSounds", "MoanSounds", "LinkWith", "ShowGuides", "GuidePath", "GuideOpening", "GuideRoom", "Setups",
             "MainOrder", "MainShown", "DebugSetups", "DeveloperTools", "PreferOwn", "PairingEnabled", "AcceptPairRequests", "Findable", "AutoPair", "AutoPairSkip", "MailboxUrl", "Links",
             "DeviceSecret", "SceneNames", "Companions", "PairsCompanionsMost", "CompanionPaths", "WheelKey", "KeyBinds", "TestBone",
             "TestAmplitude", "TestPeriod", "BoneA", "BoneB", "AxisA", "AxisB", "ShowOverlay", "AxisLength", "SamplePoint", "LogStats", "WriteEarly",
         ];
-        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's three and its compact menu, 1.1's four, the sounds' six, Touch myself, the guide lines' three, hands or feet, the main menu's two (Icons only is gone: narrow windows show icons by themselves), the sound settings' twelve, cum's five, Real skin and Developer tools; none of the six sharing switches, as everything is shared, nor the wine red switch), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
+        Check($"settings file: it holds the same {expected.Length - 1} settings as before (with intimate mode's three and its compact menu, 1.1's four, the sounds' six, Touch myself, the guide lines' three, hands or feet, the main menu's two (Icons only is gone: narrow windows show icons by themselves), the sound settings' twelve, cum's five, where it comes from and squirt's five, Legacy touch (was Real skin), How it feels, Keeps going, Holds stay and its key, and Developer tools; none of the six sharing switches, as everything is shared, nor the wine red switch), in the same order, and nothing of the bookkeeping of saving ({string.Join(", ", names.Except(expected).Concat(expected.Except(names)))})",
             names.SequenceEqual(expected));
 
         var back = (Configuration)OpProbe.DeserializeLikeDalamud(text)!;
@@ -154,6 +154,15 @@ internal static partial class PairingChecks
         var iconsNames = Newtonsoft.Json.Linq.JObject.Parse(OpProbe.SerializeLikeDalamud(icons)).Properties().Select(property => property.Name).ToArray();
         Check("settings file: one with Icons only switched on, from before it went, loads with everything else kept and is written without it",
             icons.Version == Configuration.CurrentVersion && icons.SavedSetup("Aria Vale") != null && iconsNames.SequenceEqual(names));
+
+        // Real skin was a switch from 1.6; Legacy touch took its place. A file that had it off loads with real skin on all the same.
+        var skinJson = Newtonsoft.Json.Linq.JObject.Parse(text);
+        skinJson.Property("LegacyTouch")!.Replace(new Newtonsoft.Json.Linq.JProperty("TouchRealSkin", false));
+        var skinned = (Configuration)OpProbe.DeserializeLikeDalamud(skinJson.ToString())!;
+        skinned.Prepare();
+        var skinNames = Newtonsoft.Json.Linq.JObject.Parse(OpProbe.SerializeLikeDalamud(skinned)).Properties().Select(property => property.Name).ToArray();
+        Check("settings file: one with Real skin switched off, from 1.6, loads with the old touching off (real skin for everyone) and is written without it",
+            !skinned.LegacyTouch && skinned.SavedSetup("Aria Vale") != null && skinNames.SequenceEqual(names));
 
         // The cum look a setup carries to pairs is made when the setup goes out, never saved with the settings.
         config.SetupFor("Aria Vale").Cum = new Entwine.Deform.CumShare { Colour = "#ff8000" };

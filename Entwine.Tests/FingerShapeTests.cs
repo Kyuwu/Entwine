@@ -20,6 +20,9 @@ internal static class FingerShapeTests
     /// <summary> What the checks allow: a joint off its share of the shape, in degrees or as a share of the grip. </summary>
     public const float UnevenMost = 4f, UnevenShare = 0.1f, SidewaysMost = 5f, TwistMost = 5f, TurnMost = 10f;
 
+    /// <summary> Round a shaft each finger closes until it is on it: how far their grips may be apart, as a share of the shape. </summary>
+    public const float ShaftApart = 0.4f;
+
     /// <summary> One hand's fingers as they are shown. </summary>
     internal sealed class Shape
     {
@@ -38,9 +41,19 @@ internal static class FingerShapeTests
         /// <summary> Each finger bone's turn against the bone before it. </summary>
         public readonly Quaternion[] Local = Enumerable.Repeat(Quaternion.Identity, 15).ToArray();
 
-        /// <summary> How much of a shape a finger shows: the share of it that fits its joints best. </summary>
-        public float Grip(int finger, ReadOnlySpan<float> profile)
+        /// <summary> A shape as one finger bends it: round a shaft each finger has its own (HandShape.ShaftBend). </summary>
+        private static float[] Own(int finger, ReadOnlySpan<float> profile)
         {
+            var own = profile.ToArray();
+            for (var k = 0; k < own.Length; k++)
+                own[k] *= HandShape.BendOf(profile, finger, k);
+            return own;
+        }
+
+        /// <summary> How much of a shape a finger shows: the share of it that fits its joints best. </summary>
+        public float Grip(int finger, ReadOnlySpan<float> shape)
+        {
+            ReadOnlySpan<float> profile = Own(finger, shape);
             var (top, bottom) = (0f, 0f);
             for (var k = 0; k < Joints[finger]; k++)
                 (top, bottom) = (top + Bend[finger, k] * profile[k], bottom + profile[k] * profile[k]);
@@ -48,9 +61,10 @@ internal static class FingerShapeTests
         }
 
         /// <summary> How far a finger's joints are off one share of the shape: in degrees, and as a share of the grip, at the most. </summary>
-        public (float Degrees, float Share) Uneven(int finger, ReadOnlySpan<float> profile)
+        public (float Degrees, float Share) Uneven(int finger, ReadOnlySpan<float> shape)
         {
-            var grip = Grip(finger, profile);
+            var grip = Grip(finger, shape);
+            ReadOnlySpan<float> profile = Own(finger, shape);
             var (degrees, share) = (0f, 0f);
             for (var k = 0; k < Joints[finger]; k++)
             {
@@ -379,7 +393,10 @@ internal static class FingerShapeTests
                     t.Check($"{what}: the hand settles ({watch.Frames} frames)", watch.Frames > 0);
                     t.Check($"{what}: every joint of a finger is the same share of one shape ({N(watch.Uneven)} degrees off at the most, {N(UnevenMost, "F0")} allowed, or {N(watch.UnevenShare, "F2")} of the grip, {N(UnevenShare)} allowed)",
                         watch.Uneven <= UnevenMost || watch.UnevenShare <= UnevenShare);
-                    t.Check($"{what}: all four fingers are at the same grip, a shorter one less by its length ({N(watch.GripsApart, "F2")} apart at the most, {N(UnevenShare)} allowed)", watch.GripsApart <= UnevenShare);
+                    if (ReferenceEquals(profile, HandShape.ShaftGrip))
+                        t.Check($"{what}: each finger closes on the shaft in its own shape, as far as it has room ({N(watch.GripsApart, "F2")} of a grip apart at the most, {N(ShaftApart)} allowed)", watch.GripsApart <= ShaftApart);
+                    else
+                        t.Check($"{what}: all four fingers are at the same grip, a shorter one less by its length ({N(watch.GripsApart, "F2")} apart at the most, {N(UnevenShare)} allowed)", watch.GripsApart <= UnevenShare);
                     t.Check($"{what}: no part of a finger points sideways past what is kept of its spread at rest ({N(watch.SidewaysOver)} degrees at the most, {N(SidewaysMost, "F0")} allowed)", watch.SidewaysOver <= SidewaysMost);
                     t.Check($"{what}: no finger crosses its neighbour (the nearest two {N(-watch.Crossed * 1000f)} mm apart)", watch.Crossed < 0f);
                     t.Check($"{what}: no finger bone is turned about its own length ({N(watch.Twist)} degrees at the most, {N(TwistMost, "F0")} allowed)", watch.Twist <= TwistMost);

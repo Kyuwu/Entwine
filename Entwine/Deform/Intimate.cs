@@ -157,7 +157,15 @@ internal sealed partial class LinkEngine
         var mouth = 1f - MouthShown(member);
         var entered = Math.Clamp(member.React.Face, 0f, 1f);
         var (lidL, lidR) = (0f, 0f);
-        var kept = member.React.Held * (1f - peak) * (1f - entered);
+        // A kiss shuts the eyes and puts the lips out; a face that is kept on gives way to it.
+        var kiss = Math.Clamp(member.KissFace, 0f, 1f) * (1f - peak) * (1f - entered);
+        if (kiss > 1e-4f)
+        {
+            moved |= WriteExpression(editor, face, Expressions.Kiss, kiss, mouth);
+            LidsDown(Expressions.Kiss, kiss, ref lidL, ref lidR);
+        }
+
+        var kept = member.React.Held * (1f - peak) * (1f - entered) * (1f - kiss);
         if (kept > 1e-4f && Expressions.Find(member.React.HeldShown) is { } held)
         {
             moved |= WriteExpression(editor, face, held, kept, mouth);
@@ -267,31 +275,36 @@ internal sealed partial class LinkEngine
 
     private static readonly string[] EarBones = ["j_mimi_l", "j_mimi_r"], TailBones = ["n_sippo_a", "n_sippo_b", "n_sippo_c", "n_sippo_d", "n_sippo_e"];
 
-    /// <summary> Ears and a tail with a hand at them: the ears fold back a little and flick as a pet lands. </summary>
-    private static bool EarsAndTail(Member member, PoseEditor editor, in BodyFrame body)
+    /// <summary> Ears and a tail with a hand at them, or glad: the ears fold back a little, flick as a pet lands and twitch now and then; the tail sways and wags. </summary>
+    private static bool EarsAndTail(Member member, PoseEditor editor, in BodyFrame body, bool felt = true)
     {
         const float rad = DeformMath.RadiansPerDegree;
+        static float Flick(float since) => since < EarFlickFor ? MathF.Sin(2f * MathF.PI * EarHertz * since) * (1f - DeformMath.SmoothStep(0f, EarFlickFor, since)) : 0f;
+
+        var (earsFelt, tailFelt, glad) = (felt ? member.EarsFelt : 0f, felt ? member.TailFelt : 0f, member.Glad);
         var moved = false;
-        if (member.EarsFelt > 0f)
+        if (earsFelt > 0f || glad > 0f)
         {
-            var since = member.EarsSince;
-            var flick = since < EarFlickFor ? MathF.Sin(2f * MathF.PI * EarHertz * since) * (1f - DeformMath.SmoothStep(0f, EarFlickFor, since)) : 0f;
+            var fold = MathF.Max(EarFold * earsFelt, GladEarFold * glad);
+            var (flick, twitch) = (EarFlick * earsFelt * Flick(member.EarsSince), GladEarTwitch * glad * Flick(member.EarsTwitched));
             for (var side = 0; side < EarBones.Length; side++)
             {
                 var mirror = side == 0 ? 1f : -1f;
-                moved |= TurnBone(editor, EarBones[side], body.Side, EarFold * rad * member.EarsFelt);
-                moved |= TurnBone(editor, EarBones[side], body.Front, mirror * EarFlick * rad * member.EarsFelt * flick);
+                var share = member.EarsWhich == 2 || member.EarsWhich == side ? 1f : 0.2f;
+                moved |= TurnBone(editor, EarBones[side], body.Side, fold * rad);
+                moved |= TurnBone(editor, EarBones[side], body.Front, mirror * (flick + twitch * share) * rad);
             }
         }
 
-        if (member.TailFelt > 0f)
+        if (tailFelt > 0f || glad > 0f)
         {
-            var level = member.TailFelt * (member.GrabbedLevel > 0f ? 0.4f : 1f);
-            var lift = member.TailSince < 0.6f ? MathF.Sin(MathF.PI * member.TailSince / 0.6f) : 0f;
+            var held = member.GrabbedLevel > 0f ? 0.4f : 1f;
+            var lift = TailLift * tailFelt * held * (member.TailSince < 0.6f ? MathF.Sin(MathF.PI * member.TailSince / 0.6f) : 0f) + WagLift * glad * held * Math.Clamp(member.React.Peak, 0f, 1f);
             for (var k = 0; k < TailBones.Length; k++)
             {
-                moved |= TurnBone(editor, TailBones[k], body.Up, TailSway * rad * level * MathF.Sin(2f * MathF.PI * TailHertz * member.TailClock - 0.6f * k));
-                moved |= TurnBone(editor, TailBones[k], body.Side, -TailLift * rad * level * lift);
+                var sway = TailSway * tailFelt * MathF.Sin(2f * MathF.PI * TailHertz * member.TailClock - 0.6f * k) + WagSway * glad * MathF.Sin(2f * MathF.PI * member.WagTurns - 0.6f * k);
+                moved |= TurnBone(editor, TailBones[k], body.Up, sway * held * rad);
+                moved |= TurnBone(editor, TailBones[k], body.Side, -lift * rad);
             }
         }
 

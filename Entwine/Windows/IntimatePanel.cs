@@ -56,7 +56,7 @@ internal sealed class IntimatePanel
             return false;
         }
 
-        if (Ui.CardTitle(FontAwesomeIcon.Fire, "Intimate mode", "Starts by itself once something goes in. A small menu then sets the pace and the climax, for both of you.", ref on))
+        if (Ui.CardTitle(FontAwesomeIcon.Fire, "Intimate mode", "Starts by itself once something goes in. A small menu sets the pace and the climax.", ref on))
         {
             Config.IntimateMode = on;
             Config.Save();
@@ -139,39 +139,23 @@ internal sealed class IntimatePanel
 
         Ui.RowLine();
         ImGui.BeginDisabled(!cum);
-        Ui.RoleBar("cum-from", 0, CumFrom, CumFromIcons, first: 1, locked: 1, lockedTip: "Work in progress.");
+        // A body with one of the two comes from that one; with both, or while it is not known, from the one picked.
+        var (hasPenis, hasPussy) = plugin.Cum?.OwnParts ?? (false, false);
+        var from = hasPussy && !hasPenis ? 1 : hasPenis && !hasPussy ? 0 : Math.Clamp(Config.CumFrom, 0, 1);
+        var locked = hasPenis == hasPussy ? -1 : 1 - from;
+        var picked = Ui.RoleBar("cum-from", from, CumFrom, CumFromIcons, first: 1, locked: locked, lockedTip: locked == 1 ? NoPussyTip : NoPenisTip);
+        if (picked != from && picked != locked && picked is 0 or 1)
+        {
+            Config.CumFrom = from = picked;
+            Config.Save();
+        }
+
+        CumFromSeen = from;
         ImGui.Spacing();
-        var colour = Config.CumColour;
-        if (Ui.ColourRow("Colour", "Right click: back to the usual off-white.", ref colour, Cum.CumLook.UsualColour))
-        {
-            Config.CumColour = colour;
-            Config.Save();
-        }
-
-        var amount = Config.CumAmount * 100f;
-        if (Ui.SliderRow("Amount", "How much comes out with each pulse, and how far it flies.", ref amount, 0f, 100f, "%.0f %%", Cum.CumLook.UsualAmount * 100f, out var amountDone))
-            Config.CumAmount = Math.Clamp(amount / 100f, 0f, 1f);
-        if (amountDone)
-            Config.Save();
-
-        var thick = Config.CumThickness * 100f;
-        if (Ui.SliderRow("Thickness", "How thick the ropes and drops are.", ref thick, 0f, 100f, "%.0f %%", Cum.CumLook.UsualThickness * 100f, out var thickDone))
-            Config.CumThickness = Math.Clamp(thick / 100f, 0f, 1f);
-        if (thickDone)
-            Config.Save();
-
-        var seeThrough = Config.CumSeeThrough * 100f;
-        if (Ui.SliderRow("See-through", "How see-through it is: 0 is solid, 100 nearly water. The milky clouds stay denser.", ref seeThrough, 0f, 100f, "%.0f %%", Cum.CumLook.UsualSeeThrough * 100f, out var seeThroughDone))
-            Config.CumSeeThrough = Math.Clamp(seeThrough / 100f, 0f, 1f);
-        if (seeThroughDone)
-            Config.Save();
-
-        var stays = Config.CumStays;
-        if (Ui.ChoiceRow("Stays", "How long it stays once it has landed. Clean up takes it away at once.", ref stays, Cum.CumLook.StaysLabels))
-        {
-            Config.CumStays = Math.Clamp(stays, 0, Cum.CumLook.StaysMost);
-            Config.Save();
-        }
+        if (from == 1)
+            DrawSquirtRows();
+        else
+            DrawCumRows();
 
         Ui.RowLine();
         if (Ui.Button("Clean up", FontAwesomeIcon.Broom, tooltip: "Takes the cum off you, on your pairs' screens too. Also /entwine clean."))
@@ -186,13 +170,90 @@ internal sealed class IntimatePanel
         Ui.EndCard();
     }
 
-    /// <summary> The bar on the Cum card. The second choice is a placeholder: it cannot be picked and does nothing yet. </summary>
-    internal static readonly string[] CumFrom = ["Penis", "Pussy (WIP)"];
+    /// <summary> How cum from a penis looks: the rows under the bar with Penis picked. </summary>
+    private void DrawCumRows()
+    {
+        var colour = Config.CumColour;
+        if (Ui.ColourRow("Colour", "Right click: back to the usual off-white.", ref colour, Cum.CumLook.UsualColour))
+        {
+            Config.CumColour = colour;
+            Config.Save();
+        }
+
+        var amount = Config.CumAmount * 100f;
+        if (Ui.SliderRow("Amount", "How much comes out with each pulse, and how far it flies.", ref amount, 0f, 100f, "%.0f %%", Cum.CumLook.UsualAmount * 100f, out var amountDone))
+            Config.CumAmount = Math.Clamp(amount / 100f, 0f, 1f);
+        if (amountDone)
+            Config.Save();
+
+        var thick = Config.CumThickness * 100f;
+        if (Ui.SliderRow("Thickness", "How thick the ropes and drops are.", ref thick, 0f, 100f, "%.0f %%", Cum.CumLook.UsualThickness * 100f, out var thickDone))
+            Config.CumThickness = Math.Clamp(thick / 100f, 0f, 1f);
+        if (thickDone)
+            Config.Save();
+
+        var seeThrough = Config.CumSeeThrough * 100f;
+        if (Ui.SliderRow("See-through", "How see-through it is: 0 is solid, 100 nearly water. The milky clouds stay denser.", ref seeThrough, 0f, 100f, "%.0f %%", Cum.CumLook.UsualSeeThrough * 100f, out var seeThroughDone))
+            Config.CumSeeThrough = Math.Clamp(seeThrough / 100f, 0f, 1f);
+        if (seeThroughDone)
+            Config.Save();
+
+        var stays = Config.CumStays;
+        if (Ui.ChoiceRow("Stays", "How long it stays once it has landed. Clean up takes it away at once.", ref stays, Cum.CumLook.StaysLabels))
+        {
+            Config.CumStays = Math.Clamp(stays, 0, Cum.CumLook.StaysMost);
+            Config.Save();
+        }
+    }
 
-    private static readonly FontAwesomeIcon[] CumFromIcons = [FontAwesomeIcon.LongArrowAltRight, FontAwesomeIcon.DotCircle];
+    /// <summary> How squirt looks: the rows under the bar with Pussy picked. "Reach" stands where cum has how thick it is. </summary>
+    private void DrawSquirtRows()
+    {
+        var colour = Config.SquirtColour;
+        if (Ui.ColourRow("Colour", "Right click: back to the usual clear.", ref colour, Cum.CumLook.SquirtColour))
+        {
+            Config.SquirtColour = colour;
+            Config.Save();
+        }
+
+        var amount = Config.SquirtAmount * 100f;
+        if (Ui.SliderRow("Amount", "How much comes out with each pulse.", ref amount, 0f, 100f, "%.0f %%", Cum.CumLook.UsualAmount * 100f, out var amountDone))
+            Config.SquirtAmount = Math.Clamp(amount / 100f, 0f, 1f);
+        if (amountDone)
+            Config.Save();
+
+        var far = Config.SquirtFar * 100f;
+        if (Ui.SliderRow("Reach", "How far it sprays: from a dribble to a long arc.", ref far, 0f, 100f, "%.0f %%", Cum.CumSim.UsualFar * 100f, out var farDone))
+            Config.SquirtFar = Math.Clamp(far / 100f, 0f, 1f);
+        if (farDone)
+            Config.Save();
+
+        var seeThrough = Config.SquirtSeeThrough * 100f;
+        if (Ui.SliderRow("See-through", "How see-through it is: 0 is solid, 100 nearly water.", ref seeThrough, 0f, 100f, "%.0f %%", Cum.CumLook.SquirtSeeThrough * 100f, out var seeThroughDone))
+            Config.SquirtSeeThrough = Math.Clamp(seeThrough / 100f, 0f, 1f);
+        if (seeThroughDone)
+            Config.Save();
+
+        var stays = Config.SquirtStays;
+        if (Ui.ChoiceRow("Stays", "How long wet skin and puddles stay. Clean up takes them away at once.", ref stays, Cum.CumLook.StaysLabels))
+        {
+            Config.SquirtStays = Math.Clamp(stays, 0, Cum.CumLook.StaysMost);
+            Config.Save();
+        }
+    }
+
+    /// <summary> The bar on the Cum card: what the user comes from. The rows under it are those of the one picked. </summary>
+    internal static readonly string[] CumFrom = ["Penis", "Pussy"];
+
+    /// <summary> Which of the two the bar showed picked when the card was last drawn, for the checks. </summary>
+    internal static int CumFromSeen { get; private set; }
+
+    internal const string NoPussyTip = "Your character has no pussy switched on.", NoPenisTip = "Your character has no penis switched on.";
+
+    private static readonly FontAwesomeIcon[] CumFromIcons = [Ui.Peg, Ui.Ring];
 
     /// <summary> What the Cum card says it does. </summary>
-    internal const string CumHelp = "Cum at the climax, or with Cum on the menu. Lands on bodies close by and drips. Pairs see it too. Needs Penumbra.";
+    internal const string CumHelp = "Cum or squirt at the climax, or with Cum on the menu. Pairs see it too. Needs Penumbra.";
 
     /// <summary> The Sounds card: its switch, the volume, and a switch for each kind of sound. How loud each is, your own files and the rest are under More. </summary>
     public void DrawSounds()
@@ -209,7 +270,7 @@ internal sealed class IntimatePanel
         ImGui.BeginDisabled(!on);
         var sounds = Config.IntimateSounds;
         if (Ui.CardTitle(FontAwesomeIcon.VolumeUp, "Sounds",
-                "Strokes, the mouth and the climax, by how fast and how wet it is. Only you hear them. The speaker button on the menu switches them too.",
+                "Strokes, the mouth and the climax. Only you hear them.",
                 ref sounds))
         {
             Config.IntimateSounds = sounds;
@@ -284,6 +345,10 @@ internal sealed class IntimatePanel
     /// <summary> The one fold at the end of the Intimate tab: the menu's look, the pace and the climax, each sound on its own, and (as a card of its own under it) what the user's body does. Returns whether it is open. </summary>
     public bool DrawMore(PartsEditor parts, string? name)
     {
+        // This fold shows the card under it too: a search result in that card opens it.
+        if (Search.Opens("intimate"))
+            more = true;
+
         // Scrolled out of view the fold is still open: saying it is not would drop the card under it, and the page would jump back.
         if (!Ui.BeginCard("intimate-more", null, "intimate-more"))
         {
@@ -314,7 +379,7 @@ internal sealed class IntimatePanel
             }
 
             var build = Config.ClimaxBuildUp;
-            if (Ui.SliderRow(LeadUpRow, "From pressing Climax to the climax. Longer than 6 s: the pace first steps up to the fastest by itself. Slower holds back.",
+            if (Ui.SliderRow(LeadUpRow, "From pressing Climax to the climax. Past 6 s the pace steps up by itself first. Slower holds back.",
                     ref build, Intimate.ClimaxPlan.BuildLeast, Intimate.ClimaxPlan.BuildMost, "%.0f s", Deform.Climax.BuildFor, out var buildDone))
                 Config.ClimaxBuildUp = build;
             if (buildDone)
@@ -351,19 +416,19 @@ internal sealed class IntimatePanel
         Ui.RowLine();
         Ui.Section("Each sound");
         ImGui.BeginDisabled(!on);
-        DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps", "A hit at the deepest point of each stroke, picked by how fast and how wet it is.",
+        DrawSoundRow(SoundKind.Plap, "Plap sounds", "plaps", "A hit at the deepest point of each stroke.",
             Config.ThrustVolume, value => Config.ThrustVolume = value);
-        DrawSoundRow(null, "Slides", "slides", "A slide for each way of a stroke, and a sound for going in and for coming out. They go with Entwine's own plap sounds.",
+        DrawSoundRow(null, "Slides", "slides", "A slide each way of a stroke, and a sound going in and coming out.",
             Config.SlideVolume, value => Config.SlideVolume = value);
-        DrawSoundRow(SoundKind.Mouth, "Mouth sounds", "mouth sounds", "A wet sound with each stroke in a mouth, wetter when deep, a pop when it leaves and a swallow at a climax.",
+        DrawSoundRow(SoundKind.Mouth, "Mouth sounds", "mouth sounds", "A wet sound with each stroke in a mouth, a pop when it leaves, a swallow at a climax.",
             Config.MouthVolume, value => Config.MouthVolume = value);
-        DrawSoundRow(SoundKind.Cum, "Climax sounds", "climax sounds", "A sound with each pulse of a climax, by where it lands: inside, in a mouth or outside.",
+        DrawSoundRow(SoundKind.Cum, "Climax sounds", "climax sounds", "A sound with each pulse of a climax, by where it lands.",
             Config.CumVolume, value => Config.CumVolume = value);
-        DrawSoundRow(SoundKind.Moan, "Moans", "moans", "A moan now and then, more often the harder it goes, and one with a climax. Entwine has none of its own: pick your files with the folder button.",
+        DrawSoundRow(SoundKind.Moan, "Moans", "moans", "A moan now and then, and one with a climax. Pick your own files with the folder button.",
             Config.MoanVolume, value => Config.MoanVolume = value);
 
         var carries = Config.SoundDistance;
-        if (Ui.SliderRow("Distance", "How far from the camera you still hear them. Up close they are at full volume; further away they get quieter and duller.", ref carries,
+        if (Ui.SliderRow("Distance", "How far from the camera you still hear them.", ref carries,
                 SoundPlace.LeastCarries, SoundPlace.MostCarries, "%.0f m", SoundPlace.UsualCarries, out var carriesDone))
             Config.SoundDistance = Math.Clamp(carries, SoundPlace.LeastCarries, SoundPlace.MostCarries);
         if (carriesDone)
@@ -385,7 +450,7 @@ internal sealed class IntimatePanel
         }
 
         var wet = Config.SoundWetness;
-        if (Ui.ChoiceRow("Wetness", "Builds by itself: dry at first, wetter with every stroke, soaked after a climax inside. Or keep it one way.", ref wet, WetnessChoices))
+        if (Ui.ChoiceRow("Wetness", "Builds by itself: dry at first, soaked after a climax inside. Or keep it one way.", ref wet, WetnessChoices))
         {
             Config.SoundWetness = Math.Clamp(wet, 0, WetnessChoices.Length - 1);
             Config.Save();
@@ -418,7 +483,7 @@ internal sealed class IntimatePanel
         var ownFiles = mine is { Source: SoundSource.Files } && files is { Count: > 0 };
         var on = mine != null ? mine.Source != SoundSource.Off : Config.SlideSounds;
 
-        Ui.BeginRow(label, $"{help} The slider sets how loud the {what} are next to the rest.", control);
+        Ui.BeginRow(label, $"{help} The slider: how loud.", control);
         ImGui.BeginDisabled(!on);
         ImGui.SetNextItemWidth(control - 2f * (button + gap) - (Ui.SwitchSize.X + gap));
         var shown = volume * 100f;
@@ -447,7 +512,7 @@ internal sealed class IntimatePanel
             var picked = files is { Count: > 0 } ? string.Join("\n", files.ConvertAll(Path.GetFileName)) : "None picked.";
             var back = heard == SoundKind.Moan ? "Right-click: forget them." : "Right-click: back to Entwine's own.";
             if (Ui.IconButton("pick", FontAwesomeIcon.FolderOpen,
-                    $"Use your own files for the {what}: WAV, Ogg, MP3 or .scd, one at random each time (up to {SoundFiles.MostFiles}, {SoundFiles.MostSeconds:F0} s each).\n{picked}{(files is { Count: > 0 } ? "\n" + back : string.Empty)}",
+                    $"Your own files for the {what}: WAV, Ogg, MP3 or .scd, up to {SoundFiles.MostFiles}, {SoundFiles.MostSeconds:F0} s each.\n{picked}{(files is { Count: > 0 } ? "\n" + back : string.Empty)}",
                     ownFiles ? Theme.Pink : null))
                 PickSounds(heard, label);
             if (files is { Count: > 0 } && ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right))

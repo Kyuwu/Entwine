@@ -51,6 +51,13 @@ internal sealed partial class ActRun
     public float ShaftHoldAt, ShaftHoldVelocity;
     public bool ShaftHoldSet;
 
+    /// <summary> For a hold: the rhythm it goes on in by itself while the asking stands still (of two hands, the first's counts), and the step it last went on. </summary>
+    public HoldRhythm Keeps;
+    public long KeepsStep = -10;
+
+    /// <summary> For a hold that goes on by itself: how much of its grip's slack the hand lets go just now, 0 to 1. </summary>
+    public float HoldLoose;
+
     /// <summary> Where along the shaft the palm is this frame, in metres from the base. </summary>
     public float ShaftS;
 
@@ -63,8 +70,12 @@ internal sealed partial class ActRun
     /// <summary> How much further from the entrance of a socket the shaft is in the hand keeps, in metres: as far as its fingers, lying aslant, went past it. </summary>
     public float ShaftEntranceMore, ShaftEntranceVelocity;
 
-    /// <summary> For a pet on a shaft: the strokes it goes through, worked out once as it begins stroking (see LinkEngine.ShaftStrokes). </summary>
-    public ShaftStroke[]? ShaftPlan;
+    /// <summary> For a pet on a shaft: its running rhythm, from as the hand comes down until it has lifted off (see LinkEngine.StepFlows). </summary>
+    public StrokeFlow Flow;
+
+    /// <summary> The number its rhythm is made from, the same on every screen, and how the hand goes about it. </summary>
+    public int Rhythm;
+    public TouchFeel Feel = TouchFeel.Natural;
 
     /// <summary> For two hands on a shaft: how much further apart they are just now than side by side, in metres, as the one nearer the tip plays there while the other keeps the base. </summary>
     public float ShaftSpread, ShaftTipWeight;
@@ -75,9 +86,6 @@ internal sealed partial class ActRun
 
 /// <summary> A point on a shaft's middle line: where it is, which way the line runs there (base to tip, unit length), and how thick it is there as a radius. </summary>
 internal readonly record struct ShaftPoint(Vector3 At, Vector3 Way, float Radius);
-
-/// <summary> One stroke of a pet on a shaft: from one point of the stretch to another, 0 at the base end and 1 at the tip end, taking <see cref="Length"/> strokes' time. </summary>
-internal readonly record struct ShaftStroke(float From, float To, float Length, float Twist = 0f, bool Tip = false);
 
 /// <summary> Pure arithmetic on a line of points with a thickness at each: no game, no window. </summary>
 internal static class ShaftLine
@@ -186,8 +194,21 @@ internal static class ShaftParts
 {
     private static readonly Dictionary<string, SoftPart> Made = new();
 
+    /// <summary> The same list of bones asked again, as every frame of a held shaft does: found without making a text of it. </summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string[], SoftPart> Asked = new();
+
     /// <summary> The soft part for a chain of these bones, base first: made once for each chain. </summary>
     public static SoftPart Of(string[] bones)
+    {
+        if (Asked.TryGetValue(bones, out var known))
+            return known;
+
+        var made = Make(bones);
+        Asked.AddOrUpdate(bones, made);
+        return made;
+    }
+
+    private static SoftPart Make(string[] bones)
     {
         var key = string.Join(',', bones);
         lock (Made)
@@ -198,7 +219,7 @@ internal static class ShaftParts
                     Made.Clear();
                 Made[key] = part = new SoftPart
                 {
-                    Bones = bones, Chain = true, Hertz = 2.6f, Damping = 0.6f, MostOffset = 0f, MostTurn = LinkEngine.ShaftBend,
+                    Bones = bones, Chain = true, Hertz = 2.6f, Damping = 0.6f, MostOffset = LinkEngine.ShaftDrag, MostTurn = LinkEngine.ShaftBend,
                     ImpactTurn = LinkEngine.ShaftBend, Lever = 0.12f,
                 };
             }
@@ -228,11 +249,18 @@ internal sealed partial class LinkEngine
     /// <summary> How far a shaft bends toward a hand on it at the most, in degrees, along the whole chain. </summary>
     public const float ShaftBend = 5f;
 
+    /// <summary> How far a shaft swings with a hand that strokes it, in degrees along the whole chain: toward the arm as the hand comes to it, back as the hand goes. </summary>
+    public const float ShaftSwing = 10f;
+
+    /// <summary> How far its skin goes along with a hand that strokes it, in metres, at the hand; and the speed of the hand along it that takes it all the way, in metres a second. </summary>
+    public const float ShaftDrag = 0.002f, ShaftDragSpeed = 0.25f;
+
     /// <summary> How long a hand on a shaft takes to go over to its place behind or in front of the other, and to a new stretch to stroke, and to turn to another side of it, in seconds. </summary>
     private const float ShaftLaneTime = 0.3f, ShaftRangeTime = 0.25f, ShaftSideTime = 0.2f;
 
-    /// <summary> How quickly a hand holding a shaft follows where it is asked to be along it, in seconds: the user's own after the mouse, a pair's after what their plugin says. </summary>
-    private const float ShaftHoldTime = 0.08f, ShaftHoldTimeFar = 0.2f;
+    /// <summary> How soon a hand holding a shaft has covered two thirds of the way to where it is asked along it, in seconds: the user's own after the mouse,
+    /// a pair's after what their plugin says. </summary>
+    private const float ShaftHoldTime = 0.056f, ShaftHoldTimeFar = 0.27f;
 
     private readonly List<(HandState Hand, ActRun Act)> shaftActs = new();
 
@@ -574,7 +602,7 @@ internal sealed partial class LinkEngine
                         (a.ShaftMate, b.ShaftMate) = (b, a);
                         (a.ShaftLane, b.ShaftLane) = (0, 0);
                         if (a.Kind == ActKind.Tap)
-                            InStep(a, b, dt);
+                            InStep(a, b);
                         continue;
                     }
 
@@ -599,7 +627,7 @@ internal sealed partial class LinkEngine
                     }
 
                     if (a.Kind == ActKind.Tap)
-                        InStep(a, b, dt);
+                        InStep(a, b);
                 }
             }
 
@@ -611,89 +639,84 @@ internal sealed partial class LinkEngine
         }
     }
 
-    /// <summary> The strokes of a pet on a shaft, about <paramref name="strokes"/> of them. </summary>
-    internal static ShaftStroke[] ShaftStrokes(int strokes, int seed)
-    {
-        var plan = new List<ShaftStroke>();
-        var random = new Random(seed * 7919 + 17);
-        var done = 0;
-        var cycle = 0;
-        while (done < Math.Max(strokes, 2))
-        {
-            var kind = cycle == 0 || plan.Count == 0 || plan[^1].Twist != 0f || plan[^1].Tip ? 0 : random.Next(4);
-            switch (kind)
-            {
-                case 1:
-                    plan.Add(new ShaftStroke(0f, 1f, 1.3f));
-                    plan.Add(new ShaftStroke(1f, 1f, 1.4f, (random.Next(2) == 0 ? -1f : 1f) * ShaftTwistMost * DeformMath.RadiansPerDegree));
-                    plan.Add(new ShaftStroke(1f, 0f, 1f));
-                    done += 2;
-                    break;
-                case 2:
-                    plan.Add(new ShaftStroke(0f, 1f, 1f));
-                    for (var k = 0; k < 2; k++)
-                    {
-                        plan.Add(new ShaftStroke(1f, ShaftTopFrom, 0.55f, 0f, true));
-                        plan.Add(new ShaftStroke(ShaftTopFrom, 1f, 0.55f, 0f, true));
-                    }
+    /// <summary> How far a palm rolls round a shaft toward the tip, and how far the wrist lets the fingers trail behind at full speed, in degrees; and the speed that counts as full, in stretches a second. </summary>
+    internal const float ShaftRollMost = 16f, ShaftTrailMost = 7f, ShaftTrailFull = 3f;
 
-                    plan.Add(new ShaftStroke(1f, 0f, 1f));
-                    done += 4;
-                    break;
-                case 3:
-                    plan.Add(new ShaftStroke(0f, 1f, 1.6f));
-                    plan.Add(new ShaftStroke(1f, 0f, 1.3f));
-                    done += 2;
-                    break;
-                default:
-                    plan.Add(new ShaftStroke(0f, 1f, 1f));
-                    plan.Add(new ShaftStroke(1f, 0f, 1f));
-                    done += 2;
-                    break;
+    /// <summary> How far an upper body rocks with its hand's strokes, in degrees either way, on a stretch of 10 cm; and how soon it joins in and stops, in seconds. </summary>
+    internal const float RockMost = 0.9f, RockEase = 0.35f;
+
+    /// <summary> How long a hand takes to lift off a shaft as its last stroke glides out, in seconds. </summary>
+    private const float ShaftLift = 0.3f;
+
+    /// <summary> What a pet tells of its rhythm where a hold tells how it pulls: the number it is made from and how the hand goes about it. Versions from before leave it at nothing. </summary>
+    internal static Vector3 RhythmSaid(int rhythm, TouchFeel feel) => new(0f, rhythm / 10_000f, ((int)feel + 1) / 100f);
+
+    /// <summary> The rhythm a pet was told to have, or the one it gets by its own number where nothing was said. </summary>
+    internal static (int Rhythm, TouchFeel Feel) RhythmOf(Vector3 said, int serial, TouchFeel own)
+    {
+        var (rhythm, feel) = ((int)MathF.Round(said.Y * 10_000f), (int)MathF.Round(said.Z * 100f) - 1);
+        return rhythm is >= 1 and <= 2500 && feel is >= 0 and <= 2 ? (rhythm, (TouchFeel)feel) : (1 + (int)((uint)serial % 2500u), own);
+    }
+
+    /// <summary> How many ways along a shaft a pet goes in all: its strokes and one more up and down. </summary>
+    internal static int ShaftHalves(ActRun act) => (Math.Max(act.Strokes, act.ShaftMate?.Strokes ?? 0) / 2 + 1) * 2;
+
+    /// <summary> Once a frame, before any body is written: every stroking hand's rhythm goes on, so that the body, the arm and the hand all go by the same moment. </summary>
+    private void StepFlows(List<Member> members, float dt)
+    {
+        foreach (var member in members)
+        {
+            foreach (var hand in member.Limbs)
+            {
+                if (Flowing(hand) is not { } act || Leader(act) != null)
+                    continue;
+
+                if (!act.Flow.On)
+                    act.Flow.Begin(act.ShaftMate is { } mate ? Math.Min(act.Rhythm, mate.Rhythm) : act.Rhythm);
+                var range = act.ShaftRangeSet ? act.ShaftHigh - act.ShaftLow : act.Spot.ShaftLength * 0.6f;
+                act.Flow.Step(dt, ShaftHalves(act), StrokeFlow.PeriodOf(act.Feel), range);
             }
 
-            cycle++;
-        }
-
-        return plan.ToArray();
-    }
-
-    /// <summary> Where short strokes over the top half turn, as a share of the stretch from the base end, and how far a palm turns round the tip at the most, in degrees. </summary>
-    internal const float ShaftTopFrom = 0.5f, ShaftTwistMost = 25f;
-
-    /// <summary> How long a plan of strokes takes, in strokes' time. </summary>
-    internal static float ShaftPlanLength(ShaftStroke[] plan)
-    {
-        var length = 0f;
-        foreach (var stroke in plan)
-            length += stroke.Length;
-        return length;
-    }
-
-    /// <summary> Where a plan of strokes has the hand <paramref name="time"/> strokes' time into it. </summary>
-    internal static (float Along, float Twist, bool Tip, float Speed) ShaftPlanAt(ShaftStroke[] plan, float time)
-    {
-        var start = 0f;
-        for (var i = 0; i < plan.Length; i++)
-        {
-            var stroke = plan[i];
-            if (time <= start + stroke.Length || i == plan.Length - 1)
+            // Two hands on one shaft go by one rhythm: the later one takes the earlier one's as it is.
+            var rock = Vector3.Zero;
+            var rocking = false;
+            foreach (var hand in member.Limbs)
             {
-                var share = Math.Clamp((time - start) / MathF.Max(stroke.Length, 1e-3f), 0f, 1f);
-                var eased = 0.5f - 0.5f * MathF.Cos(MathF.PI * share);
-                var speed = (stroke.To - stroke.From) * 0.5f * MathF.PI * MathF.Sin(MathF.PI * share) / MathF.Max(stroke.Length, 1e-3f);
-                var twist = stroke.Twist * (0.5f - 0.5f * MathF.Cos(2f * MathF.PI * share));
-                return (stroke.From + (stroke.To - stroke.From) * eased, twist, stroke.Tip, speed);
+                if (Flowing(hand) is not { } act)
+                    continue;
+
+                if (Leader(act) is { } lead)
+                    act.Flow = lead.Flow;
+                if (hand.Foot || !member.HasLeanPivot || member.Editor is not { } editor || act.Spot.ShaftCount < 2)
+                    continue;
+
+                var way = ShaftAt(act.Spot, act.ShaftS > 0f ? act.ShaftS : act.Spot.ShaftLength * 0.5f).Way;
+                var axis = Vector3.Cross(hand.ShoulderPlain - member.LeanPivot, way);
+                if (axis.LengthSquared() < 1e-8f)
+                    continue;
+
+                var stretch = Math.Clamp((act.ShaftHigh - act.ShaftLow) / 0.1f, 0.3f, 1.2f);
+                rock += editor.DirectionToModel(Vector3.Normalize(axis)) * (RockMost * DeformMath.RadiansPerDegree * stretch * (2f * act.Flow.Lead - 1f));
+                rocking = true;
             }
 
-            start += stroke.Length;
+            member.RockOn = Math.Clamp(member.RockOn + (rocking ? dt : -dt) / RockEase, 0f, 1f);
+            if (rocking)
+                member.RockWanted = Capped(rock, RockMost * 1.2f * DeformMath.RadiansPerDegree);
+            member.Rock = member.RockOn > 0f && float.IsFinite(member.RockWanted.X + member.RockWanted.Y + member.RockWanted.Z)
+                ? member.RockWanted * DeformMath.SmoothStep(0f, 1f, member.RockOn) : Vector3.Zero;
         }
-
-        return (0f, 0f, false, 0f);
     }
+
+    /// <summary> The pet a hand is stroking a shaft with, from as it comes down until it has lifted off; or null. </summary>
+    private static ActRun? Flowing(HandState hand)
+        => hand.Act is { Kind: ActKind.Tap, Phase: ActPhase.Down or ActPhase.Stroke or ActPhase.Lift } act && act.Spot.IsShaft ? act : null;
+
+    /// <summary> The other hand's pet on the same shaft, where that one began first and its rhythm is going: the one this hand goes by. </summary>
+    private static ActRun? Leader(ActRun act) => act.ShaftMate is { Flow.On: true } mate && mate.Serial < act.Serial ? mate : null;
 
     /// <summary> Two hands petting one shaft go together: both wait above it until both are there, come down together, and stroke as one. </summary>
-    private static void InStep(ActRun a, ActRun b, float dt)
+    private static void InStep(ActRun a, ActRun b)
     {
         if (a.Phase == ActPhase.Out && b.Phase == ActPhase.Out)
         {
@@ -719,9 +742,7 @@ internal sealed partial class LinkEngine
 
         follow.Strokes = lead.Strokes = Math.Max(lead.Strokes, follow.Strokes);
         follow.StrokeFor = lead.StrokeFor;
-        follow.Time += (lead.Time - follow.Time) * MathF.Min(1f, dt * 8f);
-        if (lead.Time - follow.Time < 0.01f)
-            follow.Time = lead.Time;
+        follow.Time = lead.Time;
     }
 
     /// <summary> Once a frame for a hand on a shaft, before it is placed: how far along the shaft it may go. </summary>
@@ -855,22 +876,43 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> For a hold on a shaft: the middle of the pair (or the one hand) follows where it is asked to be along it, softly, within what fits. </summary>
-    private static float ShaftHoldOn(HandState hand, ActRun act, SpotState spot, float dt)
+    private float ShaftHoldOn(HandState hand, ActRun act, SpotState spot, float dt)
     {
         var asked = act.On.Y;
         if (act.ShaftMate is { Kind: ActKind.Hold } mate)
             asked = (asked + mate.On.Y) * 0.5f;
 
-        var wanted = Math.Clamp(spot.ShaftLength * 0.5f + asked, act.ShaftLow, MathF.Max(act.ShaftHigh, act.ShaftLow));
+        var (low, high) = (act.ShaftLow, MathF.Max(act.ShaftHigh, act.ShaftLow));
+        var wanted = Math.Clamp(spot.ShaftLength * 0.5f + asked, low, high);
+
+        // The asking stands still: the hand goes on by itself in the rhythm it was shown. A pair's screen is told the rhythm, not every place.
+        var lead = act.ShaftMate is { Kind: ActKind.Hold } other && other.Serial < act.Serial ? other : act;
+        var local = hand.Owner.IsLocal;
+        if (lead.KeepsStep != stepCount)
+        {
+            lead.KeepsStep = stepCount;
+            // Only the mouse's own way along the shaft shows a rhythm: the stretch moving under a still mouse does not.
+            if (local)
+                lead.Keeps.Show(Math.Clamp(spot.ShaftLength * 0.5f + asked, 0f, MathF.Max(spot.ShaftLength, 0f)), dt, KeepsGoing);
+            else
+                lead.Keeps.Hear(lead.Pull);
+            lead.Keeps.Step(dt);
+        }
+
+        if (local)
+            act.Pull = lead.Keeps.Said();
+        act.HoldLoose = lead.Keeps.Loose;
+        wanted = lead.Keeps.Around(wanted, low, high);
         if (!act.ShaftHoldSet)
         {
             (act.ShaftHoldAt, act.ShaftHoldVelocity, act.ShaftHoldSet) = (wanted, 0f, true);
         }
         else
         {
+            // By the clock, so the hand follows the same at every frame rate.
             var was = act.ShaftHoldAt;
-            var velocity = 0f;
-            act.ShaftHoldAt = DeformMath.Ease(act.ShaftHoldAt, wanted, ref velocity, dt, hand.Owner.IsLocal ? ShaftHoldTime : ShaftHoldTimeFar);
+            var time = local ? ShaftHoldTime : ShaftHoldTimeFar + (ShaftHoldTime - ShaftHoldTimeFar) * lead.Keeps.Weight;
+            act.ShaftHoldAt += (wanted - act.ShaftHoldAt) * (1f - MathF.Exp(-MathF.Max(dt, 0f) / time));
             act.ShaftHoldVelocity = dt > 0f ? (act.ShaftHoldAt - was) / dt : 0f;
         }
 
@@ -1046,8 +1088,22 @@ internal sealed partial class LinkEngine
         return surface;
     }
 
-    /// <summary> A hand on a shaft: the shaft bends a little toward it, more the nearer the tip the hand is, and the body feels it as a pet for as long as it is stroked. </summary>
-    private void ShaftGive(Member target, SpotState spot, ActRun act, Vector3 side, float push, bool stroking)
+    /// <summary> From a point toward the elbow of the arm a hand is on, in the world: by the arm as it was shown a frame ago, as this frame's is not
+    /// written yet; else by the animation's elbow. Nothing where neither can be read. </summary>
+    private Vector3 ToElbow(HandState hand, Vector3 from)
+    {
+        if (hand.Owner.Editor is not { } own)
+            return Vector3.Zero;
+
+        if (hand.ShownStep == stepCount - 1 && hand.ShownForearmModel != Vector3.Zero)
+            return -own.DirectionToWorld(hand.ShownForearmModel);
+
+        return own.TryGet(hand.Lower, out var elbow) ? own.ToWorld(elbow.Pos) - from : Vector3.Zero;
+    }
+
+    /// <summary> A hand on a shaft: the shaft bends a little toward it, more the nearer the tip the hand is, and goes with it: it swings toward the arm as the hand
+    /// comes to it and back as the hand goes, and its skin goes a little along with the hand. The body feels it as a pet for as long as it is stroked. </summary>
+    private void ShaftGive(Member target, SpotState spot, ActRun act, Vector3 side, float push, bool stroking, Vector3 arm = default, float going = 0f)
     {
         if (stroking)
         {
@@ -1075,6 +1131,42 @@ internal sealed partial class LinkEngine
         var lever = Math.Clamp(act.ShaftS / spot.ShaftLength, 0f, 1f);
         var angle = ShaftBend * DeformMath.RadiansPerDegree * give * (0.4f + 0.6f * lever) * Math.Clamp(push, 0f, 1f) / giveScratch.Count;
         var toward = editor.DirectionToModel(side);
+
+        // Where the hand is in its stroke, -1 at the base end to 1 at the tip end, and how far the arm lies along the shaft: the swing is the two together.
+        var way = ShaftAt(spot, act.ShaftS).Way;
+        var (low, high) = stroking && act.ShaftHigh > act.ShaftLow + 0.01f ? (act.ShaftLow, act.ShaftHigh) : (0f, spot.ShaftLength);
+        var where = Math.Clamp((act.ShaftS - low) / MathF.Max(high - low, 1e-4f), 0f, 1f) * 2f - 1f;
+        var (swing, swingTo) = (0f, Vector3.Zero);
+        if (arm.LengthSquared() > 1e-8f)
+        {
+            arm = Vector3.Normalize(arm);
+            var across = arm - way * Vector3.Dot(arm, way);
+            if (across.LengthSquared() > 1e-6f)
+            {
+                swing = ShaftSwing * DeformMath.RadiansPerDegree * give * where * Math.Clamp(Vector3.Dot(arm, way) * 2f, -1f, 1f) * DeformMath.SmoothStep(0.1f, 0.4f, across.Length()) / giveScratch.Count;
+                swingTo = editor.DirectionToModel(Vector3.Normalize(across));
+            }
+        }
+
+        // The skin under the hand goes with it: the bones from the base up to the hand shift along the shaft, and what is past the hand is carried.
+        var skin = editor.DirectionToModel(way) * (ShaftDrag * give * Math.Clamp(going, -1f, 1f) / MathF.Max(editor.WorldPerModel, 1e-4f));
+        var (under, along) = (0, 0f);
+        for (var i = 1; i < giveScratch.Count; i++)
+        {
+            if (!editor.TryGet(editor.Find(giveScratch[i].Bone), out var here) || !editor.TryGet(editor.Find(giveScratch[i - 1].Bone), out var last))
+                break;
+
+            along += Vector3.Distance(here.Pos, last.Pos) * editor.WorldPerModel;
+            if (along > act.ShaftS && under > 0)
+                break;
+
+            under = i;
+        }
+
+        // Two hands on it hold it between them: each swings it half as far.
+        var shared = 1f - 0.5f * Math.Clamp(MathF.Abs(act.ShaftLaneNow), 0f, 1f);
+        (swing, skin) = (swing * shared, skin * shared);
+        var most = (ShaftBend + ShaftSwing) * DeformMath.RadiansPerDegree * give / giveScratch.Count;
         for (var i = 0; i < giveScratch.Count; i++)
         {
             var state = giveScratch[i];
@@ -1083,14 +1175,18 @@ internal sealed partial class LinkEngine
 
             var next = i + 1 < giveScratch.Count && editor.TryGet(editor.Find(giveScratch[i + 1].Bone), out var after) ? after.Pos - now.Pos
                 : i > 0 && editor.TryGet(editor.Find(giveScratch[i - 1].Bone), out var before) ? now.Pos - before.Pos : Vector3.Zero;
-            var axis = Vector3.Cross(next, toward);
+            var (axis, swingAxis) = (Vector3.Cross(next, toward), Vector3.Cross(next, swingTo));
             if (axis.LengthSquared() < 1e-12f)
                 continue;
 
             var turn = Vector3.Normalize(axis) * angle;
+            if (i > 0 && swingAxis.LengthSquared() > 1e-12f)
+                turn += Vector3.Normalize(swingAxis) * swing;
 
-            state.TurnTarget = state.HeldStep == stepCount ? SoftParts.SoftLimit(state.TurnTarget + turn, ShaftBend * DeformMath.RadiansPerDegree * give / giveScratch.Count) : turn;
-            state.OffTarget = Vector3.Zero;
+            var shift = i >= 1 && i <= under ? skin / under : Vector3.Zero;
+            var again = state.HeldStep == stepCount;
+            state.TurnTarget = again ? SoftParts.SoftLimit(state.TurnTarget + turn, most) : turn;
+            state.OffTarget = again ? SoftParts.SoftLimit(state.OffTarget + shift, ShaftDrag * give / MathF.Max(editor.WorldPerModel, 1e-4f)) : shift;
             state.BulgeTarget = 0f;
             state.HeldStep = stepCount;
         }

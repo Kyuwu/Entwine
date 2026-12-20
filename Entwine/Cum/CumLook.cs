@@ -14,8 +14,12 @@ internal readonly struct CumLook
     /// <summary> A place in <see cref="StaysFor"/>. </summary>
     public readonly int Stays;
 
-    public CumLook(Vector3 colour, float amount, float thickness, int stays, float seeThrough = UsualSeeThrough)
+    /// <summary> Squirt: clear all over, with none of cum's milky clouds, and drawn with files of its own. </summary>
+    public readonly bool Water;
+
+    public CumLook(Vector3 colour, float amount, float thickness, int stays, float seeThrough = UsualSeeThrough, bool water = false)
     {
+        Water = water;
         Colour = float.IsFinite(colour.X + colour.Y + colour.Z) ? Vector3.Clamp(colour, Vector3.Zero, Vector3.One) : UsualColour;
         Amount = float.IsFinite(amount) ? Math.Clamp(amount, 0f, 1f) : UsualAmount;
         Thickness = float.IsFinite(thickness) ? Math.Clamp(thickness, 0f, 1f) : UsualThickness;
@@ -42,6 +46,17 @@ internal readonly struct CumLook
 
     public static CumLook Usual => new(UsualColour, UsualAmount, UsualThickness, UsualStays);
 
+    /// <summary> Squirt unless its owner set another: nearly clear with a cool tint, and gone sooner than cum. </summary>
+    public static readonly Vector3 SquirtColour = new(0.92f, 0.95f, 0.98f);
+
+    public const float SquirtSeeThrough = 0.9f;
+    public const int SquirtStays = 1;
+
+    /// <summary> A squirt's look: thin as water, whatever else its owner set. </summary>
+    public static CumLook Squirt(Vector3 colour, float amount, int stays, float seeThrough) => new(colour, amount, 0f, stays, seeThrough, water: true);
+
+    public static CumLook UsualSquirt => Squirt(SquirtColour, UsualAmount, SquirtStays, SquirtSeeThrough);
+
     /// <summary> Seconds landed cum stays; infinity until it is cleaned. </summary>
     public float Seconds => StaysFor[Math.Clamp(Stays, 0, StaysMost)];
 
@@ -57,11 +72,21 @@ internal readonly struct CumLook
     /// <summary> See-through in steps of 5 in a hundred: each step has a texture of its own. </summary>
     public const int SeeThroughSteps = 20;
 
-    public int SeeThroughStep => (int)MathF.Round(SeeThrough * SeeThroughSteps);
+    /// <summary> The first step of water: its steps come after cum's, each with a texture of its own too. </summary>
+    public const int WaterStep = SeeThroughSteps + 1;
 
-    /// <summary> How solid the clear parts and the milky clouds are at a step, from 0 (see-through) to 1. </summary>
+    public int SeeThroughStep => (Water ? WaterStep : 0) + (int)MathF.Round(SeeThrough * SeeThroughSteps);
+
+    /// <summary> How solid the clear parts and the milky clouds are at a step, from 0 (see-through) to 1.
+    /// Water has no clouds, and is fainter than cum's clear parts: it lies on skin layer over layer. </summary>
     public static (float Clear, float Milk) Solid(int step)
     {
+        if (step >= WaterStep)
+        {
+            var wet = Between(1f, 0.3f, 0.05f, UsualSeeThrough, Math.Clamp(step - WaterStep, 0, SeeThroughSteps) / (float)SeeThroughSteps);
+            return (wet, wet);
+        }
+
         var share = Math.Clamp(step, 0, SeeThroughSteps) / (float)SeeThroughSteps;
         return (Between(1f, 0.35f, 0.08f, UsualSeeThrough, share), Between(1f, 0.75f, 0.3f, UsualSeeThrough, share));
     }

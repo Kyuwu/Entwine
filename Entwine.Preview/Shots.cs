@@ -78,6 +78,9 @@ internal static partial class Shots
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "overview")
             return OverviewShots() > 0 ? 1 : 0;
 
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "closeness")
+            return PlacesChecks() > 0 ? 1 : 0;
+
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "touchcard")
             return TouchCardShots() > 0 ? 1 : 0;
 
@@ -86,6 +89,19 @@ internal static partial class Shots
 
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "compact")
             return IntimateCompact() > 0 ? 1 : 0;
+
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "pages")
+            return PagesStay() > 0 ? 1 : 0;
+
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "guide")
+            return Guide() > 0 ? 1 : 0;
+
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "search")
+            return SearchChecks(outputFolder) > 0 ? 1 : 0;
+
+        // The Intimate tab's cards alone, the Cum card among them: the rest of the "look" part is heavy.
+        if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "intimatecards")
+            return IntimateSettings() > 0 ? 1 : 0;
 
         if (Environment.GetEnvironmentVariable("ENTWINE_ONLY") == "cum")
             return CumShots() > 0 ? 1 : 0;
@@ -212,7 +228,7 @@ internal static partial class Shots
         Companions();
         Entering();
         var lookFailed = Intimate() + IntimateScene() + MouthFaceRows() + BodyShots() + PlacesChecks();
-        var toolsFailed = Tools() + IntimateCompact() + Together() + MainMenuShots() + OverviewShots();
+        var toolsFailed = Tools() + IntimateCompact() + Together() + MainMenuShots() + OverviewShots() + PagesStay() + SearchChecks(outputFolder);
         var unread = WhatsNew();
 
         var fresh = new FakeGame();
@@ -520,7 +536,7 @@ internal static partial class Shots
     {
         var main = new MainWindow(plugin);
         main.Show(tab);
-        typeof(MainWindow).GetField("editing", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(main, character);
+        typeof(MainWindow).GetProperty("editing", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(main, character);
         return main;
     }
 
@@ -636,7 +652,7 @@ internal static partial class Shots
         Check($"every outline the guide names is drawn by a real control somewhere ({(never.Length == 0 ? "all" : "never drawn: " + string.Join(", ", never))})", never.Length == 0);
 
         string[] core = ["Welcome to Entwine", "Switch it on", "Pair with a friend", "Hold hands and hug"];
-        string[] more = ["Pet and hold", "Place a hand", "Sync and Line up", "Companions", "Make it yours"];
+        string[] more = ["Pet and hold", "A hold that stays", "Sync and Line up", "Companions", "Make it yours"];
         string[] adult = ["Adult content", "What do you do?", "The intimate menu"];
         string Titles(int from, int to) => string.Join(", ", Enumerable.Range(from, Math.Max(0, to - from)).Select(i => guide.StepTitle(i)));
         Check($"the path everyone takes is four steps: welcome, switch on, pair from Overview, hold hands and hug ({Titles(0, guide.CoreEnd + 1)})",
@@ -651,6 +667,11 @@ internal static partial class Shots
         Check("holding hands says you both show up on Overview by yourselves once paired and close",
             guide.StepText(3).Contains("Once paired, stand close: you both show up on Overview by yourselves.", StringComparison.Ordinal));
         Check("the step on companions names Edit body", guide.StepText(companionStep).Contains("Edit body", StringComparison.Ordinal));
+        Check("the step on holding hands says where the kiss is switched on", guide.StepText(3).Contains("With Kiss on, on the Touch tab", StringComparison.Ordinal));
+        var yours = Enumerable.Range(0, all).First(i => guide.StepTitle(i) == "Make it yours");
+        Check("the step on making it yours says a tab that is off is a page of the settings, and names the search",
+            guide.StepText(yours).Contains("one you switch off is a page of the settings", StringComparison.Ordinal) && guide.StepNote(yours).Contains("search box in the settings", StringComparison.Ordinal));
+        Check("the step on the menu names the lock and points at it", guide.StepText(menuStep).Contains("The lock keeps you in place", StringComparison.Ordinal) && guide.StepMarks(menuStep).Contains("menu-stay"));
         Check("the step on the menu names Climax, Into and the cross", new[] { "Climax", "Into", "The cross ends the round" }.All(word => guide.StepText(menuStep).Contains(word, StringComparison.Ordinal)));
         Check("the step on what you do names the four choices of What I do", new[] { "Just touch", "Giver", "Receiver", "Both" }.All(word => guide.StepText(gate + 1).Contains(word, StringComparison.Ordinal)));
         var joke = Enumerable.Range(0, all).Where(i => (guide.StepText(i) + " " + guide.StepNote(i)).Contains("tell anyone", StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -699,9 +720,9 @@ internal static partial class Shots
         fresh.Config.ActBothKey = 2;
         Check("with only the both-hands key, the step on petting names that key", pet >= 0 && freshGuide.StepText(pet).StartsWith("Hold Ctrl and click someone", StringComparison.Ordinal) && !freshGuide.StepText(pet).Contains("uses both hands", StringComparison.Ordinal));
 
-        var place = Array.FindIndex(Enumerable.Range(0, freshGuide.StepCount).ToArray(), i => freshGuide.StepText(i).Contains("pink handle", StringComparison.Ordinal));
-        Check($"the step on placing a hand names its button by its words, Place hands (\"{(place >= 0 ? freshGuide.StepText(place) : string.Empty)}\")",
-            place >= 0 && freshGuide.StepText(place).StartsWith("Press Place hands at the top of the Touch tab", StringComparison.Ordinal)
+        var place = Array.FindIndex(Enumerable.Range(0, freshGuide.StepCount).ToArray(), i => freshGuide.StepText(i).Contains("Holds stay", StringComparison.Ordinal));
+        Check($"the step on a hold that stays names its switch by its words, Holds stay, and says a foot stays too (\"{(place >= 0 ? freshGuide.StepText(place) : string.Empty)}\")",
+            place >= 0 && freshGuide.StepText(place).StartsWith("Switch on Holds stay on the Touch tab", StringComparison.Ordinal) && freshGuide.StepText(place).Contains("your foot", StringComparison.Ordinal)
             && !freshGuide.StepText(place).Contains("pointing-hand", StringComparison.Ordinal));
 
         GuideMarks.Active = false;
@@ -1254,11 +1275,9 @@ internal static partial class Shots
         mine.Hands![1].PinTo = "Mira Sol";
         mine.Hands![1].PinSpot = "Back, left side";
         game.Play(30);
-        game.Plugin.Placer.Toggle();
         BodyShot("body-place-hands", game, new object(), new Vector3(-0.25f, 1.0f, 0f), new Vector3(0f, -0.15f, -1f), 520f,
-            "Placing hands: pink handles on Aria's hands, blue rings on Mira's places");
+            "A hand that stays: Aria's on Mira's back");
         Shoot("main-place-hands", main, new Vector2(470, 1020));
-        game.Plugin.Placer.Toggle();
     }
 
     /// <summary> Entwine's toasts, drawn as Lightless draws its notifications: a pair request with its buttons, under it a pair made. </summary>
@@ -1348,10 +1367,15 @@ internal static partial class Shots
         Console.WriteLine(file);
     }
 
+    /// <summary> ENTWINE_ZOOM=1.5 draws every picture that much larger, for pictures to show around. For looking, not for the checks. </summary>
+    internal static readonly float Zoom = float.TryParse(Environment.GetEnvironmentVariable("ENTWINE_ZOOM"), System.Globalization.NumberStyles.Float,
+        System.Globalization.CultureInfo.InvariantCulture, out var zoom) && zoom > 0f ? zoom : 1f;
+
     /// <summary> Draws a window for a few frames, so everything in it has settled, and saves the last one. </summary>
     private static void Shoot(string name, Window window, Vector2 size, float scale = 1f, params Vector2[] clicks)
     {
         var margin = new Vector2(20, 20);
+        (size, scale) = (size * Zoom, scale * Zoom);
         var screen = new Screen((int)(size.X + margin.X * 2), (int)(size.Y + margin.Y * 2), fonts, scale);
         Theme.PushIconFont = () =>
         {
@@ -1379,7 +1403,7 @@ internal static partial class Shots
         Frames(6);
         foreach (var click in clicks)
         {
-            screen.Press(click);
+            screen.Press(margin + (click - margin) * Zoom);
             Frames(2);
             screen.Release();
             Frames(4);
@@ -1388,7 +1412,7 @@ internal static partial class Shots
         if (wheelNext is { } wheel)
         {
             wheelNext = null;
-            screen.Wheel(wheel.At, wheel.Amount);
+            screen.Wheel(margin + (wheel.At - margin) * Zoom, wheel.Amount);
             Frames(4);
             screen.MoveMouse(new Vector2(-10_000f, -10_000f));
             Frames(4);
@@ -1397,7 +1421,7 @@ internal static partial class Shots
         if (hoverNext is { } hover)
         {
             hoverNext = null;
-            screen.MoveMouse(hover);
+            screen.MoveMouse(margin + (hover - margin) * Zoom);
             Frames(4);
         }
 

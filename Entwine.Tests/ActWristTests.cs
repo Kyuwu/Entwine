@@ -251,7 +251,8 @@ internal static class ActWristTests
         var strain = MathF.Max(MathF.Max(shown.Flex / HandShape.FlexMost, -shown.Flex / HandShape.ExtendMost), MathF.Max(shown.Side / HandShape.RadialMost, -shown.Side / HandShape.UlnarMost));
         if (strain > into.StrainMost)
             (into.StrainMost, into.StrainWhere) = (strain, string.Create(CultureInfo.InvariantCulture, $"frame {frame} ({hand.Act?.Phase}, from {hand.Act?.FromShare:F2}): flex {shown.Flex:F0} side {shown.Side:F0}"));
-        var past = ClaspTests.PastLimits(shown, animated);
+        // A hand that pets or holds may bend back at the wrist as far as a hand lying on skin may: it lies flat, as its fingers never bend back.
+        var past = ClaspTests.PastLimits(shown, animated, hand.Act != null || hand.LieTilt > 0f ? HandShape.LieExtendMost : 0f);
         if (past > into.Past)
             (into.Past, into.PastWhere) = (past, string.Create(CultureInfo.InvariantCulture, $"{label}, {side} wrist at frame {frame} ({hand.Act?.Phase}): flex {shown.Flex:F0} side {shown.Side:F0}"));
 
@@ -554,24 +555,6 @@ internal static class ActWristTests
     /// <summary> A pet on a shaft strokes from the base all the way over the tip. </summary>
     internal static void ShaftPlay(T t)
     {
-        var (lingers, tops, slows, plans) = (0, 0, 0, 12);
-        var same = true;
-        var startsLong = true;
-        for (var seed = 1; seed <= plans; seed++)
-        {
-            var plan = LinkEngine.ShaftStrokes(LinkEngine.PetStrokes, seed);
-            same &= plan.SequenceEqual(LinkEngine.ShaftStrokes(LinkEngine.PetStrokes, seed));
-            startsLong &= plan[0] == new ShaftStroke(0f, 1f, 1f) && plan[1] == new ShaftStroke(1f, 0f, 1f);
-            lingers += plan.Any(p => p.Twist != 0f) ? 1 : 0;
-            tops += plan.Any(p => p.Tip) ? 1 : 0;
-            slows += plan.Any(p => p.Length > 1.5f) ? 1 : 0;
-            for (var k = 1; k < plan.Length; k++)
-                same &= plan[k].From == plan[k - 1].To;
-        }
-
-        t.Check(N($"tip play: every pet's plan the same for the same pet, each stroke going on from the last, long strokes first; among {plans} pets {lingers} linger over the tip turning round it, {tops} go over the top half, {slows} have a slow long one"),
-            same && startsLong && lingers >= 2 && tops >= 2 && slows >= 1 && lingers + tops < plans * 2);
-
         foreach (var seed in new[] { 2, 3, 5, 7 })
         {
             using var owner = StrokeTests.Owner(new Vector3(0f, 0f, 0.40f), 180f);
@@ -626,14 +609,17 @@ internal static class ActWristTests
             var (world, a, b) = StrokeTests.Scene(actor, owner);
             var spot = StrokeTests.Shaft(b);
             var (right, left) = (StrokeTests.HandOf(a, true), StrokeTests.HandOf(a, false));
-            var seed = Enumerable.Range(1, 40).First(k => LinkEngine.ShaftStrokes(LinkEngine.PetStrokes, k).Any(p => p.Tip));
+            // A rhythm that soon comes to short strokes near the tip; the pets are asked for again and again until it has.
+            var seed = Enumerable.Range(1, 400).First(k => Enumerable.Range(0, 9).Any(c => StrokeFlow.CycleOf(k + 1, c).Tip > 0.99f));
             var (rAsk, lAsk) = (StrokeTests.Ask(b, spot.Setup.Name, ActKind.Tap), StrokeTests.Ask(b, spot.Setup.Name, ActKind.Tap));
             (rAsk.Serial, lAsk.Serial) = (seed, seed + 1000);
             (right.Asked, left.Asked) = (rAsk, lAsk);
             var (backLow, frontTop, deepest, overlap, tipFrames) = (float.MaxValue, 0f, float.MinValue, float.MinValue, 0);
             var overlapWhere = string.Empty;
-            for (var frame = 0; frame < 700 && (frame == 0 || right.Act != null || left.Act != null); frame++)
+            for (var frame = 0; frame < 1500 && (frame == 0 || right.Act != null || left.Act != null); frame++)
             {
+                if (frame % 30 == 29 && tipFrames < 40 && right.Act is { Phase: ActPhase.Stroke } && left.Act is { Phase: ActPhase.Stroke })
+                    (right.Asked, left.Asked) = (StrokeTests.Ask(b, spot.Setup.Name, ActKind.Tap), StrokeTests.Ask(b, spot.Setup.Name, ActKind.Tap));
                 world.Frame();
                 if (right.Act is not { Phase: ActPhase.Stroke } ra || left.Act is not { Phase: ActPhase.Stroke } la)
                     continue;
@@ -745,8 +731,9 @@ internal static class ActWristTests
         }
     }
 
-    /// <summary> The checks' limits: degrees a frame as at 60, millimetres, degrees. </summary>
-    internal const float JoltMost = 8f, StepMost = 18f, IntoMost = 0.016f, OffMost = 0.032f, WringMost = 125f;
+    /// <summary> The checks' limits: degrees a frame as at 60, millimetres, degrees. Off the skin was 32 mm until 1.7: a hand that comes in steep
+    /// stands off for a moment, and its fingers no longer bend back to the skin meanwhile. </summary>
+    internal const float JoltMost = 8f, StepMost = 18f, IntoMost = 0.016f, OffMost = 0.038f, WringMost = 125f;
 
     /// <summary> How many scenes from the usual sides may still be wrung on the skin (see Run), at each rate. </summary>
     internal static int WrungOpen(float fps) => fps == 60f ? 14 : fps == 30f ? 9 : 10;

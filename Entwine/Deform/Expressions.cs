@@ -188,6 +188,18 @@ internal static class Expressions
         ], Adult: true),
     ];
 
+    /// <summary> The face of a kiss: eyes shut, lips pushed out and together. </summary>
+    public static readonly Expression Kiss = new("kiss", "Kiss", "Eyes shut, lips out and together.",
+    [
+        new("j_f_mabup_01_{s}", new Vector3(0f, -0.0038f, 0f)),
+        new("j_f_mabdn_01_{s}", new Vector3(0f, 0.0014f, 0f)),
+        new("j_f_mmayu_{s}", new Vector3(0f, 0.0008f, 0f)),
+        new("j_f_ulip_01_{s}", new Vector3(-0.0008f, -0.0003f, 0.0032f)),
+        new("j_f_dlip_01_{s}", new Vector3(-0.0008f, 0.0012f, 0.0034f)),
+        new("j_f_uslip_{s}", new Vector3(-0.0034f, 0f, 0.0012f)),
+        new("j_f_dslip_{s}", new Vector3(-0.0034f, 0.0003f, 0.0012f)),
+    ]);
+
     /// <summary> The face of a climax for the body entered: eyes rolled up under half closed lids, the inner brows up, the mouth open. </summary>
     public static readonly Expression PeakTaking = new("peak-taking", "Climax", "Eyes rolled up and half closed, inner brows up, mouth open.",
     [

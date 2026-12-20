@@ -51,8 +51,8 @@ internal sealed partial class PartsEditor
         var percent = setup.AnimSpeed * 100f;
         ImGui.BeginDisabled(!live);
         if (Ui.SliderRow("Animation speed", mine
-                    ? "How fast your looping emotes play. Kept, and pairs with Entwine see you at this speed too. Intimate mode's pace takes over while it runs."
-                    : "How fast this companion's looping emotes play. Kept, and pairs who see your companions see it at this speed too.",
+                    ? "How fast your looping emotes play. Pairs see it too. Intimate mode sets its own pace."
+                    : "How fast this companion's looping emotes play. Your pairs see it too.",
                 ref percent, CharacterSetup.MinAnimSpeed * 100f, CharacterSetup.MaxAnimSpeed * 100f, "%.0f %%", 100f, out var done))
             setup.AnimSpeed = Math.Clamp(percent / 100f, CharacterSetup.MinAnimSpeed, CharacterSetup.MaxAnimSpeed);
         if (done)
