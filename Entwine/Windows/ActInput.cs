@@ -162,18 +162,224 @@ internal sealed partial class ActInput
     /// <summary> A press under way ends now, and its hands let go: as when everything of Entwine is hidden. </summary>
     public void Stop() => EndPress();
 
+    /// <summary> The game's interface has just been hidden, and the mouse with it: a hold in it stays with Holds stay on, and lets go otherwise. True when it stays. </summary>
+    public bool Hidden()
+    {
+        lock (plugin.Deformer.Gate)
+        {
+            if (press is { Holding: true } && mine != null && plugin.Configuration.HandsStay)
+            {
+                Keep();
+                return true;
+            }
+        }
+
+        EndPress();
+        return false;
+    }
+
+    /// <summary> Once a game frame while nothing is drawn, as with the game's interface hidden: the hands that stay go on staying. </summary>
+    public void TickHidden()
+    {
+        if (kept.Count == 0)
+            return;
+
+        lock (plugin.Deformer.Gate)
+            KeepUp();
+    }
+
+    /// <summary> The key that makes one hold stay, or keeps it from staying, as a name; null while none is set, or it is one of the keys that pet and hold. </summary>
+    internal static string? StayKeyName(Configuration config)
+        => config.StayKey > 0 && config.StayKey < KeyNames.Length && config.StayKey != config.ActKey && config.StayKey != config.ActBothKey ? KeyNames[config.StayKey] : null;
+
+    /// <summary> True when a hold let go just now stays where it is: as the Holds stay switch has it, or the other way round while its key is held. </summary>
+    private bool Stays() => plugin.Configuration.HandsStay != StayKeyHeld();
+
+    private bool StayKeyHeld()
+    {
+        var config = plugin.Configuration;
+        return StayKeyName(config) != null && KeyDown(config.StayKey);
+    }
+
+    /// <summary> Whether one of the keys a setting can name is down: 1 Alt, 2 Ctrl, 3 Shift. </summary>
+    private static bool KeyDown(int key)
+    {
+        var io = ImGui.GetIO();
+        return key switch { 1 => io.KeyAlt, 2 => io.KeyCtrl, 3 => io.KeyShift, _ => false };
+    }
+
+    /// <summary> A hold that stays after the button is let go: asked for anew every frame, as while the button was down. </summary>
+    internal sealed class KeptHold
+    {
+        /// <summary> Whose body it is on, by name: the user's own for a hold on themselves. </summary>
+        public required string Owner;
+        public required string Place;
+        public required bool Right, Feet, Own;
+        public required Vector2 On;
+        public int Serial;
+
+        /// <summary> The hand is there this frame; otherwise it waits until it can go there again. </summary>
+        public bool Running;
+        public double RetryAt;
+    }
+
+    private readonly List<KeptHold> kept = new();
+
+    /// <summary> Whose holds these are, by name: another character logged in has none of them. </summary>
+    private string keptBy = string.Empty;
+
+    /// <summary> The holds that stay, in the order they were let go. </summary>
+    internal IReadOnlyList<KeptHold> Kept => kept;
+
+    /// <summary> A hold that stays in words: "Right hand on Mira's left shoulder". </summary>
+    internal static string KeptWords(KeptHold hold)
+        => $"{(hold.Right ? "Right" : "Left")} {(hold.Feet ? "foot" : "hand")} on {Whose(hold.Own ? null : hold.Owner, hold.Place)}";
+
+    /// <summary> Takes a hand or foot that stays off: it lets go and comes back. </summary>
+    internal void Lift(KeptHold hold)
+    {
+        if (!kept.Remove(hold))
+            return;
+
+        var deformer = plugin.Deformer;
+        lock (deformer.Gate)
+        {
+            if (deformer.LocalName.Length > 0 && deformer.Find(deformer.LocalName) is { } me)
+                deformer.LetGo(me, hold.Right, hold.Serial, hold.Feet);
+        }
+    }
+
+    /// <summary> Takes every hand and foot that stays off. </summary>
+    internal int LiftAll()
+    {
+        var count = kept.Count;
+        while (kept.Count > 0)
+            Lift(kept[^1]);
+        return count;
+    }
+
+    /// <summary> The hold being let go stays: from now on it is asked for without the mouse. One hold to a hand: an older one of the same hand ends. </summary>
+    private void Keep()
+    {
+        if (press == null || mine == null)
+            return;
+
+        keptBy = mine.Name;
+        foreach (var doing in press.Hands)
+        {
+            var (place, on) = doing.Mirrored ? (press.TwinSpot!, press.TwinOn) : (press.HoldSpot, press.HoldOn + new Vector2(doing.Aside, 0f));
+            kept.RemoveAll(old => old.Right == doing.Right && old.Feet == press.Feet);
+            kept.Add(new KeptHold
+            {
+                Owner = press.Owner.Name, Place = place.Setup.Name, Right = doing.Right, Feet = press.Feet, Own = ReferenceEquals(press.Owner, mine),
+                On = on, Serial = doing.Serial, Running = true,
+            });
+        }
+
+        ClearPins();
+        press = null;
+    }
+
+    /// <summary> The hold being let go does not stay: its hands are free, also one that stayed somewhere before. </summary>
+    private void Free()
+    {
+        if (press == null)
+            return;
+
+        kept.RemoveAll(old => old.Feet == press.Feet && press.Hands.Exists(doing => doing.Right == old.Right));
+        ClearPins();
+    }
+
+    /// <summary> A hand of the press that was placed the older way, by dragging it, is no longer: the hold has it now. </summary>
+    private void ClearPins()
+    {
+        if (press == null || mine == null || press.Feet)
+            return;
+
+        var freed = false;
+        foreach (var doing in press.Hands)
+        {
+            if (mine.Runtime.Hands.Find(h => h.Standard && h.IsRight == doing.Right)?.Setup is not { PinTo.Length: > 0 } hand)
+                continue;
+
+            (hand.PinTo, hand.PinSpot, hand.PinAdult, hand.PinAcross, hand.PinAlong) = (string.Empty, string.Empty, false, 0f, 0f);
+            freed = true;
+        }
+
+        if (freed)
+            plugin.Configuration.Save();
+    }
+
+    /// <summary> Asks for every hold that stays once more, with the scene's gate held. One the engine ended, as out of reach, is tried again until it can be. </summary>
+    private void KeepUp()
+    {
+        if (kept.Count == 0)
+            return;
+
+        var deformer = plugin.Deformer;
+        if (deformer.LocalName.Length > 0 && deformer.LocalName != keptBy)
+        {
+            kept.Clear();
+            return;
+        }
+
+        if (HandsOff())
+        {
+            foreach (var hold in kept)
+                hold.Running = false;
+            return;
+        }
+
+        var me = deformer.LocalName.Length > 0 ? deformer.Find(deformer.LocalName) : null;
+        // The computer's clock, not the draw pass's: this goes on while nothing is drawn.
+        var now = Environment.TickCount64 / 1000.0;
+        foreach (var hold in kept)
+        {
+            hold.Running = false;
+            if (me == null || (press != null && press.Feet == hold.Feet && press.Hands.Exists(doing => doing.Right == hold.Right)))
+                continue;
+
+            var hand = (hold.Feet ? me.Runtime.Feet : me.Runtime.Hands).Find(h => (hold.Feet ? h.Foot : h.Standard) && h.IsRight == hold.Right);
+            if (hand == null || deformer.Find(hold.Owner) is not { } owner)
+                continue;
+
+            // A pet with the same hand in between: the hold waits for it, and goes on after.
+            if ((hand.Act is { } other && other.Serial != hold.Serial && other.Phase != ActPhase.Return) || (hand.Asked is { } asked && asked.Serial != hold.Serial))
+                continue;
+
+            hold.Running = hand.Act is { Phase: not ActPhase.Return } act && act.Serial == hold.Serial;
+            if (!hold.Running && hand.ActSerial == hold.Serial)
+            {
+                if (hand.Act != null || now < hold.RetryAt)
+                    continue;
+
+                (hold.Serial, hold.RetryAt) = (++serial, now + 1.0);
+            }
+
+            deformer.AskAct(me, hold.Right, owner, hold.Place, ActKind.Hold, hold.Serial, hold.On, 0f, Vector2.Zero, Vector3.Zero, foot: hold.Feet);
+        }
+    }
+
+    /// <summary> Every hand of the user's own character is switched off, as by the switch in the Touch card's title: the mouse pets and holds nobody. </summary>
+    private bool HandsOff()
+    {
+        var name = plugin.Deformer.LocalName;
+        return name.Length > 0 && plugin.Configuration.SetupFor(name).Hands is { Count: > 0 } hands && hands.TrueForAll(static hand => !hand.Enabled);
+    }
+
     /// <summary> 0 while off, 1 for one hand, 2 for both hands. </summary>
     private int Mode()
     {
+        if (HandsOff())
+            return 0;
+
         var config = plugin.Configuration;
         if (!config.Enabled || plugin.Placer.Active || Plugin.Condition[ConditionFlag.InCombat] || Typing())
             return 0;
 
-        var io = ImGui.GetIO();
-        bool Down(int key) => key switch { 1 => io.KeyAlt, 2 => io.KeyCtrl, 3 => io.KeyShift, _ => false };
-        if (Down(config.ActBothKey))
+        if (KeyDown(config.ActBothKey))
             return 2;
-        if (Down(config.ActKey))
+        if (KeyDown(config.ActKey))
             return 1;
 
         return KeepOn ? 1 : 0;
@@ -191,6 +397,7 @@ internal sealed partial class ActInput
         lock (deformer.Gate)
         {
             Collect(mode != 0);
+            KeepUp();
             (overPat, overHold) = (default, default);
             handShown = false;
             if (mode != 0 && mine != null)
@@ -265,6 +472,8 @@ internal sealed partial class ActInput
             list.AddCircle(handAt, 7f, HotColour, 20, 2f);
             if (withFeet)
                 FootMark(list, handAt + new Vector2(13f, -9f), HotColour);
+            else if (press is { Holding: true })
+                Label(list, handAt + new Vector2(13f, -9f), StayWords(Stays(), StayKeyName(plugin.Configuration), StayKeyHeld()));
         }
         else if (withFeet && press == null)
         {
@@ -275,6 +484,12 @@ internal sealed partial class ActInput
         Status = press is { Holding: true } ? $"holding {Whose(ReferenceEquals(press.Owner, mine) ? null : press.Owner.Name, press.Place)}"
             : bodyCount == 0 || rings.Count == 0 ? "nobody near allows it" : string.Empty;
     }
+
+    /// <summary> What is said beside a hand that holds: what letting go does now, and what its key would make of it. </summary>
+    internal static string StayWords(bool stays, string? key, bool keyHeld)
+        => keyHeld ? stays ? "stays when you let go" : "lets go when you do"
+            : stays ? key != null ? $"stays when you let go ({key}: lets go)" : "stays when you let go"
+            : key != null ? $"{key}: stays when you let go" : string.Empty;
 
     /// <summary> Somebody's place in words, "Mira's left shoulder"; with nobody named, the user's own: "your own belly". </summary>
     private static string Whose(string? who, string place) => who == null ? $"your own {place.ToLowerInvariant()}" : $"{who}'s {place.ToLowerInvariant()}";
@@ -339,6 +554,43 @@ internal sealed partial class ActInput
         if (far > Gesture.PullMost)
             beyond *= Gesture.PullMost / far;
         return true;
+    }
+
+    /// <summary> The point of one body's skin that shows under the mouse, on a map of the places a hand may be on: the place, where on it, where that is, and how well it fits (less is better). For placing a hand; a hold and a pet go by <see cref="Probe"/>. </summary>
+    internal static bool Under(SkinMap map, Vector2 mouse, out SpotState spot, out Vector2 on, out Vector3 world, out Vector2 at, out float score)
+    {
+        (spot, on, world, at, score) = (null!, default, default, default, float.MaxValue);
+        for (var start = 0; start < map.Count; start++)
+        {
+            var place = map.Nodes[start];
+            if (place.Spot.IsShaft || !Shows(place.At, out var middle) || !Plugin.GameGui.WorldToScreen(place.At + place.Across * Small, out var acrossAt, out _)
+                || !Plugin.GameGui.WorldToScreen(place.At + place.Along * Small, out var alongAt, out _))
+                continue;
+
+            var (one, two) = (acrossAt - middle, alongAt - middle);
+            var scale = MathF.Max(one.Length(), two.Length()) / Small;
+            if (Vector2.Distance(mouse, middle) > (place.Radius + SkinMap.OnMost) * scale)
+                continue;
+
+            var guess = Gesture.OnSkin(middle, acrossAt, alongAt, Small, mouse - middle);
+            if (guess.Length() is var far and > SkinMap.OnMost)
+                guess *= SkinMap.OnMost / far;
+
+            var (node, there) = map.Nearest(start, map.Clamp(start, guess, out _));
+            if (!Seek(map, ref node, ref there, mouse, 3, out _, out var miss) || miss > MathF.Max(5f, 0.012f * scale)
+                || !Seen(map, node, there, out var point, out var shown, out var acrossShown, out var alongShown, out _, out _))
+                continue;
+
+            (one, two) = (acrossShown - shown, alongShown - shown);
+            var size = one.Length() * two.Length();
+            var facing = size > 1e-6f ? -(one.X * two.Y - one.Y * two.X) / size : 0f;
+            if (facing < -0.2f || miss - 3f * facing >= score)
+                continue;
+
+            (spot, on, world, at, score) = (map.Nodes[node].Spot, there, point, shown, miss - 3f * facing);
+        }
+
+        return score < float.MaxValue;
     }
 
     /// <summary> The point on anybody's allowed skin that shows under the mouse, to hold or to pet; the one that faces the user most where two overlap. </summary>
@@ -701,6 +953,13 @@ internal sealed partial class ActInput
 
         if (press.Holding)
         {
+            if (Stays())
+            {
+                Keep();
+                return;
+            }
+
+            Free();
             EndPress();
             return;
         }

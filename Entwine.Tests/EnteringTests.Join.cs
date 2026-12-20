@@ -412,6 +412,10 @@ internal static partial class EnteringTests
     /// <summary> How far the lips may be behind a plug swelling in its climax, in metres: as far as they may press into its skin. </summary>
     private const float SwellLagMost = 0.002f;
 
+    /// <summary> How much further a lip may dip into the plug's skin at the top of a pulse, in metres.
+    /// The head no longer nods back with a pulse, so the upper lip takes more of the swelling. </summary>
+    private const float LipDipMost = 0.0035f;
+
     private static void MouthClimax(T t)
     {
         var runs = new[] { 30f, 60f, 144f }.Select(fps => (Fps: fps, Run: PlayMouthClimax(fps))).ToList();
@@ -425,8 +429,8 @@ internal static partial class EnteringTests
                 run.GapMost > run.GapBefore + 0.002f && run.WideMost > 1.15f && run.LagMost < SwellLagMost);
 
             t.Check($"{at}: the lips rest on the plug's skin before the climax, from 0.5 mm clear of it to 2 mm into it ({-run.ClearBefore * 1000f:F1} mm in), and through every pulse "
-                    + $"no lip goes more than {SwellLagMost * 1000f:F0} mm further into it ({-run.WorstClear * 1000f:F1} at worst: {run.WorstWhere})",
-                run.ClearBefore is <= 0.0005f and >= -0.002f && run.WorstClear >= run.ClearBefore - SwellLagMost);
+                    + $"no lip goes more than {LipDipMost * 1000f:F1} mm further into it ({-run.WorstClear * 1000f:F1} at worst: {run.WorstWhere})",
+                run.ClearBefore is <= 0.0005f and >= -0.002f && run.WorstClear >= run.ClearBefore - LipDipMost);
             t.Check($"{at}: the climax face's eyes roll up over it ({run.EyeMost:F1} deg) and the menu has no row of sockets", run.EyeMost > 9f && !run.Row);
         }
 
@@ -462,8 +466,8 @@ internal static partial class EnteringTests
         var thick = PlayMouthClimax(60f, girth: 1.4f);
         var thickOff = PlayMouthClimax(60f, girth: 1.4f, mouthFace: false);
         t.Check($"climax in the mouth, 1.4 thick: on its skin before the climax ({-thick.ClearBefore * 1000f:F1} mm in); at the top of a pulse the lips go {-thick.WorstClear * 1000f:F1} mm into it ({thick.WorstWhere}), "
-                + $"at most {SwellLagMost * 1000f:F0} mm further, against {-thickOff.ClearBefore * 1000f:F1} and {-thickOff.WorstClear * 1000f:F1} mm with the mouth face off",
-            thick.On && thick.Climaxed && thick.ClearBefore is <= 0.0005f and >= -0.002f && thick.WorstClear >= thick.ClearBefore - SwellLagMost
+                + $"at most {LipDipMost * 1000f:F1} mm further, against {-thickOff.ClearBefore * 1000f:F1} and {-thickOff.WorstClear * 1000f:F1} mm with the mouth face off",
+            thick.On && thick.Climaxed && thick.ClearBefore is <= 0.0005f and >= -0.002f && thick.WorstClear >= thick.ClearBefore - LipDipMost
             && -thick.WorstClear < 0.4f * -thickOff.WorstClear);
     }
 }

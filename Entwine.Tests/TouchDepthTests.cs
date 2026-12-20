@@ -329,7 +329,7 @@ internal static class TouchDepthTests
     }
 
     /// <summary> A hand at rest on the middle of a chest (<paramref name="strict"/>. </summary>
-    private static void HandCheck(T t, string what, (Play Was, Play Now) both, bool strict = false, float gapMost = 0.012f)
+    private static void HandCheck(T t, string what, (Play Was, Play Now) both, bool strict = false, float gapMost = 0.012f, float fingersMost = 0f)
     {
         var (was, now) = both;
         var (palm, fingers) = (now.Settled.Palm, now.Settled.Fingers);
@@ -337,14 +337,22 @@ internal static class TouchDepthTests
         var measured = palm > float.MinValue / 2f && hop > float.MinValue / 2f;
         var ok = strict
             ? palm <= 0.003f && fingers <= 0.004f && hop <= gapMost
-            : palm <= MathF.Max(was.Settled.Palm, 0.003f) + 0.001f && fingers <= MathF.Max(was.Settled.Fingers, 0.004f) + 0.001f && palm <= PalmBound && fingers <= FingersBound
+            : palm <= MathF.Max(was.Settled.Palm, 0.003f) + 0.001f && fingers <= MathF.Max(MathF.Max(was.Settled.Fingers, 0.004f) + 0.001f, fingersMost) && palm <= PalmBound && fingers <= FingersBound
               && held <= MathF.Max(was.GapHeld + 0.003f, HeldOffMost) && hop <= MathF.Max(was.GapMost + 0.005f, HopMost);
         t.Check($"touch depth: {what}: palm {Mm(palm)} mm into the outer skin at the most (was {Mm(was.Settled.Palm)} mm), fingers {Mm(fingers)} mm (was {Mm(was.Settled.Fingers)} mm), the hand at most {Mm(held)} mm above it for a tenth of a second (was {Mm(was.GapHeld)} mm), {Mm(hop)} mm for a frame (was {Mm(was.GapMost)} mm)",
             now.Settles && measured && ok);
     }
 
-    /// <summary> How far a hand anywhere in these scenes may stand off the skin at the most, in metres: for a tenth of a second, and for a frame. </summary>
-    private const float HeldOffMost = 0.013f, HopMost = 0.025f;
+    /// <summary> How far a hand anywhere in these scenes may stand off the skin at the most, in metres: for a tenth of a second, and for a frame.
+    /// A hand whose fingers lie on skin that rises under them bridges it: its palm stands off, as fingers never bend back. </summary>
+    private const float HeldOffMost = 0.016f, HopMost = 0.025f;
+
+    /// <summary> How far an arm may be in a breast with its hand on the inside of the chest, in metres. Half a millimetre more than elsewhere:
+    /// since 1.7 the hand tilts back at the wrist there instead of bending its fingers back, which brings the forearm a little nearer. </summary>
+    private const float InsideArmMost = 0.0055f;
+
+    /// <summary> How deep straight fingers dip at the most where the arm comes down so steeply that the wrist, bent back all it can, cannot clear them, in metres. </summary>
+    private const float SteepFingersMost = 0.034f;
 
     /// <summary> How deep a palm and fingers go at the most anywhere in these scenes, in metres. </summary>
     private const float PalmBound = 0.012f, FingersBound = 0.036f;
@@ -463,7 +471,7 @@ internal static class TouchDepthTests
                 foreach (var fps in new[] { 30f, 144f })
                     HandCheck(t, $"their left chest, {truth.Name}, {word} at the middle, {N(fps)} frames a second", Both(outer => PartnerHand(truth, kind, Vector2.Zero, fps, 1f, outer)), strict: kind == ActKind.Hold);
                 HandCheck(t, $"their left chest, {truth.Name}, {word} at the middle, give 1.5", Both(outer => PartnerHand(truth, kind, Vector2.Zero, 60f, 1.5f, outer)));
-                HandCheck(t, $"their left chest, {truth.Name}, {word} at the middle, from beside them", Both(outer => PartnerHand(truth, kind, Vector2.Zero, 60f, 1f, outer, apart: 0.30f, yaw: 90f, x: -0.40f)));
+                HandCheck(t, $"their left chest, {truth.Name}, {word} at the middle, from beside them", Both(outer => PartnerHand(truth, kind, Vector2.Zero, 60f, 1f, outer, apart: 0.30f, yaw: 90f, x: -0.40f)), fingersMost: SteepFingersMost);
             }
         }
     }
@@ -640,7 +648,7 @@ internal static class TouchDepthTests
             foreach (var scene in new[] { "pet low on the inside of the chest", "pet high on the inside of the chest" })
             {
                 foreach (var fps in new[] { 30f, 60f, 144f })
-                    ArmCheck(t, $"own body, {truth.Name}, {scene}, {N(fps)} frames a second", Both(outer => OwnArm(truth, scene, fps, outer)), own: false, mustClear: true);
+                    ArmCheck(t, $"own body, {truth.Name}, {scene}, {N(fps)} frames a second", Both(outer => OwnArm(truth, scene, fps, outer)), settledMost: InsideArmMost, own: false, mustClear: true);
             }
         }
     }

@@ -335,6 +335,19 @@ internal sealed partial class HandState
     public float FingerShare;
     public float FingerGrip, FingerAsked, FingerGripSpeed;
     public float[]? FingerProfile;
+
+    /// <summary> Round a shaft: how much further than the grip of all four each finger closes to be on it (by <see cref="Index"/> and so on), how far each can close, and how far this goes by now, 0 to 1. </summary>
+    public readonly float[] FingerMore = new float[5], FingerRoom = new float[5];
+    public float FingerClosed;
+
+    /// <summary> The step in which what a hand round a shaft has was last worked out: in any other step it is left over and says nothing. </summary>
+    public long ShaftGripStep = -1;
+
+    /// <summary> Round a shaft: how far the thumb has gone from held off to closed over it, 0 to 1, and what it is on its way to... </summary>
+    public float ThumbGrip, ThumbWanted;
+
+    /// <summary> ...and closed over it, how far its first part stands up beside the shaft and its other parts lean over it, in radians; and what they are on their way to. </summary>
+    public float ThumbStand, ThumbLean, ThumbStandWanted, ThumbLeanWanted;
     public long FingerStep = -10;
 
     /// <summary> How far the thumb, and the four fingers together, stand off what is under them: opened from as the skeleton has them, in radians, thumb in X; and what was last asked. </summary>
@@ -358,6 +371,14 @@ internal sealed partial class HandState
     public Vector3 LiePalm, LieFingers;
     public float LieLift, LieForearm, LieForearmShown, LieRoll;
     public long LieStep = -10;
+
+    /// <summary> How far the hand is tilted back at the wrist to keep its straight fingers out of what is under them, in radians (see LinkEngine.BackTilt),
+    /// and how far the last frame asked for. </summary>
+    public float LieTilt, LieTiltAsked;
+
+    /// <summary> Where each of the four fingers begins, from the palm's point, and its three parts when straight: X the way the fingers point, Y the way the palm faces, Z across. </summary>
+    public readonly Vector3[] FingerRootIn = new Vector3[4], FingerPartIn = new Vector3[4 * HandGrip.Joints];
+    public bool FingersLieKnown;
 
     /// <summary> How fast a wrist on skin turns just now (see HandShape.Spring): an axis as long as the speed in radians a second, in the forearm's space. </summary>
     public Vector3 WristSpin;
@@ -723,9 +744,23 @@ internal sealed partial class Member
     /// <summary> How far the upper body leans over for what its own hands are at, about the lower spine, as an axis as long as the angle in radians, in model space. </summary>
     public Vector3 LeanWanted, Lean, LeanVelocity;
 
+    /// <summary> How the upper body rocks with its hand's strokes, about the lower spine, the same way: as last asked, how much of that shows (0 to 1), and what shows. </summary>
+    public Vector3 RockWanted, Rock;
+    public float RockOn;
+
     /// <summary> Where the lower spine is this frame, in the world, before anything leaned; and whether the body has one. </summary>
     public Vector3 LeanPivot;
     public bool HasLeanPivot;
+
+    /// <summary> The spine it leans over with this frame, before anything leaned; and how far the neck has turned back to keep the head up, the same way as <see cref="Lean"/>. </summary>
+    public LeanSpine LeanSpine;
+    public Vector3 LeanNeck;
+
+    /// <summary> How low the bend of its lean is: as its reach asks for now, and as shown, which follows softly (see <see cref="Deform.LeanSpine.Low"/>). </summary>
+    public float LeanLowWanted, LeanLow;
+
+    /// <summary> A hold is among what it leans over for this frame: then it leans as quickly as it always did. </summary>
+    public bool LeanHolds;
 
     /// <summary> Set by the host, from the game's main thread: this character looks at the user's own character, turning its head toward theirs (see <see cref="Gaze"/>). </summary>
     public volatile bool GazeAtLocal;
@@ -1117,11 +1152,13 @@ internal sealed partial class LinkEngine
         ClaimPins(members, enabled && handsEnabled, dt);
 
         PairHugs(members, enabled && handsEnabled, blendTime, dt);
+        PairKisses(members, enabled && handsEnabled, dt);
         var leaned = LeanForHugs(members, blendTime, dt);
         ReadSway(members, dt);
         var gave = WriteGive(members, dt);
         gave |= WriteSway(members);
         gave |= WriteReactions(members, blendTime, dt);
+        gave |= WriteKisses(members);
         if (leaned || gave)
         {
             foreach (var member in members)
@@ -4412,9 +4449,6 @@ internal sealed partial class LinkEngine
         (c1, c2) = (p1 + d1 * s, p2 + d2 * t);
     }
 
-    /// <summary> The uses of a hand in the order they get it, first to last, as <see cref="HandUse"/> lists them. </summary>
-    public static readonly HandUse[] HandOrder = Array.FindAll(Enum.GetValues<HandUse>(), static use => use != HandUse.None);
-
     /// <summary> Who has a hand right now, by <see cref="HandUse"/>: the place the user put it on, a hug, a hold, or a place it reached out to; None when it is free. </summary>
     public static HandUse Owner(HandState hand)
     {
@@ -4708,10 +4742,63 @@ internal sealed partial class LinkEngine
         _ => "out of reach",
     };
 
-    /// <summary> The arm can get to the place, and need not reach through the body for it. </summary>
-    private static bool PinInReach(HandState hand, SpotState spot, bool keep)
+    private readonly Dictionary<(Member Target, bool Adult), SkinMap> restSkins = new();
+
+    private static readonly Func<SpotState, bool> RestsAnywhere = static spot => spot.Setup.Enabled, RestsEveryday = static spot => spot.Setup.Enabled && !spot.Adult;
+
+    /// <summary> The skin of a body as far as this character's hand may be put on it to rest: its places that are switched on, worked out once a frame. </summary>
+    private SkinMap RestSkin(Member actor, Member target)
     {
-        if (Vector3.Distance(hand.ShoulderWorld, spot.WorldPos) > hand.ReachWorld * (keep ? StayFactor : 1.02f))
+        var key = (target, AdultBetween(actor, target));
+        if (!restSkins.TryGetValue(key, out var map))
+        {
+            if (restSkins.Count > 64)
+                restSkins.Clear();
+            restSkins[key] = map = new SkinMap();
+        }
+
+        if (map.Step != stepCount)
+        {
+            BuildRest(actor, target, map);
+            map.Step = stepCount;
+        }
+
+        return map;
+    }
+
+    /// <summary> Works out the skin of a body as far as this character's hand may be put on it to rest, from the places as they were last read. </summary>
+    public void BuildRest(Member actor, Member target, SkinMap into) => into.Build(target.Spots, AdultBetween(actor, target) ? RestsAnywhere : RestsEveryday);
+
+    /// <summary> Where a hand put on a place lies: the point on the skin where it was let go, with the way the skin faces there; or the place's own middle for a hand put on its middle, as before. </summary>
+    private void PinPoint(HandState hand, SpotState spot, out Vector3 at, out Vector3 facing)
+    {
+        (at, facing) = (spot.WorldPos, spot.WorldOut);
+        var on = new Vector2(hand.Setup.PinAcross, hand.Setup.PinAlong);
+        if (on == Vector2.Zero || !float.IsFinite(on.X + on.Y) || !StillPutOn(hand, spot))
+            return;
+
+        var map = RestSkin(hand.Owner, spot.Owner);
+        if (map.IndexOf(spot) is var node and >= 0 && map.At(node, on) is { } here && float.IsFinite(here.At.X + here.At.Y + here.At.Z))
+            (at, facing) = (here.At, here.Out);
+    }
+
+    /// <summary> What a hand's body leans over for: an act on another body, less and less of it on its way back, as the hand lets go first and the body comes up after it. </summary>
+    private static bool LeansFor(HandState hand, Member member, out Vector3 point, out float share, out ActRun? act)
+    {
+        (point, share, act) = (default, 0f, null);
+        if (!hand.Found || hand.Act is not { } doing || ReferenceEquals(doing.Target, member))
+            return false;
+
+        share = doing.Phase == ActPhase.Return ? DeformMath.SmoothStep(0.35f, 0.85f, hand.Weight) : 1f;
+        (point, act) = (doing.Furthest, doing);
+        return share > 0f;
+    }
+
+    /// <summary> The arm can get to the place, and need not reach through the body for it. </summary>
+    private bool PinInReach(HandState hand, SpotState spot, bool keep)
+    {
+        PinPoint(hand, spot, out var at, out _);
+        if (Vector3.Distance(hand.ShoulderWorld, at) > hand.ReachWorld * (keep ? StayFactor : 1.02f))
             return false;
 
         return !FarSide(spot, hand, keep ? -0.35f : -0.25f);
@@ -4796,7 +4883,7 @@ internal sealed partial class LinkEngine
     /// <summary> Two who could hug stand roughly face to face, within half as far again as a hug begins. </summary>
     private bool HugAhead(Member a, Member b)
     {
-        if (!a.Setup.Hugs || !b.Setup.Hugs || ReferenceEquals(a, b) || !MayLink(a, b))
+        if (!HugsOn(a) || !HugsOn(b) || ReferenceEquals(a, b) || !MayLink(a, b))
             return false;
         if (!Chest(a, out var chestA, out var frontA, out _, out _) || !Chest(b, out var chestB, out var frontB, out _, out _))
             return false;
@@ -4867,14 +4954,14 @@ internal sealed partial class LinkEngine
             for (var i = 0; i < members.Count; i++)
             {
                 var a = members[i];
-                if (!a.Setup.Hugs)
+                if (!HugsOn(a))
                     continue;
 
                 var hasA = Chest(a, out var chestA, out var frontA, out _, out _);
                 for (var j = i + 1; j < members.Count; j++)
                 {
                     var b = members[j];
-                    if (!b.Setup.Hugs || !MayLink(a, b))
+                    if (!HugsOn(b) || !MayLink(a, b))
                         continue;
 
                     var hugging = ReferenceEquals(a.HugPartner, b) && ReferenceEquals(b.HugPartner, a);
@@ -5012,8 +5099,8 @@ internal sealed partial class LinkEngine
     {
         if (!allowed)
             return "hands or Entwine switched off";
-        if (!member.Setup.Hugs || !partner.Setup.Hugs)
-            return $"hugs switched off for {(!member.Setup.Hugs ? member.Label : partner.Label)}";
+        if (!HugsOn(member) || !HugsOn(partner))
+            return $"hugs switched off for {(!HugsOn(member) ? member.Label : partner.Label)}";
         if (!MayLink(member, partner))
             return "not one to link with";
         return member.HugWanted != null ? $"hugs {member.HugWanted.Label} instead" : "another hug came first";
@@ -5103,7 +5190,8 @@ internal sealed partial class LinkEngine
 
             var time = MathF.Max(blendTime, 0.1f);
             member.HugIn = DeformMath.Ease(member.HugIn, lean.In, ref member.HugInVelocity, dt, time);
-            member.HugOver = DeformMath.Ease(member.HugOver, lean.Over, ref member.HugOverVelocity, dt, time);
+            // In a kiss the heads do not pass beside each other: the body does not lean over to its head's side.
+            member.HugOver = DeformMath.Ease(member.HugOver, lean.Over * (1f - Math.Clamp(member.KissWeight, 0f, 1f)), ref member.HugOverVelocity, dt, time);
 
             var editor = member.Editor!;
 
@@ -5129,7 +5217,7 @@ internal sealed partial class LinkEngine
             var head = editor.Find("j_kao");
             if (head.Valid && editor.TryGet(head, out var face))
             {
-                var turn = Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitY, leaned), -HugHeadTurn * MathF.PI / 180f * member.HugWeight * lean.Aside);
+                var turn = Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitY, leaned), -HugHeadTurn * MathF.PI / 180f * member.HugWeight * lean.Aside * (1f - Math.Clamp(member.KissWeight, 0f, 1f)));
                 editor.MoveSubtree(head, face.Pos, face.Pos, turn, includeSelf: true, exclude: BoneRef.None);
                 moved = true;
             }
@@ -5167,10 +5255,10 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> A body in a hug as it is now, in the world; false when it has no spine to tell. </summary>
-    private static bool HugBodyOf(Member member, out HugBody body)
+    private bool HugBodyOf(Member member, out HugBody body)
     {
         body = default;
-        if (!Chest(member, out var chest, out _, out var up, out _))
+        if (!Chest(member, out var chest, out var front, out var up, out _))
             return false;
 
         var editor = member.Editor!;
@@ -5196,9 +5284,40 @@ internal sealed partial class LinkEngine
             hasHead = size > 0.05f;
         }
 
-        body = new HugBody(pivot, chest, up, ChestDepth(editor, editor.ToModel(chest)), canLean, hasHead, head, neck, size, member.HugLeft ? -1f : 1f);
+        // How far the chest's front is before its bone: by the real skin where it was read, so that chests meet skin to skin whatever their shape or
+        // what is worn; else by the guess from the chest's bones. Taken up softly, as skin read point by point steps a little.
+        var depth = ChestDepth(editor, editor.ToModel(chest));
+        // Looked for from just outside where it was found a frame ago, which is most of the way in; from all the way out where that fails.
+        var reach = HugDepthMost * editor.WorldPerModel;
+        var near = member.HugDepth > 0f ? MathF.Min(reach, member.HugDepth + HugDepthNear * editor.WorldPerModel) : reach;
+        bool Ahead(Vector3 from, out float found)
+            => (near < reach && RealSkinAhead(member, from, front, near, out found) && found < near - 1e-4f) || RealSkinAhead(member, from, front, reach, out found);
+
+        if (Ahead(chest, out var ahead))
+        {
+            // The breasts stand out further than the breastbone between them: the furthest of the three counts.
+            foreach (var name in ChestBones)
+            {
+                if (editor.Find(name) is { Valid: true } breast && editor.TryGet(breast, out var breastAt) && editor.ToWorld(breastAt.Pos) is var at
+                    && Ahead(at - front * Vector3.Dot(at - chest, front), out var further))
+                    ahead = MathF.Max(ahead, further);
+            }
+
+            member.HugDepth = member.HugDepth > 0f ? member.HugDepth + (ahead - member.HugDepth) * HugDepthShare : ahead;
+            depth = member.HugDepth;
+        }
+        else
+        {
+            member.HugDepth = 0f;
+        }
+
+        body = new HugBody(pivot, chest, up, depth, canLean, hasHead, head, neck, size, member.HugLeft ? -1f : 1f);
         return true;
     }
+
+    /// <summary> How far before the chest's bone its real skin is looked for, and how far outside where it was last found, in metres on a body of usual
+    /// size; and how much of a newly measured depth is taken a frame. </summary>
+    private const float HugDepthMost = 0.3f, HugDepthNear = 0.05f, HugDepthShare = 0.2f;
 
     /// <summary> How far the chest skin is in front of the chest bone, in metres. </summary>
     private static float ChestDepth(PoseEditor editor, Vector3 chestModel)
@@ -5410,6 +5529,7 @@ internal sealed partial class LinkEngine
             return;
 
         Vector3 target, palmWorld, fingersWorld = Vector3.Zero;
+        var onBack = false;
         if (theirs != null)
         {
             var bone = member.HugHigh ? theirs.Find("j_sebo_c") : theirs.Find("j_sebo_a");
@@ -5424,6 +5544,12 @@ internal sealed partial class LinkEngine
             var scale = theirs.WorldPerModel;
             var spot = theirs.ToWorld(at.Pos) + side * (0.11f * scale) + back * (0.07f * scale);
             var outward = Vector3.Normalize(back * 0.85f + side * 0.5f);
+
+            // That is a guess at where the back is: with the real skin read, the palm goes onto the back itself, and lies as it faces.
+            onBack = OnRealSkin(partner, null, hand, spot, ref outward, out var onSkin);
+            if (onBack)
+                spot = onSkin;
+
             target = spot + outward * (HandShape.HalfThickness * hand.PalmLength);
             palmWorld = -outward;
             var on = spot - hand.ShoulderWorld;
@@ -5471,12 +5597,33 @@ internal sealed partial class LinkEngine
                 fingersTarget = editor.DirectionToModel(fingersWorld);
         }
 
+        // On a back that was read the palm lies on its skin, the fingers close on it and the arm stays out of both bodies, as a hand in a hold does.
+        var lie = default(SkinLie);
+        var room = default(ArmRoom);
+        if (onBack && facing)
+        {
+            var palmOut = HandShape.HalfThickness * hand.PalmLength;
+            lie.On = lie.Lift = true;
+            lie.Normal = Vector3.Normalize(-palmTarget);
+            (lie.Approach, lie.Given) = (1f - hand.Weight, true);
+            lie.Out = palmOut / MathF.Max(editor.WorldPerModel, 1e-4f);
+            lie.LiftShare = 1f;
+            lie.Surface = WithRealSkin(new GripSurface { Point = editor.ToModel(target + palmWorld * palmOut), Normal = lie.Normal }, partner, null, hand, editor);
+            room = RoomFor(hand, partner, null, target);
+        }
+
         var sideHint = new Vector3(hand.IsRight ? -1f : 1f, -0.35f, -0.1f);
         hand.Pull = Vector3.Distance(hand.GripWorld, target) * hand.Weight;
-        var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(ClearFrom(hand), target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt, sideHint, softReach: true);
+        var shortfall = WriteArm(hand, editor.ToModel(Vector3.Lerp(ClearFrom(hand), target, hand.Weight)), palmTarget, fingersTarget, facing, hand.Weight, stepCount, dt, sideHint, softReach: true, lie: lie, room: room);
         hand.ClearShown = hand.Clear * (1f - hand.Weight);
         if (hand.HasPalm && hand.Setup.FingerCurl > 0f)
-            PoseFingers(hand, MathF.Min(Math.Clamp(hand.Setup.FingerCurl, 0f, 1f), TouchCurl), HandShape.FullGrip, hand.Weight, dt);
+        {
+            var grip = MathF.Min(Math.Clamp(hand.Setup.FingerCurl, 0f, 1f), TouchCurl);
+            if (lie.On)
+                FingersOn(hand, lie.Surface, grip, HandShape.FullGrip, hand.Weight, dt, measured: lie.Surface.Measured);
+            else
+                PoseFingers(hand, grip, HandShape.FullGrip, hand.Weight, dt);
+        }
 
         hand.Holding = true;
         hand.MeetWorld = target;
@@ -5637,11 +5784,16 @@ internal sealed partial class LinkEngine
             return;
         }
 
-        var gap = Vector3.Distance(hand.GripWorld, spot.WorldPos);
+        // A hand that was put somewhere lies where it was let go on the place; one that rests by itself, on the place's middle.
+        var (place, outward) = (spot.WorldPos, spot.WorldOut);
+        if (hand.Pinned && ReferenceEquals(spot, hand.PinOwner))
+            PinPoint(hand, spot, out place, out outward);
+
+        var gap = Vector3.Distance(hand.GripWorld, place);
         var reach = hand.Pinned ? 10f : MathF.Max(hand.Setup.TouchDistance, 0.05f);
         var agreed = ReferenceEquals(hand.WantedSpot, spot);
 
-        var apart = Vector3.Distance(hand.ShoulderWorld, spot.WorldPos);
+        var apart = Vector3.Distance(hand.ShoulderWorld, place);
         if (!agreed || hand.HeldGap < 0f)
             hand.HeldGap = gap;
         else
@@ -5652,14 +5804,19 @@ internal sealed partial class LinkEngine
         var stretch = 1f - DeformMath.SmoothStep(reach * 0.85f, reach, hand.HeldGap);
         var desired = agreed ? stretch * (1f - DeformMath.SmoothStep(0.02f, 0.08f, outOfReach)) : 0f;
 
-        var onSkin = spot.WorldPos;
-        if (spot.ProfileShare > 0f)
+        // Onto the real skin where the body has one, and lying as that skin faces; else onto the measured chest, as before.
+        var onSkin = place;
+        if (ByRealSkin(spot.Owner, spot) && OnRealSkin(spot.Owner, spot, hand, place, ref outward, out var onReal))
         {
-            var facing = spot.WorldOut;
-            onSkin = RaiseOntoSkin(spot.Owner, onSkin, ref facing);
+            onSkin = onReal;
+        }
+        else if (spot.ProfileShare > 0f)
+        {
+            var raised = outward;
+            onSkin = RaiseOntoSkin(spot.Owner, onSkin, ref raised);
         }
 
-        var target = onSkin + spot.WorldOut * (HandShape.HalfThickness * hand.PalmLength);
+        var target = onSkin + outward * (HandShape.HalfThickness * hand.PalmLength);
 
         var fade = desired < hand.Weight ? TakenAway(hand) ? LetGoForEmote(hand, blendTime) : blendTime + MathF.Min(hand.Pull * 1.5f, 0.9f) : blendTime;
         var had = hand.Weight;
@@ -5675,11 +5832,11 @@ internal sealed partial class LinkEngine
             return;
         }
 
-        var palm = -spot.WorldOut;
+        var palm = -outward;
 
         var fingers = Vector3.Zero;
-        var on = spot.WorldPos - hand.ShoulderWorld;
-        var flat = on - spot.WorldOut * Vector3.Dot(on, spot.WorldOut);
+        var on = place - hand.ShoulderWorld;
+        var flat = on - outward * Vector3.Dot(on, outward);
         if (flat.LengthSquared() > 1e-6f)
             fingers = Vector3.Normalize(flat);
 
@@ -5857,7 +6014,7 @@ internal sealed partial class LinkEngine
             lie.Out = palmOut / MathF.Max(editor.WorldPerModel, 1e-4f);
             lie.LiftShare = 1f;
             lie.Surface = hand.Spot is { Found: true } spot && spot.Owner.Ready && !hand.FoldHeld
-                ? GripOf(spot, skin, -palm, editor)
+                ? ByRealSkin(spot.Owner, spot) ? WithRealSkin(GripOf(spot, skin, -palm, editor), spot.Owner, spot, hand, editor) : GripOf(spot, skin, -palm, editor)
                 : new GripSurface { Point = editor.ToModel(skin), Normal = lie.Normal };
         }
 
@@ -6109,7 +6266,7 @@ internal sealed partial class LinkEngine
 
         /// <summary> For a hand on skin (see <see cref="SkinLie"/>): the palm and fingers it was given. </summary>
         public Vector3 LiePalm, LieFingers, Spin;
-        public float LieLift, LieForearm, LieForearmShown, LieRoll;
+        public float LieLift, LieForearm, LieForearmShown, LieRoll, LieTilt, LieTiltAsked;
 
         /// <summary> For a hand holding a hand: how far the forearm takes its roll, with the hold fully on and as shown, in radians (see <see cref="HeldForearmTakes"/>). </summary>
         public float HeldForearm, HeldForearmShown;
@@ -6213,6 +6370,7 @@ internal sealed partial class LinkEngine
 
         var shownLast = lieContinued ? hand.LieForearmShown : 0f;
         var liftLast = lieContinued ? hand.LieLift / MathF.Max(hand.Owner.Editor?.WorldPerModel ?? 1f, 1e-4f) : 0f;
+        var (tiltLast, tiltWanted, fingersNeed, tiltMoves) = (wristContinued ? hand.LieTilt : 0f, 0f, 0f, Vector3.Zero);
 
         var heldShare = forHold && facing && !lie.On && !lie.KeepJoint && hand.HasPalm && hand.Setup.FacePalms;
         var heldWalking = hand.Partner is { } walker && WalkHolds(hand, walker);
@@ -6241,7 +6399,7 @@ internal sealed partial class LinkEngine
 
         for (var pass = 0; pass < 5; pass++)
         {
-            var wristTarget = gripTarget + lie.Normal * lift - Vector3.Transform(gripInHand, Quaternion.Normalize(solve.HandTurn * hand.RestEnd.Rot));
+            var wristTarget = gripTarget + tiltMoves + lie.Normal * lift - Vector3.Transform(gripInHand, Quaternion.Normalize(solve.HandTurn * hand.RestEnd.Rot));
             if (softReach)
                 wristTarget = WithinReach(shoulder, wristTarget, Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, wrist), Vector3.Distance(shoulder, wrist), weight);
             if (forHold && hand.Partner is { } heldBy && WalkHolds(hand, heldBy))
@@ -6485,9 +6643,38 @@ internal sealed partial class LinkEngine
                 solve.Joint = wristContinued ? HandShape.Follow(jointWas, joint, dt, most) : joint;
             }
 
-            solve.Joint = HandShape.KeepWrist(solve.Joint, axes.Along, axes.Fingers, axes.Palm, axes.Radial, allowed);
+            // A hand lying on skin may bend back at the wrist as a pressed hand does: it lies flat, and its fingers need not bend back.
+            var lieAllowed = allowed with { Extend = MathF.Max(allowed.Extend, HandShape.LieExtendMost) };
+            solve.Joint = HandShape.KeepWrist(solve.Joint, axes.Along, axes.Fingers, axes.Palm, axes.Radial, lie.On ? lieAllowed : allowed);
 
             var turned = Quaternion.Normalize(forearmBone * solve.Joint * Quaternion.Conjugate(hand.RestEnd.Rot));
+            var fingersLie = lie.On && lie.Lift && hand.FingersLieKnown;
+            if (fingersLie || tiltLast > 1e-4f)
+            {
+                // Fingers never bend back. Where the skin rises under them the whole hand tilts back at the wrist, as far as a wrist goes.
+                // A hand that leaves the skin takes the tilt back softly.
+                var (palmFlat, fingersFlat) = HandFrame(Vector3.Transform(hand.PalmModel, turned), Vector3.Transform(hand.FingersModel, turned));
+                if (fingersLie && pass is 0 or 3)
+                    tiltWanted = BackTilt(hand, lie.Surface, lie.Normal, lie.Out, onSkin, palmFlat, fingersFlat, halfPalm) * Math.Clamp(lie.LiftShare * weight, 0f, 1f);
+
+                // One frame that asks for less is not followed yet: where a hand stands steep, what it needs comes and goes.
+                var tilt = wristContinued && dt > 0f ? TiltToward(tiltLast, MathF.Max(tiltWanted, hand.LieTiltAsked), dt) : tiltWanted;
+                (solve.LieTilt, solve.LieTiltAsked, tiltMoves) = (tilt, tiltWanted, Vector3.Zero);
+                if (tilt > 1e-4f)
+                {
+                    var back = Quaternion.CreateFromAxisAngle(Vector3.Cross(palmFlat, fingersFlat), tilt);
+                    var tilted = HandShape.KeepWrist(Quaternion.Normalize(Quaternion.Conjugate(forearmBone) * back * turned * hand.RestEnd.Rot), axes.Along, axes.Fingers, axes.Palm, axes.Radial, lieAllowed);
+                    turned = Quaternion.Normalize(forearmBone * tilted * Quaternion.Conjugate(hand.RestEnd.Rot));
+
+                    // About the palm's own point: a palm that stood heel up comes down flat. Past flat, the hand comes up so its heel stays on the skin.
+                    if (fingersLie)
+                    {
+                        var fingersTilted = HandFrame(Vector3.Transform(hand.PalmModel, turned), Vector3.Transform(hand.FingersModel, turned)).Fingers;
+                        tiltMoves = lie.Normal * ((HeelUnder(lie.Normal, fingersTilted, halfPalm) - HeelUnder(lie.Normal, fingersFlat, halfPalm)) * Math.Clamp(lie.LiftShare * weight, 0f, 1f));
+                    }
+                }
+            }
+
             solve.HandTurn = turned;
 
             if (lie.On && lie.Lift)
@@ -6495,28 +6682,12 @@ internal sealed partial class LinkEngine
                 var palmShown = Vector3.Transform(hand.PalmModel, turned);
                 var fingersShown = Vector3.Transform(hand.FingersModel, turned);
                 var acrossShown = Vector3.Cross(palmShown, fingersShown);
-                lift = 0f;
-                for (var corner = 0; corner < 4; corner++)
-                {
-                    var at = fingersShown * ((corner & 1) == 0 ? halfPalm : -halfPalm) + acrossShown * ((corner & 2) == 0 ? PalmHalfWidth * halfPalm : -PalmHalfWidth * halfPalm);
-                    lift = MathF.Max(lift, lie.Out - lie.Surface.Distance(onSkin + at));
-                }
+                lift = PalmLift(lie.Surface, lie.Out, onSkin + tiltMoves, fingersShown, acrossShown, halfPalm);
 
-                var skinShare = lie.Surface.SkinShare;
-                if (skinShare > 0f)
-                {
-                    var measured = lift;
-                    for (var at = 0; at < 9; at++)
-                    {
-                        if (at is 0 or 2 or 6 or 8)
-                            continue;
-                        var under = fingersShown * ((at % 3 - 1) * halfPalm) + acrossShown * ((at / 3 - 1) * PalmHalfWidth * halfPalm);
-                        measured = MathF.Max(measured, lie.Out - lie.Surface.Distance(onSkin + under));
-                    }
-
-                    lift = skinShare >= 1f ? measured : lift + (measured - lift) * skinShare;
-                }
-
+                // What the wrist could not give, the hand lifts for, a little: a hand that lies, not one still turning onto the skin.
+                if (fingersLie && pass is 0 or 3)
+                    fingersNeed = FingersNeed(hand, lie.Surface, onSkin + tiltMoves + lie.Normal * MathF.Min(lift, halfPalm * 2f), palmShown, fingersShown, halfPalm) * Lying(lie.Normal, palmShown);
+                lift += Math.Clamp(fingersNeed, 0f, FingersLiftMost * 2f * halfPalm);
                 lift = MathF.Min(lift, halfPalm * 2f) * Math.Clamp(lie.LiftShare * weight, 0f, 1f);
                 if (lieContinued && dt > 0f)
                 {
@@ -6611,7 +6782,10 @@ internal sealed partial class LinkEngine
         if (hasLast && Into(last, out _) < ArmClear)
             return Edge(last);
 
-        if (hasLast && hand.SteerWait > 1)
+        // A body still leaning over swings its own chest into the arm's way: the side found a moment ago soon no longer fits, so it looks
+        // again every second frame.
+        var swinging = hand.Owner.LeanVelocity.LengthSquared() > SteerLeanSwing * SteerLeanSwing;
+        if (hasLast && hand.SteerWait > (swinging ? SteerLooksEvery - 1 : 1))
         {
             wait = hand.SteerWait - 1;
             return HandShape.Signed(going, last, line);
@@ -6667,6 +6841,9 @@ internal sealed partial class LinkEngine
     /// <summary> Every how many frames an arm that no side keeps out of a breast looks all round again (see SteerRound). </summary>
     private const int SteerLooksEvery = 6;
 
+    /// <summary> How fast a body leans over, in radians a second, for its arm to look for a way round every frame. </summary>
+    private const float SteerLeanSwing = 0.35f;
+
     /// <summary> Which pass of SolveArm the steering round breasts is worked out on: the second, once the hand's turn says where the wrist goes. </summary>
     private const int SteerPass = 1;
 
@@ -6699,6 +6876,156 @@ internal sealed partial class LinkEngine
 
     /// <summary> How a hand on skin's lift off it (see SkinLie.Lift) follows: in seconds, and in metres a second at the most. </summary>
     private const float LiftSettle = 0.05f, LiftFastest = 0.15f;
+
+    /// <summary> How far a hand on skin tilts back at the wrist at the most to keep its straight fingers out of what is under them, in degrees
+    /// (the wrist itself no further than HandShape.LieExtendMost); how soon it comes and goes, in seconds, and how fast at the most, in degrees a second. </summary>
+    private const float BackTiltMost = 45f, BackTiltSoon = 0.05f, BackTiltSettle = 0.15f, BackTiltRises = 200f;
+
+    /// <summary> How much more than a finger's pad the tilt leaves under the fingers, so they are not right at the edge of it. </summary>
+    private const float BackTiltSpare = 1.5f;
+
+    /// <summary> How far a hand lifts off the skin at the most for fingers the wrist could not clear, as a share of the palm's length. </summary>
+    private const float FingersLiftMost = 0.18f;
+
+    /// <summary> A palm's and its fingers' directions, made square to each other. </summary>
+    private static (Vector3 Palm, Vector3 Fingers) HandFrame(Vector3 palm, Vector3 fingers)
+    {
+        palm = Vector3.Normalize(palm);
+        return (palm, Vector3.Normalize(fingers - palm * Vector3.Dot(fingers, palm)));
+    }
+
+    /// <summary> How far a hand lying so has to come off the skin for no part of its palm to be in it, in model lengths. </summary>
+    private static float PalmLift(in GripSurface surface, float halfThick, Vector3 onSkin, Vector3 fingers, Vector3 across, float halfPalm)
+    {
+        var lift = 0f;
+        for (var corner = 0; corner < 4; corner++)
+        {
+            var at = fingers * ((corner & 1) == 0 ? halfPalm : -halfPalm) + across * ((corner & 2) == 0 ? PalmHalfWidth * halfPalm : -PalmHalfWidth * halfPalm);
+            lift = MathF.Max(lift, halfThick - surface.Distance(onSkin + at));
+        }
+
+        var skinShare = surface.SkinShare;
+        if (skinShare > 0f)
+        {
+            var measured = lift;
+            for (var at = 0; at < 9; at++)
+            {
+                if (at is 0 or 2 or 6 or 8)
+                    continue;
+                var under = fingers * ((at % 3 - 1) * halfPalm) + across * ((at / 3 - 1) * PalmHalfWidth * halfPalm);
+                measured = MathF.Max(measured, halfThick - surface.Distance(onSkin + under));
+            }
+
+            lift = skinShare >= 1f ? measured : lift + (measured - lift) * skinShare;
+        }
+
+        return lift;
+    }
+
+    /// <summary> How far the nearest of a hand's four straight fingers is short of its pad's room over what is under it, the palm's point at <paramref name="grip"/>; below zero, all are clear. </summary>
+    private static float FingersNeed(HandState hand, in GripSurface surface, Vector3 grip, Vector3 palm, Vector3 fingers, float halfPalm, float more = 1f)
+    {
+        (palm, fingers) = HandFrame(palm, fingers);
+        var (across, pad, need) = (Vector3.Cross(palm, fingers), HandGrip.PadShare * 2f * halfPalm * more, float.NegativeInfinity);
+        for (var i = 0; i < 4; i++)
+        {
+            // The middle and the far end of each part, as fingers are fitted (see GripFits).
+            var at = hand.FingerRootIn[i];
+            for (var k = 0; k < HandGrip.Joints; k++)
+            {
+                var part = hand.FingerPartIn[i * HandGrip.Joints + k];
+                if (part == Vector3.Zero)
+                    break;
+
+                var (middle, end) = (at + part * 0.5f, at + part);
+                need = MathF.Max(need, pad - surface.Distance(grip + fingers * middle.X + palm * middle.Y + across * middle.Z));
+                need = MathF.Max(need, pad - surface.Distance(grip + fingers * end.X + palm * end.Y + across * end.Z));
+                at = end;
+            }
+        }
+
+        return need;
+    }
+
+    /// <summary> How far a hand lies on skin facing <paramref name="normal"/>, 0 to 1: one still turning onto it, its palm not yet to the skin, does not. </summary>
+    private static float Lying(Vector3 normal, Vector3 palm) => DeformMath.SmoothStep(0.3f, 0.7f, -Vector3.Dot(normal, Vector3.Normalize(palm)));
+
+    /// <summary> How far the heel of a palm is under its middle, on skin facing <paramref name="normal"/>: nothing while the fingers point at the skin or along it. </summary>
+    private static float HeelUnder(Vector3 normal, Vector3 fingers, float halfPalm) => halfPalm * MathF.Max(0f, Vector3.Dot(normal, fingers));
+
+    /// <summary> How far a hand lying so tilts back at the wrist for its four straight fingers to be clear of what is under them, in radians. </summary>
+    private static float BackTilt(HandState hand, in GripSurface surface, Vector3 normal, float halfThick, Vector3 onSkin, Vector3 palm, Vector3 fingers, float halfPalm)
+    {
+        (palm, fingers) = HandFrame(palm, fingers);
+        if (!float.IsFinite(palm.X + palm.Y + palm.Z + fingers.X + fingers.Y + fingers.Z))
+            return 0f;
+
+        var flat = Short(hand, surface, normal, halfThick, onSkin, palm, fingers, halfPalm, 0f);
+        if (flat <= 0f)
+            return 0f;
+
+        var (low, high) = (0f, BackTiltMost * DeformMath.RadiansPerDegree);
+        var most = Short(hand, surface, normal, halfThick, onSkin, palm, fingers, halfPalm, high);
+        if (most > 0f)
+        {
+            // Not even the most clears them, as against a neck: it tilts only as far as tilting helps, so it does not rock for nothing.
+            return high * DeformMath.SmoothStep(0f, HandGrip.PadShare * 4f * halfPalm, flat - most);
+        }
+
+        for (var halving = 0; halving < 7; halving++)
+        {
+            var middle = 0.5f * (low + high);
+            if (Short(hand, surface, normal, halfThick, onSkin, palm, fingers, halfPalm, middle) <= 0f)
+                high = middle;
+            else
+                low = middle;
+        }
+
+        return high;
+
+        // Tilted so, its heel kept on the skin, and lifted as a palm lying so is: how far the fingers are short of being clear, with a little to spare.
+        static float Short(HandState hand, in GripSurface surface, Vector3 normal, float halfThick, Vector3 onSkin, Vector3 palm, Vector3 fingers, float halfPalm, float tilt)
+        {
+            var (sin, cos) = MathF.SinCos(tilt);
+            var (palmSo, fingersSo) = (palm * cos + fingers * sin, fingers * cos - palm * sin);
+            var grip = onSkin + normal * (HeelUnder(normal, fingersSo, halfPalm) - HeelUnder(normal, fingers, halfPalm));
+            var lift = MathF.Min(PalmLift(surface, halfThick, grip, fingersSo, Vector3.Cross(palm, fingers), halfPalm), halfPalm * 2f);
+            return FingersNeed(hand, surface, grip + normal * lift, palmSo, fingersSo, halfPalm, BackTiltSpare);
+        }
+    }
+
+    /// <summary> A hand's tilt back on its way to what is wanted: there soon, never in one step, and back softly. </summary>
+    private static float TiltToward(float now, float wanted, float dt)
+        => wanted > now
+            ? MathF.Min(now + (wanted - now) * (1f - MathF.Exp(-dt / BackTiltSoon)), now + BackTiltRises * DeformMath.RadiansPerDegree * dt)
+            : now + (wanted - now) * (1f - MathF.Exp(-dt / BackTiltSettle));
+
+    /// <summary> Notes where a hand's four fingers begin and how far they run when straight, as the hand is shown now (see HandState.FingerRootIn). </summary>
+    private static void KeepFingersLie(HandState hand, PoseEditor editor, in HandRest rest)
+    {
+        if (!editor.TryGet(hand.End, out var wrist))
+            return;
+
+        var turn = Quaternion.Normalize(wrist.Rot * Quaternion.Conjugate(hand.RestEnd.Rot));
+        var (palm, fingers) = HandFrame(Vector3.Transform(hand.PalmModel, turn), Vector3.Transform(hand.FingersModel, turn));
+        var (across, grip) = (Vector3.Cross(palm, fingers), wrist.Pos + Vector3.Transform(hand.GripInHand, wrist.Rot));
+        if (!float.IsFinite(across.X + across.Y + across.Z + grip.X + grip.Y + grip.Z))
+            return;
+
+        for (var i = 0; i < 4; i++)
+        {
+            ref readonly var one = ref rest[HandState.Index + i];
+            var from = one.Base - grip;
+            hand.FingerRootIn[i] = new Vector3(Vector3.Dot(from, fingers), Vector3.Dot(from, palm), Vector3.Dot(from, across));
+            for (var k = 0; k < HandGrip.Joints; k++)
+            {
+                var part = k < one.Joints ? one.Parts[k] : Vector3.Zero;
+                hand.FingerPartIn[i * HandGrip.Joints + k] = new Vector3(Vector3.Dot(part, fingers), Vector3.Dot(part, palm), Vector3.Dot(part, across));
+            }
+        }
+
+        hand.FingersLieKnown = true;
+    }
 
     /// <summary> The same over a measured outer skin: how fast it rises at the most, in metres a second, and how it comes down, in seconds and metres a second at the most. </summary>
     private const float SkinLiftRises = 1.2f, SkinLiftSettle = 0.02f, SkinLiftFalls = 0.6f;
@@ -7042,7 +7369,7 @@ internal sealed partial class LinkEngine
             }
         }
 
-        (hand.LiePalm, hand.LieFingers, hand.LieLift) = (solve.LiePalm, solve.LieFingers, solve.LieLift * editor.WorldPerModel);
+        (hand.LiePalm, hand.LieFingers, hand.LieLift, hand.LieTilt, hand.LieTiltAsked) = (solve.LiePalm, solve.LieFingers, solve.LieLift * editor.WorldPerModel, solve.LieTilt, solve.LieTiltAsked);
         (hand.LieForearm, hand.LieForearmShown, hand.LieRoll, hand.WristSpin, hand.LieStep)
             = (solve.LieForearm, solve.LieForearmShown, solve.LieRoll, solve.Spin, lie.On || lie.KeepJoint ? step : -10);
         (hand.HeldForearm, hand.HeldForearmShown, hand.HeldForearmStep) = (solve.HeldForearm, solve.HeldForearmShown, forHold && facing ? step : -10);
@@ -7110,20 +7437,33 @@ internal sealed partial class LinkEngine
     /// <summary> How fast fingers go over from the animation's shape to the posed one and back, as a share a second. </summary>
     private const float FingerShareRate = 4f;
 
-    /// <summary> How far a thumb, and the four fingers together, open at the most to stand off what is under them, in degrees. </summary>
-    private const float ThumbOffMost = 60f, FingersOffMost = 60f, ThumbKeeps = 0.2f;
+    /// <summary> How far a thumb opens at the most to stand off what is under it, in degrees. The four fingers never open back:
+    /// they lie straight or close into a grip, as a hand does. </summary>
+    private const float ThumbOffMost = 60f, ThumbKeeps = 0.2f;
 
     /// <summary> How fast fingers open out of a measured skin at the most, in degrees a second. </summary>
     private const float OffFastest = 300f;
 
-    /// <summary> How soon a thumb or fingers stand off what came under them, in seconds; and how far a thumb stands off a shaft, in radians, from before the hand gets there. </summary>
-    private const float OffEase = 0.12f, ThumbOffShaft = ThumbOffMost * DeformMath.RadiansPerDegree;
+    /// <summary> How soon a thumb stands off what came under it, in seconds; and how far a thumb stands off a shaft, in radians, from before the hand gets there:
+    /// no further than a thumb opens. </summary>
+    private const float OffEase = 0.12f, ThumbOffShaft = 50f * DeformMath.RadiansPerDegree;
 
     /// <summary> How far the fingers of a hand holding a body close where there is room, as a share of a full grip: a firm hand, as good as flat. </summary>
     private const float HoldLight = 1f;
 
     /// <summary> The least of the hand's grip a short finger takes (see <see cref="FingerRest.Takes"/>). </summary>
     private const float ShortFingerLeast = 0.6f;
+
+    /// <summary> Round a shaft: how soon each finger closes on by itself and the thumb closes over, in seconds. </summary>
+    private const float ThumbOverEase = 0.12f;
+
+    /// <summary> A thumb closing over a shaft keeps this much more than a pad off it: the hand moves on under it between two frames. </summary>
+    private const float ThumbPadMore = 1.25f;
+
+    /// <summary> In how many halvings a thumb's stand and lean over a shaft are found, fine enough not to show as steps;
+    /// and how soon it gives way to a shaft that got thicker under it, in seconds: quickly, never in one frame. </summary>
+    private const int ThumbHalvings = 10;
+    private const float ThumbClearEase = 0.03f;
 
     /// <summary> How soon a hand closes round a shaft, in seconds: it is closed by the time it strokes. </summary>
     private const float ShaftGripEase = 0.09f;
@@ -7141,11 +7481,18 @@ internal sealed partial class LinkEngine
         /// <summary> How many joints; 0 for a finger the body does not have or that cannot be read. </summary>
         public int Joints;
 
+        /// <summary> Which finger it is: <see cref="HandState.Thumb"/> to <see cref="HandState.Little"/>. </summary>
+        public int Finger;
+
         /// <summary> How much of the hand's grip this finger takes: a shorter finger bends less, so all four close round the same thing. </summary>
         public float Takes;
 
         /// <summary> Where the first joint is, the line every joint turns about to close toward the palm, and the line the whole finger turns about to stand off what is under it. </summary>
         public Vector3 Base, Hinge, Away;
+
+        /// <summary> For the thumb closing over a shaft: the line the fingers close about, and the turn that swings the straight thumb across the palm, the way the fingers point. </summary>
+        public Vector3 Over;
+        public Quaternion Swing;
 
         /// <summary> How the bone the finger sits on is turned. </summary>
         public Quaternion Parent;
@@ -7184,6 +7531,7 @@ internal sealed partial class LinkEngine
         for (var finger = HandState.Thumb; finger <= HandState.Little; finger++)
         {
             FingerAtRest(hand, editor, finger, Vector3.Normalize(palm), Vector3.Normalize(fingers), ref rest[finger]);
+            rest[finger].Finger = finger;
             rest[finger].Takes = 0f;
             for (var k = 0; k < rest[finger].Joints; k++)
                 rest[finger].Takes += rest[finger].Parts[k].Length();
@@ -7193,6 +7541,12 @@ internal sealed partial class LinkEngine
 
         for (var finger = HandState.Thumb; finger <= HandState.Little; finger++)
             rest[finger].Takes = finger != HandState.Thumb && longest > 1e-6f ? Math.Clamp(rest[finger].Takes / longest, ShortFingerLeast, 1f) : 1f;
+        ref var thumb = ref rest[HandState.Thumb];
+        var (across, lies) = (Vector3.Normalize(fingers), thumb.Joints > 0 ? thumb.Parts[0] : default);
+        var normal = Vector3.Normalize(palm);
+        lies -= normal * Vector3.Dot(lies, normal);
+        thumb.Over = Vector3.Normalize(Vector3.Cross(across, normal));
+        thumb.Swing = lies.LengthSquared() > 1e-10f ? Quaternion.CreateFromAxisAngle(normal, HandShape.Signed(Vector3.Normalize(lies), across, normal)) : Quaternion.Identity;
         return true;
     }
 
@@ -7277,16 +7631,88 @@ internal sealed partial class LinkEngine
         var (angle, away) = (0f, Quaternion.CreateFromAxisAngle(rest.Away, off));
         for (var k = 0; k < rest.Joints; k++)
         {
-            angle += shape[Math.Min(k, shape.Length - 1)] * grip * rest.Takes * DeformMath.RadiansPerDegree;
+            angle += shape[Math.Min(k, shape.Length - 1)] * HandShape.BendOf(shape, rest.Finger, k) * grip * rest.Takes * DeformMath.RadiansPerDegree;
             points[k + 1] = points[k] + Vector3.Transform(rest.Parts[k], away * Quaternion.CreateFromAxisAngle(rest.Hinge, angle));
         }
+    }
+
+    /// <summary> How one part of a thumb is turned from straight: held off what is under it, or by <paramref name="share"/> closed over a shaft:
+    /// swung across it, the first part standing up beside it and the others leaning over it. </summary>
+    private static Quaternion ThumbTurn(in FingerRest rest, int k, float off, float share, float stand, float lean)
+    {
+        var away = Quaternion.CreateFromAxisAngle(rest.Away, off);
+        if (!(share > 0f))
+            return away;
+
+        var angle = stand - (k == 0 ? 0f : lean * (k == 1 ? 1f : HandShape.ThumbTipMore));
+        return Quaternion.Slerp(away, Quaternion.Normalize(Quaternion.CreateFromAxisAngle(rest.Over, angle) * rest.Swing), Math.Clamp(share, 0f, 1f));
+    }
+
+    /// <summary> Where a thumb's joints and tip are, turned so (see <see cref="ThumbTurn"/>). </summary>
+    private static void ThumbAt(in FingerRest rest, float off, float share, float stand, float lean, Span<Vector3> points)
+    {
+        points[0] = rest.Base;
+        for (var k = 0; k < rest.Joints; k++)
+            points[k + 1] = points[k] + Vector3.Transform(rest.Parts[k], ThumbTurn(rest, k, off, share, stand, lean));
+    }
+
+    /// <summary> Whether a thumb closed over a shaft so keeps the middle and the far end of its parts from <paramref name="from"/> on a pad off the shaft. </summary>
+    private static bool ThumbFits<TSurface>(in FingerRest thumb, in TSurface surface, float stand, float lean, int from, float pad)
+        where TSurface : struct, IGripSurface
+    {
+        Span<Vector3> points = stackalloc Vector3[HandGrip.Joints + 1];
+        ThumbAt(thumb, 0f, 1f, stand, lean, points);
+        for (var k = from; k < thumb.Joints; k++)
+        {
+            if (surface.Distance(Vector3.Lerp(points[k], points[k + 1], 0.5f)) < pad || surface.Distance(points[k + 1]) < pad)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary> How a thumb closes over a shaft: how far its first part has to stand up to clear it, and how far the others can lean over until they are on it. </summary>
+    private static bool ThumbOver<TSurface>(HandState hand, PoseEditor editor, in FingerRest thumb, in TSurface surface, out float stand, out float lean)
+        where TSurface : struct, IGripSurface
+    {
+        (stand, lean) = (HandShape.ThumbStandMost * DeformMath.RadiansPerDegree, 0f);
+        var pad = PadOf(hand, editor) * ThumbPadMore;
+        if (thumb.Joints < 2)
+            return false;
+
+        // Where even that does not clear the shaft it stands as far as a thumb goes: the search then ends there by itself.
+        var (low, high) = (HandShape.ThumbStandLeast * DeformMath.RadiansPerDegree, stand);
+        for (var halving = 0; halving < ThumbHalvings; halving++)
+        {
+            var middle = 0.5f * (low + high);
+            if (ThumbFits(thumb, surface, middle, 0f, 0, pad))
+                high = middle;
+            else
+                low = middle;
+        }
+
+        stand = high;
+        (low, high) = (0f, HandShape.ThumbLeanMost * DeformMath.RadiansPerDegree);
+        for (var halving = 0; halving < ThumbHalvings; halving++)
+        {
+            var middle = 0.5f * (low + high);
+            if (ThumbFits(thumb, surface, stand, middle, 1, pad))
+                low = middle;
+            else
+                high = middle;
+        }
+
+        lean = low;
+        return true;
     }
 
     /// <summary> Where one finger's joints and tip are as the hand's fingers were last posed, the animation's share left out. </summary>
     private static int FingerShown(HandState hand, in FingerRest rest, int finger, Span<Vector3> points)
     {
-        if (rest.Joints > 0)
-            FingerAt(rest, hand.FingerProfile ?? HandShape.FullGrip, finger == HandState.Thumb ? 0f : hand.FingerGrip, finger == HandState.Thumb ? hand.FingerOff.X : hand.FingerOff.Y, points);
+        if (rest.Joints > 0 && finger == HandState.Thumb)
+            ThumbAt(rest, hand.FingerOff.X, hand.ThumbGrip, hand.ThumbStand, hand.ThumbLean, points);
+        else if (rest.Joints > 0)
+            FingerAt(rest, hand.FingerProfile ?? HandShape.FullGrip, hand.FingerGrip + hand.FingerMore[finger], hand.FingerOff.Y, points);
         return rest.Joints;
     }
 
@@ -7352,7 +7778,7 @@ internal sealed partial class LinkEngine
         return room;
     }
 
-    /// <summary> How far a thumb, or the four fingers together, have to open from as the skeleton has them to stand off what is under them, in radians. </summary>
+    /// <summary> How far a thumb has to open from as the skeleton has it to stand off what is under it, in radians. </summary>
     private static float OffRoom<TSurface>(HandState hand, PoseEditor editor, ReadOnlySpan<FingerRest> rests, in TSurface surface, float most)
         where TSurface : struct, IGripSurface
     {
@@ -7393,6 +7819,9 @@ internal sealed partial class LinkEngine
         return next;
     }
 
+    /// <summary> A finger closing on a shaft: softly toward what there is room for, and back at once where the shaft under it got thicker. </summary>
+    private static float CloseOn(float now, float wanted, float soon, bool atOnce) => atOnce && wanted < now ? wanted : now + (wanted - now) * soon;
+
     /// <summary> The one writer of fingers. </summary>
     private void PoseFingers(HandState hand, PoseEditor editor, in HandRest rest, float grip, float[] shape, float share, float dt, Vector2 off = default, float ease = GripEase, bool atOnce = false)
     {
@@ -7401,6 +7830,8 @@ internal sealed partial class LinkEngine
         {
             (hand.FingerShare, hand.FingerGrip, hand.FingerGripSpeed) = (0f, grip, 0f);
             (hand.FingerOff, was) = (off, off);
+            (hand.ThumbGrip, hand.ThumbStand, hand.ThumbLean) = (ReferenceEquals(shape, HandShape.ShaftGrip) && hand.ShaftGripStep == stepCount ? hand.ThumbWanted : 0f, HandShape.ThumbStandMost * DeformMath.RadiansPerDegree, 0f);
+            Array.Clear(hand.FingerMore);
             hand.TwoIn = TwoInNext(hand, dt);
         }
         else if (hand.FingerStep < stepCount)
@@ -7409,6 +7840,25 @@ internal sealed partial class LinkEngine
             hand.FingerGrip = GripToward(hand.FingerGrip * shapeWas[1] / shape[1], grip, ref hand.FingerGripSpeed, dt, ease);
             for (var i = 0; i < 2; i++)
                 hand.FingerOff[i] += (off[i] - hand.FingerOff[i]) * (1f - MathF.Exp(-MathF.Max(dt, 0f) / (off[i] > hand.FingerOff[i] ? OffEase : GripEase)));
+
+            // What only a hand round a shaft has: each finger closing on by itself, and the thumb over it. Off a shaft, or on its way
+            // to one or from it where nothing was measured this frame, both go again.
+            var round = ReferenceEquals(shape, HandShape.ShaftGrip) && hand.ShaftGripStep == stepCount;
+            var soon = 1f - MathF.Exp(-MathF.Max(dt, 0f) / ThumbOverEase);
+            // The thumb: stands up quickly where the shaft needs it, leans back quickly where it got thicker; all else softly.
+            var thumbTo = round ? hand.ThumbWanted : 0f;
+            hand.ThumbGrip = hand.FingerShare < 0.05f ? thumbTo : hand.ThumbGrip + (thumbTo - hand.ThumbGrip) * soon;
+            if (round && hand.ThumbWanted > 0f)
+            {
+                var quick = 1f - MathF.Exp(-MathF.Max(dt, 0f) / ThumbClearEase);
+                hand.ThumbStand += (hand.ThumbStandWanted - hand.ThumbStand) * (hand.ThumbStandWanted > hand.ThumbStand ? quick : soon);
+                hand.ThumbLean += (hand.ThumbLeanWanted - hand.ThumbLean) * (hand.ThumbLeanWanted < hand.ThumbLean ? quick : soon);
+            }
+
+            for (var finger = HandState.Index; finger <= HandState.Little; finger++)
+                hand.FingerMore[finger] = CloseOn(hand.FingerMore[finger], round ? hand.FingerClosed * MathF.Max(0f, hand.FingerRoom[finger] - hand.FingerGrip) : 0f, soon, round);
+            if (!round && hand.ThumbGrip < 1e-3f)
+                hand.ThumbGrip = 0f;
         }
 
         if (hand.FingerStep < stepCount)
@@ -7428,14 +7878,14 @@ internal sealed partial class LinkEngine
             Note?.Invoke($"{hand.Owner.Label} \"{hand.Setup.Name}\": the skeleton does not say how the fingers lie at rest; they are straightened from the animation's instead");
         }
 
-        if (!(hand.FingerShare > 0f) || !float.IsFinite(hand.FingerGrip + hand.FingerOff.X + hand.FingerOff.Y))
+        if (!(hand.FingerShare > 0f) || !float.IsFinite(hand.FingerGrip + hand.FingerOff.X + hand.FingerOff.Y + hand.ThumbGrip + hand.ThumbStand + hand.ThumbLean))
             return;
 
         for (var finger = HandState.Thumb; finger <= HandState.Little; finger++)
         {
             ref readonly var one = ref rest[finger];
             var isThumb = finger == HandState.Thumb;
-            var by = isThumb ? 0f : hand.FingerGrip * one.Takes;
+            var by = isThumb ? 0f : (hand.FingerGrip + hand.FingerMore[finger]) * one.Takes;
             var two = finger is HandState.Middle or HandState.Ring ? hand.TwoIn : 0f;
             var twoShape = one.Joints >= 3 ? HandShape.TwoIn : HandShape.TwoInShort;
             var (angle, away) = (0f, Quaternion.CreateFromAxisAngle(one.Away, isThumb ? hand.FingerOff.X : hand.FingerOff.Y));
@@ -7446,8 +7896,9 @@ internal sealed partial class LinkEngine
                 if (!editor.TryGet(bone, out var now))
                     break;
 
-                angle += (shape[Math.Min(k, shape.Length - 1)] * by + twoShape[Math.Min(k, twoShape.Length - 1)] * two) * DeformMath.RadiansPerDegree;
-                var posed = Quaternion.Normalize(away * Quaternion.CreateFromAxisAngle(one.Hinge, angle) * one.Straight[k]);
+                angle += (shape[Math.Min(k, shape.Length - 1)] * HandShape.BendOf(shape, finger, k) * by + twoShape[Math.Min(k, twoShape.Length - 1)] * two) * DeformMath.RadiansPerDegree;
+                var turned = isThumb ? ThumbTurn(one, k, hand.FingerOff.X, hand.ThumbGrip, hand.ThumbStand, hand.ThumbLean) : away * Quaternion.CreateFromAxisAngle(one.Hinge, angle);
+                var posed = Quaternion.Normalize(turned * one.Straight[k]);
                 var shown = Quaternion.Normalize(shownBefore * Quaternion.Slerp(one.Animated[k], Quaternion.Normalize(Quaternion.Conjugate(posedBefore) * posed), hand.FingerShare));
                 if (k > 0)
                     at += Vector3.Transform(one.Sits[k], shownBefore);
@@ -7467,22 +7918,54 @@ internal sealed partial class LinkEngine
     }
 
     /// <summary> Poses the fingers of a hand on what is under it: closed as far as asked where there is room, less where they would go into it, flat where there is none. </summary>
-    private void FingersOn<TSurface>(HandState hand, in TSurface surface, float grip, float[] shape, float share, float dt, bool shaft = false, bool measured = false)
+    private void FingersOn<TSurface>(HandState hand, in TSurface surface, float grip, float[] shape, float share, float dt, bool shaft = false, bool measured = false, float slack = 0f)
         where TSurface : struct, IGripSurface
     {
         hand.ThumbLifts = !shaft;
         if (hand.Owner.Editor is not { } editor || !RestOf(hand, editor, out var rest))
             return;
 
+        if (!shaft)
+            KeepFingersLie(hand, editor, rest);
         ReadOnlySpan<FingerRest> all = rest;
         var four = all[HandState.Index..];
-        var open = shaft ? 0f : OffRoom(hand, editor, four, surface, FingersOffMost);
-        var room = open > 0f ? 0f : GripRoom(hand, editor, four, surface, shape, Math.Clamp(grip, 0f, 1f));
-        var off = new Vector2(shaft ? ThumbOffShaft : OffRoom(hand, editor, all[..1], surface, ThumbOffMost), open);
+        var round = shaft && ReferenceEquals(shape, HandShape.ShaftGrip);
+        var room = 0f;
+        Span<float> single = stackalloc float[four.Length];
+        if (round)
+        {
+            // Round a shaft each finger's own room is needed too: the four's is the least of those, so nothing is searched twice.
+            room = Math.Clamp(grip, 0f, 1f);
+            for (var i = 0; i < four.Length; i++)
+                room = MathF.Min(room, single[i] = GripRoom(hand, editor, four.Slice(i, 1), surface, shape, Math.Clamp(grip, 0f, 1f)));
+        }
+        else
+        {
+            room = GripRoom(hand, editor, four, surface, shape, Math.Clamp(grip, 0f, 1f));
+        }
+
+        var off = new Vector2(shaft ? ThumbOffShaft : OffRoom(hand, editor, all[..1], surface, ThumbOffMost), 0f);
         if (shaft && hand.FingerStep >= stepCount - 1 && ReferenceEquals(hand.FingerProfile, shape) && hand.FingerGrip > room)
             (hand.FingerGrip, hand.FingerGripSpeed) = (room, 0f);
 
-        PoseFingers(hand, editor, rest, shaft ? KeptGrip(hand, room, dt, grip < 1f ? 0f : ShaftGripWaits) : room, shape, share, dt, off, shaft ? ShaftGripEase : GripEase, atOnce: measured && (open > 0f || off.X > 0f));
+        if (round)
+        {
+            // Once the four have closed: each closes on until it is on the shaft itself, and the thumb, standing up until then to let the shaft in,
+            // closes over it from its own side.
+            var closed = room > 1e-3f && hand.FingerStep >= stepCount - 1 ? DeformMath.SmoothStep(0.45f, 0.65f, hand.FingerGrip / room) : 0f;
+            // A hand that lets go opens them again before it leaves: a thumb hooked over would go through the shaft.
+            closed *= DeformMath.SmoothStep(0.5f, 0.95f, grip);
+            (hand.FingerClosed, hand.ShaftGripStep) = (closed, stepCount);
+            var loose = 1f - Math.Clamp(slack, 0f, 0.3f);
+            for (var i = 0; i < four.Length; i++)
+                hand.FingerRoom[HandState.Index + i] = single[i] * loose;
+
+            var upright = HandShape.ThumbStandMost * DeformMath.RadiansPerDegree;
+            hand.ThumbWanted = ThumbOver(hand, editor, all[0], surface, out var stand, out var lean) ? 1f : 0f;
+            (hand.ThumbStandWanted, hand.ThumbLeanWanted) = (upright + (stand - upright) * closed, lean * closed);
+        }
+
+        PoseFingers(hand, editor, rest, shaft ? MathF.Min(KeptGrip(hand, room, dt, grip < 1f ? 0f : ShaftGripWaits), room) * (1f - Math.Clamp(slack, 0f, 0.3f)) : room, shape, share, dt, off, shaft ? ShaftGripEase : GripEase, atOnce: measured && off.X > 0f);
     }
 
     /// <summary> How far a thumb stands off while what is under it moves: further at once, and back only once it has needed clearly less for a while, so it does not rock with it. </summary>

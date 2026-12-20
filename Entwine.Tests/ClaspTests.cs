@@ -62,12 +62,13 @@ internal static class ClaspTests
     /// <summary> What a wrist does, in degrees, for the checks: flexion, extension, toward the thumb, toward the little finger. </summary>
     internal static readonly (float Flex, float Extend, float Radial, float Ulnar) Limits = (55f, 50f, 20f, 30f);
 
-    /// <summary> How far past <see cref="Limits"/> a wrist is, beyond the animation's own bend that way. </summary>
-    internal static float PastLimits((float Flex, float Side) shown, (float Flex, float Side) animated)
+    /// <summary> How far past <see cref="Limits"/> a wrist is, beyond the animation's own bend that way.
+    /// <paramref name="extend"/>: how far back this wrist may bend where that is more, as a hand tilted back for its fingers. </summary>
+    internal static float PastLimits((float Flex, float Side) shown, (float Flex, float Side) animated, float extend = 0f)
     {
         static float Over(float v, float animatedV, float limit) => v > 0f ? MathF.Max(0f, v - MathF.Max(limit, animatedV)) : 0f;
         return MathF.Max(
-            MathF.Max(Over(shown.Flex, animated.Flex, Limits.Flex), Over(-shown.Flex, -animated.Flex, Limits.Extend)),
+            MathF.Max(Over(shown.Flex, animated.Flex, Limits.Flex), Over(-shown.Flex, -animated.Flex, MathF.Max(Limits.Extend, extend))),
             MathF.Max(Over(shown.Side, animated.Side, Limits.Radial), Over(-shown.Side, -animated.Side, Limits.Ulnar)));
     }
 

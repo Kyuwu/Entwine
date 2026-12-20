@@ -359,6 +359,33 @@ internal sealed class GameCumWorld : ICumWorld
         return float.IsFinite(at.X + at.Y + at.Z);
     }
 
+    /// <summary> Where a squirt leaves the body's vagina and which way: out of it and toward the body's front, so it clears the thighs. </summary>
+    public bool SquirtOf(int body, out Vector3 at, out Vector3 way)
+    {
+        (at, way) = (default, -Vector3.UnitY);
+        if (!OpeningOf(body, 0, out var opening))
+            return false;
+
+        var front = BodyFrame.Of(slots[body].Editor).Front;
+        front = float.IsFinite(front.X + front.Y + front.Z) && front.LengthSquared() > 1e-6f ? Vector3.Normalize(front) : Vector3.Zero;
+        var aim = opening.Out * CumSim.SquirtOut + front * CumSim.SquirtFront;
+        way = aim.LengthSquared() > 1e-6f ? Vector3.Normalize(aim) : opening.Out;
+        at = opening.At + opening.Out * 0.004f + front * 0.008f;
+        return float.IsFinite(at.X + at.Y + at.Z);
+    }
+
+    /// <summary> Whether the body has a vagina switched on and found. Asked every frame, so it looks only: no opening is worked out. </summary>
+    public bool HasVagina(int body)
+    {
+        foreach (var s in slots[body].Member.Sockets)
+        {
+            if (s.Found && s.Setup.Enabled && s.Setup.Template == PartTemplates.Vagina)
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary> A shot starts this far past the penis's own skin, in metres. </summary>
     public const float TipOut = 0.003f;
 

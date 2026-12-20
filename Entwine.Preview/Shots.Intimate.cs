@@ -67,8 +67,8 @@ internal static partial class Shots
         }, sheet);
 
         var companion = Moment(_ => { }, "Lina Faye", paired: false);
-        companion.Pinned = true;
-        Compose("intimate-menu-companion-pinned", alone, 1f, null, new Placed(new IntimateWindow(companion, () => true), menuAt, Look: Palette.Intimate));
+        companion.Stay = true;
+        Compose("intimate-menu-companion-stay", alone, 1f, null, new Placed(new IntimateWindow(companion, () => true), menuAt, Look: Palette.Intimate));
 
         var longName = Moment(run => run.PartnerPress(IntimateButton.Faster), "Maximiliana Starweaver-Longfellow");
         Compose("intimate-menu-long-name", alone, 1f, null, new Placed(new IntimateWindow(longName, () => true), menuAt, Look: Palette.Intimate));
@@ -257,6 +257,19 @@ internal static partial class Shots
         Ui.AllMoreOpen = true;
         var withCum = Rows(main);
         Shoot("intimate-cum-card", main, new Vector2(470, 2600));
+        var fromPenis = IntimatePanel.CumFromSeen;
+
+        // With Pussy picked the rows under the bar are the squirt's: how far it sprays where cum has how thick it is.
+        var fromWas = config.CumFrom;
+        config.CumFrom = 1;
+        var withSquirt = Rows(main);
+        Shoot("intimate-cum-card-pussy", main, new Vector2(470, 2600));
+        string[] squirtRows = ["Colour", "Amount", "Reach", "See-through", "Stays"];
+        Check($"the Cum card starts on Penis, and Pussy can be picked: nothing on it waits to be made any more ({string.Join(", ", IntimatePanel.CumFrom)})",
+            fromPenis == 0 && IntimatePanel.CumFromSeen == 1 && !Array.Exists(IntimatePanel.CumFrom, label => label.Contains("WIP")));
+        Check($"with Pussy picked its rows are the squirt's: colour, amount, reach, see-through and how long it stays ({string.Join(", ", withSquirt)})",
+            Array.TrueForAll(squirtRows, withSquirt.Contains) && !withSquirt.Contains("Thickness") && withSquirt.Count == withCum.Count);
+        config.CumFrom = fromWas;
         Ui.AllMoreOpen = false;
         config.CumEnabled = cumWas;
         string[] cumRows = ["Colour", "Amount", "Thickness", "See-through", "Stays"];
@@ -404,6 +417,7 @@ internal static partial class Shots
     /// <summary> Several windows on one screen, each in the look it is given, drawn in this order. </summary>
     private static void Compose(string name, Vector2 screenSize, float scale, Action<ImDrawListPtr>? backdrop, params Placed[] windows)
     {
+        (screenSize, scale) = (screenSize * Zoom, scale * Zoom);
         var screen = new Screen((int)screenSize.X, (int)screenSize.Y, fonts, scale);
         Theme.PushIconFont = () =>
         {
@@ -429,9 +443,9 @@ internal static partial class Shots
                             continue;
 
                         window.PreDraw();
-                        ImGui.SetNextWindowPos(placed.At);
+                        ImGui.SetNextWindowPos(placed.At * Zoom);
                         if (placed.Size is { } size)
-                            ImGui.SetNextWindowSize(size);
+                            ImGui.SetNextWindowSize(size * Zoom);
                         ImGui.Begin(window.WindowName, window.Flags | ImGuiWindowFlags.NoCollapse);
                         window.Draw();
                         ImGui.End();

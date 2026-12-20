@@ -287,6 +287,10 @@ public class HandSetup
     /// <summary> That place is one for adults. </summary>
     public bool PinAdult { get; set; }
 
+    /// <summary> Where on that place the hand was let go, in metres along the skin from its middle, across and along (as an act's "where on the place"); both 0 for the middle, as hands placed before 1.7 are. </summary>
+    public float PinAcross { get; set; }
+    public float PinAlong { get; set; }
+
     /// <summary> A copy to change without changing this one: every value in it is a plain value. </summary>
     public HandSetup Copy() => (HandSetup)MemberwiseClone();
 
@@ -300,6 +304,28 @@ public class HandSetup
     public static HandSetup LeftFoot() => new() { Name = "Left foot", Upper = "j_asi_a_l", Lower = "j_asi_b_l", End = "j_asi_d_l", Grip = "j_asi_e_l" };
 }
 
+/// <summary> How a player's squirt looks, as it goes to their pairs: as <see cref="CumShare"/>, with how far it sprays (0 to 1) in place of how thick. </summary>
+[Serializable]
+public class SquirtShare
+{
+    public string Colour { get; set; } = "#ebf2fa";
+    public float Amount { get; set; } = 0.6f;
+    public float Far { get; set; } = 0.5f;
+    public float SeeThrough { get; set; } = 0.9f;
+    public int Stays { get; set; } = 1;
+
+    public void Sanitize()
+    {
+        Colour = CumShare.ReadColour(Colour, out var colour) ? CumShare.WriteColour(colour) : "#ebf2fa";
+        Amount = float.IsFinite(Amount) ? Math.Clamp(Amount, 0f, 1f) : 0.6f;
+        Far = float.IsFinite(Far) ? Math.Clamp(Far, 0f, 1f) : 0.5f;
+        SeeThrough = float.IsFinite(SeeThrough) ? Math.Clamp(SeeThrough, 0f, 1f) : 0.9f;
+        Stays = Math.Clamp(Stays, 0, CumShare.StaysMost);
+    }
+
+    public SquirtShare Copy() => (SquirtShare)MemberwiseClone();
+}
+
 /// <summary> How a player's cum looks, as it goes to their pairs: the colour as "#rrggbb", how much and how thick (0 to 1 each), and how long it stays (a place in Cum.CumLook.StaysFor). </summary>
 [Serializable]
 public class CumShare
@@ -310,11 +336,19 @@ public class CumShare
     public float SeeThrough { get; set; } = 0.5f;
     public int Stays { get; set; } = 2;
 
+    /// <summary> What they come from with both on their body: 0 the penis, 1 the pussy. Plugins from before squirt send neither this nor <see cref="Squirt"/>. </summary>
+    public int From { get; set; }
+
+    /// <summary> Their squirt; null from a plugin that has none. </summary>
+    public SquirtShare? Squirt { get; set; }
+
     /// <summary> The places in Cum.CumLook.StaysFor. </summary>
     public const int StaysMost = 5;
 
     public void Sanitize()
     {
+        From = Math.Clamp(From, 0, 1);
+        Squirt?.Sanitize();
         Colour = ReadColour(Colour, out var colour) ? WriteColour(colour) : "#f2f0e6";
         Amount = float.IsFinite(Amount) ? Math.Clamp(Amount, 0f, 1f) : 0.6f;
         Thickness = float.IsFinite(Thickness) ? Math.Clamp(Thickness, 0f, 1f) : 0.5f;
@@ -368,6 +402,9 @@ public class CharacterSetup
     /// <summary> This character hugs, and may be hugged, by somebody who has hugs on too. On in every new setup (<see cref="CreateOpen"/>), as holding hands is; a saved setup keeps what it had. </summary>
     public bool Hugs { get; set; }
 
+    /// <summary> This character kisses, and may be kissed, by somebody who has kisses on too: standing close, face to face, as for a hug. Off in every new setup. </summary>
+    public bool Kiss { get; set; }
+
     /// <summary> What this character does in play for adults; the parts it leaves out stay off (see <see cref="PartTemplates.ApplyRole"/>). Goes to pairs only with adult content on. </summary>
     public PlayRole Role { get; set; } = PlayRole.Unset;
 
@@ -383,6 +420,9 @@ public class CharacterSetup
 
     /// <summary> Others may pet and hold this character with their feet too, wherever their hands may. </summary>
     public bool FeetToo { get; set; } = true;
+
+    /// <summary> This character's upper body leans over when a place is further than its arm reaches. Off: its hands go only as far as the arm does. </summary>
+    public bool LeanOver { get; set; } = true;
 
     /// <summary> Where this character's arms go in a hug. </summary>
     public HugArms HugArms { get; set; } = HugArms.Automatic;
@@ -502,10 +542,12 @@ public class CharacterSetup
             hand.TouchDistance = Range(hand.TouchDistance, 0.05f, 0.8f, 0.35f);
             hand.PinTo = Clean(hand.PinTo, 64);
             hand.PinSpot = Clean(hand.PinSpot, 32);
+            (hand.PinAcross, hand.PinAlong) = (Range(hand.PinAcross, -SkinMap.OnMost, SkinMap.OnMost, 0f), Range(hand.PinAlong, -SkinMap.OnMost, SkinMap.OnMost, 0f));
             if (hand.PinTo.Length == 0 || hand.PinSpot.Length == 0)
             {
                 hand.PinTo = hand.PinSpot = string.Empty;
                 hand.PinAdult = false;
+                hand.PinAcross = hand.PinAlong = 0f;
             }
         }
 

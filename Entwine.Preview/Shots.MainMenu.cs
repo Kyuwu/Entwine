@@ -30,7 +30,7 @@ internal static partial class Shots
         }
 
         var tabOf = typeof(MainWindow).GetField("tab", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        var editingOf = typeof(MainWindow).GetField("editing", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var editingOf = typeof(MainWindow).GetProperty("editing", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
         var plain = Populated();
         plain.Config.DebugSetups = false;
@@ -206,6 +206,8 @@ internal static partial class Shots
         Shoot("settings-menu-everyday", freshSettings, new Vector2(800, 1000));
 
         TabIconChecks(Check);
+        OnePlaceChecks(Check);
+        ListChecks(Check);
 
         Console.WriteLine($"the main window's menu: {passed} passed, {failed} failed");
         return failed;
@@ -234,15 +236,16 @@ internal static partial class Shots
         check($"every tab shows its own icon ({(wrong.Count == 0 ? "all right" : string.Join(", ", wrong.Select(item => $"{item}: {MainWindow.IconOf(item)}")))})", wrong.Count == 0);
         check("no two tabs share an icon", MainWindow.TabIcons.Distinct().Count() == MainWindow.TabIcons.Length);
 
-        var pages = (Array)typeof(SettingsWindow).GetField("Pages", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+        // The settings take a page's icon and name from its tab, so the two cannot differ; what can is which page is which tab.
         var differ = new List<string>();
-        foreach (var page in pages)
+        foreach (var item in items)
         {
-            var tuple = (System.Runtime.CompilerServices.ITuple)page!;
-            if (Enum.TryParse<MainItem>(tuple[0]!.ToString(), out var item) && !Equals(tuple[2], MainWindow.IconOf(item)))
-                differ.Add($"{item}: {tuple[2]} in the settings, {MainWindow.IconOf(item)} as a tab");
+            if (SettingsWindow.PageOf(item) is { } page && SettingsWindow.ItemOf(page) != item)
+                differ.Add($"{item}: page {page} is tab {SettingsWindow.ItemOf(page)}");
         }
 
-        check($"a settings page and its tab share one icon ({(differ.Count == 0 ? "all the same" : string.Join("; ", differ))})", differ.Count == 0);
+        var own = items.Count(item => SettingsWindow.PageOf(item) != null);
+        check($"a settings page and its tab are one thing: {own} pages of the settings' own, each its own tab ({(differ.Count == 0 ? "all the same" : string.Join("; ", differ))})",
+            differ.Count == 0 && own == 5 && SettingsWindow.ItemOf(SettingsWindow.Page.About) == null && SettingsWindow.ItemOf(SettingsWindow.Page.Menu) == MainItem.General);
     }
 }

@@ -40,6 +40,21 @@ internal static class ShareCode
             node.AsObject().Remove(nameof(CharacterSetup.PlacedHands));
         if (setup.FeetToo)
             node.AsObject().Remove(nameof(CharacterSetup.FeetToo));
+        if (setup.LeanOver)
+            node.AsObject().Remove(nameof(CharacterSetup.LeanOver));
+
+        // A hand on the middle of its place, as every placed hand was before, says nothing of where on it.
+        if (node[nameof(CharacterSetup.Hands)] is JsonArray hands)
+        {
+            foreach (var hand in hands)
+            {
+                foreach (var name in (ReadOnlySpan<string>)[nameof(HandSetup.PinAcross), nameof(HandSetup.PinAlong)])
+                {
+                    if (hand is JsonObject fields && fields[name] is JsonValue value && value.TryGetValue<float>(out var on) && on == 0f)
+                        fields.Remove(name);
+                }
+            }
+        }
 
         if (node[nameof(CharacterSetup.Plugs)] is JsonArray plugs)
         {
@@ -90,13 +105,16 @@ internal static class ShareCode
             Adult = adult,
             // What the player does goes only with adult content on; an older Entwine skips it.
             Role = adult ? setup.Role : PlayRole.Unset,
-            Hugs = setup.Hugs,
+            // With every hand switched off nothing of touch happens: the hands that are off do not go along, so it is said here.
+            Hugs = setup.Hugs && !LinkEngine.TouchOff(setup),
+            Kiss = setup.Kiss && !LinkEngine.TouchOff(setup),
             Holding = setup.Holding,
             HugArms = setup.HugArms,
             Give = setup.Give,
             // What is done to this character is seen by its other pairs nearby too: Entwine always shares it.
             Watched = true,
             FeetToo = setup.FeetToo,
+            LeanOver = setup.LeanOver,
 
             // The cards' own switches go as what they come to, so an older Entwine sees the same.
             Sway = setup.Jiggles && setup.Sway,
@@ -129,7 +147,7 @@ internal static class ShareCode
 
     private static CumShare Copy(CumShare cum)
     {
-        var copy = new CumShare { Colour = cum.Colour, Amount = cum.Amount, Thickness = cum.Thickness, SeeThrough = cum.SeeThrough, Stays = cum.Stays };
+        var copy = new CumShare { Colour = cum.Colour, Amount = cum.Amount, Thickness = cum.Thickness, SeeThrough = cum.SeeThrough, Stays = cum.Stays, From = cum.From, Squirt = cum.Squirt?.Copy() };
         copy.Sanitize();
         return copy;
     }
@@ -230,6 +248,7 @@ internal static class ShareCode
         var copy = hand.Copy();
         copy.PinTo = copy.PinSpot = string.Empty;
         copy.PinAdult = false;
+        copy.PinAcross = copy.PinAlong = 0f;
         return copy;
     }
 

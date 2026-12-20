@@ -13,7 +13,7 @@ internal sealed partial class PartsEditor
 {
     private static readonly string[] RoleLabels = ["Just touch", "Giver", "Receiver", "Both"];
 
-    private static readonly FontAwesomeIcon[] RoleIcons = [FontAwesomeIcon.HandPaper, FontAwesomeIcon.LongArrowAltRight, FontAwesomeIcon.DotCircle, FontAwesomeIcon.SyncAlt];
+    private static readonly FontAwesomeIcon[] RoleIcons = [FontAwesomeIcon.HandPaper, Ui.Peg, Ui.Ring, FontAwesomeIcon.SyncAlt];
     private static readonly PlayRole[] RoleValues = [PlayRole.Touch, PlayRole.Give, PlayRole.Receive, PlayRole.Both];
 
 
@@ -370,12 +370,15 @@ internal sealed partial class PartsEditor
     /// <summary> A line that folds what follows open and shut, like More but with its own name: the arrow points down while shut and up while open, as on every fold. </summary>
     private static bool Fold(string id, string label, ref bool open)
     {
+        if (Search.Opens())
+            open = true;
         ImGui.PushID(id);
         var min = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
         var height = ImGui.GetFrameHeight();
         if (ImGui.InvisibleButton("##fold", new Vector2(MathF.Max(width, 1f), height)))
             open = !open;
+        Search.Named(label);
         var hovered = ImGui.IsItemHovered();
         var shown = open || Ui.AllMoreOpen;
         var list = ImGui.GetWindowDrawList();
@@ -465,7 +468,7 @@ internal sealed partial class PartsEditor
         ImGui.SameLine();
         const string more = "Back up and more";
         ImGui.SetCursorPosX(MathF.Max(ImGui.GetCursorPosX(), ImGui.GetContentRegionMax().X - Ui.ButtonWidth(more, FontAwesomeIcon.Wrench)));
-        if (Ui.Button(more, FontAwesomeIcon.Wrench, tooltip: "Back up or restore this setup, in Settings, Help and fixes. Every setting of every part is there too, under Developer tools."))
+        if (Ui.Button(more, FontAwesomeIcon.Wrench, tooltip: "Back up or restore this setup, and every setting of every part: on Help and fixes."))
             plugin.OpenSetupTools(name);
         seen?.Buttons.Add(more);
     }
@@ -701,13 +704,13 @@ internal sealed partial class PartsEditor
         {
             var plugsFull = PlugsFull(setup);
             ImGui.BeginDisabled(!can || plugsFull);
-            if (Ui.Button("It goes into others", FontAwesomeIcon.LongArrowAltRight, tooltip: plugsFull ? Full(PartTemplates.MostOwnPlugs, "added parts like this") : "A strap-on, a tail or a toy. Click where it starts, shift-click where it ends."))
+            if (Ui.Button("It goes into others", Ui.Peg, tooltip: plugsFull ? Full(PartTemplates.MostOwnPlugs, "added parts like this") : "A strap-on, a tail or a toy. Click where it starts, shift-click where it ends."))
                 PickPlug(setup, member!, null);
             ImGui.EndDisabled();
             ImGui.SameLine(0f, 4f * S);
             var socketsFull = (setup.Sockets?.Count ?? 0) >= MaxSockets;
             ImGui.BeginDisabled(!can || socketsFull);
-            if (Ui.Button("Others go into it", FontAwesomeIcon.DotCircle, tooltip: socketsFull ? Full(MaxSockets, "parts like this") : "Click where things go in."))
+            if (Ui.Button("Others go into it", Ui.Ring, tooltip: socketsFull ? Full(MaxSockets, "parts like this") : "Click where things go in."))
                 PickSocket(setup, member!, null);
             ImGui.EndDisabled();
             ImGui.SameLine(0f, 4f * S);
@@ -762,7 +765,7 @@ internal sealed partial class PartsEditor
         }
 
         resetAsked = 0;
-        if (Ui.Button("Reset everything", FontAwesomeIcon.Undo, tooltip: "Everything on Body, Touch and Intimate for this character back to how it comes. You can undo it."))
+        if (Ui.Button("Reset everything", FontAwesomeIcon.Undo, tooltip: "Body, Touch and Intimate for this character back to how they come. You can undo it."))
             resetAsked = now;
         Seen?.Buttons.Add("Reset everything");
     }

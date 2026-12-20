@@ -182,7 +182,7 @@ internal sealed partial class PartsEditor
         Slider("Cling on the way out", plug.MaxStretch, 1f, 2f, "%.2f x", Fresh(plug).MaxStretch, v => plug.MaxStretch = v,
             "How far the chain stretches before it lets go. 1: never.");
         Slider("Tip length", plug.TipLength, 0f, 3f, "%.2f x last segment", Fresh(plug).TipLength, v => plug.TipLength = v,
-            "How far the tip reaches past the last bone. Raise it if the tip pokes through, lower it if it stops short.");
+            "How far the tip reaches past the last bone. Raise it if the tip pokes through.");
 
         if (Ui.Button("Remove this plug", FontAwesomeIcon.Trash))
             remove = true;
@@ -244,7 +244,7 @@ internal sealed partial class PartsEditor
             ImGui.EndCombo();
         }
 
-        Ui.Help("Which way is into the socket. Automatic works for most. The bone axes are for sockets that need an exact direction.");
+        Ui.Help("Which way is into the socket. Automatic works for most; the bone axes give an exact direction.");
 
         if (socket.Kind == SocketKind.Hole)
         {
@@ -253,7 +253,7 @@ internal sealed partial class PartsEditor
         }
 
         SpotField(socket, socket.Offset, v => socket.Offset = v,
-            "Moves the point plugs aim for, in metres along the bone's X, Y and Z. It shows on the body while the mouse is here.");
+            "Moves the point plugs aim for, in metres along the bone's X, Y and Z. Hover to see it on the body.");
 
         DrawReactions(socket, bones);
 
@@ -279,7 +279,7 @@ internal sealed partial class PartsEditor
         BoneField("Forearm", hand.Lower, v => hand.Lower = v, bones, null);
         BoneField("Hand", hand.End, v => hand.End = v, bones, "The hand bone sits at the wrist.");
         BoneField("Palm", hand.Grip, v => hand.Grip = v, bones,
-            "A bone further in, like the middle finger's first. Hands meet halfway between it and the wrist. Empty: at the wrist.");
+            "A bone further in, like the middle finger's first: hands meet halfway to it. Empty: at the wrist.");
 
         if (sceneMember != null && Config.Enabled && hand.Enabled && index < sceneMember.Runtime.Hands.Count && ReferenceEquals(sceneMember.Runtime.Hands[index].Setup, hand))
         {
@@ -303,7 +303,7 @@ internal sealed partial class PartsEditor
         }
 
         SpotField(hand, hand.Offset, v => hand.Offset = v,
-            "Moves where this hand meets the other, in metres along the hand bone's X, Y and Z. It shows on the body while the mouse is here.");
+            "Moves where this hand meets the other, in metres along the hand bone. Hover to see it on the body.");
 
         if (Ui.Button("Remove this hand", FontAwesomeIcon.Trash))
             remove = true;
@@ -407,7 +407,7 @@ internal sealed partial class PartsEditor
 
                 if (ImGui.IsItemDeactivatedAfterEdit())
                     Config.Save();
-                Ui.Help("Where along the depth this bone reacts: 0 is the entrance, 1 fully in. Ranges that follow each other make an effect that travels inward.");
+                Ui.Help("Where along the depth this bone reacts: 0 is the entrance, 1 fully in.");
 
                 ImGui.SetNextItemWidth(200f * S);
                 if (ImGui.BeginCombo("Shape", reaction.Shape == ReactionShape.Ramp ? "grows and stays" : "comes and goes"))
@@ -424,7 +424,7 @@ internal sealed partial class PartsEditor
                     ImGui.EndCombo();
                 }
 
-                Ui.Help("Grows and stays: builds up and remains. Comes and goes: peaks mid-range, for a bulge that moves along.");
+                Ui.Help("Grows and stays: builds up and remains. Comes and goes: a bulge that moves along.");
             }
 
             var girth = reaction.FollowGirth;

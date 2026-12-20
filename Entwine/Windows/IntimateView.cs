@@ -58,7 +58,7 @@ internal sealed class IntimateView
     /// <summary> Who the user is with, by name. </summary>
     public string Partner { get; set; } = string.Empty;
 
-    /// <summary> Who gives, from what is in right now: "You give · Mira receives", "Mira gives · you receive" or "You both give"; empty for none. </summary>
+    /// <summary> Who gives, from what is in right now: "Giver: you · Receiver: Mira", "Giver: Mira · Receiver: you" or "Both: Giver and Receiver"; empty for none. </summary>
     public string RoleLine { get; set; } = string.Empty;
 
     /// <summary> True when the other's screen follows this one: a pair who has the mode too. </summary>
@@ -113,8 +113,11 @@ internal sealed class IntimateView
     /// <summary> <see cref="AutoNote"/> is of a build-up rising right now: it comes before any other line, also a press of a moment ago. </summary>
     public bool AutoRising { get; set; }
 
-    /// <summary> The menu stays where it is and stays open. </summary>
-    public bool Pinned { get; set; }
+    /// <summary> The user's own character stays where it is: walking, turning and jumping do nothing until this is off again. </summary>
+    public bool Stay { get; set; }
+
+    /// <summary> Why the character cannot be kept in place, in a few words; empty while it can. </summary>
+    public string StayNote { get; set; } = string.Empty;
 
     /// <summary> Intimate mode's sounds are on: the speaker in the menu's corner shows it and switches them. </summary>
     public bool Sounds { get; set; } = true;
@@ -200,8 +203,8 @@ internal sealed class IntimateView
     /// <summary> One of the two sockets was pressed: 0 for the vagina, 1 for the anus. </summary>
     public Action<int>? PickSocket { get; set; }
 
-    /// <summary> Pinned or not, as the user just chose. </summary>
-    public Action<bool>? Pin { get; set; }
+    /// <summary> Staying in place or not, as the user just chose. </summary>
+    public Action<bool>? SetStay { get; set; }
 
     /// <summary> Sounds on or off, as the user just chose with the speaker. </summary>
     public Action<bool>? SetSounds { get; set; }

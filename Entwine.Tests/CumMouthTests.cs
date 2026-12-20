@@ -25,6 +25,8 @@ internal static class CumMouthTests
         PushHeard(t);
         OtherPlug(t);
         SpitTilted(t);
+        DroolDrip(t);
+        TipInside(t);
     }
 
     private static string Mm(float metres) => (metres * 1000f).ToString("F1", CultureInfo.InvariantCulture);
@@ -55,7 +57,7 @@ internal static class CumMouthTests
         return expected;
     }
 
-    /// <summary> The splats on her: how many, the highest of them up her face against the lower lip, the lowest within 5 cm of the lip, and the deepest in her. </summary>
+    /// <summary> The splats and strands of drool on her: how many pieces, the highest of them up her face against the lower lip, the lowest within 5 cm of the lip, and the deepest in her. </summary>
     private static (int Count, float Highest, float Lowest, float Deepest) Splats(CumSimTests.Scene scene)
     {
         scene.Look();
@@ -64,7 +66,7 @@ internal static class CumMouthTests
         for (var k = 0; k < scene.Count; k++)
         {
             ref var v = ref scene.Views[k];
-            if (v.Kind != CumKind.Splat || v.Stage != CumPieceStage.Skin || v.Body != Her)
+            if (v.Stage != CumPieceStage.Skin || v.Body != Her || !(v.Kind == CumKind.Splat || v.Drool))
                 continue;
 
             count++;
@@ -99,6 +101,9 @@ internal static class CumMouthTests
         var way = her.DirectionToWorld(Vector3.UnitZ);
         var lip = her.ToWorld(her.LipModel);
         var (strung, fromLip, spilled) = (0, 0, sim.Counts.Gushes);
+
+        // The chin drips from the moment of pulling out, also while the string from the lip still hangs.
+        var dripsOut = sim.Counts.Drips;
         for (var f = 0; f < 150; f++)
         {
             him.Tip += way * (0.08f * Frame);
@@ -127,27 +132,124 @@ internal static class CumMouthTests
         var spill = Splats(scene);
         t.Check($"cum mouth: some spills over the lower lip and runs down the chin ({c.Gushes - spilled} spilled, splats down to {Mm(spill.Lowest)} mm under the lip, none over {Mm(spill.Highest)} mm)",
             c.Gushes - spilled >= 2 && spill.Highest <= corner.Y - lip.Y + 0.004f && spill.Deepest > -0.002f);
+        Streaks(t, scene);
 
         // Then drips off the chin a moment, and is swallowed while closed: drips stop.
         var chin = her.ToWorld(her.ChinModel);
-        var dripsOut = c.Drips;
         var swallowing = sim.Now - 2.5 + CumSim.SwallowAfter;
         while (sim.Now < swallowing)
             scene.Step();
         var fillThen = sim.FillOf(Her, CumSim.Mouth);
-        var dripsThen = sim.Counts.Drips;
-        var half = 0f;
+        var (dripsThen, half) = (0, 0f);
         for (var f = 0; f < 60 * 14; f++)
         {
             scene.Step();
             if (f == 60 * 5)
                 half = sim.FillOf(Her, CumSim.Mouth);
+
+            // The drool on her chin may still drip a moment after she began to swallow.
+            if (f == (int)(60 * (CumSim.DroolDripsFor + 0.5f)))
+                dripsThen = sim.Counts.Drips;
         }
 
         c = sim.Counts;
         t.Check($"cum mouth: after pulling out it drips off the chin a little ({dripsThen - dripsOut} drips from {Mm(chin.Y - lip.Y)} mm under the lip)", dripsThen - dripsOut >= 1);
         t.Check($"cum mouth: then it is swallowed over about 10 s ({fillThen * 100f:F0}% when it began, {half * 100f:F0}% 5 s in, {sim.FillOf(Her, CumSim.Mouth) * 100f:F0}% after; {c.Swallows} swallowed), and drips stop ({c.Drips - dripsThen} more)",
             fillThen > 0.1f && half > fillThen * 0.3f && half < fillThen * 0.7f && sim.FillOf(Her, CumSim.Mouth) == 0f && c.Swallows == 1 && c.Drips == dripsThen);
+    }
+
+    /// <summary> What ran out of her mouth is drool: a smooth strand from each corner of the mouth down the chin, thin, with no row of pieces. </summary>
+    private static void Streaks(T t, CumSimTests.Scene scene)
+    {
+        scene.Look();
+        var (her, lip) = (scene.Her, scene.Her.ToWorld(scene.Her.LipModel));
+        Span<Vector3> corners = [her.ToWorld(her.CornerModel(0)), her.ToWorld(her.CornerModel(1))];
+        Span<int> from = [0, 0];
+        var (strands, points, widest, gap, lowest, beads, last, before) = (0, 0, 0f, 0f, 0f, 0, -1, Vector3.Zero);
+        for (var k = 0; k < scene.Count; k++)
+        {
+            ref var v = ref scene.Views[k];
+            if (v.Kind == CumKind.Splat && v.Stage == CumPieceStage.Skin && v.Body == Her && Vector3.Distance(v.At, lip) < 0.07f)
+                beads++;
+            if (!v.Drool)
+                continue;
+
+            points++;
+            widest = MathF.Max(widest, v.Radius);
+            lowest = MathF.Min(lowest, v.At.Y - lip.Y);
+            if (v.Rope != last)
+            {
+                strands++;
+                for (var c = 0; c < 2; c++)
+                    from[c] += Vector3.Distance(v.At, corners[c]) < 0.008f ? 1 : 0;
+            }
+            else
+            {
+                gap = MathF.Max(gap, Vector3.Distance(v.At, before));
+            }
+
+            (last, before) = (v.Rope, v.At);
+        }
+
+        t.Check($"cum mouth: it is drool, a strand from each corner of the mouth ({strands} strands of {points} points; {from[0]} from one corner and {from[1]} from the other, the longest down to {Mm(lowest)} mm under the lip)",
+            strands is >= 2 and <= 4 && from[0] == 1 && from[1] == 1 && lowest < -0.02f);
+        t.Check($"cum mouth: a strand is thin and smooth, not a row of pieces (at most {Mm(widest * 2.45f)} mm wide lying, its points at most {Mm(gap)} mm apart, {beads} beads on her face)",
+            widest * 2.45f < 0.0055f && gap < 0.0065f && beads <= strands + 2);
+    }
+
+    /// <summary> The top of a drip that hangs by her mouth now, and how far it is from the nearest bead on her face; false while none hangs. </summary>
+    private static bool Hanging(CumSimTests.Scene scene, out Vector3 top, out float fromBead)
+    {
+        scene.Look();
+        (top, fromBead) = (default, float.MaxValue);
+        var found = false;
+        for (var k = 0; k < scene.Count && !found; k++)
+        {
+            ref var v = ref scene.Views[k];
+            if (v.Kind == CumKind.Tube && v.Stage == CumPieceStage.Held && !v.Shot && !v.Drool && v.Point == 0)
+                (top, found) = (v.At, true);
+        }
+
+        for (var k = 0; k < scene.Count && found; k++)
+        {
+            ref var v = ref scene.Views[k];
+            if (v.Kind == CumKind.Splat && v.Stage == CumPieceStage.Skin && v.Body == Her)
+                fromBead = MathF.Min(fromBead, Vector3.Distance(v.At, top));
+        }
+
+        return found;
+    }
+
+    /// <summary> Held in and leaking, the drip hangs from the end of a strand of drool, not from a place of its own. </summary>
+    private static void DroolDrip(T t)
+    {
+        using var scene = Make();
+        Fill(scene, 700);
+        var (top, fromBead, after) = (Vector3.Zero, float.MaxValue, -1);
+        for (var f = 0; f < 60 * 25 && after < 0; f++)
+        {
+            scene.Step();
+            if (f % 6 == 0 && Hanging(scene, out top, out fromBead))
+                after = f;
+        }
+
+        var lip = scene.Her.ToWorld(scene.Her.LipModel);
+        t.Check($"cum mouth: the drip hangs from the end of the drool ({(after < 0 ? "none hung" : $"after {after / 60f:F1} s, {Mm(fromBead)} mm from its bead, {Mm(top.Y - lip.Y)} mm under the lip")})",
+            after >= 0 && fromBead < 0.002f && top.Y < lip.Y - 0.01f);
+    }
+
+    /// <summary> A tip that still drips from a shot outside stops dripping once it is told to be inside an opening. </summary>
+    private static void TipInside(T t)
+    {
+        using var scene = Make();
+        var (sim, him) = (scene.Sim, scene.Him);
+        sim.Shoot(Him, him.Tip, him.TipWay, 0.3f, 12);
+        scene.Step(30);
+        var before = Hanging(scene, out _, out _);
+        sim.StopTipDrip(Him);
+        scene.Step();
+        var after = Hanging(scene, out _, out _);
+        t.Check($"cum mouth: a tip that dripped stops once it is in an opening ({(before ? "dripping" : "no drip")} before, {(after ? "still dripping" : "none")} after)", before && !after);
     }
 
     private static void Spit(T t)

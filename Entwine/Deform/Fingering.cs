@@ -8,8 +8,8 @@ internal sealed partial class ActRun
     /// <summary> How far from rubbing in front (0) to two fingers all the way in (1) a hand held between the legs is, eased. </summary>
     public float FingerIn, FingerInVelocity;
 
-    /// <summary> How long its fingers have played there, in seconds: what their own small moves go by. </summary>
-    public float FingerClock;
+    /// <summary> How long its fingers have played there, in seconds: what their own small moves go by; and how fast the two curl in it just now, as metres a second at their tips. </summary>
+    public float FingerClock, FingerCurls;
 
     /// <summary> How steep its arm comes down to there, in degrees against the line from the clitoris to the vagina, eased; below zero until it is known. </summary>
     public float FingerSteep = -1f, FingerSteepVelocity;
@@ -97,14 +97,15 @@ internal sealed partial class LinkEngine
     /// <summary> How far the four fingers close on the body there, as a share of <see cref="HandShape.BodyGrip"/>: while rubbing, and with two fingers in, when they close as far as the hand lies steep, within these. </summary>
     private const float FingerGripRub = 0.3f, FingerGripInLeast = 0.25f, FingerGripInMost = 0.8f;
 
-    /// <summary> The fingertips' own small moves: the rub's circle in metres and turns a second, and how much of their depth the fingers come back out by, how many times a second. </summary>
-    private const float RubRound = 0.004f, RubHertz = 2.2f, InPulse = 0.22f, InHertz = 1.5f;
+    /// <summary> The fingers' own moves once they are in (see <see cref="FingerFlow"/>): how much more and less the two curl, as a share; how much of their depth the hand
+    /// draws back by with it; how far it rocks, in degrees; and how much further off the skin the rubbing tips lift as they press less, as a share of a pad. </summary>
+    private const float FingerCurlBy = 0.1f, InPulse = 0.08f, FingerRock = 1.5f, RubLift = 0.25f;
 
     /// <summary> How fast the two fingers curl in and straighten, in shares a second. </summary>
     private const float TwoInRate = 6f;
 
-    /// <summary> How near where they are meant to be the fingertips have to get for the body to feel them, and how far beside the way in they may be and still count as in, in metres. </summary>
-    private const float FingerReach = 0.02f, FingerAside = 0.02f;
+    /// <summary> How near where they are meant to be the fingertips have to get for the body to feel them, and how far beside the way in they may be and still count as in, in metres; fingers that are in, that many times as far. </summary>
+    private const float FingerReach = 0.02f, FingerAside = 0.02f, FingerAsideKeeps = 2f;
 
     /// <summary> How far the hand is moved on at the most to bring its fingertips where they are meant to be, in metres, and how quickly, a second. </summary>
     private const float FingerFixMost = 0.03f, FingerFixRate = 5f;
@@ -232,6 +233,9 @@ internal sealed partial class LinkEngine
         act.FingerSteep = act.FingerSteep < 0f || !float.IsFinite(act.FingerSteep) ? Math.Clamp(arm, 0f, 180f) : DeformMath.Ease(act.FingerSteep, Math.Clamp(arm, 0f, 180f), ref act.FingerSteepVelocity, dt, 0.3f);
         var steepRub = Math.Clamp(act.FingerSteep + FingerLieRubMore, FingerLieRubLeast, FingerLieRubMost);
         var steepIn = Math.Clamp(act.FingerSteep, FingerLieInLeast, FingerLieInMost);
+        var move = FingerFlow.At(act.FingerClock, act.Serial, StrokeFlow.SlowerBy(act.Feel));
+        var deep = Math.Clamp((u - 0.5f) / 0.5f, 0f, 1f);
+        var deepOn = DeformMath.SmoothStep(0f, 0.3f, deep);
 
         var two = DeformMath.SmoothStep(0.3f, 0.8f, u);
         var (closes, curls) = (0f, 0f);
@@ -244,22 +248,22 @@ internal sealed partial class LinkEngine
 
         var gripIn = closes > 1f ? Math.Clamp(steepIn / closes, FingerGripInLeast, FingerGripInMost) : FingerGripInLeast;
         var more = curls > 1f ? Math.Clamp((steepIn + FingerEnds - closes * gripIn) / curls, TwoInLeast, TwoInMost) : 1f;
-        (hand.TwoInAsked, hand.TwoInStep) = (two * more, stepCount);
+        var curling = 1f + FingerCurlBy * (2f * move.Curl - 1f) * deepOn;
+        (hand.TwoInAsked, hand.TwoInStep) = (two * more * curling, stepCount);
+        act.FingerCurls = move.CurlSpeed * FingerCurlBy * most * deepOn;
         var twoShown = TwoInNext(hand, dt);
         var gripAsked = FingerGripRub + (gripIn - FingerGripRub) * two;
         var grip = hand.FingerStep >= stepCount - 1 && hand.FingerProfile is { } was ? hand.FingerGrip * was[1] / HandShape.BodyGrip[1] : gripAsked;
 
         var pad = HandGrip.PadShare * hand.PalmLength;
         var side = Vector3.Cross(back, into);
-        var turn = 2f * MathF.PI * act.FingerClock;
         var rub = 1f - DeformMath.SmoothStep(0.15f, 0.4f, u);
         var slide = DeformMath.SmoothStep(0.25f, 0.55f, u);
-        var deep = Math.Clamp((u - 0.5f) / 0.5f, 0f, 1f);
-        var depth = most * deep * (1f - InPulse * (0.5f - 0.5f * MathF.Cos(turn * InHertz)) * DeformMath.SmoothStep(0f, 0.3f, deep));
-        var tip = Vector3.Lerp(clit - into * pad, open - into * (0.5f * pad), slide) + into * depth
-                  + (back * MathF.Cos(turn * RubHertz) + side * MathF.Sin(turn * RubHertz)) * (RubRound * rub);
+        var depth = most * deep * (1f - InPulse * move.Draw * deepOn);
+        var tip = Vector3.Lerp(clit - into * (pad * (1f + RubLift * (1f - move.Press) * rub)), open - into * (0.5f * pad), slide) + into * depth
+                  + (back * move.Rub.X + side * move.Rub.Y) * rub;
 
-        var steep = (steepRub + (steepIn - steepRub) * DeformMath.SmoothStep(0.3f, 0.9f, u)) * DeformMath.RadiansPerDegree;
+        var steep = (steepRub + (steepIn - steepRub) * DeformMath.SmoothStep(0.3f, 0.9f, u) + FingerRock * move.Rock * deepOn) * DeformMath.RadiansPerDegree;
         var (sin, cos) = MathF.SinCos(steep);
         var fingers = back * cos - into * sin;
         var palm = back * sin + into * cos;
@@ -283,16 +287,22 @@ internal sealed partial class LinkEngine
         var acrossNow = Vector3.Cross(palmNow, fingersNow);
         var gripNow = wrist.Pos + Vector3.Transform(hand.GripInHand, wrist.Rot);
 
-        var reach = middle.Base + FingerBent(middle, grip, twoShown) - gripNow;
+        // The hand is put by the two fingers as they lie without their own curling, so that curling moves their tips inside and not the hand.
+        var steady = twoShown / curling;
+        var reach = middle.Base + FingerBent(middle, grip, steady) - gripNow;
+        var curled = FingerBent(middle, grip, twoShown) - FingerBent(middle, grip, steady);
         if (ring.Joints > 0)
-            reach = 0.5f * (reach + ring.Base + FingerBent(ring, grip, twoShown) - gripNow);
+        {
+            reach = 0.5f * (reach + ring.Base + FingerBent(ring, grip, steady) - gripNow);
+            curled = 0.5f * (curled + FingerBent(ring, grip, twoShown) - FingerBent(ring, grip, steady));
+        }
 
-        var fromGrip = (fingers * Vector3.Dot(reach, fingersNow) + palm * Vector3.Dot(reach, palmNow) + across * Vector3.Dot(reach, acrossNow)) * metres;
-        var at = tip - fromGrip + theirs.DirectionToWorld(act.FingerFix) * theirs.WorldPerModel;
+        Vector3 OnBody(Vector3 inHand) => (fingers * Vector3.Dot(inHand, fingersNow) + palm * Vector3.Dot(inHand, palmNow) + across * Vector3.Dot(inHand, acrossNow)) * metres;
+        var at = tip - OnBody(reach) + theirs.DirectionToWorld(act.FingerFix) * theirs.WorldPerModel;
         if (!float.IsFinite(at.X + at.Y + at.Z))
             return false;
 
-        play = new FingerPlay(at, palm, fingers, tip, most, gripAsked);
+        play = new FingerPlay(at, palm, fingers, tip + OnBody(curled), most, gripAsked);
         return true;
     }
 
@@ -342,12 +352,13 @@ internal sealed partial class LinkEngine
             || !FingerFrame(socket, theirs, out _, out var open, out var into, out _))
             return;
 
-        var who = $"{hand.Owner.Label} \"{hand.Setup.Name}\"";
-        var where = $"{target.Label} \"{socket.Setup.Name}\"";
+        // Only made where a note is said: that is once each, not every frame.
+        string Who() => $"{hand.Owner.Label} \"{hand.Setup.Name}\"";
+        string Where() => $"{target.Label} \"{socket.Setup.Name}\"";
         if (!act.FingerSaid)
         {
             act.FingerSaid = true;
-            Note?.Invoke($"{who} plays at {where} with two fingers: it rubs in front where it is held high up, and the fingers go in as it is held lower down (held {act.FingerHeld * 100f:F1} cm above the clitoris now; all the way in from {(FingerInSpan - FingerRubFrom) * 100f:F1} cm below it)");
+            Note?.Invoke($"{Who()} plays at {Where()} with two fingers: it rubs in front where it is held high up, and the fingers go in as it is held lower down (held {act.FingerHeld * 100f:F1} cm above the clitoris now; all the way in from {(FingerInSpan - FingerRubFrom) * 100f:F1} cm below it)");
         }
 
         var miss = tip - play.Tip;
@@ -370,7 +381,8 @@ internal sealed partial class LinkEngine
 
         var depth = Vector3.Dot(tip - open, into);
         var beside = (tip - open - into * depth).Length();
-        var inside = depth > 0f && beside < FingerAside;
+        // Fingers that are in stay in while they curl along the wall: they are out once they are well beside the way in, or back out of it.
+        var inside = depth > 0f && beside < (act.FingerInSaid ? FingerAside * FingerAsideKeeps : FingerAside);
         var was = act.FingerDepth;
         act.FingerDepth = inside ? depth : 0f;
 
@@ -386,7 +398,7 @@ internal sealed partial class LinkEngine
         else if (act.FingerShortFor > 1f && !act.FingerShortSaid)
         {
             act.FingerShortSaid = true;
-            Note?.Invoke($"{who} does not get its fingers to {where}: {act.FingerMiss * 100f:F1} cm short, so the body does not feel them");
+            Note?.Invoke($"{Who()} does not get its fingers to {Where()}: {act.FingerMiss * 100f:F1} cm short, so the body does not feel them");
         }
 
         if (!inside || !reaches)
@@ -394,21 +406,21 @@ internal sealed partial class LinkEngine
             if (act.FingerInSaid && was > 0f && !inside)
             {
                 act.FingerInSaid = false;
-                Note?.Invoke($"{who}: the fingers are out of {where} again");
+                Note?.Invoke($"{Who()}: the fingers are out of {Where()} again");
             }
 
             return;
         }
 
         var e = socket.Enter;
-        var moved = e.FingerStep >= stepCount - 1 && dt > 0f ? MathF.Abs(depth - e.FingerDepth) / dt : 0f;
+        var moved = e.FingerStep >= stepCount - 1 && dt > 0f ? MathF.Abs(depth - e.FingerDepth) / dt + act.FingerCurls : 0f;
         e.FingerMotion = e.FingerStep >= stepCount - 1 ? e.FingerMotion + (moved - e.FingerMotion) * (1f - MathF.Exp(-dt / 0.25f)) : 0f;
         (e.FingerDepth, e.FingerFull, e.FingerStrength, e.FingerHalf) = (depth, Math.Clamp(depth / play.Most, 0f, 1f), Math.Clamp(hand.Weight, 0f, 1f), half);
         (e.FingerBaseModel, e.FingerStep) = (theirs.ToModel(hand.ShownGripWorld), stepCount);
         if (!act.FingerInSaid)
         {
             act.FingerInSaid = true;
-            Note?.Invoke($"{who}: two fingers go into {where}, {2f * half * 100f:F1} cm across together, held {-act.FingerHeld * 100f:F1} cm below the clitoris; it opens for them as for a thin plug");
+            Note?.Invoke($"{Who()}: two fingers go into {Where()}, {2f * half * 100f:F1} cm across together, held {-act.FingerHeld * 100f:F1} cm below the clitoris; it opens for them as for a thin plug");
         }
     }
 

@@ -9,10 +9,10 @@ Website: https://entwine.kyuwu.com · Discord: https://discord.gg/aSdR25rjAg
 
 - **Holding hands**: hands that come close take hold, and let go when you drift apart. Three or four can close a
   ring, and walking hand in hand holds through turns.
-- **Hugs**: stand close, face to face, and you hug. Both of you switch it on.
+- **Hugs and kisses**: stand close, face to face, and you hug. Closer still, and you kiss. Both of you switch it on.
 - **Touch**: a free hand rests on a shoulder, a waist or a head. Everyone picks where others may touch them.
-- **Placed hands**: drag one of your hands onto someone. It stays while you're close.
-- **Pet and hold** (switch it on first): hold Alt and click someone to pet them. Keep the button down to hold.
+- **Holds that stay**: let go of a hold and the hand or foot stays where it was, on someone or on yourself.
+- **Pet and hold**: hold Alt and click someone to pet them. Keep the button down to hold.
 - **Companions**: characters of your own that follow you, hold hands and hug. Your pairs see them too.
 - **Pairing**: pair with a friend, or with people Lightless, Snowcloak or PlayerSync syncs you with. Your plugins
   then share the parts you each chose.
@@ -39,9 +39,9 @@ memory on your screen. No game files or mods are changed.
 ## Use
 
 1. `/entwine` opens the window. A short guide opens the first time; `/entwine guide` brings it back.
-2. On **My character**, switch on what your character has. Only here to hold hands? Press **Hands only**.
-3. Turn Entwine on with the switch at the top.
-4. The **Touch** tab has everything hands do, and where others may touch you.
+2. Turn Entwine on with the switch at the top.
+3. The **Touch** tab has everything hands do, and where others may touch you.
+4. **Body** has jiggle, faces and animation speed.
 5. To pair, turn on pairing in **Settings > Pairs**, right-click a friend and pick **Send Entwine Pair Request**.
 
 `/entwine sync` and `/entwine lineup` work on the one you're with, else the nearest within 3 m.
@@ -52,8 +52,7 @@ memory on your screen. No game files or mods are changed.
 
 Adult content is for players 18 and over, and off until you switch it on in **Settings > General**. While it is
 off, nothing adult is shown, done or sent to pairs. A body drawn as a Lalafell never takes part. The ready-made
-parts need the IVCS skeleton. Intimate mode has its own switch on the Touch tab, and **Settings > Intimate** can
-keep it to your own screen.
+parts need the IVCS skeleton. Intimate mode has its own switch on the **Intimate** tab.
 
 ## What it sends
 

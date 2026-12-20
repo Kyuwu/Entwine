@@ -1,6 +1,122 @@
 {
   "versions": [
     {
+      "number": "1.7.0.0",
+      "date": "December 20th 2026",
+      "tagline": "Kisses, squirt, touch that feels alive",
+      "safeTagline": "Kisses and touch that feels alive",
+      "sections": [
+        {
+          "title": "The Touch tab, made new",
+          "items": [
+            "How I touch is tiles now: what your hands do when someone is close, and what the mouse does. One click each, and the tile says what it does right now.",
+            "The switch in its title turns all of touch off at once: hands, hugs and kisses.",
+            "Hands, Feet and Auto are one joined bar, and so is How it feels: you pick one.",
+            "How close others may get is smaller, like the cards above it.",
+            "Hover texts are short now, on every tab and in the settings."
+          ]
+        },
+        {
+          "title": "Kiss",
+          "items": [
+            "Kiss is new, under When someone is close. Stand closer than for a hug, face to face: you lean in, shut your eyes and kiss. Step back to end it.",
+            "Both of you need it on. It is off to begin with.",
+            "With Hug on too, you kiss in the hug. Without it, the back leans in so the neck does not crane.",
+            "Ears fold back and twitch and a tail wags, for a kiss and a hug.",
+            "Your pairs see it too, once they have this version."
+          ]
+        },
+        {
+          "title": "Holds that stay",
+          "items": [
+            "Holds stay, on the Touch tab: a hold stays where you let go, hand or foot, on someone or on yourself. Hold again to move it.",
+            "Shift, held as you let go, does it the other way for that one hold. Pick another key under Settings, Keys.",
+            "Beside the hand, a few words say what letting go will do.",
+            "The card lists every hold that stays, with a cross that takes it off. Also /entwine stay and /entwine lift.",
+            "It takes the place of Place hands for your own hands. Companions still place theirs by dragging, anywhere on a place now.",
+            "Holds that stay are kept when you hide the game's interface."
+          ]
+        },
+        {
+          "title": "Hands that move like hands",
+          "items": [
+            "Fingers never bend backwards any more: a finger is straight or curled. Where the skin rises under a hand, the wrist bends back instead.",
+            "A hand round a shaft keeps its thumb where a thumb goes: it leans over the top instead of sticking out, and it no longer twitches.",
+            "Every touch goes by the real skin now, not only pets and holds: resting hands, the hands of a hug, and chests that meet in one, whatever shape or clothes.",
+            "Real skin is on for everyone. Legacy touch, under More on the Touch tab, brings the old way back if the new one gives you trouble.",
+            "Lean over, on the Touch tab: you lean to reach a place further than your arm goes. The whole back bends, softly, and the head stays up.",
+            "How it feels: Gentle, Natural or Firm. It sets how long a stroke takes and how close the hand holds. Also /entwine feel."
+          ]
+        },
+        {
+          "title": "Stroking",
+          "adult": true,
+          "items": [
+            "A pet on a penis is three strokes and a glide off, each a little different, and the hand lands already moving. Longer stroking changes pace by itself.",
+            "Each finger closes round the shaft in its own shape, and the thumb goes over the top.",
+            "The penis gives a little with the hand.",
+            "Keeps going, on the Touch tab: stroke, then keep the mouse still, and the hand strokes on in your rhythm. Move again to take over. Also /entwine keeps.",
+            "With Holds stay it strokes on after you let go, until you take the hand off.",
+            "Fingering: the rub drifts and changes, and fingers that are in curl and let go instead of pumping."
+          ]
+        },
+        {
+          "title": "Squirt",
+          "adult": true,
+          "items": [
+            "Squirt is new. Cum from, on the Cum card, picks Penis or Pussy. A body with only one of the two comes from that one.",
+            "A strong pulse is a stream that breaks into spray, a weak one a few drops. It runs down skin, drips for a while after, and leaves a puddle under you.",
+            "It comes at the climax, in small spurts on the way there, and with Cum on the menu, its key or /entwine cum.",
+            "It has its own colour, amount, reach, see-through and how long it stays.",
+            "Your pairs see it, once they have this version."
+          ]
+        },
+        {
+          "title": "Cum from a mouth",
+          "adult": true,
+          "items": [
+            "Cum from a mouth runs as thin drool: from a corner of the lips down the chin, and it drips from the jaw.",
+            "A shallow stroke in a mouth no longer shoots out of the neck."
+          ]
+        },
+        {
+          "title": "Intimate mode",
+          "adult": true,
+          "items": [
+            "Stay in place: the lock on the menu, where the pin was. Walking, turning and jumping do nothing, so you don't leave the animation by accident. It holds keys, both mouse buttons and a gamepad stick.",
+            "You are never really locked: keep trying to move and you are free again. It also ends with the round, in a fight, a cutscene or a new zone.",
+            "Giver and Receiver have icons of their own: a peg and a ring.",
+            "Body reacts: no more arched back, tilted head, pointed feet or curled toes. The hips, the thighs, the shiver, ears and tail are left.",
+            "Ears and a tail react here too, quicker at the climax.",
+            "Intimate mode no longer starts for a penis that is not out. A top that stands off the belly was taken for one."
+          ]
+        },
+        {
+          "title": "Settings",
+          "items": [
+            "Search, at the top right of the settings: it finds things in the settings and in the main window. A click takes you there and marks the spot.",
+            "A main window tab you switch off becomes a page of the settings, in the list on the left. Switch it on and it is a tab again.",
+            "Pairs come eight to a page, nearby ones first, with a box to find one by name or world.",
+            "A settings page no longer snaps back while you scroll.",
+            "A Discord button at the bottom left, where the Entwine on switch was."
+          ]
+        },
+        {
+          "title": "Companions",
+          "items": [
+            "A chip after Following says what your pairs see: look synced, or vanilla synced.",
+            "Sync plugins send only one collection to others: yours. Use the look Me, as I look now for pairs to see a companion as you do."
+          ]
+        },
+        {
+          "title": "Guide",
+          "items": [
+            "The guide shows the new things: the kiss, holds that stay, the search and tabs as pages."
+          ]
+        }
+      ]
+    },
+    {
       "number": "1.6.4.0",
       "date": "December 19th 2026",
       "tagline": "Add someone is back",

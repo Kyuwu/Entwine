@@ -25,6 +25,9 @@ internal static class GuideMarks
     /// <summary> Asks the window that draws this name to scroll to it, over its next few frames. </summary>
     public static void ScrollTo(string key) => (scrollTo, scrollFrames) = (key, 10);
 
+    /// <summary> Drops a scroll nobody took: left standing it would move a page much later, by itself. </summary>
+    public static void ForgetScroll() => scrollTo = null;
+
     /// <summary> True for a few frames after the guide asked for this name to be brought into view: the window scrolls to where it is about to draw it. </summary>
     public static bool TakeScroll(string key)
     {
@@ -174,7 +177,7 @@ internal sealed class GuideWindow : Window
         steps =
         [
             new(Chapter.Core, FontAwesomeIcon.Heart, "Welcome to Entwine",
-                () => "Characters that really touch: hands that hold, hugs, and companions of your own. Here is how to hold a friend's hand. About five minutes.",
+                () => "Characters that really touch: hands that hold, hugs, kisses, and companions of your own. Here is how to hold a friend's hand. About five minutes.",
                 [], null, null,
                 "It all runs on your computer. Nothing is sent until you turn on pairing."),
 
@@ -188,7 +191,7 @@ internal sealed class GuideWindow : Window
                 "What you share is locked: only you two can read it."),
 
             new(Chapter.Core, FontAwesomeIcon.HandHoldingHeart, "Hold hands and hug",
-                () => "Once paired, stand close: you both show up on Overview by yourselves. Hands that come close take hold. Face each other for a hug.",
+                () => "Once paired, stand close: you both show up on Overview by yourselves. Hands that come close take hold. Face each other for a hug. With Kiss on, on the Touch tab, you kiss when you stand closer still.",
                 ["overview-hold", "overview-hug"], () => showMain(MainWindow.Tab.Overview), HoldChecks,
                 "Their card says what is going on, and why when something does not."),
 
@@ -197,8 +200,8 @@ internal sealed class GuideWindow : Window
                 ["touch-keepon", "touch-acts"], ShowTouch, PetChecks,
                 "Only where the other person allows it. You pick yours under How close others may get, from Nobody to everywhere."),
 
-            new(Chapter.More, FontAwesomeIcon.HandPointer, "Place a hand",
-                () => "Press Place hands at the top of the Touch tab, then drag a pink handle onto a blue ring on someone. The hand stays there until you lift it. Your companions' hands show as purple handles.",
+            new(Chapter.More, FontAwesomeIcon.Thumbtack, "A hold that stays",
+                () => "Switch on Holds stay on the Touch tab, then hold someone with the mouse: your hand, or your foot, stays when you let go, until you take it off. Its key, held as you let go, does it for one hold. It works on yourself too.",
                 ["touch-place"], ShowTouch, PlacedChecks),
 
             new(Chapter.More, FontAwesomeIcon.Crosshairs, "Sync and Line up",
@@ -212,9 +215,9 @@ internal sealed class GuideWindow : Window
                 "Your pairs see your companions. They work in GPose too."),
 
             new(Chapter.More, FontAwesomeIcon.Bars, "Make it yours",
-                () => "Body sets how your character jiggles, the face it keeps and how fast its emotes play. Settings, General, Main window tabs picks the tabs.",
+                () => "Body sets how your character jiggles, the face it keeps and how fast its emotes play. Settings, General, Main window tabs picks the tabs: one you switch off is a page of the settings instead.",
                 ["mine-body"], ShowBody, null,
-                "Settings, Keys has every key Entwine uses."),
+                "Looking for something? The search box in the settings shows where it is. Settings, Keys has every key Entwine uses."),
 
             new(Chapter.Adult, FontAwesomeIcon.PepperHot, "Adult content",
                 AdultText,
@@ -229,8 +232,9 @@ internal sealed class GuideWindow : Window
 
             new(Chapter.Adult, FontAwesomeIcon.Fire, "The intimate menu",
                 () => "It opens by itself once something goes in. Slower and Faster set the pace for you both. Climax brings you there together. "
-                      + "Into picks where, when there is a choice. The arrows make the menu one slim strip. The cross ends the round; it asks once first.",
-                ["intimate-mode", "menu-climax", "menu-into", "menu-end"], ShowMenu, MenuChecks,
+                      + "Into picks where, when there is a choice. The lock keeps you in place, so a key does not walk you out of it. "
+                      + "The arrows make the menu one slim strip. The cross ends the round; it asks once first.",
+                ["intimate-mode", "menu-climax", "menu-into", "menu-stay", "menu-end"], ShowMenu, MenuChecks,
                 "Your pair shares the pace and the climax. Want to see cum? Switch it on in its card on the Intimate tab. It needs Penumbra."),
         ];
 
@@ -305,6 +309,7 @@ internal sealed class GuideWindow : Window
     {
         step = Math.Clamp(index, 0, Count - 1);
         shownAt = Environment.TickCount64;
+        GuideMarks.ForgetScroll();
         steps[step].Go?.Invoke();
 
         BringToFront();
@@ -312,7 +317,11 @@ internal sealed class GuideWindow : Window
 
     public override void OnOpen() => GuideMarks.Active = true;
 
-    public override void OnClose() => GuideMarks.Active = false;
+    public override void OnClose()
+    {
+        GuideMarks.Active = false;
+        GuideMarks.ForgetScroll();
+    }
 
     public override void PreDraw()
     {
@@ -598,7 +607,8 @@ internal sealed class GuideWindow : Window
     }
 
     /// <summary> A glowing outline around what a step is about, with the step's number at its corner. </summary>
-    private static void Highlight(Vector2 min, Vector2 max, int number, long now)
+    /// <summary> The marker's pulsing line around a place, over every window; the settings' search points with it too. Gives back how far out it lies. </summary>
+    internal static float Outline(Vector2 min, Vector2 max, long now)
     {
         var list = ImGui.GetForegroundDrawList();
         var pulse = 0.5f + 0.5f * MathF.Sin(now / 1000f * 3.2f);
@@ -614,6 +624,13 @@ internal sealed class GuideWindow : Window
         }
 
         list.AddRect(min - new Vector2(pad, pad), max + new Vector2(pad, pad), Theme.U32(colour, 0.95f), rounding, ImDrawFlags.None, 2.2f * S);
+        return pad;
+    }
+
+    private static void Highlight(Vector2 min, Vector2 max, int number, long now)
+    {
+        var list = ImGui.GetForegroundDrawList();
+        var pad = Outline(min, max, now);
 
         var badge = min - new Vector2(pad, pad);
         var radius = 9.5f * S;
@@ -735,7 +752,10 @@ internal sealed class GuideWindow : Window
     private Check[] PlacedChecks()
     {
         var setup = Mine();
-        var placed = new Check(string.Empty, "No hand placed yet", false);
+        var placed = new Check(string.Empty, "No hand stays yet", false);
+        if (plugin.Acts.Kept.Count > 0)
+            return One(new(ActInput.KeptWords(plugin.Acts.Kept[0]), string.Empty, true));
+
         foreach (var hand in setup?.Hands ?? [])
         {
             if (hand.PinTo.Length > 0 && (!hand.PinAdult || Config.AdultContent))

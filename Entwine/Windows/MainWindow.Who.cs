@@ -9,8 +9,26 @@ namespace Entwine.Windows;
 /// <summary> The Editing bar at the top of Body, Touch and Intimate while they show someone else: a companion, or a character set up by hand. Edit on their card opens it; Done goes back to the user's own. </summary>
 internal sealed partial class MainWindow
 {
-    /// <summary> The other character the three tabs show; empty for the user's own. </summary>
-    private string editing = string.Empty;
+    /// <summary> The other character the three tabs show; empty for the user's own. One name for both windows, as the three can be spread over them. </summary>
+    private string editing
+    {
+        get => plugin.EditingWho;
+        set => (plugin.EditingWho, editingHere) = (value, value);
+    }
+
+    // The name this window last drew for: when the other window changed it, this one starts its editor afresh.
+    private string editingHere = string.Empty;
+
+    /// <summary> Takes over a change of who is edited that the other window made. </summary>
+    private void FollowEditing()
+    {
+        if (editingHere == plugin.EditingWho)
+            return;
+
+        editingHere = plugin.EditingWho;
+        forgetAsked = null;
+        parts.Reset();
+    }
 
     private string? forgetAsked;
     private long forgetAskedAt;
@@ -60,7 +78,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary> Back to the user's own setup. </summary>
-    private void StopEditing()
+    internal void StopEditing()
     {
         if (editing.Length == 0)
             return;
@@ -128,6 +146,8 @@ internal sealed partial class MainWindow
         if (!ReferenceEquals(editingTitleFor, editing))
             (editingTitleFor, editingTitle) = (editing, EditingTitle(editing, Config.IsCompanion(editing)));
 
+        // Known before the bar: scrolled out of view it draws nothing, and what is under it must not come and go with it.
+        theirOwn = plugin.Deformer.Find(editing)?.Source == SetupSource.Pair;
         if (Ui.BeginCard("who", Theme.Lilac))
         {
             var right = ImGui.GetContentRegionMax().X;

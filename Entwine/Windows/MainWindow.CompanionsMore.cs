@@ -51,7 +51,7 @@ internal sealed partial class MainWindow
             var scale = Theme.Scale;
             var frame = ImGui.GetFrameHeight();
             var width = Ui.RowControl - frame - 4f * scale;
-            Ui.BeginRow("File", "A look a friend saved for you: an MCDF file from Lightless. Its mods, glamour and body go on this companion only.", Ui.RowControl);
+            Ui.BeginRow("File", "An MCDF file a friend saved for you. Its mods, glamour and body go on this companion only.", Ui.RowControl);
             if (!lookFileTyping)
             {
                 ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.FrameBg));

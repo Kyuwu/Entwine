@@ -268,12 +268,12 @@ internal sealed partial class PartsEditor
         }
 
         Ui.CardTitle(FontAwesomeIcon.Fire, mine ? "My body" : "Intimate", mine
-            ? "What your body does by itself while something is in it. Seen the same by pairs who have adult content on."
-            : "What this body does by itself while something is in it. Seen the same by pairs who have adult content on.");
+            ? "What your body does by itself while something is in it. Pairs with adult content on see it too."
+            : "What this body does by itself while something is in it. Pairs with adult content on see it too.");
         Ui.RowLine();
 
         Ui.Section("Reactions");
-        var reacts = LevelRow("react", "Body reacts", "Back arches, head tilts, toes curl. 0 is off.",
+        var reacts = LevelRow("react", "Body reacts", "Hips tilt to meet what is in; ears twitch and a tail wags, for a kiss and a hug too. 0 is off.",
             setup.Reacts, setup.ReactStrength, CharacterSetup.MaxReactStrength);
         if (reacts is { } r)
             (setup.Reacts, setup.ReactStrength) = (r > 0f, r > 0f ? r : setup.ReactStrength);
@@ -326,7 +326,7 @@ internal sealed partial class PartsEditor
         {
             ImGui.PushID("opening");
             var wide = fitting[0].FitWidth * 100f;
-            if (Ui.SliderRow("How wide", "How wide a vagina or anus opens. 100 % is just as wide as what is in. Less is tighter, more is looser.", ref wide,
+            if (Ui.SliderRow("How wide", "How wide a vagina or anus opens. 100 %: as wide as what is in.", ref wide,
                     CharacterSetup.MinFitWidth * 100f, CharacterSetup.MaxFitWidth * 100f, "%.0f %%", 100f, out var settled))
                 fitting.ForEach(s => s.FitWidth = Math.Clamp(wide / 100f, CharacterSetup.MinFitWidth, CharacterSetup.MaxFitWidth));
             if (settled)
@@ -374,7 +374,7 @@ internal sealed partial class PartsEditor
                 ImGui.Indent(Under);
                 ImGui.BeginDisabled(!spread);
                 var fits = fitting.TrueForAll(s => s.OpenToFit);
-                if (Ui.SwitchRow("As wide as what is in", "A vagina or anus spreads as wide as the penis or toy in it is thick. Off, it opens a set amount.", ref fits))
+                if (Ui.SwitchRow("As wide as what is in", "An opening spreads as wide as what is in it. Off: a set amount.", ref fits))
                 {
                     fitting.ForEach(s => s.OpenToFit = fits);
                     Config.Save();
@@ -410,7 +410,7 @@ internal sealed partial class PartsEditor
     /// <summary> How much the user's own body shows of the climax of intimate mode; its face at the climax is on the Face card. </summary>
     private void DrawClimaxRows(CharacterSetup setup)
     {
-        var climax = LevelRow("climax", "My climax", "How much your body shows of the climax: a plug pumps, an entered body trembles and opens. 0 is off: it only keeps the pace.",
+        var climax = LevelRow("climax", "My climax", "How much your body shows of the climax. 0: it only keeps the pace.",
             setup.Climax, setup.ClimaxStrength, CharacterSetup.MaxClimaxStrength);
         if (climax is { } c)
             (setup.Climax, setup.ClimaxStrength) = (c > 0f, c > 0f ? c : setup.ClimaxStrength);

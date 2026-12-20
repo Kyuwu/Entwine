@@ -302,7 +302,7 @@ internal sealed class ToolsPanel
         var sceneFile = plugin.Deformer.SceneFile;
         ImGui.BeginDisabled(sceneFile.Busy || !Config.Enabled || FileLog.Path.Length == 0);
         if (Ui.Button("Save this scene", FontAwesomeIcon.Save,
-                tooltip: "Five seconds after the click, saves four seconds of the scene to a folder on this computer: where every bone of the bodies in it is, and which models they show. For looking into how something looks. Nothing is sent."))
+                tooltip: "Five seconds after the click, saves four seconds of the scene on this computer.\nEvery bone and which models show. Nothing is sent."))
             sceneFile.Start(System.IO.Path.Combine(FileLog.Home, "scenes", System.DateTime.Now.ToString("yyyyMMdd-HHmmss")));
         ImGui.EndDisabled();
         if (sceneFile.Status.Length > 0)
