@@ -22,6 +22,7 @@ internal static class StrokeTests
         TheRhythm(t);
         TwoHands(t);
         AHold(t);
+        TheThumb(t);
         KeepsGoing(t);
         ToTheEnd(t);
         NotForEveryone(t);
@@ -253,6 +254,86 @@ internal static class StrokeTests
         t.Check($"shaft: in a socket the place goes by the chain as it was bent into it ({plug.Depth * 100f:F1} cm in), and only {inSpot.ShaftOutside * 100f:F1} of {inSpot.ShaftLength * 100f:F1} cm are outside",
             plug.Target != null && plug.Depth > 0.02f && onChain && inSpot.ShaftOutside < inSpot.ShaftLength - 0.015f && inSpot.ShaftOutside > 0f);
         w3.Characters[0].Dispose();
+    }
+
+    /// <summary> A thumb as the game has it, on a shaft as thick as they come: it closes over without standing further off the palm than a thumb does, and in no jumps. </summary>
+    private static void TheThumb(T t)
+    {
+        foreach (var kind in new[] { ActKind.Hold, ActKind.Tap })
+        {
+            using var owner = Owner(new Vector3(0f, 0f, 0.55f), 180f, 1.3f);
+            LongerChain(owner, 1.7f);
+            using var actor = Actor(Vector3.Zero, 0f);
+            // The game's own thumb: its base by the wrist and before the palm, its first part 6 cm long, lying a little aside of the fingers.
+            var wrist = actor.Rest("j_te_r").Pos;
+            var along = Vector3.Normalize(actor.Rest("j_naka_a_r").Pos - wrist);
+            var aside = actor.Rest("j_hito_a_r").Pos - actor.Rest("j_ko_a_r").Pos;
+            aside = Vector3.Normalize(aside - along * Vector3.Dot(aside, along));
+            var before = Vector3.Normalize(Vector3.Cross(aside, along));
+            var at = wrist + along * 0.014f + aside * 0.024f + before * 0.018f;
+            const float Degree = DeformMath.RadiansPerDegree;
+            actor.Rest("j_oya_a_r").Pos = at;
+            actor.Rest("j_oya_b_r").Pos = at + (along * MathF.Cos(22f * Degree) + aside * MathF.Sin(22f * Degree) + before * MathF.Sin(3f * Degree)) * 0.060f;
+            actor.ResetPose();
+
+            var (world, a, b) = Scene(actor, owner);
+            var spot = Shaft(b);
+            b.Surface = MeasuredShaft();
+            world.Run(2);
+            var hand = HandOf(a, right: true);
+            hand.Asked = Ask(b, spot.Setup.Name, kind);
+            var (frames, outMost, stepMost, pushMost, backMost, deepest, closed) = (0, 0f, 0f, 0f, 0f, float.MinValue, 1f);
+            var (closing, closingFrames, since) = (float.MinValue, 0, 0);
+            var (first, tip) = (Vector3.Zero, Vector3.Zero);
+            for (var frame = 0; frame < 420 && (frame == 0 || hand.Act != null); frame++)
+            {
+                world.Frame();
+                var body = new HandBody(actor, "r");
+                var way = Vector3.Normalize((body.Palm[2] + body.Palm[3]) * 0.5f - (body.Palm[0] + body.Palm[1]) * 0.5f);
+                var pieces = body.Fingers.Where(f => f.Name.StartsWith("oya", StringComparison.Ordinal)).ToList();
+                // Each part of the thumb against the hand itself, so that the hand's own going along does not count.
+                Vector3 Own(Vector3 v) => new(Vector3.Dot(v, way), Vector3.Dot(v, body.PalmNormal), Vector3.Dot(v, Vector3.Cross(way, body.PalmNormal)));
+                var (firstNow, tipNow) = (Own(Vector3.Normalize(pieces[0].To - pieces[0].From)), Own(Vector3.Normalize(pieces[^1].To - pieces[^1].From)));
+                if (hand.Act != null)
+                    outMost = MathF.Max(outMost, DeformMath.AngleDegrees(firstNow, Vector3.UnitX));
+                if (hand.Act is { Phase: ActPhase.Stroke or ActPhase.Held } act)
+                {
+                    frames++;
+                    var inside = pieces.Max(piece => Enumerable.Range(0, 5).Max(k =>
+                    {
+                        var point = Vector3.Lerp(piece.From, piece.To, k / 4f);
+                        var here = LinkEngine.ShaftAt(spot, LinkEngine.ShaftNearest(spot, point));
+                        return here.Radius + piece.Radius - Geo.PointSegment(point, here.At - here.Way * 0.0005f, here.At + here.Way * 0.0005f);
+                    }));
+                    // Closed over for a quarter of a second: from then on it is the grip itself that is looked at, before that the thumb on its way over.
+                    since = hand.ThumbGrip > 0.97f ? since + 1 : 0;
+                    if (since > 15)
+                    {
+                        stepMost = MathF.Max(stepMost, MathF.Max(DeformMath.AngleDegrees(firstNow, first), DeformMath.AngleDegrees(tipNow, tip)));
+                        (pushMost, backMost, closed) = (MathF.Max(pushMost, act.ShaftPush), MathF.Max(backMost, act.ShaftBack), MathF.Min(closed, hand.ThumbGrip));
+                        deepest = MathF.Max(deepest, inside);
+                    }
+                    else
+                    {
+                        closing = MathF.Max(closing, inside);
+                        closingFrames += inside > 0.003f ? 1 : 0;
+                    }
+                }
+
+                (first, tip) = (firstNow, tipNow);
+            }
+
+            var what = kind == ActKind.Hold ? "a hold" : "a stroke";
+            t.Check($"thumb, {what} of a shaft 5 cm thick with a thumb as the game has it: its first part never stands further than 72 degrees from the way the fingers point, on the way there and back too ({outMost:F0} at the most)",
+                frames > 60 && outMost < 72f);
+            t.Check($"thumb, {what}: it closes over the shaft and stays so ({closed:F2} of the way at the least), and once it has, no part of it turns more than 4 degrees in a frame against the hand ({stepMost:F1} at the most)",
+                closed > 0.9f && stepMost < 4f);
+            t.Check($"thumb, {what}: the hand is not held off the shaft for it ({pushMost * 1000f:F1} mm at the most; it sits {backMost * 1000f:F1} mm back toward the wrist instead) and the thumb, closed over, goes no deeper into the shaft than 8 mm ({deepest * 1000f:F1})",
+                pushMost < 0.002f && deepest < 0.008f);
+            // The hand comes in with its thumb up already: the shaft can go through it for a few frames before the thumb leans over.
+            t.Check($"thumb, {what}: as the hand comes in and the thumb closes over, it is in the shaft by more than 3 mm for no longer than a fifth of a second ({closingFrames / 60f:F2} s, {closing * 1000f:F0} mm at the deepest)",
+                closingFrames <= 12 && closing < 0.04f);
+        }
     }
 
     private static void AStroke(T t)

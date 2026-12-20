@@ -64,6 +64,9 @@ internal sealed partial class ActRun
     /// <summary> How far the hand is held out from the shaft beyond where it would lie, in metres, eased: as far as its palm went into it, where the wrist could not turn it flat. </summary>
     public float ShaftPush, ShaftPushVelocity;
 
+    /// <summary> How far the hand slid back toward its wrist to let its thumb over the shaft, in metres. </summary>
+    public float ShaftBack, ShaftBackVelocity;
+
     /// <summary> How far the hand is put along the shaft from where it is asked to be, in metres, so that its palm ends up there where the wrist could not turn the hand as asked. </summary>
     public float ShaftSlide;
 
@@ -919,11 +922,12 @@ internal sealed partial class LinkEngine
         return act.ShaftHoldAt - spot.ShaftLength * 0.5f;
     }
 
-    /// <summary> How far a hand round a shaft sits back from it toward its wrist, in metres. </summary>
+    /// <summary> How far a hand round a shaft sits back from it toward its wrist, in metres: the shaft lies by the fingers,
+    /// so the thumb gets over it without standing further off the palm than a thumb does. </summary>
     private static float ShaftGripShift(HandState hand, SpotState spot, float s)
     {
         var radius = ShaftAt(spot, s).Radius;
-        return Math.Clamp(0.5f * hand.PalmLength - 0.9f * radius, 0f, 0.3f * hand.PalmLength);
+        return Math.Clamp(0.5f * hand.PalmLength - 0.6f * radius, 0f, 0.3f * hand.PalmLength);
     }
 
     /// <summary> Once the arm is placed: how far the palm of a hand on a shaft went into it. </summary>
@@ -978,17 +982,19 @@ internal sealed partial class LinkEngine
         Span<Vector3> corners = [w + half * HandSurface.WristShare, w - half * HandSurface.WristShare, l, i];
         var round = HandShape.HalfThickness * hand.PalmLength;
         var deepest = float.MinValue;
-        void Try(Vector3 point, float radius)
+        float In(Vector3 point, float radius)
         {
             var s = ShaftNearest(spot, point);
             if (s <= 1e-4f || s >= spot.ShaftLength - 1e-4f)
-                return;
+                return float.MinValue;
 
             var here = ShaftAt(spot, s);
             var off = point - here.At;
             off -= here.Way * Vector3.Dot(off, here.Way);
-            deepest = MathF.Max(deepest, here.Radius + radius - off.Length());
+            return here.Radius + radius - off.Length();
         }
+
+        void Try(Vector3 point, float radius) => deepest = MathF.Max(deepest, In(point, radius));
 
         for (var u = 0; u <= 2; u++)
         {
@@ -998,15 +1004,29 @@ internal sealed partial class LinkEngine
 
         Span<Vector3> joints = stackalloc Vector3[HandGrip.Joints + 1];
         var known = RestOf(hand, editor, out var rest);
+        var thumbDeep = float.MinValue;
         if (known && FingerShown(hand, rest[HandState.Thumb], HandState.Thumb, joints) > 0)
         {
+            // A thumb closed over the shaft counts by its base alone: off the shaft would not get the rest of it clear, back toward the wrist does.
+            var closedOver = hand.ThumbGrip > 0.5f;
             for (var k = 0; k <= 2; k++)
-                Try(editor.ToWorld(Vector3.Lerp(joints[0], joints[1], k * 0.5f)), HandGrip.PadShare * hand.PalmLength);
+            {
+                var depth = In(editor.ToWorld(Vector3.Lerp(joints[0], joints[1], k * 0.5f)), HandGrip.PadShare * hand.PalmLength);
+                if (closedOver && k > 0)
+                    thumbDeep = MathF.Max(thumbDeep, depth);
+                else
+                    deepest = MathF.Max(deepest, depth);
+            }
         }
+
         else if (hand.FingerJoints[HandState.Thumb] > 0 && editor.TryGet(hand.Fingers[HandState.Thumb * 3], out var thumb))
         {
             Try(editor.ToWorld(thumb.Pos), HandGrip.PadShare * hand.PalmLength);
         }
+
+        var back = thumbDeep > float.MinValue ? Math.Clamp(act.ShaftBack + thumbDeep, 0f, ShaftBackMost * hand.PalmLength) : 0f;
+        act.ShaftBack = back > act.ShaftBack ? act.ShaftBack + (back - act.ShaftBack) * (1f - MathF.Exp(-MathF.Max(dt, 0f) / ShaftBackSoon))
+            : DeformMath.Ease(act.ShaftBack, back, ref act.ShaftBackVelocity, dt, 0.4f);
 
         for (var finger = HandState.Index; known && finger <= HandState.Little; finger++)
         {
@@ -1069,6 +1089,9 @@ internal sealed partial class LinkEngine
 
     /// <summary> How far a hand is held out from a shaft at the most, in metres. </summary>
     private const float ShaftPushMost = 0.03f;
+
+    /// <summary> How far a hand slides back for its thumb at the most, as a share of the palm's length, and how soon, in seconds. </summary>
+    private const float ShaftBackMost = 0.2f, ShaftBackSoon = 0.08f;
 
     /// <summary> What a hand round a shaft has under it, in the hand's own body's model space: the shaft where the palm is, as a bar. </summary>
     private static GripSurface ShaftGrip(SpotState spot, Vector3 point, Vector3 normal, PoseEditor editor)

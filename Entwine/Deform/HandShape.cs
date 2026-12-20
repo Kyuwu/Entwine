@@ -25,8 +25,9 @@ internal static class HandShape
     /// bent most in the second joint and its ring and little finger most in the knuckle; each still closes until it is on the shaft. </summary>
     public static readonly float[][] ShaftBend = [[1f, 1f, 1f], [0.9f, 1.08f, 1f], [1.18f, 0.86f, 0.95f], [1.2f, 0.85f, 0.9f]];
 
-    /// <summary> The thumb closing over a shaft: swung across it, its first part stands up beside the shaft, between this many degrees from flat on the palm... </summary>
-    public const float ThumbStandLeast = 25f, ThumbStandMost = 115f;
+    /// <summary> The thumb closing over a shaft: swung across it, its first part stands up beside the shaft, between this many degrees from flat on the palm:
+    /// no further than a thumb stands off a palm... </summary>
+    public const float ThumbStandLeast = 25f, ThumbStandMost = 65f;
 
     /// <summary> ...and its other parts lean over the shaft toward the fingers, up to this many degrees or as far as the shaft lets them; a third part this much more. </summary>
     public const float ThumbLeanMost = 130f, ThumbTipMore = 1.35f;

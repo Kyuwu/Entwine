@@ -990,7 +990,7 @@ internal sealed partial class LinkEngine
                     var way = ShaftAt(spot, act.ShaftS).Way;
                     var back = flat - way * Vector3.Dot(flat, way);
                     if (back.LengthSquared() > 1e-8f)
-                        desired -= Vector3.Normalize(back) * ShaftGripShift(hand, spot, act.ShaftS);
+                        desired -= Vector3.Normalize(back) * (ShaftGripShift(hand, spot, act.ShaftS) + act.ShaftBack);
 
                     var (palmWas, fingersWas) = hand.ShownStep == stepCount - 1 && hand.ShownPalmModel != Vector3.Zero && hand.ShownFingersModel != Vector3.Zero
                         ? (editor.DirectionToWorld(hand.ShownPalmModel), editor.DirectionToWorld(hand.ShownFingersModel))
